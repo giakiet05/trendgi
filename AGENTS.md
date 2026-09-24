@@ -47,10 +47,11 @@ Mọi thay đổi về nội dung đề tài phải được đồng bộ chính
 
 ### **2.1. Mô hình kiến trúc Polyglot Monorepo**
 - Cấu trúc thư mục dự án quản lý tập trung theo mô hình **Monorepo đa dịch vụ**, phân tách ranh giới rõ ràng giữa các tầng trách nhiệm:
-  - `services/ingestion/`: Chứa các Worker thu thập dữ liệu mục tiêu đa nền tảng (Facebook, TikTok, YouTube, News RSS).
-  - `services/ai-pipeline/`: Chứa pipeline tính toán phân tán PySpark, gom cụm HDBSCAN và mô-đun LLM.
-  - `services/api-backend/`: Dịch vụ RESTful API phục vụ truy vấn dữ liệu từ MongoDB.
-  - `services/web-dashboard/`: Giao diện Web Dashboard trực quan hóa xu hướng.
+  - `apps/ingestion/`: Chứa các Worker thu thập dữ liệu mục tiêu đa nền tảng (Facebook, TikTok, YouTube, News RSS).
+  - `apps/ai-pipeline/`: Chứa pipeline tính toán phân tán PySpark, gom cụm HDBSCAN và mô-đun LLM.
+  - `apps/api-backend/`: Dịch vụ RESTful API phục vụ truy vấn dữ liệu từ MongoDB.
+  - `apps/web-dashboard/`: Giao diện Web Dashboard trực quan hóa xu hướng.
+  - `packages/`: Chứa các schema / contract dữ liệu hoặc thư viện dùng chung (nếu có).
   - `deploy/`: Cấu hình Docker Compose triển khai hạ tầng phụ trợ (Kafka, MongoDB, Spark).
 
 ### **2.2. Phân định công nghệ (Go vs. Python vs. TypeScript)**
