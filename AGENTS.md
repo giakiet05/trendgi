@@ -33,7 +33,7 @@
 ### **1.4. Tư duy định vị đề tài & Đánh giá công nghệ**
 - **Định vị sản phẩm trọn vẹn (No Self-Nerfing)**: Đề tài được viết dưới tư cách là một hệ thống kỹ thuật hoàn chỉnh được thiết kế và xây dựng từ đầu cho Khóa luận tốt nghiệp, không mô tả như một bản nâng cấp chắp vá. Bài báo khoa học quốc tế (ISCI 2026) đóng vai trò là minh chứng bảo chứng chất lượng nghiên cứu tại buổi bảo vệ.
 - **Đánh giá khách quan các giải pháp thương mại**: Tôn trọng các nền tảng Social Listening lớn trên thị trường (YouNet SocialTrend, Buzzmetrics, Kompa, Reputa) là các giải pháp doanh nghiệp toàn diện; chỉ ra điểm khác biệt cốt lõi của đề tài là xây dựng khung kiến trúc **mã nguồn mở, tự triển khai (Self-Hosted), tự chủ API key (BYOK)** giúp người dùng cá nhân, viện nghiên cứu và doanh nghiệp vừa và nhỏ làm chủ hoàn toàn pipeline dữ liệu mà không chịu chi phí bản quyền đóng kín.
-- **Chiến lược thu thập dữ liệu mục tiêu thực tế (Targeted Ingestion)**: Không đặt kỳ vọng viễn vông vào việc cào toàn bộ Internet gây loãng dữ liệu; tập trung vào cơ chế thu thập mục tiêu có cấu hình linh hoạt từ các Fanpage, Channel và Báo điện tử có độ sôi động cao để tạo mật độ ngữ nghĩa đậm đặc cho thuật toán gom cụm HDBSCAN.
+- **Chiến lược thu thập dữ liệu mục tiêu thực tế (Targeted Ingestion)**: Không đặt kỳ vọng viễn vông vào việc cào toàn bộ Internet gây loãng dữ liệu; tập trung vào các tài khoản Threads, nhà sáng tạo TikTok, kênh YouTube và nguồn tin RSS công khai có độ sôi động cao để tạo mật độ ngữ nghĩa đậm đặc cho thuật toán gom cụm HDBSCAN.
 
 ### **1.5. Cơ chế đồng bộ hóa 3 kênh tài liệu**
 Mọi thay đổi về nội dung đề tài phải được đồng bộ chính xác và tức thì trên 3 kênh:
@@ -47,25 +47,26 @@ Mọi thay đổi về nội dung đề tài phải được đồng bộ chính
 
 ### **2.1. Mô hình kiến trúc Polyglot Monorepo**
 - Cấu trúc thư mục dự án quản lý tập trung theo mô hình **Monorepo đa dịch vụ**, phân tách ranh giới rõ ràng giữa các tầng trách nhiệm:
-  - `apps/ingestion/`: Chứa các Worker thu thập dữ liệu mục tiêu đa nền tảng (Facebook, TikTok, YouTube, News RSS).
-  - `apps/ai-pipeline/`: Chứa pipeline tính toán phân tán PySpark, gom cụm HDBSCAN và mô-đun LLM.
-  - `apps/api-backend/`: Dịch vụ RESTful API phục vụ truy vấn dữ liệu từ MongoDB.
-  - `apps/web-dashboard/`: Giao diện Web Dashboard trực quan hóa xu hướng.
+  - `apps/scraper/`: Chứa bốn Go module và container độc lập (`threads/`, `tiktok/`, `youtube/`, `news/`) để thu thập dữ liệu mục tiêu.
+  - `apps/processor/`: Chứa pipeline tính toán phân tán PySpark, gom cụm HDBSCAN và mô-đun LLM.
+  - `apps/server/`: Dịch vụ RESTful API phục vụ truy vấn dữ liệu từ MongoDB và điều khiển pipeline qua kênh nội bộ.
+  - `apps/dashboard/`: Giao diện React và Vite trực quan hóa xu hướng.
   - `packages/`: Chứa các schema / contract dữ liệu hoặc thư viện dùng chung (nếu có).
   - `deploy/`: Cấu hình Docker Compose triển khai hạ tầng phụ trợ (Kafka, MongoDB, Spark).
 
 ### **2.2. Phân định công nghệ (Go vs. Python vs. TypeScript)**
 - **Golang (Go)**:
   - Sử dụng cho toàn bộ **Tầng thu thập dữ liệu (Ingestion Workers)** và **Backend API Service**.
-  - Tận dụng tối đa thế mạnh Goroutines và Concurrency xử lý I/O mạng song song với mức chiếm dụng RAM cực thấp (10–20MB/worker), khởi động tức thì, định kiểu tường minh và quản lý rate limit/proxy tin cậy.
+  - Tận dụng Goroutines xử lý I/O mạng song song, hướng tới mức chiếm dụng RAM dưới 30 MB mỗi worker theo SRS, khởi động nhanh, định kiểu tường minh và quản lý rate limit/proxy tin cậy.
 - **Python**:
   - Sử dụng độc quyền cho **Tầng xử lý phân tán & Trí tuệ nhân tạo (AI Pipeline)**.
   - Khai thác trọn vẹn hệ sinh thái PySpark (làm sạch dữ liệu lớn), PyTorch / SentenceTransformers (Text Embedding tiếng Việt), HDBSCAN (gom cụm mật độ tự thích ứng) và LLM Client (trích xuất cấu trúc JSON).
-- **TypeScript & React / Next.js**:
+- **TypeScript & React / Vite**:
   - Sử dụng cho **Web Dashboard**, hiển thị biểu đồ phân bố nguồn, bảng xếp hạng xu hướng và chi tiết phân tích.
 
 ### **2.3. Cơ chế ngắt mạch và cô lập lỗi bằng Apache Kafka**
 - Apache Kafka đóng vai trò là **xương sống trao đổi thông điệp bất đồng bộ (Message Broker)**:
-  - Mọi worker thu thập đẩy dữ liệu thô vào các Topic riêng biệt (`raw-facebook`, `raw-youtube`, `raw-tiktok`, `raw-news`).
-  - Sự cố lỗi hoặc gián đoạn ở bất kỳ bot cào nào (ví dụ Facebook bị rate limit hoặc đổi cấu trúc HTML) bị cô lập hoàn toàn, không gây ảnh hưởng đến các worker khác cũng như không làm gián đoạn pipeline Spark/AI.
+  - Mọi worker thu thập đẩy dữ liệu thô vào các topic riêng biệt (`raw-threads`, `raw-tiktok`, `raw-youtube`, `raw-news`).
+  - Kết quả kiểm tra sức khỏe có quan sát thực tế được gửi qua topic nội bộ `source-health`; Processor là thành phần duy nhất ghi các quan sát này vào `system_metrics`.
+  - Sự cố lỗi hoặc gián đoạn ở bất kỳ worker nào (ví dụ Threads bị rate limit hoặc đổi cấu trúc HTML) bị cô lập, không làm dừng các worker còn lại hoặc pipeline Spark/AI.
   - Dữ liệu thô được lưu trữ an toàn trên Kafka để PySpark tiêu thụ theo chu kỳ định kỳ (15–30 phút/batch).

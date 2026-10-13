@@ -40,7 +40,7 @@ Xây dựng một giải pháp mã nguồn mở, cho phép tự triển khai n�
 ### 2.3. Mục tiêu nghiệp vụ đo lường được (Business Objectives - SMART & KPIs)
 * **BO-01 (Tự chủ chi phí bản quyền)**: Cung cấp giải pháp cho phép tự triển khai vận hành độc lập, giảm 100% chi phí bản quyền định kỳ so với các giải pháp phần mềm dạng dịch vụ đóng kín trên thị trường.
 * **BO-02 (Rút ngắn thời gian phát hiện xu hướng)**: Tự động phát hiện các xu hướng mới nổi trong vòng tối đa 30–60 phút kể từ thời điểm sự kiện bắt đầu bùng nổ thảo luận trên không gian mạng.
-* **BO-03 (Nâng cao tốc độ ra quyết định)**: Cung cấp bản tóm tắt nguyên nhân, nhãn cảm xúc và điểm rủi ro tự động ở cấp độ nhóm chủ đề, giúp rút ngắn 80% thời gian nghiên cứu và tổng hợp tin tức của chuyên viên phân tích.
+* **BO-03 (Nâng cao tốc độ ra quyết định)**: Cung cấp bản tóm tắt nguyên nhân, nhãn cảm xúc và điểm rủi ro tự động ở cấp độ nhóm chủ đề, giúp rút ngắn 80% thời gian nghiên cứu và tổng hợp tin tức của người dùng.
 * **BO-04 (Bảo toàn ngữ cảnh lịch sử)**: Tự động hợp nhất và theo dõi vòng đời của các sự kiện kéo dài qua nhiều chu kỳ tính toán, đảm bảo 0% sự cố phân mảnh một sự kiện thành nhiều xu hướng trùng lặp rời rạc.
 
 ---
@@ -52,23 +52,23 @@ Xây dựng một giải pháp mã nguồn mở, cho phép tự triển khai n�
 | :--- | :--- | :---: |
 | **Cán bộ hướng dẫn** | Định hướng học thuật, thẩm định phương pháp | **Accountable (Chịu trách nhiệm nghiệm thu)** |
 | **Sinh viên thực hiện** | Khảo sát, thiết kế kiến trúc, triển khai hệ thống | **Responsible (Trực tiếp thực hiện)** |
-| **Chuyên viên truyền thông / Marketer** | Người dùng thụ hưởng kết quả phát hiện xu hướng | **Consulted (Tham vấn nhu cầu sử dụng)** |
-| **Nhà phân tích dữ liệu / Xã hội học** | Người dùng khai thác dữ liệu lịch sử và phân bố nguồn | **Consulted (Tham vấn nhu cầu nghiệp vụ)** |
+| **Marketer** | Người dùng theo dõi trào lưu và chiến dịch truyền thông | **Consulted (Tham vấn nhu cầu sử dụng)** |
+| **Social Analyst** | Người dùng khai thác dữ liệu lịch sử và phân bố nguồn | **Consulted (Tham vấn nhu cầu nghiệp vụ)** |
 | **Hội đồng bảo vệ KLTN** | Đánh giá chất lượng kỹ thuật và giá trị khoa học | **Informed (Nhận báo cáo kết quả)** |
 
 ### 3.2. Chân dung người dùng mục tiêu (User Personas)
 
-#### Persona 1: Nguyễn Văn An – Chuyên viên Quản trị Thương hiệu (Brand Manager)
-* **Bối cảnh**: Phụ trách theo dõi khủng hoảng truyền thông cho một doanh nghiệp dịch vụ.
-* **Nỗi đau (Pain Points)**: Thường xuyên biết tin muộn khi khủng hoảng đã bùng nổ trên mạng xã hội; không có thời gian đọc từng bài viết; công cụ hiện tại quá đắt và bắt cài đặt từ khóa cứng.
+#### Persona 1: Nguyễn Văn An – Marketer
+* **Bối cảnh**: Làm marketing, truyền thông cho các nhãn hàng hoặc doanh nghiệp.
+* **Nỗi đau (Pain Points)**: Thường xuyên biết tin muộn khi trào lưu hoặc sự cố đã bùng nổ; không có thời gian đọc từng bài viết; công cụ hiện tại quá đắt và bắt cài đặt từ khóa cứng.
 * **Kỳ vọng**: Mở trang web là thấy ngay cảnh báo những chủ đề đang tăng trưởng đột biến, có mức độ rủi ro cao màu đỏ kèm tóm tắt nguyên nhân trong 3 dòng.
 
-#### Persona 2: Trần Thị Mai – Nhà nghiên cứu Xã hội học & Dư luận số
-* **Bối cảnh**: Nghiên cứu tác động của tin tức mạng xã hội đến tâm lý cộng đồng.
+#### Persona 2: Trần Thị Mai – Social Analyst
+* **Bối cảnh**: Nghiên cứu tác động của tin tức mạng xã hội đến tâm lý cộng đồng và dư luận số.
 * **Nỗi đau**: Dữ liệu từ các công cụ hiện nay bị phân mảnh, không thấy được sự biến chuyển của một sự kiện qua nhiều ngày; khó so sánh dữ liệu giữa các nền tảng video ngắn và bài báo chính thống.
 * **Kỳ vọng**: Có biểu đồ đường cong phát triển của xu hướng, xem được phân bố tỷ lệ nguồn tin và tải được báo cáo phân tích cảm xúc cộng đồng.
 
-#### Persona 3: Lê Hoàng Nam – Kỹ sư Hệ thống / Nhà phát triển Tự triển khai (Self-Hosted Dev)
+#### Persona 3: Lê Hoàng Nam – System Dev / Operator
 * **Bối cảnh**: Muốn dựng công cụ giám sát xu hướng cho viện nghiên cứu hoặc doanh nghiệp nội bộ.
 * **Nỗi đau**: Lo ngại rò rỉ dữ liệu khi đẩy lên các nền tảng đám mây công cộng; chi phí gọi dịch vụ trí tuệ nhân tạo bên ngoài quá đắt nếu không kiểm soát được khối lượng dữ liệu xử lý.
 * **Kỳ vọng**: Hệ thống cho phép tự triển khai nội bộ, tự quản lý tài khoản dịch vụ AI cá nhân, tối ưu hóa quy trình phân tích để tiết kiệm tối đa chi phí vận hành.
@@ -123,7 +123,7 @@ Xây dựng một giải pháp mã nguồn mở, cho phép tự triển khai n�
 ### 5.3. Các kịch bản người dùng cốt lõi (User Scenarios / User Stories)
 
 #### Kịch bản 1 (US-01): Khám phá xu hướng thịnh hành đa nền tảng
-* **Mô tả**: Với tư cách là một Chuyên viên Quản trị Thương hiệu, tôi muốn xem bảng xếp hạng các xu hướng đang diễn ra trên mạng xã hội Việt Nam được cập nhật tự động gần thời gian thực, để tôi nắm bắt ngay các chủ đề đang bùng nổ mà không cần phải tự lướt từng nền tảng.
+* **Mô tả**: Với tư cách là một Marketer, tôi muốn xem bảng xếp hạng các xu hướng đang diễn ra trên mạng xã hội Việt Nam được cập nhật tự động gần thời gian thực, để tôi nắm bắt ngay các chủ đề đang bùng nổ mà không cần phải tự lướt từng nền tảng.
 * **Tiêu chí nghiệm thu nghiệp vụ**:
   * Bảng xếp hạng hiển thị rõ ràng thứ hạng, tiêu đề chuẩn hóa, điểm xu hướng và nguồn gốc dữ liệu.
   * Hỗ trợ lọc nhanh theo từng nguồn hoặc xem toàn bộ đa nguồn kết hợp.
@@ -135,13 +135,13 @@ Xây dựng một giải pháp mã nguồn mở, cho phép tự triển khai n�
   * Có bộ lọc cho phép người dùng chỉ xem các xu hướng mới nổi này.
 
 #### Kịch bản 3 (US-03): Đọc tóm tắt và đánh giá rủi ro chuyên sâu qua AI
-* **Mô tả**: Với tư cách là một Nhà phân tích, tôi muốn đọc bản tóm tắt nguyên nhân cốt lõi, biểu đồ sắc thái cảm xúc và mức độ rủi ro tiềm ẩn của từng xu hướng, để tôi ra quyết định xử lý mà không cần đọc hàng trăm bài viết chi tiết.
+* **Mô tả**: Với tư cách là một Social Analyst, tôi muốn đọc bản tóm tắt nguyên nhân cốt lõi, biểu đồ sắc thái cảm xúc và mức độ rủi ro tiềm ẩn của từng xu hướng, để tôi ra quyết định xử lý mà không cần đọc hàng trăm bài viết chi tiết.
 * **Tiêu chí nghiệm thu nghiệp vụ**:
   * Khi bấm vào xem một xu hướng, giao diện hiển thị bản tóm tắt ngắn gọn không quá 3 gạch đầu dòng.
   * Hiển thị mức độ cảnh báo rủi ro bằng màu sắc trực quan (Xanh: Thấp, Vàng: Trung bình, Đỏ: Cao) kèm khuyến nghị hành động cụ thể.
 
 #### Kịch bản 4 (US-04): Theo dõi dòng thời gian và khử trùng lặp sự kiện
-* **Mô tả**: Với tư cách là một Nhà nghiên cứu, tôi muốn một sự kiện kéo dài nhiều ngày được lưu trữ tập trung vào một hồ sơ xu hướng duy nhất, để tôi theo dõi được biểu đồ diễn biến từ lúc phát sinh đến lúc kết thúc thay vì bị chia nhỏ thành nhiều bản ghi rải rác.
+* **Mô tả**: Với tư cách là một Social Analyst, tôi muốn một sự kiện kéo dài nhiều ngày được lưu trữ tập trung vào một hồ sơ xu hướng duy nhất, để tôi theo dõi được biểu đồ diễn biến từ lúc phát sinh đến lúc kết thúc thay vì bị chia nhỏ thành nhiều bản ghi rải rác.
 * **Tiêu chí nghiệm thu nghiệp vụ**:
   * Dữ liệu các bài viết mới của cùng sự kiện phải được tự động gộp vào xu hướng đã tồn tại.
   * Hiển thị biểu đồ lịch sử biến động điểm của xu hướng theo các mốc thời gian.
@@ -199,9 +199,9 @@ Hệ thống quản lý và hiển thị trạng thái của xu hướng theo 4 
 
 Bảng ánh xạ truy xuất đảm bảo mọi mục tiêu nghiệp vụ đều được giải quyết bằng các yêu cầu cụ thể và được hiện thực hóa bằng các năng lực sản phẩm tương ứng:
 
-| Mã Mục tiêu (BO) | Mã Yêu cầu Nghiệp vụ (BR) | Kịch bản Người dùng (US) | Quy tắc Nghiệp vụ (BU-R) | Năng lực Sản phẩm đảm nhiệm |
+| Mã Mục tiêu (BO) | Mã Yêu cầu Nghiệp vụ (BR) | Kịch bản Người dùng (US) | Quy tắc Nghiệp vụ (BU-R) | Subsystem (Hệ thống con) đảm nhiệm |
 | :--- | :--- | :--- | :--- | :--- |
-| **BO-01** (Chi phí 0đ) | **BR-06** (Tự chủ triển khai) | Tất cả các kịch bản | Toàn bộ quy tắc | **Phân hệ Đóng gói & Vận hành Độc lập** |
-| **BO-02** (Phát hiện sớm) | **BR-01** (Đa nguồn)<br>**BR-02** (Không keyword)<br>**BR-03** (Tốc độ gia tăng) | **US-01** (Đa nền tảng)<br>**US-02** (Mới nổi) | **BU-R-01** (Công nhận)<br>**BU-R-02** (Vòng đời) | **Phân hệ Thu thập Đa nguồn**<br>**Phân hệ Phân cụm Ngữ nghĩa Tự thích ứng** |
-| **BO-03** (Tốc độ ra quyết định) | **BR-04** (Trích xuất tri thức) | **US-03** (Tóm tắt & Rủi ro) | **BU-R-03** (Thang đo rủi ro) | **Phân hệ Trích xuất Tri thức Thông minh**<br>**Phân hệ Giao diện Báo cáo Trực quan** |
-| **BO-04** (Bảo toàn lịch sử) | **BR-05** (Khử trùng lặp chu kỳ) | **US-04** (Dòng thời gian) | **BU-R-04** (Ngưỡng hợp nhất) | **Phân hệ Quản lý Vòng đời & Khử trùng lặp**<br>**Phân hệ Lưu trữ Dữ liệu Lịch sử** |
+| **BO-01** (Chi phí 0đ) | **BR-06** (Tự chủ triển khai) | Tất cả các kịch bản | Toàn bộ quy tắc | **Subsystem Tự triển khai & Vận hành độc lập** |
+| **BO-02** (Phát hiện sớm) | **BR-01** (Đa nguồn)<br>**BR-02** (Không keyword)<br>**BR-03** (Tốc độ gia tăng) | **US-01** (Đa nền tảng)<br>**US-02** (Mới nổi) | **BU-R-01** (Công nhận)<br>**BU-R-02** (Vòng đời) | **Subsystem Thu thập đa nguồn**<br>**Subsystem Gom nhóm xu hướng tự động** |
+| **BO-03** (Tốc độ ra quyết định) | **BR-04** (Trích xuất tri thức) | **US-03** (Tóm tắt & Rủi ro) | **BU-R-03** (Thang đo rủi ro) | **Subsystem Tóm tắt & Cảnh báo rủi ro qua AI**<br>**Subsystem Giao diện báo cáo trực quan** |
+| **BO-04** (Bảo toàn lịch sử) | **BR-05** (Khử trùng lặp chu kỳ) | **US-04** (Dòng thời gian) | **BU-R-04** (Ngưỡng hợp nhất) | **Subsystem Quản lý vòng đời & Khử trùng lặp**<br>**Subsystem Lưu trữ dữ liệu lịch sử** |
