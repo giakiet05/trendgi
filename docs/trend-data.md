@@ -1,0 +1,197 @@
+# Data đầu vào để phân tích trend
+
+## 1. Mục đích
+
+- Xác định data có thể thu thập từ Threads, TikTok, YouTube và nguồn tin RSS.
+- Mỗi scraper map data nguồn về cùng một định dạng event trước khi gửi vào Kafka; processor nhận định dạng chung để xử lý.
+- Bảo toàn sự khác nhau giữa các loại tương tác của từng nền tảng.
+- Cung cấp data cần thiết để xây dựng và kiểm chứng công thức tính điểm trend.
+
+## 2. So sánh data giữa các nguồn
+
+| Nhóm data | TikTok | YouTube | Threads | Tin tức RSS |
+| --- | --- | --- | --- | --- |
+| Định danh nội dung | Mã video | Mã video | Mã bài viết | Mã bài báo |
+| Loại nội dung | Video | Video | Bài thường, bài trích dẫn, bài đăng lại | Bài báo |
+| Tiêu đề | Không có | Có | Không có | Có |
+| Nội dung chữ | Chú thích video | Mô tả video | Nội dung bài viết | Tóm tắt bài báo |
+| Thẻ nội dung | Hashtag | Thẻ video | Có thể tách từ nội dung | Thường không có |
+| Địa chỉ công khai | Có | Có | Có | Có |
+| Thời gian đăng | Có | Có | Có | Có từ RSS |
+| Tác giả hoặc nguồn phát hành | Tên tài khoản | Tên và mã kênh | Tên tài khoản | Tòa soạn |
+| Số người theo dõi | Có trong nguồn cào hiện tại | Chưa thu thập | Chưa thu thập | Không áp dụng |
+| Trạng thái xác minh | Có trong nguồn cào hiện tại | Chưa thu thập | Chưa thu thập | Không áp dụng |
+| Lượt xem | Có | Có | Phụ thuộc quyền và loại bài | Không có |
+| Lượt thích | Có | Có | Có thể thu thập | Không có |
+| Bình luận hoặc trả lời | Có | Có | Có thể thu thập | Không có |
+| Chia sẻ | Có | Không được YouTube Data API cung cấp | Phụ thuộc quyền truy cập chỉ số | Không có |
+| Đăng lại | Không tách riêng | Không có | Có | Không có |
+| Trích dẫn | Không có | Không có | Có | Không có |
+| Lưu nội dung | Có | Không có | Không có | Không có |
+| Thời lượng | Chưa lưu trong mô hình hiện tại | Có | Không áp dụng | Không áp dụng |
+| Danh mục | Chưa có | Có | Chưa có | Có |
+| Ảnh đại diện nội dung | Chưa lưu trong mô hình hiện tại | Có | Có thể bổ sung | Có |
+
+## 3. Các nhóm data chuẩn hóa
+
+Tên trường lồng nhau được viết bằng dấu chấm, ví dụ `metrics.views`. Mọi trường chưa quan sát hoặc chưa xác minh được giữ `null`; chỉ dùng `0`, `false` hoặc `[]` khi đã quan sát đúng giá trị đó. Các thời điểm dùng UTC.
+
+| field | datatype | description | note |
+| --- | --- | --- | --- |
+| `schema_version` | integer | Phiên bản format event. | |
+| `event_id` | string | ID của event thu thập. | Gửi lại cùng event thì giữ nguyên ID; lần cào mới tạo ID mới. |
+| `source` | string | Nền tảng cung cấp item. | `threads`, `tiktok`, `youtube`, `news`. |
+| `external_id` | string | ID của item trên nền tảng. | Cùng `source` xác định một item; thiếu ID ổn định thì chưa đưa vào tập item chuẩn hóa. |
+| `content_type` | string | Loại nội dung. | `video`, `post`, `quote`, `repost`, `article`. |
+| `url` | string | Địa chỉ công khai của item. | |
+| `published_at` | datetime UTC | Thời điểm đăng. | Không thay bằng `collected_at` khi thiếu. |
+| `collected_at` | datetime UTC | Thời điểm hệ thống thu thập. | |
+| `content` | object | Nội dung của item. | |
+| `content.title` | string | Tiêu đề gốc. | Không tự tạo tiêu đề giả. |
+| `content.text` | string | Phần chữ dùng để phân tích. | |
+| `content.tags` | string[] | Hashtag hoặc thẻ nội dung. | |
+| `content.language` | string | Ngôn ngữ nội dung. | |
+| `content.thumbnail_url` | string | Địa chỉ ảnh đại diện. | |
+| `content.duration_seconds` | integer | Thời lượng video, tính bằng giây. | |
+| `author` | object | Tác giả hoặc nguồn phát hành. | |
+| `author.external_id` | string | ID tài khoản, kênh hoặc nguồn phát hành. | Chỉ đếm channel độc lập khi định danh đủ tin cậy. |
+| `author.username` | string | Tên tài khoản trên nền tảng. | |
+| `author.display_name` | string | Tên hiển thị. | Không dùng riêng tên hiển thị để xác định channel độc lập. |
+| `author.followers` | integer | Số người theo dõi tại thời điểm quan sát. | |
+| `author.verified` | boolean | Trạng thái xác minh. | |
+| `metrics` | object | Một snapshot chỉ số tương tác. | Quan sát lại cùng item tạo snapshot mới, không tạo item mới; giữ cả khi chỉ số không đổi. |
+| `metrics.observed_at` | datetime UTC | Thời điểm quan sát chỉ số. | |
+| `metrics.method` | string | Phương thức lấy chỉ số. | `official_api`, `public_web`, `authenticated_web`. |
+| `metrics.views` | integer | Lượt xem hoặc lượt phát. | |
+| `metrics.likes` | integer | Lượt thích. | |
+| `metrics.comments` | integer | Lượt bình luận hoặc trả lời. | |
+| `metrics.shares` | integer | Lượt chia sẻ. | |
+| `metrics.reposts` | integer | Lượt đăng lại. | |
+| `metrics.quotes` | integer | Lượt trích dẫn. | |
+| `metrics.saves` | integer | Lượt lưu. | |
+| `discovery` | object | Đường phát hiện item. | Một item có thể có nhiều đường phát hiện nhưng chỉ được đếm một lần. |
+| `discovery.method` | string | Cách tìm thấy item. | `target_account`, `keyword_search`, `hashtag_search`, `rss`, `public_profile_web`, `authenticated_profile_web`. |
+| `discovery.scope` | string | Phạm vi tìm kiếm. | `seed`, `expanded`; không dùng để kết luận tác giả thuộc seed hay ngoài seed. |
+| `discovery.target` | string | Tài khoản, kênh hoặc RSS mục tiêu. | |
+| `discovery.query` | string | Từ khóa hoặc hashtag dẫn tới item. | |
+| `source_specific` | object | Data riêng của nền tảng, chưa có trường chung tương ứng. | Processor không phụ thuộc vào đây cho xử lý chung. |
+
+Kết quả trùng hệt trong cùng một lượt tìm kiếm không tạo thêm đường phát hiện hoặc bằng chứng mới. Việc một item xuất hiện ở nhiều truy vấn cũng không chứng minh topic lan rộng qua nhiều channel; phải đối chiếu định danh tác giả với danh sách seed của lần đánh giá.
+
+Các trường `source`, `content_type`, `metrics.method`, `discovery.method` và `discovery.scope` chỉ nhận các giá trị đã liệt kê trong bảng. `metrics.method` mô tả nhóm phương thức chung; tên API hoặc kỹ thuật thu thập cụ thể được giữ trong `source_specific`. `target_account` dùng chung cho tài khoản Threads, kênh YouTube và nhà sáng tạo TikTok để tránh tạo nhiều giá trị có cùng ý nghĩa. `public_profile_web` và `authenticated_profile_web` phân biệt đường phát hiện item; `public_web` và `authenticated_web` phân biệt môi trường quan sát chỉ số.
+
+## 4. Định dạng data chung
+
+Threads, TikTok, YouTube và RSS dùng cùng một cấu trúc event ngay tại scraper. Mỗi scraper phát event của mình vào Kafka topic riêng (`raw-threads`, `raw-tiktok`, `raw-youtube`, `raw-news`); tách topic không làm thay đổi format. Scraper chịu trách nhiệm map trường nguồn sang trường chung, giữ `null` khi không quan sát được giá trị và ghi phương thức thu thập. Các chỉ số có ý nghĩa khác nhau vẫn nằm ở trường riêng, không cộng gộp tại đây. Processor dùng các trường chung để loại trùng, ghép lịch sử quan sát, xử lý nội dung và phân tích trend; `source_specific` chỉ giữ data riêng cần truy vết.
+
+Topic riêng giúp quản lý việc thu thập và xử lý từng nguồn; khả năng chịu tải Kafka vẫn cần được đo và cấu hình theo số partition, broker và tốc độ consumer.
+
+```json
+{
+  "schema_version": 1,
+  "event_id": "event-001",
+  "source": "youtube",
+  "external_id": "abc123",
+  "content_type": "video",
+  "url": "https://example.com/content/abc123",
+  "published_at": "2026-10-15T10:00:00Z",
+  "collected_at": "2026-10-15T11:00:00Z",
+  "content": {
+    "title": "Tiêu đề nếu có",
+    "text": "Nội dung dùng để phân tích",
+    "tags": ["tu-khoa-1", "tu-khoa-2"],
+    "language": "vi",
+    "thumbnail_url": "https://example.com/thumbnail.jpg",
+    "duration_seconds": 120
+  },
+  "author": {
+    "external_id": "channel-or-user-id",
+    "username": "username",
+    "display_name": "Tên hiển thị hoặc tòa soạn",
+    "followers": 120000,
+    "verified": true
+  },
+  "metrics": {
+    "observed_at": "2026-10-15T11:00:00Z",
+    "method": "official_api",
+    "views": 150000,
+    "likes": 12000,
+    "comments": 800,
+    "shares": null,
+    "reposts": null,
+    "quotes": null,
+    "saves": null
+  },
+  "discovery": {
+    "method": "target_account",
+    "scope": "seed",
+    "target": "channel-or-account",
+    "query": null
+  },
+  "source_specific": {}
+}
+```
+
+Ví dụ JSON trên biểu diễn một event thu thập với một snapshot `metrics` và một đường `discovery`; nó không phải toàn bộ lịch sử của item. Khi gửi lại chính event này, giữ nguyên `event_id` để nhận ra bản gửi trùng; lần cào mới tạo `event_id` mới. Những lần quan sát và đường phát hiện khác của cùng `(source, external_id)` phải được giữ riêng, không thay thế các lần trước.
+
+## 5. Quy tắc ánh xạ chỉ số
+
+| Trường chung | TikTok | YouTube | Threads | Tin tức RSS |
+| --- | --- | --- | --- | --- |
+| `views` | `playCount` | `viewCount` | `views` nếu được phép truy cập | `null` |
+| `likes` | `diggCount` | `likeCount` | `likes` | `null` |
+| `comments` | `commentCount` | `commentCount` | `replies` | `null` |
+| `shares` | `shareCount` | `null` | `shares` nếu được phép truy cập | `null` |
+| `reposts` | `null` | `null` | `reposts` | `null` |
+| `quotes` | `null` | `null` | `quotes` | `null` |
+| `saves` | `collectCount` | `null` | `null` | `null` |
+
+## 6. Quy tắc xử lý data thiếu
+
+- Mọi trường đã định nghĩa nhưng chưa quan sát hoặc chưa xác minh được giá trị phải giữ `null` ở data thô. Không tự điền default value cho thời gian, số đếm, trạng thái, nội dung hoặc định danh.
+- `0` chỉ dùng khi nguồn thực sự cung cấp giá trị bằng không; `false` chỉ dùng khi trạng thái được xác nhận là sai; `[]` chỉ dùng khi đã kiểm tra và tập kết quả thực sự rỗng. Khi chưa biết, dùng `null`.
+- Với post card Threads đã parse đầy đủ, control `Reply` có mặt nhưng ô counter trống được xác nhận là `metrics.comments = 0`; thiếu control, card không đầy đủ hoặc parser lỗi thì giữ `null`.
+- Nếu biết nguyên nhân thiếu data, ghi nhận riêng nguyên nhân như nguồn không cung cấp, không có quyền, lần cào lỗi hoặc trường không áp dụng; giá trị của trường vẫn là `null`.
+- Không chuyển chỉ số không tồn tại của News hoặc YouTube thành `0`.
+- Không gộp `shares`, `reposts`, `quotes` và `saves` ngay tại tầng thu thập.
+- Không tự tạo thời gian đăng, chỉ số tương tác hoặc thông tin tác giả khi nguồn không cung cấp.
+- Bản ghi thiếu `published_at` có thể được giữ để kiểm tra, nhưng không được dùng để tính bài mới, độ mới hoặc tốc độ tăng theo cửa sổ cho đến khi thời gian được xác minh. `collected_at` là thời điểm cào thực tế, không thay thế `published_at`.
+- Nếu thiếu định danh channel đáng tin cậy, không đưa item vào phép đếm channel độc lập; nếu thiếu data cần thiết cho TrendScore, giữ điểm là `null` thay vì tính như thể giá trị thiếu bằng không.
+- Preprocessing có thể làm sạch và tạo data suy ra riêng, nhưng phải giữ giá trị thô và trạng thái thiếu ban đầu để còn truy vết; không ghi đè `null` bằng giá trị suy đoán.
+
+## 7. Snapshot chỉ số
+
+- Không ghi đè và làm mất lịch sử chỉ số khi thu thập lại cùng một nội dung.
+- Mỗi snapshot phải chứa `observed_at`, phương thức thu thập và các giá trị quan sát tại thời điểm đó.
+- Hai lần quan sát có cùng chỉ số vẫn là hai mốc thời gian có ích để xác định mức tăng quan sát được bằng không; kết quả lặp của chính một lượt cào hoặc lần gửi lại không tạo snapshot thứ hai.
+- Khi cào lại mà không quan sát được chỉ số, không tạo snapshot giả với các giá trị bằng không.
+- Chuỗi snapshot của cùng item được dùng để tính tốc độ tăng và gia tốc của lượt xem, tương tác. Độ lan rộng qua channel được tính từ các item liên quan theo từng cửa sổ, không suy ra từ metric của một item.
+- Việc phát hiện trend không được chỉ dựa vào tổng chỉ số tại một thời điểm.
+
+Ví dụ:
+
+```text
+10:00 - 10.000 lượt xem, 500 lượt thích
+10:30 - 18.000 lượt xem, 900 lượt thích
+11:00 - 35.000 lượt xem, 1.700 lượt thích
+```
+
+## 8. Giới hạn diễn giải
+
+- Threads có thể trả data khác nhau tùy quyền của ứng dụng, trạng thái xét duyệt và loại tài khoản.
+- Chỉ số lấy từ giao diện công khai phải ghi rõ phương thức thu thập và không mặc định có độ tin cậy bằng API chính thức.
+- Data từ News RSS phản ánh số lượng bài báo và số nguồn đề cập, không phản ánh trực tiếp lượt đọc hoặc tương tác của độc giả.
+- Data chỉ đại diện cho tập tài khoản, kênh và nguồn tin mà hệ thống theo dõi.
+
+## 9. Cách sử dụng một item đã chuẩn hóa
+
+- Item là một nội dung duy nhất, được nhận diện bằng `source` và `external_id`; kết quả tìm kiếm lặp lại không tạo item mới.
+- Cào lại item cũ không làm tăng số post mới. Nếu nội dung hoặc chỉ số thay đổi, giữ cùng định danh item và ghi nhận lần quan sát mới thay vì bỏ qua thay đổi hoặc ghi đè mất lịch sử.
+- Ưu tiên quan sát lại item thuộc topic đang theo dõi trong giới hạn quota; không cần chủ động cào lại mọi item cũ. Khi tình cờ gặp lại item, tận dụng data mới nếu thực sự quan sát được.
+- `published_at` dùng để xếp bài mới vào cửa sổ thời gian, kể cả khi bài được thu thập muộn.
+- `collected_at` dùng để đo độ trễ và nhận biết hệ thống có bỏ lỡ một khoảng thu thập hay không.
+- Các snapshot `metrics` của cùng item được lưu theo `observed_at`; lần đầu quan sát chưa cho biết tốc độ tăng tương tác của item.
+- `author.external_id` hoặc định danh nguồn phát hành ổn định dùng để đếm số tài khoản, kênh hay tòa soạn độc lập; không dùng số item thay cho số nguồn.
+- `author.followers` chỉ hỗ trợ phân tầng quy mô tài khoản khi thực sự có data; không suy ra tài khoản nhỏ từ việc không có số người theo dõi.
+- `discovery.scope` phân biệt cách item được tìm thấy; channel thuộc seed hay ngoài seed được xác định từ định danh channel và danh sách seed dùng cho lần đánh giá. Một post của channel seed xuất hiện trong kết quả search vẫn là post của channel seed.
+- Mã topic hoặc trend được gán sau bước so khớp ngữ nghĩa và theo dõi qua các batch; không phải thuộc tính do scraper tự xác định.
