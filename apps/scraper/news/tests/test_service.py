@@ -1,0 +1,154 @@
+"""Verify News poll orchestration, file mirroring, and event publication."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from trend_contracts import (
+    RAW_POST_SCHEMA_VERSION,
+    ContentType,
+    DiscoveryMethod,
+    DiscoveryScope,
+    HealthStatus,
+    RawPostEvent,
+    Source,
+    SourceHealthEvent,
+)
+
+from news_scraper.collector import PublisherResult
+from news_scraper.config import PublisherSeed, ScraperSettings
+from news_scraper.service import NewsScraperService
+from scraper_shared.logging import configure_logging
+
+
+def raw_event() -> RawPostEvent:
+    """Create one contract-shaped News event for service tests."""
+
+    return RawPostEvent(
+        schema_version=RAW_POST_SCHEMA_VERSION,
+        event_id="event-1",
+        source=Source.NEWS,
+        external_id="https://example.com/story",
+        content_type=ContentType.ARTICLE,
+        url="https://example.com/story",
+        published_at=None,
+        collected_at="2026-10-23T01:00:00Z",
+        content={
+            "title": "Story",
+            "text": "Summary",
+            "tags": None,
+            "language": "vi",
+            "thumbnail_url": None,
+            "duration_seconds": None,
+        },
+        author={
+            "external_id": "example.com",
+            "username": None,
+            "display_name": "Example",
+            "followers": None,
+            "verified": None,
+        },
+        metrics=None,
+        discovery={
+            "method": DiscoveryMethod.RSS,
+            "scope": DiscoveryScope.SEED,
+            "target": "https://example.com/rss",
+            "query": None,
+        },
+        source_specific={"rss": {"feed_urls": ["https://example.com/rss"], "observations": []}},
+    )
+
+
+class FakePublisher:
+    """Capture events without requiring a Kafka broker."""
+
+    def __init__(self) -> None:
+        """Initialize captured raw and health event buffers."""
+
+        self.raw: list[RawPostEvent] = []
+        self.health: list[SourceHealthEvent] = []
+
+    def publish_raw_posts(self, events) -> int:
+        """Capture raw events and report them as acknowledged."""
+
+        self.raw.extend(events)
+        return len(self.raw)
+
+    def publish_source_health(self, event: SourceHealthEvent) -> None:
+        """Capture one source health event."""
+
+        self.health.append(event)
+
+
+class ServiceTests(unittest.TestCase):
+    """Verify one-poll status and diagnostic artifact behavior."""
+
+    def setUp(self) -> None:
+        """Provide deterministic settings, seed, logger, and identifiers."""
+
+        self.seed = PublisherSeed(
+            name="example",
+            publisher_id="example.com",
+            publisher_name="Example",
+            feed_urls=("https://example.com/rss",),
+        )
+        self.settings = ScraperSettings("kafka:9092", "news-test", 1.0, Path("seeds.json"), 1.0, 1, 10)
+        self.publisher = FakePublisher()
+        self.identities = iter(["01900000-0000-7000-8000-000000000001", "01900000-0000-7000-8000-000000000002"])
+
+    def service(self) -> NewsScraperService:
+        """Create a deterministic service for one test."""
+
+        return NewsScraperService(
+            self.settings,
+            {"example": self.seed},
+            self.publisher,
+            configure_logging("news"),
+            clock=lambda: datetime(2026, 10, 23, 1, 0, tzinfo=timezone.utc),
+            id_factory=lambda: next(self.identities),
+        )
+
+    @patch("news_scraper.service.discover_feed_urls", return_value=["https://example.com/rss"])
+    @patch("news_scraper.service.collect_publisher")
+    def test_healthy_poll_writes_same_events_and_publishes_health(self, collect, _discover) -> None:
+        """Mirror the Kafka payloads under the poll ID and report success."""
+
+        collect.return_value = PublisherResult(self.seed, 1, 1, 0, 1, [raw_event()])
+        with TemporaryDirectory() as directory:
+            result = self.service().run_poll(["example"], Path(directory))
+            self.assertEqual(result.status, HealthStatus.HEALTHY)
+            self.assertEqual(result.items_published, 1)
+            raw_path = result.output_dir / "raw-news.jsonl"
+            health_path = result.output_dir / "source-health.jsonl"
+            self.assertEqual(json.loads(raw_path.read_text(encoding="utf-8"))["event_id"], "event-1")
+            health = json.loads(health_path.read_text(encoding="utf-8"))
+            self.assertEqual(health["status"], "HEALTHY")
+            self.assertEqual(health["last_success_at"], health["observed_at"])
+        self.assertEqual(self.publisher.raw[0]["event_id"], "event-1")
+        self.assertEqual(self.publisher.health[0]["status"], HealthStatus.HEALTHY)
+
+    @patch("news_scraper.service.discover_feed_urls", side_effect=OSError("offline"))
+    def test_failed_source_reports_down_without_inventing_success(self, _discover) -> None:
+        """Publish DOWN when no feed can be collected and omit success time."""
+
+        result = self.service().run_poll(["example"])
+        self.assertEqual(result.status, HealthStatus.DOWN)
+        self.assertEqual(result.items_published, 0)
+        self.assertNotIn("last_success_at", self.publisher.health[0])
+
+    def test_unknown_publisher_fails_before_publication(self) -> None:
+        """Reject a command that names an unconfigured publisher seed."""
+
+        with self.assertRaisesRegex(ValueError, "Unknown News publisher"):
+            self.service().run_poll(["missing"])
+        self.assertEqual(self.publisher.raw, [])
+        self.assertEqual(self.publisher.health, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

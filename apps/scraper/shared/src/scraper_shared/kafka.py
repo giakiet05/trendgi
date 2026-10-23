@@ -1,0 +1,146 @@
+"""Publish validated scraper events with broker delivery confirmation."""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from dataclasses import dataclass
+from typing import Callable, Iterable, Protocol
+
+from trend_contracts import (
+    RAW_TOPIC_BY_SOURCE,
+    SOURCE_HEALTH_TOPIC,
+    RawPostEvent,
+    Source,
+    SourceHealthEvent,
+)
+
+from scraper_shared.validation import validate_raw_post, validate_source_health
+
+
+class PublishError(RuntimeError):
+    """Report an unconfirmed or failed Kafka delivery to the caller."""
+
+
+class ProducerClient(Protocol):
+    """Describe the small producer surface used by KafkaPublisher for testing."""
+
+    def produce(self, topic: str, *, key: bytes, value: bytes, on_delivery: Callable[[object | None, object], None]) -> None:
+        """Enqueue one record and register its eventual delivery callback."""
+
+    def poll(self, timeout: float) -> int:
+        """Serve delivery callbacks, waiting up to timeout seconds."""
+
+    def flush(self, timeout: float) -> int:
+        """Return the count still undelivered after the timeout."""
+
+
+@dataclass(frozen=True, slots=True)
+class KafkaConfig:
+    """Hold the broker endpoint and bounded delivery timeout."""
+
+    bootstrap_servers: str
+    client_id: str
+    delivery_timeout_seconds: float = 30.0
+
+    def __post_init__(self) -> None:
+        """Reject unusable Kafka settings before constructing a producer."""
+
+        if not self.bootstrap_servers.strip() or not self.client_id.strip():
+            raise ValueError("Kafka bootstrap_servers and client_id must be nonempty")
+        if not math.isfinite(self.delivery_timeout_seconds) or self.delivery_timeout_seconds <= 0:
+            raise ValueError("Kafka delivery_timeout_seconds must be positive")
+
+
+class KafkaPublisher:
+    """Share topic routing, serialization, and confirmed delivery across scrapers."""
+
+    def __init__(self, config: KafkaConfig, producer: ProducerClient | None = None) -> None:
+        """Create a Kafka client unless a test or caller supplies one."""
+
+        self._config = config
+        if producer is None:
+            from confluent_kafka import Producer
+
+            producer = Producer(
+                {
+                    "bootstrap.servers": config.bootstrap_servers,
+                    "client.id": config.client_id,
+                    "enable.idempotence": True,
+                    "acks": "all",
+                    "message.timeout.ms": int(config.delivery_timeout_seconds * 1000),
+                }
+            )
+        self._producer = producer
+        self._closed = False
+
+    def publish_raw_post(self, event: RawPostEvent) -> None:
+        """Send one raw event and return only after broker confirmation."""
+
+        self.publish_raw_posts((event,))
+
+    def publish_raw_posts(self, events: Iterable[RawPostEvent]) -> int:
+        """Batch raw events and return the count confirmed by Kafka."""
+
+        records: list[tuple[str, bytes, bytes]] = []
+        for event in events:
+            validate_raw_post(event)
+            source = Source(event["source"])
+            records.append((RAW_TOPIC_BY_SOURCE[source], f'{source}:{event["external_id"]}'.encode("utf-8"), _encode(event)))
+        self._publish_records(records)
+        return len(records)
+
+    def publish_source_health(self, event: SourceHealthEvent) -> None:
+        """Send one poll outcome keyed by its source for ordered observations."""
+
+        validate_source_health(event)
+        self._publish_records([(SOURCE_HEALTH_TOPIC, event["source"].encode("utf-8"), _encode(event))])
+
+    def _publish_records(self, records: list[tuple[str, bytes, bytes]]) -> None:
+        """Poll callbacks until all records are acknowledged or delivery is uncertain."""
+
+        if self._closed:
+            raise PublishError("Kafka publisher is closed")
+        if not records:
+            return
+        pending = len(records)
+        errors: list[str] = []
+
+        def on_delivery(error: object | None, _message: object) -> None:
+            """Track each SDK delivery result without logging record content."""
+
+            nonlocal pending
+            pending -= 1
+            if error is not None:
+                errors.append(str(error))
+
+        deadline = time.monotonic() + self._config.delivery_timeout_seconds
+        try:
+            for topic, key, value in records:
+                self._producer.produce(topic, key=key, value=value, on_delivery=on_delivery)
+                self._producer.poll(0)
+            while pending and time.monotonic() < deadline:
+                self._producer.poll(min(0.2, max(0.0, deadline - time.monotonic())))
+        except Exception as error:
+            raise PublishError("Kafka could not enqueue or poll records") from error
+        if pending:
+            raise PublishError(f"Kafka delivery unconfirmed for {pending} record(s)")
+        if errors:
+            raise PublishError(f"Kafka rejected {len(errors)} record(s): {errors[0]}")
+
+    def close(self) -> None:
+        """Flush outstanding records and reject an incomplete shutdown."""
+
+        if self._closed:
+            return
+        remaining = self._producer.flush(self._config.delivery_timeout_seconds)
+        if remaining:
+            raise PublishError(f"Kafka shutdown left {remaining} record(s) undelivered")
+        self._closed = True
+
+
+def _encode(event: RawPostEvent | SourceHealthEvent) -> bytes:
+    """Serialize an already validated event as compact UTF-8 JSON."""
+
+    return json.dumps(event, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")

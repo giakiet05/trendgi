@@ -1,0 +1,8 @@
+**
+!packages/contracts/**
+!apps/scraper/shared/**
+!apps/scraper/news/**
+apps/scraper/news/tmp/
+apps/scraper/news/tests/
+**/__pycache__/
+**/*.py[cod]

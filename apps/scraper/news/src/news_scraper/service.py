@@ -1,0 +1,202 @@
+"""Orchestrate one News poll from configured RSS seeds to Kafka."""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Iterable, Protocol
+from uuid import uuid7
+from xml.etree import ElementTree
+
+from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent
+
+from news_scraper.collector import collect_publisher, discover_feed_urls
+from news_scraper.config import PublisherSeed, ScraperSettings
+from scraper_shared.logging import log_event
+from scraper_shared.validation import validate_raw_post, validate_source_health
+
+
+class EventPublisher(Protocol):
+    """Describe the Kafka publishing surface required by the News service."""
+
+    def publish_raw_posts(self, events: Iterable[RawPostEvent]) -> int:
+        """Publish raw post events and return the acknowledged count."""
+
+    def publish_source_health(self, event: SourceHealthEvent) -> None:
+        """Publish the final observed source health event."""
+
+
+@dataclass(frozen=True, slots=True)
+class PollResult:
+    """Summarize one completed News collection and publication attempt."""
+
+    poll_id: str
+    status: HealthStatus
+    publishers_requested: int
+    publishers_failed: int
+    feeds_discovered: int
+    feeds_collected: int
+    feed_failures: int
+    item_occurrences: int
+    items_published: int
+    output_dir: Path | None
+
+
+def _utc_now() -> datetime:
+    """Return the current timezone-aware UTC time."""
+
+    return datetime.now(timezone.utc)
+
+
+def _new_id() -> str:
+    """Generate a UUIDv7 identity for a poll or health observation."""
+
+    return str(uuid7())
+
+
+def _utc_iso(value: datetime) -> str:
+    """Format one timezone-aware time as UTC ISO 8601."""
+
+    if value.tzinfo is None:
+        raise ValueError("timestamp has no timezone")
+    return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _write_jsonl(path: Path, records: Iterable[dict[str, object]]) -> None:
+    """Atomically write compact UTF-8 JSON lines for a diagnostic poll mirror."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid7()}.tmp")
+    try:
+        with temporary.open("x", encoding="utf-8") as output:
+            for record in records:
+                output.write(json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
+        temporary.replace(path)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+class NewsScraperService:
+    """Collect selected publishers, mirror test artifacts, and publish Kafka events."""
+
+    def __init__(
+        self,
+        settings: ScraperSettings,
+        seeds: dict[str, PublisherSeed],
+        publisher: EventPublisher,
+        logger: logging.Logger,
+        clock: Callable[[], datetime] = _utc_now,
+        id_factory: Callable[[], str] = _new_id,
+    ) -> None:
+        """Bind validated configuration and replaceable external boundaries."""
+
+        self._settings = settings
+        self._seeds = seeds
+        self._publisher = publisher
+        self._logger = logger
+        self._clock = clock
+        self._id_factory = id_factory
+
+    def run_poll(self, selected_publishers: list[str] | None = None, output_root: Path | None = None) -> PollResult:
+        """Execute one bounded poll and publish raw plus health events."""
+
+        selected_names = list(dict.fromkeys(selected_publishers or self._seeds.keys()))
+        unknown = sorted(set(selected_names) - self._seeds.keys())
+        if unknown:
+            raise ValueError(f"Unknown News publisher seeds: {', '.join(unknown)}")
+        if not selected_names:
+            raise ValueError("At least one News publisher seed is required")
+
+        poll_id = self._id_factory()
+        log_event(self._logger, logging.INFO, "poll_started", source="news", poll_id=poll_id)
+        all_events: list[RawPostEvent] = []
+        publishers_failed = 0
+        feeds_discovered = 0
+        feeds_collected = 0
+        feed_failures = 0
+        item_occurrences = 0
+
+        for name in selected_names:
+            seed = self._seeds[name]
+            try:
+                feed_urls = discover_feed_urls(seed, self._settings.http_timeout_seconds)
+                result = collect_publisher(
+                    seed,
+                    feed_urls,
+                    self._settings.limit_per_feed,
+                    self._settings.http_timeout_seconds,
+                    self._settings.workers,
+                    self._logger,
+                    poll_id,
+                )
+            except (OSError, ValueError, ElementTree.ParseError) as error:
+                publishers_failed += 1
+                log_event(
+                    self._logger,
+                    logging.ERROR,
+                    "publisher_failed",
+                    source="news",
+                    poll_id=poll_id,
+                    target_id=name,
+                    error_code=type(error).__name__,
+                )
+                continue
+            feeds_discovered += result.feeds_discovered
+            feeds_collected += result.feeds_collected
+            feed_failures += result.feed_failures
+            item_occurrences += result.item_occurrences
+            all_events.extend(result.events)
+
+        for event in all_events:
+            validate_raw_post(event)
+        if feeds_collected == 0 and publishers_failed:
+            status = HealthStatus.DOWN
+        elif publishers_failed or feed_failures:
+            status = HealthStatus.DEGRADED
+        else:
+            status = HealthStatus.HEALTHY
+
+        observed_at = _utc_iso(self._clock())
+        health = SourceHealthEvent(
+            schema_version=SOURCE_HEALTH_SCHEMA_VERSION,
+            event_id=self._id_factory(),
+            source=Source.NEWS,
+            observed_at=observed_at,
+            status=status,
+        )
+        if status is HealthStatus.HEALTHY:
+            health["last_success_at"] = observed_at
+        validate_source_health(health)
+
+        output_dir = output_root / poll_id if output_root is not None else None
+        if output_dir is not None:
+            _write_jsonl(output_dir / "raw-news.jsonl", all_events)
+            _write_jsonl(output_dir / "source-health.jsonl", [health])
+
+        items_published = self._publisher.publish_raw_posts(all_events)
+        self._publisher.publish_source_health(health)
+        log_event(
+            self._logger,
+            logging.INFO if status is HealthStatus.HEALTHY else logging.WARNING,
+            "poll_completed",
+            source="news",
+            poll_id=poll_id,
+            error_code=None if status is HealthStatus.HEALTHY else status.value,
+            item_count=items_published,
+        )
+        return PollResult(
+            poll_id=poll_id,
+            status=status,
+            publishers_requested=len(selected_names),
+            publishers_failed=publishers_failed,
+            feeds_discovered=feeds_discovered,
+            feeds_collected=feeds_collected,
+            feed_failures=feed_failures,
+            item_occurrences=item_occurrences,
+            items_published=items_published,
+            output_dir=output_dir,
+        )

@@ -1,0 +1,162 @@
+{
+  "publishers": [
+    {
+      "name": "vnexpress",
+      "rss_index_url": "https://vnexpress.net/rss",
+      "publisher_id": "vnexpress.net",
+      "publisher_name": "VnExpress"
+    },
+    {
+      "name": "tuoitre",
+      "rss_index_url": "https://tuoitre.vn/rss.htm",
+      "publisher_id": "tuoitre.vn",
+      "publisher_name": "Tuổi Trẻ",
+      "default_timezone": "Asia/Ho_Chi_Minh"
+    },
+    {
+      "name": "thanhnien",
+      "rss_index_url": "https://thanhnien.vn/rss.html",
+      "publisher_id": "thanhnien.vn",
+      "publisher_name": "Thanh Niên"
+    },
+    {
+      "name": "dantri",
+      "rss_index_url": "https://dantri.com.vn/rss.htm",
+      "publisher_id": "dantri.com.vn",
+      "publisher_name": "Dân Trí"
+    },
+    {
+      "name": "tienphong",
+      "publisher_id": "tienphong.vn",
+      "publisher_name": "Tiền Phong",
+      "feed_urls": ["https://tienphong.vn/rss/home.rss"]
+    },
+    {
+      "name": "nhandan",
+      "publisher_id": "nhandan.vn",
+      "publisher_name": "Nhân Dân",
+      "feed_urls": ["https://nhandan.vn/rss/home.rss"]
+    },
+    {
+      "name": "qdnd",
+      "rss_index_url": "https://www.qdnd.vn/rss",
+      "publisher_id": "qdnd.vn",
+      "publisher_name": "Quân đội nhân dân"
+    },
+    {
+      "name": "vietnamplus",
+      "publisher_id": "vietnamplus.vn",
+      "publisher_name": "VietnamPlus",
+      "feed_urls": ["https://www.vietnamplus.vn/rss/home.rss"]
+    },
+    {
+      "name": "vietnamnet",
+      "publisher_id": "vietnamnet.vn",
+      "publisher_name": "VietNamNet",
+      "feed_urls": ["https://vietnamnet.vn/home.rss"]
+    },
+    {
+      "name": "infonet",
+      "rss_index_url": "https://infonet.vietnamnet.vn/rss",
+      "publisher_id": "infonet.vietnamnet.vn",
+      "publisher_name": "Infonet"
+    },
+    {
+      "name": "bnews",
+      "rss_index_url": "https://bnews.vn/rss.html",
+      "publisher_id": "bnews.vn",
+      "publisher_name": "Bnews"
+    },
+    {
+      "name": "vneconomy",
+      "rss_index_url": "https://vneconomy.vn/rss.html",
+      "publisher_id": "vneconomy.vn",
+      "publisher_name": "VnEconomy"
+    },
+    {
+      "name": "vov",
+      "publisher_id": "vov.vn",
+      "publisher_name": "VOV",
+      "feed_urls": ["https://vov.vn/rss/"]
+    },
+    {
+      "name": "vtv",
+      "rss_index_url": "https://vtv.vn/rss.htm",
+      "publisher_id": "vtv.vn",
+      "publisher_name": "VTV"
+    },
+    {
+      "name": "suckhoedoisong",
+      "publisher_id": "suckhoedoisong.vn",
+      "publisher_name": "Sức khỏe và Đời sống",
+      "feed_urls": ["https://suckhoedoisong.vn/rss"]
+    },
+    {
+      "name": "congthuong",
+      "rss_index_url": "https://congthuong.vn/rss",
+      "publisher_id": "congthuong.vn",
+      "publisher_name": "Báo Công Thương"
+    },
+    {
+      "name": "hanoimoi",
+      "rss_index_url": "https://hanoimoi.vn/rss",
+      "publisher_id": "hanoimoi.vn",
+      "publisher_name": "Hà Nội Mới",
+      "feed_path_prefixes": ["/rss/"]
+    },
+    {
+      "name": "sggp",
+      "publisher_id": "sggp.org.vn",
+      "publisher_name": "Sài Gòn Giải Phóng",
+      "feed_urls": ["https://www.sggp.org.vn/rss/home.rss"]
+    },
+    {
+      "name": "cand",
+      "publisher_id": "cand.vn",
+      "publisher_name": "Công an Nhân dân",
+      "feed_urls": ["https://cand.vn/rss/home.rss"]
+    },
+    {
+      "name": "giaoducthoidai",
+      "publisher_id": "giaoducthoidai.vn",
+      "publisher_name": "Giáo dục và Thời đại",
+      "feed_urls": ["https://giaoducthoidai.vn/rss/home.rss"]
+    },
+    {
+      "name": "baodautu",
+      "rss_index_url": "https://baodautu.vn/rssMain.html",
+      "publisher_id": "baodautu.vn",
+      "publisher_name": "Báo Đầu Tư"
+    },
+    {
+      "name": "cafef",
+      "rss_index_url": "https://cafef.vn/index.rss",
+      "publisher_id": "cafef.vn",
+      "publisher_name": "CafeF"
+    },
+    {
+      "name": "soha",
+      "rss_index_url": "https://soha.vn/index.rss",
+      "publisher_id": "soha.vn",
+      "publisher_name": "Soha"
+    },
+    {
+      "name": "kenh14",
+      "publisher_id": "kenh14.vn",
+      "publisher_name": "Kenh14",
+      "feed_urls": ["https://kenh14.vn/rss/home.rss"]
+    },
+    {
+      "name": "nguoiduatin",
+      "rss_index_url": "https://www.nguoiduatin.vn/rss.html",
+      "publisher_id": "nguoiduatin.vn",
+      "publisher_name": "Người Đưa Tin Pháp Luật"
+    },
+    {
+      "name": "vietnamnews",
+      "rss_index_url": "https://vietnamnews.vn/rss",
+      "publisher_id": "vietnamnews.vn",
+      "publisher_name": "Viet Nam News"
+    }
+  ]
+}

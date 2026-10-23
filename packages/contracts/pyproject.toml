@@ -1,0 +1,10 @@
+[build-system]
+requires = ["uv_build>=0.12.24,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "trend-contracts"
+version = "0.1.0"
+description = "Shared data contracts for the trend ingestion pipeline"
+requires-python = ">=3.14"
+dependencies = []

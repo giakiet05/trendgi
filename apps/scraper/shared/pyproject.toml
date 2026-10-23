@@ -1,0 +1,13 @@
+[build-system]
+requires = ["uv_build>=0.12.24,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "scraper-shared"
+version = "0.1.0"
+description = "Shared Kafka publishing, validation, and structured logging for scrapers"
+requires-python = ">=3.14"
+dependencies = [
+    "confluent-kafka>=2.3,<3",
+    "trend-contracts",
+]

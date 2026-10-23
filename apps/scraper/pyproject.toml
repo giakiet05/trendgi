@@ -1,0 +1,12 @@
+[project]
+name = "thesis-scrapers"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.uv.workspace]
+members = ["shared", "news"]
+
+[tool.uv.sources]
+scraper-shared = { workspace = true }
+trend-contracts = { path = "../../packages/contracts" }

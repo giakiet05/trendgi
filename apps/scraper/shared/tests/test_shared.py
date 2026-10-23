@@ -1,0 +1,214 @@
+"""Exercise shared validation, Kafka acknowledgments, and operational logging."""
+
+import io
+import json
+import logging
+import unittest
+from copy import deepcopy
+from uuid import uuid7
+
+from trend_contracts import (
+    RAW_POST_SCHEMA_VERSION,
+    RAW_TOPIC_BY_SOURCE,
+    SOURCE_HEALTH_SCHEMA_VERSION,
+    SOURCE_HEALTH_TOPIC,
+    ContentType,
+    DiscoveryMethod,
+    DiscoveryScope,
+    HealthStatus,
+    Source,
+)
+
+from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.logging import JsonFormatter, log_event
+from scraper_shared.validation import validate_raw_post, validate_source_health
+
+
+def raw_event() -> dict:
+    """Create one complete RSS event with unobserved metrics left null."""
+
+    return {
+        "schema_version": RAW_POST_SCHEMA_VERSION,
+        "event_id": "cba60c5e70f4475e80d0adc23da4e927",
+        "source": Source.NEWS,
+        "external_id": "https://example.vn/article",
+        "content_type": ContentType.ARTICLE,
+        "url": "https://example.vn/article",
+        "published_at": None,
+        "collected_at": "2026-10-22T09:00:00Z",
+        "content": {"title": "News", "text": "Text", "tags": None, "language": "vi", "thumbnail_url": None, "duration_seconds": None},
+        "author": {"external_id": "example.vn", "username": None, "display_name": "Example", "followers": None, "verified": None},
+        "metrics": None,
+        "discovery": {
+            "method": DiscoveryMethod.RSS,
+            "scope": DiscoveryScope.SEED,
+            "target": "https://example.vn/rss",
+            "query": None,
+        },
+        "source_specific": {"rss": {"guid": None}},
+    }
+
+
+class FakeProducer:
+    """Emulate queued records and callback results without a broker."""
+
+    def __init__(self, *, failure: str | None = None, never_ack: bool = False) -> None:
+        """Select successful, failed, or absent delivery callbacks."""
+
+        self.records: list[tuple[str, bytes, bytes]] = []
+        self.callbacks: list = []
+        self.failure = failure
+        self.never_ack = never_ack
+
+    def produce(self, topic: str, *, key: bytes, value: bytes, on_delivery) -> None:
+        """Capture the broker record and delay its delivery callback."""
+
+        self.records.append((topic, key, value))
+        self.callbacks.append(on_delivery)
+
+    def poll(self, timeout: float) -> int:
+        """Report queued delivery results unless configured to withhold them."""
+
+        if not self.never_ack:
+            while self.callbacks:
+                self.callbacks.pop(0)(self.failure, object())
+        return 0
+
+    def flush(self, timeout: float) -> int:
+        """Return the count of callbacks still outstanding."""
+
+        self.poll(timeout)
+        return len(self.callbacks)
+
+
+class ContractTests(unittest.TestCase):
+    """Verify nullable observations and closed fields from the shared schema."""
+
+    def test_news_event_with_missing_metrics_is_valid(self) -> None:
+        """Keep unobserved publication time and engagement as null."""
+
+        validate_raw_post(raw_event())
+
+    def test_observed_zero_differs_from_missing_snapshot(self) -> None:
+        """Allow a real zero but reject a snapshot with no observed counter."""
+
+        event = raw_event()
+        event["metrics"] = {"observed_at": event["collected_at"], "method": "public_web", **{name: None for name in ("views", "likes", "comments", "shares", "reposts", "quotes", "saves")}}
+        with self.assertRaisesRegex(ValueError, "at least one observed"):
+            validate_raw_post(event)
+        event["metrics"]["comments"] = 0
+        validate_raw_post(event)
+
+    def test_rejects_wrong_enum_nested_field_and_naive_time(self) -> None:
+        """Reject malformed values before the producer can enqueue them."""
+
+        event = raw_event()
+        event["source"] = ["news"]
+        with self.assertRaises(ValueError):
+            validate_raw_post(event)
+        event = raw_event()
+        event["author"]["followers"] = False
+        with self.assertRaises(ValueError):
+            validate_raw_post(event)
+        event = raw_event()
+        event["collected_at"] = "2026-10-22T09:00:00"
+        with self.assertRaises(ValueError):
+            validate_raw_post(event)
+        event = raw_event()
+        event["unexpected"] = "field"
+        with self.assertRaises(ValueError):
+            validate_raw_post(event)
+
+    def test_health_requires_uuid7_and_utc_success_time(self) -> None:
+        """Accept real poll observations and reject invented or future success."""
+
+        health = {
+            "schema_version": SOURCE_HEALTH_SCHEMA_VERSION,
+            "event_id": str(uuid7()),
+            "source": Source.NEWS,
+            "observed_at": "2026-10-22T09:00:00Z",
+            "status": HealthStatus.HEALTHY,
+        }
+        validate_source_health(health)
+        health["schema_version"] = SOURCE_HEALTH_SCHEMA_VERSION + 1
+        with self.assertRaisesRegex(ValueError, "health.schema_version"):
+            validate_source_health(health)
+        health["schema_version"] = SOURCE_HEALTH_SCHEMA_VERSION
+        health["last_success_at"] = "2026-10-22T09:01:00Z"
+        with self.assertRaises(ValueError):
+            validate_source_health(health)
+
+
+class PublisherTests(unittest.TestCase):
+    """Verify topic routing and acknowledgment without running Kafka."""
+
+    def setUp(self) -> None:
+        """Provide a bounded publisher configuration for each test."""
+
+        self.config = KafkaConfig("kafka:9092", "news-scraper", 0.01)
+
+    def test_raw_and_health_routes_with_confirmed_delivery(self) -> None:
+        """Route by source and retain serialized nulls after broker acknowledgment."""
+
+        fake = FakeProducer()
+        publisher = KafkaPublisher(self.config, fake)
+        event = raw_event()
+        self.assertEqual(publisher.publish_raw_posts([event, deepcopy(event)]), 2)
+        self.assertEqual(fake.records[0][0:2], ("raw-news", b"news:https://example.vn/article"))
+        payload = json.loads(fake.records[0][2])
+        self.assertEqual(payload["source"], "news")
+        self.assertIsNone(payload["metrics"])
+        health = {
+            "schema_version": SOURCE_HEALTH_SCHEMA_VERSION,
+            "event_id": str(uuid7()),
+            "source": Source.NEWS,
+            "observed_at": event["collected_at"],
+            "status": HealthStatus.HEALTHY,
+        }
+        publisher.publish_source_health(health)
+        self.assertEqual(RAW_TOPIC_BY_SOURCE[Source.NEWS], "raw-news")
+        self.assertEqual(fake.records[2][0:2], (SOURCE_HEALTH_TOPIC, b"news"))
+        publisher.close()
+
+    def test_rejected_delivery_and_missing_ack_are_failures(self) -> None:
+        """Never count enqueueing alone as successful Kafka publication."""
+
+        with self.assertRaises(PublishError):
+            KafkaPublisher(self.config, FakeProducer(failure="broker rejected")).publish_raw_post(raw_event())
+        with self.assertRaisesRegex(PublishError, "unconfirmed"):
+            KafkaPublisher(self.config, FakeProducer(never_ack=True)).publish_raw_post(raw_event())
+
+    def test_invalid_event_never_reaches_producer(self) -> None:
+        """Stop schema errors before writing to Kafka's local queue."""
+
+        fake = FakeProducer()
+        event = raw_event()
+        event["metrics"] = {"observed_at": event["collected_at"], "method": "public_web", **{name: None for name in ("views", "likes", "comments", "shares", "reposts", "quotes", "saves")}}
+        with self.assertRaises(ValueError):
+            KafkaPublisher(self.config, fake).publish_raw_post(event)
+        self.assertEqual(fake.records, [])
+
+
+class LoggingTests(unittest.TestCase):
+    """Verify bounded JSON output without content payloads."""
+
+    def test_json_log_carries_poll_context(self) -> None:
+        """Keep event metadata structured for later Docker or Loki search."""
+
+        output = io.StringIO()
+        handler = logging.StreamHandler(output)
+        handler.setFormatter(JsonFormatter())
+        logger = logging.getLogger("test.scraper.shared")
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        try:
+            log_event(logger, logging.INFO, "poll_completed", source="news", poll_id="poll-1", item_count=3)
+        finally:
+            logger.removeHandler(handler)
+        record = json.loads(output.getvalue())
+        self.assertEqual((record["source"], record["poll_id"], record["item_count"]), ("news", "poll-1", 3))
+        self.assertNotIn("content", record)
+
+
+if __name__ == "__main__":
+    unittest.main()

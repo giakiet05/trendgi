@@ -25,7 +25,7 @@ The system does not access private content or act on social platforms for users.
 Source health follows these rules:
 
 - Each worker emits an observation after a real poll, including empty and failed polls.
-- A private `source-health` event contains a UUIDv7 ID, source, UTC observation time, and `HEALTHY`, `DEGRADED`, or `DOWN` status. It includes `last_success_at` only after a confirmed successful poll.
+- A private `source-health` event contains schema version `1`, a UUIDv7 ID, source, UTC observation time, and `HEALTHY`, `DEGRADED`, or `DOWN` status. It includes `last_success_at` only after a confirmed successful poll.
 - The processor stores observations by event ID and acknowledges consumption only after persistence.
 - With no observation, the API reports `UNKNOWN` and does not invent a success time.
 - Content records use source-specific `raw-*` streams. The API, architecture, and data design define field-level and transport details.
