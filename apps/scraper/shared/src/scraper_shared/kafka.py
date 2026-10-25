@@ -35,6 +35,9 @@ class ProducerClient(Protocol):
     def flush(self, timeout: float) -> int:
         """Return the count still undelivered after the timeout."""
 
+    def list_topics(self, *, timeout: float) -> object:
+        """Fetch broker metadata within the supplied readiness timeout."""
+
 
 @dataclass(frozen=True, slots=True)
 class KafkaConfig:
@@ -96,6 +99,19 @@ class KafkaPublisher:
 
         validate_source_health(event)
         self._publish_records([(SOURCE_HEALTH_TOPIC, event["source"].encode("utf-8"), _encode(event))])
+
+    def is_ready(self, timeout: float = 1.0) -> bool:
+        """Return whether the open producer can fetch Kafka cluster metadata."""
+
+        if self._closed:
+            return False
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("Kafka readiness timeout must be positive")
+        try:
+            self._producer.list_topics(timeout=timeout)
+        except Exception:
+            return False
+        return True
 
     def _publish_records(self, records: list[tuple[str, bytes, bytes]]) -> None:
         """Poll callbacks until all records are acknowledged or delivery is uncertain."""

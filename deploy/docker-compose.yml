@@ -68,6 +68,7 @@ services:
       context: ..
       dockerfile: apps/scraper/news/Dockerfile
     profiles: ["scrapers"]
+    restart: unless-stopped
     depends_on:
       kafka-init:
         condition: service_completed_successfully
@@ -77,6 +78,40 @@ services:
       NEWS_SEEDS_PATH: /app/config/seeds.json
     volumes:
       - ../apps/scraper/news/tmp:/app/tmp
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - backend
+
+  threads-scraper:
+    build:
+      context: ..
+      dockerfile: apps/scraper/threads/Dockerfile
+    profiles: ["scrapers"]
+    restart: unless-stopped
+    env_file:
+      - ../apps/scraper/threads/.env
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    shm_size: "1gb"
+    volumes:
+      - ../apps/scraper/threads/.session:/app/session
+      - ../apps/scraper/threads/tmp:/app/tmp
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
     networks:
       - backend
 

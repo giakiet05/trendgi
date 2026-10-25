@@ -11,3 +11,6 @@ dependencies = [
     "confluent-kafka>=2.3,<3",
     "trend-contracts",
 ]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.115,<1", "pydantic>=2.10,<3"]

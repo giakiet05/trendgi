@@ -21,4 +21,7 @@ COPY apps/scraper/news/seeds.json /app/config/seeds.json
 
 USER scraper
 
-ENTRYPOINT ["python", "-m", "news_scraper"]
+EXPOSE 8000
+
+ENTRYPOINT ["uvicorn", "news_scraper.api.app:app"]
+CMD ["--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

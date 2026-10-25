@@ -1,0 +1,57 @@
+"""Compose Threads HTTP dependencies without opening a browser during startup."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+from fastapi import FastAPI
+from trend_contracts import Source
+
+from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.logging import configure_logging, log_event
+from threads_scraper.api.routes import ApiRuntime, router
+from threads_scraper.api.worker import PollManager
+from threads_scraper.config import load_keywords, load_seeds, load_settings
+from threads_scraper.service import ThreadsScraperService
+
+
+@asynccontextmanager
+async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Initialize config, Kafka, and worker; close accepted work on shutdown."""
+
+    logger = configure_logging(Source.THREADS)
+    settings = load_settings()
+    seeds = load_seeds(settings.seeds_path)
+    publisher = KafkaPublisher(KafkaConfig(
+        settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds,
+    ))
+    service = ThreadsScraperService(settings, seeds, publisher, logger, keywords=load_keywords(settings.keywords_path))
+    manager = PollManager(service, service.target_names, logger, source=Source.THREADS)
+    await manager.start()
+    setup_problem = None
+    if not settings.username or (
+        not settings.password and not (settings.session_dir / ".authenticated").is_file()
+    ):
+        setup_problem = "credentials_missing"
+    application.state.runtime = ApiRuntime(manager, publisher, Source.THREADS, setup_problem)
+    try:
+        yield
+    finally:
+        await manager.stop()
+        try:
+            await asyncio.to_thread(publisher.close)
+        except PublishError:
+            log_event(
+                logger, logging.ERROR, "publisher_close_failed", source=Source.THREADS,
+                error_code="PUBLISH_FAILED",
+            )
+
+
+app = FastAPI(
+    title="Threads Scraper Internal API", lifespan=_lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
+)
+app.include_router(router)

@@ -1,0 +1,260 @@
+"""Execute bounded scraper commands and retain in-memory poll state."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from uuid import uuid7
+from pathlib import Path
+from typing import Protocol
+
+from trend_contracts import HealthStatus, Source
+
+from scraper_shared.api.schemas import PollCommand, PollErrorPayload, PollResultPayload, PollSnapshot, PollState
+from scraper_shared.kafka import PublishError
+
+
+class PollExecutionError(RuntimeError):
+    """Expose a safe source-specific failure code through the command API."""
+
+    code = "POLL_FAILED"
+
+
+class PollOutcome(Protocol):
+    """Describe the final counters required by the shared command worker."""
+
+    status: HealthStatus
+    targets_requested: int
+    targets_failed: int
+    items_published: int
+
+
+class PollRunner(Protocol):
+    """Describe a blocking scraper service executed by the background worker."""
+
+    def run_poll(
+        self, selected_targets: list[str] | None = None, output_root: Path | None = None,
+        *, poll_id: str | None = None,
+    ) -> PollOutcome:
+        """Execute selected targets and return counters or raise a safe failure."""
+
+
+@dataclass(slots=True)
+class PollRecord:
+    """Store mutable execution state behind the immutable HTTP snapshots."""
+
+    poll_id: str
+    source: Source
+    command_id: str
+    targets: tuple[str, ...] | None
+    accepted_at: str
+    state: PollState = PollState.QUEUED
+    started_at: str | None = None
+    finished_at: str | None = None
+    result: PollResultPayload | None = None
+    error: PollErrorPayload | None = None
+
+    def snapshot(self) -> PollSnapshot:
+        """Return a detached response model for the current poll state."""
+
+        return PollSnapshot(
+            poll_id=self.poll_id,
+            command_id=self.command_id,
+            source=self.source,
+            state=self.state,
+            accepted_at=self.accepted_at,
+            started_at=self.started_at,
+            finished_at=self.finished_at,
+            result=self.result,
+            error=self.error,
+        )
+
+
+class CommandConflictError(ValueError):
+    """Report reuse of a command identity with a different payload."""
+
+
+class InvalidTargetError(ValueError):
+    """Report target names that do not exist in the configured seed set."""
+
+
+class PollQueueFullError(RuntimeError):
+    """Report that the bounded worker queue cannot accept another command."""
+
+
+class PollManagerNotReadyError(RuntimeError):
+    """Report that the background worker is not accepting commands."""
+
+
+class PollManager:
+    """Run accepted scraper polls sequentially and retain recent status snapshots."""
+
+    def __init__(
+        self,
+        service: PollRunner,
+        target_names: set[str],
+        logger: logging.Logger,
+        *,
+        source: Source,
+        queue_size: int = 1,
+        history_limit: int = 100,
+    ) -> None:
+        """Initialize a bounded queue and in-memory idempotency indexes."""
+
+        if queue_size < 1 or history_limit < 1:
+            raise ValueError("queue_size and history_limit must be positive")
+        self._source = source
+        self._service = service
+        self._target_names = target_names
+        self._logger = logger
+        self._queue: asyncio.Queue[PollRecord | None] = asyncio.Queue(maxsize=queue_size)
+        self._records: dict[str, PollRecord] = {}
+        self._command_to_poll: dict[str, str] = {}
+        self._history_limit = history_limit
+        self._worker: asyncio.Task[None] | None = None
+        self._accepting = False
+
+    @property
+    def is_running(self) -> bool:
+        """Return whether the background worker is alive and accepting commands."""
+
+        return self._accepting and self._worker is not None and not self._worker.done()
+
+    async def start(self) -> None:
+        """Start the single background worker once."""
+
+        if self._worker is not None:
+            raise RuntimeError("Poll manager has already been started")
+        self._accepting = True
+        self._worker = asyncio.create_task(self._run(), name=f"{self._source}-poll-worker")
+
+    async def stop(self) -> None:
+        """Stop accepting work and drain accepted commands before shutdown."""
+
+        self._accepting = False
+        if self._worker is None:
+            return
+        await self._queue.put(None)
+        await self._worker
+        self._worker = None
+
+    def submit(self, command: PollCommand) -> tuple[PollRecord, bool]:
+        """Accept one command or return its existing idempotent poll record."""
+
+        if not self.is_running:
+            raise PollManagerNotReadyError("Poll worker is not ready")
+        targets = tuple(command.targets) if command.targets is not None else None
+        existing_poll_id = self._command_to_poll.get(command.command_id)
+        if existing_poll_id is not None:
+            existing = self._records[existing_poll_id]
+            if existing.targets != targets:
+                raise CommandConflictError("command_id was already used with different targets")
+            return existing, False
+        unknown = sorted(set(targets or ()) - self._target_names)
+        if unknown:
+            raise InvalidTargetError(f"Unknown scraper targets: {', '.join(unknown)}")
+        if self._queue.full():
+            raise PollQueueFullError("Scraper poll queue is full")
+
+        self._prune_history()
+        record = PollRecord(
+            poll_id=str(uuid7()),
+            source=self._source,
+            command_id=command.command_id,
+            targets=targets,
+            accepted_at=_utc_now(),
+        )
+        self._records[record.poll_id] = record
+        self._command_to_poll[record.command_id] = record.poll_id
+        self._queue.put_nowait(record)
+        return record, True
+
+    def get(self, poll_id: str) -> PollRecord | None:
+        """Return a retained poll record or null when it is unknown or expired."""
+
+        return self._records.get(poll_id)
+
+    def _prune_history(self) -> None:
+        """Drop the oldest terminal records before the bounded history grows."""
+
+        overflow = len(self._records) - self._history_limit + 1
+        if overflow <= 0:
+            return
+        terminal = {PollState.COMPLETED, PollState.FAILED}
+        for poll_id, record in list(self._records.items()):
+            if overflow <= 0:
+                break
+            if record.state not in terminal:
+                continue
+            self._records.pop(poll_id)
+            self._command_to_poll.pop(record.command_id, None)
+            overflow -= 1
+
+    async def _run(self) -> None:
+        """Consume queued records and isolate blocking collection in a worker thread."""
+
+        while True:
+            record = await self._queue.get()
+            try:
+                if record is None:
+                    return
+                record.state = PollState.RUNNING
+                record.started_at = _utc_now()
+                selected = list(record.targets) if record.targets is not None else None
+                try:
+                    result = await asyncio.to_thread(
+                        self._service.run_poll,
+                        selected,
+                        None,
+                        poll_id=record.poll_id,
+                    )
+                except PollExecutionError as error:
+                    self._fail(record, error.code, str(error), error)
+                except PublishError as error:
+                    self._fail(record, "PUBLISH_FAILED", str(error), error)
+                except (OSError, ValueError) as error:
+                    self._fail(record, "POLL_FAILED", str(error), error)
+                except Exception as error:
+                    self._fail(record, "INTERNAL_ERROR", "Unexpected poll failure", error)
+                else:
+                    self._complete(record, result)
+            finally:
+                self._queue.task_done()
+
+    def _complete(self, record: PollRecord, result: PollResult) -> None:
+        """Store a successful command completion separately from source health."""
+
+        record.state = PollState.COMPLETED
+        record.finished_at = _utc_now()
+        record.result = PollResultPayload(
+            health_status=result.status,
+            targets_requested=result.targets_requested,
+            targets_failed=result.targets_failed,
+            items_published=result.items_published,
+        )
+
+    def _fail(self, record: PollRecord, code: str, message: str, error: Exception) -> None:
+        """Store a sanitized failure and emit its traceback to structured logs."""
+
+        record.state = PollState.FAILED
+        record.finished_at = _utc_now()
+        record.error = PollErrorPayload(code=code, message=message)
+        self._logger.error(
+            "poll_failed",
+            exc_info=(type(error), error, error.__traceback__),
+            extra={
+                "source": self._source,
+                "poll_id": record.poll_id,
+                "target_id": None,
+                "error_code": code,
+                "item_count": None,
+            },
+        )
+
+
+def _utc_now() -> str:
+    """Return the current UTC time in the project's canonical representation."""
+
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")

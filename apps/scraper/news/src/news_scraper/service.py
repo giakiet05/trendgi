@@ -44,6 +44,18 @@ class PollResult:
     items_published: int
     output_dir: Path | None
 
+    @property
+    def targets_requested(self) -> int:
+        """Expose the common command counter for requested News publishers."""
+
+        return self.publishers_requested
+
+    @property
+    def targets_failed(self) -> int:
+        """Expose the common command counter for failed News publishers."""
+
+        return self.publishers_failed
+
 
 def _utc_now() -> datetime:
     """Return the current timezone-aware UTC time."""
@@ -101,7 +113,13 @@ class NewsScraperService:
         self._clock = clock
         self._id_factory = id_factory
 
-    def run_poll(self, selected_publishers: list[str] | None = None, output_root: Path | None = None) -> PollResult:
+    def run_poll(
+        self,
+        selected_publishers: list[str] | None = None,
+        output_root: Path | None = None,
+        *,
+        poll_id: str | None = None,
+    ) -> PollResult:
         """Execute one bounded poll and publish raw plus health events."""
 
         selected_names = list(dict.fromkeys(selected_publishers or self._seeds.keys()))
@@ -111,7 +129,7 @@ class NewsScraperService:
         if not selected_names:
             raise ValueError("At least one News publisher seed is required")
 
-        poll_id = self._id_factory()
+        poll_id = poll_id or self._id_factory()
         log_event(self._logger, logging.INFO, "poll_started", source="news", poll_id=poll_id)
         all_events: list[RawPostEvent] = []
         publishers_failed = 0

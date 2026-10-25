@@ -1,0 +1,11 @@
+**
+!packages/contracts/**
+!apps/scraper/shared/**
+!apps/scraper/threads/**
+**/.env
+**/.env.*
+**/.session/
+**/tmp/
+**/tests/
+**/__pycache__/
+**/*.py[cod]

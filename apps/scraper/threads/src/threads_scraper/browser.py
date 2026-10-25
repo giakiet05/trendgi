@@ -1,0 +1,150 @@
+"""Manage persistent Playwright sessions and one bounded auto-login attempt."""
+
+from __future__ import annotations
+
+import re
+import time
+from contextlib import contextmanager
+from typing import Iterator
+from urllib.parse import urlsplit
+
+from playwright.sync_api import Error as PlaywrightError, Page, sync_playwright
+
+from threads_scraper.config import ScraperSettings
+from threads_scraper.timeouts import Deadline
+from threads_scraper.errors import (
+    AuthRequiredError, BrowserError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError,
+)
+
+
+def check_page_access(page: Page) -> None:
+    """Reject security checkpoints or login redirects using safe static errors."""
+
+    path = urlsplit(page.url).path.lower()
+    challenge = page.locator('iframe[src*="captcha"], iframe[src*="challenge"]').count() > 0
+    if challenge or any(part in path for part in ("/challenge", "/checkpoint", "/two_factor")):
+        raise ChallengeRequiredError("Threads requires account-owner verification")
+    if "/login" in path or page.locator('input[type="password"]').count():
+        raise AuthRequiredError("Threads session requires authentication")
+
+
+def navigate(page: Page, url: str, timeout: float) -> None:
+    """Navigate to an allowed Threads page and expose bounded HTTP failure codes."""
+
+    if urlsplit(url).hostname not in {"www.threads.com", "threads.com", "www.threads.net", "threads.net"}:
+        raise ValueError("Only Threads navigation URLs are allowed")
+    response = page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
+    if response is None:
+        raise TargetUnavailableError("Threads navigation returned no response")
+    if response.status == 429:
+        raise RateLimitedError("Threads rate limited this poll")
+    if response.status >= 400:
+        raise TargetUnavailableError("Threads page returned an unsuccessful HTTP status")
+
+
+def session_is_authenticated(page: Page, username: str) -> bool:
+    """Require a visible account-profile link and the absence of a login redirect."""
+
+    check_page_access(page)
+    if not username:
+        return False
+    return page.locator(
+        f'a[href="/@{username}"], a[href="/@{username}/"], '
+        f'a[href="https://www.threads.com/@{username}"]',
+    ).count() > 0
+
+
+def check_login_origin(page: Page) -> None:
+    """Reject non-HTTPS or unexpected login origins with a credential-free auth error."""
+
+    origin = urlsplit(page.url)
+    try:
+        trusted = (
+            origin.scheme == "https" and origin.port in (None, 443)
+            and origin.username is None and origin.password is None
+            and origin.hostname in {
+                "threads.com", "www.threads.com", "threads.net", "www.threads.net",
+                "instagram.com", "www.instagram.com",
+            }
+        )
+    except ValueError:
+        trusted = False
+    if not trusted:
+        raise AuthRequiredError("Threads login redirected to an unexpected origin")
+
+
+def ensure_authenticated(page: Page, settings: ScraperSettings, deadline: Deadline | None = None) -> None:
+    """Reuse a verified live session or attempt one login, raising a safe auth error."""
+
+    budget = deadline or Deadline.after(settings.poll_timeout_seconds)
+    page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
+    navigate(page, "https://www.threads.com/?hl=en", budget.timeout(settings.browser_timeout_seconds))
+    budget.wait(page, 2.5)
+    try:
+        authenticated = session_is_authenticated(page, settings.username)
+    except AuthRequiredError:
+        # A saved profile can exist after the server has invalidated its session.
+        authenticated = False
+    if authenticated:
+        return
+    if not settings.username or not settings.password:
+        raise AuthRequiredError("Set Threads credentials or recover the persistent session")
+    navigate(page, "https://www.threads.com/login", budget.timeout(settings.browser_timeout_seconds))
+    budget.wait(page, 1.5)
+    path = urlsplit(page.url).path.lower()
+    if any(part in path for part in ("/challenge", "/checkpoint", "/two_factor")):
+        raise ChallengeRequiredError("Threads requires account-owner verification")
+    password = page.locator('input[type="password"]')
+    if not password.count():
+        switch = page.get_by_text(re.compile(r"^Log in with username$", re.IGNORECASE))
+        if switch.count():
+            switch.first.click(timeout=budget.timeout(settings.browser_timeout_seconds) * 1000)
+    # Never send credentials to a redirect outside the platform's login origins.
+    check_login_origin(page)
+    username = page.locator('input[autocomplete="username"], input[name="username"], input[type="text"]')
+    if not username.count() or not password.count():
+        raise AuthRequiredError("Threads login form is unavailable; manual login is required")
+    username.first.fill(settings.username, timeout=budget.timeout(settings.browser_timeout_seconds) * 1000)
+    check_login_origin(page)
+    password.first.fill(settings.password, timeout=budget.timeout(settings.browser_timeout_seconds) * 1000)
+    check_login_origin(page)
+    page.get_by_role("button", name=re.compile(r"^Log in$", re.IGNORECASE)).first.click(timeout=budget.timeout(settings.browser_timeout_seconds) * 1000)
+    login_deadline = time.monotonic() + settings.login_timeout_seconds
+    while time.monotonic() < login_deadline:
+        budget.wait(page, min(0.5, max(0.001, login_deadline - time.monotonic())))
+        try:
+            if session_is_authenticated(page, settings.username):
+                return
+        except AuthRequiredError:
+            continue
+    raise AuthRequiredError("Threads login was not confirmed; manual recovery may be required")
+
+
+@contextmanager
+def open_browser(settings: ScraperSettings, deadline: Deadline | None = None) -> Iterator[Page]:
+    """Create, use, and close Playwright in one poll thread without logging credentials."""
+
+    settings.session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    budget = deadline or Deadline.after(settings.poll_timeout_seconds)
+    try:
+        with sync_playwright() as playwright:
+            context = playwright.chromium.launch_persistent_context(
+                str(settings.session_dir), headless=settings.headless, locale="en-US",
+                viewport={"width": 1280, "height": 900},
+                timeout=budget.timeout(settings.browser_timeout_seconds) * 1000,
+            )
+            try:
+                context.set_default_timeout(settings.browser_timeout_seconds * 1000)
+                page = context.pages[0] if context.pages else context.new_page()
+                ensure_authenticated(page, settings, budget)
+                (settings.session_dir / ".authenticated").write_text("confirmed\n", encoding="utf-8")
+                yield page
+            finally:
+                context.close()
+    except PlaywrightError:
+        try:
+            budget.remaining()
+        except CrawlTimeoutError as error:
+            raise error from None
+        # Playwright's diagnostic text can include fill arguments; do not propagate it.
+        raise BrowserError("Threads browser operation failed; manual inspection may be required") from None

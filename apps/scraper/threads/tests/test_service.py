@@ -1,0 +1,245 @@
+"""Verify browser-to-Kafka orchestration using offline dependency doubles."""
+
+import json
+import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import MagicMock, patch
+
+from trend_contracts import HealthStatus
+from scraper_shared.kafka import PublishError
+from threads_scraper.config import ScraperSettings
+from threads_scraper.errors import AuthRequiredError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
+from threads_scraper.parser import card_event
+from threads_scraper.service import ThreadsScraperService
+from test_parser import sample_card
+
+
+class FakePublisher:
+    """Capture validated events without creating Kafka clients or network calls."""
+
+    def __init__(self) -> None:
+        """Initialize captured raw records and source outcomes."""
+
+        self.raw = []
+        self.health = []
+
+    def publish_raw_posts(self, events) -> int:
+        """Capture one poll's raw events and return the acknowledged count."""
+
+        records = list(events)
+        self.raw.extend(records)
+        return len(records)
+
+    def publish_source_health(self, event) -> None:
+        """Capture one observed source health event."""
+
+        self.health.append(event)
+
+
+class ServiceTests(unittest.TestCase):
+    """Check success, partial coverage, authentication, and delivery failures."""
+
+    def setUp(self) -> None:
+        """Provide a fresh service, fake browser context, and fake publisher."""
+
+        self.publisher = FakePublisher()
+        self.context = MagicMock()
+        self.context.__exit__.return_value = False
+        self.service = ThreadsScraperService(
+            ScraperSettings("example", "private", delay_seconds=0),
+            {"example": "example", "other": "other"}, self.publisher,
+            logging.getLogger("test.threads.service"),
+            browser_factory=lambda _settings, _deadline: self.context,
+        )
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_mirrors_and_publishes_the_same_events(self, collect) -> None:
+        """Use API-supplied poll identity and acknowledge raw records before health."""
+
+        collect.return_value = [card_event(sample_card(), "example", {})]
+        with TemporaryDirectory() as directory:
+            result = self.service.run_poll(["example"], Path(directory), poll_id="chosen-poll")
+            self.assertEqual(result.status, HealthStatus.HEALTHY)
+            self.assertEqual(result.poll_id, "chosen-poll")
+            self.assertEqual(result.items_published, 1)
+            raw = json.loads((result.output_dir / "raw-threads.jsonl").read_text())
+            self.assertEqual(raw, self.publisher.raw[0])
+            self.assertEqual(self.publisher.health[0]["status"], "HEALTHY")
+            self.assertIn("last_success_at", self.publisher.health[0])
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_target_failure_keeps_other_target_data(self, collect) -> None:
+        """Preserve successful observations and report partial coverage."""
+
+        collect.side_effect = [
+            TargetUnavailableError("unavailable"),
+            [card_event(sample_card(username="other"), "other", {})],
+        ]
+        result = self.service.run_poll()
+        self.assertEqual(result.status, HealthStatus.DEGRADED)
+        self.assertEqual(result.targets_failed, 1)
+        self.assertEqual(result.items_published, 1)
+        self.assertNotIn("last_success_at", self.publisher.health[0])
+
+    def test_auth_and_challenge_failures_emit_down_then_raise(self) -> None:
+        """Expose actionable auth failures without fabricating a successful poll."""
+
+        for failure in [AuthRequiredError("login required"), ChallengeRequiredError("verify required")]:
+            with self.subTest(code=failure.code):
+                self.context.__enter__.side_effect = failure
+                with self.assertRaises(type(failure)):
+                    self.service.run_poll(["example"])
+                self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.DOWN)
+                self.assertNotIn("last_success_at", self.publisher.health[-1])
+
+    @patch("threads_scraper.service.collect_profile", side_effect=RateLimitedError("rate limited"))
+    def test_rate_limit_stops_remaining_profiles(self, collect) -> None:
+        """Avoid further source requests after an explicit rate-limit response."""
+
+        with self.assertRaises(RateLimitedError):
+            self.service.run_poll()
+        self.assertEqual(collect.call_count, 1)
+        self.assertEqual(self.publisher.health[0]["status"], HealthStatus.DOWN)
+
+    def test_unknown_or_empty_selection_never_opens_browser(self) -> None:
+        """Reject invalid commands before touching the authenticated session."""
+
+        for selected in [[], ["unknown"]]:
+            with self.assertRaises(ValueError):
+                self.service.run_poll(selected)
+        self.context.__enter__.assert_not_called()
+        self.assertEqual(self.publisher.health, [])
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_publish_failure_is_not_reported_as_success(self, collect) -> None:
+        """Propagate failed Kafka acknowledgment instead of returning COMPLETED."""
+
+        collect.return_value = [card_event(sample_card(), "example", {})]
+        with patch.object(self.publisher, "publish_raw_posts", side_effect=PublishError("unconfirmed")):
+            with self.assertRaises(PublishError):
+                self.service.run_poll(["example"])
+        self.assertEqual(self.publisher.health, [])
+
+    @patch("threads_scraper.service.collect_keyword")
+    @patch("threads_scraper.service.collect_profile")
+    def test_combines_seed_and_keyword_and_deduplicates(self, profile, search) -> None:
+        """Run both paths and keep seed provenance for an item also found in search."""
+
+        self.service._keywords = {"keyword:sample": "sample"}
+        profile.return_value = [card_event(sample_card(), "example", {})]
+        search.return_value = [
+            card_event(sample_card(), "example", {}, query="sample"),
+            card_event(sample_card("outside", "new_author"), "new_author", {}, query="sample"),
+        ]
+        result = self.service.run_poll(["example", "keyword:sample"])
+        self.assertEqual(result.status, HealthStatus.HEALTHY)
+        self.assertEqual(result.targets_requested, 2)
+        self.assertEqual(result.items_published, 2)
+        self.assertEqual([event["discovery"]["scope"] for event in self.publisher.raw], ["seed", "expanded"])
+        profile.assert_called_once()
+        search.assert_called_once()
+
+    @patch("threads_scraper.service.collect_keyword")
+    @patch("threads_scraper.service.collect_profile")
+    def test_keyword_only_selection_does_not_collect_seeds(self, profile, search) -> None:
+        """Honor an explicitly selected configured query without crawling all profiles."""
+
+        self.service._keywords = {"keyword:sample": "sample"}
+        search.return_value = [card_event(sample_card(), "example", {}, query="sample")]
+        result = self.service.run_poll(["keyword:sample"])
+        self.assertEqual(result.targets_requested, 1)
+        profile.assert_not_called()
+        search.assert_called_once()
+
+    @patch("threads_scraper.service.collect_keyword", side_effect=RateLimitedError("rate limited"))
+    def test_search_rate_limit_emits_down_and_stops(self, search) -> None:
+        """Handle search access failures through the same bounded source failure path."""
+
+        self.service._keywords = {"keyword:sample": "sample", "keyword:other": "other"}
+        with self.assertRaises(RateLimitedError):
+            self.service.run_poll(list(self.service._keywords))
+        self.assertEqual(search.call_count, 1)
+        self.assertEqual(self.publisher.health[-1]["status"], "DOWN")
+
+    @patch("threads_scraper.service.collect_keyword", side_effect=TargetUnavailableError("empty search"))
+    @patch("threads_scraper.service.collect_profile")
+    def test_unavailable_search_preserves_seed_data_as_degraded(self, profile, search) -> None:
+        """Do not lose seed observations or report complete coverage when search fails."""
+
+        self.service._keywords = {"keyword:sample": "sample"}
+        profile.return_value = [card_event(sample_card(), "example", {})]
+        result = self.service.run_poll(["example", "keyword:sample"])
+        self.assertEqual(result.status, HealthStatus.DEGRADED)
+        self.assertEqual(result.items_published, 1)
+        self.assertEqual(result.targets_failed, 1)
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_target_timeout_preserves_partial_data_and_continues(self, collect) -> None:
+        """Keep partial observations and move to the next target with degraded health."""
+
+        error = CrawlTimeoutError("TARGET_TIMEOUT")
+        error.events = [card_event(sample_card(), "example", {})]
+        collect.side_effect = [error, [card_event(sample_card("other", "other"), "other", {})]]
+        result = self.service.run_poll()
+        self.assertEqual(result.status, HealthStatus.DEGRADED)
+        self.assertEqual((result.items_published, result.targets_failed), (2, 1))
+        self.assertEqual(collect.call_count, 2)
+        self.context.__exit__.assert_called_once()
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_poll_timeout_preserves_partial_data_closes_browser_and_stops(self, collect) -> None:
+        """Raise POLL_TIMEOUT only after mirroring and publishing collected observations."""
+
+        error = CrawlTimeoutError("POLL_TIMEOUT")
+        error.events = [card_event(sample_card(), "example", {})]
+        collect.side_effect = error
+        with TemporaryDirectory() as directory:
+            with self.assertRaises(CrawlTimeoutError) as caught:
+                self.service.run_poll(output_root=Path(directory), poll_id="timed-out")
+            raw = json.loads((Path(directory) / "timed-out/raw-threads.jsonl").read_text())
+        self.assertEqual(caught.exception.code, "POLL_TIMEOUT")
+        self.assertEqual(raw, self.publisher.raw[0])
+        self.assertEqual(len(self.publisher.raw), 1)
+        self.assertEqual(self.publisher.health[0]["status"], HealthStatus.DEGRADED)
+        self.assertNotIn("last_success_at", self.publisher.health[0])
+        collect.assert_called_once()
+        self.context.__exit__.assert_called_once()
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_global_timeout_clips_inter_target_delay(self, collect) -> None:
+        """Do not start another target after sleeping through the remaining poll budget."""
+
+        now = [0.0]
+
+        def advance(seconds: float) -> None:
+            """Advance the fake monotonic clock during the inter-target delay."""
+
+            now[0] += seconds
+
+        self.service._settings = ScraperSettings("example", "private", poll_timeout_seconds=1, delay_seconds=4)
+        self.service._sleep = advance
+        collect.return_value = [card_event(sample_card(), "example", {})]
+        with patch("threads_scraper.timeouts.time.monotonic", side_effect=lambda: now[0]):
+            with self.assertRaises(CrawlTimeoutError) as caught:
+                self.service.run_poll()
+        self.assertEqual(caught.exception.code, "POLL_TIMEOUT")
+        self.assertEqual(now[0], 1)
+        collect.assert_called_once()
+        self.assertEqual(self.publisher.health[0]["status"], HealthStatus.DEGRADED)
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_deduplication_does_not_cross_poll_boundaries(self, collect) -> None:
+        """Leave cross-poll consolidation to the processor while retaining new observations."""
+
+        collect.side_effect = [
+            [card_event(sample_card(), "example", {})],
+            [card_event(sample_card(), "example", {})],
+        ]
+        first = self.service.run_poll(["example"])
+        second = self.service.run_poll(["example"])
+        self.assertNotEqual(first.poll_id, second.poll_id)
+        self.assertEqual(len(self.publisher.raw), 2)
+        self.assertEqual(self.publisher.raw[0]["external_id"], self.publisher.raw[1]["external_id"])
+        self.assertNotEqual(self.publisher.raw[0]["event_id"], self.publisher.raw[1]["event_id"])

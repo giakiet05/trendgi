@@ -80,6 +80,13 @@ class FakeProducer:
         self.poll(timeout)
         return len(self.callbacks)
 
+    def list_topics(self, *, timeout: float) -> object:
+        """Return fake metadata unless the producer is configured as unavailable."""
+
+        if self.failure == "metadata unavailable":
+            raise RuntimeError(self.failure)
+        return object()
+
 
 class ContractTests(unittest.TestCase):
     """Verify nullable observations and closed fields from the shared schema."""
@@ -188,6 +195,16 @@ class PublisherTests(unittest.TestCase):
             KafkaPublisher(self.config, fake).publish_raw_post(event)
         self.assertEqual(fake.records, [])
 
+    def test_readiness_requires_open_producer_metadata(self) -> None:
+        """Report readiness only while Kafka metadata remains reachable."""
+
+        ready = KafkaPublisher(self.config, FakeProducer())
+        self.assertTrue(ready.is_ready())
+        unavailable = KafkaPublisher(self.config, FakeProducer(failure="metadata unavailable"))
+        self.assertFalse(unavailable.is_ready())
+        ready.close()
+        self.assertFalse(ready.is_ready())
+
 
 class LoggingTests(unittest.TestCase):
     """Verify bounded JSON output without content payloads."""
@@ -208,6 +225,29 @@ class LoggingTests(unittest.TestCase):
         record = json.loads(output.getvalue())
         self.assertEqual((record["source"], record["poll_id"], record["item_count"]), ("news", "poll-1", 3))
         self.assertNotIn("content", record)
+
+    def test_json_log_embeds_exception_traceback(self) -> None:
+        """Keep failure diagnostics inside one parseable structured log record."""
+
+        output = io.StringIO()
+        handler = logging.StreamHandler(output)
+        handler.setFormatter(JsonFormatter())
+        logger = logging.getLogger("test.scraper.exception")
+        logger.addHandler(handler)
+        logger.setLevel(logging.ERROR)
+        try:
+            try:
+                raise RuntimeError("broker unavailable")
+            except RuntimeError:
+                logger.exception(
+                    "poll_failed",
+                    extra={"source": "news", "poll_id": "poll-1", "error_code": "PUBLISH_FAILED"},
+                )
+        finally:
+            logger.removeHandler(handler)
+        record = json.loads(output.getvalue())
+        self.assertEqual(record["error_code"], "PUBLISH_FAILED")
+        self.assertIn("RuntimeError: broker unavailable", record["exception"])
 
 
 if __name__ == "__main__":

@@ -1,15 +1,17 @@
 # Kiến trúc scraper và điều khiển từ Go backend
 
-> Trạng thái: Thiết kế đã thống nhất để triển khai; chưa phải mô tả hệ thống đang chạy.
+> Trạng thái: News và Threads đã kiểm thử live. Threads hỗ trợ profile seed và keyword search bằng browser đã đăng nhập. TikTok và YouTube chưa triển khai.
 > Phạm vi: Bốn scraper, Go backend, Kafka và dashboard. Thiết kế chi tiết của Processor nằm ngoài tài liệu này.
 
 ## 1. Ranh giới và cấu trúc
 
 - Có bốn Python scraper độc lập: Threads, TikTok, YouTube và News. Mỗi scraper được build thành một image, chạy trong một container và có vòng đời restart riêng.
-- `apps/scraper/shared/` là Python package được cài vào từng image, không phải service riêng. Nó chứa contract event chung, Kafka publisher và quy ước logging. Không đưa browser, parser hoặc logic thu thập riêng của nguồn vào `shared`.
+- `apps/scraper/shared/` là Python package được cài vào từng image, không phải service riêng. Nó chứa runtime validation, Kafka publisher, logging và package `api/` dùng chung cho queue, idempotency, schema HTTP cùng routes. Contract event và tên topic nằm trong `packages/contracts/`. Không đưa browser, parser hoặc logic thu thập riêng của nguồn vào `shared`.
 - Mỗi module dùng Python `src` layout, ví dụ `apps/scraper/news/src/news_scraper/`. Các file trong package ban đầu được giữ phẳng; chỉ tách thư mục khi logic thực tế lớn lên.
 - Scraper tạo trực tiếp event theo contract chung từ dữ liệu nguồn. Chưa cần model nội bộ và `mapper.py` riêng chỉ để chuyển thêm một lần.
 - Threads production thu thập bằng browser session đã đăng nhập. Threads API trong experiment chỉ còn là bằng chứng thử nghiệm, không phải đường thu thập của production scraper.
+- Threads cấu hình profile trong `seeds.json` và truy vấn trong `keywords.json`. `targets` có thể chọn handle hoặc `keyword:<query>` đã cấu hình; bỏ `targets` để chạy cả hai nhóm. CLI có thêm `--keyword` cho truy vấn thử nghiệm. Keyword search dùng tab Recent mặc định, giữ `discovery.query` và `scope=expanded`; scraper chưa tự phát hiện topic hoặc lọc ngôn ngữ. Cùng một poll dedup theo `external_id`, giữ đường discovery đầu tiên.
+- Threads giữ tên file và package `api/` như News; bổ sung `browser.py`, `errors.py` và `scripts/profile_cards.js` để tách quản lý đăng nhập, mã lỗi an toàn và DOM extraction. Session lưu trong thư mục `.session/` đã ignore, mount vào `/app/session`; credentials chỉ được đọc từ process environment. Collector thử đăng nhập một lần nếu session không hợp lệ, dừng và trả mã `AUTH_REQUIRED`, `CHALLENGE_REQUIRED` hoặc `RATE_LIMITED` khi cần xử lý.
 - Experiment được giữ riêng tại `apps/experiments/` để tham chiếu và kiểm chứng parser.
 
 ## 2. Ai giữ lịch và ai thực hiện crawl?
@@ -27,6 +29,8 @@ Mỗi scraper mở một private HTTP API nhỏ trên Docker network. `internal`
 
 Poll status trả về trạng thái như `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`; có thể kèm tiến độ theo target, số item đã gửi và lỗi tóm tắt. `202` chỉ xác nhận đã nhận lệnh, không chứng minh crawl thành công. Chưa cần SSE hay WebSocket giữa backend và scraper. Nếu sau này cần stream tiến độ chi tiết tức thì, có thể bổ sung SSE mà không đổi đường dữ liệu Kafka.
 
+News scraper hiện dùng một background worker và hàng đợi có giới hạn. Package `api/` gồm `app.py` khởi tạo ứng dụng và dependency, `routes.py` khai báo endpoint, `schemas.py` định nghĩa request/response, và `worker.py` quản lý queue cùng poll state. Worker chuyển tác vụ blocking sang worker thread để HTTP event loop vẫn phản hồi được `/healthz`, `/readyz` và poll status trong lúc đang cào. Một `command_id` UUIDv7 được dùng lại với cùng payload sẽ trả poll hiện có; dùng lại với payload khác trả `409 COMMAND_ID_REUSED`.
+
 ## 3. Cấu hình địa chỉ scraper
 
 Backend cần một địa chỉ private cho mỗi nguồn. Bốn giá trị được cấu hình theo deployment, rồi đưa vào một map `source → base URL` trong backend. Một HTTP client implementation dùng chung contract để gọi cả bốn service.
@@ -38,7 +42,7 @@ YOUTUBE_SCRAPER_URL=http://youtube-scraper:8000
 NEWS_SCRAPER_URL=http://news-scraper:8000
 ```
 
-Các tên host trên là tên service dự kiến trong private Docker network, chưa phải cấu hình Compose đã triển khai. Địa chỉ service là cấu hình tĩnh của backend; lịch chạy, nguồn mục tiêu và giới hạn thu thập là cấu hình nghiệp vụ do backend quản lý. Secret và browser session không được đóng vào image hay đưa vào public API.
+News và Threads đã có service tương ứng trong Compose; tên host TikTok và YouTube là cấu hình dự kiến. Địa chỉ service là cấu hình tĩnh của backend; lịch chạy, nguồn mục tiêu và giới hạn thu thập là cấu hình nghiệp vụ do backend quản lý. Secret và browser session không được đóng vào image hay đưa vào public API.
 
 ## 4. Luồng data và trạng thái
 
@@ -56,10 +60,10 @@ Mỗi scraper thu thập, parse và tạo event theo contract trong [trend-data.
 
 Dashboard chung hiển thị lịch, trạng thái scraper, tiến độ poll, số item, lỗi tóm tắt và kết quả trend. Giai đoạn này không hiển thị từng dòng log scraper. Scraper ghi structured log ra stdout/stderr với `source` và `poll_id`; xem log bằng Docker, hoặc qua Loki/Grafana nếu sau này triển khai hệ thống log tập trung.
 
-## 5. Điểm cần chốt trước khi code command API
+## 5. Giới hạn hiện tại của command API
 
-- Quy định chính xác request/response và xác thực private REST giữa backend và scraper.
-- Quy định backend lưu command ID/poll ID, timeout và cách đối chiếu khi scraper chết sau `202`. Queue chỉ ở RAM không bảo đảm lệnh đã nhận sẽ được thực thi sau restart.
-- Quy định retry cùng command ID và chống chạy trùng, kể cả khi kết quả publish Kafka đã thành công nhưng phản hồi trạng thái bị mất.
-- Quy định các trường tiến độ tối thiểu, thời gian lưu poll status và hành vi khi backend hỏi một poll ID không còn trong bộ nhớ scraper.
-- Đồng bộ quyết định Python scraper và backend-owned scheduling với [SAD](03-architecture.md), [API contract](04-api.md), [database design](05-database.md), ADR và implementation plan trước khi triển khai production.
+- Poll status và idempotency index chỉ giữ trong RAM, tối đa 100 poll gần đây. Scraper restart có thể làm mất status; backend nhận `404 POLL_NOT_FOUND` và phải đánh dấu command là gián đoạn hoặc không xác định.
+- API hiện trả trạng thái thực thi và bộ đếm cuối cùng, chưa stream tiến độ chi tiết theo từng feed.
+- Chưa có endpoint cancel, list poll, log hoặc schedule. Backend giữ lịch sử, lịch chạy và trạng thái dài hạn.
+- Các endpoint `/internal/*` chỉ được đặt trong private Docker network; cơ chế xác thực service-to-service chưa được triển khai.
+- News và Threads dùng chung HTTP contract; TikTok và YouTube sẽ áp dụng khi được triển khai.
