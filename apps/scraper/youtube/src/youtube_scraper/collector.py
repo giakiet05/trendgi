@@ -1,0 +1,121 @@
+"""Reuse experiment uploads pagination and batch hydration; add official keyword discovery."""
+
+import logging
+import re
+from typing import Protocol
+
+from trend_contracts import RawPostEvent, Source
+from scraper_shared.logging import log_event
+from scraper_shared.validation import validate_raw_post
+
+from youtube_scraper.config import ScraperSettings
+from youtube_scraper.errors import TargetUnavailableError, YouTubeError
+from youtube_scraper.parser import utc_now, video_event
+from youtube_scraper.timeouts import Deadline
+
+
+class ApiClient(Protocol):
+    """Describe the official API boundary used by collectors and offline fixtures."""
+
+    def get(self, endpoint: str, params: dict[str, str], deadline: Deadline) -> dict:
+        """Return one API resource page or raise a sanitized YouTubeError."""
+
+
+def collect_seed(
+    client: ApiClient, channel_id: str, settings: ScraperSettings, *, poll_deadline: Deadline | None = None,
+) -> list[RawPostEvent]:
+    """Resolve a channel's uploads playlist and return capped current video snapshots."""
+
+    budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
+    channels = client.get("channels", {"part": "snippet,contentDetails", "id": channel_id}, budget).get("items", [])
+    if len(channels) != 1 or not isinstance(channels[0], dict) or channels[0].get("id") != channel_id:
+        raise TargetUnavailableError("Configured YouTube channel was not found")
+    details = channels[0].get("contentDetails", {})
+    playlists = details.get("relatedPlaylists", {}) if isinstance(details, dict) else {}
+    uploads = playlists.get("uploads") if isinstance(playlists, dict) else None
+    if not isinstance(uploads, str) or not uploads:
+        raise TargetUnavailableError("Configured YouTube channel has no uploads playlist")
+    return _collect_pages(
+        client, "playlistItems", {"part": "contentDetails", "playlistId": uploads},
+        budget, settings.seed_limit, channel_id=channel_id,
+    )
+
+
+def collect_keyword(
+    client: ApiClient, query: str, settings: ScraperSettings, *, poll_deadline: Deadline | None = None,
+) -> list[RawPostEvent]:
+    """Discover video IDs through search.list, then hydrate official metrics as for seeds."""
+
+    budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
+    params = {"part": "snippet", "q": query, "type": "video", "order": settings.search_order}
+    if settings.search_region:
+        params["regionCode"] = settings.search_region
+    if settings.search_language:
+        params["relevanceLanguage"] = settings.search_language
+    return _collect_pages(client, "search", params, budget, settings.keyword_limit, query=query)
+
+
+def _collect_pages(
+    client: ApiClient, endpoint: str, params: dict[str, str], budget: Deadline, limit: int,
+    *, channel_id: str | None = None, query: str | None = None,
+) -> list[RawPostEvent]:
+    """Paginate distinct IDs, hydrate batches up to 50, and retain data on later failure."""
+
+    events: dict[str, RawPostEvent] = {}
+    seen: set[str] = set()
+    tokens: set[str] = set()
+    logger = logging.getLogger("scraper.youtube")
+    target = channel_id or f"keyword:{query}"
+    try:
+        while len(seen) < limit:
+            budget.remaining()
+            page = client.get(endpoint, {**params, "maxResults": str(min(50, limit - len(seen)))}, budget)
+            ids = []
+            for item in page["items"]:
+                if not isinstance(item, dict):
+                    raise TargetUnavailableError("YouTube page contains an invalid item", code="INVALID_API_RESPONSE")
+                identity = item.get("id", {}) if query is not None else item.get("contentDetails", {})
+                video_id = identity.get("videoId") if isinstance(identity, dict) else None
+                if not isinstance(video_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+                    log_event(logger, logging.WARNING, "video_id_unavailable", source=Source.YOUTUBE, target_id=target)
+                    continue
+                if video_id not in seen and len(seen) < limit:
+                    seen.add(video_id)
+                    ids.append(video_id)
+            if ids:
+                batch = client.get("videos", {"part": "snippet,contentDetails,statistics", "id": ",".join(ids)}, budget)
+                observed_at = utc_now()
+                for video in batch["items"]:
+                    budget.remaining()
+                    if not isinstance(video, dict) or video.get("id") not in ids:
+                        raise TargetUnavailableError("YouTube returned an unexpected video", code="INVALID_API_RESPONSE")
+                    snippet = video.get("snippet", {})
+                    if not isinstance(snippet, dict):
+                        raise TargetUnavailableError("YouTube video metadata is invalid", code="INVALID_VIDEO_DATA")
+                    if channel_id is not None and snippet.get("channelId") != channel_id:
+                        log_event(logger, logging.WARNING, "video_channel_mismatch", source=Source.YOUTUBE, target_id=target)
+                        continue
+                    try:
+                        event = video_event(video, channel_id, observed_at, query=query)
+                        validate_raw_post(event)
+                    except (ValueError, TypeError, KeyError, AttributeError):
+                        raise TargetUnavailableError("YouTube video did not match the event contract", code="INVALID_VIDEO_DATA") from None
+                    events.setdefault(event["external_id"], event)
+                log_event(logger, logging.INFO, "collection_progress", source=Source.YOUTUBE, target_id=target, item_count=len(events))
+            budget.remaining()
+            if len(seen) >= limit:
+                reason = "ITEM_LIMIT_REACHED"
+                break
+            token = page.get("nextPageToken")
+            if not token:
+                reason = "NO_NEXT_PAGE"
+                break
+            if not isinstance(token, str) or token in tokens:
+                raise TargetUnavailableError("YouTube pagination stopped making progress", code="PAGINATION_STALLED")
+            tokens.add(token)
+            params = {**params, "pageToken": token}
+    except YouTubeError as error:
+        error.events = list(events.values())
+        raise
+    log_event(logger, logging.INFO, "collection_stopped", source=Source.YOUTUBE, target_id=target, item_count=len(events), error_code=reason)
+    return list(events.values())

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["uv_build>=0.12.24,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "youtube-scraper"
+version = "0.1.0"
+description = "YouTube Data API collector adapted from the verified seed experiment"
+requires-python = ">=3.14"
+dependencies = [
+    "scraper-shared[api]",
+    "trend-contracts",
+    "uvicorn>=0.34,<1",
+]
+
+[project.scripts]
+youtube-scraper = "youtube_scraper.main:main"

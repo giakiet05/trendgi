@@ -1,0 +1,153 @@
+"""Exercise one-poll YouTube orchestration without external API calls or Kafka writes."""
+
+import json
+import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import MagicMock, patch
+
+from trend_contracts import HealthStatus
+from scraper_shared.kafka import PublishError
+from youtube_scraper.config import ScraperSettings
+from youtube_scraper.errors import CrawlTimeoutError, TargetUnavailableError, YouTubeError
+from youtube_scraper.parser import utc_now, video_event
+from youtube_scraper.service import YouTubeScraperService
+from test_config_parser import CHANNEL, sample_video
+
+
+class FakePublisher:
+    """Capture acknowledged writes for assertions without creating a broker client."""
+
+    def __init__(self) -> None:
+        """Initialize raw observations and health outcomes."""
+
+        self.raw = []
+        self.health = []
+
+    def publish_raw_posts(self, events) -> int:
+        """Store the supplied observations and return their acknowledged count."""
+
+        records = list(events)
+        self.raw.extend(records)
+        return len(records)
+
+    def publish_source_health(self, event) -> None:
+        """Store one source outcome for this poll."""
+
+        self.health.append(event)
+
+
+class ServiceTests(unittest.TestCase):
+    """Verify snapshots, partial outcomes, fatal failures, and poll-local deduplication."""
+
+    def setUp(self) -> None:
+        """Bind fake external dependencies to a real YouTube service."""
+
+        self.publisher = FakePublisher()
+        self.client = MagicMock()
+        self.service = YouTubeScraperService(
+            ScraperSettings(api_key="test-key", delay_seconds=0), {CHANNEL: {"channel_id": CHANNEL}},
+            self.client, self.publisher, logging.getLogger("test.youtube.service"), keywords={"keyword:topic": "topic"},
+        )
+
+    @patch("youtube_scraper.service.collect_keyword")
+    @patch("youtube_scraper.service.collect_seed")
+    def test_seed_and_search_deduplicate_only_inside_one_poll(self, seed, search) -> None:
+        """Mirror/publish one logical video per poll but retain subsequent metric observations."""
+
+        seed.side_effect = [[video_event(sample_video(), CHANNEL, utc_now())] for _ in range(2)]
+        search.return_value = [video_event(sample_video(), None, utc_now(), query="topic")]
+        with TemporaryDirectory() as directory:
+            result = self.service.run_poll(output_root=Path(directory), poll_id="chosen")
+            raw = json.loads((result.output_dir / "raw-youtube.jsonl").read_text())
+        self.assertEqual(result.status, HealthStatus.HEALTHY)
+        self.assertEqual(result.items_published, 1)
+        self.assertEqual(raw, self.publisher.raw[0])
+        second = self.service.run_poll([CHANNEL])
+        self.assertEqual(second.items_published, 1)
+        self.assertEqual(len(self.publisher.raw), 2)
+        self.assertNotEqual(self.publisher.raw[0]["event_id"], self.publisher.raw[1]["event_id"])
+        self.assertEqual(self.publisher.health[0]["status"], HealthStatus.HEALTHY)
+
+    @patch("youtube_scraper.service.collect_keyword", return_value=[])
+    @patch("youtube_scraper.service.collect_seed")
+    def test_target_timeout_retains_partial_and_continues(self, seed, search) -> None:
+        """Keep the timed-out target's observations while reporting incomplete coverage."""
+
+        error = CrawlTimeoutError("TARGET_TIMEOUT")
+        error.events = [video_event(sample_video(), CHANNEL, utc_now())]
+        seed.side_effect = error
+        result = self.service.run_poll()
+        self.assertEqual((result.status, result.items_published, result.targets_failed), (HealthStatus.DEGRADED, 1, 1))
+        search.assert_called_once()
+        self.assertNotIn("last_success_at", self.publisher.health[0])
+
+    @patch("youtube_scraper.service.collect_keyword")
+    @patch("youtube_scraper.service.collect_seed")
+    def test_quota_and_poll_timeout_stop_remaining_targets_but_publish_partial(self, seed, search) -> None:
+        """Expose fatal source errors only after preserving previously observed data."""
+
+        for error in (YouTubeError("Quota exhausted", code="QUOTA_EXCEEDED"), CrawlTimeoutError("POLL_TIMEOUT")):
+            with self.subTest(code=error.code):
+                error.events = [video_event(sample_video(), CHANNEL, utc_now())]
+                seed.side_effect = error
+                with self.assertRaises(YouTubeError) as caught:
+                    self.service.run_poll()
+                self.assertEqual(caught.exception.code, error.code)
+                self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.DEGRADED)
+                search.assert_not_called()
+        self.assertEqual(len(self.publisher.raw), 2)
+
+    @patch("youtube_scraper.service.collect_seed", side_effect=TargetUnavailableError("Missing channel"))
+    def test_all_targets_unavailable_reports_down(self, _seed) -> None:
+        """Do not mark a failed source healthy merely because the poll function returned."""
+
+        result = self.service.run_poll([CHANNEL])
+        self.assertEqual(result.status, HealthStatus.DOWN)
+        self.assertEqual(result.targets_failed, 1)
+
+    @patch("youtube_scraper.service.collect_seed", return_value=[])
+    def test_observed_empty_playlist_is_healthy(self, _seed) -> None:
+        """Distinguish a real empty API result from failure to observe the source."""
+
+        result = self.service.run_poll([CHANNEL])
+        self.assertEqual((result.status, result.items_published), (HealthStatus.HEALTHY, 0))
+
+    def test_unknown_or_empty_selection_never_contacts_api(self) -> None:
+        """Reject invalid backend/CLI selections before any external side effects."""
+
+        for selected in ([], ["missing"]):
+            with self.assertRaises(ValueError):
+                self.service.run_poll(selected)
+        self.client.get.assert_not_called()
+        self.assertEqual(self.publisher.raw, [])
+
+    @patch("youtube_scraper.service.collect_seed", return_value=[])
+    def test_unconfirmed_kafka_delivery_is_not_success(self, _seed) -> None:
+        """Propagate broker acknowledgment failures and do not publish success health."""
+
+        with patch.object(self.publisher, "publish_raw_posts", side_effect=PublishError("Unconfirmed")):
+            with self.assertRaises(PublishError):
+                self.service.run_poll([CHANNEL])
+        self.assertEqual(self.publisher.health, [])
+
+    @patch("youtube_scraper.service.collect_seed")
+    def test_global_budget_clips_inter_target_delay(self, seed) -> None:
+        """Stop before keyword execution when the configured global budget expires."""
+
+        now = [0.0]
+
+        def advance(seconds: float) -> None:
+            """Advance the fake monotonic clock during the inter-target wait."""
+
+            now[0] += seconds
+
+        self.service._settings = ScraperSettings(api_key="test", poll_timeout_seconds=1, delay_seconds=4)
+        self.service._sleep = advance
+        seed.return_value = [video_event(sample_video(), CHANNEL, utc_now())]
+        with patch("youtube_scraper.timeouts.time.monotonic", side_effect=lambda: now[0]):
+            with self.assertRaises(CrawlTimeoutError):
+                self.service.run_poll()
+        self.assertEqual(now[0], 1)
+        self.assertEqual(len(self.publisher.raw), 1)

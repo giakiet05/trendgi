@@ -1,7 +1,9 @@
 # Kiến trúc scraper và điều khiển từ Go backend
 
-> Trạng thái: News và Threads đã kiểm thử live. Threads hỗ trợ profile seed và keyword search bằng browser đã đăng nhập. TikTok và YouTube chưa triển khai.
+> Trạng thái: News, Threads và YouTube đã triển khai và kiểm thử live. Threads hỗ trợ seed và keyword search bằng browser đã đăng nhập; YouTube kế thừa luồng Data API từ experiment cho seed uploads và bổ sung keyword search. TikTok chưa triển khai.
 > Phạm vi: Bốn scraper, Go backend, Kafka và dashboard. Thiết kế chi tiết của Processor nằm ngoài tài liệu này.
+
+Scraper chỉ thu thập, map/validate contract và dedup trong một poll. Nhận diện ngôn ngữ, lọc nội dung tiếng Việt và dedup xuyên lượt/nguồn thuộc Processor; số raw observation trong Kafka không đồng nghĩa số item tiếng Việt hợp lệ để phân tích.
 
 ## 1. Ranh giới và cấu trúc
 
@@ -42,7 +44,7 @@ YOUTUBE_SCRAPER_URL=http://youtube-scraper:8000
 NEWS_SCRAPER_URL=http://news-scraper:8000
 ```
 
-News và Threads đã có service tương ứng trong Compose; tên host TikTok và YouTube là cấu hình dự kiến. Địa chỉ service là cấu hình tĩnh của backend; lịch chạy, nguồn mục tiêu và giới hạn thu thập là cấu hình nghiệp vụ do backend quản lý. Secret và browser session không được đóng vào image hay đưa vào public API.
+News, Threads và YouTube đã có service tương ứng trong Compose; tên host TikTok là cấu hình dự kiến. Địa chỉ service là cấu hình tĩnh của backend; lịch chạy, nguồn mục tiêu và giới hạn thu thập là cấu hình nghiệp vụ do backend quản lý. Secret và browser session không được đóng vào image hay đưa vào public API.
 
 ## 4. Luồng data và trạng thái
 
@@ -66,4 +68,4 @@ Dashboard chung hiển thị lịch, trạng thái scraper, tiến độ poll, s
 - API hiện trả trạng thái thực thi và bộ đếm cuối cùng, chưa stream tiến độ chi tiết theo từng feed.
 - Chưa có endpoint cancel, list poll, log hoặc schedule. Backend giữ lịch sử, lịch chạy và trạng thái dài hạn.
 - Các endpoint `/internal/*` chỉ được đặt trong private Docker network; cơ chế xác thực service-to-service chưa được triển khai.
-- News và Threads dùng chung HTTP contract; TikTok và YouTube sẽ áp dụng khi được triển khai.
+- News, Threads và YouTube dùng chung HTTP contract; TikTok sẽ áp dụng khi được triển khai.
