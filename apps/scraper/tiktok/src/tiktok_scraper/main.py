@@ -27,6 +27,7 @@ def main() -> int:
     args = parser.parse_args()
     logger = configure_logging(Source.TIKTOK)
     publisher = None
+    service = None
     try:
         settings = load_settings()
         if args.setup_session:
@@ -44,7 +45,9 @@ def main() -> int:
         publisher = KafkaPublisher(KafkaConfig(
             settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds,
         ))
-        result = TikTokScraperService(settings, seeds, publisher, logger, keywords=keywords).run_poll(selected, args.output_dir)
+        service = TikTokScraperService(settings, seeds, publisher, logger, keywords=keywords)
+        service.start()
+        result = service.run_poll(selected, args.output_dir)
         return 0 if result.status is HealthStatus.HEALTHY else 1
     except (OSError, ValueError, BrowserError, PublishError) as error:
         log_event(
@@ -53,6 +56,8 @@ def main() -> int:
         )
         return 1
     finally:
+        if service is not None:
+            service.close()
         if publisher is not None:
             try:
                 publisher.close()

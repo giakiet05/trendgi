@@ -43,6 +43,34 @@ class FakePublisher:
         return True
 
 
+class FakePersistentRuntime:
+    """Retain one page across independently invoked service polls."""
+
+    def __init__(self) -> None:
+        """Create one page and empty lifecycle counters."""
+
+        self.page = MagicMock()
+        self.started = 0
+        self.closed = 0
+        self.operations = 0
+
+    def start(self) -> None:
+        """Record service startup without replacing the retained page."""
+
+        self.started += 1
+
+    def run(self, budget, operation):
+        """Execute each independent poll against the same retained page."""
+
+        self.operations += 1
+        return operation(self.page)
+
+    def close(self) -> None:
+        """Record the single explicit service shutdown."""
+
+        self.closed += 1
+
+
 @contextmanager
 def fake_browser(settings, deadline):
     """Yield an injectable browser fixture without launching Chromium."""
@@ -82,6 +110,29 @@ class ServiceTests(unittest.TestCase):
         self.assertNotEqual(first.poll_id, second.poll_id)
         self.assertEqual(len(self.publisher.raw), 2)
         self.assertEqual(len(self.publisher.health), 2)
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_separate_seed_and_keyword_polls_share_runtime_page(self, profile: MagicMock, keyword: MagicMock) -> None:
+        """Keep poll IDs and publications separate while reusing one browser page."""
+
+        runtime = FakePersistentRuntime()
+        service = TikTokScraperService(
+            ScraperSettings(target_delay_min_seconds=0, target_delay_max_seconds=0),
+            {"vtv24news": "vtv24news"}, self.publisher,
+            logging.getLogger("test.tiktok.runtime"), browser_runtime=runtime,
+            keywords={"keyword:topic": "topic"},
+        )
+        profile.return_value = keyword.return_value = [self.event]
+        service.start()
+        seed_result = service.run_poll(["vtv24news"])
+        keyword_result = service.run_poll(["keyword:topic"])
+        self.assertNotEqual(seed_result.poll_id, keyword_result.poll_id)
+        self.assertIs(profile.call_args.args[0], runtime.page)
+        self.assertIs(keyword.call_args.args[0], runtime.page)
+        self.assertEqual((runtime.started, runtime.operations, runtime.closed), (1, 2, 0))
+        service.close()
+        self.assertEqual(runtime.closed, 1)
 
     @patch("tiktok_scraper.service.collect_keyword")
     @patch("tiktok_scraper.service.collect_profile")

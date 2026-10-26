@@ -119,16 +119,20 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LifespanTests(unittest.IsolatedAsyncioTestCase):
-    """Verify process startup is independent of a network login or TikTok request."""
+    """Verify the API owns one retained browser for its entire lifespan."""
 
-    async def test_startup_and_shutdown_do_not_contact_tiktok(self) -> None:
-        """Initialize the real worker/config and close Kafka without launching Chromium."""
+    async def test_startup_and_shutdown_own_browser_and_kafka_lifecycles(self) -> None:
+        """Launch Chromium without navigation and close it only during API shutdown."""
 
         with patch("tiktok_scraper.api.app.KafkaPublisher") as publisher, patch("tiktok_scraper.browser.sync_playwright") as browser:
             publisher.return_value.is_ready.return_value = True
+            context = browser.return_value.start.return_value.chromium.launch_persistent_context.return_value
+            context.pages[0].is_closed.return_value = False
             async with app.router.lifespan_context(app):
                 code, _body = await request("GET", "/readyz")
                 self.assertEqual(code, 200)
-            browser.assert_not_called()
+                browser.return_value.start.return_value.chromium.launch_persistent_context.assert_called_once()
+                context.close.assert_not_called()
+            context.close.assert_called_once()
             publisher.return_value.close.assert_called_once()
             del app.state.runtime

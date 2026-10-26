@@ -1,11 +1,12 @@
 """Manage persistent browsers and bounded human recovery without solving CAPTCHA."""
 
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import logging
 import re
 import time
-from typing import Iterator
+from typing import Callable, Iterator, TypeVar
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
@@ -17,6 +18,7 @@ from tiktok_scraper.errors import AccessDeniedError, AuthRequiredError, BrowserE
 from tiktok_scraper.timeouts import Deadline
 
 CHALLENGE_MARKERS = ("drag the slider", "slide to verify", "verify to continue", "complete the puzzle", "kéo thanh trượt", "trượt để xác minh", "verify that you are human")
+ResultT = TypeVar("ResultT")
 
 
 def trusted_url(url: str) -> bool:
@@ -130,6 +132,117 @@ def open_browser(settings: ScraperSettings, budget: Deadline) -> Iterator[Page]:
             except CrawlTimeoutError as error:
                 raise error from None
             raise BrowserError("TikTok browser operation failed; inspect the persistent session manually") from None
+
+
+class PersistentBrowserRuntime:
+    """Own one persistent Chromium context on one dedicated thread until service shutdown."""
+
+    def __init__(self, settings: ScraperSettings, logger: logging.Logger) -> None:
+        """Initialize a single-thread executor without launching Chromium yet."""
+
+        self._settings = settings
+        self._logger = logger
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tiktok-browser")
+        self._playwright = None
+        self._context = None
+        self._page: Page | None = None
+        self._lock_file = None
+        self._closed = False
+
+    def start(self) -> None:
+        """Launch Chromium on its owner thread and retain the profile lock."""
+
+        if self._closed:
+            raise RuntimeError("TikTok browser runtime is closed")
+        budget = Deadline.after(self._settings.browser_timeout_seconds)
+        self._executor.submit(self._ensure_started, budget).result()
+
+    def run(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
+        """Execute one poll operation on the persistent context's owner thread."""
+
+        if self._closed:
+            raise BrowserError("TikTok browser runtime is stopped", code="BROWSER_RUNTIME_STOPPED")
+        return self._executor.submit(self._execute, budget, operation).result()
+
+    def close(self) -> None:
+        """Close Chromium and release the profile only when the service shuts down."""
+
+        if self._closed:
+            return
+        self._closed = True
+        self._executor.submit(self._close_resources).result()
+        self._executor.shutdown(wait=True)
+
+    def _ensure_started(self, budget: Deadline) -> None:
+        """Create Playwright, profile lock, context, and page once on the owner thread."""
+
+        if self._page is not None:
+            try:
+                if not self._page.is_closed():
+                    return
+            except PlaywrightError:
+                pass
+        self._close_resources()
+        self._settings.session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        lock_file = (self._settings.session_dir / ".scraper.lock").open("a")
+        try:
+            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            lock_file.close()
+            raise BrowserError("TikTok session is already in use", code="SESSION_IN_USE") from None
+        self._lock_file = lock_file
+        try:
+            playwright = sync_playwright().start()
+            context = playwright.chromium.launch_persistent_context(
+                str(self._settings.session_dir), headless=self._settings.headless, locale="vi-VN",
+                viewport={"width": 1280, "height": 900},
+                timeout=budget.timeout(self._settings.browser_timeout_seconds) * 1000,
+                args=["--disable-gpu"] if self._settings.disable_gpu else [],
+            )
+            context.set_default_timeout(self._settings.browser_timeout_seconds * 1000)
+            self._playwright = playwright
+            self._context = context
+            self._page = context.pages[0] if context.pages else context.new_page()
+        except PlaywrightError:
+            self._close_resources()
+            raise BrowserError("TikTok persistent browser could not start") from None
+
+    def _execute(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
+        """Run an operation and recycle only a browser that has actually disconnected."""
+
+        self._ensure_started(budget)
+        try:
+            return operation(self._page)
+        except PlaywrightError:
+            self._close_resources()
+            raise BrowserError("TikTok browser disconnected during collection") from None
+
+    def _close_resources(self) -> None:
+        """Best-effort close owned resources while always releasing the filesystem lock."""
+
+        if self._context is not None:
+            try:
+                self._context.close()
+            except PlaywrightError:
+                log_event(
+                    self._logger, logging.WARNING, "browser_close_failed",
+                    source=Source.TIKTOK, error_code="BROWSER_CLOSE_FAILED",
+                )
+        if self._playwright is not None:
+            try:
+                self._playwright.stop()
+            except PlaywrightError:
+                log_event(
+                    self._logger, logging.WARNING, "playwright_stop_failed",
+                    source=Source.TIKTOK, error_code="BROWSER_CLOSE_FAILED",
+                )
+        if self._lock_file is not None:
+            fcntl.flock(self._lock_file, fcntl.LOCK_UN)
+            self._lock_file.close()
+        self._page = None
+        self._context = None
+        self._playwright = None
+        self._lock_file = None
 
 
 def setup_session(settings: ScraperSettings) -> None:

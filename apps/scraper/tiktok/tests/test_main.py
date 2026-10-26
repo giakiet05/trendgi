@@ -23,6 +23,8 @@ class MainTests(unittest.TestCase):
         with patch("sys.argv", ["tiktok", "--keyword", "iphone duo"]):
             self.assertEqual(main(), 0)
         self.assertEqual(service.return_value.run_poll.call_args.args[0], ["keyword:iphone duo"])
+        service.return_value.start.assert_called_once()
+        service.return_value.close.assert_called_once()
         publisher.return_value.close.assert_called_once()
 
     @patch("tiktok_scraper.main.TikTokScraperService")
@@ -33,6 +35,7 @@ class MainTests(unittest.TestCase):
         service.return_value.run_poll.side_effect = ChallengeRequiredError("Manual verification required")
         with patch("sys.argv", ["tiktok", "--target", "vtv24news"]):
             self.assertEqual(main(), 1)
+        service.return_value.close.assert_called_once()
         publisher.return_value.close.assert_called_once()
 
     @patch("tiktok_scraper.main.KafkaPublisher")

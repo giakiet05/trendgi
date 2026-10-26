@@ -3,14 +3,16 @@
 from dataclasses import replace
 from contextlib import contextmanager
 import fcntl
+import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
 from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError
 
-from tiktok_scraper.browser import check_page_access, navigate, open_browser, page_has_challenge, setup_session, trusted_url
+from tiktok_scraper.browser import PersistentBrowserRuntime, check_page_access, navigate, open_browser, page_has_challenge, setup_session, trusted_url
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.discovery import discover_links, read_video_links
 from tiktok_scraper.errors import AccessDeniedError, AuthRequiredError, BrowserError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
@@ -168,6 +170,56 @@ class BrowserTests(unittest.TestCase):
         with patch("tiktok_scraper.browser.open_browser", browser):
             setup_session(ScraperSettings(headless=False))
         page.wait_for_timeout.assert_not_called()
+
+
+class PersistentBrowserRuntimeTests(unittest.TestCase):
+    """Keep one context on one owner thread across independent poll operations."""
+
+    @patch("tiktok_scraper.browser.sync_playwright")
+    def test_context_survives_operations_and_closes_only_with_runtime(self, playwright: MagicMock) -> None:
+        """Reuse one page and thread across operations, including an actionable challenge."""
+
+        owner = playwright.return_value.start.return_value
+        context = owner.chromium.launch_persistent_context.return_value
+        page = fake_page()
+        page.is_closed.return_value = False
+        context.pages = [page]
+        with TemporaryDirectory() as directory:
+            runtime = PersistentBrowserRuntime(
+                ScraperSettings(session_dir=Path(directory)), logging.getLogger("test.browser.runtime"),
+            )
+            runtime.start()
+            thread_ids = [runtime.run(Deadline.after(5), lambda observed: (self.assertIs(observed, page), threading.get_ident())[1])]
+            with self.assertRaises(ChallengeRequiredError):
+                runtime.run(Deadline.after(5), lambda observed: (_ for _ in ()).throw(ChallengeRequiredError("Verify")))
+            thread_ids.append(runtime.run(Deadline.after(5), lambda observed: threading.get_ident()))
+            self.assertEqual(len(set(thread_ids)), 1)
+            owner.chromium.launch_persistent_context.assert_called_once()
+            context.close.assert_not_called()
+            runtime.close()
+        context.close.assert_called_once()
+        owner.stop.assert_called_once()
+
+    @patch("tiktok_scraper.browser.sync_playwright")
+    def test_disconnected_browser_is_recreated_for_the_next_poll(self, playwright: MagicMock) -> None:
+        """Fail the interrupted operation and relaunch from the same profile on the next poll."""
+
+        owners = [MagicMock(), MagicMock()]
+        playwright.return_value.start.side_effect = owners
+        for owner in owners:
+            page = fake_page()
+            page.is_closed.return_value = False
+            owner.chromium.launch_persistent_context.return_value.pages = [page]
+        with TemporaryDirectory() as directory:
+            runtime = PersistentBrowserRuntime(
+                ScraperSettings(session_dir=Path(directory)), logging.getLogger("test.browser.runtime"),
+            )
+            runtime.start()
+            with self.assertRaises(BrowserError):
+                runtime.run(Deadline.after(5), lambda page: (_ for _ in ()).throw(PlaywrightError("Disconnected")))
+            runtime.run(Deadline.after(5), lambda page: None)
+            runtime.close()
+        self.assertEqual(playwright.return_value.start.call_count, 2)
 
 
 class DiscoveryTests(unittest.TestCase):

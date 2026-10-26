@@ -58,7 +58,7 @@ Hai live smoke có giao diện sau đó đều hoàn tất sau bước xác minh
 - Poll `01a176f0-3ae4-71b4-ae26-872121167bfc` thu đủ `3/3` video cho keyword `iphone duo`; cả ba record có `item_surface=search_item_full_api` và source health `HEALTHY`.
 - Hai JSONL raw có tổng cộng sáu video ID khác nhau. Kafka `raw-tiktok` có end offset `6` sau hai poll; `source-health` có end offset `29`.
 
-Kết quả xác nhận root cause thực dụng của lỗi đang sửa là direct document navigation tới detail, không phải mapper, Kafka hay target `vtv24news`. Response-driven collector tránh đúng request bị chặn và đã tạo artifact live hợp lệ. Kết quả này chưa chứng minh TikTok sẽ không thay đổi endpoint hoặc không yêu cầu xác minh lại; session vẫn chỉ được tái sử dụng trong persistent profile, còn browser context hiện được tạo theo từng poll.
+Kết quả xác nhận root cause thực dụng của lỗi đang sửa là direct document navigation tới detail, không phải mapper, Kafka hay target `vtv24news`. Response-driven collector tránh đúng request bị chặn và đã tạo artifact live hợp lệ. Kết quả này chưa chứng minh TikTok sẽ không thay đổi endpoint hoặc không yêu cầu xác minh lại.
 
 ## Large smoke ngày 26/10/2026
 
@@ -98,3 +98,19 @@ Poll keyword `01a176fb-5c82-715f-bde8-79e09e8ae49d` dùng trần 1.000 item và 
 - Kafka `raw-tiktok` tăng từ end offset 56 lên 1.372, đúng 975 + 341 message mới. `source-health` tăng từ 30 lên 32, tương ứng hai poll `HEALTHY`.
 
 Hai poll xác nhận giới hạn độc lập 100/1.000 hoạt động đúng. Search không chạm trần 1.000 không có nghĩa TikTok chỉ tồn tại 341 video phù hợp; đó là số kết quả công khai quan sát được trong phiên cho tới khi sáu lần kiểm tra liên tiếp không xuất hiện link mới.
+
+## BrowserRuntime sống theo service ngày 26/10/2026
+
+TikTok API service hiện sở hữu một `PersistentBrowserRuntime` trên dedicated thread. Chromium persistent context, page và filesystem profile lock được tạo khi service startup, giữ nguyên qua nhiều poll độc lập và chỉ đóng khi service shutdown. Seed và keyword vẫn có poll ID, deadline, health, dedup và Kafka publication riêng.
+
+Runtime không dùng idle timeout. Challenge, target failure hoặc poll timeout không đóng browser. Nếu Playwright disconnect thật sự, poll đang chạy thất bại, runtime đóng tài nguyên hỏng và poll kế tiếp mở lại Chromium từ cùng `.session`; poll lỗi không được tự retry.
+
+Live verification dùng một API container và Chromium PID `517144`:
+
+- Poll đầu gặp slider và hết thời gian chờ với `CHALLENGE_REQUIRED`; Chromium PID vẫn là `517144` và page challenge vẫn mở.
+- Sau khi người vận hành xác minh thủ công, seed poll `01a17722-2354-7652-8cef-76f8fb3a92c6` hoàn tất 3/3 item, `HEALTHY`.
+- Keyword poll độc lập `01a17723-14c1-7460-a548-868e1528da94` chạy sau đó, hoàn tất 3/3 item, `HEALTHY`.
+- Chromium PID trước startup poll, sau seed poll và sau keyword poll đều là `517144`; không có browser restart giữa các poll.
+- Kafka `raw-tiktok` tăng từ end offset 1.372 lên 1.378, đúng sáu message mới.
+
+Bộ test offline tăng từ 59 lên 62 và pass toàn bộ trong Docker. Regression tests xác nhận cùng page/thread được dùng qua nhiều operation, challenge không đóng context, hai poll seed/keyword độc lập dùng chung runtime page, API startup/shutdown sở hữu browser lifecycle và browser disconnect chỉ được phục hồi ở poll kế tiếp.

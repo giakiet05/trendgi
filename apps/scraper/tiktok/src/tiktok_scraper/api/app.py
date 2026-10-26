@@ -1,4 +1,4 @@
-"""Compose TikTok HTTP dependencies without opening a browser during startup."""
+"""Compose TikTok HTTP dependencies around one service-lifetime browser runtime."""
 
 from __future__ import annotations
 
@@ -28,14 +28,20 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
     publisher = KafkaPublisher(KafkaConfig(
         settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds,
     ))
-    service = TikTokScraperService(settings, seeds, publisher, logger, keywords=load_keywords(settings.keywords_path))
-    manager = PollManager(service, service.target_names, logger, source=Source.TIKTOK)
-    await manager.start()
-    application.state.runtime = ApiRuntime(manager, publisher, Source.TIKTOK)
+    service = TikTokScraperService(
+        settings, seeds, publisher, logger, keywords=load_keywords(settings.keywords_path),
+    )
+    manager = None
     try:
+        await asyncio.to_thread(service.start)
+        manager = PollManager(service, service.target_names, logger, source=Source.TIKTOK)
+        await manager.start()
+        application.state.runtime = ApiRuntime(manager, publisher, Source.TIKTOK)
         yield
     finally:
-        await manager.stop()
+        if manager is not None:
+            await manager.stop()
+        await asyncio.to_thread(service.close)
         try:
             await asyncio.to_thread(publisher.close)
         except PublishError:

@@ -8,7 +8,7 @@ import time
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable, Protocol
+from typing import Callable, Iterable, Protocol, TypeVar
 from uuid import uuid7
 
 from playwright.sync_api import Page
@@ -18,7 +18,7 @@ from trend_contracts import (
 
 from scraper_shared.logging import log_event
 from scraper_shared.validation import validate_raw_post, validate_source_health
-from tiktok_scraper.browser import open_browser
+from tiktok_scraper.browser import PersistentBrowserRuntime
 from tiktok_scraper.collector import collect_keyword, collect_profile
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import BrowserError, CrawlTimeoutError, TargetUnavailableError
@@ -35,6 +35,47 @@ class EventPublisher(Protocol):
 
     def publish_source_health(self, event: SourceHealthEvent) -> None:
         """Publish the observed health outcome or raise a delivery failure."""
+
+
+ResultT = TypeVar("ResultT")
+
+
+class BrowserRuntime(Protocol):
+    """Describe a browser owner that serializes Playwright operations."""
+
+    def start(self) -> None:
+        """Start the retained browser resources."""
+
+    def run(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
+        """Execute an operation with the runtime-owned page."""
+
+    def close(self) -> None:
+        """Release the retained browser resources."""
+
+
+class PollScopedBrowserRuntime:
+    """Adapt the legacy context-manager boundary for deterministic offline tests."""
+
+    def __init__(
+        self, settings: ScraperSettings,
+        browser_factory: Callable[[ScraperSettings, Deadline], AbstractContextManager[Page]],
+    ) -> None:
+        """Store the test browser factory without opening a browser."""
+
+        self._settings = settings
+        self._browser_factory = browser_factory
+
+    def start(self) -> None:
+        """Keep startup side-effect free for injected poll-scoped test browsers."""
+
+    def run(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
+        """Open the injected browser for one operation and close it afterwards."""
+
+        with self._browser_factory(self._settings, budget) as page:
+            return operation(page)
+
+    def close(self) -> None:
+        """Release no resources because each injected operation owns its context."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,19 +111,25 @@ class TikTokScraperService:
     def __init__(
         self, settings: ScraperSettings, seeds: dict[str, str], publisher: EventPublisher,
         logger: logging.Logger, *,
-        browser_factory: Callable[[ScraperSettings, Deadline], AbstractContextManager[Page]] = open_browser,
+        browser_factory: Callable[[ScraperSettings, Deadline], AbstractContextManager[Page]] | None = None,
+        browser_runtime: BrowserRuntime | None = None,
         sleep: Callable[[float], None] = time.sleep,
         sampler: DelaySampler = random_between,
         keywords: dict[str, str] | None = None,
     ) -> None:
-        """Bind runtime dependencies; browser lifetime remains inside each run_poll call."""
+        """Bind runtime dependencies while keeping seed and keyword polls independent."""
 
         self._settings = settings
         self._seeds = seeds
         self._keywords = keywords or {}
         self._publisher = publisher
         self._logger = logger
-        self._browser_factory = browser_factory
+        if browser_factory is not None and browser_runtime is not None:
+            raise ValueError("Provide browser_factory or browser_runtime, not both")
+        self._browser_runtime = browser_runtime or (
+            PollScopedBrowserRuntime(settings, browser_factory)
+            if browser_factory is not None else PersistentBrowserRuntime(settings, logger)
+        )
         self._sleep = sleep
         self._sampler = sampler
 
@@ -91,6 +138,16 @@ class TikTokScraperService:
         """Expose configured profile and keyword target IDs to the command API."""
 
         return self._seeds.keys() | self._keywords.keys()
+
+    def start(self) -> None:
+        """Start and retain the browser runtime for the service lifetime."""
+
+        self._browser_runtime.start()
+
+    def close(self) -> None:
+        """Close the browser runtime during service shutdown."""
+
+        self._browser_runtime.close()
 
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
@@ -110,8 +167,11 @@ class TikTokScraperService:
         failed = 0
         completed = 0
         fatal: BrowserError | None = None
-        try:
-            with self._browser_factory(self._settings, deadline) as page:
+        def collect(page: Page) -> None:
+            """Collect every selected target on the runtime-owned page."""
+
+            nonlocal failed, completed, fatal
+            try:
                 for index, name in enumerate(names):
                     deadline.remaining()
                     if index and self._settings.target_delay_max_seconds:
@@ -156,7 +216,17 @@ class TikTokScraperService:
                             self._logger, logging.INFO, "target_completed", source=Source.TIKTOK,
                             poll_id=poll_id, target_id=name, item_count=len(found),
                         )
-            deadline.remaining()
+                deadline.remaining()
+            except BrowserError as error:
+                fatal = error
+                failed = len(names) - completed
+                log_event(
+                    self._logger, logging.ERROR, "browser_failed", source=Source.TIKTOK,
+                    poll_id=poll_id, error_code=error.code,
+                )
+
+        try:
+            self._browser_runtime.run(deadline, collect)
         except BrowserError as error:
             fatal = error
             failed = len(names) - completed

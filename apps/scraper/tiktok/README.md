@@ -13,7 +13,7 @@ The creator oEmbed is not a silent fallback: the experiment only observed approx
 src/tiktok_scraper/
 ├── main.py          # One-poll CLI and explicit manual session setup
 ├── config.py        # Process environment and JSON seed/query validation
-├── browser.py       # Persistent profile lock, trusted navigation, human verification
+├── browser.py       # Service-lifetime BrowserRuntime, profile lock and human verification
 ├── discovery.py     # Profile/search scrolling and exact video references
 ├── collector.py     # Response-item mapping and partial observation retention
 ├── responses.py     # Exact profile/search endpoint capture and denial detection
@@ -58,7 +58,7 @@ mkdir -p apps/scraper/tiktok/.session apps/scraper/tiktok/tmp
 docker compose -f deploy/docker-compose.yml --profile scrapers up -d --build tiktok-scraper
 ```
 
-The default process is an internal API at `http://tiktok-scraper:8000`, waiting for commands; it does not crawl at startup. Do not scale this process against a shared browser profile. One poll runs at a time, one additional command may wait, and later commands receive the shared busy response. A filesystem lock also rejects a separate CLI/browser process using the same dedicated profile.
+The default process is an internal API at `http://tiktok-scraper:8000`. It launches one persistent Chromium context at service startup but does not navigate to TikTok or crawl until a command arrives. The same context, page, cookies, storage, cache, and browser process are reused across independent seed and keyword polls until service shutdown. Do not scale this process against a shared browser profile. One poll runs at a time, one additional command may wait, and later commands receive the shared busy response. The filesystem lock remains held for the service lifetime and rejects a separate CLI/browser process using the same dedicated profile.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -81,15 +81,15 @@ With explicit targets/queries, only those selections run. Without them, all conf
 
 Use the optional `deploy/docker-compose.tiktok-ui.yml` override only on the local desktop where `DISPLAY` and `XAUTHORITY` are set. It mounts the X11 socket and Xauthority file read-only; it never prints or copies the authorization cookie. Do not grant broad `xhost +` access. The normal Compose service does not mount desktop access.
 
-Do not run a manual browser and a collection poll concurrently against the same profile. First let the active poll finish. Then open a dedicated window:
+Do not run a second manual browser against the profile while the API service is alive. In visible mode, complete verification directly in the service-owned Chromium window; a challenge timeout fails only that poll and deliberately leaves the browser/page open for manual recovery and a later poll. The standalone setup command is only for periods when the API service is stopped:
 
 ```bash
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tiktok-ui.yml --profile scrapers run --rm --no-deps --entrypoint python tiktok-scraper -m tiktok_scraper --setup-session
 ```
 
-Log in or verify manually if requested; close the browser when finished, or let the configured setup timer expire. The scraper does not assert authentication merely because a profile directory exists. Session reuse does not guarantee that a later request will avoid CAPTCHA.
+Log in or verify manually if requested; close the setup browser when finished, or let its configured timer expire. The scraper does not assert authentication merely because a profile directory exists. Reusing one live context reduces browser restarts but does not guarantee that a later navigation will avoid CAPTCHA.
 
-To resolve verification in the actual bounded collection window instead, run the small combined poll above with both Compose files. The UI override uses a 120-second human-verification wait, still bounded by each target's deadline. No automated slider interaction occurs.
+To resolve verification during API operation, start the service with both Compose files and send normal private poll commands. The UI override uses a 120-second human-verification wait, still bounded by each target's deadline. No automated slider interaction occurs.
 
 ## Failure behavior and verification
 
@@ -113,3 +113,5 @@ Earlier owner-assisted polling discovered three seed links and three keyword lin
 The response-driven implementation was subsequently live-verified with two bounded visible polls. Poll `01a176ee-c6fc-77a5-9cbc-c570aaead431` produced three `linhbarbie` profile items and HEALTHY source status. Poll `01a176f0-3ae4-71b4-ae26-872121167bfc` produced three `iphone duo` search items and HEALTHY source status. Both JSONL mirrors contain the expected response-surface provenance, and Kafka `raw-tiktok` reached end offset 6 after the two polls. This proves the bounded profile/search path under the observed session; it does not guarantee future unattended operation or endpoint stability.
 
 A larger combined poll, `01a176f2-29fe-7055-8673-d15b19b1a552`, then produced 25 profile items and 25 search items with 50 unique video IDs, complete metrics/publication timestamps, and HEALTHY status. Kafka `raw-tiktok` advanced by exactly 50 messages from end offset 6 to 56. This remains a bounded smoke test, not a sustained load test or a guarantee against future platform changes.
+
+The service-lifetime BrowserRuntime passed 62 offline Docker tests. A visible API verification retained Chromium PID `517144` across a challenge timeout, manual recovery, seed poll `01a17722-2354-7652-8cef-76f8fb3a92c6`, and later keyword poll `01a17723-14c1-7460-a548-868e1528da94`. Both later polls independently published three items with HEALTHY status; Kafka `raw-tiktok` advanced from 1,372 to 1,378. The diagnostic service was then shut down normally, which is the intended point at which Chromium closes.
