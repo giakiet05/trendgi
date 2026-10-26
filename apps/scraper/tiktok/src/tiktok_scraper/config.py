@@ -1,0 +1,148 @@
+"""Load TikTok environment budgets and exact seed/query configuration."""
+
+from dataclasses import dataclass
+import json
+import math
+import os
+from pathlib import Path
+import re
+
+
+@dataclass(frozen=True, slots=True)
+class ScraperSettings:
+    """Hold independent limits and browser settings without loading secret files."""
+
+    session_dir: Path = Path("/app/session")
+    seeds_path: Path = Path("/app/config/seeds.json")
+    keywords_path: Path = Path("/app/config/keywords.json")
+    seed_limit: int = 100
+    keyword_limit: int = 1000
+    seed_timeout_seconds: float = 180
+    keyword_timeout_seconds: float = 300
+    poll_timeout_seconds: float = 3600
+    browser_timeout_seconds: float = 30
+    initial_wait_min_seconds: float = 3
+    initial_wait_max_seconds: float = 7
+    scroll_wait_min_seconds: float = 1.5
+    scroll_wait_max_seconds: float = 4
+    target_delay_min_seconds: float = 10
+    target_delay_max_seconds: float = 30
+    scroll_delta_min: int = 700
+    scroll_delta_max: int = 1400
+    no_progress_checks: int = 6
+    max_scrolls: int = 200
+    challenge_wait_seconds: float = 0
+    session_setup_timeout_seconds: float = 300
+    headless: bool = True
+    disable_gpu: bool = False
+    kafka_bootstrap_servers: str = "kafka:9092"
+    kafka_client_id: str = "tiktok-scraper"
+    kafka_delivery_timeout_seconds: float = 30
+
+
+def normalize_username(value: str) -> str:
+    """Return an exact normalized TikTok handle or reject unsafe/invalid input."""
+
+    normalized = value.strip().removeprefix("@").lower()
+    if not re.fullmatch(r"[a-z0-9._]{2,24}", normalized):
+        raise ValueError("TikTok username must be an exact handle")
+    return normalized
+
+
+def keyword_target(value: str) -> str:
+    """Return a stable query ID or reject an empty or oversized search phrase."""
+
+    query = " ".join(value.split())
+    if not query or len(query) > 200:
+        raise ValueError("TikTok keyword must contain between 1 and 200 characters")
+    return f"keyword:{query}"
+
+
+def _array(path: Path) -> list[str]:
+    """Read a string array or raise a safe configuration error without its contents."""
+
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ValueError("Cannot load TikTok target configuration") from None
+    if not isinstance(raw, list) or any(not isinstance(value, str) for value in raw):
+        raise ValueError("TikTok target configuration must be a string array")
+    return raw
+
+
+def load_seeds(path: Path) -> dict[str, str]:
+    """Load nonempty exact handles, deduplicated by normalized username."""
+
+    values = _array(path)
+    if not values:
+        raise ValueError("TikTok seeds must be nonempty")
+    return {normalize_username(value): normalize_username(value) for value in values}
+
+
+def load_keywords(path: Path) -> dict[str, str]:
+    """Load configured queries; an empty array disables automatic query collection."""
+
+    return {keyword_target(value): keyword_target(value).removeprefix("keyword:") for value in _array(path)}
+
+
+def _number(name: str, default: str, minimum: float, *, integer: bool = False) -> float | int:
+    """Return a finite bounded number or raise ValueError naming only its setting."""
+
+    try:
+        value = int(os.getenv(name, default)) if integer else float(os.getenv(name, default))
+        valid = math.isfinite(value) and value >= minimum
+    except (ValueError, OverflowError):
+        raise ValueError(f"{name} must be a finite number") from None
+    if not valid:
+        raise ValueError(f"{name} must be at least {minimum}")
+    return value
+
+
+def _ordered_range(values: dict[str, float | int], minimum_name: str, maximum_name: str) -> None:
+    """Reject a pacing range whose lower bound exceeds its upper bound."""
+
+    if values[minimum_name] > values[maximum_name]:
+        raise ValueError(f"TIKTOK_{minimum_name.upper()} must not exceed TIKTOK_{maximum_name.upper()}")
+
+
+def load_settings() -> ScraperSettings:
+    """Read process environment only and reject unusable configuration before crawling."""
+
+    headless = os.getenv("TIKTOK_HEADLESS", "true").strip().lower()
+    if headless not in {"true", "false"}:
+        raise ValueError("TIKTOK_HEADLESS must be true or false")
+    disable_gpu = os.getenv("TIKTOK_DISABLE_GPU", "false").strip().lower()
+    if disable_gpu not in {"true", "false"}:
+        raise ValueError("TIKTOK_DISABLE_GPU must be true or false")
+    bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092").strip()
+    client_id = os.getenv("KAFKA_CLIENT_ID", "tiktok-scraper").strip()
+    if not bootstrap or not client_id:
+        raise ValueError("Kafka bootstrap servers and client ID must be nonempty")
+    numeric = {}
+    for name, default, minimum, integer in (
+        ("seed_limit", "100", 1, True), ("keyword_limit", "1000", 1, True),
+        ("seed_timeout_seconds", "180", 0.1, False), ("keyword_timeout_seconds", "300", 0.1, False),
+        ("poll_timeout_seconds", "3600", 0.1, False), ("browser_timeout_seconds", "30", 0.1, False),
+        ("initial_wait_min_seconds", "3", 0, False), ("initial_wait_max_seconds", "7", 0, False),
+        ("scroll_wait_min_seconds", "1.5", 0.01, False), ("scroll_wait_max_seconds", "4", 0.01, False),
+        ("target_delay_min_seconds", "10", 0, False), ("target_delay_max_seconds", "30", 0, False),
+        ("scroll_delta_min", "700", 1, True), ("scroll_delta_max", "1400", 1, True),
+        ("no_progress_checks", "6", 1, True), ("max_scrolls", "200", 0, True),
+        ("challenge_wait_seconds", "0", 0, False), ("session_setup_timeout_seconds", "300", 0.1, False),
+    ):
+        numeric[name] = _number(f"TIKTOK_{name.upper()}", default, minimum, integer=integer)
+    for minimum_name, maximum_name in (
+        ("initial_wait_min_seconds", "initial_wait_max_seconds"),
+        ("scroll_wait_min_seconds", "scroll_wait_max_seconds"),
+        ("target_delay_min_seconds", "target_delay_max_seconds"),
+        ("scroll_delta_min", "scroll_delta_max"),
+    ):
+        _ordered_range(numeric, minimum_name, maximum_name)
+    return ScraperSettings(
+        session_dir=Path(os.getenv("TIKTOK_SESSION_DIR", "/app/session")),
+        seeds_path=Path(os.getenv("TIKTOK_SEEDS_PATH", "/app/config/seeds.json")),
+        keywords_path=Path(os.getenv("TIKTOK_KEYWORDS_PATH", "/app/config/keywords.json")),
+        headless=headless == "true", disable_gpu=disable_gpu == "true", **numeric,
+        kafka_bootstrap_servers=bootstrap, kafka_client_id=client_id,
+        kafka_delivery_timeout_seconds=float(_number("KAFKA_DELIVERY_TIMEOUT_SECONDS", "30", 0.1)),
+    )

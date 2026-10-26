@@ -115,6 +115,32 @@ services:
     networks:
       - backend
 
+  tiktok-scraper:
+    build:
+      context: ..
+      dockerfile: apps/scraper/tiktok/Dockerfile
+    profiles: ["scrapers"]
+    restart: unless-stopped
+    env_file:
+      - ../apps/scraper/tiktok/.env
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    shm_size: "1gb"
+    volumes:
+      - ../apps/scraper/tiktok/.session:/app/session
+      - ../apps/scraper/tiktok/tmp:/app/tmp
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - backend
+
   youtube-scraper:
     build:
       context: ..

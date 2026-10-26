@@ -1,0 +1,231 @@
+"""Exercise browser safety and experiment-derived discovery without contacting TikTok."""
+
+from dataclasses import replace
+from contextlib import contextmanager
+import fcntl
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import MagicMock, patch
+
+from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError
+
+from tiktok_scraper.browser import check_page_access, navigate, open_browser, page_has_challenge, setup_session, trusted_url
+from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.discovery import discover_links, read_video_links
+from tiktok_scraper.errors import AccessDeniedError, AuthRequiredError, BrowserError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
+from tiktok_scraper.timeouts import Deadline
+
+
+def fake_page() -> MagicMock:
+    """Return a visible public page fixture with no challenge or password form."""
+
+    page = MagicMock()
+    page.url = "https://www.tiktok.com/@vtv24news"
+    page.goto.return_value.status = 200
+    page.locator.return_value.all.return_value = []
+    page.locator.return_value.first.wait_for.side_effect = PlaywrightTimeoutError("Fixture element absent")
+    page.locator.return_value.inner_text.return_value = "Public video results"
+    return page
+
+
+class BrowserTests(unittest.TestCase):
+    """Keep failures actionable and require a human for verification."""
+
+    def test_origin_validation_and_http_failures(self) -> None:
+        """Reject untrusted navigation, redirects, and source rate limiting."""
+
+        page = fake_page()
+        settings = ScraperSettings()
+        for url in ("http://tiktok.com/", "https://evil.test/", "https://u:p@tiktok.com/", "https://tiktok.com:444/"):
+            self.assertFalse(trusted_url(url))
+            with self.assertRaises(ValueError):
+                navigate(page, url, settings, Deadline.after(10))
+        page.goto.return_value.status = 429
+        with self.assertRaises(RateLimitedError):
+            navigate(page, page.url, settings, Deadline.after(10))
+        page.goto.return_value.status = 403
+        with self.assertRaises(AccessDeniedError) as denied:
+            navigate(page, page.url, settings, Deadline.after(10))
+        self.assertEqual(denied.exception.code, "ACCESS_DENIED_HTTP_403")
+        page.goto.return_value.status = 404
+        with self.assertRaises(TargetUnavailableError) as unavailable:
+            navigate(page, page.url, settings, Deadline.after(10))
+        self.assertEqual(unavailable.exception.code, "HTTP_404")
+        page.goto.return_value.status = 200
+        page.url = "https://evil.test/"
+        with self.assertRaises(BrowserError):
+            navigate(page, "https://www.tiktok.com/", settings, Deadline.after(10))
+
+    def test_navigation_error_exposes_only_a_safe_network_code(self) -> None:
+        """Preserve diagnostic network reasons without exposing Playwright request details."""
+
+        page = fake_page()
+        page.goto.side_effect = PlaywrightError("net::ERR_ABORTED private-diagnostic-sentinel")
+        with self.assertRaises(TargetUnavailableError) as raised:
+            navigate(page, page.url, ScraperSettings(), Deadline.after(10))
+        self.assertEqual(raised.exception.code, "NAVIGATION_ERR_ABORTED")
+        self.assertNotIn("private-diagnostic-sentinel", str(raised.exception))
+        self.assertTrue(raised.exception.__suppress_context__)
+
+    def test_http_response_navigation_failure_opens_access_circuit(self) -> None:
+        """Stop the poll when Chromium rejects a denied document before returning Response."""
+
+        page = fake_page()
+        page.goto.side_effect = PlaywrightError(
+            "net::ERR_HTTP_RESPONSE_CODE_FAILURE private-diagnostic-sentinel",
+        )
+        with self.assertRaises(AccessDeniedError) as raised:
+            navigate(page, page.url, ScraperSettings(), Deadline.after(10))
+        self.assertEqual(raised.exception.code, "ACCESS_DENIED_HTTP_RESPONSE_FAILURE")
+        self.assertNotIn("private-diagnostic-sentinel", str(raised.exception))
+
+    def test_visible_challenge_and_text_markers_are_detected(self) -> None:
+        """Ignore hidden widgets but detect experiment-proven slider text."""
+
+        page = fake_page()
+        self.assertFalse(page_has_challenge(page, 1))
+        page.locator.return_value.inner_text.return_value = "Kéo thanh trượt để xác minh"
+        self.assertTrue(page_has_challenge(page, 1))
+        page.locator.return_value.inner_text.return_value = "Public results"
+        page.locator.return_value.first.wait_for.side_effect = None
+        self.assertTrue(page_has_challenge(page, 1))
+        page.locator.return_value.all.assert_not_called()
+
+    @patch("tiktok_scraper.browser.page_has_challenge", return_value=True)
+    def test_headless_challenge_never_attempts_manual_wait_or_solution(self, challenge: MagicMock) -> None:
+        """Fail immediately with CHALLENGE_REQUIRED even if a headless wait was configured."""
+
+        page = fake_page()
+        with self.assertRaises(ChallengeRequiredError):
+            check_page_access(page, ScraperSettings(challenge_wait_seconds=90), Deadline.after(10))
+        page.mouse.move.assert_not_called()
+        page.wait_for_timeout.assert_not_called()
+
+    @patch("tiktok_scraper.browser.page_has_challenge", side_effect=[True, True, False])
+    def test_visible_session_waits_for_human_and_respects_budget(self, challenge: MagicMock) -> None:
+        """Resume only after the externally cleared challenge is no longer visible."""
+
+        page = fake_page()
+        check_page_access(page, ScraperSettings(headless=False, challenge_wait_seconds=1), Deadline.after(10))
+        page.bring_to_front.assert_called_once()
+        page.wait_for_timeout.assert_called_once()
+
+    @patch("tiktok_scraper.browser.page_has_challenge", return_value=False)
+    def test_login_wall_is_not_reported_as_empty_public_data(self, challenge: MagicMock) -> None:
+        """Require manual recovery when a source actually redirects to login."""
+
+        page = fake_page()
+        page.url = "https://www.tiktok.com/login"
+        with self.assertRaises(AuthRequiredError):
+            check_page_access(page, ScraperSettings(), Deadline.after(10))
+
+    def test_persistent_profile_is_locked_across_process_entries(self) -> None:
+        """Reject a second browser user before launching Playwright on the same profile."""
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            with (path / ".scraper.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with self.assertRaises(BrowserError) as raised:
+                    with open_browser(ScraperSettings(session_dir=path), Deadline.after(5)):
+                        self.fail("A locked profile must not launch")
+                self.assertEqual(raised.exception.code, "SESSION_IN_USE")
+
+    def test_manual_session_requires_a_visible_browser(self) -> None:
+        """Reject a setup request that cannot present the owner's verification window."""
+
+        with self.assertRaises(ValueError):
+            setup_session(ScraperSettings())
+
+    @patch("tiktok_scraper.browser.sync_playwright")
+    def test_gpu_workaround_is_opt_in_and_context_is_closed(self, playwright: MagicMock) -> None:
+        """Forward only the configured render switch and close each yielded browser context."""
+
+        launch = playwright.return_value.__enter__.return_value.chromium.launch_persistent_context
+        context = launch.return_value
+        context.pages = [fake_page()]
+        with TemporaryDirectory() as directory:
+            for enabled in (False, True):
+                settings = ScraperSettings(session_dir=Path(directory), disable_gpu=enabled)
+                with open_browser(settings, Deadline.after(5)) as page:
+                    self.assertIs(page, context.pages[0])
+                self.assertEqual(launch.call_args.kwargs["args"], ["--disable-gpu"] if enabled else [])
+        self.assertEqual(context.close.call_count, 2)
+
+    def test_manual_session_can_close_without_asserting_login(self) -> None:
+        """Allow the owner to close a setup window without writing authentication markers."""
+
+        page = fake_page()
+        page.is_closed.return_value = True
+
+        @contextmanager
+        def browser(settings, budget):
+            """Yield a fake visible page that the owner has already closed."""
+
+            yield page
+
+        with patch("tiktok_scraper.browser.open_browser", browser):
+            setup_session(ScraperSettings(headless=False))
+        page.wait_for_timeout.assert_not_called()
+
+
+class DiscoveryTests(unittest.TestCase):
+    """Verify exact target links, separate limits, pointer placement, and bounded stopping."""
+
+    def test_dom_links_are_deduplicated_and_seed_suggestions_excluded(self) -> None:
+        """Use stable video IDs rather than raw URL strings for discovery deduplication."""
+
+        page = fake_page()
+        page.locator.return_value.evaluate.return_value = ["https://www.tiktok.com/@vtv24news/video/123?lang=vi", "https://www.tiktok.com/@vtv24news/video/123", "https://www.tiktok.com/@other/video/456", "https://evil.test/@other/video/789"]
+        self.assertEqual(read_video_links(page, "vtv24news"), [("vtv24news", "123")])
+        self.assertEqual(len(read_video_links(page)), 2)
+
+    @patch("tiktok_scraper.discovery.read_video_links", return_value=[("first", "123"), ("second", "456")])
+    @patch("tiktok_scraper.discovery.check_page_access")
+    def test_search_stops_at_cap_and_encodes_query(self, access: MagicMock, links: MagicMock) -> None:
+        """Return no more than the keyword ceiling and avoid unnecessary scrolling."""
+
+        page = fake_page()
+        settings = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0)
+        result = discover_links(page, settings, Deadline.after(10), 1, query="iphone duo & test")
+        self.assertEqual(result, [("first", "123")])
+        self.assertIn("iphone%20duo%20%26%20test", page.goto.call_args.args[0])
+        page.mouse.wheel.assert_not_called()
+
+    @patch("tiktok_scraper.discovery.read_video_links", return_value=[("vtv24news", "123")])
+    @patch("tiktok_scraper.discovery.check_page_access")
+    def test_no_progress_stop_scrolls_inside_the_results_panel(self, access: MagicMock, links: MagicMock) -> None:
+        """Reproduce the experiment's panel pointer correction and bounded stagnant scans."""
+
+        page = fake_page()
+        settings = ScraperSettings(
+            initial_wait_min_seconds=0, initial_wait_max_seconds=0,
+            scroll_wait_min_seconds=0.01, scroll_wait_max_seconds=0.01,
+            scroll_delta_min=900, scroll_delta_max=900, no_progress_checks=1,
+        )
+        sampler = MagicMock(side_effect=lambda minimum, maximum: minimum)
+        self.assertEqual(discover_links(page, settings, Deadline.after(10), 100, username="vtv24news", sampler=sampler), [("vtv24news", "123")])
+        page.mouse.move.assert_called_once_with(800, 650)
+        page.mouse.wheel.assert_called_once_with(0, 900)
+        page.wait_for_timeout.assert_called_once_with(10)
+
+    @patch("tiktok_scraper.discovery.read_video_links", return_value=[])
+    @patch("tiktok_scraper.discovery.check_page_access")
+    def test_zero_links_are_not_an_empty_success(self, access: MagicMock, links: MagicMock) -> None:
+        """Expose unobserved data instead of claiming the creator has no videos."""
+
+        with self.assertRaises(TargetUnavailableError):
+            discover_links(
+                fake_page(),
+                ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0, max_scrolls=0),
+                Deadline.after(10), 100, username="vtv24news",
+            )
+
+    def test_global_timeout_precedes_discovery(self) -> None:
+        """Do not navigate after the global collection budget is exhausted."""
+
+        page = fake_page()
+        with self.assertRaises(CrawlTimeoutError):
+            discover_links(page, ScraperSettings(), Deadline(0), 100, query="topic")
+        page.goto.assert_not_called()

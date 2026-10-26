@@ -1,0 +1,12 @@
+# Explicit local-desktop override; the regular scraper does not mount a display socket.
+services:
+  tiktok-scraper:
+    environment:
+      DISPLAY: ${DISPLAY:?A local X11/XWayland display is required}
+      XAUTHORITY: /app/.Xauthority
+      TIKTOK_HEADLESS: "false"
+      TIKTOK_DISABLE_GPU: "true"
+      TIKTOK_CHALLENGE_WAIT_SECONDS: "120"
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - ${XAUTHORITY:?The desktop Xauthority file is required}:/app/.Xauthority:ro

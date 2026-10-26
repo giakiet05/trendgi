@@ -1,0 +1,150 @@
+"""Check Kafka orchestration, partial outcomes, and poll-local deduplication."""
+
+from contextlib import contextmanager
+import json
+import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import MagicMock, patch
+
+from scraper_shared.kafka import PublishError
+from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.errors import AccessDeniedError, ChallengeRequiredError, CrawlTimeoutError, TargetUnavailableError
+from tiktok_scraper.parser import utc_now, video_event
+from tiktok_scraper.service import TikTokScraperService
+from test_parser_config import sample_item
+
+
+class FakePublisher:
+    """Capture validated publication attempts and emulate confirmed delivery."""
+
+    def __init__(self) -> None:
+        """Start empty raw and health observation histories."""
+
+        self.raw = []
+        self.health = []
+
+    def publish_raw_posts(self, events) -> int:
+        """Retain raw events and return their acknowledged count."""
+
+        records = list(events)
+        self.raw.extend(records)
+        return len(records)
+
+    def publish_source_health(self, event) -> None:
+        """Retain observed source status for assertions."""
+
+        self.health.append(event)
+
+    def is_ready(self, timeout=1) -> bool:
+        """Report a healthy broker fixture without contacting Kafka."""
+
+        return True
+
+
+@contextmanager
+def fake_browser(settings, deadline):
+    """Yield an injectable browser fixture without launching Chromium."""
+
+    yield MagicMock()
+
+
+class ServiceTests(unittest.TestCase):
+    """Require real observation outcomes rather than treating normal returns as health."""
+
+    def setUp(self) -> None:
+        """Bind exact targets with a fake browser and acknowledged publisher."""
+
+        self.publisher = FakePublisher()
+        settings = ScraperSettings(target_delay_min_seconds=0, target_delay_max_seconds=0)
+        self.service = TikTokScraperService(
+            settings, {"vtv24news": "vtv24news"}, self.publisher,
+            logging.getLogger("test.tiktok"), browser_factory=fake_browser,
+            sampler=lambda minimum, maximum: minimum,
+            keywords={"keyword:topic": "topic"},
+        )
+        self.event = video_event(sample_item(), "vtv24news", 1, utc_now())
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_seed_search_dedup_is_local_and_mirrors_match_publications(self, profile: MagicMock, keyword: MagicMock) -> None:
+        """Publish one video in a combined poll but retain a later metric observation."""
+
+        profile.return_value = keyword.return_value = [self.event]
+        with TemporaryDirectory() as directory:
+            first = self.service.run_poll(output_root=Path(directory))
+            mirrored = [json.loads(line) for line in (first.output_dir / "raw-tiktok.jsonl").read_text().splitlines()]
+            self.assertEqual(mirrored, [self.event])
+            self.assertEqual(first.items_published, 1)
+            self.assertEqual(first.status, "HEALTHY")
+            second = self.service.run_poll(["vtv24news"])
+        self.assertNotEqual(first.poll_id, second.poll_id)
+        self.assertEqual(len(self.publisher.raw), 2)
+        self.assertEqual(len(self.publisher.health), 2)
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_partial_target_timeout_keeps_data_and_runs_next_target(self, profile: MagicMock, keyword: MagicMock) -> None:
+        """Mark partial collection DEGRADED without discarding observed records."""
+
+        error = CrawlTimeoutError("TARGET_TIMEOUT")
+        error.events = [self.event]
+        profile.side_effect = error
+        keyword.return_value = [self.event]
+        result = self.service.run_poll()
+        self.assertEqual((result.status, result.targets_failed, result.items_published), ("DEGRADED", 1, 1))
+        keyword.assert_called_once()
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_challenge_and_global_timeout_stop_poll_but_publish_partial(self, profile: MagicMock, keyword: MagicMock) -> None:
+        """Expose fatal access/budget codes only after preserving earlier observations."""
+
+        for error in (ChallengeRequiredError("Manual verification required"), CrawlTimeoutError("POLL_TIMEOUT")):
+            error.events = [self.event]
+            profile.side_effect = error
+            with self.assertRaises(type(error)):
+                self.service.run_poll()
+            keyword.assert_not_called()
+            self.assertEqual(self.publisher.health[-1]["status"], "DEGRADED")
+            self.assertEqual(self.publisher.raw[-1], self.event)
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_http_403_stops_poll_before_next_target(self, profile: MagicMock, keyword: MagicMock) -> None:
+        """Open the circuit on an explicit denial instead of issuing another target request."""
+
+        profile.side_effect = AccessDeniedError("Denied")
+        with self.assertRaises(AccessDeniedError) as raised:
+            self.service.run_poll()
+        self.assertEqual(raised.exception.code, "ACCESS_DENIED_HTTP_403")
+        keyword.assert_not_called()
+        self.assertEqual(self.publisher.health[-1]["status"], "DOWN")
+
+    @patch("tiktok_scraper.service.collect_profile", side_effect=TargetUnavailableError("No observed details"))
+    def test_unobserved_source_is_down_not_healthy(self, profile: MagicMock) -> None:
+        """Publish source DOWN when no target completed and no valid item was observed."""
+
+        result = self.service.run_poll(["vtv24news"])
+        self.assertEqual(result.status, "DOWN")
+        self.assertNotIn("last_success_at", self.publisher.health[-1])
+
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_unknown_targets_are_rejected_before_browser_use(self, profile: MagicMock) -> None:
+        """Reject both an empty selection and an unconfigured account."""
+
+        for selected in ([], ["unknown"]):
+            with self.assertRaises(ValueError):
+                self.service.run_poll(selected)
+        profile.assert_not_called()
+
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_unconfirmed_delivery_does_not_publish_success_health(self, profile: MagicMock) -> None:
+        """Propagate Kafka failures instead of declaring completed ingestion."""
+
+        profile.return_value = [self.event]
+        self.publisher.publish_raw_posts = MagicMock(side_effect=PublishError("Not confirmed"))
+        with self.assertRaises(PublishError):
+            self.service.run_poll(["vtv24news"])
+        self.assertEqual(self.publisher.health, [])

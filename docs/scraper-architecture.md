@@ -1,6 +1,6 @@
 # Kiến trúc scraper và điều khiển từ Go backend
 
-> Trạng thái: News, Threads và YouTube đã triển khai và kiểm thử live. Threads hỗ trợ seed và keyword search bằng browser đã đăng nhập; YouTube kế thừa luồng Data API từ experiment cho seed uploads và bổ sung keyword search. TikTok chưa triển khai.
+> Trạng thái: Cả bốn scraper đã triển khai và kiểm thử live. TikTok thu item từ response profile/search đã được trang công khai tải sẵn, không điều hướng trực tiếp tới từng video detail. All-seed poll gần nhất tạo 975 raw item; keyword poll `iPhone Duo` tạo 341 raw item và cả hai báo `HEALTHY`.
 > Phạm vi: Bốn scraper, Go backend, Kafka và dashboard. Thiết kế chi tiết của Processor nằm ngoài tài liệu này.
 
 Scraper chỉ thu thập, map/validate contract và dedup trong một poll. Nhận diện ngôn ngữ, lọc nội dung tiếng Việt và dedup xuyên lượt/nguồn thuộc Processor; số raw observation trong Kafka không đồng nghĩa số item tiếng Việt hợp lệ để phân tích.
@@ -14,6 +14,7 @@ Scraper chỉ thu thập, map/validate contract và dedup trong một poll. Nh�
 - Threads production thu thập bằng browser session đã đăng nhập. Threads API trong experiment chỉ còn là bằng chứng thử nghiệm, không phải đường thu thập của production scraper.
 - Threads cấu hình profile trong `seeds.json` và truy vấn trong `keywords.json`. `targets` có thể chọn handle hoặc `keyword:<query>` đã cấu hình; bỏ `targets` để chạy cả hai nhóm. CLI có thêm `--keyword` cho truy vấn thử nghiệm. Keyword search dùng tab Recent mặc định, giữ `discovery.query` và `scope=expanded`; scraper chưa tự phát hiện topic hoặc lọc ngôn ngữ. Cùng một poll dedup theo `external_id`, giữ đường discovery đầu tiên.
 - Threads giữ tên file và package `api/` như News; bổ sung `browser.py`, `errors.py` và `scripts/profile_cards.js` để tách quản lý đăng nhập, mã lỗi an toàn và DOM extraction. Session lưu trong thư mục `.session/` đã ignore, mount vào `/app/session`; credentials chỉ được đọc từ process environment. Collector thử đăng nhập một lần nếu session không hợp lệ, dừng và trả mã `AUTH_REQUIRED`, `CHALLENGE_REQUIRED` hoặc `RATE_LIMITED` khi cần xử lý.
+- TikTok giữ persistent browser profile, dùng DOM anchor để xác định identity/thứ tự và capture item từ `/api/post/item_list/` hoặc `/api/search/item/full/`. Seed và keyword có trần độc lập lần lượt 100 và 1.000; không đạt trần không đồng nghĩa đã quan sát toàn bộ nền tảng.
 - Experiment được giữ riêng tại `apps/experiments/` để tham chiếu và kiểm chứng parser.
 
 ## 2. Ai giữ lịch và ai thực hiện crawl?
@@ -44,7 +45,7 @@ YOUTUBE_SCRAPER_URL=http://youtube-scraper:8000
 NEWS_SCRAPER_URL=http://news-scraper:8000
 ```
 
-News, Threads và YouTube đã có service tương ứng trong Compose; tên host TikTok là cấu hình dự kiến. Địa chỉ service là cấu hình tĩnh của backend; lịch chạy, nguồn mục tiêu và giới hạn thu thập là cấu hình nghiệp vụ do backend quản lý. Secret và browser session không được đóng vào image hay đưa vào public API.
+Cả bốn scraper đã có service tương ứng trong Compose. Địa chỉ service là cấu hình tĩnh của backend; lịch chạy, nguồn mục tiêu và giới hạn thu thập là cấu hình nghiệp vụ do backend quản lý. Secret và browser session không được đóng vào image hay đưa vào public API.
 
 ## 4. Luồng data và trạng thái
 
@@ -68,4 +69,4 @@ Dashboard chung hiển thị lịch, trạng thái scraper, tiến độ poll, s
 - API hiện trả trạng thái thực thi và bộ đếm cuối cùng, chưa stream tiến độ chi tiết theo từng feed.
 - Chưa có endpoint cancel, list poll, log hoặc schedule. Backend giữ lịch sử, lịch chạy và trạng thái dài hạn.
 - Các endpoint `/internal/*` chỉ được đặt trong private Docker network; cơ chế xác thực service-to-service chưa được triển khai.
-- News, Threads và YouTube dùng chung HTTP contract; TikTok sẽ áp dụng khi được triển khai.
+- Cả bốn scraper dùng chung HTTP contract. TikTok giữ profile browser riêng, khóa chống dùng đồng thời và báo `CHALLENGE_REQUIRED` khi cần người dùng xác minh; `readyz` không đảm bảo session không gặp CAPTCHA ở lượt cào tiếp theo.

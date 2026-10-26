@@ -1,0 +1,95 @@
+"""Verify response-driven collection and preservation of partial observations."""
+
+from dataclasses import replace
+import unittest
+from unittest.mock import MagicMock, patch
+
+from tiktok_scraper.collector import collect_keyword, collect_profile
+from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.errors import AccessDeniedError, CrawlTimeoutError, TargetUnavailableError
+from tiktok_scraper.responses import TikTokItemCapture
+from tiktok_scraper.timeouts import Deadline
+from test_parser_config import sample_item
+
+
+class CollectorTests(unittest.TestCase):
+    """Keep exact identities and distinguish incomplete response data from healthy output."""
+
+    def setUp(self) -> None:
+        """Bind a fake page and deterministic no-wait settings."""
+
+        self.page = MagicMock()
+        self.settings = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0)
+
+    def _capture(self, items: list[dict], failure: Exception | None = None) -> TikTokItemCapture:
+        """Return a real capture store populated with controlled test items."""
+
+        capture = TikTokItemCapture("/expected")
+        capture.items = {str(item["id"]): item for item in items}
+        capture.failure = failure
+        return capture
+
+    @patch("tiktok_scraper.collector._collect", return_value=[])
+    def test_seed_and_keyword_have_independent_limits_and_deadlines(self, collect: MagicMock) -> None:
+        """Pass each source-specific cap instead of applying the seed ceiling to search."""
+
+        settings = replace(self.settings, seed_limit=3, keyword_limit=7, seed_timeout_seconds=10, keyword_timeout_seconds=20)
+        collect_profile(self.page, "linhbarbie", settings)
+        self.assertEqual(collect.call_args.args[3], 3)
+        self.assertEqual(collect.call_args.args[2].code, "TARGET_TIMEOUT")
+        collect_keyword(self.page, "topic", settings)
+        self.assertEqual(collect.call_args.args[3], 7)
+        global_budget = Deadline.after(1)
+        collect_keyword(self.page, "topic", settings, poll_deadline=global_budget)
+        self.assertIs(collect.call_args.args[2], global_budget)
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", return_value=[("linhbarbie", "123"), ("linhbarbie", "456")])
+    def test_missing_response_item_keeps_valid_records_and_reports_incomplete(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Retain a mapped item while reporting a discovered link lacking response data."""
+
+        capture_type.return_value = self._capture([sample_item("123", "linhbarbie")])
+        with self.assertRaises(TargetUnavailableError) as raised:
+            collect_profile(self.page, "linhbarbie", self.settings)
+        self.assertEqual(raised.exception.code, "DETAILS_INCOMPLETE")
+        self.assertEqual([item["external_id"] for item in raised.exception.events], ["123"])
+        self.page.goto.assert_not_called()
+        self.page.remove_listener.assert_called_once()
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", return_value=[("another", "123")])
+    def test_keyword_uses_observed_author_and_search_response(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Preserve expansion provenance and use the search item response surface."""
+
+        capture_type.return_value = self._capture([sample_item("123", "another")])
+        records = collect_keyword(self.page, "iphone duo", self.settings)
+        self.assertEqual(records[0]["author"]["username"], "another")
+        self.assertEqual(records[0]["discovery"]["query"], "iphone duo")
+        self.assertEqual(records[0]["source_specific"]["tiktok"]["item_surface"], "search_item_full_api")
+        self.page.goto.assert_not_called()
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", side_effect=TargetUnavailableError("No links"))
+    def test_response_denial_wins_over_empty_discovery(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Expose a captured HTTP denial instead of degrading it to an empty target."""
+
+        capture_type.return_value = self._capture([], AccessDeniedError("Denied"))
+        with self.assertRaises(AccessDeniedError):
+            collect_profile(self.page, "linhbarbie", self.settings)
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", return_value=[("linhbarbie", "123")])
+    def test_invalid_author_is_not_published(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Reject an item whose owner contradicts its discovered source URL."""
+
+        capture_type.return_value = self._capture([sample_item("123", "wrong")])
+        with self.assertRaises(TargetUnavailableError) as raised:
+            collect_profile(self.page, "linhbarbie", self.settings)
+        self.assertEqual(raised.exception.events, [])
+
+    def test_expired_global_budget_never_starts_discovery(self) -> None:
+        """Stop before navigation instead of continuing beyond the global timeout."""
+
+        with self.assertRaises(CrawlTimeoutError):
+            collect_profile(self.page, "linhbarbie", self.settings, poll_deadline=Deadline(0))
+        self.page.goto.assert_not_called()

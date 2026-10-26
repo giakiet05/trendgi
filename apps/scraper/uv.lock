@@ -8,6 +8,7 @@ members = [
     "scraper-shared",
     "thesis-scrapers",
     "threads-scraper",
+    "tiktok-scraper",
     "youtube-scraper",
 ]
 
@@ -349,6 +350,29 @@ source = { virtual = "." }
 name = "threads-scraper"
 version = "0.1.0"
 source = { editable = "threads" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "playwright" },
+    { name = "pydantic" },
+    { name = "scraper-shared", extra = ["api"] },
+    { name = "trend-contracts" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "playwright", specifier = ">=1.55,<2" },
+    { name = "pydantic", specifier = ">=2.10,<3" },
+    { name = "scraper-shared", extras = ["api"], editable = "shared" },
+    { name = "trend-contracts", directory = "../../packages/contracts" },
+    { name = "uvicorn", specifier = ">=0.34,<1" },
+]
+
+[[package]]
+name = "tiktok-scraper"
+version = "0.1.0"
+source = { editable = "tiktok" }
 dependencies = [
     { name = "fastapi" },
     { name = "playwright" },

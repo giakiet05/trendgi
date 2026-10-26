@@ -1,0 +1,103 @@
+"""Map browser-discovered videos from profile/search responses already loaded by TikTok."""
+
+import logging
+
+from playwright.sync_api import Error as PlaywrightError, Page
+from scraper_shared.logging import log_event
+from scraper_shared.validation import validate_raw_post
+from trend_contracts import RawPostEvent, Source
+
+from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.discovery import discover_links
+from tiktok_scraper.errors import BrowserError, TargetUnavailableError
+from tiktok_scraper.parser import utc_now, video_event
+from tiktok_scraper.pacing import DelaySampler, random_between
+from tiktok_scraper.responses import PROFILE_ITEMS_PATH, SEARCH_ITEMS_PATH, TikTokItemCapture
+from tiktok_scraper.timeouts import Deadline
+
+
+def _collect(
+    page: Page, settings: ScraperSettings, budget: Deadline, limit: int, *,
+    username: str | None = None, query: str | None = None,
+    sampler: DelaySampler = random_between,
+) -> list[RawPostEvent]:
+    """Collect capped response items, preserving earlier records on timeout or item failure."""
+
+    events = {}
+    logger = logging.getLogger("scraper.tiktok")
+    target = username or f"keyword:{query}"
+    failures = 0
+    endpoint_path = PROFILE_ITEMS_PATH if username is not None else SEARCH_ITEMS_PATH
+    capture = TikTokItemCapture(endpoint_path)
+    response_handler = capture.observe
+    page.on("response", response_handler)
+    try:
+        try:
+            references = discover_links(
+                page, settings, budget, limit, username=username, query=query, sampler=sampler,
+            )
+        except TargetUnavailableError:
+            if capture.failure is not None:
+                raise capture.failure
+            raise
+        if capture.failure is not None:
+            raise capture.failure
+        for rank, (author, video_id) in enumerate(references, 1):
+            budget.remaining()
+            try:
+                item = capture.get(video_id)
+                if item is None:
+                    raise TargetUnavailableError("TikTok did not expose data for a discovered video", code="VIDEO_DATA_UNAVAILABLE")
+                event = video_event(item, author, rank, utc_now(), query=query)
+                validate_raw_post(event)
+            except TargetUnavailableError as error:
+                failures += 1
+                log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code=error.code)
+            except (ValueError, TypeError, KeyError):
+                failures += 1
+                log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code="INVALID_VIDEO_DATA")
+            else:
+                events.setdefault(event["external_id"], event)
+            if rank % 10 == 0:
+                log_event(logger, logging.INFO, "collection_progress", source=Source.TIKTOK, target_id=target, item_count=len(events))
+        budget.remaining()
+        if failures:
+            raise TargetUnavailableError("Some discovered TikTok videos had no valid response item", code="DETAILS_INCOMPLETE")
+        if not events:
+            raise TargetUnavailableError("TikTok exposed no parseable video data")
+    except BrowserError as error:
+        error.events = list(events.values())
+        raise
+    except PlaywrightError:
+        try:
+            budget.remaining()
+        except BrowserError as error:
+            error.events = list(events.values())
+            raise error from None
+        error = BrowserError("TikTok collection browser operation failed")
+        error.events = list(events.values())
+        raise error from None
+    finally:
+        page.remove_listener("response", response_handler)
+    log_event(logger, logging.INFO, "collection_completed", source=Source.TIKTOK, target_id=target, item_count=len(events))
+    return list(events.values())
+
+
+def collect_profile(
+    page: Page, username: str, settings: ScraperSettings, *,
+    poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
+) -> list[RawPostEvent]:
+    """Collect one seed using its own limit and the earlier seed/poll deadline."""
+
+    budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
+    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler)
+
+
+def collect_keyword(
+    page: Page, query: str, settings: ScraperSettings, *,
+    poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
+) -> list[RawPostEvent]:
+    """Collect one query using an independent ceiling and the earlier keyword/poll deadline."""
+
+    budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
+    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler)
