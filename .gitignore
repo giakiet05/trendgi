@@ -47,7 +47,7 @@ Thumbs.db
 
 # Docker / Logs
 *.log
-/apps/scraper/*/tmp/
+tmp/
 /apps/scraper/*/.session/
 
 # Legacy reference source code
