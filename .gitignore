@@ -43,6 +43,7 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+.~lock.*#
 
 # Docker / Logs
 *.log
