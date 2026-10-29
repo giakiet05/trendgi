@@ -1,9 +1,11 @@
 # Implementation Plan: Vietnamese Social Media Trend Detection and Analysis
 
 > Status: In review  
-> Updated: 2026-10-13  
+> Updated: 2026-10-27
 > Sources: [Constitution](constitution.md), [BRD](01-brd.md), [SRS](02-srs.md), [SAD](03-architecture.md), [API](04-api.md), [database](05-database.md), [ADRs](adr/)  
-> Current work: Plan review; no implementation package completed
+> Current work: Four Python scrapers are implemented; Go backend coordination is next, Processor later. This older roadmap has not yet been reconciled against implementation evidence, so unchecked items do not mean no source exists.
+
+> Reconciliation required: T001/T003/T006 predate the Python scraper implementation and ADR-0007; T005 omits backend-owned scraper schedules and private poll status. Processor and trend tasks must follow the revised topic/trend observation model before execution. Do not treat the old Go scraper assumptions or fixed TrendScore as current requirements.
 
 ## 1. Execution Rules
 

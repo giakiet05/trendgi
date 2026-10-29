@@ -1,0 +1,150 @@
+// Package config loads and validates process configuration.
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	envAppEnvironment    = "APP_ENV"
+	envHTTPPort          = "HTTP_PORT"
+	envReadHeaderTimeout = "HTTP_READ_HEADER_TIMEOUT"
+	envIdleTimeout       = "HTTP_IDLE_TIMEOUT"
+	envShutdownTimeout   = "HTTP_SHUTDOWN_TIMEOUT"
+	envReadinessTimeout  = "HTTP_READINESS_TIMEOUT"
+	defaultHTTPPort      = 8080
+	defaultReadHeader    = 5 * time.Second
+	defaultIdle          = 60 * time.Second
+	defaultShutdown      = 10 * time.Second
+	defaultReadiness     = 2 * time.Second
+)
+
+// Environment identifies the application runtime environment.
+type Environment string
+
+const (
+	// EnvironmentDevelopment enables local development behavior.
+	EnvironmentDevelopment Environment = "development"
+	// EnvironmentTest identifies automated test execution.
+	EnvironmentTest Environment = "test"
+	// EnvironmentProduction identifies a production deployment.
+	EnvironmentProduction Environment = "production"
+)
+
+// Config contains the validated configuration required to build the server.
+type Config struct {
+	Environment Environment
+	HTTP        HTTPConfig
+}
+
+// HTTPConfig contains listener and lifecycle timeout settings.
+type HTTPConfig struct {
+	Port              int
+	ReadHeaderTimeout time.Duration
+	IdleTimeout       time.Duration
+	ShutdownTimeout   time.Duration
+	ReadinessTimeout  time.Duration
+}
+
+// lookupFunc resolves one environment variable without exposing global process
+// state to configuration tests.
+type lookupFunc func(key string) (string, bool)
+
+// Load reads process environment variables and returns validated configuration.
+func Load() (Config, error) {
+	return load(os.LookupEnv)
+}
+
+// load reads configuration through the supplied lookup function.
+func load(lookup lookupFunc) (Config, error) {
+	environment, err := parseEnvironment(valueOrDefault(lookup, envAppEnvironment, string(EnvironmentDevelopment)))
+	if err != nil {
+		return Config{}, err
+	}
+
+	port, err := parsePort(valueOrDefault(lookup, envHTTPPort, strconv.Itoa(defaultHTTPPort)))
+	if err != nil {
+		return Config{}, err
+	}
+
+	readHeaderTimeout, err := parsePositiveDuration(lookup, envReadHeaderTimeout, defaultReadHeader)
+	if err != nil {
+		return Config{}, err
+	}
+
+	idleTimeout, err := parsePositiveDuration(lookup, envIdleTimeout, defaultIdle)
+	if err != nil {
+		return Config{}, err
+	}
+
+	shutdownTimeout, err := parsePositiveDuration(lookup, envShutdownTimeout, defaultShutdown)
+	if err != nil {
+		return Config{}, err
+	}
+
+	readinessTimeout, err := parsePositiveDuration(lookup, envReadinessTimeout, defaultReadiness)
+	if err != nil {
+		return Config{}, err
+	}
+
+	return Config{
+		Environment: environment,
+		HTTP: HTTPConfig{
+			Port:              port,
+			ReadHeaderTimeout: readHeaderTimeout,
+			IdleTimeout:       idleTimeout,
+			ShutdownTimeout:   shutdownTimeout,
+			ReadinessTimeout:  readinessTimeout,
+		},
+	}, nil
+}
+
+// valueOrDefault returns a trimmed environment value or its default when unset.
+func valueOrDefault(lookup lookupFunc, key string, fallback string) string {
+	value, exists := lookup(key)
+	if !exists || strings.TrimSpace(value) == "" {
+		return fallback
+	}
+
+	return strings.TrimSpace(value)
+}
+
+// parseEnvironment validates one supported application environment.
+func parseEnvironment(value string) (Environment, error) {
+	environment := Environment(strings.ToLower(strings.TrimSpace(value)))
+	switch environment {
+	case EnvironmentDevelopment, EnvironmentTest, EnvironmentProduction:
+		return environment, nil
+	default:
+		return "", fmt.Errorf(
+			"%s must be one of development, test, or production: %q",
+			envAppEnvironment,
+			value,
+		)
+	}
+}
+
+// parsePort validates a TCP port number.
+func parsePort(value string) (int, error) {
+	port, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil || port < 1 || port > 65535 {
+		return 0, fmt.Errorf("%s must be an integer between 1 and 65535: %q", envHTTPPort, value)
+	}
+
+	return port, nil
+}
+
+// parsePositiveDuration parses a positive duration from environment input.
+func parsePositiveDuration(lookup lookupFunc, key string, fallback time.Duration) (time.Duration, error) {
+	raw := valueOrDefault(lookup, key, fallback.String())
+	duration, err := time.ParseDuration(raw)
+	if err != nil || duration <= 0 {
+		return 0, fmt.Errorf("%s must be a positive Go duration: %q", key, raw)
+	}
+
+	return duration, nil
+}

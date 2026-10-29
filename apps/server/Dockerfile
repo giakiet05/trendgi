@@ -1,17 +1,24 @@
 # Multi-stage Go build
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27-alpine AS base
 
 WORKDIR /app
 COPY go.mod go.sum* ./
-RUN go mod download || true
+RUN go mod download
+
+FROM base AS test
+COPY . .
+RUN go test ./...
+
+FROM base AS builder
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/api-server ./cmd/main.go || true
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/server ./cmd/server
 
 FROM alpine:3.21
 RUN apk --no-cache add ca-certificates tzdata
 WORKDIR /app
-COPY --from=builder /app/api-server /app/api-server
+COPY --from=builder /app/server /app/server
 
 EXPOSE 8080
-CMD ["/app/api-server"]
+USER nobody
+ENTRYPOINT ["/app/server"]

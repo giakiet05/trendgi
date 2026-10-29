@@ -1,7 +1,7 @@
 # Software Requirements: Vietnamese Online Trend Detection and Analysis System
 
 > Status: In Review
-> Updated: 2026-10-13
+> Updated: 2026-10-27
 > Source: docs/01-brd.md
 > Document ID: SRS-TREND-001
 
@@ -34,20 +34,20 @@ Source health follows these rules:
 
 ### 3.1. Entities and Data Constraints
 
-- A source item has a stable identity, source, link, text, publication and collection times, and engagement metrics. It has a trend_id reference only when assigned to a stable trend. Noise items are still recorded without a trend reference.
-- A trend profile keeps one stable ID across processing windows, a canonical topic, ranking score, and lifecycle state. Its intelligence contains:
+- A source item has a stable source identity and preserves observed fields, including nullable publication time and engagement counters. `null` means unavailable or unobserved; `0` means observed zero. Collection time cannot replace missing publication time. It has a trend reference only when assigned. Noise and unassigned items remain traceable.
+- A topic groups semantically related items; it is not automatically a trend. Topic and trend observations retain temporal evidence, source coverage, and reasons for their assessments. A trend profile keeps one stable ID across its observation windows, a canonical topic, a nullable experimental ranking score, and lifecycle state. Its intelligence contains:
   - 1–3 summary points, `sentiment_distribution`, free-string `content_type`, and `risk_level`.
   - Separate recommendations for marketing and social management.
   - Optional sentiment confidence, omitted when unavailable.
-- Each history point has a processing time and a batch_id determined from the sealed input. Replaying the same batch_id must not add a second history point. Detailed formats, field limits, and storage relationships belong in the API and data design.
+- Replaying the same processed input must not add a second observation. The exact persistence shape, field limits, and batch identity belong in the API and data design and remain pending Processor implementation.
 
 ### 3.2. Trend Lifecycle
 
 Trend lifecycle rules:
 
-- States are Emerging, Spiking, Peaked, Decaying, and Archived under BU-R-02.
-- A cluster qualifies only under BU-R-01. Its configurable minimum size is at least 3 and defaults to 15.
-- A trend with no update for more than 72 hours becomes Archived, remains queryable, and does not re-enter active lifecycle processing.
+- Topic evaluations are `INSUFFICIENT_DATA`, `LOW_POTENTIAL`, `STABLE_TOPIC`, or `POTENTIAL_TOPIC`. Trend states are `CANDIDATE`, `RISING`, `PEAKED`, `FALLING`, `ENDED`, `DISMISSED`, and `ARCHIVED` under BU-R-02.
+- Cluster membership is evidence of a topic, not proof of a trend. Confirmation and transitions require comparable time windows, independent spread, and adequate coverage.
+- An ended trend remains queryable. A new surge of the same topic creates a new trend; archival timing requires validation.
 - Risk follows BU-R-03; trend merging follows BU-R-04.
 
 ## 4. Use Cases
@@ -55,13 +55,14 @@ Trend lifecycle rules:
 ### UC-01: Collect from multiple sources
 
 - Source: US-01. Actor: scheduled collector.
-- The collector reads configured targets, normalizes new content, and sends acknowledged records to the event stream.
+- The backend schedules each source and submits an idempotent private poll command to its scraper. The scraper reads configured targets, normalizes observed content, and sends acknowledged records to the event stream.
+- The backend inspects the poll snapshot for the final result; command acceptance alone does not prove collection succeeded. Poll status is retained only in scraper memory and can become unknown after restart.
 - Rate limits or errors pause only the affected source. If the event stream is unavailable, unacknowledged data must not be reported as successfully sent.
 
 ### UC-02: Cluster and rank content
 
 - Source: US-01, US-02. Actor: periodic processor.
-- The processor cleans text, creates semantic representations, separates clusters from noise, and calculates scores and states for qualifying clusters.
+- The future processor cleans text, creates semantic representations, separates clusters from noise, then evaluates topics across comparable observations before confirming trends. A score is absent when its inputs or calibration are insufficient.
 - An empty poll does not create a fictitious batch. A nonempty batch with too few valid items completes without a trend. Failure before persistence leaves input available for replay.
 
 ### UC-03: Analyze content and risk
@@ -73,7 +74,7 @@ Trend lifecycle rules:
 ### UC-04: Continue event history
 
 - Source: US-04. Actor: lifecycle processor.
-- The system compares a new cluster with trends active in the previous 48 hours, updates a match or creates a new profile, and records a history point.
+- The future processor compares a new observation with existing topics and active trends, updates a supported match or creates a new profile, and records an observation. A renewed surge after an ended trend receives a new trend identity linked to the same topic.
 - Failed persistence leaves input replayable. Replaying a batch does not duplicate items or history.
 
 ### UC-05: Query and filter trends
@@ -91,15 +92,15 @@ Existing FR IDs remain stable because the API, architecture, and implementation 
 | FR-UBI-001 | UC-01–05 | When recording an operational event, the system emits JSON logs with UTC time, level, service, message, and relevant error context. | Inspect successful and failed flows. |
 | FR-UBI-002 | UC-01–05 | On startup, the system reads keys and service addresses from environment configuration without embedding secrets in source code. | Inspect configuration and scan the repository. |
 | FR-UBI-003 | UC-01–05 | When storing or returning timestamps, the system uses ISO 8601 UTC. | Check timestamps across component boundaries. |
-| FR-EVT-001 | UC-01 | On schedule, the system collects new content from configured targets and sends normalized records within 120 seconds. | Use a mock source to verify records and timing. |
+| FR-EVT-001 | UC-01 | On schedule, the backend submits an idempotent command to each configured scraper, follows its poll to a terminal state, and distinguishes accepted, completed, failed, and unknown outcomes. Scrapers publish normalized records with broker acknowledgment. | Exercise command replay, terminal polling, scraper restart, and publication failure. |
 | FR-EVT-002 | UC-02 | At batch start, the system cleans text, normalizes informal Vietnamese, and creates 768-dimensional semantic vectors for valid text. | Test Unicode, empty content, and vector dimensions. |
 | FR-EVT-003 | UC-02 | Given vectors, the system forms density-based clusters with a configurable minimum size of at least 3, default 15, and labels noise as -1. | Test qualifying, undersized, and noise inputs. |
-| FR-EVT-004 | UC-02 | When clusters form, the system calculates TrendScore from velocity, recency, engagement, and source diversity under §10.1, then maps it to 0–100. | Test boundary data, zero denominators, and scores. |
+| FR-EVT-004 | UC-02 | When comparable observations and calibrated parameters exist, the system may calculate experimental TrendScore from burst, growth, and independent spread under §10.1; otherwise it returns no score with a reason. | Test missing history, inadequate coverage, zero denominators, and score bounds. |
 | FR-EVT-005 | UC-03 | When a cluster qualifies, the system produces a topic, 1–3 summary points, sentiment distribution, risk level, and recommendations from representative content. | Validate the output contract and source grounding. |
-| FR-EVT-006 | UC-04 | When a new cluster scores at least 0.75 against a trend active within 48 hours, the system assigns items to the stable trend ID and extends its history. | Test both sides of the threshold and 48-hour boundary. |
+| FR-EVT-006 | UC-04 | When evidence supports a match to an active trend, the system retains its identity and extends its observations; a renewed surge after an ended trend receives a new trend ID under the same topic. | Test stable matching, ambiguous matches, and revival without reusing an ended trend ID. |
 | FR-EVT-007 | UC-02, UC-04 | When a batch is replayed before processing is acknowledged, the system reuses its batch_id and stable identities so items and history points are not duplicated. | Fail between persistence and acknowledgment, then replay. |
-| FR-STA-001 | UC-05 | When a trend is Emerging under §3.2, the interface highlights it and supports filtering by that state. | Check badge and filter with qualifying and nonqualifying data. |
-| FR-STA-002 | UC-02 | When two consecutive observation windows contain no new items, the trend score declines using the recency component in §10.1. | Test timestamps and score decline. |
+| FR-STA-001 | UC-05 | When a trend is `RISING` under §3.2, the interface highlights it and supports filtering by that state; a topic with insufficient data is not presented as confirmed. | Check badge and filter with qualifying and insufficient data. |
+| FR-STA-002 | UC-02 | When comparable observations show sustained decline with adequate coverage, the system may move a trend toward `FALLING` or `ENDED`; missing input does not prove decline. | Test consecutive observations, missing coverage, and state stability. |
 | FR-STA-003 | UC-01 | If one source times out or is blocked, the other sources continue polling and emitting data. | Fail one source and verify the others. |
 | FR-ERR-001 | UC-03 | If an AI service returns invalid output, the system retries at most twice before creating a valid fallback from source content. | Mock invalid JSON, quota failure, and fallback. |
 | FR-ERR-002 | UC-01 | If a source returns HTTP 429, the system backs off and pauses that source until the next window. | Mock 429 and inspect subsequent polls. |
@@ -121,15 +122,15 @@ The thresholds below are acceptance targets inherited from the previous SRS, not
 | NFR-04 | A batch of up to 5,000 items on a declared host profile. | Complete processing within 180 seconds. | Measure representative data. | UC-02, UC-03 |
 | NFR-05 | The processor restarts after receiving data; infrastructure disk loss is excluded. | No loss of acknowledged, unfinished records; replay creates no duplicates. | Crash and recover the process. | UC-01, UC-02, UC-04 |
 | NFR-06 | One public source blocks access or changes format. | Other sources and historical queries remain available. | Inject one source failure. | UC-01, UC-05 |
-| NFR-07 | A collector worker polls continuously. | Resident memory below 30 MB per worker. | Measure steady-state RSS. | UC-01 |
+| NFR-07 | Each Python scraper runs as a long-lived browser or HTTP worker. | Record steady-state and peak resident memory on the declared host; a numerical limit remains to be set from measurements. | Measure each scraper separately during representative polls. | UC-01 |
 | NFR-08 | Startup and operation with service keys. | No secrets in source, logs, or committed files. | Scan the repository and test logs. | BR-06 |
 | NFR-09 | AI analysis on an evaluation dataset. | All emitted results pass schema validation; every factual claim in the evaluated sample is supported by source content. | Validate schema automatically and review samples. | UC-03 |
 | NFR-10 | A user filters the trend list. | Updated results appear within one second, as required by the BRD. | Measure the interface with representative data. | US-01, UC-05 |
 
 ## 7. Data Limits and Retention
 
-- The event stream retains acknowledged content for seven days so it can be replayed. The 48-hour trend-matching window does not define event retention.
-- Trend profiles, including Archived ones, remain queryable online for 12 months. The 72-hour inactivity rule changes lifecycle state; it does not delete data.
+- The event stream is planned to retain acknowledged content for seven days so it can be replayed. The trend-matching window remains to be calibrated and does not define event retention.
+- Trend profiles, including archived ones, remain queryable online for the planned retention period. Archival thresholds must be calibrated and do not imply immediate deletion.
 - Semantic vectors need to exist only during the active batch. The data design sets retention for normalized source items.
 - Design estimates are 2,000–5,000 items per day, roughly 2.5 KiB per event, and roughly 5 MB of structured trend data per day. Deployment measurements must replace these assumptions.
 
@@ -141,30 +142,16 @@ Each FR has a verification condition in §5 and each NFR has a check or measurem
 
 Each use case in §4 names its source US; each FR in §5 names its source UC; each NFR in §6 names its source. Existing IDs stay stable so the API, architecture, data design, and checklist can reference them directly without a duplicate matrix.
 
-### 9.1. Decision needed before implementation
+### 9.1. Decisions needed before Processor implementation
 
-The Emerging rule still needs a decision before implementation:
+Calibrate trend confirmation, matching window, archival threshold, score parameters, and minimum coverage using collected data. The previous fixed Emerging item threshold and score weights are not governing rules.
 
-- The previous SRS required fewer than 10 historical items for an Emerging badge. The default minimum cluster size is 15, so both conditions cannot hold under the default configuration.
-- FR-STA-001 currently uses the lifecycle state under BU-R-02. The “fewer than 10 items” condition is not retained.
-
-## 10. Established Result Formulas
+## 10. Experimental Result Formula
 
 ### 10.1. Trend score
 
-TrendScore = α × Velocity + β × Recency + γ × ln(1 + Engagement) + δ × Diversity.
-
-Score components:
-
-- Velocity: item growth between windows, with a minimum denominator of 1.
-- Recency: declines as e^(−λΔt).
-- Engagement: a weighted interaction total.
-- Diversity: 1 − Σpᵢ², where pᵢ is the share of items from each source.
-
-Normalize components before mapping the score to 0–100. Default weights are α = 0.35, β = 0.25, γ = 0.25, and δ = 0.15; their sum is 1.
+The candidate formula is `TrendScore_t = 100 × (w_B B_t + w_V V_t + w_S S_t)`, where burst `B_t`, growth `V_t`, and independent spread `S_t` are defined in [trend.md](trend.md#12-điểm-số-và-vòng-đời). Weights and normalization constants have no approved defaults. Engagement remains separate evidence. If comparable history, coverage, or calibrated parameters are missing, return `null` with a reason; do not substitute zero or use the score alone to confirm a trend.
 
 ### 10.2. Cross-window similarity
 
-S_composite = 0.60 × cosine(new cluster vector, existing trend vector) + 0.25 × Jaccard(keywords) + 0.15 × e^(−μΔT).
-
-Compare only trends active within 48 hours. A score of at least 0.75 extends the existing trend; a lower score creates a new trend. If several profiles qualify, selection order must be deterministic so replay produces the same result.
+No fixed composite weights, threshold, or time window have been validated. Matching must be deterministic for replay and preserve the distinction between continuing an active trend and starting a new trend for an ended topic. Calibrate the rule before Processor implementation.

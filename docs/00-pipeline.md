@@ -9,9 +9,9 @@
 
 > **Document Identifier**: PIPE-TREND-001  
 > **Project Name**: Vietnamese Social Media Trend Detection and Analysis System  
-> **Target Tech Stack**: Go 1.24+ (Ingestion, Gin API) | Python 3.12+ (PySpark, HDBSCAN, LLM) | TypeScript (React 19 + Vite) | Apache Kafka | MongoDB  
+> **Target Tech Stack**: Python (implemented scraper services; planned Processor) | Go (planned Gin API) | TypeScript (planned React/Vite dashboard) | Apache Kafka | MongoDB
 > **Project Profile**: Standard Business Project (Graduation Thesis / Production-Grade Self-Hosted System)  
-> **Last Synchronized**: 2026-10-13
+> **Last Synchronized**: 2026-10-28
 > **Lead Architect / Approver**: Quách Gia Kiệt  
 
 ---
@@ -53,13 +53,13 @@ To eliminate "vibe coding" and enforce strict **Architecture-First** engineering
 | Stage | Artifact Name | Primary Target Path | Prerequisite Stage | Current Status | Active Milestone | Sign-off Date | Approved By | Gate Enforcement Rules |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **0** | **Constitution** | `docs/constitution.md` | None | `APPROVED` | `Done` | 2026-10-13 | Quách Gia Kiệt | Concise AMD-002 amendment approved; six durable articles and twelve service factors. |
-| **1** | **Business Requirements (BRD)** | `docs/01-brd.md` | Stage 0 | `APPROVED` | `Done` | 2026-10-13 | Quách Gia Kiệt | Concise English version; existing BO, scope, US, BR, and BU-R references remain stable. |
-| **2** | **Software Requirements (SRS)** | `docs/02-srs.md` | Stage 1 | `APPROVED` | `Done` | 2026-10-13 | Quách Gia Kiệt | Human approved the concise English SRS; the Emerging-rule question remains an explicit follow-up. |
-| **3** | **System Architecture (SAD)** | `docs/03-architecture.md` | Stage 2 | `IN_REVIEW` | `Complete — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Four self-contained Go scraper modules, one container per module; existing Dockerfile stubs still use the old path. |
-| **4** | **API Specification** | `docs/04-api.md` | Stage 3 | `APPROVED` | `Done` | 2026-10-13 | Quách Gia Kiệt | Human approved the concise English API and project error envelope by directing work to the database stage. |
-| **5** | **Database Design (DBDD)** | `docs/05-database.md` | Stage 4 | `APPROVED` | `Done` | 2026-10-13 | Quách Gia Kiệt | Human approved concise English design with five collections, 118 field paths, 23 index rows, replay, retention, and migrations. |
-| **6** | **Tasks Checklist (WBS)** | `docs/06-tasks.md` | Stage 5 | `IN_REVIEW` | `Complete — awaiting sign-off` | 2026-10-11 (prior version) | Awaiting review | Concise four-phase, 19-package roadmap replaces 94 unchecked file-level tasks; no implementation work is marked complete. |
-| **7** | **Implementation** | `Application Source` | Stage 6 | `LOCKED` | `-` | Pending | Quách Gia Kiệt | Await concise Stage 6 plan approval before starting implementation. |
+| **1** | **Business Requirements (BRD)** | `docs/01-brd.md` | Stage 0 | `IN_REVIEW` | `Synchronized draft — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Topic/trend distinction and evidence rules updated; prior approval applies to the earlier version. |
+| **2** | **Software Requirements (SRS)** | `docs/02-srs.md` | Stage 1 | `IN_REVIEW` | `Synchronized draft — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Scraper command flow, nullable observations, and provisional TrendScore updated. |
+| **3** | **System Architecture (SAD)** | `docs/03-architecture.md` | Stage 2 | `IN_REVIEW` | `Synchronized draft — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Implemented Python scrapers and planned Go backend recorded; ADR-0007 revises ADR-0001's scraper runtime. |
+| **4** | **API Specification** | `docs/04-api.md` | Stage 3 | `IN_REVIEW` | `Scraper-control contract complete — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Public scraper config, seed, keyword, and run APIs plus the upgraded private poll contract are defined; Processor and analytical read APIs are deferred. |
+| **5** | **Database Design (DBDD)** | `docs/05-database.md` | Stage 4 | `APPROVED` | `Done` | 2026-10-28 | Quách Gia Kiệt | MongoDB aggregate model approved: 17 logical entities map to 12 collections; ADR-0008 supersedes ADR-0004. |
+| **6** | **Tasks Checklist (WBS)** | `docs/06-tasks.md` | Stage 5 | `IN_REVIEW` | `Reconciliation needed` | 2026-10-11 (prior version) | Awaiting review | Existing roadmap predates implemented Python scrapers; completion evidence and dependencies need an audit. |
+| **7** | **Implementation** | `Application Source` | Stage 6 | `IN_PROGRESS` | `Scrapers implemented; backend and Processor pending` | Pending | Quách Gia Kiệt | Source work has proceeded beyond the older planning dashboard; reconcile task evidence before marking packages complete. |
 
 *Note: `docs/adr/*` records are generated concurrently during Stage 3+ for consequential architectural decisions (ADR-0001 through ADR-0006 already accepted).*
 
@@ -139,5 +139,6 @@ Record every state transition (`IN_REVIEW` -> `APPROVED` or `LOCKED` -> `N/A`) i
 | `SIG-041` | 6 | `docs/06-tasks.md` | `APPROVED` -> `IN_REVIEW` | 2026-10-13 | — | User-directed rewrite consolidates 94 unchecked file-level tasks into 19 outcome-level work packages across four phases. Existing implementation remains unstarted; updated plan awaits review. |
 | `SIG-042` | 3 | `docs/03-architecture.md`; `docs/adr/0001-monorepo-architecture-and-component-decoupling.md` | `APPROVED` -> `IN_REVIEW` | 2026-10-13 22:04:24 +07:00 | — | User-directed scraper naming and explicit four-container fault isolation; repository Dockerfile stubs still await relocation during implementation. |
 | `SIG-043` | 3, 6 | `docs/03-architecture.md`, `docs/adr/0001-monorepo-architecture-and-component-decoupling.md`, `docs/06-tasks.md` | `IN_REVIEW` -> `IN_REVIEW` | 2026-10-13 | — | Corrected scraper layout to four independent Go modules, each with its own entry point, internal packages, manifest, Dockerfile, and container; aligned pending tasks. |
+| `SIG-044` | 5 | `docs/05-database.md`; `docs/adr/0008-mongodb-aggregate-persistence-model.md`; `docs/03-architecture.md` | `IN_REVIEW` -> `APPROVED` | 2026-10-28 | Quách Gia Kiệt | Human explicitly finalized MongoDB. The approved model maps 17 logical entities to 12 collections; ADR-0008 supersedes the obsolete five-collection ADR-0004 model and the SAD is synchronized. |
 
-The revised SAD/ADR-0001 and concise task plan await review; Stage 7 remains locked and unstarted. The earlier API, DBDD, and constitution amendments have human sign-off. MongoDB integration, TTL timing, transaction, and performance tests have not been run; design sign-off is not runtime verification.
+The BRD, SRS, SAD, API, and task plan still await their current reviews; implementation already contains the scraper services while Backend and Processor remain pending. The MongoDB database design has explicit human sign-off. MongoDB integration, TTL timing, transaction, and performance tests have not been run; design sign-off is not runtime verification.

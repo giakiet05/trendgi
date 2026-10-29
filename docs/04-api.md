@@ -1,435 +1,480 @@
-# API Contract: Vietnamese Social Media Trend Analysis
+# API Contract: Scraper Control Backend
 
-> Status: In review · Updated: 2026-10-13  
-> Sources: [SRS](02-srs.md), [SAD](03-architecture.md), [BRD](01-brd.md)  
+> Status: In review<br>
+> Updated: 2026-10-28<br>
+> Sources: [SRS](02-srs.md), [SAD](03-architecture.md), [database design](05-database.md), and [ADR-0007](adr/0007-python-scraper-runtime-and-private-poll-control.md)<br>
 > Canonical contract: this document; no separate OpenAPI source
 
-## 1. Contract Overview
+## 1. Scope and Boundaries
 
-The Go Gateway owns the browser-facing HTTP API:
+This revision governs the Backend API required to configure and orchestrate the four scraper services. Processor, Topic, Trend, content-query, and dashboard-analysis endpoints are deferred until their service contracts are discussed.
 
-- Protected routes use `/api/v1`, HTTPS at the deployed ingress, JSON with `snake_case` fields, and ISO 8601 UTC timestamps.
-- The dashboard never calls MongoDB, Kafka, or the Processor directly.
-- `analyst` may read trends, metrics, and jobs. `admin` may also trigger/cancel jobs and read/replace configuration.
-- Missing or invalid Bearer tokens return `401 AUTHENTICATION_REQUIRED`; insufficient roles return `403 PERMISSION_DENIED`.
-- `/healthz` and `/readyz` are unauthenticated probes outside `/api/v1`.
+- Public business routes use `/api/v1`, JSON, `snake_case`, and UTC ISO 8601 timestamps.
+- Supported sources are `threads`, `tiktok`, `youtube`, and `news`.
+- Every business route requires `Authorization: Bearer <token>` with the `admin` role. Authentication implementation is outside this resource contract.
+- `/healthz` and `/readyz` are public deployment probes outside `/api/v1`.
+- Backend is the only MongoDB client in the scraper control plane. Scrapers never access MongoDB.
+- Backend reads scraper configuration, seed channels, and keywords from MongoDB and sends complete target definitions in each private poll command.
+- Scrapers publish collected items only to Kafka. No public or private HTTP response contains scraped items.
+- Processor persistence begins after validation and preprocessing; it is outside this API revision.
+- `seeds.json` and `keywords.json` are temporary development inputs, not the production source of truth.
 
-### 1.2 Shared headers and access
+### 1.1 Shared headers
 
-| Header | Applies to | Rule |
+| Header | Applies to | Required behavior |
 | :--- | :--- | :--- |
-| `Authorization: Bearer <token>` | Protected requests, including SSE | Required; never put tokens in a URL. |
-| `X-Request-ID` | Requests and responses | Optional validated client ID; server generates one otherwise and propagates it to private IPC. |
-| `Idempotency-Key` | `POST /pipeline/jobs` | Required unique key for one logical trigger; see §1.3. |
-| `If-None-Match` | JSON GETs with ETag | Optional exact validator; matching response is bodyless `304`. |
-| `If-Match` | Cancel and config PUT | Required current strong ETag; `*` and weak validators are rejected. |
-| `ETag`, `Location` | Documented responses | ETag validates a representation/version; Location identifies a newly accepted job. |
-| `Retry-After` | Rate/dependency failures when retryable | Delay in seconds. |
+| `Authorization` | All `/api/v1` routes | Required Bearer token with `admin` role. |
+| `X-Request-ID` | All requests | Optional nonempty value up to 128 characters. Backend generates one when absent and returns it. |
+| `Idempotency-Key` | Manual scraper-run creation | Required canonical UUIDv7. Backend uses it as the scraper `command_id`. |
+| `Location` | Resource creation | Identifies the created seed channel, keyword, or accepted run. |
 
-- JSON request and response bodies use `application/json`.
-- Unknown or unexpected bodies on GET/cancel return `400 MALFORMED_REQUEST`.
-- Public query strings may not exceed 8,192 encoded bytes.
-- Application error codes in §3 are stable; human-readable messages may change.
+JSON request bodies are closed objects. Unknown fields return `422 VALIDATION_FAILED`. GET requests do not accept bodies.
 
-### 1.3 Idempotency and correlation
+## 2. Shared Response Contracts
 
-A job trigger key is scoped to the authenticated principal and operation for 24 hours:
+### 2.1 Success envelope
 
-- The Processor durably stores the key with the effective validated body, including defaults. Gateway restarts cannot erase this mapping.
-- The same key/body returns the original job without a second run. The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
-- Clients use a new key for each new intent.
-- The Gateway validates and forwards `X-Request-ID`. It derives the private actor ID from the verified token, never from a browser-supplied actor header.
-
-### 1.4 CORS and rate limits
-
-The Gateway allows only configured dashboard origins, never wildcard authenticated origins:
-
-- **Methods:** `GET`, `POST`, `PUT`, `OPTIONS`.
-- **Allowed request headers:** `Authorization`, `Content-Type`, `Idempotency-Key`, `If-Match`, `If-None-Match`, `Last-Event-ID`, `X-Request-ID`.
-- **Exposed response headers:** `ETag`, `Location`, `X-Request-ID`, `Retry-After`, and rate-limit headers.
-- **Protected REST/SSE connection attempts:** 100/minute per client IP, burst 20.
-- **Admin trigger/cancel commands:** 10/minute per principal, burst 2. These requests consume both buckets; SSE frames consume no tokens.
-- **Limit exceeded:** `429 RATE_LIMIT_EXCEEDED` with `Retry-After` and `X-RateLimit-Limit/Remaining/Reset`.
-- Probe routes are outside business quotas. Limits are deployment-tunable.
-
-## 2. Collection Querying
-
-`GET /trends`, `/trends/{trend_id}/posts`, and `/pipeline/jobs` share these query rules:
-
-- **Pagination:** `page[number]` defaults to 1 and must be ≥1. `page[size]` defaults to 20 and must be 1–100.
-- **Page response:** `meta.page` contains `{number, size, total, has_next}`. An empty page has `data: []`; a page beyond the last page still reports the requested page number.
-- **Sorting:** `sort` is a comma-separated list of public fields; `-` means descending. The server appends `id` as a unique tie-breaker.
-- **Filtering:** Only the endpoint's listed `filter[...]` keys are accepted. `gte` and `lte` bounds are inclusive. Search is lexical, not semantic.
-- **Sparse fields:** `fields[resource]` accepts only whitelisted public fields and must retain the stated identity fields.
-- **Invalid queries:** Unknown keys/operators, invalid types/enums/ranges, contradictory dates, and unsupported fields return `400 INVALID_QUERY_PARAMETER`. `error.details` identifies the public parameter.
-
-## 3. Shared Response and Error Contracts
-
-### 3.1 Success
-
-Every body-bearing JSON success uses `{"success":true,"data":...,"meta":...}`:
-
-- `data` follows the endpoint schema below. `meta` is optional, except paginated responses require `meta.page`; include `meta.request_id` when request correlation is available.
-- Request bodies have no shared wrapper. `204` and `304` have no body.
-- A newly accepted job returns `202`, `PipelineJob` under `data`, and `Location: /api/v1/pipeline/jobs/{job_id}`.
-- Resource GETs return `ETag` and `Cache-Control: private, no-cache`. Job/config ETags used by `If-Match` are strong.
+Every body-bearing public success uses:
 
 ```json
-{"success":true,"data":{"id":"0199d9f0-8f33-7a2c-b4e1-1234567890ab","status":"QUEUED","progress_percent":0,"created_at":"2026-10-13T12:00:00Z","status_url":"/api/v1/pipeline/jobs/0199d9f0-8f33-7a2c-b4e1-1234567890ab","events_url":"/api/v1/pipeline/jobs/0199d9f0-8f33-7a2c-b4e1-1234567890ab/events"},"meta":{"request_id":"req-123"}}
+{
+  "success": true,
+  "data": {},
+  "meta": {"request_id": "req_01J..."}
+}
 ```
 
-### 3.2 Error
+- A single resource is returned as an object under `data`; a collection is returned as an array.
+- Paginated collections include `meta.page` with `number`, `size`, `total_items`, and `total_pages`.
+- `meta.request_id` is included when request correlation is available.
 
-All JSON failures use `application/json` and the project envelope below:
+### 2.2 Error envelope
 
-- `error.code` and `error.message` are required.
-- `error.details` is an optional array of `{field, message}` for actionable validation issues. `error.request_id` is optional when a valid correlation ID exists.
-- Never include internal queries, stack traces, credentials, or raw source payloads.
-- This is **not** RFC 7807/9457 Problem Details. Once an SSE stream has started, errors use a `stream.error` event instead.
+Clients branch on `error.code`; `message` is descriptive and may change.
 
 ```json
-{"success":false,"error":{"code":"INVALID_QUERY_PARAMETER","message":"The query contains invalid values.","details":[{"field":"page[size]","message":"must be between 1 and 100"}],"request_id":"req-123"}}
+{  "success": false,
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "The request contains invalid values.",
+    "details": [{"field": "query", "message": "must not be empty"}],
+    "request_id": "req_01J..."
+  }
+}
 ```
 
-### 3.3 Application error codes
+`details` is optional. Errors never expose stack traces, MongoDB queries, credentials, browser sessions, or raw scraper payloads. This envelope is not RFC 7807 or RFC 9457 Problem Details.
 
-| Code | HTTP | Trigger / client action |
-| :--- | :---: | :--- |
-| `MALFORMED_REQUEST` | 400 | Invalid syntax, unsupported media type, or unexpected body; correct request. |
-| `INVALID_QUERY_PARAMETER` | 400 | Unsupported/invalid query; correct listed parameter. |
-| `AUTHENTICATION_REQUIRED` | 401 | Missing/invalid token; obtain valid token. |
-| `PERMISSION_DENIED` | 403 | Role disallows action; do not retry unchanged. |
-| `TREND_NOT_FOUND`, `PIPELINE_JOB_NOT_FOUND` | 404 | Missing/inaccessible resource; refresh list. |
-| `PIPELINE_ALREADY_RUNNING`, `PIPELINE_CANCEL_NOT_ALLOWED`, `IDEMPOTENCY_KEY_REUSED` | 409 | Active-run, state, or request-key conflict; inspect current job/intent. |
-| `CONCURRENCY_CONFLICT` | 412 | Stale strong ETag; fetch and reconcile. |
-| `VALIDATION_FAILED` | 422 | Well-formed JSON fails body/domain validation; correct `error.details`. |
-| `PRECONDITION_REQUIRED` | 428 | Required `If-Match` absent; fetch ETag. |
-| `RATE_LIMIT_EXCEEDED` | 429 | Bucket exhausted; wait for `Retry-After`. |
-| `INTERNAL_SERVER_ERROR` | 500 | Unexpected failure; report request ID. |
-| `DATABASE_UNAVAILABLE`, `PROCESSOR_UNAVAILABLE` | 503 | Required dependency unavailable; bounded retry. |
+### 2.3 Application error codes
 
-`SSE_REPLAY_UNAVAILABLE` and `SSE_INVALID_LAST_EVENT_ID` are `stream.error` event codes, not HTTP error responses after a stream is established. Do not retry a mutation automatically without its original idempotency key or a fresh state read.
+| Code | HTTP | Trigger | Client action |
+| :--- | :---: | :--- | :--- |
+| `MALFORMED_REQUEST` | 400 | Invalid JSON, invalid UUID syntax, unsupported media type, or unexpected body. | Correct the request. |
+| `INVALID_QUERY_PARAMETER` | 400 | Unsupported or invalid pagination, filter, or sort parameter. | Correct the named parameter. |
+| `AUTHENTICATION_REQUIRED` | 401 | Bearer token is absent or invalid. | Authenticate. |
+| `PERMISSION_DENIED` | 403 | Token lacks the `admin` role. | Do not retry unchanged. |
+| `SCRAPER_NOT_FOUND` | 404 | Source path is not one of the four supported sources. | Correct the source. |
+| `SEED_CHANNEL_NOT_FOUND` | 404 | Seed-channel ID does not exist under the source. | Refresh the list. |
+| `KEYWORD_NOT_FOUND` | 404 | Keyword ID does not exist under the source. | Refresh the list. |
+| `SCRAPER_RUN_NOT_FOUND` | 404 | Run ID does not exist. | Refresh run history. |
+| `DUPLICATE_SEED_CHANNEL` | 409 | `(source, target_key)` already exists. | Edit or reactivate the existing record. |
+| `DUPLICATE_KEYWORD` | 409 | Normalized `(source, query)` already exists. | Edit or reactivate the existing record. |
+| `CONFIG_REVISION_CONFLICT` | 409 | `expected_revision` is stale. | Fetch and reconcile the current config. |
+| `SCRAPER_DISABLED` | 409 | A run was requested while the source config is disabled. | Enable the scraper or stop. |
+| `NO_ACTIVE_TARGETS` | 409 | No active seed channel or supported keyword can be dispatched. | Activate at least one target. |
+| `SCRAPER_RUN_ALREADY_ACTIVE` | 409 | The source already has a `QUEUED` or `RUNNING` run. | Poll the current run. |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | The key identifies another source or effective request. | Use a new key for new intent. |
+| `SOURCE_CAPABILITY_UNSUPPORTED` | 422 | The source does not support the requested capability, such as News keywords. | Remove the unsupported operation. |
+| `VALIDATION_FAILED` | 422 | A well-formed body violates field or domain rules. | Correct `error.details`. |
+| `DATABASE_UNAVAILABLE` | 503 | MongoDB is unavailable. | Retry with bounded backoff. |
+| `SCRAPER_UNAVAILABLE` | 503 | The selected scraper cannot accept or report a poll. | Inspect scraper readiness and retry later. |
+| `INTERNAL_SERVER_ERROR` | 500 | Unexpected Backend failure. | Report the request ID. |
 
-### 3.4 Status and outcome rules
+## 3. Resource Contracts
 
-For protected JSON operations:
+### 3.1 ScraperConfig
 
-- `401`, `403`, `429`, and `500` can occur in addition to the endpoint-specific outcomes in §5.
-- `503 DATABASE_UNAVAILABLE` applies to database-backed reads/writes; `503 PROCESSOR_UNAVAILABLE` applies to control operations.
-- Invalid UUIDv7 path syntax returns `400 MALFORMED_REQUEST`; an unknown valid ID returns the relevant `404`.
-- Authentication and authorization run before conditional read evaluation.
-- `304`, `204`, SSE frames, and probe responses never contain either JSON envelope.
+```json
+{
+  "source": "threads",
+  "is_enabled": true,
+  "schedule": {
+    "is_enabled": true,
+    "timezone": "Asia/Ho_Chi_Minh",
+    "anchor_time": "06:00",
+    "interval_minutes": 30
+  },
+  "runtime_overrides": {
+    "seed_item_limit": 100,
+    "keyword_item_limit": 1000
+  },
+  "revision": 3,
+  "created_at": "2026-10-28T01:00:00Z",
+  "updated_at": "2026-10-28T08:00:00Z"
+}
+```
 
-## 4. Conditional Requests and Compatibility
+Schedule rules:
 
-### 4.1 ETags and cache
+- `timezone` is an IANA timezone and `anchor_time` uses local `HH:mm`.
+- When enabled, the first daily run is at the anchor. Later runs add `interval_minutes` while still in that local calendar day. The sequence restarts at the next day's anchor.
+- `interval_minutes` is a positive integer.
+- Root `is_enabled=false` blocks scheduled and manual dispatch. `schedule.is_enabled=false` blocks only automatic dispatch.
 
-ETag rules:
+Every runtime override is optional. An absent override uses the scraper's environment default. Credentials, Kafka settings, file paths, session paths, headless mode, and browser-profile settings are never accepted.
 
-- Tags are opaque quoted values and change when the effective representation changes. Clients replay them verbatim.
-- A collection validator covers its normalized query, authorization scope, selected fields, and representation version.
-- A read-only ETag may be weak (`W/"..."`); jobs/configs that support mutation return strong tags.
-- Authenticated GETs use `Cache-Control: private, no-cache`. SSE uses `no-cache, no-transform` and no ETag.
-
-### 4.2 Conditional GET
-
-All JSON GETs in §5 accept optional `If-None-Match`: current tag yields bodyless `304` plus current cache headers; otherwise `200` with the normal success envelope and ETag. A missing/inaccessible resource returns `404`, never a revealing `304`.
-
-### 4.3 Conditional mutations
-
-`POST /pipeline/jobs/{job_id}/cancel` and `PUT /configs` require the latest strong `If-Match` from their GET resource:
-
-- Missing validator: `428 PRECONDITION_REQUIRED`.
-- Stale, weak, or `*` validator: `412 CONCURRENCY_CONFLICT`.
-- Matching job version in a non-cancellable state: `409 PIPELINE_CANCEL_NOT_ALLOWED`.
-- Success: `200`, updated object, and new strong ETag.
-
-Trigger creation uses `Idempotency-Key`, not `If-Match`.
-
-### 4.4 Versioning
-
-`/api/v1` is the major version:
-
-- Additive optional fields/endpoints are compatible.
-- Renaming, removing, changing requiredness/type/status semantics, or changing an enum's meaning requires a new major version.
-- Adding enum values needs a client compatibility review. Clients should fall back to status and generic handling for unknown error codes.
-- No endpoint is currently deprecated. A future removal needs a documented migration and notice; there is no current `Sunset`, `Deprecation`, or `410` response contract.
-
-## 5. Endpoint Contracts
-
-### 5.1 Inventory
-
-All paths below are relative to `/api/v1` except the probes and private IPC. `A` means `analyst` or `admin`; `D` means `admin` only.
-
-| Method | Path | Access | Source |
-| :---: | :--- | :---: | :--- |
-| GET | `/trends` | A | US-01/02, UC-05, FR-STA-001, FR-ERR-003 |
-| GET | `/trends/{trend_id}` | A | US-03/04, UC-03/04/05, FR-EVT-005/006 |
-| GET | `/trends/{trend_id}/posts` | A | US-01/03, UC-05 |
-| GET | `/metrics/summary` | A | BO-02, FR-STA-003 |
-| GET | `/pipeline/jobs` | A | BR-06, FR-UBI-001 |
-| POST | `/pipeline/jobs` | D | UC-02, FR-EVT-002–007 |
-| GET | `/pipeline/jobs/{job_id}` | A | BR-06, FR-UBI-001 |
-| POST | `/pipeline/jobs/{job_id}/cancel` | D | BR-06, SAD control boundary |
-| GET | `/pipeline/jobs/{job_id}/events` | A | FR-UBI-001, SAD progress boundary |
-| GET, PUT | `/configs` | D | FR-EVT-001, FR-UBI-002 |
-| GET | `/healthz`, `/readyz` | Public | SAD deployment probes |
-
-For all collections, `sort` defaults to a deterministic order and page defaults are in §2. No endpoint accepts cookies or a JSON body except the two documented POST/PUT bodies. The four source names are `threads`, `tiktok`, `youtube`, `news`.
-
-### 5.2 Trends and evidence
-
-#### GET `/trends`
-
-Purpose: paginated ranking and filtering; access A. Inputs are query-only:
-
-| Query | Type; default/constraints |
+| Source | Allowed optional runtime overrides |
 | :--- | :--- |
-| `filter[lifecycle_status]` | One of `EMERGING`, `SPIKING`, `PEAKED`, `DECAYING`, `ARCHIVED`. |
-| `filter[platform]` | One or more comma-separated source names. |
-| `filter[risk_level]` | One or more `LOW`, `MEDIUM`, `HIGH`. |
-| `filter[first_detected_at][gte/lte]` | ISO 8601 UTC bounds, inclusive. |
-| `filter[q]` | UTF-8 lexical query, 1–200 characters. |
-| `sort` | `trend_score`, `velocity`, `first_detected_at`, `last_updated_at`, `id`; default `-trend_score,-last_updated_at,id`. |
-| `page[number]`, `page[size]` | §2 defaults and bounds. |
-| `fields[trends]` | Any `TrendListItem` field below; `id` mandatory. |
+| Threads | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `target_delay_seconds` |
+| TikTok | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `target_delay_min_seconds`, `target_delay_max_seconds` |
+| YouTube | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `request_timeout_seconds`, `target_delay_seconds` |
+| News | `request_timeout_seconds`, `worker_count`, `item_limit_per_feed` |
 
-Responses: `200` returns `TrendListItem[]` plus `meta.page`; `304` means unchanged; invalid query returns `400 INVALID_QUERY_PARAMETER`. `ETag` and private cache headers apply.
+Item limits and worker count are positive integers. Timeouts are positive finite numbers. Delays are nonnegative finite numbers, and a minimum delay cannot exceed its maximum.
 
-Each `TrendListItem` requires:
-
-- `id` (UUIDv7), `topic` (1–200 chars), `lifecycle_status`, and `risk_level`.
-- `trend_score` (0–100) and `velocity` (-1..1).
-- `source_distribution`: numeric 0–1 ratios for all four sources.
-- `first_detected_at` and `last_updated_at` (UTC).
-
-`id` breaks ties. Arbitrary database projection keys are not accepted.
-
-#### GET `/trends/{trend_id}`
-
-Purpose: complete trend and history; access A.
-
-- **Input:** required UUIDv7 path `trend_id`; optional `If-None-Match` beyond §1.
-- **Responses:** `200 TrendDetail`, `304` if unchanged, `400 MALFORMED_REQUEST` for invalid ID, or `404 TREND_NOT_FOUND` for unknown/inaccessible ID. `ETag` applies.
-
-`TrendDetail` includes every required `TrendListItem` field, plus:
-
-- `keywords`: ≤50 unique strings, each 1–64 chars.
-- `recency`, `engagement_score`, `diversity_score`: numbers from 0–1.
-- `post_count`, `engagement_total`: nonnegative integers.
-- `intelligence` and `history` as defined below.
-
-`intelligence` requires:
-
-- `summary`: ≤3 nonempty strings, each ≤500 chars; this is the description, with no separate `description` field.
-- `keywords`: same bounds as root `keywords`.
-- `sentiment`: `positive|neutral|negative`.
-- `sentiment_distribution`: `positive_ratio`, `neutral_ratio`, and `negative_ratio`, each 0–1 and totaling 1 within 0.000001.
-- `content_type`: 1–64 chars.
-- `recommendations`: required `marketing` and `social_management` arrays, each with ≤3 unique strings of 1–1000 chars. Either array may be empty.
-- Optional `sentiment_confidence`: 0–1.
-
-Root `risk_level` projects persisted intelligence risk; root `keywords` projects intelligence keywords. Every `history` item requires UTC `batch_timestamp`, `score` (0–100), and nonnegative `post_count` and `engagement_total`. Intelligence values are model estimates, not population statistics.
-
-#### GET `/trends/{trend_id}/posts`
-
-Purpose: paginated public evidence for one trend; access A.
-
-- **Path:** required UUIDv7 `trend_id`.
-- **Query:** `sort` allows `published_at`, `ingested_at`, `engagement_total`, `id` (default `-published_at,id`); page parameters follow §2. `fields[posts]` may select public fields below but must retain `id` and `url`.
-- **Responses:** `200 RawPostEvidence[]` plus `meta.page`, `304` if unchanged, `400` for invalid query/ID, or `404 TREND_NOT_FOUND` for unknown/inaccessible trend. `ETag` applies.
-
-Each evidence item requires:
-
-- `id` (UUIDv7), `source` (four-source enum), and `external_id` (1–256 chars).
-- `url` (URI ≤2048 chars), `author` (1–200 chars), and `title` (1–500 chars).
-- `metrics` with nonnegative integer `views`, `likes`, `comments`, and `shares`.
-- `published_at` and `ingested_at` (UTC).
-
-Optional `content` is ≤5000 chars; optional `tags` is ≤50 unique strings of 1–64 chars. Credentials, private account identifiers, and raw internal payloads are never returned.
-
-### 5.3 Metrics
-
-#### GET `/metrics/summary`
-
-Purpose: current overview and observed source health; access A. There are no query inputs or request body.
-
-- `200` returns required UTC `as_of`, nonnegative `daily_ingested_items` and `active_trends`, `source_distribution` with a nonnegative integer count per source, and `scraper_health` with an entry per source.
-- Each health entry requires `status` in `UNKNOWN|HEALTHY|DEGRADED|DOWN`. Optional UTC `last_success_at` is omitted until a successful poll is confirmed; a post event alone does not establish health.
-- `304` means unchanged; database failure is `503 DATABASE_UNAVAILABLE`. `ETag` applies.
-
-Example `data`:
+### 3.2 SeedChannel
 
 ```json
-{"as_of":"2026-10-13T12:30:00Z","daily_ingested_items":2840,"active_trends":27,"source_distribution":{"threads":610,"tiktok":920,"youtube":780,"news":530},"scraper_health":{"threads":{"status":"HEALTHY","last_success_at":"2026-10-13T12:29:40Z"},"tiktok":{"status":"UNKNOWN"},"youtube":{"status":"HEALTHY","last_success_at":"2026-10-13T12:29:55Z"},"news":{"status":"DEGRADED"}}}
+{
+  "id": "019a0000-0000-7000-8000-000000000001",
+  "source": "youtube",
+  "target_key": "UCabsTV34JwALXKGMqHpvUiA",
+  "display_name": "VTV24",
+  "channel_config": {"group": "news"},
+  "is_active": true,
+  "created_at": "2026-10-28T01:00:00Z",
+  "updated_at": "2026-10-28T01:00:00Z"
+}
 ```
 
-### 5.4 Pipeline jobs
-
-`PipelineJob` is the job list/detail/create/cancel data shape:
-
-- **Required:** `id` (UUIDv7), `status` (`QUEUED|RUNNING|COMPLETED|FAILED|CANCELLED`), `progress_percent` (integer 0–100), `created_at` (UTC), and relative `status_url`/`events_url` URIs.
-- **Optional when applicable:** `current_stage` (1–100 chars), `batch_id` (UUIDv7), `sources` (1–4 unique source names), `error_code` (1–64 chars), sanitized `error_detail` (1–500 chars), and UTC `started_at`/`completed_at`.
-- **Terminal values:** `COMPLETED` has progress 100. `CANCELLED` preserves observed progress and has `completed_at`.
-- **Public transitions:** `QUEUED→RUNNING→COMPLETED|FAILED|CANCELLED`, plus `QUEUED→CANCELLED` or no-input `QUEUED→COMPLETED`. Terminal states cannot restart through the public API.
-
-#### GET `/pipeline/jobs`
-
-Purpose: list recent/active jobs; access A.
-
-- **Filters:** `filter[status]` accepts one or more comma-separated job states; `filter[created_at][gte/lte]` accepts inclusive ISO 8601 UTC bounds.
-- **Sort and page:** `sort` allows `created_at`, `started_at`, `completed_at`, `status`, `id` (default `-created_at,id`); page parameters follow §2.
-- **Responses:** `200 PipelineJob[]` with `meta.page`, `304` if unchanged, `400 INVALID_QUERY_PARAMETER` for invalid query, or `503 DATABASE_UNAVAILABLE`. `ETag` applies.
-
-#### POST `/pipeline/jobs`
-
-Purpose: trigger one incremental batch; access D. Required header `Idempotency-Key` is a UUID string; body media type `application/json`, direct object (no wrapper). Every field is optional but unknown fields are rejected:
-
-| Field | Type | Validation and default |
+| Source | `target_key` | `channel_config` |
 | :--- | :--- | :--- |
-| `sources` | array of source strings | Unique, 1–4; default all four. |
-| `batch_window_minutes` | integer | `15` or `30`; default `30`. |
-| `max_items` | integer | 100–5000; default `5000`. |
-| `reason` | string | If supplied, 1–200 chars. |
+| Threads | Normalized profile handle | Must be `null` or omitted. |
+| TikTok | Normalized profile handle | Must be `null` or omitted. |
+| YouTube | Exact `UC` channel ID | Optional closed object containing optional string `group`. |
+| News | Stable publisher name | Required NewsChannelConfig below. |
+
+NewsChannelConfig fields:
+
+| Field | Type | Required | Rule |
+| :--- | :--- | :---: | :--- |
+| `publisher_id` | string | Yes | Nonempty stable publisher/domain identity. |
+| `rss_index_url` | string or null | No | Absolute HTTPS URL without credentials. |
+| `feed_urls` | array of strings | No | Unique absolute HTTPS URLs without credentials. |
+| `default_timezone` | string or null | No | IANA timezone. |
+| `feed_path_prefixes` | array of strings | No | Unique values beginning with `/`. |
+
+News requires `rss_index_url`, at least one `feed_urls` entry, or both. `display_name` is the publisher display name.
+
+### 3.3 ScraperKeyword
 
 ```json
-{"sources":["threads","youtube"],"batch_window_minutes":30,"max_items":3000,"reason":"Reprocess the latest breaking-news window"}
+{
+  "id": "019a0000-0000-7000-8000-000000000002",
+  "source": "threads",
+  "query": "bigbang",
+  "origin": {"type": "USER", "topic_id": null},
+  "is_active": true,
+  "created_at": "2026-10-28T01:00:00Z",
+  "updated_at": "2026-10-28T01:00:00Z"
+}
 ```
 
-Responses and edge cases:
+- Backend trims, collapses repeated whitespace, lowercases, then checks uniqueness and stores the query.
+- Public creation always sets `origin.type=USER` and `origin.topic_id=null`; the client cannot supply `origin`.
+- News does not support keywords.
+- Topic-derived keyword creation is deferred to the Processor integration contract.
 
-- `202` returns `PipelineJob` with `Location`; the same key/body returns the original job.
-- Missing/malformed idempotency header: `400 MALFORMED_REQUEST`. Invalid JSON fields/body: `422 VALIDATION_FAILED`.
-- Active run: `409 PIPELINE_ALREADY_RUNNING`. Reused key/different body: `409 IDEMPOTENCY_KEY_REUSED`. Unavailable Processor/DB: `503`.
-- With no eligible records, the accepted job records `started_at`, completes directly from `QUEUED` at progress 100, and records `completed_at`. It does not invent a manifest/`batch_id` or advance Kafka offsets.
-- An empty scheduled tick creates no run.
-
-#### GET `/pipeline/jobs/{job_id}`
-
-Purpose: authoritative point-in-time snapshot; access A. Required UUIDv7 path `job_id`; optional `If-None-Match`. `200` returns `PipelineJob` and a strong ETag; `304` if unchanged; invalid ID `400`, unknown/inaccessible job `404 PIPELINE_JOB_NOT_FOUND`, DB unavailable `503 DATABASE_UNAVAILABLE`.
-
-#### POST `/pipeline/jobs/{job_id}/cancel`
-
-Purpose: cancel a queued/running job; access D.
-
-- **Inputs:** required UUIDv7 path `job_id`, current strong `If-Match`, no body.
-- **Success:** `200` returns updated `PipelineJob` and a new strong ETag.
-- **Failures:** invalid ID `400`, missing job `404`, non-cancellable state `409 PIPELINE_CANCEL_NOT_ALLOWED`, missing/stale validator `428`/`412`, or Processor unavailable `503`.
-- Repeated cancellation never creates another job.
-
-#### GET `/pipeline/jobs/{job_id}/events`
-
-Purpose: ordered job progress stream; access A.
-
-- **Inputs:** required UUIDv7 path `job_id` and `Accept: text/event-stream`; optional `Last-Event-ID` formatted `<job_id>:<positive sequence>`.
-- **Success:** `200` opens SSE with `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform`, and `X-Accel-Buffering: no`.
-- **Before stream start:** invalid ID `400`, missing job `404`, auth errors `401/403`, and Processor unavailable `503` use §3 JSON errors.
-- **After stream start:** only §6 stream events carry errors. Disconnect does not cancel the job.
-
-### 5.5 Configuration
-
-Configuration contains no secrets. `GET` and `PUT` use the same closed object shape:
-
-| Field | Type | Validation |
-| :--- | :--- | :--- |
-| `source_targets` | object | Required keys `threads`, `tiktok`, `youtube`, `news`; each is 1–100 unique absolute URI strings, each ≤2048 chars. |
-| `source_rate_limits` | object | Required four source keys; each integer 1–1000. |
-| `pipeline` | object | Required `batch_interval_minutes` (15 or 30), `min_cluster_size` (3–100), `min_samples` (1–100), `archival_after_hours` (72–720). |
-
-Unknown keys at any level are rejected. The full object is required for `PUT`; no partial update semantics.
-
-#### GET `/configs`
-
-Purpose: return sanitized mutable settings; access D. No query/body. `200` returns the configuration object and strong ETag; `304` if unchanged; `503 DATABASE_UNAVAILABLE` if unavailable. Credentials, cookies, and provider keys never appear.
-
-#### PUT `/configs`
-
-Purpose: atomically replace mutable settings; access D. Required current strong `If-Match`; `application/json` body matching the full table above. Example:
+### 3.4 ScraperRun
 
 ```json
-{"source_targets":{"threads":["https://www.threads.net/@example"],"tiktok":["https://www.tiktok.com/@example"],"youtube":["https://www.youtube.com/@example"],"news":["https://example.vn/rss"]},"source_rate_limits":{"threads":60,"tiktok":30,"youtube":60,"news":120},"pipeline":{"batch_interval_minutes":30,"min_cluster_size":15,"min_samples":5,"archival_after_hours":72}}
+{
+  "id": "019a0000-0000-7000-8000-000000000003",
+  "command_id": "019a0000-0000-7000-8000-000000000004",
+  "scraper_poll_id": null,
+  "source": "threads",
+  "trigger": "MANUAL",
+  "status": "QUEUED",
+  "health_status": null,
+  "config_revision": 3,
+  "requested_at": "2026-10-28T08:30:00Z",
+  "started_at": null,
+  "finished_at": null,
+  "counts": {"targets_requested": 0, "targets_failed": 0, "items_published": 0},
+  "error": null
+}
 ```
 
-`200` returns the accepted sanitized configuration and new strong ETag. Malformed JSON is `400 MALFORMED_REQUEST`; invalid/unknown fields are `422 VALIDATION_FAILED` with field details; absent/stale ETag is `428`/`412`; DB unavailable is `503 DATABASE_UNAVAILABLE`.
+- `trigger` is `MANUAL` or `SCHEDULED`.
+- `status` is `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, or `UNKNOWN`.
+- `UNKNOWN` means the scraper accepted the command but its in-memory snapshot was lost or cannot be confirmed. It is not `FAILED`.
+- `health_status` is `HEALTHY`, `DEGRADED`, `DOWN`, or `null`; it describes terminal collection coverage and is independent of execution status.
+- `error`, when present, contains only `{code, message}` with sanitized bounded strings.
+- A run contains aggregate counts only. Scraped items never appear in the run resource.
 
-### 5.6 Operational probes
+## 4. Public Endpoint Inventory
 
-| Operation | Access | Success | Failure |
-| :--- | :--- | :--- | :--- |
-| `GET /healthz` | Public | `200 {"status":"alive","service":"api-gateway"}` | `503` with minimal status. |
-| `GET /readyz` | Public | `200 {"status":"ready","service":"api-gateway"}` | `503` with minimal status. |
+| Method | Path | Purpose |
+| :---: | :--- | :--- |
+| GET | `/api/v1/scrapers` | List source summaries, readiness, and latest runs. |
+| GET | `/api/v1/scrapers/{source}/config` | Read one scraper configuration. |
+| PUT | `/api/v1/scrapers/{source}/config` | Replace mutable scraper configuration. |
+| GET | `/api/v1/scrapers/{source}/seed-channels` | List source seed channels. |
+| POST | `/api/v1/scrapers/{source}/seed-channels` | Create a seed channel. |
+| PUT | `/api/v1/scrapers/{source}/seed-channels/{seed_channel_id}` | Replace a seed channel. |
+| GET | `/api/v1/scrapers/{source}/keywords` | List source keywords. |
+| POST | `/api/v1/scrapers/{source}/keywords` | Create a user keyword. |
+| PUT | `/api/v1/scrapers/{source}/keywords/{keyword_id}` | Replace a keyword's mutable values. |
+| POST | `/api/v1/scrapers/{source}/runs` | Start a manual run using all active targets. |
+| GET | `/api/v1/scraper-runs` | List run history across sources. |
+| GET | `/api/v1/scraper-runs/{run_id}` | Read one run. |
+| GET | `/healthz` | Report Backend process liveness. |
+| GET | `/readyz` | Report readiness of Backend-owned dependencies. |
 
-No business envelope, cache, query, or body applies. Readiness checks MongoDB and private Processor control, not Kafka directly. Detailed infrastructure errors and secrets are never returned.
+## 5. Public Endpoint Contracts
 
-### 5.7 Private Processor IPC
+### 5.1 Scraper configuration
 
-The Gateway alone calls `http://processor:8000/internal` on the private Docker network:
+#### GET `/api/v1/scrapers`
 
-- It sends a deployment service Bearer token and propagates `X-Request-ID`; browser CORS is disabled.
-- The Processor validates service authentication.
-- The Gateway applies user auth/roles and sanitizes private failures into §3 public errors.
+Returns exactly four summary objects. Each contains `source`, `is_enabled`, `schedule`, `revision`, `service_status`, and `last_run`.
 
-| Private operation | Request | Processor response |
-| :--- | :--- | :--- |
-| `POST /internal/jobs/trigger` | Same validated trigger body, `Idempotency-Key`, trusted `X-Actor-ID` from verified principal. | Create/return `PipelineJob`; Gateway maps to public `202`. |
-| `GET /internal/jobs/{job_id}/status` | UUIDv7 path, correlation ID. | `PipelineJob` snapshot. |
-| `POST /internal/jobs/{job_id}/cancel` | UUIDv7 path, strong `If-Match`, empty body. | Updated job or state/version error. |
-| `GET /internal/jobs/{job_id}/events` | UUIDv7 path, `Accept: text/event-stream`, optional `Last-Event-ID`. | Ordered SSE forwarded unchanged. |
+- `service_status` is `READY`, `NOT_READY`, or `UNREACHABLE`, based on a bounded private probe. Failure of one scraper does not fail the whole response.
+- `last_run` is the latest ScraperRun for the source or `null`.
+- Success: `200` with an array. MongoDB failure: `503 DATABASE_UNAVAILABLE`.
 
-Private JSON uses the same success/error envelopes, field names, statuses, and error codes. The Gateway verifies returned shapes. Internal credentials and raw errors never reach the browser. This table is the complete private operation inventory; no public retry endpoint exists.
+#### GET `/api/v1/scrapers/{source}/config`
 
-### 5.8 Job recovery boundary
+- Path `source` is required and uses the source enum.
+- Success: `200` with ScraperConfig.
+- Failures: `404 SCRAPER_NOT_FOUND`; `503 DATABASE_UNAVAILABLE`.
 
-A permanently failed sealed batch preserves its job ID, manifest, `batch_id`, and uncommitted offsets:
+#### PUT `/api/v1/scrapers/{source}/config`
 
-- After repair, a deployment-only audited compare-and-set may reopen that same `FAILED` run as `RUNNING`. A mismatch stops recovery.
-- This action is not exposed through HTTP and adds no client command.
-- A public snapshot may later show the original run progressing after operator intervention.
-
-## 6. Server-Sent Events
-
-`GET /pipeline/jobs/{job_id}/events` is a progress view; `GET /pipeline/jobs/{job_id}` is the authoritative snapshot.
-
-- A fetch-based SSE client supplies the Bearer header because native browser `EventSource` cannot.
-- The Gateway preserves Processor event order and IDs, disables buffering, and closes only the subscription on browser disconnect.
-- A stream for an already terminal job emits its terminal event and closes.
-
-Each frame contains:
-
-- `id: <job_id>:<sequence>` and `event: <name>`.
-- A one-line JSON `data` value requiring `job_id` (UUIDv7), positive `sequence`, and UTC `occurred_at`.
-- A connection recommendation of `retry: 5000`.
-
-IDs increase per job and are forwarded without regeneration. Event-specific required fields:
-
-| Event | Additional required fields | Semantics |
-| :--- | :--- | :--- |
-| `job.started` | `status=RUNNING`, `started_at` | Execution begins. |
-| `job.stage_changed`, `job.progress` | `status=RUNNING`, `current_stage`, `progress_percent` | New stage/progress. |
-| `job.completed` | `status=COMPLETED`, `completed_at` | Include `batch_id` for a sealed nonempty batch; omit it for no-input completion. |
-| `job.failed` | `status=FAILED`, `error_code`, `error_detail`, `completed_at` | Sanitized failure. |
-| `job.cancelled` | `status=CANCELLED`, `completed_at` | Explicit cancellation. |
-| `heartbeat` | `server_time` | Transport liveness, no state change. |
-| `stream.error` | `error_code`, `error_detail`, `retryable` | Flush then close stream. |
-
-`status`, stage/progress, error fields, and timestamps use the `PipelineJob` types/bounds in §5.4. `retryable` is boolean; `server_time` is UTC. A heartbeat is emitted every 15 seconds; reverse-proxy read timeout is at least 60 seconds. Example:
-
-```text
-id: 0199d9f0-8f33-7a2c-b4e1-1234567890ab:13
-event: job.progress
-retry: 5000
-data: {"job_id":"0199d9f0-8f33-7a2c-b4e1-1234567890ab","sequence":13,"occurred_at":"2026-10-13T12:15:30Z","status":"RUNNING","current_stage":"clustering","progress_percent":65}
-
+```json
+{
+  "expected_revision": 3,
+  "is_enabled": true,
+  "schedule": {
+    "is_enabled": true,
+    "timezone": "Asia/Ho_Chi_Minh",
+    "anchor_time": "06:00",
+    "interval_minutes": 30
+  },
+  "runtime_overrides": null
+}
 ```
 
-Replay and reconnect rules:
+| Field | Type | Required | Rule |
+| :--- | :--- | :---: | :--- |
+| `expected_revision` | integer | Yes | Positive current revision. |
+| `is_enabled` | boolean | Yes | Root dispatch switch. |
+| `schedule` | object | Yes | Complete schedule from §3.1. |
+| `runtime_overrides` | object or null | Yes | Source-specific closed object from §3.1. |
 
-- `Last-Event-ID` replays later events from a per-job buffer bounded by 15 minutes and 100 events. The first exceeded limit evicts the oldest events. Without this header, start at the current live position.
-- A stale ID emits `stream.error` with `SSE_REPLAY_UNAVAILABLE`, `retryable:true`. A malformed, wrong-job, or future ID emits `SSE_INVALID_LAST_EVENT_ID`, `retryable:false`.
-- The client fetches the job snapshot, clears the invalid/stale ID, reconnects, and deduplicates by full event ID.
-- Terminal events are flushed before closing. Reconnecting to a terminal job returns its terminal event again.
-- Transport reconnect uses the server's 5-second hint with exponential backoff capped at 30 seconds. A lost stream alone never implies job completion or cancellation.
+- Success: `200` with the updated ScraperConfig and incremented revision.
+- Failures: `404 SCRAPER_NOT_FOUND`; `409 CONFIG_REVISION_CONFLICT`; `422 VALIDATION_FAILED`; `503 DATABASE_UNAVAILABLE`.
 
-## 7. Scope Boundary
+### 5.2 Seed channels
 
-The API has no uploads, outbound webhooks, or WebSocket interface. The public endpoint set is exactly the §5.1 inventory. Any later client-visible contract change needs requirement review and an API revision.
+#### GET `/api/v1/scrapers/{source}/seed-channels`
+
+| Query | Type | Default and rule |
+| :--- | :--- | :--- |
+| `filter[is_active]` | boolean | Omitted means both states. |
+| `page[number]` | integer | Default `1`; minimum `1`. |
+| `page[size]` | integer | Default `20`; range `1..100`. |
+| `sort` | string | `display_name`, `created_at`, or `updated_at`; prefix `-` for descending; default `display_name`. Backend appends `id` as a stable tie-breaker. |
+
+Returns SeedChannel objects with page metadata. Invalid or unknown query parameters return `400 INVALID_QUERY_PARAMETER`. Other failures are `404 SCRAPER_NOT_FOUND` and `503 DATABASE_UNAVAILABLE`.
+
+#### POST `/api/v1/scrapers/{source}/seed-channels`
+
+```json
+{
+  "target_key": "theanh28entertainment",
+  "display_name": "The Anh 28",
+  "channel_config": null,
+  "is_active": true
+}
+```
+
+All four fields are required; `channel_config` may be `null` only where §3.2 permits it. Backend normalizes source-specific target keys before uniqueness checks.
+
+- Success: `201` with SeedChannel and `Location`.
+- Failures: `404 SCRAPER_NOT_FOUND`; `409 DUPLICATE_SEED_CHANNEL`; `422 VALIDATION_FAILED`; `503 DATABASE_UNAVAILABLE`.
+
+#### PUT `/api/v1/scrapers/{source}/seed-channels/{seed_channel_id}`
+
+Uses the same full body and validation as creation. `seed_channel_id` is UUIDv7. Source ownership cannot change.
+
+- Success: `200` with the updated SeedChannel.
+- Failures: `400 MALFORMED_REQUEST`; `404 SCRAPER_NOT_FOUND` or `SEED_CHANNEL_NOT_FOUND`; `409 DUPLICATE_SEED_CHANNEL`; `422 VALIDATION_FAILED`; `503 DATABASE_UNAVAILABLE`.
+
+There is no delete endpoint. Set `is_active=false` to retain history without dispatching the target.
+
+### 5.3 Keywords
+
+#### GET `/api/v1/scrapers/{source}/keywords`
+
+| Query | Type | Default and rule |
+| :--- | :--- | :--- |
+| `filter[is_active]` | boolean | Omitted means both states. |
+| `filter[origin]` | string | `USER` or `TOPIC`; omitted means both. |
+| `page[number]` | integer | Default `1`; minimum `1`. |
+| `page[size]` | integer | Default `20`; range `1..100`. |
+| `sort` | string | `query`, `created_at`, or `updated_at`; prefix `-` for descending; default `query`. Backend appends `id` as a stable tie-breaker. |
+
+Returns ScraperKeyword objects with page metadata. News returns `422 SOURCE_CAPABILITY_UNSUPPORTED`. Invalid queries return `400 INVALID_QUERY_PARAMETER`; other failures are `404 SCRAPER_NOT_FOUND` and `503 DATABASE_UNAVAILABLE`.
+
+#### POST `/api/v1/scrapers/{source}/keywords`
+
+```json
+{"query": "  BIGBANG  ", "is_active": true}
+```
+
+`query` is required and must contain 1–200 characters after normalization. `is_active` is required. The client cannot supply `origin`.
+
+- Success: `201` with the normalized ScraperKeyword and `Location`.
+- Failures: `404 SCRAPER_NOT_FOUND`; `409 DUPLICATE_KEYWORD`; `422 SOURCE_CAPABILITY_UNSUPPORTED` or `VALIDATION_FAILED`; `503 DATABASE_UNAVAILABLE`.
+
+#### PUT `/api/v1/scrapers/{source}/keywords/{keyword_id}`
+
+```json
+{"query": "bigbang", "is_active": false}
+```
+
+Uses the same normalization as creation. `origin` and source ownership remain unchanged.
+
+- Success: `200` with the updated ScraperKeyword.
+- Failures: `400 MALFORMED_REQUEST`; `404 SCRAPER_NOT_FOUND` or `KEYWORD_NOT_FOUND`; `409 DUPLICATE_KEYWORD`; `422 SOURCE_CAPABILITY_UNSUPPORTED` or `VALIDATION_FAILED`; `503 DATABASE_UNAVAILABLE`.
+
+There is no delete endpoint. Set `is_active=false` to retain history.
+
+### 5.4 Scraper runs
+
+#### POST `/api/v1/scrapers/{source}/runs`
+
+- Requires `Idempotency-Key` UUIDv7 and no request body.
+- Backend selects every active seed channel and supported active keyword for the source.
+- Backend creates ScraperRun, then submits one complete private poll command. It never returns or stores scraped content through this endpoint.
+- The same key and effective source returns the original run with `200`. A new accepted run returns `202` with ScraperRun and `Location: /api/v1/scraper-runs/{id}`.
+- Other failures: `400 MALFORMED_REQUEST`; `404 SCRAPER_NOT_FOUND`; `409 SCRAPER_DISABLED`, `NO_ACTIVE_TARGETS`, `SCRAPER_RUN_ALREADY_ACTIVE`, or `IDEMPOTENCY_KEY_REUSED`; `503 DATABASE_UNAVAILABLE` or `SCRAPER_UNAVAILABLE`.
+
+Scheduled dispatch uses the same internal service operation, generates its own UUIDv7 command ID, and records `trigger=SCHEDULED`. A disabled schedule creates no run.
+
+#### GET `/api/v1/scraper-runs`
+
+| Query | Type | Default and rule |
+| :--- | :--- | :--- |
+| `filter[source]` | string | One source; omitted means all. |
+| `filter[status]` | string | Comma-separated run statuses; omitted means all. |
+| `filter[trigger]` | string | `MANUAL` or `SCHEDULED`; omitted means both. |
+| `page[number]` | integer | Default `1`; minimum `1`. |
+| `page[size]` | integer | Default `20`; range `1..100`. |
+| `sort` | string | `requested_at`, `started_at`, `finished_at`, or `status`; prefix `-` for descending; default `-requested_at`. Backend appends `id` as a stable tie-breaker. |
+
+Returns ScraperRun objects with page metadata. Invalid queries return `400 INVALID_QUERY_PARAMETER`; MongoDB failure returns `503 DATABASE_UNAVAILABLE`.
+
+#### GET `/api/v1/scraper-runs/{run_id}`
+
+`run_id` is UUIDv7. Returns `200` with ScraperRun, `400 MALFORMED_REQUEST`, `404 SCRAPER_RUN_NOT_FOUND`, or `503 DATABASE_UNAVAILABLE`.
+
+The client polls this resource for progress. Scraper-run SSE, cancellation, and retry endpoints are outside MVP.
+
+### 5.5 Probes
+
+| Operation | Success | Failure |
+| :--- | :--- | :--- |
+| `GET /healthz` | `200 {"status":"alive","service":"server"}` | `503` only when the process cannot serve requests. |
+| `GET /readyz` | `200 {"status":"ready","service":"server"}` | `503` when MongoDB or Backend initialization is unavailable. |
+
+Probe responses do not use the business envelope. Individual scraper failure does not make Backend unready; it appears in `GET /api/v1/scrapers`.
+
+## 6. Private Backend-to-Scraper Contract
+
+The four scraper services expose the same routes on the private Docker network. Browser clients cannot call them. Service authentication will use a deployment Bearer token when the current private API is upgraded.
+
+### 6.1 POST `/internal/polls`
+
+The upgraded request replaces the current file-backed target-name selection:
+
+```json
+{
+  "command_id": "019a0000-0000-7000-8000-000000000004",
+  "targets": [
+    {
+      "kind": "SEED",
+      "target_key": "theanh28entertainment",
+      "display_name": "The Anh 28",
+      "channel_config": null
+    },
+    {"kind": "KEYWORD", "query": "bigbang"}
+  ],
+  "options": {"seed_item_limit": 100, "keyword_item_limit": 1000}
+}
+```
+
+Rules:
+
+- `command_id` is UUIDv7.
+- `targets` is a nonempty array of complete target definitions. Backend database IDs are not required by the scraper.
+- `SEED` uses the source-specific shape in §3.2. `KEYWORD` contains only the normalized query and is invalid for News.
+- `options` is optional. Omitted fields use scraper environment defaults.
+- Reusing a command ID with the identical effective body returns the existing snapshot with `200`; reuse with a different body returns `409 COMMAND_ID_REUSED`.
+- A new command returns `202`. Invalid source-specific targets return `422 INVALID_TARGET`; a full queue returns `409 SCRAPER_BUSY`; unavailable initialization returns `503 SCRAPER_NOT_READY`.
+
+PollSnapshot remains:
+
+```json
+{
+  "poll_id": "019a0000-0000-7000-8000-000000000005",
+  "command_id": "019a0000-0000-7000-8000-000000000004",
+  "source": "threads",
+  "state": "RUNNING",
+  "accepted_at": "2026-10-28T08:30:00Z",
+  "started_at": "2026-10-28T08:30:01Z",
+  "finished_at": null,
+  "result": null,
+  "error": null
+}
+```
+
+Terminal `result` contains only `health_status`, `targets_requested`, `targets_failed`, and `items_published`. Raw items flow to Kafka only.
+
+### 6.2 GET `/internal/polls/{poll_id}`
+
+Returns the latest PollSnapshot. Unknown or evicted state returns `404 POLL_NOT_FOUND`. When Backend previously observed acceptance but can no longer retrieve the snapshot, it records the public run as `UNKNOWN` rather than inventing failure.
+
+### 6.3 Scraper probes
+
+`GET /healthz` reports process liveness. `GET /readyz` verifies the poll worker and Kafka publisher. These existing scraper responses remain outside the public Backend envelope.
+
+## 7. Idempotency and State Rules
+
+- At most one `QUEUED` or `RUNNING` run exists per source.
+- Backend persists the run before dispatch and updates it from PollSnapshot without storing scraped data.
+- A confirmed private-command rejection marks the persisted run `FAILED`. Backend retries an ambiguous submission only with the same command ID; if acceptance still cannot be confirmed, it marks the run `UNKNOWN`.
+- A scraper restart may erase its bounded in-memory poll history. Backend preserves the run and marks it `UNKNOWN` when the final outcome cannot be confirmed.
+- `COMPLETED` means execution reached a terminal result; `health_status` may still be `DEGRADED` or `DOWN`.
+- A failed manual request is retried with the same idempotency key only when the caller intends the same logical run. A new intent uses a new key.
+- Seed channels and keywords are deactivated, not deleted, so historical configuration references remain understandable.
+
+## 8. Deferred Contracts
+
+The following operations from the earlier draft are not governing contracts in this revision:
+
+- Processor run creation, cancellation, progress events, and recovery.
+- Topic, Trend, evidence-item, and metric queries.
+- Topic-derived keyword creation.
+- Scraper-run cancellation, retry, or SSE.
+
+They require separate discussion after scraper-control Backend implementation.
+
+## 9. Required Cross-Document Follow-up
+
+Before Backend implementation is considered complete:
+
+1. Add `UNKNOWN` to `scraper_runs.status` and add nullable `health_status` to the MongoDB schema.
+2. Upgrade the shared scraper PollCommand from configured target names to the complete `targets[]` and optional `options` contract in §6.
+3. Define the concrete Bearer-token validation mechanism before exposing `/api/v1` outside the trusted deployment boundary.
