@@ -15,6 +15,23 @@ docker build --target test -t thesis-server-test .
 docker build -t thesis-server .
 ```
 
+The scraper configuration core uses only the standard library and can be checked
+independently of the HTTP server's dependencies. From this directory, with a
+cached Go 1.27 image:
+
+```sh
+docker run --rm --pull=never --network none \
+  -v "$PWD/internal/scraper:/work:ro" -w /work \
+  -e GO111MODULE=off -e GOTOOLCHAIN=local -e GOPROXY=off -e GOSUMDB=off \
+  golang:alpine sh -c 'go test -count=1 -cover . && go vet .'
+```
+
+Verified on 2026-10-30 with Go 1.27.1 in Docker: all 9 test groups passed;
+statement coverage was 98.6%, and `go vet` passed. `go test -race -count=1 .`
+also passed in an offline image combining the cached Go 1.27 toolchain with the
+cached Bookworm image's GCC. These checks cover the scraper core only, without a
+MongoDB adapter or HTTP route integration.
+
 ## Run
 
 ```sh

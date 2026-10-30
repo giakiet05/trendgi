@@ -94,6 +94,7 @@ app khởi tạo và nối các implementation vào service.
 - `*gin.Context` chỉ dùng ở HTTP adapter; service nhận `context.Context` và Go values.
 - Package `scraper` không import các adapter con `http`, `mongo`, `remote`.
 - Service phụ thuộc interface, không nhận `mongo.Collection`, `bson.M` hoặc HTTP response của thư viện.
+- Dùng DI thủ công qua constructor; `app.New()` khởi tạo repository → service → handler khi có adapter thực tế. Chưa dùng DI container như `samber/do`.
 - Cho phép model nghiệp vụ dùng chung với persistence và có `bson` tag trong MVP. Tag không tự tạo dependency tới MongoDB driver.
 - Chỉ tách BSON document và thêm `mongo/document.go` khi persistence shape khác business model đủ để cần mapping riêng.
 - HTTP DTO và private poll payload nằm trong adapter tương ứng.
