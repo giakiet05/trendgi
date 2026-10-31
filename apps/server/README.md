@@ -15,9 +15,8 @@ docker build --target test -t thesis-server-test .
 docker build -t thesis-server .
 ```
 
-The scraper configuration core uses only the standard library and can be checked
-independently of the HTTP server's dependencies. From this directory, with a
-cached Go 1.27 image:
+The scraper configuration core can be checked independently of the HTTP server's
+dependencies. From this directory, with a cached Go 1.27 image:
 
 ```sh
 docker run --rm --pull=never --network none \
@@ -26,11 +25,23 @@ docker run --rm --pull=never --network none \
   golang:alpine sh -c 'go test -count=1 -cover . && go vet .'
 ```
 
-Verified on 2026-10-30 with Go 1.27.1 in Docker: all 9 test groups passed;
-statement coverage was 98.6%, and `go vet` passed. `go test -race -count=1 .`
-also passed in an offline image combining the cached Go 1.27 toolchain with the
-cached Bookworm image's GCC. These checks cover the scraper core only, without a
-MongoDB adapter or HTTP route integration.
+The MongoDB repository integration tests require a reachable test instance:
+
+```sh
+MONGODB_TEST_URI=mongodb://mongodb:27017 go test ./internal/scraper/mongo
+```
+
+The repository tests cover BSON mapping, missing configs, stale revisions,
+atomic revision increments, clearing runtime overrides, concurrent optimistic
+updates, and database-unavailable classification.
+
+Verified on 2026-10-31 with Go 1.27 and MongoDB 7 in Docker: all package tests
+passed, all four MongoDB repository integration tests passed, `go vet ./...`
+passed, and the production image built successfully. The integration tests use
+an isolated database per case and include two concurrent writers competing on
+the same expected revision. A production-image smoke test also returned `200`
+from `/healthz` and `503` from `/readyz` while MongoDB was intentionally
+unavailable.
 
 ## Run
 

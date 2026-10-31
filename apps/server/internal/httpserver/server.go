@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -18,8 +17,8 @@ type Dependencies struct {
 	ReadinessChecks  []ReadinessChecker
 }
 
-// NewRouter builds the root HTTP handler, middleware chain, and deployment probes.
-func NewRouter(deps Dependencies) (http.Handler, error) {
+// NewRouter builds the root Gin router, middleware chain, and deployment probes.
+func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	if deps.Logger == nil {
 		return nil, errors.New("logger is required")
 	}

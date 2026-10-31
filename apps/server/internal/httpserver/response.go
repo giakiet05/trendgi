@@ -24,7 +24,7 @@ type ErrorDetail struct {
 
 // APIError contains the stable application error returned to clients.
 type APIError struct {
-	Code      string        `json:"code"`
+	Code      ErrorCode     `json:"code"`
 	Message   string        `json:"message"`
 	Details   []ErrorDetail `json:"details,omitempty"`
 	RequestID string        `json:"request_id,omitempty"`
@@ -48,7 +48,7 @@ func WriteSuccess(c *gin.Context, status int, data any) {
 }
 
 // WriteError writes a sanitized response using the public error envelope.
-func WriteError(c *gin.Context, status int, code string, message string, details []ErrorDetail) {
+func WriteError(c *gin.Context, status int, code ErrorCode, message string, details []ErrorDetail) {
 	c.JSON(status, ErrorResponse{
 		Success: false,
 		Error: APIError{

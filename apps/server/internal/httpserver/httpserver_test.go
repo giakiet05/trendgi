@@ -109,7 +109,7 @@ func TestRecoveryReturnsSanitizedEnvelope(t *testing.T) {
 		t.Fatalf("expected status 500, got %d", recorder.Code)
 	}
 	body := recorder.Body.String()
-	if !strings.Contains(body, `"code":"INTERNAL_ERROR"`) {
+	if !strings.Contains(body, `"code":"INTERNAL_SERVER_ERROR"`) {
 		t.Fatalf("expected internal error envelope, got %s", body)
 	}
 	if strings.Contains(body, "sensitive internal value") {

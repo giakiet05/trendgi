@@ -11,7 +11,7 @@
 > **Project Name**: Vietnamese Social Media Trend Detection and Analysis System  
 > **Target Tech Stack**: Python (implemented scraper services; planned Processor) | Go (planned Gin API) | TypeScript (planned React/Vite dashboard) | Apache Kafka | MongoDB
 > **Project Profile**: Standard Business Project (Graduation Thesis / Production-Grade Self-Hosted System)  
-> **Last Synchronized**: 2026-10-28
+> **Last Synchronized**: 2026-10-31
 > **Lead Architect / Approver**: Quách Gia Kiệt  
 
 ---
@@ -59,7 +59,7 @@ To eliminate "vibe coding" and enforce strict **Architecture-First** engineering
 | **4** | **API Specification** | `docs/04-api.md` | Stage 3 | `IN_REVIEW` | `Scraper-control contract complete — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Public scraper config, seed, keyword, and run APIs plus the upgraded private poll contract are defined; Processor and analytical read APIs are deferred. |
 | **5** | **Database Design (DBDD)** | `docs/05-database.md` | Stage 4 | `APPROVED` | `Done` | 2026-10-28 | Quách Gia Kiệt | MongoDB aggregate model approved: 17 logical entities map to 12 collections; ADR-0008 supersedes ADR-0004. |
 | **6** | **Tasks Checklist (WBS)** | `docs/06-tasks.md` | Stage 5 | `IN_REVIEW` | `Reconciliation needed` | 2026-10-11 (prior version) | Awaiting review | Existing roadmap predates implemented Python scrapers; completion evidence and dependencies need an audit. |
-| **7** | **Implementation** | `Application Source` | Stage 6 | `IN_PROGRESS` | `Server foundation and ScraperConfig core implemented; MongoDB adapter next` | Pending | Quách Gia Kiệt | Human approved the server starter and ScraperConfig core directly. Core verification is recorded in the server README; the broader roadmap still requires reconciliation. |
+| **7** | **Implementation** | `Application Source` | Stage 6 | `IN_PROGRESS` | `ScraperConfig vertical slice implemented through MongoDB; auth and remaining scraper-control resources next` | Pending | Quách Gia Kiệt | Human approved the server starter and ScraperConfig vertical slice directly. MongoDB verification is recorded in the server README; the wider API boundary remains incomplete. |
 
 *Note: `docs/adr/*` records are generated concurrently during Stage 3+ for consequential architectural decisions (ADR-0001 through ADR-0006 already accepted).*
 

@@ -10,17 +10,25 @@ import (
 )
 
 const (
-	envAppEnvironment    = "APP_ENV"
-	envHTTPPort          = "HTTP_PORT"
-	envReadHeaderTimeout = "HTTP_READ_HEADER_TIMEOUT"
-	envIdleTimeout       = "HTTP_IDLE_TIMEOUT"
-	envShutdownTimeout   = "HTTP_SHUTDOWN_TIMEOUT"
-	envReadinessTimeout  = "HTTP_READINESS_TIMEOUT"
-	defaultHTTPPort      = 8080
-	defaultReadHeader    = 5 * time.Second
-	defaultIdle          = 60 * time.Second
-	defaultShutdown      = 10 * time.Second
-	defaultReadiness     = 2 * time.Second
+	envAppEnvironment     = "APP_ENV"
+	envHTTPPort           = "HTTP_PORT"
+	envReadHeaderTimeout  = "HTTP_READ_HEADER_TIMEOUT"
+	envIdleTimeout        = "HTTP_IDLE_TIMEOUT"
+	envShutdownTimeout    = "HTTP_SHUTDOWN_TIMEOUT"
+	envReadinessTimeout   = "HTTP_READINESS_TIMEOUT"
+	envMongoDBURI         = "MONGODB_URI"
+	envMongoDBDatabase    = "MONGODB_DATABASE"
+	envMongoDBConnect     = "MONGODB_CONNECT_TIMEOUT"
+	envMongoDBOperation   = "MONGODB_OPERATION_TIMEOUT"
+	envMongoDBMaxPoolSize = "MONGODB_MAX_POOL_SIZE"
+	defaultHTTPPort       = 8080
+	defaultReadHeader     = 5 * time.Second
+	defaultIdle           = 60 * time.Second
+	defaultShutdown       = 10 * time.Second
+	defaultReadiness      = 2 * time.Second
+	defaultMongoConnect   = 5 * time.Second
+	defaultMongoOperation = 5 * time.Second
+	defaultMongoPoolSize  = 20
 )
 
 // Environment identifies the application runtime environment.
@@ -39,6 +47,7 @@ const (
 type Config struct {
 	Environment Environment
 	HTTP        HTTPConfig
+	MongoDB     MongoDBConfig
 }
 
 // HTTPConfig contains listener and lifecycle timeout settings.
@@ -48,6 +57,15 @@ type HTTPConfig struct {
 	IdleTimeout       time.Duration
 	ShutdownTimeout   time.Duration
 	ReadinessTimeout  time.Duration
+}
+
+// MongoDBConfig contains MongoDB connection, timeout, and pool settings.
+type MongoDBConfig struct {
+	URI              string
+	Database         string
+	ConnectTimeout   time.Duration
+	OperationTimeout time.Duration
+	MaxPoolSize      uint64
 }
 
 // lookupFunc resolves one environment variable without exposing global process
@@ -91,6 +109,34 @@ func load(lookup lookupFunc) (Config, error) {
 		return Config{}, err
 	}
 
+	mongoURI, err := parseRequiredString(lookup, envMongoDBURI)
+	if err != nil {
+		return Config{}, err
+	}
+
+	mongoDatabase, err := parseRequiredString(lookup, envMongoDBDatabase)
+	if err != nil {
+		return Config{}, err
+	}
+
+	mongoConnectTimeout, err := parsePositiveDuration(lookup, envMongoDBConnect, defaultMongoConnect)
+	if err != nil {
+		return Config{}, err
+	}
+
+	mongoOperationTimeout, err := parsePositiveDuration(lookup, envMongoDBOperation, defaultMongoOperation)
+	if err != nil {
+		return Config{}, err
+	}
+
+	mongoMaxPoolSize, err := parsePositiveUint64(
+		valueOrDefault(lookup, envMongoDBMaxPoolSize, strconv.FormatUint(defaultMongoPoolSize, 10)),
+		envMongoDBMaxPoolSize,
+	)
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
 		Environment: environment,
 		HTTP: HTTPConfig{
@@ -99,6 +145,13 @@ func load(lookup lookupFunc) (Config, error) {
 			IdleTimeout:       idleTimeout,
 			ShutdownTimeout:   shutdownTimeout,
 			ReadinessTimeout:  readinessTimeout,
+		},
+		MongoDB: MongoDBConfig{
+			URI:              mongoURI,
+			Database:         mongoDatabase,
+			ConnectTimeout:   mongoConnectTimeout,
+			OperationTimeout: mongoOperationTimeout,
+			MaxPoolSize:      mongoMaxPoolSize,
 		},
 	}, nil
 }
@@ -147,4 +200,24 @@ func parsePositiveDuration(lookup lookupFunc, key string, fallback time.Duration
 	}
 
 	return duration, nil
+}
+
+// parseRequiredString returns one required nonempty environment value.
+func parseRequiredString(lookup lookupFunc, key string) (string, error) {
+	value, exists := lookup(key)
+	if !exists || strings.TrimSpace(value) == "" {
+		return "", fmt.Errorf("%s is required", key)
+	}
+
+	return strings.TrimSpace(value), nil
+}
+
+// parsePositiveUint64 parses one positive unsigned integer setting.
+func parsePositiveUint64(value string, key string) (uint64, error) {
+	parsed, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+	if err != nil || parsed == 0 {
+		return 0, fmt.Errorf("%s must be a positive integer: %q", key, value)
+	}
+
+	return parsed, nil
 }

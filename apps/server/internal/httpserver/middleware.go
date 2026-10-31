@@ -89,7 +89,7 @@ func Recovery(logger *slog.Logger) gin.HandlerFunc {
 				WriteError(
 					c,
 					http.StatusInternalServerError,
-					"INTERNAL_ERROR",
+					ErrorCodeInternalServerError,
 					"The server could not complete the request.",
 					nil,
 				)

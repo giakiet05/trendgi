@@ -12,12 +12,17 @@ import (
 
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
+	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper"
+	scraperhttp "github.com/giakiet05/thesis/apps/server/internal/scraper/http"
+	scrapermongo "github.com/giakiet05/thesis/apps/server/internal/scraper/mongo"
 )
 
 // Application owns the HTTP server and its graceful shutdown lifecycle.
 type Application struct {
 	logger          *slog.Logger
 	server          *http.Server
+	mongoDB         *mongodb.Client
 	shutdownTimeout time.Duration
 }
 
@@ -27,19 +32,56 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		return nil, errors.New("logger is required")
 	}
 
-	handler, err := httpserver.NewRouter(httpserver.Dependencies{
-		Logger:           logger,
-		ReadinessTimeout: cfg.HTTP.ReadinessTimeout,
+	mongoClient, err := mongodb.Connect(mongodb.Config{
+		URI:              cfg.MongoDB.URI,
+		Database:         cfg.MongoDB.Database,
+		ConnectTimeout:   cfg.MongoDB.ConnectTimeout,
+		OperationTimeout: cfg.MongoDB.OperationTimeout,
+		MaxPoolSize:      cfg.MongoDB.MaxPoolSize,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("build HTTP router: %w", err)
+		return nil, fmt.Errorf("connect MongoDB: %w", err)
+	}
+
+	configRepository, err := scrapermongo.NewConfigRepository(mongoClient.Database())
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
+	}
+	configService, err := scraper.NewConfigService(configRepository)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
+	}
+	configHandler, err := scraperhttp.NewConfigHandler(configService, logger)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
+	}
+
+	router, err := httpserver.NewRouter(httpserver.Dependencies{
+		Logger:           logger,
+		ReadinessTimeout: cfg.HTTP.ReadinessTimeout,
+		ReadinessChecks:  []httpserver.ReadinessChecker{mongoClient},
+	})
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(
+			mongoClient,
+			cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build HTTP router: %w", err),
+		)
+	}
+	if err := scraperhttp.RegisterRoutes(router.Group("/api/v1"), configHandler); err != nil {
+		return nil, closeMongoAfterBuildFailure(
+			mongoClient,
+			cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("register scraper config routes: %w", err),
+		)
 	}
 
 	return &Application{
-		logger: logger,
+		logger:  logger,
+		mongoDB: mongoClient,
 		server: &http.Server{
 			Addr:              ":" + strconv.Itoa(cfg.HTTP.Port),
-			Handler:           handler,
+			Handler:           router,
 			ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
 			IdleTimeout:       cfg.HTTP.IdleTimeout,
 		},
@@ -48,7 +90,16 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 }
 
 // Run serves HTTP until the listener fails or the supplied context is canceled.
-func (a *Application) Run(ctx context.Context) error {
+func (a *Application) Run(ctx context.Context) (runErr error) {
+	defer func() {
+		disconnectCtx, cancel := context.WithTimeout(context.Background(), a.shutdownTimeout)
+		defer cancel()
+
+		if err := a.mongoDB.Disconnect(disconnectCtx); err != nil {
+			runErr = errors.Join(runErr, fmt.Errorf("close MongoDB: %w", err))
+		}
+	}()
+
 	serverErrors := make(chan error, 1)
 
 	go func() {
@@ -81,4 +132,20 @@ func (a *Application) Run(ctx context.Context) error {
 
 		return nil
 	}
+}
+
+// closeMongoAfterBuildFailure releases the client and preserves both failures.
+func closeMongoAfterBuildFailure(
+	client *mongodb.Client,
+	timeout time.Duration,
+	buildErr error,
+) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	if err := client.Disconnect(ctx); err != nil {
+		return errors.Join(buildErr, fmt.Errorf("close MongoDB after build failure: %w", err))
+	}
+
+	return buildErr
 }

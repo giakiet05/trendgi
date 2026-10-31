@@ -1,0 +1,47 @@
+package httpserver
+
+// ErrorCode identifies a stable public API error.
+type ErrorCode string
+
+const (
+	// ErrorCodeMalformedRequest identifies invalid request syntax or structure.
+	ErrorCodeMalformedRequest ErrorCode = "MALFORMED_REQUEST"
+	// ErrorCodeInvalidQueryParameter identifies an unsupported or invalid query parameter.
+	ErrorCodeInvalidQueryParameter ErrorCode = "INVALID_QUERY_PARAMETER"
+	// ErrorCodeAuthenticationRequired identifies a missing or invalid access token.
+	ErrorCodeAuthenticationRequired ErrorCode = "AUTHENTICATION_REQUIRED"
+	// ErrorCodePermissionDenied identifies an authenticated caller without permission.
+	ErrorCodePermissionDenied ErrorCode = "PERMISSION_DENIED"
+	// ErrorCodeScraperNotFound identifies an unsupported scraper source.
+	ErrorCodeScraperNotFound ErrorCode = "SCRAPER_NOT_FOUND"
+	// ErrorCodeSeedChannelNotFound identifies a missing seed channel.
+	ErrorCodeSeedChannelNotFound ErrorCode = "SEED_CHANNEL_NOT_FOUND"
+	// ErrorCodeKeywordNotFound identifies a missing scraper keyword.
+	ErrorCodeKeywordNotFound ErrorCode = "KEYWORD_NOT_FOUND"
+	// ErrorCodeScraperRunNotFound identifies a missing scraper run.
+	ErrorCodeScraperRunNotFound ErrorCode = "SCRAPER_RUN_NOT_FOUND"
+	// ErrorCodeDuplicateSeedChannel identifies an existing source and target-key pair.
+	ErrorCodeDuplicateSeedChannel ErrorCode = "DUPLICATE_SEED_CHANNEL"
+	// ErrorCodeDuplicateKeyword identifies an existing source and normalized-query pair.
+	ErrorCodeDuplicateKeyword ErrorCode = "DUPLICATE_KEYWORD"
+	// ErrorCodeConfigRevisionConflict identifies a stale expected config revision.
+	ErrorCodeConfigRevisionConflict ErrorCode = "CONFIG_REVISION_CONFLICT"
+	// ErrorCodeScraperDisabled identifies a run request for a disabled scraper.
+	ErrorCodeScraperDisabled ErrorCode = "SCRAPER_DISABLED"
+	// ErrorCodeNoActiveTargets identifies a run request without dispatchable targets.
+	ErrorCodeNoActiveTargets ErrorCode = "NO_ACTIVE_TARGETS"
+	// ErrorCodeScraperRunAlreadyActive identifies a source with an active run.
+	ErrorCodeScraperRunAlreadyActive ErrorCode = "SCRAPER_RUN_ALREADY_ACTIVE"
+	// ErrorCodeIdempotencyKeyReused identifies a key reused for different intent.
+	ErrorCodeIdempotencyKeyReused ErrorCode = "IDEMPOTENCY_KEY_REUSED"
+	// ErrorCodeSourceCapabilityUnsupported identifies an operation unsupported by a source.
+	ErrorCodeSourceCapabilityUnsupported ErrorCode = "SOURCE_CAPABILITY_UNSUPPORTED"
+	// ErrorCodeValidationFailed identifies a well-formed request with invalid values.
+	ErrorCodeValidationFailed ErrorCode = "VALIDATION_FAILED"
+	// ErrorCodeDatabaseUnavailable identifies unavailable MongoDB persistence.
+	ErrorCodeDatabaseUnavailable ErrorCode = "DATABASE_UNAVAILABLE"
+	// ErrorCodeScraperUnavailable identifies an unavailable scraper service.
+	ErrorCodeScraperUnavailable ErrorCode = "SCRAPER_UNAVAILABLE"
+	// ErrorCodeInternalServerError identifies an unexpected Backend failure.
+	ErrorCodeInternalServerError ErrorCode = "INTERNAL_SERVER_ERROR"
+)

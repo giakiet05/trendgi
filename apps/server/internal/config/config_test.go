@@ -10,7 +10,7 @@ import (
 func TestLoadDefaults(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := load(mapLookup(nil))
+	cfg, err := load(mapLookup(requiredMongoValues()))
 	if err != nil {
 		t.Fatalf("load default configuration: %v", err)
 	}
@@ -33,20 +33,36 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.HTTP.ReadinessTimeout != 2*time.Second {
 		t.Fatalf("expected readiness timeout 2s, got %s", cfg.HTTP.ReadinessTimeout)
 	}
+	if cfg.MongoDB.URI != "mongodb://mongodb:27017" {
+		t.Fatalf("expected MongoDB URI, got %q", cfg.MongoDB.URI)
+	}
+	if cfg.MongoDB.Database != "trend_detection" {
+		t.Fatalf("expected MongoDB database, got %q", cfg.MongoDB.Database)
+	}
+	if cfg.MongoDB.ConnectTimeout != 5*time.Second || cfg.MongoDB.OperationTimeout != 5*time.Second {
+		t.Fatalf("unexpected MongoDB timeouts: %#v", cfg.MongoDB)
+	}
+	if cfg.MongoDB.MaxPoolSize != 20 {
+		t.Fatalf("expected MongoDB pool size 20, got %d", cfg.MongoDB.MaxPoolSize)
+	}
 }
 
 // TestLoadOverrides verifies valid environment overrides and normalization.
 func TestLoadOverrides(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := load(mapLookup(map[string]string{
-		envAppEnvironment:    " Production ",
-		envHTTPPort:          "9090",
-		envReadHeaderTimeout: "3s",
-		envIdleTimeout:       "45s",
-		envShutdownTimeout:   "7s",
-		envReadinessTimeout:  "1500ms",
-	}))
+	values := requiredMongoValues()
+	values[envAppEnvironment] = " Production "
+	values[envHTTPPort] = "9090"
+	values[envReadHeaderTimeout] = "3s"
+	values[envIdleTimeout] = "45s"
+	values[envShutdownTimeout] = "7s"
+	values[envReadinessTimeout] = "1500ms"
+	values[envMongoDBConnect] = "2s"
+	values[envMongoDBOperation] = "3s"
+	values[envMongoDBMaxPoolSize] = "40"
+
+	cfg, err := load(mapLookup(values))
 	if err != nil {
 		t.Fatalf("load overridden configuration: %v", err)
 	}
@@ -59,6 +75,12 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.HTTP.ReadinessTimeout != 1500*time.Millisecond {
 		t.Fatalf("expected readiness timeout 1.5s, got %s", cfg.HTTP.ReadinessTimeout)
+	}
+	if cfg.MongoDB.ConnectTimeout != 2*time.Second || cfg.MongoDB.OperationTimeout != 3*time.Second {
+		t.Fatalf("unexpected MongoDB timeouts: %#v", cfg.MongoDB)
+	}
+	if cfg.MongoDB.MaxPoolSize != 40 {
+		t.Fatalf("expected MongoDB pool size 40, got %d", cfg.MongoDB.MaxPoolSize)
 	}
 }
 
@@ -91,6 +113,26 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 			values:      map[string]string{envReadinessTimeout: "0s"},
 			errorSubstr: envReadinessTimeout,
 		},
+		{
+			name:        "missing MongoDB URI",
+			values:      map[string]string{envMongoDBURI: ""},
+			errorSubstr: envMongoDBURI,
+		},
+		{
+			name:        "missing MongoDB database",
+			values:      map[string]string{envMongoDBDatabase: ""},
+			errorSubstr: envMongoDBDatabase,
+		},
+		{
+			name:        "MongoDB operation timeout",
+			values:      map[string]string{envMongoDBOperation: "0s"},
+			errorSubstr: envMongoDBOperation,
+		},
+		{
+			name:        "MongoDB pool size",
+			values:      map[string]string{envMongoDBMaxPoolSize: "0"},
+			errorSubstr: envMongoDBMaxPoolSize,
+		},
 	}
 
 	for _, test := range tests {
@@ -98,7 +140,12 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := load(mapLookup(test.values))
+			values := requiredMongoValues()
+			for key, value := range test.values {
+				values[key] = value
+			}
+
+			_, err := load(mapLookup(values))
 			if err == nil {
 				t.Fatal("expected configuration error")
 			}
@@ -106,6 +153,14 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 				t.Fatalf("expected error containing %q, got %q", test.errorSubstr, err)
 			}
 		})
+	}
+}
+
+// requiredMongoValues returns the minimum persistence configuration for tests.
+func requiredMongoValues() map[string]string {
+	return map[string]string{
+		envMongoDBURI:      "mongodb://mongodb:27017",
+		envMongoDBDatabase: "trend_detection",
 	}
 }
 

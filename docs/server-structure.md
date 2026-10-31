@@ -8,7 +8,7 @@ Server dùng Go và Gin, tổ chức theo modular monolith: một ứng dụng, 
 
 MVP chỉ dựng module `scraper` để quản lý config, seed channel, keyword, lịch chạy và run metadata. Scheduler và tracker chạy trong cùng process server. Các module quản lý Processor, Topic và Trend được bổ sung khi triển khai phần tương ứng.
 
-Adapter HTTP, MongoDB và private scraper client nằm trong module sở hữu chúng. Không thêm thư mục `infrastructure/` toàn cục ở giai đoạn này.
+Adapter HTTP, MongoDB và private scraper client nằm trong module sở hữu chúng. Riêng MongoDB client dùng chung nằm tại `internal/infrastructure/mongodb`; package này chỉ quản lý connection pool, readiness và disconnect, không chứa repository nghiệp vụ.
 
 ## 2. Cây thư mục và file dự kiến
 
@@ -25,12 +25,18 @@ apps/server/
 │   ├── httpserver/
 │   │   ├── server.go
 │   │   ├── middleware.go
+│   │   ├── error_codes.go
+│   │   ├── errors.go
+│   │   ├── json.go
 │   │   ├── response.go
 │   │   └── health.go
+│   ├── infrastructure/
+│   │   └── mongodb/
+│   │       └── client.go
 │   └── scraper/
 │       ├── model.go
 │       ├── errors.go
-│       ├── repository.go
+│       ├── config_repository.go
 │       ├── client.go
 │       ├── config_service.go
 │       ├── target_service.go
@@ -39,7 +45,7 @@ apps/server/
 │       ├── tracker.go
 │       ├── http/
 │       │   ├── routes.go
-│       │   ├── dto.go
+│       │   ├── config_dto.go
 │       │   ├── scraper_handler.go
 │       │   ├── config_handler.go
 │       │   ├── seed_channel_handler.go
@@ -71,8 +77,9 @@ Cây trên là đích tổ chức code. Bước dựng khung chỉ tạo thư m�
 | `app` | Khởi tạo MongoDB connection, HTTP client và services; inject dependency; quản lý startup/shutdown của HTTP server, scheduler và tracker. |
 | `config` | Đọc và validate environment của server. |
 | `httpserver` | HTTP server và router chung, middleware, response envelope và deployment probes. |
+| `infrastructure/mongodb` | Tạo connection pool MongoDB dùng chung, cung cấp database handle, readiness và graceful disconnect. |
 | `scraper/model.go` | Model nghiệp vụ của config, seed channel, keyword, run và các enum. |
-| `scraper/repository.go` | Các repository interface nhỏ theo nhu cầu của service. |
+| `scraper/*_repository.go` | Các repository interface nhỏ theo nhu cầu của service. |
 | `scraper/client.go` | Interface gửi private poll command, lấy snapshot và kiểm tra readiness. |
 | `scraper/*_service.go` | Business rules, validation nghiệp vụ và phối hợp repository/client. |
 | `scraper/scheduler.go` | Tính lịch đến hạn và gọi run service. |
@@ -87,8 +94,9 @@ Cây trên là đích tổ chức code. Bước dựng khung chỉ tạo thư m�
 scraper/http   ──→ scraper service ──→ repository/client interfaces
 scraper/mongo ──→ scraper interfaces và models
 scraper/remote ─→ scraper interfaces và models
+app ──→ infrastructure/mongodb và các scraper adapter
 
-app khởi tạo và nối các implementation vào service.
+app khởi tạo shared MongoDB client và nối repository → service → handler.
 ```
 
 - `*gin.Context` chỉ dùng ở HTTP adapter; service nhận `context.Context` và Go values.

@@ -10,6 +10,8 @@ var (
 	ErrScraperNotFound = errors.New("scraper not found")
 	// ErrConfigRevisionConflict indicates a stale expected configuration revision.
 	ErrConfigRevisionConflict = errors.New("scraper config revision conflict")
+	// ErrDatabaseUnavailable indicates that scraper control persistence is unavailable.
+	ErrDatabaseUnavailable = errors.New("database unavailable")
 )
 
 // ValidationError describes one invalid business input field.
