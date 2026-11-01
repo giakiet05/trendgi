@@ -1,4 +1,4 @@
-package scraper
+package model
 
 import (
 	"errors"
@@ -12,6 +12,12 @@ var (
 	ErrConfigRevisionConflict = errors.New("scraper config revision conflict")
 	// ErrDatabaseUnavailable indicates that scraper control persistence is unavailable.
 	ErrDatabaseUnavailable = errors.New("database unavailable")
+	// ErrSeedChannelNotFound indicates a missing seed under the requested source.
+	ErrSeedChannelNotFound = errors.New("seed channel not found")
+	// ErrDuplicateSeedChannel indicates an existing source and normalized target pair.
+	ErrDuplicateSeedChannel = errors.New("duplicate seed channel")
+	// ErrInvalidSeedChannelID indicates an ID outside the canonical UUIDv7 format.
+	ErrInvalidSeedChannelID = errors.New("invalid seed channel ID")
 )
 
 // ValidationError describes one invalid business input field.
@@ -25,7 +31,7 @@ func (e *ValidationError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Field, e.Message)
 }
 
-// newValidationError returns a field-level business validation error.
-func newValidationError(field string, message string) error {
+// NewValidationError returns a field-level business validation error.
+func NewValidationError(field string, message string) error {
 	return &ValidationError{Field: field, Message: message}
 }

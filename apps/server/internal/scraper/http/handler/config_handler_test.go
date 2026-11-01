@@ -1,4 +1,4 @@
-package scraperhttp
+package handler_test
 
 import (
 	"context"
@@ -13,25 +13,28 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
-	"github.com/giakiet05/thesis/apps/server/internal/scraper"
+	scraperhandler "github.com/giakiet05/thesis/apps/server/internal/scraper/http/handler"
+	scraperrouter "github.com/giakiet05/thesis/apps/server/internal/scraper/http/router"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
+	scraperservice "github.com/giakiet05/thesis/apps/server/internal/scraper/service"
 	"github.com/gin-gonic/gin"
 )
 
 // fakeConfigRepository records HTTP-driven service calls without persistence behavior.
 type fakeConfigRepository struct {
-	config      scraper.ScraperConfig
+	config      model.ScraperConfig
 	err         error
 	findCalls   int
 	replaceCall struct {
 		count       int
-		source      scraper.Source
+		source      model.Source
 		revision    int64
-		replacement scraper.ConfigReplacement
+		replacement model.ConfigReplacement
 	}
 }
 
 // FindBySource returns the configured result and records one lookup.
-func (r *fakeConfigRepository) FindBySource(_ context.Context, _ scraper.Source) (scraper.ScraperConfig, error) {
+func (r *fakeConfigRepository) FindBySource(_ context.Context, _ model.Source) (model.ScraperConfig, error) {
 	r.findCalls++
 	return r.config, r.err
 }
@@ -39,10 +42,10 @@ func (r *fakeConfigRepository) FindBySource(_ context.Context, _ scraper.Source)
 // Replace returns the configured result and records the service input.
 func (r *fakeConfigRepository) Replace(
 	_ context.Context,
-	source scraper.Source,
+	source model.Source,
 	revision int64,
-	replacement scraper.ConfigReplacement,
-) (scraper.ScraperConfig, error) {
+	replacement model.ConfigReplacement,
+) (model.ScraperConfig, error) {
 	r.replaceCall.count++
 	r.replaceCall.source = source
 	r.replaceCall.revision = revision
@@ -120,7 +123,7 @@ func TestReplaceConfigPreservesFalseAndNull(t *testing.T) {
 // TestReplaceConfigMapsRuntimeOverrides verifies nested payload conversion.
 func TestReplaceConfigMapsRuntimeOverrides(t *testing.T) {
 	config := testConfig()
-	config.RuntimeOverrides = &scraper.RuntimeOverrides{
+	config.RuntimeOverrides = &model.RuntimeOverrides{
 		SeedItemLimit:      testPointer(100),
 		TargetDelaySeconds: testPointer(0.0),
 	}
@@ -211,8 +214,8 @@ func TestConfigHandlerMapsServiceErrors(t *testing.T) {
 		code   string
 	}{
 		{"unsupported source", http.MethodGet, "/api/v1/scrapers/facebook/config", nil, 404, "SCRAPER_NOT_FOUND"},
-		{"revision conflict", http.MethodPut, "/api/v1/scrapers/threads/config", scraper.ErrConfigRevisionConflict, 409, "CONFIG_REVISION_CONFLICT"},
-		{"database unavailable", http.MethodGet, "/api/v1/scrapers/threads/config", scraper.ErrDatabaseUnavailable, 503, "DATABASE_UNAVAILABLE"},
+		{"revision conflict", http.MethodPut, "/api/v1/scrapers/threads/config", model.ErrConfigRevisionConflict, 409, "CONFIG_REVISION_CONFLICT"},
+		{"database unavailable", http.MethodGet, "/api/v1/scrapers/threads/config", model.ErrDatabaseUnavailable, 503, "DATABASE_UNAVAILABLE"},
 		{"unexpected failure", http.MethodGet, "/api/v1/scrapers/threads/config", errors.New("sensitive storage detail"), 500, "INTERNAL_SERVER_ERROR"},
 	}
 
@@ -247,41 +250,41 @@ func TestConfigHandlerMapsServiceErrors(t *testing.T) {
 // TestHTTPConstructorsRejectNilDependencies verifies fail-fast composition checks.
 func TestHTTPConstructorsRejectNilDependencies(t *testing.T) {
 	logger := discardTestLogger()
-	service, err := scraper.NewConfigService(&fakeConfigRepository{})
+	service, err := scraperservice.NewConfigService(&fakeConfigRepository{})
 	if err != nil {
 		t.Fatalf("create config service: %v", err)
 	}
-	handler, err := NewConfigHandler(service, logger)
+	handler, err := scraperhandler.NewConfigHandler(service, logger)
 	if err != nil {
 		t.Fatalf("create config handler: %v", err)
 	}
 
-	if _, err := NewConfigHandler(nil, logger); err == nil {
+	if _, err := scraperhandler.NewConfigHandler(nil, logger); err == nil {
 		t.Fatal("expected nil service to be rejected")
 	}
-	if _, err := NewConfigHandler(service, nil); err == nil {
+	if _, err := scraperhandler.NewConfigHandler(service, nil); err == nil {
 		t.Fatal("expected nil logger to be rejected")
 	}
-	if err := RegisterRoutes(nil, handler); err == nil {
+	if err := scraperrouter.RegisterConfigRoutes(nil, handler); err == nil {
 		t.Fatal("expected nil route group to be rejected")
 	}
 
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
-	if err := RegisterRoutes(router.Group("/api/v1"), nil); err == nil {
+	if err := scraperrouter.RegisterConfigRoutes(router.Group("/api/v1/scrapers/:source"), nil); err == nil {
 		t.Fatal("expected nil handler to be rejected")
 	}
 }
 
 // newConfigTestRouter builds the HTTP adapter around the real config service.
-func newConfigTestRouter(t *testing.T, repository scraper.ConfigRepository) http.Handler {
+func newConfigTestRouter(t *testing.T, repository scraperservice.ConfigRepository) http.Handler {
 	t.Helper()
 
-	service, err := scraper.NewConfigService(repository)
+	service, err := scraperservice.NewConfigService(repository)
 	if err != nil {
 		t.Fatalf("create config service: %v", err)
 	}
-	handler, err := NewConfigHandler(service, discardTestLogger())
+	handler, err := scraperhandler.NewConfigHandler(service, discardTestLogger())
 	if err != nil {
 		t.Fatalf("create config handler: %v", err)
 	}
@@ -289,7 +292,7 @@ func newConfigTestRouter(t *testing.T, repository scraper.ConfigRepository) http
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	router.Use(httpserver.RequestID())
-	if err := RegisterRoutes(router.Group("/api/v1"), handler); err != nil {
+	if err := scraperrouter.RegisterConfigRoutes(router.Group("/api/v1/scrapers/:source"), handler); err != nil {
 		t.Fatalf("register config routes: %v", err)
 	}
 	return router
@@ -334,17 +337,17 @@ func validReplaceBody(runtimeOverrides string, suffix string) string {
 }
 
 // testConfig returns a complete persisted config for HTTP tests.
-func testConfig() scraper.ScraperConfig {
-	return scraper.ScraperConfig{
-		Source:    scraper.SourceThreads,
+func testConfig() model.ScraperConfig {
+	return model.ScraperConfig{
+		Source:    model.SourceThreads,
 		IsEnabled: true,
-		Schedule: scraper.Schedule{
+		Schedule: model.Schedule{
 			IsEnabled:       true,
 			Timezone:        "Asia/Ho_Chi_Minh",
 			AnchorTime:      "06:00",
 			IntervalMinutes: 30,
 		},
-		RuntimeOverrides: &scraper.RuntimeOverrides{SeedItemLimit: testPointer(100)},
+		RuntimeOverrides: &model.RuntimeOverrides{SeedItemLimit: testPointer(100)},
 		Revision:         4,
 		CreatedAt:        time.Date(2026, 10, 28, 8, 0, 0, 0, time.FixedZone("ICT", 7*60*60)),
 		UpdatedAt:        time.Date(2026, 10, 30, 1, 0, 0, 0, time.UTC),

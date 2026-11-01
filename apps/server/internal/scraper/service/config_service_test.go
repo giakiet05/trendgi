@@ -1,4 +1,4 @@
-package scraper
+package service
 
 import (
 	"context"
@@ -8,29 +8,31 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
 
 // fakeConfigRepository records calls without reproducing persistence behavior.
 type fakeConfigRepository struct {
-	config       ScraperConfig
+	config       model.ScraperConfig
 	err          error
 	findCalls    int
 	replaceCalls int
 	ctx          context.Context
-	source       Source
+	source       model.Source
 	revision     int64
-	replacement  ConfigReplacement
+	replacement  model.ConfigReplacement
 }
 
 // FindBySource records the lookup and returns the configured result or error.
-func (r *fakeConfigRepository) FindBySource(ctx context.Context, source Source) (ScraperConfig, error) {
+func (r *fakeConfigRepository) FindBySource(ctx context.Context, source model.Source) (model.ScraperConfig, error) {
 	r.findCalls++
 	r.ctx, r.source = ctx, source
 	return r.config, r.err
 }
 
 // Replace records the replacement and returns the configured result or error.
-func (r *fakeConfigRepository) Replace(ctx context.Context, source Source, revision int64, replacement ConfigReplacement) (ScraperConfig, error) {
+func (r *fakeConfigRepository) Replace(ctx context.Context, source model.Source, revision int64, replacement model.ConfigReplacement) (model.ScraperConfig, error) {
 	r.replaceCalls++
 	r.ctx, r.source, r.revision, r.replacement = ctx, source, revision, replacement
 	return r.config, r.err
@@ -45,14 +47,14 @@ func TestNewConfigServiceRejectsNilRepository(t *testing.T) {
 
 // TestConfigServiceRejectsUnsupportedSource verifies that invalid sources never reach storage.
 func TestConfigServiceRejectsUnsupportedSource(t *testing.T) {
-	for _, source := range []Source{"", "facebook", "Threads"} {
+	for _, source := range []model.Source{"", "facebook", "Threads"} {
 		t.Run(string(source), func(t *testing.T) {
 			repository := &fakeConfigRepository{}
 			service := newTestConfigService(t, repository)
-			if _, err := service.GetConfig(context.Background(), source); !errors.Is(err, ErrScraperNotFound) {
+			if _, err := service.GetConfig(context.Background(), source); !errors.Is(err, model.ErrScraperNotFound) {
 				t.Fatalf("expected scraper not found from get, got %v", err)
 			}
-			if _, err := service.ReplaceConfig(context.Background(), source, 1, validTestReplacement()); !errors.Is(err, ErrScraperNotFound) {
+			if _, err := service.ReplaceConfig(context.Background(), source, 1, validTestReplacement()); !errors.Is(err, model.ErrScraperNotFound) {
 				t.Fatalf("expected scraper not found from replace, got %v", err)
 			}
 			if repository.findCalls != 0 || repository.replaceCalls != 0 {
@@ -67,29 +69,29 @@ func TestConfigServiceReturnsPersistedConfig(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	expected := ScraperConfig{
-		Source: SourceThreads, IsEnabled: true, Schedule: validTestReplacement().Schedule,
+	expected := model.ScraperConfig{
+		Source: model.SourceThreads, IsEnabled: true, Schedule: validTestReplacement().Schedule,
 		Revision: 4, CreatedAt: time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC),
 		UpdatedAt: time.Date(2026, 10, 30, 1, 0, 0, 0, time.UTC),
 	}
 	repository := &fakeConfigRepository{config: expected}
 	service := newTestConfigService(t, repository)
 
-	actual, err := service.GetConfig(ctx, SourceThreads)
+	actual, err := service.GetConfig(ctx, model.SourceThreads)
 	if err != nil || !reflect.DeepEqual(actual, expected) {
 		t.Fatalf("expected persisted config, got %#v, error %v", actual, err)
 	}
-	if repository.findCalls != 1 || repository.ctx != ctx || repository.source != SourceThreads {
+	if repository.findCalls != 1 || repository.ctx != ctx || repository.source != model.SourceThreads {
 		t.Fatal("get did not pass context and source to the repository")
 	}
 
 	replacement := validTestReplacement()
-	replacement.RuntimeOverrides = &RuntimeOverrides{SeedItemLimit: testPointer(100)}
-	actual, err = service.ReplaceConfig(ctx, SourceThreads, 3, replacement)
+	replacement.RuntimeOverrides = &model.RuntimeOverrides{SeedItemLimit: testPointer(100)}
+	actual, err = service.ReplaceConfig(ctx, model.SourceThreads, 3, replacement)
 	if err != nil || !reflect.DeepEqual(actual, expected) {
 		t.Fatalf("expected persisted replacement, got %#v, error %v", actual, err)
 	}
-	if repository.replaceCalls != 1 || repository.revision != 3 || repository.ctx != ctx || repository.source != SourceThreads {
+	if repository.replaceCalls != 1 || repository.revision != 3 || repository.ctx != ctx || repository.source != model.SourceThreads {
 		t.Fatal("replace did not pass context, source, and expected revision")
 	}
 	if !reflect.DeepEqual(repository.replacement, replacement) {
@@ -100,16 +102,16 @@ func TestConfigServiceReturnsPersistedConfig(t *testing.T) {
 // TestConfigServicePreservesRepositoryErrors verifies classification after error wrapping.
 func TestConfigServicePreservesRepositoryErrors(t *testing.T) {
 	for _, repositoryError := range []error{
-		ErrScraperNotFound, ErrConfigRevisionConflict, context.Canceled,
+		model.ErrScraperNotFound, model.ErrConfigRevisionConflict, context.Canceled,
 		context.DeadlineExceeded, errors.New("storage unavailable"),
 	} {
 		t.Run(repositoryError.Error(), func(t *testing.T) {
 			repository := &fakeConfigRepository{err: repositoryError}
 			service := newTestConfigService(t, repository)
-			if _, err := service.GetConfig(context.Background(), SourceThreads); !errors.Is(err, repositoryError) {
+			if _, err := service.GetConfig(context.Background(), model.SourceThreads); !errors.Is(err, repositoryError) {
 				t.Fatalf("get lost error identity: %v", err)
 			}
-			if _, err := service.ReplaceConfig(context.Background(), SourceThreads, 1, validTestReplacement()); !errors.Is(err, repositoryError) {
+			if _, err := service.ReplaceConfig(context.Background(), model.SourceThreads, 1, validTestReplacement()); !errors.Is(err, repositoryError) {
 				t.Fatalf("replace lost error identity: %v", err)
 			}
 		})
@@ -121,20 +123,20 @@ func TestReplaceConfigRejectsInvalidSchedule(t *testing.T) {
 	tests := []struct {
 		name   string
 		field  string
-		mutate func(*ConfigReplacement)
+		mutate func(*model.ConfigReplacement)
 	}{
 		{"zero revision", "expected_revision", nil},
-		{"missing timezone", "schedule.timezone", func(c *ConfigReplacement) { c.Schedule.Timezone = "" }},
-		{"unknown timezone", "schedule.timezone", func(c *ConfigReplacement) { c.Schedule.Timezone = "Invalid/Timezone" }},
-		{"machine timezone", "schedule.timezone", func(c *ConfigReplacement) { c.Schedule.Timezone = "Local" }},
-		{"padded timezone", "schedule.timezone", func(c *ConfigReplacement) { c.Schedule.Timezone = " Asia/Ho_Chi_Minh " }},
-		{"unpadded hour", "schedule.anchor_time", func(c *ConfigReplacement) { c.Schedule.AnchorTime = "6:00" }},
-		{"invalid hour", "schedule.anchor_time", func(c *ConfigReplacement) { c.Schedule.AnchorTime = "24:00" }},
-		{"invalid minute", "schedule.anchor_time", func(c *ConfigReplacement) { c.Schedule.AnchorTime = "06:60" }},
-		{"seconds", "schedule.anchor_time", func(c *ConfigReplacement) { c.Schedule.AnchorTime = "06:00:00" }},
-		{"missing anchor", "schedule.anchor_time", func(c *ConfigReplacement) { c.Schedule.AnchorTime = "" }},
-		{"zero interval", "schedule.interval_minutes", func(c *ConfigReplacement) { c.Schedule.IntervalMinutes = 0 }},
-		{"negative interval", "schedule.interval_minutes", func(c *ConfigReplacement) { c.Schedule.IntervalMinutes = -1 }},
+		{"missing timezone", "schedule.timezone", func(c *model.ConfigReplacement) { c.Schedule.Timezone = "" }},
+		{"unknown timezone", "schedule.timezone", func(c *model.ConfigReplacement) { c.Schedule.Timezone = "Invalid/Timezone" }},
+		{"machine timezone", "schedule.timezone", func(c *model.ConfigReplacement) { c.Schedule.Timezone = "Local" }},
+		{"padded timezone", "schedule.timezone", func(c *model.ConfigReplacement) { c.Schedule.Timezone = " Asia/Ho_Chi_Minh " }},
+		{"unpadded hour", "schedule.anchor_time", func(c *model.ConfigReplacement) { c.Schedule.AnchorTime = "6:00" }},
+		{"invalid hour", "schedule.anchor_time", func(c *model.ConfigReplacement) { c.Schedule.AnchorTime = "24:00" }},
+		{"invalid minute", "schedule.anchor_time", func(c *model.ConfigReplacement) { c.Schedule.AnchorTime = "06:60" }},
+		{"seconds", "schedule.anchor_time", func(c *model.ConfigReplacement) { c.Schedule.AnchorTime = "06:00:00" }},
+		{"missing anchor", "schedule.anchor_time", func(c *model.ConfigReplacement) { c.Schedule.AnchorTime = "" }},
+		{"zero interval", "schedule.interval_minutes", func(c *model.ConfigReplacement) { c.Schedule.IntervalMinutes = 0 }},
+		{"negative interval", "schedule.interval_minutes", func(c *model.ConfigReplacement) { c.Schedule.IntervalMinutes = -1 }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -146,21 +148,21 @@ func TestReplaceConfigRejectsInvalidSchedule(t *testing.T) {
 			} else {
 				test.mutate(&replacement)
 			}
-			requireInvalidReplacement(t, SourceThreads, revision, replacement, test.field)
+			requireInvalidReplacement(t, model.SourceThreads, revision, replacement, test.field)
 		})
 	}
 }
 
 // TestReplaceConfigAcceptsOptionalOverrides verifies null, empty, and explicitly zero delays.
 func TestReplaceConfigAcceptsOptionalOverrides(t *testing.T) {
-	for _, overrides := range []*RuntimeOverrides{nil, {}, {TargetDelaySeconds: testPointer(0.0)}} {
+	for _, overrides := range []*model.RuntimeOverrides{nil, {}, {TargetDelaySeconds: testPointer(0.0)}} {
 		t.Run("threads", func(t *testing.T) {
 			repository := &fakeConfigRepository{}
 			service := newTestConfigService(t, repository)
 			replacement := validTestReplacement()
 			replacement.IsEnabled, replacement.Schedule.IsEnabled = false, false
 			replacement.RuntimeOverrides = overrides
-			if _, err := service.ReplaceConfig(context.Background(), SourceThreads, 1, replacement); err != nil {
+			if _, err := service.ReplaceConfig(context.Background(), model.SourceThreads, 1, replacement); err != nil {
 				t.Fatalf("valid optional overrides rejected: %v", err)
 			}
 			if repository.replaceCalls != 1 {
@@ -174,23 +176,23 @@ func TestReplaceConfigAcceptsOptionalOverrides(t *testing.T) {
 func TestRuntimeOverrideSourceCapabilities(t *testing.T) {
 	tests := []struct {
 		field     string
-		overrides RuntimeOverrides
-		allowed   []Source
+		overrides model.RuntimeOverrides
+		allowed   []model.Source
 	}{
-		{"seed_item_limit", RuntimeOverrides{SeedItemLimit: testPointer(1)}, []Source{SourceThreads, SourceTikTok, SourceYouTube}},
-		{"keyword_item_limit", RuntimeOverrides{KeywordItemLimit: testPointer(1)}, []Source{SourceThreads, SourceTikTok, SourceYouTube}},
-		{"seed_timeout_seconds", RuntimeOverrides{SeedTimeoutSeconds: testPointer(0.5)}, []Source{SourceThreads, SourceTikTok, SourceYouTube}},
-		{"keyword_timeout_seconds", RuntimeOverrides{KeywordTimeoutSeconds: testPointer(0.5)}, []Source{SourceThreads, SourceTikTok, SourceYouTube}},
-		{"poll_timeout_seconds", RuntimeOverrides{PollTimeoutSeconds: testPointer(0.5)}, []Source{SourceThreads, SourceTikTok, SourceYouTube}},
-		{"request_timeout_seconds", RuntimeOverrides{RequestTimeoutSeconds: testPointer(0.5)}, []Source{SourceYouTube, SourceNews}},
-		{"target_delay_seconds", RuntimeOverrides{TargetDelaySeconds: testPointer(0.0)}, []Source{SourceThreads, SourceYouTube}},
-		{"target_delay_min_seconds", RuntimeOverrides{TargetDelayMinSeconds: testPointer(0.0)}, []Source{SourceTikTok}},
-		{"target_delay_max_seconds", RuntimeOverrides{TargetDelayMaxSeconds: testPointer(0.0)}, []Source{SourceTikTok}},
-		{"worker_count", RuntimeOverrides{WorkerCount: testPointer(1)}, []Source{SourceNews}},
-		{"item_limit_per_feed", RuntimeOverrides{ItemLimitPerFeed: testPointer(1)}, []Source{SourceNews}},
+		{"seed_item_limit", model.RuntimeOverrides{SeedItemLimit: testPointer(1)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},
+		{"keyword_item_limit", model.RuntimeOverrides{KeywordItemLimit: testPointer(1)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},
+		{"seed_timeout_seconds", model.RuntimeOverrides{SeedTimeoutSeconds: testPointer(0.5)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},
+		{"keyword_timeout_seconds", model.RuntimeOverrides{KeywordTimeoutSeconds: testPointer(0.5)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},
+		{"poll_timeout_seconds", model.RuntimeOverrides{PollTimeoutSeconds: testPointer(0.5)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},
+		{"request_timeout_seconds", model.RuntimeOverrides{RequestTimeoutSeconds: testPointer(0.5)}, []model.Source{model.SourceYouTube, model.SourceNews}},
+		{"target_delay_seconds", model.RuntimeOverrides{TargetDelaySeconds: testPointer(0.0)}, []model.Source{model.SourceThreads, model.SourceYouTube}},
+		{"target_delay_min_seconds", model.RuntimeOverrides{TargetDelayMinSeconds: testPointer(0.0)}, []model.Source{model.SourceTikTok}},
+		{"target_delay_max_seconds", model.RuntimeOverrides{TargetDelayMaxSeconds: testPointer(0.0)}, []model.Source{model.SourceTikTok}},
+		{"worker_count", model.RuntimeOverrides{WorkerCount: testPointer(1)}, []model.Source{model.SourceNews}},
+		{"item_limit_per_feed", model.RuntimeOverrides{ItemLimitPerFeed: testPointer(1)}, []model.Source{model.SourceNews}},
 	}
 	for _, test := range tests {
-		for _, source := range []Source{SourceThreads, SourceTikTok, SourceYouTube, SourceNews} {
+		for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube, model.SourceNews} {
 			t.Run(test.field+"/"+string(source), func(t *testing.T) {
 				repository := &fakeConfigRepository{}
 				service := newTestConfigService(t, repository)
@@ -208,7 +210,7 @@ func TestRuntimeOverrideSourceCapabilities(t *testing.T) {
 						t.Fatalf("supported field rejected: %v", err)
 					}
 				} else {
-					var validationError *ValidationError
+					var validationError *model.ValidationError
 					if !errors.As(err, &validationError) || validationError.Field != "runtime_overrides."+test.field {
 						t.Fatalf("expected unsupported field error, got %v", err)
 					}
@@ -225,13 +227,13 @@ func TestRuntimeOverrideSourceCapabilities(t *testing.T) {
 func TestRuntimeOverrideRejectsInvalidNumbers(t *testing.T) {
 	integerFields := []struct {
 		name   string
-		source Source
-		set    func(int) RuntimeOverrides
+		source model.Source
+		set    func(int) model.RuntimeOverrides
 	}{
-		{"seed_item_limit", SourceThreads, func(v int) RuntimeOverrides { return RuntimeOverrides{SeedItemLimit: &v} }},
-		{"keyword_item_limit", SourceThreads, func(v int) RuntimeOverrides { return RuntimeOverrides{KeywordItemLimit: &v} }},
-		{"worker_count", SourceNews, func(v int) RuntimeOverrides { return RuntimeOverrides{WorkerCount: &v} }},
-		{"item_limit_per_feed", SourceNews, func(v int) RuntimeOverrides { return RuntimeOverrides{ItemLimitPerFeed: &v} }},
+		{"seed_item_limit", model.SourceThreads, func(v int) model.RuntimeOverrides { return model.RuntimeOverrides{SeedItemLimit: &v} }},
+		{"keyword_item_limit", model.SourceThreads, func(v int) model.RuntimeOverrides { return model.RuntimeOverrides{KeywordItemLimit: &v} }},
+		{"worker_count", model.SourceNews, func(v int) model.RuntimeOverrides { return model.RuntimeOverrides{WorkerCount: &v} }},
+		{"item_limit_per_feed", model.SourceNews, func(v int) model.RuntimeOverrides { return model.RuntimeOverrides{ItemLimitPerFeed: &v} }},
 	}
 	for _, field := range integerFields {
 		for _, value := range []int{0, -1} {
@@ -246,17 +248,17 @@ func TestRuntimeOverrideRejectsInvalidNumbers(t *testing.T) {
 
 	numberFields := []struct {
 		name    string
-		source  Source
+		source  model.Source
 		isDelay bool
-		set     func(float64) RuntimeOverrides
+		set     func(float64) model.RuntimeOverrides
 	}{
-		{"seed_timeout_seconds", SourceThreads, false, func(v float64) RuntimeOverrides { return RuntimeOverrides{SeedTimeoutSeconds: &v} }},
-		{"keyword_timeout_seconds", SourceThreads, false, func(v float64) RuntimeOverrides { return RuntimeOverrides{KeywordTimeoutSeconds: &v} }},
-		{"poll_timeout_seconds", SourceThreads, false, func(v float64) RuntimeOverrides { return RuntimeOverrides{PollTimeoutSeconds: &v} }},
-		{"request_timeout_seconds", SourceNews, false, func(v float64) RuntimeOverrides { return RuntimeOverrides{RequestTimeoutSeconds: &v} }},
-		{"target_delay_seconds", SourceThreads, true, func(v float64) RuntimeOverrides { return RuntimeOverrides{TargetDelaySeconds: &v} }},
-		{"target_delay_min_seconds", SourceTikTok, true, func(v float64) RuntimeOverrides { return RuntimeOverrides{TargetDelayMinSeconds: &v} }},
-		{"target_delay_max_seconds", SourceTikTok, true, func(v float64) RuntimeOverrides { return RuntimeOverrides{TargetDelayMaxSeconds: &v} }},
+		{"seed_timeout_seconds", model.SourceThreads, false, func(v float64) model.RuntimeOverrides { return model.RuntimeOverrides{SeedTimeoutSeconds: &v} }},
+		{"keyword_timeout_seconds", model.SourceThreads, false, func(v float64) model.RuntimeOverrides { return model.RuntimeOverrides{KeywordTimeoutSeconds: &v} }},
+		{"poll_timeout_seconds", model.SourceThreads, false, func(v float64) model.RuntimeOverrides { return model.RuntimeOverrides{PollTimeoutSeconds: &v} }},
+		{"request_timeout_seconds", model.SourceNews, false, func(v float64) model.RuntimeOverrides { return model.RuntimeOverrides{RequestTimeoutSeconds: &v} }},
+		{"target_delay_seconds", model.SourceThreads, true, func(v float64) model.RuntimeOverrides { return model.RuntimeOverrides{TargetDelaySeconds: &v} }},
+		{"target_delay_min_seconds", model.SourceTikTok, true, func(v float64) model.RuntimeOverrides { return model.RuntimeOverrides{TargetDelayMinSeconds: &v} }},
+		{"target_delay_max_seconds", model.SourceTikTok, true, func(v float64) model.RuntimeOverrides { return model.RuntimeOverrides{TargetDelayMaxSeconds: &v} }},
 	}
 	for _, field := range numberFields {
 		values := []float64{-1, math.NaN(), math.Inf(1), math.Inf(-1)}
@@ -289,13 +291,13 @@ func TestRuntimeOverrideDelayRange(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			replacement := validTestReplacement()
-			replacement.RuntimeOverrides = &RuntimeOverrides{TargetDelayMinSeconds: test.min, TargetDelayMaxSeconds: test.max}
+			replacement.RuntimeOverrides = &model.RuntimeOverrides{TargetDelayMinSeconds: test.min, TargetDelayMaxSeconds: test.max}
 			if !test.isValid {
-				requireInvalidReplacement(t, SourceTikTok, 1, replacement, "runtime_overrides.target_delay_min_seconds")
+				requireInvalidReplacement(t, model.SourceTikTok, 1, replacement, "runtime_overrides.target_delay_min_seconds")
 				return
 			}
 			service := newTestConfigService(t, &fakeConfigRepository{})
-			if _, err := service.ReplaceConfig(context.Background(), SourceTikTok, 1, replacement); err != nil {
+			if _, err := service.ReplaceConfig(context.Background(), model.SourceTikTok, 1, replacement); err != nil {
 				t.Fatalf("valid delay range rejected: %v", err)
 			}
 		})
@@ -303,12 +305,12 @@ func TestRuntimeOverrideDelayRange(t *testing.T) {
 }
 
 // requireInvalidReplacement checks error details and prevents invalid storage calls.
-func requireInvalidReplacement(t *testing.T, source Source, revision int64, replacement ConfigReplacement, field string) {
+func requireInvalidReplacement(t *testing.T, source model.Source, revision int64, replacement model.ConfigReplacement, field string) {
 	t.Helper()
 	repository := &fakeConfigRepository{}
 	service := newTestConfigService(t, repository)
 	_, err := service.ReplaceConfig(context.Background(), source, revision, replacement)
-	var validationError *ValidationError
+	var validationError *model.ValidationError
 	if !errors.As(err, &validationError) || validationError.Field != field {
 		t.Fatalf("expected validation error for %s, got %v", field, err)
 	}
@@ -331,10 +333,10 @@ func newTestConfigService(t *testing.T, repository ConfigRepository) *ConfigServ
 }
 
 // validTestReplacement returns complete scheduling settings for service tests.
-func validTestReplacement() ConfigReplacement {
-	return ConfigReplacement{
+func validTestReplacement() model.ConfigReplacement {
+	return model.ConfigReplacement{
 		IsEnabled: true,
-		Schedule: Schedule{
+		Schedule: model.Schedule{
 			IsEnabled: true, Timezone: "Asia/Ho_Chi_Minh",
 			AnchorTime: "06:00", IntervalMinutes: 30,
 		},

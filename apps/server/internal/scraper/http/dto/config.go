@@ -1,21 +1,19 @@
-// Package scraperhttp exposes the scraper module through HTTP and JSON.
-package scraperhttp
+package dto
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
-	"github.com/giakiet05/thesis/apps/server/internal/scraper"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
 
-// replaceConfigRequest represents the complete config replacement body.
+// ReplaceConfigRequest represents the complete config replacement body.
 // Pointer fields preserve the difference between required false or zero values
 // and omitted fields.
-type replaceConfigRequest struct {
+type ReplaceConfigRequest struct {
 	ExpectedRevision *int64          `json:"expected_revision"`
 	IsEnabled        *bool           `json:"is_enabled"`
 	Schedule         json.RawMessage `json:"schedule"`
@@ -45,9 +43,9 @@ type runtimeOverridesPayload struct {
 	ItemLimitPerFeed      *int     `json:"item_limit_per_feed,omitempty"`
 }
 
-// configResponse represents one scraper configuration in the public API.
-type configResponse struct {
-	Source           scraper.Source           `json:"source"`
+// ConfigResponse represents one scraper configuration in the public API.
+type ConfigResponse struct {
+	Source           model.Source             `json:"source"`
 	IsEnabled        bool                     `json:"is_enabled"`
 	Schedule         scheduleResponse         `json:"schedule"`
 	RuntimeOverrides *runtimeOverridesPayload `json:"runtime_overrides"`
@@ -64,42 +62,31 @@ type scheduleResponse struct {
 	IntervalMinutes int    `json:"interval_minutes"`
 }
 
-// requestValidationError identifies a required HTTP request field that is absent.
-type requestValidationError struct {
-	Field   string
-	Message string
-}
-
-// Error returns the request field and validation failure description.
-func (e *requestValidationError) Error() string {
-	return fmt.Sprintf("%s: %s", e.Field, e.Message)
-}
-
-// decodeReplacement validates required transport fields and builds service input.
-func (r replaceConfigRequest) decodeReplacement() (int64, scraper.ConfigReplacement, error) {
+// DecodeReplacement validates required transport fields and builds service input.
+func (r ReplaceConfigRequest) DecodeReplacement() (int64, model.ConfigReplacement, error) {
 	if r.ExpectedRevision == nil {
-		return 0, scraper.ConfigReplacement{}, newRequestValidationError("expected_revision", "is required")
+		return 0, model.ConfigReplacement{}, newRequestValidationError("expected_revision", "is required")
 	}
 	if r.IsEnabled == nil {
-		return 0, scraper.ConfigReplacement{}, newRequestValidationError("is_enabled", "is required")
+		return 0, model.ConfigReplacement{}, newRequestValidationError("is_enabled", "is required")
 	}
 	if len(r.Schedule) == 0 {
-		return 0, scraper.ConfigReplacement{}, newRequestValidationError("schedule", "is required")
+		return 0, model.ConfigReplacement{}, newRequestValidationError("schedule", "is required")
 	}
 	if len(r.RuntimeOverrides) == 0 {
-		return 0, scraper.ConfigReplacement{}, newRequestValidationError("runtime_overrides", "is required")
+		return 0, model.ConfigReplacement{}, newRequestValidationError("runtime_overrides", "is required")
 	}
 
 	schedule, err := decodeSchedule(r.Schedule)
 	if err != nil {
-		return 0, scraper.ConfigReplacement{}, err
+		return 0, model.ConfigReplacement{}, err
 	}
 	overrides, err := decodeRuntimeOverrides(r.RuntimeOverrides)
 	if err != nil {
-		return 0, scraper.ConfigReplacement{}, err
+		return 0, model.ConfigReplacement{}, err
 	}
 
-	return *r.ExpectedRevision, scraper.ConfigReplacement{
+	return *r.ExpectedRevision, model.ConfigReplacement{
 		IsEnabled:        *r.IsEnabled,
 		Schedule:         schedule,
 		RuntimeOverrides: overrides,
@@ -107,33 +94,33 @@ func (r replaceConfigRequest) decodeReplacement() (int64, scraper.ConfigReplacem
 }
 
 // decodeSchedule strictly decodes the required schedule object.
-func decodeSchedule(raw json.RawMessage) (scraper.Schedule, error) {
+func decodeSchedule(raw json.RawMessage) (model.Schedule, error) {
 	var payload schedulePayload
 	if err := httpserver.DecodeJSONObject(raw, &payload); err != nil {
 		if errors.Is(err, httpserver.ErrMalformedJSON) {
-			return scraper.Schedule{}, &httpserver.JSONTypeError{Field: "schedule"}
+			return model.Schedule{}, &httpserver.JSONTypeError{Field: "schedule"}
 		}
-		return scraper.Schedule{}, prefixJSONFieldError(err, "schedule")
+		return model.Schedule{}, prefixJSONFieldError(err, "schedule")
 	}
 	return payload.toModel()
 }
 
 // toModel validates required schedule fields and builds the domain schedule.
-func (p schedulePayload) toModel() (scraper.Schedule, error) {
+func (p schedulePayload) toModel() (model.Schedule, error) {
 	if p.IsEnabled == nil {
-		return scraper.Schedule{}, newRequestValidationError("schedule.is_enabled", "is required")
+		return model.Schedule{}, newRequestValidationError("schedule.is_enabled", "is required")
 	}
 	if p.Timezone == nil {
-		return scraper.Schedule{}, newRequestValidationError("schedule.timezone", "is required")
+		return model.Schedule{}, newRequestValidationError("schedule.timezone", "is required")
 	}
 	if p.AnchorTime == nil {
-		return scraper.Schedule{}, newRequestValidationError("schedule.anchor_time", "is required")
+		return model.Schedule{}, newRequestValidationError("schedule.anchor_time", "is required")
 	}
 	if p.IntervalMinutes == nil {
-		return scraper.Schedule{}, newRequestValidationError("schedule.interval_minutes", "is required")
+		return model.Schedule{}, newRequestValidationError("schedule.interval_minutes", "is required")
 	}
 
-	return scraper.Schedule{
+	return model.Schedule{
 		IsEnabled:       *p.IsEnabled,
 		Timezone:        *p.Timezone,
 		AnchorTime:      *p.AnchorTime,
@@ -142,7 +129,7 @@ func (p schedulePayload) toModel() (scraper.Schedule, error) {
 }
 
 // decodeRuntimeOverrides preserves explicit null and strictly decodes objects.
-func decodeRuntimeOverrides(raw json.RawMessage) (*scraper.RuntimeOverrides, error) {
+func decodeRuntimeOverrides(raw json.RawMessage) (*model.RuntimeOverrides, error) {
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return nil, nil
 	}
@@ -158,8 +145,8 @@ func decodeRuntimeOverrides(raw json.RawMessage) (*scraper.RuntimeOverrides, err
 }
 
 // toModel converts the public runtime override payload to the domain model.
-func (p runtimeOverridesPayload) toModel() *scraper.RuntimeOverrides {
-	return &scraper.RuntimeOverrides{
+func (p runtimeOverridesPayload) toModel() *model.RuntimeOverrides {
+	return &model.RuntimeOverrides{
 		SeedItemLimit:         p.SeedItemLimit,
 		KeywordItemLimit:      p.KeywordItemLimit,
 		SeedTimeoutSeconds:    p.SeedTimeoutSeconds,
@@ -174,9 +161,9 @@ func (p runtimeOverridesPayload) toModel() *scraper.RuntimeOverrides {
 	}
 }
 
-// newConfigResponse converts a domain config to its public representation.
-func newConfigResponse(config scraper.ScraperConfig) configResponse {
-	return configResponse{
+// NewConfigResponse converts a domain config to its public representation.
+func NewConfigResponse(config model.ScraperConfig) ConfigResponse {
+	return ConfigResponse{
 		Source:    config.Source,
 		IsEnabled: config.IsEnabled,
 		Schedule: scheduleResponse{
@@ -193,7 +180,7 @@ func newConfigResponse(config scraper.ScraperConfig) configResponse {
 }
 
 // newRuntimeOverridesPayload converts optional domain overrides to JSON output.
-func newRuntimeOverridesPayload(overrides *scraper.RuntimeOverrides) *runtimeOverridesPayload {
+func newRuntimeOverridesPayload(overrides *model.RuntimeOverrides) *runtimeOverridesPayload {
 	if overrides == nil {
 		return nil
 	}
@@ -210,25 +197,6 @@ func newRuntimeOverridesPayload(overrides *scraper.RuntimeOverrides) *runtimeOve
 		WorkerCount:           overrides.WorkerCount,
 		ItemLimitPerFeed:      overrides.ItemLimitPerFeed,
 	}
-}
-
-// prefixJSONFieldError adds a nested object path to classified JSON field errors.
-func prefixJSONFieldError(err error, prefix string) error {
-	var unknownField *httpserver.UnknownJSONFieldError
-	if errors.As(err, &unknownField) {
-		return &httpserver.UnknownJSONFieldError{Field: prefix + "." + unknownField.Field}
-	}
-
-	var typeError *httpserver.JSONTypeError
-	if errors.As(err, &typeError) {
-		return &httpserver.JSONTypeError{Field: prefix + "." + typeError.Field}
-	}
-	return err
-}
-
-// newRequestValidationError creates one field-level transport validation error.
-func newRequestValidationError(field string, message string) error {
-	return &requestValidationError{Field: field, Message: message}
 }
 
 // formatAPITime returns a UTC RFC 3339 timestamp for the public API.

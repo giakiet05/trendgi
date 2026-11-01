@@ -6,7 +6,16 @@ import (
 
 // ResponseMeta contains metadata shared by successful API responses.
 type ResponseMeta struct {
-	RequestID string `json:"request_id,omitempty"`
+	RequestID string    `json:"request_id,omitempty"`
+	Page      *PageMeta `json:"page,omitempty"`
+}
+
+// PageMeta describes one numbered page and its matching collection size.
+type PageMeta struct {
+	Number     int64 `json:"number"`
+	Size       int64 `json:"size"`
+	TotalItems int64 `json:"total_items"`
+	TotalPages int64 `json:"total_pages"`
 }
 
 // SuccessResponse is the shared envelope for body-bearing successful responses.
@@ -44,6 +53,14 @@ func WriteSuccess(c *gin.Context, status int, data any) {
 		Meta: ResponseMeta{
 			RequestID: RequestIDFromContext(c),
 		},
+	})
+}
+
+// WritePage writes a collection response with page metadata and request correlation.
+func WritePage(c *gin.Context, status int, data any, page PageMeta) {
+	c.JSON(status, SuccessResponse{
+		Success: true, Data: data,
+		Meta: ResponseMeta{RequestID: RequestIDFromContext(c), Page: &page},
 	})
 }
 

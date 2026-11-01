@@ -1,4 +1,4 @@
-package scraper
+package service
 
 import (
 	"context"
@@ -6,7 +6,30 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
+
+// ConfigRepository persists scraper configurations independently of the service.
+type ConfigRepository interface {
+	// FindBySource returns the current configuration for source.
+	// Missing configurations return model.ErrScraperNotFound; unavailable persistence
+	// returns model.ErrDatabaseUnavailable; context failures reach the caller.
+	FindBySource(ctx context.Context, source model.Source) (model.ScraperConfig, error)
+
+	// Replace atomically replaces mutable fields only if the stored revision
+	// equals expectedRevision, increments revision, and sets updated_at in UTC.
+	// model.Source and created_at are preserved. A nil model.RuntimeOverrides clears overrides.
+	// Missing configurations return model.ErrScraperNotFound; stale revisions return
+	// model.ErrConfigRevisionConflict; unavailable persistence returns
+	// model.ErrDatabaseUnavailable. Context failures reach the caller.
+	Replace(
+		ctx context.Context,
+		source model.Source,
+		expectedRevision int64,
+		replacement model.ConfigReplacement,
+	) (model.ScraperConfig, error)
+}
 
 // ConfigService validates scraper configuration and delegates persistence.
 type ConfigService struct {
@@ -23,70 +46,70 @@ func NewConfigService(repository ConfigRepository) (*ConfigService, error) {
 }
 
 // GetConfig returns the current config for source using the supplied context.
-// Unsupported sources return ErrScraperNotFound; repository failures are wrapped.
-func (s *ConfigService) GetConfig(ctx context.Context, source Source) (ScraperConfig, error) {
+// Unsupported sources return model.ErrScraperNotFound; repository failures are wrapped.
+func (s *ConfigService) GetConfig(ctx context.Context, source model.Source) (model.ScraperConfig, error) {
 	if !source.IsValid() {
-		return ScraperConfig{}, ErrScraperNotFound
+		return model.ScraperConfig{}, model.ErrScraperNotFound
 	}
 	config, err := s.repository.FindBySource(ctx, source)
 	if err != nil {
-		return ScraperConfig{}, fmt.Errorf("find config for scraper %q: %w", source, err)
+		return model.ScraperConfig{}, fmt.Errorf("find config for scraper %q: %w", source, err)
 	}
 	return config, nil
 }
 
 // ReplaceConfig validates replacement and writes it against expectedRevision.
-// Invalid sources return ErrScraperNotFound; invalid fields return ValidationError.
+// Invalid sources return model.ErrScraperNotFound; invalid fields return model.ValidationError.
 // Repository errors retain their classification through wrapping.
 func (s *ConfigService) ReplaceConfig(
 	ctx context.Context,
-	source Source,
+	source model.Source,
 	expectedRevision int64,
-	replacement ConfigReplacement,
-) (ScraperConfig, error) {
+	replacement model.ConfigReplacement,
+) (model.ScraperConfig, error) {
 	if !source.IsValid() {
-		return ScraperConfig{}, ErrScraperNotFound
+		return model.ScraperConfig{}, model.ErrScraperNotFound
 	}
 	if expectedRevision < 1 {
-		return ScraperConfig{}, newValidationError("expected_revision", "must be greater than zero")
+		return model.ScraperConfig{}, model.NewValidationError("expected_revision", "must be greater than zero")
 	}
 	if err := validateSchedule(replacement.Schedule); err != nil {
-		return ScraperConfig{}, err
+		return model.ScraperConfig{}, err
 	}
 	if err := validateRuntimeOverrides(source, replacement.RuntimeOverrides); err != nil {
-		return ScraperConfig{}, err
+		return model.ScraperConfig{}, err
 	}
 
 	config, err := s.repository.Replace(ctx, source, expectedRevision, replacement)
 	if err != nil {
-		return ScraperConfig{}, fmt.Errorf("replace config for scraper %q: %w", source, err)
+		return model.ScraperConfig{}, fmt.Errorf("replace config for scraper %q: %w", source, err)
 	}
 	return config, nil
 }
 
 // validateSchedule checks the timezone, canonical HH:mm anchor, and positive interval.
 // Disabled schedules still require valid settings so they can be enabled safely.
-func validateSchedule(schedule Schedule) error {
+func validateSchedule(schedule model.Schedule) error {
 	if schedule.Timezone == "" || schedule.Timezone == "Local" {
-		return newValidationError("schedule.timezone", "must be a valid IANA timezone")
+		return model.NewValidationError("schedule.timezone", "must be a valid IANA timezone")
 	}
 	if _, err := time.LoadLocation(schedule.Timezone); err != nil {
-		return newValidationError("schedule.timezone", "must be a valid IANA timezone")
+		return model.NewValidationError("schedule.timezone", "must be a valid IANA timezone")
 	}
 
 	anchor, err := time.Parse("15:04", schedule.AnchorTime)
 	if err != nil || anchor.Format("15:04") != schedule.AnchorTime {
-		return newValidationError("schedule.anchor_time", "must use HH:mm format")
+		return model.NewValidationError("schedule.anchor_time", "must use HH:mm format")
 	}
 	if schedule.IntervalMinutes <= 0 {
-		return newValidationError("schedule.interval_minutes", "must be greater than zero")
+		return model.NewValidationError("schedule.interval_minutes", "must be greater than zero")
 	}
 	return nil
 }
 
 // validateRuntimeOverrides checks source support and numeric override constraints.
 // Nil overrides preserve the scraper's environment defaults.
-func validateRuntimeOverrides(source Source, overrides *RuntimeOverrides) error {
+func validateRuntimeOverrides(source model.Source, overrides *model.RuntimeOverrides) error {
 	if overrides == nil {
 		return nil
 	}
@@ -105,7 +128,7 @@ func validateRuntimeOverrides(source Source, overrides *RuntimeOverrides) error 
 	}
 	for _, field := range positiveIntegers {
 		if field.value != nil && *field.value <= 0 {
-			return newValidationError("runtime_overrides."+field.name, "must be greater than zero")
+			return model.NewValidationError("runtime_overrides."+field.name, "must be greater than zero")
 		}
 	}
 
@@ -120,7 +143,7 @@ func validateRuntimeOverrides(source Source, overrides *RuntimeOverrides) error 
 	}
 	for _, field := range positiveNumbers {
 		if field.value != nil && (!isFinite(*field.value) || *field.value <= 0) {
-			return newValidationError("runtime_overrides."+field.name, "must be a positive finite number")
+			return model.NewValidationError("runtime_overrides."+field.name, "must be a positive finite number")
 		}
 	}
 
@@ -134,21 +157,21 @@ func validateRuntimeOverrides(source Source, overrides *RuntimeOverrides) error 
 	}
 	for _, field := range delays {
 		if field.value != nil && (!isFinite(*field.value) || *field.value < 0) {
-			return newValidationError("runtime_overrides."+field.name, "must be a nonnegative finite number")
+			return model.NewValidationError("runtime_overrides."+field.name, "must be a nonnegative finite number")
 		}
 	}
 
 	if overrides.TargetDelayMinSeconds != nil && overrides.TargetDelayMaxSeconds != nil &&
 		*overrides.TargetDelayMinSeconds > *overrides.TargetDelayMaxSeconds {
-		return newValidationError("runtime_overrides.target_delay_min_seconds", "must not exceed target_delay_max_seconds")
+		return model.NewValidationError("runtime_overrides.target_delay_min_seconds", "must not exceed target_delay_max_seconds")
 	}
 	return nil
 }
 
 // validateAllowedOverrides rejects configured fields unsupported by source.
-func validateAllowedOverrides(source Source, overrides *RuntimeOverrides) error {
+func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverrides) error {
 	switch source {
-	case SourceThreads:
+	case model.SourceThreads:
 		return rejectConfiguredOverrides(source,
 			overridePresence{"request_timeout_seconds", overrides.RequestTimeoutSeconds != nil},
 			overridePresence{"target_delay_min_seconds", overrides.TargetDelayMinSeconds != nil},
@@ -156,21 +179,21 @@ func validateAllowedOverrides(source Source, overrides *RuntimeOverrides) error 
 			overridePresence{"worker_count", overrides.WorkerCount != nil},
 			overridePresence{"item_limit_per_feed", overrides.ItemLimitPerFeed != nil},
 		)
-	case SourceTikTok:
+	case model.SourceTikTok:
 		return rejectConfiguredOverrides(source,
 			overridePresence{"request_timeout_seconds", overrides.RequestTimeoutSeconds != nil},
 			overridePresence{"target_delay_seconds", overrides.TargetDelaySeconds != nil},
 			overridePresence{"worker_count", overrides.WorkerCount != nil},
 			overridePresence{"item_limit_per_feed", overrides.ItemLimitPerFeed != nil},
 		)
-	case SourceYouTube:
+	case model.SourceYouTube:
 		return rejectConfiguredOverrides(source,
 			overridePresence{"target_delay_min_seconds", overrides.TargetDelayMinSeconds != nil},
 			overridePresence{"target_delay_max_seconds", overrides.TargetDelayMaxSeconds != nil},
 			overridePresence{"worker_count", overrides.WorkerCount != nil},
 			overridePresence{"item_limit_per_feed", overrides.ItemLimitPerFeed != nil},
 		)
-	case SourceNews:
+	case model.SourceNews:
 		return rejectConfiguredOverrides(source,
 			overridePresence{"seed_item_limit", overrides.SeedItemLimit != nil},
 			overridePresence{"keyword_item_limit", overrides.KeywordItemLimit != nil},
@@ -182,7 +205,7 @@ func validateAllowedOverrides(source Source, overrides *RuntimeOverrides) error 
 			overridePresence{"target_delay_max_seconds", overrides.TargetDelayMaxSeconds != nil},
 		)
 	default:
-		return ErrScraperNotFound
+		return model.ErrScraperNotFound
 	}
 }
 
@@ -193,10 +216,10 @@ type overridePresence struct {
 }
 
 // rejectConfiguredOverrides returns a validation error for the first set field.
-func rejectConfiguredOverrides(source Source, fields ...overridePresence) error {
+func rejectConfiguredOverrides(source model.Source, fields ...overridePresence) error {
 	for _, field := range fields {
 		if field.isSet {
-			return newValidationError("runtime_overrides."+field.name, fmt.Sprintf("is not supported by %s", source))
+			return model.NewValidationError("runtime_overrides."+field.name, fmt.Sprintf("is not supported by %s", source))
 		}
 	}
 	return nil

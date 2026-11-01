@@ -11,7 +11,7 @@
 > **Project Name**: Vietnamese Social Media Trend Detection and Analysis System  
 > **Target Tech Stack**: Python (implemented scraper services; planned Processor) | Go (planned Gin API) | TypeScript (planned React/Vite dashboard) | Apache Kafka | MongoDB
 > **Project Profile**: Standard Business Project (Graduation Thesis / Production-Grade Self-Hosted System)  
-> **Last Synchronized**: 2026-10-31
+> **Last Synchronized**: 2026-11-01
 > **Lead Architect / Approver**: Quách Gia Kiệt  
 
 ---
@@ -56,10 +56,10 @@ To eliminate "vibe coding" and enforce strict **Architecture-First** engineering
 | **1** | **Business Requirements (BRD)** | `docs/01-brd.md` | Stage 0 | `IN_REVIEW` | `Synchronized draft — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Topic/trend distinction and evidence rules updated; prior approval applies to the earlier version. |
 | **2** | **Software Requirements (SRS)** | `docs/02-srs.md` | Stage 1 | `IN_REVIEW` | `Synchronized draft — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Scraper command flow, nullable observations, and provisional TrendScore updated. |
 | **3** | **System Architecture (SAD)** | `docs/03-architecture.md` | Stage 2 | `IN_REVIEW` | `Synchronized draft — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Implemented Python scrapers and planned Go backend recorded; ADR-0007 revises ADR-0001's scraper runtime. |
-| **4** | **API Specification** | `docs/04-api.md` | Stage 3 | `IN_REVIEW` | `Scraper-control contract complete — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Public scraper config, seed, keyword, and run APIs plus the upgraded private poll contract are defined; Processor and analytical read APIs are deferred. |
+| **4** | **API Specification** | `docs/04-api.md` | Stage 3 | `IN_REVIEW` | `Scraper-control contract complete — awaiting sign-off` | 2026-10-13 (prior version) | Awaiting review | Public scraper config, seed, keyword, and run APIs plus the upgraded private poll contract are defined; all scraper-control routes now share `/api/v1/scrapers`, including cross-source `/runs` history. Processor and analytical read APIs are deferred. |
 | **5** | **Database Design (DBDD)** | `docs/05-database.md` | Stage 4 | `APPROVED` | `Done` | 2026-10-28 | Quách Gia Kiệt | MongoDB aggregate model approved: 17 logical entities map to 12 collections; ADR-0008 supersedes ADR-0004. |
 | **6** | **Tasks Checklist (WBS)** | `docs/06-tasks.md` | Stage 5 | `IN_REVIEW` | `Reconciliation needed` | 2026-10-11 (prior version) | Awaiting review | Existing roadmap predates implemented Python scrapers; completion evidence and dependencies need an audit. |
-| **7** | **Implementation** | `Application Source` | Stage 6 | `IN_PROGRESS` | `ScraperConfig vertical slice implemented through MongoDB; auth and remaining scraper-control resources next` | Pending | Quách Gia Kiệt | Human approved the server starter and ScraperConfig vertical slice directly. MongoDB verification is recorded in the server README; the wider API boundary remains incomplete. |
+| **7** | **Implementation** | `Application Source` | Stage 6 | `IN_PROGRESS` | `ScraperConfig and SeedChannel verified with module-owned wiring; keyword next` | Pending | Quách Gia Kiệt | Human explicitly authorized the full SeedChannel flow and package/module refactor on 2026-11-01. Verification is recorded in the server README; auth and the remaining scraper-control resources are still pending. |
 
 *Note: `docs/adr/*` records are generated concurrently during Stage 3+ for consequential architectural decisions (ADR-0001 through ADR-0006 already accepted).*
 
@@ -141,4 +141,9 @@ Record every state transition (`IN_REVIEW` -> `APPROVED` or `LOCKED` -> `N/A`) i
 | `SIG-043` | 3, 6 | `docs/03-architecture.md`, `docs/adr/0001-monorepo-architecture-and-component-decoupling.md`, `docs/06-tasks.md` | `IN_REVIEW` -> `IN_REVIEW` | 2026-10-13 | — | Corrected scraper layout to four independent Go modules, each with its own entry point, internal packages, manifest, Dockerfile, and container; aligned pending tasks. |
 | `SIG-044` | 5 | `docs/05-database.md`; `docs/adr/0008-mongodb-aggregate-persistence-model.md`; `docs/03-architecture.md` | `IN_REVIEW` -> `APPROVED` | 2026-10-28 | Quách Gia Kiệt | Human explicitly finalized MongoDB. The approved model maps 17 logical entities to 12 collections; ADR-0008 supersedes the obsolete five-collection ADR-0004 model and the SAD is synchronized. |
 
-The BRD, SRS, SAD, API, and task plan still await their current reviews; implementation already contains the scraper services while Backend and Processor remain pending. The MongoDB database design has explicit human sign-off. MongoDB integration, TTL timing, transaction, and performance tests have not been run; design sign-off is not runtime verification.
+The BRD, SRS, SAD, API, and task plan still await their current reviews. Scrapers
+and the server's config/seed slices are implemented; Processor remains pending.
+MongoDB config integration is verified, with current seed verification recorded
+in the server README. TTL, multi-collection transactions, and performance remain
+unverified. The wider roadmap packages remain unchecked until their complete
+outcomes are satisfied.

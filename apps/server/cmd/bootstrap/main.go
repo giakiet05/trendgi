@@ -1,0 +1,56 @@
+// Command bootstrap creates the implemented scraper-control indexes explicitly.
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/giakiet05/thesis/apps/server/internal/config"
+	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
+	scrapermongo "github.com/giakiet05/thesis/apps/server/internal/scraper/mongo"
+)
+
+// main exits after creating indexes or reporting a bootstrap failure.
+func main() {
+	os.Exit(run())
+}
+
+// run loads server environment and ensures seed indexes without seeding records.
+func run() (exitCode int) {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	cfg, err := config.Load()
+	if err != nil {
+		logger.Error("failed to load bootstrap configuration", "error", err)
+		return 1
+	}
+	client, err := mongodb.Connect(mongodb.Config{
+		URI: cfg.MongoDB.URI, Database: cfg.MongoDB.Database,
+		ConnectTimeout: cfg.MongoDB.ConnectTimeout, OperationTimeout: cfg.MongoDB.OperationTimeout,
+		MaxPoolSize: cfg.MongoDB.MaxPoolSize,
+	})
+	if err != nil {
+		logger.Error("failed to create bootstrap MongoDB client", "error", err)
+		return 1
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownTimeout)
+		defer cancel()
+		if err := client.Disconnect(ctx); err != nil {
+			logger.Error("failed to disconnect bootstrap MongoDB client", "error", err)
+			exitCode = 1
+		}
+	}()
+	signalCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(signalCtx, cfg.MongoDB.OperationTimeout)
+	defer cancel()
+	if err := scrapermongo.EnsureSeedChannelIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap seed channel indexes", "error", err)
+		return 1
+	}
+	logger.Info("seed channel indexes are ready")
+	return 0
+}

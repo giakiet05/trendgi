@@ -4,10 +4,10 @@ package scrapermongo
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
-	"github.com/giakiet05/thesis/apps/server/internal/scraper"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/service"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -21,7 +21,7 @@ type ConfigRepository struct {
 	now        func() time.Time
 }
 
-var _ scraper.ConfigRepository = (*ConfigRepository)(nil)
+var _ service.ConfigRepository = (*ConfigRepository)(nil)
 
 // NewConfigRepository creates a MongoDB scraper-config repository.
 func NewConfigRepository(database *mongo.Database) (*ConfigRepository, error) {
@@ -38,15 +38,15 @@ func NewConfigRepository(database *mongo.Database) (*ConfigRepository, error) {
 // FindBySource returns the current configuration for one scraper source.
 func (r *ConfigRepository) FindBySource(
 	ctx context.Context,
-	source scraper.Source,
-) (scraper.ScraperConfig, error) {
-	var config scraper.ScraperConfig
+	source model.Source,
+) (model.ScraperConfig, error) {
+	var config model.ScraperConfig
 	err := r.collection.FindOne(ctx, bson.M{"_id": source}).Decode(&config)
 	if errors.Is(err, mongo.ErrNoDocuments) {
-		return scraper.ScraperConfig{}, scraper.ErrScraperNotFound
+		return model.ScraperConfig{}, model.ErrScraperNotFound
 	}
 	if err != nil {
-		return scraper.ScraperConfig{}, classifyMongoError(ctx, "find scraper config", err)
+		return model.ScraperConfig{}, classifyMongoError(ctx, "find scraper config", err)
 	}
 
 	return config, nil
@@ -55,10 +55,10 @@ func (r *ConfigRepository) FindBySource(
 // Replace atomically replaces mutable fields when expectedRevision still matches.
 func (r *ConfigRepository) Replace(
 	ctx context.Context,
-	source scraper.Source,
+	source model.Source,
 	expectedRevision int64,
-	replacement scraper.ConfigReplacement,
-) (scraper.ScraperConfig, error) {
+	replacement model.ConfigReplacement,
+) (model.ScraperConfig, error) {
 	filter := bson.M{
 		"_id":      source,
 		"revision": expectedRevision,
@@ -73,7 +73,7 @@ func (r *ConfigRepository) Replace(
 		"$inc": bson.M{"revision": 1},
 	}
 
-	var updated scraper.ScraperConfig
+	var updated model.ScraperConfig
 	err := r.collection.FindOneAndUpdate(
 		ctx,
 		filter,
@@ -84,16 +84,16 @@ func (r *ConfigRepository) Replace(
 		return updated, nil
 	}
 	if !errors.Is(err, mongo.ErrNoDocuments) {
-		return scraper.ScraperConfig{}, classifyMongoError(ctx, "replace scraper config", err)
+		return model.ScraperConfig{}, classifyMongoError(ctx, "replace scraper config", err)
 	}
 
-	return scraper.ScraperConfig{}, r.classifyMissingOrConflict(ctx, source)
+	return model.ScraperConfig{}, r.classifyMissingOrConflict(ctx, source)
 }
 
 // classifyMissingOrConflict distinguishes a missing source from a stale revision.
 func (r *ConfigRepository) classifyMissingOrConflict(
 	ctx context.Context,
-	source scraper.Source,
+	source model.Source,
 ) error {
 	err := r.collection.FindOne(
 		ctx,
@@ -102,27 +102,10 @@ func (r *ConfigRepository) classifyMissingOrConflict(
 	).Err()
 	switch {
 	case err == nil:
-		return scraper.ErrConfigRevisionConflict
+		return model.ErrConfigRevisionConflict
 	case errors.Is(err, mongo.ErrNoDocuments):
-		return scraper.ErrScraperNotFound
+		return model.ErrScraperNotFound
 	default:
 		return classifyMongoError(ctx, "classify scraper config update", err)
-	}
-}
-
-// classifyMongoError preserves context errors and maps transient database
-// failures to the stable domain error used by the HTTP adapter.
-func classifyMongoError(ctx context.Context, operation string, err error) error {
-	switch {
-	case ctx.Err() != nil:
-		return fmt.Errorf("%s: %w", operation, ctx.Err())
-	case mongo.IsNetworkError(err), mongo.IsTimeout(err):
-		return fmt.Errorf(
-			"%s: %w",
-			operation,
-			errors.Join(scraper.ErrDatabaseUnavailable, err),
-		)
-	default:
-		return fmt.Errorf("%s: %w", operation, err)
 	}
 }

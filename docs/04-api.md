@@ -1,7 +1,7 @@
 # API Contract: Scraper Control Backend
 
 > Status: In review<br>
-> Updated: 2026-10-28<br>
+> Updated: 2026-11-01<br>
 > Sources: [SRS](02-srs.md), [SAD](03-architecture.md), [database design](05-database.md), and [ADR-0007](adr/0007-python-scraper-runtime-and-private-poll-control.md)<br>
 > Canonical contract: this document; no separate OpenAPI source
 
@@ -10,6 +10,7 @@
 This revision governs the Backend API required to configure and orchestrate the four scraper services. Processor, Topic, Trend, content-query, and dashboard-analysis endpoints are deferred until their service contracts are discussed.
 
 - Public business routes use `/api/v1`, JSON, `snake_case`, and UTC ISO 8601 timestamps.
+- All scraper-control routes share `/api/v1/scrapers`. Cross-source run history uses `/scrapers/runs`; source-specific dispatch uses `/scrapers/{source}/runs`.
 - Supported sources are `threads`, `tiktok`, `youtube`, and `news`.
 - Every business route requires `Authorization: Bearer <token>` with the `admin` role. Authentication implementation is outside this resource contract.
 - `/healthz` and `/readyz` are public deployment probes outside `/api/v1`.
@@ -154,6 +155,12 @@ Item limits and worker count are positive integers. Timeouts are positive finite
 | YouTube | Exact `UC` channel ID | Optional closed object containing optional string `group`. |
 | News | Stable publisher name | Required NewsChannelConfig below. |
 
+Target keys are trimmed before validation. Threads and TikTok accept handles
+containing ASCII letters, digits, dots, or underscores; one leading `@` is
+removed and the result is lowercased. YouTube IDs must contain `UC` followed by
+22 letters, digits, `_`, or `-`; case is preserved. News publisher keys are
+lowercased. Display names are trimmed and must not be empty.
+
 NewsChannelConfig fields:
 
 | Field | Type | Required | Rule |
@@ -226,8 +233,8 @@ News requires `rss_index_url`, at least one `feed_urls` entry, or both. `display
 | POST | `/api/v1/scrapers/{source}/keywords` | Create a user keyword. |
 | PUT | `/api/v1/scrapers/{source}/keywords/{keyword_id}` | Replace a keyword's mutable values. |
 | POST | `/api/v1/scrapers/{source}/runs` | Start a manual run using all active targets. |
-| GET | `/api/v1/scraper-runs` | List run history across sources. |
-| GET | `/api/v1/scraper-runs/{run_id}` | Read one run. |
+| GET | `/api/v1/scrapers/runs` | List run history across sources. |
+| GET | `/api/v1/scrapers/runs/{run_id}` | Read one run. |
 | GET | `/healthz` | Report Backend process liveness. |
 | GET | `/readyz` | Report readiness of Backend-owned dependencies. |
 
@@ -358,12 +365,12 @@ There is no delete endpoint. Set `is_active=false` to retain history.
 - Requires `Idempotency-Key` UUIDv7 and no request body.
 - Backend selects every active seed channel and supported active keyword for the source.
 - Backend creates ScraperRun, then submits one complete private poll command. It never returns or stores scraped content through this endpoint.
-- The same key and effective source returns the original run with `200`. A new accepted run returns `202` with ScraperRun and `Location: /api/v1/scraper-runs/{id}`.
+- The same key and effective source returns the original run with `200`. A new accepted run returns `202` with ScraperRun and `Location: /api/v1/scrapers/runs/{id}`.
 - Other failures: `400 MALFORMED_REQUEST`; `404 SCRAPER_NOT_FOUND`; `409 SCRAPER_DISABLED`, `NO_ACTIVE_TARGETS`, `SCRAPER_RUN_ALREADY_ACTIVE`, or `IDEMPOTENCY_KEY_REUSED`; `503 DATABASE_UNAVAILABLE` or `SCRAPER_UNAVAILABLE`.
 
 Scheduled dispatch uses the same internal service operation, generates its own UUIDv7 command ID, and records `trigger=SCHEDULED`. A disabled schedule creates no run.
 
-#### GET `/api/v1/scraper-runs`
+#### GET `/api/v1/scrapers/runs`
 
 | Query | Type | Default and rule |
 | :--- | :--- | :--- |
@@ -376,7 +383,7 @@ Scheduled dispatch uses the same internal service operation, generates its own U
 
 Returns ScraperRun objects with page metadata. Invalid queries return `400 INVALID_QUERY_PARAMETER`; MongoDB failure returns `503 DATABASE_UNAVAILABLE`.
 
-#### GET `/api/v1/scraper-runs/{run_id}`
+#### GET `/api/v1/scrapers/runs/{run_id}`
 
 `run_id` is UUIDv7. Returns `200` with ScraperRun, `400 MALFORMED_REQUEST`, `404 SCRAPER_RUN_NOT_FOUND`, or `503 DATABASE_UNAVAILABLE`.
 

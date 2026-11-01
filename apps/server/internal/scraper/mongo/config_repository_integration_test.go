@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/giakiet05/thesis/apps/server/internal/scraper"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -23,21 +23,21 @@ func TestConfigRepositoryFindAndReplace(t *testing.T) {
 		t.Fatalf("insert scraper config fixture: %v", err)
 	}
 
-	found, err := repository.FindBySource(context.Background(), scraper.SourceThreads)
+	found, err := repository.FindBySource(context.Background(), model.SourceThreads)
 	if err != nil {
 		t.Fatalf("find scraper config: %v", err)
 	}
-	if found.Source != scraper.SourceThreads || found.Revision != 3 {
+	if found.Source != model.SourceThreads || found.Revision != 3 {
 		t.Fatalf("unexpected stored config: %#v", found)
 	}
 
 	updated, err := repository.Replace(
 		context.Background(),
-		scraper.SourceThreads,
+		model.SourceThreads,
 		3,
-		scraper.ConfigReplacement{
+		model.ConfigReplacement{
 			IsEnabled: false,
-			Schedule: scraper.Schedule{
+			Schedule: model.Schedule{
 				IsEnabled:       false,
 				Timezone:        "Asia/Ho_Chi_Minh",
 				AnchorTime:      "07:00",
@@ -63,17 +63,17 @@ func TestConfigRepositoryFindAndReplace(t *testing.T) {
 // TestConfigRepositoryClassifiesMissingAndConflict verifies failed CAS outcomes.
 func TestConfigRepositoryClassifiesMissingAndConflict(t *testing.T) {
 	repository, collection := newIntegrationRepository(t)
-	replacement := scraper.ConfigReplacement{
+	replacement := model.ConfigReplacement{
 		IsEnabled: true,
-		Schedule: scraper.Schedule{
+		Schedule: model.Schedule{
 			Timezone:        "Asia/Ho_Chi_Minh",
 			AnchorTime:      "06:00",
 			IntervalMinutes: 30,
 		},
 	}
 
-	_, err := repository.Replace(context.Background(), scraper.SourceThreads, 1, replacement)
-	if !errors.Is(err, scraper.ErrScraperNotFound) {
+	_, err := repository.Replace(context.Background(), model.SourceThreads, 1, replacement)
+	if !errors.Is(err, model.ErrScraperNotFound) {
 		t.Fatalf("expected missing error, got %v", err)
 	}
 
@@ -83,8 +83,8 @@ func TestConfigRepositoryClassifiesMissingAndConflict(t *testing.T) {
 	); err != nil {
 		t.Fatalf("insert scraper config fixture: %v", err)
 	}
-	_, err = repository.Replace(context.Background(), scraper.SourceThreads, 2, replacement)
-	if !errors.Is(err, scraper.ErrConfigRevisionConflict) {
+	_, err = repository.Replace(context.Background(), model.SourceThreads, 2, replacement)
+	if !errors.Is(err, model.ErrConfigRevisionConflict) {
 		t.Fatalf("expected revision conflict, got %v", err)
 	}
 }
@@ -106,11 +106,11 @@ func TestConfigRepositoryConcurrentReplaceAllowsOneWinner(t *testing.T) {
 			defer waitGroup.Done()
 			_, err := repository.Replace(
 				context.Background(),
-				scraper.SourceThreads,
+				model.SourceThreads,
 				1,
-				scraper.ConfigReplacement{
+				model.ConfigReplacement{
 					IsEnabled: true,
-					Schedule: scraper.Schedule{
+					Schedule: model.Schedule{
 						Timezone:        "Asia/Ho_Chi_Minh",
 						AnchorTime:      "06:00",
 						IntervalMinutes: interval,
@@ -129,7 +129,7 @@ func TestConfigRepositoryConcurrentReplaceAllowsOneWinner(t *testing.T) {
 		switch {
 		case err == nil:
 			successes++
-		case errors.Is(err, scraper.ErrConfigRevisionConflict):
+		case errors.Is(err, model.ErrConfigRevisionConflict):
 			conflicts++
 		default:
 			t.Fatalf("unexpected concurrent replacement error: %v", err)
@@ -162,8 +162,8 @@ func TestConfigRepositoryMapsUnavailableDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create scraper config repository: %v", err)
 	}
-	_, err = repository.FindBySource(context.Background(), scraper.SourceThreads)
-	if !errors.Is(err, scraper.ErrDatabaseUnavailable) {
+	_, err = repository.FindBySource(context.Background(), model.SourceThreads)
+	if !errors.Is(err, model.ErrDatabaseUnavailable) {
 		t.Fatalf("expected database unavailable, got %v", err)
 	}
 }
@@ -206,18 +206,18 @@ func newIntegrationRepository(t *testing.T) (*ConfigRepository, *mongo.Collectio
 }
 
 // integrationConfig returns a complete MongoDB fixture.
-func integrationConfig(createdAt time.Time) scraper.ScraperConfig {
+func integrationConfig(createdAt time.Time) model.ScraperConfig {
 	seedItemLimit := 100
-	return scraper.ScraperConfig{
-		Source:    scraper.SourceThreads,
+	return model.ScraperConfig{
+		Source:    model.SourceThreads,
 		IsEnabled: true,
-		Schedule: scraper.Schedule{
+		Schedule: model.Schedule{
 			IsEnabled:       true,
 			Timezone:        "Asia/Ho_Chi_Minh",
 			AnchorTime:      "06:00",
 			IntervalMinutes: 30,
 		},
-		RuntimeOverrides: &scraper.RuntimeOverrides{SeedItemLimit: &seedItemLimit},
+		RuntimeOverrides: &model.RuntimeOverrides{SeedItemLimit: &seedItemLimit},
 		Revision:         3,
 		CreatedAt:        createdAt,
 		UpdatedAt:        createdAt,

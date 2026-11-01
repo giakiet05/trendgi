@@ -14,8 +14,6 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper"
-	scraperhttp "github.com/giakiet05/thesis/apps/server/internal/scraper/http"
-	scrapermongo "github.com/giakiet05/thesis/apps/server/internal/scraper/mongo"
 )
 
 // Application owns the HTTP server and its graceful shutdown lifecycle.
@@ -43,17 +41,10 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		return nil, fmt.Errorf("connect MongoDB: %w", err)
 	}
 
-	configRepository, err := scrapermongo.NewConfigRepository(mongoClient.Database())
+	scraperModule, err := scraper.NewModule(mongoClient.Database(), logger)
 	if err != nil {
-		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
-	}
-	configService, err := scraper.NewConfigService(configRepository)
-	if err != nil {
-		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
-	}
-	configHandler, err := scraperhttp.NewConfigHandler(configService, logger)
-	if err != nil {
-		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build scraper module: %w", err))
 	}
 
 	router, err := httpserver.NewRouter(httpserver.Dependencies{
@@ -68,11 +59,12 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build HTTP router: %w", err),
 		)
 	}
-	if err := scraperhttp.RegisterRoutes(router.Group("/api/v1"), configHandler); err != nil {
+	api := router.Group("/api/v1")
+	if err := scraperModule.RegisterRoutes(api.Group("/scrapers")); err != nil {
 		return nil, closeMongoAfterBuildFailure(
 			mongoClient,
 			cfg.HTTP.ShutdownTimeout,
-			fmt.Errorf("register scraper config routes: %w", err),
+			fmt.Errorf("register scraper module routes: %w", err),
 		)
 	}
 
