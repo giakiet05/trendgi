@@ -71,6 +71,11 @@ class YouTubeApiClient:
         self._timeout_seconds = timeout_seconds
         self._opener = opener if opener is not None else build_opener(NoRedirect())
 
+    def with_timeout(self, timeout_seconds: float) -> YouTubeApiClient:
+        """Copy the client with a poll-specific timeout and the same transport/key."""
+
+        return YouTubeApiClient(self._api_key, timeout_seconds, opener=self._opener)
+
     def get(self, endpoint: str, params: dict[str, str], deadline: Deadline) -> dict:
         """Return one JSON API page or raise a sanitized, deadline-aware source failure."""
 

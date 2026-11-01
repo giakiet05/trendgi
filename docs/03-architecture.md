@@ -1,7 +1,7 @@
 # System Architecture Document (SAD)
 
 > Vietnamese Social Media Trend Detection and Analysis System  
-> Status: In review · 2026-10-28
+> Status: In review · 2026-11-01
 > Inputs: [BRD](01-brd.md), [SRS](02-srs.md), [API](04-api.md), [database design](05-database.md), and [constitution](constitution.md)
 
 This document records the system shape, ownership, critical failure rules, and deployment assumptions. API payloads, collection fields, indexes, and implementation tasks live in their linked contracts. The numbered sections retain the references used by the database design and task checklist.
@@ -29,7 +29,7 @@ Design assumptions and limits:
 | Role | Choice and reason | Cost or constraint | Decision |
 | :--- | :--- | :--- | :--- |
 | Ingestion | Four Python/FastAPI scraper services with one bounded poll worker each, a shared event contract, and acknowledged Kafka publishing. | Browser runtimes and source-specific dependencies need separate memory measurements. | [ADR-0007](adr/0007-python-scraper-runtime-and-private-poll-control.md) |
-| Serving | Planned Go/Gin backend for scraper scheduling, status, and public reads. | No server implementation exists yet; API targets need load tests. | [ADR-0005](adr/0005-golang-gin-api-backend.md) |
+| Serving | Implemented Go/Gin scraper control, source summaries, manual dispatch, and run history. | Scheduling, authentication, and analytical APIs remain pending; performance targets need load tests. | [ADR-0005](adr/0005-golang-gin-api-backend.md) |
 | Event buffer | Kafka in single-node KRaft mode separates source schedules from batch processing and retains replayable records for seven days. | Broker memory, disk, and offset operations. | [ADR-0002](adr/0002-apache-kafka-message-broker.md) |
 | AI processor | Planned Python pipeline; ViSoBERT, UMAP, and HDBSCAN remain an evaluation baseline for semantic topics. Trend confirmation follows comparable observations, not clustering alone. | Processor is not implemented; model quality and resource cost need empirical validation. | [ADR-0003](adr/0003-visobert-and-hdbscan-for-topic-clustering.md) |
 | Trend synthesis | A local or BYOK LLM processes bounded cluster exemplars and returns validated structured results; heuristic fallback handles provider failure. | Cost, timeout, and schema validation. | SRS and API contracts |
@@ -70,12 +70,13 @@ The [database design](05-database.md) owns fields, validators, indexes, and rete
 
 ### 3.1 Style
 
-One polyglot repository contains four implemented Python scraper services, each deployed as its own container. The Go backend, batch Processor, and dashboard are planned:
+One polyglot repository contains four implemented Python scraper services, the Go scraper-control backend, and a React/Vite dashboard. The batch Processor remains planned. Dashboard analytical views and Processor controls use explicitly labelled synthetic data until their backend contracts are implemented:
 
 - Kafka is the only source-to-Processor transport; workers do not write MongoDB.
 - The backend owns scraper schedules and long-lived poll records. It sends idempotent `POST /internal/polls` commands, inspects `GET /internal/polls/{poll_id}`, and treats a lost in-memory scraper poll as unknown until reconciled. The scraper's `202` response confirms receipt only. See [scraper architecture](scraper-architecture.md).
-- The API uses private authenticated HTTP to trigger and inspect Processor jobs.
-- The dashboard calls the public API only.
+- The planned Processor integration uses private HTTP; its execution and authentication contracts are not implemented yet.
+- The dashboard calls only the public Go API for live data. Its separate demo provider stores synthetic records in browser local storage; an API failure never activates that provider automatically.
+- User/Admin are two workspaces in one internal application. Login and authorization remain pending. Scraper configuration, targets, manual runs, history, and source summaries are live; scheduling is not implemented.
 
 The independent service split follows [ADR-0001](adr/0001-monorepo-architecture-and-component-decoupling.md); [ADR-0007](adr/0007-python-scraper-runtime-and-private-poll-control.md) records the implemented Python runtime and private poll boundary.
 
@@ -83,12 +84,12 @@ The independent service split follows [ADR-0001](adr/0001-monorepo-architecture-
 
 - Each Python scraper: source adapter → polling service → shared acknowledged Kafka publisher. FastAPI routes and the bounded worker are shared through `scraper_shared`; source-specific parsing stays inside its scraper.
 - Python Processor: Kafka/control adapters → batch services → repository and LLM/model ports. Business stages do not depend on FastAPI request objects.
-- Planned Go API: Gin router/handler → framework-independent service → scraper HTTP client, MongoDB repository, or private Processor client. `*gin.Context` stays in handlers; read and admin paths use separate permissions.
+- Go API: Gin router/handler → framework-independent service → scraper HTTP client or MongoDB repository. `*gin.Context` stays in handlers. Processor integration and permissions are planned.
 - Dashboard: feature components → typed API client. It has no direct broker, database, or Processor access.
 
 ### 3.4 Project structure
 
-The tree distinguishes implemented ingestion from planned components. The four scraper services and shared contracts are present; backend and Processor code are not yet implemented.
+The four scraper services, shared contracts, Go control server, and dashboard are implemented. Processor runtime is not implemented. The dashboard has one React/TypeScript build, feature modules, a typed live scraper client, isolated demo providers, and route-level chunks; its Docker runtime is a non-root Nginx static server with a same-origin API proxy.
 
 ```text
 thesis/
@@ -99,15 +100,15 @@ thesis/
 │   │   ├── tiktok/src/tiktok_scraper/   # Browser response collector, FastAPI app
 │   │   ├── youtube/src/youtube_scraper/ # API collector, service, FastAPI app
 │   │   └── news/src/news_scraper/       # RSS collector, service, FastAPI app
-│   ├── server/                          # Go backend planned; Dockerfile and env example
+│   ├── server/                          # Go scraper-control API and run tracker
 │   ├── processor/                       # Python pipeline planned; Dockerfile scaffold
-│   └── dashboard/                       # Dashboard scaffold
+│   └── dashboard/                       # React/Vite User/Admin SPA; analytical demo
 ├── packages/contracts/src/trend_contracts/ # Shared raw event types
-├── deploy/docker-compose.yml           # Kafka, MongoDB, scraper services
+├── deploy/docker-compose.yml           # Infrastructure, scrapers, dashboard profile
 └── docs/                               # Requirements, contracts, architecture, ADRs
 ```
 
-Each implemented scraper has an `api/app.py` entry point, source-specific collection modules, a Dockerfile, and tests. The planned Go backend owns scraper scheduling, control configuration, and public HTTP. The planned Processor owns accepted item history, processing execution state, Topic output, and Trend output. The existing [API contract](04-api.md) describes future Processor and Trend endpoints but not yet the scraper scheduling endpoints.
+Each scraper has an `api/app.py` entry point, source-specific collection modules, a Dockerfile, and tests. The Go backend owns control configuration, manual dispatch, persistent run tracking, and public scraper HTTP. The planned Processor owns accepted item history, processing execution state, Topic output, and Trend output. The [API contract](04-api.md) currently governs scraper management; analytical and Processor endpoints remain deferred. Dashboard delivery boundaries and run commands are documented in `apps/dashboard/README.md`.
 
 
 ## 4. Structural Views (C4)
@@ -314,7 +315,7 @@ Operational rules:
 - Roll out stateless services first; stop the Processor at a batch boundary.
 - Change the broker/database only with a tested backup and restore plan. A single-host recreate may cause a brief outage.
 
-The planned operator commands, run from `deploy/` after implementation, are `docker compose up -d --build`, `docker compose ps`, `docker compose logs --tail=200`, and `docker compose down` without `--volumes`. This document edit does not start any service.
+The implemented `dashboard` Compose profile starts index bootstrap, the scraper-control server, and non-root Nginx serving the SPA with a same-origin API proxy. From the repository root, run `docker compose --env-file deploy/.env -f deploy/docker-compose.yml --profile dashboard up --build -d` after supplying valid server MongoDB credentials and provisioning source configs. Scraper services are started separately. Standalone demo mode needs no backend; commands and verification evidence are in `apps/dashboard/README.md`. Processor deployment remains planned. Preserve volumes on shutdown.
 
 ## 9. ADR Index & Complexity Decisions
 

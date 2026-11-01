@@ -1,0 +1,343 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
+)
+
+const runCommandID = "019a0000-0000-7000-8000-000000000001"
+const runPollID = "019a0000-0000-7000-8000-000000000002"
+
+// memoryRunRepository records durable commands for isolated service tests.
+type memoryRunRepository struct {
+	run     model.ScraperRun
+	err     error
+	saveErr error
+}
+
+// FindByID returns the single stored fixture or a stable not-found error.
+func (r *memoryRunRepository) FindByID(_ context.Context, id string) (model.ScraperRun, error) {
+	if r.err != nil {
+		return model.ScraperRun{}, r.err
+	}
+	if r.run.ID != id || id == "" {
+		return model.ScraperRun{}, model.ErrScraperRunNotFound
+	}
+	return r.run, nil
+}
+
+// FindByCommandID returns the original command result independently of its status.
+func (r *memoryRunRepository) FindByCommandID(_ context.Context, id string) (model.ScraperRun, error) {
+	if r.err != nil {
+		return model.ScraperRun{}, r.err
+	}
+	if r.run.CommandID != id {
+		return model.ScraperRun{}, model.ErrScraperRunNotFound
+	}
+	return r.run, nil
+}
+
+// Create captures the immutable input before the client is called.
+func (r *memoryRunRepository) Create(_ context.Context, run model.ScraperRun) (model.ScraperRun, bool, error) {
+	r.run = run
+	return run, true, r.err
+}
+
+// SaveProgress captures updated lifecycle metadata or the configured failure.
+func (r *memoryRunRepository) SaveProgress(_ context.Context, run model.ScraperRun) (model.ScraperRun, error) {
+	if r.saveErr != nil {
+		return run, r.saveErr
+	}
+	r.run = run
+	return run, nil
+}
+
+// ListActive returns only a queued or running fixture.
+func (r *memoryRunRepository) ListActive(context.Context) ([]model.ScraperRun, error) {
+	if r.run.Status.IsActive() {
+		return []model.ScraperRun{r.run}, r.err
+	}
+	return nil, r.err
+}
+
+// List returns the fixture as a one-element history page.
+func (r *memoryRunRepository) List(context.Context, model.RunListOptions) (model.RunPage, error) {
+	return model.RunPage{Items: []model.ScraperRun{r.run}, TotalItems: 1}, r.err
+}
+
+// activeSeeds supplies all seeds returned by the target reader.
+type activeSeeds struct {
+	items []model.SeedChannel
+	err   error
+}
+
+// FindActive returns the configured seed set without API paging.
+func (r *activeSeeds) FindActive(context.Context, model.Source) ([]model.SeedChannel, error) {
+	return r.items, r.err
+}
+
+// activeKeywords supplies keywords and tracks whether News tried to read them.
+type activeKeywords struct {
+	items []model.ScraperKeyword
+	calls int
+	err   error
+}
+
+// FindActive records a keyword lookup and returns its configured result.
+func (r *activeKeywords) FindActive(context.Context, model.Source) ([]model.ScraperKeyword, error) {
+	r.calls++
+	return r.items, r.err
+}
+
+// fakePollClient captures retries and simulates private status responses.
+type fakePollClient struct {
+	repo         *memoryRunRepository
+	inputs       []model.PollInput
+	commands     []string
+	submitErrors []error
+	getError     error
+	snapshot     model.PollSnapshot
+}
+
+// Submit verifies persistence order and returns a configured acceptance/failure.
+func (c *fakePollClient) Submit(_ context.Context, source model.Source, command string, input model.PollInput) (model.PollSnapshot, error) {
+	if c.repo.run.CommandID != command {
+		return model.PollSnapshot{}, errors.New("command was not persisted")
+	}
+	c.inputs = append(c.inputs, input)
+	c.commands = append(c.commands, command)
+	index := len(c.inputs) - 1
+	if index < len(c.submitErrors) && c.submitErrors[index] != nil {
+		return model.PollSnapshot{}, c.submitErrors[index]
+	}
+	return model.PollSnapshot{PollID: runPollID, CommandID: command, Source: source, State: model.RunQueued, AcceptedAt: time.Now().UTC()}, nil
+}
+
+// Get returns the configured poll progress or simulated connection failure.
+func (c *fakePollClient) Get(context.Context, model.Source, string) (model.PollSnapshot, error) {
+	return c.snapshot, c.getError
+}
+
+// runHarness wires isolated service dependencies and an enabled source fixture.
+func runHarness(t *testing.T) (*RunService, *memoryRunRepository, *fakePollClient, *fakeConfigRepository, *activeSeeds, *activeKeywords) {
+	t.Helper()
+	repo := &memoryRunRepository{}
+	client := &fakePollClient{repo: repo}
+	config := &fakeConfigRepository{config: model.ScraperConfig{IsEnabled: true, Revision: 3}}
+	seeds := &activeSeeds{items: []model.SeedChannel{{TargetKey: "example", DisplayName: "Example"}}}
+	keywords := &activeKeywords{items: []model.ScraperKeyword{{Query: "trend"}}}
+	service, err := NewRunService(RunDependencies{Runs: repo, Configs: config, Seeds: seeds, Keywords: keywords, Client: client, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, RunOptions{PollInterval: time.Millisecond, UnavailableTimeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service, repo, client, config, seeds, keywords
+}
+
+// TestRunCreationAndReplay checks all active inputs, immutable replay, and ownership.
+func TestRunCreationAndReplay(t *testing.T) {
+	s, repo, client, cfg, seeds, _ := runHarness(t)
+	seeds.items = make([]model.SeedChannel, 125)
+	for index := range seeds.items {
+		seeds.items[index] = model.SeedChannel{TargetKey: "example", DisplayName: "Example"}
+	}
+	run, created, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID)
+	if err != nil || !created || run.ConfigRevision != 3 || len(run.Input.Targets) != 126 || run.Counts.TargetsRequested != 126 || run.ScraperPollID == nil {
+		t.Fatalf("create: %#v %v", run, err)
+	}
+	cfg.config.IsEnabled = false
+	seeds.items = nil
+	replayed, created, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID)
+	if err != nil || created || replayed.ID != run.ID || len(client.inputs) != 1 || cfg.findCalls != 1 {
+		t.Fatalf("replay resampled input: %#v %v", replayed, err)
+	}
+	if _, _, err := s.CreateManual(context.Background(), model.SourceTikTok, runCommandID); !errors.Is(err, model.ErrIdempotencyKeyReused) {
+		t.Fatal(err)
+	}
+	if repo.run.CommandID != runCommandID {
+		t.Fatal("command changed")
+	}
+}
+
+// TestRunValidationAndDependencies rejects invalid commands before dispatch.
+func TestRunValidationAndDependencies(t *testing.T) {
+	if _, err := NewRunService(RunDependencies{}, RunOptions{}); err == nil {
+		t.Fatal("accepted missing dependencies")
+	}
+	for _, test := range []struct {
+		name    string
+		prepare func(*fakeConfigRepository, *activeSeeds, *activeKeywords)
+		source  model.Source
+		command string
+		want    error
+	}{
+		{"source", nil, "unknown", runCommandID, model.ErrScraperNotFound},
+		{"key", nil, model.SourceThreads, "invalid", model.ErrInvalidCommandID},
+		{"disabled", func(c *fakeConfigRepository, _ *activeSeeds, _ *activeKeywords) { c.config.IsEnabled = false }, model.SourceThreads, runCommandID, model.ErrScraperDisabled},
+		{"empty", func(_ *fakeConfigRepository, s *activeSeeds, k *activeKeywords) { s.items = nil; k.items = nil }, model.SourceThreads, runCommandID, model.ErrNoActiveTargets},
+		{"config unavailable", func(c *fakeConfigRepository, _ *activeSeeds, _ *activeKeywords) { c.err = model.ErrDatabaseUnavailable }, model.SourceThreads, runCommandID, model.ErrDatabaseUnavailable},
+		{"seeds unavailable", func(_ *fakeConfigRepository, s *activeSeeds, _ *activeKeywords) { s.err = model.ErrDatabaseUnavailable }, model.SourceThreads, runCommandID, model.ErrDatabaseUnavailable},
+		{"keywords unavailable", func(_ *fakeConfigRepository, _ *activeSeeds, k *activeKeywords) { k.err = model.ErrDatabaseUnavailable }, model.SourceThreads, runCommandID, model.ErrDatabaseUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, _, client, cfg, seeds, keywords := runHarness(t)
+			if test.prepare != nil {
+				test.prepare(cfg, seeds, keywords)
+			}
+			if _, _, err := s.CreateManual(context.Background(), test.source, test.command); !errors.Is(err, test.want) || len(client.inputs) != 0 {
+				t.Fatalf("validation: %v", err)
+			}
+		})
+	}
+	s, _, _, _, _, keywords := runHarness(t)
+	if _, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID); err != nil || keywords.calls != 0 {
+		t.Fatalf("News keyword selection: %v", err)
+	}
+}
+
+// TestRunDispatchFailures distinguishes confirmed rejection and ambiguous outcomes.
+func TestRunDispatchFailures(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		failures []error
+		status   model.RunStatus
+		want     error
+		calls    int
+	}{
+		{"retry accepted", []error{model.ErrScraperUnavailable}, model.RunQueued, nil, 2},
+		{"ambiguous", []error{model.ErrScraperUnavailable, model.ErrScraperUnavailable}, model.RunUnknown, model.ErrScraperUnavailable, 2},
+		{"busy", []error{&model.PollRejection{Code: "SCRAPER_BUSY"}}, model.RunFailed, model.ErrScraperRunAlreadyActive, 1},
+		{"reused", []error{&model.PollRejection{Code: "COMMAND_ID_REUSED"}}, model.RunFailed, model.ErrIdempotencyKeyReused, 1},
+		{"not ready", []error{&model.PollRejection{Code: "SCRAPER_NOT_READY"}}, model.RunFailed, model.ErrScraperUnavailable, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, repo, client, _, _, _ := runHarness(t)
+			client.submitErrors = test.failures
+			run, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID)
+			if !errors.Is(err, test.want) || run.Status != test.status || repo.run.Status != test.status || len(client.inputs) != test.calls {
+				t.Fatalf("dispatch: %#v %v", run, err)
+			}
+			if test.calls == 2 && (!reflect.DeepEqual(client.inputs[0], client.inputs[1]) || client.commands[0] != client.commands[1]) {
+				t.Fatal("retry changed command")
+			}
+		})
+	}
+	s, repo, client, _, _, _ := runHarness(t)
+	client.submitErrors = []error{model.ErrScraperUnavailable, model.ErrScraperUnavailable}
+	repo.saveErr = model.ErrDatabaseUnavailable
+	if _, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID); !errors.Is(err, model.ErrDatabaseUnavailable) {
+		t.Fatal(err)
+	}
+}
+
+// TestRunProgress checks temporary outages, lost snapshots, and terminal health.
+func TestRunProgress(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		failure error
+		expired bool
+		status  model.RunStatus
+	}{
+		{"transient", model.ErrScraperUnavailable, false, model.RunQueued},
+		{"expired", model.ErrScraperUnavailable, true, model.RunUnknown},
+		{"lost poll", model.ErrPollNotFound, false, model.RunUnknown},
+		{"completion", nil, false, model.RunCompleted},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, repo, client, _, _, _ := runHarness(t)
+			run, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			if test.expired {
+				s.now = func() time.Time { return now.Add(2 * time.Minute) }
+			}
+			client.getError = test.failure
+			client.snapshot = model.PollSnapshot{PollID: runPollID, CommandID: runCommandID, Source: model.SourceNews, State: model.RunCompleted, AcceptedAt: now, FinishedAt: &now, Result: &model.PollResult{HealthStatus: "DEGRADED", RunCounts: model.RunCounts{TargetsRequested: 1, TargetsFailed: 1}}}
+			found, err := s.GetRun(context.Background(), run.ID)
+			if err != nil || found.Status != test.status || repo.run.Status != test.status {
+				t.Fatalf("progress: %#v %v", found, err)
+			}
+			if test.failure == nil && (found.HealthStatus == nil || *found.HealthStatus != "DEGRADED") {
+				t.Fatal("health confused with execution status")
+			}
+		})
+	}
+	s, _, _, _, _, _ := runHarness(t)
+	if _, err := s.GetRun(context.Background(), "invalid"); !errors.Is(err, model.ErrInvalidRunID) {
+		t.Fatal(err)
+	}
+	if _, err := s.GetRun(context.Background(), runCommandID); !errors.Is(err, model.ErrScraperRunNotFound) {
+		t.Fatal(err)
+	}
+	if _, err := s.ListRuns(context.Background(), model.RunListOptions{}); err == nil {
+		t.Fatal("accepted invalid page")
+	}
+}
+
+// TestRunTrackerRestartRecovery resumes a persisted queued command on startup.
+func TestRunTrackerRestartRecovery(t *testing.T) {
+	s, repo, client, _, _, _ := runHarness(t)
+	repo.run = model.ScraperRun{ID: runPollID, CommandID: runCommandID, Source: model.SourceNews, Status: model.RunQueued, Input: model.PollInput{Targets: []model.PollTarget{{Kind: "SEED", TargetKey: "example"}}}, Revision: 1}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.Run(ctx)
+	if len(client.inputs) != 0 {
+		t.Fatal("canceled tracker dispatched")
+	}
+	// A recovered command uses the stored snapshot directly, without target readers.
+	if _, err := s.reconcile(context.Background(), repo.run); err != nil || len(client.inputs) != 1 {
+		t.Fatalf("recovery: %v", err)
+	}
+}
+
+// TestRunMismatchedSnapshotExpires prevents wrong-command responses keeping a run active.
+func TestRunMismatchedSnapshotExpires(t *testing.T) {
+	s, _, client, _, _, _ := runHarness(t)
+	run, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.snapshot = model.PollSnapshot{PollID: runPollID, CommandID: runPollID, Source: model.SourceNews, State: model.RunRunning}
+	s.now = func() time.Time { return run.UpdatedAt.Add(2 * time.Minute) }
+	found, err := s.GetRun(context.Background(), run.ID)
+	if err != nil || found.Status != model.RunUnknown {
+		t.Fatalf("mismatched response never expired: %#v %v", found, err)
+	}
+}
+
+// TestRunRecoveryRejectionReturnsMetadata keeps detail reads independent of dispatch errors.
+func TestRunRecoveryRejectionReturnsMetadata(t *testing.T) {
+	s, repo, client, _, _, _ := runHarness(t)
+	repo.run = model.ScraperRun{ID: runPollID, CommandID: runCommandID, Source: model.SourceNews, Status: model.RunQueued, Revision: 1}
+	client.submitErrors = []error{&model.PollRejection{Code: "SCRAPER_BUSY"}}
+	found, err := s.GetRun(context.Background(), repo.run.ID)
+	if err != nil || found.Status != model.RunFailed {
+		t.Fatalf("detail lost durable rejection: %#v %v", found, err)
+	}
+}
+
+// TestSnapshotMatchesRun checks frozen target totals and private poll ownership.
+func TestSnapshotMatchesRun(t *testing.T) {
+	run := model.ScraperRun{CommandID: runCommandID, Source: model.SourceNews, ScraperPollID: new(runPollID), Input: model.PollInput{Targets: []model.PollTarget{{Kind: "SEED"}}}}
+	snapshot := model.PollSnapshot{PollID: runPollID, CommandID: runCommandID, Source: model.SourceNews, Result: &model.PollResult{RunCounts: model.RunCounts{TargetsRequested: 1}}}
+	if !snapshotMatchesRun(run, snapshot) {
+		t.Fatal("matching snapshot rejected")
+	}
+	snapshot.Result.TargetsRequested = 2
+	if snapshotMatchesRun(run, snapshot) {
+		t.Fatal("wrong target total accepted")
+	}
+	snapshot.Result = nil
+	snapshot.PollID = runCommandID
+	if snapshotMatchesRun(run, snapshot) {
+		t.Fatal("another poll accepted")
+	}
+}

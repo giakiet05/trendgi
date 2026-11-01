@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel
 from trend_contracts import HealthStatus, Source
+
+from scraper_shared.api.commands import PollCommand
 
 
 class PollState(StrEnum):
@@ -16,42 +17,6 @@ class PollState(StrEnum):
     RUNNING = "RUNNING"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
-
-
-class PollCommand(BaseModel):
-    """Validate one idempotent command submitted by the Go backend."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    command_id: str
-    targets: list[str] | None = None
-
-    @field_validator("command_id")
-    @classmethod
-    def validate_command_id(cls, value: str) -> str:
-        """Require a canonical UUIDv7 command identity and return its string form."""
-
-        try:
-            parsed = UUID(value)
-        except (ValueError, AttributeError) as error:
-            raise ValueError("command_id must be a UUIDv7") from error
-        if parsed.version != 7:
-            raise ValueError("command_id must be a UUIDv7")
-        return str(parsed)
-
-    @field_validator("targets")
-    @classmethod
-    def validate_targets(cls, value: list[str] | None) -> list[str] | None:
-        """Normalize target names and reject empty or duplicate selections."""
-
-        if value is None:
-            return None
-        normalized = [target.strip() for target in value]
-        if not normalized or any(not target for target in normalized):
-            raise ValueError("targets must contain at least one nonempty name")
-        if len(set(normalized)) != len(normalized):
-            raise ValueError("targets must not contain duplicates")
-        return normalized
 
 
 class PollResultPayload(BaseModel):

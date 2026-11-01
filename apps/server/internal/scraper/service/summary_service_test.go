@@ -1,0 +1,132 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
+)
+
+// summaryConfigs supplies immutable fixtures safe for concurrent source lookups.
+type summaryConfigs struct{ err error }
+
+// FindBySource leaves News unconfigured and returns the requested fixture otherwise.
+func (r summaryConfigs) FindBySource(_ context.Context, source model.Source) (model.ScraperConfig, error) {
+	if r.err != nil {
+		return model.ScraperConfig{}, r.err
+	}
+	if source == model.SourceNews {
+		return model.ScraperConfig{}, model.ErrScraperNotFound
+	}
+	return model.ScraperConfig{Source: source, IsEnabled: true, Revision: 2}, nil
+}
+
+// summaryRuns supplies last-run metadata independently from readiness.
+type summaryRuns struct{ err error }
+
+// List verifies each source query requests precisely the newest run.
+func (r summaryRuns) List(_ context.Context, query model.RunListOptions) (model.RunPage, error) {
+	if r.err != nil {
+		return model.RunPage{}, r.err
+	}
+	if query.Source == nil || query.PageSize != 1 || query.Sort != "requested_at" || !query.Descending {
+		return model.RunPage{}, errors.New("invalid summary run query")
+	}
+	if *query.Source == model.SourceNews {
+		return model.RunPage{Items: []model.ScraperRun{{Source: model.SourceNews, Status: model.RunCompleted}}}, nil
+	}
+	return model.RunPage{Items: []model.ScraperRun{}}, nil
+}
+
+// summaryProbes uses a barrier to prove probes for all sources execute concurrently.
+type summaryProbes struct {
+	started chan model.Source
+	release <-chan struct{}
+}
+
+// Readiness returns ready, not-ready, and unreachable fixtures without blocking peers.
+func (p summaryProbes) Readiness(ctx context.Context, source model.Source) (model.ServiceStatus, error) {
+	if p.started != nil {
+		p.started <- source
+		select {
+		case <-p.release:
+		case <-ctx.Done():
+			return model.ServiceUnreachable, ctx.Err()
+		}
+	}
+	if source == model.SourceTikTok {
+		return model.ServiceNotReady, nil
+	}
+	if source == model.SourceYouTube {
+		return model.ServiceUnreachable, model.ErrScraperUnavailable
+	}
+	return model.ServiceReady, nil
+}
+
+// TestSummaryParallelAndMissingConfig covers partial probe failure and stable ordering.
+func TestSummaryParallelAndMissingConfig(t *testing.T) {
+	started, release := make(chan model.Source, 4), make(chan struct{})
+	s, err := NewSummaryService(summaryConfigs{}, summaryRuns{}, summaryProbes{started: started, release: release}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	type outcome struct {
+		items []model.ScraperSummary
+		err   error
+	}
+	result := make(chan outcome, 1)
+	go func() { items, err := s.List(ctx); result <- outcome{items, err} }()
+	for range 4 {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("source probes were not concurrent")
+		}
+	}
+	close(release)
+	got := <-result
+	if got.err != nil || len(got.items) != 4 {
+		t.Fatalf("summary failed: %#v %v", got.items, got.err)
+	}
+	if got.items[0].Source != model.SourceThreads || got.items[0].ServiceStatus != model.ServiceReady || got.items[1].ServiceStatus != model.ServiceNotReady || got.items[2].ServiceStatus != model.ServiceUnreachable {
+		t.Fatalf("status isolation: %#v", got.items)
+	}
+	if got.items[3].Config != nil || got.items[3].LastRun == nil || got.items[3].LastRun.Status != model.RunCompleted {
+		t.Fatal("missing config erased source or run history")
+	}
+}
+
+// TestSummaryDependencyErrors preserves database and cancellation identities.
+func TestSummaryDependencyErrors(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if _, err := NewSummaryService(nil, nil, nil, logger); err == nil {
+		t.Fatal("accepted missing dependencies")
+	}
+	for _, test := range []struct {
+		configs summaryConfigs
+		runs    summaryRuns
+	}{{configs: summaryConfigs{err: model.ErrDatabaseUnavailable}}, {runs: summaryRuns{err: model.ErrDatabaseUnavailable}}} {
+		s, err := NewSummaryService(test.configs, test.runs, summaryProbes{}, logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.List(context.Background()); !errors.Is(err, model.ErrDatabaseUnavailable) {
+			t.Fatal(err)
+		}
+	}
+	s, err := NewSummaryService(summaryConfigs{}, summaryRuns{}, summaryProbes{}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.List(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}

@@ -15,6 +15,7 @@ from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostE
 
 from news_scraper.collector import collect_publisher, discover_feed_urls
 from news_scraper.config import PublisherSeed, ScraperSettings
+from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command
 from scraper_shared.logging import log_event
 from scraper_shared.validation import validate_raw_post, validate_source_health
 
@@ -113,17 +114,34 @@ class NewsScraperService:
         self._clock = clock
         self._id_factory = id_factory
 
+    def prepare_command(self, command: PollCommand) -> PollCommand:
+        """Validate backend targets and freeze effective defaults before queueing."""
+
+        return prepare_command(command, Source.NEWS, self._settings)
+
     def run_poll(
         self,
         selected_publishers: list[str] | None = None,
         output_root: Path | None = None,
         *,
         poll_id: str | None = None,
+        command: PollCommand | None = None,
     ) -> PollResult:
         """Execute one bounded poll and publish raw plus health events."""
 
-        selected_names = list(dict.fromkeys(selected_publishers or self._seeds.keys()))
-        unknown = sorted(set(selected_names) - self._seeds.keys())
+        settings, seeds = self._settings, self._seeds
+        if command is not None:
+            command = self.prepare_command(command)
+            settings = command_settings(settings, command, Source.NEWS)
+            seeds = {target.target_key: PublisherSeed(
+                name=target.target_key, publisher_id=target.channel_config.publisher_id,
+                publisher_name=target.display_name, rss_index_url=target.channel_config.rss_index_url,
+                feed_urls=target.channel_config.feed_urls, default_timezone=target.channel_config.default_timezone,
+                feed_path_prefixes=target.channel_config.feed_path_prefixes,
+            ) for target in command.targets if isinstance(target, SeedTarget)}
+
+        selected_names = list(dict.fromkeys(selected_publishers or seeds.keys()))
+        unknown = sorted(set(selected_names) - seeds.keys())
         if unknown:
             raise ValueError(f"Unknown News publisher seeds: {', '.join(unknown)}")
         if not selected_names:
@@ -139,15 +157,15 @@ class NewsScraperService:
         item_occurrences = 0
 
         for name in selected_names:
-            seed = self._seeds[name]
+            seed = seeds[name]
             try:
-                feed_urls = discover_feed_urls(seed, self._settings.http_timeout_seconds)
+                feed_urls = discover_feed_urls(seed, settings.http_timeout_seconds)
                 result = collect_publisher(
                     seed,
                     feed_urls,
-                    self._settings.limit_per_feed,
-                    self._settings.http_timeout_seconds,
-                    self._settings.workers,
+                    settings.limit_per_feed,
+                    settings.http_timeout_seconds,
+                    settings.workers,
                     self._logger,
                     poll_id,
                 )

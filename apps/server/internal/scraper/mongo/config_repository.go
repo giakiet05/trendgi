@@ -4,6 +4,7 @@ package scrapermongo
 import (
 	"context"
 	"errors"
+	"reflect"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
@@ -52,13 +53,30 @@ func (r *ConfigRepository) FindBySource(
 	return config, nil
 }
 
-// Replace atomically replaces mutable fields when expectedRevision still matches.
+// Replace preserves semantic no-ops; changed values use atomic revision matching.
 func (r *ConfigRepository) Replace(
 	ctx context.Context,
 	source model.Source,
 	expectedRevision int64,
 	replacement model.ConfigReplacement,
 ) (model.ScraperConfig, error) {
+	current, err := r.FindBySource(ctx, source)
+	if err != nil {
+		return model.ScraperConfig{}, err
+	}
+	if current.Revision != expectedRevision {
+		return model.ScraperConfig{}, model.ErrConfigRevisionConflict
+	}
+	var storedOverrides, requestedOverrides model.RuntimeOverrides
+	if current.RuntimeOverrides != nil {
+		storedOverrides = *current.RuntimeOverrides
+	}
+	if replacement.RuntimeOverrides != nil {
+		requestedOverrides = *replacement.RuntimeOverrides
+	}
+	if current.IsEnabled == replacement.IsEnabled && current.Schedule == replacement.Schedule && reflect.DeepEqual(storedOverrides, requestedOverrides) {
+		return current, nil
+	}
 	filter := bson.M{
 		"_id":      source,
 		"revision": expectedRevision,
@@ -74,7 +92,7 @@ func (r *ConfigRepository) Replace(
 	}
 
 	var updated model.ScraperConfig
-	err := r.collection.FindOneAndUpdate(
+	err = r.collection.FindOneAndUpdate(
 		ctx,
 		filter,
 		update,

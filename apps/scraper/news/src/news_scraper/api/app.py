@@ -11,9 +11,10 @@ from trend_contracts import Source
 
 from news_scraper.api.routes import ApiRuntime, router
 from news_scraper.api.worker import PollManager
-from news_scraper.config import load_seeds, load_settings
+from news_scraper.config import load_settings
 from news_scraper.service import NewsScraperService
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.api.commands import runtime_defaults
 from scraper_shared.logging import configure_logging
 
 
@@ -23,7 +24,6 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
 
     logger = configure_logging(Source.NEWS)
     settings = load_settings()
-    seeds = load_seeds(settings.seeds_path)
     publisher = KafkaPublisher(
         KafkaConfig(
             bootstrap_servers=settings.kafka_bootstrap_servers,
@@ -31,10 +31,10 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
             delivery_timeout_seconds=settings.kafka_delivery_timeout_seconds,
         )
     )
-    service = NewsScraperService(settings, seeds, publisher, logger)
-    manager = PollManager(service, set(seeds), logger, source=Source.NEWS)
+    service = NewsScraperService(settings, {}, publisher, logger)
+    manager = PollManager(service, logger, source=Source.NEWS)
     await manager.start()
-    application.state.runtime = ApiRuntime(manager, publisher, Source.NEWS)
+    application.state.runtime = ApiRuntime(manager, publisher, Source.NEWS, runtime_defaults=runtime_defaults(Source.NEWS, settings))
     try:
         yield
     finally:

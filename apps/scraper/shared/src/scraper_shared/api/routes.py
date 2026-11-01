@@ -31,6 +31,7 @@ class ApiRuntime:
     publisher: KafkaPublisher
     source: Source
     setup_problem: str | None = None
+    runtime_defaults: dict[str, int | float] | None = None
 
 
 def _runtime(request: Request) -> ApiRuntime:
@@ -126,3 +127,17 @@ async def readyz(request: Request) -> Response:
             content={"status": "not_ready", "service": service_name, "reason": "kafka_unavailable"},
         )
     return JSONResponse(status_code=status.HTTP_200_OK, content={"status": "ready", "service": service_name})
+
+
+@router.get("/internal/runtime-config")
+async def get_runtime_config(request: Request) -> dict[str, object]:
+    """Expose startup runtime defaults without requiring Kafka/browser readiness.
+
+    Only the allowlisted numeric projection is returned; unavailable startup
+    settings produce HTTP 503 and no credentials or process configuration.
+    """
+
+    runtime = _runtime(request)
+    if runtime.runtime_defaults is None:
+        raise HTTPException(status_code=503, detail={"code": "SCRAPER_NOT_READY", "message": "Runtime defaults are unavailable"})
+    return {"source": runtime.source, "defaults": runtime.runtime_defaults}

@@ -6,9 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
+from uuid import uuid7
 
 from trend_contracts import HealthStatus
 from scraper_shared.kafka import PublishError
+from scraper_shared.api.commands import PollCommand
 from youtube_scraper.config import ScraperSettings
 from youtube_scraper.errors import CrawlTimeoutError, TargetUnavailableError, YouTubeError
 from youtube_scraper.parser import utc_now, video_event
@@ -40,6 +42,28 @@ class FakePublisher:
 
 class ServiceTests(unittest.TestCase):
     """Verify snapshots, partial outcomes, fatal failures, and poll-local deduplication."""
+
+    def test_backend_targets_and_request_options_are_poll_local(self) -> None:
+        """Use backend channel/query definitions and restore environment request budgets."""
+
+        self.client.with_timeout.return_value = self.client
+        channel = "UC0000000000000000000000"
+        command = PollCommand(command_id=str(uuid7()), targets=[
+            {"kind": "SEED", "target_key": channel, "display_name": "New", "channel_config": {"group": "news"}},
+            {"kind": "KEYWORD", "query": " NEW TOPIC "},
+        ], options={"seed_item_limit": 7, "keyword_item_limit": 9, "request_timeout_seconds": 5})
+        with patch("youtube_scraper.service.collect_seed", return_value=[]) as seed, patch("youtube_scraper.service.collect_keyword", return_value=[]) as search:
+            self.assertEqual(self.service.run_poll(command=command).targets_requested, 2)
+            self.assertEqual(seed.call_args.args[1], channel)
+            self.assertEqual(seed.call_args.args[2].seed_limit, 7)
+            self.assertEqual(search.call_args.args[1], "new topic")
+            self.assertEqual(search.call_args.args[2].keyword_limit, 9)
+            self.client.with_timeout.assert_called_with(5)
+            self.service.run_poll(command=PollCommand(command_id=str(uuid7()), targets=command.targets))
+            self.assertEqual(seed.call_args.args[2].seed_limit, 100)
+            self.assertEqual(search.call_args.args[2].keyword_limit, 1000)
+            self.client.with_timeout.assert_called_with(30)
+        self.assertNotIn(channel, self.service.target_names)
 
     def setUp(self) -> None:
         """Bind fake external dependencies to a real YouTube service."""

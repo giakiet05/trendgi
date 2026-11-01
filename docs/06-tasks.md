@@ -98,6 +98,7 @@ For each package, verify the documented outcome and applicable acceptance criter
   - **References:** BRD US-01; SRS UC-05, NFR-10; API §§2, 5.2–5.3; ADR-0006.
   - **Depends on:** T001, T009.
   - **Verify:** Component tests and a Docker browser/API check cover filtering, empty/error states, and visible result updates.
+  - **Current delivery (2026-11-01):** The explicitly approved User/Admin dashboard includes the complete analytical frontend using labelled demo data and live scraper management. This task remains unchecked because real analytical API integration still depends on T009 and the Processor. Dashboard verification is recorded in `apps/dashboard/README.md`.
 
 - [ ] T011 Prove the end-to-end discovery slice
   - **Outcome:** A credential-free multi-source fixture reaches the leaderboard and survives a repeated batch.

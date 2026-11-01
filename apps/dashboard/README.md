@@ -1,0 +1,175 @@
+# Socitrend dashboard
+
+One internal React/TypeScript/Vite application, with User and Admin workspaces.
+There is no login or authorization boundary between the workspaces.
+
+The English-only interface uses compact navigation, explicit labelled action
+buttons, blue primary actions, semantic status colors, and distinct chart/source
+colors. Original posts, topic/trend titles, keywords, and user-entered records
+retain their language. A Vietnamese interface mode is deferred. Quotes and
+promotional taglines are not part of the layout.
+
+Platform SVG marks are bundled from [Simple Icons](https://github.com/simple-icons/simple-icons/tree/develop/icons)
+for Threads, TikTok, and YouTube; RSS uses Lucide. No extra icon package is needed.
+The comparison with SocialTrend and the limits of similarly named metrics are
+recorded in [dashboard-reference.md](../../docs/dashboard-reference.md).
+
+The Socitrend UI revision passed typecheck, ESLint, 36 unit/component tests, the
+production Docker build, and nine browser acceptance tests. Final copy changes
+were rechecked with the branding/action and theme/mobile tests. Reports are in
+`/tmp/socitrend-ui/report` and `/tmp/socitrend-ui/final-report`; current screenshots
+are in `/tmp/socitrend-ui/final-browser`.
+
+## Delivery boundary
+
+| Area | Data and behavior |
+| --- | --- |
+| User overview, Trend, Topic, item | Explicitly labelled synthetic demo data; search, filters, pagination, observations, analysis, evidence, and deep links work. |
+| Scraper management | Live Go API by default: summaries, configuration, source-specific seeds, keywords, manual commands, and run tracking. |
+| Processor | Demo config editing, offset manifests, step attempts, interruption, retry/resume, and aggregate output counters. No real Processor command is sent. |
+| System | Backend readiness, theme, explicit data mode, and namespaced demo reset. |
+
+`hybrid` mode uses the live scraper client and demo analytical/Processor providers.
+`demo` mode uses synthetic data everywhere and needs no backend. The header and
+section badges identify the provider. A failed live request never falls back to
+demo. Browser-stored mode preferences override the public runtime default.
+
+The demo store preserves IDs across reloads and shares related Topic, Trend,
+evidence, and item identities. Reset affects only `thesis.dashboard.demo.v1`.
+It never deletes backend records. Simulated Processor output counters do not
+create analytical records; those screens use their separately labelled dataset.
+
+## Run standalone demo
+
+From the repository root:
+
+```sh
+docker build -t thesis-dashboard apps/dashboard
+docker run --rm -p 127.0.0.1:3000:3000 \
+  -e APP_DATA_MODE=demo thesis-dashboard
+```
+
+Open `http://localhost:3000`. The production runtime is non-root Nginx on port
+3000. It resolves the API upstream only when requested, so demo mode works with
+no backend container. SPA deep links return the application; missing assets and
+API failures do not fall back to HTML.
+
+## Run with the real scraper API
+
+In `deploy/.env`, provide the existing infrastructure variables plus
+`SERVER_MONGODB_URI` with credentials valid for MongoDB. Percent-encode special
+characters in URI credentials and include the appropriate `authSource`.
+Use the names in `deploy/.env.example`; do not put this URI into dashboard env.
+
+```sh
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml \
+  --profile dashboard up --build -d
+```
+
+Open `http://localhost:3000`. `DASHBOARD_PORT` changes the published loopback port.
+`server-bootstrap` creates indexes and does not seed configs or targets. Provision
+the four source configs explicitly using the approved database schema; a missing
+config remains visible in summaries and receives an honest setup state in the UI.
+Bring up the required scraper services separately; the dashboard profile does not
+start authenticated browser scrapers implicitly. For example, News can be started
+with `--profile scrapers up --build -d news-scraper` using the same Compose file.
+
+Schedule fields can be saved, but there is no scheduler yet. Use manual dispatch.
+Config Save is disabled until mutable values change. Reset changes restores the
+last saved form; Clear overrides removes explicit overrides and is an unsaved
+edit until Save. Backend and demo no-op writes preserve revision and update time,
+while stale revisions still conflict.
+
+Runtime fields show actual scraper defaults from the Backend's source-scoped
+`runtime-config` endpoint plus saved next-run effective values. Demo mode clearly
+labels its synthetic defaults. An unavailable/older scraper produces an explicit
+error and unknown defaults; it is never replaced with guessed live values.
+The config revision passed 42 unit/component tests and 11 browser tests in Docker,
+including no-op saves, reset, override inheritance, conflict reconciliation, and
+Backend-supplied defaults. Artifacts are in `/tmp/socitrend-config`.
+Seed and keyword activation replaces deletion. News has no keyword API. Empty
+runtime override fields are omitted; they do not send a zero or guess defaults.
+
+Public runtime settings:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_DATA_MODE` | `hybrid` | Default mode before a browser preference is stored. |
+| `API_UPSTREAM` | `http://server:8080` | Nginx proxy destination; no credentials or arbitrary config text. |
+
+The browser always uses same-origin `/api/v1` and `/backend/readyz`; it never sees
+MongoDB/Kafka addresses or service credentials. `/healthz` is the dashboard's own
+liveness probe. Backend readiness does not prove Kafka or Processor health.
+
+## Code map
+
+- `src/app`: router, lazy route modules, layout, query cache, and preferences.
+- `src/components`: labelled fields, accessible dialogs, tables, states, and charts.
+- `src/features`: user analytics and admin scraper/Processor/system flows.
+- `src/data`: public scraper DTOs/client and independent demo contracts/store.
+- `src/lib`: nullable formatting, local time boundaries, validation, URL filters.
+- `e2e`: deployed-browser acceptance and optional live News integration.
+
+TanStack Query cache keys include the provider. Active run polling is 2 seconds;
+summary polling is 10 seconds. Polling stops on unmount/hidden documents and
+terminal runs. Manual mutation retries are explicit and retain their UUIDv7
+idempotency key. Config revision conflicts preserve the unsaved draft and require
+explicit comparison before using the new revision.
+
+The package lock pins the reviewed dependencies. The `minimatch` override selects
+11.0.1 to address [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+in development tooling. It is verified with the current lint/test/build commands.
+Types for analytical/Processor screens are frontend read models, not finalized
+backend endpoints or algorithm-step enums. ADR-0006 remains the governing SPA
+decision; no historical ADR was rewritten.
+
+## Verify in Docker
+
+```sh
+docker build --target test -t thesis-dashboard-test apps/dashboard
+docker run --rm --network none thesis-dashboard-test
+docker build -f apps/dashboard/Dockerfile.e2e \
+  -t thesis-dashboard-e2e apps/dashboard
+```
+
+Run the browser image on the dashboard's Docker network and supply its URL:
+
+```sh
+docker run --rm --network deploy_backend \
+  -e DASHBOARD_BASE_URL=http://dashboard:3000 \
+  thesis-dashboard-e2e npm run test:e2e -- e2e/dashboard.spec.ts
+```
+
+`e2e/live.spec.ts` requires `DASHBOARD_LIVE=1` and a disposable stack with empty
+targets and provisioned source configs at revision 1. It writes real seed/keyword
+records, updates News config to revision 2, and triggers a real RSS crawl capped
+at two items. Use it only with a disposable database/broker, then validate the new
+`raw-news` and `source-health` records against the shared contracts and run counts.
+
+## Verified delivery — 2026-11-01
+
+All checks ran in Docker against the production build:
+
+- TypeScript, ESLint, 35 unit/component tests, and the Vite production build passed.
+- Eight browser acceptance tests passed: navigation/deep links, URL filters,
+  missing data, demo mutations, Processor attempts/checkpoints, theme, keyboard
+  focus, mobile overflow, polling lifecycle, and explicit live API failures.
+- A separate live browser test updated News config, created a News seed and a
+  Threads keyword, then dispatched News through the real Go API. The run reached
+  `COMPLETED / HEALTHY`, with one UUIDv7-keyed submission and two published items.
+- Kafka contained two schema-valid `raw-news` events (offsets 0–1) and one
+  `source-health` event (offset 0), matching the run counters. This used disposable
+  MongoDB/Kafka and public VnExpress RSS, without modifying the deployed database.
+- The server suite passed 96 top-level tests and 297 subtests with race detection,
+  zero skips, and 89.0% statement coverage. Vet and production image builds passed.
+- Full npm audit reported zero vulnerabilities. Compose configuration validation
+  passed with dummy environment values and without reading real env files.
+
+The live run ID was `01a1966f-d54f-7c50-abe1-d9f5e73b5cdd`. Local verification
+artifacts are in `/tmp/thesis-dashboard-results`: `final-report/index.html`,
+`final-browser/`, `live-report/index.html`, `kafka-evidence.json`, and
+`server-tests.json`. These temporary artifacts are not required at runtime.
+
+Authentication, automatic scheduling, real analytical APIs, and Processor execution
+remain outside this delivery. No authenticated live crawl of the other three
+platforms was required or claimed.

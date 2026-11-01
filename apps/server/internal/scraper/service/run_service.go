@@ -1,0 +1,299 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
+	"github.com/google/uuid"
+)
+
+// RunRepository persists commands and compare-and-swap progress updates.
+type RunRepository interface {
+	FindByID(context.Context, string) (model.ScraperRun, error)
+	FindByCommandID(context.Context, string) (model.ScraperRun, error)
+	Create(context.Context, model.ScraperRun) (model.ScraperRun, bool, error)
+	SaveProgress(context.Context, model.ScraperRun) (model.ScraperRun, error)
+	ListActive(context.Context) ([]model.ScraperRun, error)
+	List(context.Context, model.RunListOptions) (model.RunPage, error)
+}
+
+// RunConfigRepository supplies the current source configuration.
+type RunConfigRepository interface {
+	FindBySource(context.Context, model.Source) (model.ScraperConfig, error)
+}
+
+// RunSeedRepository selects every active seed without API pagination.
+type RunSeedRepository interface {
+	FindActive(context.Context, model.Source) ([]model.SeedChannel, error)
+}
+
+// RunKeywordRepository selects every active keyword without API pagination.
+type RunKeywordRepository interface {
+	FindActive(context.Context, model.Source) ([]model.ScraperKeyword, error)
+}
+
+// PollClient controls private scrapers without accessing their content stream.
+type PollClient interface {
+	Submit(context.Context, model.Source, string, model.PollInput) (model.PollSnapshot, error)
+	Get(context.Context, model.Source, string) (model.PollSnapshot, error)
+}
+
+// RunDependencies supplies the durable store, target readers, and scraper client.
+type RunDependencies struct {
+	Runs     RunRepository
+	Configs  RunConfigRepository
+	Seeds    RunSeedRepository
+	Keywords RunKeywordRepository
+	Client   PollClient
+	Logger   *slog.Logger
+}
+
+// RunOptions controls reconciliation frequency and loss-of-contact tolerance.
+type RunOptions struct {
+	PollInterval       time.Duration
+	UnavailableTimeout time.Duration
+}
+
+// RunService creates immutable commands and reconciles active execution metadata.
+type RunService struct {
+	deps    RunDependencies
+	options RunOptions
+	now     func() time.Time
+}
+
+// NewRunService validates dependencies and timing; it starts no goroutines.
+func NewRunService(deps RunDependencies, options RunOptions) (*RunService, error) {
+	if deps.Runs == nil || deps.Configs == nil || deps.Seeds == nil || deps.Keywords == nil || deps.Client == nil || deps.Logger == nil {
+		return nil, errors.New("run dependencies are required")
+	}
+	if options.PollInterval <= 0 || options.UnavailableTimeout <= 0 {
+		return nil, errors.New("run timing must be positive")
+	}
+	return &RunService{deps: deps, options: options, now: time.Now}, nil
+}
+
+// CreateManual freezes active targets before dispatch. Replays return the original
+// source-owned run even if configuration or targets have subsequently changed.
+func (s *RunService) CreateManual(ctx context.Context, source model.Source, commandID string) (model.ScraperRun, bool, error) {
+	if !source.IsValid() {
+		return model.ScraperRun{}, false, model.ErrScraperNotFound
+	}
+	if !isCanonicalV7(commandID) {
+		return model.ScraperRun{}, false, model.ErrInvalidCommandID
+	}
+	existing, err := s.deps.Runs.FindByCommandID(ctx, commandID)
+	if err == nil {
+		if existing.Source != source {
+			return model.ScraperRun{}, false, model.ErrIdempotencyKeyReused
+		}
+		return existing, false, nil
+	}
+	if !errors.Is(err, model.ErrScraperRunNotFound) {
+		return model.ScraperRun{}, false, err
+	}
+	cfg, err := s.deps.Configs.FindBySource(ctx, source)
+	if err != nil {
+		return model.ScraperRun{}, false, err
+	}
+	if !cfg.IsEnabled {
+		return model.ScraperRun{}, false, model.ErrScraperDisabled
+	}
+	seeds, err := s.deps.Seeds.FindActive(ctx, source)
+	if err != nil {
+		return model.ScraperRun{}, false, err
+	}
+	input := model.PollInput{Options: cfg.RuntimeOverrides, Targets: make([]model.PollTarget, 0, len(seeds))}
+	for _, seed := range seeds {
+		input.Targets = append(input.Targets, model.PollTarget{Kind: "SEED", TargetKey: seed.TargetKey, DisplayName: seed.DisplayName, ChannelConfig: seed.ChannelConfig})
+	}
+	if source != model.SourceNews {
+		keywords, err := s.deps.Keywords.FindActive(ctx, source)
+		if err != nil {
+			return model.ScraperRun{}, false, err
+		}
+		for _, keyword := range keywords {
+			input.Targets = append(input.Targets, model.PollTarget{Kind: "KEYWORD", Query: keyword.Query})
+		}
+	}
+	if len(input.Targets) == 0 {
+		return model.ScraperRun{}, false, model.ErrNoActiveTargets
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return model.ScraperRun{}, false, fmt.Errorf("generate scraper run ID: %w", err)
+	}
+	now := s.now().UTC().Truncate(time.Millisecond)
+	run, created, err := s.deps.Runs.Create(ctx, model.ScraperRun{
+		ID: id.String(), CommandID: commandID, Source: source, Trigger: model.TriggerManual,
+		Status: model.RunQueued, ConfigRevision: cfg.Revision, RequestedAt: now, UpdatedAt: now,
+		Revision: 1, Input: input, Counts: model.RunCounts{TargetsRequested: int64(len(input.Targets))},
+	})
+	if err != nil {
+		return model.ScraperRun{}, false, err
+	}
+	if run.Source != source {
+		return model.ScraperRun{}, false, model.ErrIdempotencyKeyReused
+	}
+	if !created {
+		return run, false, nil
+	}
+	run, err = s.dispatch(ctx, run)
+	return run, true, err
+}
+
+// GetRun returns a run and refreshes active progress; temporary scraper outages
+// keep its last confirmed state while persistence failures are returned.
+func (s *RunService) GetRun(ctx context.Context, id string) (model.ScraperRun, error) {
+	if !isCanonicalV7(id) {
+		return model.ScraperRun{}, model.ErrInvalidRunID
+	}
+	run, err := s.deps.Runs.FindByID(ctx, id)
+	if err != nil || !run.Status.IsActive() {
+		return run, err
+	}
+	return s.reconcile(ctx, run)
+}
+
+// ListRuns validates filters and returns persisted execution history.
+func (s *RunService) ListRuns(ctx context.Context, options model.RunListOptions) (model.RunPage, error) {
+	if err := model.ValidateRunListOptions(options); err != nil {
+		return model.RunPage{}, err
+	}
+	return s.deps.Runs.List(ctx, options)
+}
+
+// Run reconciles persisted active runs immediately and on each tick until ctx
+// is canceled. Restart recovery uses the same frozen commands and command IDs.
+func (s *RunService) Run(ctx context.Context) {
+	ticker := time.NewTicker(s.options.PollInterval)
+	defer ticker.Stop()
+	for {
+		runs, err := s.deps.Runs.ListActive(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.deps.Logger.ErrorContext(ctx, "list active scraper runs failed", "error", err)
+		}
+		for _, run := range runs {
+			if ctx.Err() != nil {
+				return
+			}
+			if _, err := s.reconcile(ctx, run); err != nil && ctx.Err() == nil {
+				s.deps.Logger.WarnContext(ctx, "reconcile scraper run failed", "run_id", run.ID, "source", run.Source, "error", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// dispatch retries an unconfirmed request once with the identical durable payload.
+// Confirmed rejections fail the run; ambiguous acceptance is recorded as UNKNOWN.
+func (s *RunService) dispatch(ctx context.Context, run model.ScraperRun) (model.ScraperRun, error) {
+	var snapshot model.PollSnapshot
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		snapshot, err = s.deps.Client.Submit(ctx, run.Source, run.CommandID, run.Input)
+		if err == nil && !snapshotMatchesRun(run, snapshot) {
+			err = model.ErrScraperUnavailable
+		}
+		var rejection *model.PollRejection
+		if err == nil || errors.As(err, &rejection) || ctx.Err() != nil {
+			break
+		}
+	}
+	if err == nil {
+		return s.apply(ctx, run, snapshot)
+	}
+	if ctx.Err() != nil {
+		return run, ctx.Err()
+	}
+	var rejection *model.PollRejection
+	if errors.As(err, &rejection) {
+		run.Status = model.RunFailed
+		run.Error = &model.RunError{Code: rejection.Code, Message: "The scraper rejected the command."}
+	} else {
+		run.Status = model.RunUnknown
+		run.Error = &model.RunError{Code: "ACCEPTANCE_UNKNOWN", Message: "Scraper acceptance could not be confirmed."}
+	}
+	now := s.now().UTC().Truncate(time.Millisecond)
+	run.FinishedAt, run.UpdatedAt = &now, now
+	saved, saveErr := s.deps.Runs.SaveProgress(ctx, run)
+	if saveErr != nil {
+		return run, saveErr
+	}
+	if rejection != nil && rejection.Code == "SCRAPER_BUSY" {
+		return saved, model.ErrScraperRunAlreadyActive
+	}
+	if rejection != nil && rejection.Code == "COMMAND_ID_REUSED" {
+		return saved, model.ErrIdempotencyKeyReused
+	}
+	return saved, model.ErrScraperUnavailable
+}
+
+// reconcile retrieves a known poll or safely resubmits a command left queued.
+func (s *RunService) reconcile(ctx context.Context, run model.ScraperRun) (model.ScraperRun, error) {
+	if run.ScraperPollID == nil {
+		saved, err := s.dispatch(ctx, run)
+		// Detail reads still return metadata for a durably classified rejection or
+		// uncertain outcome; only a persistence/cancellation failure prevents reading.
+		if errors.Is(err, model.ErrScraperUnavailable) || errors.Is(err, model.ErrScraperRunAlreadyActive) || errors.Is(err, model.ErrIdempotencyKeyReused) {
+			return saved, nil
+		}
+		return saved, err
+	}
+	snapshot, err := s.deps.Client.Get(ctx, run.Source, *run.ScraperPollID)
+	if err == nil && !snapshotMatchesRun(run, snapshot) {
+		err = model.ErrScraperUnavailable
+	}
+	if err == nil {
+		return s.apply(ctx, run, snapshot)
+	}
+	if ctx.Err() != nil {
+		return run, ctx.Err()
+	}
+	if errors.Is(err, model.ErrPollNotFound) || s.now().Sub(run.UpdatedAt) >= s.options.UnavailableTimeout {
+		now := s.now().UTC().Truncate(time.Millisecond)
+		run.Status, run.FinishedAt, run.UpdatedAt = model.RunUnknown, &now, now
+		run.Error = &model.RunError{Code: "POLL_UNAVAILABLE", Message: "The scraper outcome could not be confirmed."}
+		return s.deps.Runs.SaveProgress(ctx, run)
+	}
+	s.deps.Logger.WarnContext(ctx, "scraper poll temporarily unavailable", "run_id", run.ID, "source", run.Source, "error", err)
+	return run, nil
+}
+
+// apply updates mutable execution fields after the snapshot identity is verified.
+func (s *RunService) apply(ctx context.Context, run model.ScraperRun, snapshot model.PollSnapshot) (model.ScraperRun, error) {
+	run.ScraperPollID = &snapshot.PollID
+	// Poll snapshots may arrive out of order from concurrent GET and tracker calls.
+	if run.Status == model.RunRunning && snapshot.State == model.RunQueued {
+		return run, nil
+	}
+	run.Status, run.StartedAt, run.FinishedAt = snapshot.State, snapshot.StartedAt, snapshot.FinishedAt
+	run.UpdatedAt = s.now().UTC().Truncate(time.Millisecond)
+	if snapshot.Result != nil {
+		run.Counts, run.HealthStatus = snapshot.Result.RunCounts, &snapshot.Result.HealthStatus
+	}
+	if snapshot.Error != nil {
+		run.Error = &model.RunError{Code: "SCRAPER_EXECUTION_FAILED", Message: "The scraper could not finish the poll."}
+	}
+	return s.deps.Runs.SaveProgress(ctx, run)
+}
+
+// snapshotMatchesRun rejects cross-command responses and inconsistent target totals.
+func snapshotMatchesRun(run model.ScraperRun, snapshot model.PollSnapshot) bool {
+	return snapshot.CommandID == run.CommandID && snapshot.Source == run.Source &&
+		(run.ScraperPollID == nil || *run.ScraperPollID == snapshot.PollID) &&
+		(snapshot.Result == nil || snapshot.Result.TargetsRequested == int64(len(run.Input.Targets)))
+}
+
+// isCanonicalV7 rejects noncanonical UUID spellings and other UUID versions.
+func isCanonicalV7(value string) bool {
+	id, err := uuid.Parse(value)
+	return err == nil && id.Version() == 7 && id.Variant() == uuid.RFC4122 && id.String() == value
+}

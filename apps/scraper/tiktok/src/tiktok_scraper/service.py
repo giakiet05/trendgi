@@ -16,6 +16,7 @@ from trend_contracts import (
     SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent,
 )
 
+from scraper_shared.api.commands import PollCommand, command_settings, prepare_command, profile_targets
 from scraper_shared.logging import log_event
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from tiktok_scraper.browser import PersistentBrowserRuntime
@@ -135,7 +136,7 @@ class TikTokScraperService:
 
     @property
     def target_names(self) -> set[str]:
-        """Expose configured profile and keyword target IDs to the command API."""
+        """Expose local profile and keyword IDs for standalone CLI selection."""
 
         return self._seeds.keys() | self._keywords.keys()
 
@@ -149,19 +150,30 @@ class TikTokScraperService:
 
         self._browser_runtime.close()
 
+    def prepare_command(self, command: PollCommand) -> PollCommand:
+        """Validate backend targets and freeze effective defaults before queueing."""
+
+        return prepare_command(command, Source.TIKTOK, self._settings)
+
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
-        *, poll_id: str | None = None,
+        *, poll_id: str | None = None, command: PollCommand | None = None,
     ) -> PollResult:
         """Collect configured handles, publish health even on auth failures, and return counters."""
 
+        settings, seeds, keywords = self._settings, self._seeds, self._keywords
+        if command is not None:
+            command = self.prepare_command(command)
+            settings = command_settings(settings, command, Source.TIKTOK)
+            seeds, keywords = profile_targets(command)
+
         names = list(dict.fromkeys(
-            selected_targets if selected_targets is not None else [*self._seeds, *self._keywords],
+            selected_targets if selected_targets is not None else [*seeds, *keywords],
         ))
-        if not names or set(names) - self.target_names:
+        if not names or set(names) - (seeds.keys() | keywords.keys()):
             raise ValueError("TikTok poll requires known nonempty targets")
         poll_id = poll_id or str(uuid7())
-        deadline = Deadline.after(self._settings.poll_timeout_seconds)
+        deadline = Deadline.after(settings.poll_timeout_seconds)
         log_event(self._logger, logging.INFO, "poll_started", source=Source.TIKTOK, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
         failed = 0
@@ -174,10 +186,10 @@ class TikTokScraperService:
             try:
                 for index, name in enumerate(names):
                     deadline.remaining()
-                    if index and self._settings.target_delay_max_seconds:
+                    if index and settings.target_delay_max_seconds:
                         delay = sample_between(
-                            self._settings.target_delay_min_seconds,
-                            self._settings.target_delay_max_seconds,
+                            settings.target_delay_min_seconds,
+                            settings.target_delay_max_seconds,
                             self._sampler,
                         )
                         self._sleep(deadline.timeout(delay))
@@ -185,11 +197,11 @@ class TikTokScraperService:
                     try:
                         found = (
                             collect_keyword(
-                                page, self._keywords[name], self._settings,
+                                page, keywords[name], settings,
                                 poll_deadline=deadline, sampler=self._sampler,
                             )
-                            if name in self._keywords else collect_profile(
-                                page, name, self._settings,
+                            if name in keywords else collect_profile(
+                                page, name, settings,
                                 poll_deadline=deadline, sampler=self._sampler,
                             )
                         )

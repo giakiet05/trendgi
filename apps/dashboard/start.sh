@@ -1,0 +1,18 @@
+#!/bin/sh
+# Validate public runtime settings before serving the immutable SPA build.
+set -eu
+case "${APP_DATA_MODE:-hybrid}" in
+  hybrid|demo) ;;
+  *) printf '%s\n' 'APP_DATA_MODE must be hybrid or demo' >&2; exit 1 ;;
+esac
+case "${API_UPSTREAM:-http://server:8080}" in
+  http://*|https://*) ;;
+  *) printf '%s\n' 'API_UPSTREAM must be an HTTP service URL' >&2; exit 1 ;;
+esac
+if printf '%s' "$API_UPSTREAM" | LC_ALL=C grep -q '[^A-Za-z0-9:/._-]'; then
+  printf '%s\n' 'API_UPSTREAM contains unsupported URL characters' >&2
+  exit 1
+fi
+printf 'window.__DASHBOARD_CONFIG__ = { dataMode: "%s" };\n' "$APP_DATA_MODE" > /tmp/dashboard-config.js
+envsubst '${API_UPSTREAM}' < /app/nginx.conf.template > /tmp/dashboard-nginx.conf
+exec nginx -c /tmp/dashboard-nginx.conf -g 'daemon off;'

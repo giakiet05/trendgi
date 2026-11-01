@@ -32,6 +32,20 @@ func writeScraperError(c *gin.Context, logger *slog.Logger, operation string, so
 		return
 	}
 	switch {
+	case errors.Is(err, model.ErrScraperRunNotFound):
+		httpserver.WriteError(c, 404, httpserver.ErrorCodeScraperRunNotFound, "The scraper run was not found.", nil)
+	case errors.Is(err, model.ErrInvalidRunID), errors.Is(err, model.ErrInvalidCommandID):
+		httpserver.WriteError(c, 400, httpserver.ErrorCodeMalformedRequest, "The run ID and Idempotency-Key must be canonical UUIDv7 values.", nil)
+	case errors.Is(err, model.ErrIdempotencyKeyReused):
+		httpserver.WriteError(c, 409, httpserver.ErrorCodeIdempotencyKeyReused, "The idempotency key belongs to another command.", nil)
+	case errors.Is(err, model.ErrScraperRunAlreadyActive):
+		httpserver.WriteError(c, 409, httpserver.ErrorCodeScraperRunAlreadyActive, "The scraper already has an active run.", nil)
+	case errors.Is(err, model.ErrScraperDisabled):
+		httpserver.WriteError(c, 409, httpserver.ErrorCodeScraperDisabled, "The scraper is disabled.", nil)
+	case errors.Is(err, model.ErrNoActiveTargets):
+		httpserver.WriteError(c, 409, httpserver.ErrorCodeNoActiveTargets, "The scraper has no active targets.", nil)
+	case errors.Is(err, model.ErrScraperUnavailable):
+		httpserver.WriteError(c, 503, httpserver.ErrorCodeScraperUnavailable, "The scraper could not confirm the command.", nil)
 	case errors.Is(err, model.ErrScraperNotFound):
 		httpserver.WriteError(c, 404, httpserver.ErrorCodeScraperNotFound, "The scraper source was not found.", nil)
 	case errors.Is(err, model.ErrSeedChannelNotFound):

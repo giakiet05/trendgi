@@ -34,9 +34,12 @@ class PollOutcome(Protocol):
 class PollRunner(Protocol):
     """Describe a blocking scraper service executed by the background worker."""
 
+    def prepare_command(self, command: PollCommand) -> PollCommand:
+        """Validate and freeze source-specific targets and effective runtime options."""
+
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
-        *, poll_id: str | None = None,
+        *, poll_id: str | None = None, command: PollCommand | None = None,
     ) -> PollOutcome:
         """Execute selected targets and return counters or raise a safe failure."""
 
@@ -48,7 +51,7 @@ class PollRecord:
     poll_id: str
     source: Source
     command_id: str
-    targets: tuple[str, ...] | None
+    command: PollCommand
     accepted_at: str
     state: PollState = PollState.QUEUED
     started_at: str | None = None
@@ -77,7 +80,7 @@ class CommandConflictError(ValueError):
 
 
 class InvalidTargetError(ValueError):
-    """Report target names that do not exist in the configured seed set."""
+    """Report invalid backend-supplied targets or runtime overrides."""
 
 
 class PollQueueFullError(RuntimeError):
@@ -94,7 +97,6 @@ class PollManager:
     def __init__(
         self,
         service: PollRunner,
-        target_names: set[str],
         logger: logging.Logger,
         *,
         source: Source,
@@ -107,7 +109,6 @@ class PollManager:
             raise ValueError("queue_size and history_limit must be positive")
         self._source = source
         self._service = service
-        self._target_names = target_names
         self._logger = logger
         self._queue: asyncio.Queue[PollRecord | None] = asyncio.Queue(maxsize=queue_size)
         self._records: dict[str, PollRecord] = {}
@@ -145,16 +146,16 @@ class PollManager:
 
         if not self.is_running:
             raise PollManagerNotReadyError("Poll worker is not ready")
-        targets = tuple(command.targets) if command.targets is not None else None
+        try:
+            command = self._service.prepare_command(command)
+        except ValueError as error:
+            raise InvalidTargetError(str(error)) from error
         existing_poll_id = self._command_to_poll.get(command.command_id)
         if existing_poll_id is not None:
             existing = self._records[existing_poll_id]
-            if existing.targets != targets:
-                raise CommandConflictError("command_id was already used with different targets")
+            if existing.command != command:
+                raise CommandConflictError("command_id was already used with a different payload")
             return existing, False
-        unknown = sorted(set(targets or ()) - self._target_names)
-        if unknown:
-            raise InvalidTargetError(f"Unknown scraper targets: {', '.join(unknown)}")
         if self._queue.full():
             raise PollQueueFullError("Scraper poll queue is full")
 
@@ -163,7 +164,7 @@ class PollManager:
             poll_id=str(uuid7()),
             source=self._source,
             command_id=command.command_id,
-            targets=targets,
+            command=command,
             accepted_at=_utc_now(),
         )
         self._records[record.poll_id] = record
@@ -202,13 +203,13 @@ class PollManager:
                     return
                 record.state = PollState.RUNNING
                 record.started_at = _utc_now()
-                selected = list(record.targets) if record.targets is not None else None
                 try:
                     result = await asyncio.to_thread(
                         self._service.run_poll,
-                        selected,
+                        None,
                         None,
                         poll_id=record.poll_id,
+                        command=record.command,
                     )
                 except PollExecutionError as error:
                     self._fail(record, error.code, str(error), error)
@@ -223,7 +224,7 @@ class PollManager:
             finally:
                 self._queue.task_done()
 
-    def _complete(self, record: PollRecord, result: PollResult) -> None:
+    def _complete(self, record: PollRecord, result: PollOutcome) -> None:
         """Store a successful command completion separately from source health."""
 
         record.state = PollState.COMPLETED

@@ -1,6 +1,6 @@
 # Database Design: Vietnamese Social Media Trend Analysis
 
-> Status: Approved · Updated: 2026-10-28
+> Status: Approved · Updated: 2026-11-01
 > Sources: [SRS](02-srs.md), [SAD](03-architecture.md), [API](04-api.md), [trend model](trend.md), [raw event contract](trend-data.md), and [Kafka-to-DB decision](kafka-db.md)
 > Current decision: MongoDB aggregate-oriented persistence model
 > Governing decision: [ADR-0008](adr/0008-mongodb-aggregate-persistence-model.md), superseding [ADR-0004](adr/0004-mongodb-persistence-engine.md)
@@ -101,6 +101,7 @@ erDiagram
         string source FK
         string trigger
         string status
+        string health_status
         int config_revision
         datetime requested_at
         datetime started_at
@@ -266,7 +267,7 @@ erDiagram
 ### 2.3 Core rules
 
 1. One scraper config exists per source. Seed channels are unique by `(source, target_key)`; keywords are lowercased and unique by `(source, query)`. Runtime overrides are optional and never contain credentials.
-2. `SCRAPER_RUN` keeps aggregate history only. `command_id` provides backend idempotency; `scraper_poll_id` identifies the scraper poll.
+2. `SCRAPER_RUN` keeps execution metadata and the immutable control payload used for retries, without scraped content. `command_id` provides backend idempotency; `scraper_poll_id` identifies the scraper poll. A partial unique source index permits at most one `QUEUED` or `RUNNING` run per source.
 3. A content item is unique by `(source, external_id)`. Kafka `event_id` becomes `ITEM_OBSERVATION.id`; metrics and discovery share that ID. Missing values remain `null`, distinct from observed zero.
 4. A processing run stores its effective config snapshot and sealed offset range per Kafka partition. Offset rows are unique by `(processing_run_id, topic, partition)`; step attempts are unique by `(processing_run_id, step, attempt_number)`.
 5. Each item has at most one current Topic membership. Topic observations are immutable and preserve `UNKNOWN` for insufficient conditions.
@@ -275,7 +276,6 @@ erDiagram
 
 ### 2.4 Open decisions
 
-- Define scraper management APIs and add optional runtime overrides to the private poll contract.
 - Define filtering, retention, evidence limits, Processor step enums, retry policy, and durable checkpoints.
 - Define clustering state for matching Topics across batches and the internal shapes of `coverage`, `score_inputs`, `evidence`, and `analysis`.
 - Revise the existing trend API to align with the approved physical model.
@@ -345,7 +345,7 @@ Search terms owned by one scraper source.
 
 #### `scraper_runs`
 
-Aggregate execution history for scraper polls.
+Execution history for scraper polls. Internal command snapshots preserve the exact targets and supplied overrides across retries and server restarts; they contain no scraped items.
 
 | Field path | BSON type | Required | Constraints/default | Description |
 | :--- | :--- | :--- | :--- | :--- |
@@ -354,16 +354,22 @@ Aggregate execution history for scraper polls.
 | `scraper_poll_id` | string or null | No | Partial unique when non-null | Poll identity returned by the scraper. |
 | `source` | string | Yes | Source enum | Scraper that executes the run. |
 | `trigger` | string | Yes | `SCHEDULED` or `MANUAL` | How the run was requested. |
-| `status` | string | Yes | `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` | Current aggregate execution status. |
+| `status` | string | Yes | `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `UNKNOWN` | Current aggregate execution status; `UNKNOWN` means the outcome cannot be confirmed. |
+| `health_status` | string or null | Yes | `HEALTHY`, `DEGRADED`, `DOWN`; default `null` | Observed terminal collection coverage, independent of execution status. |
 | `config_revision` | int | Yes | `>= 1` | Scraper config revision used by the run. |
 | `requested_at` | date | Yes | UTC; immutable | Request acceptance time. |
 | `started_at` | date or null | Yes | Default `null` | Execution start time. |
 | `finished_at` | date or null | Yes | Default `null` | Terminal completion time. |
 | `counts` | object | Yes | Closed object | Aggregate run counters. |
-| `counts.targets_requested` | int | Yes | Default `0`; `>= 0` | Number of targets requested. |
-| `counts.targets_failed` | int | Yes | Default `0`; `>= 0` | Number of targets that failed. |
+| `counts.targets_requested` | long | Yes | Default `0`; `>= 0` | Number of targets requested. |
+| `counts.targets_failed` | long | Yes | Default `0`; `>= 0` | Number of targets that failed. |
 | `counts.items_published` | long | Yes | Default `0`; `>= 0` | Number of Kafka items published. |
 | `error` | object or null | Yes | Default `null` | Terminal error summary without secrets. |
+| `input` | object | Yes | Immutable; internal only | Exact control payload saved before dispatch. |
+| `input.targets` | array of objects | Yes | Non-empty; immutable | Complete `SEED` and `KEYWORD` definitions from the private API contract in `04-api.md` §6. |
+| `input.options` | object or null | Yes | Supplied overrides only | Omitted fields still use scraper environment defaults. |
+| `revision` | long | Yes | Starts at `1`; internal only | Compare-and-swap guard against stale progress updates. |
+| `updated_at` | date | Yes | UTC; internal only | Last confirmed update; bounds loss-of-contact tolerance. |
 
 #### `content_items`
 
@@ -583,7 +589,7 @@ Embedded logical mappings: `METRIC_SNAPSHOT → item_observations.metrics`, `DIS
 | :--- | :--- | :--- |
 | `scraper_seed_channels` | unique `(source, target_key)` | Prevent duplicate targets per source. |
 | `scraper_keywords` | unique `(source, query)` | Prevent duplicate normalized keywords per source. |
-| `scraper_runs` | unique `command_id`; partial unique `scraper_poll_id` | Preserve command idempotency and scraper poll identity. |
+| `scraper_runs` | unique `command_id`; partial unique `scraper_poll_id` when string; partial unique `source` while status is `QUEUED`/`RUNNING`; `(source, requested_at desc, _id)` | Preserve command/poll identity, enforce one active run per source, and serve source history. |
 | `content_items` | unique `(source, external_id)` | Upsert one stable item across repeated crawls. |
 | `content_items` | `(topic_membership.topic_id, published_at)` | Read current Topic members by time. |
 | `item_observations` | unique `(kafka.topic, kafka.partition, kafka.offset)` | Prevent duplicate persistence of one Kafka record. |

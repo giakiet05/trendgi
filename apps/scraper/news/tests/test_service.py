@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from uuid import uuid7
 
 from trend_contracts import (
     RAW_POST_SCHEMA_VERSION,
@@ -24,6 +25,7 @@ from news_scraper.collector import PublisherResult
 from news_scraper.config import PublisherSeed, ScraperSettings
 from news_scraper.service import NewsScraperService
 from scraper_shared.logging import configure_logging
+from scraper_shared.api.commands import PollCommand
 
 
 def raw_event() -> RawPostEvent:
@@ -87,6 +89,26 @@ class FakePublisher:
 
 class ServiceTests(unittest.TestCase):
     """Verify one-poll status and diagnostic artifact behavior."""
+
+    def test_backend_publisher_and_options_are_poll_local(self) -> None:
+        """Map complete RSS definitions and restore defaults on the following poll."""
+
+        service = self.service()
+        command = PollCommand(command_id=str(uuid7()), targets=[{
+            "kind": "SEED", "target_key": " NEW ", "display_name": "New Publisher",
+            "channel_config": {"publisher_id": "new.example", "feed_urls": ["https://new.example/rss"],
+                               "default_timezone": "Asia/Ho_Chi_Minh", "feed_path_prefixes": ["/rss"]},
+        }], options={"request_timeout_seconds": 9, "worker_count": 3, "item_limit_per_feed": 4})
+        with patch("news_scraper.service.discover_feed_urls", return_value=["https://new.example/rss"]) as discover, patch("news_scraper.service.collect_publisher", return_value=PublisherResult(self.seed, 1, 1, 0, 0, [])) as collect:
+            self.assertEqual(service.run_poll(command=command, poll_id="first").targets_requested, 1)
+            publisher = discover.call_args.args[0]
+            self.assertEqual((publisher.name, publisher.publisher_id, publisher.publisher_name), ("new", "new.example", "New Publisher"))
+            self.assertEqual(publisher.feed_urls, ("https://new.example/rss",))
+            self.assertEqual(publisher.default_timezone, "Asia/Ho_Chi_Minh")
+            self.assertEqual(collect.call_args.args[2:5], (4, 9, 3))
+            service.run_poll(command=PollCommand(command_id=str(uuid7()), targets=command.targets), poll_id="second")
+            self.assertEqual(collect.call_args.args[2:5], (10, 1, 1))
+        self.assertEqual(service._seeds, {"example": self.seed})
 
     def setUp(self) -> None:
         """Provide deterministic settings, seed, logger, and identifiers."""

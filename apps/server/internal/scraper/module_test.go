@@ -2,6 +2,7 @@ package scraper
 
 import (
 	"context"
+	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,7 +18,7 @@ import (
 // TestModuleRejectsMissingDependencies verifies invalid modules cannot register routes.
 func TestModuleRejectsMissingDependencies(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if _, err := NewModule(nil, logger); err == nil {
+	if _, err := NewModule(nil, logger, config.DefaultScraperConfig()); err == nil {
 		t.Fatal("expected nil database to be rejected")
 	}
 	gin.SetMode(gin.ReleaseMode)
@@ -35,7 +36,7 @@ func TestModuleRejectsMissingDependencies(t *testing.T) {
 	}
 }
 
-// TestModuleWiresRoutes verifies lazy composition and registration of all eight endpoints.
+// TestModuleWiresRoutes verifies lazy composition and registration of all thirteen endpoints.
 // MongoDB is intentionally unreachable; source validation must not access it.
 func TestModuleWiresRoutes(t *testing.T) {
 	client, err := mongo.Connect(options.Client().ApplyURI("mongodb://127.0.0.1:1"))
@@ -49,10 +50,10 @@ func TestModuleWiresRoutes(t *testing.T) {
 			t.Errorf("disconnect test client: %v", err)
 		}
 	})
-	if _, err := NewModule(client.Database("module_test"), nil); err == nil {
+	if _, err := NewModule(client.Database("module_test"), nil, config.DefaultScraperConfig()); err == nil {
 		t.Fatal("expected nil logger to be rejected")
 	}
-	module, err := NewModule(client.Database("module_test"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	module, err := NewModule(client.Database("module_test"), slog.New(slog.NewTextHandler(io.Discard, nil)), config.DefaultScraperConfig())
 	if err != nil {
 		t.Fatalf("build scraper module: %v", err)
 	}
@@ -65,6 +66,11 @@ func TestModuleWiresRoutes(t *testing.T) {
 		t.Fatalf("register scraper module: %v", err)
 	}
 	want := map[string]bool{
+		"GET /api/v1/scrapers/:source/runtime-config":                 true,
+		"GET /api/v1/scrapers":                                        true,
+		"POST /api/v1/scrapers/:source/runs":                          true,
+		"GET /api/v1/scrapers/runs":                                   true,
+		"GET /api/v1/scrapers/runs/:run_id":                           true,
 		"GET /api/v1/scrapers/:source/config":                         true,
 		"PUT /api/v1/scrapers/:source/config":                         true,
 		"GET /api/v1/scrapers/:source/seed-channels":                  true,

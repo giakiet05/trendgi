@@ -14,6 +14,25 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
+// TestConfigRepositoryNoOp preserves timestamps and revision while enforcing stale revisions.
+func TestConfigRepositoryNoOp(t *testing.T) {
+	repository, collection := newIntegrationRepository(t)
+	original := integrationConfig(time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC))
+	original.RuntimeOverrides = nil
+	if _, err := collection.InsertOne(context.Background(), original); err != nil {
+		t.Fatal(err)
+	}
+	for _, overrides := range []*model.RuntimeOverrides{nil, {}} {
+		got, err := repository.Replace(context.Background(), original.Source, original.Revision, model.ConfigReplacement{IsEnabled: original.IsEnabled, Schedule: original.Schedule, RuntimeOverrides: overrides})
+		if err != nil || got.Revision != original.Revision || !got.UpdatedAt.Equal(original.UpdatedAt) {
+			t.Fatalf("no-op wrote config: %#v %v", got, err)
+		}
+	}
+	if _, err := repository.Replace(context.Background(), original.Source, original.Revision-1, model.ConfigReplacement{IsEnabled: original.IsEnabled, Schedule: original.Schedule}); !errors.Is(err, model.ErrConfigRevisionConflict) {
+		t.Fatalf("stale no-op accepted: %v", err)
+	}
+}
+
 // TestConfigRepositoryFindAndReplace verifies BSON mapping and atomic replacement.
 func TestConfigRepositoryFindAndReplace(t *testing.T) {
 	repository, collection := newIntegrationRepository(t)

@@ -6,12 +6,17 @@ import asyncio
 import logging
 import threading
 import unittest
+from unittest.mock import patch
 from uuid import uuid4, uuid7
 
 from pydantic import ValidationError
 from trend_contracts import HealthStatus, Source
+from scraper_shared.api.commands import PollCommand, prepare_command, profile_targets
+from news_scraper.config import ScraperSettings
+from pathlib import Path
 
-from news_scraper.api.app import app
+
+from news_scraper.api.app import app, _lifespan
 from news_scraper.api.schemas import PollCommand, PollState
 from news_scraper.api.worker import (
     CommandConflictError,
@@ -23,6 +28,14 @@ from news_scraper.service import PollResult
 from scraper_shared.kafka import PublishError
 
 
+def target(value: str) -> dict:
+    """Build a complete backend command target for this source fixture."""
+
+    if value.startswith("keyword:"):
+        return {"kind": "KEYWORD", "query": value.removeprefix("keyword:")}
+    return {"kind": "SEED", "target_key": value, "display_name": value, "channel_config": {"publisher_id": value+".example", "feed_urls": ["https://example.com/rss"]}}
+
+
 class FakeService:
     """Return a deterministic result without network or Kafka dependencies."""
 
@@ -32,15 +45,22 @@ class FakeService:
         self.error = error
         self.calls: list[tuple[list[str] | None, str | None]] = []
 
+    def prepare_command(self, command: PollCommand) -> PollCommand:
+        """Resolve source defaults for the real queue without external I/O."""
+
+        return prepare_command(command, Source.NEWS, ScraperSettings("kafka:9092", "test", 1, Path("unused"), 1, 1, 10))
+
     def run_poll(
         self,
         selected_publishers: list[str] | None = None,
         _output_root=None,
         *,
         poll_id: str | None = None,
+        command: PollCommand | None = None,
     ) -> PollResult:
         """Capture the command and return a completed News poll result."""
 
+        selected_publishers = [item.target_key for item in command.targets]
         self.calls.append((selected_publishers, poll_id))
         if self.error is not None:
             raise self.error
@@ -74,13 +94,14 @@ class BlockingService(FakeService):
         output_root=None,
         *,
         poll_id: str | None = None,
+        command: PollCommand | None = None,
     ) -> PollResult:
         """Block the active poll until the test releases the worker thread."""
 
         self.started.set()
         if not self.release.wait(timeout=1):
             raise TimeoutError("test did not release blocking poll")
-        return super().run_poll(selected_publishers, output_root, poll_id=poll_id)
+        return super().run_poll(selected_publishers, output_root, poll_id=poll_id, command=command)
 
 
 async def wait_for_terminal(manager: PollManager, poll_id: str) -> None:
@@ -103,15 +124,15 @@ class CommandModelTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             PollCommand(command_id=str(uuid7()), targets=[])
         with self.assertRaises(ValidationError):
-            PollCommand(command_id=str(uuid7()), targets=["example", "example"])
+            PollCommand(command_id=str(uuid7()), targets=[target("example"), target("example")])
         with self.assertRaises(ValidationError):
             PollCommand(command_id=str(uuid7()), unexpected=True)
 
-    def test_application_exposes_only_the_four_control_endpoints(self) -> None:
+    def test_application_exposes_only_the_five_control_endpoints(self) -> None:
         """Keep the private HTTP surface limited to the agreed routes."""
 
         paths = set(app.openapi()["paths"])
-        self.assertEqual(paths, {"/internal/polls", "/internal/polls/{poll_id}", "/healthz", "/readyz"})
+        self.assertEqual(paths, {"/internal/polls", "/internal/polls/{poll_id}", "/internal/runtime-config", "/healthz", "/readyz"})
 
 
 class PollManagerTests(unittest.IsolatedAsyncioTestCase):
@@ -121,10 +142,10 @@ class PollManagerTests(unittest.IsolatedAsyncioTestCase):
         """Return immediately from submission and retain the completed counters."""
 
         service = FakeService()
-        manager = PollManager(service, {"example"}, logging.getLogger("test.news.api"), source=Source.NEWS)
+        manager = PollManager(service, logging.getLogger("test.news.api"), source=Source.NEWS)
         await manager.start()
         try:
-            command = PollCommand(command_id=str(uuid7()), targets=["example"])
+            command = PollCommand(command_id=str(uuid7()), targets=[target("example")])
             record, created = manager.submit(command)
             self.assertTrue(created)
             await asyncio.wait_for(wait_for_terminal(manager, record.poll_id), timeout=1)
@@ -139,28 +160,28 @@ class PollManagerTests(unittest.IsolatedAsyncioTestCase):
     async def test_replays_same_command_and_rejects_changed_payload(self) -> None:
         """Use command identity as the idempotency boundary across backend retries."""
 
-        manager = PollManager(FakeService(), {"example", "other"}, logging.getLogger("test.news.api"), source=Source.NEWS)
+        manager = PollManager(FakeService(), logging.getLogger("test.news.api"), source=Source.NEWS)
         await manager.start()
         try:
             command_id = str(uuid7())
-            first, created = manager.submit(PollCommand(command_id=command_id, targets=["example"]))
-            replay, replay_created = manager.submit(PollCommand(command_id=command_id, targets=["example"]))
+            first, created = manager.submit(PollCommand(command_id=command_id, targets=[target("example")]))
+            replay, replay_created = manager.submit(PollCommand(command_id=command_id, targets=[target("example")]))
             self.assertTrue(created)
             self.assertFalse(replay_created)
             self.assertEqual(first.poll_id, replay.poll_id)
             with self.assertRaises(CommandConflictError):
-                manager.submit(PollCommand(command_id=command_id, targets=["other"]))
+                manager.submit(PollCommand(command_id=command_id, targets=[target("other")]))
         finally:
             await manager.stop()
 
-    async def test_rejects_unknown_target_before_queueing(self) -> None:
+    async def test_rejects_invalid_target_before_queueing(self) -> None:
         """Return a validation failure without starting a doomed collection."""
 
-        manager = PollManager(FakeService(), {"example"}, logging.getLogger("test.news.api"), source=Source.NEWS)
+        manager = PollManager(FakeService(), logging.getLogger("test.news.api"), source=Source.NEWS)
         await manager.start()
         try:
             with self.assertRaises(InvalidTargetError):
-                manager.submit(PollCommand(command_id=str(uuid7()), targets=["missing"]))
+                manager.submit(PollCommand(command_id=str(uuid7()), targets=[target("keyword:unsupported")]))
         finally:
             await manager.stop()
 
@@ -169,13 +190,12 @@ class PollManagerTests(unittest.IsolatedAsyncioTestCase):
 
         manager = PollManager(
             FakeService(PublishError("broker unavailable")),
-            {"example"},
             logging.getLogger("test.news.api"),
             source=Source.NEWS,
         )
         await manager.start()
         try:
-            record, _created = manager.submit(PollCommand(command_id=str(uuid7()), targets=["example"]))
+            record, _created = manager.submit(PollCommand(command_id=str(uuid7()), targets=[target("example")]))
             await asyncio.wait_for(wait_for_terminal(manager, record.poll_id), timeout=1)
             self.assertEqual(record.state, PollState.FAILED)
             self.assertEqual(record.error.code, "PUBLISH_FAILED")
@@ -187,18 +207,33 @@ class PollManagerTests(unittest.IsolatedAsyncioTestCase):
         """Bound accepted work to one active poll and one pending poll."""
 
         service = BlockingService()
-        manager = PollManager(service, {"example"}, logging.getLogger("test.news.api"), source=Source.NEWS)
+        manager = PollManager(service, logging.getLogger("test.news.api"), source=Source.NEWS)
         await manager.start()
         try:
-            manager.submit(PollCommand(command_id=str(uuid7()), targets=["example"]))
+            manager.submit(PollCommand(command_id=str(uuid7()), targets=[target("example")]))
             started = await asyncio.to_thread(service.started.wait, 1)
             self.assertTrue(started)
-            manager.submit(PollCommand(command_id=str(uuid7()), targets=["example"]))
+            manager.submit(PollCommand(command_id=str(uuid7()), targets=[target("example")]))
             with self.assertRaises(PollQueueFullError):
-                manager.submit(PollCommand(command_id=str(uuid7()), targets=["example"]))
+                manager.submit(PollCommand(command_id=str(uuid7()), targets=[target("example")]))
         finally:
             service.release.set()
             await manager.stop()
+
+
+class BackendStartupTests(unittest.IsolatedAsyncioTestCase):
+    """Verify API startup is independent of development target files."""
+
+    async def test_startup_does_not_read_seed_or_keyword_files(self) -> None:
+        """Start an empty-target worker with offline process dependencies."""
+
+        with patch("news_scraper.api.app.load_settings", return_value=ScraperSettings("kafka:9092", "test", 1, Path("/missing/seeds.json"), 1, 1, 0)), \
+             patch("news_scraper.api.app.KafkaPublisher"), \
+             patch("pathlib.Path.read_text", side_effect=AssertionError("API must not read target files")):
+            async with _lifespan(app):
+                self.assertTrue(app.state.runtime.manager.is_running)
+                self.assertIsNone(app.state.runtime.setup_problem)
+        del app.state.runtime
 
 
 if __name__ == "__main__":

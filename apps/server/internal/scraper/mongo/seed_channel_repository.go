@@ -14,6 +14,19 @@ import (
 
 const seedChannelsCollection = "scraper_seed_channels"
 
+// FindActive returns all active source targets in stable ID order, without paging.
+func (r *SeedChannelRepository) FindActive(ctx context.Context, source model.Source) ([]model.SeedChannel, error) {
+	cursor, err := r.collection.Find(ctx, bson.M{"source": source, "is_active": true}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, classifyMongoError(ctx, "find active seeds", err)
+	}
+	items := make([]model.SeedChannel, 0)
+	if err := cursor.All(ctx, &items); err != nil {
+		return nil, classifyMongoError(ctx, "decode active seeds", err)
+	}
+	return items, nil
+}
+
 // SeedChannelRepository implements source-scoped seed persistence in MongoDB.
 type SeedChannelRepository struct {
 	collection *mongo.Collection

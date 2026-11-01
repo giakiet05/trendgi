@@ -4,14 +4,26 @@ import asyncio
 import json
 import logging
 import unittest
+from unittest.mock import patch
 from uuid import uuid7
 
 from trend_contracts import HealthStatus, Source
+from scraper_shared.api.commands import PollCommand, prepare_command, profile_targets
+from threads_scraper.config import ScraperSettings
+
 from scraper_shared.api.routes import ApiRuntime
-from threads_scraper.api.app import app
+from threads_scraper.api.app import app, _lifespan
 from threads_scraper.api.worker import PollManager
 from threads_scraper.errors import AuthRequiredError, CrawlTimeoutError
 from threads_scraper.service import PollResult
+
+
+def target(value: str) -> dict:
+    """Build a complete backend command target for this source fixture."""
+
+    if value.startswith("keyword:"):
+        return {"kind": "KEYWORD", "query": value.removeprefix("keyword:")}
+    return {"kind": "SEED", "target_key": value, "display_name": value, "channel_config": None}
 
 
 class FakeService:
@@ -24,11 +36,17 @@ class FakeService:
         self.selected = None
         self.failure = None
 
-    def run_poll(self, selected_targets=None, output_root=None, *, poll_id=None) -> PollResult:
+    def prepare_command(self, command: PollCommand) -> PollCommand:
+        """Resolve source defaults for the real queue without external I/O."""
+
+        return prepare_command(command, Source.THREADS, ScraperSettings("", ""))
+
+    def run_poll(self, selected_targets=None, output_root=None, *, poll_id=None, command=None) -> PollResult:
         """Record one invocation and return the common command counters."""
 
         self.calls += 1
-        self.selected = selected_targets
+        seeds, keywords = profile_targets(command)
+        self.selected = [*seeds, *keywords]
         if self.failure is not None:
             raise self.failure
         return PollResult(poll_id, HealthStatus.HEALTHY, 1, 0, 2, None)
@@ -79,7 +97,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
         self.service = FakeService()
         self.manager = PollManager(
-            self.service, {"example", "other"}, logging.getLogger("test.threads.api"), source=Source.THREADS,
+            self.service, logging.getLogger("test.threads.api"), source=Source.THREADS,
         )
         await self.manager.start()
         app.state.runtime = ApiRuntime(self.manager, FakePublisher(), Source.THREADS)
@@ -101,7 +119,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_accepts_executes_and_replays_without_duplicate_work(self) -> None:
         """Verify the complete HTTP command lifecycle using the actual shared worker."""
 
-        command = {"command_id": str(uuid7()), "targets": ["example"]}
+        command = {"command_id": str(uuid7()), "targets": [target("example")]}
         code, accepted = await request("POST", "/internal/polls", command)
         self.assertEqual(code, 202)
         self.assertEqual(accepted["source"], "threads")
@@ -117,14 +135,14 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(replay["poll_id"], accepted["poll_id"])
         self.assertEqual(self.service.calls, 1)
 
-    async def test_rejects_conflict_unknown_target_and_unknown_poll(self) -> None:
+    async def test_rejects_conflict_invalid_target_and_unknown_poll(self) -> None:
         """Return stable error codes for backend retry and validation decisions."""
 
         identity = str(uuid7())
-        await request("POST", "/internal/polls", {"command_id": identity, "targets": ["example"]})
-        code, body = await request("POST", "/internal/polls", {"command_id": identity, "targets": ["other"]})
+        await request("POST", "/internal/polls", {"command_id": identity, "targets": [target("example")]})
+        code, body = await request("POST", "/internal/polls", {"command_id": identity, "targets": [target("other")]})
         self.assertEqual((code, body["detail"]["code"]), (409, "COMMAND_ID_REUSED"))
-        code, body = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": ["unknown"]})
+        code, body = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": [target("bad/handle")]})
         self.assertEqual((code, body["detail"]["code"]), (422, "INVALID_TARGET"))
         code, body = await request("GET", "/internal/polls/unknown")
         self.assertEqual((code, body["detail"]["code"]), (404, "POLL_NOT_FOUND"))
@@ -135,7 +153,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         app.state.runtime = ApiRuntime(self.manager, FakePublisher(), Source.THREADS, "credentials_missing")
         code, body = await request("GET", "/readyz")
         self.assertEqual((code, body["reason"]), (503, "credentials_missing"))
-        code, _body = await request("POST", "/internal/polls", {"command_id": str(uuid7())})
+        code, _body = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": [target("example")]})
         self.assertEqual(code, 503)
         self.assertEqual(self.service.calls, 0)
 
@@ -143,7 +161,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         """Expose AUTH_REQUIRED rather than flattening source login errors."""
 
         self.service.failure = AuthRequiredError("Owner login is required")
-        _code, accepted = await request("POST", "/internal/polls", {"command_id": str(uuid7())})
+        _code, accepted = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": [target("example")]})
         for _attempt in range(100):
             _code, snapshot = await request("GET", "/internal/polls/" + accepted["poll_id"])
             if snapshot["state"] == "FAILED":
@@ -157,11 +175,11 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
         await self.manager.stop()
         self.manager = PollManager(
-            self.service, {"example", "keyword:sample topic"}, logging.getLogger("test.threads.api"), source=Source.THREADS,
+            self.service, logging.getLogger("test.threads.api"), source=Source.THREADS,
         )
         await self.manager.start()
         app.state.runtime = ApiRuntime(self.manager, FakePublisher(), Source.THREADS)
-        command = {"command_id": str(uuid7()), "targets": ["example", "keyword:sample topic"]}
+        command = {"command_id": str(uuid7()), "targets": [target("example"), target("keyword:sample topic")]}
         code, accepted = await request("POST", "/internal/polls", command)
         self.assertEqual(code, 202)
         await self.manager._queue.join()
@@ -176,13 +194,45 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         """Expose POLL_TIMEOUT through HTTP and retain a usable command worker."""
 
         self.service.failure = CrawlTimeoutError("POLL_TIMEOUT")
-        _code, accepted = await request("POST", "/internal/polls", {"command_id": str(uuid7())})
+        _code, accepted = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": [target("example")]})
         await self.manager._queue.join()
         _code, snapshot = await request("GET", "/internal/polls/" + accepted["poll_id"])
         self.assertEqual(snapshot["state"], "FAILED")
         self.assertEqual(snapshot["error"]["code"], "POLL_TIMEOUT")
         self.service.failure = None
-        _code, next_poll = await request("POST", "/internal/polls", {"command_id": str(uuid7())})
+        _code, next_poll = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": [target("example")]})
         await self.manager._queue.join()
         _code, snapshot = await request("GET", "/internal/polls/" + next_poll["poll_id"])
         self.assertEqual(snapshot["state"], "COMPLETED")
+
+    async def test_effective_options_participate_in_idempotency(self) -> None:
+        """Treat omitted defaults as equivalent and reject changes to limits or targets."""
+
+        command = {"command_id": str(uuid7()), "targets": [target("newcreator")]}
+        code, accepted = await request("POST", "/internal/polls", command)
+        self.assertEqual(code, 202)
+        await self.manager._queue.join()
+        code, replay = await request("POST", "/internal/polls", {**command, "options": {"seed_item_limit": 100}})
+        self.assertEqual((code, replay["poll_id"]), (200, accepted["poll_id"]))
+        for changed in (
+            {**command, "options": {"seed_item_limit": 5}},
+            {**command, "targets": [{**target("newcreator"), "display_name": "Changed"}]},
+        ):
+            code, body = await request("POST", "/internal/polls", changed)
+            self.assertEqual((code, body["detail"]["code"]), (409, "COMMAND_ID_REUSED"))
+        self.assertEqual(self.service.calls, 1)
+
+
+class BackendStartupTests(unittest.IsolatedAsyncioTestCase):
+    """Verify API startup is independent of development target files."""
+
+    async def test_startup_does_not_read_seed_or_keyword_files(self) -> None:
+        """Start an empty-target worker with offline process dependencies."""
+
+        with patch("threads_scraper.api.app.load_settings", return_value=ScraperSettings("example", "test-password")), \
+             patch("threads_scraper.api.app.KafkaPublisher"), \
+             patch("pathlib.Path.read_text", side_effect=AssertionError("API must not read target files")):
+            async with _lifespan(app):
+                self.assertTrue(app.state.runtime.manager.is_running)
+                self.assertIsNone(app.state.runtime.setup_problem)
+        del app.state.runtime

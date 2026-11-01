@@ -18,7 +18,8 @@ type ConfigRepository interface {
 	FindBySource(ctx context.Context, source model.Source) (model.ScraperConfig, error)
 
 	// Replace atomically replaces mutable fields only if the stored revision
-	// equals expectedRevision, increments revision, and sets updated_at in UTC.
+	// equals expectedRevision. Actual changes increment revision and set updated_at
+	// in UTC; semantic no-ops return the current document unchanged.
 	// model.Source and created_at are preserved. A nil model.RuntimeOverrides clears overrides.
 	// Missing configurations return model.ErrScraperNotFound; stale revisions return
 	// model.ErrConfigRevisionConflict; unavailable persistence returns

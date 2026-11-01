@@ -7,8 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
+from uuid import uuid7
 
 from scraper_shared.kafka import PublishError
+from scraper_shared.api.commands import PollCommand
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import AccessDeniedError, ChallengeRequiredError, CrawlTimeoutError, TargetUnavailableError
 from tiktok_scraper.parser import utc_now, video_event
@@ -80,6 +82,34 @@ def fake_browser(settings, deadline):
 
 class ServiceTests(unittest.TestCase):
     """Require real observation outcomes rather than treating normal returns as health."""
+
+    def test_backend_command_reuses_browser_and_isolates_overrides(self) -> None:
+        """Run new targets without seed files while retaining one persistent runtime."""
+
+        runtime = FakePersistentRuntime()
+        service = TikTokScraperService(ScraperSettings(), {}, self.publisher,
+            logging.getLogger("test.tiktok.command"), browser_runtime=runtime, sleep=lambda _delay: None,
+            sampler=lambda minimum, maximum: minimum)
+        command = PollCommand(command_id=str(uuid7()), targets=[
+            {"kind": "SEED", "target_key": "@NewCreator", "display_name": "New"},
+            {"kind": "KEYWORD", "query": " NEW TOPIC "},
+        ], options={"seed_item_limit": 7, "keyword_item_limit": 9, "target_delay_min_seconds": 0, "target_delay_max_seconds": 0})
+        service.start()
+        try:
+            with patch("tiktok_scraper.service.collect_profile", return_value=[]) as profile, patch("tiktok_scraper.service.collect_keyword", return_value=[]) as search:
+                self.assertEqual(service.run_poll(command=command).targets_requested, 2)
+                self.assertEqual(profile.call_args.args[1], "newcreator")
+                self.assertEqual(profile.call_args.args[2].seed_limit, 7)
+                self.assertEqual(search.call_args.args[1], "new topic")
+                self.assertEqual(search.call_args.args[2].keyword_limit, 9)
+                service.run_poll(command=PollCommand(command_id=str(uuid7()), targets=command.targets))
+                self.assertEqual(profile.call_args.args[2].seed_limit, 100)
+                self.assertEqual(profile.call_args.args[2].target_delay_min_seconds, 10)
+                self.assertEqual(search.call_args.args[2].keyword_limit, 1000)
+            self.assertEqual((runtime.started, runtime.closed, runtime.operations), (1, 0, 2))
+            self.assertEqual(service.target_names, set())
+        finally:
+            service.close()
 
     def setUp(self) -> None:
         """Bind exact targets with a fake browser and acknowledged publisher."""

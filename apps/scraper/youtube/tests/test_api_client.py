@@ -16,6 +16,18 @@ from youtube_scraper.timeouts import Deadline
 class ApiClientTests(unittest.TestCase):
     """Check request shape, error classification, redaction, and bounded response reads."""
 
+    def test_timeout_view_can_increase_or_decrease_without_mutating_client(self) -> None:
+        """Apply each poll's timeout while preserving the injected transport."""
+
+        response = self.opener.open.return_value.__enter__.return_value
+        for timeout in (60, 5):
+            response.read1.side_effect = [b'{"items": []}', b""]
+            self.client.with_timeout(timeout).get("videos", {}, Deadline.after(120))
+            self.assertEqual(self.opener.open.call_args.kwargs["timeout"], timeout)
+        response.read1.side_effect = [b'{"items": []}', b""]
+        self.client.get("videos", {}, Deadline.after(120))
+        self.assertEqual(self.opener.open.call_args.kwargs["timeout"], 30)
+
     def setUp(self) -> None:
         """Create a replaceable in-memory urllib opener and a fake API key."""
 

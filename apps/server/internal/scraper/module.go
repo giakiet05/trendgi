@@ -2,13 +2,17 @@
 package scraper
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/http/handler"
 	scraperrouter "github.com/giakiet05/thesis/apps/server/internal/scraper/http/router"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 	scrapermongo "github.com/giakiet05/thesis/apps/server/internal/scraper/mongo"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/remote"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/service"
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -16,15 +20,19 @@ import (
 
 // Module owns the wired scraper HTTP handlers; the application owns shared resources.
 type Module struct {
-	configHandler      *handler.ConfigHandler
-	seedChannelHandler *handler.SeedChannelHandler
-	keywordHandler     *handler.KeywordHandler
+	configHandler        *handler.ConfigHandler
+	runtimeConfigHandler *handler.RuntimeConfigHandler
+	seedChannelHandler   *handler.SeedChannelHandler
+	keywordHandler       *handler.KeywordHandler
+	runHandler           *handler.RunHandler
+	runService           *service.RunService
+	summaryHandler       *handler.SummaryHandler
 }
 
 // NewModule wires scraper repositories, services, and handlers from shared dependencies.
 // Nil database/logger or constructor failures return an error. It performs no
 // MongoDB operations and does not own or close the supplied database client.
-func NewModule(database *mongo.Database, logger *slog.Logger) (*Module, error) {
+func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.ScraperConfig) (*Module, error) {
 	if database == nil {
 		return nil, errors.New("MongoDB database is required")
 	}
@@ -67,8 +75,43 @@ func NewModule(database *mongo.Database, logger *slog.Logger) (*Module, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create keyword handler: %w", err)
 	}
-	return &Module{configHandler: configHandler, seedChannelHandler: seedHandler, keywordHandler: keywordHandler}, nil
+	runRepository, err := scrapermongo.NewRunRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create run repository: %w", err)
+	}
+	client, err := remote.NewClient(map[model.Source]string{model.SourceThreads: cfg.ThreadsURL, model.SourceTikTok: cfg.TikTokURL, model.SourceYouTube: cfg.YouTubeURL, model.SourceNews: cfg.NewsURL}, cfg.RequestTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("create scraper client: %w", err)
+	}
+	runtimeService, err := service.NewRuntimeConfigService(client)
+	if err != nil {
+		return nil, fmt.Errorf("create runtime config service: %w", err)
+	}
+	runtimeHandler, err := handler.NewRuntimeConfigHandler(runtimeService, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create runtime config handler: %w", err)
+	}
+	runService, err := service.NewRunService(service.RunDependencies{Runs: runRepository, Configs: configRepository, Seeds: seedRepository, Keywords: keywordRepository, Client: client, Logger: logger}, service.RunOptions{PollInterval: cfg.PollInterval, UnavailableTimeout: cfg.UnavailableTimeout})
+	if err != nil {
+		return nil, fmt.Errorf("create run service: %w", err)
+	}
+	runHandler, err := handler.NewRunHandler(runService, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create run handler: %w", err)
+	}
+	summaryService, err := service.NewSummaryService(configRepository, runRepository, client, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create scraper summary service: %w", err)
+	}
+	summaryHandler, err := handler.NewSummaryHandler(summaryService, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create scraper summary handler: %w", err)
+	}
+	return &Module{runtimeConfigHandler: runtimeHandler, configHandler: configHandler, seedChannelHandler: seedHandler, keywordHandler: keywordHandler, runHandler: runHandler, runService: runService, summaryHandler: summaryHandler}, nil
 }
+
+// Run tracks active scraper commands until cancellation; the app owns its lifetime.
+func (m *Module) Run(ctx context.Context) { m.runService.Run(ctx) }
 
 // RegisterRoutes attaches source-scoped endpoints to the supplied scraper group.
 // Nil groups or incomplete modules fail before registering any endpoint.
@@ -76,10 +119,16 @@ func (m *Module) RegisterRoutes(scrapers *gin.RouterGroup) error {
 	if scrapers == nil {
 		return errors.New("scraper route group is required")
 	}
-	if m == nil || m.configHandler == nil || m.seedChannelHandler == nil || m.keywordHandler == nil {
+	if m == nil || m.runtimeConfigHandler == nil || m.configHandler == nil || m.seedChannelHandler == nil || m.keywordHandler == nil || m.runHandler == nil || m.summaryHandler == nil {
 		return errors.New("scraper module is not initialized")
 	}
 	sourceRoutes := scrapers.Group("/:source")
+	if err := scraperrouter.RegisterRuntimeConfigRoutes(sourceRoutes, m.runtimeConfigHandler); err != nil {
+		return fmt.Errorf("register runtime config route: %w", err)
+	}
+	if err := scraperrouter.RegisterSummaryRoutes(scrapers, m.summaryHandler); err != nil {
+		return err
+	}
 	if err := scraperrouter.RegisterConfigRoutes(sourceRoutes, m.configHandler); err != nil {
 		return fmt.Errorf("register scraper config routes: %w", err)
 	}
@@ -89,5 +138,5 @@ func (m *Module) RegisterRoutes(scrapers *gin.RouterGroup) error {
 	if err := scraperrouter.RegisterKeywordRoutes(sourceRoutes, m.keywordHandler); err != nil {
 		return fmt.Errorf("register keyword routes: %w", err)
 	}
-	return nil
+	return scraperrouter.RegisterRunRoutes(scrapers, m.runHandler)
 }

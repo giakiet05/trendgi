@@ -21,6 +21,7 @@ func TestAppKeywordFlow(t *testing.T) {
 	}
 	application, err := New(config.Config{
 		Environment: config.EnvironmentTest,
+		Scrapers:    config.DefaultScraperConfig(),
 		HTTP:        config.HTTPConfig{ReadinessTimeout: time.Second, ShutdownTimeout: time.Second},
 		MongoDB:     config.MongoDBConfig{URI: uri, Database: fmt.Sprintf("trend_keyword_http_test_%d", time.Now().UnixNano()), ConnectTimeout: time.Second, OperationTimeout: 5 * time.Second, MaxPoolSize: 5},
 	}, testLogger())

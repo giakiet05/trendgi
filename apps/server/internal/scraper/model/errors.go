@@ -6,6 +6,24 @@ import (
 )
 
 var (
+	// ErrScraperRunNotFound indicates a missing durable run or command.
+	ErrScraperRunNotFound = errors.New("scraper run not found")
+	// ErrInvalidRunID indicates an invalid canonical UUIDv7 run identity.
+	ErrInvalidRunID = errors.New("invalid run ID")
+	// ErrInvalidCommandID indicates an invalid Idempotency-Key header.
+	ErrInvalidCommandID = errors.New("invalid idempotency key")
+	// ErrIdempotencyKeyReused indicates a command owned by a different source.
+	ErrIdempotencyKeyReused = errors.New("idempotency key reused")
+	// ErrScraperRunAlreadyActive indicates an existing queued or running command.
+	ErrScraperRunAlreadyActive = errors.New("scraper run already active")
+	// ErrScraperDisabled indicates an administratively disabled source.
+	ErrScraperDisabled = errors.New("scraper disabled")
+	// ErrNoActiveTargets indicates that no configured targets can be dispatched.
+	ErrNoActiveTargets = errors.New("no active scraper targets")
+	// ErrScraperUnavailable indicates an unconfirmed private API outcome.
+	ErrScraperUnavailable = errors.New("scraper unavailable")
+	// ErrPollNotFound indicates a lost or evicted private scraper snapshot.
+	ErrPollNotFound = errors.New("scraper poll not found")
 	// ErrScraperNotFound indicates an unsupported source or missing configuration.
 	ErrScraperNotFound = errors.New("scraper not found")
 	// ErrConfigRevisionConflict indicates a stale expected configuration revision.

@@ -2,7 +2,7 @@
 
 The News scraper collects configured official RSS sources, maps each article directly to `RawPostEvent`, publishes acknowledged records to `raw-news`, and emits one final `SourceHealthEvent` to `source-health`.
 
-Publisher seeds are data in `seeds.json`. Runtime and deployment settings come from environment variables documented in `.env.example`. The implementation reuses the discovery, bounded HTTP fetch, timestamp handling, canonical URL, and cross-feed deduplication rules proven in `apps/experiments/news/news_experiment.py`.
+CLI publisher seeds are data in `seeds.json`; the API receives complete publisher definitions from the backend without reading that file. Runtime and deployment defaults come from environment variables documented in `.env.example`. The implementation reuses the discovery, bounded HTTP fetch, timestamp handling, canonical URL, and cross-feed deduplication rules proven in `apps/experiments/news/news_experiment.py`.
 
 ## Private control API
 
@@ -24,7 +24,13 @@ GET  /healthz
 GET  /readyz
 ```
 
-`POST /internal/polls` accepts a UUIDv7 `command_id` and an optional nonempty `targets` array of publisher seed names. A new command returns `202 Accepted`; an idempotent replay returns the existing poll with `200 OK`. The backend polls the status resource while raw records continue through Kafka rather than HTTP.
+`POST /internal/polls` accepts a UUIDv7 `command_id` and a required nonempty `targets` array of complete publisher definitions:
+
+```json
+{"command_id":"01900000-0000-7000-8000-000000000001","targets":[{"kind":"SEED","target_key":"example","display_name":"Example","channel_config":{"publisher_id":"example.com","feed_urls":["https://example.com/rss"]}}],"options":{"request_timeout_seconds":20,"worker_count":8,"item_limit_per_feed":100}}
+```
+
+News rejects keyword targets. Omitted options use environment defaults; an omitted item limit preserves `NEWS_LIMIT_PER_FEED=0` as unlimited, while explicit limits must be positive. Overrides affect only that poll. A new command returns `202 Accepted`; an identical effective replay returns the existing poll with `200 OK`; changed targets/options for the same ID return `409 COMMAND_ID_REUSED`. The backend polls status while raw records flow only through Kafka.
 
 Start the API with Kafka and initialized topics:
 
@@ -79,3 +85,7 @@ docker compose -f deploy/docker-compose.yml --profile tools up -d kafbat-ui
 ```
 
 Open `http://localhost:8081`, select the `local` cluster, then inspect `Topics` → `raw-news` → `Messages` or `Topics` → `source-health` → `Messages`.
+
+### Runtime defaults
+
+`GET /internal/runtime-config` exposes only allowlisted numeric startup defaults to the Backend. It does not expose credentials, broker settings, or paths and does not change active runs. The public proxy and no-op update rules are defined in `docs/04-api.md`. Existing containers must be rebuilt to expose this route.

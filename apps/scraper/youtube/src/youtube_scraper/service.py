@@ -9,6 +9,7 @@ from typing import Callable, Iterable, Protocol
 from uuid import uuid7
 
 from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent
+from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command, profile_targets
 from scraper_shared.logging import log_event
 from scraper_shared.validation import validate_raw_post, validate_source_health
 
@@ -76,21 +77,36 @@ class YouTubeScraperService:
 
     @property
     def target_names(self) -> set[str]:
-        """Expose configured channel IDs and keyword IDs to the private API."""
+        """Expose local channel and keyword IDs for standalone CLI selection."""
 
         return self._seeds.keys() | self._keywords.keys()
 
+    def prepare_command(self, command: PollCommand) -> PollCommand:
+        """Validate backend targets and freeze effective defaults before queueing."""
+
+        return prepare_command(command, Source.YOUTUBE, self._settings)
+
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
-        *, poll_id: str | None = None,
+        *, poll_id: str | None = None, command: PollCommand | None = None,
     ) -> PollResult:
         """Publish deduplicated observations and health, retaining partial data on failures."""
 
-        names = list(dict.fromkeys(selected_targets if selected_targets is not None else [*self._seeds, *self._keywords]))
-        if not names or set(names) - self.target_names:
+        settings, seeds, keywords = self._settings, self._seeds, self._keywords
+        if command is not None:
+            command = self.prepare_command(command)
+            settings = command_settings(settings, command, Source.YOUTUBE)
+            seeds, keywords = profile_targets(command)
+            seeds = {target.target_key: {"channel_id": target.target_key, "name": target.display_name,
+                     "group": target.channel_config.group if target.channel_config is not None else ""}
+                     for target in command.targets if isinstance(target, SeedTarget)}
+        client = self._client.with_timeout(settings.request_timeout_seconds) if command is not None else self._client
+
+        names = list(dict.fromkeys(selected_targets if selected_targets is not None else [*seeds, *keywords]))
+        if not names or set(names) - (seeds.keys() | keywords.keys()):
             raise ValueError("YouTube poll requires known nonempty targets")
         poll_id = poll_id or str(uuid7())
-        deadline = Deadline.after(self._settings.poll_timeout_seconds)
+        deadline = Deadline.after(settings.poll_timeout_seconds)
         log_event(self._logger, logging.INFO, "poll_started", source=Source.YOUTUBE, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
         failed = completed = 0
@@ -98,13 +114,13 @@ class YouTubeScraperService:
         try:
             for index, name in enumerate(names):
                 deadline.remaining()
-                if index and self._settings.delay_seconds:
-                    self._sleep(deadline.timeout(self._settings.delay_seconds))
+                if index and settings.delay_seconds:
+                    self._sleep(deadline.timeout(settings.delay_seconds))
                     deadline.remaining()
                 try:
                     found = (
-                        collect_keyword(self._client, self._keywords[name], self._settings, poll_deadline=deadline)
-                        if name in self._keywords else collect_seed(self._client, name, self._settings, poll_deadline=deadline)
+                        collect_keyword(client, keywords[name], settings, poll_deadline=deadline)
+                        if name in keywords else collect_seed(client, name, settings, poll_deadline=deadline)
                     )
                 except YouTubeError as error:
                     for event in error.events:

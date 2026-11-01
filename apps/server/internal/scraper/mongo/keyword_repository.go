@@ -15,6 +15,19 @@ import (
 
 const keywordsCollection = "scraper_keywords"
 
+// FindActive returns every active source keyword in stable ID order.
+func (r *KeywordRepository) FindActive(ctx context.Context, source model.Source) ([]model.ScraperKeyword, error) {
+	cursor, err := r.collection.Find(ctx, bson.M{"source": source, "is_active": true}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, classifyMongoError(ctx, "find active keywords", err)
+	}
+	items := make([]model.ScraperKeyword, 0)
+	if err := cursor.All(ctx, &items); err != nil {
+		return nil, classifyMongoError(ctx, "decode active keywords", err)
+	}
+	return items, nil
+}
+
 // KeywordRepository implements source-local keyword persistence in MongoDB.
 type KeywordRepository struct {
 	collection *mongo.Collection

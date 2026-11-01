@@ -13,6 +13,7 @@ This revision governs the Backend API required to configure and orchestrate the 
 - All scraper-control routes share `/api/v1/scrapers`. Cross-source run history uses `/scrapers/runs`; source-specific dispatch uses `/scrapers/{source}/runs`.
 - Supported sources are `threads`, `tiktok`, `youtube`, and `news`.
 - Every business route requires `Authorization: Bearer <token>` with the `admin` role. Authentication implementation is outside this resource contract.
+- Authentication above is the intended access policy, not implemented middleware. The current User/Admin dashboard is for trusted internal deployment, has no login, and its workspace tabs do not enforce permissions.
 - `/healthz` and `/readyz` are public deployment probes outside `/api/v1`.
 - Backend is the only MongoDB client in the scraper control plane. Scrapers never access MongoDB.
 - Backend reads scraper configuration, seed channels, and keywords from MongoDB and sends complete target definitions in each private poll command.
@@ -225,6 +226,7 @@ News requires `rss_index_url`, at least one `feed_urls` entry, or both. `display
 | :---: | :--- | :--- |
 | GET | `/api/v1/scrapers` | List source summaries, readiness, and latest runs. |
 | GET | `/api/v1/scrapers/{source}/config` | Read one scraper configuration. |
+| GET | `/api/v1/scrapers/{source}/runtime-config` | Read safe startup defaults from the scraper. |
 | PUT | `/api/v1/scrapers/{source}/config` | Replace mutable scraper configuration. |
 | GET | `/api/v1/scrapers/{source}/seed-channels` | List source seed channels. |
 | POST | `/api/v1/scrapers/{source}/seed-channels` | Create a seed channel. |
@@ -244,11 +246,13 @@ News requires `rss_index_url`, at least one `feed_urls` entry, or both. `display
 
 #### GET `/api/v1/scrapers`
 
-Returns exactly four summary objects. Each contains `source`, `is_enabled`, `schedule`, `revision`, `service_status`, and `last_run`.
+Returns exactly four summary objects in Threads, TikTok, YouTube, News order. Each contains `source`, `is_configured`, `is_enabled`, `schedule`, `revision`, `service_status`, and `last_run`.
 
+- `is_configured` is `false` if the source has no config document; `is_enabled`, `schedule`, and `revision` are then `null`. The entry remains present, readiness is still probed, and existing run history is retained. No default config is written.
 - `service_status` is `READY`, `NOT_READY`, or `UNREACHABLE`, based on a bounded private probe. Failure of one scraper does not fail the whole response.
+- Private `/readyz` probes run concurrently with the configured scraper request timeout. Service readiness is independent from the last run's `health_status`.
 - `last_run` is the latest ScraperRun for the source or `null`.
-- Success: `200` with an array. MongoDB failure: `503 DATABASE_UNAVAILABLE`.
+- The endpoint accepts no query parameters or body. Success: `200` with an array. Invalid query: `400 INVALID_QUERY_PARAMETER`; unexpected body: `400 MALFORMED_REQUEST`; MongoDB failure: `503 DATABASE_UNAVAILABLE`.
 
 #### GET `/api/v1/scrapers/{source}/config`
 
@@ -279,8 +283,32 @@ Returns exactly four summary objects. Each contains `source`, `is_enabled`, `sch
 | `schedule` | object | Yes | Complete schedule from §3.1. |
 | `runtime_overrides` | object or null | Yes | Source-specific closed object from §3.1. |
 
-- Success: `200` with the updated ScraperConfig and incremented revision.
+- Success: `200` with ScraperConfig. A real change increments `revision` and updates `updated_at`; a semantic no-op preserves both. `null` and an empty runtime override object both mean inheritance. Explicit overrides remain distinct from inheritance, even when equal to today's defaults.
+- The expected revision is checked before no-op comparison. A stale request still returns `409`, even if its values match the current configuration.
 - Failures: `404 SCRAPER_NOT_FOUND`; `409 CONFIG_REVISION_CONFLICT`; `422 VALIDATION_FAILED`; `503 DATABASE_UNAVAILABLE`.
+
+#### GET `/api/v1/scrapers/{source}/runtime-config`
+
+Read-only admin control operation under the shared access policy. Required path `source` uses the source enum. No query parameters or body are accepted. The Backend calls the source's private `/internal/runtime-config` with its configured request timeout; MongoDB configuration is not required or modified.
+
+Success: `200`, `Cache-Control: no-store`, with the project success envelope:
+
+```json
+{
+  "success": true,
+  "data": {
+    "source": "news",
+    "defaults": {"request_timeout_seconds": 20, "worker_count": 8, "item_limit_per_feed": 0},
+    "observed_at": "2026-11-01T10:00:00Z"
+  }
+}
+```
+
+`defaults` contains exactly the numeric option names allowed for this source in §3.1. Values come from the running scraper's validated startup environment, not hardcoded Backend defaults. News may report `item_limit_per_feed=0` for its inherited unlimited setting; explicit overrides still require a positive limit. `observed_at` is the Backend read time in UTC.
+
+The UI combines saved overrides with these defaults to display next-run effective settings. Existing active runs retain their accepted settings snapshot. Clearing overrides means inheritance; resetting a form discards unsaved changes without issuing a PUT.
+
+Failures: `400 MALFORMED_REQUEST` for body/query inputs; `404 SCRAPER_NOT_FOUND` for unsupported sources; `503 SCRAPER_UNAVAILABLE` for an unreachable/old scraper, a non-200 private response, or an incomplete/invalid projection. Failures never become guessed defaults or a demo fallback. Credentials, broker addresses, session paths, and browser settings are excluded.
 
 ### 5.2 Seed channels
 
@@ -368,7 +396,7 @@ There is no delete endpoint. Set `is_active=false` to retain history.
 - The same key and effective source returns the original run with `200`. A new accepted run returns `202` with ScraperRun and `Location: /api/v1/scrapers/runs/{id}`.
 - Other failures: `400 MALFORMED_REQUEST`; `404 SCRAPER_NOT_FOUND`; `409 SCRAPER_DISABLED`, `NO_ACTIVE_TARGETS`, `SCRAPER_RUN_ALREADY_ACTIVE`, or `IDEMPOTENCY_KEY_REUSED`; `503 DATABASE_UNAVAILABLE` or `SCRAPER_UNAVAILABLE`.
 
-Scheduled dispatch uses the same internal service operation, generates its own UUIDv7 command ID, and records `trigger=SCHEDULED`. A disabled schedule creates no run.
+Scheduled dispatch is deferred. Its planned behavior is to generate its own UUIDv7 command ID and record `trigger=SCHEDULED`. A disabled schedule creates no run.
 
 #### GET `/api/v1/scrapers/runs`
 
@@ -400,11 +428,15 @@ Probe responses do not use the business envelope. Individual scraper failure doe
 
 ## 6. Private Backend-to-Scraper Contract
 
-The four scraper services expose the same routes on the private Docker network. Browser clients cannot call them. Service authentication will use a deployment Bearer token when the current private API is upgraded.
+The four scraper services expose the same routes on the private Docker network. Browser clients cannot call them. Service authentication is not implemented yet; deployment Bearer-token integration remains pending.
+
+### GET `/internal/runtime-config`
+
+Returns `200` with `{"source":"news","defaults":{"request_timeout_seconds":20,"worker_count":8,"item_limit_per_feed":0}}`, using the operational field mapping in §3.1 for each source. There is no request payload. Settings are projected from the immutable startup settings object through an allowlist, never by serializing the whole object. Process state or unavailable startup defaults return `503`; browser/Kafka readiness is not required to inspect defaults. This endpoint does not reload env files, change process settings, read MongoDB, or alter accepted commands.
 
 ### 6.1 POST `/internal/polls`
 
-The upgraded request replaces the current file-backed target-name selection:
+The implemented request replaces file-backed target-name selection; API startup does not read seed or keyword files:
 
 ```json
 {
@@ -428,6 +460,7 @@ Rules:
 - `targets` is a nonempty array of complete target definitions. Backend database IDs are not required by the scraper.
 - `SEED` uses the source-specific shape in §3.2. `KEYWORD` contains only the normalized query and is invalid for News.
 - `options` is optional. Omitted fields use scraper environment defaults.
+- Effective options are frozen when accepted and do not change process defaults or the next poll. For TikTok, delay bounds are checked after merging overrides with environment defaults. News retains its environment convention `NEWS_LIMIT_PER_FEED=0` for unlimited work when the override is omitted; an explicit `item_limit_per_feed` must be positive.
 - Reusing a command ID with the identical effective body returns the existing snapshot with `200`; reuse with a different body returns `409 COMMAND_ID_REUSED`.
 - A new command returns `202`. Invalid source-specific targets return `422 INVALID_TARGET`; a full queue returns `409 SCRAPER_BUSY`; unavailable initialization returns `503 SCRAPER_NOT_READY`.
 
@@ -480,8 +513,8 @@ They require separate discussion after scraper-control Backend implementation.
 
 ## 9. Required Cross-Document Follow-up
 
-Before Backend implementation is considered complete:
+Manual run persistence, dispatch, history, and background tracking are implemented. The Backend freezes targets and supplied overrides before dispatch, retries an ambiguous submission once with the same command, and reconciles persisted active runs after restart. Missing polls or prolonged loss of contact become `UNKNOWN`; transient polling failures retain the last confirmed state. `SCRAPER_REQUEST_TIMEOUT`, `SCRAPER_POLL_INTERVAL`, and `SCRAPER_UNAVAILABLE_TIMEOUT` configure these bounds.
 
-1. Add `UNKNOWN` to `scraper_runs.status` and add nullable `health_status` to the MongoDB schema.
-2. Upgrade the shared scraper PollCommand from configured target names to the complete `targets[]` and optional `options` contract in §6.
-3. Define the concrete Bearer-token validation mechanism before exposing `/api/v1` outside the trusted deployment boundary.
+Verified on 2026-11-01 with a real News RSS crawl: Backend POST returned `202`, the run completed `HEALTHY` with two new validated `raw-news` records and one `source-health` record in an isolated Kafka broker, and replay returned `200` with the original run. Other sources have automated contract tests; their authenticated live crawls were not repeated for this change.
+
+Scheduling and Bearer-token validation remain pending. Processor and analytical APIs remain deferred.

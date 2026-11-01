@@ -6,7 +6,9 @@ Cấu trúc được chốt ngày 01/11/2026 tại `apps/server`.
 
 Server dùng Go và Gin theo modular monolith. Một process phục vụ API và các tác vụ điều phối; `cmd/bootstrap` là lệnh quản trị riêng trong cùng Go module. Mỗi module nghiệp vụ tự wiring bằng `module.go`; `app.go` quản lý tài nguyên dùng chung và vòng đời ứng dụng.
 
-Module `scraper` hiện có config và seed channel. Keyword, run, scheduler và tracker được bổ sung khi triển khai. Các module Processor, Topic và Trend được tạo theo phạm vi được duyệt sau này.
+Module `scraper` hiện có tổng quan nguồn, config, seed channel, keyword, manual run và tracker. Tổng quan probe các scraper song song và giữ đủ bốn source kể cả khi thiếu config. Scheduler chưa triển khai. Các module Processor, Topic và Trend được tạo theo phạm vi được duyệt sau này.
+
+Luồng đọc runtime defaults: `http/router/runtime_config_routes.go` → `http/handler/runtime_config_handler.go` → `service/runtime_config_service.go` → `remote/runtime_config.go`. Model và DTO tương ứng là `model/runtime_config.go` và `http/dto/runtime_config_dto.go`. Luồng này không dùng repository: chỉ đọc projection an toàn từ scraper; không lưu defaults vào MongoDB. Config PUT vẫn qua repository, bỏ qua ghi nếu không có thay đổi và giữ kiểm tra revision.
 
 ## 2. Cây thư mục hiện tại
 
@@ -30,15 +32,20 @@ apps/server/
 │       │   ├── config.go
 │       │   ├── seed_channel.go
 │       │   ├── keyword.go
+│       │   ├── run.go
+│       │   ├── summary.go
 │       │   └── errors.go
 │       ├── service/
 │       │   ├── config_service.go
 │       │   ├── seed_channel_service.go
-│       │   └── keyword_service.go
+│       │   ├── keyword_service.go
+│       │   ├── run_service.go
+│       │   └── summary_service.go
 │       ├── mongo/
 │       │   ├── config_repository.go
 │       │   ├── seed_channel_repository.go
 │       │   ├── keyword_repository.go
+│       │   ├── run_repository.go
 │       │   ├── indexes.go
 │       │   └── errors.go
 │       ├── http/
@@ -46,17 +53,25 @@ apps/server/
 │       │   │   ├── config_dto.go
 │       │   │   ├── seed_channel_dto.go
 │       │   │   ├── keyword_dto.go
+│       │   │   ├── run_dto.go
+│       │   │   ├── summary_dto.go
 │       │   │   └── errors.go
 │       │   ├── handler/
 │       │   │   ├── config_handler.go
 │       │   │   ├── seed_channel_handler.go
 │       │   │   ├── keyword_handler.go
+│       │   │   ├── run_handler.go
+│       │   │   ├── summary_handler.go
 │       │   │   └── errors.go
 │       │   └── router/
 │       │       ├── config_routes.go
 │       │       ├── seed_channel_routes.go
-│       │       └── keyword_routes.go
+│       │       ├── keyword_routes.go
+│       │       ├── run_routes.go
+│       │       └── summary_routes.go
 │       └── remote/
+│           ├── client.go
+│           └── readiness.go
 ├── go.mod
 ├── go.sum
 ├── Dockerfile
@@ -64,7 +79,9 @@ apps/server/
 └── README.md
 ```
 
-`remote/` hiện chưa có implementation. Test nằm cạnh code; HTTP tests dùng package `handler_test` để đi qua router thật mà không tạo vòng import.
+`remote/client.go` gọi private poll API bằng `net/http`, giới hạn timeout và kích thước response. Test nằm cạnh code; HTTP tests dùng package `handler_test` để đi qua router thật mà không tạo vòng import.
+
+Thứ tự đọc luồng run: `model/run.go` → `http/router/run_routes.go` → `http/handler/run_handler.go` và `http/dto/run_dto.go` → `service/run_service.go` → `mongo/run_repository.go` → `remote/client.go` → `module.go` và `app/app.go`. Test `app/run_integration_test.go` đi qua toàn bộ wiring với MongoDB thật và private HTTP giả lập.
 
 ## 3. Trách nhiệm
 
@@ -76,13 +93,13 @@ apps/server/
 | `config` | Load và validate environment của server. |
 | `httpserver` | Router chung, middleware, JSON decoder, response envelope và probes. |
 | `infrastructure/mongodb` | Connection pool, database handle, readiness và disconnect dùng chung. |
-| `scraper/module.go` | Tạo repository → service → handler; nhận scraper group, tạo `/:source` và gom đăng ký các nhóm config/seed/keyword. Không sở hữu MongoDB client. |
+| `scraper/module.go` | Tạo repository → service → handler và remote client; gom đăng ký summary/config/seed/keyword/run. App khởi động và dừng tracker qua `Module.Run(ctx)`. Không sở hữu MongoDB client. |
 | `scraper/model` | Struct, enum, lỗi nghiệp vụ và quy tắc list dùng chung; giữ BSON tag trong MVP. |
 | `scraper/service` | Validation, normalization và logic nghiệp vụ; repository interface nằm trong file service tương ứng, trước struct service. |
 | `scraper/mongo` | Implement repository, query, atomic update, indexes và chuyển lỗi MongoDB. |
 | `scraper/http/dto` | Request/response JSON, required field, source-specific payload, query parsing và lỗi input. |
 | `scraper/http/handler` | Nhận request, gọi service qua interface do handler định nghĩa, map response/error. |
-| `scraper/http/router` | Mỗi file đăng ký một resource bằng relative path: `/config`, `/seed-channels` hoặc `/keywords`. |
+| `scraper/http/router` | Mỗi file đăng ký một resource; `run_routes.go` chứa POST `/:source/runs` và GET `/runs`, `/runs/:run_id` dưới scraper group. |
 
 ## 4. Hướng phụ thuộc và wiring
 

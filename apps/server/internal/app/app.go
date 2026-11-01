@@ -16,12 +16,13 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/scraper"
 )
 
-// Application owns the HTTP server and its graceful shutdown lifecycle.
+// Application owns HTTP serving, scraper tracking, and shared resource shutdown.
 type Application struct {
 	logger          *slog.Logger
 	server          *http.Server
 	mongoDB         *mongodb.Client
 	shutdownTimeout time.Duration
+	scrapers        *scraper.Module
 }
 
 // New builds an Application from validated configuration and shared dependencies.
@@ -41,7 +42,7 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		return nil, fmt.Errorf("connect MongoDB: %w", err)
 	}
 
-	scraperModule, err := scraper.NewModule(mongoClient.Database(), logger)
+	scraperModule, err := scraper.NewModule(mongoClient.Database(), logger, cfg.Scrapers)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build scraper module: %w", err))
@@ -69,8 +70,9 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	}
 
 	return &Application{
-		logger:  logger,
-		mongoDB: mongoClient,
+		logger:   logger,
+		mongoDB:  mongoClient,
+		scrapers: scraperModule,
 		server: &http.Server{
 			Addr:              ":" + strconv.Itoa(cfg.HTTP.Port),
 			Handler:           router,
@@ -93,6 +95,15 @@ func (a *Application) Run(ctx context.Context) (runErr error) {
 	}()
 
 	serverErrors := make(chan error, 1)
+	trackerCtx, stopTracker := context.WithCancel(ctx)
+	trackerDone := make(chan struct{})
+	go func() {
+		defer close(trackerDone)
+		if a.scrapers != nil {
+			a.scrapers.Run(trackerCtx)
+		}
+	}()
+	defer func() { stopTracker(); <-trackerDone }()
 
 	go func() {
 		a.logger.Info("HTTP server started", "address", a.server.Addr)

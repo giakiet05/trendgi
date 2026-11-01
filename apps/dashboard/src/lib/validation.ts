@@ -1,0 +1,75 @@
+import { ApiError } from '../data/client';
+import type { Schedule, SeedInput, Source } from '../data/contracts';
+
+export const overrideFields: Record<Source, string[]> = {
+  threads: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_seconds'],
+  tiktok: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_min_seconds', 'target_delay_max_seconds'],
+  youtube: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'request_timeout_seconds', 'target_delay_seconds'],
+  news: ['request_timeout_seconds', 'worker_count', 'item_limit_per_feed'],
+};
+export const fieldLabels: Record<string, string> = {
+  seed_item_limit: 'Items per seed', keyword_item_limit: 'Items per keyword', seed_timeout_seconds: 'Seed timeout (seconds)', keyword_timeout_seconds: 'Keyword timeout (seconds)', poll_timeout_seconds: 'Run timeout (seconds)', request_timeout_seconds: 'Request timeout (seconds)', target_delay_seconds: 'Target delay (seconds)', target_delay_min_seconds: 'Minimum delay (seconds)', target_delay_max_seconds: 'Maximum delay (seconds)', worker_count: 'Worker count', item_limit_per_feed: 'Items per RSS feed',
+};
+
+/** Return a stable field-level error compatible with real backend errors. */
+export function invalid(field: string, message: string): never { throw new ApiError('VALIDATION_FAILED', 'Check the fields below.', [{ field, message }], undefined, 422); }
+
+/** Validate local scheduling input without implying a scheduler is implemented. */
+export function validateSchedule(schedule: Schedule): void {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.anchor_time)) invalid('schedule.anchor_time', 'Enter a time in HH:mm format.');
+  if (!Number.isInteger(schedule.interval_minutes) || schedule.interval_minutes <= 0) invalid('schedule.interval_minutes', 'The interval must be a positive integer.');
+  try { if (schedule.timezone === 'Local' || !schedule.timezone.trim()) throw new Error('invalid timezone'); new Intl.DateTimeFormat('vi', { timeZone: schedule.timezone }); }
+  catch { invalid('schedule.timezone', 'Enter a valid IANA timezone, such as Asia/Ho_Chi_Minh.'); }
+}
+
+/** Omit blank overrides and reject nonfinite, negative, or unsupported values. */
+export function parseOverrides(source: Source, values: Record<string, string>): Record<string, number> | null {
+  const parsed: Record<string, number> = {};
+  for (const [field, raw] of Object.entries(values)) {
+    if (!raw.trim()) continue;
+    if (!overrideFields[source].includes(field)) invalid(`runtime_overrides.${field}`, 'This setting is not supported by this source.');
+    const value = Number(raw);
+    const delay = field.includes('delay');
+    const integer = field.endsWith('_limit') || field === 'worker_count' || field === 'item_limit_per_feed';
+    if (!Number.isFinite(value) || (delay ? value < 0 : value <= 0) || (integer && !Number.isInteger(value))) invalid(`runtime_overrides.${field}`, integer ? 'Enter a positive integer.' : delay ? 'Enter a non-negative number.' : 'Enter a positive number.');
+    parsed[field] = value;
+  }
+  if (parsed.target_delay_min_seconds != null && parsed.target_delay_max_seconds != null && parsed.target_delay_min_seconds > parsed.target_delay_max_seconds) invalid('runtime_overrides.target_delay_min_seconds', 'The minimum delay cannot exceed the maximum delay.');
+  return Object.keys(parsed).length ? parsed : null;
+}
+
+/** Validate public HTTPS feed URLs without fetching external content. */
+function https(value: string): boolean { try { const u = new URL(value); return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password; } catch { return false; } }
+
+/** Normalize source identity and validate source-specific seed forms. */
+export function validateSeed(source: Source, value: SeedInput): SeedInput {
+  const input = structuredClone(value);
+  input.target_key = input.target_key.trim(); input.display_name = input.display_name.trim();
+  if (!input.target_key) invalid('target_key', 'Enter a target identifier.');
+  if (!input.display_name) invalid('display_name', 'Enter a display name.');
+  if (source === 'threads' || source === 'tiktok') {
+    input.target_key = input.target_key.replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9._]+$/.test(input.target_key)) invalid('target_key', 'A handle can only contain letters, digits, periods, and underscores.');
+    input.channel_config = null;
+  } else if (source === 'youtube') {
+    if (!/^UC[a-zA-Z0-9_-]{22}$/.test(input.target_key)) invalid('target_key', 'A channel ID starts with UC followed by 22 characters.');
+  } else {
+    input.target_key = input.target_key.toLowerCase();
+    const config = input.channel_config;
+    if (!config?.publisher_id?.trim()) invalid('channel_config.publisher_id', 'Enter a publisher ID.');
+    config.publisher_id = config.publisher_id.trim();
+    if (!config.rss_index_url && !config.feed_urls?.length) invalid('channel_config', 'Provide an RSS index or at least one feed URL.');
+    for (const url of [config.rss_index_url, ...(config.feed_urls || [])]) if (url && !https(url)) invalid('channel_config.feed_urls', 'RSS URLs must use HTTPS and contain no credentials.');
+    if (new Set(config.feed_urls).size !== (config.feed_urls || []).length) invalid('channel_config.feed_urls', 'Duplicate feed URLs are not allowed.');
+    if (config.feed_path_prefixes?.some(prefix => !prefix.startsWith('/'))) invalid('channel_config.feed_path_prefixes', 'Path prefixes must start with /.');
+    if (config.default_timezone) validateSchedule({ is_enabled: false, timezone: config.default_timezone, anchor_time: '06:00', interval_minutes: 1 });
+  }
+  return input;
+}
+
+/** Normalize manual queries to the backend's lowercase, whitespace-collapsed form. */
+export function normalizeKeyword(value: string): string {
+  const query = value.trim().replace(/\s+/gu, ' ').toLowerCase();
+  if (Array.from(query).length < 1 || Array.from(query).length > 200) invalid('query', 'Keywords must contain 1–200 characters.');
+  return query;
+}

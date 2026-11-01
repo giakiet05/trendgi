@@ -41,7 +41,7 @@ The ignored `.env` and committed `.env.example` contain all runtime controls. Th
 - `TIKTOK_SESSION_SETUP_TIMEOUT_SECONDS=300`: maximum explicit manual setup-window duration.
 - Session/config paths and Kafka settings are listed in `.env.example`.
 
-The seed set retains the experiment's `vtv24news` and `linhbarbie`, then adds eight category-diverse Vietnamese creators listed by TikTok's 2026 awards announcement. A live all-seed poll is still the access/activity check; inclusion is not an editorial endorsement or a guarantee of permanent availability. `keywords.json` starts empty. Rebuild/restart after editing config because seed/query files are copied into the image.
+The CLI seed set retains the experiment's `vtv24news` and `linhbarbie`, then adds eight category-diverse Vietnamese creators listed by TikTok's 2026 awards announcement. A live all-seed poll is still the access/activity check; inclusion is not an editorial endorsement or a guarantee of permanent availability. `keywords.json` starts empty. Rebuild the image to update its CLI seed/query files; API targets arrive from the backend in each command.
 
 The expanded 10-seed set was live-verified in poll `01a176f5-4574-7105-88f2-adb3c2ff2f02`: 975 unique items, all 10 profiles accessible, nine profiles at the 100-item ceiling, `vtv24news` stopping naturally at 75, and HEALTHY status. A subsequent `iPhone Duo` search with the 1,000-item ceiling stopped naturally at 341 unique results from 286 authors and also reported HEALTHY. Full selection evidence and broker offsets are recorded in `docs/tiktok-automation-signals.md`.
 
@@ -62,12 +62,20 @@ The default process is an internal API at `http://tiktok-scraper:8000`. It launc
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /internal/polls` | Accept UUIDv7 command/optional configured targets and return 202 |
+| `POST /internal/polls` | Accept UUIDv7 command with complete backend targets and optional poll overrides; return 202 |
 | `GET /internal/polls/{poll_id}` | Poll execution state, final counters, or safe failure code |
 | `GET /healthz` | Process liveness |
 | `GET /readyz` | Worker/config/Kafka readiness, not a live TikTok session guarantee |
 
 The shared API retains idempotent command replay and validation/conflict/busy responses. Browser work runs outside the request handler in the common worker. There are no schedule, log, login, or CAPTCHA HTTP endpoints. Schedules belong to the Go backend.
+
+The API does not read `seeds.json` or `keywords.json`; those files remain CLI inputs. Each command requires a nonempty array of complete targets, for example:
+
+```json
+{"command_id":"01900000-0000-7000-8000-000000000001","targets":[{"kind":"SEED","target_key":"vtv24news","display_name":"VTV24","channel_config":null},{"kind":"KEYWORD","query":"iphone duo"}],"options":{"seed_item_limit":100,"target_delay_min_seconds":10,"target_delay_max_seconds":30}}
+```
+
+Omitted override fields retain environment defaults. Delay bounds are checked after merging, and settings are copied for each poll without changing the persistent browser or subsequent polls. Reusing a command ID with changed targets or effective options returns `409 COMMAND_ID_REUSED`.
 
 A small live combined seed/search poll, without changing `.env` defaults:
 
@@ -115,3 +123,7 @@ The response-driven implementation was subsequently live-verified with two bound
 A larger combined poll, `01a176f2-29fe-7055-8673-d15b19b1a552`, then produced 25 profile items and 25 search items with 50 unique video IDs, complete metrics/publication timestamps, and HEALTHY status. Kafka `raw-tiktok` advanced by exactly 50 messages from end offset 6 to 56. This remains a bounded smoke test, not a sustained load test or a guarantee against future platform changes.
 
 The service-lifetime BrowserRuntime passed 62 offline Docker tests. A visible API verification retained Chromium PID `517144` across a challenge timeout, manual recovery, seed poll `01a17722-2354-7652-8cef-76f8fb3a92c6`, and later keyword poll `01a17723-14c1-7460-a548-868e1528da94`. Both later polls independently published three items with HEALTHY status; Kafka `raw-tiktok` advanced from 1,372 to 1,378. The diagnostic service was then shut down normally, which is the intended point at which Chromium closes.
+
+### Runtime defaults
+
+`GET /internal/runtime-config` exposes only allowlisted numeric startup defaults to the Backend. It does not expose credentials, broker settings, or paths and does not change active runs. The public proxy and no-op update rules are defined in `docs/04-api.md`. Existing containers must be rebuilt to expose this route.

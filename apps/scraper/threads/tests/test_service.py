@@ -6,9 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
+from uuid import uuid7
 
 from trend_contracts import HealthStatus
 from scraper_shared.kafka import PublishError
+from scraper_shared.api.commands import PollCommand
 from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import AuthRequiredError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
 from threads_scraper.parser import card_event
@@ -40,6 +42,25 @@ class FakePublisher:
 
 class ServiceTests(unittest.TestCase):
     """Check success, partial coverage, authentication, and delivery failures."""
+
+    def test_backend_targets_and_overrides_do_not_change_service_defaults(self) -> None:
+        """Collect unconfigured profiles/queries and isolate overrides to one command."""
+
+        command = PollCommand(command_id=str(uuid7()), targets=[
+            {"kind": "SEED", "target_key": "@NewCreator", "display_name": "New"},
+            {"kind": "KEYWORD", "query": " NEW TOPIC "},
+        ], options={"seed_item_limit": 7, "keyword_item_limit": 9, "target_delay_seconds": 0})
+        with patch("threads_scraper.service.collect_profile", return_value=[]) as profile, patch("threads_scraper.service.collect_keyword", return_value=[]) as search:
+            result = self.service.run_poll(command=command)
+            self.assertEqual(result.targets_requested, 2)
+            self.assertEqual(profile.call_args.args[1], "newcreator")
+            self.assertEqual(profile.call_args.args[2].seed_limit, 7)
+            self.assertEqual(search.call_args.args[1], "new topic")
+            self.assertEqual(search.call_args.args[2].keyword_limit, 9)
+            self.service.run_poll(command=PollCommand(command_id=str(uuid7()), targets=command.targets))
+            self.assertEqual(profile.call_args.args[2].seed_limit, 100)
+            self.assertEqual(search.call_args.args[2].keyword_limit, 1000)
+        self.assertNotIn("newcreator", self.service.target_names)
 
     def setUp(self) -> None:
         """Provide a fresh service, fake browser context, and fake publisher."""

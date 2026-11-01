@@ -1,8 +1,11 @@
 # Server
 
-The Go server implements the scraper config, seed-channel, and keyword APIs in one modular
-monolith. Run dispatch, scheduling, tracking, and admin
-authentication are pending.
+The Go server implements scraper config, seed-channel, keyword, and manual-run APIs
+in one modular monolith. Run dispatch and background tracking are implemented;
+scheduling and admin authentication are pending. GET `/api/v1/scrapers` returns
+all four source summaries with concurrent private readiness probes, nullable
+configuration, and last-run metadata. `is_configured=false` keeps missing configs
+distinct from disabled sources; the endpoint never seeds default documents.
 
 ## Local configuration
 
@@ -66,8 +69,8 @@ docker run --rm --env-file .env --network deploy_backend \
   --entrypoint /app/bootstrap thesis-server
 ```
 
-This creates the unique seed `(source, target_key)` and keyword `(source, query)`
-indexes idempotently. Existing
+This creates the seed, keyword, and run indexes idempotently, including unique
+command IDs and one active run per source. Existing
 duplicates make bootstrap fail; records are never deleted or auto-seeded.
 
 Verified after the package refactor on 2026-11-01 in Docker with MongoDB 7:
@@ -135,14 +138,90 @@ After removing the UUID wrapper, all 74 top-level tests and 253 subtests passed 
 MongoDB, race detection, vet, and both entry-point builds. `go mod verify` passed.
 
 The child packages do not import the scraper composition root. Tests stay
-beside the corresponding code. Module tests verify all eight routes and reject
+beside the corresponding code. Module tests verify all twelve routes and reject
 incomplete modules before registering any routes. See `docs/server-structure.md`
 for reading order.
 
 ## Run
+
+### Manual scraper runs
+
+- POST `/api/v1/scrapers/:source/runs`: empty body and canonical UUIDv7
+  `Idempotency-Key`; selects every active target, persists a frozen command, then
+  submits to the scraper. New acceptance returns `202`; replay returns `200`.
+- GET `/api/v1/scrapers/runs`: filtered, sorted, paginated history.
+- GET `/api/v1/scrapers/runs/:run_id`: execution detail with aggregate counters.
+
+`internal/scraper/service/run_service.go` owns dispatch and reconciliation;
+`remote/client.go` implements the private HTTP client. `Application.Run` starts the
+tracker and stops it before disconnecting MongoDB. On restart it resumes active
+runs from their stored command snapshots. Scraped content never enters MongoDB
+through this service. Run bootstrap before accepting writes; four source configs
+must be provisioned explicitly, as there is no config POST or automatic seeding.
+
+Configure `SCRAPER_{THREADS,TIKTOK,YOUTUBE,NEWS}_URL`,
+`SCRAPER_REQUEST_TIMEOUT=5s`, `SCRAPER_POLL_INTERVAL=2s`, and
+`SCRAPER_UNAVAILABLE_TIMEOUT=2m` through environment variables. The last setting
+measures loss of confirmed contact, not total crawl duration. Ambiguous submission
+is retried once with the same payload, then stored as `UNKNOWN`; a missing private
+poll or an expired loss-of-contact window also becomes `UNKNOWN`.
+
+Verified on 2026-11-01 in Docker with MongoDB 7 and Go race detection: 92
+top-level tests and 291 subtests passed with zero skips; total statement coverage
+was 89.1% with `-coverpkg=./...`. Vet, production binary builds, and the Dockerfile
+production image build passed. The new image returned ready status and read the
+completed run with matching counters in a runtime smoke test.
+The public HTTP integration test includes background completion without client
+polling, immutable replay, target selection, active-run exclusion, and run history.
+Separate tests cover concurrent commands, CAS, more than 100 targets, outages,
+lost polls, confirmed rejection, and ambiguous retries.
+
+A separate real integration run used the current server binary, current News
+scraper source, disposable MongoDB and Kafka containers, and VnExpress RSS.
+POST returned `202`, the run reached `COMPLETED / HEALTHY`, and Kafka contained
+two new schema-valid `raw-news` records at offsets `0..1` plus one `source-health`
+record at offset `0`. The run reported two published items; replay returned `200`
+with the original run ID. Authenticated live crawls of other platforms were not
+repeated. Test containers were stopped after verification.
+
+### Start server
 
 ```sh
 docker run --rm --env-file .env --network deploy_backend -p 8080:8080 thesis-server
 ```
 
 The deployment probes are available at `/healthz` and `/readyz`.
+
+## Runtime configuration and unchanged writes
+
+GET `/api/v1/scrapers/:source/runtime-config` reads safe numeric startup defaults
+from the corresponding scraper through a bounded private request. It needs no
+configuration document and does not write MongoDB. An unavailable/older scraper
+returns `503 SCRAPER_UNAVAILABLE`; credentials and process settings are never
+forwarded. Scrapers and the server need rebuilding to expose the new route.
+
+PUT config still checks the expected revision. A semantic no-op preserves both
+revision and update time; null and empty overrides both mean inheritance. Changes
+still use an atomic revision filter and increment once. Stale no-ops conflict.
+
+Docker verification passed 101 top-level Go tests and 301 subtests with race
+detection and no skipped test cases, plus vet/build. Public router → service →
+private HTTP tests cover invalid/missing defaults and unavailable sources. A
+separate disposable Go/News/MongoDB HTTP smoke test read actual News process env
+values (7-second timeout, 17 workers, unlimited inherited feed limit), preserved
+revision 1 on no-op, incremented to 2 for a real change, and rejected stale no-op
+with 409. This check did not start a scrape or write Kafka events.
+
+## Dashboard summary verification
+
+GET `/api/v1/scrapers` has bounded parallel readiness checks. A missing config
+stays in the four-source response with `is_configured=false` and null config
+fields; one unavailable scraper does not fail the response. Database and caller
+context failures remain explicit errors. Tests cover these cases through both the
+service and public HTTP wiring.
+
+After this endpoint was added, Docker verification on 2026-11-01 passed 96
+top-level tests and 297 subtests with race detection, zero skips, and 89.0% total
+statement coverage. Vet and production builds passed. The dashboard's separate
+live browser test exercised config, seed, keyword, and News manual dispatch;
+Kafka evidence and frontend checks are recorded in `../dashboard/README.md`.

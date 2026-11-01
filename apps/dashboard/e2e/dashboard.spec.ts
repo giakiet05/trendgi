@@ -1,0 +1,160 @@
+import { test, expect, type Page } from '@playwright/test';
+import type { DemoState } from '../src/data/contracts';
+
+/** Seed explicit demo mode before any React query is mounted. */
+async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
+
+/** Read only synthetic browser fixtures, never real service credentials. */
+async function demoData(page:Page):Promise<DemoState>{return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v1')!));}
+
+test.describe('complete demo workspace',()=>{
+  test.beforeEach(async({page})=>{await demoMode(page);});
+
+  test('shows defaults and resets unsaved configuration without increasing revision',async({page})=>{
+    await page.goto('/admin/scrapers/threads');
+    const save=page.getByRole('button',{name:'Save configuration'}),reset=page.getByRole('button',{name:'Reset changes'}),limit=page.getByLabel('Items per seed',{exact:true});
+    await expect(save).toBeDisabled();await expect(limit).toHaveAttribute('placeholder','100');
+    await expect(page.getByText('Scraper default: 100 · Saved effective: 100',{exact:true})).toBeVisible();
+    const revision=(await demoData(page)).configs[0].revision;
+    await limit.fill('200');await page.getByLabel('Interval (minutes)').fill('45');await expect(save).toBeEnabled();
+    await reset.click();await expect(limit).toHaveValue('');await expect(page.getByLabel('Interval (minutes)')).toHaveValue('30');await expect(save).toBeDisabled();
+    expect((await demoData(page)).configs[0].revision).toBe(revision);
+    await limit.fill('200');await save.click();await expect(save).toBeDisabled();
+    expect((await demoData(page)).configs[0].revision).toBe(revision+1);
+    await expect(page.getByText('Scraper default: 100 · Saved effective: 200',{exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Clear overrides'}).click();await expect(limit).toHaveValue('');
+    await reset.click();await expect(limit).toHaveValue('200');await expect(save).toBeDisabled();
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.screenshot({path:'test-results/config-defaults-reset.png',fullPage:true});
+  });
+
+  test('uses English controls, Socitrend branding, platform marks and labelled actions',async({page})=>{
+    await page.goto('/admin/scrapers');
+    await expect(page.locator('html')).toHaveAttribute('lang','en');
+    await expect(page).toHaveTitle('Socitrend — Trend monitoring');
+    await expect(page.getByRole('link',{name:'Socitrend',exact:true})).toBeVisible();
+    await expect(page.locator('.scraper-card')).toHaveCount(4);
+    await expect(page.getByRole('link',{name:'Manage',exact:true})).toHaveCount(4);
+    for(const source of ['threads','tiktok','youtube']){
+      const mark=page.locator(`.scraper-card .source-mark.${source} img`);
+      await expect(mark).toBeVisible();
+      await expect.poll(()=>mark.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+    }
+    await expect(page.locator('.icon-link')).toHaveCount(0);
+    await page.getByRole('link',{name:'Manage',exact:true}).first().click();
+    await expect(page.getByRole('button',{name:'Save configuration'})).toBeVisible();
+    await page.goto('/user/overview');
+    await expect(page.getByText('Stored demo items',{exact:true})).toBeVisible();
+    await page.goto('/user/trends');
+    const action=page.locator('tbody tr').first().getByRole('link',{name:/^View /}).last();
+    await expect(action).toHaveText('View details');
+    await action.click();
+    await expect(page).toHaveURL(/\/user\/trends\//);
+  });
+
+  test('navigates every analytical screen and retains detail identity after reload',async({page})=>{
+    const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.goto('/user/overview');await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible();
+    const data=await demoData(page),trend=data.trends[0],topic=data.topics[0],item=data.items[0];
+    for(const [route,title] of [['/user/trends','Trends'],[`/user/trends/${trend.id}`,trend.title],['/user/topics','Topic'],[`/user/topics/${topic.id}`,topic.name],['/user/items','Explore items'],[`/user/items/${item.id}`,item.title||'Untitled post']]){
+      await page.goto(route);await expect(page.getByRole('heading',{level:1,name:title,exact:true})).toBeVisible();
+      await page.reload();await expect(page.getByRole('heading',{level:1,name:title,exact:true})).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('filters, paginates, preserves query URLs and distinguishes missing analysis',async({page})=>{
+    await page.goto('/user/trends');await page.getByLabel('Search',{exact:true}).fill('Metro');
+    await expect(page.locator('tbody tr')).toHaveCount(2);expect(new URL(page.url()).searchParams.get('q')).toBe('Metro');
+    await page.getByLabel('Status',{exact:true}).selectOption('RISING');await expect(page.locator('tbody tr')).toHaveCount(1);
+    await page.reload();await expect(page.getByLabel('Search',{exact:true})).toHaveValue('Metro');
+    await page.getByRole('button',{name:'Clear filters'}).click();await page.getByRole('button',{name:'Next page'}).click();expect(new URL(page.url()).searchParams.get('page')).toBe('2');
+    const data=await demoData(page),missing=data.trends.find(t=>t.analysis===null)!;
+    await page.goto(`/user/trends/${missing.id}`);await expect(page.getByRole('heading',{name:'Analysis unavailable'})).toBeVisible();await expect(page.getByText('Not available',{exact:true}).first()).toBeVisible();
+    await page.goto('/user/items?topic=unassigned');await expect(page.locator('tbody tr')).toHaveCount(3);
+    const news=data.items.find(i=>i.source==='news')!;await page.goto(`/user/items/${news.id}`);await expect(page.getByRole('heading',{name:'Metrics unavailable'})).toBeVisible();
+    await page.goto('/user/trends?q=does-not-exist');await expect(page.getByRole('heading',{name:'No matching trends'})).toBeVisible();
+  });
+
+  test('edits source-specific demo targets and completes a simulated scraper run',async({page})=>{
+    await page.goto('/admin/scrapers/threads?section=seeds');await page.getByRole('button',{name:'Add seed',exact:true}).click();
+    await page.getByLabel('Profile handle').fill('@BROWSER_DEMO');await page.getByLabel('Display name').fill('Browser seed');await page.getByRole('button',{name:'Add seed',exact:true}).last().click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();await expect(page.getByText('Browser seed',{exact:true})).toBeVisible();
+    const disable=page.getByRole('button',{name:'Disable Browser seed',exact:true});
+    await expect(disable).toHaveCSS('color','rgb(185, 28, 28)');
+    await disable.click();
+    const enable=page.getByRole('button',{name:'Enable Browser seed',exact:true});
+    await expect(enable).toBeVisible();
+    await expect(enable).toHaveCSS('color','rgb(22, 101, 52)');
+    await page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Seed channels',exact:true})}).screenshot({path:'test-results/seed-action-colors.png'});
+    await page.goto('/admin/scrapers/threads?section=keywords');await page.getByRole('button',{name:'Add keyword',exact:true}).click();await page.getByLabel('Keyword',{exact:true}).fill('  BROWSER   QUERY ');await page.getByRole('button',{name:'Add keyword',exact:true}).last().click();await expect(page.getByText('browser query',{exact:true})).toBeVisible();
+    await page.goto('/admin/scrapers/news?section=keywords');await expect(page.getByRole('heading',{name:'News does not support keywords'})).toBeVisible();
+    await page.getByRole('button',{name:'Run now'}).click();await page.getByRole('button',{name:'Simulate run',exact:true}).click();await expect(page).toHaveURL(/\/admin\/runs\//);await expect(page.getByText('Completed',{exact:true}).first()).toBeVisible({timeout:12000});
+    await page.goto('/admin/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(4);
+  });
+
+  test('creates Processor configs, retries a failed step and preserves attempt history',async({page})=>{
+    await page.goto('/admin/processor');const data=await demoData(page),failed=data.processingRuns[0];
+    await page.goto(`/admin/processor/runs/${failed.id}`);await page.getByRole('button',{name:'Retry failed step (demo)'}).click();
+    await expect(page.locator('tbody').last()).toContainText('#2');await expect(page.locator('tbody').last()).toContainText('Failed');
+    await page.getByRole('button',{name:'Simulate interruption'}).click();await page.getByRole('button',{name:'Resume from checkpoint (demo)'}).click();await expect(page.locator('tbody').last()).toContainText('#3');
+    await expect(page.getByRole('button',{name:'Simulate interruption'})).not.toBeVisible({timeout:20000});
+    await page.goto('/admin/processor/configs/new');await page.getByLabel('Configuration name').fill('Browser pipeline');await page.getByRole('button',{name:'Save demo config'}).click();await expect(page.getByRole('link',{name:'Browser pipeline',exact:true})).toBeVisible();
+    await page.goto('/admin/processor/configs/new');await page.getByLabel('Configuration name').fill('Invalid config');await page.getByLabel('Filter config JSON').fill('[]');await page.getByRole('button',{name:'Save demo config'}).click();await expect(page.getByRole('alert')).toContainText('JSON object');
+  });
+
+  test('supports theme, mobile keyboard navigation and scoped reset',async({page})=>{
+    await page.goto('/user/overview');await page.getByRole('button',{name:'Switch to dark mode'}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+    await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Open menu'}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.getByRole('button',{name:'Open menu'})).toBeFocused();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await page.screenshot({path:'test-results/mobile-overview.png',fullPage:true});
+    await page.goto('/admin/system');const before=(await demoData(page)).topics[0].id;await page.getByRole('button',{name:'Reset data demo',exact:true}).click();await page.getByRole('button',{name:'Reset demo',exact:true}).click();expect((await demoData(page)).topics[0].id).not.toBe(before);
+    await page.setViewportSize({width:1512,height:1040});await page.goto('/user/overview');await page.getByRole('button',{name:'Switch to light mode'}).click();await page.screenshot({path:'test-results/desktop-overview.png',fullPage:true});
+    await page.goto('/admin/overview');await expect(page.getByRole('heading',{name:'Operations overview'})).toBeVisible();await page.screenshot({path:'test-results/admin-overview.png',fullPage:true});
+  });
+});
+
+test.describe('live failure boundaries',()=>{
+  test('reads runtime values from the backend and sends only explicit overrides',async({page})=>{
+    await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
+    let writes=0;
+    const config={source:'news',is_enabled:true,schedule:{is_enabled:false,timezone:'Asia/Ho_Chi_Minh',anchor_time:'06:00',interval_minutes:30},runtime_overrides:{worker_count:9},revision:8,created_at:'2026-11-01T00:00:00Z',updated_at:'2026-11-01T00:00:00Z'};
+    await page.route('**/api/v1/scrapers/news/config',route=>{
+      if(route.request().method()==='PUT'){
+        writes++;const body=route.request().postDataJSON();expect(body.expected_revision).toBe(config.revision);expect(body.runtime_overrides).toEqual({worker_count:10});
+        config.runtime_overrides=body.runtime_overrides;config.revision++;
+      }
+      return route.fulfill({json:{success:true,data:config,meta:{}}});
+    });
+    await page.route('**/api/v1/scrapers/news/runtime-config',route=>route.fulfill({json:{success:true,data:{source:'news',defaults:{request_timeout_seconds:7,worker_count:17,item_limit_per_feed:0},observed_at:'2026-11-01T00:01:00Z'},meta:{}}}));
+    await page.goto('/admin/scrapers/news');
+    await expect(page.getByText('Scraper default: 17 · Saved effective: 9',{exact:true})).toBeVisible();
+    await expect(page.getByLabel('Request timeout (seconds)')).toHaveAttribute('placeholder','7');
+    await expect(page.getByRole('button',{name:'Save configuration'})).toBeDisabled();expect(writes).toBe(0);
+    await page.getByLabel('Worker count').fill('10');await page.getByRole('button',{name:'Save configuration'}).click();
+    await expect(page.getByRole('button',{name:'Save configuration'})).toBeDisabled();expect(writes).toBe(1);
+  });
+  test('polls active runs only while the page is visible and mounted',async({page})=>{
+    await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
+    let calls=0;
+    const id='019a0000-0000-7000-8000-000000000001';
+    await page.route(`**/api/v1/scrapers/runs/${id}`,route=>{calls++;return route.fulfill({json:{success:true,data:{id,command_id:id,scraper_poll_id:id,source:'news',trigger:'MANUAL',status:'RUNNING',health_status:null,config_revision:1,requested_at:'2026-11-01T01:00:00Z',started_at:'2026-11-01T01:00:00Z',finished_at:null,counts:{targets_requested:1,targets_failed:0,items_published:0},error:null},meta:{}}});});
+    await page.goto(`/admin/runs/${id}`);await expect(page.getByText('Running',{exact:true})).toBeVisible();await expect.poll(()=>calls,{timeout:6000}).toBeGreaterThan(1);
+    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+    await page.waitForTimeout(250);const hidden=calls;await page.waitForTimeout(2300);expect(calls).toBe(hidden);
+    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});await expect.poll(()=>calls,{timeout:6000}).toBeGreaterThan(hidden);
+    await page.goto('/user/overview');const unmounted=calls;await page.waitForTimeout(2300);expect(calls).toBe(unmounted);
+  });
+  test('keeps backend failure visible without substituting demo summaries',async({page})=>{
+    await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
+    await page.route('**/api/v1/scrapers',route=>route.fulfill({status:503,json:{success:false,error:{code:'DATABASE_UNAVAILABLE',message:'Database unavailable',request_id:'browser-failure'}}}));
+    await page.goto('/admin/scrapers');await expect(page.getByRole('alert')).toContainText('DATABASE_UNAVAILABLE');await expect(page.getByRole('alert')).toContainText('browser-failure');await expect(page.locator('.scraper-card')).toHaveCount(0);
+  });
+  test('shows an unconfigured source and handles non-JSON backend responses',async({page})=>{
+    await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
+    await page.route('**/api/v1/scrapers/news/config',route=>route.fulfill({status:404,json:{success:false,error:{code:'SCRAPER_NOT_FOUND',message:'Missing configuration'}}}));
+    await page.goto('/admin/scrapers/news');await expect(page.getByRole('heading',{name:'Not configured'})).toBeVisible();await expect(page.getByRole('button',{name:'Run now'})).toBeDisabled();
+    await page.route('**/api/v1/scrapers',route=>route.fulfill({status:502,contentType:'text/html',body:'<html>Bad gateway</html>'}));await page.goto('/admin/scrapers');await expect(page.getByRole('alert')).toContainText('INVALID_RESPONSE');
+  });
+});

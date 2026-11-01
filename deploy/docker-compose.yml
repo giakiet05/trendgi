@@ -1,4 +1,55 @@
 services:
+  server-bootstrap:
+    build:
+      context: ../apps/server
+    profiles: ["dashboard"]
+    entrypoint: ["/app/bootstrap"]
+    environment: &server-environment
+      APP_ENV: production
+      MONGODB_URI: ${SERVER_MONGODB_URI:-mongodb://mongodb:27017}
+      MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
+      MONGODB_CONNECT_TIMEOUT: 10s
+      MONGODB_OPERATION_TIMEOUT: 10s
+      SCRAPER_THREADS_URL: http://threads-scraper:8000
+      SCRAPER_TIKTOK_URL: http://tiktok-scraper:8000
+      SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
+      SCRAPER_NEWS_URL: http://news-scraper:8000
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks: [backend]
+
+  server:
+    build:
+      context: ../apps/server
+    profiles: ["dashboard"]
+    restart: unless-stopped
+    environment: *server-environment
+    depends_on:
+      server-bootstrap:
+        condition: service_completed_successfully
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    networks: [backend]
+
+  dashboard:
+    build:
+      context: ../apps/dashboard
+    profiles: ["dashboard"]
+    restart: unless-stopped
+    environment:
+      APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
+      API_UPSTREAM: http://server:8080
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-3000}:3000"]
+    depends_on:
+      server:
+        condition: service_started
+    networks: [backend]
+
   kafka:
     image: apache/kafka:3.8.0
     restart: unless-stopped
@@ -44,7 +95,7 @@ services:
             --topic "$${topic}" \
             --partitions 1 \
             --replication-factor 1 \
-            --config retention.ms=604800000
+            --config retention.ms=2592000000
         done
     networks:
       - backend
@@ -173,6 +224,12 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD in deploy/.env}
     volumes:
       - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 10s
     networks:
       - backend
 

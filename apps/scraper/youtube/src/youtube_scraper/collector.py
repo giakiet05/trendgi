@@ -17,6 +17,9 @@ from youtube_scraper.timeouts import Deadline
 class ApiClient(Protocol):
     """Describe the official API boundary used by collectors and offline fixtures."""
 
+    def with_timeout(self, timeout_seconds: float) -> ApiClient:
+        """Return a request-timeout view without mutating a shared client."""
+
     def get(self, endpoint: str, params: dict[str, str], deadline: Deadline) -> dict:
         """Return one API resource page or raise a sanitized YouTubeError."""
 

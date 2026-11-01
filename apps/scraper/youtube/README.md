@@ -90,10 +90,10 @@ GET  /readyz
 ```
 
 ```json
-{"command_id":"01900000-0000-7000-8000-000000000001","targets":["UCabsTV34JwALXKGMqHpvUiA"]}
+{"command_id":"01900000-0000-7000-8000-000000000001","targets":[{"kind":"SEED","target_key":"UCabsTV34JwALXKGMqHpvUiA","display_name":"VTV24","channel_config":{"group":"news"}}],"options":{"seed_item_limit":100,"request_timeout_seconds":30}}
 ```
 
-Targets are channel IDs or `keyword:<configured query>`. Omit targets for all configured work. POST returns `202`; poll GET for status. The common implementation permits one running poll and one queued poll, rejects conflicting command IDs, and retains bounded in-memory history. Use one Uvicorn process; restart loses queue/history. Internal REST is not public dashboard access and currently has no service-to-service authentication.
+Targets are complete `SEED` objects with exact channel IDs or `KEYWORD` objects with a query. A nonempty target array is required; the API never reads development target files. Optional per-poll `options` retain environment defaults for omitted fields, including the request timeout. Overrides do not change later polls. POST returns `202`; poll GET for status. The common implementation permits one running poll and one queued poll, rejects changed effective payloads for the same command ID, and retains bounded in-memory history. Use one Uvicorn process; restart loses queue/history. Internal REST is not public dashboard access and currently has no service-to-service authentication.
 
 Probes/startup do not call YouTube or spend quota. Missing key blocks readiness/acceptance with 503. Nonempty key plus broker readiness does not prove Google will accept the key or grant quota; collection checks that.
 
@@ -116,7 +116,7 @@ A small real smoke poll, without changing `.env` defaults:
 docker compose -f deploy/docker-compose.yml --profile scrapers run --rm --no-deps --entrypoint python -e YOUTUBE_SEED_LIMIT=3 -e YOUTUBE_KEYWORD_LIMIT=3 youtube-scraper -m youtube_scraper --target UCabsTV34JwALXKGMqHpvUiA --keyword 'trí tuệ nhân tạo' --output-dir /app/tmp
 ```
 
-With explicit `--target`/`--keyword`, only those selections run; without them, every configured seed/query runs. Add configured API-search queries to `keywords.json` and rebuild/restart. No automatic topic discovery or extra HTTP field is added.
+With explicit CLI `--target`/`--keyword`, only those selections run; without them, every configured seed/query runs. CLI queries can be saved in `keywords.json`; the API receives its targets directly from the backend and does not require these files. Automatic topic discovery remains outside the scraper.
 
 ## Verification, 2026-10-25
 
@@ -139,3 +139,7 @@ CLI mirrors/logs and the detailed report are under ignored `tmp/`. The temporary
 After expanding the seed list from five to ten channels on the same date, the Docker image was rebuilt and all 38 YouTube tests passed again. Poll `01a17123-7b68-74c2-930c-6f721ebc8182` collected one video from each of the ten seeds, returned HEALTHY, and wrote ten additional observations at `raw-youtube` partition 0 offsets 22–31. A read-only consumer audit confirmed every mirror event ID in Kafka without committing offsets. The mirror is `tmp/01a17123-7b68-74c2-930c-6f721ebc8182/raw-youtube.jsonl`. Default environment limits were not changed, and no persistent API server was started for this smoke run.
 
 A subsequent bounded full run collected 1,000 seed observations (100 per channel), followed by 597 keyword observations for `iphone duo`; search stopped at NO_NEXT_PAGE. Both polls were HEALTHY. A read-only Kafka audit confirmed all 1,597 raw events and two health events; there were 1,586 distinct video IDs and 11 overlapping IDs between polls. Search includes non-Vietnamese content and is not a Vietnamese-qualified dataset. Detailed mirrors and statistics remain ignored under `tmp/full-20261025-uxevAj/`.
+
+### Runtime defaults
+
+`GET /internal/runtime-config` exposes only allowlisted numeric startup defaults to the Backend. It does not expose credentials, broker settings, or paths and does not change active runs. The public proxy and no-op update rules are defined in `docs/04-api.md`. Existing containers must be rebuilt to expose this route.

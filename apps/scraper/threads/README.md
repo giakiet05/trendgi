@@ -6,7 +6,7 @@ The Threads scraper collects configured profiles through an authenticated persis
 
 Fill `THREADS_USERNAME` and `THREADS_PASSWORD` in `apps/scraper/threads/.env`. Compose injects this file into the process; application code never opens it. Quote values containing `$` or `#` with single quotes so Compose preserves the password literally. Do not send credentials through HTTP, CLI arguments, logs, or source control.
 
-`.env.example` documents the settings. `seeds.json` contains verified profile handles; `keywords.json` contains configured search queries. `THREADS_KEYWORDS_PATH` selects that file and `THREADS_SEARCH_SORT` selects `recent` (default) or `top`, matching the experiment's search tabs. All collection limits and time budgets are configured through the process environment, injected from `.env` by Compose:
+`.env.example` documents the defaults. For the standalone CLI, `seeds.json` contains verified profile handles and `keywords.json` contains configured search queries. `THREADS_KEYWORDS_PATH` selects that CLI file and `THREADS_SEARCH_SORT` selects `recent` (default) or `top`, matching the experiment's search tabs. The API receives targets directly from the backend. Collection defaults come from the process environment, injected from `.env` by Compose; approved API options override them for one poll:
 
 | Variable | Default | Scope |
 | --- | --- | --- |
@@ -52,12 +52,12 @@ GET  /readyz
 Command shape:
 
 ```json
-{"command_id":"01900000-0000-7000-8000-000000000001","targets":["theanh28entertainment"]}
+{"command_id":"01900000-0000-7000-8000-000000000001","targets":[{"kind":"SEED","target_key":"theanh28entertainment","display_name":"The Anh 28","channel_config":null},{"kind":"KEYWORD","query":"bigbang"}],"options":{"seed_item_limit":100,"keyword_item_limit":1000}}
 ```
 
-Omit `targets` to select every configured profile and keyword. Profile target IDs are exact handles; keyword target IDs are `keyword:` followed by the configured query. One command can include both kinds. Unknown targets and empty selections are rejected. This adds no endpoint or field to the common HTTP contract. The API uses the same bounded queue, idempotency, and response schemas as News through `scraper_shared.api`. Poll history is in RAM; restart loses pending commands and idempotency state. Use one Uvicorn process per scraper container.
+`targets` must contain complete `SEED`/`KEYWORD` objects; omitted, empty, or name-only selections are rejected. The API does not read seed/keyword files and accepts valid backend targets without a restart. Optional `options` override only the current poll; omitted fields retain environment defaults. Only the approved operational fields from `docs/04-api.md` are accepted.
 
-For example, `targets: ["theanh28entertainment", "keyword:BIGBANG"]` combines one profile and the configured query; `["keyword:BIGBANG"]` runs only the search. Edit the configuration files and rebuild/restart to change API-selectable targets. Ad-hoc query input is currently a CLI capability, not an extra HTTP endpoint.
+The shared bounded queue freezes effective inputs at acceptance. The same command ID and effective payload return the original snapshot; changed targets or options return `409 COMMAND_ID_REUSED`. History is in RAM and restart loses pending commands and idempotency state. Use one Uvicorn process per scraper container. The CLI still reads `seeds.json`/`keywords.json` for standalone diagnostics.
 
 Keyword results use `discovery.method=keyword_search`, `scope=expanded`, and retain the exact query. Each card supplies its own author; the collector does not copy profile follower counts or display names from the search page. Profile observations retain `scope=seed`. A poll deduplicates by `external_id`, preserving the first discovery path; default execution visits profiles before keywords. A search observation is not proof that the author is outside the configured seed set, and a search result count is not evidence of a trend.
 
@@ -146,3 +146,7 @@ The final mirror is `tmp/01a16e60-01c8-774b-b749-c88560826a57/`. A Kafka consume
 
 Verification passed 46 Threads tests plus 10 shared tests in Docker. The hardened final package was built and reinstalled offline on the previously successful image using its existing dependency cache, then tested without a source overlay and tagged for Compose. A separate full rebuild was canceled because PyPI downloads were slow; the canonical Dockerfile remains the clean-build recipe. No dependency was added for keyword search. These were one-shot CLI runs; no persistent Threads API service was started during this verification.
 
+
+### Runtime defaults
+
+`GET /internal/runtime-config` exposes only allowlisted numeric startup defaults to the Backend. It does not expose credentials, broker settings, or paths and does not change active runs. The public proxy and no-op update rules are defined in `docs/04-api.md`. Existing containers must be rebuilt to expose this route.

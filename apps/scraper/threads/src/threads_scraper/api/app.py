@@ -11,10 +11,11 @@ from fastapi import FastAPI
 from trend_contracts import Source
 
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.api.commands import runtime_defaults
 from scraper_shared.logging import configure_logging, log_event
 from threads_scraper.api.routes import ApiRuntime, router
 from threads_scraper.api.worker import PollManager
-from threads_scraper.config import load_keywords, load_seeds, load_settings
+from threads_scraper.config import load_settings
 from threads_scraper.service import ThreadsScraperService
 
 
@@ -24,19 +25,18 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
 
     logger = configure_logging(Source.THREADS)
     settings = load_settings()
-    seeds = load_seeds(settings.seeds_path)
     publisher = KafkaPublisher(KafkaConfig(
         settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds,
     ))
-    service = ThreadsScraperService(settings, seeds, publisher, logger, keywords=load_keywords(settings.keywords_path))
-    manager = PollManager(service, service.target_names, logger, source=Source.THREADS)
+    service = ThreadsScraperService(settings, {}, publisher, logger)
+    manager = PollManager(service, logger, source=Source.THREADS)
     await manager.start()
     setup_problem = None
     if not settings.username or (
         not settings.password and not (settings.session_dir / ".authenticated").is_file()
     ):
         setup_problem = "credentials_missing"
-    application.state.runtime = ApiRuntime(manager, publisher, Source.THREADS, setup_problem)
+    application.state.runtime = ApiRuntime(manager, publisher, Source.THREADS, setup_problem, runtime_defaults=runtime_defaults(Source.THREADS, settings))
     try:
         yield
     finally:

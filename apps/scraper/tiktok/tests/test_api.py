@@ -8,7 +8,7 @@ from uuid import uuid7
 
 from scraper_shared.api.routes import ApiRuntime
 from trend_contracts import Source
-from tiktok_scraper.api.app import app
+from tiktok_scraper.api.app import app, _lifespan
 from tiktok_scraper.api.worker import PollManager
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import ChallengeRequiredError
@@ -16,6 +16,14 @@ from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.service import TikTokScraperService
 from test_parser_config import sample_item
 from test_service import FakePublisher, fake_browser
+
+
+def target(value: str) -> dict:
+    """Build a complete backend command target for this source fixture."""
+
+    if value.startswith("keyword:"):
+        return {"kind": "KEYWORD", "query": value.removeprefix("keyword:")}
+    return {"kind": "SEED", "target_key": value, "display_name": value, "channel_config": None}
 
 async def request(method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
     """Send a JSON request through FastAPI in-process and return its HTTP response."""
@@ -57,7 +65,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             sampler=lambda minimum, maximum: minimum,
             keywords={"keyword:topic": "topic"},
         )
-        self.manager = PollManager(self.service, self.service.target_names, logging.getLogger("test.tiktok.api"), source=Source.TIKTOK)
+        self.manager = PollManager(self.service, logging.getLogger("test.tiktok.api"), source=Source.TIKTOK)
         await self.manager.start()
         app.state.runtime = ApiRuntime(self.manager, self.publisher, Source.TIKTOK)
 
@@ -81,7 +89,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         """Keep asynchronous command semantics and avoid duplicate execution on replay."""
 
         event = video_event(sample_item(), "vtv24news", 1, utc_now())
-        command = {"command_id": str(uuid7()), "targets": ["vtv24news", "keyword:topic"]}
+        command = {"command_id": str(uuid7()), "targets": [target("vtv24news"), target("keyword:topic")]}
         with patch("tiktok_scraper.service.collect_profile", return_value=[event]) as profile, patch("tiktok_scraper.service.collect_keyword", return_value=[event]):
             code, accepted = await request("POST", "/internal/polls", command)
             self.assertEqual(code, 202)
@@ -97,22 +105,22 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         """Expose CHALLENGE_REQUIRED so the backend can request human recovery."""
 
         with patch("tiktok_scraper.service.collect_profile", side_effect=ChallengeRequiredError("Manual verification required")):
-            _code, accepted = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": ["vtv24news"]})
+            _code, accepted = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": [target("vtv24news")]})
             await self.manager._queue.join()
         _code, snapshot = await request("GET", "/internal/polls/" + accepted["poll_id"])
         self.assertEqual((snapshot["state"], snapshot["error"]["code"]), ("FAILED", "CHALLENGE_REQUIRED"))
         self.assertEqual(self.publisher.health[-1]["status"], "DOWN")
 
     async def test_invalid_and_conflicting_commands_keep_shared_error_codes(self) -> None:
-        """Reject unknown targets, conflicting replays, and nonexistent poll IDs."""
+        """Reject invalid targets, conflicting replays, and nonexistent poll IDs."""
 
         identity = str(uuid7())
         with patch("tiktok_scraper.service.collect_profile", return_value=[]):
-            await request("POST", "/internal/polls", {"command_id": identity, "targets": ["vtv24news"]})
+            await request("POST", "/internal/polls", {"command_id": identity, "targets": [target("vtv24news")]})
             await self.manager._queue.join()
-        code, body = await request("POST", "/internal/polls", {"command_id": identity, "targets": ["keyword:topic"]})
+        code, body = await request("POST", "/internal/polls", {"command_id": identity, "targets": [target("keyword:topic")]})
         self.assertEqual((code, body["detail"]["code"]), (409, "COMMAND_ID_REUSED"))
-        code, body = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": ["unknown"]})
+        code, body = await request("POST", "/internal/polls", {"command_id": str(uuid7()), "targets": [target("bad/handle")]})
         self.assertEqual((code, body["detail"]["code"]), (422, "INVALID_TARGET"))
         code, _body = await request("GET", "/internal/polls/missing")
         self.assertEqual(code, 404)
@@ -136,3 +144,19 @@ class LifespanTests(unittest.IsolatedAsyncioTestCase):
             context.close.assert_called_once()
             publisher.return_value.close.assert_called_once()
             del app.state.runtime
+
+
+class BackendStartupTests(unittest.IsolatedAsyncioTestCase):
+    """Verify API startup is independent of development target files."""
+
+    async def test_startup_does_not_read_seed_or_keyword_files(self) -> None:
+        """Start an empty-target worker with offline process dependencies."""
+
+        with patch("tiktok_scraper.api.app.load_settings", return_value=ScraperSettings()), \
+             patch("tiktok_scraper.api.app.KafkaPublisher"), \
+             patch("pathlib.Path.read_text", side_effect=AssertionError("API must not read target files")), \
+             patch("tiktok_scraper.service.PersistentBrowserRuntime"):
+            async with _lifespan(app):
+                self.assertTrue(app.state.runtime.manager.is_running)
+                self.assertIsNone(app.state.runtime.setup_problem)
+        del app.state.runtime
