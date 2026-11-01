@@ -29,28 +29,33 @@ apps/server/
 │       │   ├── source.go
 │       │   ├── config.go
 │       │   ├── seed_channel.go
+│       │   ├── keyword.go
 │       │   └── errors.go
 │       ├── service/
 │       │   ├── config_service.go
 │       │   ├── seed_channel_service.go
-│       │   └── uuid.go
+│       │   └── keyword_service.go
 │       ├── mongo/
 │       │   ├── config_repository.go
 │       │   ├── seed_channel_repository.go
+│       │   ├── keyword_repository.go
 │       │   ├── indexes.go
 │       │   └── errors.go
 │       ├── http/
 │       │   ├── dto/
-│       │   │   ├── config.go
-│       │   │   ├── seed_channel.go
+│       │   │   ├── config_dto.go
+│       │   │   ├── seed_channel_dto.go
+│       │   │   ├── keyword_dto.go
 │       │   │   └── errors.go
 │       │   ├── handler/
 │       │   │   ├── config_handler.go
 │       │   │   ├── seed_channel_handler.go
+│       │   │   ├── keyword_handler.go
 │       │   │   └── errors.go
 │       │   └── router/
 │       │       ├── config_routes.go
-│       │       └── seed_channel_routes.go
+│       │       ├── seed_channel_routes.go
+│       │       └── keyword_routes.go
 │       └── remote/
 ├── go.mod
 ├── go.sum
@@ -71,13 +76,13 @@ apps/server/
 | `config` | Load và validate environment của server. |
 | `httpserver` | Router chung, middleware, JSON decoder, response envelope và probes. |
 | `infrastructure/mongodb` | Connection pool, database handle, readiness và disconnect dùng chung. |
-| `scraper/module.go` | Tạo repository → service → handler; nhận scraper group, tạo `/:source` và gom đăng ký các nhóm config/seed. Không sở hữu MongoDB client. |
+| `scraper/module.go` | Tạo repository → service → handler; nhận scraper group, tạo `/:source` và gom đăng ký các nhóm config/seed/keyword. Không sở hữu MongoDB client. |
 | `scraper/model` | Struct, enum, lỗi nghiệp vụ và quy tắc list dùng chung; giữ BSON tag trong MVP. |
 | `scraper/service` | Validation, normalization và logic nghiệp vụ; repository interface nằm trong file service tương ứng, trước struct service. |
 | `scraper/mongo` | Implement repository, query, atomic update, indexes và chuyển lỗi MongoDB. |
 | `scraper/http/dto` | Request/response JSON, required field, source-specific payload, query parsing và lỗi input. |
 | `scraper/http/handler` | Nhận request, gọi service qua interface do handler định nghĩa, map response/error. |
-| `scraper/http/router` | Mỗi file đăng ký một resource bằng relative path: `RegisterConfigRoutes` dùng `/config`; `RegisterSeedChannelRoutes` dùng `/seed-channels`. |
+| `scraper/http/router` | Mỗi file đăng ký một resource bằng relative path: `/config`, `/seed-channels` hoặc `/keywords`. |
 
 ## 4. Hướng phụ thuộc và wiring
 
@@ -93,12 +98,14 @@ mongo → model + repository interface trong service
 - Các package con không import package gốc `scraper`; `model` không import các layer còn lại.
 - Service nhận `context.Context` và Go values; không nhận Gin context, MongoDB collection hoặc BSON query.
 - Dùng manual constructor DI. Thêm tính năng scraper thì bổ sung wiring tại `scraper/module.go`; `app.go` chỉ thay đổi khi cần lắp thêm module hoặc tài nguyên dùng chung.
+- Service gọi trực tiếp `github.com/google/uuid` để tạo và parse UUID; tại nơi nhận ID, kiểm tra version 7, variant và format lowercase. Timestamp nghiệp vụ được quản lý riêng.
 - `app` sở hữu MongoDB client và đóng pool sau HTTP shutdown. Module nhận database handle và logger; việc khởi tạo module không thực hiện query hoặc bootstrap.
-- `app` tạo `/api/v1` và truyền `api.Group("/scrapers")` vào `Module.RegisterRoutes`. Module tạo source group `/:source` và gọi các hàm trong từng file resource; không có file router trung gian để gom thêm một lần. URL public vẫn là `/api/v1/scrapers/:source/config` và `/api/v1/scrapers/:source/seed-channels`.
-- Unique index `(source, target_key)` được tạo bằng `cmd/bootstrap` trước khi nhận seed mới. PUT seed giới hạn theo ID và source; `is_active=false` tắt seed và giữ record.
+- `app` tạo `/api/v1` và truyền `api.Group("/scrapers")` vào `Module.RegisterRoutes`. Module tạo source group `/:source` và gọi các hàm trong từng file resource; không có file router trung gian để gom thêm một lần. URL public nằm dưới `/api/v1/scrapers/:source` cho config, seed và keyword.
+- Unique index `(source, target_key)` của seed và `(source, query)` của keyword được tạo bằng `cmd/bootstrap` trước khi nhận dữ liệu mới. PUT giới hạn theo ID và source; `is_active=false` tắt target và giữ record.
+- Query keyword được gom khoảng trắng, chuyển lowercase và giới hạn 1–200 ký tự. POST luôn tạo origin `USER`; PUT giữ nguyên origin. News không hỗ trợ keyword.
 - HTTP DTO tách khỏi model BSON. Chỉ tạo persistence document riêng khi shape lưu trữ khác model nghiệp vụ đủ để cần mapping.
 
-Thứ tự đọc: `model/` → `module.go` → `http/router/config_routes.go` hoặc `seed_channel_routes.go` → `http/handler/` → `http/dto/` → `service/` → `mongo/`. Đọc `app/app.go` để xem module được mount dưới API version.
+Thứ tự đọc: `model/` → `module.go` → file resource trong `http/router/` → `http/handler/` → `http/dto/` → `service/` → `mongo/`. Đọc `app/app.go` để xem module được mount dưới API version.
 
 ## 5. Ranh giới data
 

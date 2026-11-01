@@ -35,7 +35,7 @@ func TestModuleRejectsMissingDependencies(t *testing.T) {
 	}
 }
 
-// TestModuleWiresRoutes verifies lazy composition and registration of all five endpoints.
+// TestModuleWiresRoutes verifies lazy composition and registration of all eight endpoints.
 // MongoDB is intentionally unreachable; source validation must not access it.
 func TestModuleWiresRoutes(t *testing.T) {
 	client, err := mongo.Connect(options.Client().ApplyURI("mongodb://127.0.0.1:1"))
@@ -70,6 +70,9 @@ func TestModuleWiresRoutes(t *testing.T) {
 		"GET /api/v1/scrapers/:source/seed-channels":                  true,
 		"POST /api/v1/scrapers/:source/seed-channels":                 true,
 		"PUT /api/v1/scrapers/:source/seed-channels/:seed_channel_id": true,
+		"GET /api/v1/scrapers/:source/keywords":                       true,
+		"POST /api/v1/scrapers/:source/keywords":                      true,
+		"PUT /api/v1/scrapers/:source/keywords/:keyword_id":           true,
 	}
 	for _, route := range engine.Routes() {
 		key := route.Method + " " + route.Path
@@ -81,7 +84,7 @@ func TestModuleWiresRoutes(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatalf("routes missing after module wiring: %#v", want)
 	}
-	for _, path := range []string{"/api/v1/scrapers/unknown/config", "/api/v1/scrapers/unknown/seed-channels"} {
+	for _, path := range []string{"/api/v1/scrapers/unknown/config", "/api/v1/scrapers/unknown/seed-channels", "/api/v1/scrapers/unknown/keywords"} {
 		recorder := httptest.NewRecorder()
 		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 		if recorder.Code != http.StatusNotFound {

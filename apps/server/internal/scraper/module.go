@@ -18,6 +18,7 @@ import (
 type Module struct {
 	configHandler      *handler.ConfigHandler
 	seedChannelHandler *handler.SeedChannelHandler
+	keywordHandler     *handler.KeywordHandler
 }
 
 // NewModule wires scraper repositories, services, and handlers from shared dependencies.
@@ -54,7 +55,19 @@ func NewModule(database *mongo.Database, logger *slog.Logger) (*Module, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create seed channel handler: %w", err)
 	}
-	return &Module{configHandler: configHandler, seedChannelHandler: seedHandler}, nil
+	keywordRepository, err := scrapermongo.NewKeywordRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create keyword repository: %w", err)
+	}
+	keywordService, err := service.NewKeywordService(keywordRepository)
+	if err != nil {
+		return nil, fmt.Errorf("create keyword service: %w", err)
+	}
+	keywordHandler, err := handler.NewKeywordHandler(keywordService, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create keyword handler: %w", err)
+	}
+	return &Module{configHandler: configHandler, seedChannelHandler: seedHandler, keywordHandler: keywordHandler}, nil
 }
 
 // RegisterRoutes attaches source-scoped endpoints to the supplied scraper group.
@@ -63,7 +76,7 @@ func (m *Module) RegisterRoutes(scrapers *gin.RouterGroup) error {
 	if scrapers == nil {
 		return errors.New("scraper route group is required")
 	}
-	if m == nil || m.configHandler == nil || m.seedChannelHandler == nil {
+	if m == nil || m.configHandler == nil || m.seedChannelHandler == nil || m.keywordHandler == nil {
 		return errors.New("scraper module is not initialized")
 	}
 	sourceRoutes := scrapers.Group("/:source")
@@ -72,6 +85,9 @@ func (m *Module) RegisterRoutes(scrapers *gin.RouterGroup) error {
 	}
 	if err := scraperrouter.RegisterSeedChannelRoutes(sourceRoutes, m.seedChannelHandler); err != nil {
 		return fmt.Errorf("register seed channel routes: %w", err)
+	}
+	if err := scraperrouter.RegisterKeywordRoutes(sourceRoutes, m.keywordHandler); err != nil {
+		return fmt.Errorf("register keyword routes: %w", err)
 	}
 	return nil
 }

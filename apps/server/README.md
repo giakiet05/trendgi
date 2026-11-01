@@ -1,7 +1,7 @@
 # Server
 
-The Go server implements the scraper config and seed-channel APIs in one modular
-monolith. Keyword management, run dispatch, scheduling, tracking, and admin
+The Go server implements the scraper config, seed-channel, and keyword APIs in one modular
+monolith. Run dispatch, scheduling, tracking, and admin
 authentication are pending.
 
 ## Local configuration
@@ -66,7 +66,8 @@ docker run --rm --env-file .env --network deploy_backend \
   --entrypoint /app/bootstrap thesis-server
 ```
 
-This creates the unique `(source, target_key)` index idempotently. Existing
+This creates the unique seed `(source, target_key)` and keyword `(source, query)`
+indexes idempotently. Existing
 duplicates make bootstrap fail; records are never deleted or auto-seeded.
 
 Verified after the package refactor on 2026-11-01 in Docker with MongoDB 7:
@@ -87,13 +88,37 @@ read the same seed back with page metadata. Temporary test containers were
 stopped after verification. Authentication remains pending, including for the
 new routes.
 
+## Keywords
+
+GET/POST `/api/v1/scrapers/:source/keywords` and PUT
+`/api/v1/scrapers/:source/keywords/:keyword_id` implement the keyword contract.
+Queries are trimmed, whitespace-collapsed, lowercased, and limited to 1–200 Unicode
+characters. Each source owns its keywords; News returns
+`422 SOURCE_CAPABILITY_UNSUPPORTED`. Inactive keywords still reserve their query.
+
+POST assigns `origin.type=USER` and an explicit null `origin.topic_id`. PUT changes
+only the query and activation state, preserving provenance even for stored Topic
+keywords. Topic-derived creation remains part of the future Processor integration.
+Lists support activation/origin filters, pagination, and stable sorting. Run the
+bootstrap command above before accepting keyword writes.
+
+Verified on 2026-11-01 in Docker with MongoDB 7: all 74 top-level tests and
+253 subtests passed with no skips using `go test -race -count=1 -coverpkg=./...
+-coverprofile=/results/coverage.out -json ./...`. `go vet ./...` and
+`CGO_ENABLED=0 go build ./cmd/server ./cmd/bootstrap` passed. Keyword statement
+coverage is 100% for model/service/DTO/routes, 96.2% for the handler, and 94.4%
+for the MongoDB repository. Tests include normalized duplicate queries across
+sources, racing inserts, immutable Topic provenance, filters/pagination, News
+capability rejection, cancellation/outages, index reruns, dirty-data preservation,
+and the production HTTP-to-MongoDB flow. Temporary test containers were stopped.
+
 ## Module structure
 
 `internal/app` owns the shared MongoDB client and HTTP lifecycle. It calls
 `scraper.NewModule()` and mounts the module once at `/api/v1/scrapers`. Scraper
 repository/service/handler construction lives in `internal/scraper/module.go`.
 `Module.RegisterRoutes()` creates the `/:source` subgroup and aggregates resource
-registration from `http/router/config_routes.go` and `seed_channel_routes.go`.
+registration from the config, seed-channel, and keyword files in `http/router`.
 Those files declare only their resource-relative routes; public URLs are unchanged.
 The resource-route split was reverified with the same 56 top-level tests and
 207 subtests, race detection, `go vet ./...`, and a `CGO_ENABLED=0` build of both
@@ -103,8 +128,14 @@ Domain values and business errors live in `scraper/model`; services and their
 repository interfaces share the corresponding service files in `scraper/service`;
 persistence adapters live in `scraper/mongo`. HTTP is split into
 `scraper/http/dto`, `handler`, and `router`.
+Services call `github.com/google/uuid v1.6.0` directly for generation and parsing,
+enforcing canonical lowercase UUIDv7 input and wrapping generation errors locally.
+Resource timestamps remain service-owned; UUID generation uses the library clock.
+After removing the UUID wrapper, all 74 top-level tests and 253 subtests passed in Docker with
+MongoDB, race detection, vet, and both entry-point builds. `go mod verify` passed.
+
 The child packages do not import the scraper composition root. Tests stay
-beside the corresponding code. Module tests verify all five routes and reject
+beside the corresponding code. Module tests verify all eight routes and reject
 incomplete modules before registering any routes. See `docs/server-structure.md`
 for reading order.
 

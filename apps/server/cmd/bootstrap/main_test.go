@@ -64,4 +64,18 @@ func TestBootstrapIndexRerun(t *testing.T) {
 			t.Fatalf("unique index missing: %v", err)
 		}
 	}
+	keywords := database.Collection("scraper_keywords")
+	count, err = keywords.CountDocuments(context.Background(), bson.M{})
+	if err != nil || count != 0 {
+		t.Fatalf("bootstrap must not seed keywords: %d %v", count, err)
+	}
+	for index := 0; index < 2; index++ {
+		_, err := keywords.InsertOne(context.Background(), bson.M{"_id": index, "source": "threads", "query": "same"})
+		if index == 0 && err != nil {
+			t.Fatal(err)
+		}
+		if index == 1 && !mongo.IsDuplicateKeyError(err) {
+			t.Fatalf("keyword unique index missing: %v", err)
+		}
+	}
 }

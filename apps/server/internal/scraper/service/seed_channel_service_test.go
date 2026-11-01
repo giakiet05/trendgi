@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
+	"github.com/google/uuid"
 )
 
 // fakeSeedRepository records persistence inputs without implementing business rules.
@@ -71,7 +72,8 @@ func TestSeedChannelCreateNormalizesSourceTargets(t *testing.T) {
 			if seed.TargetKey != test.want || seed.DisplayName != "Channel name" || seed.IsActive || seed.Source != test.source {
 				t.Fatalf("unexpected normalized seed: %#v", seed)
 			}
-			if !isCanonicalUUIDv7(seed.ID) || !seed.CreatedAt.Equal(now.Truncate(time.Millisecond)) || seed.CreatedAt.Location() != time.UTC || !seed.UpdatedAt.Equal(seed.CreatedAt) {
+			id, parseErr := uuid.Parse(seed.ID)
+			if parseErr != nil || id.Version() != 7 || id.Variant() != uuid.RFC4122 || id.String() != seed.ID || !seed.CreatedAt.Equal(now.Truncate(time.Millisecond)) || seed.CreatedAt.Location() != time.UTC || !seed.UpdatedAt.Equal(seed.CreatedAt) {
 				t.Fatalf("unexpected seed identity/timestamps: %#v", seed)
 			}
 			if test.source == model.SourceYouTube && *seed.ChannelConfig.Group != "news" {

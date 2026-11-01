@@ -18,6 +18,14 @@ var (
 	ErrDuplicateSeedChannel = errors.New("duplicate seed channel")
 	// ErrInvalidSeedChannelID indicates an ID outside the canonical UUIDv7 format.
 	ErrInvalidSeedChannelID = errors.New("invalid seed channel ID")
+	// ErrKeywordNotFound indicates a missing keyword under the requested source.
+	ErrKeywordNotFound = errors.New("keyword not found")
+	// ErrDuplicateKeyword indicates an existing source and normalized query pair.
+	ErrDuplicateKeyword = errors.New("duplicate keyword")
+	// ErrInvalidKeywordID indicates an ID outside the canonical UUIDv7 format.
+	ErrInvalidKeywordID = errors.New("invalid keyword ID")
+	// ErrSourceCapabilityUnsupported indicates a capability absent from a source.
+	ErrSourceCapabilityUnsupported = errors.New("source capability unsupported")
 )
 
 // ValidationError describes one invalid business input field.

@@ -26,3 +26,19 @@ func EnsureSeedChannelIndexes(ctx context.Context, database *mongo.Database) err
 	}
 	return nil
 }
+
+// EnsureKeywordIndexes creates the unique source/query index without seeding data.
+// Conflicting definitions or existing duplicates fail without deleting records.
+func EnsureKeywordIndexes(ctx context.Context, database *mongo.Database) error {
+	if database == nil {
+		return errors.New("MongoDB database is required")
+	}
+	_, err := database.Collection(keywordsCollection).Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "source", Value: 1}, {Key: "query", Value: 1}},
+		Options: options.Index().SetName("uq_keyword_source_query").SetUnique(true),
+	})
+	if err != nil {
+		return fmt.Errorf("ensure keyword indexes: %w", err)
+	}
+	return nil
+}

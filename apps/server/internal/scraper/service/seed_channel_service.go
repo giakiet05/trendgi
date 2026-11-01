@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
+	"github.com/google/uuid"
 )
 
 var (
@@ -70,12 +71,12 @@ func (s *SeedChannelService) CreateSeedChannel(ctx context.Context, source model
 	}
 	// BSON dates store milliseconds; the POST response must match later reads.
 	now := s.now().UTC().Truncate(time.Millisecond)
-	id, err := newUUIDv7(now)
+	id, err := uuid.NewV7()
 	if err != nil {
 		return model.SeedChannel{}, fmt.Errorf("create seed channel ID: %w", err)
 	}
 	seed, err := s.repository.Create(ctx, model.SeedChannel{
-		ID: id, Source: source, TargetKey: normalized.TargetKey,
+		ID: id.String(), Source: source, TargetKey: normalized.TargetKey,
 		DisplayName: normalized.DisplayName, IsActive: normalized.IsActive,
 		ChannelConfig: normalized.ChannelConfig, CreatedAt: now, UpdatedAt: now,
 	})
@@ -90,7 +91,8 @@ func (s *SeedChannelService) ReplaceSeedChannel(ctx context.Context, source mode
 	if !source.IsValid() {
 		return model.SeedChannel{}, model.ErrScraperNotFound
 	}
-	if !isCanonicalUUIDv7(id) {
+	parsedID, err := uuid.Parse(id)
+	if err != nil || parsedID.Version() != 7 || parsedID.Variant() != uuid.RFC4122 || parsedID.String() != id {
 		return model.SeedChannel{}, model.ErrInvalidSeedChannelID
 	}
 	normalized, err := normalizeSeedChannel(source, replacement)

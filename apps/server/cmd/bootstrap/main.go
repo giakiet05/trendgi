@@ -18,7 +18,7 @@ func main() {
 	os.Exit(run())
 }
 
-// run loads server environment and ensures seed indexes without seeding records.
+// run loads server environment and ensures scraper indexes without seeding records.
 func run() (exitCode int) {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg, err := config.Load()
@@ -51,6 +51,10 @@ func run() (exitCode int) {
 		logger.Error("failed to bootstrap seed channel indexes", "error", err)
 		return 1
 	}
-	logger.Info("seed channel indexes are ready")
+	if err := scrapermongo.EnsureKeywordIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap keyword indexes", "error", err)
+		return 1
+	}
+	logger.Info("scraper control indexes are ready")
 	return 0
 }

@@ -40,6 +40,14 @@ func writeScraperError(c *gin.Context, logger *slog.Logger, operation string, so
 		httpserver.WriteError(c, 409, httpserver.ErrorCodeDuplicateSeedChannel, "The source already contains this seed target.", nil)
 	case errors.Is(err, model.ErrInvalidSeedChannelID):
 		httpserver.WriteError(c, 400, httpserver.ErrorCodeMalformedRequest, "The seed channel ID must be a canonical UUIDv7.", nil)
+	case errors.Is(err, model.ErrKeywordNotFound):
+		httpserver.WriteError(c, 404, httpserver.ErrorCodeKeywordNotFound, "The keyword was not found.", nil)
+	case errors.Is(err, model.ErrDuplicateKeyword):
+		httpserver.WriteError(c, 409, httpserver.ErrorCodeDuplicateKeyword, "The source already contains this keyword.", nil)
+	case errors.Is(err, model.ErrInvalidKeywordID):
+		httpserver.WriteError(c, 400, httpserver.ErrorCodeMalformedRequest, "The keyword ID must be a canonical UUIDv7.", nil)
+	case errors.Is(err, model.ErrSourceCapabilityUnsupported):
+		httpserver.WriteError(c, 422, httpserver.ErrorCodeSourceCapabilityUnsupported, "The source does not support keywords.", nil)
 	case errors.Is(err, model.ErrConfigRevisionConflict):
 		httpserver.WriteError(c, 409, httpserver.ErrorCodeConfigRevisionConflict, "The scraper configuration has changed.", nil)
 	case errors.Is(err, model.ErrDatabaseUnavailable):
@@ -51,8 +59,8 @@ func writeScraperError(c *gin.Context, logger *slog.Logger, operation string, so
 	}
 }
 
-// writeSeedQueryError maps invalid query fields to the distinct query error code.
-func writeSeedQueryError(c *gin.Context, err error) {
+// writeScraperQueryError maps invalid query fields to the distinct query error code.
+func writeScraperQueryError(c *gin.Context, err error) {
 	field, message := "query", "contains invalid parameters"
 	var requestError *dto.ValidationError
 	var validationError *model.ValidationError

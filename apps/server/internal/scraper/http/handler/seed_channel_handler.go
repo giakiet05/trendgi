@@ -52,7 +52,7 @@ func (h *SeedChannelHandler) List(c *gin.Context) {
 	}
 	query, err := dto.ParseSeedChannelQuery(c.Request.URL.RawQuery)
 	if err != nil {
-		writeSeedQueryError(c, err)
+		writeScraperQueryError(c, err)
 		return
 	}
 	page, err := h.service.ListSeedChannels(c.Request.Context(), source, query)
