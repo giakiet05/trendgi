@@ -3,6 +3,7 @@ import { date, inPeriod, number, pageNumber, percent, safeLink } from './format'
 import { normalizeKeyword, parseOverrides, validateSchedule, validateSeed } from './validation';
 
 describe('observed values and timestamps',()=>{
+  it('includes the year and handles the Vietnam New Year boundary',()=>{expect(date('2026-12-31T17:00:00Z')).toBe('01/01/2027, 00:00');expect(date('2026-12-31T16:59:00Z')).toBe('31/12/2026, 23:59');});
   it('uses English numeric formatting without changing the displayed timezone',()=>{expect(number(1234.5)).toBe('1,234.5');expect(date('2026-11-01T00:00:00Z')).toContain('01/11/2026');});
   it('keeps unavailable values distinct from observed zero',()=>{expect(number(null)).toBe('Not available');expect(number(0)).toBe('0');expect(percent(null)).toBe('Not available');expect(percent(0)).toBe('0%');});
   it('uses Vietnam time rather than replacing publication time',()=>{expect(date(null)).toBe('Not available');expect(date('2026-11-01T00:00:00Z')).toContain('07:00');expect(date('bad')).toBe('Not available');});

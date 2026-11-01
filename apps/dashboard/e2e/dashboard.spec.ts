@@ -5,7 +5,7 @@ import type { DemoState } from '../src/data/contracts';
 async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
 
 /** Read only synthetic browser fixtures, never real service credentials. */
-async function demoData(page:Page):Promise<DemoState>{return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v1')!));}
+async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v1'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v1')!));}
 
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});

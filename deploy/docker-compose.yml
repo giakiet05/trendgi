@@ -6,7 +6,7 @@ services:
     entrypoint: ["/app/bootstrap"]
     environment: &server-environment
       APP_ENV: production
-      MONGODB_URI: ${SERVER_MONGODB_URI:-mongodb://mongodb:27017}
+      MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user and supply SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
       MONGODB_CONNECT_TIMEOUT: 10s
       MONGODB_OPERATION_TIMEOUT: 10s
@@ -44,7 +44,7 @@ services:
     environment:
       APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
       API_UPSTREAM: http://server:8080
-    ports: ["127.0.0.1:${DASHBOARD_PORT:-3000}:3000"]
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-3090}:3000"]
     depends_on:
       server:
         condition: service_started
@@ -148,6 +148,8 @@ services:
     restart: unless-stopped
     env_file:
       - ../apps/scraper/threads/.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       kafka-init:
         condition: service_completed_successfully
@@ -174,6 +176,8 @@ services:
     restart: unless-stopped
     env_file:
       - ../apps/scraper/tiktok/.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       kafka-init:
         condition: service_completed_successfully
@@ -200,6 +204,8 @@ services:
     restart: unless-stopped
     env_file:
       - ../apps/scraper/youtube/.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       kafka-init:
         condition: service_completed_successfully

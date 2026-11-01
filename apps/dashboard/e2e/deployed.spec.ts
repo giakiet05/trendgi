@@ -1,0 +1,46 @@
+import { test, expect } from '@playwright/test';
+
+// Opt-in, read-only checks against the persistent local deployment. Unlike
+// live.spec.ts, this suite never creates targets, changes configs, or crawls.
+test('deployed dashboard reads real scraper APIs and keeps analytics demo', async ({ page }, testInfo) => {
+  test.skip(process.env.DASHBOARD_DEPLOYED !== '1', 'Requires the persistent local backend and scraper services.');
+  await page.addInitScript(() => localStorage.setItem('thesis.dashboard.mode', 'hybrid'));
+  const readiness = await page.request.get('/backend/readyz');
+  expect(readiness.status()).toBe(200);
+  const summaries = await page.request.get('/api/v1/scrapers');
+  expect(summaries.status()).toBe(200);
+  const body = await summaries.json();
+  expect(body.data.map((item: { source: string }) => item.source).sort()).toEqual(['news', 'threads', 'tiktok', 'youtube']);
+  await page.goto('/admin/scrapers');
+  await expect(page.getByLabel('Scraper data source')).toHaveValue('hybrid');
+  await expect(page.locator('.scraper-card')).toHaveCount(4);
+  for (const source of ['threads', 'tiktok', 'youtube', 'news']) {
+    const config = await page.request.get(`/api/v1/scrapers/${source}/config`);
+    expect(config.status()).toBe(200);
+    const runtime = await page.request.get(`/api/v1/scrapers/${source}/runtime-config`);
+    expect(runtime.status()).toBe(200);
+    expect((await runtime.json()).data.source).toBe(source);
+    const seeds = await page.request.get(`/api/v1/scrapers/${source}/seed-channels`);
+    expect(seeds.status()).toBe(200);
+    expect((await seeds.json()).meta.page).toBeDefined();
+    await page.goto(`/admin/scrapers/${source}`);
+    await expect(page.getByRole('button', { name: 'Save configuration' })).toBeDisabled();
+    await expect(page.getByText(/Revision \d+ · Updated \d{2}\/\d{2}\/\d{4},/)).toBeVisible();
+    if (source === 'news') await page.screenshot({ path: testInfo.outputPath('live-news-config.png'), fullPage: true });
+    await page.getByRole('tab', { name: 'Seed channels' }).click();
+    await expect(page.getByRole('button', { name: 'Add seed', exact: true })).toBeVisible();
+    if (source !== 'news') {
+      const keywords = await page.request.get(`/api/v1/scrapers/${source}/keywords`);
+      expect(keywords.status()).toBe(200);
+      expect((await keywords.json()).meta.page).toBeDefined();
+      await page.getByRole('tab', { name: 'Keywords' }).click();
+      await expect(page.getByRole('button', { name: 'Add keyword', exact: true })).toBeVisible();
+    }
+  }
+  await page.goto('/admin/runs');
+  expect((await page.request.get('/api/v1/scrapers/runs')).status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1, name: 'Scraper runs' })).toBeVisible();
+  await page.goto('/user/overview');
+  await expect(page.getByText('Stored demo items', { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('hybrid-dashboard.png'), fullPage: true });
+});

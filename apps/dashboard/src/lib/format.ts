@@ -4,9 +4,9 @@ export function number(value: number | null | undefined): string {
 }
 
 /** Display a UTC timestamp in the chosen IANA timezone, preserving absence. */
-export function date(value: string | null | undefined, compact = false): string {
+export function date(value: string | null | undefined): string {
   if (!value || Number.isNaN(Date.parse(value))) return 'Not available';
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', ...(compact ? {} : { year: 'numeric' }), hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value));
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value));
 }
 
 /** Format a nullable proportion without asserting a missing confidence value. */

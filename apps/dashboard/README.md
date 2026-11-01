@@ -56,23 +56,54 @@ API failures do not fall back to HTML.
 
 ## Run with the real scraper API
 
-In `deploy/.env`, provide the existing infrastructure variables plus
-`SERVER_MONGODB_URI` with credentials valid for MongoDB. Percent-encode special
-characters in URI credentials and include the appropriate `authSource`.
-Use the names in `deploy/.env.example`; do not put this URI into dashboard env.
+In `deploy/.env`, provide the existing infrastructure variables. For an existing
+local MongoDB deployment, explicitly provision a dedicated server user once:
 
 ```sh
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml \
+umask 077
+set -o noclobber
+docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin \
+  < deploy/provision-server.js > deploy/.env.server
+```
+
+This operator command creates a user restricted to `trend_detection` and inserts
+only missing source configs: enabled scrapers, disabled schedules, no overrides,
+no targets. It preserves existing configs. It refuses to replace an existing user.
+Keep the generated, gitignored `deploy/.env.server` private; never print it or put
+its URI into dashboard env. Existing installations can instead supply their own
+authenticated `SERVER_MONGODB_URI` and database.
+
+```sh
+docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml \
   --profile dashboard up --build -d
 ```
 
-Open `http://localhost:3000`. `DASHBOARD_PORT` changes the published loopback port.
+Open `http://localhost:3090`. `DASHBOARD_PORT` changes the published loopback port.
 `server-bootstrap` creates indexes and does not seed configs or targets. Provision
-the four source configs explicitly using the approved database schema; a missing
+the four source configs explicitly as above; a missing
 config remains visible in summaries and receives an honest setup state in the UI.
 Bring up the required scraper services separately; the dashboard profile does not
 start authenticated browser scrapers implicitly. For example, News can be started
 with `--profile scrapers up --build -d news-scraper` using the same Compose file.
+Select **Live scrapers** in the header if this browser previously used demo mode.
+All displayed timestamps include the year and use `Asia/Ho_Chi_Minh`.
+
+### Local wiring verification (2026-11-01)
+
+The persistent deployment on port 3090 now proxies to the Go server and all four
+updated scraper APIs. Backend MongoDB readiness and four private scraper readiness
+probes passed. Source configs were explicitly provisioned at revision 1; target
+lists and run history are empty. No test seed files were imported or new crawls
+started. Add a real seed/keyword before submitting a manual run. Readiness does
+not prove that a future platform crawl will succeed.
+
+Docker verification: typecheck, lint, 43 unit/component tests, production builds,
+and all 12 distinct browser cases passed. One existing Processor browser case
+initially raced demo-store initialization; the helper now waits for the fixture,
+and the targeted rerun passed. `e2e/deployed.spec.ts` is an opt-in read-only smoke
+test (`DASHBOARD_DEPLOYED=1`) for real API reads and the live/demo boundary. It
+does not mutate this deployment. Browser evidence is under
+`/tmp/socitrend-wiring/final-report` and `/tmp/socitrend-wiring/final-browser`.
 
 Schedule fields can be saved, but there is no scheduler yet. Use manual dispatch.
 Config Save is disabled until mutable values change. Reset changes restores the
