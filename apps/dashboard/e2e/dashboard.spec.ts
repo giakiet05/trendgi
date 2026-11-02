@@ -44,27 +44,27 @@ test.describe('complete demo workspace',()=>{
     await page.screenshot({path:'test-results/config-defaults-reset.png',fullPage:true});
   });
 
-  test('uses English controls, Socitrend branding, platform marks and labelled actions',async({page})=>{
+  test('uses English controls, Socitrend branding, platform marks and record title links',async({page})=>{
     await page.goto('/admin/scrapers');
     await expect(page.locator('html')).toHaveAttribute('lang','en');
     await expect(page).toHaveTitle('Socitrend — Trend monitoring');
     await expect(page.getByRole('link',{name:'Socitrend',exact:true})).toBeVisible();
     await expect(page.locator('.scraper-card')).toHaveCount(4);
-    await expect(page.getByRole('link',{name:'Manage',exact:true})).toHaveCount(4);
+    await expect(page.getByRole('link',{name:'Manage',exact:true})).toHaveCount(0);
+    await expect(page.locator('.scraper-card a.record-title')).toHaveCount(4);
     for(const source of ['threads','tiktok','youtube']){
       const mark=page.locator(`.scraper-card .source-mark.${source} img`);
       await expect(mark).toBeVisible();
       await expect.poll(()=>mark.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
     }
     await expect(page.locator('.icon-link')).toHaveCount(0);
-    await page.getByRole('link',{name:'Manage',exact:true}).first().click();
+    await page.locator('.scraper-card a.record-title').first().click();
     await expect(page.getByRole('button',{name:'Save configuration'})).toBeVisible();
     await page.goto('/user/overview');
     await expect(page.getByText('Stored demo items',{exact:true})).toBeVisible();
     await page.goto('/user/trends');
-    const action=page.locator('tbody tr').first().getByRole('link',{name:/^View /}).last();
-    await expect(action).toHaveText('View details');
-    await action.click();
+    await expect(page.getByRole('columnheader',{name:'Actions',exact:true})).toHaveCount(0);
+    await page.locator('tbody tr').first().locator('a.record-title').click();
     await expect(page).toHaveURL(/\/user\/trends\//);
   });
 

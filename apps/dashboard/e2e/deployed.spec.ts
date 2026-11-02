@@ -14,6 +14,12 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
   await page.goto('/admin/scrapers');
   await expect(page.getByLabel('Scraper data source')).toHaveValue('hybrid');
   await expect(page.locator('.scraper-card')).toHaveCount(4);
+  await expect(page.locator('.scraper-card a.record-title')).toHaveCount(4);
+  await expect(page.getByRole('link', { name: 'Manage', exact: true })).toHaveCount(0);
+  await page.locator('.scraper-card').first().hover();
+  await page.screenshot({path:testInfo.outputPath('clickable-scraper-card.png'),fullPage:true});
+  await page.locator('.scraper-card').first().locator('.scraper-service').click();
+  await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   for (const source of ['threads', 'tiktok', 'youtube', 'news']) {
     const config = await page.request.get(`/api/v1/scrapers/${source}/config`);
     expect(config.status()).toBe(200);
@@ -51,8 +57,24 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
     }
   }
   await page.goto('/admin/runs');
-  expect((await page.request.get('/api/v1/scrapers/runs')).status()).toBe(200);
+  const history=await page.request.get('/api/v1/scrapers/runs');
+  expect(history.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: 'Scraper runs' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Actions', exact: true })).toHaveCount(0);
+  const runRow=page.locator('tbody .record-row').first();
+  if((await history.json()).data.length){
+    await expect(runRow).toBeVisible();
+    const href=await runRow.locator('.record-title').getAttribute('href');
+    await runRow.locator('td').nth(2).click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    await expect(page.getByRole('heading',{name:'Identifiers and configuration'})).toBeVisible();
+  }
+  await page.goto('/admin/processor');
+  const processor=page.locator('.record-row').first();
+  const configHref=await processor.locator('.record-title').getAttribute('href');
+  await processor.locator('td').nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`${configHref}$`));
+  await expect(page.getByRole('heading',{level:1,name:'Edit Processor configuration'})).toBeVisible();
   await page.goto('/user/overview');
   await expect(page.getByText('Stored demo items', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('hybrid-dashboard.png'), fullPage: true });

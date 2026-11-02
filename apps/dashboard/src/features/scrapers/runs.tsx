@@ -1,3 +1,4 @@
+import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -10,7 +11,7 @@ import { useFilters, useVisible } from '../../lib/hooks';
 
 /** Render aggregate execution history without treating acceptance as completion. */
 export function RunTable({ runs }: { runs: ScraperRun[] }) {
-  return runs.length ? <div className="table-wrap"><table><thead><tr><th>Collection run</th><th>Source</th><th>Run status</th><th>Collection health</th><th>Items published</th><th>Requested at</th><th>Actions</th></tr></thead><tbody>{runs.map(run => <tr key={run.id}><td><Link className="record-title" to={`/admin/runs/${run.id}`}>Run {run.id.slice(-8)}</Link><small>{run.trigger} · {run.source === 'news' ? 'Seeds only' : runScopeNames[run.target_scope || 'ALL']} · Config r{run.config_revision}</small></td><td><SourceBadge source={run.source}/></td><td><Badge value={run.status}/></td><td><Badge value={run.health_status}/></td><td className="numeric">{number(run.counts.items_published)}</td><td className="muted nowrap">{date(run.requested_at)}</td><td><Link className="button secondary" to={`/admin/runs/${run.id}`} aria-label={`View run ${run.id.slice(-8)}`}>View details</Link></td></tr>)}</tbody></table></div> : <Empty title="No matching scraper runs"/>;
+  return runs.length ? <div className="table-wrap"><table><thead><tr><th>Collection run</th><th>Source</th><th>Run status</th><th>Collection health</th><th>Items published</th><th>Requested at</th></tr></thead><tbody>{runs.map(run => <RecordRow key={run.id} to={`/admin/runs/${run.id}`}><td><Link className="record-title" to={`/admin/runs/${run.id}`}>Run {run.id.slice(-8)}</Link><small>{run.trigger} · {run.source === 'news' ? 'Seeds only' : runScopeNames[run.target_scope || 'ALL']} · Config r{run.config_revision}</small></td><td><SourceBadge source={run.source}/></td><td><Badge value={run.status}/></td><td><Badge value={run.health_status}/></td><td className="numeric">{number(run.counts.items_published)}</td><td className="muted nowrap">{date(run.requested_at)}</td></RecordRow>)}</tbody></table></div> : <Empty title="No matching scraper runs"/>;
 }
 
 /** Browse cross-source runs using only the server's supported closed query fields. */

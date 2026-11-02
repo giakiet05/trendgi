@@ -39,6 +39,18 @@ evidence, and item identities. Reset affects only `thesis.dashboard.demo.v1`.
 It never deletes backend records. Simulated Processor output counters do not
 create analytical records; those screens use their separately labelled dataset.
 
+Click a scraper/evidence card or a row in scraper runs, Processor configs/runs,
+Topic, Trend, or item lists to open its detail page. Seed and keyword rows open
+their editor. Native links and buttons retain their own actions and keyboard
+access; selecting text does not open a record. Records highlight on hover/focus.
+Record titles are the native detail links; duplicate Manage/View details buttons
+and detail-only Actions columns are omitted. Run, Edit, and Enable/Disable actions
+and links to related records or external sources remain available.
+Navigation verification in Docker passed typecheck, lint, production build, 55
+unit/component tests, all 24 browser cases, and the read-only deployed smoke
+test. Coverage includes title keyboard access, independent actions, and removal
+of redundant detail controls. Evidence: `/tmp/thesis-record-actions-20261102`.
+
 ## Run standalone demo
 
 From the repository root:
