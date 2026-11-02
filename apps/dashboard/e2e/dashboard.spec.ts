@@ -10,6 +10,22 @@ async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});
 
+  for(const scope of ['ALL','SEEDS','KEYWORDS'] as const){
+    test(`dispatches ${scope} with the selected target count`,async({page})=>{
+      await page.goto('/admin/scrapers/threads');
+      const before=await demoData(page);
+      const count=(scope==='KEYWORDS'?0:before.seeds.filter(s=>s.source==='threads'&&s.is_active).length)+(scope==='SEEDS'?0:before.keywords.filter(k=>k.source==='threads'&&k.is_active).length);
+      await page.getByRole('button',{name:'Run now'}).click();
+      await page.getByLabel('Collect targets').selectOption(scope);
+      if(scope==='KEYWORDS') await page.screenshot({path:'test-results/run-scope-selector.png',fullPage:true});
+      await page.getByRole('button',{name:'Simulate run',exact:true}).click();
+      await expect(page).toHaveURL(/\/admin\/runs\//);
+      const run=(await demoData(page)).runs.find(r=>r.id===page.url().split('/').at(-1))!;
+      expect(run.target_scope).toBe(scope);expect(run.counts.targets_requested).toBe(count);
+      await expect(page.locator('dt').filter({hasText:'Target scope'})).toBeVisible();
+    });
+  }
+
   test('shows defaults and resets unsaved configuration without increasing revision',async({page})=>{
     await page.goto('/admin/scrapers/threads');
     const save=page.getByRole('button',{name:'Save configuration'}),reset=page.getByRole('button',{name:'Reset changes'}),limit=page.getByLabel('Items per seed',{exact:true});
@@ -116,6 +132,18 @@ test.describe('complete demo workspace',()=>{
 });
 
 test.describe('live failure boundaries',()=>{
+  test('shows published output alongside a failed poll',async({page})=>{
+    await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
+    const id='019a0000-0000-7000-8000-000000000090';
+    await page.route(`**/api/v1/scrapers/runs/${id}`,route=>route.fulfill({json:{success:true,data:{id,command_id:id,scraper_poll_id:id,source:'threads',target_scope:'KEYWORDS',trigger:'MANUAL',status:'FAILED',health_status:'DEGRADED',config_revision:1,requested_at:'2026-11-02T01:00:00Z',started_at:'2026-11-02T01:00:00Z',finished_at:'2026-11-02T01:01:00Z',counts:{targets_requested:2,targets_failed:1,items_published:7},error:{code:'SCRAPER_EXECUTION_FAILED',message:'The scraper could not finish the poll.'}},meta:{}}}));
+    await page.goto(`/admin/runs/${id}`);
+    await expect(page.getByText('Failed',{exact:true})).toBeVisible();
+    await expect(page.getByText('Degraded',{exact:true})).toBeVisible();
+    await expect(page.getByText('7',{exact:true})).toBeVisible();
+    await expect(page.getByText('Keywords only',{exact:true})).toBeVisible();
+    await expect(page.getByText('This run stopped early. The confirmed published items remain in Kafka.')).toBeVisible();
+    await page.screenshot({path:'test-results/failed-poll-progress.png',fullPage:true});
+  });
   test('reads runtime values from the backend and sends only explicit overrides',async({page})=>{
     await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
     let writes=0;

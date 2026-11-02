@@ -10,6 +10,7 @@ from trend_contracts import HealthStatus, Source
 
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
 from scraper_shared.logging import configure_logging, log_event
+from scraper_shared.outcomes import PollExecutionError
 from tiktok_scraper.browser import setup_session
 from tiktok_scraper.config import keyword_target, load_keywords, load_seeds, load_settings
 from tiktok_scraper.errors import BrowserError
@@ -49,7 +50,7 @@ def main() -> int:
         service.start()
         result = service.run_poll(selected, args.output_dir)
         return 0 if result.status is HealthStatus.HEALTHY else 1
-    except (OSError, ValueError, BrowserError, PublishError) as error:
+    except (OSError, ValueError, BrowserError, PublishError, PollExecutionError) as error:
         log_event(
             logger, logging.ERROR, "poll_crashed", source=Source.TIKTOK,
             error_code=getattr(error, "code", type(error).__name__),

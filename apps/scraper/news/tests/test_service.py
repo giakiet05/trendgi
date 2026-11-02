@@ -171,6 +171,34 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.publisher.raw, [])
         self.assertEqual(self.publisher.health, [])
 
+    @patch("news_scraper.service.discover_feed_urls", return_value=["https://example.com/rss"])
+    @patch("news_scraper.service.collect_publisher")
+    def test_feed_coverage_controls_health_and_failed_publishers(self, collect, _discover) -> None:
+        """Treat empty valid feeds as healthy and all failed feeds as a failed publisher."""
+
+        for collected, failures, status, failed_targets in (
+            (0, 2, HealthStatus.DOWN, 1),
+            (1, 1, HealthStatus.DEGRADED, 0),
+            (2, 0, HealthStatus.HEALTHY, 0),
+        ):
+            with self.subTest(collected=collected, failures=failures):
+                self.setUp()
+                collect.return_value = PublisherResult(self.seed, 2, collected, failures, 0, [])
+                result = self.service().run_poll()
+                self.assertEqual((result.status, result.targets_failed, result.items_published), (status, failed_targets, 0))
+                self.assertEqual("last_success_at" in self.publisher.health[-1], status == HealthStatus.HEALTHY)
+
+    @patch("news_scraper.service.discover_feed_urls", return_value=["https://example.com/rss"])
+    @patch("news_scraper.service.collect_publisher")
+    def test_mixed_publishers_preserve_partial_coverage(self, collect, _discover) -> None:
+        """Report one failed publisher while another returns a valid empty feed."""
+
+        service = self.service()
+        service._seeds["second"] = self.seed
+        collect.side_effect = [PublisherResult(self.seed, 1, 0, 1, 0, []), PublisherResult(self.seed, 1, 1, 0, 0, [])]
+        result = service.run_poll()
+        self.assertEqual((result.status, result.targets_requested, result.targets_failed), (HealthStatus.DEGRADED, 2, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

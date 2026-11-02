@@ -4,7 +4,7 @@ import { demoSnapshot, updateDemo } from './demo-store';
 import { sources, type DataMode, type Keyword, type KeywordInput, type Page, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
 import { normalizeKeyword, validateSeed } from '../lib/validation';
 import { configFingerprint } from '../lib/scraper-config';
-import type { RuntimeConfig } from './contracts';
+import type { RuntimeConfig, RunTargetScope } from './contracts';
 
 export type ListQuery = Record<string, string | number | undefined>;
 /** ScraperApi keeps live HTTP and synthetic mutations behind the same UI boundary. */
@@ -19,7 +19,7 @@ export interface ScraperApi {
   saveKeyword(source: Source, input: KeywordInput, id?: string): Promise<Keyword>;
   runs(query: ListQuery, signal?: AbortSignal): Promise<Page<ScraperRun>>;
   run(id: string, signal?: AbortSignal): Promise<ScraperRun>;
-  start(source: Source, key: string): Promise<ScraperRun>;
+  start(source: Source, key: string, scope?: RunTargetScope): Promise<ScraperRun>;
 }
 
 /** Read one canonical success envelope without exposing transport data to pages. */
@@ -36,7 +36,7 @@ const live: ScraperApi = {
   saveKeyword: (source, input, id) => resource(`${root}/${source}/keywords${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   runs: (query, signal) => requestPage(`${root}/runs?${queryString(query)}`, signal),
   run: (id, signal) => resource(`${root}/runs/${id}`, { signal }),
-  start: (source, key) => resource(`${root}/${source}/runs`, { method: 'POST', headers: { 'Idempotency-Key': key } }),
+  start: (source, key, scope = 'ALL') => resource(`${root}/${source}/runs${scope === 'ALL' ? '' : scope === 'SEEDS' ? '/seeds' : '/keywords'}`, { method: 'POST', headers: { 'Idempotency-Key': key } }),
 };
 
 /** Return a stable filtered page; synthetic lists implement only supported queries. */
@@ -105,15 +105,16 @@ const demo: ScraperApi = {
   },
   runs: async query => demoPage(demoSnapshot().runs.filter(r => (!query['filter[source]'] || r.source === query['filter[source]']) && (!query['filter[status]'] || String(query['filter[status]']).split(',').includes(r.status)) && (!query['filter[trigger]'] || r.trigger === query['filter[trigger]'])), query, '-requested_at'),
   run: async id => found(demoSnapshot().runs.find(r => r.id === id), 'SCRAPER_RUN_NOT_FOUND'),
-  start: async (source, key) => {
+  start: async (source, key, scope = 'ALL') => {
     const state = demoSnapshot(), existing = state.runs.find(r => r.command_id === key);
-    if (existing) { if (existing.source !== source) throw new ApiError('IDEMPOTENCY_KEY_REUSED', 'This key belongs to another source.'); return structuredClone(existing); }
+    if (existing) { if (existing.source !== source || (existing.target_scope || 'ALL') !== scope) throw new ApiError('IDEMPOTENCY_KEY_REUSED', 'This key belongs to another source.'); return structuredClone(existing); }
+    if (source === 'news' && scope === 'KEYWORDS') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
     const cfg = found(state.configs.find(c => c.source === source), 'SCRAPER_NOT_FOUND');
     if (!cfg.is_enabled) throw new ApiError('SCRAPER_DISABLED', 'This scraper is disabled.');
     if (state.runs.some(r => r.source === source && (r.status === 'RUNNING' || r.status === 'QUEUED'))) throw new ApiError('SCRAPER_RUN_ALREADY_ACTIVE', 'This source already has an active run.');
-    const count = state.seeds.filter(s => s.source === source && s.is_active).length + state.keywords.filter(k => k.source === source && k.is_active).length;
+    const count = (scope === 'KEYWORDS' ? 0 : state.seeds.filter(s => s.source === source && s.is_active).length) + (scope === 'SEEDS' || source === 'news' ? 0 : state.keywords.filter(k => k.source === source && k.is_active).length);
     if (!count) throw new ApiError('NO_ACTIVE_TARGETS', 'There are no active targets.');
-    const run: ScraperRun = { id: uuid(), command_id: key, scraper_poll_id: uuid(), source, trigger: 'MANUAL', status: 'QUEUED', health_status: null, config_revision: cfg.revision, requested_at: new Date().toISOString(), started_at: null, finished_at: null, counts: { targets_requested: count, targets_failed: 0, items_published: 0 }, error: null };
+    const run: ScraperRun = { id: uuid(), command_id: key, scraper_poll_id: uuid(), source, target_scope: scope, trigger: 'MANUAL', status: 'QUEUED', health_status: null, config_revision: cfg.revision, requested_at: new Date().toISOString(), started_at: null, finished_at: null, counts: { targets_requested: count, targets_failed: 0, items_published: 0 }, error: null };
     updateDemo(s => { s.runs.unshift(run); });
     return run;
   },

@@ -45,4 +45,7 @@ func TestRunResponseHidesCommand(t *testing.T) {
 	if !strings.Contains(string(data), `"started_at":null`) || !strings.Contains(string(data), `"error":null`) {
 		t.Fatalf("nullable contract changed: %s", data)
 	}
+	if !strings.Contains(string(data), `"target_scope":"ALL"`) {
+		t.Fatalf("legacy run lost its all-target scope: %s", data)
+	}
 }

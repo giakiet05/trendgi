@@ -18,6 +18,7 @@ from trend_contracts import (
 
 from scraper_shared.api.commands import PollCommand, command_settings, prepare_command, profile_targets
 from scraper_shared.logging import log_event
+from scraper_shared.outcomes import publish_poll
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from tiktok_scraper.browser import PersistentBrowserRuntime
 from tiktok_scraper.collector import collect_keyword, collect_profile
@@ -263,15 +264,15 @@ class TikTokScraperService:
         if output_dir is not None:
             _write_jsonl(output_dir / "raw-tiktok.jsonl", records)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
-        acknowledged = self._publisher.publish_raw_posts(records)
-        self._publisher.publish_source_health(health)
+        result = publish_poll(self._publisher, records, health,
+                              lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir))
+        acknowledged = result.items_published
         log_event(
             self._logger, logging.INFO if health_status is HealthStatus.HEALTHY else logging.WARNING,
             "poll_completed", source=Source.TIKTOK, poll_id=poll_id,
             item_count=acknowledged, error_code=fatal.code if fatal else None,
         )
         if fatal is not None:
+            fatal.outcome = result
             raise fatal
-        return PollResult(
-            poll_id, health_status, len(names), failed, acknowledged, output_dir,
-        )
+        return result

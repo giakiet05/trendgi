@@ -10,6 +10,7 @@ from trend_contracts import HealthStatus, Source
 
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
 from scraper_shared.logging import configure_logging, log_event
+from scraper_shared.outcomes import PollExecutionError
 from threads_scraper.config import keyword_target, load_keywords, load_seeds, load_settings
 from threads_scraper.errors import BrowserError
 from threads_scraper.service import ThreadsScraperService
@@ -39,7 +40,7 @@ def main() -> int:
         ))
         result = ThreadsScraperService(settings, seeds, publisher, logger, keywords=keywords).run_poll(selected, args.output_dir)
         return 0 if result.status is HealthStatus.HEALTHY else 1
-    except (OSError, ValueError, BrowserError, PublishError) as error:
+    except (OSError, ValueError, BrowserError, PublishError, PollExecutionError) as error:
         log_event(
             logger, logging.ERROR, "poll_crashed", source=Source.THREADS,
             error_code=getattr(error, "code", type(error).__name__),

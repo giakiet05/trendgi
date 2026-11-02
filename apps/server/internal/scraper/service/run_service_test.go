@@ -147,17 +147,17 @@ func TestRunCreationAndReplay(t *testing.T) {
 	for index := range seeds.items {
 		seeds.items[index] = model.SeedChannel{TargetKey: "example", DisplayName: "Example"}
 	}
-	run, created, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID)
+	run, created, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, model.RunTargetsAll)
 	if err != nil || !created || run.ConfigRevision != 3 || len(run.Input.Targets) != 126 || run.Counts.TargetsRequested != 126 || run.ScraperPollID == nil {
 		t.Fatalf("create: %#v %v", run, err)
 	}
 	cfg.config.IsEnabled = false
 	seeds.items = nil
-	replayed, created, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID)
+	replayed, created, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, model.RunTargetsAll)
 	if err != nil || created || replayed.ID != run.ID || len(client.inputs) != 1 || cfg.findCalls != 1 {
 		t.Fatalf("replay resampled input: %#v %v", replayed, err)
 	}
-	if _, _, err := s.CreateManual(context.Background(), model.SourceTikTok, runCommandID); !errors.Is(err, model.ErrIdempotencyKeyReused) {
+	if _, _, err := s.CreateManual(context.Background(), model.SourceTikTok, runCommandID, model.RunTargetsAll); !errors.Is(err, model.ErrIdempotencyKeyReused) {
 		t.Fatal(err)
 	}
 	if repo.run.CommandID != runCommandID {
@@ -190,13 +190,13 @@ func TestRunValidationAndDependencies(t *testing.T) {
 			if test.prepare != nil {
 				test.prepare(cfg, seeds, keywords)
 			}
-			if _, _, err := s.CreateManual(context.Background(), test.source, test.command); !errors.Is(err, test.want) || len(client.inputs) != 0 {
+			if _, _, err := s.CreateManual(context.Background(), test.source, test.command, model.RunTargetsAll); !errors.Is(err, test.want) || len(client.inputs) != 0 {
 				t.Fatalf("validation: %v", err)
 			}
 		})
 	}
 	s, _, _, _, _, keywords := runHarness(t)
-	if _, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID); err != nil || keywords.calls != 0 {
+	if _, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID, model.RunTargetsAll); err != nil || keywords.calls != 0 {
 		t.Fatalf("News keyword selection: %v", err)
 	}
 }
@@ -219,7 +219,7 @@ func TestRunDispatchFailures(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			s, repo, client, _, _, _ := runHarness(t)
 			client.submitErrors = test.failures
-			run, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID)
+			run, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, model.RunTargetsAll)
 			if !errors.Is(err, test.want) || run.Status != test.status || repo.run.Status != test.status || len(client.inputs) != test.calls {
 				t.Fatalf("dispatch: %#v %v", run, err)
 			}
@@ -231,7 +231,7 @@ func TestRunDispatchFailures(t *testing.T) {
 	s, repo, client, _, _, _ := runHarness(t)
 	client.submitErrors = []error{model.ErrScraperUnavailable, model.ErrScraperUnavailable}
 	repo.saveErr = model.ErrDatabaseUnavailable
-	if _, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID); !errors.Is(err, model.ErrDatabaseUnavailable) {
+	if _, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, model.RunTargetsAll); !errors.Is(err, model.ErrDatabaseUnavailable) {
 		t.Fatal(err)
 	}
 }
@@ -251,7 +251,7 @@ func TestRunProgress(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, repo, client, _, _, _ := runHarness(t)
-			run, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID)
+			run, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID, model.RunTargetsAll)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -301,7 +301,7 @@ func TestRunTrackerRestartRecovery(t *testing.T) {
 // TestRunMismatchedSnapshotExpires prevents wrong-command responses keeping a run active.
 func TestRunMismatchedSnapshotExpires(t *testing.T) {
 	s, _, client, _, _, _ := runHarness(t)
-	run, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID)
+	run, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID, model.RunTargetsAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,5 +339,91 @@ func TestSnapshotMatchesRun(t *testing.T) {
 	snapshot.PollID = runCommandID
 	if snapshotMatchesRun(run, snapshot) {
 		t.Fatal("another poll accepted")
+	}
+}
+
+// TestRunTargetScopes freezes only the requested group and binds replay to its scope.
+func TestRunTargetScopes(t *testing.T) {
+	for _, scope := range []model.RunTargetScope{model.RunTargetsAll, model.RunTargetsSeeds, model.RunTargetsKeywords} {
+		t.Run(string(scope), func(t *testing.T) {
+			s, _, client, cfg, seeds, keywords := runHarness(t)
+			if scope == model.RunTargetsKeywords {
+				seeds.err = model.ErrDatabaseUnavailable
+			}
+			if scope == model.RunTargetsSeeds {
+				keywords.err = model.ErrDatabaseUnavailable
+			}
+			run, created, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, scope)
+			if err != nil || !created || run.TargetScope != scope {
+				t.Fatalf("scoped creation: %#v %v", run, err)
+			}
+			want := 1
+			if scope == model.RunTargetsAll {
+				want = 2
+			}
+			if len(run.Input.Targets) != want || run.Counts.TargetsRequested != int64(want) {
+				t.Fatalf("wrong selected targets: %#v", run.Input.Targets)
+			}
+			for _, target := range run.Input.Targets {
+				if scope == model.RunTargetsSeeds && target.Kind != "SEED" || scope == model.RunTargetsKeywords && target.Kind != "KEYWORD" {
+					t.Fatalf("unselected target dispatched: %#v", target)
+				}
+			}
+			cfg.config.IsEnabled = false
+			seeds.items, keywords.items = nil, nil
+			replay, created, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, scope)
+			if err != nil || created || replay.ID != run.ID || len(client.inputs) != 1 {
+				t.Fatalf("scope replay changed command: %#v %v", replay, err)
+			}
+			other := model.RunTargetsAll
+			if scope == other {
+				other = model.RunTargetsSeeds
+			}
+			if _, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, other); !errors.Is(err, model.ErrIdempotencyKeyReused) {
+				t.Fatalf("scope reused command: %v", err)
+			}
+		})
+	}
+}
+
+// TestRunScopeValidation rejects unavailable capabilities and never falls back to another group.
+func TestRunScopeValidation(t *testing.T) {
+	s, _, client, _, seeds, keywords := runHarness(t)
+	for _, scope := range []model.RunTargetScope{"", "BAD"} {
+		if _, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, scope); err == nil {
+			t.Fatal("accepted invalid scope")
+		}
+	}
+	if _, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID, model.RunTargetsKeywords); !errors.Is(err, model.ErrSourceCapabilityUnsupported) {
+		t.Fatal(err)
+	}
+	seeds.items = nil
+	if _, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, model.RunTargetsSeeds); !errors.Is(err, model.ErrNoActiveTargets) {
+		t.Fatal(err)
+	}
+	seeds.items = []model.SeedChannel{{TargetKey: "example"}}
+	keywords.items = nil
+	if _, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, model.RunTargetsKeywords); !errors.Is(err, model.ErrNoActiveTargets) {
+		t.Fatal(err)
+	}
+	if len(client.inputs) != 0 {
+		t.Fatal("invalid selection dispatched")
+	}
+}
+
+// TestRunFailedProgressPreservesPublication keeps observed counters alongside execution failure.
+func TestRunFailedProgressPreservesPublication(t *testing.T) {
+	s, _, client, _, _, _ := runHarness(t)
+	run, _, err := s.CreateManual(context.Background(), model.SourceThreads, runCommandID, model.RunTargetsAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	client.snapshot = model.PollSnapshot{PollID: runPollID, CommandID: runCommandID, Source: model.SourceThreads, State: model.RunFailed, FinishedAt: &now,
+		Result: &model.PollResult{HealthStatus: "DEGRADED", RunCounts: model.RunCounts{TargetsRequested: 2, TargetsFailed: 1, ItemsPublished: 4}},
+		Error:  &model.RunError{Code: "POLL_TIMEOUT", Message: "Poll timed out."}}
+	found, err := s.GetRun(context.Background(), run.ID)
+	if err != nil || found.Status != model.RunFailed || found.HealthStatus == nil || *found.HealthStatus != "DEGRADED" || found.Counts.ItemsPublished != 4 || found.Error == nil {
+		t.Fatalf("failed run lost progress: %#v %v", found, err)
 	}
 }

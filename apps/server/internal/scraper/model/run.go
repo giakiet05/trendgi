@@ -32,6 +32,23 @@ const (
 	TriggerScheduled RunTrigger = "SCHEDULED"
 )
 
+// RunTargetScope selects the active target groups frozen into a command.
+type RunTargetScope string
+
+const (
+	RunTargetsAll      RunTargetScope = "ALL"
+	RunTargetsSeeds    RunTargetScope = "SEEDS"
+	RunTargetsKeywords RunTargetScope = "KEYWORDS"
+)
+
+// Effective maps legacy runs without a scope to the original all-target behavior.
+func (s RunTargetScope) Effective() RunTargetScope {
+	if s == "" {
+		return RunTargetsAll
+	}
+	return s
+}
+
 // PollTarget holds a complete backend-owned seed or keyword definition.
 type PollTarget struct {
 	Kind          string             `bson:"kind"`
@@ -62,22 +79,23 @@ type RunError struct {
 
 // ScraperRun stores execution metadata and an internal immutable command snapshot.
 type ScraperRun struct {
-	ID             string     `bson:"_id"`
-	CommandID      string     `bson:"command_id"`
-	ScraperPollID  *string    `bson:"scraper_poll_id"`
-	Source         Source     `bson:"source"`
-	Trigger        RunTrigger `bson:"trigger"`
-	Status         RunStatus  `bson:"status"`
-	HealthStatus   *string    `bson:"health_status"`
-	ConfigRevision int64      `bson:"config_revision"`
-	RequestedAt    time.Time  `bson:"requested_at"`
-	StartedAt      *time.Time `bson:"started_at"`
-	FinishedAt     *time.Time `bson:"finished_at"`
-	Counts         RunCounts  `bson:"counts"`
-	Error          *RunError  `bson:"error"`
-	Input          PollInput  `bson:"input"`
-	Revision       int64      `bson:"revision"`
-	UpdatedAt      time.Time  `bson:"updated_at"`
+	ID             string         `bson:"_id"`
+	CommandID      string         `bson:"command_id"`
+	ScraperPollID  *string        `bson:"scraper_poll_id"`
+	Source         Source         `bson:"source"`
+	Trigger        RunTrigger     `bson:"trigger"`
+	TargetScope    RunTargetScope `bson:"target_scope"`
+	Status         RunStatus      `bson:"status"`
+	HealthStatus   *string        `bson:"health_status"`
+	ConfigRevision int64          `bson:"config_revision"`
+	RequestedAt    time.Time      `bson:"requested_at"`
+	StartedAt      *time.Time     `bson:"started_at"`
+	FinishedAt     *time.Time     `bson:"finished_at"`
+	Counts         RunCounts      `bson:"counts"`
+	Error          *RunError      `bson:"error"`
+	Input          PollInput      `bson:"input"`
+	Revision       int64          `bson:"revision"`
+	UpdatedAt      time.Time      `bson:"updated_at"`
 }
 
 // RunListOptions defines the closed filter, sort, and pagination contract.

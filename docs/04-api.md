@@ -202,6 +202,7 @@ News requires `rss_index_url`, at least one `feed_urls` entry, or both. `display
   "scraper_poll_id": null,
   "source": "threads",
   "trigger": "MANUAL",
+  "target_scope": "ALL",
   "status": "QUEUED",
   "health_status": null,
   "config_revision": 3,
@@ -214,6 +215,7 @@ News requires `rss_index_url`, at least one `feed_urls` entry, or both. `display
 ```
 
 - `trigger` is `MANUAL` or `SCHEDULED`.
+- `target_scope` is `ALL`, `SEEDS`, or `KEYWORDS`; historical runs default to `ALL`.
 - `status` is `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, or `UNKNOWN`.
 - `UNKNOWN` means the scraper accepted the command but its in-memory snapshot was lost or cannot be confirmed. It is not `FAILED`.
 - `health_status` is `HEALTHY`, `DEGRADED`, `DOWN`, or `null`; it describes terminal collection coverage and is independent of execution status.
@@ -390,10 +392,19 @@ There is no delete endpoint. Set `is_active=false` to retain history.
 
 #### POST `/api/v1/scrapers/{source}/runs`
 
+The following dispatch endpoints share validation and response behavior:
+
+| Endpoint suffix | `target_scope` | Selected active targets |
+| :--- | :--- | :--- |
+| `/runs` | `ALL` | Seeds and supported keywords. |
+| `/runs/seeds` | `SEEDS` | Seeds only. |
+| `/runs/keywords` | `KEYWORDS` | Keywords only; News returns `422 SOURCE_CAPABILITY_UNSUPPORTED`. |
+
 - Requires `Idempotency-Key` UUIDv7 and no request body.
-- Backend selects every active seed channel and supported active keyword for the source.
+- Backend selects only the requested target groups. An empty selected group returns `409 NO_ACTIVE_TARGETS`; it never falls back to another group.
 - Backend creates ScraperRun, then submits one complete private poll command. It never returns or stores scraped content through this endpoint.
-- The same key and effective source returns the original run with `200`. A new accepted run returns `202` with ScraperRun and `Location: /api/v1/scrapers/runs/{id}`.
+- The same key, source, and target scope returns the original run with `200`, even after targets/config change. Reusing the key for another source or scope returns `409 IDEMPOTENCY_KEY_REUSED`. A new accepted run returns `202` with ScraperRun and `Location: /api/v1/scrapers/runs/{id}`.
+- ScraperRun includes `target_scope`; historical runs without the stored field are returned as `ALL`. The frozen private target payload is unchanged and remains internal.
 - Other failures: `400 MALFORMED_REQUEST`; `404 SCRAPER_NOT_FOUND`; `409 SCRAPER_DISABLED`, `NO_ACTIVE_TARGETS`, `SCRAPER_RUN_ALREADY_ACTIVE`, or `IDEMPOTENCY_KEY_REUSED`; `503 DATABASE_UNAVAILABLE` or `SCRAPER_UNAVAILABLE`.
 
 Scheduled dispatch is deferred. Its planned behavior is to generate its own UUIDv7 command ID and record `trigger=SCHEDULED`. A disabled schedule creates no run.
@@ -482,6 +493,10 @@ PollSnapshot remains:
 
 Terminal `result` contains only `health_status`, `targets_requested`, `targets_failed`, and `items_published`. Raw items flow to Kafka only.
 
+`FAILED` may include both `result` and `error`: interruption does not discard confirmed progress. `items_published` counts acknowledged raw events only, excluding pending delivery and health events. If raw publication succeeds but health publication fails, the result retains all acknowledged raw counts and execution fails with `PUBLISH_FAILED`. When raw delivery is uncertain, the count is the confirmed lower bound at failure, not a claim that no other records reached Kafka.
+
+For News, a valid empty feed counts as collected. No successfully collected feeds means `DOWN`; a mix of success and failure means `DEGRADED`. `targets_failed` counts publishers with no successful feed, including discovery failures.
+
 ### 6.2 GET `/internal/polls/{poll_id}`
 
 Returns the latest PollSnapshot. Unknown or evicted state returns `404 POLL_NOT_FOUND`. When Backend previously observed acceptance but can no longer retrieve the snapshot, it records the public run as `UNKNOWN` rather than inventing failure.
@@ -497,6 +512,7 @@ Returns the latest PollSnapshot. Unknown or evicted state returns `404 POLL_NOT_
 - A confirmed private-command rejection marks the persisted run `FAILED`. Backend retries an ambiguous submission only with the same command ID; if acceptance still cannot be confirmed, it marks the run `UNKNOWN`.
 - A scraper restart may erase its bounded in-memory poll history. Backend preserves the run and marks it `UNKNOWN` when the final outcome cannot be confirmed.
 - `COMPLETED` means execution reached a terminal result; `health_status` may still be `DEGRADED` or `DOWN`.
+- `FAILED` does not imply zero Kafka output. Backend preserves any returned result alongside the execution error.
 - A failed manual request is retried with the same idempotency key only when the caller intends the same logical run. A new intent uses a new key.
 - Seed channels and keywords are deactivated, not deleted, so historical configuration references remain understandable.
 

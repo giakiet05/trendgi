@@ -17,6 +17,7 @@ from news_scraper.collector import collect_publisher, discover_feed_urls
 from news_scraper.config import PublisherSeed, ScraperSettings
 from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command
 from scraper_shared.logging import log_event
+from scraper_shared.outcomes import publish_poll
 from scraper_shared.validation import validate_raw_post, validate_source_health
 
 
@@ -181,6 +182,8 @@ class NewsScraperService:
                     error_code=type(error).__name__,
                 )
                 continue
+            if result.feeds_collected == 0:
+                publishers_failed += 1
             feeds_discovered += result.feeds_discovered
             feeds_collected += result.feeds_collected
             feed_failures += result.feed_failures
@@ -189,7 +192,7 @@ class NewsScraperService:
 
         for event in all_events:
             validate_raw_post(event)
-        if feeds_collected == 0 and publishers_failed:
+        if feeds_collected == 0:
             status = HealthStatus.DOWN
         elif publishers_failed or feed_failures:
             status = HealthStatus.DEGRADED
@@ -213,8 +216,13 @@ class NewsScraperService:
             _write_jsonl(output_dir / "raw-news.jsonl", all_events)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
 
-        items_published = self._publisher.publish_raw_posts(all_events)
-        self._publisher.publish_source_health(health)
+        result = publish_poll(
+            self._publisher, all_events, health,
+            lambda count: PollResult(poll_id, status, len(selected_names), publishers_failed,
+                                     feeds_discovered, feeds_collected, feed_failures,
+                                     item_occurrences, count, output_dir),
+        )
+        items_published = result.items_published
         log_event(
             self._logger,
             logging.INFO if status is HealthStatus.HEALTHY else logging.WARNING,
@@ -224,15 +232,4 @@ class NewsScraperService:
             error_code=None if status is HealthStatus.HEALTHY else status.value,
             item_count=items_published,
         )
-        return PollResult(
-            poll_id=poll_id,
-            status=status,
-            publishers_requested=len(selected_names),
-            publishers_failed=publishers_failed,
-            feeds_discovered=feeds_discovered,
-            feeds_collected=feeds_collected,
-            feed_failures=feed_failures,
-            item_occurrences=item_occurrences,
-            items_published=items_published,
-            output_dir=output_dir,
-        )
+        return result

@@ -22,6 +22,12 @@ from scraper_shared.validation import validate_raw_post, validate_source_health
 class PublishError(RuntimeError):
     """Report an unconfirmed or failed Kafka delivery to the caller."""
 
+    def __init__(self, message: str, *, acknowledged_count: int = 0) -> None:
+        """Retain the raw records confirmed before failure; pending records are excluded."""
+
+        super().__init__(message)
+        self.acknowledged_count = acknowledged_count
+
 
 class ProducerClient(Protocol):
     """Describe the small producer surface used by KafkaPublisher for testing."""
@@ -121,15 +127,18 @@ class KafkaPublisher:
         if not records:
             return
         pending = len(records)
+        acknowledged = 0
         errors: list[str] = []
 
         def on_delivery(error: object | None, _message: object) -> None:
             """Track each SDK delivery result without logging record content."""
 
-            nonlocal pending
+            nonlocal pending, acknowledged
             pending -= 1
             if error is not None:
                 errors.append(str(error))
+            else:
+                acknowledged += 1
 
         deadline = time.monotonic() + self._config.delivery_timeout_seconds
         try:
@@ -139,11 +148,11 @@ class KafkaPublisher:
             while pending and time.monotonic() < deadline:
                 self._producer.poll(min(0.2, max(0.0, deadline - time.monotonic())))
         except Exception as error:
-            raise PublishError("Kafka could not enqueue or poll records") from error
+            raise PublishError("Kafka could not enqueue or poll records", acknowledged_count=acknowledged) from error
         if pending:
-            raise PublishError(f"Kafka delivery unconfirmed for {pending} record(s)")
+            raise PublishError(f"Kafka delivery unconfirmed for {pending} record(s)", acknowledged_count=acknowledged)
         if errors:
-            raise PublishError(f"Kafka rejected {len(errors)} record(s): {errors[0]}")
+            raise PublishError(f"Kafka rejected {len(errors)} record(s): {errors[0]}", acknowledged_count=acknowledged)
 
     def close(self) -> None:
         """Flush outstanding records and reject an incomplete shutdown."""

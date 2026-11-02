@@ -26,6 +26,19 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
     await page.goto(`/admin/scrapers/${source}`);
     await expect(page.getByRole('button', { name: 'Save configuration' })).toBeDisabled();
     await expect(page.getByText(/Revision \d+ · Updated \d{2}\/\d{2}\/\d{4},/)).toBeVisible();
+    const runNow=page.getByRole('button',{name:'Run now'});
+    if(await runNow.isEnabled()){
+      await runNow.click();
+      if(source==='news'){
+        await expect(page.getByText(/Keyword collection is unavailable/)).toBeVisible();
+        await expect(page.getByLabel('Collect targets')).toHaveCount(0);
+      }else{
+        await expect(page.getByLabel('Collect targets').locator('option')).toHaveCount(3);
+        await page.getByLabel('Collect targets').selectOption('KEYWORDS');
+        if(source==='threads') await page.screenshot({path:testInfo.outputPath('live-run-scope.png'),fullPage:true});
+      }
+      await page.keyboard.press('Escape');
+    }
     if (source === 'news') await page.screenshot({ path: testInfo.outputPath('live-news-config.png'), fullPage: true });
     await page.getByRole('tab', { name: 'Seed channels' }).click();
     await expect(page.getByRole('button', { name: 'Add seed', exact: true })).toBeVisible();

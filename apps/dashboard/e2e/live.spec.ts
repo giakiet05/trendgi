@@ -6,7 +6,7 @@ test('browser controls real Go server and News scraper',async({page},testInfo)=>
   test.setTimeout(90000);
   await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
   const keys:string[]=[];
-  page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/v1/scrapers/news/runs'))keys.push(request.headers()['idempotency-key']);});
+  page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/v1/scrapers/news/runs/seeds'))keys.push(request.headers()['idempotency-key']);});
   await page.goto('/admin/scrapers/news');
   await expect(page.getByRole('heading',{level:2,name:'Scraper configuration'})).toBeVisible();
   await page.getByLabel('Items per RSS feed').fill('2');

@@ -15,5 +15,7 @@ func RegisterRunRoutes(scrapers *gin.RouterGroup, h *handler.RunHandler) error {
 	scrapers.GET("/runs", h.List)
 	scrapers.GET("/runs/:run_id", h.Get)
 	scrapers.POST("/:source/runs", h.Create)
+	scrapers.POST("/:source/runs/seeds", h.CreateSeeds)
+	scrapers.POST("/:source/runs/keywords", h.CreateKeywords)
 	return nil
 }

@@ -11,6 +11,7 @@ from uuid import uuid7
 from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent
 from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command, profile_targets
 from scraper_shared.logging import log_event
+from scraper_shared.outcomes import publish_poll
 from scraper_shared.validation import validate_raw_post, validate_source_health
 
 from youtube_scraper.collector import ApiClient, collect_keyword, collect_seed
@@ -156,9 +157,11 @@ class YouTubeScraperService:
         if output_dir is not None:
             _write_jsonl(output_dir / "raw-youtube.jsonl", records)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
-        acknowledged = self._publisher.publish_raw_posts(records)
-        self._publisher.publish_source_health(health)
+        result = publish_poll(self._publisher, records, health,
+                              lambda count: PollResult(poll_id, status, len(names), failed, count, output_dir))
+        acknowledged = result.items_published
         log_event(self._logger, logging.INFO if status is HealthStatus.HEALTHY else logging.WARNING, "poll_completed", source=Source.YOUTUBE, poll_id=poll_id, item_count=acknowledged, error_code=fatal.code if fatal else None)
         if fatal:
+            fatal.outcome = result
             raise fatal
-        return PollResult(poll_id, status, len(names), failed, acknowledged, output_dir)
+        return result

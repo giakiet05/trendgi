@@ -10,6 +10,7 @@ from uuid import uuid7
 
 from trend_contracts import HealthStatus
 from scraper_shared.kafka import PublishError
+from scraper_shared.outcomes import PollExecutionError
 from scraper_shared.api.commands import PollCommand
 from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import AuthRequiredError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
@@ -139,7 +140,7 @@ class ServiceTests(unittest.TestCase):
 
         collect.return_value = [card_event(sample_card(), "example", {})]
         with patch.object(self.publisher, "publish_raw_posts", side_effect=PublishError("unconfirmed")):
-            with self.assertRaises(PublishError):
+            with self.assertRaises(PollExecutionError) as caught:
                 self.service.run_poll(["example"])
         self.assertEqual(self.publisher.health, [])
 
@@ -221,6 +222,7 @@ class ServiceTests(unittest.TestCase):
                 self.service.run_poll(output_root=Path(directory), poll_id="timed-out")
             raw = json.loads((Path(directory) / "timed-out/raw-threads.jsonl").read_text())
         self.assertEqual(caught.exception.code, "POLL_TIMEOUT")
+        self.assertEqual((caught.exception.outcome.items_published, caught.exception.outcome.status), (1, HealthStatus.DEGRADED))
         self.assertEqual(raw, self.publisher.raw[0])
         self.assertEqual(len(self.publisher.raw), 1)
         self.assertEqual(self.publisher.health[0]["status"], HealthStatus.DEGRADED)

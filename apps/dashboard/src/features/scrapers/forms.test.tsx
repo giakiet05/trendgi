@@ -56,5 +56,26 @@ describe('config editing',()=>{
 });
 
 describe('manual command idempotency',()=>{
+  it('keeps separate retry keys for each selected target scope',async()=>{
+    localStorage.setItem('thesis.dashboard.mode','hybrid');
+    const fetchMock=vi.fn().mockRejectedValue(new TypeError('offline'));vi.stubGlobal('fetch',fetchMock);
+    const user=userEvent.setup();mount(<RunButton source="threads"/>);
+    await user.click(screen.getByRole('button',{name:'Run now'}));
+    await user.click(screen.getByRole('button',{name:'Confirm run'}));await screen.findByRole('alert');
+    await user.selectOptions(screen.getByLabelText('Collect targets'),'KEYWORDS');
+    await user.click(screen.getByRole('button',{name:'Confirm run'}));await screen.findByRole('alert');
+    await user.selectOptions(screen.getByLabelText('Collect targets'),'ALL');
+    await user.click(screen.getByRole('button',{name:'Confirm run'}));await screen.findByRole('alert');
+    await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls.map(call=>call[0])).toEqual(['/api/v1/scrapers/threads/runs','/api/v1/scrapers/threads/runs/keywords','/api/v1/scrapers/threads/runs']);
+    const keys=fetchMock.mock.calls.map(call=>call[1].headers['Idempotency-Key']);
+    expect(keys[0]).toBe(keys[2]);expect(keys[0]).not.toBe(keys[1]);
+  });
+  it('offers only seed collection for News',async()=>{
+    const user=userEvent.setup();mount(<RunButton source="news"/>);
+    await user.click(screen.getByRole('button',{name:'Run now'}));
+    expect(screen.queryByLabelText('Collect targets')).not.toBeInTheDocument();
+    expect(screen.getByText(/Keyword collection is unavailable/)).toBeVisible();
+  });
   it('retains the same UUIDv7 after an uncertain network submission',async()=>{localStorage.setItem('thesis.dashboard.mode','hybrid');const fetchMock=vi.fn().mockRejectedValue(new TypeError('offline'));vi.stubGlobal('fetch',fetchMock);const user=userEvent.setup();mount(<RunButton source="news"/>);await user.click(screen.getByRole('button',{name:'Run now'}));await user.click(screen.getByRole('button',{name:'Confirm run'}));await screen.findByRole('alert');await user.click(screen.getByRole('button',{name:'Check command again'}));await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(2));const first=fetchMock.mock.calls[0][1].headers['Idempotency-Key'],second=fetchMock.mock.calls[1][1].headers['Idempotency-Key'];expect(first).toBe(second);expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);});
 });

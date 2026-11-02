@@ -14,7 +14,7 @@ import (
 
 // RunService declares manual command and run-history operations consumed by HTTP.
 type RunService interface {
-	CreateManual(context.Context, model.Source, string) (model.ScraperRun, bool, error)
+	CreateManual(context.Context, model.Source, string, model.RunTargetScope) (model.ScraperRun, bool, error)
 	GetRun(context.Context, string) (model.ScraperRun, error)
 	ListRuns(context.Context, model.RunListOptions) (model.RunPage, error)
 }
@@ -35,6 +35,21 @@ func NewRunHandler(service RunService, logger *slog.Logger) (*RunHandler, error)
 
 // Create requires one UUIDv7 idempotency key and an empty request body.
 func (h *RunHandler) Create(c *gin.Context) {
+	h.create(c, model.RunTargetsAll)
+}
+
+// CreateSeeds dispatches only active seeds with the same command validation.
+func (h *RunHandler) CreateSeeds(c *gin.Context) {
+	h.create(c, model.RunTargetsSeeds)
+}
+
+// CreateKeywords dispatches only active keywords; News rejects this capability.
+func (h *RunHandler) CreateKeywords(c *gin.Context) {
+	h.create(c, model.RunTargetsKeywords)
+}
+
+// create validates the request and returns acceptance or an immutable scoped replay.
+func (h *RunHandler) create(c *gin.Context, scope model.RunTargetScope) {
 	source := model.Source(c.Param("source"))
 	if !source.IsValid() {
 		writeScraperError(c, h.logger, "create run failed", source, model.ErrScraperNotFound)
@@ -48,7 +63,7 @@ func (h *RunHandler) Create(c *gin.Context) {
 		writeScraperError(c, h.logger, "create run failed", source, model.ErrInvalidCommandID)
 		return
 	}
-	run, created, err := h.service.CreateManual(c.Request.Context(), source, keys[0])
+	run, created, err := h.service.CreateManual(c.Request.Context(), source, keys[0], scope)
 	if err != nil {
 		writeScraperError(c, h.logger, "create run failed", source, err)
 		return

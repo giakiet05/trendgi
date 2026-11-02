@@ -10,6 +10,7 @@ from uuid import uuid7
 
 from trend_contracts import HealthStatus
 from scraper_shared.kafka import PublishError
+from scraper_shared.outcomes import PollExecutionError
 from scraper_shared.api.commands import PollCommand
 from youtube_scraper.config import ScraperSettings
 from youtube_scraper.errors import CrawlTimeoutError, TargetUnavailableError, YouTubeError
@@ -119,6 +120,7 @@ class ServiceTests(unittest.TestCase):
                 with self.assertRaises(YouTubeError) as caught:
                     self.service.run_poll()
                 self.assertEqual(caught.exception.code, error.code)
+                self.assertIsNotNone(caught.exception.outcome)
                 self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.DEGRADED)
                 search.assert_not_called()
         self.assertEqual(len(self.publisher.raw), 2)
@@ -152,7 +154,7 @@ class ServiceTests(unittest.TestCase):
         """Propagate broker acknowledgment failures and do not publish success health."""
 
         with patch.object(self.publisher, "publish_raw_posts", side_effect=PublishError("Unconfirmed")):
-            with self.assertRaises(PublishError):
+            with self.assertRaises(PollExecutionError) as caught:
                 self.service.run_poll([CHANNEL])
         self.assertEqual(self.publisher.health, [])
 

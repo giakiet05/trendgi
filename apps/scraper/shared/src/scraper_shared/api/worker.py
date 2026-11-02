@@ -10,25 +10,11 @@ from uuid import uuid7
 from pathlib import Path
 from typing import Protocol
 
-from trend_contracts import HealthStatus, Source
+from trend_contracts import Source
 
 from scraper_shared.api.schemas import PollCommand, PollErrorPayload, PollResultPayload, PollSnapshot, PollState
 from scraper_shared.kafka import PublishError
-
-
-class PollExecutionError(RuntimeError):
-    """Expose a safe source-specific failure code through the command API."""
-
-    code = "POLL_FAILED"
-
-
-class PollOutcome(Protocol):
-    """Describe the final counters required by the shared command worker."""
-
-    status: HealthStatus
-    targets_requested: int
-    targets_failed: int
-    items_published: int
+from scraper_shared.outcomes import PollExecutionError, PollOutcome
 
 
 class PollRunner(Protocol):
@@ -212,7 +198,7 @@ class PollManager:
                         command=record.command,
                     )
                 except PollExecutionError as error:
-                    self._fail(record, error.code, str(error), error)
+                    self._fail(record, error.code, str(error), error, error.outcome)
                 except PublishError as error:
                     self._fail(record, "PUBLISH_FAILED", str(error), error)
                 except (OSError, ValueError) as error:
@@ -236,12 +222,19 @@ class PollManager:
             items_published=result.items_published,
         )
 
-    def _fail(self, record: PollRecord, code: str, message: str, error: Exception) -> None:
+    def _fail(self, record: PollRecord, code: str, message: str, error: Exception, outcome: PollOutcome | None = None) -> None:
         """Store a sanitized failure and emit its traceback to structured logs."""
 
         record.state = PollState.FAILED
         record.finished_at = _utc_now()
         record.error = PollErrorPayload(code=code, message=message)
+        if outcome is not None:
+            record.result = PollResultPayload(
+                health_status=outcome.status,
+                targets_requested=outcome.targets_requested,
+                targets_failed=outcome.targets_failed,
+                items_published=outcome.items_published,
+            )
         self._logger.error(
             "poll_failed",
             exc_info=(type(error), error, error.__traceback__),
@@ -250,7 +243,7 @@ class PollManager:
                 "poll_id": record.poll_id,
                 "target_id": None,
                 "error_code": code,
-                "item_count": None,
+                "item_count": outcome.items_published if outcome is not None else None,
             },
         )
 

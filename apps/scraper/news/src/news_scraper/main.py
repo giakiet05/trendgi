@@ -13,6 +13,7 @@ from news_scraper.config import load_seeds, load_settings
 from news_scraper.service import NewsScraperService
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
 from scraper_shared.logging import configure_logging, log_event
+from scraper_shared.outcomes import PollExecutionError
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -48,7 +49,7 @@ def main() -> int:
         )
         result = NewsScraperService(settings, seeds, publisher, logger).run_poll(args.publisher, args.output_dir)
         return 0 if result.status is HealthStatus.HEALTHY else 1
-    except (OSError, ValueError, PublishError) as error:
+    except (OSError, ValueError, PublishError, PollExecutionError) as error:
         log_event(
             logger,
             logging.ERROR,

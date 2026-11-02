@@ -149,6 +149,11 @@ for reading order.
 - POST `/api/v1/scrapers/:source/runs`: empty body and canonical UUIDv7
   `Idempotency-Key`; selects every active target, persists a frozen command, then
   submits to the scraper. New acceptance returns `202`; replay returns `200`.
+- POST `/api/v1/scrapers/:source/runs/seeds` and `/runs/keywords`: same headers
+  and response, restricted to the selected active group. News rejects keyword
+  dispatch with `422 SOURCE_CAPABILITY_UNSUPPORTED`. Empty selected groups never
+  fall back to another group. `target_scope` is immutable run metadata and part
+  of idempotency identity; legacy records without it read as `ALL`.
 - GET `/api/v1/scrapers/runs`: filtered, sorted, paginated history.
 - GET `/api/v1/scrapers/runs/:run_id`: execution detail with aggregate counters.
 
@@ -176,6 +181,11 @@ polling, immutable replay, target selection, active-run exclusion, and run histo
 Separate tests cover concurrent commands, CAS, more than 100 targets, outages,
 lost polls, confirmed rejection, and ambiguous retries.
 
+Failed private snapshots may include a result. The server preserves acknowledged
+raw counts and observed health alongside the failure, including timeout after
+partial collection or a failed health publication. Publication counts exclude
+unconfirmed records and may be a lower bound when delivery is uncertain.
+
 A separate real integration run used the current server binary, current News
 scraper source, disposable MongoDB and Kafka containers, and VnExpress RSS.
 POST returned `202`, the run reached `COMPLETED / HEALTHY`, and Kafka contained
@@ -191,6 +201,24 @@ docker run --rm --env-file .env --network deploy_backend -p 8080:8080 thesis-ser
 ```
 
 The deployment probes are available at `/healthz` and `/readyz`.
+
+## Scoped dispatch and interrupted-poll verification (2026-11-02)
+
+Docker verification passed 105 top-level tests and 304 subtests with no skips,
+race detection, vet, and both entry-point builds; total statement coverage was
+89.3%. Public HTTP-to-MongoDB tests cover all three target scopes, scope-bound
+idempotency, durable replay, News capability rejection, and failed snapshots
+retaining published counts and health. Source groups not selected are never read.
+Python verification passed 214 tests across shared code and the four scrapers,
+including partial delivery, failed health publication, fatal collection outcomes,
+and News feed coverage.
+
+The local stack was updated after confirming no active polls. Server, dashboard,
+News, TikTok, and YouTube images used their normal Dockerfiles. The Threads local
+image reuses the previously running runtime and copies only current shared/Threads
+source to avoid re-downloading unchanged browser dependencies; its temporary recipe
+is `/tmp/thesis-run-scope-20261102/Threads.Dockerfile`. The normal Threads Dockerfile
+is unchanged. Backend and four scraper readiness checks passed after rollout.
 
 ## Runtime configuration and unchanged writes
 

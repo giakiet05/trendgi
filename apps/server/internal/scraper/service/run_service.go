@@ -78,22 +78,28 @@ func NewRunService(deps RunDependencies, options RunOptions) (*RunService, error
 
 // CreateManual freezes active targets before dispatch. Replays return the original
 // source-owned run even if configuration or targets have subsequently changed.
-func (s *RunService) CreateManual(ctx context.Context, source model.Source, commandID string) (model.ScraperRun, bool, error) {
+func (s *RunService) CreateManual(ctx context.Context, source model.Source, commandID string, scope model.RunTargetScope) (model.ScraperRun, bool, error) {
 	if !source.IsValid() {
 		return model.ScraperRun{}, false, model.ErrScraperNotFound
 	}
 	if !isCanonicalV7(commandID) {
 		return model.ScraperRun{}, false, model.ErrInvalidCommandID
 	}
+	if scope != model.RunTargetsAll && scope != model.RunTargetsSeeds && scope != model.RunTargetsKeywords {
+		return model.ScraperRun{}, false, model.NewValidationError("target_scope", "must be ALL, SEEDS, or KEYWORDS")
+	}
 	existing, err := s.deps.Runs.FindByCommandID(ctx, commandID)
 	if err == nil {
-		if existing.Source != source {
+		if existing.Source != source || existing.TargetScope.Effective() != scope {
 			return model.ScraperRun{}, false, model.ErrIdempotencyKeyReused
 		}
 		return existing, false, nil
 	}
 	if !errors.Is(err, model.ErrScraperRunNotFound) {
 		return model.ScraperRun{}, false, err
+	}
+	if source == model.SourceNews && scope == model.RunTargetsKeywords {
+		return model.ScraperRun{}, false, model.ErrSourceCapabilityUnsupported
 	}
 	cfg, err := s.deps.Configs.FindBySource(ctx, source)
 	if err != nil {
@@ -102,15 +108,17 @@ func (s *RunService) CreateManual(ctx context.Context, source model.Source, comm
 	if !cfg.IsEnabled {
 		return model.ScraperRun{}, false, model.ErrScraperDisabled
 	}
-	seeds, err := s.deps.Seeds.FindActive(ctx, source)
-	if err != nil {
-		return model.ScraperRun{}, false, err
+	input := model.PollInput{Options: cfg.RuntimeOverrides, Targets: make([]model.PollTarget, 0)}
+	if scope != model.RunTargetsKeywords {
+		seeds, err := s.deps.Seeds.FindActive(ctx, source)
+		if err != nil {
+			return model.ScraperRun{}, false, err
+		}
+		for _, seed := range seeds {
+			input.Targets = append(input.Targets, model.PollTarget{Kind: "SEED", TargetKey: seed.TargetKey, DisplayName: seed.DisplayName, ChannelConfig: seed.ChannelConfig})
+		}
 	}
-	input := model.PollInput{Options: cfg.RuntimeOverrides, Targets: make([]model.PollTarget, 0, len(seeds))}
-	for _, seed := range seeds {
-		input.Targets = append(input.Targets, model.PollTarget{Kind: "SEED", TargetKey: seed.TargetKey, DisplayName: seed.DisplayName, ChannelConfig: seed.ChannelConfig})
-	}
-	if source != model.SourceNews {
+	if source != model.SourceNews && scope != model.RunTargetsSeeds {
 		keywords, err := s.deps.Keywords.FindActive(ctx, source)
 		if err != nil {
 			return model.ScraperRun{}, false, err
@@ -128,14 +136,14 @@ func (s *RunService) CreateManual(ctx context.Context, source model.Source, comm
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
 	run, created, err := s.deps.Runs.Create(ctx, model.ScraperRun{
-		ID: id.String(), CommandID: commandID, Source: source, Trigger: model.TriggerManual,
+		ID: id.String(), CommandID: commandID, Source: source, Trigger: model.TriggerManual, TargetScope: scope,
 		Status: model.RunQueued, ConfigRevision: cfg.Revision, RequestedAt: now, UpdatedAt: now,
 		Revision: 1, Input: input, Counts: model.RunCounts{TargetsRequested: int64(len(input.Targets))},
 	})
 	if err != nil {
 		return model.ScraperRun{}, false, err
 	}
-	if run.Source != source {
+	if run.Source != source || run.TargetScope.Effective() != scope {
 		return model.ScraperRun{}, false, model.ErrIdempotencyKeyReused
 	}
 	if !created {

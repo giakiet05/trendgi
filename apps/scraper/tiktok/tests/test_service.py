@@ -9,7 +9,10 @@ import unittest
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
+from trend_contracts import HealthStatus
+
 from scraper_shared.kafka import PublishError
+from scraper_shared.outcomes import PollExecutionError
 from scraper_shared.api.commands import PollCommand
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import AccessDeniedError, ChallengeRequiredError, CrawlTimeoutError, TargetUnavailableError
@@ -190,6 +193,7 @@ class ServiceTests(unittest.TestCase):
             keyword.assert_not_called()
             self.assertEqual(self.publisher.health[-1]["status"], "DEGRADED")
             self.assertEqual(self.publisher.raw[-1], self.event)
+            self.assertEqual((error.outcome.items_published, error.outcome.status), (1, HealthStatus.DEGRADED))
 
     @patch("tiktok_scraper.service.collect_keyword")
     @patch("tiktok_scraper.service.collect_profile")
@@ -226,6 +230,6 @@ class ServiceTests(unittest.TestCase):
 
         profile.return_value = [self.event]
         self.publisher.publish_raw_posts = MagicMock(side_effect=PublishError("Not confirmed"))
-        with self.assertRaises(PublishError):
+        with self.assertRaises(PollExecutionError) as caught:
             self.service.run_poll(["vtv24news"])
         self.assertEqual(self.publisher.health, [])

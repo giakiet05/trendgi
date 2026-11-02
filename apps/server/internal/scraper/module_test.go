@@ -36,7 +36,7 @@ func TestModuleRejectsMissingDependencies(t *testing.T) {
 	}
 }
 
-// TestModuleWiresRoutes verifies lazy composition and registration of all thirteen endpoints.
+// TestModuleWiresRoutes verifies lazy composition and registration of all registered endpoints.
 // MongoDB is intentionally unreachable; source validation must not access it.
 func TestModuleWiresRoutes(t *testing.T) {
 	client, err := mongo.Connect(options.Client().ApplyURI("mongodb://127.0.0.1:1"))
@@ -68,6 +68,8 @@ func TestModuleWiresRoutes(t *testing.T) {
 	want := map[string]bool{
 		"GET /api/v1/scrapers/:source/runtime-config":                 true,
 		"GET /api/v1/scrapers":                                        true,
+		"POST /api/v1/scrapers/:source/runs/seeds":                    true,
+		"POST /api/v1/scrapers/:source/runs/keywords":                 true,
 		"POST /api/v1/scrapers/:source/runs":                          true,
 		"GET /api/v1/scrapers/runs":                                   true,
 		"GET /api/v1/scrapers/runs/:run_id":                           true,

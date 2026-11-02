@@ -106,6 +106,17 @@ does not mutate this deployment. Browser evidence is under
 `/tmp/socitrend-wiring/final-report` and `/tmp/socitrend-wiring/final-browser`.
 
 Schedule fields can be saved, but there is no scheduler yet. Use manual dispatch.
+Run now lets Threads, TikTok, and YouTube select seeds + keywords, seeds only,
+or keywords only. News uses seeds only. The selected scope is shown in history
+and details; retry keys remain separate per scope. Failed runs can still show
+confirmed published items and collection health.
+Verified on 2026-11-02 in Docker: typecheck, lint, 49 unit/component tests,
+production build, and all 15 browser acceptance tests passed. Cases include all
+three scopes, per-scope retry identities, News-only seeds, and failed runs with
+published output. Evidence is under `/tmp/thesis-run-scope-20261102`.
+The updated local stack also passed the read-only deployed browser smoke test,
+including scope controls and all four live runtime-config reads. Backend readiness
+and four private scraper readiness probes passed. No new crawl was triggered.
 Config Save is disabled until mutable values change. Reset changes restores the
 last saved form; Clear overrides removes explicit overrides and is an unsaved
 edit until Save. Backend and demo no-op writes preserve revision and update time,

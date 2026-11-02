@@ -14,6 +14,20 @@ describe('relational analytical fixtures',()=>{
 });
 
 describe('demo scraper provider',()=>{
+  it.each(['ALL','SEEDS','KEYWORDS'] as const)('freezes %s targets and rejects cross-scope replay',async scope=>{
+    const api=scraperApi('demo'),state=demoSnapshot();
+    const seeds=state.seeds.filter(s=>s.source==='threads'&&s.is_active).length,keywords=state.keywords.filter(k=>k.source==='threads'&&k.is_active).length;
+    const run=await api.start('threads','scoped-command',scope);
+    expect(run.target_scope).toBe(scope);expect(run.counts.targets_requested).toBe((scope==='KEYWORDS'?0:seeds)+(scope==='SEEDS'?0:keywords));
+    updateDemo(s=>{s.seeds=[];s.keywords=[];});
+    expect((await api.start('threads','scoped-command',scope)).id).toBe(run.id);
+    await expect(api.start('threads','scoped-command',scope==='ALL'?'SEEDS':'ALL')).rejects.toMatchObject({code:'IDEMPOTENCY_KEY_REUSED'});
+  });
+  it('does not fall back to seeds when keyword-only selection is empty',async()=>{
+    updateDemo(s=>{s.keywords=s.keywords.filter(k=>k.source!=='threads');});
+    await expect(scraperApi('demo').start('threads','empty-keywords','KEYWORDS')).rejects.toMatchObject({code:'NO_ACTIVE_TARGETS'});
+    await expect(scraperApi('demo').start('news','unsupported','KEYWORDS')).rejects.toMatchObject({code:'SOURCE_CAPABILITY_UNSUPPORTED'});
+  });
   it('preserves revision on no-op writes but still rejects a stale no-op',async()=>{
     const api=scraperApi('demo'),original=await api.config('news');
     expect(await api.saveConfig({...original,runtime_overrides:{}})).toEqual(original);
