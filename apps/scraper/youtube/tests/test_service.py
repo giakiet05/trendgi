@@ -149,7 +149,7 @@ class ServiceTests(unittest.TestCase):
         self.client.get.assert_not_called()
         self.assertEqual(self.publisher.raw, [])
 
-    @patch("youtube_scraper.service.collect_seed", return_value=[])
+    @patch("youtube_scraper.service.collect_seed", return_value=[video_event(sample_video(), CHANNEL, utc_now())])
     def test_unconfirmed_kafka_delivery_is_not_success(self, _seed) -> None:
         """Propagate broker acknowledgment failures and do not publish success health."""
 
@@ -177,3 +177,46 @@ class ServiceTests(unittest.TestCase):
                 self.service.run_poll()
         self.assertEqual(now[0], 1)
         self.assertEqual(len(self.publisher.raw), 1)
+
+
+class StreamingMediaTests(unittest.TestCase):
+    """Cover the complete source-to-shared-batch boundary without external APIs."""
+
+    def test_page_is_published_before_collection_returns(self) -> None:
+        """Confirm the first batch before the collector finishes the selected target."""
+
+        import time
+        publisher = FakePublisher()
+        event = video_event(sample_video(), CHANNEL, utc_now())
+        service = YouTubeScraperService(ScraperSettings(api_key="test"), {CHANNEL: {}}, MagicMock(), publisher, logging.getLogger("test.streaming"))
+
+        def collect(*args, on_event=None, on_batch=None, **kwargs):
+            """Simulate a page boundary before the remaining collection completes."""
+
+            on_event(event, time.monotonic() + 5)
+            on_batch()
+            self.assertEqual(len(publisher.raw), 1)
+            return [event]
+
+        with patch("youtube_scraper.service.collect_seed", side_effect=collect):
+            result = service.run_poll([CHANNEL])
+        self.assertEqual(result.items_published, 1)
+        self.assertEqual(len(publisher.raw), 1)
+
+    def test_failed_thumbnail_preserves_item_and_degrades_health(self) -> None:
+        """Keep source target success separate from an archival failure."""
+
+        from scraper_shared.media import MediaArchiver, MediaError
+        downloader = MagicMock()
+        downloader.download.side_effect = MediaError("MEDIA_TOO_LARGE")
+        publisher = FakePublisher()
+        video = sample_video()
+        video["snippet"]["thumbnails"] = {"high": {"url": "https://cdn.example/image"}}
+        event = video_event(video, CHANNEL, utc_now())
+        service = YouTubeScraperService(ScraperSettings(api_key="test"), {CHANNEL: {}}, MagicMock(), publisher, logging.getLogger("test.streaming"), archiver=MediaArchiver(MagicMock(), downloader))
+        with patch("youtube_scraper.service.collect_seed", return_value=[event]):
+            result = service.run_poll([CHANNEL])
+        self.assertEqual(result.status, HealthStatus.DEGRADED)
+        self.assertEqual(result.targets_failed, 0)
+        self.assertEqual(result.items_published, 1)
+        self.assertEqual(result.media_counts["media_failed"], 1)

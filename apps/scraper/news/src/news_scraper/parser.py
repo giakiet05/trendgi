@@ -277,6 +277,7 @@ def parse_feed_events(
                     "language": language,
                     "thumbnail_url": image_from_item(item, summary.image_url),
                     "duration_seconds": None,
+                    "media": None, "media_completeness": "UNKNOWN",
                 },
                 author={
                     "external_id": seed.publisher_id,

@@ -19,7 +19,23 @@ class PollState(StrEnum):
     FAILED = "FAILED"
 
 
-class PollResultPayload(BaseModel):
+class MediaCountersPayload(BaseModel):
+    """Expose nullable archive counters so legacy or unsupported sources stay unknown."""
+
+    media_discovered: int | None = None
+    media_stored: int | None = None
+    media_failed: int | None = None
+    media_bytes_stored: int | None = None
+    items_media_incomplete: int | None = None
+
+
+class PollProgressPayload(MediaCountersPayload):
+    """Describe live confirmed progress without inventing a terminal health outcome."""
+
+    items_published: int = 0
+
+
+class PollResultPayload(MediaCountersPayload):
     """Expose the final source health and bounded result counters."""
 
     health_status: HealthStatus
@@ -47,3 +63,4 @@ class PollSnapshot(BaseModel):
     finished_at: str | None
     result: PollResultPayload | None
     error: PollErrorPayload | None
+    progress: PollProgressPayload | None = None

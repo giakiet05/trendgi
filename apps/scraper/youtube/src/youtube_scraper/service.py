@@ -11,7 +11,8 @@ from uuid import uuid7
 from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent
 from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command, profile_targets
 from scraper_shared.logging import log_event
-from scraper_shared.outcomes import publish_poll
+from scraper_shared.batches import PollBatches
+from scraper_shared.media import MediaArchiver
 from scraper_shared.validation import validate_raw_post, validate_source_health
 
 from youtube_scraper.collector import ApiClient, collect_keyword, collect_seed
@@ -41,6 +42,7 @@ class PollResult:
     targets_failed: int
     items_published: int
     output_dir: Path | None
+    media_counts: dict[str, int] | None = None
 
 
 def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
@@ -65,12 +67,14 @@ class YouTubeScraperService:
         self, settings: ScraperSettings, seeds: dict[str, dict[str, str]], client: ApiClient,
         publisher: EventPublisher, logger: logging.Logger, *, keywords: dict[str, str] | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        archiver: MediaArchiver | None = None,
     ) -> None:
         """Bind settings and dependencies; do not contact YouTube or Kafka during construction."""
 
         self._settings = settings
         self._seeds = seeds
         self._client = client
+        self._archiver = archiver
         self._publisher = publisher
         self._logger = logger
         self._keywords = keywords or {}
@@ -90,6 +94,7 @@ class YouTubeScraperService:
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
         *, poll_id: str | None = None, command: PollCommand | None = None,
+        progress: Callable[[dict[str, int]], None] | None = None,
     ) -> PollResult:
         """Publish deduplicated observations and health, retaining partial data on failures."""
 
@@ -112,6 +117,17 @@ class YouTubeScraperService:
         events: dict[str, RawPostEvent] = {}
         failed = completed = 0
         fatal: YouTubeError | None = None
+        batches = PollBatches(self._publisher, self._archiver, deadline.expires_at, progress=progress,
+                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), failed, count, None, batches.counts.snapshot()))
+
+        def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:
+            """Deduplicate observations, stream bounded batches, and retain optional diagnostics."""
+
+            if target_deadline is not None:
+                batches.target_deadline = target_deadline
+            events.setdefault(event["external_id"], event if output_root is not None else None)
+            batches.add(event)
+
         try:
             for index, name in enumerate(names):
                 deadline.remaining()
@@ -120,13 +136,13 @@ class YouTubeScraperService:
                     deadline.remaining()
                 try:
                     found = (
-                        collect_keyword(client, keywords[name], settings, poll_deadline=deadline)
-                        if name in keywords else collect_seed(client, name, settings, poll_deadline=deadline)
+                        collect_keyword(client, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush)
+                        if name in keywords else collect_seed(client, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush)
                     )
                 except YouTubeError as error:
                     for event in error.events:
                         validate_raw_post(event)
-                        events.setdefault(event["external_id"], event)
+                        remember(event)
                     if not isinstance(error, TargetUnavailableError) and not (
                         isinstance(error, CrawlTimeoutError) and error.code == "TARGET_TIMEOUT"
                     ):
@@ -136,7 +152,7 @@ class YouTubeScraperService:
                 else:
                     for event in found:
                         validate_raw_post(event)
-                        events.setdefault(event["external_id"], event)
+                        remember(event)
                     deadline.remaining()
                     completed += 1
                     log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found))
@@ -144,8 +160,9 @@ class YouTubeScraperService:
             fatal = error
             failed = len(names) - completed
             log_event(self._logger, logging.ERROR, "collection_failed", source=Source.YOUTUBE, poll_id=poll_id, error_code=error.code)
+        batches.flush()
         status = HealthStatus.DOWN if not completed and not events else (
-            HealthStatus.DEGRADED if failed or fatal else HealthStatus.HEALTHY
+            HealthStatus.DEGRADED if failed or fatal or batches.degraded else HealthStatus.HEALTHY
         )
         observed_at = utc_now()
         health = SourceHealthEvent(schema_version=SOURCE_HEALTH_SCHEMA_VERSION, event_id=str(uuid7()), source=Source.YOUTUBE, observed_at=observed_at, status=status)
@@ -153,12 +170,12 @@ class YouTubeScraperService:
             health["last_success_at"] = observed_at
         validate_source_health(health)
         output_dir = output_root / poll_id if output_root is not None else None
-        records = list(events.values())
+        records = [event for event in events.values() if event is not None]
         if output_dir is not None:
             _write_jsonl(output_dir / "raw-youtube.jsonl", records)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
-        result = publish_poll(self._publisher, records, health,
-                              lambda count: PollResult(poll_id, status, len(names), failed, count, output_dir))
+        result = batches.finish(health,
+                                lambda count: PollResult(poll_id, status, len(names), failed, count, output_dir, batches.counts.snapshot()))
         acknowledged = result.items_published
         log_event(self._logger, logging.INFO if status is HealthStatus.HEALTHY else logging.WARNING, "poll_completed", source=Source.YOUTUBE, poll_id=poll_id, item_count=acknowledged, error_code=fatal.code if fatal else None)
         if fatal:

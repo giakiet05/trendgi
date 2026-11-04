@@ -36,7 +36,7 @@ def raw_event() -> dict:
         "url": "https://example.vn/article",
         "published_at": None,
         "collected_at": "2026-10-22T09:00:00Z",
-        "content": {"title": "News", "text": "Text", "tags": None, "language": "vi", "thumbnail_url": None, "duration_seconds": None},
+        "content": {"title": "News", "text": "Text", "tags": None, "language": "vi", "thumbnail_url": None, "media": None, "media_completeness": "UNKNOWN", "duration_seconds": None},
         "author": {"external_id": "example.vn", "username": None, "display_name": "Example", "followers": None, "verified": None},
         "metrics": None,
         "discovery": {

@@ -57,6 +57,7 @@ class FakeService:
         *,
         poll_id: str | None = None,
         command: PollCommand | None = None,
+        progress=None,
     ) -> PollResult:
         """Capture the command and return a completed News poll result."""
 
@@ -95,6 +96,7 @@ class BlockingService(FakeService):
         *,
         poll_id: str | None = None,
         command: PollCommand | None = None,
+        progress=None,
     ) -> PollResult:
         """Block the active poll until the test releases the worker thread."""
 

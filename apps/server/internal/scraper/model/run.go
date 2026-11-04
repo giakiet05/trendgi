@@ -64,11 +64,21 @@ type PollInput struct {
 	Options *RuntimeOverrides `bson:"options"`
 }
 
+// MediaCounts reports observed archival references; nil preserves unknown legacy values.
+type MediaCounts struct {
+	MediaDiscovered      *int64 `bson:"media_discovered" json:"media_discovered"`
+	MediaStored          *int64 `bson:"media_stored" json:"media_stored"`
+	MediaFailed          *int64 `bson:"media_failed" json:"media_failed"`
+	MediaBytesStored     *int64 `bson:"media_bytes_stored" json:"media_bytes_stored"`
+	ItemsMediaIncomplete *int64 `bson:"items_media_incomplete" json:"items_media_incomplete"`
+}
+
 // RunCounts exposes aggregate counters without retaining scraped content.
 type RunCounts struct {
 	TargetsRequested int64 `bson:"targets_requested" json:"targets_requested"`
 	TargetsFailed    int64 `bson:"targets_failed" json:"targets_failed"`
 	ItemsPublished   int64 `bson:"items_published" json:"items_published"`
+	MediaCounts      `bson:",inline"`
 }
 
 // RunError is a bounded safe summary for a terminal run.
@@ -151,17 +161,24 @@ type PollResult struct {
 	RunCounts
 }
 
+// PollProgress carries live counters independently of terminal collection health.
+type PollProgress struct {
+	ItemsPublished int64 `json:"items_published"`
+	MediaCounts
+}
+
 // PollSnapshot represents the private API status rather than a public resource.
 type PollSnapshot struct {
-	PollID     string      `json:"poll_id"`
-	CommandID  string      `json:"command_id"`
-	Source     Source      `json:"source"`
-	State      RunStatus   `json:"state"`
-	AcceptedAt time.Time   `json:"accepted_at"`
-	StartedAt  *time.Time  `json:"started_at"`
-	FinishedAt *time.Time  `json:"finished_at"`
-	Result     *PollResult `json:"result"`
-	Error      *RunError   `json:"error"`
+	PollID     string        `json:"poll_id"`
+	CommandID  string        `json:"command_id"`
+	Source     Source        `json:"source"`
+	State      RunStatus     `json:"state"`
+	AcceptedAt time.Time     `json:"accepted_at"`
+	StartedAt  *time.Time    `json:"started_at"`
+	FinishedAt *time.Time    `json:"finished_at"`
+	Result     *PollResult   `json:"result"`
+	Error      *RunError     `json:"error"`
+	Progress   *PollProgress `json:"progress"`
 }
 
 // PollRejection identifies a confirmed refusal before scraper command acceptance.

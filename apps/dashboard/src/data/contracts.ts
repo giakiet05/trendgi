@@ -15,7 +15,7 @@ export interface Schedule { is_enabled: boolean; timezone: string; anchor_time: 
 export interface ScraperConfig { source: Source; is_enabled: boolean; schedule: Schedule; runtime_overrides: Record<string, number> | null; revision: number; created_at: string; updated_at: string }
 /** Safe startup defaults observed through the backend, not an active run snapshot. */
 export interface RuntimeConfig { source: Source; defaults: Record<string,number>; observed_at: string }
-export interface RunCounts { targets_requested: number; targets_failed: number; items_published: number }
+export interface RunCounts { media_discovered?: number | null; media_stored?: number | null; media_failed?: number | null; media_bytes_stored?: number | null; items_media_incomplete?: number | null; targets_requested: number; targets_failed: number; items_published: number }
 export interface ScraperRun { target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: 'MANUAL' | 'SCHEDULED'; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; counts: RunCounts; error: { code: string; message: string } | null }
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }

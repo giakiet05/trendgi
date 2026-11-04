@@ -30,7 +30,7 @@
 | Lưu nội dung | Có | Không có | Không có | Không có |
 | Thời lượng | Chưa lưu trong mô hình hiện tại | Có | Không áp dụng | Không áp dụng |
 | Danh mục | Chưa có | Có | Chưa có | Có |
-| Ảnh đại diện nội dung | Chưa lưu trong mô hình hiện tại | Có | Có thể bổ sung | Có |
+| Ảnh thu thập | Cover video | Thumbnail video | Ảnh đính kèm theo thứ tự quan sát | Chưa thu thập trong lượt nâng cấp này |
 
 ## 3. Các nhóm data chuẩn hóa
 
@@ -38,7 +38,7 @@ Tên trường lồng nhau được viết bằng dấu chấm, ví dụ `metric
 
 | field | datatype | description | note |
 | --- | --- | --- | --- |
-| `schema_version` | integer | Phiên bản format event. | |
+| `schema_version` | integer | Phiên bản format event. | Raw hiện phát v2; validator vẫn đọc v1. Source health giữ v1. |
 | `event_id` | string | ID của event thu thập. | Gửi lại cùng event thì giữ nguyên ID; lần cào mới tạo ID mới. |
 | `source` | string | Nền tảng cung cấp item. | `threads`, `tiktok`, `youtube`, `news`. |
 | `external_id` | string | ID của item trên nền tảng. | Cùng `source` xác định một item; thiếu ID ổn định thì chưa đưa vào tập item chuẩn hóa. |
@@ -53,6 +53,8 @@ Tên trường lồng nhau được viết bằng dấu chấm, ví dụ `metric
 | `content.language` | string | Ngôn ngữ nội dung. | |
 | `content.thumbnail_url` | string | Địa chỉ ảnh đại diện. | |
 | `content.duration_seconds` | integer | Thời lượng video, tính bằng giây. | |
+| `content.media` | object[] hoặc null | Các tham chiếu ảnh và kết quả lưu trữ. | `null` khi chưa quan sát; `[]` khi xác nhận không có ảnh. |
+| `content.media_completeness` | string | Mức đầy đủ của ảnh quan sát. | `COMPLETE`, `PARTIAL`, `UNKNOWN`; độc lập với tải ảnh thành công hay thất bại. |
 | `author` | object | Tác giả hoặc nguồn phát hành. | |
 | `author.external_id` | string | ID tài khoản, kênh hoặc nguồn phát hành. | Chỉ đếm channel độc lập khi định danh đủ tin cậy. |
 | `author.username` | string | Tên tài khoản trên nền tảng. | |
@@ -86,9 +88,15 @@ Threads, TikTok, YouTube và RSS dùng cùng một cấu trúc event ngay tại 
 
 Topic riêng giúp quản lý việc thu thập và xử lý từng nguồn; khả năng chịu tải Kafka vẫn cần được đo và cấu hình theo số partition, broker và tốc độ consumer.
 
+Raw v2 bổ sung hai trường media bắt buộc; event v1 cũ không có các trường này vẫn hợp lệ theo schema cũ. Mỗi tham chiếu ảnh có `role` (`thumbnail` hoặc `attachment`), `position` từ 0 trong từng role, `original_url`, `status`, `storage` và `error_code`. Cặp role/position không trùng trong cùng item. `thumbnail_url` vẫn giữ URL gốc để tương thích.
+
+`NOT_REQUESTED` có `storage=null`, `error_code=null` khi chưa bật lưu ảnh. `STORED` có `error_code=null` và `storage` chứa `bucket`, `object_key`, `sha256`, `mime_type`, `size_bytes`, `stored_at`. `FAILED` giữ URL gốc, `storage=null` và mã lỗi khác rỗng. `object_key` dựa trên SHA-256 của bytes; nhiều item có thể cùng tham chiếu một object. Không đưa bytes, hostname storage nội bộ hoặc URL ký vào Kafka. Ảnh lỗi vẫn giữ item; mức đầy đủ `PARTIAL`/`UNKNOWN` không được tự đổi thành `COMPLETE` chỉ vì đã tải hết URL nhìn thấy. Chi tiết: [ADR-0009](adr/0009-s3-image-archive.md).
+
+Ví dụ dưới dùng trạng thái URL-only khi lưu ảnh bị tắt; khi bật, scraper hoàn tất từng tham chiếu thành `STORED` hoặc `FAILED` trước khi publish.
+
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "event_id": "event-001",
   "source": "youtube",
   "external_id": "abc123",
@@ -102,7 +110,16 @@ Topic riêng giúp quản lý việc thu thập và xử lý từng nguồn; kh�
     "tags": ["tu-khoa-1", "tu-khoa-2"],
     "language": "vi",
     "thumbnail_url": "https://example.com/thumbnail.jpg",
-    "duration_seconds": 120
+    "duration_seconds": 120,
+    "media": [{
+      "role": "thumbnail",
+      "position": 0,
+      "original_url": "https://example.com/thumbnail.jpg",
+      "status": "NOT_REQUESTED",
+      "storage": null,
+      "error_code": null
+    }],
+    "media_completeness": "COMPLETE"
   },
   "author": {
     "external_id": "channel-or-user-id",

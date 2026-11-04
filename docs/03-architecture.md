@@ -48,6 +48,8 @@ Event boundaries:
 - Before the first observation, the API reports `UNKNOWN` and omits `last_success_at`. An absence of posts is not a health signal.
 - The SRS and database design own event fields and retention details.
 
+Image archival uses an S3-compatible object store: MinIO with a separate persistent volume and localhost-only Console locally, and AWS S3 through endpoint/region/bucket/addressing configuration and the SDK credential chain. Social scrapers share a bounded image archive module; raw v2 events carry ordered references and per-image outcomes, never image bytes. Legacy v1 events remain readable. Backend stores live and terminal archival counters without receiving image binaries. [ADR-0010](adr/0010-minio-local-image-storage.md) supersedes ADR-0009's local SeaweedFS choice while retaining its S3/media boundary; existing bucket/key references are preserved during migration.
+
 ### 2.7 Trend synthesis boundary
 
 Trend synthesis follows these boundaries:
@@ -95,7 +97,7 @@ The four scraper services, shared contracts, Go control server, and dashboard ar
 thesis/
 ├── apps/
 │   ├── scraper/
-│   │   ├── shared/src/scraper_shared/   # Kafka, validation, logging, private poll API
+│   │   ├── shared/src/scraper_shared/   # Kafka batches, image/S3 adapters, validation, logging, private poll API
 │   │   ├── threads/src/threads_scraper/ # Browser collector, service, FastAPI app
 │   │   ├── tiktok/src/tiktok_scraper/   # Browser response collector, FastAPI app
 │   │   ├── youtube/src/youtube_scraper/ # API collector, service, FastAPI app
@@ -137,6 +139,9 @@ flowchart LR
     SK -->|raw-tiktok and source-health| K
     SY -->|raw-youtube and source-health| K
     SN -->|raw-news and source-health| K
+    ST -->|Image bytes via S3| O[(S3 image archive / local MinIO)]
+    SK -->|Image bytes via S3| O
+    SY -->|Image bytes via S3| O
     K --> P[Python Processor + private control API]
     P -->|Owned writes| M[(MongoDB)]
     P -->|Optional synthesis| L[LLM]
@@ -291,7 +296,7 @@ Failure boundary:
 
 Security boundary:
 
-- Only the dashboard and selected API ingress publish host ports.
+- Only the dashboard, selected API ingress, and explicitly localhost-bound development/admin tools publish host ports. Local MinIO S3 and Console bind to `127.0.0.1:9000` and `127.0.0.1:9001`.
 - Kafka `9092`, MongoDB `27017`, Processor control `8000`, and optional local LLM `11434` stay on the private Docker network.
 - The API authenticates the Processor control channel.
 - Deployment secrets are injected at runtime and excluded from committed files, client bundles, event bodies, database records, and logs.
@@ -329,5 +334,7 @@ The implemented `dashboard` Compose profile starts index bootstrap, the scraper-
 | [ADR-0006](adr/0006-react-vite-web-dashboard.md) | React + Vite SPA | Static deployment for an internal analytical console without SEO. |
 | [ADR-0007](adr/0007-python-scraper-runtime-and-private-poll-control.md) | Implemented Python scraper runtime; planned Go backend poll control | Records the runtime and command boundary that replaced ADR-0001's Go scraper assumption. |
 | [ADR-0008](adr/0008-mongodb-aggregate-persistence-model.md) | MongoDB aggregate model with 12 collections | Aligns physical storage with the approved 17-entity logical model. |
+| [ADR-0009](adr/0009-s3-image-archive.md) | Original S3 image archive with local SeaweedFS | Superseded by ADR-0010; S3/media boundaries retained. |
+| [ADR-0010](adr/0010-minio-local-image-storage.md) | Local MinIO image archive and Console | Accepted; operator preference, preserved bucket/key references, separate persistent volume, and unchanged S3 adapter. |
 
 Other packages and abstractions require a concrete implementation need and dependency review under the [constitution](constitution.md). This index is the architecture's complexity record; each ADR holds the considered alternatives, consequences, and re-evaluation trigger.

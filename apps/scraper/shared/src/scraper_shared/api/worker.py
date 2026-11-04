@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import uuid7
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 from trend_contracts import Source
 
-from scraper_shared.api.schemas import PollCommand, PollErrorPayload, PollResultPayload, PollSnapshot, PollState
+from scraper_shared.api.schemas import PollCommand, PollErrorPayload, PollResultPayload, PollSnapshot, PollState, PollProgressPayload
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError, PollOutcome
 
@@ -26,6 +26,7 @@ class PollRunner(Protocol):
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
         *, poll_id: str | None = None, command: PollCommand | None = None,
+        progress: Callable[[dict[str, int]], None] | None = None,
     ) -> PollOutcome:
         """Execute selected targets and return counters or raise a safe failure."""
 
@@ -44,6 +45,7 @@ class PollRecord:
     finished_at: str | None = None
     result: PollResultPayload | None = None
     error: PollErrorPayload | None = None
+    progress: PollProgressPayload | None = None
 
     def snapshot(self) -> PollSnapshot:
         """Return a detached response model for the current poll state."""
@@ -58,6 +60,7 @@ class PollRecord:
             finished_at=self.finished_at,
             result=self.result,
             error=self.error,
+            progress=self.progress.model_copy() if self.progress is not None else None,
         )
 
 
@@ -189,6 +192,18 @@ class PollManager:
                     return
                 record.state = PollState.RUNNING
                 record.started_at = _utc_now()
+                loop = asyncio.get_running_loop()
+
+                def update_progress(values: dict[str, int], current: PollRecord = record) -> None:
+                    """Transfer background-thread counters onto the owning event loop."""
+
+                    def apply() -> None:
+                        """Apply an immutable progress snapshot only while this poll is running."""
+
+                        if current.state is PollState.RUNNING:
+                            current.progress = PollProgressPayload(**values)
+                    loop.call_soon_threadsafe(apply)
+
                 try:
                     result = await asyncio.to_thread(
                         self._service.run_poll,
@@ -196,6 +211,7 @@ class PollManager:
                         None,
                         poll_id=record.poll_id,
                         command=record.command,
+                        progress=update_progress,
                     )
                 except PollExecutionError as error:
                     self._fail(record, error.code, str(error), error, error.outcome)
@@ -220,6 +236,7 @@ class PollManager:
             targets_requested=result.targets_requested,
             targets_failed=result.targets_failed,
             items_published=result.items_published,
+            **{key: value for key, value in (getattr(result, "media_counts", None) or {}).items() if key != "items_published"},
         )
 
     def _fail(self, record: PollRecord, code: str, message: str, error: Exception, outcome: PollOutcome | None = None) -> None:
@@ -234,6 +251,7 @@ class PollManager:
                 targets_requested=outcome.targets_requested,
                 targets_failed=outcome.targets_failed,
                 items_published=outcome.items_published,
+                **{key: value for key, value in (getattr(outcome, "media_counts", None) or {}).items() if key != "items_published"},
             )
         self._logger.error(
             "poll_failed",

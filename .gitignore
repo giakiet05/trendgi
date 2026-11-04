@@ -5,6 +5,9 @@
 *.pem
 *.key
 credentials.json
+deploy/.media.env
+deploy/.minio.env
+deploy/.minio-console-access.txt
 
 # Python
 __pycache__/

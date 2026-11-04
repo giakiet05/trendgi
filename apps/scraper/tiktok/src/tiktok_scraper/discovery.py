@@ -1,6 +1,7 @@
 """Reuse the experiment's DOM link discovery and scroll the actual results panel."""
 
 import logging
+from typing import Callable
 from urllib.parse import quote
 
 from playwright.sync_api import Page
@@ -31,6 +32,7 @@ def discover_links(
     page: Page, settings: ScraperSettings, budget: Deadline, limit: int, *,
     username: str | None = None, query: str | None = None,
     sampler: DelaySampler = random_between,
+    on_references: Callable[[list[tuple[str, str]]], None] | None = None,
 ) -> list[tuple[str, str]]:
     """Return capped profile/search links or raise an explicit blocked/unobserved outcome."""
 
@@ -54,6 +56,8 @@ def discover_links(
             observed.setdefault(reference[1], reference)
             if len(observed) >= limit:
                 break
+        if on_references is not None:
+            on_references(list(observed.values()))
         idle = idle + 1 if len(observed) == previous else 0
         budget.remaining()
         reason = "ITEM_LIMIT_REACHED" if len(observed) >= limit else "MAX_SCROLLS" if scroll == settings.max_scrolls else "NO_NEW_LINKS_OBSERVED" if idle >= settings.no_progress_checks else None

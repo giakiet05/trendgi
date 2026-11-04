@@ -41,7 +41,7 @@ class FakeService:
 
         return prepare_command(command, Source.THREADS, ScraperSettings("", ""))
 
-    def run_poll(self, selected_targets=None, output_root=None, *, poll_id=None, command=None) -> PollResult:
+    def run_poll(self, selected_targets=None, output_root=None, *, poll_id=None, command=None, progress=None) -> PollResult:
         """Record one invocation and return the common command counters."""
 
         self.calls += 1

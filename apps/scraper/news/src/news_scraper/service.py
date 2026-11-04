@@ -127,6 +127,7 @@ class NewsScraperService:
         *,
         poll_id: str | None = None,
         command: PollCommand | None = None,
+        progress: Callable[[dict[str, int]], None] | None = None,
     ) -> PollResult:
         """Execute one bounded poll and publish raw plus health events."""
 

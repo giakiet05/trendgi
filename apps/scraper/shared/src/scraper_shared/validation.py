@@ -1,6 +1,7 @@
 """Validate scraper payloads before they enter Kafka."""
 
 import json
+import re
 from datetime import datetime, timezone
 from enum import StrEnum
 from urllib.parse import urlsplit
@@ -96,8 +97,8 @@ def validate_raw_post(event: RawPostEvent) -> None:
     """Reject malformed raw observations before they enter Kafka."""
 
     value = _object(event, "event", set(RawPostEvent.__required_keys__))
-    if type(value["schema_version"]) is not int or value["schema_version"] != RAW_POST_SCHEMA_VERSION:
-        raise ValueError(f"event.schema_version must be {RAW_POST_SCHEMA_VERSION}")
+    if type(value["schema_version"]) is not int or value["schema_version"] not in {1, RAW_POST_SCHEMA_VERSION}:
+        raise ValueError("event.schema_version must be 1 or 2")
     for field in ("event_id", "external_id"):
         _string(value[field], f"event.{field}", nonempty=True)
     _enum(value["source"], "event.source", Source)
@@ -106,13 +107,18 @@ def validate_raw_post(event: RawPostEvent) -> None:
     _utc(value["published_at"], "event.published_at", nullable=True)
     _utc(value["collected_at"], "event.collected_at")
 
-    content = _object(value["content"], "event.content", set(Content.__required_keys__))
+    content_fields = set(Content.__required_keys__)
+    if value["schema_version"] == 1:
+        content_fields -= {"media", "media_completeness"}
+    content = _object(value["content"], "event.content", content_fields)
     for field in ("title", "text", "language", "thumbnail_url"):
         _string(content[field], f"event.content.{field}", nullable=True)
     tags = content["tags"]
     if tags is not None and (not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags)):
         raise ValueError("event.content.tags must be a string array or null")
     _count(content["duration_seconds"], "event.content.duration_seconds")
+    if value["schema_version"] == 2:
+        validate_media(content)
 
     author = _object(value["author"], "event.author", set(Author.__required_keys__))
     for field in ("external_id", "username", "display_name"):
@@ -141,6 +147,48 @@ def validate_raw_post(event: RawPostEvent) -> None:
         json.dumps(value["source_specific"], allow_nan=False)
     except (TypeError, ValueError) as error:
         raise ValueError("event.source_specific must contain finite JSON values") from error
+
+
+def validate_media(content: dict) -> None:
+    """Validate ordered image references without confusing absent and unknown media."""
+
+    completeness = content["media_completeness"]
+    if completeness not in {"UNKNOWN", "PARTIAL", "COMPLETE"}:
+        raise ValueError("content.media_completeness is invalid")
+    media = content["media"]
+    if media is None:
+        if completeness != "UNKNOWN":
+            raise ValueError("Unobserved media requires UNKNOWN completeness")
+        return
+    if not isinstance(media, list):
+        raise ValueError("content.media must be an array or null")
+    seen = set()
+    for reference in media:
+        reference = _object(reference, "media", {"role", "position", "original_url", "status", "storage", "error_code"})
+        _count(reference["position"], "media.position", nullable=False)
+        _url(reference["original_url"], "media.original_url")
+        identity = (reference["role"], reference["position"])
+        if reference["role"] not in {"attachment", "thumbnail"} or identity in seen:
+            raise ValueError("Media roles and positions must be valid and unique")
+        seen.add(identity)
+        if reference["status"] not in {"NOT_REQUESTED", "STORED", "FAILED"}:
+            raise ValueError("media.status is invalid")
+        if reference["status"] == "STORED":
+            storage = _object(reference["storage"], "media.storage", {"bucket", "object_key", "sha256", "mime_type", "size_bytes", "stored_at"})
+            for field in ("bucket", "object_key", "mime_type"):
+                _string(storage[field], "media.storage." + field, nonempty=True)
+            if not isinstance(storage["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", storage["sha256"]):
+                raise ValueError("media.storage.sha256 is invalid")
+            _count(storage["size_bytes"], "media.storage.size_bytes", nullable=False)
+            _utc(storage["stored_at"], "media.storage.stored_at")
+            if reference["error_code"] is not None:
+                raise ValueError("Stored media cannot contain an error")
+        elif reference["storage"] is not None:
+            raise ValueError("Unstored media cannot contain a storage reference")
+        if reference["status"] == "FAILED":
+            _string(reference["error_code"], "media.error_code", nonempty=True)
+        elif reference["error_code"] is not None:
+            raise ValueError("Unfailed media cannot contain an error")
 
 
 def validate_source_health(event: SourceHealthEvent) -> None:

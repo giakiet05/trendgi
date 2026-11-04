@@ -1,6 +1,7 @@
 """Map browser-discovered videos from profile/search responses already loaded by TikTok."""
 
 import logging
+from typing import Callable
 
 from playwright.sync_api import Error as PlaywrightError, Page
 from scraper_shared.logging import log_event
@@ -20,6 +21,7 @@ def _collect(
     page: Page, settings: ScraperSettings, budget: Deadline, limit: int, *,
     username: str | None = None, query: str | None = None,
     sampler: DelaySampler = random_between,
+    on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
 ) -> list[RawPostEvent]:
     """Collect capped response items, preserving earlier records on timeout or item failure."""
 
@@ -31,10 +33,33 @@ def _collect(
     capture = TikTokItemCapture(endpoint_path)
     response_handler = capture.observe
     page.on("response", response_handler)
+    def stream_references(references: list[tuple[str, str]]) -> None:
+        """Emit observed response items while browser discovery is still in progress."""
+
+        if on_event is None:
+            return
+        for rank, (author, video_id) in enumerate(references, 1):
+            if video_id in events:
+                continue
+            item = capture.get(video_id)
+            if item is None:
+                continue
+            try:
+                event = video_event(item, author, rank, utc_now(), query=query)
+                validate_raw_post(event)
+            except (ValueError, TypeError, KeyError):
+                log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code="INVALID_VIDEO_DATA")
+                continue
+            events[video_id] = event
+            on_event(event, budget.expires_at)
+        if on_batch is not None:
+            on_batch()
+
     try:
         try:
             references = discover_links(
                 page, settings, budget, limit, username=username, query=query, sampler=sampler,
+                **({"on_references": stream_references} if on_event is not None else {}),
             )
         except TargetUnavailableError:
             if capture.failure is not None:
@@ -44,6 +69,8 @@ def _collect(
             raise capture.failure
         for rank, (author, video_id) in enumerate(references, 1):
             budget.remaining()
+            if video_id in events:
+                continue
             try:
                 item = capture.get(video_id)
                 if item is None:
@@ -58,8 +85,12 @@ def _collect(
                 log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code="INVALID_VIDEO_DATA")
             else:
                 events.setdefault(event["external_id"], event)
+                if on_event is not None:
+                    on_event(event, budget.expires_at)
             if rank % 10 == 0:
                 log_event(logger, logging.INFO, "collection_progress", source=Source.TIKTOK, target_id=target, item_count=len(events))
+        if on_batch is not None:
+            on_batch()
         budget.remaining()
         if failures:
             raise TargetUnavailableError("Some discovered TikTok videos had no valid response item", code="DETAILS_INCOMPLETE")
@@ -86,18 +117,20 @@ def _collect(
 def collect_profile(
     page: Page, username: str, settings: ScraperSettings, *,
     poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
+    on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
 ) -> list[RawPostEvent]:
     """Collect one seed using its own limit and the earlier seed/poll deadline."""
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
-    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler)
+    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler, on_event=on_event, on_batch=on_batch)
 
 
 def collect_keyword(
     page: Page, query: str, settings: ScraperSettings, *,
     poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
+    on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
 ) -> list[RawPostEvent]:
     """Collect one query using an independent ceiling and the earlier keyword/poll deadline."""
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
-    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler)
+    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event, on_batch=on_batch)

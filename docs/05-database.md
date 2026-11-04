@@ -364,6 +364,8 @@ Execution history for scraper polls. Internal command snapshots preserve the exa
 | `counts.targets_requested` | long | Yes | Default `0`; `>= 0` | Number of targets requested. |
 | `counts.targets_failed` | long | Yes | Default `0`; `>= 0` | Number of targets that failed. |
 | `counts.items_published` | long | Yes | Default `0`; `>= 0` | Number of Kafka items published. |
+| `counts.media_discovered`, `counts.media_stored`, `counts.media_failed` | long or null | No | `>= 0` when reported | Image references discovered, available in storage, or failed. Legacy absence means unknown. |
+| `counts.media_bytes_stored`, `counts.items_media_incomplete` | long or null | No | `>= 0` when reported | Newly uploaded bytes and items whose media coverage is incomplete/unknown. |
 | `error` | object or null | Yes | Default `null` | Terminal error summary without secrets. |
 | `input` | object | Yes | Immutable; internal only | Exact control payload saved before dispatch. |
 | `input.targets` | array of objects | Yes | Non-empty; immutable | Complete `SEED` and `KEYWORD` definitions from the private API contract in `04-api.md` §6. |

@@ -491,7 +491,21 @@ PollSnapshot remains:
 }
 ```
 
-Terminal `result` contains only `health_status`, `targets_requested`, `targets_failed`, and `items_published`. Raw items flow to Kafka only.
+Terminal `result` contains `health_status`, `targets_requested`, `targets_failed`, `items_published`, and nullable media counters. Raw items flow to Kafka only; image bytes are stored through S3 under [ADR-0009](adr/0009-s3-image-archive.md).
+
+`PollSnapshot.progress` is null before a scraper reports progress, or an object containing `items_published` and the media counters while running. It does not imply terminal health. The backend copies non-regressing progress into public run `counts` without changing `targets_requested`; final `result` remains authoritative. Existing scrapers may omit `progress`.
+
+The public run `counts` and terminal private `result` add these fields, each a nonnegative integer or null (legacy/unreported), never a fabricated zero:
+
+| Field | Meaning |
+| --- | --- |
+| `media_discovered` | Observed image references, distinct by item/role/position within one poll. |
+| `media_stored` | References backed by a confirmed object, including reuse. |
+| `media_failed` | References whose download/archive failed after bounded retry. |
+| `media_bytes_stored` | Bytes newly uploaded during this run; reused objects contribute zero. |
+| `items_media_incomplete` | Items whose attachment observation is PARTIAL or UNKNOWN. |
+
+`media_stored + media_failed <= media_discovered`. Image-only failures/incomplete observation yield `DEGRADED` while preserving items and do not inflate `targets_failed`. Archival is currently enabled for Threads, TikTok and YouTube; News media counters remain null. No OCR or separate media-retry API is exposed.
 
 `FAILED` may include both `result` and `error`: interruption does not discard confirmed progress. `items_published` counts acknowledged raw events only, excluding pending delivery and health events. If raw publication succeeds but health publication fails, the result retains all acknowledged raw counts and execution fails with `PUBLISH_FAILED`. When raw delivery is uncertain, the count is the confirmed lower bound at failure, not a claim that no other records reached Kafka.
 

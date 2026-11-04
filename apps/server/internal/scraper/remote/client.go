@@ -198,6 +198,25 @@ func validSnapshot(s model.PollSnapshot, source model.Source) bool {
 		if r.TargetsRequested < 0 || r.TargetsFailed < 0 || r.TargetsFailed > r.TargetsRequested || r.ItemsPublished < 0 {
 			return false
 		}
+		if !validMediaCounts(r.MediaCounts) {
+			return false
+		}
+	}
+	if s.Progress != nil && (s.Progress.ItemsPublished < 0 || !validMediaCounts(s.Progress.MediaCounts)) {
+		return false
+	}
+	return true
+}
+
+// validMediaCounts rejects negative archive counts and impossible reference totals.
+func validMediaCounts(c model.MediaCounts) bool {
+	for _, value := range []*int64{c.MediaDiscovered, c.MediaStored, c.MediaFailed, c.MediaBytesStored, c.ItemsMediaIncomplete} {
+		if value != nil && *value < 0 {
+			return false
+		}
+	}
+	if c.MediaDiscovered != nil && c.MediaStored != nil && c.MediaFailed != nil {
+		return *c.MediaStored <= *c.MediaDiscovered && *c.MediaFailed <= *c.MediaDiscovered-*c.MediaStored
 	}
 	return true
 }

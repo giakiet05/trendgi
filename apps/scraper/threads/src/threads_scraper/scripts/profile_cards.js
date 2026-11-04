@@ -52,6 +52,31 @@
                     catch { return null; }
                 })
                 .filter(Boolean);
+            // Keep only attachment images owned by this post, not profile avatars or quoted cards.
+            const images = [];
+            let unloaded = false;
+            for (const image of card.querySelectorAll('img')) {
+                const anchor = image.closest('a[href]');
+                if (/profile picture|avatar/i.test(image.alt || '')) continue;
+                if (anchor && /^\/@[^/]+\/?$/.test(new URL(anchor.href).pathname)) continue;
+                if ((image.naturalWidth || image.width) > 0 && (image.naturalWidth || image.width) <= 64) continue;
+                let quoted = false;
+                for (let parent = image.parentElement; parent && parent !== card; parent = parent.parentElement) {
+                    const ids = [...parent.querySelectorAll('a[href*="/post/"]')]
+                        .map(node => new URL(node.href).pathname.match(/\/post\/([A-Za-z0-9_-]+)/)?.[1]).filter(Boolean);
+                    if (ids.length && ids.every(id => id !== match[2])) { quoted = true; break; }
+                }
+                if (quoted) continue;
+                const source = image.currentSrc || image.src;
+                if (!source || !source.startsWith('https://')) { unloaded = true; continue; }
+                if (!images.includes(source)) images.push(source);
+            }
+            const galleryLabels = [...card.querySelectorAll('[aria-label]')].map(node => node.getAttribute('aria-label') || '');
+            const counts = galleryLabels.map(label => label.match(/(?:^|\s)(\d+)\s*(?:of|\/)\s*(\d+)(?:\s|$)/i))
+                .filter(Boolean).map(parts => Number(parts[2]));
+            const expectedImages = counts.length ? Math.max(...counts) : null;
+            const hasNext = Boolean(card.querySelector('button[aria-label="Next"], [role="button"][aria-label="Next"]'));
+            const incomplete = unloaded || hasNext || (expectedImages !== null && images.length < expectedImages);
             results.push({
                 href: `${parsed.origin}${parsed.pathname}`,
                 username: cardUsername,
@@ -60,7 +85,10 @@
                 text: content.join('\n') || null,
                 controls,
                 contentType: relatedPosts.some(value => value !== match[2]) ? 'quote' : 'post',
-                verified: Boolean(card.querySelector('[title="Verified"]'))
+                verified: Boolean(card.querySelector('[title="Verified"]')),
+                images,
+                expectedImages,
+                mediaCompleteness: incomplete ? 'PARTIAL' : 'COMPLETE'
             });
             seen.add(match[2]);
         }

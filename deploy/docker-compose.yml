@@ -148,10 +148,24 @@ services:
     restart: unless-stopped
     env_file:
       - ../apps/scraper/threads/.env
+      - .media.env
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      <<: &media-environment
+        MEDIA_ARCHIVE_ENABLED: ${MEDIA_ARCHIVE_ENABLED:-true}
+        MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://media-storage:9000}
+        MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+        MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+        MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
+        MEDIA_WORKERS: ${MEDIA_WORKERS:-4}
+        MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-20971520}
+        MEDIA_TIMEOUT_SECONDS: ${MEDIA_TIMEOUT_SECONDS:-120}
     depends_on:
       kafka-init:
+        condition: service_completed_successfully
+      media-storage:
+        condition: service_healthy
+      media-storage-init:
         condition: service_completed_successfully
     shm_size: "1gb"
     volumes:
@@ -176,10 +190,16 @@ services:
     restart: unless-stopped
     env_file:
       - ../apps/scraper/tiktok/.env
+      - .media.env
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      <<: *media-environment
     depends_on:
       kafka-init:
+        condition: service_completed_successfully
+      media-storage:
+        condition: service_healthy
+      media-storage-init:
         condition: service_completed_successfully
     shm_size: "1gb"
     volumes:
@@ -204,10 +224,16 @@ services:
     restart: unless-stopped
     env_file:
       - ../apps/scraper/youtube/.env
+      - .media.env
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      <<: *media-environment
     depends_on:
       kafka-init:
+        condition: service_completed_successfully
+      media-storage:
+        condition: service_healthy
+      media-storage-init:
         condition: service_completed_successfully
     volumes:
       - ../apps/scraper/youtube/tmp:/app/tmp
@@ -221,6 +247,46 @@ services:
       start_period: 10s
     networks:
       - backend
+
+  media-storage:
+    build:
+      context: .
+      dockerfile: minio.Dockerfile
+    image: thesis-minio:RELEASE.2025-10-15T17-29-55Z
+    profiles: ["scrapers"]
+    restart: unless-stopped
+    command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
+    env_file: [.minio.env]
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    networks: [backend]
+
+  media-storage-init:
+    image: thesis-minio:RELEASE.2025-10-15T17-29-55Z
+    profiles: ["scrapers"]
+    env_file: [.minio.env, .media.env]
+    environment:
+      S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+    depends_on:
+      media-storage:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if ! mc alias set local http://media-storage:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" >/dev/null 2>&1; then echo MINIO_ALIAS_FAILED >&2; exit 1; fi
+        if ! mc admin user add local "$${AWS_ACCESS_KEY_ID}" "$${AWS_SECRET_ACCESS_KEY}" >/dev/null 2>&1; then echo MINIO_USER_FAILED >&2; exit 1; fi
+        if ! mc admin policy attach local readwrite --user "$${AWS_ACCESS_KEY_ID}" >/dev/null 2>&1; then echo MINIO_POLICY_FAILED >&2; exit 1; fi
+        if ! mc mb --ignore-existing "local/$${S3_BUCKET}" >/dev/null 2>&1; then echo MINIO_BUCKET_FAILED >&2; exit 1; fi
+    networks: [backend]
 
   mongodb:
     image: mongo:7.0
@@ -242,6 +308,9 @@ services:
 volumes:
   kafka_data:
   mongodb_data:
+  media_data:
+    # Retained SeaweedFS data for rollback; never mount it into MinIO.
+  minio_data:
 
 networks:
   backend:

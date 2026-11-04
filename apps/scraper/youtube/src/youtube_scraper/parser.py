@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import re
 from uuid import uuid7
 
+from scraper_shared.media import image_reference
 from trend_contracts import (
     RAW_POST_SCHEMA_VERSION, ContentType, DiscoveryMethod, DiscoveryScope, MetricMethod, RawPostEvent, Source,
 )
@@ -68,7 +69,7 @@ def video_event(video: dict, seed_id: str | None, observed_at: str, *, query: st
     thumbnails = snippet.get("thumbnails", {})
     if not isinstance(thumbnails, dict):
         raise ValueError("YouTube thumbnails must be an object")
-    thumbnail = next((thumbnails[name].get("url") for name in ("maxres", "high", "medium", "default") if isinstance(thumbnails.get(name), dict)), None)
+    thumbnail = next((thumbnails[name].get("url") for name in ("maxres", "high", "medium", "default") if isinstance(thumbnails.get(name), dict) and isinstance(thumbnails[name].get("url"), str) and thumbnails[name]["url"]), None)
     counts = {
         "views": optional_int(statistics, "viewCount"), "likes": optional_int(statistics, "likeCount"),
         "comments": optional_int(statistics, "commentCount"), "shares": None, "reposts": None, "quotes": None, "saves": None,
@@ -83,6 +84,8 @@ def video_event(video: dict, seed_id: str | None, observed_at: str, *, query: st
             "title": snippet.get("title"), "text": snippet.get("description"), "tags": snippet.get("tags"),
             "language": snippet.get("defaultLanguage"), "thumbnail_url": thumbnail,
             "duration_seconds": duration_seconds(details.get("duration")),
+            "media": [image_reference(thumbnail)] if thumbnail else None,
+            "media_completeness": "COMPLETE" if thumbnail else "UNKNOWN",
         },
         author={
             "external_id": snippet.get("channelId"), "username": None, "display_name": snippet.get("channelTitle"),

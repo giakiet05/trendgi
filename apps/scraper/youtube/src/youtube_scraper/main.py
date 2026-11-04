@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 
 from trend_contracts import HealthStatus, Source
+from scraper_shared.media import archive_from_environment
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
 from scraper_shared.logging import configure_logging, log_event
 from scraper_shared.outcomes import PollExecutionError
@@ -36,7 +37,7 @@ def main() -> int:
             selected = [*(selected or []), *extra]
         client = YouTubeApiClient(settings.api_key, settings.request_timeout_seconds)
         publisher = KafkaPublisher(KafkaConfig(settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds))
-        result = YouTubeScraperService(settings, seeds, client, publisher, logger, keywords=keywords).run_poll(selected, args.output_dir)
+        result = YouTubeScraperService(settings, seeds, client, publisher, logger, keywords=keywords, archiver=archive_from_environment()).run_poll(selected, args.output_dir)
         return 0 if result.status is HealthStatus.HEALTHY else 1
     except (OSError, ValueError, YouTubeError, PublishError, PollExecutionError) as error:
         log_event(logger, logging.ERROR, "poll_crashed", source=Source.YOUTUBE, error_code=getattr(error, "code", type(error).__name__))

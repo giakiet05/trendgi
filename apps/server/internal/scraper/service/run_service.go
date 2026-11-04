@@ -284,6 +284,10 @@ func (s *RunService) apply(ctx context.Context, run model.ScraperRun, snapshot m
 	}
 	run.Status, run.StartedAt, run.FinishedAt = snapshot.State, snapshot.StartedAt, snapshot.FinishedAt
 	run.UpdatedAt = s.now().UTC().Truncate(time.Millisecond)
+	if snapshot.Progress != nil && snapshot.Result == nil && progressAdvances(run.Counts, *snapshot.Progress) {
+		run.Counts.ItemsPublished = snapshot.Progress.ItemsPublished
+		run.Counts.MediaCounts = snapshot.Progress.MediaCounts
+	}
 	if snapshot.Result != nil {
 		run.Counts, run.HealthStatus = snapshot.Result.RunCounts, &snapshot.Result.HealthStatus
 	}
@@ -291,6 +295,21 @@ func (s *RunService) apply(ctx context.Context, run model.ScraperRun, snapshot m
 		run.Error = &model.RunError{Code: "SCRAPER_EXECUTION_FAILED", Message: "The scraper could not finish the poll."}
 	}
 	return s.deps.Runs.SaveProgress(ctx, run)
+}
+
+// progressAdvances keeps out-of-order live snapshots from regressing confirmed counts.
+func progressAdvances(current model.RunCounts, next model.PollProgress) bool {
+	if next.ItemsPublished < current.ItemsPublished {
+		return false
+	}
+	oldValues := []*int64{current.MediaDiscovered, current.MediaStored, current.MediaFailed, current.MediaBytesStored, current.ItemsMediaIncomplete}
+	newValues := []*int64{next.MediaDiscovered, next.MediaStored, next.MediaFailed, next.MediaBytesStored, next.ItemsMediaIncomplete}
+	for i, value := range oldValues {
+		if value != nil && (newValues[i] == nil || *newValues[i] < *value) {
+			return false
+		}
+	}
+	return true
 }
 
 // snapshotMatchesRun rejects cross-command responses and inconsistent target totals.

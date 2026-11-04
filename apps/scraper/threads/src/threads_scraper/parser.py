@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 from uuid import uuid7
 
+from scraper_shared.media import image_reference
 from trend_contracts import (
     RAW_POST_SCHEMA_VERSION, ContentType, DiscoveryMethod, DiscoveryScope,
     MetricMethod, RawPostEvent, Source,
@@ -139,6 +140,8 @@ def card_event(
         content={
             "title": None, "text": card.get("text") if isinstance(card.get("text"), str) else None,
             "tags": None, "language": None, "thumbnail_url": None, "duration_seconds": None,
+            "media": [image_reference(url, role="attachment", position=index) for index, url in enumerate(card["images"])] if isinstance(card.get("images"), list) else None,
+            "media_completeness": card.get("mediaCompleteness", "UNKNOWN"),
         },
         author={
             "external_id": None, "username": username, "display_name": profile.get("display_name"),

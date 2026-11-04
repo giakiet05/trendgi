@@ -46,7 +46,7 @@ def raw_event() -> RawPostEvent:
             "tags": None,
             "language": "vi",
             "thumbnail_url": None,
-            "duration_seconds": None,
+            "media": None, "media_completeness": "UNKNOWN", "duration_seconds": None,
         },
         author={
             "external_id": "example.com",

@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 from uuid import uuid7
 
+from scraper_shared.media import image_reference
 from trend_contracts import RAW_POST_SCHEMA_VERSION, ContentType, DiscoveryMethod, DiscoveryScope, MetricMethod, RawPostEvent, Source
 
 
@@ -49,6 +50,7 @@ def video_event(item: dict, username: str, rank: int, observed_at: str, *, query
     stats = item.get("stats") if isinstance(item.get("stats"), dict) else {}
     author_stats = item.get("authorStats") if isinstance(item.get("authorStats"), dict) else {}
     video = item.get("video") if isinstance(item.get("video"), dict) else {}
+    cover = video.get("cover") if isinstance(video.get("cover"), str) and video["cover"] else None
     extras = item.get("textExtra") if isinstance(item.get("textExtra"), list) else []
     created = observed_count(item.get("createTime"))
     try:
@@ -62,7 +64,7 @@ def video_event(item: dict, username: str, rank: int, observed_at: str, *, query
         schema_version=RAW_POST_SCHEMA_VERSION, event_id=str(uuid7()), source=Source.TIKTOK,
         external_id=video_id, content_type=ContentType.VIDEO, url=f"https://www.tiktok.com/@{username}/video/{video_id}",
         published_at=published_at, collected_at=observed_at,
-        content={"title": None, "text": item.get("desc") if isinstance(item.get("desc"), str) else None, "tags": [tag["hashtagName"] for tag in extras if isinstance(tag, dict) and isinstance(tag.get("hashtagName"), str)] or None, "language": language if isinstance(language, str) else None, "thumbnail_url": video.get("cover") if isinstance(video.get("cover"), str) else None, "duration_seconds": observed_count(video.get("duration"))},
+        content={"title": None, "text": item.get("desc") if isinstance(item.get("desc"), str) else None, "tags": [tag["hashtagName"] for tag in extras if isinstance(tag, dict) and isinstance(tag.get("hashtagName"), str)] or None, "language": language if isinstance(language, str) else None, "thumbnail_url": cover, "duration_seconds": observed_count(video.get("duration")), "media": [image_reference(cover)] if cover else None, "media_completeness": "COMPLETE" if cover else "UNKNOWN"},
         author={"external_id": str(author["id"]) if type(author.get("id")) in (int, str) else None, "username": actual_username if isinstance(actual_username, str) else None, "display_name": author.get("nickname") if isinstance(author.get("nickname"), str) else None, "followers": observed_count(author_stats.get("followerCount")), "verified": author.get("verified") if type(author.get("verified")) is bool else None},
         metrics=metrics,
         discovery={"method": DiscoveryMethod.KEYWORD_SEARCH if query is not None else DiscoveryMethod.TARGET_ACCOUNT, "scope": DiscoveryScope.EXPANDED if query is not None else DiscoveryScope.SEED, "target": None if query is not None else username, "query": query},

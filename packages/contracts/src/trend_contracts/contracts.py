@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 
-RAW_POST_SCHEMA_VERSION = 1
+RAW_POST_SCHEMA_VERSION = 2
 SOURCE_HEALTH_SCHEMA_VERSION = 1
 
 
@@ -61,6 +61,28 @@ class HealthStatus(StrEnum):
     DOWN = "DOWN"
 
 
+class MediaStorage(TypedDict):
+    """Identify immutable image bytes independently of their storage endpoint."""
+
+    bucket: str
+    object_key: str
+    sha256: str
+    mime_type: str
+    size_bytes: int
+    stored_at: str
+
+
+class MediaReference(TypedDict):
+    """Link one observed image position to its source and archival outcome."""
+
+    role: str
+    position: int
+    original_url: str
+    status: str
+    storage: MediaStorage | None
+    error_code: str | None
+
+
 class Content(TypedDict):
     """Hold source text and optional media fields; null means unobserved."""
 
@@ -70,6 +92,8 @@ class Content(TypedDict):
     language: str | None
     thumbnail_url: str | None
     duration_seconds: int | None
+    media: list[MediaReference] | None
+    media_completeness: str
 
 
 class Author(TypedDict):
