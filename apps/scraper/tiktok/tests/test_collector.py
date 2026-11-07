@@ -54,7 +54,7 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "DETAILS_INCOMPLETE")
         self.assertEqual([item["external_id"] for item in raised.exception.events], ["123"])
         self.page.goto.assert_not_called()
-        self.page.remove_listener.assert_called_once()
+        self.assertEqual(self.page.remove_listener.call_count, 4)
 
     @patch("tiktok_scraper.collector.TikTokItemCapture")
     @patch("tiktok_scraper.collector.discover_links", return_value=[("another", "123")])
@@ -65,8 +65,21 @@ class CollectorTests(unittest.TestCase):
         records = collect_keyword(self.page, "iphone duo", self.settings)
         self.assertEqual(records[0]["author"]["username"], "another")
         self.assertEqual(records[0]["discovery"]["query"], "iphone duo")
-        self.assertEqual(records[0]["source_specific"]["tiktok"]["item_surface"], "search_item_full_api")
+        self.assertEqual(records[0]["source_specific"]["tiktok"]["item_surface"], "search_general_full_api")
+        self.assertEqual(records[0]["source_specific"]["tiktok"]["discovery_surface"], "search_top_web")
+        capture_type.assert_called_once_with("/api/search/general/full/")
         self.page.goto.assert_not_called()
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", return_value=[("another", "123")])
+    def test_video_override_keeps_video_endpoint_and_provenance(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Use the Video-tab endpoint only when that surface was explicitly selected."""
+
+        capture_type.return_value = self._capture([sample_item("123", "another")])
+        records = collect_keyword(self.page, "giá vàng", replace(self.settings, keyword_search_surface="video"))
+        capture_type.assert_called_once_with("/api/search/item/full/")
+        self.assertEqual(records[0]["source_specific"]["tiktok"]["discovery_surface"], "search_video_web")
+        self.assertEqual(records[0]["source_specific"]["tiktok"]["item_surface"], "search_item_full_api")
 
     @patch("tiktok_scraper.collector.TikTokItemCapture")
     @patch("tiktok_scraper.collector.discover_links", side_effect=TargetUnavailableError("No links"))
@@ -93,3 +106,46 @@ class CollectorTests(unittest.TestCase):
         with self.assertRaises(CrawlTimeoutError):
             collect_profile(self.page, "linhbarbie", self.settings, poll_deadline=Deadline(0))
         self.page.goto.assert_not_called()
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links")
+    def test_interrupted_discovery_keeps_streamed_items_and_removes_every_listener(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Preserve observations before an empty panel, even without an external callback."""
+
+        capture_type.return_value = self._capture([sample_item("123", "linhbarbie")])
+
+        def interrupted(*args, **kwargs):
+            """Emit an observed reference, then reproduce the stable empty-panel interruption."""
+
+            kwargs["on_references"]([("linhbarbie", "123")])
+            raise TargetUnavailableError("Disappeared", code="RESULTS_BECAME_UNAVAILABLE")
+
+        discovery.side_effect = interrupted
+        with self.assertRaises(TargetUnavailableError) as raised:
+            collect_keyword(self.page, "topic", self.settings)
+        self.assertEqual([event["external_id"] for event in raised.exception.events], ["123"])
+        self.assertEqual(self.page.remove_listener.call_count, 4)
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", side_effect=TargetUnavailableError("Empty", code="EMPTY_RESULTS_OBSERVED"))
+    def test_item_response_contradicting_empty_ui_is_not_a_proven_empty(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Keep contradictory response evidence distinct from an observed empty panel."""
+
+        capture_type.return_value = self._capture([sample_item("123", "linhbarbie")])
+        with self.assertRaises(TargetUnavailableError) as raised:
+            collect_keyword(self.page, "topic", self.settings)
+        self.assertEqual(raised.exception.code, "RESULTS_STATE_INCONSISTENT")
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", return_value=[("linhbarbie", "123")])
+    def test_only_unrecovered_response_failure_marks_valid_items_partial(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Do not downgrade a valid final response because a prior challenge response was malformed."""
+
+        capture = self._capture([sample_item("123", "linhbarbie")])
+        capture.invalid_response_count = 1
+        capture_type.return_value = capture
+        self.assertEqual(len(collect_keyword(self.page, "topic", self.settings)), 1)
+        capture.last_response_invalid = True
+        with self.assertRaises(TargetUnavailableError) as raised:
+            collect_keyword(self.page, "topic", self.settings)
+        self.assertEqual((raised.exception.code, len(raised.exception.events)), ("DETAILS_INCOMPLETE", 1))

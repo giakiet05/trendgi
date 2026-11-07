@@ -114,3 +114,71 @@ Live verification dùng một API container và Chromium PID `517144`:
 - Kafka `raw-tiktok` tăng từ end offset 1.372 lên 1.378, đúng sáu message mới.
 
 Bộ test offline tăng từ 59 lên 62 và pass toàn bộ trong Docker. Regression tests xác nhận cùng page/thread được dùng qua nhiều operation, challenge không đóng context, hai poll seed/keyword độc lập dùng chung runtime page, API startup/shutdown sở hữu browser lifecycle và browser disconnect chỉ được phục hồi ở poll kế tiếp.
+
+## Search Top và Video khác nhau ngày 04/11/2026
+
+Trong đợt cào keyword, tab Video hiển thị “Không tìm thấy kết quả dành cho…” với HTTP 200 và application code 2483. Nghỉ khoảng 275 giây, thay tab trong cùng context và giải CAPTCHA thủ công chưa làm Video có kết quả trở lại. Cùng browser của scraper, người vận hành tự search cùng keyword ở Top thì có kết quả, nhưng chuyển sang Video lại rỗng. Vì vậy chưa có căn cứ kết luận toàn phiên hoặc toàn bộ search bị rate limit; cần phân biệt surface.
+
+Theo lựa chọn của người vận hành, keyword chuyển sang Top (`/search`) và chỉ lấy item có dữ liệu video từ `/api/search/general/full/`, đối chiếu với link `/video/` trên trang. Bỏ card tài khoản và ảnh; event ghi `discovery_surface=search_top_web`, `item_surface=search_general_full_api`. Thứ tự và độ phủ của Top khác Video, cần giữ nhãn này khi phân tích dataset. Env `TIKTOK_KEYWORD_SEARCH_SURFACE=video` cho phép kiểm tra đường cũ, không tự chuyển surface trong một target.
+
+109 test Docker pass, bao gồm fixture Chromium thực với response Top lồng nhiều loại card, kiểm tra chỉ video được publish và đúng provenance. Đây là kiểm thử cô lập; bằng chứng cào thật được ghi riêng theo poll.
+
+Poll Top `01a1a4e0-8b5c-71c5-a1c7-bde539421983`, giới hạn 3 video/keyword:
+
+- `phòng gym california`: response HTTP 200/code 0 có 15 item, collector lấy 3 video đúng giới hạn. Kafka tăng 8010 → 8013; cả 3 record đúng provenance Top, 3 ảnh trong MinIO được đọc lại và đối chiếu kích thước/SHA-256.
+- `giá vàng`: trang có 3 link video, nhưng response general trả HTTP 200/code 203 và collector không chấp nhận item. Bộ lọc status chạy trước parser nên lượt đó chưa xác nhận payload thực sự không có item. Target báo `DETAILS_INCOMPLETE`, không publish record suy đoán. Poll tổng thể `COMPLETED/DEGRADED`, giữ đủ 3 item và ảnh của target còn lại.
+- Lượt thử lại riêng `giá vàng`, poll `01a1a4e3-7b94-73e8-99a6-ec79be47cc64`, lặp lại code 203 và 0 item. Kafka giữ offset 8013; poll `COMPLETED/DOWN`. Dừng retry sau hai lần thất bại, chưa thêm workaround.
+
+Đã deploy image Top và giữ cửa sổ Chromium phục vụ xác minh thủ công. Chưa chạy lại toàn bộ keyword. Data dựng sẵn trong HTML hoặc response khác là hướng cần kiểm tra tiếp, chưa được xác nhận hay tích hợp; hiện không kết luận ý nghĩa của code 203.
+
+
+### Chẩn đoán lại sau khi mở phiên lúc 13:34 ngày 04/11
+
+CAPTCHA được xác minh thủ công. Hai lượt chẩn đoán chỉ đọc trang, không publish Kafka:
+
+- Lượt đầu, request giá vàng không đọc được body và chưa có link; California sau xác minh có 15 candidate trong response general, 12 ID khớp link trên trang.
+- Lượt sau dùng California làm đối chứng rồi đến giá vàng trong cùng context: cả hai trả code 0. California có 15 candidate, giá vàng có hai response với 14 và 12 candidate. Mỗi nhóm có 12 ID khớp link trên trang; chưa tái hiện được code 203.
+- JSON `__UNIVERSAL_DATA_FOR_REHYDRATION__` được kiểm tra không chứa candidate item; không quan sát thấy `SIGI_STATE` hay `__NEXT_DATA__` cấp item trong hai trang này. Chưa có căn cứ thêm parser hydration hoặc đổi endpoint.
+
+Bổ sung `response_candidate_count` trước khi lọc application code, tách khỏi `response_item_count` là tổng item đã chấp nhận trong target. Counter mới ghi số candidate của response gần nhất; null khi chưa đọc được JSON, 0 khi đã đọc mà không có candidate. Response code khác 0 vẫn bị từ chối. Không ghi raw payload, nội dung bài, cookie hay request URL. Test Docker: 110 TikTok pass; shared 44 pass, 2 integration test không chạy lại. Kết quả này chưa chứng minh nguyên nhân code 203 hay độ ổn định dài hạn.
+
+
+Lượt xác minh trên image đã cập nhật lúc 13:41–13:42, poll `01a1a54a-9c2d-735c-9bf1-b6e6fa8ae589`: giá vàng 3 video, California 3 video; `COMPLETED/HEALTHY`, 0 target lỗi, 6 item và 6 ảnh stored. Đã đọc lại cả 6 Kafka record, kiểm tra contract/provenance Top và SHA-256/kích thước của cả 6 ảnh trong MinIO. Kafka tăng 8013 → 8019; service tiếp tục chạy healthy. Bằng chứng: `apps/scraper/tiktok/tmp/01a1a54a-9c2d-735c-9bf1-b6e6fa8ae589/verification.json`. Không chạy lại toàn bộ keyword. Code 203 chưa tái hiện, nguyên nhân chưa được xác định; không coi lượt thành công này là bằng chứng đã sửa dứt điểm lỗi đó.
+
+
+## Thử một keyword với limit 1.000 và kiểm tra đăng nhập
+
+Ngày 04/11/2026, keyword `giá vàng`, poll `01a1a558-c782-71f1-971b-372393fcc9da`: limit 1.000, target budget 3.600 giây, poll budget 4.500 giây; chỉ override command thử nghiệm, không đổi cấu hình đã lưu. Chạy 13:57:01–13:58:46, kết thúc `HEALTHY` với 97 video và 97 ảnh, 0 lỗi ảnh. Kafka tăng 8019 → 8116; toàn bộ 97 record đã kiểm tra contract/provenance và 97 object MinIO được đọc lại, đối chiếu kích thước/SHA-256. Dừng do `NO_NEW_LINKS_OBSERVED`, không phải timeout.
+
+So sánh trường dữ liệu: 97 item Top mới và 100 item Video cũ (schema v2, Kafka offset bắt đầu 5019). Cả hai mẫu đều có caption, ngày đăng, ID/tên tác giả, followers, thumbnail, thời lượng, views/likes/comments/shares/saves ở 100% record. Hashtag có ở 88/97 Top và 85/100 Video; hai mẫu không cùng video hay cùng thời điểm nên không suy ra chênh lệch này do surface. Kết quả cho thấy các trường hệ thống đang lưu không bị hụt trong mẫu Top; chưa chứng minh hai surface có cùng độ phủ hay mọi trường thô giống nhau.
+
+Lượt chẩn đoán chỉ đọc sau poll, cùng profile và cùng keyword:
+
+- Top không đăng nhập: 105 ID video khớp response; cursor lần lượt 12 → 24 → … → 108. Response cuối HTTP 200/code 0, `has_more=0`. Vùng MAIN cuộn tới đáy: scrollTop 11.907, scrollHeight 12.807, viewport 900. Không có trang tiếp theo được cấp trong lượt này; không phải bằng chứng giới hạn cố định 100 cho mọi keyword/phiên. 105 ở đây không được publish, tách khỏi 97 video của poll.
+- Video: 0 video, hiển thị màn hình rỗng, endpoint `/api/search/item/full/` trả HTTP 200, 156 byte, code 2483. Probe không ghi nhận thông báo yêu cầu đăng nhập khớp các mẫu text đã kiểm tra; không trình bày câu chữ của nguồn ngoài như thông báo đọc được ở máy này.
+
+Đối chiếu nguồn gốc:
+
+1. [Douyin_TikTok_Download_API v5.1.10](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/releases/tag/v5.1.10) báo cáo từ 02/11/2026 guest post-search bị từ chối với 2483 và thông báo yêu cầu đăng nhập. Đây là ghi nhận của dự án, không phải contract TikTok chính thức.
+2. [OpenBiliClaw](https://github.com/whiteguo233/OpenBiliClaw/blob/main/docs/modules/tiktok.md) ghi nhận riêng `/api/search/item/full/` bị hạn chế cho guest và có hỗ trợ kiểm chứng search sau đăng nhập. Môi trường của họ khác máy này; không suy ra hạn mức sau đăng nhập.
+3. [opentok](https://github.com/caixax/opentok/blob/main/docs/TIKTOK-API.md) ghi nhận body rỗng cũng có thể do CAPTCHA. Không đồng nhất mọi HTTP 200 rỗng với login hoặc rate limit.
+4. [Tiktok-Api](https://github.com/sangzun-han/Tiktok-Api/blob/main/README.md) ghi nhận general-search có thể trả code 203 với kết quả bình thường. Đây là đầu mối rằng bộ lọc mọi code khác 0 của collector có thể bỏ data hợp lệ; chưa tái hiện được payload 203 tại máy này nên chưa đổi chính sách chấp nhận code trong đợt research.
+
+Kết luận hiện tại: bằng chứng nghiêng mạnh về yêu cầu đăng nhập của tab Video; cần đối chứng trước/sau đăng nhập trong cùng profile để xác nhận. Tăng timeout không buộc Top cấp thêm kết quả sau `has_more=0`. Metadata mỗi video và độ phủ tập video là hai vấn đề khác nhau. Đối chứng sau đăng nhập đã được thực hiện, kết quả ở phần tiếp theo.
+
+Bằng chứng runtime nằm trong `apps/scraper/tiktok/tmp/01a1a558-c782-71f1-971b-372393fcc9da/`: `verification.json`, `video-field-baseline.json`, `surface-comparison.json`.
+
+
+### Đối chứng Video sau đăng nhập, 14:10–14:17 ngày 04/11
+
+Người vận hành xác nhận đã đăng nhập thủ công trong Chromium của scraper. Tạm override `TIKTOK_KEYWORD_SEARCH_SURFACE=video` bằng Compose file ở `/tmp`, giữ cùng profile và cùng keyword `giá vàng`; không sửa `.env`, backend hay config đã lưu. Poll `01a1a565-6815-750b-8613-981dac95d921` dùng limit 1.000, target budget 3.600 giây, poll budget 4.500 giây.
+
+Kết quả thực tế sau 6 phút 18 giây: `COMPLETED/HEALTHY`, 342 video duy nhất, 342 ảnh stored, 0 target lỗi và 0 lỗi ảnh. Kafka tăng 8116 → 8458. Đã đọc lại đủ 342 record, validate contract và provenance `search_video_web`/`search_item_full_api`, đồng thời kiểm tra kích thước/SHA-256 của cả 342 object MinIO. Có một CAPTCHA lúc 14:12:34, người vận hành giải xong lúc 14:12:54; collector giữ nguyên 189 item trước đó và tiếp tục sau khoảng nghỉ phục hồi.
+
+Lượt này dừng vì `NO_NEW_LINKS_OBSERVED`, không phải timeout hay đạt limit; không suy ra TikTok không còn video hoặc có giới hạn cố định 342/350. Response cuối HTTP 200/code 0, capture có tổng 343 candidate, collector thu 342 video đối chiếu được với DOM. Chưa đo `has_more` của lượt Video này, nên không mô tả nguyên nhân dừng như bằng chứng server đã hết kết quả.
+
+Bằng chứng trước/sau đăng nhập: trước đó Video cùng keyword trả 2483 và 0 item; sau đăng nhập Video trả code 0 và thu được 342 item. Đây là bằng chứng mạnh rằng yêu cầu đăng nhập là nguyên nhân của case Video không có kết quả đang điều tra; không khẳng định mọi lỗi rỗng của TikTok đều do đăng nhập. CAPTCHA vẫn có thể xuất hiện khi đã đăng nhập.
+
+So sánh 97 Top trước đăng nhập và 342 Video sau đăng nhập: 83 video chung ID; cả 83 có caption, ngày đăng, ID tác giả và thời lượng giống nhau. Tất cả 342 record Video đều có các trường chính và năm bộ đếm tương tác; hashtag có ở 318 record. Video có 259 ID ngoài tập Top và Top có 14 ID ngoài tập Video. Đây không phải so sánh chỉ thay surface vì trạng thái đăng nhập và thời điểm cũng thay đổi; chưa đo Top sau đăng nhập và không kết luận Video là tập bao trùm Top.
+
+Đã kết thúc thử nghiệm và khôi phục cấu hình Top ban đầu, giữ profile đăng nhập; chưa đổi mặc định lâu dài hay chạy toàn bộ keywords. Bằng chứng: `apps/scraper/tiktok/tmp/01a1a565-6815-750b-8613-981dac95d921/verification.json` và `target-outcomes.jsonl`.

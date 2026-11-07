@@ -37,9 +37,12 @@ def video_reference(url: str) -> tuple[str, str] | None:
     return (match[1].lower(), match[2]) if valid and match else None
 
 
-def video_event(item: dict, username: str, rank: int, observed_at: str, *, query: str | None = None) -> RawPostEvent:
+def video_event(item: dict, username: str, rank: int, observed_at: str, *, query: str | None = None,
+                search_surface: str = "video") -> RawPostEvent:
     """Map observed video details, preserving missing values and original publication time."""
 
+    if search_surface not in {"top", "video"}:
+        raise ValueError("TikTok search surface must be top or video")
     video_id = str(item.get("id") or "")
     if not re.fullmatch(r"[0-9]+", video_id):
         raise ValueError("TikTok video detail has no stable numeric ID")
@@ -68,5 +71,5 @@ def video_event(item: dict, username: str, rank: int, observed_at: str, *, query
         author={"external_id": str(author["id"]) if type(author.get("id")) in (int, str) else None, "username": actual_username if isinstance(actual_username, str) else None, "display_name": author.get("nickname") if isinstance(author.get("nickname"), str) else None, "followers": observed_count(author_stats.get("followerCount")), "verified": author.get("verified") if type(author.get("verified")) is bool else None},
         metrics=metrics,
         discovery={"method": DiscoveryMethod.KEYWORD_SEARCH if query is not None else DiscoveryMethod.TARGET_ACCOUNT, "scope": DiscoveryScope.EXPANDED if query is not None else DiscoveryScope.SEED, "target": None if query is not None else username, "query": query},
-        source_specific={"tiktok": {"discovery_surface": "search_video_web" if query is not None else "profile_web", "result_rank": rank, "item_surface": "search_item_full_api" if query is not None else "profile_item_list_api"}},
+        source_specific={"tiktok": {"discovery_surface": f"search_{search_surface}_web" if query is not None else "profile_web", "result_rank": rank, "item_surface": ("search_general_full_api" if search_surface == "top" else "search_item_full_api") if query is not None else "profile_item_list_api"}},
     )

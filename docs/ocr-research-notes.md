@@ -1,6 +1,6 @@
 # OCR cho dữ liệu TikTok
 
-Cập nhật: 03/11/2026.
+Cập nhật: 05/11/2026.
 
 ## 1. Vấn đề và mục tiêu
 
@@ -12,8 +12,8 @@ Mục tiêu là trích chữ với chi phí thấp, giữ được tên riêng v
 
 ## 2. Trạng thái và phạm vi
 
-- Đang nghiên cứu, chưa chốt engine hoặc tích hợp OCR vào hệ thống.
-- Chưa cài thư viện, chạy benchmark hoặc xác nhận độ chính xác trên bộ ảnh TikTok thực tế.
+- Đã chọn Paddle phát hiện vùng chữ kết hợp VietOCR `vgg_seq2seq` nhận dạng làm baseline cho bản đầu; xem quyết định tại mục 11. Chưa tích hợp OCR vào hệ thống.
+- Đã chạy experiment riêng bằng PaddleOCR PP-OCRv6 tiny và đối chiếu với VietOCR trên cùng 30 ảnh; xem mục 9–10. Chưa có bộ nhãn chuẩn đại diện để xác nhận độ chính xác.
 - Note này không cho phép thay đổi backend, cấu hình seed hoặc khởi chạy cào.
 - Code hiện ánh xạ `video.cover` vào `content.thumbnail_url` tại [TikTok parser](../apps/scraper/tiktok/src/tiktok_scraper/parser.py). Có URL chưa đồng nghĩa đã tải hoặc lưu ảnh.
 - Ảnh cover và frame đang hiển thị khi xem video có thể khác nhau. Cần kiểm tra cover thực tế có chứa phần chữ mong muốn trước khi chọn cách thu thập.
@@ -75,3 +75,31 @@ Tài liệu thư viện có thể thay đổi. Cần kiểm tra phiên bản, mo
 ## 8. Ranh giới đã chốt ngày 03/11/2026
 
 Đợt update scraper chỉ thu thập ảnh, chưa làm OCR. Threads cố lấy đủ ảnh đính kèm theo thứ tự; TikTok/YouTube giữ thumbnail. Module chung tải ảnh vào object storage qua S3 và phát tham chiếu trong raw event v2, giữ tương thích đọc v1. Storage local chuyển từ SeaweedFS sang MinIO theo [ADR-0010](adr/0010-minio-local-image-storage.md), giữ nguyên bucket/key của ảnh cũ và khả năng chuyển AWS. Ảnh lỗi giữ URL/mã lỗi; thiếu quan sát không được coi là không có ảnh. Phần OCR, đánh giá engine và retry ảnh độc lập sau run vẫn chưa triển khai.
+
+## 9. Experiment ngày 05/11/2026
+
+Đã tạo [experiment OCR](../experiments/ocr/README.md), chạy trong Docker trên CPU với 10 ảnh Threads, 10 thumbnail TikTok và 10 thumbnail YouTube đã lưu trong MinIO. Không tải video, cào thêm hoặc thay đổi scraper/backend. Giữ caption, OCR, vị trí vùng chữ và điểm engine riêng biệt; cache theo hash ảnh và cấu hình model. Mục 8 ghi nhận ranh giới cũ ngày 03/11; experiment này chưa phải tích hợp production.
+
+PaddleOCR PP-OCRv6 tiny trả về chữ ở 24/30 ảnh, 6 ảnh không phát hiện chữ, không lỗi chạy. Đây là số lượng kết quả, không phải độ chính xác 80%. Một ảnh đã có cache từ smoke test; 29 ảnh còn lại mất tổng 12,47 giây inference, RAM tiến trình cao nhất khoảng 705 MiB. Model khoảng 6,53 MB nhưng Docker image khoảng 2,31 GB. Chạy lại đạt 30/30 cache hit, không OCR lại; 12 unit test pass.
+
+Đối chiếu tay thấy vẫn sai nhiều dấu tiếng Việt và có chữ nhiễu từ logo/nền phức tạp. Chưa đủ bằng chứng ghép tự động toàn bộ OCR vào embedding. [Trang review](../experiments/ocr/output/sample-20261105/review.html) giữ ảnh gốc cạnh kết quả để kiểm tra. Chưa chạy VietOCR/Tesseract, chưa đo CER/WER hoặc tác động lên gom cụm. Các artifact và số đo đầy đủ nằm trong README của experiment.
+
+## 10. Đối chiếu VietOCR trên cùng vùng chữ
+
+Sau lượt Paddle ở mục 9, kiểm tra dictionary checkpoint thực tế cho thấy thiếu nhiều ký tự có dấu tiếng Việt, gồm `ư`, `ạ`, `ầ`, `ệ`, `ọ`, `ộ`, `ờ`, `ủ`, `ứ`, `ự`. Chỉ tăng kích thước ảnh hoặc chỉnh threshold không giải quyết được các ký tự không có trong bộ đọc chữ.
+
+Đã chạy VietOCR `vgg_seq2seq` đọc lại 471 vùng chữ của đúng 30 ảnh, không thay detector hoặc ảnh đầu vào. [Trang so sánh](../experiments/ocr/output/vietocr-sample-20261105/review.html) giữ ảnh gốc, chữ Paddle và chữ VietOCR cạnh nhau. Có 24 ảnh trả về chữ, 6 ảnh không có vùng chữ đầu vào, không lỗi inference. RAM cao nhất khoảng 872 MiB; lượt chính mất khoảng 27,2 giây nhận dạng mới 23 ảnh, 1 ảnh dùng cache và 6 ảnh không gọi recognizer. Chưa gồm chi phí detector chạy cùng lúc.
+
+Trên 14 dòng thuộc 4 ảnh được agent chép lại bằng mắt trước lượt VietOCR, CER giảm từ 15,19% xuống 6,63%. Đây là nhãn tạm trên mẫu chẩn đoán nhỏ, cần người dùng review, không phải độ chính xác toàn bộ dataset. VietOCR cải thiện dấu nhưng còn thêm từ ở cuối một số dòng, sai tên riêng và không đọc đúng chữ Trung. 21 test pass trong Docker. [README experiment](../experiments/ocr/README.md) ghi cấu hình, số đo và cách chạy lại; chưa chốt engine production hoặc đưa OCR vào embedding tự động.
+
+## 11. Lựa chọn cho bản đầu — 05/11/2026
+
+Người dùng đã xem kết quả và đồng ý chọn Paddle phát hiện vùng chữ kết hợp VietOCR `vgg_seq2seq` nhận dạng làm baseline OCR cho bản đầu. Chất lượng cải thiện trên data thực tế và tài nguyên thử nghiệm phù hợp với máy hiện tại. Chưa cần thử thêm model ngay; các hướng so sánh ở mục 3 và 6 là đề xuất nghiên cứu ban đầu, không phải điều kiện bắt buộc để tiếp tục.
+
+Ưu tiên tiếp theo:
+
+1. Review thêm một ít ảnh từ nhiều kênh, chú ý tên riêng, số liệu, từ phủ định và chữ bị thêm.
+2. So sánh BERTopic trên cùng sample và cấu hình: chỉ caption với caption cộng OCR, để đánh giá tác động lên topic.
+3. Giữ OCR riêng với caption gốc, lưu tên model, phiên bản và cấu hình để đổi hoặc chạy lại được.
+
+Chỉ mở lại việc so sánh model khi lỗi lặp lại làm sai nội dung/topic hoặc tài nguyên không đáp ứng khi chạy trên tập lớn hơn. Không yêu cầu OCR đúng từng dấu mới tiếp tục. Lựa chọn baseline này chưa xác nhận độ chính xác đại diện và chưa có nghĩa đã tích hợp vào service.

@@ -1,0 +1,21 @@
+[project]
+name = "bertopic-experiment"
+version = "0.1.0"
+description = "BERTopic topic modeling experiments"
+readme = "README.md"
+authors = [
+    { name = "giakiet05", email = "giakiet05@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "bertopic>=0.17.4",
+    "protobuf>=7.36.2",
+    "scikit-learn>=1.9.1",
+    "sentencepiece>=0.2.2",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "jupyterlab>=4.6.5",
+]

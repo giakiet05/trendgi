@@ -1,15 +1,39 @@
 """Capture public TikTok item payloads already loaded by profile and search pages."""
 
 from collections.abc import Iterator
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+import math
+import time
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Response
+from playwright.sync_api import Page, Request, Response
 
-from tiktok_scraper.errors import AccessDeniedError, RateLimitedError
+from tiktok_scraper.errors import AccessDeniedError, RateLimitedError, TargetUnavailableError
+from tiktok_scraper.timeouts import Deadline
 
 
 PROFILE_ITEMS_PATH = "/api/post/item_list/"
 SEARCH_ITEMS_PATH = "/api/search/item/full/"
+GENERAL_SEARCH_ITEMS_PATH = "/api/search/general/full/"
+
+
+def retry_after_seconds(value: str | None) -> float | None:
+    """Parse a Retry-After delay/date; return None for invalid or nonfinite input."""
+
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=timezone.utc)
+            seconds = (date - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            return None
+    return max(0, seconds) if math.isfinite(seconds) else None
 
 
 def _item_dicts(value: object) -> Iterator[dict]:
@@ -41,6 +65,45 @@ class TikTokItemCapture:
         self.items: dict[str, dict] = {}
         self.failure: AccessDeniedError | RateLimitedError | None = None
         self.invalid_response_count = 0
+        self.response_count = 0
+        self.http_status: int | None = None
+        self.application_code: int | None = None
+        self.response_candidate_count: int | None = None
+        self.empty_response_count = 0
+        self.last_response_invalid = False
+        self._pending: set[int] = set()
+
+    def request_started(self, request: Request) -> None:
+        """Track only matching public item requests while retaining no request contents."""
+
+        if urlsplit(request.url).path == self.endpoint_path:
+            self._pending.add(id(request))
+
+    def request_finished(self, request: Request) -> None:
+        """Release a completed or failed matching request from the bounded wait set."""
+
+        self._pending.discard(id(request))
+
+    def check(self, page: Page, budget: Deadline, timeout: float) -> None:
+        """Wait for existing item requests before another scroll; raise safe failures."""
+
+        until = time.monotonic() + budget.timeout(timeout)
+        while self._pending:
+            if self.failure is not None:
+                raise self.failure
+            if time.monotonic() >= until:
+                raise TargetUnavailableError("TikTok item request did not finish", code="RESULTS_LOADING_TIMEOUT")
+            budget.wait(page, min(0.1, max(0.001, until - time.monotonic())))
+        if self.failure is not None:
+            raise self.failure
+
+    def summary(self) -> dict[str, int | None]:
+        """Return allowlisted response evidence without URLs, headers, or raw JSON."""
+
+        return {"response_count": self.response_count, "http_status": self.http_status,
+                "application_code": self.application_code, "invalid_response_count": self.invalid_response_count,
+                "empty_response_count": self.empty_response_count, "response_item_count": len(self.items),
+                "response_candidate_count": self.response_candidate_count}
 
     def observe(self, response: Response) -> None:
         """Process a matching response without allowing callback errors to stop Playwright."""
@@ -51,11 +114,17 @@ class TikTokItemCapture:
             return
         if path != self.endpoint_path:
             return
+        self.response_count += 1
+        self.http_status = response.status
+        self.application_code = None
+        self.response_candidate_count = None
+        self.last_response_invalid = True
         if response.status == 403:
             self.failure = AccessDeniedError("TikTok denied its public item response")
             return
         if response.status == 429:
-            self.failure = RateLimitedError("TikTok rate-limited its public item response")
+            self.failure = RateLimitedError("TikTok rate-limited its public item response",
+                                           retry_after_seconds=retry_after_seconds(response.headers.get("retry-after")))
             return
         if response.status != 200:
             self.invalid_response_count += 1
@@ -65,12 +134,29 @@ class TikTokItemCapture:
         except Exception:  # Playwright may expose protocol-specific body failures here.
             self.invalid_response_count += 1
             return
+        # Count before rejecting application errors so zero accepted items is not
+        # mistaken for evidence that the response itself contained no item data.
+        candidates = list(_item_dicts(payload))
+        self.response_candidate_count = len(candidates)
         found = False
-        for item in _item_dicts(payload):
+        if isinstance(payload, dict):
+            code = payload.get("status_code")
+            if isinstance(code, int) and not isinstance(code, bool):
+                self.application_code = code
+                if code != 0:
+                    self.invalid_response_count += 1
+                    return
+        for item in candidates:
             found = True
             self.items.setdefault(str(item["id"]), item)
         if not found:
-            self.invalid_response_count += 1
+            if isinstance(payload, dict) and any(isinstance(payload.get(key), list) and not payload[key] for key in ("itemList", "data")):
+                self.empty_response_count += 1
+                self.last_response_invalid = False
+            else:
+                self.invalid_response_count += 1
+        else:
+            self.last_response_invalid = False
 
     def get(self, video_id: str) -> dict | None:
         """Return the captured item for an exact discovered video ID, if observed."""

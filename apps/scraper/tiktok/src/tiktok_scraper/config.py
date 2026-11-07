@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+from typing import Literal
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +18,7 @@ class ScraperSettings:
     keywords_path: Path = Path("/app/config/keywords.json")
     seed_limit: int = 100
     keyword_limit: int = 1000
+    keyword_search_surface: Literal["top", "video"] = "top"
     seed_timeout_seconds: float = 180
     keyword_timeout_seconds: float = 300
     poll_timeout_seconds: float = 3600
@@ -35,6 +37,31 @@ class ScraperSettings:
     session_setup_timeout_seconds: float = 300
     headless: bool = True
     disable_gpu: bool = False
+    pacing_enabled: bool = True
+    pause_min_seconds: float = 30
+    pause_max_seconds: float = 60
+    pacing_scroll_wait_min_seconds: float = 3
+    pacing_scroll_wait_max_seconds: float = 6
+    batch_target_count: int = 5
+    batch_active_seconds: float = 900
+    batch_pause_min_seconds: float = 180
+    batch_pause_max_seconds: float = 300
+    recycle_tabs: bool = True
+    browsing_enabled: bool = True
+    browsing_action_min: int = 1
+    browsing_action_max: int = 2
+    browsing_scroll_min: int = 1
+    browsing_scroll_max: int = 3
+    browsing_wait_min_seconds: float = 3
+    browsing_wait_max_seconds: float = 8
+    browsing_budget_seconds: float = 45
+    challenge_pause_min_seconds: float = 60
+    challenge_pause_max_seconds: float = 120
+    recovery_pause_min_seconds: float = 300
+    recovery_pause_max_seconds: float = 600
+    empty_target_threshold: int = 3
+    empty_confirm_seconds: float = 1
+    report_root: Path = Path("/app/tmp")
     kafka_bootstrap_servers: str = "kafka:9092"
     kafka_client_id: str = "tiktok-scraper"
     kafka_delivery_timeout_seconds: float = 30
@@ -105,6 +132,15 @@ def _ordered_range(values: dict[str, float | int], minimum_name: str, maximum_na
         raise ValueError(f"TIKTOK_{minimum_name.upper()} must not exceed TIKTOK_{maximum_name.upper()}")
 
 
+def _boolean(name: str, default: bool) -> bool:
+    """Read a strict environment boolean or raise ValueError naming only its key."""
+
+    value = os.getenv(name, str(default)).strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError(f"{name} must be true or false")
+    return value == "true"
+
+
 def load_settings() -> ScraperSettings:
     """Read process environment only and reject unusable configuration before crawling."""
 
@@ -115,6 +151,9 @@ def load_settings() -> ScraperSettings:
     if disable_gpu not in {"true", "false"}:
         raise ValueError("TIKTOK_DISABLE_GPU must be true or false")
     bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092").strip()
+    search_surface = os.getenv("TIKTOK_KEYWORD_SEARCH_SURFACE", "top").strip().lower()
+    if search_surface not in {"top", "video"}:
+        raise ValueError("TIKTOK_KEYWORD_SEARCH_SURFACE must be top or video")
     client_id = os.getenv("KAFKA_CLIENT_ID", "tiktok-scraper").strip()
     if not bootstrap or not client_id:
         raise ValueError("Kafka bootstrap servers and client ID must be nonempty")
@@ -129,6 +168,17 @@ def load_settings() -> ScraperSettings:
         ("scroll_delta_min", "700", 1, True), ("scroll_delta_max", "1400", 1, True),
         ("no_progress_checks", "6", 1, True), ("max_scrolls", "200", 0, True),
         ("challenge_wait_seconds", "0", 0, False), ("session_setup_timeout_seconds", "300", 0.1, False),
+        ("pause_min_seconds", "30", 0, False), ("pause_max_seconds", "60", 0, False),
+        ("pacing_scroll_wait_min_seconds", "3", 0.01, False), ("pacing_scroll_wait_max_seconds", "6", 0.01, False),
+        ("batch_target_count", "5", 1, True), ("batch_active_seconds", "900", 0.1, False),
+        ("batch_pause_min_seconds", "180", 0, False), ("batch_pause_max_seconds", "300", 0, False),
+        ("browsing_action_min", "1", 1, True), ("browsing_action_max", "2", 1, True),
+        ("browsing_scroll_min", "1", 0, True), ("browsing_scroll_max", "3", 0, True),
+        ("browsing_wait_min_seconds", "3", 0, False), ("browsing_wait_max_seconds", "8", 0, False),
+        ("browsing_budget_seconds", "45", 0.1, False),
+        ("challenge_pause_min_seconds", "60", 0, False), ("challenge_pause_max_seconds", "120", 0, False),
+        ("recovery_pause_min_seconds", "300", 0, False), ("recovery_pause_max_seconds", "600", 0, False),
+        ("empty_target_threshold", "3", 1, True), ("empty_confirm_seconds", "1", 0.1, False),
     ):
         numeric[name] = _number(f"TIKTOK_{name.upper()}", default, minimum, integer=integer)
     for minimum_name, maximum_name in (
@@ -136,13 +186,26 @@ def load_settings() -> ScraperSettings:
         ("scroll_wait_min_seconds", "scroll_wait_max_seconds"),
         ("target_delay_min_seconds", "target_delay_max_seconds"),
         ("scroll_delta_min", "scroll_delta_max"),
+        ("pause_min_seconds", "pause_max_seconds"),
+        ("pacing_scroll_wait_min_seconds", "pacing_scroll_wait_max_seconds"),
+        ("batch_pause_min_seconds", "batch_pause_max_seconds"),
+        ("browsing_action_min", "browsing_action_max"),
+        ("browsing_scroll_min", "browsing_scroll_max"),
+        ("browsing_wait_min_seconds", "browsing_wait_max_seconds"),
+        ("challenge_pause_min_seconds", "challenge_pause_max_seconds"),
+        ("recovery_pause_min_seconds", "recovery_pause_max_seconds"),
     ):
         _ordered_range(numeric, minimum_name, maximum_name)
     return ScraperSettings(
         session_dir=Path(os.getenv("TIKTOK_SESSION_DIR", "/app/session")),
         seeds_path=Path(os.getenv("TIKTOK_SEEDS_PATH", "/app/config/seeds.json")),
         keywords_path=Path(os.getenv("TIKTOK_KEYWORDS_PATH", "/app/config/keywords.json")),
+        keyword_search_surface=search_surface,
         headless=headless == "true", disable_gpu=disable_gpu == "true", **numeric,
+        pacing_enabled=_boolean("TIKTOK_PACING_ENABLED", True),
+        recycle_tabs=_boolean("TIKTOK_RECYCLE_TABS", True),
+        browsing_enabled=_boolean("TIKTOK_BROWSING_ENABLED", True),
+        report_root=Path(os.getenv("TIKTOK_REPORT_ROOT", "/app/tmp")),
         kafka_bootstrap_servers=bootstrap, kafka_client_id=client_id,
         kafka_delivery_timeout_seconds=float(_number("KAFKA_DELIVERY_TIMEOUT_SECONDS", "30", 0.1)),
     )

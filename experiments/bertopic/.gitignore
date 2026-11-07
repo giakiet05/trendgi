@@ -1,0 +1,4 @@
+.backups/
+.ipynb_checkpoints/
+data/
+output/

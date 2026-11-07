@@ -16,6 +16,27 @@ from tiktok_scraper.parser import video_reference
 from tiktok_scraper.timeouts import Deadline
 
 
+def page_has_empty_results(page: Page, query: str, timeout: float) -> bool:
+    """Match a visible query-specific empty-search panel, excluding captions and hidden text."""
+
+    return page.locator("body").evaluate("""(body, query) => {
+        const normalize = value => value.replace(/[“”]/g, '"').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+        const expected = normalize(`Không tìm thấy kết quả dành cho "${query}"`);
+        const helper = normalize('Kiểm tra chính tả hoặc thử một tìm kiếm khác.');
+        if (!location.pathname.startsWith('/search') ||
+            normalize(new URL(location.href).searchParams.get('q') || '') !== normalize(query)) return false;
+        return [...body.querySelectorAll('h1,h2,h3,p,div,[role="status"],[role="heading"]')].some(node => {
+            if (!node.checkVisibility() || node.closest('article,[data-e2e*="video-desc"],[data-e2e*="search-card"]')) return false;
+            if (normalize(node.innerText || '') !== expected) return false;
+            let parent = node.parentElement;
+            for (let depth = 0; parent && parent !== body && depth < 3; depth++, parent = parent.parentElement) {
+                if (parent.checkVisibility() && normalize(parent.innerText || '').includes(helper)) return true;
+            }
+            return false;
+        });
+    }""", query, timeout=timeout * 1000) is True
+
+
 def read_video_links(page: Page, username: str | None = None, timeout: float = 30) -> list[tuple[str, str]]:
     """Read exact video references, deduplicating IDs and excluding suggested seed authors."""
 
@@ -33,12 +54,14 @@ def discover_links(
     username: str | None = None, query: str | None = None,
     sampler: DelaySampler = random_between,
     on_references: Callable[[list[tuple[str, str]]], None] | None = None,
+    response_check: Callable[[], None] | None = None,
 ) -> list[tuple[str, str]]:
     """Return capped profile/search links or raise an explicit blocked/unobserved outcome."""
 
     if (username is None) == (query is None):
         raise ValueError("Exactly one TikTok profile or keyword is required")
-    url = f"https://www.tiktok.com/@{username}" if username is not None else f"https://www.tiktok.com/search/video?q={quote(query, safe='')}"
+    search_path = "/search" if settings.keyword_search_surface == "top" else "/search/video"
+    url = f"https://www.tiktok.com/@{username}" if username is not None else f"https://www.tiktok.com{search_path}?q={quote(query, safe='')}"
     target = username or f"keyword:{query}"
     logger = logging.getLogger("scraper.tiktok")
     navigate(page, url, settings, budget)
@@ -51,6 +74,8 @@ def discover_links(
     for scroll in range(settings.max_scrolls + 1):
         page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
         check_page_access(page, settings, budget)
+        if response_check is not None:
+            response_check()
         previous = len(observed)
         for reference in read_video_links(page, username, budget.timeout(settings.browser_timeout_seconds)):
             observed.setdefault(reference[1], reference)
@@ -58,6 +83,18 @@ def discover_links(
                 break
         if on_references is not None:
             on_references(list(observed.values()))
+        if query is not None and page_has_empty_results(page, query, budget.timeout(settings.browser_timeout_seconds)):
+            budget.wait(page, settings.empty_confirm_seconds)
+            check_page_access(page, settings, budget)
+            if response_check is not None:
+                response_check()
+            if page_has_empty_results(page, query, budget.timeout(settings.browser_timeout_seconds)):
+                latest = read_video_links(page, timeout=budget.timeout(settings.browser_timeout_seconds))
+                if not latest:
+                    raise TargetUnavailableError(
+                        "TikTok displayed a stable empty-search message",
+                        code="RESULTS_BECAME_UNAVAILABLE" if observed else "EMPTY_RESULTS_OBSERVED",
+                    )
         idle = idle + 1 if len(observed) == previous else 0
         budget.remaining()
         reason = "ITEM_LIMIT_REACHED" if len(observed) >= limit else "MAX_SCROLLS" if scroll == settings.max_scrolls else "NO_NEW_LINKS_OBSERVED" if idle >= settings.no_progress_checks else None
@@ -73,8 +110,8 @@ def discover_links(
         ))
         page.mouse.wheel(0, scroll_delta)
         wait_with_jitter(
-            page, budget, settings.scroll_wait_min_seconds,
-            settings.scroll_wait_max_seconds, sampler,
+            page, budget, max(settings.pacing_scroll_wait_min_seconds, settings.scroll_wait_min_seconds) if settings.pacing_enabled else settings.scroll_wait_min_seconds,
+            max(settings.pacing_scroll_wait_max_seconds, settings.scroll_wait_max_seconds) if settings.pacing_enabled else settings.scroll_wait_max_seconds, sampler,
         )
     if not observed:
         raise TargetUnavailableError("TikTok discovery exposed no validated video links")

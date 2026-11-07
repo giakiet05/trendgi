@@ -3,7 +3,7 @@
 Production packaging informed by the validated experiment paths in `apps/experiments/tiktok/`:
 
 - `tiktok_browser_search.py`: persistent browser, public profile/search URLs, exact video-link deduplication, creator ownership filtering, and pointer placement inside the scrollable results panel.
-- Network diagnostics: profile/search pages already load complete video items from `/api/post/item_list/` and `/api/search/item/full/`. The collector captures those browser responses and cross-checks them against DOM video links instead of navigating directly to each detail document.
+- Network diagnostics: profile pages load complete video items from `/api/post/item_list/`. Keyword collection defaults to Top (`/search`, `/api/search/general/full/`); an explicit Video-tab option uses `/search/video` and `/api/search/item/full/`. The collector captures the selected page's browser responses and cross-checks them against DOM video links instead of navigating directly to each detail document.
 
 The creator oEmbed is not a silent fallback: the experiment only observed approximately 13 cards there. A CAPTCHA does not mean a source has no videos. No private API, Apify, proxy, CAPTCHA solver, automatic password login, new SDK, MongoDB client, or language classifier is introduced.
 
@@ -14,6 +14,7 @@ src/tiktok_scraper/
 ├── main.py          # One-poll CLI and explicit manual session setup
 ├── config.py        # Process environment and JSON seed/query validation
 ├── browser.py       # Service-lifetime BrowserRuntime, profile lock and human verification
+├── browsing.py      # Bounded pauses, allowlisted navigation and owned-tab recycling
 ├── discovery.py     # Profile/search scrolling and exact video references
 ├── collector.py     # Response-item mapping and partial observation retention
 ├── responses.py     # Exact profile/search endpoint capture and denial detection
@@ -31,6 +32,7 @@ src/tiktok_scraper/
 The ignored `.env` and committed `.env.example` contain all runtime controls. The service reads process environment only; Docker injects the file. Public collection does not require username/password. When TikTok requires login or verification, the owner recovers the dedicated session manually.
 
 - `TIKTOK_SEED_LIMIT=100`, `TIKTOK_KEYWORD_LIMIT=1000`: independent per-target ceilings aligned with the other social scrapers, not guaranteed collection sizes.
+- `TIKTOK_KEYWORD_SEARCH_SURFACE=top`: select Top results and publish only response items matching canonical `/video/` links. Account and photo cards are excluded. Events record `search_top_web` and `search_general_full_api`; Top ordering/coverage differs from Video. Set `video` explicitly for the older route and provenance; there is no silent surface fallback.
 - `TIKTOK_SEED_TIMEOUT_SECONDS=180`, `TIKTOK_KEYWORD_TIMEOUT_SECONDS=300`, `TIKTOK_POLL_TIMEOUT_SECONDS=3600`: discovery and response capture share each target's budget; the earlier global/target deadline wins.
 - `TIKTOK_BROWSER_TIMEOUT_SECONDS=30`: cap individual browser waits/navigation by remaining budget.
 - `TIKTOK_MAX_SCROLLS=200`, `TIKTOK_NO_PROGRESS_CHECKS=6`: bounded discovery stopping conditions.
@@ -58,7 +60,7 @@ mkdir -p apps/scraper/tiktok/.session apps/scraper/tiktok/tmp
 docker compose -f deploy/docker-compose.yml --profile scrapers up -d --build tiktok-scraper
 ```
 
-The default process is an internal API at `http://tiktok-scraper:8000`. It launches one persistent Chromium context at service startup but does not navigate to TikTok or crawl until a command arrives. The same context, page, cookies, storage, cache, and browser process are reused across independent seed and keyword polls until service shutdown. Do not scale this process against a shared browser profile. One poll runs at a time, one additional command may wait, and later commands receive the shared busy response. The filesystem lock remains held for the service lifetime and rejects a separate CLI/browser process using the same dedicated profile.
+The default process is an internal API at `http://tiktok-scraper:8000`. It launches one persistent Chromium context at service startup but does not navigate to TikTok or crawl until a command arrives. The same context, cookies, storage, cache, and browser process are reused across independent seed and keyword polls until service shutdown; the runtime-owned page may be replaced at policy boundaries or during bounded recovery. Do not scale this process against a shared browser profile. One poll runs at a time, one additional command may wait, and later commands receive the shared busy response. The filesystem lock remains held for the service lifetime and rejects a separate CLI/browser process using the same dedicated profile.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -83,7 +85,7 @@ A small live combined seed/search poll, without changing `.env` defaults:
 docker compose -f deploy/docker-compose.yml --profile scrapers run --rm --no-deps --entrypoint python -e TIKTOK_SEED_LIMIT=3 -e TIKTOK_KEYWORD_LIMIT=3 tiktok-scraper -m tiktok_scraper --target vtv24news --keyword 'iphone duo' --output-dir /app/tmp
 ```
 
-With explicit targets/queries, only those selections run. Without them, all configured seeds and keywords run. JSONL mirrors are optional and CLI-only; API polls publish to Kafka without automatically mirroring files. Kafbat at `http://localhost:8081` exposes `raw-tiktok` and `source-health`.
+With explicit targets/queries, only those selections run. Without them, all configured seeds and keywords run. Raw-item JSONL mirrors remain optional and CLI-only. Every poll writes a small target-attempt report to `TIKTOK_REPORT_ROOT/<poll_id>/target-outcomes.jsonl`; API polls do not mirror raw posts. Kafbat at `http://localhost:8081` exposes `raw-tiktok` and `source-health`.
 
 ## Manual recovery on a local Linux desktop
 
@@ -104,7 +106,7 @@ To resolve verification during API operation, start the service with both Compos
 - `CHALLENGE_REQUIRED`: owner verification is needed; do not retry aggressively.
 - `AUTH_REQUIRED`: manually recover login if the platform actually requires it.
 - `SESSION_IN_USE`: another process owns the profile; do not delete its lock/profile.
-- `RATE_LIMITED`: stop the poll rather than hammer the source.
+- `RATE_LIMITED`: stop requests, honor `Retry-After` (seconds or HTTP date), and retry the same target at most once. If the server wait cannot fit the poll deadline or the retry is also limited, fail the poll without an early request.
 - `ACCESS_DENIED_HTTP_403`: stop the entire poll on the first explicit document or item-response denial.
 - `ACCESS_DENIED_HTTP_RESPONSE_FAILURE`: Chromium rejected a document before exposing its HTTP status; stop the entire poll rather than retrying.
 - Target/item failures retain earlier parsed events and report DEGRADED/DOWN as appropriate. A fatal challenge/global timeout is reflected as a failed command, even if some raw events were preserved in Kafka.
@@ -124,6 +126,31 @@ A larger combined poll, `01a176f2-29fe-7055-8673-d15b19b1a552`, then produced 25
 
 The service-lifetime BrowserRuntime passed 62 offline Docker tests. A visible API verification retained Chromium PID `517144` across a challenge timeout, manual recovery, seed poll `01a17722-2354-7652-8cef-76f8fb3a92c6`, and later keyword poll `01a17723-14c1-7460-a548-868e1528da94`. Both later polls independently published three items with HEALTHY status; Kafka `raw-tiktok` advanced from 1,372 to 1,378. The diagnostic service was then shut down normally, which is the intended point at which Chromium closes.
 
-### Runtime defaults
+### Bounded long-running collection
+
+Source-local policy is configured only through the process environment; no Backend or dashboard fields were added. All controls and defaults are listed in `.env.example`:
+
+- `TIKTOK_PACING_ENABLED=true`: between targets, use the larger of command delay and a policy sample from `TIKTOK_PAUSE_MIN_SECONDS=30` to `MAX=60`. Scroll wait bounds are the larger of existing bounds and `TIKTOK_PACING_SCROLL_WAIT_MIN_SECONDS=3` / `MAX=6`. Setting pacing false disables these floors and scheduled batch rests, not error detection/recovery.
+- `TIKTOK_BATCH_TARGET_COUNT=5` or `TIKTOK_BATCH_ACTIVE_SECONDS=900`: at the next target boundary, rest for `TIKTOK_BATCH_PAUSE_MIN_SECONDS=180` to `MAX=300` and replace only the runtime-owned tab when `TIKTOK_RECYCLE_TABS=true`. The profile/context and poll deduplication survive; user-opened tabs are untouched.
+- `TIKTOK_BROWSING_ENABLED=true`: after scheduled replacement and the normal initial hydration wait, perform 1–2 allowlisted Home/Explore navigation actions with 1–3 scrolls and 3–8-second waits, within `TIKTOK_BROWSING_BUDGET_SECONDS=45`. Home accepts `/` and `/foryou`; only those visible links may be clicked, and missing links or links opening a new window are skipped. Logs distinguish actual navigation/scroll counts from a phase that skipped all links. No item collectors are attached during this phase, and no likes, follows or comments are generated. Recovery probes the failed target directly instead of adding feed traffic.
+- After manual CAPTCHA completion, pacing waits `TIKTOK_CHALLENGE_PAUSE_MIN_SECONDS=60` to `MAX=120`, then checks access again. Verification remains manual and within the active deadline.
+- The screenshot-observed Vietnamese empty-search panel is matched against the current query and confirmed twice, `TIKTOK_EMPTY_CONFIRM_SECONDS=1` apart. A stable visible panel with no video references yields `EMPTY_RESULTS_OBSERVED` and stops scrolling. Hidden/caption text, another query, and the ordinary sidebar login button do not identify empty results or an auth wall.
+- Empty observations are not proof of missing videos or HTTP 429. After `TIKTOK_EMPTY_TARGET_THRESHOLD=3` consecutive empty/unobserved targets, rest `TIKTOK_RECOVERY_PAUSE_MIN_SECONDS=300` to `MAX=600`, replace the tab and retry suspects in order, once each. If the first retry remains unsuccessful, or the chain recurs after recovery, fail with `SEARCH_RESULTS_UNVERIFIED`. A valid item resets the chain. The entire poll shares one automatic recovery budget with HTTP 429 recovery.
+- Target reports distinguish `COMPLETE`, `EMPTY_UNVERIFIED`, `PARTIAL`, `FAILED` and `NOT_ATTEMPTED` and retain both attempts. These are diagnostics, not automatic restart-resume state. Explicit 403/login/CAPTCHA failures never rotate tabs to retry. Already acknowledged items and media counters remain in the failed result.
+- Item requests already in flight must finish within the browser/target deadline before another scroll. Structured logs retain only counts, numeric HTTP/application status and named outcomes; URLs, cookies, request parameters and raw response bodies are excluded.
+
+These are experimental load-management and page-lifecycle controls, not a guarantee of avoiding CAPTCHA or source restrictions. Empty-result recovery in a fresh tab also includes a rest, so success cannot isolate which change helped.
+
+Offline verification on 2026-11-04 passed 110 TikTok tests in Docker, including real Chromium Top mixed-card/route fixtures, empty-panel/Home-click fixtures, owner-thread page recycling, bounded navigation, ordered retries, Retry-After, partial-item retention and failed HTTP snapshots with confirmed counters. Shared verification passed 44 tests; the two isolated Kafka/S3 integration tests were not rerun in this change. A live smoke observed HTTP 200/application code 2483 for two keyword pages showing the screenshot's empty-results panel, while a seed published one item with one hash-verified S3 image. The application code is retained as evidence, not mapped to an undocumented rate-limit meaning. The smoke also exposed an earlier malformed response followed by valid data after CAPTCHA; final-response tracking now prevents that recovered response from falsely marking the seed partial.
+
+A subsequent six-target observation (`01a1a4ca-6574-7015-8be0-bfe21c9fc7df`) completed five seeds, published five distinct Kafka items and stored five images whose bytes, sizes and SHA-256 were read back and verified. `raw-tiktok` advanced from offset 8005 to 8010. After target five, the real batch rest lasted about 275 seconds and the runtime replaced its owned page without losing progress. The available navigation link was skipped during that observation; the final update adds hydration wait, Home alias matching and actual-action counters, with a real DOM click/scroll fixture. The final keyword still showed the empty panel after rest, tab replacement and manual CAPTCHA, giving COMPLETED/DEGRADED with one `EMPTY_UNVERIFIED` target. This verifies lifecycle and preservation, not removal of TikTok search restrictions. Both bounded verification commands used the private API because the unchanged Backend run API cannot select a small subset without changing saved targets. No saved seed/keyword/config was changed, and no full 34-keyword rerun was launched.
+
+The deployed Top path was then verified in poll `01a1a4e0-8b5c-71c5-a1c7-bde539421983`: `phòng gym california` published three video records with `search_top_web`/`search_general_full_api` provenance and three hash-verified MinIO images; Kafka advanced 8010 → 8013. `giá vàng` displayed video links but its general response returned code 203 without item data, producing `DETAILS_INCOMPLETE` and overall DEGRADED health. One separate retry reproduced that failure with no publication. Further attempts stopped; page hydration or another response source remains an unverified diagnostic direction. Top collection works for the successful target, but recovery of every keyword and sustained operation remain unproven.
+
+### Runtime defaults contract
 
 `GET /internal/runtime-config` exposes only allowlisted numeric startup defaults to the Backend. It does not expose credentials, broker settings, or paths and does not change active runs. The public proxy and no-op update rules are defined in `docs/04-api.md`. Existing containers must be rebuilt to expose this route.
+
+The later read-only comparison found both California and gold-price Top searches returning code 0 with response items matching rendered video IDs. No candidate items were found in the inspected hydration JSON, and code 203 was not reproduced. `response_candidate_count` now counts candidates in the latest decoded response before application-code rejection (null for unavailable JSON), while `response_item_count` remains the cumulative accepted-item count. Nonzero application codes remain rejected; this diagnostic improvement does not assert their meaning or resolve every transient failure.
+
+Final deployed-image verification `01a1a54a-9c2d-735c-9bf1-b6e6fa8ae589` completed HEALTHY with three gold-price videos and three California videos, six stored images, and zero failed targets. Kafka advanced 8013 → 8019; all six records passed contract/Top provenance checks and all six MinIO images passed byte-size/SHA-256 checks. Code 203 did not recur, so its underlying cause remains unresolved. No full keyword rerun was started.

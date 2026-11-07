@@ -19,6 +19,7 @@ env/
 venv/
 .venv/
 .pytest_cache/
+.ipynb_checkpoints/
 .coverage
 htmlcov/
 
@@ -52,6 +53,11 @@ Thumbs.db
 *.log
 tmp/
 /apps/scraper/*/.session/
+
+# Local experiment datasets, model weights and generated reviews
+/experiments/**/data/
+/experiments/**/output/
+/experiments/**/.backups/
 
 # Legacy reference source code
 legacy/

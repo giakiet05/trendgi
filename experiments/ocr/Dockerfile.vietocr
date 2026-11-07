@@ -1,0 +1,12 @@
+FROM thesis-ocr:ppocrv6-tiny-cpu
+
+ARG VIETOCR_COMMIT=fe8c3a7fc714aec57ab81cec844eb3adf0c1636c
+
+RUN python -m pip install --no-cache-dir \
+      --index-url https://download.pytorch.org/whl/cpu \
+      torch==2.15.0+cpu torchvision==0.29.2+cpu \
+    && python -m pip install --no-cache-dir einops==0.8.2 gdown==5.2.2 \
+    && python -m pip install --no-cache-dir --no-deps \
+      "https://github.com/pbcquoc/vietocr/archive/${VIETOCR_COMMIT}.zip"
+
+ENTRYPOINT ["python", "compare_vietocr.py"]

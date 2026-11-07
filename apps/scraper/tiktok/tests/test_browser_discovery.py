@@ -109,7 +109,7 @@ class BrowserTests(unittest.TestCase):
         """Resume only after the externally cleared challenge is no longer visible."""
 
         page = fake_page()
-        check_page_access(page, ScraperSettings(headless=False, challenge_wait_seconds=1), Deadline.after(10))
+        check_page_access(page, ScraperSettings(pacing_enabled=False, headless=False, challenge_wait_seconds=1), Deadline.after(10))
         page.bring_to_front.assert_called_once()
         page.wait_for_timeout.assert_called_once()
 
@@ -221,6 +221,32 @@ class PersistentBrowserRuntimeTests(unittest.TestCase):
             runtime.close()
         self.assertEqual(playwright.return_value.start.call_count, 2)
 
+    @patch("tiktok_scraper.browser.sync_playwright")
+    def test_page_replacement_preserves_context_and_unrelated_pages(self, playwright: MagicMock) -> None:
+        """Recycle the owned page on its thread without closing another user's tab."""
+
+        owner = playwright.return_value.start.return_value
+        context = owner.chromium.launch_persistent_context.return_value
+        old, replacement, unrelated = fake_page(), fake_page(), fake_page()
+        old.is_closed.return_value = False
+        replacement.is_closed.return_value = False
+        context.pages = [old, unrelated]
+        context.new_page.return_value = replacement
+        with TemporaryDirectory() as directory:
+            runtime = PersistentBrowserRuntime(ScraperSettings(session_dir=Path(directory)), logging.getLogger("test.replace"))
+            runtime.start()
+            try:
+                with self.assertRaises(BrowserError) as raised:
+                    runtime.replace_page(old, Deadline.after(5))
+                self.assertEqual(raised.exception.code, "BROWSER_OWNER_THREAD_REQUIRED")
+                runtime.run(Deadline.after(5), lambda page: runtime.replace_page(page, Deadline.after(5)))
+                old.close.assert_called_once()
+                unrelated.close.assert_not_called()
+                context.close.assert_not_called()
+                runtime.run(Deadline.after(5), lambda page: self.assertIs(page, replacement))
+            finally:
+                runtime.close()
+
 
 class DiscoveryTests(unittest.TestCase):
     """Verify exact target links, separate limits, pointer placement, and bounded stopping."""
@@ -252,6 +278,7 @@ class DiscoveryTests(unittest.TestCase):
 
         page = fake_page()
         settings = ScraperSettings(
+            pacing_enabled=False,
             initial_wait_min_seconds=0, initial_wait_max_seconds=0,
             scroll_wait_min_seconds=0.01, scroll_wait_max_seconds=0.01,
             scroll_delta_min=900, scroll_delta_max=900, no_progress_checks=1,

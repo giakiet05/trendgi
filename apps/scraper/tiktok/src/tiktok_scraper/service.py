@@ -21,10 +21,12 @@ from scraper_shared.logging import log_event
 from scraper_shared.batches import PollBatches
 from scraper_shared.media import MediaArchiver
 from scraper_shared.validation import validate_raw_post, validate_source_health
+from scraper_shared.outcomes import PollExecutionError
 from tiktok_scraper.browser import PersistentBrowserRuntime
+from tiktok_scraper.browsing import BrowsingController
 from tiktok_scraper.collector import collect_keyword, collect_profile
 from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.errors import BrowserError, CrawlTimeoutError, TargetUnavailableError
+from tiktok_scraper.errors import BrowserError, CrawlTimeoutError, RateLimitedError, SearchResultsUnverifiedError, TargetUnavailableError
 from tiktok_scraper.parser import utc_now
 from tiktok_scraper.pacing import DelaySampler, random_between, sample_between
 from tiktok_scraper.timeouts import Deadline
@@ -55,6 +57,9 @@ class BrowserRuntime(Protocol):
     def close(self) -> None:
         """Release the retained browser resources."""
 
+    def replace_page(self, page: Page, budget: Deadline) -> Page:
+        """Replace the owned page on its thread while retaining the browser context."""
+
 
 class PollScopedBrowserRuntime:
     """Adapt the legacy context-manager boundary for deterministic offline tests."""
@@ -79,6 +84,14 @@ class PollScopedBrowserRuntime:
 
     def close(self) -> None:
         """Release no resources because each injected operation owns its context."""
+
+    def replace_page(self, page: Page, budget: Deadline) -> Page:
+        """Replace a test-factory page within its context without closing unrelated pages."""
+
+        budget.remaining()
+        replacement = page.context.new_page()
+        page.close()
+        return replacement
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,14 +192,31 @@ class TikTokScraperService:
         if not names or set(names) - (seeds.keys() | keywords.keys()):
             raise ValueError("TikTok poll requires known nonempty targets")
         poll_id = poll_id or str(uuid7())
+        if Path(poll_id).name != poll_id or poll_id in {".", ".."}:
+            raise ValueError("TikTok poll identity must be a safe path component")
         deadline = Deadline.after(settings.poll_timeout_seconds)
         log_event(self._logger, logging.INFO, "poll_started", source=Source.TIKTOK, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
         failed = 0
         completed = 0
         fatal: BrowserError | None = None
+        report = {name: {"target_id": name, "state": "NOT_ATTEMPTED", "attempts": []} for name in names}
+        report_path = settings.report_root / poll_id / "target-outcomes.jsonl"
+        report_available = True
         batches = PollBatches(self._publisher, self._archiver, deadline.expires_at, progress=progress,
-                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), failed, count, None, batches.counts.snapshot()))
+                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
+
+        def save_report() -> None:
+            """Persist safe per-target attempt history or stop on a diagnostic storage failure."""
+
+            nonlocal report_available
+            if not report_available:
+                return
+            try:
+                _write_jsonl(report_path, report.values())
+            except OSError:
+                report_available = False
+                raise BrowserError("TikTok could not persist target progress", code="PROGRESS_REPORT_FAILED") from None
 
         def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:
             """Deduplicate observations, stream bounded batches, and retain optional diagnostics."""
@@ -200,61 +230,124 @@ class TikTokScraperService:
             """Collect every selected target on the runtime-owned page."""
 
             nonlocal failed, completed, fatal
-            try:
-                for index, name in enumerate(names):
-                    deadline.remaining()
-                    if index and settings.target_delay_max_seconds:
-                        delay = sample_between(
-                            settings.target_delay_min_seconds,
-                            settings.target_delay_max_seconds,
-                            self._sampler,
-                        )
-                        self._sleep(deadline.timeout(delay))
-                        deadline.remaining()
+            controller = BrowsingController(page, self._browser_runtime, settings, deadline,
+                                            self._logger, self._sampler, self._sleep)
+            recovery_used = False
+            consecutive: list[str] = []
+
+            def attempt(name: str, *, retry: bool = False) -> tuple[bool, bool]:
+                """Run one target, preserving partial items and at most one source-level recovery."""
+
+                nonlocal recovery_used, completed
+                if not retry:
+                    controller.before_target()
+                seen: set[str] = set()
+
+                def observe(event: RawPostEvent, target_deadline: float | None = None) -> None:
+                    """Remember one target's observed identity without changing poll deduplication."""
+
+                    seen.add(event["external_id"])
+                    remember(event, target_deadline)
+
+                while True:
+                    seen = set()
+                    entry = report[name]
+                    if len(entry["attempts"]) >= 2:
+                        raise SearchResultsUnverifiedError("TikTok target retry budget was exhausted")
+                    entry["state"] = "RUNNING"
+                    entry["attempts"].append({"started_at": utc_now(), "error_code": None, "item_count": 0})
+                    save_report()
+                    error: BrowserError | None = None
                     try:
                         found = (
-                            collect_keyword(
-                                page, keywords[name], settings,
-                                poll_deadline=deadline, sampler=self._sampler,
-                                on_event=remember, on_batch=batches.flush,
-                            )
-                            if name in keywords else collect_profile(
-                                page, name, settings,
-                                poll_deadline=deadline, sampler=self._sampler,
-                                on_event=remember, on_batch=batches.flush,
-                            )
+                            collect_keyword(controller.page, keywords[name], settings, poll_deadline=deadline,
+                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush)
+                            if name in keywords else
+                            collect_profile(controller.page, name, settings, poll_deadline=deadline,
+                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush)
                         )
                         for event in found:
                             validate_raw_post(event)
-                            remember(event)
+                            observe(event)
                         deadline.remaining()
-                    except BrowserError as error:
-                        for event in error.events:
+                    except BrowserError as failure:
+                        error = failure
+                        for event in failure.events:
                             validate_raw_post(event)
-                            remember(event)
-                        if not isinstance(error, TargetUnavailableError) and not (
-                            isinstance(error, CrawlTimeoutError) and error.code == "TARGET_TIMEOUT"
-                        ):
-                            raise
-                        failed += 1
-                        log_event(
-                            self._logger, logging.WARNING, "target_failed", source=Source.TIKTOK,
-                            poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events),
-                        )
-                    else:
+                            observe(event)
+                    except PollExecutionError as failure:
+                        entry["state"] = "PARTIAL" if seen else "FAILED"
+                        entry["attempts"][-1].update(finished_at=utc_now(), error_code=failure.code, item_count=len(seen))
+                        save_report()
+                        raise
+                    entry["attempts"][-1].update(finished_at=utc_now(), error_code=error.code if error else None,
+                                                   item_count=len(seen))
+                    if error is None and not seen:
+                        error = TargetUnavailableError("TikTok target returned no observed items")
+                        entry["attempts"][-1]["error_code"] = error.code
+                    entry["state"] = "COMPLETE" if error is None else "PARTIAL" if seen else (
+                        "EMPTY_UNVERIFIED" if error.code == "EMPTY_RESULTS_OBSERVED" else "FAILED")
+                    save_report()
+                    if error is None:
                         completed += 1
-                        log_event(
-                            self._logger, logging.INFO, "target_completed", source=Source.TIKTOK,
-                            poll_id=poll_id, target_id=name, item_count=len(found),
-                        )
+                        log_event(self._logger, logging.INFO, "target_completed", source=Source.TIKTOK,
+                                  poll_id=poll_id, target_id=name, item_count=len(seen))
+                        return True, False
+                    log_event(self._logger, logging.WARNING, "target_failed", source=Source.TIKTOK,
+                              poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(seen))
+                    if isinstance(error, RateLimitedError):
+                        if recovery_used or len(entry["attempts"]) >= 2:
+                            raise error
+                        recovery_used = True
+                        delay = error.retry_after_seconds
+                        if delay is None:
+                            delay = sample_between(settings.recovery_pause_min_seconds, settings.recovery_pause_max_seconds, self._sampler)
+                        if delay >= deadline.remaining():
+                            raise error
+                        controller.pause(delay, "RATE_LIMITED")
+                        controller.fresh_page(recovery=True)
+                        continue
+                    if not isinstance(error, TargetUnavailableError) and not (
+                        isinstance(error, CrawlTimeoutError) and error.code == "TARGET_TIMEOUT"
+                    ):
+                        raise error
+                    suspicious = not seen and error.code not in {"HTTP_404", "HTTP_410"}
+                    return False, suspicious
+
+            try:
+                save_report()
+                for name in names:
+                    _, suspicious = attempt(name)
+                    if suspicious:
+                        consecutive.append(name)
+                    else:
+                        consecutive.clear()
+                    if len(consecutive) >= settings.empty_target_threshold:
+                        if recovery_used:
+                            raise SearchResultsUnverifiedError("TikTok search became unverified again after recovery")
+                        recovery_used = True
+                        controller.pause(sample_between(settings.recovery_pause_min_seconds,
+                                         settings.recovery_pause_max_seconds, self._sampler), "SEARCH_RESULTS_UNVERIFIED")
+                        controller.fresh_page(recovery=True)
+                        suspects, consecutive = consecutive, []
+                        for index, suspect in enumerate(suspects):
+                            success, suspicious = attempt(suspect, retry=True)
+                            if index == 0 and not success:
+                                raise SearchResultsUnverifiedError("TikTok search could not be verified after recovery")
+                            if suspicious:
+                                consecutive.append(suspect)
+                            else:
+                                consecutive.clear()
                 deadline.remaining()
             except BrowserError as error:
                 fatal = error
-                failed = len(names) - completed
                 log_event(
                     self._logger, logging.ERROR, "browser_failed", source=Source.TIKTOK,
                     poll_id=poll_id, error_code=error.code,
                 )
+            finally:
+                failed = sum(entry["state"] != "COMPLETE" for entry in report.values())
+                save_report()
 
         try:
             self._browser_runtime.run(deadline, collect)

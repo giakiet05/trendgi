@@ -13,7 +13,7 @@ from tiktok_scraper.discovery import discover_links
 from tiktok_scraper.errors import BrowserError, TargetUnavailableError
 from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.pacing import DelaySampler, random_between
-from tiktok_scraper.responses import PROFILE_ITEMS_PATH, SEARCH_ITEMS_PATH, TikTokItemCapture
+from tiktok_scraper.responses import GENERAL_SEARCH_ITEMS_PATH, PROFILE_ITEMS_PATH, SEARCH_ITEMS_PATH, TikTokItemCapture
 from tiktok_scraper.timeouts import Deadline
 
 
@@ -29,15 +29,19 @@ def _collect(
     logger = logging.getLogger("scraper.tiktok")
     target = username or f"keyword:{query}"
     failures = 0
-    endpoint_path = PROFILE_ITEMS_PATH if username is not None else SEARCH_ITEMS_PATH
+    endpoint_path = PROFILE_ITEMS_PATH if username is not None else (
+        GENERAL_SEARCH_ITEMS_PATH if settings.keyword_search_surface == "top" else SEARCH_ITEMS_PATH)
     capture = TikTokItemCapture(endpoint_path)
     response_handler = capture.observe
     page.on("response", response_handler)
+    page.on("request", capture.request_started)
+    page.on("requestfinished", capture.request_finished)
+    page.on("requestfailed", capture.request_finished)
     def stream_references(references: list[tuple[str, str]]) -> None:
         """Emit observed response items while browser discovery is still in progress."""
 
-        if on_event is None:
-            return
+        if capture.failure is not None:
+            raise capture.failure
         for rank, (author, video_id) in enumerate(references, 1):
             if video_id in events:
                 continue
@@ -45,13 +49,15 @@ def _collect(
             if item is None:
                 continue
             try:
-                event = video_event(item, author, rank, utc_now(), query=query)
+                event = video_event(item, author, rank, utc_now(), query=query,
+                                    search_surface=settings.keyword_search_surface)
                 validate_raw_post(event)
             except (ValueError, TypeError, KeyError):
                 log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code="INVALID_VIDEO_DATA")
                 continue
             events[video_id] = event
-            on_event(event, budget.expires_at)
+            if on_event is not None:
+                on_event(event, budget.expires_at)
         if on_batch is not None:
             on_batch()
 
@@ -59,7 +65,8 @@ def _collect(
         try:
             references = discover_links(
                 page, settings, budget, limit, username=username, query=query, sampler=sampler,
-                **({"on_references": stream_references} if on_event is not None else {}),
+                on_references=stream_references,
+                response_check=lambda: capture.check(page, budget, settings.browser_timeout_seconds),
             )
         except TargetUnavailableError:
             if capture.failure is not None:
@@ -75,7 +82,8 @@ def _collect(
                 item = capture.get(video_id)
                 if item is None:
                     raise TargetUnavailableError("TikTok did not expose data for a discovered video", code="VIDEO_DATA_UNAVAILABLE")
-                event = video_event(item, author, rank, utc_now(), query=query)
+                event = video_event(item, author, rank, utc_now(), query=query,
+                                    search_surface=settings.keyword_search_surface)
                 validate_raw_post(event)
             except TargetUnavailableError as error:
                 failures += 1
@@ -92,13 +100,16 @@ def _collect(
         if on_batch is not None:
             on_batch()
         budget.remaining()
-        if failures:
+        if failures or (capture.last_response_invalid and events):
             raise TargetUnavailableError("Some discovered TikTok videos had no valid response item", code="DETAILS_INCOMPLETE")
         if not events:
-            raise TargetUnavailableError("TikTok exposed no parseable video data")
+            raise TargetUnavailableError("TikTok exposed no parseable video data",
+                                         code="INVALID_RESULTS_RESPONSE" if capture.invalid_response_count else "TARGET_UNAVAILABLE")
     except BrowserError as error:
+        if error.code == "EMPTY_RESULTS_OBSERVED" and capture.items:
+            error = TargetUnavailableError("TikTok search state contradicted its item response", code="RESULTS_STATE_INCONSISTENT")
         error.events = list(events.values())
-        raise
+        raise error
     except PlaywrightError:
         try:
             budget.remaining()
@@ -110,6 +121,11 @@ def _collect(
         raise error from None
     finally:
         page.remove_listener("response", response_handler)
+        page.remove_listener("request", capture.request_started)
+        page.remove_listener("requestfinished", capture.request_finished)
+        page.remove_listener("requestfailed", capture.request_finished)
+        logger.info("target_response_observed", extra={"source": Source.TIKTOK, "target_id": target,
+                    **capture.summary()})
     log_event(logger, logging.INFO, "collection_completed", source=Source.TIKTOK, target_id=target, item_count=len(events))
     return list(events.values())
 

@@ -2,6 +2,7 @@
 
 import json
 import logging
+from dataclasses import replace
 import unittest
 from unittest.mock import patch
 from uuid import uuid7
@@ -12,6 +13,7 @@ from tiktok_scraper.api.app import app, _lifespan
 from tiktok_scraper.api.worker import PollManager
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import ChallengeRequiredError
+from tiktok_scraper.errors import TargetUnavailableError
 from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.service import TikTokScraperService
 from test_parser_config import sample_item
@@ -58,7 +60,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         """Start one offline worker with both seed and keyword targets."""
 
         self.publisher = FakePublisher()
-        settings = ScraperSettings(target_delay_min_seconds=0, target_delay_max_seconds=0)
+        settings = ScraperSettings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0)
         self.service = TikTokScraperService(
             settings, {"vtv24news": "vtv24news"}, self.publisher,
             logging.getLogger("test.tiktok.api"), browser_factory=fake_browser,
@@ -111,6 +113,22 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((snapshot["state"], snapshot["error"]["code"]), ("FAILED", "CHALLENGE_REQUIRED"))
         self.assertEqual(self.publisher.health[-1]["status"], "DOWN")
 
+    async def test_unverified_search_retains_partial_result_in_failed_snapshot(self) -> None:
+        """Expose the new fatal code and acknowledged counts through the unchanged poll API."""
+
+        self.service._settings = replace(self.service._settings, recovery_pause_min_seconds=0, recovery_pause_max_seconds=0)
+        event = video_event(sample_item(), "vtv24news", 1, utc_now())
+        failures = [TargetUnavailableError("Empty", code="EMPTY_RESULTS_OBSERVED") for _ in range(4)]
+        with patch("tiktok_scraper.service.collect_keyword", side_effect=[[event], *failures]), \
+             patch("tiktok_scraper.browsing.BrowsingController.fresh_page"):
+            _code, accepted = await request("POST", "/internal/polls", {
+                "command_id": str(uuid7()), "targets": [target(f"keyword:topic {index}") for index in range(5)]})
+            await self.manager._queue.join()
+        _code, snapshot = await request("GET", "/internal/polls/" + accepted["poll_id"])
+        self.assertEqual((snapshot["state"], snapshot["error"]["code"]), ("FAILED", "SEARCH_RESULTS_UNVERIFIED"))
+        self.assertEqual((snapshot["result"]["health_status"], snapshot["result"]["items_published"]), ("DEGRADED", 1))
+        self.assertEqual(snapshot["result"]["targets_failed"], 4)
+
     async def test_invalid_and_conflicting_commands_keep_shared_error_codes(self) -> None:
         """Reject invalid targets, conflicting replays, and nonexistent poll IDs."""
 
@@ -152,7 +170,7 @@ class BackendStartupTests(unittest.IsolatedAsyncioTestCase):
     async def test_startup_does_not_read_seed_or_keyword_files(self) -> None:
         """Start an empty-target worker with offline process dependencies."""
 
-        with patch("tiktok_scraper.api.app.load_settings", return_value=ScraperSettings()), \
+        with patch("tiktok_scraper.api.app.load_settings", return_value=ScraperSettings(pacing_enabled=False, )), \
              patch("tiktok_scraper.api.app.KafkaPublisher"), \
              patch("pathlib.Path.read_text", side_effect=AssertionError("API must not read target files")), \
              patch("tiktok_scraper.service.PersistentBrowserRuntime"):

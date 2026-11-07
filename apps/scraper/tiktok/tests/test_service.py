@@ -90,7 +90,7 @@ class ServiceTests(unittest.TestCase):
         """Run new targets without seed files while retaining one persistent runtime."""
 
         runtime = FakePersistentRuntime()
-        service = TikTokScraperService(ScraperSettings(), {}, self.publisher,
+        service = TikTokScraperService(ScraperSettings(pacing_enabled=False, ), {}, self.publisher,
             logging.getLogger("test.tiktok.command"), browser_runtime=runtime, sleep=lambda _delay: None,
             sampler=lambda minimum, maximum: minimum)
         command = PollCommand(command_id=str(uuid7()), targets=[
@@ -118,7 +118,7 @@ class ServiceTests(unittest.TestCase):
         """Bind exact targets with a fake browser and acknowledged publisher."""
 
         self.publisher = FakePublisher()
-        settings = ScraperSettings(target_delay_min_seconds=0, target_delay_max_seconds=0)
+        settings = ScraperSettings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0)
         self.service = TikTokScraperService(
             settings, {"vtv24news": "vtv24news"}, self.publisher,
             logging.getLogger("test.tiktok"), browser_factory=fake_browser,
@@ -151,7 +151,7 @@ class ServiceTests(unittest.TestCase):
 
         runtime = FakePersistentRuntime()
         service = TikTokScraperService(
-            ScraperSettings(target_delay_min_seconds=0, target_delay_max_seconds=0),
+            ScraperSettings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0),
             {"vtv24news": "vtv24news"}, self.publisher,
             logging.getLogger("test.tiktok.runtime"), browser_runtime=runtime,
             keywords={"keyword:topic": "topic"},

@@ -6,6 +6,7 @@ import fcntl
 import logging
 import re
 import time
+import threading
 from typing import Callable, Iterator, TypeVar
 from urllib.parse import urlsplit
 
@@ -16,6 +17,8 @@ from trend_contracts import Source
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import AccessDeniedError, AuthRequiredError, BrowserError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
 from tiktok_scraper.timeouts import Deadline
+from tiktok_scraper.responses import retry_after_seconds
+from tiktok_scraper.pacing import wait_with_jitter
 
 CHALLENGE_MARKERS = ("drag the slider", "slide to verify", "verify to continue", "complete the puzzle", "kéo thanh trượt", "trượt để xác minh", "verify that you are human")
 ResultT = TypeVar("ResultT")
@@ -56,7 +59,8 @@ def navigate(page: Page, url: str, settings: ScraperSettings, budget: Deadline) 
     if response is None:
         raise TargetUnavailableError("TikTok navigation returned no response")
     if response.status == 429:
-        raise RateLimitedError("TikTok rate limited this poll")
+        raise RateLimitedError("TikTok rate limited this poll",
+                               retry_after_seconds=retry_after_seconds(response.headers.get("retry-after")))
     if response.status == 403:
         raise AccessDeniedError("TikTok denied detail access with HTTP 403")
     if response.status >= 400:
@@ -100,6 +104,11 @@ def check_page_access(page: Page, settings: ScraperSettings, budget: Deadline) -
             if time.monotonic() >= until:
                 raise ChallengeRequiredError("TikTok verification was not completed within its wait budget")
             budget.wait(page, min(0.5, max(0.001, until - time.monotonic())))
+        log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "manual_verification_completed", source=Source.TIKTOK)
+        if settings.pacing_enabled:
+            wait_with_jitter(page, budget, settings.challenge_pause_min_seconds, settings.challenge_pause_max_seconds)
+            if page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
+                raise ChallengeRequiredError("TikTok verification is still required after recovery")
     if "/login" in urlsplit(page.url).path.lower() or visible_element(page, 'input[type="password"]:visible', budget.timeout(0.25)):
         raise AuthRequiredError("TikTok requires manual login in the persistent session")
 
@@ -148,6 +157,7 @@ class PersistentBrowserRuntime:
         self._page: Page | None = None
         self._lock_file = None
         self._closed = False
+        self._owner_thread_id: int | None = None
 
     def start(self) -> None:
         """Launch Chromium on its owner thread and retain the profile lock."""
@@ -173,9 +183,26 @@ class PersistentBrowserRuntime:
         self._executor.submit(self._close_resources).result()
         self._executor.shutdown(wait=True)
 
+    def replace_page(self, page: Page, budget: Deadline) -> Page:
+        """Replace only the owned page on its Playwright thread, preserving the context."""
+
+        if threading.get_ident() != self._owner_thread_id:
+            raise BrowserError("TikTok page replacement requires its owner thread", code="BROWSER_OWNER_THREAD_REQUIRED")
+        if page is not self._page or self._context is None:
+            raise BrowserError("TikTok page is not owned by this runtime", code="UNOWNED_BROWSER_PAGE")
+        budget.remaining()
+        if page_has_challenge(page, budget.timeout(self._settings.browser_timeout_seconds)):
+            raise ChallengeRequiredError("Complete verification before replacing the owned page")
+        replacement = self._context.new_page()
+        self._page = replacement
+        page.close()
+        log_event(self._logger, logging.INFO, "browser_page_replaced", source=Source.TIKTOK)
+        return replacement
+
     def _ensure_started(self, budget: Deadline) -> None:
         """Create Playwright, profile lock, context, and page once on the owner thread."""
 
+        self._owner_thread_id = threading.get_ident()
         if self._page is not None:
             try:
                 if not self._page.is_closed():

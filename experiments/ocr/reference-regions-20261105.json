@@ -1,0 +1,103 @@
+{
+  "scope": "Provisional visual transcription by the agent before VietOCR inference; 14 selected Vietnamese headline/text regions across 4 images, not a representative accuracy benchmark. Human review required.",
+  "regions": [
+    {
+      "source": "threads",
+      "external_id": "DeUMnuOkmgn",
+      "image_sha256": "fb8623ef15f20f24ebc43213741dda8565a8ba0d85f7b10f5ec92a346d422883",
+      "region_index": 1,
+      "reference": "Anh Trai Vượt Ngàn Chông Gai"
+    },
+    {
+      "source": "threads",
+      "external_id": "DeUMnuOkmgn",
+      "image_sha256": "fb8623ef15f20f24ebc43213741dda8565a8ba0d85f7b10f5ec92a346d422883",
+      "region_index": 2,
+      "reference": "Thân gửi quý khán giả,"
+    },
+    {
+      "source": "threads",
+      "external_id": "DeUMnuOkmgn",
+      "image_sha256": "fb8623ef15f20f24ebc43213741dda8565a8ba0d85f7b10f5ec92a346d422883",
+      "region_index": 3,
+      "reference": "Do sự cố kỹ thuật từ nền tảng, tập"
+    },
+    {
+      "source": "threads",
+      "external_id": "DeUMnuOkmgn",
+      "image_sha256": "fb8623ef15f20f24ebc43213741dda8565a8ba0d85f7b10f5ec92a346d422883",
+      "region_index": 11,
+      "reference": "Mong quý khán giả thông cảm và"
+    },
+    {
+      "source": "threads",
+      "external_id": "DeUMnuOkmgn",
+      "image_sha256": "fb8623ef15f20f24ebc43213741dda8565a8ba0d85f7b10f5ec92a346d422883",
+      "region_index": 12,
+      "reference": "cùng chờ chúng mình thêm một"
+    },
+    {
+      "source": "threads",
+      "external_id": "DeUMnuOkmgn",
+      "image_sha256": "fb8623ef15f20f24ebc43213741dda8565a8ba0d85f7b10f5ec92a346d422883",
+      "region_index": 13,
+      "reference": "chút nhé!"
+    },
+    {
+      "source": "tiktok",
+      "external_id": "7703768970251242760",
+      "image_sha256": "578fb29fe93e7df38c7c32c7c211884c971cba77d0e2763615ea2de641339809",
+      "region_index": 0,
+      "reference": "Thủ đô có thêm lựa chọn xe buýt điện"
+    },
+    {
+      "source": "tiktok",
+      "external_id": "7703768970251242760",
+      "image_sha256": "578fb29fe93e7df38c7c32c7c211884c971cba77d0e2763615ea2de641339809",
+      "region_index": 1,
+      "reference": "bên cạnh VinFast: Dàn xe Daewoo sức"
+    },
+    {
+      "source": "tiktok",
+      "external_id": "7703768970251242760",
+      "image_sha256": "578fb29fe93e7df38c7c32c7c211884c971cba77d0e2763615ea2de641339809",
+      "region_index": 2,
+      "reference": "chứa 60 người, đi 350 km cho một lần"
+    },
+    {
+      "source": "tiktok",
+      "external_id": "7703768970251242760",
+      "image_sha256": "578fb29fe93e7df38c7c32c7c211884c971cba77d0e2763615ea2de641339809",
+      "region_index": 3,
+      "reference": "sạc chính thức lộ diện"
+    },
+    {
+      "source": "youtube",
+      "external_id": "BUqriklYKaQ",
+      "image_sha256": "2c21fa402833bf9b8971583978a4936c4bd764036a843e1b70e108d19602a4bc",
+      "region_index": 1,
+      "reference": "CHA MẸ HỒ VĂN TÌNH"
+    },
+    {
+      "source": "youtube",
+      "external_id": "BUqriklYKaQ",
+      "image_sha256": "2c21fa402833bf9b8971583978a4936c4bd764036a843e1b70e108d19602a4bc",
+      "region_index": 2,
+      "reference": "MẤT ĂN MẤT NGỦ, MONG CON SỚM RA ĐẦU THÚ"
+    },
+    {
+      "source": "youtube",
+      "external_id": "4glccP8q44s",
+      "image_sha256": "140f8f313172d434522eda1df6ea9947131c2dce6fcfad963f95b0127a47babf",
+      "region_index": 0,
+      "reference": "LÃI SUẤT FED &"
+    },
+    {
+      "source": "youtube",
+      "external_id": "4glccP8q44s",
+      "image_sha256": "140f8f313172d434522eda1df6ea9947131c2dce6fcfad963f95b0127a47babf",
+      "region_index": 1,
+      "reference": "GIÁ BITCOIN"
+    }
+  ]
+}

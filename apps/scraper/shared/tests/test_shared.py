@@ -249,6 +249,26 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(record["error_code"], "PUBLISH_FAILED")
         self.assertIn("RuntimeError: broker unavailable", record["exception"])
 
+    def test_response_evidence_excludes_request_and_payload_fields(self) -> None:
+        """Expose bounded response diagnostics while dropping sensitive extra fields."""
+
+        record = logging.LogRecord("test.response", logging.INFO, "", 0, "target_response_observed", (), None)
+        record.source = "tiktok"
+        record.http_status = 200
+        record.application_code = 0
+        record.response_count = 1
+        record.browsing_action_count = 2
+        record.response_candidate_count = 15
+        record.browsing_scroll_count = 3
+        record.request_url = "https://fixture.invalid/?token=sentinel"
+        record.raw_payload = {"secret": "sentinel"}
+        formatted = JsonFormatter().format(record)
+        parsed = json.loads(formatted)
+        self.assertEqual((parsed["http_status"], parsed["application_code"], parsed["response_count"]), (200, 0, 1))
+        self.assertEqual((parsed["browsing_action_count"], parsed["browsing_scroll_count"]), (2, 3))
+        self.assertEqual(parsed["response_candidate_count"], 15)
+        self.assertNotIn("sentinel", formatted)
+
 
 if __name__ == "__main__":
     unittest.main()

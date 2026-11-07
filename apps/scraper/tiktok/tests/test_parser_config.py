@@ -69,6 +69,17 @@ class ParserTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 video_event(item, "vtv24news", 1, utc_now())
 
+    def test_top_search_preserves_actual_discovery_surface(self) -> None:
+        """Label Top video observations separately from Video-tab and profile results."""
+
+        event = video_event(sample_item(), "vtv24news", 1, utc_now(), query="giá vàng", search_surface="top")
+        validate_raw_post(event)
+        self.assertEqual(event["content_type"], "video")
+        self.assertEqual(event["source_specific"]["tiktok"]["discovery_surface"], "search_top_web")
+        self.assertEqual(event["source_specific"]["tiktok"]["item_surface"], "search_general_full_api")
+        with self.assertRaises(ValueError):
+            video_event(sample_item(), "vtv24news", 1, utc_now(), query="giá vàng", search_surface="unknown")
+
     def test_urls_require_exact_https_origin_and_canonical_video_path(self) -> None:
         """Ignore unsafe anchors while preserving a query-bearing public video reference."""
 
@@ -102,6 +113,30 @@ class ConfigTests(unittest.TestCase):
         self.assertFalse(settings.headless)
         self.assertTrue(settings.disable_gpu)
         self.assertEqual(settings.challenge_wait_seconds, 90)
+
+    def test_keyword_search_surface_defaults_to_top_and_allows_video(self) -> None:
+        """Keep the selected Top surface explicit and reject unsupported route labels."""
+
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(load_settings().keyword_search_surface, "top")
+        with patch.dict(os.environ, {"TIKTOK_KEYWORD_SEARCH_SURFACE": "video"}, clear=True):
+            self.assertEqual(load_settings().keyword_search_surface, "video")
+        with patch.dict(os.environ, {"TIKTOK_KEYWORD_SEARCH_SURFACE": "unknown"}, clear=True):
+            with self.assertRaises(ValueError):
+                load_settings()
+
+    def test_browsing_policy_defaults_and_invalid_ranges(self) -> None:
+        """Validate source-local policy controls without extending backend runtime options."""
+
+        with patch.dict(os.environ, {}, clear=True):
+            settings = load_settings()
+        self.assertTrue(settings.pacing_enabled and settings.recycle_tabs and settings.browsing_enabled)
+        self.assertEqual((settings.batch_target_count, settings.batch_active_seconds, settings.empty_target_threshold), (5, 900, 3))
+        for key, value in (("TIKTOK_PACING_ENABLED", "yes"), ("TIKTOK_RECYCLE_TABS", "1"),
+                           ("TIKTOK_EMPTY_TARGET_THRESHOLD", "0"), ("TIKTOK_BATCH_ACTIVE_SECONDS", "nan"),
+                           ("TIKTOK_BROWSING_ACTION_MIN", "4"), ("TIKTOK_RECOVERY_PAUSE_MIN_SECONDS", "999")):
+            with self.subTest(key=key), patch.dict(os.environ, {key: value}, clear=True), self.assertRaises(ValueError):
+                load_settings()
 
     def test_invalid_controls_fail_before_browser_launch(self) -> None:
         """Reject invalid limits, nonfinite timeouts, and unsupported boolean spellings."""

@@ -76,6 +76,18 @@ Dashboard chung hiển thị lịch, trạng thái scraper, tiến độ poll, s
 - Các endpoint `/internal/*` chỉ được đặt trong private Docker network; cơ chế xác thực service-to-service chưa được triển khai.
 - Cả bốn scraper dùng chung HTTP contract. TikTok giữ profile lock suốt vòng đời service, chạy mọi Playwright operation trên một dedicated thread và báo `CHALLENGE_REQUIRED` khi cần người dùng xác minh. Challenge timeout không đóng browser; `readyz` không đảm bảo session không gặp CAPTCHA ở lượt cào tiếp theo.
 
+## TikTok: pacing và phục hồi search bất thường
+
+Keyword mặc định dùng Top qua `/search`, chỉ ghép item từ response `/api/search/general/full/` với link `/video/` hợp lệ trên trang; bỏ card tài khoản và ảnh. Event ghi `search_top_web` và `search_general_full_api`, không gắn nhãn Video cho data Top. Env `TIKTOK_KEYWORD_SEARCH_SURFACE=video` giữ lựa chọn tab Video để kiểm tra riêng; không âm thầm đổi surface khi lỗi. Quyết định dựa trên quan sát cùng browser, cùng keyword: Top có kết quả trong khi Video báo rỗng; chưa kết luận nguyên nhân là rate limit toàn phiên.
+
+TikTok cấu hình policy mới qua env, không thêm API hay trường dashboard. Giữ một target hoạt động tại một thời điểm; nghỉ giữa target 30–60 giây hoặc lâu hơn nếu command yêu cầu, chờ request item đang chạy trước khi scroll. Sau 5 target hoặc 15 phút tại ranh giới target, nghỉ 180–300 giây rồi thay tab scraper sở hữu trong cùng context. Module `browsing.py` cho phép ghé Home/Khám phá và scroll ngẫu nhiên trong tối đa 45 giây; không gắn collector, không publish data đề xuất và không tương tác like/follow/comment. Đây là policy thử nghiệm, không bảo đảm tránh CAPTCHA hay giới hạn truy cập.
+
+Màn hình “Không tìm thấy kết quả dành cho…” phải khớp keyword, hiển thị ổn định qua hai lần kiểm tra cách nhau 1 giây và không có video/link hợp lệ mới được ghi `EMPTY_RESULTS_OBSERVED`; discovery dừng scroll sớm. Thông báo này không chứng minh thiếu video hoặc HTTP 429. Caption, text ẩn và nút Đăng nhập ở sidebar không phải tín hiệu tương đương. CAPTCHA, tường đăng nhập và HTTP 403/429 giữ nhánh xử lý riêng.
+
+Ba target liên tiếp rỗng/chưa quan sát được kết quả kích hoạt nghỉ 300–600 giây, thay tab và retry các target nghi vấn theo thứ tự, mỗi target tối đa một lần. Nếu retry đầu vẫn thất bại hoặc chuỗi lỗi tái diễn, poll `FAILED` với `SEARCH_RESULTS_UNVERIFIED` và vẫn giữ data/counters. HTTP 429 dùng chung một đợt phục hồi tối đa, tôn trọng `Retry-After`; 403/đăng nhập không tự retry. CAPTCHA luôn chờ người xử lý; sau khi giải, nghỉ 60–120 giây theo policy rồi kiểm tra lại.
+
+Mỗi poll lưu báo cáo nhỏ tại `/app/tmp/<poll_id>/target-outcomes.jsonl` phân biệt target hoàn tất, rỗng chưa xác minh, partial, lỗi và chưa chạy, kèm lịch sử tối đa hai lần thử. Đây là bằng chứng để chọn phần cào lại, chưa phải tự động resume sau restart. Log chỉ thêm HTTP/application status dạng số và số lượng response/item, không chứa request URL đầy đủ, cookie hoặc raw payload. Cấu hình chi tiết và cách tắt từng thành phần nằm trong README TikTok và `.env.example`.
+
 ## Image archival and streamed publication
 
 Shared ownership remains in `apps/scraper/shared/src/scraper_shared`: `media.py` downloads bounded public raster images, `storage.py` implements an injected S3 adapter, and `batches.py` deduplicates and publishes at most 50 items at a time. Source collectors retain parsing and browser interactions. Four image workers per scraper never share Playwright objects. Threads tries to complete observed carousels in a separate detail tab; partial/unknown coverage remains explicit.
