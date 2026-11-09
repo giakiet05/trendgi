@@ -222,11 +222,17 @@ is unchanged. Backend and four scraper readiness checks passed after rollout.
 
 ## Runtime configuration and unchanged writes
 
-GET `/api/v1/scrapers/:source/runtime-config` reads safe numeric startup defaults
+GET `/api/v1/scrapers/:source/runtime-config` reads safe numeric/boolean startup defaults
 from the corresponding scraper through a bounded private request. It needs no
 configuration document and does not write MongoDB. An unavailable/older scraper
 returns `503 SCRAPER_UNAVAILABLE`; credentials and process settings are never
 forwarded. Scrapers and the server need rebuilding to expose the new route.
+
+Collection overrides are `download_images` for Threads/TikTok/YouTube and
+`fetch_transcript` for TikTok/YouTube. Explicit `false` persists and disables that
+optional IO for the next command; clearing the field inherits env again. Image
+links remain available when downloads are off. A configured storage adapter is
+required to enable image downloads. News currently collects RSS text only.
 
 PUT config still checks the expected revision. A semantic no-op preserves both
 revision and update time; null and empty overrides both mean inheritance. Changes

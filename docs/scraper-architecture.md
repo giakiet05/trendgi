@@ -15,7 +15,7 @@ Scraper chỉ thu thập, map/validate contract và dedup trong một poll. Nh�
 - Private API của bốn scraper nhận danh sách target đầy đủ từ backend trong từng command; không đọc seed/keyword files lúc startup. `targets` là mảng không rỗng gồm object `SEED` hoặc `KEYWORD`; News chỉ nhận `SEED`. `options` chỉ áp dụng cho lượt cào hiện tại; field bị bỏ qua dùng mặc định environment. CLI vẫn dùng `seeds.json`, `keywords.json` và `--keyword` để cào thử độc lập. Threads keyword search dùng tab Recent mặc định, giữ `discovery.query` và `scope=expanded`; scraper chưa tự phát hiện topic hoặc lọc ngôn ngữ. Cùng một poll dedup theo `external_id`, giữ đường discovery đầu tiên.
 - Threads giữ tên file và package `api/` như News; bổ sung `browser.py`, `errors.py` và `scripts/profile_cards.js` để tách quản lý đăng nhập, mã lỗi an toàn và DOM extraction. Session lưu trong thư mục `.session/` đã ignore, mount vào `/app/session`; credentials chỉ được đọc từ process environment. Collector thử đăng nhập một lần nếu session không hợp lệ, dừng và trả mã `AUTH_REQUIRED`, `CHALLENGE_REQUIRED` hoặc `RATE_LIMITED` khi cần xử lý.
 - TikTok giữ một Chromium persistent context trên dedicated thread trong toàn bộ vòng đời service, dùng DOM anchor để xác định identity/thứ tự và capture item từ `/api/post/item_list/` hoặc `/api/search/item/full/`. Seed và keyword là các poll độc lập nhưng dùng chung browser context; mỗi poll vẫn có deadline, health, dedup và Kafka publication riêng. Seed và keyword có trần độc lập lần lượt 100 và 1.000; không đạt trần không đồng nghĩa đã quan sát toàn bộ nền tảng.
-- Experiment được giữ riêng tại `apps/experiments/` để tham chiếu và kiểm chứng parser.
+- Experiment được giữ riêng tại `experiments/` để tham chiếu và kiểm chứng parser.
 
 ## 2. Ai giữ lịch và ai thực hiện crawl?
 
@@ -105,3 +105,65 @@ AWS uses the same Boto3 adapter: leave MEDIA_S3_ENDPOINT unset when running dire
 Initial verification on 2026-11-03 in Docker: 238 Python tests passed across shared/Threads/TikTok/YouTube/News, plus 2 isolated S3/Kafka integration tests; 107 Go tests and 308 subtests passed with race detection and vet; 57 dashboard tests, typecheck, and lint passed. Browser verification confirmed legacy runs show unavailable image counters. Subsequent permitted live checks archived 16 Threads images, 3 TikTok covers after manual CAPTCHA, and 3 YouTube thumbnails, with Kafka references and S3 byte/hash checks. Threads samples included low-resolution images and old posts; full-dataset suitability still needs review. No OCR was executed.
 
 MinIO migration on the same date copied and verified all 27 existing objects across the main and integration buckets, preserving bucket/key, content type, custom metadata, bytes, and SHA-256. All 27 were rechecked after container recreation. All 45 shared tests passed against MinIO, including the 2 isolated Kafka/S3 integration tests for conditional reuse, denied anonymous access, and image round-trip. Console login returned 204 and authenticated bucket listing returned 200; the browser login page loaded. One new live YouTube item published successfully with a stored 97,652-byte thumbnail and HEALTHY outcome. Runtime revisions, overrides, and schedules remained unchanged.
+
+## Thu phụ đề video khi cào
+
+Contract field, quy tắc trạng thái và ví dụ JSON đầy đủ nằm trong [định dạng data chung](trend-data.md#4-định-dạng-data-chung).
+
+TikTok và YouTube lấy phụ đề có sẵn trước khi publish từng video; caption, description và metrics gốc được giữ nguyên. Không tải video/audio, không chạy nhận dạng giọng nói, OCR hoặc dịch tự động. Module `transcripts/` trong shared giữ HTTP có giới hạn, parser, validator và policy bổ sung; `transcripts.py` của từng nguồn tìm track riêng. Không import code từ experiment.
+
+Raw v2 có thêm field tùy chọn `content.transcript`: `status`, `language`, `is_generated` có thể null, `provenance`, `observed_at`, `text` gộp và `error_code`. Event cũ không có field này vẫn hợp lệ; các nguồn còn lại không bắt buộc thêm. `SUCCESS` chỉ dùng khi đã lấy và parse được text. `NO_TRACKS_OBSERVED`, `LANGUAGE_UNAVAILABLE`, `FAILED`, `SKIPPED` phân biệt quan sát thiếu phụ đề với lỗi truy cập và phần chưa chạy. Không đưa URL phụ đề có chữ ký vào event.
+
+TikTok ưu tiên `video.subtitleInfos` từ response hiện có, chỉ lấy HTML detail bằng HTTP nếu field chưa được lộ; không điều hướng browser khỏi trang đang cào. HTTP này không kế thừa đăng nhập của Chromium. YouTube giữ Data API để cào metadata, dùng riêng giao diện player công khai không chính thức để lấy phụ đề. Ngôn ngữ và ưu tiên track thủ công được cấu hình qua env; mặc định tiếng Việt và ưu tiên thủ công khi nhận diện rõ.
+
+Env `TIKTOK_TRANSCRIPT_ENABLED` và `YOUTUBE_TRANSCRIPT_ENABLED` mặc định true; timeout tương ứng `*_TRANSCRIPT_TIMEOUT_SECONDS` mặc định 20 giây, luôn bị chặn bởi budget target/poll. Không retry tự động. Lỗi 403/429, HTTP 401 hoặc challenge ngừng phần lấy phụ đề trong poll; đạt ngưỡng lỗi khác liên tiếp cũng ngừng, mặc định 3 lỗi. YouTube player có thể trả `LOGIN_REQUIRED` cho video riêng tư: thông báo xác nhận riêng tư được ghi `VIDEO_PRIVATE`. Lỗi này và `VIDEO_UNAVAILABLE` chỉ bỏ qua video, không tính vào ngưỡng lỗi nguồn. Player yêu cầu login chưa rõ lý do được ghi `VIDEO_LOGIN_REQUIRED`, không ngừng ngay nhưng vẫn tính vào ngưỡng lỗi liên tiếp. Browser TikTok vẫn dùng cơ chế CAPTCHA thủ công đã có. Item gốc luôn được giữ; health crawl không đồng nghĩa độ phủ transcript. Backfill offline cho JSONL đã có dùng [script riêng](../experiments/transcripts/README.backfill.md), có cache/resume, chế độ browser TikTok và không sửa Kafka; backend chưa có job backfill.
+
+Giới hạn mặc định: HTML/player 5 MiB, phụ đề 2 MiB, event sau bổ sung 512 KiB trước lưu ảnh; các giới hạn được cấu hình qua env. Vượt ngưỡng thì bỏ phần transcript với mã lỗi rõ, giữ item gốc, không cắt text âm thầm. Text gộp bỏ cue trùng liên tiếp. Event mới không lưu `segments` hoặc timing từng đoạn; parser chỉ dùng các đoạn tạm trong bộ nhớ. Validator vẫn đọc được các event thử nghiệm cũ có `segments`, không cần xóa hay sửa data Kafka đã có.
+
+Kiểm chứng ngày 2026-11-07: 315 test pass trong Docker trên shared và bốn scraper; 2 test hạ tầng S3/Kafka riêng được skip. Image TikTok và YouTube mới đều vượt toàn bộ suite của nguồn. Smoke test qua private API YouTube cào 3 video VTV24, cả 3 có transcript; đọc lại 3 event từ Kafka, tổng 34.552 ký tự, đồng thời lưu đủ 3 thumbnail. Sau khi người dùng giải CAPTCHA thủ công, smoke test TikTok qua private API cào 3 video VTV24 trong khoảng 8 giây; cả 3 có transcript, tổng 6.515 ký tự. Đã đọc lại đủ 3 event từ Kafka và xác nhận 3 thumbnail dùng lại object đã lưu. Cả hai poll kết thúc `COMPLETED/HEALTHY`; đây là kiểm chứng kỹ thuật trên mẫu nhỏ, không phải tỷ lệ có phụ đề của toàn bộ video.
+
+Sau khi thu gọn transcript: 316 test pass trong Docker trên shared và bốn scraper, 2 test hạ tầng riêng được skip. Test serialization xác nhận event mới không có `segments`; event cũ chứa cue vẫn đọc được. So sánh JSON gọn UTF-8 chưa nén của 6 item smoke đã lưu: 174.963 byte trước và 72.704 byte sau khi bỏ `segments`, giảm 102.259 byte, tương đương 58,4% trên mẫu này. Hai ví dụ JSON trong `trend-data.md` cũng đã được kiểm tra bằng validator mới.
+
+### Cấu hình transcript qua environment
+
+Theo [Twelve-Factor App — Config](https://12factor.net/config), các giá trị thay đổi giữa môi trường triển khai được đọc từ environment; tên field nguồn, MIME/signature và quy tắc đọc định dạng vẫn thuộc code. Không đọc file `.env` trong ứng dụng. Hai file mẫu đầy đủ nằm ở [`tiktok/.env.example`](../apps/scraper/tiktok/.env.example) và [`youtube/.env.example`](../apps/scraper/youtube/.env.example).
+
+Các suffix dưới đây dùng chung với prefix `TIKTOK_TRANSCRIPT_` hoặc `YOUTUBE_TRANSCRIPT_`; hai nguồn cấu hình độc lập. Giá trị bỏ trống không được tự coi là thiếu: nếu sai kiểu hoặc rỗng ở field bắt buộc thì startup thất bại. Bỏ hẳn biến sẽ dùng mặc định.
+
+| Suffix | Mặc định | Ý nghĩa và kiểm tra |
+| --- | --- | --- |
+| `ENABLED` | `true` | Bật thu phụ đề; chỉ nhận `true`/`false`. |
+| `TIMEOUT_SECONDS` | `20` | Budget bổ sung mỗi video, số hữu hạn từ 0,1 giây; luôn bị chặn bởi deadline target/poll. |
+| `LANGUAGE` | `vi` | Ngôn ngữ track cần lấy; nhận mã như `vi`, `vie-VN`, `en-US`. |
+| `SOCKET_TIMEOUT_SECONDS` | `15` | Timeout mỗi request, số hữu hạn từ 0,1 giây. |
+| `DEADLINE_RESERVE_SECONDS` | `1` | Thời gian dự phòng trong target/poll để publish metadata, số hữu hạn không âm. |
+| `FAILURE_THRESHOLD` | `3` | Số lỗi liên tiếp trước khi ngừng bổ sung trong poll, số nguyên dương. 403/429/login/challenge vẫn ngừng ngay. |
+| `MAX_PAGE_BYTES` | `5242880` | Giới hạn bytes HTML/player, số nguyên dương. |
+| `MAX_CAPTION_BYTES` | `2097152` | Giới hạn bytes phụ đề tải về, số nguyên dương. |
+| `MAX_EVENT_BYTES` | `524288` | Giới hạn JSON event sau thêm transcript, trước lưu ảnh, số nguyên dương. Phải phù hợp giới hạn message Kafka khi thay đổi. |
+| `MAX_SEGMENTS` | `10000` | Giới hạn đoạn tạm trong parser, số nguyên dương; không lưu các đoạn này vào Kafka. |
+| `READ_CHUNK_BYTES` | `16384` | Kích thước mỗi lần đọc response, số nguyên dương. |
+| `USER_AGENT` | `Mozilla/5.0` | Header request, ASCII khác rỗng và không có ký tự điều khiển. |
+| `ACCEPT_LANGUAGE` | `vi-VN,vi;q=0.9,en;q=0.7` | Header ngôn ngữ, cùng kiểm tra như User-Agent; độc lập với ngôn ngữ track. |
+| `ALLOWED_DOMAINS` | Danh sách dưới đây | CSV các domain DNS tường minh, cho phép subdomain; không nhận URL, IP, wildcard hoặc phần tử rỗng. Kiểm tra cả redirect. |
+| `PREFER_MANUAL` | `true` | Ưu tiên phụ đề thủ công đã nhận diện, chỉ nhận boolean; false giữ thứ tự nguồn sau khi ưu tiên format. |
+| `PREFERRED_FORMAT` | `webvtt` | Ưu tiên format khi chọn track, tên viết thường khác rỗng; không thay đổi các định dạng parser hỗ trợ. |
+
+`ALLOWED_DOMAINS` mặc định là `youtube.com,googlevideo.com,tiktok.com,tiktokcdn.com,tiktokv.com,byteoversea.com,ibytedtos.com,muscdn.com` để giữ hành vi trước đó. Có thể thu hẹp riêng từng nguồn qua env.
+
+TikTok có thêm `TIKTOK_TRANSCRIPT_DETAIL_FALLBACK_ENABLED=true`: cho phép đọc HTML detail khi response đang cào chưa có metadata phụ đề. Tắt biến này không ảnh hưởng track đã có trong response; thiếu metadata vẫn là lỗi chưa quan sát được, không biến thành không có phụ đề.
+
+YouTube có thêm bốn biến:
+
+| Biến | Mặc định |
+| --- | --- |
+| `YOUTUBE_TRANSCRIPT_CLIENT_NAME` | `ANDROID` |
+| `YOUTUBE_TRANSCRIPT_CLIENT_VERSION` | `20.10.38` |
+| `YOUTUBE_TRANSCRIPT_WATCH_URL` | `https://www.youtube.com/watch` |
+| `YOUTUBE_TRANSCRIPT_PLAYER_URL` | `https://www.youtube.com/youtubei/v1/player` |
+
+Client name dùng chữ hoa/số/gạch dưới; version khác rỗng và không có khoảng trắng. Endpoint phải là HTTPS, không chứa credential, query hoặc fragment, và thuộc `ALLOWED_DOMAINS`. Key gọi player vẫn lấy từ trang thực tế; không đưa key vào cấu hình hoặc log. Provenance ghi đúng client đã cấu hình, không gắn nhãn Android khi đã đổi client.
+
+API/CLI đọc, ép kiểu và validate các biến một lần khi khởi động, trước khi tạo Kafka/browser. Mỗi poll có circuit breaker và dedup riêng, dùng cùng snapshot cấu hình đã xác nhận. Muốn đổi env thì cập nhật cấu hình triển khai và recreate/restart container; không cần sửa source hoặc build lại image. Backend hỗ trợ `download_images` cho ba nguồn xã hội và `fetch_transcript` cho TikTok/YouTube trong runtime overrides. Boolean `false` được giữ nguyên; bỏ field để kế thừa env. Cấu hình được chốt theo từng command, không đổi poll đang chạy. Tắt ảnh chỉ bỏ download/upload, giữ link ảnh; tắt transcript bỏ toàn bộ request phụ đề. News hiện chỉ RSS text, Threads không có transcript. Field transcript của raw event không đổi. API chuẩn bị adapter lưu ảnh nếu đã cấu hình bucket, kể cả khi mặc định tắt; yêu cầu bật ảnh mà chưa có adapter bị từ chối trước khi xếp hàng.
+
+Kiểm chứng cấu hình env ngày 2026-11-07: 329 test pass trong Docker trên shared và bốn scraper, 2 test hạ tầng riêng được skip. Có test override từng nhóm cấu hình, chọn track theo policy, domain/redirect, giới hạn response/event/parser, client/version/endpoint/provenance YouTube và tắt fallback TikTok. Test API xác nhận env không hợp lệ chặn startup trước Kafka/browser. Hai file `.env.example` được đối chiếu đủ field với settings của image và khởi tạo factory offline thành công.

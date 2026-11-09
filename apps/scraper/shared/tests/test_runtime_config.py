@@ -27,6 +27,8 @@ class Settings:
     http_timeout_seconds: float = 20
     workers: int = 8
     limit_per_feed: int = 0
+    download_images: bool = False
+    fetch_transcript: bool = True
     api_key: str = "test-only-not-exported"
     kafka_bootstrap_servers: str = "not-exported"
 

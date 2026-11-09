@@ -6,6 +6,7 @@ from typing import Callable, Protocol
 
 from trend_contracts import RawPostEvent, Source
 from scraper_shared.logging import log_event
+from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post
 
 from youtube_scraper.config import ScraperSettings
@@ -27,6 +28,7 @@ class ApiClient(Protocol):
 def collect_seed(
     client: ApiClient, channel_id: str, settings: ScraperSettings, *, poll_deadline: Deadline | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
     """Resolve a channel's uploads playlist and return capped current video snapshots."""
 
@@ -41,13 +43,14 @@ def collect_seed(
         raise TargetUnavailableError("Configured YouTube channel has no uploads playlist")
     return _collect_pages(
         client, "playlistItems", {"part": "contentDetails", "playlistId": uploads},
-        budget, settings.seed_limit, channel_id=channel_id, on_event=on_event, on_batch=on_batch,
+        budget, settings.seed_limit, channel_id=channel_id, on_event=on_event, on_batch=on_batch, transcripts=transcripts,
     )
 
 
 def collect_keyword(
     client: ApiClient, query: str, settings: ScraperSettings, *, poll_deadline: Deadline | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
     """Discover video IDs through search.list, then hydrate official metrics as for seeds."""
 
@@ -57,13 +60,14 @@ def collect_keyword(
         params["regionCode"] = settings.search_region
     if settings.search_language:
         params["relevanceLanguage"] = settings.search_language
-    return _collect_pages(client, "search", params, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch)
+    return _collect_pages(client, "search", params, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, transcripts=transcripts)
 
 
 def _collect_pages(
     client: ApiClient, endpoint: str, params: dict[str, str], budget: Deadline, limit: int,
     *, channel_id: str | None = None, query: str | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
     """Paginate distinct IDs, hydrate batches up to 50, and retain data on later failure."""
 
@@ -107,6 +111,8 @@ def _collect_pages(
                     except (ValueError, TypeError, KeyError, AttributeError):
                         raise TargetUnavailableError("YouTube video did not match the event contract", code="INVALID_VIDEO_DATA") from None
                     if event["external_id"] not in events:
+                        if transcripts is not None:
+                            transcripts.enrich(event, video, budget.expires_at)
                         events[event["external_id"]] = event
                         if on_event is not None:
                             on_event(event, budget.expires_at)

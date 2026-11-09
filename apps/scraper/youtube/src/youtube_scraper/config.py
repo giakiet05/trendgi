@@ -5,6 +5,8 @@ import json
 import math
 import os
 from pathlib import Path
+from trend_contracts import Source
+from scraper_shared.api.enrichment import collection_defaults
 import re
 
 
@@ -17,6 +19,8 @@ class ScraperSettings:
     keywords_path: Path = Path("/app/config/keywords.json")
     seed_limit: int = 100
     keyword_limit: int = 1000
+    download_images: bool = False
+    fetch_transcript: bool = True
     seed_timeout_seconds: float = 180
     keyword_timeout_seconds: float = 300
     poll_timeout_seconds: float = 3600
@@ -61,6 +65,7 @@ def load_settings() -> ScraperSettings:
     if not bootstrap or not client_id:
         raise ValueError("Kafka bootstrap servers and client ID must be nonempty")
     return ScraperSettings(
+        **collection_defaults(Source.YOUTUBE),
         api_key=os.getenv("YOUTUBE_API_KEY", "").strip(),
         seeds_path=Path(os.getenv("YOUTUBE_SEEDS_PATH", "/app/config/seeds.json")),
         keywords_path=Path(os.getenv("YOUTUBE_KEYWORDS_PATH", "/app/config/keywords.json")),

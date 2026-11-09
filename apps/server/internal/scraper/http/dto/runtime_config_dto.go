@@ -5,11 +5,11 @@ import (
 	"time"
 )
 
-// RuntimeConfigResponse exposes only numeric startup defaults and observation time.
+// RuntimeConfigResponse exposes safe numeric/boolean startup defaults and observation time.
 type RuntimeConfigResponse struct {
-	Source     model.Source       `json:"source"`
-	Defaults   map[string]float64 `json:"defaults"`
-	ObservedAt string             `json:"observed_at"`
+	Source     model.Source   `json:"source"`
+	Defaults   map[string]any `json:"defaults"`
+	ObservedAt string         `json:"observed_at"`
 }
 
 // NewRuntimeConfigResponse maps a read-only domain projection to the public wire shape.

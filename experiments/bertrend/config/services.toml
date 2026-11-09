@@ -1,0 +1,18 @@
+[embedding_service]
+use_local = true
+model_name = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+url = ""
+embedding_dtypes = ["float32", "float16", "bfloat16"]
+embedding_batch_size = 16
+embedding_max_seq_length = 128
+
+[llm_service]
+api_key = ""
+base_url = ""
+model = ""
+temperature = 0.1
+max_output_tokens = 2048
+system_prompt = "Describe topic evolution using the supplied documents."
+
+[summary_service]
+url = ""

@@ -8,10 +8,10 @@ import (
 )
 
 // runtimeClientFunc adapts a deterministic dependency for service tests.
-type runtimeClientFunc func(context.Context, model.Source) (map[string]float64, error)
+type runtimeClientFunc func(context.Context, model.Source) (map[string]any, error)
 
 // RuntimeDefaults forwards the request to the supplied test function.
-func (f runtimeClientFunc) RuntimeDefaults(ctx context.Context, source model.Source) (map[string]float64, error) {
+func (f runtimeClientFunc) RuntimeDefaults(ctx context.Context, source model.Source) (map[string]any, error) {
 	return f(ctx, source)
 }
 
@@ -20,8 +20,8 @@ func TestRuntimeConfigService(t *testing.T) {
 	if _, err := NewRuntimeConfigService(nil); err == nil {
 		t.Fatal("accepted nil client")
 	}
-	s, err := NewRuntimeConfigService(runtimeClientFunc(func(ctx context.Context, source model.Source) (map[string]float64, error) {
-		return map[string]float64{"worker_count": 8}, nil
+	s, err := NewRuntimeConfigService(runtimeClientFunc(func(ctx context.Context, source model.Source) (map[string]any, error) {
+		return map[string]any{"worker_count": 8}, nil
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +34,7 @@ func TestRuntimeConfigService(t *testing.T) {
 		t.Fatal("invalid source accepted")
 	}
 	for _, failure := range []error{model.ErrScraperUnavailable, context.Canceled} {
-		s.client = runtimeClientFunc(func(context.Context, model.Source) (map[string]float64, error) { return nil, failure })
+		s.client = runtimeClientFunc(func(context.Context, model.Source) (map[string]any, error) { return nil, failure })
 		if _, err := s.GetRuntimeConfig(context.Background(), model.SourceNews); !errors.Is(err, failure) {
 			t.Fatalf("lost error: %v", err)
 		}

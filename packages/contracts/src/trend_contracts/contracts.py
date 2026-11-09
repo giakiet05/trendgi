@@ -83,6 +83,18 @@ class MediaReference(TypedDict):
     error_code: str | None
 
 
+class Transcript(TypedDict):
+    """Record optional existing subtitles independently of original post text."""
+
+    status: str
+    language: str | None
+    is_generated: bool | None
+    provenance: str | None
+    observed_at: str
+    text: str | None
+    error_code: str | None
+
+
 class Content(TypedDict):
     """Hold source text and optional media fields; null means unobserved."""
 
@@ -94,6 +106,7 @@ class Content(TypedDict):
     duration_seconds: int | None
     media: list[MediaReference] | None
     media_completeness: str
+    transcript: NotRequired[Transcript]
 
 
 class Author(TypedDict):

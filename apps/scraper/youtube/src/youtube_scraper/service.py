@@ -12,7 +12,9 @@ from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostE
 from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command, profile_targets
 from scraper_shared.logging import log_event
 from scraper_shared.batches import PollBatches
+from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.media import MediaArchiver
+from scraper_shared.api.enrichment import validate_image_storage, poll_transcripts
 from scraper_shared.validation import validate_raw_post, validate_source_health
 
 from youtube_scraper.collector import ApiClient, collect_keyword, collect_seed
@@ -68,6 +70,7 @@ class YouTubeScraperService:
         publisher: EventPublisher, logger: logging.Logger, *, keywords: dict[str, str] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         archiver: MediaArchiver | None = None,
+        transcript_factory: Callable[[], TranscriptEnricher] | None = None,
     ) -> None:
         """Bind settings and dependencies; do not contact YouTube or Kafka during construction."""
 
@@ -75,6 +78,7 @@ class YouTubeScraperService:
         self._seeds = seeds
         self._client = client
         self._archiver = archiver
+        self._transcript_factory = transcript_factory
         self._publisher = publisher
         self._logger = logger
         self._keywords = keywords or {}
@@ -89,7 +93,9 @@ class YouTubeScraperService:
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing."""
 
-        return prepare_command(command, Source.YOUTUBE, self._settings)
+        prepared = prepare_command(command, Source.YOUTUBE, self._settings)
+        validate_image_storage(prepared, self._archiver)
+        return prepared
 
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
@@ -113,11 +119,13 @@ class YouTubeScraperService:
             raise ValueError("YouTube poll requires known nonempty targets")
         poll_id = poll_id or str(uuid7())
         deadline = Deadline.after(settings.poll_timeout_seconds)
+        transcripts = poll_transcripts(self._transcript_factory, enabled=settings.fetch_transcript if command is not None else None)
         log_event(self._logger, logging.INFO, "poll_started", source=Source.YOUTUBE, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
         failed = completed = 0
         fatal: YouTubeError | None = None
-        batches = PollBatches(self._publisher, self._archiver, deadline.expires_at, progress=progress,
+        archiver = self._archiver if command is None or settings.download_images else None
+        batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
                               make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), failed, count, None, batches.counts.snapshot()))
 
         def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:
@@ -136,8 +144,8 @@ class YouTubeScraperService:
                     deadline.remaining()
                 try:
                     found = (
-                        collect_keyword(client, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush)
-                        if name in keywords else collect_seed(client, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush)
+                        collect_keyword(client, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, transcripts=transcripts)
+                        if name in keywords else collect_seed(client, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, transcripts=transcripts)
                     )
                 except YouTubeError as error:
                     for event in error.events:

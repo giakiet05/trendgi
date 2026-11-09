@@ -5,6 +5,7 @@ from typing import Callable
 
 from playwright.sync_api import Error as PlaywrightError, Page
 from scraper_shared.logging import log_event
+from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post
 from trend_contracts import RawPostEvent, Source
 
@@ -22,6 +23,7 @@ def _collect(
     username: str | None = None, query: str | None = None,
     sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
     """Collect capped response items, preserving earlier records on timeout or item failure."""
 
@@ -55,6 +57,8 @@ def _collect(
             except (ValueError, TypeError, KeyError):
                 log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code="INVALID_VIDEO_DATA")
                 continue
+            if transcripts is not None:
+                transcripts.enrich(event, item, budget.expires_at)
             events[video_id] = event
             if on_event is not None:
                 on_event(event, budget.expires_at)
@@ -92,6 +96,8 @@ def _collect(
                 failures += 1
                 log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code="INVALID_VIDEO_DATA")
             else:
+                if transcripts is not None:
+                    transcripts.enrich(event, item, budget.expires_at)
                 events.setdefault(event["external_id"], event)
                 if on_event is not None:
                     on_event(event, budget.expires_at)
@@ -134,19 +140,21 @@ def collect_profile(
     page: Page, username: str, settings: ScraperSettings, *,
     poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
     """Collect one seed using its own limit and the earlier seed/poll deadline."""
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
-    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler, on_event=on_event, on_batch=on_batch)
+    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts)
 
 
 def collect_keyword(
     page: Page, query: str, settings: ScraperSettings, *,
     poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
     """Collect one query using an independent ceiling and the earlier keyword/poll deadline."""
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
-    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event, on_batch=on_batch)
+    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts)

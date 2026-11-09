@@ -31,7 +31,7 @@ class ApiRuntime:
     publisher: KafkaPublisher
     source: Source
     setup_problem: str | None = None
-    runtime_defaults: dict[str, int | float] | None = None
+    runtime_defaults: dict[str, int | float | bool] | None = None
 
 
 def _runtime(request: Request) -> ApiRuntime:

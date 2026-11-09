@@ -212,13 +212,13 @@ class MediaArchiver:
         return sum(size for _, size in results.values())
 
 
-def archive_from_environment() -> MediaArchiver | None:
+def archive_from_environment(*, configured: bool = False) -> MediaArchiver | None:
     """Construct an enabled archive adapter; leave legacy standalone tools URL-only."""
 
     enabled = os.getenv("MEDIA_ARCHIVE_ENABLED", "false").strip().lower()
     if enabled not in {"true", "false"}:
         raise ValueError("MEDIA_ARCHIVE_ENABLED must be true or false")
-    if enabled == "false":
+    if enabled == "false" and (not configured or not os.getenv("MEDIA_S3_BUCKET", "").strip()):
         return None
     settings = MediaSettings(workers=int(os.getenv("MEDIA_WORKERS", "4")),
                              max_bytes=int(os.getenv("MEDIA_MAX_BYTES", str(20 * 1024 * 1024))),

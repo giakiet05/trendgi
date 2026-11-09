@@ -15,6 +15,7 @@ from scraper_shared.outcomes import PollExecutionError
 from tiktok_scraper.browser import setup_session
 from tiktok_scraper.config import keyword_target, load_keywords, load_seeds, load_settings
 from tiktok_scraper.errors import BrowserError
+from tiktok_scraper.transcripts import transcript_factory_from_environment
 from tiktok_scraper.service import TikTokScraperService
 
 
@@ -32,6 +33,7 @@ def main() -> int:
     service = None
     try:
         settings = load_settings()
+        transcript_factory = transcript_factory_from_environment()
         if args.setup_session:
             if args.target or args.keyword:
                 parser.error("--setup-session cannot be combined with collection targets")
@@ -47,7 +49,7 @@ def main() -> int:
         publisher = KafkaPublisher(KafkaConfig(
             settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds,
         ))
-        service = TikTokScraperService(settings, seeds, publisher, logger, keywords=keywords, archiver=archive_from_environment())
+        service = TikTokScraperService(settings, seeds, publisher, logger, keywords=keywords, archiver=archive_from_environment(), transcript_factory=transcript_factory)
         service.start()
         result = service.run_poll(selected, args.output_dir)
         return 0 if result.status is HealthStatus.HEALTHY else 1

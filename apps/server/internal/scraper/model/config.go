@@ -14,6 +14,8 @@ type Schedule struct {
 // Nil fields use the scraper's environment defaults and are omitted from BSON.
 type RuntimeOverrides struct {
 	SeedItemLimit         *int     `bson:"seed_item_limit,omitempty"`
+	DownloadImages        *bool    `bson:"download_images,omitempty"`
+	FetchTranscript       *bool    `bson:"fetch_transcript,omitempty"`
 	KeywordItemLimit      *int     `bson:"keyword_item_limit,omitempty"`
 	SeedTimeoutSeconds    *float64 `bson:"seed_timeout_seconds,omitempty"`
 	KeywordTimeoutSeconds *float64 `bson:"keyword_timeout_seconds,omitempty"`

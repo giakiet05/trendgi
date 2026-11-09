@@ -1,0 +1,32 @@
+# Weak Signals demo dependencies, pinned from upstream uv.lock at 60a640f.
+# CPU Torch avoids installing the CUDA runtime on this CPU-only experiment.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.10.0+cpu
+bertopic==0.16.2
+dill==0.4.1
+hdbscan==0.8.41
+jinja2==3.1.6
+langchain-core==1.2.13
+loguru==0.7.3
+nltk==3.10.4
+numpy==2.3.5
+openai==2.21.0
+openpyxl==3.1.5
+pandas==2.3.3
+plotly==6.5.2
+protobuf==4.25.8
+pydantic==2.12.5
+pytest==9.0.2
+python-dotenv==1.2.4
+requests==2.32.5
+scikit-learn==1.8.0
+scipy==1.17.0
+sentence-transformers==5.2.2
+sentencepiece==0.2.2
+starlette==0.52.1
+streamlit==1.54.0
+streamlit-code-editor==0.1.22
+thefuzz==0.22.1
+tqdm==4.67.3
+transformers==4.57.6
+umap-learn==0.5.11

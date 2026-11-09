@@ -1,0 +1,7 @@
+# Three daily slices keep the upstream demo's date slider usable on the fixture.
+granularity = 1
+min_similarity = 0.7
+decay_factor = 0.01
+decay_power = 2
+signal_classif_lower_bound = 10
+signal_classif_upper_bound = 75

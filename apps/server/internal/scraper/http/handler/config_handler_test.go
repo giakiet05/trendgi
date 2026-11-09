@@ -125,6 +125,7 @@ func TestReplaceConfigMapsRuntimeOverrides(t *testing.T) {
 	config := testConfig()
 	config.RuntimeOverrides = &model.RuntimeOverrides{
 		SeedItemLimit:      testPointer(100),
+		DownloadImages:     testPointer(false),
 		TargetDelaySeconds: testPointer(0.0),
 	}
 	repository := &fakeConfigRepository{config: config}
@@ -133,7 +134,7 @@ func TestReplaceConfigMapsRuntimeOverrides(t *testing.T) {
 		"expected_revision":4,
 		"is_enabled":true,
 		"schedule":{"is_enabled":true,"timezone":"Asia/Ho_Chi_Minh","anchor_time":"06:00","interval_minutes":30},
-		"runtime_overrides":{"seed_item_limit":100,"target_delay_seconds":0}
+		"runtime_overrides":{"seed_item_limit":100,"target_delay_seconds":0,"download_images":false}
 	}`
 
 	recorder := performConfigRequest(t, router, http.MethodPut, "/api/v1/scrapers/threads/config", body, "application/json")
@@ -147,6 +148,9 @@ func TestReplaceConfigMapsRuntimeOverrides(t *testing.T) {
 	}
 	if overrides.TargetDelaySeconds == nil || *overrides.TargetDelaySeconds != 0 {
 		t.Fatalf("zero delay was not preserved: %#v", overrides)
+	}
+	if overrides.DownloadImages == nil || *overrides.DownloadImages || !strings.Contains(recorder.Body.String(), `"download_images":false`) {
+		t.Fatalf("explicit false was lost: %#v %s", overrides, recorder.Body.String())
 	}
 }
 

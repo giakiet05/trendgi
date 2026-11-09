@@ -13,10 +13,10 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
 
-// RuntimeDefaults reads a bounded, closed numeric projection from the scraper.
+// RuntimeDefaults reads a bounded, closed numeric/boolean projection from the scraper.
 // Unknown fields, incomplete settings, identity mismatches, and invalid numbers
 // return ErrScraperUnavailable; caller cancellation retains its identity.
-func (c *Client) RuntimeDefaults(ctx context.Context, source model.Source) (map[string]float64, error) {
+func (c *Client) RuntimeDefaults(ctx context.Context, source model.Source) (map[string]any, error) {
 	if !source.IsValid() {
 		return nil, model.ErrScraperNotFound
 	}
@@ -49,8 +49,16 @@ func (c *Client) RuntimeDefaults(ctx context.Context, source model.Source) (map[
 	if len(payload.Defaults) != len(fields) {
 		return nil, model.ErrScraperUnavailable
 	}
-	result := make(map[string]float64, len(fields))
+	result := make(map[string]any, len(fields))
 	for _, field := range fields {
+		if field == "download_images" || field == "fetch_transcript" {
+			var value *bool
+			if json.Unmarshal(payload.Defaults[field], &value) != nil || value == nil {
+				return nil, model.ErrScraperUnavailable
+			}
+			result[field] = *value
+			continue
+		}
 		var number *float64
 		if json.Unmarshal(payload.Defaults[field], &number) != nil || number == nil || math.IsNaN(*number) || math.IsInf(*number, 0) {
 			return nil, model.ErrScraperUnavailable
@@ -63,7 +71,7 @@ func (c *Client) RuntimeDefaults(ctx context.Context, source model.Source) (map[
 		}
 		result[field] = value
 	}
-	if source == model.SourceTikTok && result["target_delay_min_seconds"] > result["target_delay_max_seconds"] {
+	if source == model.SourceTikTok && result["target_delay_min_seconds"].(float64) > result["target_delay_max_seconds"].(float64) {
 		return nil, model.ErrScraperUnavailable
 	}
 	return result, nil
@@ -74,11 +82,11 @@ func runtimeFields(source model.Source) []string {
 	common := []string{"seed_item_limit", "keyword_item_limit", "seed_timeout_seconds", "keyword_timeout_seconds", "poll_timeout_seconds"}
 	switch source {
 	case model.SourceThreads:
-		return append(common, "target_delay_seconds")
+		return append(common, "target_delay_seconds", "download_images")
 	case model.SourceTikTok:
-		return append(common, "target_delay_min_seconds", "target_delay_max_seconds")
+		return append(common, "target_delay_min_seconds", "target_delay_max_seconds", "download_images", "fetch_transcript")
 	case model.SourceYouTube:
-		return append(common, "request_timeout_seconds", "target_delay_seconds")
+		return append(common, "request_timeout_seconds", "target_delay_seconds", "download_images", "fetch_transcript")
 	case model.SourceNews:
 		return []string{"request_timeout_seconds", "worker_count", "item_limit_per_feed"}
 	default:

@@ -179,6 +179,8 @@ func TestRuntimeOverrideSourceCapabilities(t *testing.T) {
 		overrides model.RuntimeOverrides
 		allowed   []model.Source
 	}{
+		{"download_images", model.RuntimeOverrides{DownloadImages: testPointer(false)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},
+		{"fetch_transcript", model.RuntimeOverrides{FetchTranscript: testPointer(false)}, []model.Source{model.SourceTikTok, model.SourceYouTube}},
 		{"seed_item_limit", model.RuntimeOverrides{SeedItemLimit: testPointer(1)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},
 		{"keyword_item_limit", model.RuntimeOverrides{KeywordItemLimit: testPointer(1)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},
 		{"seed_timeout_seconds", model.RuntimeOverrides{SeedTimeoutSeconds: testPointer(0.5)}, []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube}},

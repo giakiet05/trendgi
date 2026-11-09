@@ -1,6 +1,6 @@
 # TikTok scraper
 
-Production packaging informed by the validated experiment paths in `apps/experiments/tiktok/`:
+Production packaging informed by the validated experiment paths in `experiments/tiktok/`:
 
 - `tiktok_browser_search.py`: persistent browser, public profile/search URLs, exact video-link deduplication, creator ownership filtering, and pointer placement inside the scrollable results panel.
 - Network diagnostics: profile pages load complete video items from `/api/post/item_list/`. Keyword collection defaults to Top (`/search`, `/api/search/general/full/`); an explicit Video-tab option uses `/search/video` and `/api/search/item/full/`. The collector captures the selected page's browser responses and cross-checks them against DOM video links instead of navigating directly to each detail document.
@@ -154,3 +154,61 @@ The deployed Top path was then verified in poll `01a1a4e0-8b5c-71c5-a1c7-bde5394
 The later read-only comparison found both California and gold-price Top searches returning code 0 with response items matching rendered video IDs. No candidate items were found in the inspected hydration JSON, and code 203 was not reproduced. `response_candidate_count` now counts candidates in the latest decoded response before application-code rejection (null for unavailable JSON), while `response_item_count` remains the cumulative accepted-item count. Nonzero application codes remain rejected; this diagnostic improvement does not assert their meaning or resolve every transient failure.
 
 Final deployed-image verification `01a1a54a-9c2d-735c-9bf1-b6e6fa8ae589` completed HEALTHY with three gold-price videos and three California videos, six stored images, and zero failed targets. Kafka advanced 8013 → 8019; all six records passed contract/Top provenance checks and all six MinIO images passed byte-size/SHA-256 checks. Code 203 did not recur, so its underlying cause remains unresolved. No full keyword rerun was started.
+
+## Existing video subtitles
+
+CLI and private-API polls enrich each new video before publishing it. Original
+caption/description, discovery and metrics remain unchanged. `content.transcript`
+is an additive optional raw-v2 field: status, observed language, nullable
+`is_generated`, provenance, UTC `observed_at`, combined `text`,
+and nullable `error_code`. Cue arrays and timings are not published or stored.
+Older records and the other sources need no new field.
+
+Only existing subtitles matching the configured language are fetched (Vietnamese by default). No audio/video download, ASR,
+automatic translation or OCR is performed. Shared `transcripts/` owns text-only
+HTTP, subtitle parsing, validation and optional-enrichment policy; the local
+`transcripts.py` owns platform track discovery. Production imports no experiments.
+
+Captured `video.subtitleInfos` is reused first. If that field was not exposed,
+one bounded public detail-page request may discover it, without navigating the
+active Chromium page. Public HTTP subtitle access does not inherit the browser's
+login. A subtitle-side challenge stops optional enrichment for that poll; browser
+discovery retains its existing manual-CAPTCHA flow. No verification is solved.
+
+Transcript deployment settings are read and validated once during API/CLI startup,
+before Kafka/browser initialization. Each poll receives independent state with the
+same frozen configuration. Invalid configuration fails startup with variable names,
+without printing values. Update process environment and recreate/restart the scraper
+to apply changes; no code rebuild is needed for configuration changes.
+
+All controls use the `TIKTOK_TRANSCRIPT_` prefix. See [.env.example](.env.example)
+for the complete list and [configuration reference](../../../docs/scraper-architecture.md#cấu-hình-transcript-qua-environment)
+for units and validation. Enable, language, subtitle/socket timeout, publication
+reserve, failure threshold, page/caption/event/cue/chunk limits, request headers,
+allowed domains, manual-track preference and preferred format are configurable.
+Defaults retain the previous behavior: Vietnamese, 20-second work budget,
+15-second socket timeout and one-second publication reserve. Target/poll deadlines
+still cap optional work. HTTP does not auto-retry.
+
+`SUCCESS` requires actual parsed text. `NO_TRACKS_OBSERVED` describes observed
+metadata, not proof that subtitles do not exist. `LANGUAGE_UNAVAILABLE` means
+observed tracks did not match the configured language. `FAILED` retains a safe error code;
+`SKIPPED` describes disabled, duplicate, exhausted-budget or circuit-open work.
+A denial, rate limit, login requirement or challenge stops optional requests for
+the rest of the poll; the configured consecutive-failure threshold does the same (default 3). A new poll
+gets fresh state. This never discards base items or changes discovery health.
+Inspect per-item outcomes in Kafka/JSONL; green crawl health does not imply that
+every video has a transcript.
+
+Default limits are 5 MiB for HTML/player responses, 2 MiB for subtitles, and
+512 KiB for enriched events before image archival; each is configurable. Oversize enrichment is reported
+as `FAILED/EVENT_TOO_LARGE`, without silently truncating text or dropping the
+base item. Signed subtitle URLs, player client keys and page bodies are never
+stored in events or logs.
+
+Legacy experimental events containing `segments` remain readable; new events omit it.
+The parser uses cues transiently to combine text, without persisting duplicate cue text.
+
+`TIKTOK_TRANSCRIPT_DETAIL_FALLBACK_ENABLED=false` disables the extra public
+detail-page request when captured metadata does not expose subtitleInfos. Captured
+tracks still work; absent metadata is reported as inconclusive, not caption absence.

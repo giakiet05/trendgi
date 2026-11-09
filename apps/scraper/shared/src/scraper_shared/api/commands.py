@@ -78,6 +78,8 @@ class RuntimeOptions(BaseModel):
     target_delay_max_seconds: float | None = Field(default=None, ge=0, strict=True)
     worker_count: int | None = Field(default=None, gt=0, strict=True)
     item_limit_per_feed: int | None = Field(default=None, gt=0, strict=True)
+    download_images: bool | None = Field(default=None, strict=True)
+    fetch_transcript: bool | None = Field(default=None, strict=True)
 
 
 class PollCommand(BaseModel):
@@ -116,16 +118,17 @@ _COMMON = {
     "seed_item_limit": "seed_limit", "keyword_item_limit": "keyword_limit",
     "seed_timeout_seconds": "seed_timeout_seconds", "keyword_timeout_seconds": "keyword_timeout_seconds",
     "poll_timeout_seconds": "poll_timeout_seconds",
+    "download_images": "download_images",
 }
 OPTION_FIELDS: dict[Source, dict[str, str]] = {
     Source.THREADS: {**_COMMON, "target_delay_seconds": "delay_seconds"},
-    Source.TIKTOK: {**_COMMON, "target_delay_min_seconds": "target_delay_min_seconds", "target_delay_max_seconds": "target_delay_max_seconds"},
-    Source.YOUTUBE: {**_COMMON, "request_timeout_seconds": "request_timeout_seconds", "target_delay_seconds": "delay_seconds"},
+    Source.TIKTOK: {**_COMMON, "fetch_transcript": "fetch_transcript", "target_delay_min_seconds": "target_delay_min_seconds", "target_delay_max_seconds": "target_delay_max_seconds"},
+    Source.YOUTUBE: {**_COMMON, "fetch_transcript": "fetch_transcript", "request_timeout_seconds": "request_timeout_seconds", "target_delay_seconds": "delay_seconds"},
     Source.NEWS: {"request_timeout_seconds": "http_timeout_seconds", "worker_count": "workers", "item_limit_per_feed": "limit_per_feed"},
 }
 
 
-def runtime_defaults(source: Source, settings: object) -> dict[str, int | float]:
+def runtime_defaults(source: Source, settings: object) -> dict[str, int | float | bool]:
     """Return only allowlisted runtime defaults, never process settings or secrets.
 
     The supplied settings are the validated startup dataclass. Missing attributes

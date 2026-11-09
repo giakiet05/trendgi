@@ -28,6 +28,8 @@ class Settings:
     http_timeout_seconds: float = 77
     workers: int = 2
     limit_per_feed: int = 0
+    download_images: bool = True
+    fetch_transcript: bool = True
 
 
 def seed(source: Source = Source.THREADS) -> dict:
@@ -60,6 +62,7 @@ class CommandTests(unittest.TestCase):
         """Reject coercion, nonfinite values, zero limits/timeouts, and secret/process fields."""
 
         for options in (
+            {"download_images": "false"}, {"fetch_transcript": 1},
             {"seed_item_limit": True}, {"worker_count": 1.5}, {"seed_item_limit": "10"},
             {"seed_item_limit": 0}, {"item_limit_per_feed": 0}, {"poll_timeout_seconds": 0},
             {"request_timeout_seconds": float("inf")}, {"seed_timeout_seconds": float("nan")},
@@ -80,7 +83,7 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(local, settings)
             for name, field in mapping.items():
                 with self.subTest(source=source, option=name):
-                    value = 2 if name == "target_delay_min_seconds" else 99
+                    value = False if name in {'download_images', 'fetch_transcript'} else 2 if name == "target_delay_min_seconds" else 99
                     override = command.model_copy(update={"options": command.options.model_validate({name: value})})
                     prepared = prepare_command(override, source, settings)
                     local = command_settings(settings, prepared, source)

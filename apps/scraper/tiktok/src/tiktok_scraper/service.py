@@ -19,7 +19,9 @@ from trend_contracts import (
 from scraper_shared.api.commands import PollCommand, command_settings, prepare_command, profile_targets
 from scraper_shared.logging import log_event
 from scraper_shared.batches import PollBatches
+from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.media import MediaArchiver
+from scraper_shared.api.enrichment import validate_image_storage, poll_transcripts
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from scraper_shared.outcomes import PollExecutionError
 from tiktok_scraper.browser import PersistentBrowserRuntime
@@ -134,6 +136,7 @@ class TikTokScraperService:
         sampler: DelaySampler = random_between,
         keywords: dict[str, str] | None = None,
         archiver: MediaArchiver | None = None,
+        transcript_factory: Callable[[], TranscriptEnricher] | None = None,
     ) -> None:
         """Bind runtime dependencies while keeping seed and keyword polls independent."""
 
@@ -141,6 +144,7 @@ class TikTokScraperService:
         self._seeds = seeds
         self._keywords = keywords or {}
         self._archiver = archiver
+        self._transcript_factory = transcript_factory
         self._publisher = publisher
         self._logger = logger
         if browser_factory is not None and browser_runtime is not None:
@@ -171,7 +175,9 @@ class TikTokScraperService:
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing."""
 
-        return prepare_command(command, Source.TIKTOK, self._settings)
+        prepared = prepare_command(command, Source.TIKTOK, self._settings)
+        validate_image_storage(prepared, self._archiver)
+        return prepared
 
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
@@ -195,6 +201,7 @@ class TikTokScraperService:
         if Path(poll_id).name != poll_id or poll_id in {".", ".."}:
             raise ValueError("TikTok poll identity must be a safe path component")
         deadline = Deadline.after(settings.poll_timeout_seconds)
+        transcripts = poll_transcripts(self._transcript_factory, enabled=settings.fetch_transcript if command is not None else None)
         log_event(self._logger, logging.INFO, "poll_started", source=Source.TIKTOK, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
         failed = 0
@@ -203,7 +210,8 @@ class TikTokScraperService:
         report = {name: {"target_id": name, "state": "NOT_ATTEMPTED", "attempts": []} for name in names}
         report_path = settings.report_root / poll_id / "target-outcomes.jsonl"
         report_available = True
-        batches = PollBatches(self._publisher, self._archiver, deadline.expires_at, progress=progress,
+        archiver = self._archiver if command is None or settings.download_images else None
+        batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
                               make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
 
         def save_report() -> None:
@@ -261,10 +269,10 @@ class TikTokScraperService:
                     try:
                         found = (
                             collect_keyword(controller.page, keywords[name], settings, poll_deadline=deadline,
-                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush)
+                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush, transcripts=transcripts)
                             if name in keywords else
                             collect_profile(controller.page, name, settings, poll_deadline=deadline,
-                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush)
+                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush, transcripts=transcripts)
                         )
                         for event in found:
                             validate_raw_post(event)

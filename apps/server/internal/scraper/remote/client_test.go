@@ -19,6 +19,7 @@ const testPollID = "019a0000-0000-7000-8000-000000000002"
 // TestClientCompleteCommand verifies the private JSON contract and default omission.
 func TestClientCompleteCommand(t *testing.T) {
 	var captured map[string]json.RawMessage
+	responseSource := model.SourceNews
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
 			captured = nil
@@ -30,7 +31,9 @@ func TestClientCompleteCommand(t *testing.T) {
 			}
 			w.WriteHeader(202)
 		}
-		if err := json.NewEncoder(w).Encode(snapshotFixture()); err != nil {
+		fixture := snapshotFixture()
+		fixture.Source = responseSource
+		if err := json.NewEncoder(w).Encode(fixture); err != nil {
 			t.Error(err)
 		}
 	}))
@@ -52,7 +55,16 @@ func TestClientCompleteCommand(t *testing.T) {
 	if _, exists := captured["options"]; exists {
 		t.Fatal("omitted overrides became explicit defaults")
 	}
-	if _, err := client.Get(context.Background(), model.SourceNews, testPollID); err != nil {
+	disabled, enabled := false, true
+	responseSource = model.SourceYouTube
+	input.Options = &model.RuntimeOverrides{DownloadImages: &disabled, FetchTranscript: &enabled}
+	if _, err := client.Submit(context.Background(), model.SourceYouTube, testCommandID, input); err != nil {
+		t.Fatal(err)
+	}
+	if string(captured["options"]) != `{"download_images":false,"fetch_transcript":true}` {
+		t.Fatalf("collection flags were not forwarded: %s", captured["options"])
+	}
+	if _, err := client.Get(context.Background(), model.SourceYouTube, testPollID); err != nil {
 		t.Fatal(err)
 	}
 }

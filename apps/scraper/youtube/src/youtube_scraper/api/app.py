@@ -16,6 +16,7 @@ from youtube_scraper.api.routes import ApiRuntime, router
 from youtube_scraper.api.worker import PollManager
 from youtube_scraper.api_client import YouTubeApiClient
 from youtube_scraper.config import load_settings
+from youtube_scraper.transcripts import transcript_factory_from_environment
 from youtube_scraper.service import YouTubeScraperService
 
 
@@ -25,11 +26,12 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
 
     logger = configure_logging(Source.YOUTUBE)
     settings = load_settings()
+    transcript_factory = transcript_factory_from_environment()
     publisher = KafkaPublisher(KafkaConfig(settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds))
     try:
         service = YouTubeScraperService(
             settings, {}, YouTubeApiClient(settings.api_key, settings.request_timeout_seconds),
-            publisher, logger, archiver=archive_from_environment(),
+            publisher, logger, archiver=archive_from_environment(configured=True), transcript_factory=transcript_factory,
         )
         manager = PollManager(service, logger, source=Source.YOUTUBE)
         await manager.start()

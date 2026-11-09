@@ -6,6 +6,6 @@ import "time"
 // Defaults exclude credentials, broker addresses, paths, and per-run overrides.
 type RuntimeConfig struct {
 	Source     Source
-	Defaults   map[string]float64
+	Defaults   map[string]any
 	ObservedAt time.Time
 }

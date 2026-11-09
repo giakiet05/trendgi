@@ -19,6 +19,9 @@ func TestRuntimeDefaults(t *testing.T) {
 			defaults := map[string]any{}
 			for _, field := range runtimeFields(source) {
 				defaults[field] = 10
+				if field == "download_images" || field == "fetch_transcript" {
+					defaults[field] = false
+				}
 			}
 			if source == model.SourceNews {
 				defaults["item_limit_per_feed"] = 0
@@ -38,6 +41,15 @@ func TestRuntimeDefaults(t *testing.T) {
 			got, err := client.RuntimeDefaults(context.Background(), source)
 			if err != nil || len(got) != len(defaults) {
 				t.Fatalf("read defaults: %#v %v", got, err)
+			}
+			if source != model.SourceNews {
+				for _, invalid := range []any{nil, 0, "false"} {
+					defaults["download_images"] = invalid
+					if _, err := client.RuntimeDefaults(context.Background(), source); !errors.Is(err, model.ErrScraperUnavailable) {
+						t.Fatalf("accepted invalid collection boolean %v: %v", invalid, err)
+					}
+				}
+				defaults["download_images"] = false
 			}
 			for _, invalid := range []any{nil, -1, "10", true, 1.5} {
 				field := runtimeFields(source)[0]

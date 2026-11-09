@@ -1,6 +1,6 @@
 # YouTube scraper
 
-Adapted from `apps/experiments/youtube/youtube_experiment.py`, not rewritten as a browser collector. The module retains its original five seed channels alongside additional verified creators, uploads-playlist lookup/pagination, 50-ID detail batches, channel ownership check, duration conversion, thumbnail preference, and null-versus-zero counter semantics. Video details are hydrated per page so later failures can retain earlier observations. Production additions are keyword discovery, Kafka/JSONL output, the common private API, and environment budgets. No new SDK or third-party dependency is introduced; HTTP remains standard-library urllib.
+Adapted from `experiments/youtube/youtube_experiment.py`, not rewritten as a browser collector. The module retains its original five seed channels alongside additional verified creators, uploads-playlist lookup/pagination, 50-ID detail batches, channel ownership check, duration conversion, thumbnail preference, and null-versus-zero counter semantics. Video details are hydrated per page so later failures can retain earlier observations. Production additions are keyword discovery, Kafka/JSONL output, the common private API, and environment budgets. No new SDK or third-party dependency is introduced; HTTP remains standard-library urllib.
 
 ## Layout
 
@@ -143,3 +143,66 @@ A subsequent bounded full run collected 1,000 seed observations (100 per channel
 ### Runtime defaults
 
 `GET /internal/runtime-config` exposes only allowlisted numeric startup defaults to the Backend. It does not expose credentials, broker settings, or paths and does not change active runs. The public proxy and no-op update rules are defined in `docs/04-api.md`. Existing containers must be rebuilt to expose this route.
+
+## Existing video subtitles
+
+CLI and private-API polls enrich each new video before publishing it. Original
+caption/description, discovery and metrics remain unchanged. `content.transcript`
+is an additive optional raw-v2 field: status, observed language, nullable
+`is_generated`, provenance, UTC `observed_at`, combined `text`,
+and nullable `error_code`. Cue arrays and timings are not published or stored.
+Older records and the other sources need no new field.
+
+Only existing subtitles matching the configured language are fetched (Vietnamese by default). No audio/video download, ASR,
+automatic translation or OCR is performed. Shared `transcripts/` owns text-only
+HTTP, subtitle parsing, validation and optional-enrichment policy; the local
+`transcripts.py` owns platform track discovery. Production imports no experiments.
+
+Official Data API collection stays unchanged. Caption discovery uses a separate,
+unofficial public player interface based on the transcript experiment; it can
+change independently of Data API availability. An explicitly manual Vietnamese
+track is preferred over unknown or automatic tracks.
+
+Transcript deployment settings are read and validated once during API/CLI startup,
+before Kafka/browser initialization. Each poll receives independent state with the
+same frozen configuration. Invalid configuration fails startup with variable names,
+without printing values. Update process environment and recreate/restart the scraper
+to apply changes; no code rebuild is needed for configuration changes.
+
+All controls use the `YOUTUBE_TRANSCRIPT_` prefix. See [.env.example](.env.example)
+for the complete list and [configuration reference](../../../docs/scraper-architecture.md#cấu-hình-transcript-qua-environment)
+for units and validation. Enable, language, subtitle/socket timeout, publication
+reserve, failure threshold, page/caption/event/cue/chunk limits, request headers,
+allowed domains, manual-track preference and preferred format are configurable.
+Defaults retain the previous behavior: Vietnamese, 20-second work budget,
+15-second socket timeout and one-second publication reserve. Target/poll deadlines
+still cap optional work. HTTP does not auto-retry.
+
+`SUCCESS` requires actual parsed text. `NO_TRACKS_OBSERVED` describes observed
+metadata, not proof that subtitles do not exist. `LANGUAGE_UNAVAILABLE` means
+observed tracks did not match the configured language. `FAILED` retains a safe error code;
+`SKIPPED` describes disabled, duplicate, exhausted-budget or circuit-open work.
+A denial, rate limit, HTTP authentication failure or challenge stops optional requests for
+the rest of the poll; the configured consecutive-failure threshold does the same (default 3). A new poll
+gets fresh state. This never discards base items or changes discovery health.
+An explicitly private video becomes `VIDEO_PRIVATE`: like `VIDEO_UNAVAILABLE`,
+it skips only that video and does not count toward the source failure threshold.
+An unexplained player-level `LOGIN_REQUIRED` becomes `VIDEO_LOGIN_REQUIRED`:
+it does not stop the source immediately, but repeated failures still reach the threshold.
+Neither is evidence that all public YouTube collection needs an account.
+Inspect per-item outcomes in Kafka/JSONL; green crawl health does not imply that
+every video has a transcript.
+
+Default limits are 5 MiB for HTML/player responses, 2 MiB for subtitles, and
+512 KiB for enriched events before image archival; each is configurable. Oversize enrichment is reported
+as `FAILED/EVENT_TOO_LARGE`, without silently truncating text or dropping the
+base item. Signed subtitle URLs, player client keys and page bodies are never
+stored in events or logs.
+
+Legacy experimental events containing `segments` remain readable; new events omit it.
+The parser uses cues transiently to combine text, without persisting duplicate cue text.
+
+YouTube also exposes `YOUTUBE_TRANSCRIPT_CLIENT_NAME`, `YOUTUBE_TRANSCRIPT_CLIENT_VERSION`,
+`YOUTUBE_TRANSCRIPT_WATCH_URL` and `YOUTUBE_TRANSCRIPT_PLAYER_URL`. Endpoint URLs must be HTTPS, contain no
+credentials/query/fragment, and match `ALLOWED_DOMAINS`. Provenance records the
+configured player client, such as `youtube_player_android_caption_tracks`.

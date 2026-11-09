@@ -1,0 +1,11 @@
+upstream/.git
+upstream/.env*
+upstream/**/.env*
+upstream/**/*.pem
+upstream/**/*.key
+upstream/**/credentials.json
+data
+cache
+output
+__pycache__
+.pytest_cache

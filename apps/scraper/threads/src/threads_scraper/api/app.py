@@ -29,7 +29,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
     publisher = KafkaPublisher(KafkaConfig(
         settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds,
     ))
-    service = ThreadsScraperService(settings, {}, publisher, logger, archiver=archive_from_environment())
+    service = ThreadsScraperService(settings, {}, publisher, logger, archiver=archive_from_environment(configured=True))
     manager = PollManager(service, logger, source=Source.THREADS)
     await manager.start()
     setup_problem = None

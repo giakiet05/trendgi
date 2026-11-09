@@ -127,12 +127,16 @@ Every runtime override is optional. An absent override uses the scraper's enviro
 
 | Source | Allowed optional runtime overrides |
 | :--- | :--- |
-| Threads | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `target_delay_seconds` |
-| TikTok | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `target_delay_min_seconds`, `target_delay_max_seconds` |
-| YouTube | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `request_timeout_seconds`, `target_delay_seconds` |
+| Threads | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `target_delay_seconds`, `download_images` |
+| TikTok | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `target_delay_min_seconds`, `target_delay_max_seconds`, `download_images`, `fetch_transcript` |
+| YouTube | `seed_item_limit`, `keyword_item_limit`, `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds`, `request_timeout_seconds`, `target_delay_seconds`, `download_images`, `fetch_transcript` |
 | News | `request_timeout_seconds`, `worker_count`, `item_limit_per_feed` |
 
 Item limits and worker count are positive integers. Timeouts are positive finite numbers. Delays are nonnegative finite numbers, and a minimum delay cannot exceed its maximum.
+
+`download_images` and `fetch_transcript` are strict optional booleans. Explicit `false` must be persisted and dispatched; omission inherits the startup environment (`MEDIA_ARCHIVE_ENABLED` or the source's `*_TRANSCRIPT_ENABLED`). For example, `runtime_overrides: {"download_images": false, "fetch_transcript": true}` is valid for YouTube. Clear either field to inherit again. Existing runs keep their accepted snapshot.
+
+`download_images=false` skips downloading/storing images; existing remote image links and references remain in raw metadata. `true` archives them through configured S3/MinIO; a scraper without configured storage rejects the command before queue acceptance (`422 INVALID_TARGET` privately). `fetch_transcript=false` skips subtitle discovery/download entirely; `true` attempts existing subtitles without audio/video download. Missing subtitles remain an observed outcome, not a promise of coverage. News currently collects RSS text only, so both flags are unsupported; Threads supports only the image flag.
 
 ### 3.2 SeedChannel
 
@@ -306,7 +310,7 @@ Success: `200`, `Cache-Control: no-store`, with the project success envelope:
 }
 ```
 
-`defaults` contains exactly the numeric option names allowed for this source in §3.1. Values come from the running scraper's validated startup environment, not hardcoded Backend defaults. News may report `item_limit_per_feed=0` for its inherited unlimited setting; explicit overrides still require a positive limit. `observed_at` is the Backend read time in UTC.
+`defaults` contains exactly the option names allowed for this source in §3.1, with numbers for budgets and booleans for collection flags. Values come from the running scraper's validated startup environment, not hardcoded Backend defaults. News may report `item_limit_per_feed=0` for its inherited unlimited setting; explicit overrides still require a positive limit. `observed_at` is the Backend read time in UTC.
 
 The UI combines saved overrides with these defaults to display next-run effective settings. Existing active runs retain their accepted settings snapshot. Clearing overrides means inheritance; resetting a form discards unsaved changes without issuing a PUT.
 

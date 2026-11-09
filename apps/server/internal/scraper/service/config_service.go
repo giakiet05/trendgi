@@ -174,6 +174,7 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 	switch source {
 	case model.SourceThreads:
 		return rejectConfiguredOverrides(source,
+			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
 			overridePresence{"request_timeout_seconds", overrides.RequestTimeoutSeconds != nil},
 			overridePresence{"target_delay_min_seconds", overrides.TargetDelayMinSeconds != nil},
 			overridePresence{"target_delay_max_seconds", overrides.TargetDelayMaxSeconds != nil},
@@ -196,6 +197,8 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 		)
 	case model.SourceNews:
 		return rejectConfiguredOverrides(source,
+			overridePresence{"download_images", overrides.DownloadImages != nil},
+			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
 			overridePresence{"seed_item_limit", overrides.SeedItemLimit != nil},
 			overridePresence{"keyword_item_limit", overrides.KeywordItemLimit != nil},
 			overridePresence{"seed_timeout_seconds", overrides.SeedTimeoutSeconds != nil},

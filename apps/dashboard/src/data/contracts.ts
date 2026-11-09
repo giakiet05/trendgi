@@ -12,9 +12,10 @@ export type TopicStatus = 'INSUFFICIENT_DATA' | 'LOW_POTENTIAL' | 'STABLE_TOPIC'
 
 /** Public schedule uses local wall-clock time; timestamps elsewhere remain UTC. */
 export interface Schedule { is_enabled: boolean; timezone: string; anchor_time: string; interval_minutes: number }
-export interface ScraperConfig { source: Source; is_enabled: boolean; schedule: Schedule; runtime_overrides: Record<string, number> | null; revision: number; created_at: string; updated_at: string }
+export type RuntimeValues = Record<string, number | boolean>;
+export interface ScraperConfig { source: Source; is_enabled: boolean; schedule: Schedule; runtime_overrides: RuntimeValues | null; revision: number; created_at: string; updated_at: string }
 /** Safe startup defaults observed through the backend, not an active run snapshot. */
-export interface RuntimeConfig { source: Source; defaults: Record<string,number>; observed_at: string }
+export interface RuntimeConfig { source: Source; defaults: RuntimeValues; observed_at: string }
 export interface RunCounts { media_discovered?: number | null; media_stored?: number | null; media_failed?: number | null; media_bytes_stored?: number | null; items_media_incomplete?: number | null; targets_requested: number; targets_failed: number; items_published: number }
 export interface ScraperRun { target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: 'MANUAL' | 'SCHEDULED'; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; counts: RunCounts; error: { code: string; message: string } | null }
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null }

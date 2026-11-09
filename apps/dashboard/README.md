@@ -144,6 +144,15 @@ Backend-supplied defaults. Artifacts are in `/tmp/socitrend-config`.
 Seed and keyword activation replaces deletion. News has no keyword API. Empty
 runtime override fields are omitted; they do not send a zero or guess defaults.
 
+Optional content offers On / Off / Inherit default for image downloads on the
+three social sources and video transcripts on TikTok/YouTube. Saved flags apply
+to new runs; image links remain in raw metadata even when downloading is off.
+News RSS currently collects text only. The controls preserve explicit false,
+support reset/inheritance, and report unknown defaults when a scraper is stopped.
+Collection-control verification: 59 unit/component tests plus typecheck/lint and
+one read-only browser test against the live deployment passed in Docker. The
+browser test changed/reset drafts without saving config or starting a crawl.
+
 Public runtime settings:
 
 | Variable | Default | Purpose |

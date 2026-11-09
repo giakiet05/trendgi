@@ -1,5 +1,7 @@
 # Data đầu vào để phân tích trend
 
+> Cập nhật theo contract và validator trong code ngày 2026-11-07. Định nghĩa gốc: [`RawPostEvent`](../packages/contracts/src/trend_contracts/contracts.py); kiểm tra trước khi publish: [`validate_raw_post`](../apps/scraper/shared/src/scraper_shared/validation.py).
+
 ## 1. Mục đích
 
 - Xác định data có thể thu thập từ Threads, TikTok, YouTube và nguồn tin RSS.
@@ -14,7 +16,8 @@
 | Định danh nội dung | Mã video | Mã video | Mã bài viết | Mã bài báo |
 | Loại nội dung | Video | Video | Bài thường, bài trích dẫn, bài đăng lại | Bài báo |
 | Tiêu đề | Không có | Có | Không có | Có |
-| Nội dung chữ | Chú thích video | Mô tả video | Nội dung bài viết | Tóm tắt bài báo |
+| Nội dung chữ gốc | Chú thích video | Mô tả video | Nội dung bài viết | Tóm tắt bài báo |
+| Phụ đề video | Thu phụ đề tiếng Việt có sẵn nếu truy cập được | Thu phụ đề tiếng Việt có sẵn nếu truy cập được | Chưa áp dụng | Không áp dụng |
 | Thẻ nội dung | Hashtag | Thẻ video | Có thể tách từ nội dung | Thường không có |
 | Địa chỉ công khai | Có | Có | Có | Có |
 | Thời gian đăng | Có | Có | Có | Có từ RSS |
@@ -28,13 +31,13 @@
 | Đăng lại | Không tách riêng | Không có | Có | Không có |
 | Trích dẫn | Không có | Không có | Có | Không có |
 | Lưu nội dung | Có | Không có | Không có | Không có |
-| Thời lượng | Chưa lưu trong mô hình hiện tại | Có | Không áp dụng | Không áp dụng |
+| Thời lượng | Có khi nguồn cung cấp | Có khi nguồn cung cấp | Không áp dụng | Không áp dụng |
 | Danh mục | Chưa có | Có | Chưa có | Có |
 | Ảnh thu thập | Cover video | Thumbnail video | Ảnh đính kèm theo thứ tự quan sát | Chưa thu thập trong lượt nâng cấp này |
 
 ## 3. Các nhóm data chuẩn hóa
 
-Tên trường lồng nhau được viết bằng dấu chấm, ví dụ `metrics.views`. Mọi trường chưa quan sát hoặc chưa xác minh được giữ `null`; chỉ dùng `0`, `false` hoặc `[]` khi đã quan sát đúng giá trị đó. Các thời điểm dùng UTC.
+Tên trường lồng nhau được viết bằng dấu chấm, ví dụ `metrics.views`. Giá trị chưa quan sát hoặc chưa xác minh được giữ `null`; chỉ dùng `0` hoặc `false` khi đã quan sát đúng giá trị đó. Mảng rỗng và field tùy chọn tuân theo quy tắc riêng bên dưới. Các thời điểm dùng UTC.
 
 | field | datatype | description | note |
 | --- | --- | --- | --- |
@@ -48,20 +51,28 @@ Tên trường lồng nhau được viết bằng dấu chấm, ví dụ `metric
 | `collected_at` | datetime UTC | Thời điểm hệ thống thu thập. | |
 | `content` | object | Nội dung của item. | |
 | `content.title` | string | Tiêu đề gốc. | Không tự tạo tiêu đề giả. |
-| `content.text` | string | Phần chữ dùng để phân tích. | |
+| `content.text` | string | Caption, description, nội dung bài hoặc tóm tắt RSS gốc. | Không ghép transcript/OCR vào đây; chưa phải text đã preprocess hoặc text đưa vào embedding. |
 | `content.tags` | string[] | Hashtag hoặc thẻ nội dung. | |
 | `content.language` | string | Ngôn ngữ nội dung. | |
 | `content.thumbnail_url` | string | Địa chỉ ảnh đại diện. | |
 | `content.duration_seconds` | integer | Thời lượng video, tính bằng giây. | |
 | `content.media` | object[] hoặc null | Các tham chiếu ảnh và kết quả lưu trữ. | `null` khi chưa quan sát; `[]` khi xác nhận không có ảnh. |
 | `content.media_completeness` | string | Mức đầy đủ của ảnh quan sát. | `COMPLETE`, `PARTIAL`, `UNKNOWN`; độc lập với tải ảnh thành công hay thất bại. |
+| `content.transcript` | object, tùy chọn | Kết quả thu phụ đề có sẵn của video TikTok/YouTube. | Field có thể vắng; nếu có phải là object đầy đủ, không dùng `null`. |
+| `content.transcript.status` | string | Kết quả của phần thu phụ đề trong lần quan sát. | `SUCCESS`, `NO_TRACKS_OBSERVED`, `LANGUAGE_UNAVAILABLE`, `FAILED`, `SKIPPED`. |
+| `content.transcript.language` | string hoặc null | Mã ngôn ngữ của track đã chọn. | Giữ mã quan sát như `vi`, `vie-VN`; không suy ra ngôn ngữ từ khóa tìm kiếm. |
+| `content.transcript.is_generated` | boolean hoặc null | Phụ đề tự động hay thủ công khi nhận diện được. | `true`: tự động; `false`: thủ công; `null`: chưa xác định. |
+| `content.transcript.provenance` | string hoặc null | Đường lấy metadata của track đã chọn. | Hiện dùng `tiktok_web_subtitle_infos` hoặc `youtube_player_<client>_caption_tracks` (mặc định client `android`); không lưu URL track có chữ ký. |
+| `content.transcript.observed_at` | datetime UTC | Thời điểm bắt đầu quan sát phần transcript. | Độc lập với thời gian đăng và thời gian quan sát metrics. |
+| `content.transcript.text` | string hoặc null | Text gộp từ phụ đề đã parse. | Chỉ có khi `SUCCESS`; bỏ text cue trùng liên tiếp khi gộp, không cắt ngắn âm thầm. |
+| `content.transcript.error_code` | string hoặc null | Mã lỗi hoặc lý do không thực hiện. | Bắt buộc khác rỗng với `FAILED`/`SKIPPED`; các trạng thái khác giữ `null`. |
 | `author` | object | Tác giả hoặc nguồn phát hành. | |
 | `author.external_id` | string | ID tài khoản, kênh hoặc nguồn phát hành. | Chỉ đếm channel độc lập khi định danh đủ tin cậy. |
 | `author.username` | string | Tên tài khoản trên nền tảng. | |
 | `author.display_name` | string | Tên hiển thị. | Không dùng riêng tên hiển thị để xác định channel độc lập. |
 | `author.followers` | integer | Số người theo dõi tại thời điểm quan sát. | |
 | `author.verified` | boolean | Trạng thái xác minh. | |
-| `metrics` | object | Một snapshot chỉ số tương tác. | Quan sát lại cùng item tạo snapshot mới, không tạo item mới; giữ cả khi chỉ số không đổi. |
+| `metrics` | object hoặc null | Một snapshot chỉ số tương tác. | `null` khi không có chỉ số quan sát được; nếu có object thì ít nhất một counter phải khác `null`. Quan sát lại không tạo item mới. |
 | `metrics.observed_at` | datetime UTC | Thời điểm quan sát chỉ số. | |
 | `metrics.method` | string | Phương thức lấy chỉ số. | `official_api`, `public_web`, `authenticated_web`. |
 | `metrics.views` | integer | Lượt xem hoặc lượt phát. | |
@@ -90,46 +101,90 @@ Topic riêng giúp quản lý việc thu thập và xử lý từng nguồn; kh�
 
 Raw v2 bổ sung hai trường media bắt buộc; event v1 cũ không có các trường này vẫn hợp lệ theo schema cũ. Mỗi tham chiếu ảnh có `role` (`thumbnail` hoặc `attachment`), `position` từ 0 trong từng role, `original_url`, `status`, `storage` và `error_code`. Cặp role/position không trùng trong cùng item. `thumbnail_url` vẫn giữ URL gốc để tương thích.
 
-`NOT_REQUESTED` có `storage=null`, `error_code=null` khi chưa bật lưu ảnh. `STORED` có `error_code=null` và `storage` chứa `bucket`, `object_key`, `sha256`, `mime_type`, `size_bytes`, `stored_at`. `FAILED` giữ URL gốc, `storage=null` và mã lỗi khác rỗng. `object_key` dựa trên SHA-256 của bytes; nhiều item có thể cùng tham chiếu một object. Không đưa bytes, hostname storage nội bộ hoặc URL ký vào Kafka. Ảnh lỗi vẫn giữ item; mức đầy đủ `PARTIAL`/`UNKNOWN` không được tự đổi thành `COMPLETE` chỉ vì đã tải hết URL nhìn thấy. Chi tiết: [ADR-0009](adr/0009-s3-image-archive.md).
+`NOT_REQUESTED` có `storage=null`, `error_code=null` khi chưa bật lưu ảnh. `STORED` có `error_code=null` và `storage` chứa `bucket`, `object_key`, `sha256`, `mime_type`, `size_bytes`, `stored_at`. `FAILED` giữ URL gốc, `storage=null` và mã lỗi khác rỗng. `object_key` dựa trên SHA-256 của bytes; nhiều item có thể cùng tham chiếu một object. Không đưa bytes, hostname storage nội bộ hoặc URL ký của object storage vào Kafka; URL ảnh gốc vẫn nằm trong `original_url`. Ảnh lỗi vẫn giữ item; mức đầy đủ `PARTIAL`/`UNKNOWN` không được tự đổi thành `COMPLETE` chỉ vì đã tải hết URL nhìn thấy. Chi tiết: [ADR-0009](adr/0009-s3-image-archive.md).
 
-Ví dụ dưới dùng trạng thái URL-only khi lưu ảnh bị tắt; khi bật, scraper hoàn tất từng tham chiếu thành `STORED` hoặc `FAILED` trước khi publish.
+### 4.1. Thay đổi sau khi thêm transcript
+
+Phiên bản vẫn là `schema_version=2`. Đây là phần bổ sung tùy chọn `content.transcript`, không đổi tên hoặc xóa trường cũ. Các producer/consumer dùng contract mới vẫn đọc được event v1 và v2 cũ không có transcript. Consumer dùng validator cũ kiểm tra object đóng phải được cập nhật trước khi đọc event có field mới; không mặc định mọi consumer cũ đều chấp nhận mở rộng này.
+
+Khi đọc item, phân biệt ba phần nội dung:
+
+- `content.text`: phần chữ gốc của bài/video.
+- `content.transcript.text`: phụ đề có sẵn, gộp thành text trong lượt cào.
+- `content.media`: tham chiếu thumbnail/ảnh bài đăng đã quan sát và kết quả lưu ở MinIO/S3.
+
+Transcript là text trong Kafka, không phải file trên MinIO. Ảnh là object trên MinIO/S3, Kafka chỉ giữ tham chiếu. Chưa có field OCR trong raw contract; OCR vẫn đang ở experiment. Scraper không tải audio/video, không chạy nhận dạng giọng nói hoặc dịch tự động. Processor sẽ quyết định cách kết hợp các phần nội dung sau này.
+
+| `status` | Ý nghĩa | `text` | `error_code` |
+| --- | --- | --- | --- |
+| `SUCCESS` | Đã tải và parse được phụ đề của track đã chọn. | Text khác rỗng. | `null` |
+| `NO_TRACKS_OBSERVED` | Metadata quan sát được không lộ track phụ đề. Không chứng minh video không có phụ đề. | `null` | `null` |
+| `LANGUAGE_UNAVAILABLE` | Có track quan sát được nhưng không khớp ngôn ngữ cấu hình, mặc định tiếng Việt. | `null` | `null` |
+| `FAILED` | Đã thử nhưng lỗi truy cập, timeout, parse hoặc vượt giới hạn. | `null` | Ví dụ `TIMEOUT`, `CHALLENGE`, `EMPTY_SUBTITLES`, `EVENT_TOO_LARGE`. |
+| `SKIPPED` | Không thực hiện do tắt chức năng, lặp item, hết budget hoặc ngừng phần thu phụ đề. | `null` | Ví dụ `DISABLED`, `DUPLICATE_OBSERVATION`, `BUDGET_EXHAUSTED`, `CIRCUIT_OPEN_CHALLENGE`. |
+
+Nếu track đã được chọn rồi mới lỗi tải/parse, `language`, `is_generated` và `provenance` có thể vẫn được giữ; chưa chọn được thì giữ `null`. `is_generated=null` không được hiểu là phụ đề thủ công.
+
+Event mới không lưu `segments` hay timing từng đoạn phụ đề để tránh lặp nội dung và tốn dung lượng. Parser chỉ giữ các đoạn tạm trong bộ nhớ để đọc định dạng và bỏ text trùng liên tiếp, sau đó phát text gộp. Validator vẫn đọc được field `segments` trong các event thử nghiệm cũ; không sửa hoặc xóa data Kafka đã có. Phiên bản raw vẫn là v2.
+
+Lỗi transcript không làm mất item gốc. Health `HEALTHY` của lượt cào không bảo đảm mọi item có transcript; phải đọc trạng thái từng item. Dataset cũ không tự được bổ sung: field vắng nghĩa là event chưa ghi kết quả transcript, không được tự đổi thành `NO_TRACKS_OBSERVED`.
+
+### 4.2. Ví dụ event hiện tại
+
+Ví dụ minh họa cấu trúc, không phải số liệu đo thực tế: video YouTube có ảnh đã lưu và transcript thành công. `content.text` giữ description gốc; transcript nằm riêng.
 
 ```json
 {
   "schema_version": 2,
-  "event_id": "event-001",
+  "event_id": "01900000-0000-7000-8000-000000000001",
   "source": "youtube",
-  "external_id": "abc123",
+  "external_id": "abcdefghijk",
   "content_type": "video",
-  "url": "https://example.com/content/abc123",
-  "published_at": "2026-10-15T10:00:00Z",
-  "collected_at": "2026-10-15T11:00:00Z",
+  "url": "https://www.youtube.com/watch?v=abcdefghijk",
+  "published_at": "2026-11-07T02:00:00Z",
+  "collected_at": "2026-11-07T03:00:00Z",
   "content": {
-    "title": "Tiêu đề nếu có",
-    "text": "Nội dung dùng để phân tích",
-    "tags": ["tu-khoa-1", "tu-khoa-2"],
+    "title": "Giá vàng biến động mạnh",
+    "text": "Mô tả video về diễn biến thị trường vàng.",
+    "tags": ["giá vàng"],
     "language": "vi",
     "thumbnail_url": "https://example.com/thumbnail.jpg",
-    "duration_seconds": 120,
+    "duration_seconds": 4,
     "media": [{
       "role": "thumbnail",
       "position": 0,
       "original_url": "https://example.com/thumbnail.jpg",
-      "status": "NOT_REQUESTED",
-      "storage": null,
+      "status": "STORED",
+      "storage": {
+        "bucket": "thesis-media",
+        "object_key": "images/sha256/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "mime_type": "image/jpeg",
+        "size_bytes": 234567,
+        "stored_at": "2026-11-07T03:00:02Z"
+      },
       "error_code": null
     }],
-    "media_completeness": "COMPLETE"
+    "media_completeness": "COMPLETE",
+    "transcript": {
+      "status": "SUCCESS",
+      "language": "vi",
+      "is_generated": true,
+      "provenance": "youtube_player_android_caption_tracks",
+      "observed_at": "2026-11-07T03:00:01Z",
+      "text": "Giá vàng hôm nay giảm mạnh.\nNgười mua cần theo dõi diễn biến thị trường.",
+      "error_code": null
+    }
   },
   "author": {
-    "external_id": "channel-or-user-id",
-    "username": "username",
-    "display_name": "Tên hiển thị hoặc tòa soạn",
-    "followers": 120000,
-    "verified": true
+    "external_id": "UC0000000000000000000000",
+    "username": null,
+    "display_name": "Kênh minh họa",
+    "followers": null,
+    "verified": null
   },
   "metrics": {
-    "observed_at": "2026-10-15T11:00:00Z",
+    "observed_at": "2026-11-07T03:00:00Z",
     "method": "official_api",
     "views": 150000,
     "likes": 12000,
@@ -142,14 +197,32 @@ Ví dụ dưới dùng trạng thái URL-only khi lưu ảnh bị tắt; khi b�
   "discovery": {
     "method": "target_account",
     "scope": "seed",
-    "target": "channel-or-account",
+    "target": "UC0000000000000000000000",
     "query": null
   },
-  "source_specific": {}
+  "source_specific": {
+    "youtube": {"api": "youtube_data_api_v3", "live_broadcast_content": "none"}
+  }
 }
 ```
 
 Ví dụ JSON trên biểu diễn một event thu thập với một snapshot `metrics` và một đường `discovery`; nó không phải toàn bộ lịch sử của item. Khi gửi lại chính event này, giữ nguyên `event_id` để nhận ra bản gửi trùng; lần cào mới tạo `event_id` mới. Những lần quan sát và đường phát hiện khác của cùng `(source, external_id)` phải được giữ riêng, không thay thế các lần trước.
+
+Nếu phần lấy phụ đề bị timeout, item vẫn được publish; chỉ thay object `content.transcript` bằng kết quả như sau:
+
+```json
+{
+  "status": "FAILED",
+  "language": null,
+  "is_generated": null,
+  "provenance": null,
+  "observed_at": "2026-11-07T03:00:01Z",
+  "text": null,
+  "error_code": "TIMEOUT"
+}
+```
+
+Khung event giống nhau giữa bốn nguồn; các giá trị khác theo dữ liệu nguồn. TikTok giữ caption ở `content.text`, thường `content.title=null`, `is_generated` của transcript hiện giữ `null`; Threads dùng text bài và ảnh đính kèm; News dùng title/tóm tắt RSS với `metrics=null`. Threads/News hiện không phát field transcript. Dữ liệu cũ không có field này vẫn được đọc theo contract hiện tại.
 
 ## 5. Quy tắc ánh xạ chỉ số
 
@@ -166,7 +239,8 @@ Ví dụ JSON trên biểu diễn một event thu thập với một snapshot `m
 ## 6. Quy tắc xử lý data thiếu
 
 - Mọi trường đã định nghĩa nhưng chưa quan sát hoặc chưa xác minh được giá trị phải giữ `null` ở data thô. Không tự điền default value cho thời gian, số đếm, trạng thái, nội dung hoặc định danh.
-- `0` chỉ dùng khi nguồn thực sự cung cấp giá trị bằng không; `false` chỉ dùng khi trạng thái được xác nhận là sai; `[]` chỉ dùng khi đã kiểm tra và tập kết quả thực sự rỗng. Khi chưa biết, dùng `null`.
+- `0` chỉ dùng khi nguồn thực sự cung cấp giá trị bằng không; `false` chỉ dùng khi trạng thái được xác nhận là sai. Mảng nguồn chưa quan sát giữ `null`, mảng xác nhận rỗng dùng `[]`.
+- Field `content.transcript` có thể vắng trên event cũ hoặc nguồn chưa triển khai. Không tự thêm kết quả rỗng giả; nếu đã có object thì tuân theo bảng trạng thái ở mục 4.1.
 - Với post card Threads đã parse đầy đủ, control `Reply` có mặt nhưng ô counter trống được xác nhận là `metrics.comments = 0`; thiếu control, card không đầy đủ hoặc parser lỗi thì giữ `null`.
 - Nếu biết nguyên nhân thiếu data, ghi nhận riêng nguyên nhân như nguồn không cung cấp, không có quyền, lần cào lỗi hoặc trường không áp dụng; giá trị của trường vẫn là `null`.
 - Không chuyển chỉ số không tồn tại của News hoặc YouTube thành `0`.

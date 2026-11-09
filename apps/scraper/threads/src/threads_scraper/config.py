@@ -8,6 +8,8 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from trend_contracts import Source
+from scraper_shared.api.enrichment import collection_defaults
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +24,7 @@ class ScraperSettings:
     search_sort: str = "recent"
     seed_limit: int = 100
     keyword_limit: int = 1000
+    download_images: bool = False
     seed_timeout_seconds: float = 180
     keyword_timeout_seconds: float = 300
     poll_timeout_seconds: float = 3600
@@ -95,6 +98,7 @@ def load_settings() -> ScraperSettings:
     if search_sort not in {"recent", "top"}:
         raise ValueError("THREADS_SEARCH_SORT must be recent or top")
     return ScraperSettings(
+        **collection_defaults(Source.THREADS),
         username=username,
         password=password,
         session_dir=Path(os.getenv("THREADS_SESSION_DIR", "/app/session")),

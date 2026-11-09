@@ -1,0 +1,530 @@
+diff --git a/bertrend/demos/demos_utils/embed_documents_component.py b/bertrend/demos/demos_utils/embed_documents_component.py
+index 5c43c2b..6b49857 100644
+--- a/bertrend/demos/demos_utils/embed_documents_component.py
++++ b/bertrend/demos/demos_utils/embed_documents_component.py
+@@ -4,6 +4,7 @@
+ #  This file is part of BERTrend.
+ import streamlit as st
+ 
++from bertrend import CACHE_PATH
+ from bertrend.demos.demos_utils.i18n import translate
+ from bertrend.demos.demos_utils.icons import SUCCESS_ICON
+ from bertrend.demos.demos_utils.state_utils import SessionStateManager
+@@ -11,9 +12,12 @@ from bertrend.services.embedding_service import EmbeddingService
+ from bertrend.utils.data_loading import TEXT_COLUMN
+ 
+ 
+-def display_embed_documents_component():
++def display_embed_documents_component(include_token_embeddings: bool = True):
+     """
+     Common Streamlit UI component for embedding documents.
++
++    include_token_embeddings preserves token analysis by default. Disable for
++    sentence-only embedding with a persistent batch cache. Errors propagate to UI.
+     """
+     # Embed documents
+     if st.button(translate("embed_documents")):
+@@ -41,6 +45,11 @@ def display_embed_documents_component():
+ 
+             embeddings, token_strings, token_embeddings = embedding_service.embed(
+                 texts=texts,
++                include_token_embeddings=include_token_embeddings,
++                cache_dir=(
++                    CACHE_PATH / "sentence_embeddings"
++                    if not include_token_embeddings else None
++                ),
+             )
+ 
+             SessionStateManager.set(
+diff --git a/bertrend/demos/weak_signals/app.py b/bertrend/demos/weak_signals/app.py
+index be60707..05095ef 100644
+--- a/bertrend/demos/weak_signals/app.py
++++ b/bertrend/demos/weak_signals/app.py
+@@ -159,7 +159,7 @@ def load_data_page():
+ 
+     if "time_filtered_df" in st.session_state:
+         try:
+-            display_embed_documents_component()
++            display_embed_documents_component(include_token_embeddings=False)
+             if SessionStateManager.get("data_embedded", False):
+                 save_state()
+         except Exception as e:
+diff --git a/bertrend/services/embedding_service.py b/bertrend/services/embedding_service.py
+index b55dccd..627010a 100644
+--- a/bertrend/services/embedding_service.py
++++ b/bertrend/services/embedding_service.py
+@@ -3,6 +3,7 @@
+ #  SPDX-License-Identifier: MPL-2.0
+ #  This file is part of BERTrend.
+ import os
++from pathlib import Path
+ from typing import Literal
+ 
+ import numpy as np
+@@ -22,6 +23,7 @@ from bertrend.config.parameters import (
+     EMBEDDING_MAX_SEQ_LENGTH,
+ )
+ from bertrend.services.embedding_client import EmbeddingAPIClient
++from bertrend.services.sentence_embedding_cache import embed_sentences
+ 
+ load_dotenv(override=True)
+ 
+@@ -79,7 +81,12 @@ class EmbeddingService(BaseEmbedder):
+         self.embedding_dtype = embedding_dtype
+ 
+     def embed(
+-        self, texts: list[str] | pd.Series, verbose: bool = False
++        self,
++        texts: list[str] | pd.Series,
++        verbose: bool = False,
++        *,
++        include_token_embeddings: bool = True,
++        cache_dir: str | Path | None = None,
+     ) -> tuple[
+         np.ndarray,
+         list[list[str]] | None,
+@@ -98,6 +105,12 @@ class EmbeddingService(BaseEmbedder):
+             A list of text documents to be embedded.
+         verbose : bool, default=False
+             Level of output details.
++        include_token_embeddings : bool, default=True
++            Preserve token outputs for token-analysis callers. Disable to keep only
++            sentence vectors and bound intermediate memory to one batch.
++        cache_dir : str, Path or None
++            Optional persistent, resumable sentence-vector cache. Used only for
++            local embedding with token outputs disabled. Cache I/O errors propagate.
+ 
+         Returns
+         -------
+@@ -111,7 +124,11 @@ class EmbeddingService(BaseEmbedder):
+         if isinstance(texts, pd.Series):
+             texts = texts.tolist()
+         if self.local:
+-            return self._local_embed_documents(texts)
++            return self._local_embed_documents(
++                texts,
++                include_token_embeddings=include_token_embeddings,
++                cache_dir=cache_dir,
++            )
+         else:
+             return self._remote_embed_documents(texts)
+ 
+@@ -121,7 +138,10 @@ class EmbeddingService(BaseEmbedder):
+         embedding_device: str = EMBEDDING_DEVICE,
+         batch_size: int = EMBEDDING_BATCH_SIZE,
+         max_seq_length: int = EMBEDDING_MAX_SEQ_LENGTH,
+-    ) -> tuple[np.ndarray, list[list[str]], list[np.ndarray]]:
++        *,
++        include_token_embeddings: bool = True,
++        cache_dir: str | Path | None = None,
++    ) -> tuple[np.ndarray, list[list[str]] | None, list[np.ndarray] | None]:
+         """
+         Embed a list of documents using a Sentence Transformer model.
+ 
+@@ -140,6 +160,10 @@ class EmbeddingService(BaseEmbedder):
+             The number of texts to process in each batch. Defaults to 32.
+         max_seq_length : int, optional
+             The maximum sequence length for the model. Defaults to 512.
++        include_token_embeddings : bool, default=True
++            Whether to also calculate and return token outputs.
++        cache_dir : str, Path or None
++            Persistent checkpoint directory for sentence-only embedding.
+ 
+         Returns
+         -------
+@@ -178,6 +202,19 @@ class EmbeddingService(BaseEmbedder):
+             self.batch_size = batch_size
+             logger.debug("Embedding model loaded")
+ 
++        if not include_token_embeddings:
++            return (
++                embed_sentences(
++                    self.embedding_model,
++                    texts,
++                    model_name=self.embedding_model_name,
++                    batch_size=batch_size,
++                    cache_dir=Path(cache_dir) if cache_dir is not None else None,
++                ),
++                None,
++                None,
++            )
++
+         # Calculate the number of batches
+         num_batches = (len(texts) + batch_size - 1) // batch_size
+ 
+diff --git a/bertrend/services/sentence_embedding_cache.py b/bertrend/services/sentence_embedding_cache.py
+new file mode 100644
+index 0000000..cc2378d
+--- /dev/null
++++ b/bertrend/services/sentence_embedding_cache.py
+@@ -0,0 +1,176 @@
++"""Bound sentence-embedding memory and checkpoint completed batches on disk."""
++
++import fcntl
++import hashlib
++import json
++from importlib.metadata import version
++from pathlib import Path
++
++import numpy as np
++import torch
++from loguru import logger
++from sentence_transformers import SentenceTransformer
++from tqdm import tqdm
++
++
++def _cache_key(
++    model: SentenceTransformer, texts: list[str], model_name: str, batch_size: int
++) -> str:
++    """Hash ordered texts, actual model weights and encoding settings; return a cache key.
++
++    Model/tokenizer inspection errors propagate to prevent unsafe cache reuse.
++    """
++    digest = hashlib.sha256()
++    settings = {
++        "format": 1,
++        "model": model_name,
++        "max_seq_length": model.max_seq_length,
++        "batch_size": batch_size,
++        "normalize_embeddings": False,
++        "output_dtype": "float32",
++        "device": str(model.device),
++        "model_config": model._model_config,
++        "module_configs": {
++            name: module.get_config_dict()
++            for name, module in model.named_children()
++            if hasattr(module, "get_config_dict")
++        },
++        "prompts": model.prompts,
++        "default_prompt_name": model.default_prompt_name,
++        "versions": {
++            package: version(package)
++            for package in ("sentence-transformers", "transformers", "torch", "numpy")
++        },
++    }
++    digest.update(json.dumps(settings, sort_keys=True).encode("utf-8"))
++    tokenizer_config = json.loads(model.tokenizer.backend_tokenizer.to_str())
++    # Fast tokenizers mutate these fields while encoding each batch. Encoding
++    # controls them through max_seq_length and the batch inputs, already keyed above.
++    tokenizer_config.pop("padding", None)
++    tokenizer_config.pop("truncation", None)
++    digest.update(json.dumps(tokenizer_config, sort_keys=True).encode("utf-8"))
++    # Hash weights without retaining a second full model or relying on a mutable model ID.
++    for name, tensor in model.state_dict().items():
++        digest.update(name.encode("utf-8"))
++        digest.update(str((tuple(tensor.shape), tensor.dtype)).encode("utf-8"))
++        raw = tensor.detach().cpu().contiguous().reshape(-1).view(torch.uint8)
++        digest.update(memoryview(raw.numpy()))
++    for text in texts:
++        encoded = text.encode("utf-8")
++        digest.update(len(encoded).to_bytes(8, "big"))
++        digest.update(encoded)
++    return digest.hexdigest()
++
++
++def _encode_batch(
++    model: SentenceTransformer, texts: list[str], batch_size: int
++) -> np.ndarray:
++    """Return finite float32 sentence vectors for texts; raise ValueError on bad output."""
++    vectors = np.asarray(
++        model.encode(
++            texts,
++            batch_size=batch_size,
++            show_progress_bar=False,
++            output_value="sentence_embedding",
++            convert_to_numpy=True,
++            normalize_embeddings=False,
++        ),
++        dtype=np.float32,
++    )
++    if vectors.ndim != 2 or vectors.shape[0] != len(texts) or not np.isfinite(vectors).all():
++        raise ValueError("Encoder returned invalid sentence embeddings")
++    return vectors
++
++
++def _save_progress(path: Path, completed: int) -> None:
++    """Atomically record the durable row count at path; propagate filesystem errors."""
++    temporary = path.with_suffix(".tmp")
++    temporary.write_text(json.dumps({"completed": completed}), encoding="utf-8")
++    temporary.replace(path)
++
++
++def _embed_cached(
++    model: SentenceTransformer, texts: list[str], batch_size: int, directory: Path
++) -> np.ndarray:
++    """Resume ordered batches under the caller's lock and return a read-only memmap.
++
++    Invalid checkpoints raise ValueError; encoder and filesystem errors propagate.
++    A batch is checkpointed only after its vectors have been flushed to disk.
++    """
++    vectors_path = directory / "sentences.npy"
++    progress_path = directory / "progress.json"
++    completed = 0
++    vectors = None
++    if progress_path.exists():
++        completed = json.loads(progress_path.read_text(encoding="utf-8"))["completed"]
++        vectors = np.load(vectors_path, mmap_mode="r+", allow_pickle=False)
++        if (
++            type(completed) is not int
++            or not 0 <= completed <= len(texts)
++            or (completed != len(texts) and completed % batch_size != 0)
++            or vectors.ndim != 2
++            or vectors.shape[0] != len(texts)
++            or vectors.dtype != np.float32
++        ):
++            raise ValueError(f"Invalid sentence-embedding checkpoint: {directory}")
++        logger.info("Sentence cache: resuming {}/{} documents", completed, len(texts))
++
++    for start in tqdm(
++        range(completed, len(texts), batch_size), desc="Embedding sentence batches"
++    ):
++        end = min(start + batch_size, len(texts))
++        batch = _encode_batch(model, texts[start:end], batch_size)
++        if vectors is None:
++            vectors = np.lib.format.open_memmap(
++                vectors_path, mode="w+", dtype=np.float32,
++                shape=(len(texts), batch.shape[1]),
++            )
++        if batch.shape[1] != vectors.shape[1]:
++            raise ValueError("Encoder changed sentence-embedding dimensions")
++        vectors[start:end] = batch
++        vectors.flush()
++        _save_progress(progress_path, end)
++    logger.info("Sentence cache ready: {}", directory)
++    return np.load(vectors_path, mmap_mode="r", allow_pickle=False)
++
++
++def embed_sentences(
++    model: SentenceTransformer,
++    texts: list[str],
++    *,
++    model_name: str,
++    batch_size: int,
++    cache_dir: Path | None = None,
++) -> np.ndarray:
++    """Return ordered sentence vectors with at most one batch of intermediate outputs.
++
++    model/texts identify the encoder and documents; batch_size bounds inference.
++    cache_dir optionally stores a locked, resumable memmap keyed by data and model.
++    Empty input returns shape (0, embedding_dimension). Invalid batches or outputs
++    raise ValueError; model and filesystem errors propagate without losing progress.
++    """
++    if batch_size < 1:
++        raise ValueError("Embedding batch_size must be positive")
++    if not texts:
++        return np.empty((0, model.get_sentence_embedding_dimension()), dtype=np.float32)
++    if cache_dir is not None:
++        directory = cache_dir / _cache_key(model, texts, model_name, batch_size)
++        directory.mkdir(parents=True, exist_ok=True)
++        # Serialize concurrent requests for identical inputs so checkpoints cannot race.
++        with (directory / "cache.lock").open("a") as lock:
++            fcntl.flock(lock, fcntl.LOCK_EX)
++            try:
++                return _embed_cached(model, texts, batch_size, directory)
++            finally:
++                fcntl.flock(lock, fcntl.LOCK_UN)
++
++    vectors = None
++    for start in tqdm(range(0, len(texts), batch_size), desc="Embedding sentence batches"):
++        end = min(start + batch_size, len(texts))
++        batch = _encode_batch(model, texts[start:end], batch_size)
++        if vectors is None:
++            vectors = np.empty((len(texts), batch.shape[1]), dtype=np.float32)
++        if batch.shape[1] != vectors.shape[1]:
++            raise ValueError("Encoder changed sentence-embedding dimensions")
++        vectors[start:end] = batch
++    return vectors
+diff --git a/bertrend/tests/services/embedding/test_sentence_cache.py b/bertrend/tests/services/embedding/test_sentence_cache.py
+new file mode 100644
+index 0000000..d45a3a7
+--- /dev/null
++++ b/bertrend/tests/services/embedding/test_sentence_cache.py
+@@ -0,0 +1,188 @@
++"""Test bounded sentence output, cache identity and recovery after interruption."""
++
++import json
++from concurrent.futures import ThreadPoolExecutor
++from pathlib import Path
++from types import SimpleNamespace
++
++import numpy as np
++import pandas as pd
++import pytest
++import torch
++
++from bertrend.services.embedding_service import EmbeddingService
++from bertrend.services.sentence_embedding_cache import embed_sentences
++
++
++class FakeTokenizer:
++    """Expose a serializable tokenizer identity for deterministic cache tests."""
++
++    def to_str(self) -> str:
++        """Return the fixed tokenizer configuration; no external I/O is performed."""
++        return '{"tokenizer": "test"}'
++
++
++class FakeEncoder(torch.nn.Module):
++    """Encode small vectors and optionally fail one batch to simulate interrupted inference."""
++
++    def __init__(self, fail_call: int | None = None) -> None:
++        """Set the failing call number, model identity and call history; return no value."""
++        super().__init__()
++        self.weight = torch.nn.Parameter(torch.ones(1))
++        self.max_seq_length = 128
++        self.device = "cpu"
++        self._model_config = {}
++        self.prompts = {}
++        self.default_prompt_name = None
++        self.tokenizer = SimpleNamespace(backend_tokenizer=FakeTokenizer())
++        self.calls = []
++        self.fail_call = fail_call
++
++    def get_sentence_embedding_dimension(self) -> int:
++        """Return three output dimensions for empty-input handling."""
++        return 3
++
++    def encode(self, texts: list[str], **kwargs) -> np.ndarray:
++        """Record texts/options and return deterministic vectors; optionally raise RuntimeError."""
++        self.calls.append((list(texts), kwargs))
++        if len(self.calls) == self.fail_call:
++            raise RuntimeError("Simulated interruption")
++        assert kwargs["output_value"] == "sentence_embedding"
++        assert kwargs["convert_to_numpy"] is True
++        assert len(texts) <= kwargs["batch_size"]
++        return np.array(
++            [[len(text), sum(map(ord, text)), 1] for text in texts], dtype=np.float32
++        )
++
++
++def test_sentence_vectors_preserve_order_and_bound_batch_size() -> None:
++    """Verify output order and that no inference call requests token outputs or excess rows."""
++    model = FakeEncoder()
++    result = embed_sentences(model, ["ba", "a", "cccc"], model_name="fake", batch_size=2)
++    np.testing.assert_array_equal(result, [[2, 195, 1], [1, 97, 1], [4, 396, 1]])
++    assert result.dtype == np.float32
++    assert [len(texts) for texts, _ in model.calls] == [2, 1]
++
++
++def test_cache_hit_does_not_repeat_inference(tmp_path: Path) -> None:
++    """Verify an identical request reuses its disk-backed matrix without encoding again."""
++    model = FakeEncoder()
++    first = embed_sentences(model, ["a", "b", "c"], model_name="fake", batch_size=2, cache_dir=tmp_path)
++    second = embed_sentences(model, ["a", "b", "c"], model_name="fake", batch_size=2, cache_dir=tmp_path)
++    np.testing.assert_array_equal(first, second)
++    assert isinstance(second, np.memmap)
++    assert not second.flags.writeable
++    assert len(model.calls) == 2
++
++
++def test_batch_tokenizer_state_does_not_invalidate_cache(tmp_path: Path) -> None:
++    """Ignore mutable padding/truncation state while retaining the tokenizer's actual identity."""
++    model = FakeEncoder()
++    first = embed_sentences(model, ["a", "b"], model_name="fake", batch_size=2, cache_dir=tmp_path)
++    model.tokenizer.backend_tokenizer = SimpleNamespace(
++        to_str=lambda: '{"tokenizer": "test", "padding": {"length": 12}, "truncation": {"max_length": 128}}'
++    )
++    second = embed_sentences(model, ["a", "b"], model_name="fake", batch_size=2, cache_dir=tmp_path)
++    np.testing.assert_array_equal(first, second)
++    assert len(model.calls) == 1
++
++
++def test_resume_keeps_only_successful_batches(tmp_path: Path) -> None:
++    """Verify an interrupted request resumes at the first uncheckpointed batch, with no gaps."""
++    model = FakeEncoder(fail_call=2)
++    texts = ["a", "b", "c", "d", "e"]
++    with pytest.raises(RuntimeError, match="Simulated interruption"):
++        embed_sentences(model, texts, model_name="fake", batch_size=2, cache_dir=tmp_path)
++    progress = next(tmp_path.glob("*/progress.json"))
++    assert json.loads(progress.read_text())["completed"] == 2
++    resumed = FakeEncoder()
++    result = embed_sentences(resumed, texts, model_name="fake", batch_size=2, cache_dir=tmp_path)
++    assert [batch for batch, _ in resumed.calls] == [["c", "d"], ["e"]]
++    np.testing.assert_array_equal(result[:, 1], [97, 98, 99, 100, 101])
++
++
++@pytest.mark.parametrize("change", ["content", "order", "model_name", "weights", "length", "batch", "tokenizer", "prompt"])
++def test_cache_identity_rejects_stale_inputs(tmp_path: Path, change: str) -> None:
++    """Require new inference after data, weights, tokenizer or encoding configuration changes."""
++    model = FakeEncoder()
++    embed_sentences(model, ["a", "b"], model_name="fake", batch_size=2, cache_dir=tmp_path)
++    model.calls.clear()
++    texts, name, batch_size = ["a", "b"], "fake", 2
++    if change == "content":
++        texts = ["a", "c"]
++    elif change == "order":
++        texts.reverse()
++    elif change == "model_name":
++        name = "different"
++    elif change == "weights":
++        with torch.no_grad():
++            model.weight.add_(1)
++    elif change == "length":
++        model.max_seq_length = 64
++    elif change == "batch":
++        batch_size = 1
++    elif change == "tokenizer":
++        model.tokenizer.backend_tokenizer = SimpleNamespace(to_str=lambda: '{"tokenizer": "changed"}')
++    elif change == "prompt":
++        model.prompts = {"query": "prefix: "}
++        model.default_prompt_name = "query"
++    embed_sentences(model, texts, model_name=name, batch_size=batch_size, cache_dir=tmp_path)
++    assert model.calls
++    assert len(list(tmp_path.glob("*/progress.json"))) == 2
++
++
++def test_corrupt_progress_is_reported(tmp_path: Path) -> None:
++    """Reject an impossible checkpoint instead of silently accepting stale or missing rows."""
++    model = FakeEncoder()
++    embed_sentences(model, ["a", "b"], model_name="fake", batch_size=2, cache_dir=tmp_path)
++    next(tmp_path.glob("*/progress.json")).write_text('{"completed": 3}')
++    with pytest.raises(ValueError, match="Invalid sentence-embedding checkpoint"):
++        embed_sentences(model, ["a", "b"], model_name="fake", batch_size=2, cache_dir=tmp_path)
++
++
++def test_concurrent_requests_share_one_checkpoint(tmp_path: Path) -> None:
++    """Serialize duplicate requests so each batch is computed once and both results agree."""
++    model = FakeEncoder()
++    with ThreadPoolExecutor(max_workers=2) as executor:
++        requests = [
++            executor.submit(
++                embed_sentences, model, ["a", "b", "c"],
++                model_name="fake", batch_size=2, cache_dir=tmp_path,
++            )
++            for _ in range(2)
++        ]
++        results = [request.result(timeout=30) for request in requests]
++    np.testing.assert_array_equal(results[0], results[1])
++    assert len(model.calls) == 2
++
++
++@pytest.mark.parametrize("bad_value", [float("nan"), float("inf")])
++def test_invalid_vectors_are_not_checkpointed(tmp_path: Path, monkeypatch, bad_value: float) -> None:
++    """Reject nonfinite encoder outputs without writing a successful checkpoint."""
++    model = FakeEncoder()
++    monkeypatch.setattr(model, "encode", lambda *args, **kwargs: np.full((1, 3), bad_value))
++    with pytest.raises(ValueError, match="invalid sentence embeddings"):
++        embed_sentences(model, ["a"], model_name="fake", batch_size=2, cache_dir=tmp_path)
++    assert not list(tmp_path.glob("*/progress.json"))
++
++
++def test_empty_input_and_invalid_batch_size(tmp_path: Path) -> None:
++    """Return an empty matrix without disk/inference work and reject a nonpositive batch size."""
++    model = FakeEncoder()
++    result = embed_sentences(model, [], model_name="fake", batch_size=2, cache_dir=tmp_path)
++    assert result.shape == (0, 3)
++    assert not model.calls
++    assert not list(tmp_path.iterdir())
++    with pytest.raises(ValueError, match="positive"):
++        embed_sentences(model, ["a"], model_name="fake", batch_size=0)
++
++
++def test_service_sentence_mode_accepts_series_and_returns_no_tokens(tmp_path: Path) -> None:
++    """Verify public service routing preserves the tuple API and excludes token outputs."""
++    service = EmbeddingService(local=True, model_name="fake")
++    service.embedding_model = FakeEncoder()
++    vectors, strings, tokens = service.embed(
++        pd.Series(["a", "b"]), include_token_embeddings=False, cache_dir=tmp_path
++    )
++    assert vectors.shape == (2, 3)
++    assert strings is None and tokens is None

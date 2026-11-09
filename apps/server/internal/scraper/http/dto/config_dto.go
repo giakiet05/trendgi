@@ -31,6 +31,8 @@ type schedulePayload struct {
 // runtimeOverridesPayload represents the shared request and response JSON shape.
 type runtimeOverridesPayload struct {
 	SeedItemLimit         *int     `json:"seed_item_limit,omitempty"`
+	DownloadImages        *bool    `json:"download_images,omitempty"`
+	FetchTranscript       *bool    `json:"fetch_transcript,omitempty"`
 	KeywordItemLimit      *int     `json:"keyword_item_limit,omitempty"`
 	SeedTimeoutSeconds    *float64 `json:"seed_timeout_seconds,omitempty"`
 	KeywordTimeoutSeconds *float64 `json:"keyword_timeout_seconds,omitempty"`
@@ -147,6 +149,8 @@ func decodeRuntimeOverrides(raw json.RawMessage) (*model.RuntimeOverrides, error
 // toModel converts the public runtime override payload to the domain model.
 func (p runtimeOverridesPayload) toModel() *model.RuntimeOverrides {
 	return &model.RuntimeOverrides{
+		DownloadImages:        p.DownloadImages,
+		FetchTranscript:       p.FetchTranscript,
 		SeedItemLimit:         p.SeedItemLimit,
 		KeywordItemLimit:      p.KeywordItemLimit,
 		SeedTimeoutSeconds:    p.SeedTimeoutSeconds,
@@ -185,6 +189,8 @@ func newRuntimeOverridesPayload(overrides *model.RuntimeOverrides) *runtimeOverr
 		return nil
 	}
 	return &runtimeOverridesPayload{
+		DownloadImages:        overrides.DownloadImages,
+		FetchTranscript:       overrides.FetchTranscript,
 		SeedItemLimit:         overrides.SeedItemLimit,
 		KeywordItemLimit:      overrides.KeywordItemLimit,
 		SeedTimeoutSeconds:    overrides.SeedTimeoutSeconds,

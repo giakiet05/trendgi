@@ -1,5 +1,8 @@
 # Existing subtitle experiment
 
+For resumable JSONL enrichment using the production adapters, see
+[the backfill script](README.backfill.md). The historical experiment below remains unchanged.
+
 Probe Vietnamese subtitle text from existing TikTok and YouTube videos, without
 fetching audio/video files, running speech recognition, or changing production
 scrapers. The experiment uses Python's standard library and an existing Docker

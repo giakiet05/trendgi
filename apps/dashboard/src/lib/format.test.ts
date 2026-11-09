@@ -13,6 +13,12 @@ describe('observed values and timestamps',()=>{
 
 describe('source admission forms',()=>{
   it('omits blank overrides while retaining an explicit zero delay',()=>{expect(parseOverrides('threads',{seed_item_limit:'',target_delay_seconds:'0'})).toEqual({target_delay_seconds:0});expect(parseOverrides('news',{})).toBeNull();});
+  it('preserves explicit collection flags and rejects unsupported or coerced booleans',()=>{
+    expect(parseOverrides('youtube',{download_images:'false',fetch_transcript:'true'})).toEqual({download_images:false,fetch_transcript:true});
+    expect(()=>parseOverrides('threads',{fetch_transcript:'false'})).toThrow();
+    expect(()=>parseOverrides('news',{download_images:'false'})).toThrow();
+    expect(()=>parseOverrides('youtube',{fetch_transcript:'1'})).toThrow();
+  });
   it.each([['news',{worker_count:'0'}],['news',{item_limit_per_feed:'1.2'}],['threads',{seed_item_limit:'Infinity'}],['threads',{worker_count:'1'}],['tiktok',{target_delay_min_seconds:'4',target_delay_max_seconds:'2'}]] as const)('rejects unsupported or invalid %s overrides',(source,values)=>{expect(()=>parseOverrides(source,{...values})).toThrow();});
   it('requires valid schedule fields',()=>{const schedule={is_enabled:false,timezone:'Asia/Ho_Chi_Minh',anchor_time:'06:00',interval_minutes:30};expect(()=>validateSchedule(schedule)).not.toThrow();for(const delta of [{timezone:'Local'},{timezone:'not/a-zone'},{anchor_time:'25:00'},{interval_minutes:0}])expect(()=>validateSchedule({...schedule,...delta})).toThrow();});
   it('normalizes handles and requires platform-specific configuration',()=>{

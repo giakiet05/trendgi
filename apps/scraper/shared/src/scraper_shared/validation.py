@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
+from scraper_shared.transcripts.validation import validate_transcript
 
 from trend_contracts import (
     Author,
@@ -110,7 +111,7 @@ def validate_raw_post(event: RawPostEvent) -> None:
     content_fields = set(Content.__required_keys__)
     if value["schema_version"] == 1:
         content_fields -= {"media", "media_completeness"}
-    content = _object(value["content"], "event.content", content_fields)
+    content = _object(value["content"], "event.content", content_fields, {"transcript"})
     for field in ("title", "text", "language", "thumbnail_url"):
         _string(content[field], f"event.content.{field}", nullable=True)
     tags = content["tags"]
@@ -119,6 +120,10 @@ def validate_raw_post(event: RawPostEvent) -> None:
     _count(content["duration_seconds"], "event.content.duration_seconds")
     if value["schema_version"] == 2:
         validate_media(content)
+    if "transcript" in content:
+        if value["source"] not in {Source.TIKTOK, Source.YOUTUBE} or value["content_type"] != ContentType.VIDEO:
+            raise ValueError("Transcript enrichment requires a TikTok or YouTube video")
+        validate_transcript(content["transcript"])
 
     author = _object(value["author"], "event.author", set(Author.__required_keys__))
     for field in ("external_id", "username", "display_name"):

@@ -1,0 +1,41 @@
+[global]
+language = "English"
+
+[bertopic_model]
+# Keep Vietnamese characters in BERTopic's keyword preprocessing.
+language = "multilingual"
+top_n_words = 10
+verbose = true
+representation_model = ["MaximalMarginalRelevance"]
+zeroshot_topic_list = []
+zeroshot_min_similarity = 0
+
+[umap_model]
+n_neighbors = 5
+n_components = 5
+min_dist = 0.0
+metric = "cosine"
+random_state = 42
+
+[hdbscan_model]
+min_cluster_size = 5
+min_samples = 2
+metric = "euclidean"
+cluster_selection_method = "eom"
+prediction_data = true
+cluster_selection_persistence = 0.0
+
+[vectorizer_model]
+ngram_range = [1, 2]
+# Omit stop_words: upstream passes a literal false through to CountVectorizer.
+min_df = 1
+
+[ctfidf_model]
+bm25_weighting = false
+reduce_frequent_words = true
+
+[mmr_model]
+diversity = 0.3
+
+[reduce_outliers]
+strategy = "c-tf-idf"

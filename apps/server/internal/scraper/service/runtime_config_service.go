@@ -11,7 +11,7 @@ import (
 
 // RuntimeConfigClient fetches the safe startup projection from a fixed scraper.
 type RuntimeConfigClient interface {
-	RuntimeDefaults(context.Context, model.Source) (map[string]float64, error)
+	RuntimeDefaults(context.Context, model.Source) (map[string]any, error)
 }
 
 // RuntimeConfigService reads actual environment-backed defaults without storing them.

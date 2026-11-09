@@ -1,5 +1,5 @@
 import { ApiError } from '../data/client';
-import type { Schedule, SeedInput, Source } from '../data/contracts';
+import type { RuntimeValues, Schedule, SeedInput, Source } from '../data/contracts';
 
 export const overrideFields: Record<Source, string[]> = {
   threads: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_seconds'],
@@ -9,6 +9,10 @@ export const overrideFields: Record<Source, string[]> = {
 };
 export const fieldLabels: Record<string, string> = {
   seed_item_limit: 'Items per seed', keyword_item_limit: 'Items per keyword', seed_timeout_seconds: 'Seed timeout (seconds)', keyword_timeout_seconds: 'Keyword timeout (seconds)', poll_timeout_seconds: 'Run timeout (seconds)', request_timeout_seconds: 'Request timeout (seconds)', target_delay_seconds: 'Target delay (seconds)', target_delay_min_seconds: 'Minimum delay (seconds)', target_delay_max_seconds: 'Maximum delay (seconds)', worker_count: 'Worker count', item_limit_per_feed: 'Items per RSS feed',
+};
+export const collectionOptionFields: Record<Source, string[]> = {
+  threads: ['download_images'], tiktok: ['download_images', 'fetch_transcript'],
+  youtube: ['download_images', 'fetch_transcript'], news: [],
 };
 
 /** Return a stable field-level error compatible with real backend errors. */
@@ -23,10 +27,15 @@ export function validateSchedule(schedule: Schedule): void {
 }
 
 /** Omit blank overrides and reject nonfinite, negative, or unsupported values. */
-export function parseOverrides(source: Source, values: Record<string, string>): Record<string, number> | null {
-  const parsed: Record<string, number> = {};
+export function parseOverrides(source: Source, values: Record<string, string>): RuntimeValues | null {
+  const parsed: RuntimeValues = {};
   for (const [field, raw] of Object.entries(values)) {
     if (!raw.trim()) continue;
+    if (collectionOptionFields[source].includes(field)) {
+      if (raw !== 'true' && raw !== 'false') invalid(`runtime_overrides.${field}`, 'Choose On, Off, or Inherit default.');
+      parsed[field] = raw === 'true';
+      continue;
+    }
     if (!overrideFields[source].includes(field)) invalid(`runtime_overrides.${field}`, 'This setting is not supported by this source.');
     const value = Number(raw);
     const delay = field.includes('delay');
@@ -34,7 +43,7 @@ export function parseOverrides(source: Source, values: Record<string, string>): 
     if (!Number.isFinite(value) || (delay ? value < 0 : value <= 0) || (integer && !Number.isInteger(value))) invalid(`runtime_overrides.${field}`, integer ? 'Enter a positive integer.' : delay ? 'Enter a non-negative number.' : 'Enter a positive number.');
     parsed[field] = value;
   }
-  if (parsed.target_delay_min_seconds != null && parsed.target_delay_max_seconds != null && parsed.target_delay_min_seconds > parsed.target_delay_max_seconds) invalid('runtime_overrides.target_delay_min_seconds', 'The minimum delay cannot exceed the maximum delay.');
+  if (typeof parsed.target_delay_min_seconds === 'number' && typeof parsed.target_delay_max_seconds === 'number' && parsed.target_delay_min_seconds > parsed.target_delay_max_seconds) invalid('runtime_overrides.target_delay_min_seconds', 'The minimum delay cannot exceed the maximum delay.');
   return Object.keys(parsed).length ? parsed : null;
 }
 

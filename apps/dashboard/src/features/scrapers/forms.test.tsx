@@ -24,6 +24,19 @@ describe('source-specific forms',()=>{
 });
 
 describe('config editing',()=>{
+  it('saves collection off explicitly and restores inheritance without losing false',async()=>{
+    const user=userEvent.setup(),config=structuredClone(demoSnapshot().configs.find(c=>c.source==='youtube')!);
+    mount(<ConfigForm config={config}/>);
+    await user.selectOptions(screen.getByLabelText('Download images'),'false');
+    await user.selectOptions(screen.getByLabelText('Fetch video transcripts'),'false');
+    await user.click(screen.getByRole('button',{name:'Save configuration'}));
+    await waitFor(()=>expect(demoSnapshot().configs.find(c=>c.source==='youtube')?.runtime_overrides).toEqual({download_images:false,fetch_transcript:false}));
+    expect(screen.getByLabelText('Download images')).toHaveValue('false');
+    await user.selectOptions(screen.getByLabelText('Download images'),'');
+    await user.selectOptions(screen.getByLabelText('Fetch video transcripts'),'');
+    await user.click(screen.getByRole('button',{name:'Save configuration'}));
+    await waitFor(()=>expect(demoSnapshot().configs.find(c=>c.source==='youtube')?.runtime_overrides).toBeNull());
+  });
   it('disables unchanged saves and resets schedule and overrides without writing',async()=>{
     const user=userEvent.setup(),original=structuredClone(demoSnapshot().configs[0]);
     mount(<ConfigForm config={original}/>);

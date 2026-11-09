@@ -5,6 +5,8 @@ import json
 import math
 import os
 from pathlib import Path
+from trend_contracts import Source
+from scraper_shared.api.enrichment import collection_defaults
 import re
 from typing import Literal
 
@@ -18,6 +20,8 @@ class ScraperSettings:
     keywords_path: Path = Path("/app/config/keywords.json")
     seed_limit: int = 100
     keyword_limit: int = 1000
+    download_images: bool = False
+    fetch_transcript: bool = True
     keyword_search_surface: Literal["top", "video"] = "top"
     seed_timeout_seconds: float = 180
     keyword_timeout_seconds: float = 300
@@ -197,6 +201,7 @@ def load_settings() -> ScraperSettings:
     ):
         _ordered_range(numeric, minimum_name, maximum_name)
     return ScraperSettings(
+        **collection_defaults(Source.TIKTOK),
         session_dir=Path(os.getenv("TIKTOK_SESSION_DIR", "/app/session")),
         seeds_path=Path(os.getenv("TIKTOK_SEEDS_PATH", "/app/config/seeds.json")),
         keywords_path=Path(os.getenv("TIKTOK_KEYWORDS_PATH", "/app/config/keywords.json")),

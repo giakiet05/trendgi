@@ -21,6 +21,7 @@ from scraper_shared.api.commands import PollCommand, command_settings, prepare_c
 from scraper_shared.logging import log_event
 from scraper_shared.batches import PollBatches
 from scraper_shared.media import MediaArchiver
+from scraper_shared.api.enrichment import validate_image_storage
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from threads_scraper.browser import open_browser
 from threads_scraper.collector import collect_keyword, collect_profile
@@ -99,7 +100,9 @@ class ThreadsScraperService:
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing."""
 
-        return prepare_command(command, Source.THREADS, self._settings)
+        prepared = prepare_command(command, Source.THREADS, self._settings)
+        validate_image_storage(prepared, self._archiver)
+        return prepared
 
     def run_poll(
         self, selected_targets: list[str] | None = None, output_root: Path | None = None,
@@ -126,7 +129,8 @@ class ThreadsScraperService:
         failed = 0
         completed = 0
         fatal: BrowserError | None = None
-        batches = PollBatches(self._publisher, self._archiver, deadline.expires_at, progress=progress,
+        archiver = self._archiver if command is None or settings.download_images else None
+        batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
                               make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), failed, count, None, batches.counts.snapshot()))
 
         def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:

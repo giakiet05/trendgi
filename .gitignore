@@ -56,7 +56,13 @@ tmp/
 
 # Local experiment datasets, model weights and generated reviews
 /experiments/**/data/
+/experiments/**/input/
+/experiments/**/inputs/
 /experiments/**/output/
+/experiments/**/outputs/
+/experiments/**/cache/
+/experiments/**/temp/
+/experiments/**/*.tmp
 /experiments/**/.backups/
 
 # Legacy reference source code
