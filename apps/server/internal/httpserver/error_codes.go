@@ -45,3 +45,6 @@ const (
 	// ErrorCodeInternalServerError identifies an unexpected Backend failure.
 	ErrorCodeInternalServerError ErrorCode = "INTERNAL_SERVER_ERROR"
 )
+
+// ErrorCodeControlConflict identifies stale or invalid run control transitions.
+const ErrorCodeControlConflict ErrorCode = "SCRAPER_CONTROL_CONFLICT"

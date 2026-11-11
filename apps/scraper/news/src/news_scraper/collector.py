@@ -6,6 +6,8 @@ deduplication are adapted from ``apps/experiments/news/news_experiment.py``.
 
 from __future__ import annotations
 
+from scraper_shared.control import checkpoint, PollCancelled
+
 import gzip
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -19,7 +21,7 @@ from xml.etree import ElementTree
 from trend_contracts import RawPostEvent
 
 from news_scraper.config import PublisherSeed
-from news_scraper.parser import host_matches, merge_event, parse_feed, parse_feed_events
+from news_scraper.parser import host_matches, parse_feed, parse_feed_events
 from scraper_shared.logging import log_event
 
 
@@ -40,14 +42,13 @@ class FeedResult:
 
 @dataclass(frozen=True, slots=True)
 class PublisherResult:
-    """Summarize a publisher crawl after cross-feed deduplication."""
+    """Summarize feed coverage without retaining already delivered article events."""
 
     publisher: PublisherSeed
     feeds_discovered: int
     feeds_collected: int
     feed_failures: int
     item_occurrences: int
-    events: list[RawPostEvent]
 
 
 class RssIndexParser(HTMLParser):
@@ -161,52 +162,40 @@ def collect_publisher(
     logger: logging.Logger,
     poll_id: str,
     fetch: Callable[[str, float, int, str], bytes] = fetch_url,
+    *,
+    on_feed: Callable[[FeedResult], None],
 ) -> PublisherResult:
-    """Collect publisher feeds concurrently and deduplicate their articles."""
+    """Deliver each completed feed on the owner thread, then return coverage counters.
 
-    results: list[FeedResult] = []
-    failures = 0
+    on_feed handles publication/deduplication and may raise a delivery error,
+    which aborts collection without retry. Outstanding requests remain bounded
+    by workers and their existing timeouts; pause/cancel is acknowledged only
+    after the current wave has drained.
+    """
+
+    collected = failures = item_occurrences = 0
     with ThreadPoolExecutor(max_workers=min(workers, len(feed_urls))) as executor:
-        futures = {
-            executor.submit(collect_feed, publisher, feed_url, limit_per_feed, timeout, fetch): feed_url
-            for feed_url in feed_urls
-        }
-        for future in as_completed(futures):
-            feed_url = futures[future]
+        for offset in range(0, len(feed_urls), workers):
             try:
-                results.append(future.result())
-            except (OSError, ValueError, ElementTree.ParseError) as error:
-                failures += 1
-                log_event(
-                    logger,
-                    logging.ERROR,
-                    "feed_failed",
-                    source="news",
-                    poll_id=poll_id,
-                    target_id=feed_url,
-                    error_code=type(error).__name__,
-                )
+                checkpoint()
+            except PollCancelled:
+                break
+            futures = {
+                executor.submit(collect_feed, publisher, url, limit_per_feed, timeout, fetch): url
+                for url in feed_urls[offset:offset + workers]
+            }
+            for future in as_completed(futures):
+                feed_url = futures.pop(future)
+                try:
+                    result = future.result()
+                except (OSError, ValueError, ElementTree.ParseError) as error:
+                    failures += 1
+                    log_event(logger, logging.ERROR, "feed_failed", source="news", poll_id=poll_id,
+                              target_id=feed_url, error_code=type(error).__name__)
+                    continue
+                collected += 1
+                item_occurrences += len(result.events)
+                # Delivery errors must not be classified as fetch/parse failures.
+                on_feed(result)
 
-    unique: dict[str, RawPostEvent] = {}
-    item_occurrences = 0
-    for result in sorted(results, key=lambda value: value.url):
-        item_occurrences += len(result.events)
-        for event in result.events:
-            identity = event["external_id"]
-            if identity in unique:
-                merge_event(unique[identity], event)
-            else:
-                unique[identity] = event
-    events = sorted(
-        unique.values(),
-        key=lambda event: (event["published_at"] is not None, event["published_at"] or "", event["external_id"]),
-        reverse=True,
-    )
-    return PublisherResult(
-        publisher=publisher,
-        feeds_discovered=len(feed_urls),
-        feeds_collected=len(results),
-        feed_failures=failures,
-        item_occurrences=item_occurrences,
-        events=events,
-    )
+    return PublisherResult(publisher, len(feed_urls), collected, failures, item_occurrences)

@@ -123,3 +123,31 @@ func emptyRunBody(c *gin.Context) bool {
 	}
 	return true
 }
+
+// Control validates the closed revision body and requests an asynchronous action.
+func (h *RunHandler) Control(c *gin.Context) {
+	var input struct {
+		Expected *int64 `json:"expected_control_revision"`
+	}
+	if err := httpserver.DecodeJSONBody(c.Request, &input); err != nil {
+		writeScraperError(c, h.logger, "decode run control failed", "", err)
+		return
+	}
+	if input.Expected == nil || *input.Expected < 0 {
+		writeScraperError(c, h.logger, "invalid run control", "", model.NewValidationError("expected_control_revision", "is required and must be non-negative"))
+		return
+	}
+	service, ok := h.service.(interface {
+		ControlRun(context.Context, string, string, int64) (model.ScraperRun, error)
+	})
+	if !ok {
+		writeScraperError(c, h.logger, "control unavailable", "", errors.New("run control service is unavailable"))
+		return
+	}
+	run, err := service.ControlRun(c.Request.Context(), c.Param("run_id"), c.Param("action"), *input.Expected)
+	if err != nil {
+		writeScraperError(c, h.logger, "control run failed", "", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusAccepted, dto.NewRunResponse(run))
+}

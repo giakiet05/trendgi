@@ -66,6 +66,9 @@ func TestModuleWiresRoutes(t *testing.T) {
 		t.Fatalf("register scraper module: %v", err)
 	}
 	want := map[string]bool{
+		"POST /api/v1/scrapers/runs/:run_id/pause":                    true,
+		"POST /api/v1/scrapers/runs/:run_id/resume":                   true,
+		"POST /api/v1/scrapers/runs/:run_id/cancel":                   true,
 		"GET /api/v1/scrapers/:source/runtime-config":                 true,
 		"GET /api/v1/scrapers":                                        true,
 		"POST /api/v1/scrapers/:source/runs/seeds":                    true,

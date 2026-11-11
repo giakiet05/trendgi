@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 import fcntl
 import logging
 import re
@@ -172,7 +173,7 @@ class PersistentBrowserRuntime:
 
         if self._closed:
             raise BrowserError("TikTok browser runtime is stopped", code="BROWSER_RUNTIME_STOPPED")
-        return self._executor.submit(self._execute, budget, operation).result()
+        return self._executor.submit(copy_context().run, self._execute, budget, operation).result()
 
     def close(self) -> None:
         """Close Chromium and release the profile only when the service shuts down."""

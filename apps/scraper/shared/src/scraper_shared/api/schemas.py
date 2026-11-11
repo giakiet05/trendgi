@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
 from trend_contracts import HealthStatus, Source
 
 from scraper_shared.api.commands import PollCommand
@@ -15,6 +16,11 @@ class PollState(StrEnum):
 
     QUEUED = "QUEUED"
     RUNNING = "RUNNING"
+    PAUSE_REQUESTED = "PAUSE_REQUESTED"
+    PAUSED = "PAUSED"
+    RESUME_REQUESTED = "RESUME_REQUESTED"
+    CANCEL_REQUESTED = "CANCEL_REQUESTED"
+    CANCELLED = "CANCELLED"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
 
@@ -64,3 +70,13 @@ class PollSnapshot(BaseModel):
     result: PollResultPayload | None
     error: PollErrorPayload | None
     progress: PollProgressPayload | None = None
+    snapshot_revision: int = 0
+    control_revision: int = 0
+
+
+class ControlCommand(BaseModel):
+    """Require one ordered, closed control request from the backend."""
+
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["pause", "resume", "cancel"]
+    control_revision: int = Field(gt=0, strict=True)

@@ -19,7 +19,7 @@ Scraper chỉ thu thập, map/validate contract và dedup trong một poll. Nh�
 
 ## 2. Ai giữ lịch và ai thực hiện crawl?
 
-Go backend là đầu mối điều phối. Dashboard gửi cấu hình và thao tác quản lý đến backend; backend lưu lịch từng nguồn trong MongoDB, xác định nguồn đến hạn và gửi lệnh chạy. Scraper không tự tính lần chạy tiếp theo và không đọc MongoDB trực tiếp.
+Go backend là đầu mối điều phối. Dashboard gửi cấu hình và thao tác quản lý đến backend; backend lưu cấu hình lịch từng nguồn trong MongoDB và gửi lệnh chạy thủ công. Scheduler tự xác định nguồn đến hạn chưa được triển khai; lưu lịch chưa làm scraper tự chạy. Scraper không tự tính lần chạy tiếp theo và không đọc MongoDB trực tiếp.
 
 Mỗi scraper mở một private HTTP API nhỏ trên Docker network. `internal` trong đường dẫn có nghĩa endpoint dành cho backend, không phải public API cho dashboard. Backend gọi trực tiếp bốn scraper; không có gateway trung gian khác.
 
@@ -29,7 +29,7 @@ Mỗi scraper mở một private HTTP API nhỏ trên Docker network. `internal`
 | Backend theo dõi lượt crawl | `GET /internal/polls/{poll_id}` qua private REST | Backend chỉ hỏi khi poll còn hoạt động, dự kiến mỗi 2–5 giây. |
 | Backend kiểm tra scraper | `GET /healthz`, `GET /readyz` | Process còn sống; hoặc đã sẵn sàng nhận lệnh. Hai trạng thái này không thay cho kết quả crawl. |
 | Backend đọc mặc định vận hành | `GET /internal/runtime-config` | Chỉ trả các thông số số học được phép từ settings lúc startup; không trả secret, không ghi MongoDB và không sửa snapshot của run đã nhận. |
-| Backend cập nhật dashboard | REST snapshot và SSE | Dashboard nhận trạng thái gần realtime từ một Go backend duy nhất. |
+| Backend cập nhật dashboard | REST polling snapshot | Dashboard poll tiến độ run khoảng 2 giây khi visible và run còn hoạt động; chưa có SSE cho scraper. |
 
 Poll status trả về trạng thái như `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`; có thể kèm tiến độ theo target, số item đã gửi và lỗi tóm tắt. `202` chỉ xác nhận đã nhận lệnh, không chứng minh crawl thành công. Chưa cần SSE hay WebSocket giữa backend và scraper. Nếu sau này cần stream tiến độ chi tiết tức thì, có thể bổ sung SSE mà không đổi đường dữ liệu Kafka.
 
@@ -56,7 +56,8 @@ Cả bốn scraper đã có service tương ứng trong Compose. Địa chỉ se
 
 ```text
 Dashboard ──REST cấu hình/quản lý──> Go backend
-Dashboard <──SSE trạng thái───────── Go backend
+Dashboard ──GET REST polling───────> Go backend
+Dashboard <──run snapshot─────────── Go backend
 Go backend ──private REST command/status──> Threads | TikTok | YouTube | News
 Mỗi scraper ──Kafka native protocol──> raw-{source}
 Mỗi scraper ──Kafka native protocol──> source-health
@@ -72,7 +73,7 @@ Dashboard chung hiển thị lịch, trạng thái scraper, tiến độ poll, s
 
 - Poll status và idempotency index chỉ giữ trong RAM, tối đa 100 poll gần đây. Scraper restart có thể làm mất status; backend nhận `404 POLL_NOT_FOUND` và phải đánh dấu command là gián đoạn hoặc không xác định.
 - API hiện trả trạng thái thực thi và bộ đếm cuối cùng, chưa stream tiến độ chi tiết theo từng feed.
-- Chưa có endpoint cancel, list poll, log hoặc schedule. Backend giữ lịch sử, lịch chạy và trạng thái dài hạn.
+- Đã có endpoint pause/resume/cancel theo [scraper-run-control.md](scraper-run-control.md). Chưa có private endpoint list poll, log hoặc schedule; backend giữ lịch sử và cấu hình lịch, scheduler tự chạy chưa triển khai.
 - Các endpoint `/internal/*` chỉ được đặt trong private Docker network; cơ chế xác thực service-to-service chưa được triển khai.
 - Cả bốn scraper dùng chung HTTP contract. TikTok giữ profile lock suốt vòng đời service, chạy mọi Playwright operation trên một dedicated thread và báo `CHALLENGE_REQUIRED` khi cần người dùng xác minh. Challenge timeout không đóng browser; `readyz` không đảm bảo session không gặp CAPTCHA ở lượt cào tiếp theo.
 
@@ -94,7 +95,7 @@ Shared ownership remains in `apps/scraper/shared/src/scraper_shared`: `media.py`
 
 Raw v2 adds `content.media` and `media_completeness`; v1 remains readable. References contain role/order, original URL, archival state, and confirmed bucket/key/hash/MIME/size/time. `NOT_REQUESTED` describes URL-only operation with archival disabled; `STORED` and `FAILED` describe attempted archival. News has unknown/uncollected media. Hash keys reuse immutable bytes; no image bytes enter Kafka or MongoDB. No OCR is executed.
 
-Social collectors emit during page discovery/hydration and flush before the full poll ends. The service retains poll-local item IDs and optional diagnostic records, not all raw content during normal API execution. Progress reports cumulative Kafka acknowledgments and media counters without premature terminal health. Missing images preserve the item and degrade health; a later Kafka failure preserves acknowledged lower bounds. Retry of failed images after a terminal run is not implemented. Source-health remains a final poll outcome.
+Threads, TikTok and YouTube collectors emit during page discovery/hydration and flush before the full poll ends. News publishes each completed RSS feed on the collection owner thread, retaining canonical URLs for run-wide deduplication and only the current worker wave's content. The first completed discovery wins; later feeds do not amend already published discovery metadata. Optional News JSONL diagnostics append after each fully acknowledged feed batch. Progress reports cumulative Kafka acknowledgments and media counters without premature terminal health. Missing images preserve the item and degrade health; a later Kafka failure preserves acknowledged lower bounds without replaying ambiguous batches. Retry of failed images after a terminal run is not implemented. Source-health remains a final poll outcome.
 
 Local deployment uses a private S3 bucket on MinIO built from pinned upstream source, with the separate `minio_data` volume. `media_data` retains the previous SeaweedFS archive for rollback and must not be mounted into MinIO. Scrapers use the ignored `deploy/.media.env` with mode 0600 (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION). Console credentials are separate in ignored `deploy/.minio.env`; the initializer provisions the scraper's S3 user and bucket. Do not print credentials or overwrite existing ones. `MEDIA_ARCHIVE_ENABLED=true` enables the adapter; the default outside Compose is URL-only. Limits: MEDIA_WORKERS=4, MEDIA_MAX_BYTES=20971520, MEDIA_TIMEOUT_SECONDS=120, at most 3 attempts for transient failures, clipped by target/run deadlines. No automatic object expiration or deletion.
 
@@ -167,3 +168,13 @@ Client name dùng chữ hoa/số/gạch dưới; version khác rỗng và không
 API/CLI đọc, ép kiểu và validate các biến một lần khi khởi động, trước khi tạo Kafka/browser. Mỗi poll có circuit breaker và dedup riêng, dùng cùng snapshot cấu hình đã xác nhận. Muốn đổi env thì cập nhật cấu hình triển khai và recreate/restart container; không cần sửa source hoặc build lại image. Backend hỗ trợ `download_images` cho ba nguồn xã hội và `fetch_transcript` cho TikTok/YouTube trong runtime overrides. Boolean `false` được giữ nguyên; bỏ field để kế thừa env. Cấu hình được chốt theo từng command, không đổi poll đang chạy. Tắt ảnh chỉ bỏ download/upload, giữ link ảnh; tắt transcript bỏ toàn bộ request phụ đề. News hiện chỉ RSS text, Threads không có transcript. Field transcript của raw event không đổi. API chuẩn bị adapter lưu ảnh nếu đã cấu hình bucket, kể cả khi mặc định tắt; yêu cầu bật ảnh mà chưa có adapter bị từ chối trước khi xếp hàng.
 
 Kiểm chứng cấu hình env ngày 2026-11-07: 329 test pass trong Docker trên shared và bốn scraper, 2 test hạ tầng riêng được skip. Có test override từng nhóm cấu hình, chọn track theo policy, domain/redirect, giới hạn response/event/parser, client/version/endpoint/provenance YouTube và tắt fallback TikTok. Test API xác nhận env không hợp lệ chặn startup trước Kafka/browser. Hai file `.env.example` được đối chiếu đủ field với settings của image và khởi tạo factory offline thành công.
+
+
+### Điều khiển execution scraper — 2026-11-09
+
+Backend lưu ý định pause/resume/cancel trên run bằng CAS rồi giao qua private HTTP; shared runtime thực hiện cooperative control trên thread sở hữu collector/browser. Run pause giữ lượt source và RAM, ngân sách timeout loại thời gian đã pause. Resume chỉ hỗ trợ khi process scraper còn sống; backend restart retry được lệnh, scraper restart làm run mất execution trở thành UNKNOWN. Không thêm service, dependency hoặc thay đổi raw event schema. Xem [scraper-run-control.md](scraper-run-control.md) về state machine, index migration và giới hạn acknowledgment.
+
+
+## Ghi nhớ luồng publish và cập nhật tiến độ
+
+Đối chiếu source ngày 2026-11-10: ba nguồn social flush batch tối đa 50 item hoặc sớm hơn theo lượt quét/page; News flush từng feed hoàn tất, dedup URL trong toàn run và giữ discovery đầu tiên. Mỗi item là một Kafka message riêng. Dashboard và backend đều dùng REST polling để theo dõi scraper, không dùng SSE. Xem [scraper-data-flow.md](scraper-data-flow.md) để phân biệt buffer, Kafka acknowledgment, enrichment và hai chặng polling.

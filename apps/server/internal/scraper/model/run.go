@@ -9,19 +9,26 @@ import (
 type RunStatus string
 
 const (
-	RunQueued    RunStatus = "QUEUED"
-	RunRunning   RunStatus = "RUNNING"
-	RunCompleted RunStatus = "COMPLETED"
-	RunFailed    RunStatus = "FAILED"
-	RunUnknown   RunStatus = "UNKNOWN"
+	RunQueued          RunStatus = "QUEUED"
+	RunRunning         RunStatus = "RUNNING"
+	RunPauseRequested  RunStatus = "PAUSE_REQUESTED"
+	RunPaused          RunStatus = "PAUSED"
+	RunResumeRequested RunStatus = "RESUME_REQUESTED"
+	RunCancelRequested RunStatus = "CANCEL_REQUESTED"
+	RunCancelled       RunStatus = "CANCELLED"
+	RunCompleted       RunStatus = "COMPLETED"
+	RunFailed          RunStatus = "FAILED"
+	RunUnknown         RunStatus = "UNKNOWN"
 )
 
 // IsActive reports whether the run still needs scraper reconciliation.
-func (s RunStatus) IsActive() bool { return s == RunQueued || s == RunRunning }
+func (s RunStatus) IsActive() bool {
+	return s == RunQueued || s == RunRunning || s == RunPauseRequested || s == RunPaused || s == RunResumeRequested || s == RunCancelRequested
+}
 
 // IsValid reports whether the status belongs to the public run contract.
 func (s RunStatus) IsValid() bool {
-	return s.IsActive() || s == RunCompleted || s == RunFailed || s == RunUnknown
+	return s.IsActive() || s == RunCompleted || s == RunFailed || s == RunUnknown || s == RunCancelled
 }
 
 // RunTrigger identifies the origin of a run request.
@@ -89,23 +96,28 @@ type RunError struct {
 
 // ScraperRun stores execution metadata and an internal immutable command snapshot.
 type ScraperRun struct {
-	ID             string         `bson:"_id"`
-	CommandID      string         `bson:"command_id"`
-	ScraperPollID  *string        `bson:"scraper_poll_id"`
-	Source         Source         `bson:"source"`
-	Trigger        RunTrigger     `bson:"trigger"`
-	TargetScope    RunTargetScope `bson:"target_scope"`
-	Status         RunStatus      `bson:"status"`
-	HealthStatus   *string        `bson:"health_status"`
-	ConfigRevision int64          `bson:"config_revision"`
-	RequestedAt    time.Time      `bson:"requested_at"`
-	StartedAt      *time.Time     `bson:"started_at"`
-	FinishedAt     *time.Time     `bson:"finished_at"`
-	Counts         RunCounts      `bson:"counts"`
-	Error          *RunError      `bson:"error"`
-	Input          PollInput      `bson:"input"`
-	Revision       int64          `bson:"revision"`
-	UpdatedAt      time.Time      `bson:"updated_at"`
+	ControlRevision             int64          `bson:"control_revision"`
+	ControlAction               string         `bson:"control_action"`
+	ControlRequestedAt          *time.Time     `bson:"control_requested_at"`
+	AcknowledgedControlRevision int64          `bson:"acknowledged_control_revision"`
+	SnapshotRevision            int64          `bson:"snapshot_revision"`
+	ID                          string         `bson:"_id"`
+	CommandID                   string         `bson:"command_id"`
+	ScraperPollID               *string        `bson:"scraper_poll_id"`
+	Source                      Source         `bson:"source"`
+	Trigger                     RunTrigger     `bson:"trigger"`
+	TargetScope                 RunTargetScope `bson:"target_scope"`
+	Status                      RunStatus      `bson:"status"`
+	HealthStatus                *string        `bson:"health_status"`
+	ConfigRevision              int64          `bson:"config_revision"`
+	RequestedAt                 time.Time      `bson:"requested_at"`
+	StartedAt                   *time.Time     `bson:"started_at"`
+	FinishedAt                  *time.Time     `bson:"finished_at"`
+	Counts                      RunCounts      `bson:"counts"`
+	Error                       *RunError      `bson:"error"`
+	Input                       PollInput      `bson:"input"`
+	Revision                    int64          `bson:"revision"`
+	UpdatedAt                   time.Time      `bson:"updated_at"`
 }
 
 // RunListOptions defines the closed filter, sort, and pagination contract.
@@ -169,16 +181,18 @@ type PollProgress struct {
 
 // PollSnapshot represents the private API status rather than a public resource.
 type PollSnapshot struct {
-	PollID     string        `json:"poll_id"`
-	CommandID  string        `json:"command_id"`
-	Source     Source        `json:"source"`
-	State      RunStatus     `json:"state"`
-	AcceptedAt time.Time     `json:"accepted_at"`
-	StartedAt  *time.Time    `json:"started_at"`
-	FinishedAt *time.Time    `json:"finished_at"`
-	Result     *PollResult   `json:"result"`
-	Error      *RunError     `json:"error"`
-	Progress   *PollProgress `json:"progress"`
+	SnapshotRevision int64         `json:"snapshot_revision"`
+	ControlRevision  int64         `json:"control_revision"`
+	PollID           string        `json:"poll_id"`
+	CommandID        string        `json:"command_id"`
+	Source           Source        `json:"source"`
+	State            RunStatus     `json:"state"`
+	AcceptedAt       time.Time     `json:"accepted_at"`
+	StartedAt        *time.Time    `json:"started_at"`
+	FinishedAt       *time.Time    `json:"finished_at"`
+	Result           *PollResult   `json:"result"`
+	Error            *RunError     `json:"error"`
+	Progress         *PollProgress `json:"progress"`
 }
 
 // PollRejection identifies a confirmed refusal before scraper command acceptance.
@@ -189,3 +203,27 @@ func (e *PollRejection) Error() string { return "scraper rejected command: " + e
 
 // Unwrap exposes the stable unavailable classification to callers.
 func (e *PollRejection) Unwrap() error { return ErrScraperUnavailable }
+
+// ActiveRunStatuses returns every state that retains the source execution slot.
+func ActiveRunStatuses() []RunStatus {
+	return []RunStatus{RunQueued, RunRunning, RunPauseRequested, RunPaused, RunResumeRequested, RunCancelRequested}
+}
+
+// ControlTransition validates a user action without modifying the confirmed outcome.
+func ControlTransition(status RunStatus, action string) (RunStatus, error) {
+	switch action {
+	case "pause":
+		if status == RunRunning {
+			return RunPauseRequested, nil
+		}
+	case "resume":
+		if status == RunPaused {
+			return RunResumeRequested, nil
+		}
+	case "cancel":
+		if status.IsActive() && status != RunCancelRequested {
+			return RunCancelRequested, nil
+		}
+	}
+	return status, ErrControlConflict
+}

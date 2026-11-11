@@ -61,3 +61,6 @@ func (e *ValidationError) Error() string {
 func NewValidationError(field string, message string) error {
 	return &ValidationError{Field: field, Message: message}
 }
+
+// ErrControlConflict reports a stale control revision or invalid run transition.
+var ErrControlConflict = errors.New("scraper control conflicts with current run")

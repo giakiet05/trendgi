@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from scraper_shared.control import checkpoint
+from scraper_shared.kafka import PublishError
+from scraper_shared.outcomes import PollExecutionError
+
 import json
 import logging
 from dataclasses import dataclass
@@ -13,11 +17,10 @@ from xml.etree import ElementTree
 
 from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent
 
-from news_scraper.collector import collect_publisher, discover_feed_urls
+from news_scraper.collector import FeedResult, collect_publisher, discover_feed_urls
 from news_scraper.config import PublisherSeed, ScraperSettings
 from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command
 from scraper_shared.logging import log_event
-from scraper_shared.outcomes import publish_poll
 from scraper_shared.validation import validate_raw_post, validate_source_health
 
 
@@ -94,6 +97,17 @@ def _write_jsonl(path: Path, records: Iterable[dict[str, object]]) -> None:
         raise
 
 
+def _append_jsonl(path: Path, records: Iterable[RawPostEvent]) -> None:
+    """Append a fully acknowledged feed batch to the optional diagnostic mirror.
+
+    Closing the file flushes each feed; OSError propagates to the service.
+    This diagnostic file is not a durable replay queue.
+    """
+    with path.open("a", encoding="utf-8") as output:
+        for record in records:
+            output.write(json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
+
+
 class NewsScraperService:
     """Collect selected publishers, mirror test artifacts, and publish Kafka events."""
 
@@ -151,48 +165,87 @@ class NewsScraperService:
 
         poll_id = poll_id or self._id_factory()
         log_event(self._logger, logging.INFO, "poll_started", source="news", poll_id=poll_id)
-        all_events: list[RawPostEvent] = []
-        publishers_failed = 0
-        feeds_discovered = 0
-        feeds_collected = 0
-        feed_failures = 0
-        item_occurrences = 0
+        seen: set[str] = set()
+        publishers_failed = feeds_discovered = feeds_collected = feed_failures = item_occurrences = 0
+        acknowledged = 0
+        output_dir = output_root / poll_id if output_root is not None else None
+        if output_dir is not None:
+            _write_jsonl(output_dir / "raw-news.jsonl", [])
+
+        def outcome(count: int, status: HealthStatus = HealthStatus.DEGRADED) -> PollResult:
+            """Freeze confirmed aggregate counters without counting untouched targets as failures."""
+            return PollResult(poll_id, status, len(selected_names), publishers_failed, feeds_discovered,
+                              feeds_collected, feed_failures, item_occurrences, count, output_dir)
+
+        def notify() -> None:
+            """Expose only cumulative Kafka acknowledgments to the poll manager."""
+            if progress is not None:
+                progress({"items_published": acknowledged})
+
+        def publish_feed(feed: FeedResult) -> None:
+            """Publish first-seen canonical URLs immediately and retain no feed content afterward.
+
+            The earliest completed feed wins discovery metadata. Validation,
+            delivery and diagnostic write failures stop the run with confirmed
+            counters; ambiguous delivery is never retried inside this run.
+            """
+            nonlocal acknowledged, feeds_collected, item_occurrences
+            feeds_collected += 1
+            item_occurrences += len(feed.events)
+            records: list[RawPostEvent] = []
+            try:
+                for event in feed.events:
+                    validate_raw_post(event)
+                    identity = event["external_id"]
+                    if identity not in seen:
+                        seen.add(identity)
+                        records.append(event)
+            except ValueError as error:
+                failure = PollExecutionError("News feed events failed validation.")
+                failure.code, failure.outcome = "INVALID_EVENT", outcome(acknowledged)
+                raise failure from error
+            if not records:
+                notify()
+                return
+            try:
+                acknowledged += self._publisher.publish_raw_posts(records)
+            except PublishError as error:
+                acknowledged += error.acknowledged_count
+                notify()
+                failure = PollExecutionError("Kafka could not confirm all News feed items.")
+                failure.code, failure.outcome = "PUBLISH_FAILED", outcome(acknowledged)
+                raise failure from error
+            notify()
+            if output_dir is not None:
+                try:
+                    _append_jsonl(output_dir / "raw-news.jsonl", records)
+                except OSError as error:
+                    failure = PollExecutionError("News could not write its diagnostic mirror.")
+                    failure.code, failure.outcome = "OUTPUT_WRITE_FAILED", outcome(acknowledged)
+                    raise failure from error
+            log_event(self._logger, logging.INFO, "feed_published", source="news", poll_id=poll_id,
+                      target_id=feed.url, item_count=len(records))
 
         for name in selected_names:
+            checkpoint()
             seed = seeds[name]
             try:
                 feed_urls = discover_feed_urls(seed, settings.http_timeout_seconds)
-                result = collect_publisher(
-                    seed,
-                    feed_urls,
-                    settings.limit_per_feed,
-                    settings.http_timeout_seconds,
-                    settings.workers,
-                    self._logger,
-                    poll_id,
-                )
             except (OSError, ValueError, ElementTree.ParseError) as error:
                 publishers_failed += 1
-                log_event(
-                    self._logger,
-                    logging.ERROR,
-                    "publisher_failed",
-                    source="news",
-                    poll_id=poll_id,
-                    target_id=name,
-                    error_code=type(error).__name__,
-                )
+                log_event(self._logger, logging.ERROR, "publisher_failed", source="news", poll_id=poll_id,
+                          target_id=name, error_code=type(error).__name__)
                 continue
+            feeds_discovered += len(feed_urls)
+            checkpoint()
+            result = collect_publisher(seed, feed_urls, settings.limit_per_feed, settings.http_timeout_seconds,
+                                       settings.workers, self._logger, poll_id, on_feed=publish_feed)
+            feed_failures += result.feed_failures
+            checkpoint()
             if result.feeds_collected == 0:
                 publishers_failed += 1
-            feeds_discovered += result.feeds_discovered
-            feeds_collected += result.feeds_collected
-            feed_failures += result.feed_failures
-            item_occurrences += result.item_occurrences
-            all_events.extend(result.events)
 
-        for event in all_events:
-            validate_raw_post(event)
+        checkpoint()
         if feeds_collected == 0:
             status = HealthStatus.DOWN
         elif publishers_failed or feed_failures:
@@ -212,17 +265,15 @@ class NewsScraperService:
             health["last_success_at"] = observed_at
         validate_source_health(health)
 
-        output_dir = output_root / poll_id if output_root is not None else None
         if output_dir is not None:
-            _write_jsonl(output_dir / "raw-news.jsonl", all_events)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
-
-        result = publish_poll(
-            self._publisher, all_events, health,
-            lambda count: PollResult(poll_id, status, len(selected_names), publishers_failed,
-                                     feeds_discovered, feeds_collected, feed_failures,
-                                     item_occurrences, count, output_dir),
-        )
+        try:
+            self._publisher.publish_source_health(health)
+        except PublishError as error:
+            failure = PollExecutionError("Kafka could not confirm the News health event.")
+            failure.code, failure.outcome = "PUBLISH_FAILED", outcome(acknowledged, status)
+            raise failure from error
+        result = outcome(acknowledged, status)
         items_published = result.items_published
         log_event(
             self._logger,

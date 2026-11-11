@@ -147,10 +147,10 @@ Scraper chịu trách nhiệm:
 - chuẩn hóa `external_id`;
 - loại event trùng rõ ràng trong cùng response hoặc batch;
 - gộp một item xuất hiện trong nhiều feed hoặc nhiều kết quả của cùng lần cào;
-- giữ tất cả đường phát hiện có ý nghĩa;
+- giữ metadata của discovery được chọn, theo chính sách từng nguồn;
 - gửi record theo format chung vào Kafka topic của nguồn.
 
-Với RSS, cùng bài xuất hiện ở feed trang chủ và feed chuyên mục vẫn chỉ tạo một item trong output của lần cào. Các feed đã phát hiện bài được lưu trong `source_specific.rss.feed_urls` và `source_specific.rss.observations`.
+Với RSS, cùng canonical URL xuất hiện ở feed trang chủ và feed chuyên mục vẫn chỉ publish một lần trong run. Scraper flush ngay từng feed hoàn tất, giữ discovery đầu tiên trong `source_specific.rss.feed_urls` và `source_specific.rss.observations`; không gom thêm metadata từ feed tới sau. Run tiếp theo vẫn có thể tạo observation mới cho cùng bài.
 
 Scraper không giữ toàn bộ lịch sử item của hệ thống trong RAM và không query database cho từng item để làm dedup lâu dài.
 

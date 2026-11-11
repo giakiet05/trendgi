@@ -124,8 +124,8 @@ class ParserTests(unittest.TestCase):
 
         self.assertEqual(discover_feed_urls(self.seed, 1.0, fetch), ["https://vnexpress.net/home.rss"])
 
-    def test_deduplicates_one_article_across_feeds(self) -> None:
-        """Keep one event while retaining both feed observations."""
+    def test_delivers_each_feed_independently(self) -> None:
+        """Deliver feed-local events for the service to deduplicate and publish."""
 
         feeds = ["https://vnexpress.net/rss/home.rss", "https://vnexpress.net/rss/world.rss"]
 
@@ -134,12 +134,16 @@ class ParserTests(unittest.TestCase):
 
             return VNEXPRESS_RSS
 
-        result = collect_publisher(self.seed, feeds, 1, 1.0, 2, configure_logging("news"), "poll-1", fetch)
+        completed = []
+        result = collect_publisher(self.seed, feeds, 1, 1.0, 2, configure_logging("news"), "poll-1", fetch, on_feed=completed.append)
         self.assertEqual(result.item_occurrences, 2)
-        self.assertEqual(len(result.events), 1)
-        rss = result.events[0]["source_specific"]["rss"]
-        self.assertEqual(rss["feed_urls"], feeds)
-        self.assertEqual(len(rss["observations"]), 2)
+        self.assertEqual(result.feeds_collected, 2)
+        self.assertEqual(len(completed), 2)
+        self.assertEqual(completed[0].events[0]["external_id"], completed[1].events[0]["external_id"])
+        for feed in completed:
+            rss = feed.events[0]["source_specific"]["rss"]
+            self.assertEqual(rss["feed_urls"], [feed.url])
+            self.assertEqual(len(rss["observations"]), 1)
 
     def test_canonical_url_removes_tracking_and_foreign_hosts(self) -> None:
         """Use publisher URLs as identity without accepting another domain."""

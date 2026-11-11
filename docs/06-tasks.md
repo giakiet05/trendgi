@@ -177,3 +177,8 @@ For each package, verify the documented outcome and applicable acceptance criter
 | :--- | :--- | :--- | :--- |
 | Full internet crawling, private account collection, and additional platforms | Outside the targeted public-source thesis scope. | New approved product scope and source access. | BRD §3 |
 | Cloud-scale or multi-host deployment | Single-host self-hosting is the approved validation boundary. | Measured host limits or a new deployment requirement. | SAD §6 |
+
+
+## 5. Scoped implementation evidence — 2026-11-09
+
+Human-approved scraper execution control adds cooperative pause/resume/cancel to all four sources, durable backend control intent, paused-source uniqueness, offline index migration and dashboard detail controls. This is scraper work, distinct from Processor job controls in T015/T016; those wider outcomes remain unchecked. Contract, rollout constraints and verification references: [scraper-run-control.md](scraper-run-control.md).

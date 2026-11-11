@@ -176,3 +176,51 @@ func testClient(t *testing.T, endpoint string) *Client {
 func snapshotFixture() model.PollSnapshot {
 	return model.PollSnapshot{PollID: testPollID, CommandID: testCommandID, Source: model.SourceNews, State: model.RunQueued, AcceptedAt: time.Now().UTC()}
 }
+
+// TestControlWireContract verifies PUT revisions, new states, and safe remote errors.
+func TestControlWireContract(t *testing.T) {
+	status := 200
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "PUT" || r.URL.Path != "/internal/polls/"+testPollID+"/control" {
+			t.Error("invalid control route")
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if body["action"] != "pause" || body["control_revision"] != float64(1) {
+			t.Errorf("invalid control body: %#v", body)
+		}
+		w.WriteHeader(status)
+		if status != 200 {
+			code := "CONTROL_CONFLICT"
+			if status == 404 {
+				code = "POLL_NOT_FOUND"
+			}
+			if err := json.NewEncoder(w).Encode(map[string]any{"detail": map[string]string{"code": code}}); err != nil {
+				t.Error(err)
+			}
+			return
+		}
+		fixture := snapshotFixture()
+		now := time.Now().UTC()
+		fixture.State, fixture.StartedAt, fixture.SnapshotRevision, fixture.ControlRevision = model.RunPaused, &now, 5, 1
+		if err := json.NewEncoder(w).Encode(fixture); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	client := testClient(t, server.URL)
+	snapshot, err := client.Control(context.Background(), model.SourceNews, testPollID, "pause", 1)
+	if err != nil || snapshot.State != model.RunPaused || snapshot.SnapshotRevision != 5 {
+		t.Fatalf("control: %#v %v", snapshot, err)
+	}
+	status = 409
+	if _, err := client.Control(context.Background(), model.SourceNews, testPollID, "pause", 1); !errors.Is(err, model.ErrControlConflict) {
+		t.Fatal(err)
+	}
+	status = 404
+	if _, err := client.Control(context.Background(), model.SourceNews, testPollID, "pause", 1); !errors.Is(err, model.ErrPollNotFound) {
+		t.Fatal(err)
+	}
+}

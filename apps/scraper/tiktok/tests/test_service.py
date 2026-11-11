@@ -6,6 +6,8 @@ import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import threading
+from scraper_shared.control import PollControl, PollCancelled, checkpoint
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
@@ -85,6 +87,79 @@ def fake_browser(settings, deadline):
 
 class ServiceTests(unittest.TestCase):
     """Require real observation outcomes rather than treating normal returns as health."""
+
+    def test_cancel_flush_failure_preserves_confirmed_count(self) -> None:
+        """Unconfirmed cancellation flush fails the run rather than claiming clean cancellation."""
+        control = PollControl()
+        control.start()
+        event = self.event
+        self.publisher.publish_raw_posts = MagicMock(side_effect=PublishError("delivery failed", acknowledged_count=1))
+
+        def collect(*args, **kwargs):
+            """Retain one complete item then stop at the next cooperative boundary."""
+            kwargs["on_event"](event)
+            control.request("cancel",1)
+            checkpoint()
+
+        with control.bind(), patch("tiktok_scraper.service.collect_profile",side_effect=collect):
+            with self.assertRaises(PollExecutionError) as caught:
+                self.service.run_poll(["vtv24news"])
+        self.assertEqual(caught.exception.code,"PUBLISH_FAILED")
+        self.assertEqual(caught.exception.outcome.items_published,1)
+        self.assertEqual(caught.exception.outcome.targets_failed,0)
+        self.assertEqual(self.publisher.health,[])
+
+    def test_cancel_flushes_completed_item_without_source_down(self) -> None:
+        """Cancel inside a target, retaining its completed item and no fabricated health."""
+        control = PollControl()
+        control.start()
+        event = self.event
+
+        def collect(*args, **kwargs):
+            """Stream one complete item before observing cancellation at the next boundary."""
+            kwargs["on_event"](event)
+            control.request("cancel", 1)
+            checkpoint()
+
+        with control.bind(), patch("tiktok_scraper.service.collect_profile", side_effect=collect):
+            with self.assertRaises(PollCancelled):
+                self.service.run_poll(["vtv24news"])
+        self.assertEqual(self.publisher.raw, [event])
+        self.assertEqual(self.publisher.health, [])
+
+    def test_pause_resume_inside_target_does_not_repeat_collection(self) -> None:
+        """Resume the same target stack with its item buffer and dedup state intact."""
+        control = PollControl()
+        control.start()
+        event = self.event
+        failures = []
+
+        def resume() -> None:
+            """Resume only after the collection owner has confirmed pause."""
+            with control.condition:
+                if not control.condition.wait_for(lambda: control.state == "PAUSED", timeout=2):
+                    failures.append("pause was not acknowledged")
+                    control.shutdown()
+                    return
+                control.request("resume", 2)
+
+        def collect(*args, **kwargs):
+            """Keep a completed item on the live collector stack across pause."""
+            kwargs["on_event"](event)
+            control.request("pause", 1)
+            thread = threading.Thread(target=resume)
+            thread.start()
+            try:
+                kwargs["poll_deadline"].remaining()
+            finally:
+                thread.join(2)
+            return [event]
+
+        with control.bind(), patch("tiktok_scraper.service.collect_profile", side_effect=collect), patch("tiktok_scraper.service.collect_keyword", return_value=[]):
+            self.service.run_poll(["vtv24news"])
+        self.assertEqual(failures, [])
+        self.assertEqual(self.publisher.raw, [event])
+        self.assertEqual(control.state, "RUNNING")
 
     def test_backend_command_reuses_browser_and_isolates_overrides(self) -> None:
         """Run new targets without seed files while retaining one persistent runtime."""

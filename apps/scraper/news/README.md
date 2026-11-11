@@ -2,7 +2,15 @@
 
 The News scraper collects configured official RSS sources, maps each article directly to `RawPostEvent`, publishes acknowledged records to `raw-news`, and emits one final `SourceHealthEvent` to `source-health`.
 
-CLI publisher seeds are data in `seeds.json`; the API receives complete publisher definitions from the backend without reading that file. Runtime and deployment defaults come from environment variables documented in `.env.example`. The implementation reuses the discovery, bounded HTTP fetch, timestamp handling, canonical URL, and cross-feed deduplication rules proven in `apps/experiments/news/news_experiment.py`.
+CLI publisher seeds are data in `seeds.json`; the API receives complete publisher definitions from the backend without reading that file. Runtime and deployment defaults come from environment variables documented in `.env.example`. Discovery, bounded HTTP fetch, timestamp handling and canonical URLs reuse the rules proven in `apps/experiments/news/news_experiment.py`.
+
+## Feed publication
+
+Each completed feed is published immediately on the collection owner thread, even while other feed requests in the current bounded worker wave are still running. A run-local canonical URL set deduplicates articles across feeds and publishers. The first completed discovery wins; later feeds do not amend the already published event's metadata. Each new run starts with a fresh set. Raw event schemas are unchanged.
+
+Normal API execution retains the current worker wave's content and the run's URL set, rather than all article payloads. Confirmed counts advance after every feed batch. A Kafka failure stops the run with `PUBLISH_FAILED`, retains prior and partial delivery acknowledgments, and never retries an ambiguous batch. Source health is published only at normal completion.
+
+Pause/cancel stops scheduling new waves, drains current feed requests and publishes their completed results before acknowledging the stop. Resume preserves deduplication and counters. A cancelled run does not republish delivered feeds or invent a `DOWN` health event. Process crashes may still lose unacknowledged work; no restart recovery or durable local queue is provided.
 
 ## Private control API
 
@@ -49,7 +57,7 @@ docker run --rm \
   -v "$PWD/apps/scraper/news/tests:/workspace/apps/scraper/news/tests:ro" \
   -w /workspace/apps/scraper/news \
   thesis-news-scraper:test \
-  python -m unittest discover -s tests -v
+  -m unittest discover -s tests -v
 ```
 
 ## Bounded live CLI poll
@@ -74,7 +82,7 @@ tmp/<poll_id>/raw-news.jsonl
 tmp/<poll_id>/source-health.jsonl
 ```
 
-The `tmp/` tree is diagnostic evidence only and is ignored by Git and Docker builds. Kafka remains the production output.
+The raw mirror appends after each fully acknowledged feed batch; a failed partial batch is not mirrored. The `tmp/` tree is diagnostic evidence only and is ignored by Git and Docker builds. Kafka remains the production output.
 
 ## Kafka UI
 

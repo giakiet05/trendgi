@@ -55,7 +55,11 @@ func run() (exitCode int) {
 		logger.Error("failed to bootstrap keyword indexes", "error", err)
 		return 1
 	}
-	if err := scrapermongo.EnsureRunIndexes(ctx, client.Database()); err != nil {
+	ensureRuns := scrapermongo.EnsureRunIndexes
+	if os.Getenv("MIGRATE_RUN_CONTROL_INDEX") == "1" {
+		ensureRuns = scrapermongo.MigrateRunControlIndex
+	}
+	if err := ensureRuns(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap run indexes", "error", err)
 		return 1
 	}

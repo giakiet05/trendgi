@@ -338,3 +338,8 @@ The implemented `dashboard` Compose profile starts index bootstrap, the scraper-
 | [ADR-0010](adr/0010-minio-local-image-storage.md) | Local MinIO image archive and Console | Accepted; operator preference, preserved bucket/key references, separate persistent volume, and unchanged S3 adapter. |
 
 Other packages and abstractions require a concrete implementation need and dependency review under the [constitution](constitution.md). This index is the architecture's complexity record; each ADR holds the considered alternatives, consequences, and re-evaluation trigger.
+
+
+### Điều khiển execution scraper — 2026-11-09
+
+Backend lưu ý định pause/resume/cancel trên run bằng CAS rồi giao qua private HTTP; shared runtime thực hiện cooperative control trên thread sở hữu collector/browser. Run pause giữ lượt source và RAM, ngân sách timeout loại thời gian đã pause. Resume chỉ hỗ trợ khi process scraper còn sống; backend restart retry được lệnh, scraper restart làm run mất execution trở thành UNKNOWN. Không thêm service, dependency hoặc thay đổi raw event schema. Xem [scraper-run-control.md](scraper-run-control.md) về state machine, index migration và giới hạn acknowledgment.

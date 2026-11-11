@@ -84,7 +84,7 @@ Clients branch on `error.code`; `message` is descriptive and may change.
 | `CONFIG_REVISION_CONFLICT` | 409 | `expected_revision` is stale. | Fetch and reconcile the current config. |
 | `SCRAPER_DISABLED` | 409 | A run was requested while the source config is disabled. | Enable the scraper or stop. |
 | `NO_ACTIVE_TARGETS` | 409 | No active seed channel or supported keyword can be dispatched. | Activate at least one target. |
-| `SCRAPER_RUN_ALREADY_ACTIVE` | 409 | The source already has a `QUEUED` or `RUNNING` run. | Poll the current run. |
+| `SCRAPER_RUN_ALREADY_ACTIVE` | 409 | The source already has an unfinished run, including paused or pending-control states. | Poll the current run. |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | The key identifies another source or effective request. | Use a new key for new intent. |
 | `SOURCE_CAPABILITY_UNSUPPORTED` | 422 | The source does not support the requested capability, such as News keywords. | Remove the unsupported operation. |
 | `VALIDATION_FAILED` | 422 | A well-formed body violates field or domain rules. | Correct `error.details`. |
@@ -220,7 +220,7 @@ News requires `rss_index_url`, at least one `feed_urls` entry, or both. `display
 
 - `trigger` is `MANUAL` or `SCHEDULED`.
 - `target_scope` is `ALL`, `SEEDS`, or `KEYWORDS`; historical runs default to `ALL`.
-- `status` is `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, or `UNKNOWN`.
+- `status` is `QUEUED`, `RUNNING`, `PAUSE_REQUESTED`, `PAUSED`, `RESUME_REQUESTED`, `CANCEL_REQUESTED`, `COMPLETED`, `FAILED`, `CANCELLED`, `UNKNOWN`.
 - `UNKNOWN` means the scraper accepted the command but its in-memory snapshot was lost or cannot be confirmed. It is not `FAILED`.
 - `health_status` is `HEALTHY`, `DEGRADED`, `DOWN`, or `null`; it describes terminal collection coverage and is independent of execution status.
 - `error`, when present, contains only `{code, message}` with sanitized bounded strings.
@@ -243,6 +243,9 @@ News requires `rss_index_url`, at least one `feed_urls` entry, or both. `display
 | POST | `/api/v1/scrapers/{source}/runs` | Start a manual run using all active targets. |
 | GET | `/api/v1/scrapers/runs` | List run history across sources. |
 | GET | `/api/v1/scrapers/runs/{run_id}` | Read one run. |
+| POST | `/api/v1/scrapers/runs/{run_id}/pause` | Request cooperative pause. |
+| POST | `/api/v1/scrapers/runs/{run_id}/resume` | Resume a confirmed paused run. |
+| POST | `/api/v1/scrapers/runs/{run_id}/cancel` | Cancel collection and flush completed items. |
 | GET | `/healthz` | Report Backend process liveness. |
 | GET | `/readyz` | Report readiness of Backend-owned dependencies. |
 
@@ -525,7 +528,7 @@ Returns the latest PollSnapshot. Unknown or evicted state returns `404 POLL_NOT_
 
 ## 7. Idempotency and State Rules
 
-- At most one `QUEUED` or `RUNNING` run exists per source.
+- At most one unfinished run exists per source, including paused and pending-control states.
 - Backend persists the run before dispatch and updates it from PollSnapshot without storing scraped data.
 - A confirmed private-command rejection marks the persisted run `FAILED`. Backend retries an ambiguous submission only with the same command ID; if acceptance still cannot be confirmed, it marks the run `UNKNOWN`.
 - A scraper restart may erase its bounded in-memory poll history. Backend preserves the run and marks it `UNKNOWN` when the final outcome cannot be confirmed.
@@ -552,3 +555,10 @@ Manual run persistence, dispatch, history, and background tracking are implement
 Verified on 2026-11-01 with a real News RSS crawl: Backend POST returned `202`, the run completed `HEALTHY` with two new validated `raw-news` records and one `source-health` record in an isolated Kafka broker, and replay returned `200` with the original run. Other sources have automated contract tests; their authenticated live crawls were not repeated for this change.
 
 Scheduling and Bearer-token validation remain pending. Processor and analytical APIs remain deferred.
+
+
+## Điều khiển run — bổ sung 2026-11-09
+
+Contract public/private, bảng trạng thái, acknowledgment và lỗi được quy định tại [scraper-run-control.md](scraper-run-control.md). Mỗi public action nhận body đóng `{"expected_control_revision":0}` và trả `202` cùng snapshot. `SCRAPER_CONTROL_CONFLICT` là lỗi `409` khi state/revision đã thay đổi. Run thêm `control_revision`, `control_action`, `control_requested_at`, `acknowledged_control_revision`; private snapshot thêm `snapshot_revision`, `control_revision`.
+
+Private `PUT /internal/polls/{poll_id}/control` nhận `{"action":"pause","control_revision":1}`. `PAUSED` và `CANCELLED` chỉ xuất hiện sau xác nhận của execution; disable config không dừng run hiện tại. Cancellation không tự tạo source health và không đổi raw event schema.

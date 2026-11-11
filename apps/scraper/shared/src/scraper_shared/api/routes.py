@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 
-from scraper_shared.api.schemas import PollCommand, PollSnapshot
+from scraper_shared.api.schemas import PollCommand, PollSnapshot, ControlCommand
+from scraper_shared.control import ControlConflict
 from scraper_shared.api.worker import (
     CommandConflictError,
     InvalidTargetError,
@@ -94,6 +95,19 @@ async def get_poll(poll_id: str, request: Request) -> PollSnapshot:
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "POLL_NOT_FOUND", "message": "Poll is unknown or no longer retained"},
         )
+    return record.snapshot()
+
+
+@router.put("/internal/polls/{poll_id}/control", response_model=PollSnapshot)
+async def control_poll(poll_id: str, command: ControlCommand, request: Request) -> PollSnapshot:
+    """Accept an ordered control request; only the collector can acknowledge pause/cancel."""
+    record = _runtime(request).manager.get(poll_id)
+    if record is None:
+        raise HTTPException(404, detail={"code": "POLL_NOT_FOUND", "message": "Poll is unknown or no longer retained"})
+    try:
+        record.control.request(command.action, command.control_revision)
+    except ControlConflict as error:
+        raise HTTPException(409, detail={"code": "CONTROL_CONFLICT", "message": str(error)}) from error
     return record.snapshot()
 
 

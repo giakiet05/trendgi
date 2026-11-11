@@ -1,6 +1,7 @@
 """Bound synchronous browser collection using monotonic target and poll deadlines."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from scraper_shared.control import checkpoint, paused_seconds, controlled_sleep
 import time
 
 from playwright.sync_api import Page
@@ -12,8 +13,14 @@ from tiktok_scraper.errors import CrawlTimeoutError
 class Deadline:
     """Represent an absolute monotonic deadline and its safe timeout error code."""
 
-    expires_at: float
+    base_expires_at: float
+    pause_origin: float = field(default_factory=paused_seconds, init=False)
     code: str = "POLL_TIMEOUT"
+
+    @property
+    def expires_at(self) -> float:
+        """Translate the stored deadline by acknowledged pause time only."""
+        return self.base_expires_at + paused_seconds() - self.pause_origin
 
     @classmethod
     def after(cls, seconds: float, code: str = "POLL_TIMEOUT") -> "Deadline":
@@ -24,6 +31,7 @@ class Deadline:
     def remaining(self) -> float:
         """Return remaining seconds or raise CrawlTimeoutError when exhausted."""
 
+        checkpoint()
         seconds = self.expires_at - time.monotonic()
         if seconds <= 0:
             raise CrawlTimeoutError(self.code)
@@ -43,5 +51,5 @@ class Deadline:
     def wait(self, page: Page, seconds: float) -> None:
         """Wait within the remaining budget and raise on expiration, not in a background task."""
 
-        page.wait_for_timeout(self.timeout(seconds) * 1000)
+        controlled_sleep(self.timeout(seconds), lambda duration: page.wait_for_timeout(duration * 1000))
         self.remaining()

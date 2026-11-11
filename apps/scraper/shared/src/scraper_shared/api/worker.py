@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from uuid import uuid7
 from pathlib import Path
@@ -13,6 +13,7 @@ from typing import Callable, Protocol
 from trend_contracts import Source
 
 from scraper_shared.api.schemas import PollCommand, PollErrorPayload, PollResultPayload, PollSnapshot, PollState, PollProgressPayload
+from scraper_shared.control import PollControl, PollCancelled
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError, PollOutcome
 
@@ -40,6 +41,7 @@ class PollRecord:
     command_id: str
     command: PollCommand
     accepted_at: str
+    control: PollControl = field(default_factory=PollControl)
     state: PollState = PollState.QUEUED
     started_at: str | None = None
     finished_at: str | None = None
@@ -50,11 +52,18 @@ class PollRecord:
     def snapshot(self) -> PollSnapshot:
         """Return a detached response model for the current poll state."""
 
+        with self.control.condition:
+            return self._snapshot()
+
+    def _snapshot(self) -> PollSnapshot:
+        """Copy metadata under the control lock to preserve snapshot ordering."""
         return PollSnapshot(
             poll_id=self.poll_id,
             command_id=self.command_id,
             source=self.source,
-            state=self.state,
+            state=PollState(self.control.state),
+            snapshot_revision=self.control.revision,
+            control_revision=self.control.control_revision,
             accepted_at=self.accepted_at,
             started_at=self.started_at,
             finished_at=self.finished_at,
@@ -124,6 +133,8 @@ class PollManager:
         """Stop accepting work and drain accepted commands before shutdown."""
 
         self._accepting = False
+        for record in self._records.values():
+            record.control.shutdown()
         if self._worker is None:
             return
         await self._queue.put(None)
@@ -156,6 +167,13 @@ class PollManager:
             command=command,
             accepted_at=_utc_now(),
         )
+        def log_transition() -> None:
+            """Record lifecycle transitions with run identity and ordered snapshot revision."""
+            self._logger.info("poll_state_changed", extra={"source": self._source, "poll_id": record.poll_id,
+                              "state": record.control.state, "snapshot_revision": record.control.revision,
+                              "control_revision": record.control.control_revision})
+
+        record.control = PollControl(log_transition)
         self._records[record.poll_id] = record
         self._command_to_poll[record.command_id] = record.poll_id
         self._queue.put_nowait(record)
@@ -172,11 +190,11 @@ class PollManager:
         overflow = len(self._records) - self._history_limit + 1
         if overflow <= 0:
             return
-        terminal = {PollState.COMPLETED, PollState.FAILED}
+        terminal = {"COMPLETED", "FAILED", "CANCELLED"}
         for poll_id, record in list(self._records.items()):
             if overflow <= 0:
                 break
-            if record.state not in terminal:
+            if record.control.state not in terminal:
                 continue
             self._records.pop(poll_id)
             self._command_to_poll.pop(record.command_id, None)
@@ -191,28 +209,30 @@ class PollManager:
                 if record is None:
                     return
                 record.state = PollState.RUNNING
-                record.started_at = _utc_now()
-                loop = asyncio.get_running_loop()
 
                 def update_progress(values: dict[str, int], current: PollRecord = record) -> None:
-                    """Transfer background-thread counters onto the owning event loop."""
+                    """Copy confirmed counters under the same lock used by HTTP snapshots."""
 
-                    def apply() -> None:
-                        """Apply an immutable progress snapshot only while this poll is running."""
-
-                        if current.state is PollState.RUNNING:
+                    with current.control.condition:
+                        if current.control.state not in {"COMPLETED", "FAILED", "CANCELLED"}:
                             current.progress = PollProgressPayload(**values)
-                    loop.call_soon_threadsafe(apply)
+                            current.control.revision += 1
 
                 try:
-                    result = await asyncio.to_thread(
-                        self._service.run_poll,
-                        None,
-                        None,
-                        poll_id=record.poll_id,
-                        command=record.command,
-                        progress=update_progress,
-                    )
+                    def execute() -> PollOutcome:
+                        """Bind control on the blocking runner thread and honor queued cancellation."""
+                        with record.control.bind():
+                            with record.control.condition:
+                                record.control.start()
+                                record.started_at = _utc_now()
+                            return self._service.run_poll(None, None, poll_id=record.poll_id,
+                                                          command=record.command, progress=update_progress)
+
+                    result = await asyncio.to_thread(execute)
+                except PollCancelled:
+                    record.finished_at = _utc_now()
+                    record.state = PollState.CANCELLED
+                    record.control.finish("CANCELLED")
                 except PollExecutionError as error:
                     self._fail(record, error.code, str(error), error, error.outcome)
                 except PublishError as error:
@@ -229,6 +249,7 @@ class PollManager:
     def _complete(self, record: PollRecord, result: PollOutcome) -> None:
         """Store a successful command completion separately from source health."""
 
+        record.control.finish("COMPLETED")
         record.state = PollState.COMPLETED
         record.finished_at = _utc_now()
         record.result = PollResultPayload(
@@ -242,6 +263,7 @@ class PollManager:
     def _fail(self, record: PollRecord, code: str, message: str, error: Exception, outcome: PollOutcome | None = None) -> None:
         """Store a sanitized failure and emit its traceback to structured logs."""
 
+        record.control.finish("FAILED")
         record.state = PollState.FAILED
         record.finished_at = _utc_now()
         record.error = PollErrorPayload(code=code, message=message)

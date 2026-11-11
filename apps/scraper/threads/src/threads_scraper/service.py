@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from scraper_shared.control import PollCancelled, controlled_sleep
+
 import json
 import logging
 import random
@@ -146,7 +148,7 @@ class ThreadsScraperService:
                 for index, name in enumerate(names):
                     deadline.remaining()
                     if index and settings.delay_seconds:
-                        self._sleep(deadline.timeout(random.uniform(settings.delay_seconds, settings.delay_seconds * 1.5)))
+                        controlled_sleep(deadline.timeout(random.uniform(settings.delay_seconds, settings.delay_seconds * 1.5)), self._sleep)
                         deadline.remaining()
                     try:
                         found = (
@@ -181,6 +183,9 @@ class ThreadsScraperService:
                             poll_id=poll_id, target_id=name, item_count=len(found),
                         )
             deadline.remaining()
+        except PollCancelled:
+            batches.flush()
+            raise
         except BrowserError as error:
             fatal = error
             failed = len(names) - completed

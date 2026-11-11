@@ -236,3 +236,19 @@ artifacts are in `/tmp/thesis-dashboard-results`: `final-report/index.html`,
 Authentication, automatic scheduling, real analytical APIs, and Processor execution
 remain outside this delivery. No authenticated live crawl of the other three
 platforms was required or claimed.
+
+## Pause, resume and cancel runs (2026-11-09)
+
+Run details provide Pause/Resume/Cancel with server-confirmed state and a cancel
+confirmation dialog. Paused/pending runs keep polling while visible. Source
+configuration links to its active run and prevents starting another one.
+Published item counters remain visible after cancellation; disabled source
+configuration does not prevent resuming an existing execution.
+
+Docker verification passed typecheck, lint, all 67 unit/component tests, the
+production build and 16 Chromium acceptance cases. Browser tests use isolated
+HTTP doubles and include pending acknowledgment, resume, cancel confirmation,
+source/run navigation, visibility polling and backend failure boundaries.
+The live dashboard and backend were redeployed on 2026-11-09 and verified healthy. Threads, YouTube and News report READY; TikTok remains unreachable while its transcript job keeps the shared browser profile, as explicitly requested by the user. Contract and migration:
+[run-control guide](../../docs/scraper-run-control.md). Evidence:
+`/tmp/thesis-control-verification/`.

@@ -45,6 +45,7 @@ def _collect(
         if capture.failure is not None:
             raise capture.failure
         for rank, (author, video_id) in enumerate(references, 1):
+            budget.remaining()
             if video_id in events:
                 continue
             item = capture.get(video_id)

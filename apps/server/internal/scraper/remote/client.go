@@ -119,6 +119,22 @@ func (c *Client) Get(ctx context.Context, source model.Source, pollID string) (m
 	return snapshot, err
 }
 
+// Control delivers one durable intent and verifies the returned poll identity.
+func (c *Client) Control(ctx context.Context, source model.Source, pollID, action string, revision int64) (model.PollSnapshot, error) {
+	body, err := json.Marshal(struct {
+		Action   string `json:"action"`
+		Revision int64  `json:"control_revision"`
+	}{action, revision})
+	if err != nil {
+		return model.PollSnapshot{}, fmt.Errorf("encode poll control: %w", err)
+	}
+	snapshot, err := c.request(ctx, source, http.MethodPut, "/internal/polls/"+url.PathEscape(pollID)+"/control", body)
+	if err == nil && snapshot.PollID != pollID {
+		return model.PollSnapshot{}, model.ErrScraperUnavailable
+	}
+	return snapshot, err
+}
+
 // request limits response size and accepts only known private response shapes.
 // Remote error text is deliberately excluded from returned errors and logs.
 func (c *Client) request(ctx context.Context, source model.Source, method, path string, body []byte) (model.PollSnapshot, error) {
@@ -156,7 +172,10 @@ func (c *Client) request(ctx context.Context, source model.Source, method, path 
 		}
 		if json.Unmarshal(data, &failure) == nil {
 			code := failure.Detail.Code
-			if method == http.MethodGet && response.StatusCode == 404 && code == "POLL_NOT_FOUND" {
+			if method == http.MethodPut && response.StatusCode == 409 && code == "CONTROL_CONFLICT" {
+				return model.PollSnapshot{}, model.ErrControlConflict
+			}
+			if response.StatusCode == 404 && code == "POLL_NOT_FOUND" {
 				return model.PollSnapshot{}, model.ErrPollNotFound
 			}
 			if method == http.MethodPost && ((response.StatusCode == 409 && (code == "SCRAPER_BUSY" || code == "COMMAND_ID_REUSED")) || (response.StatusCode == 422 && code == "INVALID_TARGET") || (response.StatusCode == 503 && code == "SCRAPER_NOT_READY")) {
@@ -182,13 +201,13 @@ func validSnapshot(s model.PollSnapshot, source model.Source) bool {
 	if pollErr != nil || commandErr != nil || poll.Version() != 7 || command.Version() != 7 || poll.Variant() != uuid.RFC4122 || command.Variant() != uuid.RFC4122 || poll.String() != s.PollID || command.String() != s.CommandID || s.Source != source || s.AcceptedAt.IsZero() {
 		return false
 	}
-	if s.State != model.RunQueued && s.State != model.RunRunning && s.State != model.RunCompleted && s.State != model.RunFailed {
+	if (!s.State.IsValid() || s.State == model.RunUnknown) || s.SnapshotRevision < 0 || s.ControlRevision < 0 {
 		return false
 	}
 	if s.State == model.RunRunning && s.StartedAt == nil {
 		return false
 	}
-	if (s.State == model.RunCompleted || s.State == model.RunFailed) && s.FinishedAt == nil {
+	if (s.State == model.RunCompleted || s.State == model.RunFailed || s.State == model.RunCancelled) && s.FinishedAt == nil {
 		return false
 	}
 	if s.State == model.RunCompleted && s.Result == nil {

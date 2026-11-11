@@ -32,6 +32,8 @@ func writeScraperError(c *gin.Context, logger *slog.Logger, operation string, so
 		return
 	}
 	switch {
+	case errors.Is(err, model.ErrControlConflict):
+		httpserver.WriteError(c, 409, httpserver.ErrorCodeControlConflict, "The run state or control revision has changed.", nil)
 	case errors.Is(err, model.ErrScraperRunNotFound):
 		httpserver.WriteError(c, 404, httpserver.ErrorCodeScraperRunNotFound, "The scraper run was not found.", nil)
 	case errors.Is(err, model.ErrInvalidRunID), errors.Is(err, model.ErrInvalidCommandID):

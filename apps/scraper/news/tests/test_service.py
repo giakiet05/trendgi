@@ -21,7 +21,7 @@ from trend_contracts import (
     SourceHealthEvent,
 )
 
-from news_scraper.collector import PublisherResult
+from news_scraper.collector import FeedResult, PublisherResult
 from news_scraper.config import PublisherSeed, ScraperSettings
 from news_scraper.service import NewsScraperService
 from scraper_shared.logging import configure_logging
@@ -73,13 +73,16 @@ class FakePublisher:
         """Initialize captured raw and health event buffers."""
 
         self.raw: list[RawPostEvent] = []
+        self.batches: list[list[RawPostEvent]] = []
         self.health: list[SourceHealthEvent] = []
 
     def publish_raw_posts(self, events) -> int:
         """Capture raw events and report them as acknowledged."""
 
-        self.raw.extend(events)
-        return len(self.raw)
+        records = list(events)
+        self.batches.append(records)
+        self.raw.extend(records)
+        return len(records)
 
     def publish_source_health(self, event: SourceHealthEvent) -> None:
         """Capture one source health event."""
@@ -99,7 +102,12 @@ class ServiceTests(unittest.TestCase):
             "channel_config": {"publisher_id": "new.example", "feed_urls": ["https://new.example/rss"],
                                "default_timezone": "Asia/Ho_Chi_Minh", "feed_path_prefixes": ["/rss"]},
         }], options={"request_timeout_seconds": 9, "worker_count": 3, "item_limit_per_feed": 4})
-        with patch("news_scraper.service.discover_feed_urls", return_value=["https://new.example/rss"]) as discover, patch("news_scraper.service.collect_publisher", return_value=PublisherResult(self.seed, 1, 1, 0, 0, [])) as collect:
+        def empty_feed(*args, **kwargs):
+            """Deliver one valid empty feed using the poll-local publisher."""
+            kwargs["on_feed"](FeedResult(args[1][0], 0, []))
+            return PublisherResult(args[0], 1, 1, 0, 0)
+
+        with patch("news_scraper.service.discover_feed_urls", return_value=["https://new.example/rss"]) as discover, patch("news_scraper.service.collect_publisher", side_effect=empty_feed) as collect:
             self.assertEqual(service.run_poll(command=command, poll_id="first").targets_requested, 1)
             publisher = discover.call_args.args[0]
             self.assertEqual((publisher.name, publisher.publisher_id, publisher.publisher_name), ("new", "new.example", "New Publisher"))
@@ -140,7 +148,12 @@ class ServiceTests(unittest.TestCase):
     def test_healthy_poll_writes_same_events_and_publishes_health(self, collect, _discover) -> None:
         """Mirror the Kafka payloads under the poll ID and report success."""
 
-        collect.return_value = PublisherResult(self.seed, 1, 1, 0, 1, [raw_event()])
+        def completed_feed(*args, **kwargs):
+            """Deliver one article before reporting collection coverage."""
+            kwargs["on_feed"](FeedResult(args[1][0], 1, [raw_event()]))
+            return PublisherResult(self.seed, 1, 1, 0, 1)
+
+        collect.side_effect = completed_feed
         with TemporaryDirectory() as directory:
             result = self.service().run_poll(["example"], Path(directory))
             self.assertEqual(result.status, HealthStatus.HEALTHY)
@@ -183,7 +196,13 @@ class ServiceTests(unittest.TestCase):
         ):
             with self.subTest(collected=collected, failures=failures):
                 self.setUp()
-                collect.return_value = PublisherResult(self.seed, 2, collected, failures, 0, [])
+                def completed_feeds(*args, **kwargs):
+                    """Deliver each valid empty feed and summarize failed requests."""
+                    for index in range(collected):
+                        kwargs["on_feed"](FeedResult(f"https://example.com/rss/{index}", 0, []))
+                    return PublisherResult(self.seed, 2, collected, failures, 0)
+
+                collect.side_effect = completed_feeds
                 result = self.service().run_poll()
                 self.assertEqual((result.status, result.targets_failed, result.items_published), (status, failed_targets, 0))
                 self.assertEqual("last_success_at" in self.publisher.health[-1], status == HealthStatus.HEALTHY)
@@ -195,7 +214,16 @@ class ServiceTests(unittest.TestCase):
 
         service = self.service()
         service._seeds["second"] = self.seed
-        collect.side_effect = [PublisherResult(self.seed, 1, 0, 1, 0, []), PublisherResult(self.seed, 1, 1, 0, 0, [])]
+        results = iter([PublisherResult(self.seed, 1, 0, 1, 0), PublisherResult(self.seed, 1, 1, 0, 0)])
+
+        def completed_publisher(*args, **kwargs):
+            """Deliver the successful publisher's empty feed after a failed publisher."""
+            result = next(results)
+            if result.feeds_collected:
+                kwargs["on_feed"](FeedResult(args[1][0], 0, []))
+            return result
+
+        collect.side_effect = completed_publisher
         result = service.run_poll()
         self.assertEqual((result.status, result.targets_requested, result.targets_failed), (HealthStatus.DEGRADED, 2, 1))
 

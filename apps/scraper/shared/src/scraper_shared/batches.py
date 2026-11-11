@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from trend_contracts import RawPostEvent, SourceHealthEvent
+from scraper_shared.control import paused_seconds
 from scraper_shared.kafka import PublishError
 from scraper_shared.media import MediaArchiver
 from scraper_shared.outcomes import PollExecutionError, PollPublisher
@@ -40,10 +41,22 @@ class PollBatches:
         self.progress, self.batch_size = progress, batch_size
         self.make_outcome = make_outcome
         self.counts = BatchCounters()
-        self.target_deadline: float | None = None
+        self._pause_origin = paused_seconds()
+        self._target_pause_origin = paused_seconds()
+        self._target_deadline: float | None = None
         self._seen: set[str] = set()
         self._pending: list[RawPostEvent] = []
         self._failure: PublishError | None = None
+
+    @property
+    def target_deadline(self) -> float | None:
+        """Return the target deadline adjusted for completed pauses."""
+        return None if self._target_deadline is None else self._target_deadline + paused_seconds() - self._target_pause_origin
+
+    @target_deadline.setter
+    def target_deadline(self, value: float | None) -> None:
+        """Capture the pause origin of a newly observed target deadline."""
+        self._target_deadline, self._target_pause_origin = value, paused_seconds()
 
     @property
     def degraded(self) -> bool:
@@ -71,7 +84,7 @@ class PollBatches:
         records, self._pending = self._pending, []
         deadline = deadline if deadline is not None else self.target_deadline
         if self.archiver is not None:
-            self.counts.media_bytes_stored += self.archiver.archive(records, min(self.deadline, deadline) if deadline is not None else self.deadline)
+            self.counts.media_bytes_stored += self.archiver.archive(records, min(self.deadline + paused_seconds() - self._pause_origin, deadline) if deadline is not None else self.deadline + paused_seconds() - self._pause_origin)
         for event in records:
             content = event["content"]
             media = content.get("media") or []

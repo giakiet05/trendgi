@@ -5,7 +5,7 @@ export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok:
 export type DataMode = 'hybrid' | 'demo';
 export type RunTargetScope = 'ALL' | 'SEEDS' | 'KEYWORDS';
 export const runScopeNames: Record<RunTargetScope, string> = { ALL: 'Seeds + keywords', SEEDS: 'Seeds only', KEYWORDS: 'Keywords only' };
-export type RunStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'UNKNOWN';
+export type RunStatus = 'QUEUED' | 'RUNNING' | 'PAUSE_REQUESTED' | 'PAUSED' | 'RESUME_REQUESTED' | 'CANCEL_REQUESTED' | 'CANCELLED' | 'COMPLETED' | 'FAILED' | 'UNKNOWN';
 export type Health = 'HEALTHY' | 'DEGRADED' | 'DOWN';
 export type TrendStatus = 'CANDIDATE' | 'RISING' | 'PEAKED' | 'FALLING' | 'ENDED' | 'DISMISSED' | 'ARCHIVED';
 export type TopicStatus = 'INSUFFICIENT_DATA' | 'LOW_POTENTIAL' | 'STABLE_TOPIC' | 'POTENTIAL_TOPIC';
@@ -17,7 +17,7 @@ export interface ScraperConfig { source: Source; is_enabled: boolean; schedule: 
 /** Safe startup defaults observed through the backend, not an active run snapshot. */
 export interface RuntimeConfig { source: Source; defaults: RuntimeValues; observed_at: string }
 export interface RunCounts { media_discovered?: number | null; media_stored?: number | null; media_failed?: number | null; media_bytes_stored?: number | null; items_media_incomplete?: number | null; targets_requested: number; targets_failed: number; items_published: number }
-export interface ScraperRun { target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: 'MANUAL' | 'SCHEDULED'; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; counts: RunCounts; error: { code: string; message: string } | null }
+export interface ScraperRun { control_revision?: number; control_action?: string; acknowledged_control_revision?: number; control_requested_at?: string | null; target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: 'MANUAL' | 'SCHEDULED'; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; counts: RunCounts; error: { code: string; message: string } | null }
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
 export interface Seed { id: string; source: Source; target_key: string; display_name: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
@@ -40,3 +40,9 @@ export interface ProcessorConfig { id: string; name: string; revision: number; s
 export interface StepAttempt { id: string; step: string; attempt_number: number; status: 'RUNNING' | 'COMPLETED' | 'FAILED'; started_at: string; completed_at: string | null; error: string | null }
 export interface ProcessingRun { id: string; processor_config_id: string; config_revision: number; config_snapshot: ProcessorConfig; batch_id: string; status: RunStatus; trigger: 'MANUAL' | 'SCHEDULED'; current_step: string | null; created_at: string; completed_at: string | null; offsets: { topic: string; partition: number; start_offset: number; last_offset: number }[]; step_attempts: StepAttempt[]; item_counts: { input: number; accepted: number; rejected: number }; output_counts: { topics: number; trends: number } | null; error: string | null }
 export interface DemoState { version: 1; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; processorConfigs: ProcessorConfig[]; processingRuns: ProcessingRun[]; updated_at: string }
+
+/** Identify executions that still occupy their source, including parked runs. */
+export function isActiveRun(status: RunStatus | undefined): boolean {
+  return status !== undefined && ['QUEUED', 'RUNNING', 'PAUSE_REQUESTED', 'PAUSED', 'RESUME_REQUESTED', 'CANCEL_REQUESTED'].includes(status);
+}
+export type RunControlAction = 'pause' | 'resume' | 'cancel';

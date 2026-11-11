@@ -267,7 +267,7 @@ erDiagram
 ### 2.3 Core rules
 
 1. One scraper config exists per source. Seed channels are unique by `(source, target_key)`; keywords are lowercased and unique by `(source, query)`. Runtime overrides are optional and never contain credentials.
-2. `SCRAPER_RUN` keeps execution metadata and the immutable control payload used for retries, without scraped content. `command_id` provides backend idempotency; `scraper_poll_id` identifies the scraper poll. A partial unique source index permits at most one `QUEUED` or `RUNNING` run per source.
+2. `SCRAPER_RUN` keeps execution metadata and the immutable control payload used for retries, without scraped content. `command_id` provides backend idempotency; `scraper_poll_id` identifies the scraper poll. A partial unique source index permits at most one unfinished run per source, including paused and pending-control states.
 3. A content item is unique by `(source, external_id)`. Kafka `event_id` becomes `ITEM_OBSERVATION.id`; metrics and discovery share that ID. Missing values remain `null`, distinct from observed zero.
 4. A processing run stores its effective config snapshot and sealed offset range per Kafka partition. Offset rows are unique by `(processing_run_id, topic, partition)`; step attempts are unique by `(processing_run_id, step, attempt_number)`.
 5. Each item has at most one current Topic membership. Topic observations are immutable and preserve `UNKNOWN` for insufficient conditions.
@@ -354,9 +354,14 @@ Execution history for scraper polls. Internal command snapshots preserve the exa
 | `scraper_poll_id` | string or null | No | Partial unique when non-null | Poll identity returned by the scraper. |
 | `source` | string | Yes | Source enum | Scraper that executes the run. |
 | `trigger` | string | Yes | `SCHEDULED` or `MANUAL` | How the run was requested. |
-| `status` | string | Yes | `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `UNKNOWN` | Current aggregate execution status; `UNKNOWN` means the outcome cannot be confirmed. |
+| `status` | string | Yes | `QUEUED`, `RUNNING`, `PAUSE_REQUESTED`, `PAUSED`, `RESUME_REQUESTED`, `CANCEL_REQUESTED`, `COMPLETED`, `FAILED`, `CANCELLED`, `UNKNOWN` | Current aggregate execution status; `UNKNOWN` means the outcome cannot be confirmed. |
 | `health_status` | string or null | Yes | `HEALTHY`, `DEGRADED`, `DOWN`; default `null` | Observed terminal collection coverage, independent of execution status. |
 | `config_revision` | int | Yes | `>= 1` | Scraper config revision used by the run. |
+| `control_revision` | long | No | Default `0`; non-negative | Revision of the latest durable control intent. |
+| `control_action` | string | No | Empty for legacy; `pause`, `resume`, `cancel` | Latest action; a newer intent supersedes an undelivered older one. |
+| `control_requested_at` | date or null | No | Default `null` | Acceptance time of the latest intent. |
+| `acknowledged_control_revision` | long | No | Default `0`; no greater than control revision | Latest intent received by the scraper; effective state remains separately confirmed. |
+| `snapshot_revision` | long | No | Default `0`; non-negative; internal | Latest accepted scraper snapshot ordering guard. |
 | `requested_at` | date | Yes | UTC; immutable | Request acceptance time. |
 | `started_at` | date or null | Yes | Default `null` | Execution start time. |
 | `finished_at` | date or null | Yes | Default `null` | Terminal completion time. |
@@ -591,7 +596,7 @@ Embedded logical mappings: `METRIC_SNAPSHOT → item_observations.metrics`, `DIS
 | :--- | :--- | :--- |
 | `scraper_seed_channels` | unique `(source, target_key)` | Prevent duplicate targets per source. |
 | `scraper_keywords` | unique `(source, query)` | Prevent duplicate normalized keywords per source. |
-| `scraper_runs` | unique `command_id`; partial unique `scraper_poll_id` when string; partial unique `source` while status is `QUEUED`/`RUNNING`; `(source, requested_at desc, _id)` | Preserve command/poll identity, enforce one active run per source, and serve source history. |
+| `scraper_runs` | unique `command_id`; partial unique `scraper_poll_id` when string; partial unique `source` while status is unfinished (including paused and pending-control states); `(source, requested_at desc, _id)` | Preserve command/poll identity, enforce one active run per source, and serve source history. |
 | `content_items` | unique `(source, external_id)` | Upsert one stable item across repeated crawls. |
 | `content_items` | `(topic_membership.topic_id, published_at)` | Read current Topic members by time. |
 | `item_observations` | unique `(kafka.topic, kafka.partition, kafka.offset)` | Prevent duplicate persistence of one Kafka record. |
@@ -608,3 +613,6 @@ TTL indexes are deferred until evidence survival and collection-specific retenti
 MongoDB does not enforce SQL-style foreign key constraints. This model uses manual references such as `content_item_id`, `topic_id`, and `trend_id`; the stored value has the same type as the target document `_id`. `$jsonSchema` validators can enforce field presence and type but cannot prove that the referenced document exists.
 
 The owning Backend or Processor must validate reference existence, define deletion behavior, and use a multi-document transaction when related writes must succeed or fail together. Queries may resolve references with a second query or `$lookup`. Use manual references rather than DBRefs; DBRefs do not add referential enforcement and are not resolved automatically by MongoDB.
+
+
+Migration index và quy tắc revision/state của scraper run được mô tả tại [scraper-run-control.md](scraper-run-control.md). Migration yêu cầu maintenance window không có run hoạt động và backend writes đã dừng; không tự sửa index khi service đang phục vụ.

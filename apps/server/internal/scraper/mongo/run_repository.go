@@ -3,6 +3,7 @@ package scrapermongo
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -61,7 +62,7 @@ func (r *RunRepository) Create(ctx context.Context, run model.ScraperRun) (model
 		if !errors.Is(lookupErr, model.ErrScraperRunNotFound) {
 			return model.ScraperRun{}, false, lookupErr
 		}
-		active, activeErr := r.find(ctx, bson.M{"source": run.Source, "status": bson.M{"$in": bson.A{model.RunQueued, model.RunRunning}}})
+		active, activeErr := r.find(ctx, bson.M{"source": run.Source, "status": bson.M{"$in": model.ActiveRunStatuses()}})
 		if activeErr == nil && active.ID != "" {
 			return model.ScraperRun{}, false, model.ErrScraperRunAlreadyActive
 		}
@@ -78,6 +79,7 @@ func (r *RunRepository) SaveProgress(ctx context.Context, run model.ScraperRun) 
 	var updated model.ScraperRun
 	err := r.collection.FindOneAndUpdate(ctx, bson.M{"_id": run.ID, "revision": run.Revision}, bson.M{
 		"$set": bson.M{"scraper_poll_id": run.ScraperPollID, "status": run.Status, "health_status": run.HealthStatus,
+			"snapshot_revision": run.SnapshotRevision, "acknowledged_control_revision": run.AcknowledgedControlRevision,
 			"started_at": run.StartedAt, "finished_at": run.FinishedAt, "counts": run.Counts, "error": run.Error, "updated_at": run.UpdatedAt},
 		"$inc": bson.M{"revision": 1},
 	}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
@@ -92,7 +94,7 @@ func (r *RunRepository) SaveProgress(ctx context.Context, run model.ScraperRun) 
 
 // ListActive returns the at-most-four source runs needing reconciliation.
 func (r *RunRepository) ListActive(ctx context.Context) ([]model.ScraperRun, error) {
-	return r.read(ctx, bson.M{"status": bson.M{"$in": bson.A{model.RunQueued, model.RunRunning}}}, options.Find().SetSort(bson.D{{Key: "requested_at", Value: 1}}))
+	return r.read(ctx, bson.M{"status": bson.M{"$in": model.ActiveRunStatuses()}}, options.Find().SetSort(bson.D{{Key: "requested_at", Value: 1}}))
 }
 
 // List returns a stable page; totals may change between the count and page reads.
@@ -133,4 +135,40 @@ func (r *RunRepository) read(ctx context.Context, filter bson.M, options *option
 		return nil, classifyMongoError(ctx, "decode scraper runs", err)
 	}
 	return items, nil
+}
+
+// RequestControl durably accepts one ordered intent using the run revision as CAS.
+// Same-action retries replay; stale revisions and terminal transitions conflict.
+func (r *RunRepository) RequestControl(ctx context.Context, id string, expected int64, action string, now time.Time) (model.ScraperRun, error) {
+	for {
+		run, err := r.FindByID(ctx, id)
+		if err != nil {
+			return run, err
+		}
+		if run.ControlRevision == expected+1 && run.ControlAction == action {
+			return run, nil
+		}
+		if run.Status == model.RunCancelRequested && action == "cancel" && expected == run.ControlRevision {
+			return run, nil
+		}
+		if run.ControlRevision != expected {
+			return run, model.ErrControlConflict
+		}
+		status, err := model.ControlTransition(run.Status, action)
+		if err != nil {
+			return run, err
+		}
+		var updated model.ScraperRun
+		err = r.collection.FindOneAndUpdate(ctx, bson.M{"_id": id, "revision": run.Revision}, bson.M{
+			"$set": bson.M{"control_revision": expected + 1, "control_action": action, "control_requested_at": now, "status": status, "updated_at": now},
+			"$inc": bson.M{"revision": 1},
+		}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			continue
+		}
+		if err != nil {
+			return run, classifyMongoError(ctx, "request scraper control", err)
+		}
+		return updated, nil
+	}
 }

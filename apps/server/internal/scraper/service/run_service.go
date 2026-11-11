@@ -42,6 +42,16 @@ type PollClient interface {
 	Get(context.Context, model.Source, string) (model.PollSnapshot, error)
 }
 
+// PollController sends ordered intent separately from immutable poll submission.
+type PollController interface {
+	Control(context.Context, model.Source, string, string, int64) (model.PollSnapshot, error)
+}
+
+// RunControlRepository persists control intent atomically before any network write.
+type RunControlRepository interface {
+	RequestControl(context.Context, string, int64, string, time.Time) (model.ScraperRun, error)
+}
+
 // RunDependencies supplies the durable store, target readers, and scraper client.
 type RunDependencies struct {
 	Runs     RunRepository
@@ -153,6 +163,26 @@ func (s *RunService) CreateManual(ctx context.Context, source model.Source, comm
 	return run, true, err
 }
 
+// ControlRun persists a revision-checked action and attempts delivery; the tracker
+// retries lost responses after restart. Source enablement does not affect existing runs.
+func (s *RunService) ControlRun(ctx context.Context, id, action string, expected int64) (model.ScraperRun, error) {
+	if !isCanonicalV7(id) {
+		return model.ScraperRun{}, model.ErrInvalidRunID
+	}
+	if expected < 0 {
+		return model.ScraperRun{}, model.NewValidationError("expected_control_revision", "must be non-negative")
+	}
+	repository, ok := s.deps.Runs.(RunControlRepository)
+	if !ok {
+		return model.ScraperRun{}, errors.New("run control repository is unavailable")
+	}
+	run, err := repository.RequestControl(ctx, id, expected, action, s.now().UTC().Truncate(time.Millisecond))
+	if err != nil || !run.Status.IsActive() {
+		return run, err
+	}
+	return s.reconcile(ctx, run)
+}
+
 // GetRun returns a run and refreshes active progress; temporary scraper outages
 // keep its last confirmed state while persistence failures are returned.
 func (s *RunService) GetRun(ctx context.Context, id string) (model.ScraperRun, error) {
@@ -255,7 +285,21 @@ func (s *RunService) reconcile(ctx context.Context, run model.ScraperRun) (model
 		}
 		return saved, err
 	}
-	snapshot, err := s.deps.Client.Get(ctx, run.Source, *run.ScraperPollID)
+	var snapshot model.PollSnapshot
+	var err error
+	if run.ControlRevision > run.AcknowledgedControlRevision {
+		controller, ok := s.deps.Client.(PollController)
+		if !ok {
+			return run, errors.New("poll control client is unavailable")
+		}
+		snapshot, err = controller.Control(ctx, run.Source, *run.ScraperPollID, run.ControlAction, run.ControlRevision)
+		if errors.Is(err, model.ErrControlConflict) {
+			// Completion may win the race with control; retrieve the real outcome.
+			snapshot, err = s.deps.Client.Get(ctx, run.Source, *run.ScraperPollID)
+		}
+	} else {
+		snapshot, err = s.deps.Client.Get(ctx, run.Source, *run.ScraperPollID)
+	}
 	if err == nil && !snapshotMatchesRun(run, snapshot) {
 		err = model.ErrScraperUnavailable
 	}
@@ -277,12 +321,30 @@ func (s *RunService) reconcile(ctx context.Context, run model.ScraperRun) (model
 
 // apply updates mutable execution fields after the snapshot identity is verified.
 func (s *RunService) apply(ctx context.Context, run model.ScraperRun, snapshot model.PollSnapshot) (model.ScraperRun, error) {
+	if !run.Status.IsActive() || snapshot.SnapshotRevision < run.SnapshotRevision {
+		return run, nil
+	}
+	if snapshot.ControlRevision > run.ControlRevision {
+		return run, model.ErrScraperUnavailable
+	}
+	run.SnapshotRevision = snapshot.SnapshotRevision
+	run.AcknowledgedControlRevision = snapshot.ControlRevision
 	run.ScraperPollID = &snapshot.PollID
 	// Poll snapshots may arrive out of order from concurrent GET and tracker calls.
 	if run.Status == model.RunRunning && snapshot.State == model.RunQueued {
 		return run, nil
 	}
 	run.Status, run.StartedAt, run.FinishedAt = snapshot.State, snapshot.StartedAt, snapshot.FinishedAt
+	if snapshot.State.IsActive() && snapshot.ControlRevision < run.ControlRevision {
+		pending, transitionErr := model.ControlTransition(model.RunRunning, run.ControlAction)
+		if run.ControlAction == "resume" {
+			pending = model.RunResumeRequested
+			transitionErr = nil
+		}
+		if transitionErr == nil {
+			run.Status = pending
+		}
+	}
 	run.UpdatedAt = s.now().UTC().Truncate(time.Millisecond)
 	if snapshot.Progress != nil && snapshot.Result == nil && progressAdvances(run.Counts, *snapshot.Progress) {
 		run.Counts.ItemsPublished = snapshot.Progress.ItemsPublished
@@ -293,6 +355,9 @@ func (s *RunService) apply(ctx context.Context, run model.ScraperRun, snapshot m
 	}
 	if snapshot.Error != nil {
 		run.Error = &model.RunError{Code: "SCRAPER_EXECUTION_FAILED", Message: "The scraper could not finish the poll."}
+		if snapshot.Error.Code == "PUBLISH_FAILED" {
+			run.Error = &model.RunError{Code: "PUBLISH_FAILED", Message: "Kafka could not confirm all poll items."}
+		}
 	}
 	return s.deps.Runs.SaveProgress(ctx, run)
 }

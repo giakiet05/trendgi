@@ -150,7 +150,7 @@ RSS không cung cấp ổn định lượt xem, lượt thích, bình luận ho�
 | `discovery.target` | Feed Thư giãn | Feed đang được đọc khi scraper phát hiện item. |
 | `discovery.query` | `null` | Không có truy vấn từ khóa trong thu thập RSS. |
 
-`discovery.target` mô tả đường phát hiện chính trong format chung. Danh sách đầy đủ các feed chứa cùng bài được giữ trong `source_specific.rss.feed_urls`.
+`discovery.target` mô tả đường phát hiện chính trong format chung. Scraper hiện publish theo từng feed hoàn tất và giữ discovery đầu tiên trong run; `source_specific.rss.feed_urls` không phải danh sách đầy đủ mọi feed chứa bài đó.
 
 ## 9. Data RSS phục vụ truy vết
 
@@ -158,7 +158,7 @@ RSS không cung cấp ổn định lượt xem, lượt thích, bình luận ho�
 
 | Field | Vai trò |
 | --- | --- |
-| `feed_urls` | Danh sách mọi feed đã phát hiện cùng bài. |
+| `feed_urls` | Các feed được ghi nhận trong event; scraper hiện giữ feed của discovery đầu tiên. |
 | `observations[].feed_url` | Feed của lần xuất hiện cụ thể. |
 | `observations[].feed_title` | Tên feed do báo công bố. |
 | `observations[].feed_language` | Ngôn ngữ raw của feed. |
@@ -170,7 +170,7 @@ RSS không cung cấp ổn định lượt xem, lượt thích, bình luận ho�
 | `observations[].byline` | Tác giả hoặc nhãn byline do feed cung cấp. |
 | `observations[].published_at_source` | Cách xác định `published_at`. |
 
-Nếu bài xuất hiện trong nhiều feed, record vẫn chỉ đại diện cho một item nhưng `feed_urls` và `observations` chứa nhiều phần tử. Data này cho phép kiểm tra lại parser và nguồn gốc từng giá trị mà không làm tăng số bài khi tính trend.
+Schema vẫn cho phép `feed_urls` và `observations` có nhiều phần tử, như record từ experiment gom toàn bộ feed hoặc lịch sử trước đây. Từ 2026-11-10, scraper publish từng feed, dedup bằng canonical URL trong toàn run và không cập nhật event đã gửi khi gặp lại bài ở feed sau. Metadata vì vậy chỉ phản ánh discovery đầu tiên được xử lý, giúp truy vết payload đã publish mà không làm tăng số bài khi tính trend.
 
 ## 10. Các field tham gia phân tích trend
 

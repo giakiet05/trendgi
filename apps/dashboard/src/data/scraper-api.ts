@@ -1,7 +1,7 @@
 import { v7 as uuid } from 'uuid';
 import { ApiError, queryString, request, requestPage } from './client';
 import { demoSnapshot, updateDemo } from './demo-store';
-import { sources, type DataMode, type Keyword, type KeywordInput, type Page, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
+import { isActiveRun, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
 import { normalizeKeyword, validateSeed } from '../lib/validation';
 import { configFingerprint } from '../lib/scraper-config';
 import type { RuntimeConfig, RunTargetScope } from './contracts';
@@ -19,6 +19,7 @@ export interface ScraperApi {
   saveKeyword(source: Source, input: KeywordInput, id?: string): Promise<Keyword>;
   runs(query: ListQuery, signal?: AbortSignal): Promise<Page<ScraperRun>>;
   run(id: string, signal?: AbortSignal): Promise<ScraperRun>;
+  control(id: string, action: RunControlAction, revision: number): Promise<ScraperRun>;
   start(source: Source, key: string, scope?: RunTargetScope): Promise<ScraperRun>;
 }
 
@@ -36,6 +37,7 @@ const live: ScraperApi = {
   saveKeyword: (source, input, id) => resource(`${root}/${source}/keywords${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   runs: (query, signal) => requestPage(`${root}/runs?${queryString(query)}`, signal),
   run: (id, signal) => resource(`${root}/runs/${id}`, { signal }),
+  control: (id, action, revision) => resource(`${root}/runs/${id}/${action}`, { method: 'POST', body: JSON.stringify({expected_control_revision:revision}) }),
   start: (source, key, scope = 'ALL') => resource(`${root}/${source}/runs${scope === 'ALL' ? '' : scope === 'SEEDS' ? '/seeds' : '/keywords'}`, { method: 'POST', headers: { 'Idempotency-Key': key } }),
 };
 
@@ -106,13 +108,32 @@ const demo: ScraperApi = {
   },
   runs: async query => demoPage(demoSnapshot().runs.filter(r => (!query['filter[source]'] || r.source === query['filter[source]']) && (!query['filter[status]'] || String(query['filter[status]']).split(',').includes(r.status)) && (!query['filter[trigger]'] || r.trigger === query['filter[trigger]'])), query, '-requested_at'),
   run: async id => found(demoSnapshot().runs.find(r => r.id === id), 'SCRAPER_RUN_NOT_FOUND'),
+  control: async (id, action, revision) => {
+    let result: ScraperRun;
+    updateDemo(state => {
+      const run = found(state.runs.find(r => r.id === id), 'SCRAPER_RUN_NOT_FOUND');
+      const current = run.control_revision || 0;
+      if (current === revision + 1 && run.control_action === action) { result = structuredClone(run); return; }
+      const allowed = action === 'pause' ? run.status === 'RUNNING' : action === 'resume' ? run.status === 'PAUSED' : isActiveRun(run.status) && run.status !== 'CANCEL_REQUESTED';
+      if (current !== revision || !allowed) throw new ApiError('SCRAPER_CONTROL_CONFLICT', 'The run state or control revision changed.');
+      run.control_revision = current + 1;
+      run.control_action = action;
+      run.acknowledged_control_revision = current + 1;
+      run.control_requested_at = new Date().toISOString();
+      run.status = action === 'pause' ? 'PAUSED' : action === 'resume' ? 'RUNNING' : 'CANCELLED';
+      if (action === 'cancel') run.finished_at = new Date().toISOString();
+      state.runs = state.runs.map(existing => existing.id === id ? run : existing);
+      result = structuredClone(run);
+    });
+    return result!;
+  },
   start: async (source, key, scope = 'ALL') => {
     const state = demoSnapshot(), existing = state.runs.find(r => r.command_id === key);
     if (existing) { if (existing.source !== source || (existing.target_scope || 'ALL') !== scope) throw new ApiError('IDEMPOTENCY_KEY_REUSED', 'This key belongs to another source.'); return structuredClone(existing); }
     if (source === 'news' && scope === 'KEYWORDS') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
     const cfg = found(state.configs.find(c => c.source === source), 'SCRAPER_NOT_FOUND');
     if (!cfg.is_enabled) throw new ApiError('SCRAPER_DISABLED', 'This scraper is disabled.');
-    if (state.runs.some(r => r.source === source && (r.status === 'RUNNING' || r.status === 'QUEUED'))) throw new ApiError('SCRAPER_RUN_ALREADY_ACTIVE', 'This source already has an active run.');
+    if (state.runs.some(r => r.source === source && isActiveRun(r.status))) throw new ApiError('SCRAPER_RUN_ALREADY_ACTIVE', 'This source already has an active run.');
     const count = (scope === 'KEYWORDS' ? 0 : state.seeds.filter(s => s.source === source && s.is_active).length) + (scope === 'SEEDS' || source === 'news' ? 0 : state.keywords.filter(k => k.source === source && k.is_active).length);
     if (!count) throw new ApiError('NO_ACTIVE_TARGETS', 'There are no active targets.');
     const run: ScraperRun = { id: uuid(), command_id: key, scraper_poll_id: uuid(), source, target_scope: scope, trigger: 'MANUAL', status: 'QUEUED', health_status: null, config_revision: cfg.revision, requested_at: new Date().toISOString(), started_at: null, finished_at: null, counts: { targets_requested: count, targets_failed: 0, items_published: 0 }, error: null };

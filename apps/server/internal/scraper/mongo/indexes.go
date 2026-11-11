@@ -20,7 +20,7 @@ func EnsureRunIndexes(ctx context.Context, database *mongo.Database) error {
 	_, err := database.Collection(runsCollection).Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "command_id", Value: 1}}, Options: options.Index().SetName("uq_run_command").SetUnique(true)},
 		{Keys: bson.D{{Key: "scraper_poll_id", Value: 1}}, Options: options.Index().SetName("uq_run_poll").SetUnique(true).SetPartialFilterExpression(bson.M{"scraper_poll_id": bson.M{"$type": "string"}})},
-		{Keys: bson.D{{Key: "source", Value: 1}}, Options: options.Index().SetName("uq_active_run_source").SetUnique(true).SetPartialFilterExpression(bson.M{"status": bson.M{"$in": []model.RunStatus{model.RunQueued, model.RunRunning}}})},
+		{Keys: bson.D{{Key: "source", Value: 1}}, Options: options.Index().SetName("uq_active_run_source").SetUnique(true).SetPartialFilterExpression(bson.M{"status": bson.M{"$in": model.ActiveRunStatuses()}})},
 		{Keys: bson.D{{Key: "source", Value: 1}, {Key: "requested_at", Value: -1}, {Key: "_id", Value: 1}}, Options: options.Index().SetName("ix_run_source_requested")},
 	})
 	if err != nil {
@@ -60,4 +60,27 @@ func EnsureKeywordIndexes(ctx context.Context, database *mongo.Database) error {
 		return fmt.Errorf("ensure keyword indexes: %w", err)
 	}
 	return nil
+}
+
+// MigrateRunControlIndex replaces only the active-source index during an offline
+// maintenance window. The caller must stop backend writes before invoking it.
+func MigrateRunControlIndex(ctx context.Context, database *mongo.Database) error {
+	if database == nil {
+		return errors.New("MongoDB database is required")
+	}
+	collection := database.Collection(runsCollection)
+	count, err := collection.CountDocuments(ctx, bson.M{"status": bson.M{"$in": model.ActiveRunStatuses()}})
+	if err != nil {
+		return fmt.Errorf("check active runs before index migration: %w", err)
+	}
+	if count != 0 {
+		return errors.New("run index migration requires no active scraper runs and stopped backend writes")
+	}
+	if err := collection.Indexes().DropOne(ctx, "uq_active_run_source"); err != nil {
+		var command mongo.CommandError
+		if !errors.As(err, &command) || (command.Code != 27 && command.Code != 26) {
+			return fmt.Errorf("replace active source index: %w", err)
+		}
+	}
+	return EnsureRunIndexes(ctx, database)
 }

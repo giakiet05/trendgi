@@ -14,6 +14,12 @@ func RegisterRunRoutes(scrapers *gin.RouterGroup, h *handler.RunHandler) error {
 	}
 	scrapers.GET("/runs", h.List)
 	scrapers.GET("/runs/:run_id", h.Get)
+	for _, action := range []string{"pause", "resume", "cancel"} {
+		scrapers.POST("/runs/:run_id/"+action, func(c *gin.Context) {
+			c.Params = append(c.Params, gin.Param{Key: "action", Value: action})
+			h.Control(c)
+		})
+	}
 	scrapers.POST("/:source/runs", h.Create)
 	scrapers.POST("/:source/runs/seeds", h.CreateSeeds)
 	scrapers.POST("/:source/runs/keywords", h.CreateKeywords)

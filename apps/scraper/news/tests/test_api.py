@@ -134,7 +134,7 @@ class CommandModelTests(unittest.TestCase):
         """Keep the private HTTP surface limited to the agreed routes."""
 
         paths = set(app.openapi()["paths"])
-        self.assertEqual(paths, {"/internal/polls", "/internal/polls/{poll_id}", "/internal/runtime-config", "/healthz", "/readyz"})
+        self.assertEqual(paths, {"/internal/polls", "/internal/polls/{poll_id}", "/internal/polls/{poll_id}/control", "/internal/runtime-config", "/healthz", "/readyz"})
 
 
 class PollManagerTests(unittest.IsolatedAsyncioTestCase):

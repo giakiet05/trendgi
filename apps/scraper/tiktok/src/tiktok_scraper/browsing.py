@@ -1,5 +1,7 @@
 """Bound page recycling, read-only navigation and crawl pauses within one poll."""
 
+from scraper_shared.control import controlled_sleep
+
 import logging
 import time
 from typing import Callable, Protocol
@@ -98,7 +100,7 @@ class BrowsingController:
         remaining = seconds
         while remaining > 0:
             delay = min(1, remaining)
-            self.sleep(self.budget.timeout(delay))
+            controlled_sleep(self.budget.timeout(delay), self.sleep)
             remaining -= delay
             self.budget.remaining()
 

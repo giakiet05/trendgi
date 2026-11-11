@@ -1,6 +1,7 @@
 """Track monotonic YouTube target/poll budgets without depending on a browser runtime."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from scraper_shared.control import checkpoint, paused_seconds
 import time
 
 from youtube_scraper.errors import CrawlTimeoutError
@@ -10,8 +11,14 @@ from youtube_scraper.errors import CrawlTimeoutError
 class Deadline:
     """Hold an absolute monotonic deadline and the corresponding safe error code."""
 
-    expires_at: float
+    base_expires_at: float
+    pause_origin: float = field(default_factory=paused_seconds, init=False)
     code: str = "POLL_TIMEOUT"
+
+    @property
+    def expires_at(self) -> float:
+        """Translate the stored deadline by acknowledged pause time only."""
+        return self.base_expires_at + paused_seconds() - self.pause_origin
 
     @classmethod
     def after(cls, seconds: float) -> "Deadline":
@@ -22,6 +29,7 @@ class Deadline:
     def remaining(self) -> float:
         """Return positive remaining seconds or raise a budget-specific timeout."""
 
+        checkpoint()
         value = self.expires_at - time.monotonic()
         if value <= 0:
             raise CrawlTimeoutError(self.code)

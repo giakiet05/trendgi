@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from scraper_shared.control import PollCancelled, controlled_sleep
+
 import json
 import logging
 import time
@@ -347,6 +349,12 @@ class TikTokScraperService:
                             else:
                                 consecutive.clear()
                 deadline.remaining()
+            except PollCancelled:
+                # Cancellation does not turn untouched targets into source failures.
+                cancel_failed = sum(entry["state"] in {"FAILED", "EMPTY_UNVERIFIED", "PARTIAL"} for entry in report.values())
+                batches.make_outcome = lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), cancel_failed, count, None, batches.counts.snapshot())
+                batches.flush()
+                raise
             except BrowserError as error:
                 fatal = error
                 log_event(

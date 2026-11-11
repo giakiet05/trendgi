@@ -1,6 +1,8 @@
 """Orchestrate one YouTube poll without database state or cross-poll deduplication."""
 
 from dataclasses import dataclass
+from scraper_shared.control import PollCancelled, controlled_sleep
+
 import json
 import logging
 from pathlib import Path
@@ -140,7 +142,7 @@ class YouTubeScraperService:
             for index, name in enumerate(names):
                 deadline.remaining()
                 if index and settings.delay_seconds:
-                    self._sleep(deadline.timeout(settings.delay_seconds))
+                    controlled_sleep(deadline.timeout(settings.delay_seconds), self._sleep)
                     deadline.remaining()
                 try:
                     found = (
@@ -164,6 +166,9 @@ class YouTubeScraperService:
                     deadline.remaining()
                     completed += 1
                     log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found))
+        except PollCancelled:
+            batches.flush()
+            raise
         except YouTubeError as error:
             fatal = error
             failed = len(names) - completed

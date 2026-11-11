@@ -11,25 +11,29 @@ import (
 
 // RunResponse exposes execution metadata without the internal command snapshot.
 type RunResponse struct {
-	ID             string               `json:"id"`
-	CommandID      string               `json:"command_id"`
-	ScraperPollID  *string              `json:"scraper_poll_id"`
-	Source         model.Source         `json:"source"`
-	Trigger        model.RunTrigger     `json:"trigger"`
-	TargetScope    model.RunTargetScope `json:"target_scope"`
-	Status         model.RunStatus      `json:"status"`
-	HealthStatus   *string              `json:"health_status"`
-	ConfigRevision int64                `json:"config_revision"`
-	RequestedAt    string               `json:"requested_at"`
-	StartedAt      *string              `json:"started_at"`
-	FinishedAt     *string              `json:"finished_at"`
-	Counts         model.RunCounts      `json:"counts"`
-	Error          *model.RunError      `json:"error"`
+	ControlRevision             int64                `json:"control_revision"`
+	ControlAction               string               `json:"control_action"`
+	AcknowledgedControlRevision int64                `json:"acknowledged_control_revision"`
+	ControlRequestedAt          *string              `json:"control_requested_at"`
+	ID                          string               `json:"id"`
+	CommandID                   string               `json:"command_id"`
+	ScraperPollID               *string              `json:"scraper_poll_id"`
+	Source                      model.Source         `json:"source"`
+	Trigger                     model.RunTrigger     `json:"trigger"`
+	TargetScope                 model.RunTargetScope `json:"target_scope"`
+	Status                      model.RunStatus      `json:"status"`
+	HealthStatus                *string              `json:"health_status"`
+	ConfigRevision              int64                `json:"config_revision"`
+	RequestedAt                 string               `json:"requested_at"`
+	StartedAt                   *string              `json:"started_at"`
+	FinishedAt                  *string              `json:"finished_at"`
+	Counts                      model.RunCounts      `json:"counts"`
+	Error                       *model.RunError      `json:"error"`
 }
 
 // NewRunResponse maps timestamps and deliberately excludes frozen target input.
 func NewRunResponse(run model.ScraperRun) RunResponse {
-	return RunResponse{ID: run.ID, CommandID: run.CommandID, ScraperPollID: run.ScraperPollID, Source: run.Source, Trigger: run.Trigger, TargetScope: run.TargetScope.Effective(), Status: run.Status, HealthStatus: run.HealthStatus, ConfigRevision: run.ConfigRevision, RequestedAt: formatAPITime(run.RequestedAt), StartedAt: optionalRunTime(run.StartedAt), FinishedAt: optionalRunTime(run.FinishedAt), Counts: run.Counts, Error: run.Error}
+	return RunResponse{ControlRevision: run.ControlRevision, ControlAction: run.ControlAction, AcknowledgedControlRevision: run.AcknowledgedControlRevision, ControlRequestedAt: optionalRunTime(run.ControlRequestedAt), ID: run.ID, CommandID: run.CommandID, ScraperPollID: run.ScraperPollID, Source: run.Source, Trigger: run.Trigger, TargetScope: run.TargetScope.Effective(), Status: run.Status, HealthStatus: run.HealthStatus, ConfigRevision: run.ConfigRevision, RequestedAt: formatAPITime(run.RequestedAt), StartedAt: optionalRunTime(run.StartedAt), FinishedAt: optionalRunTime(run.FinishedAt), Counts: run.Counts, Error: run.Error}
 }
 
 // optionalRunTime preserves null when a lifecycle timestamp has not been observed.

@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode
 from playwright.sync_api import Page, Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError
 from trend_contracts import RawPostEvent, Source
 
+from scraper_shared.control import finish_item
 from scraper_shared.logging import log_event
 
 from threads_scraper.browser import check_page_access, navigate
@@ -135,7 +136,8 @@ def _collect_cards(
                 budget.remaining()
                 author = username if username is not None else str(card.get("username") or "")
                 if card.get("mediaCompleteness") == "PARTIAL" and card.get("shortcode") not in events:
-                    card = complete_card_media(page, card, budget)
+                    with finish_item():
+                        card = complete_card_media(page, card, budget)
                 event = card_event(card, author, profile or {}, observed_at=observed_at, query=query)
                 if event is not None and event["external_id"] not in events:
                     events[event["external_id"]] = event

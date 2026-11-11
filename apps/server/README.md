@@ -259,3 +259,26 @@ top-level tests and 297 subtests with race detection, zero skips, and 89.0% tota
 statement coverage. Vet and production builds passed. The dashboard's separate
 live browser test exercised config, seed, keyword, and News manual dispatch;
 Kafka evidence and frontend checks are recorded in `../dashboard/README.md`.
+
+## Cooperative run control (2026-11-09)
+
+Existing runs accept revision-checked pause/resume/cancel through
+`POST /api/v1/scrapers/runs/{run_id}/{pause|resume|cancel}` with
+`{"expected_control_revision":0}`. Durable intent precedes private delivery;
+acknowledgment and ordered snapshots protect retries and concurrent tracker reads.
+Paused and pending runs retain the source slot. Disabled sources can resume an
+existing run. Cancellation flush failures remain `FAILED/PUBLISH_FAILED`.
+
+See [the contract and offline migration runbook](../../docs/scraper-run-control.md).
+`MIGRATE_RUN_CONTROL_INDEX=1` opts bootstrap into replacing the active-source
+index only when there are no active runs and backend writes have been stopped.
+Live rollout on 2026-11-09 migrated the index with no active runs and backend writes stopped. Backend, dashboard, Threads, YouTube and News were updated; all five containers are healthy. The 23-run history is retained. TikTok service startup is deferred by explicit user choice while its transcript job owns the browser profile; its new image is built.
+
+Docker verification passed 114 top-level tests and 316 subtests with race
+detection, real isolated MongoDB and no skips. Coverage includes public control
+HTTP through MongoDB to private HTTP, competing intents, replay, offline index
+migration, paused-source uniqueness, backend restart, missing scraper polls and
+out-of-order snapshots. The final service check additionally rejects an
+unversioned snapshot regressing a versioned run. `go vet ./...` and static builds
+of server/bootstrap are part of this verification. Evidence is under
+`/tmp/thesis-control-verification/`.
