@@ -1,0 +1,205 @@
+"""Select observations and derive item summaries and analysis documents."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from trend_processor.preprocessing.compose import SHORT_TEXT_CHARS, compose_text
+from trend_processor.preprocessing.identity import document_id
+
+
+def parse_utc(value: str) -> datetime:
+    """Parse a contract ISO timestamp into an aware UTC datetime.
+
+    Args:
+        value: ISO-8601 string with `Z` or an explicit UTC offset.
+
+    Returns:
+        Timezone-aware UTC datetime.
+
+    Raises:
+        ValueError: The value is not a timezone-aware ISO timestamp.
+    """
+
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError(f"timestamp without timezone: {value!r}")
+    return parsed.astimezone(timezone.utc)
+
+
+def observation_order(observation: dict) -> tuple:
+    """Return a deterministic ordering key: collection time, then Kafka coordinates."""
+
+    kafka = observation["kafka"]
+    return (parse_utc(observation["collected_at"]), kafka["topic"], kafka["partition"], kafka["offset"])
+
+
+def latest_observation(observations: Sequence[dict]) -> dict:
+    """Return the most recently collected observation.
+
+    Args:
+        observations: Non-empty observations of one item.
+
+    Returns:
+        Observation with the greatest `observation_order`.
+
+    Raises:
+        ValueError: No observations were given.
+    """
+
+    if not observations:
+        raise ValueError("an item needs at least one observation")
+    return max(observations, key=observation_order)
+
+
+def transcript_observation(observations: Sequence[dict], latest: dict) -> dict | None:
+    """Pick the observation whose transcript feeds the document.
+
+    The latest observation wins when its transcript succeeded. Otherwise the
+    most recent older observation with a successful transcript is borrowed,
+    because a later timeout does not prove the subtitles disappeared.
+
+    Args:
+        observations: All observations of one item.
+        latest: Result of `latest_observation`.
+
+    Returns:
+        Observation providing transcript text, or None when none succeeded.
+    """
+
+    if _transcript_text(latest) is not None:
+        return latest
+    successful = [obs for obs in observations if _transcript_text(obs) is not None]
+    return max(successful, key=observation_order) if successful else None
+
+
+@dataclass(frozen=True)
+class ItemSummary:
+    """Current-state fields of one content item derived from all its observations.
+
+    Attributes:
+        fields: Values to `$set` on the `content_items` document.
+        published_at_conflict: Observations reported different publication times.
+    """
+
+    fields: dict
+    published_at_conflict: bool
+
+
+def summarize_item(item_id: str, observations: Sequence[dict]) -> ItemSummary:
+    """Recompute item fields from its full observation history (idempotent).
+
+    `published_at` is the first non-null value in collection order and is not
+    replaced by later observations; conflicting values are only flagged.
+
+    Args:
+        item_id: Content item ID shared by the observations.
+        observations: Every stored observation of the item.
+
+    Returns:
+        Item fields and a published-at conflict flag.
+    """
+
+    ordered = sorted(observations, key=observation_order)
+    latest = ordered[-1]
+    published = [parse_utc(obs["published_at"]) for obs in ordered if obs.get("published_at")]
+    return ItemSummary(
+        fields={
+            "_id": item_id,
+            "source": latest["source"],
+            "external_id": latest["external_id"],
+            "content_type": latest["content_type"],
+            "canonical_url": latest["url"],
+            "published_at": published[0] if published else None,
+            "author_external_id": latest["author"]["external_id"],
+            "first_seen_at": parse_utc(ordered[0]["collected_at"]),
+            "last_seen_at": parse_utc(latest["collected_at"]),
+            "observation_count": len(ordered),
+            "latest_observation_id": latest["_id"],
+        },
+        published_at_conflict=len(set(published)) > 1,
+    )
+
+
+@dataclass(frozen=True)
+class DocumentResult:
+    """Built analysis document and diagnostics.
+
+    Attributes:
+        document: Full `item_documents` document.
+        transcript_borrowed: Transcript came from an older observation.
+    """
+
+    document: dict
+    transcript_borrowed: bool
+
+
+def build_document(
+    item_id: str,
+    observations: Sequence[dict],
+    *,
+    version: str,
+    run_id: str,
+    built_at: datetime,
+) -> DocumentResult:
+    """Build the analysis document of one item for one preprocessing version.
+
+    Title, text and tags always come from the latest observation; an empty
+    latest text is a real observation and is never replaced by older content.
+
+    Args:
+        item_id: Content item ID.
+        observations: Every stored observation of the item.
+        version: Preprocessing rule version.
+        run_id: Processing run building the document.
+        built_at: Build timestamp (UTC).
+
+    Returns:
+        Document and whether its transcript was borrowed.
+    """
+
+    latest = latest_observation(observations)
+    transcript_source = transcript_observation(observations, latest)
+    content = latest["content"]
+    composed = compose_text(
+        title=content.get("title"),
+        body=content.get("text"),
+        tags=content.get("tags"),
+        observation_id=latest["_id"],
+        transcript=_transcript_text(transcript_source) if transcript_source else None,
+        transcript_observation_id=transcript_source["_id"] if transcript_source else None,
+    )
+    published = [parse_utc(obs["published_at"]) for obs in sorted(observations, key=observation_order) if obs.get("published_at")]
+    document = {
+        "_id": document_id(item_id, version),
+        "content_item_id": item_id,
+        "preprocessing_version": version,
+        "observation_id": latest["_id"],
+        "source": latest["source"],
+        "published_at": published[0] if published else None,
+        "collected_at": parse_utc(latest["collected_at"]),
+        "analysis_text": composed.text,
+        "text_parts": [{"part": part.part, "observation_id": part.observation_id} for part in composed.parts],
+        "char_length": len(composed.text),
+        "flags": {
+            "empty_text": not composed.text,
+            "short_text": 0 < len(composed.text) < SHORT_TEXT_CHARS,
+        },
+        "built_by_run_id": run_id,
+        "built_at": built_at,
+    }
+    borrowed = transcript_source is not None and transcript_source is not latest and any(
+        part.part == "transcript" for part in composed.parts
+    )
+    return DocumentResult(document, borrowed)
+
+
+def _transcript_text(observation: dict) -> str | None:
+    """Return successful transcript text of an observation, else None."""
+
+    transcript = observation["content"].get("transcript")
+    if not transcript or transcript.get("status") != "SUCCESS":
+        return None
+    return transcript.get("text") or None

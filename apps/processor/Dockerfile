@@ -1,20 +1,46 @@
-FROM python:3.11-slim
+FROM ghcr.io/astral-sh/uv:0.12.24 AS uv
 
-# Install OpenJDK for PySpark support
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    default-jre-headless \
-    build-essential \
-    curl \
+FROM python:3.14-slim
+
+COPY --from=uv /uv /uvx /bin/
+
+# Spark 4.2 runs on Java 17/21; procps provides `ps` used by Spark launcher scripts.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openjdk-21-jre-headless procps \
     && rm -rf /var/lib/apt/lists/*
 
+COPY packages/contracts /workspace/packages/contracts
+COPY apps/processor/pyproject.toml apps/processor/uv.lock /workspace/apps/processor/
+
+# Install third-party dependencies exactly as locked (hash-checked) in a cacheable layer.
+RUN cd /workspace/apps/processor \
+    && uv export --frozen --no-emit-project --no-emit-package trend-contracts --no-header -o /tmp/requirements.txt \
+    && uv pip install --system --require-hashes -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt
+
+# Resolve the Kafka connector (must match pyspark==4.2.0 / Scala 2.13) at build time so runs need no Maven access.
+ARG SPARK_KAFKA_PACKAGE=org.apache.spark:spark-sql-kafka-0-10_2.13:4.2.0
+RUN python -c "from pyspark.sql import SparkSession; SparkSession.builder.master('local[1]').config('spark.jars.packages', '${SPARK_KAFKA_PACKAGE}').config('spark.jars.ivy', '/tmp/ivy').getOrCreate().stop()" \
+    && mkdir -p /opt/spark-jars \
+    # Keep only JARs PySpark does not already bundle (Hadoop, lz4, snappy... ship with pyspark itself).
+    && cp /tmp/ivy/jars/org.apache.spark_spark-sql-kafka-0-10_*.jar \
+          /tmp/ivy/jars/org.apache.spark_spark-token-provider-kafka-0-10_*.jar \
+          /tmp/ivy/jars/org.apache.kafka_kafka-clients-*.jar \
+          /tmp/ivy/jars/org.apache.commons_commons-pool2-*.jar /opt/spark-jars/ \
+    && rm -rf /tmp/ivy
+
+# Application code last, so editing source does not re-resolve dependencies or JARs.
+COPY apps/processor/src /workspace/apps/processor/src
+RUN uv pip install --system --no-deps /workspace/packages/contracts /workspace/apps/processor
+
+RUN groupadd --gid 1000 processor && useradd --create-home --uid 1000 --gid 1000 processor
+
+ENV PROCESSOR_SPARK_JARS_DIR=/opt/spark-jars \
+    PYSPARK_PYTHON=python \
+    PYTHONUNBUFFERED=1
+
 WORKDIR /app
+USER processor
 
-ENV JAVA_HOME=/usr/lib/jvm/default-java
-ENV PYTHONUNBUFFERED=1
-
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt || true
-
-COPY . .
-
-CMD ["python", "main.py"]
+ENTRYPOINT ["python", "-m", "trend_processor"]
+CMD ["ingest"]

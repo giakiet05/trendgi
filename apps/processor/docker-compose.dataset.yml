@@ -1,0 +1,66 @@
+# Isolated stack for running the processor on exported JSONL datasets (e.g. the ground-truth crawl).
+# Nothing is shared with deploy/; no volumes, so `down` resets Kafka and MongoDB completely.
+#
+#   DATASET_DIR=../../experiments/bertopic/data docker compose -f apps/processor/docker-compose.dataset.yml up -d kafka mongodb
+#   docker compose -f apps/processor/docker-compose.dataset.yml run --rm processor replay-jsonl /data/<file>.jsonl
+#   docker compose -f apps/processor/docker-compose.dataset.yml run --rm processor ingest
+#   docker compose -f apps/processor/docker-compose.dataset.yml run --rm processor preprocess-jsonl /data/<file>.jsonl --output /output/<run>
+#   docker compose -f apps/processor/docker-compose.dataset.yml down
+name: processor-dataset
+
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      CLUSTER_ID: hS0p8C3oQ7mJm1v1n2YxQw
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  mongodb:
+    image: mongo:7.0
+    # Localhost only, for inspecting results with mongosh/Compass; different port from the main stack.
+    ports:
+      - "127.0.0.1:27018:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  processor:
+    build:
+      context: ../..
+      dockerfile: apps/processor/Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    environment:
+      PROCESSOR_MONGODB_URI: mongodb://mongodb:27017
+      PROCESSOR_MONGODB_DATABASE: trend_dataset
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPARK_MASTER: ${SPARK_MASTER:-local[*]}
+      PROCESSOR_SPARK_CONF: ${PROCESSOR_SPARK_CONF:-}
+      PROCESSOR_LOG_LEVEL: ${PROCESSOR_LOG_LEVEL:-INFO}
+      # Replay writes into raw topics; allowed only because this broker is isolated.
+      PROCESSOR_ALLOW_REPLAY: "1"
+    volumes:
+      - ${DATASET_DIR:-../../experiments/bertopic/data}:/data:ro
+      - ${OUTPUT_DIR:-../../experiments/preprocessing/output}:/output
