@@ -1,6 +1,6 @@
 # Data đầu vào để phân tích trend
 
-> Cập nhật theo contract và validator trong code ngày 2026-11-07. Định nghĩa gốc: [`RawPostEvent`](../packages/contracts/src/trend_contracts/contracts.py); kiểm tra trước khi publish: [`validate_raw_post`](../apps/scraper/shared/src/scraper_shared/validation.py).
+> Cập nhật theo contract và validator trong code ngày 2026-11-07. Định nghĩa gốc: [`RawPostEvent`](../packages/contracts/src/trend_contracts/contracts.py); kiểm tra trước khi publish và khi Processor nhận: [`validate_raw_post`](../packages/contracts/src/trend_contracts/validation.py).
 
 ## 1. Mục đích
 
