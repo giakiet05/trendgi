@@ -292,5 +292,47 @@ class NotebookTests(unittest.TestCase):
                 self.helpers["create_stratified_sample"](source, target)
 
 
+    def _fake_remote(self, wrong_rows=False):
+        """Return a fake remote encode callable producing .npy bytes, plus the list of received chunk sizes."""
+        import io
+
+        import numpy as np
+
+        calls = []
+
+        def encode(chunk):
+            calls.append(len(chunk))
+            rows = chunk[:-1] if wrong_rows else chunk
+            buffer = io.BytesIO()
+            np.save(buffer, np.array([[float(len(text))] * 3 for text in rows], dtype=np.float32), allow_pickle=False)
+            return buffer.getvalue()
+
+        return encode, calls
+
+    def test_encode_in_chunks_preserves_order(self):
+        """Remote chunks are requested in order and rows are reassembled in document order as float32."""
+        import numpy as np
+
+        encode, calls = self._fake_remote()
+        matrix = self.helpers["encode_in_chunks"](encode, ["a", "bb", "ccc", "dddd", "eeeee"], 2)
+        self.assertEqual(calls, [2, 2, 1])
+        self.assertEqual(matrix.dtype, np.float32)
+        self.assertEqual(matrix[:, 0].tolist(), [1.0, 2.0, 3.0, 4.0, 5.0])
+
+    def test_encode_in_chunks_rejects_wrong_row_count(self):
+        """A remote returning too few rows is rejected."""
+        encode, _ = self._fake_remote(wrong_rows=True)
+        with self.assertRaises(ValueError):
+            self.helpers["encode_in_chunks"](encode, ["a", "b"], 2)
+
+    def test_encode_in_chunks_rejects_invalid_arguments(self):
+        """Empty input and non-positive chunk size are rejected."""
+        encode, _ = self._fake_remote()
+        with self.assertRaises(ValueError):
+            self.helpers["encode_in_chunks"](encode, [], 2)
+        with self.assertRaises(ValueError):
+            self.helpers["encode_in_chunks"](encode, ["a"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

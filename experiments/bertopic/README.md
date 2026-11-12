@@ -55,4 +55,22 @@ new directory under `output/`, containing frozen input, configuration, topic and
 document assignments, and optional standalone HTML charts. These directories and
 the original notebook backup in `.backups/` are ignored by Git.
 
+To use an instruct-style encoder, set `MODEL_ID` and `MODEL_PROMPT`, e.g.
+`intfloat/multilingual-e5-large-instruct` with
+`"Instruct: Identify the main topic or event of the given Vietnamese text\nQuery: "`.
+The prompt is part of the embedding cache key. Models are always loaded in float32,
+because some checkpoints default to float16, which is several times slower on CPU.
+`MAX_SEQ_LENGTH` optionally overrides the model token limit.
+
+To encode on a Modal GPU instead of this machine, deploy the shared app first
+(see [packages/modal-apps](../../packages/modal-apps/README.md)), then set
+`EMBEDDING_BACKEND = "modal"`. Only the tokenizer is downloaded locally. Remote
+embeddings get their own cache key (`backend: modal`).
+
+Compare two runs (structure, and ARI/NMI against `demo_group` for the synthetic demo):
+
+```bash
+uv run python compare_runs.py output/<baseline-run> output/<candidate-run> --out output/comparisons/<name>
+```
+
 The original English Quick Start remains available with `uv run main.py`.
