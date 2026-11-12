@@ -10,6 +10,7 @@ import (
 
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
+	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
 	scrapermongo "github.com/giakiet05/thesis/apps/server/internal/scraper/mongo"
 )
 
@@ -63,6 +64,10 @@ func run() (exitCode int) {
 		logger.Error("failed to bootstrap run indexes", "error", err)
 		return 1
 	}
-	logger.Info("scraper control indexes are ready")
+	if err := pipelinemongo.EnsureRunIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap pipeline run indexes", "error", err)
+		return 1
+	}
+	logger.Info("scraper control and pipeline indexes are ready")
 	return 0
 }

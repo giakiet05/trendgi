@@ -1,0 +1,233 @@
+package pipelinehttp
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+// Service declares the pipeline operations consumed by HTTP.
+type Service interface {
+	CreateRun(context.Context, string, model.Kind, *model.Criteria) (model.PipelineRun, bool, error)
+	GetRun(context.Context, string) (model.PipelineRun, error)
+	ListRuns(context.Context, model.RunListOptions) (model.Page[model.PipelineRun], error)
+	Control(context.Context, string, string, int64) (model.PipelineRun, error)
+	Summary(context.Context) (model.RunSummary, error)
+	ListDocuments(context.Context, model.DocumentListOptions) (model.Page[model.ItemDocument], error)
+	GetDocument(context.Context, string) (model.DocumentDetail, error)
+}
+
+// Handler serves `/api/v1/pipeline`.
+type Handler struct {
+	service Service
+	logger  *slog.Logger
+}
+
+// NewHandler rejects missing dependencies without performing I/O.
+func NewHandler(service Service, logger *slog.Logger) (*Handler, error) {
+	if service == nil || logger == nil {
+		return nil, errors.New("pipeline service and logger are required")
+	}
+	return &Handler{service: service, logger: logger}, nil
+}
+
+// RegisterRoutes attaches the endpoints to the `/pipeline` group.
+func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
+	if group == nil || h == nil {
+		return errors.New("pipeline route group and handler are required")
+	}
+	group.GET("/summary", h.Summary)
+	group.GET("/runs", h.ListRuns)
+	group.POST("/runs", h.CreateRun)
+	group.GET("/runs/:run_id", h.GetRun)
+	for _, action := range []string{model.ActionPause, model.ActionResume, model.ActionCancel, model.ActionRetry} {
+		group.POST("/runs/:run_id/"+action, func(c *gin.Context) { h.control(c, action) })
+	}
+	group.GET("/documents", h.ListDocuments)
+	group.GET("/documents/:document_id", h.GetDocument)
+	return nil
+}
+
+// CreateRun accepts `{kind, criteria?}` with a UUIDv7 `Idempotency-Key`.
+func (h *Handler) CreateRun(c *gin.Context) {
+	keys := c.Request.Header.Values("Idempotency-Key")
+	if len(keys) != 1 {
+		h.writeError(c, "create pipeline run failed", model.ErrInvalidCommandID)
+		return
+	}
+	var request CreateRunRequest
+	if err := httpserver.DecodeJSONBody(c.Request, &request); err != nil {
+		h.writeError(c, "decode pipeline run failed", err)
+		return
+	}
+	kind, criteria, err := request.Domain()
+	if err != nil {
+		h.writeError(c, "invalid pipeline run", err)
+		return
+	}
+	run, created, err := h.service.CreateRun(c.Request.Context(), keys[0], kind, criteria)
+	if err != nil {
+		h.writeError(c, "create pipeline run failed", err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusAccepted
+		c.Header("Location", "/api/v1/pipeline/runs/"+run.ID)
+	}
+	httpserver.WriteSuccess(c, status, NewRunResponse(run))
+}
+
+// control applies pause, resume, cancel or retry with `{expected_control_revision}`.
+func (h *Handler) control(c *gin.Context, action string) {
+	var input struct {
+		Expected *int64 `json:"expected_control_revision"`
+	}
+	if err := httpserver.DecodeJSONBody(c.Request, &input); err != nil {
+		h.writeError(c, "decode pipeline control failed", err)
+		return
+	}
+	if input.Expected == nil || *input.Expected < 0 {
+		h.writeError(c, "invalid pipeline control", model.NewValidationError("expected_control_revision", "is required and must be non-negative"))
+		return
+	}
+	run, err := h.service.Control(c.Request.Context(), c.Param("run_id"), action, *input.Expected)
+	if err != nil {
+		h.writeError(c, "pipeline control failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusAccepted, NewRunResponse(run))
+}
+
+// GetRun returns one run, refreshed from the worker while active.
+func (h *Handler) GetRun(c *gin.Context) {
+	run, err := h.service.GetRun(c.Request.Context(), c.Param("run_id"))
+	if err != nil {
+		h.writeError(c, "get pipeline run failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, NewRunResponse(run))
+}
+
+// ListRuns returns run history newest first.
+func (h *Handler) ListRuns(c *gin.Context) {
+	query, err := ParseRunQuery(c.Request.URL.RawQuery)
+	if err != nil {
+		writeQueryError(c, err)
+		return
+	}
+	page, err := h.service.ListRuns(c.Request.Context(), query)
+	if err != nil {
+		h.writeError(c, "list pipeline runs failed", err)
+		return
+	}
+	items := make([]RunResponse, 0, len(page.Items))
+	for _, run := range page.Items {
+		items = append(items, NewRunResponse(run))
+	}
+	httpserver.WritePage(c, http.StatusOK, items, pageMeta(query.PageNumber, query.PageSize, page.TotalItems))
+}
+
+// Summary returns data volumes and the latest and active runs.
+func (h *Handler) Summary(c *gin.Context) {
+	summary, err := h.service.Summary(c.Request.Context())
+	if err != nil {
+		h.writeError(c, "pipeline summary failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, NewSummaryResponse(summary))
+}
+
+// ListDocuments returns a paginated, filtered document list.
+func (h *Handler) ListDocuments(c *gin.Context) {
+	query, err := ParseDocumentQuery(c.Request.URL.RawQuery)
+	if err != nil {
+		writeQueryError(c, err)
+		return
+	}
+	page, err := h.service.ListDocuments(c.Request.Context(), query)
+	if err != nil {
+		h.writeError(c, "list item documents failed", err)
+		return
+	}
+	items := make([]DocumentResponse, 0, len(page.Items))
+	for _, document := range page.Items {
+		items = append(items, NewDocumentResponse(document))
+	}
+	httpserver.WritePage(c, http.StatusOK, items, pageMeta(query.PageNumber, query.PageSize, page.TotalItems))
+}
+
+// GetDocument returns one document with its item and observation history.
+func (h *Handler) GetDocument(c *gin.Context) {
+	detail, err := h.service.GetDocument(c.Request.Context(), c.Param("document_id"))
+	if err != nil {
+		h.writeError(c, "get item document failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, NewDocumentDetailResponse(detail))
+}
+
+// writeError maps domain errors to the public envelope and logs unexpected ones.
+func (h *Handler) writeError(c *gin.Context, operation string, err error) {
+	var unknownField *httpserver.UnknownJSONFieldError
+	var typeError *httpserver.JSONTypeError
+	var validation *model.ValidationError
+	switch {
+	case errors.As(err, &unknownField), errors.As(err, &typeError), errors.Is(err, httpserver.ErrMalformedJSON):
+		httpserver.WriteJSONDecodeError(c, err)
+	case errors.As(err, &validation):
+		httpserver.WriteError(c, http.StatusUnprocessableEntity, httpserver.ErrorCodeValidationFailed, "The request contains invalid values.",
+			[]httpserver.ErrorDetail{{Field: validation.Field, Message: validation.Message}})
+	case errors.Is(err, model.ErrInvalidID):
+		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "The identifier must be a canonical UUID.", nil)
+	case errors.Is(err, model.ErrInvalidCommandID):
+		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "Exactly one Idempotency-Key with a canonical UUIDv7 is required.", nil)
+	case errors.Is(err, model.ErrIdempotencyKeyReused):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeIdempotencyKeyReused, "The idempotency key belongs to another command.", nil)
+	case errors.Is(err, model.ErrRunAlreadyActive):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineRunAlreadyActive, "Another pipeline run is still active.", nil)
+	case errors.Is(err, model.ErrControlConflict):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineControlConflict, "The run state or control revision has changed.", nil)
+	case errors.Is(err, model.ErrRunNotFound):
+		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodePipelineRunNotFound, "The pipeline run was not found.", nil)
+	case errors.Is(err, model.ErrDocumentNotFound):
+		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeItemDocumentNotFound, "The item document was not found.", nil)
+	case errors.Is(err, model.ErrDatabaseUnavailable):
+		httpserver.WriteError(c, http.StatusServiceUnavailable, httpserver.ErrorCodeDatabaseUnavailable, "The database is temporarily unavailable.", nil)
+	default:
+		h.logger.ErrorContext(c.Request.Context(), operation, "request_id", httpserver.RequestIDFromContext(c), "error", err)
+		httpserver.WriteError(c, http.StatusInternalServerError, httpserver.ErrorCodeInternalServerError, "The server could not complete the request.", nil)
+	}
+}
+
+// writeQueryError reports an invalid query field with the shared query error code.
+func writeQueryError(c *gin.Context, err error) {
+	field, message := "query", "contains invalid parameters"
+	var validation *model.ValidationError
+	if errors.As(err, &validation) {
+		field, message = validation.Field, validation.Message
+	}
+	httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeInvalidQueryParameter,
+		"The query parameters are invalid.", []httpserver.ErrorDetail{{Field: field, Message: message}})
+}
+
+// pageMeta computes page counts for the response envelope.
+func pageMeta(number, size, total int64) httpserver.PageMeta {
+	pages := total / size
+	if total%size != 0 {
+		pages++
+	}
+	return httpserver.PageMeta{Number: number, Size: size, TotalItems: total, TotalPages: pages}
+}
+
+// isCanonicalUUID accepts canonical lowercase RFC 4122 UUIDs (used by query filters).
+func isCanonicalUUID(value string) bool {
+	id, err := uuid.Parse(value)
+	return err == nil && id.Variant() == uuid.RFC4122 && id.String() == value
+}

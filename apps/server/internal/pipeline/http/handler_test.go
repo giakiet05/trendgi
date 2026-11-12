@@ -1,0 +1,216 @@
+package pipelinehttp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	runID      = "01a1caae-801b-76a5-b71a-cbb2881c6a78"
+	commandID  = "01a1caae-901b-76a5-b71a-cbb2881c6a78"
+	documentID = "5b1c7e1e-8f6a-5d2b-9a4e-3c1f2b7d8e90"
+)
+
+// fakeService records calls and returns canned results or a fixed error.
+type fakeService struct {
+	err           error
+	created       bool
+	kind          model.Kind
+	criteria      *model.Criteria
+	commandID     string
+	action        string
+	expected      int64
+	runQuery      model.RunListOptions
+	documentQuery model.DocumentListOptions
+}
+
+func sampleRun() model.PipelineRun {
+	at := time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC)
+	run := model.NewRun(runID, commandID, model.KindIngest, nil, at)
+	run.Status = model.RunRunning
+	run.Steps[0].Status = model.StepCompleted
+	run.Steps[0].Attempts = []model.Attempt{{Number: 1, JobID: "job-1", Status: model.StepCompleted, Counts: map[string]int64{"records_sealed": 3}}}
+	run.Steps[1].Status = model.StepRunning
+	run.Sealed = &model.Sealed{Offsets: []model.Offset{{Topic: "raw-news", StartOffset: 0, EndOffset: 3}}}
+	return run
+}
+
+func (f *fakeService) CreateRun(_ context.Context, commandID string, kind model.Kind, criteria *model.Criteria) (model.PipelineRun, bool, error) {
+	f.commandID, f.kind, f.criteria = commandID, kind, criteria
+	return sampleRun(), f.created, f.err
+}
+func (f *fakeService) GetRun(context.Context, string) (model.PipelineRun, error) {
+	return sampleRun(), f.err
+}
+func (f *fakeService) ListRuns(_ context.Context, q model.RunListOptions) (model.Page[model.PipelineRun], error) {
+	f.runQuery = q
+	return model.Page[model.PipelineRun]{Items: []model.PipelineRun{sampleRun()}, TotalItems: 21}, f.err
+}
+func (f *fakeService) Control(_ context.Context, _ string, action string, expected int64) (model.PipelineRun, error) {
+	f.action, f.expected = action, expected
+	return sampleRun(), f.err
+}
+func (f *fakeService) Summary(context.Context) (model.RunSummary, error) {
+	run := sampleRun()
+	return model.RunSummary{Data: model.Summary{Observations: 5, Items: 3, Documents: []model.VersionCount{{Version: "v1", Documents: 3}}}, LatestRun: &run, ActiveRun: &run,
+		Backlog: model.ComputeBacklog([]model.Watermark{{Topic: "raw-news", Low: 0, High: 9}}, nil)}, f.err
+}
+func (f *fakeService) ListDocuments(_ context.Context, q model.DocumentListOptions) (model.Page[model.ItemDocument], error) {
+	f.documentQuery = q
+	return model.Page[model.ItemDocument]{Items: []model.ItemDocument{{ID: documentID, Source: "news", AnalysisText: "Bão", Flags: model.DocumentFlagValues{ShortText: true}}}, TotalItems: 1}, f.err
+}
+func (f *fakeService) GetDocument(context.Context, string) (model.DocumentDetail, error) {
+	return model.DocumentDetail{Document: model.ItemDocument{ID: documentID}}, f.err
+}
+
+// serve sends one request through the registered routes and decodes the envelope.
+func serve(t *testing.T, service Service, method, target, body string, headers map[string]string) (int, map[string]any) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	handler, err := NewHandler(service, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("create handler: %v", err)
+	}
+	if err := RegisterRoutes(router.Group("/api/v1/pipeline"), handler); err != nil {
+		t.Fatalf("register routes: %v", err)
+	}
+	request := httptest.NewRequest(method, target, strings.NewReader(body))
+	if body != "" {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	var decoded map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &decoded); err != nil {
+		t.Fatalf("decode %q: %v", recorder.Body.String(), err)
+	}
+	return recorder.Code, decoded
+}
+
+func TestCreateRunRequiresKeyAndMapsBody(t *testing.T) {
+	service := &fakeService{created: true}
+	code, body := serve(t, service, http.MethodPost, "/api/v1/pipeline/runs", `{"kind":"REPROCESS","criteria":{"sources":["news"],"last_seen_from":"2026-11-01T00:00:00Z","last_seen_until":"2026-11-02T00:00:00Z"}}`,
+		map[string]string{"Idempotency-Key": commandID})
+	if code != http.StatusAccepted || service.kind != model.KindReprocess || service.criteria == nil || service.criteria.Sources[0] != "news" || service.commandID != commandID {
+		t.Fatalf("status=%d body=%v service=%+v", code, body, service)
+	}
+	stages := body["data"].(map[string]any)["stages"].([]any)
+	if len(stages) != 2 || stages[1].(map[string]any)["name"] != "PROCESSING" || len(stages[1].(map[string]any)["steps"].([]any)) != 0 {
+		t.Fatalf("stages = %v", stages)
+	}
+	steps := stages[0].(map[string]any)["steps"].([]any)
+	if len(steps) != 3 || steps[0].(map[string]any)["status"] != "COMPLETED" || steps[2].(map[string]any)["status"] != "PENDING" {
+		t.Fatalf("steps = %v", steps)
+	}
+	for _, tc := range []struct {
+		name, body string
+		headers    map[string]string
+		status     int
+		code       string
+	}{
+		{"missing key", `{"kind":"INGEST"}`, nil, 400, "MALFORMED_REQUEST"},
+		{"unknown field", `{"kind":"INGEST","x":1}`, map[string]string{"Idempotency-Key": commandID}, 422, "VALIDATION_FAILED"},
+		{"missing kind", `{}`, map[string]string{"Idempotency-Key": commandID}, 422, "VALIDATION_FAILED"},
+		{"partial criteria", `{"kind":"REPROCESS","criteria":{"sources":null}}`, map[string]string{"Idempotency-Key": commandID}, 422, "VALIDATION_FAILED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/runs", tc.body, tc.headers)
+			if status != tc.status || (tc.code != "" && body["error"].(map[string]any)["code"] != tc.code) {
+				t.Fatalf("status=%d body=%v", status, body)
+			}
+		})
+	}
+	if status, _ := serve(t, &fakeService{created: false}, http.MethodPost, "/api/v1/pipeline/runs", `{"kind":"INGEST"}`, map[string]string{"Idempotency-Key": commandID}); status != http.StatusOK {
+		t.Fatalf("replay status = %d", status)
+	}
+}
+
+func TestControlRoutesAndErrors(t *testing.T) {
+	for _, action := range []string{"pause", "resume", "cancel", "retry"} {
+		service := &fakeService{}
+		code, _ := serve(t, service, http.MethodPost, "/api/v1/pipeline/runs/"+runID+"/"+action, `{"expected_control_revision":2}`, nil)
+		if code != http.StatusAccepted || service.action != action || service.expected != 2 {
+			t.Fatalf("%s: status=%d service=%+v", action, code, service)
+		}
+	}
+	if code, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/runs/"+runID+"/pause", `{}`, nil); code != 422 || body["error"].(map[string]any)["code"] != "VALIDATION_FAILED" {
+		t.Fatalf("missing revision: %d %v", code, body)
+	}
+	cases := []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{model.ErrControlConflict, 409, "PIPELINE_CONTROL_CONFLICT"},
+		{model.ErrRunAlreadyActive, 409, "PIPELINE_RUN_ALREADY_ACTIVE"},
+		{model.ErrRunNotFound, 404, "PIPELINE_RUN_NOT_FOUND"},
+		{model.ErrInvalidID, 400, "MALFORMED_REQUEST"},
+		{model.ErrIdempotencyKeyReused, 409, "IDEMPOTENCY_KEY_REUSED"},
+		{errors.Join(model.ErrDatabaseUnavailable, errors.New("timeout")), 503, "DATABASE_UNAVAILABLE"},
+		{errors.New("boom"), 500, "INTERNAL_SERVER_ERROR"},
+	}
+	for _, tc := range cases {
+		code, body := serve(t, &fakeService{err: tc.err}, http.MethodPost, "/api/v1/pipeline/runs/"+runID+"/cancel", `{"expected_control_revision":0}`, nil)
+		if code != tc.status || body["error"].(map[string]any)["code"] != tc.code {
+			t.Fatalf("%v: status=%d body=%v", tc.err, code, body)
+		}
+	}
+}
+
+func TestReadEndpoints(t *testing.T) {
+	service := &fakeService{}
+	code, body := serve(t, service, http.MethodGet, "/api/v1/pipeline/runs?filter[kind]=INGEST&filter[status]=PAUSED&page[number]=2&page[size]=10", "", nil)
+	if code != 200 || service.runQuery != (model.RunListOptions{Kind: model.KindIngest, Status: model.RunPaused, PageNumber: 2, PageSize: 10}) {
+		t.Fatalf("runs: %d %v %+v", code, body, service.runQuery)
+	}
+	if body["meta"].(map[string]any)["page"].(map[string]any)["total_pages"].(float64) != 3 {
+		t.Fatalf("page meta = %v", body["meta"])
+	}
+	for _, target := range []string{"/api/v1/pipeline/runs?filter[kind]=BATCH", "/api/v1/pipeline/runs?filter[status]=DONE", "/api/v1/pipeline/documents?filter[flag]=spam", "/api/v1/pipeline/documents?filter[run_id]=x"} {
+		if code, _ := serve(t, &fakeService{}, http.MethodGet, target, "", nil); code != 400 {
+			t.Fatalf("%s: status %d", target, code)
+		}
+	}
+	code, body = serve(t, service, http.MethodGet, "/api/v1/pipeline/summary", "", nil)
+	data := body["data"].(map[string]any)
+	if backlog := data["backlog"].(map[string]any); backlog["available"] != true || backlog["pending"].(float64) != 9 || len(backlog["partitions"].([]any)) != 1 {
+		t.Fatalf("backlog = %v", backlog)
+	}
+	if code != 200 || data["items"].(float64) != 3 || data["active_run"].(map[string]any)["id"] != runID {
+		t.Fatalf("summary: %d %v", code, body)
+	}
+	code, body = serve(t, service, http.MethodGet, "/api/v1/pipeline/documents?filter[q]=b%C3%A3o&filter[source]=news", "", nil)
+	if code != 200 || service.documentQuery.Search != "bão" || body["data"].([]any)[0].(map[string]any)["flags"].(map[string]any)["short_text"] != true {
+		t.Fatalf("documents: %d %v", code, body)
+	}
+	if code, _ := serve(t, service, http.MethodGet, "/api/v1/pipeline/documents/"+documentID, "", nil); code != 200 {
+		t.Fatalf("document status %d", code)
+	}
+	if code, body := serve(t, &fakeService{err: model.ErrDocumentNotFound}, http.MethodGet, "/api/v1/pipeline/documents/"+documentID, "", nil); code != 404 || body["error"].(map[string]any)["code"] != "ITEM_DOCUMENT_NOT_FOUND" {
+		t.Fatalf("missing document: %d %v", code, body)
+	}
+}
+
+func TestConstructorRejectsNil(t *testing.T) {
+	if _, err := NewHandler(nil, slog.Default()); err == nil {
+		t.Fatal("expected error")
+	}
+	if err := RegisterRoutes(nil, &Handler{}); err == nil {
+		t.Fatal("expected error")
+	}
+}

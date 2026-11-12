@@ -282,3 +282,21 @@ out-of-order snapshots. The final service check additionally rejects an
 unversioned snapshot regressing a versioned run. `go vet ./...` and static builds
 of server/bootstrap are part of this verification. Evidence is under
 `/tmp/thesis-control-verification/`.
+
+## Pipeline orchestration (2026-11-12, ADR-0011)
+
+`internal/pipeline` owns `pipeline_runs` and orchestrates the Processor worker the same way the scraper module orchestrates scraper polls: the tracker (same `SCRAPER_POLL_INTERVAL`) records each job's `job_id` and input in MongoDB before `POST /internal/jobs`, reads `GET /internal/jobs/{id}`, dispatches the next step after a step completes and cancels through `PUT /internal/jobs/{id}/control`. It only reads the Processor-written data collections. `cmd/bootstrap` creates the run indexes (unique `command_id`, one unfinished run via a partial unique `lock` index).
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/v1/pipeline/runs` | `Idempotency-Key` (UUIDv7) and closed body `{kind: INGEST\|REPROCESS, criteria?: {sources, last_seen_from, last_seen_until}}`. `202` new, `200` replay, `409 PIPELINE_RUN_ALREADY_ACTIVE`, `409 IDEMPOTENCY_KEY_REUSED` |
+| `GET /api/v1/pipeline/runs`, `/runs/{id}` | History (`filter[kind]`, `filter[status]`, paging) and one run with stages → steps → attempts, sealed input and control revision |
+| `POST /api/v1/pipeline/runs/{id}/pause\|resume\|cancel\|retry` | `{expected_control_revision}` compare-and-set; `409 PIPELINE_CONTROL_CONFLICT` on stale revisions or invalid transitions |
+| `GET /api/v1/pipeline/summary` | Observation/item counts, documents per version, latest and active run, and the Kafka ingest `backlog` |
+| `GET /api/v1/pipeline/documents`, `/documents/{id}` | Document list (`filter[source\|version\|flag\|run_id\|q]`) and detail with item and observation history |
+
+Kafka offsets are not committed to a consumer group: each INGEST run seals its own half-open ranges and the next run continues from the last COMPLETED ingest run. The summary's `backlog` compares the worker's `GET /internal/watermarks` with those end offsets (same rules as SEAL_INPUT): `pending` events wait for the next run, `expired` events left retention before any run ingested them; `available: false` when the worker or Kafka cannot be read.
+
+Rules: pause takes effect at the next step boundary; cancel stops the running job and ends the run; retry (`FAILED` or `UNKNOWN` runs) adds a new attempt to the step that did not complete, with the same sealed input; `CANCELLED` is final. A job the worker no longer knows becomes `UNKNOWN / JOB_LOST`; a worker that does not answer within `SCRAPER_UNAVAILABLE_TIMEOUT` makes it `UNKNOWN / WORKER_UNAVAILABLE`. Configuration: `PROCESSOR_URL` (default `http://processor:8000`), `PROCESSOR_REQUEST_TIMEOUT` (default `5s`).
+
+Verified on 2026-11-12 in Docker with MongoDB 7: `go vet` and `go test -race -count=1 ./...` pass, including service tests (dispatch order, pause at boundary, resume, cancel running and paused runs, failure and retry, lost job, worker outage and busy worker, stale snapshots, idempotent create, single active run), MongoDB repository integration tests and handler tests. End-to-end runs against the real worker on the 66,817-event dataset are recorded in the processor README.

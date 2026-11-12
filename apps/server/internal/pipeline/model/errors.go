@@ -1,0 +1,36 @@
+package model
+
+import (
+	"errors"
+	"fmt"
+)
+
+// Domain errors mapped to HTTP responses by the transport adapter.
+var (
+	ErrRunNotFound          = errors.New("pipeline run not found")
+	ErrDocumentNotFound     = errors.New("item document not found")
+	ErrInvalidID            = errors.New("identifier must be a canonical UUID")
+	ErrInvalidCommandID     = errors.New("idempotency key must be a canonical UUIDv7")
+	ErrIdempotencyKeyReused = errors.New("idempotency key belongs to another command")
+	ErrRunAlreadyActive     = errors.New("another pipeline run is active")
+	ErrControlConflict      = errors.New("pipeline run state or control revision conflicts")
+	ErrDatabaseUnavailable  = errors.New("database unavailable")
+	ErrWorkerUnavailable    = errors.New("processor worker unavailable")
+	ErrWorkerBusy           = errors.New("processor worker is busy")
+	ErrJobNotFound          = errors.New("processor job not found")
+	ErrJobRejected          = errors.New("processor rejected the job")
+)
+
+// ValidationError identifies one invalid request or query value.
+type ValidationError struct {
+	Field   string
+	Message string
+}
+
+// Error renders the field and reason.
+func (e *ValidationError) Error() string { return fmt.Sprintf("%s %s", e.Field, e.Message) }
+
+// NewValidationError builds a ValidationError.
+func NewValidationError(field, message string) error {
+	return &ValidationError{Field: field, Message: message}
+}

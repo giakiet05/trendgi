@@ -25,6 +25,7 @@ func TestAppSeedChannelFlow(t *testing.T) {
 	application, err := New(config.Config{
 		Environment: config.EnvironmentTest,
 		Scrapers:    config.DefaultScraperConfig(),
+		Processor:   config.DefaultProcessorConfig(),
 		HTTP:        config.HTTPConfig{ReadinessTimeout: time.Second, ShutdownTimeout: time.Second},
 		MongoDB: config.MongoDBConfig{
 			URI: uri, Database: fmt.Sprintf("trend_seed_http_test_%d", time.Now().UnixNano()),

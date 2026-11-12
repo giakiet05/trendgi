@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper"
 )
 
@@ -23,6 +25,7 @@ type Application struct {
 	mongoDB         *mongodb.Client
 	shutdownTimeout time.Duration
 	scrapers        *scraper.Module
+	pipeline        *pipeline.Module
 }
 
 // New builds an Application from validated configuration and shared dependencies.
@@ -48,6 +51,12 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build scraper module: %w", err))
 	}
 
+	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Scrapers)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build pipeline module: %w", err))
+	}
+
 	router, err := httpserver.NewRouter(httpserver.Dependencies{
 		Logger:           logger,
 		ReadinessTimeout: cfg.HTTP.ReadinessTimeout,
@@ -69,10 +78,19 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		)
 	}
 
+	if err := pipelineModule.RegisterRoutes(api.Group("/pipeline")); err != nil {
+		return nil, closeMongoAfterBuildFailure(
+			mongoClient,
+			cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("register pipeline module routes: %w", err),
+		)
+	}
+
 	return &Application{
 		logger:   logger,
 		mongoDB:  mongoClient,
 		scrapers: scraperModule,
+		pipeline: pipelineModule,
 		server: &http.Server{
 			Addr:              ":" + strconv.Itoa(cfg.HTTP.Port),
 			Handler:           router,
@@ -99,9 +117,14 @@ func (a *Application) Run(ctx context.Context) (runErr error) {
 	trackerDone := make(chan struct{})
 	go func() {
 		defer close(trackerDone)
+		var trackers sync.WaitGroup
 		if a.scrapers != nil {
-			a.scrapers.Run(trackerCtx)
+			trackers.Go(func() { a.scrapers.Run(trackerCtx) })
 		}
+		if a.pipeline != nil {
+			trackers.Go(func() { a.pipeline.Run(trackerCtx) })
+		}
+		trackers.Wait()
 	}()
 	defer func() { stopTracker(); <-trackerDone }()
 

@@ -1,0 +1,533 @@
+// Package service orchestrates pipeline runs: it owns run state and dispatches
+// one Processor job per step attempt, like the scraper run tracker.
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
+	"github.com/google/uuid"
+)
+
+// RunStore persists pipeline runs with optimistic concurrency.
+type RunStore interface {
+	Create(context.Context, model.PipelineRun) (model.PipelineRun, bool, error)
+	FindByID(context.Context, string) (model.PipelineRun, error)
+	List(context.Context, model.RunListOptions) (model.Page[model.PipelineRun], error)
+	ListActive(context.Context) ([]model.PipelineRun, error)
+	Latest(context.Context) (*model.PipelineRun, error)
+	Active(context.Context) (*model.PipelineRun, error)
+	LatestCompletedIngest(context.Context) (*model.PipelineRun, error)
+	Save(context.Context, model.PipelineRun) (model.PipelineRun, error)
+	RequestControl(context.Context, string, int64, string, time.Time) (model.PipelineRun, error)
+}
+
+// DocumentReader reads Processor-written data.
+type DocumentReader interface {
+	Summary(context.Context) (model.Summary, error)
+	ListDocuments(context.Context, model.DocumentListOptions) (model.Page[model.ItemDocument], error)
+	GetDocument(context.Context, string) (model.DocumentDetail, error)
+}
+
+// Worker is the private Processor job API.
+type Worker interface {
+	Submit(context.Context, model.JobCommand) (model.JobSnapshot, error)
+	Get(context.Context, string) (model.JobSnapshot, error)
+	Cancel(context.Context, string, int64) (model.JobSnapshot, error)
+	Watermarks(context.Context) ([]model.Watermark, error)
+}
+
+// Options bounds tracker timing.
+type Options struct {
+	// PollInterval is the tracker period.
+	PollInterval time.Duration
+	// UnavailableTimeout turns a job the worker cannot confirm into UNKNOWN.
+	UnavailableTimeout time.Duration
+}
+
+// Service creates, controls and reconciles pipeline runs.
+type Service struct {
+	runs    RunStore
+	docs    DocumentReader
+	worker  Worker
+	logger  *slog.Logger
+	options Options
+	now     func() time.Time
+	newID   func() string
+}
+
+// New validates dependencies without performing I/O.
+func New(runs RunStore, docs DocumentReader, worker Worker, logger *slog.Logger, options Options) (*Service, error) {
+	if runs == nil || docs == nil || worker == nil || logger == nil {
+		return nil, errors.New("pipeline store, document reader, worker and logger are required")
+	}
+	if options.PollInterval <= 0 || options.UnavailableTimeout <= 0 {
+		return nil, errors.New("pipeline poll interval and unavailable timeout must be positive")
+	}
+	return &Service{runs: runs, docs: docs, worker: worker, logger: logger, options: options,
+		now:   func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
+		newID: func() string { return uuid.Must(uuid.NewV7()).String() }}, nil
+}
+
+// CreateRun accepts an idempotent manual run request.
+//
+// Returns the run and true when newly created. Errors: ErrInvalidCommandID,
+// ValidationError, ErrIdempotencyKeyReused, ErrRunAlreadyActive, database errors.
+func (s *Service) CreateRun(ctx context.Context, commandID string, kind model.Kind, criteria *model.Criteria) (model.PipelineRun, bool, error) {
+	if !isCanonicalUUID(commandID, 7) {
+		return model.PipelineRun{}, false, model.ErrInvalidCommandID
+	}
+	if err := validateRequest(kind, criteria); err != nil {
+		return model.PipelineRun{}, false, err
+	}
+	run, created, err := s.runs.Create(ctx, model.NewRun(s.newID(), commandID, kind, criteria, s.now()))
+	if err != nil {
+		return run, false, err
+	}
+	if !created {
+		if !run.SameCommand(kind, criteria) {
+			return model.PipelineRun{}, false, model.ErrIdempotencyKeyReused
+		}
+		return run, false, nil
+	}
+	s.logger.InfoContext(ctx, "pipeline run created", "run_id", run.ID, "kind", run.Kind)
+	return s.advanceBestEffort(ctx, run), true, nil
+}
+
+// GetRun returns a run, refreshing it from the worker while it is active.
+func (s *Service) GetRun(ctx context.Context, id string) (model.PipelineRun, error) {
+	if !isCanonicalUUID(id, 0) {
+		return model.PipelineRun{}, model.ErrInvalidID
+	}
+	run, err := s.runs.FindByID(ctx, id)
+	if err != nil || !run.Status.IsActive() {
+		return run, err
+	}
+	return s.advanceBestEffort(ctx, run), nil
+}
+
+// ListRuns returns run history newest first.
+func (s *Service) ListRuns(ctx context.Context, options model.RunListOptions) (model.Page[model.PipelineRun], error) {
+	return s.runs.List(ctx, options)
+}
+
+// Control records pause, resume, cancel or retry with compare-and-set, then reconciles immediately.
+func (s *Service) Control(ctx context.Context, id, action string, expected int64) (model.PipelineRun, error) {
+	if !isCanonicalUUID(id, 0) {
+		return model.PipelineRun{}, model.ErrInvalidID
+	}
+	if expected < 0 {
+		return model.PipelineRun{}, model.NewValidationError("expected_control_revision", "must be non-negative")
+	}
+	run, err := s.runs.RequestControl(ctx, id, expected, action, s.now())
+	if err != nil {
+		return run, err
+	}
+	s.logger.InfoContext(ctx, "pipeline control requested", "run_id", run.ID, "action", action, "control_revision", run.ControlRevision)
+	if !run.Status.IsActive() {
+		return run, nil
+	}
+	return s.advanceBestEffort(ctx, run), nil
+}
+
+// Summary joins data volumes with the latest and active runs and the Kafka ingest backlog.
+// An unreachable worker or broker only marks the backlog unavailable.
+func (s *Service) Summary(ctx context.Context) (model.RunSummary, error) {
+	data, err := s.docs.Summary(ctx)
+	if err != nil {
+		return model.RunSummary{}, err
+	}
+	latest, err := s.runs.Latest(ctx)
+	if err != nil {
+		return model.RunSummary{}, err
+	}
+	active, err := s.runs.Active(ctx)
+	if err != nil {
+		return model.RunSummary{}, err
+	}
+	summary := model.RunSummary{Data: data, LatestRun: latest, ActiveRun: active}
+	previous, err := s.runs.LatestCompletedIngest(ctx)
+	if err != nil {
+		return model.RunSummary{}, err
+	}
+	marks, err := s.worker.Watermarks(ctx)
+	if err != nil {
+		s.logger.WarnContext(ctx, "kafka backlog unavailable", "error", err)
+		return summary, nil
+	}
+	var offsets []model.Offset
+	if previous != nil && previous.Sealed != nil {
+		offsets = previous.Sealed.Offsets
+	}
+	summary.Backlog = model.ComputeBacklog(marks, offsets)
+	return summary, nil
+}
+
+// ListDocuments passes through to the document reader.
+func (s *Service) ListDocuments(ctx context.Context, options model.DocumentListOptions) (model.Page[model.ItemDocument], error) {
+	return s.docs.ListDocuments(ctx, options)
+}
+
+// GetDocument passes through to the document reader.
+func (s *Service) GetDocument(ctx context.Context, id string) (model.DocumentDetail, error) {
+	if !isCanonicalUUID(id, 0) {
+		return model.DocumentDetail{}, model.ErrInvalidID
+	}
+	return s.docs.GetDocument(ctx, id)
+}
+
+// Run reconciles active runs until ctx is cancelled; the application owns its lifetime.
+func (s *Service) Run(ctx context.Context) {
+	ticker := time.NewTicker(s.options.PollInterval)
+	defer ticker.Stop()
+	for {
+		runs, err := s.runs.ListActive(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.logger.ErrorContext(ctx, "list active pipeline runs failed", "error", err)
+		}
+		for _, run := range runs {
+			if ctx.Err() != nil {
+				return
+			}
+			if _, err := s.advance(ctx, run); err != nil && ctx.Err() == nil {
+				s.logger.WarnContext(ctx, "reconcile pipeline run failed", "run_id", run.ID, "error", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// advanceBestEffort reconciles once and keeps the stored run when reconciliation fails.
+func (s *Service) advanceBestEffort(ctx context.Context, run model.PipelineRun) model.PipelineRun {
+	advanced, err := s.advance(ctx, run)
+	if err != nil {
+		s.logger.WarnContext(ctx, "reconcile pipeline run failed", "run_id", run.ID, "error", err)
+		return run
+	}
+	return advanced
+}
+
+// maxTransitions bounds work per reconciliation (e.g. complete step, then dispatch the next).
+const maxTransitions = 6
+
+// advance synchronizes the in-flight job and applies state transitions, saving each change.
+func (s *Service) advance(ctx context.Context, run model.PipelineRun) (model.PipelineRun, error) {
+	for range maxTransitions {
+		if !run.Status.IsActive() {
+			return run, nil
+		}
+		before, err := json.Marshal(run)
+		if err != nil {
+			return run, fmt.Errorf("snapshot pipeline run: %w", err)
+		}
+		next := cloneRun(run)
+		if err := s.syncJob(ctx, &next); err != nil {
+			return run, err
+		}
+		if err := s.transition(ctx, &next); err != nil {
+			return run, err
+		}
+		after, err := json.Marshal(next)
+		if err != nil {
+			return run, fmt.Errorf("snapshot pipeline run: %w", err)
+		}
+		if string(before) == string(after) {
+			return run, nil
+		}
+		next.UpdatedAt = s.now()
+		saved, err := s.runs.Save(ctx, next)
+		if errors.Is(err, model.ErrControlConflict) {
+			// Another writer (control request or tracker) won; continue from its state.
+			if run, err = s.runs.FindByID(ctx, run.ID); err != nil {
+				return run, err
+			}
+			continue
+		}
+		if err != nil {
+			return run, err
+		}
+		run = saved
+	}
+	return run, nil
+}
+
+// syncJob talks to the worker about the current step's in-flight attempt.
+func (s *Service) syncJob(ctx context.Context, run *model.PipelineRun) error {
+	step := run.CurrentStep()
+	if step == nil {
+		return nil
+	}
+	attempt := step.LastAttempt()
+	if attempt == nil || !attempt.Status.IsInFlight() {
+		return nil
+	}
+	var snapshot model.JobSnapshot
+	var err error
+	switch {
+	case run.Status == model.RunCancelRequested && attempt.CancelRevision < run.ControlRevision:
+		snapshot, err = s.worker.Cancel(ctx, attempt.JobID, run.ControlRevision)
+		if errors.Is(err, model.ErrControlConflict) {
+			// The job already finished; read its real outcome.
+			snapshot, err = s.worker.Get(ctx, attempt.JobID)
+		}
+		if err == nil || errors.Is(err, model.ErrJobNotFound) {
+			attempt.CancelRevision = run.ControlRevision
+		}
+	case attempt.AcceptedAt == nil:
+		snapshot, err = s.worker.Submit(ctx, model.JobCommand{JobID: attempt.JobID, RunID: run.ID, Step: step.Name, AttemptNumber: attempt.Number, Input: attempt.Input})
+	default:
+		snapshot, err = s.worker.Get(ctx, attempt.JobID)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	switch {
+	case err == nil:
+		if !snapshot.ValidFor(*attempt, run.ID, step.Name) {
+			s.markUnavailable(attempt, "INVALID_SNAPSHOT")
+			return nil
+		}
+		applySnapshot(run, step, attempt, snapshot)
+	case errors.Is(err, model.ErrJobNotFound):
+		if attempt.AcceptedAt == nil && run.Status == model.RunCancelRequested {
+			// Never accepted, and no further submission will happen: safe to cancel.
+			s.finishAttempt(attempt, model.StepCancelled, nil)
+		} else {
+			// The worker lost the job (restart); its outcome cannot be confirmed.
+			s.finishAttempt(attempt, model.StepUnknown, &model.RunError{Code: "JOB_LOST", Message: "The worker no longer knows this job."})
+		}
+	case errors.Is(err, model.ErrJobRejected):
+		s.finishAttempt(attempt, model.StepFailed, &model.RunError{Code: "JOB_REJECTED", Message: "The worker rejected the job command."})
+	case errors.Is(err, model.ErrWorkerBusy), errors.Is(err, model.ErrWorkerUnavailable):
+		s.markUnavailable(attempt, "WORKER_UNAVAILABLE")
+	default:
+		return err
+	}
+	step.Status = attempt.Status
+	return nil
+}
+
+// markUnavailable starts or checks the unavailability window of an attempt.
+func (s *Service) markUnavailable(attempt *model.Attempt, code string) {
+	now := s.now()
+	if attempt.UnavailableSince == nil {
+		attempt.UnavailableSince = &now
+		return
+	}
+	if now.Sub(*attempt.UnavailableSince) >= s.options.UnavailableTimeout {
+		s.finishAttempt(attempt, model.StepUnknown, &model.RunError{Code: code, Message: "The worker did not confirm the job in time."})
+	}
+}
+
+// finishAttempt sets a terminal attempt state decided by the Backend.
+func (s *Service) finishAttempt(attempt *model.Attempt, status model.StepStatus, failure *model.RunError) {
+	now := s.now()
+	attempt.Status, attempt.Error, attempt.FinishedAt, attempt.UnavailableSince = status, failure, &now, nil
+}
+
+// applySnapshot copies a newer worker snapshot into the attempt and stores step output.
+func applySnapshot(run *model.PipelineRun, step *model.Step, attempt *model.Attempt, snapshot model.JobSnapshot) {
+	if snapshot.SnapshotRevision < attempt.SnapshotRevision {
+		return
+	}
+	status, _ := snapshot.State.StepStatus()
+	accepted := snapshot.AcceptedAt.UTC()
+	attempt.SnapshotRevision, attempt.Status, attempt.AcceptedAt = snapshot.SnapshotRevision, status, &accepted
+	attempt.StartedAt, attempt.FinishedAt = utcPointer(snapshot.StartedAt), utcPointer(snapshot.FinishedAt)
+	attempt.Progress, attempt.Error, attempt.UnavailableSince = snapshot.Progress, snapshot.Error, nil
+	if snapshot.Result == nil {
+		return
+	}
+	attempt.Counts = snapshot.Result.Counts
+	run.PreprocessingVersion = snapshot.Result.PreprocessingVersion
+	if step.Name == model.StepSealInput {
+		run.Sealed = sealedFrom(snapshot.Result.Output)
+	}
+}
+
+// transition applies run-level rules after the in-flight job was synchronized.
+func (s *Service) transition(ctx context.Context, run *model.PipelineRun) error {
+	if run.Status == model.RunResumeRequested {
+		run.Status = model.RunRunning
+	}
+	step := run.CurrentStep()
+	var attempt *model.Attempt
+	if step != nil {
+		attempt = step.LastAttempt()
+	}
+	switch {
+	case step == nil:
+		// Completed work wins over late pause or cancel requests.
+		s.finishRun(run, model.RunCompleted, nil)
+	case attempt != nil && attempt.Status.IsInFlight():
+		if run.Status == model.RunQueued {
+			run.Status = model.RunRunning
+		}
+	case attempt != nil && step.Status == model.StepFailed && run.Status != model.RunQueued:
+		if run.Status == model.RunCancelRequested {
+			s.finishRun(run, model.RunCancelled, nil)
+		} else {
+			s.finishRun(run, model.RunFailed, attempt.Error)
+		}
+	case attempt != nil && step.Status == model.StepUnknown && run.Status != model.RunQueued:
+		if run.Status == model.RunCancelRequested {
+			s.finishRun(run, model.RunCancelled, nil)
+		} else {
+			s.finishRun(run, model.RunUnknown, attempt.Error)
+		}
+	case attempt != nil && step.Status == model.StepCancelled && run.Status != model.RunQueued:
+		if run.Status == model.RunCancelRequested {
+			s.finishRun(run, model.RunCancelled, nil)
+		} else {
+			s.finishRun(run, model.RunFailed, &model.RunError{Code: "JOB_CANCELLED", Message: "The worker cancelled the job unexpectedly."})
+		}
+	case run.Status == model.RunCancelRequested:
+		s.finishRun(run, model.RunCancelled, nil)
+	case run.Status == model.RunPauseRequested:
+		run.Status = model.RunPaused
+	case run.Status == model.RunPaused:
+	default:
+		return s.dispatch(ctx, run, step)
+	}
+	return nil
+}
+
+// dispatch records a new attempt for the step; the next reconciliation submits it.
+func (s *Service) dispatch(ctx context.Context, run *model.PipelineRun, step *model.Step) error {
+	input, err := s.jobInput(ctx, run, step.Name)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	step.Attempts = append(step.Attempts, model.Attempt{Number: int64(len(step.Attempts) + 1), JobID: s.newID(), Status: model.StepQueued, Input: input, DispatchedAt: now})
+	step.Status, run.Status = model.StepQueued, model.RunRunning
+	if run.StartedAt == nil {
+		run.StartedAt = &now
+	}
+	s.logger.InfoContext(ctx, "pipeline step dispatched", "run_id", run.ID, "step", step.Name, "attempt", len(step.Attempts))
+	return nil
+}
+
+// jobInput derives the immutable worker input of a step from run state.
+func (s *Service) jobInput(ctx context.Context, run *model.PipelineRun, step model.StepName) (json.RawMessage, error) {
+	input := model.JobInput{Kind: run.Kind}
+	switch {
+	case step == model.StepSealInput && run.Kind == model.KindIngest:
+		previous, err := s.runs.LatestCompletedIngest(ctx)
+		if err != nil {
+			return nil, err
+		}
+		input.PreviousOffsets = []model.Offset{}
+		if previous != nil && previous.Sealed != nil {
+			input.PreviousOffsets = append(input.PreviousOffsets, previous.Sealed.Offsets...)
+		}
+	case run.Kind == model.KindReprocess:
+		input.Criteria = criteriaInput(run.Criteria)
+	default:
+		if run.Sealed == nil {
+			return nil, fmt.Errorf("run %s has no sealed input for %s", run.ID, step)
+		}
+		input.Offsets = append([]model.Offset{}, run.Sealed.Offsets...)
+	}
+	data, err := json.Marshal(input)
+	if err != nil {
+		return nil, fmt.Errorf("encode job input: %w", err)
+	}
+	return data, nil
+}
+
+// finishRun sets a terminal run status.
+func (s *Service) finishRun(run *model.PipelineRun, status model.RunStatus, failure *model.RunError) {
+	now := s.now()
+	run.Status, run.Error, run.FinishedAt = status, failure, &now
+	s.logger.Info("pipeline run finished", "run_id", run.ID, "status", status)
+}
+
+// validateRequest enforces kind-specific criteria rules.
+func validateRequest(kind model.Kind, criteria *model.Criteria) error {
+	if !kind.IsValid() {
+		return model.NewValidationError("kind", "must be INGEST or REPROCESS")
+	}
+	if kind == model.KindIngest {
+		if criteria != nil {
+			return model.NewValidationError("criteria", "is only allowed for REPROCESS")
+		}
+		return nil
+	}
+	if criteria == nil {
+		return model.NewValidationError("criteria", "is required for REPROCESS")
+	}
+	if !criteria.LastSeenFrom.Before(criteria.LastSeenUntil) {
+		return model.NewValidationError("criteria.last_seen_from", "must be earlier than last_seen_until")
+	}
+	for _, source := range criteria.Sources {
+		if !slices.Contains(model.Sources, source) {
+			return model.NewValidationError("criteria.sources", "must contain only threads, tiktok, youtube or news")
+		}
+	}
+	return nil
+}
+
+// criteriaInput converts stored criteria to the worker wire form.
+func criteriaInput(criteria *model.Criteria) *model.CriteriaInput {
+	if criteria == nil {
+		return nil
+	}
+	return &model.CriteriaInput{Sources: criteria.Sources, LastSeenFrom: criteria.LastSeenFrom.UTC().Format(time.RFC3339Nano),
+		LastSeenUntil: criteria.LastSeenUntil.UTC().Format(time.RFC3339Nano)}
+}
+
+// sealedFrom converts SEAL_INPUT output into stored sealed input.
+func sealedFrom(output model.JobOutput) *model.Sealed {
+	sealed := &model.Sealed{Offsets: append([]model.Offset{}, output.Offsets...)}
+	if output.EvaluatedAt != nil {
+		if parsed, err := time.Parse(time.RFC3339Nano, *output.EvaluatedAt); err == nil {
+			parsed = parsed.UTC()
+			sealed.EvaluatedAt = &parsed
+		}
+	}
+	if c := output.Criteria; c != nil {
+		from, fromErr := time.Parse(time.RFC3339Nano, c.LastSeenFrom)
+		until, untilErr := time.Parse(time.RFC3339Nano, c.LastSeenUntil)
+		if fromErr == nil && untilErr == nil {
+			sealed.Criteria = &model.Criteria{Sources: c.Sources, LastSeenFrom: from.UTC(), LastSeenUntil: until.UTC()}
+		}
+	}
+	return sealed
+}
+
+// utcPointer normalizes an optional timestamp.
+func utcPointer(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	utc := value.UTC()
+	return &utc
+}
+
+// cloneRun deep-copies the mutable slices so failed saves never leak partial changes.
+func cloneRun(run model.PipelineRun) model.PipelineRun {
+	clone := run
+	clone.Steps = make([]model.Step, len(run.Steps))
+	for i, step := range run.Steps {
+		clone.Steps[i] = step
+		clone.Steps[i].Attempts = append([]model.Attempt{}, step.Attempts...)
+	}
+	return clone
+}
+
+// isCanonicalUUID accepts canonical lowercase RFC 4122 UUIDs, optionally of one version.
+func isCanonicalUUID(value string, version int) bool {
+	id, err := uuid.Parse(value)
+	return err == nil && id.Variant() == uuid.RFC4122 && id.String() == value && (version == 0 || int(id.Version()) == version)
+}

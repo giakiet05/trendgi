@@ -48,3 +48,14 @@ const (
 
 // ErrorCodeControlConflict identifies stale or invalid run control transitions.
 const ErrorCodeControlConflict ErrorCode = "SCRAPER_CONTROL_CONFLICT"
+
+const (
+	// ErrorCodePipelineRunNotFound identifies a missing pipeline run.
+	ErrorCodePipelineRunNotFound ErrorCode = "PIPELINE_RUN_NOT_FOUND"
+	// ErrorCodePipelineRunAlreadyActive identifies a create or retry while another run is unfinished.
+	ErrorCodePipelineRunAlreadyActive ErrorCode = "PIPELINE_RUN_ALREADY_ACTIVE"
+	// ErrorCodePipelineControlConflict identifies a stale revision or an invalid run transition.
+	ErrorCodePipelineControlConflict ErrorCode = "PIPELINE_CONTROL_CONFLICT"
+	// ErrorCodeItemDocumentNotFound identifies a missing preprocessed item document.
+	ErrorCodeItemDocumentNotFound ErrorCode = "ITEM_DOCUMENT_NOT_FOUND"
+)
