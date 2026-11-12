@@ -115,6 +115,26 @@ services:
     networks:
       - backend
 
+  # Web database browser (MongoDB Compass is desktop-only), localhost-only behind basic auth.
+  # ME_CONFIG_OPTIONS_READONLY only hides write controls; some write routes stay reachable,
+  # so read-only access must come from a MongoDB user that has only the read role.
+  mongo-express:
+    image: mongo-express:1.0.2
+    profiles: ["tools"]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      ME_CONFIG_MONGODB_URL: ${MONGO_EXPRESS_MONGODB_URL:?Supply MONGO_EXPRESS_MONGODB_URL for a MongoDB user with only the read role}
+      ME_CONFIG_MONGODB_ENABLE_ADMIN: "true"
+      ME_CONFIG_OPTIONS_READONLY: "true"
+      ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_EXPRESS_USERNAME:?Set MONGO_EXPRESS_USERNAME for the browser login}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_EXPRESS_PASSWORD:?Set MONGO_EXPRESS_PASSWORD for the browser login}
+    ports:
+      - "127.0.0.1:${MONGO_EXPRESS_PORT:-8082}:8081"
+    networks:
+      - backend
+
   # Pipeline worker: the server dispatches one step job at a time over this private API.
   processor:
     build:
