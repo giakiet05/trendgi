@@ -20,7 +20,7 @@ function PreferenceProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => {
-    const notify = subscribeDemo(() => { void client.invalidateQueries({ queryKey: ['scraper', 'demo'] }); });
+    const notify = subscribeDemo(() => { void client.invalidateQueries({ queryKey: ['scraper', 'demo'] }); void client.invalidateQueries({ queryKey: ['pipeline', 'demo'] }); });
     const timer = window.setInterval(() => { if (!document.hidden) advanceDemo(); }, 1000);
     return () => { notify(); window.clearInterval(timer); };
   }, [client]);

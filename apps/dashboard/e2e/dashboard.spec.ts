@@ -5,7 +5,7 @@ import type { DemoState } from '../src/data/contracts';
 async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
 
 /** Read only synthetic browser fixtures, never real service credentials. */
-async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v1'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v1')!));}
+async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v3'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v3')!));}
 
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});
@@ -109,14 +109,28 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(4);
   });
 
-  test('creates Processor configs, retries a failed step and preserves attempt history',async({page})=>{
-    await page.goto('/admin/processor');const data=await demoData(page),failed=data.processingRuns[0];
-    await page.goto(`/admin/processor/runs/${failed.id}`);await page.getByRole('button',{name:'Retry failed step (demo)'}).click();
-    await expect(page.locator('tbody').last()).toContainText('#2');await expect(page.locator('tbody').last()).toContainText('Failed');
-    await page.getByRole('button',{name:'Simulate interruption'}).click();await page.getByRole('button',{name:'Resume from checkpoint (demo)'}).click();await expect(page.locator('tbody').last()).toContainText('#3');
-    await expect(page.getByRole('button',{name:'Simulate interruption'})).not.toBeVisible({timeout:20000});
-    await page.goto('/admin/processor/configs/new');await page.getByLabel('Configuration name').fill('Browser pipeline');await page.getByRole('button',{name:'Save demo config'}).click();await expect(page.getByRole('link',{name:'Browser pipeline',exact:true})).toBeVisible();
-    await page.goto('/admin/processor/configs/new');await page.getByLabel('Configuration name').fill('Invalid config');await page.getByLabel('Filter config JSON').fill('[]');await page.getByRole('button',{name:'Save demo config'}).click();await expect(page.getByRole('alert')).toContainText('JSON object');
+  test('runs a pipeline: pause at the step boundary, resume, cancel, retry and open documents',async({page})=>{
+    await page.goto('/admin/pipeline');await expect(page.getByRole('heading',{level:1,name:'Pipeline'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Kafka backlog'})).toBeVisible();await expect(page.locator('.detail-pair').filter({hasText:'Pending events'})).toContainText(/[1-9]/);
+    await page.getByRole('button',{name:'Run ingest'}).click();await expect(page).toHaveURL(/\/admin\/pipeline\/runs\//);
+    await expect(page.getByRole('region',{name:'Processing',exact:true})).toContainText('Not configured');
+    await page.getByRole('button',{name:'Pause after this step'}).click();
+    await expect(page.getByRole('button',{name:'Resume'})).toBeVisible({timeout:10000});
+    await expect(page.locator('.ci-step').filter({hasText:'Seal input'})).toContainText('Completed');
+    await expect(page.locator('.ci-step').filter({hasText:'Ingest raw events'})).toContainText('Pending');
+    await page.getByRole('button',{name:'Resume'}).click();
+    await expect(page.locator('.ci-step').filter({hasText:'Ingest raw events'})).toContainText('Running');
+    await page.getByRole('button',{name:'Cancel run'}).click();await page.getByRole('button',{name:'Confirm cancellation'}).click();
+    await expect(page.getByRole('heading',{level:1})).toBeVisible();await expect(page.locator('.page-heading,.stats-grid,main').first()).toBeVisible();
+    await expect(page.locator('.ci-step').filter({hasText:'Ingest raw events'})).toContainText('Cancelled',{timeout:10000});
+    await page.goto('/admin/pipeline?status=FAILED');await page.locator('tbody .record-row .record-title').first().click();
+    await page.locator('.ci-step').filter({hasText:'Build documents'}).click();await expect(page.locator('tbody').last()).toContainText('STEP_FAILED');
+    await page.getByRole('button',{name:'Retry failed step'}).click();
+    await expect(page.locator('.ci-step').filter({hasText:'Build documents'})).toContainText('Completed',{timeout:10000});
+    await expect(page.getByRole('link',{name:'Documents built by this run'})).toBeVisible();
+    await page.goto('/admin/pipeline/documents');const first=page.locator('tbody .record-row').first();await first.locator('.record-title').click();
+    await expect(page.getByRole('heading',{name:'Text provenance'})).toBeVisible();
+    await page.goto('/admin/processor');await expect(page).toHaveURL(/\/admin\/pipeline$/);
   });
 
   test('supports theme, mobile keyboard navigation and scoped reset',async({page})=>{

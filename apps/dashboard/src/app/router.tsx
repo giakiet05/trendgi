@@ -16,9 +16,10 @@ const Scrapers=lazy(()=>import('../features/scrapers/pages').then(m=>({default:m
 const Scraper=lazy(()=>import('../features/scrapers/pages').then(m=>({default:m.ScraperDetailPage})));
 const Runs=lazy(()=>import('../features/scrapers/runs').then(m=>({default:m.RunsPage})));
 const Run=lazy(()=>import('../features/scrapers/runs').then(m=>({default:m.RunDetailPage})));
-const Processor=lazy(()=>import('../features/processor/pages').then(m=>({default:m.ProcessorPage})));
-const ProcessorConfig=lazy(()=>import('../features/processor/pages').then(m=>({default:m.ProcessorConfigPage})));
-const ProcessingRun=lazy(()=>import('../features/processor/pages').then(m=>({default:m.ProcessingRunPage})));
+const Pipeline=lazy(()=>import('../features/pipeline/pages').then(m=>({default:m.PipelinePage})));
+const PipelineDocuments=lazy(()=>import('../features/pipeline/documents').then(m=>({default:m.DocumentsPage})));
+const PipelineDocument=lazy(()=>import('../features/pipeline/documents').then(m=>({default:m.DocumentPage})));
+const PipelineRun=lazy(()=>import('../features/pipeline/pages').then(m=>({default:m.PipelineRunPage})));
 const System=lazy(()=>import('../features/system/page').then(m=>({default:m.SystemPage})));
 
 /** Render a recoverable error screen without showing stack traces or raw payloads. */
@@ -32,6 +33,6 @@ export const router=createBrowserRouter([{path:'/',element:<AppFrame/>,errorElem
   {path:'user',element:<Navigate replace to="/user/overview"/>},{path:'admin',element:<Navigate replace to="/admin/overview"/>},
   {path:'user/overview',element:<UserOverview/>},{path:'user/trends',element:<Trends/>},{path:'user/trends/:id',element:<Trend/>},{path:'user/topics',element:<Topics/>},{path:'user/topics/:id',element:<Topic/>},{path:'user/items',element:<Items/>},{path:'user/items/:id',element:<Item/>},
   {path:'admin/overview',element:<AdminOverview/>},{path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/:source',element:<Scraper/>},{path:'admin/runs',element:<Runs/>},{path:'admin/runs/:id',element:<Run/>},
-  {path:'admin/processor',element:<Processor/>},{path:'admin/processor/configs/:id',element:<ProcessorConfig/>},{path:'admin/processor/runs/:id',element:<ProcessingRun/>},{path:'admin/system',element:<System/>},
+  {path:'admin/pipeline',element:<Pipeline/>},{path:'admin/pipeline/runs/:id',element:<PipelineRun/>},{path:'admin/pipeline/documents',element:<PipelineDocuments/>},{path:'admin/pipeline/documents/:id',element:<PipelineDocument/>},{path:'admin/processor/*',element:<Navigate replace to="/admin/pipeline"/>},{path:'admin/processor',element:<Navigate replace to="/admin/pipeline"/>},{path:'admin/system',element:<System/>},
   {path:'*',element:<Empty title="Page not found" action={<Link className="button primary" to="/user/overview">Back to overview</Link>}/>},
 ]}]);

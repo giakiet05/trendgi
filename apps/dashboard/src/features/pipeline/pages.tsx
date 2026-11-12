@@ -1,0 +1,237 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router';
+import { v7 as uuid } from 'uuid';
+import { FileText, Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
+import { usePreferences } from '../../app/context';
+import { RecordRow } from '../../components/records';
+import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, Stat } from '../../components/ui';
+import { pipelineApi } from '../../data/pipeline-api';
+import { runSteps } from '../../data/demo-pipeline';
+import { isActiveRun, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source } from '../../data/contracts';
+import { date, number, pageNumber } from '../../lib/format';
+import { useFilters, useVisible } from '../../lib/hooks';
+
+export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', INGEST: 'Ingest raw events', BUILD_DOCUMENTS: 'Build documents' };
+const stepDescriptions: Record<PipelineStepName, string> = {
+  SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window',
+  INGEST: 'Validate events, store observations and items',
+  BUILD_DOCUMENTS: 'Clean and compose analysis text',
+};
+const stageNames = { PREPROCESSING: 'Preprocessing', PROCESSING: 'Processing' };
+const counterNames: Record<string, string> = {
+  partitions: 'Partitions', records_sealed: 'Records sealed', expired_records: 'Expired before ingest', offset_resets: 'Offset resets',
+  records_read: 'Records read', accepted: 'Accepted', replayed: 'Replayed (already stored)', items_written: 'Items updated', published_at_conflicts: 'Publication-time conflicts',
+  items_selected: 'Items selected', documents_written: 'Documents written', empty_text: 'Empty text', short_text: 'Short text', transcript_borrowed: 'Transcript from older observation',
+};
+const POLL_MS = 2000;
+
+/** Human label for a counter, including per-reason rejection counters. */
+function counterName(key: string): string {
+  return counterNames[key] ?? (key.startsWith('rejected_') ? `Rejected · ${key.slice('rejected_'.length).replaceAll('_', ' ').toLowerCase()}` : key);
+}
+
+/** Short, stable label for a run in tables and headings. */
+export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${run.kind === 'INGEST' ? 'Ingest' : 'Reprocess'} · ${run.id.slice(-8)}`; }
+
+/** Counters of the latest completed attempt of a step. */
+function stepCounts(run: PipelineRun, name: PipelineStepName): Record<string, number> | null {
+  return runSteps(run).find(step => step.name === name)?.attempts.filter(a => a.status === 'COMPLETED').at(-1)?.counts ?? null;
+}
+
+/** Elapsed time of an attempt, or of the whole step history. */
+function duration(start: string | null, end: string | null): string {
+  if (!start) return 'Not started';
+  const seconds = Math.max(0, ((end ? Date.parse(end) : Date.now()) - Date.parse(start)) / 1000);
+  return seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+}
+
+/** Run list with start actions; runs are created and controlled through the Backend. */
+export function PipelinePage() {
+  const { mode } = usePreferences(), filters = useFilters(), visible = useVisible(), api = pipelineApi(mode);
+  const options = { 'filter[kind]': filters.params.get('kind') || undefined, 'filter[status]': filters.params.get('status') || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 10 };
+  const summary = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => api.summary(signal), refetchInterval: query => visible && query.state.data?.active_run ? POLL_MS : false });
+  const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal), refetchInterval: query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? POLL_MS : false });
+  const data = summary.data, latest = data?.documents.at(-1), active = data?.active_run;
+  return <>
+    <PageHeading title="Pipeline" description="Backend-orchestrated runs: each step is one Processor job that can be paused between steps, cancelled or retried." live={mode === 'hybrid'}
+      action={<StartActions disabled={Boolean(active)}/>}/>
+    <QueryState query={summary}>{data && <>
+      {active && <Notice>Run <Link className="text-link" to={`/admin/pipeline/runs/${active.id}`}>{runLabel(active)}</Link> is {active.status.toLowerCase().replaceAll('_', ' ')}. Only one pipeline runs at a time.</Notice>}
+      <div className="stats-grid">
+        <Stat label="Raw observations stored" value={number(data.observations)} detail="One per accepted Kafka event"/>
+        <Stat label="Content items" value={number(data.items)} detail="Unique (source, external ID)"/>
+        <Stat label="Analysis documents" value={latest ? number(latest.documents) : '0'} detail={latest ? `Version ${latest.version}` : 'No documents built yet'}/>
+        <Stat label="Empty / short text" value={latest ? `${number(latest.empty_text)} / ${number(latest.short_text)}` : '0 / 0'} detail="Kept and flagged, not removed"/>
+      </div>
+      <BacklogPanel backlog={data.backlog}/>
+    </>}</QueryState>
+    <Panel title="Run history" description="Newest first. Open a run to see its stages, steps and attempts." action={<Link className="button secondary" to="/admin/pipeline/documents"><FileText size={15}/>Browse documents</Link>}>
+      <div className="filters">
+        <Field label="Kind"><select value={filters.params.get('kind') || ''} onChange={e => filters.set('kind', e.target.value)}><option value="">All kinds</option><option value="INGEST">Ingest</option><option value="REPROCESS">Reprocess</option></select></Field>
+        <Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status', e.target.value)}><option value="">All statuses</option>{['RUNNING', 'PAUSED', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].map(s => <option key={s} value={s}>{s}</option>)}</select></Field>
+      </div>
+      <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
+        <div className="table-wrap"><table><thead><tr><th>Run</th><th>Status</th><th>Steps</th><th>Accepted events</th><th>Documents</th><th>Requested</th></tr></thead><tbody>
+          {runs.data.items.map(run => { const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/pipeline/runs/${run.id}`}>
+            <td><Link className="record-title" to={`/admin/pipeline/runs/${run.id}`}>{runLabel(run)}</Link><small>{run.preprocessing_version ? `Version ${run.preprocessing_version}` : 'Version pending'}</small></td>
+            <td><Badge value={run.status}/></td>
+            <td><StepDots steps={steps}/></td>
+            <td>{run.kind === 'INGEST' ? number(stepCounts(run, 'INGEST')?.accepted ?? 0) : 'Not applicable'}</td>
+            <td>{number(stepCounts(run, 'BUILD_DOCUMENTS')?.documents_written ?? 0)}</td>
+            <td className="nowrap">{date(run.requested_at)}</td>
+          </RecordRow>; })}
+        </tbody></table></div>
+        <Pagination page={runs.data.page} onPage={value => filters.set('page', String(value))}/>
+      </> : <Empty title="No pipeline runs" description="Start an ingest run to process new Kafka events."/>)}</QueryState>
+    </Panel>
+  </>;
+}
+
+/** Kafka events waiting for the next ingest run; replaces consumer-group lag, which this pipeline does not use. */
+function BacklogPanel({ backlog }: { backlog: KafkaBacklog }) {
+  return <Panel title="Kafka backlog" description="Events waiting for the next ingest run: Kafka watermarks compared with the end offsets of the last completed ingest run. The pipeline stores offsets per run instead of using a consumer group.">
+    {!backlog.available ? <Notice>Backlog unavailable: the Processor worker could not read Kafka watermarks.</Notice> : <>
+      {backlog.expired > 0 && <Notice>{number(backlog.expired)} events left Kafka retention before any run ingested them. They cannot be recovered; run ingest more often than the topic retention.</Notice>}
+      <div className="detail-pair"><span>Pending events</span><strong>{number(backlog.pending)}</strong></div>
+      {backlog.partitions.length ? <div className="table-wrap"><table><thead><tr><th>Topic</th><th>Partition</th><th>Next offset</th><th>Latest offset</th><th>Pending</th><th>Expired</th></tr></thead><tbody>
+        {backlog.partitions.map(p => <tr key={`${p.topic}-${p.partition}`}><td><code>{p.topic}</code></td><td>{p.partition}</td><td>{number(p.next)}</td><td>{number(p.high)}</td><td>{number(p.pending)}</td><td>{p.expired ? <Badge value="FAILED">{number(p.expired)}</Badge> : '0'}</td></tr>)}
+      </tbody></table></div> : <Empty title="No raw topics found" description="Kafka reported no partitions for the raw topics."/>}
+    </>}
+  </Panel>;
+}
+
+/** Compact per-step status markers for tables. */
+function StepDots({ steps }: { steps: PipelineStep[] }) {
+  return <span className="step-dots" aria-label={steps.map(s => `${stepNames[s.name]}: ${s.status}`).join(', ')}>{steps.map(step => <span key={step.name} className={`step-dot ${step.status.toLowerCase()}`} title={`${stepNames[step.name]} · ${step.status}`}/>)}</span>;
+}
+
+/** Start buttons: ingest directly, reprocess through a window form. */
+function StartActions({ disabled }: { disabled: boolean }) {
+  const { mode } = usePreferences(), client = useQueryClient(), navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState(''), [until, setUntil] = useState(''), [selected, setSelected] = useState<Source[]>([]);
+  const [formError, setFormError] = useState<string | null>(null);
+  const create = useMutation({
+    mutationFn: ({ kind, criteria }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1] }) => pipelineApi(mode).create(kind, criteria, uuid()),
+    onSuccess: run => { setOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/pipeline/runs/${run.id}`); },
+  });
+  /** Validate the window locally before sending; the server validates again. */
+  function reprocess() {
+    if (!from || !until || Date.parse(from) >= Date.parse(until)) { create.reset(); setFormError('Choose a start earlier than the end.'); return; }
+    setFormError(null);
+    create.mutate({ kind: 'REPROCESS', criteria: { sources: selected.length ? selected : null, last_seen_from: new Date(from).toISOString(), last_seen_until: new Date(until).toISOString() } });
+  }
+  return <div className="row-actions">
+    <Button busy={create.isPending && !open} disabled={disabled || create.isPending} onClick={() => create.mutate({ kind: 'INGEST', criteria: null })}><Play size={15}/>Run ingest</Button>
+    <Button variant="secondary" disabled={disabled || create.isPending} onClick={() => { setOpen(true); create.reset(); }}><RotateCcw size={15}/>Reprocess…</Button>
+    {!open && <ErrorBox error={create.error}/>}
+    <Modal open={open} onOpenChange={value => { if (!create.isPending) setOpen(value); }} title="Reprocess stored items" description="Rebuild analysis documents of items last seen in this window from MongoDB. Kafka is not read.">
+      <div className="form-grid">
+        <Field label="Last seen from"><input type="datetime-local" value={from} onChange={e => setFrom(e.target.value)}/></Field>
+        <Field label="Last seen until"><input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)}/></Field>
+      </div>
+      <fieldset className="check-group"><legend>Sources (none selected = all)</legend>{sources.map(source => <CheckField key={source} label={sourceNames[source]} value={selected.includes(source)} onChange={value => setSelected(value ? [...selected, source] : selected.filter(s => s !== source))}/>)}</fieldset>
+      {formError && <Notice>{formError}</Notice>}
+      <ErrorBox error={create.error}/>
+      <div className="form-actions"><Button variant="secondary" disabled={create.isPending} onClick={() => setOpen(false)}>Close</Button><Button busy={create.isPending} onClick={reprocess}>Start reprocess</Button></div>
+    </Modal>
+  </div>;
+}
+
+/** CI-style view of one run with controls and step details. */
+export function PipelineRunPage() {
+  const { id = '' } = useParams(), { mode } = usePreferences(), visible = useVisible();
+  const query = useQuery({ queryKey: ['pipeline', mode, 'run', id], queryFn: ({ signal }) => pipelineApi(mode).run(id, signal), refetchInterval: q => visible && isActiveRun(q.state.data?.status) ? POLL_MS : false });
+  const run = query.data;
+  return <>
+    <BackLink to="/admin/pipeline">Pipeline</BackLink>
+    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? `Requested ${date(run.requested_at)}${run.preprocessing_version ? ` · preprocessing ${run.preprocessing_version}` : ''}` : 'Loading run details.'} live={mode === 'hybrid'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
+    <QueryState query={query}>{run && <RunView run={run}/>}</QueryState>
+  </>;
+}
+
+/** Render the loaded run. */
+function RunView({ run }: { run: PipelineRun }) {
+  const steps = runSteps(run);
+  const [selected, setSelected] = useState<PipelineStepName | null>(null);
+  // Default focus: the step that is running, failed or next to run; the last step once everything completed.
+  const focus = steps.find(step => step.name === (selected ?? steps.find(s => s.status !== 'COMPLETED')?.name ?? steps.at(-1)?.name));
+  return <>
+    <Controls run={run}/>
+    {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
+    {(stepCounts(run, 'SEAL_INPUT')?.expired_records ?? 0) > 0 && <Notice>{number(stepCounts(run, 'SEAL_INPUT')!.expired_records)} events had already left Kafka retention when this run sealed its input; they were skipped and cannot be recovered.</Notice>}
+    <Panel title="Pipeline" description={run.status === 'PAUSE_REQUESTED' ? 'Pausing: the running step finishes first, then no new step starts.' : 'Each box is one step; select it to see attempts and counters.'}>
+      <div className="ci-pipeline">{run.stages.map(stage => <section key={stage.name} className={`ci-stage ${stage.steps.length ? '' : 'empty'}`} aria-label={stageNames[stage.name]}>
+        <h3>{stageNames[stage.name]}</h3>
+        {stage.steps.length ? <ol className="ci-steps">{stage.steps.map(step => { const last = step.attempts.at(-1); return <li key={step.name}>
+          <button type="button" className={`ci-step ${step.status.toLowerCase()} ${focus?.name === step.name ? 'selected' : ''}`} aria-pressed={focus?.name === step.name} onClick={() => setSelected(step.name)}>
+            <span className="ci-step-title">{stepNames[step.name]}</span>
+            <Badge value={step.status === 'PENDING' ? 'NOT_STARTED' : step.status}>{step.status === 'PENDING' ? 'Pending' : undefined}</Badge>
+            <small>{last ? `Attempt ${last.number} · ${duration(last.started_at, last.finished_at)}` : stepDescriptions[step.name]}</small>
+          </button>
+        </li>; })}</ol> : <p className="muted">Not configured yet. Processing steps (embedding, clustering, trend analysis) appear here once defined.</p>}
+      </section>)}</div>
+    </Panel>
+    {focus && <StepDetail run={run} step={focus}/>}
+    <Panel title={run.kind === 'INGEST' ? 'Sealed Kafka input' : 'Reprocess window'} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>
+      {run.kind === 'INGEST' ? (run.sealed?.offsets.length ? <div className="table-wrap"><table><thead><tr><th>Topic</th><th>Partition</th><th>Start</th><th>End (exclusive)</th><th>Records</th></tr></thead><tbody>
+        {run.sealed.offsets.map(o => <tr key={`${o.topic}-${o.partition}`}><td><code>{o.topic}</code></td><td>{o.partition}</td><td>{number(o.start_offset)}</td><td>{number(o.end_offset)}</td><td>{number(o.end_offset - o.start_offset)}</td></tr>)}
+      </tbody></table></div> : <Empty title="No offsets sealed yet" description="SEAL_INPUT freezes the Kafka ranges before ingesting."/>) : run.criteria && <dl className="definition-list">
+        <dt>Last seen from</dt><dd>{date(run.criteria.last_seen_from)}</dd>
+        <dt>Last seen until</dt><dd>{date(run.criteria.last_seen_until)} (exclusive)</dd>
+        <dt>Sources</dt><dd>{run.criteria.sources?.length ? run.criteria.sources.map(s => sourceNames[s] ?? s).join(', ') : 'All sources'}</dd>
+      </dl>}
+      {stepCounts(run, 'BUILD_DOCUMENTS') && <Link className="button secondary" to={`/admin/pipeline/documents?run_id=${run.id}`}><FileText size={15}/>Documents built by this run</Link>}
+    </Panel>
+  </>;
+}
+
+/** Attempts and counters of one step. */
+function StepDetail({ run, step }: { run: PipelineRun; step: PipelineStep }) {
+  const last = step.attempts.at(-1), counts = last?.counts ?? last?.progress;
+  return <div className="two-col">
+    <Panel title={`${stepNames[step.name]} · counters`} description={last?.counts ? 'From the latest attempt.' : last?.progress ? 'Live progress of the running attempt.' : 'Counters appear when the step reports them.'}>
+      {counts ? Object.entries(counts).map(([key, value]) => <div className="detail-pair" key={key}><span>{counterName(key)}</span><strong>{number(value)}</strong></div>) : <Empty title="No counters yet" description="Counters appear once the step reports progress or completes."/>}
+    </Panel>
+    <Panel title={`${stepNames[step.name]} · attempts`} description={run.status === 'FAILED' || run.status === 'UNKNOWN' ? 'Retry adds a new attempt to the step that did not complete.' : 'Every attempt is kept.'}>
+      {step.attempts.length ? <div className="table-wrap"><table><thead><tr><th>Attempt</th><th>Status</th><th>Started</th><th>Duration</th><th>Error</th></tr></thead><tbody>
+        {step.attempts.map(a => <tr key={a.job_id}><td>#{a.number}<small><code>{a.job_id.slice(-8)}</code></small></td><td><Badge value={a.status}/></td><td className="nowrap">{date(a.started_at)}</td><td>{duration(a.started_at, a.finished_at)}</td><td>{a.error ? <><strong>{a.error.code}</strong><small>{a.error.message}</small></> : 'None'}</td></tr>)}
+      </tbody></table></div> : <Empty title="Not dispatched yet" description="The step starts after the previous step completes and the run is not paused."/>}
+    </Panel>
+  </div>;
+}
+
+const actionLabels: Record<PipelineAction, string> = { pause: 'Pause after this step', resume: 'Resume', cancel: 'Cancel run', retry: 'Retry failed step' };
+
+/** Pause, resume, cancel and retry with the run's control revision (compare-and-set). */
+function Controls({ run }: { run: PipelineRun }) {
+  const { mode } = usePreferences(), client = useQueryClient(), [confirmCancel, setConfirmCancel] = useState(false);
+  const mutation = useMutation({
+    mutationFn: (action: PipelineAction) => pipelineApi(mode).control(run.id, action, run.control_revision),
+    onSuccess: saved => { client.setQueryData(['pipeline', mode, 'run', run.id], saved); setConfirmCancel(false); },
+    onSettled: () => { void client.invalidateQueries({ queryKey: ['pipeline', mode] }); },
+  });
+  const status = run.status;
+  const actions: PipelineAction[] = [];
+  if (status === 'RUNNING' || status === 'QUEUED') actions.push('pause');
+  if (status === 'PAUSED') actions.push('resume');
+  if (status === 'FAILED' || status === 'UNKNOWN') actions.push('retry');
+  const canCancel = isActiveRun(status) && status !== 'CANCEL_REQUESTED';
+  if (!actions.length && !canCancel && !status.endsWith('_REQUESTED')) return null;
+  const icons = { pause: <Pause size={15}/>, resume: <Play size={15}/>, retry: <RotateCcw size={15}/>, cancel: <Square size={15}/> };
+  return <Panel title="Run controls">
+    {status === 'PAUSED' && <Notice>Paused between steps. The sealed input is kept; resume continues with the next step.</Notice>}
+    {status.endsWith('_REQUESTED') && <Notice>The request is pending. A running step finishes (or stops, for cancel) before the change takes effect.</Notice>}
+    {status === 'UNKNOWN' && <Notice>The worker could not confirm the last job (for example after a restart). Retrying is safe: every step is idempotent.</Notice>}
+    <div className="form-actions">
+      {actions.map(action => <Button key={action} variant={action === 'pause' ? 'secondary' : 'primary'} disabled={mutation.isPending} onClick={() => mutation.mutate(action)}>{icons[action]}{actionLabels[action]}</Button>)}
+      {canCancel && <Button variant="danger" disabled={mutation.isPending} onClick={() => setConfirmCancel(true)}>{icons.cancel}{actionLabels.cancel}</Button>}
+    </div>
+    <ErrorBox error={mutation.error}/>
+    <Modal open={confirmCancel} onOpenChange={value => { if (!mutation.isPending) setConfirmCancel(value); }} title="Cancel this run?" description="The running step is stopped and no further step starts. Data already written stays consistent. A cancelled run cannot be resumed or retried.">
+      <ErrorBox error={mutation.error}/>
+      <div className="form-actions"><Button variant="secondary" disabled={mutation.isPending} onClick={() => setConfirmCancel(false)}>Keep running</Button><Button variant="danger" busy={mutation.isPending} onClick={() => mutation.mutate('cancel')}>Confirm cancellation</Button></div>
+    </Modal>
+  </Panel>;
+}

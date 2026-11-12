@@ -36,10 +36,29 @@ export interface TopicObservation { id: string; at: string; status: TopicStatus;
 export interface Topic { id: string; name: string; created_at: string; observations: TopicObservation[] }
 export interface TrendObservation { at: string; status: TrendStatus; score: number | null; burst: number | null; velocity: number | null; spread: number | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
 export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: { summary: string; sentiment: { positive: number; neutral: number; negative: number }; risk: 'LOW' | 'MEDIUM' | 'HIGH'; recommendations: string[]; generated_at: string; model: string } | null }
-export interface ProcessorConfig { id: string; name: string; revision: number; schedule: Schedule; filter_config: Record<string, unknown>; algorithm_config: Record<string, unknown>; updated_at: string }
-export interface StepAttempt { id: string; step: string; attempt_number: number; status: 'RUNNING' | 'COMPLETED' | 'FAILED'; started_at: string; completed_at: string | null; error: string | null }
-export interface ProcessingRun { id: string; processor_config_id: string; config_revision: number; config_snapshot: ProcessorConfig; batch_id: string; status: RunStatus; trigger: 'MANUAL' | 'SCHEDULED'; current_step: string | null; created_at: string; completed_at: string | null; offsets: { topic: string; partition: number; start_offset: number; last_offset: number }[]; step_attempts: StepAttempt[]; item_counts: { input: number; accepted: number; rejected: number }; output_counts: { topics: number; trends: number } | null; error: string | null }
-export interface DemoState { version: 1; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; processorConfigs: ProcessorConfig[]; processingRuns: ProcessingRun[]; updated_at: string }
+/** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
+export type PipelineKind = 'INGEST' | 'REPROCESS';
+export type PipelineStage = 'PREPROCESSING' | 'PROCESSING';
+export type PipelineStepName = 'SEAL_INPUT' | 'INGEST' | 'BUILD_DOCUMENTS';
+export type StepStatus = 'PENDING' | 'QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN';
+export type PipelineAction = 'pause' | 'resume' | 'cancel' | 'retry';
+export const stepsByKind: Record<PipelineKind, PipelineStepName[]> = { INGEST: ['SEAL_INPUT', 'INGEST', 'BUILD_DOCUMENTS'], REPROCESS: ['SEAL_INPUT', 'BUILD_DOCUMENTS'] };
+export interface Offset { topic: string; partition: number; start_offset: number; end_offset: number }
+export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
+export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
+export interface PipelineStep { name: PipelineStepName; status: StepStatus; attempts: StepAttempt[] }
+export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED'; status: RunStatus; criteria: PipelineCriteria | null; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
+export interface DocumentFlags { empty_text: boolean; short_text: boolean }
+export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; text_parts: { part: 'title' | 'text' | 'transcript' | 'tags'; observation_id: string }[]; char_length: number; flags: DocumentFlags; built_by_run_id: string; built_at: string }
+export interface ContentItem { id: string; source: Source; external_id: string; content_type: string; canonical_url: string; published_at: string | null; author_external_id: string | null; first_seen_at: string; last_seen_at: string; observation_count: number; latest_observation_id: string }
+export interface ObservationMetrics { observed_at: string; method: string; views: number | null; likes: number | null; comments: number | null; shares: number | null; reposts: number | null; quotes: number | null; saves: number | null }
+export interface RawObservation { id: string; url: string; published_at: string | null; collected_at: string; title: string | null; text: string | null; tags: string[] | null; language: string | null; transcript: { status: string; language: string | null; text: string | null; error_code: string | null } | null; author: { external_id: string | null; username: string | null; display_name: string | null; followers: number | null }; metrics: ObservationMetrics | null; discovery: { method: string; scope: string; target: string | null; query: string | null }; kafka: { topic: string; partition: number; offset: number } }
+export interface DocumentDetail { document: ItemDocument; item: ContentItem | null; observations: RawObservation[] }
+export interface PartitionBacklog { topic: string; partition: number; low: number; high: number; next: number; pending: number; expired: number }
+/** Kafka events not yet ingested, computed from watermarks and the last completed ingest run; `available` is false when Kafka could not be read. */
+export interface KafkaBacklog { available: boolean; pending: number; expired: number; partitions: PartitionBacklog[] }
+export interface PipelineSummary { observations: number; items: number; documents: { version: string; documents: number; empty_text: number; short_text: number }[]; latest_run: PipelineRun | null; active_run: PipelineRun | null; backlog: KafkaBacklog }
+export interface DemoState { version: 3; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; updated_at: string }
 
 /** Identify executions that still occupy their source, including parked runs. */
 export function isActiveRun(status: RunStatus | undefined): boolean {

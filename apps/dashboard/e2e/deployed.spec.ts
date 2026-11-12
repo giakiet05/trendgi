@@ -69,12 +69,17 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
     await expect(page).toHaveURL(new RegExp(`${href}$`));
     await expect(page.getByRole('heading',{name:'Identifiers and configuration'})).toBeVisible();
   }
-  await page.goto('/admin/processor');
-  const processor=page.locator('.record-row').first();
-  const configHref=await processor.locator('.record-title').getAttribute('href');
-  await processor.locator('td').nth(1).click();
-  await expect(page).toHaveURL(new RegExp(`${configHref}$`));
-  await expect(page.getByRole('heading',{level:1,name:'Edit Processor configuration'})).toBeVisible();
+  const preprocessing=await page.request.get('/api/v1/pipeline/runs');
+  expect(preprocessing.status()).toBe(200);
+  await page.goto('/admin/pipeline');
+  await expect(page.getByRole('heading',{level:1,name:'Pipeline'})).toBeVisible();
+  if((await preprocessing.json()).data.length){
+    const processingRow=page.locator('tbody .record-row').first();
+    const runHref=await processingRow.locator('.record-title').getAttribute('href');
+    await processingRow.locator('td').nth(1).click();
+    await expect(page).toHaveURL(new RegExp(`${runHref}$`));
+    await expect(page.getByRole('heading',{name:'Run controls'}).or(page.locator('.ci-pipeline'))).toBeVisible();
+  }
   await page.goto('/user/overview');
   await expect(page.getByText('Stored demo items', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('hybrid-dashboard.png'), fullPage: true });

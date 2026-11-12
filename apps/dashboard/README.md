@@ -26,20 +26,19 @@ are in `/tmp/socitrend-ui/final-browser`.
 | --- | --- |
 | User overview, Trend, Topic, item | Explicitly labelled synthetic demo data; search, filters, pagination, observations, analysis, evidence, and deep links work. |
 | Scraper management | Live Go API by default: summaries, configuration, source-specific seeds, keywords, manual commands, and run tracking. |
-| Processor | Demo config editing, offset manifests, step attempts, interruption, retry/resume, and aggregate output counters. No real Processor command is sent. |
+| Pipeline | Live Go API: start ingest or reprocess runs, pause between steps, resume, cancel and retry; CI-style view of stages, steps and attempts with counters and sealed input; analysis documents with provenance back to raw observations. Demo mode simulates the same rules. |
 | System | Backend readiness, theme, explicit data mode, and namespaced demo reset. |
 
-`hybrid` mode uses the live scraper client and demo analytical/Processor providers.
+`hybrid` mode uses the live scraper and pipeline clients and the demo analytical provider.
 `demo` mode uses synthetic data everywhere and needs no backend. The header and
 section badges identify the provider. A failed live request never falls back to
 demo. Browser-stored mode preferences override the public runtime default.
 
 The demo store preserves IDs across reloads and shares related Topic, Trend,
-evidence, and item identities. Reset affects only `thesis.dashboard.demo.v1`.
-It never deletes backend records. Simulated Processor output counters do not
-create analytical records; those screens use their separately labelled dataset.
+evidence, and item identities. Reset affects only `thesis.dashboard.demo.v3`; retired `v1`/`v2` stores are removed automatically.
+It never deletes backend records. Demo pipeline runs and documents use the live API shape; demo runs advance one step every 1.5 s and follow the Backend's pause, cancel and retry rules; demo documents are derived from the demo items.
 
-Click a scraper/evidence card or a row in scraper runs, Processor configs/runs,
+Click a scraper/evidence card or a row in scraper runs, pipeline runs/documents,
 Topic, Trend, or item lists to open its detail page. Seed and keyword rows open
 their editor. Native links and buttons retain their own actions and keyboard
 access; selecting text does not open a record. Records highlight on hover/focus.
@@ -252,3 +251,9 @@ source/run navigation, visibility polling and backend failure boundaries.
 The live dashboard and backend were redeployed on 2026-11-09 and verified healthy. Threads, YouTube and News report READY; TikTok remains unreachable while its transcript job keeps the shared browser profile, as explicitly requested by the user. Contract and migration:
 [run-control guide](../../docs/scraper-run-control.md). Evidence:
 `/tmp/thesis-control-verification/`.
+
+## Pipeline tab (2026-11-12)
+
+`/admin/pipeline` shows stored volumes, the Kafka backlog (pending and expired events per topic partition, a warning when events expired before ingestion), the active run and run history, with **Run ingest** and **Reprocess…** (window and sources). `/admin/pipeline/runs/:id` is a CI-style view: Preprocessing and Processing stages (Processing shows "Not configured" until it has steps), one box per step with status, attempt and duration; selecting a step shows its counters and attempt history. Controls use the run's control revision: pause (takes effect after the running step), resume, cancel (confirmed) and retry for failed or unknown runs. `/admin/pipeline/documents[/:id]` browse documents and their provenance. Old `/admin/processor` links redirect.
+
+Verified in Docker: typecheck, lint and 72 unit/component tests; 24 demo-mode browser cases (including start, pause at the boundary, resume, cancel, retry and document provenance); and a hybrid walk-through against the real worker and Backend on the 66,817-event dataset without console errors.

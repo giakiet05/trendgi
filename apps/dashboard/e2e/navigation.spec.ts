@@ -33,22 +33,19 @@ test('opens scraper runs by clicking their status cells', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Identifiers and configuration' })).toBeVisible();
 });
 
-test('opens Processor configs and history while preserving Run demo actions', async ({ page }) => {
-  await page.goto('/admin/processor');
-  const config = page.locator('.record-row').first();
-  const href = await config.locator('.record-title').getAttribute('href');
-  await config.locator('td').nth(1).click();
-  await expect(page).toHaveURL(new RegExp(`${href}$`));
-  await page.goto('/admin/processor');
-  await page.getByRole('button', { name: 'Run demo', exact: true }).first().click();
-  await expect(page).toHaveURL(/\/admin\/processor\/runs\//);
-  await page.goto('/admin/processor');
-  const run = page.locator('.record-row').filter({ has: page.locator('a[href^="/admin/processor/runs/"]') }).first();
+test('opens pipeline runs and documents from their rows', async ({ page }) => {
+  await page.goto('/admin/pipeline');
+  const run = page.locator('.record-row').filter({ has: page.locator('a[href^="/admin/pipeline/runs/"]') }).first();
   const runHref = await run.locator('.record-title').getAttribute('href');
   await expect(run.locator('a')).toHaveCount(1);
-  await expect(page.getByRole('columnheader', { name: 'Actions', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('columnheader', { name: 'Actions', exact: true })).toHaveCount(0);
   await run.locator('td').nth(1).click();
   await expect(page).toHaveURL(new RegExp(`${runHref}$`));
+  await page.goto('/admin/pipeline/documents');
+  const document = page.locator('.record-row').first();
+  const documentHref = await document.locator('.record-title').getAttribute('href');
+  await document.locator('td').nth(2).click();
+  await expect(page).toHaveURL(new RegExp(`${documentHref}$`));
 });
 
 for (const [path, cell] of [['trends', 2], ['topics', 1], ['items', 1]] as const) {
