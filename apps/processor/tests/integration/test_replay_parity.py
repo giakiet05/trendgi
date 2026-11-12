@@ -13,11 +13,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "unit"))
 
 from fixtures import news_event, raw_event, transcript  # noqa: E402
-from trend_processor.app import build_application  # noqa: E402
+from harness import WorkerHarness  # noqa: E402
+from pymongo import MongoClient  # noqa: E402
 from trend_processor.config import Settings  # noqa: E402
-from trend_processor.execution.models import RunKind  # noqa: E402
 from trend_processor.jsonl import preprocess_jsonl  # noqa: E402
-from trend_processor.preprocessing.compose import PREPROCESSING_VERSION  # noqa: E402
 from trend_processor.replay import replay_jsonl  # noqa: E402
 
 COMPARED_FIELDS = ("_id", "content_item_id", "observation_id", "analysis_text", "text_parts", "char_length", "flags")
@@ -52,16 +51,16 @@ class ReplayParityTests(unittest.TestCase):
                 document = json.loads(line)
                 file_documents[document["content_item_id"]] = document
 
-        app = build_application(settings)
+        with MongoClient(settings.mongo.uri) as client:
+            client.drop_database(settings.mongo.database)
+        worker = WorkerHarness(settings.mongo.database)
         try:
-            db = app.client[settings.mongo.database]
-            for name in ("item_observations", "content_items", "item_documents", "processing_runs"):
-                db[name].delete_many({})
-            run = app.service.execute(app.service.create_run(RunKind.INGEST, version=PREPROCESSING_VERSION))
-            self.assertEqual(run["status"], "COMPLETED")
-            stored = {doc["content_item_id"]: doc for doc in db.item_documents.find({"content_item_id": {"$in": list(file_documents)}})}
+            worker.ingest_pipeline([])
+            with MongoClient(settings.mongo.uri, tz_aware=True) as client:
+                db = client[settings.mongo.database]
+                stored = {doc["content_item_id"]: doc for doc in db.item_documents.find({"content_item_id": {"$in": list(file_documents)}})}
         finally:
-            app.close()
+            worker.close()
 
         self.assertEqual(set(stored), set(file_documents))
         for item_id, file_document in file_documents.items():

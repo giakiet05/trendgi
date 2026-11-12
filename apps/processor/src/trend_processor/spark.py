@@ -1,18 +1,25 @@
-"""Create the Spark session used by Spark-backed steps."""
+"""Create and share the Spark session used by Spark-backed steps."""
 
 from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 from pyspark.sql import SparkSession
 
 from trend_processor.config import Settings
-from trend_processor.signals import signals_deferred
+
+logger = logging.getLogger("trend_processor.spark")
 
 
 def create_spark(settings: Settings) -> SparkSession:
     """Build or reuse a Spark session for local or cluster execution.
 
     Args:
-        settings: Processor settings (master URL and connector JARs).
+        settings: Processor settings (master URL, connector JARs, extra properties).
 
     Returns:
         Active Spark session.
@@ -30,6 +37,97 @@ def create_spark(settings: Settings) -> SparkSession:
     if settings.spark_jars:
         # Shipped to executors automatically, so cluster workers need no separate JAR install.
         builder = builder.config("spark.jars", ",".join(settings.spark_jars))
-    # A signal during gateway launch would orphan the JVM; handle it once startup is done.
-    with signals_deferred():
-        return builder.getOrCreate()
+    return builder.getOrCreate()
+
+
+class SparkProvider:
+    """Share one lazily created session across jobs and stop it after an idle period.
+
+    Each job runs inside a Spark job group named after its job ID, so the
+    Backend's cancel request can stop exactly that job's Spark work.
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        idle_seconds: float,
+        factory: Callable[[Settings], SparkSession] = create_spark,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Configure the provider without starting Spark.
+
+        Args:
+            settings: Processor settings passed to the factory.
+            idle_seconds: Stop the session after this long without a job.
+            factory: Session factory (replaceable in tests).
+            clock: Monotonic clock.
+        """
+
+        self._settings = settings
+        self._idle_seconds = idle_seconds
+        self._factory = factory
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._session: SparkSession | None = None
+        self._busy = False
+        self._last_used = clock()
+
+    @contextmanager
+    def job(self, job_id: str) -> Iterator[SparkSession]:
+        """Yield the session with this thread's Spark job group set to `job_id`.
+
+        Args:
+            job_id: Job identity used as the cancellable job group.
+
+        Returns:
+            Context manager yielding the active session.
+        """
+
+        with self._lock:
+            if self._session is None:
+                logger.info("starting spark session", extra={"step": "SPARK"})
+                self._session = self._factory(self._settings)
+            self._busy = True
+            session = self._session
+        try:
+            session.sparkContext.setJobGroup(job_id, f"processor job {job_id}", interruptOnCancel=True)
+            yield session
+        finally:
+            with self._lock:
+                self._busy = False
+                self._last_used = self._clock()
+
+    def cancel(self, job_id: str) -> None:
+        """Cancel running Spark jobs of one job group; a no-op without a session.
+
+        Args:
+            job_id: Job group to cancel.
+        """
+
+        with self._lock:
+            session = self._session
+        if session is not None:
+            session.sparkContext.cancelJobGroup(job_id)
+
+    def stop_if_idle(self) -> bool:
+        """Stop the session when no job used it for `idle_seconds`.
+
+        Returns:
+            True when a session was stopped.
+        """
+
+        with self._lock:
+            if self._session is None or self._busy or self._clock() - self._last_used < self._idle_seconds:
+                return False
+            session, self._session = self._session, None
+        logger.info("stopping idle spark session", extra={"step": "SPARK"})
+        session.stop()
+        return True
+
+    def stop(self) -> None:
+        """Stop the session if one is running (process shutdown)."""
+
+        with self._lock:
+            session, self._session = self._session, None
+        if session is not None:
+            session.stop()

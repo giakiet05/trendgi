@@ -10,7 +10,6 @@ from trend_processor.config import MongoTarget
 OBSERVATIONS = "item_observations"
 ITEMS = "content_items"
 DOCUMENTS = "item_documents"
-RUNS = "processing_runs"
 
 
 def connect(target: MongoTarget) -> MongoClient:
@@ -48,9 +47,6 @@ def ensure_indexes(db: Database) -> None:
     db[DOCUMENTS].create_indexes([
         IndexModel([("content_item_id", ASCENDING), ("preprocessing_version", ASCENDING)], unique=True, name="uq_item_version"),
         IndexModel([("preprocessing_version", ASCENDING), ("published_at", ASCENDING)], name="version_window"),
-    ])
-    db[RUNS].create_indexes([
-        # At most one run may hold `active: true`; this is the module-wide execution lock.
-        IndexModel([("active", ASCENDING)], unique=True, partialFilterExpression={"active": True}, name="uq_active_run"),
-        IndexModel([("kind", ASCENDING), ("status", ASCENDING), ("finished_at", DESCENDING)], name="kind_status_finished"),
+        # Matches the Backend document list order, so deep pages avoid in-memory sorts.
+        IndexModel([("collected_at", DESCENDING), ("_id", ASCENDING)], name="collected_desc"),
     ])

@@ -8,7 +8,7 @@ from collections.abc import Iterable, Sequence
 from pymongo.collection import Collection
 from pymongo.errors import BulkWriteError
 
-from trend_processor.execution.models import OffsetRange
+from trend_processor.offsets import OffsetRange
 
 _DUPLICATE_KEY = 11000
 

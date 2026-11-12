@@ -5,21 +5,24 @@ from __future__ import annotations
 import json
 import logging
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
 from functools import partial
 
 from pyspark.sql import DataFrame, SparkSession
 
 from trend_processor.config import MongoTarget, Settings
-from trend_processor.execution.models import OffsetRange
 from trend_processor.logs import configure_logging
+from trend_processor.offsets import OffsetRange
 from trend_processor.preprocessing.records import KafkaRecord, Rejection, parse_record
 from trend_processor.preprocessing.selection import summarize_item
+from trend_processor.spark import SparkProvider
+from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked, merge_counts, slice_count
 from trend_processor.storage.items import write_summaries
 from trend_processor.storage.mongo import ITEMS, OBSERVATIONS, connect
 from trend_processor.storage.observations import insert_observations, item_ids_in_ranges, observations_by_item
+from trend_processor.worker.schemas import JobInput
 
 logger = logging.getLogger("trend_processor.steps.ingest")
 
@@ -125,40 +128,43 @@ def summarize_partition(item_ids: Iterable[str], *, target: MongoTarget) -> Iter
 class IngestStep:
     """Spark-backed INGEST step handler."""
 
-    def __init__(self, settings: Settings, spark: Callable[[], SparkSession]) -> None:
+    def __init__(self, settings: Settings, spark: SparkProvider) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
-            spark: Lazy Spark session provider.
+            spark: Shared Spark session provider with per-job cancellation groups.
         """
 
         self._settings = settings
         self._spark = spark
 
-    def __call__(self, run: dict) -> dict:
+    def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Store observations from the sealed ranges, then recompute touched items.
 
         Args:
-            run: Current run document with sealed offsets.
+            job_input: Sealed offsets.
+            context: Job context; cancellation stops Spark through the job group.
 
         Returns:
             Counters: records_read, accepted, replayed, rejected_<CODE>, items_written, published_at_conflicts.
         """
 
-        ranges = [OffsetRange.from_dict(value) for value in run["input"]["offsets"]]
+        ranges = [OffsetRange.from_dict(r.model_dump()) for r in job_input.offsets or []]
         readable = [r for r in ranges if not r.is_empty]
         target = self._settings.mongo
         totals: dict[str, int] = {"records_read": 0, "accepted": 0, "replayed": 0, "items_written": 0, "published_at_conflicts": 0}
         if not readable:
-            return totals
-        spark = self._spark()
-        frame = read_kafka_ranges(spark, self._settings.kafka_bootstrap_servers, readable)
-        parts = frame.rdd.mapPartitions(partial(ingest_partition, target=target, run_id=run["_id"])).collect()
-        with connect(target) as client:
-            item_ids = item_ids_in_ranges(client[target.database][OBSERVATIONS], readable)
-        if item_ids:
-            slices = slice_count(len(item_ids), spark.sparkContext.defaultParallelism)
-            parts += spark.sparkContext.parallelize(item_ids, slices).mapPartitions(
-                partial(summarize_partition, target=target)).collect()
-        return {**totals, **merge_counts(parts)}
+            return StepResult(totals)
+        with self._spark.job(context.job_id) as spark:
+            frame = read_kafka_ranges(spark, self._settings.kafka_bootstrap_servers, readable)
+            parts = frame.rdd.mapPartitions(partial(ingest_partition, target=target, run_id=context.run_id)).collect()
+            context.report_progress({**totals, **merge_counts(parts)})
+            context.checkpoint()
+            with connect(target) as client:
+                item_ids = item_ids_in_ranges(client[target.database][OBSERVATIONS], readable)
+            if item_ids:
+                slices = slice_count(len(item_ids), spark.sparkContext.defaultParallelism)
+                parts += spark.sparkContext.parallelize(item_ids, slices).mapPartitions(
+                    partial(summarize_partition, target=target)).collect()
+        return StepResult({**totals, **merge_counts(parts)})

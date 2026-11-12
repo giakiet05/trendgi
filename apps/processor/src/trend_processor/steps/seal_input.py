@@ -6,8 +6,9 @@ import logging
 from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 
-from trend_processor.execution.models import OffsetRange, RunKind
-from trend_processor.execution.ports import OffsetSource, RunRepository
+from trend_processor.offsets import OffsetRange, OffsetSource
+from trend_processor.steps.base import StepContext, StepResult
+from trend_processor.worker.schemas import JobInput, JobKind
 
 logger = logging.getLogger("trend_processor.steps.seal_input")
 
@@ -47,11 +48,10 @@ def plan_offset_ranges(
 
 
 class SealInputStep:
-    """Persist the sealed input of a run; a sealed run is never re-sealed."""
+    """Freeze ingest offsets or the reprocess window; the Backend stores the output."""
 
     def __init__(
         self,
-        runs: RunRepository,
         offsets: OffsetSource,
         topics: tuple[str, ...],
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
@@ -59,49 +59,34 @@ class SealInputStep:
         """Wire dependencies.
 
         Args:
-            runs: Run persistence.
             offsets: Kafka watermark source.
             topics: Raw topics consumed by ingest runs.
             clock: UTC time source.
         """
 
-        self._runs = runs
         self._offsets = offsets
         self._topics = topics
         self._clock = clock
 
-    def __call__(self, run: dict) -> dict:
-        """Seal offsets (INGEST) or the selection time (REPROCESS).
+    def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
+        """Return sealed offsets (INGEST) or the evaluated reprocess window.
 
         Args:
-            run: Current run document.
+            job_input: Previous offsets (INGEST) or criteria (REPROCESS).
+            context: Job context.
 
         Returns:
-            Counters: partitions, records_sealed, expired_records, offset_resets.
+            Counters and the sealed input as `output`.
         """
 
-        sealed = run["input"]["sealed_at"] is not None
-        if run["kind"] == RunKind.REPROCESS.value:
-            if not sealed:
-                self._runs.update(run["_id"], {"input.sealed_at": self._clock()})
-            return {"partitions": 0, "records_sealed": 0, "expired_records": 0, "offset_resets": 0}
-
-        if sealed:
-            # A retry after a crash between sealing and attempt bookkeeping must reuse the same input.
-            ranges = [OffsetRange.from_dict(value) for value in run["input"]["offsets"]]
-            warnings = {"expired_records": 0, "offset_resets": 0}
-        else:
-            previous = self._runs.last_completed_ranges(RunKind.INGEST)
-            ranges, warnings = plan_offset_ranges(self._offsets.watermarks(self._topics), previous)
-            self._runs.update(run["_id"], {
-                "input.offsets": [r.to_dict() for r in ranges],
-                "input.sealed_at": self._clock(),
-            })
+        if job_input.kind == JobKind.REPROCESS:
+            criteria = job_input.criteria.model_dump(mode="json")
+            return StepResult({"partitions": 0, "records_sealed": 0, "expired_records": 0, "offset_resets": 0},
+                              {"criteria": criteria, "evaluated_at": self._clock().isoformat().replace("+00:00", "Z")})
+        previous = [OffsetRange.from_dict(r.model_dump()) for r in job_input.previous_offsets or []]
+        ranges, warnings = plan_offset_ranges(self._offsets.watermarks(self._topics), previous)
         if warnings["expired_records"] or warnings["offset_resets"]:
             logger.warning("sealed input skipped unavailable Kafka records",
-                           extra={"run_id": run["_id"], "step": "SEAL_INPUT", "counts": warnings})
-        return {
-            "partitions": len(ranges),
-            "records_sealed": sum(r.end_offset - r.start_offset for r in ranges if not r.is_empty),
-            **warnings,
-        }
+                           extra={"run_id": context.run_id, "step": "SEAL_INPUT", "counts": warnings})
+        counts = {"partitions": len(ranges), "records_sealed": sum(r.end_offset - r.start_offset for r in ranges if not r.is_empty), **warnings}
+        return StepResult(counts, {"offsets": [r.to_dict() for r in ranges]})

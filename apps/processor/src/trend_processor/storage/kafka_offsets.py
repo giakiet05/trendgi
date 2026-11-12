@@ -50,3 +50,17 @@ class KafkaWatermarks:
             return result
         finally:
             consumer.close()
+
+    def ping(self) -> None:
+        """Fetch cluster metadata once to prove the broker is reachable.
+
+        Raises:
+            confluent_kafka.KafkaException: The broker could not be reached in time.
+        """
+
+        consumer = Consumer({"bootstrap.servers": self._bootstrap, "group.id": "trend-processor-watermarks",
+                             "enable.auto.commit": False})
+        try:
+            consumer.list_topics(timeout=self._timeout)
+        finally:
+            consumer.close()

@@ -3,21 +3,22 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
 from functools import partial
 
-from pyspark.sql import SparkSession
-
 from trend_processor.config import MongoTarget, Settings
-from trend_processor.execution.models import OffsetRange, RunKind
+from trend_processor.offsets import OffsetRange
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.preprocessing.selection import build_document
+from trend_processor.spark import SparkProvider
+from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked, merge_counts, slice_count
 from trend_processor.storage.documents import upsert_documents
 from trend_processor.storage.items import item_ids_in_window
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect
 from trend_processor.storage.observations import item_ids_in_ranges, observations_by_item
+from trend_processor.worker.schemas import JobInput
 
 
 def build_partition(item_ids: Iterable[str], *, target: MongoTarget, version: str, run_id: str) -> Iterator[dict[str, int]]:
@@ -51,50 +52,47 @@ def build_partition(item_ids: Iterable[str], *, target: MongoTarget, version: st
 
 
 class BuildDocumentsStep:
-    """Spark-backed BUILD_DOCUMENTS step handler."""
+    """Spark-backed BUILD_DOCUMENTS step handler; always builds this worker's PREPROCESSING_VERSION."""
 
-    def __init__(self, settings: Settings, spark: Callable[[], SparkSession]) -> None:
+    def __init__(self, settings: Settings, spark: SparkProvider) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
-            spark: Lazy Spark session provider.
+            spark: Shared Spark session provider with per-job cancellation groups.
         """
 
         self._settings = settings
         self._spark = spark
 
-    def __call__(self, run: dict) -> dict:
-        """Build documents for items touched by an ingest run or selected by a reprocess run.
+    def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
+        """Build documents for items touched by sealed offsets or selected by reprocess criteria.
 
         Args:
-            run: Current run document.
+            job_input: Sealed offsets (INGEST) or criteria (REPROCESS).
+            context: Job context.
 
         Returns:
             Counters: items_selected, documents_written, empty_text, short_text, transcript_borrowed.
-
-        Raises:
-            ValueError: The run targets a preprocessing version this code does not implement.
         """
 
-        version = run["preprocessing_version"]
-        if version != PREPROCESSING_VERSION:
-            raise ValueError(f"this build implements preprocessing {PREPROCESSING_VERSION}, run requested {version}")
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
-            if run["kind"] == RunKind.INGEST.value:
-                ranges = [OffsetRange.from_dict(value) for value in run["input"]["offsets"]]
-                item_ids = item_ids_in_ranges(db[OBSERVATIONS], ranges)
+            if job_input.offsets is not None:
+                item_ids = item_ids_in_ranges(db[OBSERVATIONS], [OffsetRange.from_dict(r.model_dump()) for r in job_input.offsets])
             else:
-                criteria = run["input"]["criteria"]
-                item_ids = item_ids_in_window(db[ITEMS], last_seen_from=criteria["last_seen_from"],
-                                              last_seen_until=criteria["last_seen_until"], sources=criteria["sources"])
+                criteria = job_input.criteria
+                item_ids = item_ids_in_window(db[ITEMS], last_seen_from=criteria.last_seen_from,
+                                              last_seen_until=criteria.last_seen_until,
+                                              sources=[str(s) for s in criteria.sources] if criteria.sources else None)
         totals = {"items_selected": len(item_ids), "documents_written": 0, "empty_text": 0, "short_text": 0, "transcript_borrowed": 0}
+        context.report_progress(totals)
+        context.checkpoint()
         if not item_ids:
-            return totals
-        spark = self._spark()
-        slices = slice_count(len(item_ids), spark.sparkContext.defaultParallelism)
-        parts = spark.sparkContext.parallelize(sorted(item_ids), slices).mapPartitions(
-            partial(build_partition, target=target, version=version, run_id=run["_id"])).collect()
-        return {**totals, **merge_counts(parts)}
+            return StepResult(totals)
+        with self._spark.job(context.job_id) as spark:
+            slices = slice_count(len(item_ids), spark.sparkContext.defaultParallelism)
+            parts = spark.sparkContext.parallelize(sorted(item_ids), slices).mapPartitions(
+                partial(build_partition, target=target, version=PREPROCESSING_VERSION, run_id=context.run_id)).collect()
+        return StepResult({**totals, **merge_counts(parts)})

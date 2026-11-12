@@ -39,6 +39,8 @@ class Settings:
         spark_jars: Extra JAR paths (Kafka connector) passed to `spark.jars`.
         spark_conf: Extra Spark properties, e.g. driver/executor memory and cores.
         kafka_timeout_seconds: Timeout for Kafka metadata and watermark requests.
+        http_port: Port of the private job API.
+        spark_idle_seconds: Stop the shared Spark session after this long without a job.
     """
 
     mongo: MongoTarget
@@ -48,6 +50,8 @@ class Settings:
     spark_jars: tuple[str, ...]
     spark_conf: tuple[tuple[str, str], ...] = ()
     kafka_timeout_seconds: float = 10.0
+    http_port: int = 8000
+    spark_idle_seconds: int = 300
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -84,6 +88,8 @@ class Settings:
             spark_conf=parse_spark_conf(env.get("PROCESSOR_SPARK_CONF", "")),
             kafka_timeout_seconds=_positive_int(env.get("PROCESSOR_KAFKA_TIMEOUT_SECONDS", "10"),
                                                 "PROCESSOR_KAFKA_TIMEOUT_SECONDS"),
+            http_port=_positive_int(env.get("PROCESSOR_HTTP_PORT", "8000"), "PROCESSOR_HTTP_PORT"),
+            spark_idle_seconds=_positive_int(env.get("PROCESSOR_SPARK_IDLE_SECONDS", "300"), "PROCESSOR_SPARK_IDLE_SECONDS"),
         )
 
 

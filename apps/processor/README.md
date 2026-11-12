@@ -1,32 +1,43 @@
 # Processor
 
-Batch preprocessing pipeline: reads raw events from Kafka with Spark, stores them in MongoDB and builds versioned analysis documents. Design and decisions: [processor-structure.md](../../docs/processor-structure.md).
+Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (one attempt of one step) at a time over a private HTTP API; this process executes it with Spark and writes MongoDB. Design and decisions: [processor-structure.md](../../docs/processor-structure.md), [ADR-0011](../../docs/adr/0011-backend-orchestrated-pipeline.md).
 
 ## Steps
 
-| Step | Engine | Output |
-| --- | --- | --- |
-| `SEAL_INPUT` | Kafka watermarks | Half-open offset ranges (or reprocess criteria) frozen on `processing_runs` |
-| `INGEST` | Spark batch read of the sealed ranges | `item_observations` (raw event unchanged + 5 fields), recomputed `content_items` |
-| `BUILD_DOCUMENTS` | Spark over item IDs | `item_documents` for `PREPROCESSING_VERSION` |
+| Step | Engine | Input (from the Backend) | Output |
+| --- | --- | --- | --- |
+| `SEAL_INPUT` | Kafka watermarks | `previous_offsets` (INGEST) or `criteria` (REPROCESS) | Sealed half-open offsets, or the evaluated window |
+| `INGEST` | Spark batch read of the sealed ranges | `offsets` | `item_observations` (raw event unchanged + 5 fields), recomputed `content_items` |
+| `BUILD_DOCUMENTS` | Spark over item IDs | `offsets` or `criteria` | `item_documents` for `PREPROCESSING_VERSION` |
 
-`REPROCESS` runs skip `INGEST` and rebuild documents of items last seen in a time window from MongoDB.
+## Private job API
+
+| Endpoint | Behaviour |
+| --- | --- |
+| `POST /internal/jobs` | Closed body `{job_id (UUIDv7), run_id, step, attempt_number, input}`. `202` new, `200` identical replay, `409 COMMAND_CONFLICT` (same ID, other payload), `409 WORKER_BUSY` (another job active), `503 WORKER_NOT_READY` |
+| `GET /internal/jobs/{job_id}` | Snapshot `{state, progress, result {counts, output, preprocessing_version}, error, snapshot_revision, control_revision, ...}`; `404 JOB_NOT_FOUND` after a restart |
+| `PUT /internal/jobs/{job_id}/control` | `{action: "cancel", control_revision}`; `409 CONTROL_CONFLICT` for stale revisions or finished jobs. Pause/resume live in the Backend |
+| `GET /internal/watermarks` | Low/high watermark of every raw-topic partition; the Backend computes the ingest backlog from it. `503 KAFKA_UNAVAILABLE` when Kafka cannot be read |
+| `GET /healthz`, `GET /readyz` | Liveness; readiness checks the worker thread, MongoDB and Kafka and reports `preprocessing_version` |
+
+Job states: `QUEUED`, `RUNNING`, `CANCEL_REQUESTED`, `CANCELLED`, `COMPLETED`, `FAILED` (codes `STEP_FAILED`, `INTERRUPTED`). Jobs live in memory only; the Backend turns a lost job into `UNKNOWN` and the user retries, which is safe because every write is idempotent.
 
 ## Layout
 
 ```text
 src/trend_processor/
-├── __main__.py        CLI adapter (ingest / reprocess / retry / preprocess-jsonl / replay-jsonl)
-├── jsonl.py           file mode: same rules in plain single-threaded Python
-├── replay.py          publish a JSONL export into an isolated Kafka
-├── app.py             composition root
+├── __main__.py        CLI: serve / preprocess-jsonl / replay-jsonl
+├── app.py             composition root (handlers, Spark provider, job manager)
 ├── config.py          settings from environment
 ├── logs.py            JSON logging
-├── spark.py           SparkSession factory
-├── execution/         run lifecycle, step attempts, single-run lock, Protocols
+├── spark.py           SparkProvider: shared session, per-job cancellable groups, idle stop
+├── offsets.py         OffsetRange and the watermark source protocol
+├── worker/            private job API (FastAPI), JobManager, closed schemas
 ├── steps/             SEAL_INPUT, INGEST, BUILD_DOCUMENTS handlers (Spark orchestration)
 ├── preprocessing/     pure-Python rules: record parsing, normalization, composition, selection
-└── storage/           MongoDB repositories, indexes, Kafka watermarks
+├── storage/           MongoDB repositories, indexes, Kafka watermarks
+├── jsonl.py           file mode: same rules in plain single-threaded Python
+└── replay.py          publish a JSONL export into an isolated Kafka
 ```
 
 `preprocessing/` imports neither Spark nor MongoDB, so the same rules run inside Spark executors or in plain Python for benchmarks.
@@ -46,6 +57,8 @@ src/trend_processor/
 | `PROCESSOR_KAFKA_TIMEOUT_SECONDS` | no | `10` | Kafka metadata/watermark timeout |
 | `PROCESSOR_LOG_LEVEL` | no | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `PROCESSOR_SPARK_JARS_DIR` | image sets it | `/opt/spark-jars` | Kafka connector JARs baked at build time |
+| `PROCESSOR_HTTP_PORT` | no | `8000` | Port of the private job API |
+| `PROCESSOR_SPARK_IDLE_SECONDS` | no | `300` | Stop the shared Spark session after this long without a job |
 | `PROCESSOR_ALLOW_REPLAY` | no | unset | `1` enables `replay-jsonl`; set only on isolated brokers |
 
 For a Spark cluster, every worker must run this same image (same Python and `trend_processor` package) and reach MongoDB and Kafka.
@@ -56,28 +69,28 @@ Dependencies are locked in `uv.lock`; the image installs exactly those hash-chec
 
 ## Shutdown
 
-SIGTERM/SIGINT during a run marks the running attempt `FAILED` with `ProcessInterrupted`, releases the run lock, stops Spark and exits with `128 + signal` (143 for SIGTERM). Resume with `retry <run_id>`. Signals arriving while the Spark JVM starts are handled right after startup, because interrupting PySpark's gateway launch would orphan the JVM. SIGKILL cannot be handled: a killed run keeps its lock until released manually (an automatic stale-lock policy is still an open design decision).
+Uvicorn turns SIGTERM/SIGINT into a graceful shutdown: the running job is stopped (its Spark job group is cancelled) and reported `FAILED / INTERRUPTED`, Spark is stopped, and the process exits with the signal's status (143 in Docker). The Backend then sees the job as lost and the run as `UNKNOWN`; retry it from the dashboard. SIGKILL is handled the same way from the Backend's point of view (`JOB_LOST`). Give the container a stop grace period (the deploy compose uses 90 s).
 
 ## Run
+
+The worker is started by Compose next to the server (`deploy/docker-compose.yml`, profile `processor`; the server reaches it at `PROCESSOR_URL=http://processor:8000`). Pipeline runs are created, paused, resumed, cancelled and retried through the Backend API or the dashboard's Pipeline tab, never from this CLI.
 
 ```bash
 docker build -f apps/processor/Dockerfile -t thesis-processor .
 ```
 
 ```bash
-docker run --rm --network <backend-network> -e PROCESSOR_MONGODB_URI -e KAFKA_BOOTSTRAP_SERVERS=kafka:9092 thesis-processor ingest
+docker run --rm --network <backend-network> --network-alias processor -e PROCESSOR_MONGODB_URI -e KAFKA_BOOTSTRAP_SERVERS=kafka:9092 thesis-processor serve
 ```
 
-Other commands: `reprocess --from 2026-11-01T00:00:00Z --until 2026-11-11T00:00:00Z [--source news]`, `retry <run_id>`. Exit codes: 0 success, 1 run failed (recorded on the run), 2 invalid input or configuration, 3 another run active, 128 + signal when interrupted.
-
-CLI commands are thin adapters over `ExecutionService`, `preprocess_jsonl` and `replay_jsonl`; a future HTTP/UI adapter should call the same functions.
+CLI exit codes for the file commands: 0 success, 1 failure, 2 invalid input or configuration.
 
 ## Running on a JSONL dataset
 
 Two ways, both on the same rules:
 
 - `preprocess-jsonl`: plain Python, no Spark/Kafka/MongoDB. Writes `items.jsonl`, `documents.jsonl` and `report.json` (counts, first 1,000 rejections with line numbers, input SHA-256, stage timings) into a new directory; never overwrites. Also the single-thread baseline for benchmarks.
-- `replay-jsonl` then `ingest`: publishes each line unchanged to its source topic of an isolated broker (keys `source:external_id`, like the scrapers), then runs the real Spark pipeline. Replay refuses to run unless `PROCESSOR_ALLOW_REPLAY=1`, which only the dataset stack sets.
+- `replay-jsonl` then a pipeline run: publishes each line unchanged to its source topic of an isolated broker (keys `source:external_id`, like the scrapers); then start an ingest run from the dataset stack's dashboard (profile `stack`, http://127.0.0.1:3100/admin/pipeline). Replay refuses to run unless `PROCESSOR_ALLOW_REPLAY=1`, which only the dataset stack sets.
 
 `docker-compose.dataset.yml` provides that isolated Kafka and MongoDB (MongoDB published on `127.0.0.1:27018` for inspection, no volumes). `DATASET_DIR` (default `experiments/bertopic/data`) is mounted read-only at `/data`, `OUTPUT_DIR` (default `experiments/preprocessing/output`, git-ignored; create it first) at `/output`.
 
@@ -94,7 +107,7 @@ docker compose -f apps/processor/docker-compose.dataset.yml run --rm processor r
 ```
 
 ```bash
-docker compose -f apps/processor/docker-compose.dataset.yml run --rm processor ingest
+docker compose -f apps/processor/docker-compose.dataset.yml --profile stack up -d --build --wait worker server dashboard
 ```
 
 ```bash
@@ -117,8 +130,8 @@ docker compose -f apps/processor/docker-compose.test.yml run --rm --build proces
 docker compose -f apps/processor/docker-compose.test.yml down
 ```
 
-Always run `down` afterwards: the integration test asserts exact offsets and needs a fresh broker.
+Always run `down` afterwards: the integration tests assert exact offsets and need a fresh broker.
 
-Verified on 2026-11-11: 41 unit tests and 4 integration tests pass. Integration covers ingest with replay and all rejection codes, empty run, incremental run, lock conflict, reprocess, CLI, a replay parity check that Spark and file mode build identical documents, `PROCESSOR_SPARK_CONF` reaching the session, and SIGTERM during INGEST followed by a successful `retry`.
+Verified on 2026-11-12: 47 unit tests (job manager, schemas, API status codes, Spark provider, rules) and 5 integration tests that drive the real worker over HTTP: ingest with replay and all rejection codes, empty and incremental runs, `WORKER_BUSY`, identical resubmission, reprocess, Spark/file-mode parity, cancellation during INGEST followed by a consistent re-run, and SIGTERM during INGEST without an orphaned JVM.
 
-On the 66,817-event ground-truth export (16-thread machine, `local[*]`): every event was accepted; Spark ingest took about 36 s including MongoDB writes (INGEST 28 s, BUILD_DOCUMENTS 8 s) and `preprocess-jsonl` about 27 s writing files. All 65,985 documents were identical between the two paths. These are single smoke measurements, not a benchmark: the two paths write to different sinks.
+End to end on the 66,817-event ground-truth export (dataset stack: worker + server + dashboard): pausing right after creation stopped after SEAL_INPUT with no further job; resume then cancel during INGEST ended `CANCELLED`; killing the worker during INGEST produced `UNKNOWN / JOB_LOST`, and retry completed (INGEST attempt 2 replayed all 66,817 records without duplicates, 65,985 documents identical to `preprocess-jsonl`). One full ingest of this dataset takes about 36 s with `local[*]` on a 16-thread machine (single measurement, not a benchmark).

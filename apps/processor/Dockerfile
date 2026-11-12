@@ -42,5 +42,7 @@ ENV PROCESSOR_SPARK_JARS_DIR=/opt/spark-jars \
 WORKDIR /app
 USER processor
 
+EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s CMD python -c "import os,urllib.request;urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PROCESSOR_HTTP_PORT\",\"8000\")}/healthz',timeout=2)" || exit 1
 ENTRYPOINT ["python", "-m", "trend_processor"]
-CMD ["ingest"]
+CMD ["serve"]
