@@ -14,6 +14,7 @@ services:
       SCRAPER_TIKTOK_URL: http://tiktok-scraper:8000
       SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
       SCRAPER_NEWS_URL: http://news-scraper:8000
+      PROCESSOR_URL: http://processor:8000
     depends_on:
       mongodb:
         condition: service_healthy
@@ -113,6 +114,30 @@ services:
       - "127.0.0.1:8081:8080"
     networks:
       - backend
+
+  # Pipeline worker: the server dispatches one step job at a time over this private API.
+  processor:
+    build:
+      context: ..
+      dockerfile: apps/processor/Dockerfile
+    profiles: ["processor"]
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      mongodb:
+        condition: service_healthy
+    environment:
+      PROCESSOR_MONGODB_URI: ${PROCESSOR_MONGODB_URI:?Provision a MongoDB user for the processor and supply PROCESSOR_MONGODB_URI}
+      PROCESSOR_MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPARK_MASTER: ${PROCESSOR_SPARK_MASTER:-local[*]}
+      PROCESSOR_SPARK_CONF: ${PROCESSOR_SPARK_CONF:-}
+      PROCESSOR_LOG_LEVEL: ${PROCESSOR_LOG_LEVEL:-INFO}
+    expose: ["8000"]
+    # Lets a running job be interrupted and Spark stop cleanly before Docker kills the container.
+    stop_grace_period: 90s
+    networks: [backend]
 
   news-scraper:
     build:

@@ -1,6 +1,6 @@
 # Thiết kế sơ bộ module Processor
 
-> Cập nhật: 11/11/2026. Trạng thái: ghi nhận các quyết định đã thống nhất và các đề xuất còn mở; chưa phải đặc tả triển khai hoàn chỉnh.
+> Cập nhật: 12/11/2026. Trạng thái: ghi nhận các quyết định đã thống nhất và các đề xuất còn mở; chưa phải đặc tả triển khai hoàn chỉnh.
 
 ## 1. Mục tiêu và phạm vi đã chốt
 
@@ -103,17 +103,27 @@ Bài thiếu text, bài ngắn, bài cũ hoặc có metrics thấp vẫn là eve
 Preprocessing đã được triển khai tại `apps/processor`; cách chạy và kiểm thử nằm trong README của module. Các chi tiết được quyết định trong lúc triển khai:
 
 - `content_items._id` là UUIDv5 tất định từ `(source, external_id)`, `item_documents._id` là UUIDv5 tất định từ `(content_item_id, preprocessing_version)`. Nhờ đó replay và retry không cần tra cứu ID và không tạo bản trùng.
-- Offset lưu dạng nửa mở `[start_offset, end_offset)`, khớp ngữ nghĩa watermark của Kafka. Run ingest mới chỉ nối tiếp từ run ingest có trạng thái `COMPLETED`; run thất bại không làm tiến offset nên range của nó được đọc lại an toàn ở run sau.
+- Offset lưu dạng nửa mở `[start_offset, end_offset)`, khớp ngữ nghĩa watermark của Kafka. Run ingest mới chỉ nối tiếp từ run ingest có trạng thái `COMPLETED`: Backend lấy offset đã seal của run đó gửi kèm job SEAL_INPUT. Run thất bại không làm tiến offset nên range của nó được đọc lại an toàn ở run sau.
 - Danh sách item cần build ở run ingest được suy ra từ tọa độ Kafka đã lưu trong `item_observations`, nên không phụ thuộc trạng thái trong RAM giữa các step.
 - `content_items` được tính lại từ toàn bộ observation của item sau mỗi lần ingest, nên chạy lại không làm sai `observation_count`.
-- Khóa một run toàn module dùng unique index một phần trên field `active` của `processing_runs`. Step thất bại ghi lỗi vào attempt, đặt run `FAILED` và nhả khóa; retry cùng run lấy lại khóa và tiếp tục từ step chưa hoàn tất.
 - Mã lý do loại event: `EMPTY_VALUE`, `INVALID_ENCODING`, `INVALID_JSON`, `INVALID_CONTRACT`, `TOPIC_SOURCE_MISMATCH`.
 - Thứ tự ghép text hiện là title, text, transcript, tags; reprocess chọn item theo khoảng `last_seen_at` và danh sách nguồn tùy chọn.
 - `validate_raw_post` được chuyển sang `packages/contracts` để scraper và Processor dùng chung một validator; `scraper_shared.validation` chỉ còn re-export.
-- Chưa có HTTP control API vì contract điều phối với Backend còn mở; tạm thời chạy qua CLI `ingest`, `reprocess`, `retry`. Các lệnh CLI chỉ là lớp mỏng gọi service, để sau này giao diện hoặc HTTP API gọi lại đúng các hàm đó.
+
+### Điều phối pipeline (12/11/2026, [ADR-0011](adr/0011-backend-orchestrated-pipeline.md))
+
+Đảo quyết định trước đó (Processor tạo run): **Backend sở hữu và điều phối pipeline, Processor là worker chạy từng step**, cùng cơ chế với scraper.
+
+- Backend lưu `pipeline_runs`, mỗi run gồm stage Preprocessing (SEAL_INPUT → INGEST → BUILD_DOCUMENTS, hoặc SEAL_INPUT → BUILD_DOCUMENTS khi reprocess) và stage Processing (chưa có step, hiển thị "Not configured"). Chỉ một run chưa kết thúc tại một thời điểm.
+- Mỗi lần chạy một step là một job: Backend ghi `job_id` và input vào MongoDB rồi gửi `POST /internal/jobs`; tracker đọc `GET /internal/jobs/{id}` và giao step kế khi step trước `COMPLETED`.
+- Pause có hiệu lực ở ranh giới step; resume giao step kế. Cancel dừng job đang chạy qua Spark job group và kết thúc run. Retry (run `FAILED` hoặc `UNKNOWN`) tạo attempt mới cho đúng step lỗi với input đã seal. Run `CANCELLED` là trạng thái cuối.
+- Worker restart làm mất job trong RAM, Backend ghi `UNKNOWN / JOB_LOST`; worker không phản hồi quá thời hạn thì `UNKNOWN / WORKER_UNAVAILABLE`.
+- Không dùng consumer group của Kafka: offset được lưu theo từng run trong `pipeline_runs`, nên retry đọc lại đúng khoảng đã seal và truy vết được run nào đã đọc khoảng nào. Đổi lại Kafka UI không hiển thị lag; dashboard tự tính backlog (event đang chờ và event đã hết hạn trước khi kịp ingest) từ watermark của Kafka so với offset kết thúc của run INGEST hoàn tất gần nhất.
+- Processor không còn ghi `processing_runs` và không còn CLI `ingest`, `reprocess`, `retry`; collection `processing_runs` cũ không được migrate.
+- Dashboard có tab Pipeline dạng CI: chạy ingest, reprocess theo khoảng thời gian, pause, resume, cancel, retry, xem attempt và counter từng step, duyệt document và truy vết về observation gốc.
 - Tập data dạng JSONL chạy được theo hai đường cùng quy tắc: `preprocess-jsonl` chạy Python đơn luồng, ghi kết quả ra file và đóng vai trò mốc so sánh khi benchmark; `replay-jsonl` đẩy từng dòng nguyên vẹn vào Kafka cách ly rồi chạy `ingest` thật trên Spark. Replay chỉ được phép trên stack cách ly `docker-compose.dataset.yml`. Ngày 11/11/2026, hai đường cho ra 65.985 document giống hệt nhau trên bộ ground truth 66.817 event.
 
-## 4. Kiến trúc đề xuất, chưa chốt
+## 4. Kiến trúc
 
 ```text
 Backend — quản lý pipeline
@@ -136,9 +146,9 @@ Các trách nhiệm dự kiến tách trong code:
 - Storage adapters triển khai truy cập hạ tầng.
 - Composition root cấu hình và lắp ráp dependencies.
 
-Private API dự kiến hỗ trợ submit attempt, đọc trạng thái và yêu cầu cancel. Chưa chốt endpoint, payload, cơ chế submit Spark job hoặc việc tách control service và job thành các process/container nào. Cây thư mục sẽ được quyết định sau khi các ranh giới này rõ ràng.
+Đã triển khai: Backend (`internal/pipeline`) giữ vai trò điều phối; Processor chạy một container worker với private API `/internal/jobs` (submit, đọc trạng thái, cancel), một luồng thực thi và Spark session dùng chung giữa các job, tự tắt khi rảnh. Cây thư mục và contract chi tiết nằm trong README của processor và server.
 
-### Nguyên tắc retry đề xuất
+### Nguyên tắc retry
 
 - Gửi lại request chưa rõ kết quả giữ nguyên attempt ID, không tạo execution mới.
 - Retry step đã thất bại tạo attempt mới; có thể tiếp tục từ checkpoint hợp lệ nếu step hỗ trợ.
@@ -150,12 +160,10 @@ Private API dự kiến hỗ trợ submit attempt, đọc trạng thái và yêu
 ## 5. Các quyết định còn mở trước khi triển khai
 
 1. Topology Spark, tài nguyên, network/storage dùng chung và cách submit/theo dõi job.
-2. Quyền ghi metadata giữa Backend và Processor; state machine và phục hồi sau restart.
-3. Checkpoint bên trong step, retry limit, cancellation và xử lý execution mất liên lạc.
-4. Đánh giá thứ tự ghép text và tiêu chí reprocess hiện tại bằng thực nghiệm.
-5. Retention của MongoDB và xử lý `source-health`.
-6. Cách Processing chọn phiên bản `item_documents` để đọc.
-7. Contract HTTP giữa Backend và Processor control API.
+2. Checkpoint bên trong step dài, giới hạn số lần retry và lịch chạy tự động.
+3. Đánh giá thứ tự ghép text và tiêu chí reprocess hiện tại bằng thực nghiệm.
+4. Retention của MongoDB và xử lý `source-health`.
+5. Cách Processing chọn phiên bản `item_documents` để đọc.
 
 Đã chốt tại mục 3: danh sách step và output, nơi quản lý offset, dedup observation, versioning document, xử lý event không hợp lệ và quy tắc chọn observation.
 
