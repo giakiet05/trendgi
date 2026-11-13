@@ -13,6 +13,25 @@ class JobCancelled(Exception):
     """Raised at a safe point when the Backend cancelled the running job."""
 
 
+class StepError(Exception):
+    """Expected step failure carrying a stable code the Backend can show.
+
+    Attributes:
+        code: Stable machine-readable failure code.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        """Store the code and message.
+
+        Args:
+            code: Stable failure code, e.g. `EMBEDDINGS_MISSING`.
+            message: Human-readable explanation without secrets.
+        """
+
+        super().__init__(message)
+        self.code = code
+
+
 @dataclass(frozen=True)
 class StepContext:
     """Per-job facilities a handler may use.

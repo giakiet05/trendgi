@@ -1,7 +1,8 @@
 """Command-line entry point.
 
 `serve` runs the private job worker; the Backend creates and orchestrates pipeline
-runs. The file commands work on JSONL exports and never create runs.
+runs. The file commands work on JSONL exports and never create runs; `backtest` asks
+the Backend to create EVALUATE runs for a series of past times.
 """
 
 from __future__ import annotations
@@ -33,6 +34,12 @@ def _parser() -> argparse.ArgumentParser:
     replay = commands.add_parser("replay-jsonl", help="Publish a raw-event JSONL file to an isolated Kafka broker.")
     replay.add_argument("input", type=Path)
     replay.add_argument("--partitions", type=int, default=1, help="Partitions for newly created raw topics.")
+    backtest = commands.add_parser("backtest", help="Create EVALUATE runs through the Backend for past times and export CSV.")
+    backtest.add_argument("--server", required=True, help="Backend origin, e.g. http://server:8080.")
+    backtest.add_argument("--from", dest="start", required=True, type=datetime.fromisoformat, help="First evaluation time (ISO 8601 with offset).")
+    backtest.add_argument("--to", dest="end", required=True, type=datetime.fromisoformat, help="Last evaluation time (inclusive).")
+    backtest.add_argument("--step-hours", type=int, default=6, help="Spacing between evaluation times; usually the trend window.")
+    backtest.add_argument("--output", type=Path, required=True, help="New directory for runs.csv and observation CSVs.")
     return parser
 
 
@@ -58,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
         return _preprocess_jsonl(args)
     if args.command == "replay-jsonl":
         return _replay_jsonl(args)
+    if args.command == "backtest":
+        return _backtest(args)
     return _serve()
 
 
@@ -98,6 +107,35 @@ def _replay_jsonl(args: argparse.Namespace) -> int:
         return EXIT_FAILED
     _print(counts)
     return EXIT_OK
+
+
+def _backtest(args: argparse.Namespace) -> int:
+    """Drive EVALUATE runs through the Backend and export results; MongoDB export uses PROCESSOR_MONGODB_* settings."""
+
+    from datetime import timedelta
+
+    from trend_processor.backtest import HttpBackend, evaluation_times, export_observations, run_backtest, write_csv
+    from trend_processor.config import Settings
+    from trend_processor.storage.mongo import connect
+
+    try:
+        times = evaluation_times(args.start, args.end, timedelta(hours=args.step_hours))
+        settings = Settings.from_env()
+        args.output.mkdir(parents=True, exist_ok=False)
+    except (ValueError, FileExistsError) as error:
+        logger.error("invalid backtest input: %s", error)
+        return EXIT_INVALID
+    try:
+        rows = run_backtest(HttpBackend(args.server), times)
+        write_csv(args.output / "runs.csv", rows)
+        with connect(settings.mongo) as client:
+            exported = export_observations(client[settings.mongo.database], [row["run_id"] for row in rows], args.output)
+    except Exception:
+        logger.exception("backtest failed")
+        return EXIT_FAILED
+    completed = sum(row["status"] == "COMPLETED" for row in rows)
+    _print({"evaluations": len(rows), "completed": completed, "planned": len(times), **exported, "output": str(args.output)})
+    return EXIT_OK if completed == len(times) else EXIT_FAILED
 
 
 def _serve() -> int:

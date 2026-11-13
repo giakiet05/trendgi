@@ -8,10 +8,14 @@ from trend_processor.config import Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.spark import SparkProvider
 from trend_processor.steps.build_documents import BuildDocumentsStep
+from trend_processor.steps.discover_topics import DiscoverTopicsStep
+from trend_processor.steps.embed_documents import EmbedDocumentsStep
+from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.steps.ingest import IngestStep
 from trend_processor.steps.seal_input import SealInputStep
 from trend_processor.storage.kafka_offsets import KafkaWatermarks
 from trend_processor.storage.mongo import connect, ensure_indexes
+from trend_processor.storage.processing import ensure_processing_indexes
 from trend_processor.worker.api import WorkerRuntime
 from trend_processor.worker.jobs import JobManager
 from trend_processor.worker.schemas import JobStep
@@ -34,12 +38,16 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
 
     client = connect(settings.mongo)
     ensure_indexes(client[settings.mongo.database])
+    ensure_processing_indexes(client[settings.mongo.database])
     kafka = KafkaWatermarks(settings.kafka_bootstrap_servers, settings.kafka_timeout_seconds)
     spark = SparkProvider(settings, settings.spark_idle_seconds)
     manager = JobManager({
         JobStep.SEAL_INPUT: SealInputStep(kafka, settings.raw_topics),
         JobStep.INGEST: IngestStep(settings, spark),
         JobStep.BUILD_DOCUMENTS: BuildDocumentsStep(settings, spark),
+        JobStep.EMBED_DOCUMENTS: EmbedDocumentsStep(settings),
+        JobStep.DISCOVER_TOPICS: DiscoverTopicsStep(settings),
+        JobStep.EVALUATE_TRENDS: EvaluateTrendsStep(settings),
     }, PREPROCESSING_VERSION, on_cancel=spark.cancel, on_idle=spark.stop_if_idle)
 
     def check_dependencies() -> list[str]:

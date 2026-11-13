@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from trend_processor.steps.base import JobCancelled, StepContext, StepHandler
+from trend_processor.steps.base import JobCancelled, StepContext, StepError, StepHandler
 from trend_processor.worker.schemas import (
     ACTIVE_STATES,
     ControlCommand,
@@ -287,6 +287,8 @@ class JobManager:
                     self._finish(record, JobState.FAILED, error=JobError(code="INTERRUPTED", message="The worker shut down during the job."))
                 elif record.state == JobState.CANCEL_REQUESTED or isinstance(error, JobCancelled):
                     self._finish(record, JobState.CANCELLED)
+                elif isinstance(error, StepError):
+                    self._finish(record, JobState.FAILED, error=JobError(code=error.code, message=str(error)[:_MAX_ERROR_CHARS]))
                 else:
                     self._finish(record, JobState.FAILED, error=JobError(code="STEP_FAILED", message=f"{type(error).__name__}: {error}"[:_MAX_ERROR_CHARS]))
                 state, code = record.state, record.error.code if record.error else None

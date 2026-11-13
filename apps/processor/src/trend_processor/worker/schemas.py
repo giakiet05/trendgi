@@ -18,6 +18,12 @@ class JobStep(StrEnum):
     SEAL_INPUT = "SEAL_INPUT"
     INGEST = "INGEST"
     BUILD_DOCUMENTS = "BUILD_DOCUMENTS"
+    EMBED_DOCUMENTS = "EMBED_DOCUMENTS"
+    DISCOVER_TOPICS = "DISCOVER_TOPICS"
+    EVALUATE_TRENDS = "EVALUATE_TRENDS"
+
+
+PROCESSING_STEPS = frozenset({JobStep.EMBED_DOCUMENTS, JobStep.DISCOVER_TOPICS, JobStep.EVALUATE_TRENDS})
 
 
 class JobKind(StrEnum):
@@ -25,6 +31,7 @@ class JobKind(StrEnum):
 
     INGEST = "INGEST"
     REPROCESS = "REPROCESS"
+    EVALUATE = "EVALUATE"
 
 
 class JobState(StrEnum):
@@ -82,6 +89,77 @@ class CriteriaModel(Closed):
         return self
 
 
+class ScoreParameters(Closed):
+    """TrendScore parameters of docs/trend.md section 12; a missing value makes the score null, never 0."""
+
+    n_star: float | None = Field(default=None, gt=0)
+    k_b: float | None = Field(default=None, gt=0)
+    k_v: float | None = Field(default=None, gt=0)
+    rho: float | None = Field(default=None, ge=0, le=1)
+    w_b: float | None = Field(default=None, ge=0)
+    w_v: float | None = Field(default=None, ge=0)
+    w_s: float | None = Field(default=None, ge=0)
+
+    @property
+    def complete(self) -> bool:
+        """Return True when every parameter is set."""
+
+        return all(getattr(self, name) is not None for name in type(self).model_fields)
+
+    @model_validator(mode="after")
+    def _weights(self) -> ScoreParameters:
+        """Require weights summing to 1 once all of them are set."""
+
+        weights = (self.w_b, self.w_v, self.w_s)
+        if all(weight is not None for weight in weights) and abs(sum(weights) - 1) > 1e-6:
+            raise ValueError("w_b + w_v + w_s must equal 1")
+        return self
+
+
+class LifecycleParameters(Closed):
+    """Thresholds of the three-valued conditions and trend status transitions (docs/trend.md sections 6-9)."""
+
+    min_items_enough_data: int = Field(ge=1, strict=True)
+    min_channels_spread: int = Field(ge=1, strict=True)
+    change_ratio: float = Field(gt=1)
+    stable_observations: int = Field(ge=2, strict=True)
+    falling_windows_to_end: int = Field(ge=1, strict=True)
+
+
+class ProcessingParameters(Closed):
+    """Processing parameters the Backend snapshots per run; retries reuse the same snapshot.
+
+    Durations are whole hours. `coverage_start` overrides the collection start used to decide
+    whether baseline windows are observable (needed for backtests on a one-off crawl).
+    """
+
+    max_item_age_hours: int = Field(ge=1, strict=True)
+    cluster_window_hours: int = Field(ge=1, strict=True)
+    trend_window_hours: int = Field(ge=1, strict=True)
+    baseline_windows: int = Field(ge=1, strict=True)
+    coverage_start: datetime | None = None
+    min_cluster_size: int = Field(ge=2, strict=True)
+    min_samples: int = Field(ge=1, strict=True)
+    umap_neighbors: int = Field(ge=2, strict=True)
+    umap_components: int = Field(ge=2, strict=True)
+    seed: int = Field(ge=0, strict=True)
+    topic_match_threshold: float = Field(gt=0, le=1)
+    score: ScoreParameters
+    lifecycle: LifecycleParameters
+
+    @model_validator(mode="after")
+    def _windows(self) -> ProcessingParameters:
+        """Keep clustering inside the item-age limit and the baseline inside the clustered span."""
+
+        if self.cluster_window_hours > self.max_item_age_hours:
+            raise ValueError("cluster_window_hours must not exceed max_item_age_hours")
+        if self.trend_window_hours * (self.baseline_windows + 1) > self.cluster_window_hours:
+            raise ValueError("trend_window_hours * (baseline_windows + 1) must fit in cluster_window_hours")
+        if self.coverage_start is not None and self.coverage_start.tzinfo is None:
+            raise ValueError("coverage_start must include a timezone")
+        return self
+
+
 class JobInput(Closed):
     """Everything a step needs; the Backend supplies it so the worker keeps no run history."""
 
@@ -89,6 +167,17 @@ class JobInput(Closed):
     previous_offsets: list[OffsetRangeModel] | None = None
     offsets: list[OffsetRangeModel] | None = None
     criteria: CriteriaModel | None = None
+    evaluated_at: datetime | None = None
+    parameters: ProcessingParameters | None = None
+
+    @field_validator("evaluated_at")
+    @classmethod
+    def _aware(cls, value: datetime | None) -> datetime | None:
+        """Require a timezone-aware evaluation time."""
+
+        if value is not None and value.tzinfo is None:
+            raise ValueError("evaluated_at must include a timezone")
+        return value
 
 
 class JobCommand(Closed):
@@ -119,15 +208,21 @@ class JobCommand(Closed):
         """Require exactly the input fields each step and kind consumes."""
 
         data = self.input
-        provided = {name for name in ("previous_offsets", "offsets", "criteria") if getattr(data, name) is not None}
+        provided = {name for name in ("previous_offsets", "offsets", "criteria", "evaluated_at", "parameters")
+                    if getattr(data, name) is not None}
         if self.step == JobStep.SEAL_INPUT:
-            expected = {"previous_offsets"} if data.kind == JobKind.INGEST else {"criteria"}
+            expected = {JobKind.INGEST: {"previous_offsets"}, JobKind.REPROCESS: {"criteria"},
+                        JobKind.EVALUATE: {"evaluated_at"}}[data.kind]
         elif self.step == JobStep.INGEST:
             if data.kind != JobKind.INGEST:
                 raise ValueError("INGEST jobs belong to INGEST runs only")
             expected = {"offsets"}
-        else:
+        elif self.step == JobStep.BUILD_DOCUMENTS:
+            if data.kind == JobKind.EVALUATE:
+                raise ValueError("BUILD_DOCUMENTS jobs do not belong to EVALUATE runs")
             expected = {"offsets"} if data.kind == JobKind.INGEST else {"criteria"}
+        else:
+            expected = {"evaluated_at", "parameters"}
         if provided != expected:
             raise ValueError(f"{self.step} for {data.kind} requires exactly: {', '.join(sorted(expected))}")
         return self

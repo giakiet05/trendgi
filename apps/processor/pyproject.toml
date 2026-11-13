@@ -5,16 +5,25 @@ build-backend = "uv_build"
 [project]
 name = "trend-processor"
 version = "0.1.0"
-description = "Batch preprocessing pipeline that turns raw Kafka events into MongoDB items and analysis documents"
+description = "Pipeline worker: preprocess raw Kafka events into MongoDB documents, then discover topics and evaluate trends"
 requires-python = ">=3.14"
 dependencies = [
+    # Topic discovery; versions match experiments/bertopic so experiment results transfer.
+    "bertopic==0.17.4",
     "confluent-kafka>=2.16,<3",
     "fastapi>=0.115,<1",
+    "hdbscan==0.8.44",
+    # Client of the shared GPU encoder app (packages/modal-apps/embed.py).
+    "modal==1.6.4",
+    "numpy>=2.5,<3",
     "pydantic>=2.10,<3",
     "pymongo>=4.19,<5",
     # Pinned exactly: the Kafka connector JAR baked into the image must match this Spark version.
     "pyspark==4.2.0",
+    # Imported by BERTopic at module load; it used to arrive only through the excluded sentence-transformers.
+    "pyyaml>=6,<7",
     "trend-contracts",
+    "umap-learn==0.5.12",
     "uvicorn>=0.34,<1",
 ]
 
@@ -23,3 +32,8 @@ trend-processor = "trend_processor.__main__:main"
 
 [tool.uv.sources]
 trend-contracts = { path = "../../packages/contracts" }
+
+[tool.uv]
+# BERTopic declares sentence-transformers (and so torch) as a hard dependency but imports it lazily.
+# Vectors come from the Modal encoder, so the image skips it; the `local` provider needs it installed separately.
+override-dependencies = ["sentence-transformers; sys_platform == 'never'"]

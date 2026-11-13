@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from trend_processor.preprocessing.cleaning import GENERIC_HASHTAGS, channel_key, junk_flags
 from trend_processor.preprocessing.compose import SHORT_TEXT_CHARS, compose_text
 from trend_processor.preprocessing.identity import document_id
 
@@ -143,11 +144,14 @@ def build_document(
     version: str,
     run_id: str,
     built_at: datetime,
+    signatures: Mapping[str, frozenset[str]] | None = None,
 ) -> DocumentResult:
     """Build the analysis document of one item for one preprocessing version.
 
     Title, text and tags always come from the latest observation; an empty
     latest text is a real observation and is never replaced by older content.
+    Generic and channel-signature hashtags are removed from the analysis text, and
+    junk rules set flags; flagged documents are stored but skipped by Processing.
 
     Args:
         item_id: Content item ID.
@@ -155,6 +159,7 @@ def build_document(
         version: Preprocessing rule version.
         run_id: Processing run building the document.
         built_at: Build timestamp (UTC).
+        signatures: Signature hashtags per channel key (see `cleaning.signature_hashtags`).
 
     Returns:
         Document and whether its transcript was borrowed.
@@ -163,6 +168,8 @@ def build_document(
     latest = latest_observation(observations)
     transcript_source = transcript_observation(observations, latest)
     content = latest["content"]
+    channel = channel_key(latest["source"], latest.get("author"))
+    drop = GENERIC_HASHTAGS | (signatures or {}).get(channel, frozenset())
     composed = compose_text(
         title=content.get("title"),
         body=content.get("text"),
@@ -170,7 +177,9 @@ def build_document(
         observation_id=latest["_id"],
         transcript=_transcript_text(transcript_source) if transcript_source else None,
         transcript_observation_id=transcript_source["_id"] if transcript_source else None,
+        drop_hashtags=drop,
     )
+    junk = junk_flags(latest["source"], channel, composed.text)
     published = [parse_utc(obs["published_at"]) for obs in sorted(observations, key=observation_order) if obs.get("published_at")]
     document = {
         "_id": document_id(item_id, version),
@@ -178,6 +187,7 @@ def build_document(
         "preprocessing_version": version,
         "observation_id": latest["_id"],
         "source": latest["source"],
+        "channel": channel,
         "published_at": published[0] if published else None,
         "collected_at": parse_utc(latest["collected_at"]),
         "analysis_text": composed.text,
@@ -186,7 +196,11 @@ def build_document(
         "flags": {
             "empty_text": not composed.text,
             "short_text": 0 < len(composed.text) < SHORT_TEXT_CHARS,
+            "bot_author": junk.bot_author,
+            "reply": junk.reply,
+            "low_content": junk.low_content,
         },
+        "removed_hashtags": list(composed.removed_hashtags),
         "built_by_run_id": run_id,
         "built_at": built_at,
     }

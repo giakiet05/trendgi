@@ -1,0 +1,230 @@
+"""Activity signals and the provisional TrendScore of docs/trend.md section 12.
+
+Windows are half-open intervals ending at the evaluation time T: window k covers
+`(T - (k + 1) * W, T - k * W]` and items fall into windows by `published_at`.
+A window is observable only if collection had already started at its beginning; counts of
+unobservable windows are unknown (None), never zero.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
+
+from trend_processor.worker.schemas import ProcessingParameters
+
+
+@dataclass(frozen=True)
+class Member:
+    """One clustered document as seen by signal computation.
+
+    Attributes:
+        published_at: Publication time; places the document in a window.
+        source: Platform.
+        channel: Channel key, or None when the author is unknown.
+    """
+
+    published_at: datetime
+    source: str
+    channel: str | None
+
+
+@dataclass(frozen=True)
+class TopicSignals:
+    """Signals of one topic at T.
+
+    Attributes:
+        items: `n_t`, documents in the current window.
+        previous_items: `n_(t-1)`, or None when the previous window is unobservable.
+        baseline: `b_t`, mean count of the previous `baseline_windows` windows, or None.
+        channels: `a_t`, distinct known channels in the current window.
+        outside_channels: `o_t`, channels in `a_t` outside the seed list.
+        unknown_channel_items: Current-window documents without a channel.
+        sources: Current-window documents per platform.
+        direction: INCREASING, STABLE, FALLING or UNKNOWN versus the previous window.
+        window_counts: Count per window, newest first; None for unobservable windows.
+        burst, velocity, concentration, spread: `B_t`, `V_t`, `D_t`, `S_t` (None when not computable).
+        score: TrendScore 0-100, or None.
+        reasons: Why components or the score are missing.
+    """
+
+    items: int
+    previous_items: int | None
+    baseline: float | None
+    channels: int
+    outside_channels: int
+    unknown_channel_items: int
+    sources: dict[str, int]
+    direction: str
+    window_counts: list[int | None]
+    burst: float | None = None
+    velocity: float | None = None
+    concentration: float | None = None
+    spread: float | None = None
+    score: float | None = None
+    reasons: list[str] = field(default_factory=list)
+
+
+def window_index(published_at: datetime, evaluated_at: datetime, window: timedelta) -> int | None:
+    """Return the window index of a publication time, or None when it is after T.
+
+    Args:
+        published_at: Publication time.
+        evaluated_at: Evaluation time T.
+        window: Window length W.
+
+    Returns:
+        0 for `(T - W, T]`, 1 for the window before, and so on.
+    """
+
+    delta = evaluated_at - published_at
+    if delta < timedelta(0):
+        return None
+    if delta == timedelta(0):
+        return 0
+    # Integer microseconds avoid float rounding exactly on window boundaries.
+    micros = delta // timedelta(microseconds=1)
+    return (micros - 1) // (window // timedelta(microseconds=1))
+
+
+def is_observable(index: int, evaluated_at: datetime, window: timedelta, coverage_start: datetime) -> bool:
+    """Return True when collection covered the whole window.
+
+    Args:
+        index: Window index.
+        evaluated_at: Evaluation time T.
+        window: Window length W.
+        coverage_start: Time collection started.
+
+    Returns:
+        Whether the window start is at or after the coverage start.
+    """
+
+    return coverage_start <= evaluated_at - (index + 1) * window
+
+
+def clip(value: float, low: float = 0.0, high: float = 1.0) -> float:
+    """Clamp a value into `[low, high]`."""
+
+    return min(high, max(low, value))
+
+
+def direction_of(items: int, previous: int | None, change_ratio: float) -> str:
+    """Classify the change from the previous window.
+
+    Args:
+        items: `n_t`.
+        previous: `n_(t-1)`, None when unobservable.
+        change_ratio: Ratio `(n+1)/(n_prev+1)` at or above which activity counts as increasing (inverse: falling).
+
+    Returns:
+        INCREASING, FALLING, STABLE or UNKNOWN.
+    """
+
+    if previous is None:
+        return "UNKNOWN"
+    if items == 0 and previous == 0:
+        # No activity at all must be able to end a trend; "stable at zero" would keep it PEAKED forever.
+        return "FALLING"
+    ratio = (items + 1) / (previous + 1)
+    if ratio >= change_ratio:
+        return "INCREASING"
+    if ratio <= 1 / change_ratio:
+        return "FALLING"
+    return "STABLE"
+
+
+def compute_signals(
+    members: Sequence[Member],
+    *,
+    evaluated_at: datetime,
+    params: ProcessingParameters,
+    coverage_start: datetime,
+    seed_channels: Collection[str],
+) -> TopicSignals:
+    """Count window activity of one topic and compute B, V, D, S and the TrendScore.
+
+    Args:
+        members: Clustered documents of the topic in this run.
+        evaluated_at: Evaluation time T.
+        params: Run parameters.
+        coverage_start: Time collection started; earlier windows are unobservable.
+        seed_channels: Channel keys that belong to seed channels.
+
+    Returns:
+        Signals; missing inputs produce None components and reasons, never zeros.
+    """
+
+    window = timedelta(hours=params.trend_window_hours)
+    total_windows = params.baseline_windows + 1
+    counts = [0] * total_windows
+    current = [member for member in members if window_index(member.published_at, evaluated_at, window) == 0]
+    for member in members:
+        index = window_index(member.published_at, evaluated_at, window)
+        if index is not None and index < total_windows:
+            counts[index] += 1
+    window_counts: list[int | None] = [count if is_observable(i, evaluated_at, window, coverage_start) or i == 0 else None
+                                       for i, count in enumerate(counts)]
+    items, previous = counts[0], window_counts[1]
+    history = window_counts[1:]
+    baseline = sum(history) / len(history) if all(count is not None for count in history) else None
+    per_channel = Counter(member.channel for member in current if member.channel is not None)
+    channels = len(per_channel)
+    outside = sum(1 for channel in per_channel if channel not in seed_channels)
+    signals = TopicSignals(
+        items=items, previous_items=previous, baseline=baseline, channels=channels, outside_channels=outside,
+        unknown_channel_items=sum(1 for member in current if member.channel is None),
+        sources=dict(sorted(Counter(member.source for member in current).items())),
+        direction=direction_of(items, previous, params.lifecycle.change_ratio), window_counts=window_counts,
+    )
+    return _score(signals, per_channel, params)
+
+
+def _score(signals: TopicSignals, per_channel: Counter[str], params: ProcessingParameters) -> TopicSignals:
+    """Fill B, V, D, S and the TrendScore (docs/trend.md sections 12.3-12.4)."""
+
+    reasons: list[str] = []
+    score_params = params.score
+    known_items = sum(per_channel.values())
+    concentration: float | None
+    spread: float | None
+    if known_items:
+        concentration = 1 - sum((count / known_items) ** 2 for count in per_channel.values())
+    elif signals.items == 0:
+        # Convention of section 12.3: an observed empty window has no dispersion and no spread.
+        concentration = 0.0
+    else:
+        concentration = None
+        reasons.append("CHANNELS_UNKNOWN")
+    if not score_params.complete:
+        reasons.append("SCORE_PARAMETERS_UNSET")
+        return _with(signals, concentration=concentration, reasons=reasons)
+    if concentration is None:
+        spread = None
+    elif signals.channels == 0:
+        spread = 0.0
+    else:
+        spread = concentration * (score_params.rho + (1 - score_params.rho) * signals.outside_channels / signals.channels)
+    scale = min(1.0, signals.items / score_params.n_star)
+    burst = velocity = None
+    if signals.baseline is None:
+        reasons.append("BASELINE_UNAVAILABLE")
+    else:
+        burst = scale * clip(max(0.0, math.log((signals.items + 1) / (signals.baseline + 1))) / score_params.k_b)
+    if signals.previous_items is None:
+        reasons.append("PREVIOUS_WINDOW_UNAVAILABLE")
+    else:
+        velocity = scale * clip(max(0.0, math.log((signals.items + 1) / (signals.previous_items + 1))) / score_params.k_v)
+    score = None
+    if burst is not None and velocity is not None and spread is not None:
+        score = 100 * (score_params.w_b * burst + score_params.w_v * velocity + score_params.w_s * spread)
+    return _with(signals, burst=burst, velocity=velocity, concentration=concentration, spread=spread, score=score, reasons=reasons)
+
+
+def _with(signals: TopicSignals, **changes: object) -> TopicSignals:
+    """Return a copy of frozen signals with some fields replaced."""
+
+    return replace(signals, **changes)

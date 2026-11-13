@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 
 from trend_processor.config import Settings
 from trend_processor.offsets import OffsetRange
@@ -54,10 +55,12 @@ class SealInputTests(unittest.TestCase):
     def test_step_outputs_sealed_offsets_from_backend_input(self) -> None:
         """INGEST sealing continues from the previous offsets supplied by the Backend."""
 
-        step = SealInputStep(FakeWatermarks({("raw-news", 0): (0, 5)}), ("raw-news",))
+        clock = lambda: datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
+        step = SealInputStep(FakeWatermarks({("raw-news", 0): (0, 5)}), ("raw-news",), clock)
         result = step(JobInput(kind="INGEST", previous_offsets=[{"topic": "raw-news", "partition": 0, "start_offset": 0, "end_offset": 2}]),
                       StepContext(job_id="j", run_id="r"))
-        self.assertEqual(result.output, {"offsets": [{"topic": "raw-news", "partition": 0, "start_offset": 2, "end_offset": 5}]})
+        self.assertEqual(result.output, {"offsets": [{"topic": "raw-news", "partition": 0, "start_offset": 2, "end_offset": 5}],
+                                         "evaluated_at": "2026-11-04T12:00:00Z"})
         self.assertEqual(result.counts["records_sealed"], 3)
 
     def test_reprocess_seal_echoes_criteria(self) -> None:

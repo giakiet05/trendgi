@@ -7,6 +7,14 @@ import unittest
 from datetime import datetime, timezone
 
 from fixtures import news_event, observation, raw_event, transcript
+from trend_processor.preprocessing.cleaning import (
+    EXCLUDING_FLAGS,
+    content_words,
+    is_reply,
+    signature_hashtags,
+    signatures_from_observations,
+    strip_hashtags,
+)
 from trend_processor.preprocessing.compose import compose_text
 from trend_processor.preprocessing.identity import content_item_id, document_id
 from trend_processor.preprocessing.normalize import normalize_text
@@ -178,7 +186,8 @@ class SelectionTests(unittest.TestCase):
         new = observation(emptied, 1)
         result = build_document(old["content_item_id"], [old, new], version="v1", run_id="r", built_at=BUILT_AT)
         self.assertEqual(result.document["analysis_text"], "")
-        self.assertEqual(result.document["flags"], {"empty_text": True, "short_text": False})
+        self.assertEqual(result.document["flags"], {"empty_text": True, "short_text": False, "bot_author": False,
+                                                   "reply": False, "low_content": False})
         self.assertFalse(result.transcript_borrowed)
 
     def test_short_text_is_flagged_not_dropped(self) -> None:
@@ -188,7 +197,87 @@ class SelectionTests(unittest.TestCase):
         event["content"] = {**event["content"], "title": "Bão", "text": None}
         result = build_document("i", [observation(event)], version="v1", run_id="r", built_at=BUILT_AT)
         self.assertEqual(result.document["analysis_text"], "Bão")
-        self.assertEqual(result.document["flags"], {"empty_text": False, "short_text": True})
+        self.assertTrue(result.document["flags"]["short_text"])
+        self.assertTrue(result.document["flags"]["low_content"])
+        self.assertFalse(result.document["flags"]["empty_text"])
+
+
+
+def threads_event(text: str, username: str = "fan.page", **overrides: object) -> dict:
+    """Return a Threads search-card event (no author external ID) with the given text."""
+
+    content = {"title": None, "text": text, "tags": None, "language": None, "thumbnail_url": None,
+               "duration_seconds": None, "media": None, "media_completeness": "UNKNOWN"}
+    base = {
+        "source": "threads", "external_id": f"T{abs(hash((text, username))) % 10**9}", "content_type": "post",
+        "url": f"https://www.threads.com/@{username}/post/x", "content": content, "metrics": None,
+        "author": {"external_id": None, "username": username, "display_name": None, "followers": None, "verified": None},
+        "discovery": {"method": "keyword_search", "scope": "expanded", "target": None, "query": "bigbang hà nội"},
+        "source_specific": {"threads": {"web_status": "parsed_search_card"}},
+    }
+    base.update(overrides)
+    return raw_event(**base)
+
+
+class CleaningTests(unittest.TestCase):
+    """Junk rules flag documents and strip boilerplate without touching raw data."""
+
+    def test_signature_needs_enough_items_and_share(self) -> None:
+        """Habitual hashtags of a channel become its signature; a small channel has none."""
+
+        items = [{"theanh28", "tiktoknews", "bigbang"}, {"theanh28"}, {"theanh28", "halloween"}, {"theanh28"}, {"vang"}]
+        self.assertEqual(signature_hashtags(items), frozenset({"theanh28"}))
+        self.assertEqual(signature_hashtags(items[:4]), frozenset())
+
+    def test_strip_hashtags_keeps_content_tags_and_drops_separator(self) -> None:
+        """Only listed hashtags go, whole-word and case-insensitive; a lone slash line goes too."""
+
+        text, removed = strip_hashtags("Đêm diễn #BIGBANG #TheAnh28 #theanh28trending\n/", frozenset({"theanh28"}))
+        self.assertEqual(text, "Đêm diễn #BIGBANG #theanh28trending")
+        self.assertEqual(removed, ["theanh28"])
+
+    def test_content_words_ignore_mentions_urls_and_numbers(self) -> None:
+        """Hashtags carry topic words; mentions, links and bare numbers do not."""
+
+        self.assertEqual(content_words("@a @b xem https://x.vn/a cafef.vn/bo-ta 2026 #halloween #buivien"), 3)
+
+    def test_reply_only_on_threads(self) -> None:
+        """A handle line (optionally after the topic label) marks a Threads reply."""
+
+        self.assertTrue(is_reply("threads", "@zi_kakaka\nai đúng"))
+        self.assertTrue(is_reply("threads", "tình cảm\n@lejonle\nnói gì vậy"))
+        self.assertFalse(is_reply("threads", "Cảm ơn @bigbang đã đến Hà Nội"))
+        self.assertFalse(is_reply("tiktok", "@bạn_quay\nđêm diễn"))
+
+    def test_document_flags_and_removed_hashtags(self) -> None:
+        """Channel signatures and generic tags are removed; junk documents are flagged, not dropped."""
+
+        caption = "Đêm diễn BIGBANG tại Mỹ Đình quá cháy, khán giả hát theo #theanh28 #xuhuong #bigbang"
+        event = raw_event(source="tiktok", content={**raw_event()["content"], "title": None, "text": caption, "tags": None})
+        obs = observation(event)
+        channel = f"tiktok:{event['author']['external_id']}"
+        document = build_document(obs["content_item_id"], [obs], version="v2", run_id="r", built_at=BUILT_AT,
+                                  signatures={channel: frozenset({"theanh28"})}).document
+        self.assertEqual(document["analysis_text"], "Đêm diễn BIGBANG tại Mỹ Đình quá cháy, khán giả hát theo #bigbang")
+        self.assertEqual(document["removed_hashtags"], ["theanh28", "xuhuong"])
+        self.assertEqual(document["channel"], channel)
+        self.assertFalse(any(document["flags"][name] for name in EXCLUDING_FLAGS))
+
+        bot = observation(threads_event("Người trong ảnh là Đoàn Lê Anh Đức, tân vô địch Olympia năm thứ 26", "meta.ai"))
+        reply = observation(threads_event("@zi_kakaka\nai đúng ai sai thì tự biết thôi nha mọi người"))
+        hollow = observation(threads_event("nghe mà hân hoan #theanh28", "news.page"))
+        flags = {name: build_document(o["content_item_id"], [o], version="v2", run_id="r", built_at=BUILT_AT,
+                                      signatures={"threads:news.page": frozenset({"theanh28"})}).document["flags"]
+                 for name, o in (("bot", bot), ("reply", reply), ("hollow", hollow))}
+        self.assertTrue(flags["bot"]["bot_author"])
+        self.assertTrue(flags["reply"]["reply"])
+        self.assertTrue(flags["hollow"]["low_content"])
+
+    def test_signatures_from_observations_use_username_for_threads(self) -> None:
+        """Threads channels are keyed by username because the external ID is absent."""
+
+        history = {f"i{n}": [observation(threads_event(f"bài số {n} #hoatuoi #hanoi", "shop.hoa"), n)] for n in range(5)}
+        self.assertEqual(signatures_from_observations(history), {"threads:shop.hoa": frozenset({"hoatuoi", "hanoi"})})
 
 
 if __name__ == "__main__":

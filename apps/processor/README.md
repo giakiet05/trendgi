@@ -1,14 +1,17 @@
 # Processor
 
-Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (one attempt of one step) at a time over a private HTTP API; this process executes it with Spark and writes MongoDB. Design and decisions: [processor-structure.md](../../docs/processor-structure.md), [ADR-0011](../../docs/adr/0011-backend-orchestrated-pipeline.md).
+Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (one attempt of one step) at a time over a private HTTP API; this process executes it with Spark and writes MongoDB. Design and decisions: [processor-structure.md](../../docs/processor-structure.md), [ADR-0011](../../docs/adr/0011-backend-orchestrated-pipeline.md), [ADR-0012](../../docs/adr/0012-processing-bertopic-without-bertrend.md) (Processing).
 
 ## Steps
 
 | Step | Engine | Input (from the Backend) | Output |
 | --- | --- | --- | --- |
-| `SEAL_INPUT` | Kafka watermarks | `previous_offsets` (INGEST) or `criteria` (REPROCESS) | Sealed half-open offsets, or the evaluated window |
+| `SEAL_INPUT` | Kafka watermarks | `previous_offsets` (INGEST), `criteria` (REPROCESS) or `evaluated_at` (EVALUATE) | Sealed half-open offsets or window, always with the evaluation time `evaluated_at` (T) |
 | `INGEST` | Spark batch read of the sealed ranges | `offsets` | `item_observations` (raw event unchanged + 5 fields), recomputed `content_items` |
 | `BUILD_DOCUMENTS` | Spark over item IDs | `offsets` or `criteria` | `item_documents` for `PREPROCESSING_VERSION` |
+| `EMBED_DOCUMENTS` | Modal GPU encoder (or local) | `evaluated_at`, `parameters` | `document_embeddings` for documents of `[T − cluster window, T]` without a vector of this encoder |
+| `DISCOVER_TOPICS` | BERTopic (UMAP, HDBSCAN, c-TF-IDF) on stored vectors | `evaluated_at`, `parameters` | `topics` (stable IDs via centroid matching), `topic_assignments`, `content_items.topic_membership` |
+| `EVALUATE_TRENDS` | Window counts, TrendScore, lifecycle | `evaluated_at`, `parameters` | `topic_observations` (with BERTrend-style baseline label), `trends`, `trend_observations` |
 
 ## Private job API
 
@@ -20,7 +23,7 @@ Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (o
 | `GET /internal/watermarks` | Low/high watermark of every raw-topic partition; the Backend computes the ingest backlog from it. `503 KAFKA_UNAVAILABLE` when Kafka cannot be read |
 | `GET /healthz`, `GET /readyz` | Liveness; readiness checks the worker thread, MongoDB and Kafka and reports `preprocessing_version` |
 
-Job states: `QUEUED`, `RUNNING`, `CANCEL_REQUESTED`, `CANCELLED`, `COMPLETED`, `FAILED` (codes `STEP_FAILED`, `INTERRUPTED`). Jobs live in memory only; the Backend turns a lost job into `UNKNOWN` and the user retries, which is safe because every write is idempotent.
+Job states: `QUEUED`, `RUNNING`, `CANCEL_REQUESTED`, `CANCELLED`, `COMPLETED`, `FAILED` (codes `STEP_FAILED`, `INTERRUPTED`, `EMBEDDING_NOT_CONFIGURED`, `EMBEDDINGS_MISSING`). Jobs live in memory only; the Backend turns a lost job into `UNKNOWN` and the user retries, which is safe because every write is idempotent.
 
 ## Layout
 
@@ -63,7 +66,7 @@ src/trend_processor/
 
 For a Spark cluster, every worker must run this same image (same Python and `trend_processor` package) and reach MongoDB and Kafka.
 
-Preprocessing rules (`PREPROCESSING_VERSION`, short-text threshold, HTML parts) are deliberately code, not environment: changing them must bump the version so stored documents stay traceable.
+Preprocessing rules (`PREPROCESSING_VERSION`, short-text threshold, HTML parts, junk rules in `preprocessing/cleaning.py`) are deliberately code, not environment: changing them must bump the version so stored documents stay traceable. Since v2, generic and channel-signature hashtags are removed from `analysis_text`, and bot, reply and low-content documents are flagged (`flags.bot_author`, `flags.reply`, `flags.low_content`); flagged documents stay stored but Processing skips them. BUILD_DOCUMENTS reports a counter for each flag.
 
 Dependencies are locked in `uv.lock`; the image installs exactly those hash-checked versions. After changing `pyproject.toml`, run `uv lock` in `apps/processor` and commit the lockfile.
 
@@ -117,6 +120,18 @@ docker compose -f apps/processor/docker-compose.dataset.yml run --rm processor p
 ```bash
 docker compose -f apps/processor/docker-compose.dataset.yml down
 ```
+
+## Processing and backtests
+
+Processing parameters come from the Backend (`PROCESSING_*`, snapshotted per run); the worker only needs an encoder. `EMBEDDING_PROVIDER=modal` calls the deployed app `trend-embed` (`packages/modal-apps/embed.py`) with `intfloat/multilingual-e5-large-instruct` pinned to `EMBEDDING_REVISION`; credentials come from `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET` or a mounted `~/.modal.toml` (the dataset stack mounts it read-only). The image excludes torch: BERTopic only imports sentence-transformers lazily, so `pyproject.toml` overrides it away; `EMBEDDING_PROVIDER=local` requires installing `sentence-transformers` separately.
+
+The dataset stack enables Processing with trial parameters and `PROCESSING_COVERAGE_START=2026-10-20T00:00:00Z` (the ground truth is a one-off crawl; earlier windows count as unobserved). Evaluate one time from the dashboard (**Evaluate at…**) or a series with the backtest command, which creates EVALUATE runs through the Backend in ascending order and writes `runs.csv`, `topic_observations.csv` (status vs. BERTrend-style label) and `trend_observations.csv`:
+
+```bash
+docker compose -f apps/processor/docker-compose.dataset.yml run --rm processor backtest --server http://server:8080 --from 2026-10-25T00:00:00+00:00 --to 2026-11-04T12:00:00+00:00 --step-hours 6 --output /output/backtest-v1
+```
+
+Evaluation times must not go backwards (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`); to repeat a backtest, start from a fresh dataset database.
 
 ## Tests
 

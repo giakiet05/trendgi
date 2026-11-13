@@ -1,0 +1,196 @@
+"""Processing steps against a real MongoDB with a deterministic fake encoder (no Modal, no network)."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import unittest
+import uuid
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+
+from trend_processor.config import EmbeddingSettings, Settings
+from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
+from trend_processor.processing.embedding import identity_of
+from trend_processor.steps.base import StepContext
+from trend_processor.steps.discover_topics import DiscoverTopicsStep
+from trend_processor.steps.embed_documents import EmbedDocumentsStep
+from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
+from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
+from trend_processor.storage.processing import (
+    ASSIGNMENTS, EMBEDDINGS, TOPIC_OBSERVATIONS, TOPICS, TREND_OBSERVATIONS, TRENDS, ensure_processing_indexes,
+)
+from trend_processor.worker.schemas import JobInput
+
+T1 = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
+CENTERS = {"vàng": 0, "bão": 1, "tạng": 2}
+PARAMETERS = {
+    "max_item_age_hours": 720, "cluster_window_hours": 48, "trend_window_hours": 6, "baseline_windows": 4,
+    "coverage_start": (T1 - timedelta(days=10)).isoformat(), "min_cluster_size": 8, "min_samples": 2,
+    "umap_neighbors": 5, "umap_components": 2, "seed": 42, "topic_match_threshold": 0.8,
+    "score": {"n_star": 10.0, "k_b": 2.0, "k_v": 2.0, "rho": 0.5, "w_b": 0.4, "w_v": 0.3, "w_s": 0.3},
+    "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
+                  "falling_windows_to_end": 2},
+}
+
+
+class FakeEmbedder:
+    """Group-aware vectors: documents of one keyword share a direction plus small text-seeded noise."""
+
+    provider = "fake"
+
+    def __init__(self, settings: EmbeddingSettings) -> None:
+        """Remember identity and count calls."""
+
+        self.identity = identity_of(settings)
+        self.calls = 0
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        """Return normalized float32 vectors."""
+
+        self.calls += 1
+        rows = []
+        for text in texts:
+            center = np.zeros(8, dtype=np.float32)
+            center[next(index for word, index in CENTERS.items() if word in text)] = 1
+            seed = int(hashlib.sha256(text.encode()).hexdigest()[:8], 16)
+            vector = center + np.random.default_rng(seed).normal(0, 0.01, 8).astype(np.float32)
+            rows.append(vector / np.linalg.norm(vector))
+        return np.stack(rows)
+
+
+@unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
+class ProcessingIntegrationTests(unittest.TestCase):
+    """EMBED -> DISCOVER -> EVALUATE across two evaluation times, including retries."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Use an isolated database with seeded documents and observations."""
+
+        settings = Settings.from_env()
+        cls.settings = replace(settings, mongo=replace(settings.mongo, database="processor_processing_it"),
+                               embedding=EmbeddingSettings("local", "fake-model", "rev1", "Query: ", 512, 8, 16))
+        cls.client = connect(cls.settings.mongo)
+        cls.db = cls.client[cls.settings.mongo.database]
+        cls.client.drop_database(cls.settings.mongo.database)
+        ensure_indexes(cls.db)
+        ensure_processing_indexes(cls.db)
+        cls.embedders: list[FakeEmbedder] = []
+        cls.counter = 0
+        hour = timedelta(hours=1)
+        # "vàng" bursts in the newest window across many channels, half outside the seeds.
+        cls.seed_docs("vàng", [T1 - 2 * hour] * 20, channels=10, seed_channels=5)
+        cls.seed_docs("vàng", [T1 - 8 * hour] * 4, channels=2, seed_channels=2)
+        # "bão" is steady and only posted by seed channels.
+        for window in range(5):
+            cls.seed_docs("bão", [T1 - (6 * window + 3) * hour] * 10, channels=3, seed_channels=3)
+        # "tạng" only appeared a day ago.
+        cls.seed_docs("tạng", [T1 - 26 * hour] * 12, channels=4, seed_channels=4)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        """Drop the test database."""
+
+        cls.client.drop_database(cls.settings.mongo.database)
+        cls.client.close()
+
+    @classmethod
+    def seed_docs(cls, word: str, times: list[datetime], *, channels: int, seed_channels: int) -> None:
+        """Insert documents, items and observations for one keyword group."""
+
+        documents, observations, items = [], [], []
+        for published_at in times:
+            cls.counter += 1
+            item_id = str(uuid.UUID(int=cls.counter))
+            channel = cls.counter % channels
+            documents.append({"_id": f"doc-{cls.counter:04d}", "content_item_id": item_id, "preprocessing_version": PREPROCESSING_VERSION,
+                              "source": "news", "published_at": published_at, "collected_at": published_at,
+                              "analysis_text": f"tin {word} số {cls.counter}", "flags": {"empty_text": False, "short_text": False}})
+            observations.append({"_id": f"obs-{cls.counter:04d}", "content_item_id": item_id, "source": "news",
+                                 "collected_at": (T1 - timedelta(days=5)).isoformat().replace("+00:00", "Z"),
+                                 "author": {"external_id": f"{word}-{channel}", "username": None},
+                                 "discovery": {"scope": "seed" if channel < seed_channels else "expanded"},
+                                 "kafka": {"topic": "raw-news", "partition": 0, "offset": cls.counter}})
+            items.append({"_id": item_id, "source": "news", "external_id": item_id, "topic_membership": None})
+        cls.db[DOCUMENTS].insert_many(documents)
+        cls.db[OBSERVATIONS].insert_many(observations)
+        cls.db[ITEMS].insert_many(items)
+
+    def factory(self, settings: EmbeddingSettings) -> FakeEmbedder:
+        """Create and remember a fake encoder."""
+
+        embedder = FakeEmbedder(settings)
+        self.embedders.append(embedder)
+        return embedder
+
+    def run_processing(self, run_id: str, evaluated_at: datetime) -> dict:
+        """Run the three steps in order and return their counts."""
+
+        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(), "parameters": PARAMETERS})
+        context = StepContext(job_id=str(uuid.uuid4()), run_id=run_id)
+        return {
+            "embed": EmbedDocumentsStep(self.settings, self.factory)(job_input, context).counts,
+            "discover": DiscoverTopicsStep(self.settings)(job_input, context).counts,
+            "evaluate": EvaluateTrendsStep(self.settings)(job_input, context).counts,
+        }
+
+    def topic_of(self, run_id: str, word: str) -> str:
+        """Return the topic ID a run assigned to a keyword group."""
+
+        document = self.db[DOCUMENTS].find_one({"analysis_text": {"$regex": word}})
+        return self.db[ASSIGNMENTS].find_one({"run_id": run_id, "document_id": document["_id"]})["topic_id"]
+
+    def test_processing_over_two_evaluations(self) -> None:
+        """Topics are discovered once, kept stable, and the bursting topic's trend rises then falls."""
+
+        first = "00000000-0000-4000-8000-000000000001"
+        counts = self.run_processing(first, T1)
+        eligible = counts["embed"]["documents_eligible"]
+        self.assertEqual((counts["embed"]["embeddings_created"], counts["embed"]["embeddings_reused"]), (eligible, 0))
+        self.assertEqual((counts["discover"]["clusters"], counts["discover"]["topics_created"]), (3, 3))
+        gold, storm = self.topic_of(first, "vàng"), self.topic_of(first, "bão")
+        gold_trend = self.db[TRENDS].find_one({"topic_id": gold})
+        self.assertEqual(gold_trend["status"], "RISING")
+        self.assertIsNotNone(gold_trend["score"])
+        storm_observation = self.db[TOPIC_OBSERVATIONS].find_one({"topic_id": storm, "run_id": first})
+        self.assertEqual(storm_observation["status"], "LOW_POTENTIAL")
+        self.assertIsNone(self.db[TRENDS].find_one({"topic_id": storm}))
+        self.assertIn(storm_observation["evaluation"]["bertrend"]["signal"], {"noise", "weak", "strong"})
+        item = self.db[ITEMS].find_one({"_id": self.db[DOCUMENTS].find_one({"analysis_text": {"$regex": "vàng"}})["content_item_id"]})
+        self.assertEqual(item["topic_membership"]["topic_id"], gold)
+
+        # Retrying the same run reuses vectors and reproduces topics, assignments and observations. A junk-flagged
+        # document never becomes eligible, and a document rebuilt with new text is embedded again.
+        snapshot = {name: self.db[name].count_documents({}) for name in (TOPICS, ASSIGNMENTS, TOPIC_OBSERVATIONS, TRENDS, TREND_OBSERVATIONS)}
+        self.db[DOCUMENTS].insert_one({"_id": "doc-junk", "content_item_id": str(uuid.uuid4()), "preprocessing_version": PREPROCESSING_VERSION,
+                                       "source": "threads", "published_at": T1 - timedelta(hours=1), "collected_at": T1,
+                                       "analysis_text": "@ai\ntin vàng", "flags": {"empty_text": False, "reply": True}})
+        rebuilt = self.db[DOCUMENTS].find_one({"analysis_text": {"$regex": "vàng"}})
+        self.db[DOCUMENTS].update_one({"_id": rebuilt["_id"]}, {"$set": {"analysis_text": rebuilt["analysis_text"] + " cập nhật"}})
+        again = self.run_processing(first, T1)
+        self.assertEqual(again["embed"]["documents_eligible"], eligible)
+        self.assertEqual((again["embed"]["embeddings_created"], again["embed"]["embeddings_reused"]), (1, eligible - 1))
+        self.assertEqual(self.topic_of(first, "vàng"), gold)
+        self.assertEqual({name: self.db[name].count_documents({}) for name in snapshot}, snapshot)
+        self.assertEqual(self.db[TRENDS].find_one({"_id": gold_trend["_id"]})["status"], "RISING")
+        # Restore the original text; fake vectors are text-seeded, so the next run re-embeds the same vector.
+        self.db[DOCUMENTS].update_one({"_id": rebuilt["_id"]}, {"$set": {"analysis_text": rebuilt["analysis_text"]}})
+
+        # Six hours later only two new gold posts arrive: same topic IDs, the gold trend falls.
+        second = "00000000-0000-4000-8000-000000000002"
+        self.seed_docs("vàng", [T1 + timedelta(hours=3)] * 2, channels=2, seed_channels=1)
+        counts = self.run_processing(second, T1 + timedelta(hours=6))
+        self.assertEqual(counts["embed"]["embeddings_created"], 3)
+        self.assertEqual(counts["discover"]["topics_matched"], 3)
+        self.assertEqual((self.topic_of(second, "vàng"), self.topic_of(second, "bão")), (gold, storm))
+        trend = self.db[TRENDS].find_one({"_id": gold_trend["_id"]})
+        self.assertEqual((trend["status"], trend["status_before"]), ("FALLING", "RISING"))
+        self.assertEqual(self.db[TREND_OBSERVATIONS].count_documents({"trend_id": trend["_id"]}), 2)
+        stored = self.db[EMBEDDINGS].find_one()
+        self.assertEqual((stored["identity"]["model"], stored["dimension"]), ("fake-model", 8))
+
+
+if __name__ == "__main__":
+    unittest.main()

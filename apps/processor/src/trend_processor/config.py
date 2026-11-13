@@ -28,6 +28,62 @@ class MongoTarget:
 
 
 @dataclass(frozen=True)
+class EmbeddingSettings:
+    """Encoder used by the Processing stage; its identity is stored with every vector.
+
+    Attributes:
+        provider: `modal` (GPU app `packages/modal-apps/embed.py`) or `local` (sentence-transformers in process).
+        model: Hugging Face model ID.
+        revision: Pinned model commit hash, so vectors stay reproducible.
+        prompt: Instruction prefix; empty for models that need none.
+        max_seq_length: Token limit applied by the encoder.
+        batch_size: Encoder batch size.
+        chunk_size: Documents per encode call and per bulk write.
+        modal_app: Deployed Modal app name.
+    """
+
+    provider: str
+    model: str
+    revision: str
+    prompt: str
+    max_seq_length: int
+    batch_size: int
+    chunk_size: int
+    modal_app: str = "trend-embed"
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> EmbeddingSettings | None:
+        """Read `EMBEDDING_*`; return None when no provider is configured.
+
+        Args:
+            env: Variable mapping.
+
+        Returns:
+            Settings, or None so the worker can still run Preprocessing without an encoder.
+
+        Raises:
+            ValueError: The provider is unknown or a required variable is missing or invalid.
+        """
+
+        provider = env.get("EMBEDDING_PROVIDER", "").strip()
+        if not provider:
+            return None
+        if provider not in ("modal", "local"):
+            raise ValueError("EMBEDDING_PROVIDER must be modal or local")
+        return cls(
+            provider=provider,
+            model=_required(env, "EMBEDDING_MODEL"),
+            revision=_required(env, "EMBEDDING_REVISION"),
+            # .env files cannot hold raw newlines; instruction prompts end with one.
+            prompt=env.get("EMBEDDING_PROMPT", "").replace("\\n", "\n"),
+            max_seq_length=_positive_int(env.get("EMBEDDING_MAX_SEQ_LENGTH", "512"), "EMBEDDING_MAX_SEQ_LENGTH"),
+            batch_size=_positive_int(env.get("EMBEDDING_BATCH_SIZE", "32"), "EMBEDDING_BATCH_SIZE"),
+            chunk_size=_positive_int(env.get("EMBEDDING_CHUNK_SIZE", "1024"), "EMBEDDING_CHUNK_SIZE"),
+            modal_app=env.get("EMBEDDING_MODAL_APP", "trend-embed").strip() or "trend-embed",
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     """Runtime configuration for one processor process.
 
@@ -41,6 +97,7 @@ class Settings:
         kafka_timeout_seconds: Timeout for Kafka metadata and watermark requests.
         http_port: Port of the private job API.
         spark_idle_seconds: Stop the shared Spark session after this long without a job.
+        embedding: Processing-stage encoder; None disables Processing steps.
     """
 
     mongo: MongoTarget
@@ -52,6 +109,7 @@ class Settings:
     kafka_timeout_seconds: float = 10.0
     http_port: int = 8000
     spark_idle_seconds: int = 300
+    embedding: EmbeddingSettings | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -90,6 +148,7 @@ class Settings:
                                                 "PROCESSOR_KAFKA_TIMEOUT_SECONDS"),
             http_port=_positive_int(env.get("PROCESSOR_HTTP_PORT", "8000"), "PROCESSOR_HTTP_PORT"),
             spark_idle_seconds=_positive_int(env.get("PROCESSOR_SPARK_IDLE_SECONDS", "300"), "PROCESSOR_SPARK_IDLE_SECONDS"),
+            embedding=EmbeddingSettings.from_env(env),
         )
 
 

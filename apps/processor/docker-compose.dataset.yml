@@ -83,6 +83,17 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SPARK_MASTER: ${SPARK_MASTER:-local[*]}
       PROCESSOR_SPARK_CONF: ${PROCESSOR_SPARK_CONF:-}
+      # Processing encoder: e5-large-instruct on the shared Modal GPU app (packages/modal-apps/embed.py).
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-modal}
+      EMBEDDING_MODEL: intfloat/multilingual-e5-large-instruct
+      EMBEDDING_REVISION: 274baa43b0e13e37fafa6428dbc7938e62e5c439
+      EMBEDDING_PROMPT: "Instruct: Identify the main topic or event of the given Vietnamese text\\nQuery: "
+      EMBEDDING_MAX_SEQ_LENGTH: "512"
+      EMBEDDING_BATCH_SIZE: "32"
+      EMBEDDING_CHUNK_SIZE: "1024"
+    volumes:
+      # Modal credentials from `modal setup` on the host, read-only; never copied into the image.
+      - ${MODAL_CONFIG:-~/.modal.toml}:/home/processor/.modal.toml:ro
     networks:
       default:
         aliases: [processor]
@@ -97,6 +108,32 @@ services:
       MONGODB_URI: mongodb://mongodb:27017
       MONGODB_DATABASE: trend_dataset
       PROCESSOR_URL: http://processor:8000
+      # Trial Processing parameters (docs/trend.md; calibrate by backtest). Coverage starts when the
+      # one-off crawl is assumed complete, so earlier windows count as unobserved, never as zero.
+      PROCESSING_ENABLED: ${PROCESSING_ENABLED:-true}
+      PROCESSING_MAX_ITEM_AGE: 720h
+      PROCESSING_CLUSTER_WINDOW: 168h
+      PROCESSING_TREND_WINDOW: 6h
+      PROCESSING_BASELINE_WINDOWS: "12"
+      PROCESSING_COVERAGE_START: ${PROCESSING_COVERAGE_START:-2026-10-20T00:00:00Z}
+      PROCESSING_MIN_CLUSTER_SIZE: ${PROCESSING_MIN_CLUSTER_SIZE:-200}
+      PROCESSING_MIN_SAMPLES: ${PROCESSING_MIN_SAMPLES:-5}
+      PROCESSING_UMAP_NEIGHBORS: "10"
+      PROCESSING_UMAP_COMPONENTS: "5"
+      PROCESSING_SEED: "42"
+      PROCESSING_TOPIC_MATCH_THRESHOLD: "0.75"
+      PROCESSING_SCORE_N_STAR: "10"
+      PROCESSING_SCORE_K_B: "2"
+      PROCESSING_SCORE_K_V: "2"
+      PROCESSING_SCORE_RHO: "0.5"
+      PROCESSING_SCORE_W_B: "0.4"
+      PROCESSING_SCORE_W_V: "0.3"
+      PROCESSING_SCORE_W_S: "0.3"
+      PROCESSING_MIN_ITEMS_ENOUGH_DATA: "10"
+      PROCESSING_MIN_CHANNELS_SPREAD: "3"
+      PROCESSING_CHANGE_RATIO: "1.5"
+      PROCESSING_STABLE_OBSERVATIONS: "3"
+      PROCESSING_FALLING_WINDOWS_TO_END: "2"
     depends_on:
       mongodb:
         condition: service_healthy

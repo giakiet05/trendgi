@@ -1,0 +1,330 @@
+"""Unit tests for the Processing stage: schemas, encoders, clustering, matching, signals and lifecycle."""
+
+from __future__ import annotations
+
+import io
+import math
+import unittest
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+from pydantic import ValidationError
+
+from trend_processor.config import EmbeddingSettings, Settings
+from trend_processor.processing.baseline_bertrend import classify_signals, popularity_series
+from trend_processor.processing.clustering import cluster_documents
+from trend_processor.processing.embedding import EmbedderIdentity, ModalEmbedder, from_binary, identity_of, to_binary
+from trend_processor.processing.lifecycle import evaluate_topic, inactive_streak_after, next_trend_status, topic_conditions
+from trend_processor.processing.matching import CandidateTopic, match_clusters, new_topic_id
+from trend_processor.processing.signals import Member, compute_signals, direction_of, window_index
+from trend_processor.steps.base import StepContext
+from trend_processor.steps.seal_input import SealInputStep
+from trend_processor.worker.schemas import JobCommand, JobInput, ProcessingParameters
+
+T = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
+RUN_ID = "11111111-1111-4111-8111-111111111111"
+JOB_ID = "01a1a1dc-df19-7718-addf-358b7f815020"
+SCORE = {"n_star": 10.0, "k_b": 2.0, "k_v": 2.0, "rho": 0.5, "w_b": 0.4, "w_v": 0.3, "w_s": 0.3}
+LIFECYCLE = {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
+             "falling_windows_to_end": 2}
+
+
+def make_params(**changes: object) -> ProcessingParameters:
+    """Return valid processing parameters with optional overrides."""
+
+    base = {"max_item_age_hours": 720, "cluster_window_hours": 168, "trend_window_hours": 6, "baseline_windows": 4,
+            "coverage_start": None, "min_cluster_size": 5, "min_samples": 2, "umap_neighbors": 5, "umap_components": 2,
+            "seed": 42, "topic_match_threshold": 0.8, "score": SCORE, "lifecycle": LIFECYCLE}
+    return ProcessingParameters.model_validate({**base, **changes})
+
+
+def unit(vector: list[float]) -> np.ndarray:
+    """Return a normalized float32 vector."""
+
+    array = np.asarray(vector, dtype=np.float32)
+    return array / np.linalg.norm(array)
+
+
+class SchemaTests(unittest.TestCase):
+    """Closed job input for EVALUATE runs and processing steps."""
+
+    def command(self, step: str, **job_input: object) -> JobCommand:
+        """Validate one command."""
+
+        return JobCommand.model_validate({"job_id": JOB_ID, "run_id": RUN_ID, "step": step, "attempt_number": 1, "input": job_input})
+
+    def test_processing_steps_require_time_and_parameters(self) -> None:
+        """Processing steps take exactly evaluated_at and parameters for every run kind."""
+
+        params = make_params().model_dump(mode="json")
+        for kind in ("INGEST", "REPROCESS", "EVALUATE"):
+            command = self.command("DISCOVER_TOPICS", kind=kind, evaluated_at=T.isoformat(), parameters=params)
+            self.assertEqual(command.input.parameters.trend_window_hours, 6)
+        with self.assertRaises(ValidationError):
+            self.command("EMBED_DOCUMENTS", kind="EVALUATE", evaluated_at=T.isoformat())
+
+    def test_evaluate_runs_seal_only_the_time(self) -> None:
+        """EVALUATE seals evaluated_at and never builds documents."""
+
+        self.command("SEAL_INPUT", kind="EVALUATE", evaluated_at=T.isoformat())
+        with self.assertRaises(ValidationError):
+            self.command("BUILD_DOCUMENTS", kind="EVALUATE", evaluated_at=T.isoformat())
+        with self.assertRaises(ValidationError):
+            self.command("SEAL_INPUT", kind="EVALUATE", evaluated_at="2026-11-04T12:00:00")
+
+    def test_parameter_constraints(self) -> None:
+        """Windows must nest and score weights must sum to one."""
+
+        with self.assertRaises(ValidationError):
+            make_params(cluster_window_hours=800)
+        with self.assertRaises(ValidationError):
+            make_params(trend_window_hours=48, baseline_windows=4)
+        with self.assertRaises(ValidationError):
+            make_params(score={**SCORE, "w_b": 0.9})
+        self.assertFalse(make_params(score={"n_star": 5.0}).score.complete)
+
+
+class SealEvaluatedAtTests(unittest.TestCase):
+    """SEAL_INPUT records the evaluation time T for every kind."""
+
+    def test_evaluate_echoes_requested_time(self) -> None:
+        """EVALUATE seals the requested time in UTC."""
+
+        step = SealInputStep(offsets=None, topics=(), clock=lambda: T)
+        local = T.astimezone(timezone(timedelta(hours=7)))
+        result = step(JobInput(kind="EVALUATE", evaluated_at=local), StepContext(job_id=JOB_ID, run_id=RUN_ID))
+        self.assertEqual(result.output, {"evaluated_at": "2026-11-04T12:00:00Z"})
+
+
+class EmbeddingTests(unittest.TestCase):
+    """Settings, identity and the Modal client."""
+
+    def test_settings_from_env(self) -> None:
+        """No provider disables Processing; prompts decode escaped newlines."""
+
+        base = {"PROCESSOR_MONGODB_URI": "mongodb://m", "KAFKA_BOOTSTRAP_SERVERS": "kafka:9092"}
+        self.assertIsNone(Settings.from_env(base).embedding)
+        settings = Settings.from_env({**base, "EMBEDDING_PROVIDER": "modal", "EMBEDDING_MODEL": "m", "EMBEDDING_REVISION": "abc",
+                                      "EMBEDDING_PROMPT": "Instruct: x\\nQuery: "}).embedding
+        self.assertEqual(settings.prompt, "Instruct: x\nQuery: ")
+        self.assertEqual((settings.max_seq_length, settings.chunk_size, settings.modal_app), (512, 1024, "trend-embed"))
+        with self.assertRaises(ValueError):
+            Settings.from_env({**base, "EMBEDDING_PROVIDER": "openai"})
+        with self.assertRaises(ValueError):
+            Settings.from_env({**base, "EMBEDDING_PROVIDER": "modal", "EMBEDDING_MODEL": "m"})
+
+    def test_identity_key_tracks_vector_inputs(self) -> None:
+        """Changing the prompt changes the embedding space key."""
+
+        first = EmbedderIdentity("m", "abc", "p", 512)
+        self.assertEqual(first.key, EmbedderIdentity("m", "abc", "p", 512).key)
+        self.assertNotEqual(first.key, EmbedderIdentity("m", "abc", "q", 512).key)
+
+    def test_binary_round_trip(self) -> None:
+        """Vectors survive MongoDB binary storage."""
+
+        vector = np.asarray([0.25, -1.5, 3.0], dtype=np.float32)
+        np.testing.assert_array_equal(from_binary(to_binary(vector)), vector)
+
+    def test_modal_embedder_checks_revision_and_shape(self) -> None:
+        """The client verifies the pinned revision and returns float32 rows in order."""
+
+        settings = EmbeddingSettings("modal", "m", "abc", "", 512, 8, 2)
+
+        class Method:
+            def __init__(self, function):
+                self.remote = function
+
+        class Remote:
+            def __init__(self, revision: str) -> None:
+                self.describe = Method(lambda: {"resolved_revision": revision, "dimension": 2})
+                self.encode = Method(self._encode)
+
+            @staticmethod
+            def _encode(docs, prompt, normalize, batch_size) -> bytes:
+                buffer = io.BytesIO()
+                np.save(buffer, np.asarray([[len(doc), 1.0] for doc in docs], dtype=np.float32))
+                return buffer.getvalue()
+
+        def lookup(revision: str):
+            return lambda app, name: (lambda **kwargs: Remote(revision))
+
+        vectors = ModalEmbedder(settings, lookup("abc")).encode(["a", "bbb"])
+        self.assertEqual(vectors.dtype, np.float32)
+        np.testing.assert_array_equal(vectors[:, 0], [1, 3])
+        with self.assertRaises(RuntimeError):
+            ModalEmbedder(settings, lookup("other")).encode(["a"])
+        self.assertEqual(identity_of(settings).revision, "abc")
+
+
+class ClusteringTests(unittest.TestCase):
+    """BERTopic on precomputed vectors keeps Vietnamese keywords."""
+
+    def test_clusters_separate_groups(self) -> None:
+        """Three tight groups become three clusters with accented keywords and seeded samples."""
+
+        rng = np.random.default_rng(0)
+        groups = {"giá vàng tăng": unit([1, 0, 0, 0]), "bão số năm": unit([0, 1, 0, 0]), "hiến tạng cứu người": unit([0, 0, 1, 0])}
+        texts, vectors = [], []
+        for text, center in groups.items():
+            for index in range(20):
+                texts.append(f"{text} tin {index}")
+                vectors.append(unit(list(center + rng.normal(0, 0.02, 4))))
+        params = make_params(min_cluster_size=10, umap_neighbors=10)
+        result = cluster_documents(texts, np.stack(vectors), params)
+        self.assertEqual(len(result.clusters), 3)
+        keywords = {term for cluster in result.clusters for term, _ in cluster.keywords}
+        self.assertTrue({"vàng", "bão", "tạng"} & keywords)
+        again = cluster_documents(texts, np.stack(vectors), params)
+        self.assertEqual([c.sample for c in again.clusters], [c.sample for c in result.clusters])
+
+    def test_too_few_documents_skip(self) -> None:
+        """Clustering is skipped instead of failing on tiny inputs."""
+
+        result = cluster_documents(["a", "b"], np.eye(2, dtype=np.float32), make_params())
+        self.assertEqual((result.clusters, result.labels, result.skipped_reason), ([], [-1, -1], "TOO_FEW_DOCUMENTS"))
+
+
+class MatchingTests(unittest.TestCase):
+    """One-to-one greedy matching keeps topic IDs stable."""
+
+    def test_greedy_one_to_one(self) -> None:
+        """The best pair wins; a topic is never reused; weak pairs create new topics."""
+
+        topics = [CandidateTopic("a", unit([1, 0])), CandidateTopic("b", unit([0, 1]))]
+        centroids = {0: unit([1, 0.1]), 1: unit([1, 0.05]), 2: unit([-1, 0])}
+        matches = match_clusters(centroids, topics, threshold=0.8, run_id=RUN_ID)
+        self.assertEqual(matches[1].topic_id, "a")
+        self.assertTrue(matches[0].is_new and matches[2].is_new)
+        self.assertEqual(matches[0].topic_id, new_topic_id(RUN_ID, 0))
+        self.assertEqual(match_clusters(centroids, topics, threshold=0.8, run_id=RUN_ID), matches)
+
+
+class SignalTests(unittest.TestCase):
+    """Window counting and the provisional TrendScore."""
+
+    def test_window_boundaries(self) -> None:
+        """Window 0 is (T - W, T]; later times are excluded."""
+
+        window = timedelta(hours=6)
+        self.assertEqual(window_index(T, T, window), 0)
+        self.assertEqual(window_index(T - window, T, window), 0)
+        self.assertEqual(window_index(T - window - timedelta(seconds=1), T, window), 1)
+        self.assertIsNone(window_index(T + timedelta(seconds=1), T, window))
+
+    def test_direction(self) -> None:
+        """Ratios around change_ratio classify direction; no history is unknown."""
+
+        self.assertEqual(direction_of(5, None, 1.5), "UNKNOWN")
+        self.assertEqual(direction_of(8, 4, 1.5), "INCREASING")
+        self.assertEqual(direction_of(2, 5, 1.5), "FALLING")
+        self.assertEqual(direction_of(4, 4, 1.5), "STABLE")
+        self.assertEqual(direction_of(0, 0, 1.5), "FALLING")
+
+    def test_score_formula(self) -> None:
+        """B, V, D, S and the score follow docs/trend.md section 12."""
+
+        hour = timedelta(hours=1)
+        members = [Member(T - hour, "news", f"news:c{i % 4}") for i in range(8)]
+        members += [Member(T - 7 * hour, "tiktok", "tiktok:x") for _ in range(2)]
+        members += [Member(T - 13 * hour, "news", "news:c0")]
+        signals = compute_signals(members, evaluated_at=T, params=make_params(), coverage_start=T - 1000 * hour,
+                                  seed_channels={"news:c0", "news:c1"})
+        self.assertEqual((signals.items, signals.previous_items, signals.channels, signals.outside_channels), (8, 2, 4, 2))
+        self.assertEqual(signals.baseline, (2 + 1 + 0 + 0) / 4)
+        self.assertEqual(signals.window_counts, [8, 2, 1, 0, 0])
+        scale = 0.8
+        self.assertAlmostEqual(signals.burst, scale * min(1, math.log(9 / 1.75) / 2))
+        self.assertAlmostEqual(signals.velocity, scale * min(1, math.log(9 / 3) / 2))
+        self.assertAlmostEqual(signals.concentration, 0.75)
+        self.assertAlmostEqual(signals.spread, 0.75 * (0.5 + 0.5 * 0.5))
+        self.assertAlmostEqual(signals.score, 100 * (0.4 * signals.burst + 0.3 * signals.velocity + 0.3 * signals.spread))
+        self.assertEqual(signals.direction, "INCREASING")
+
+    def test_missing_history_and_parameters_are_null(self) -> None:
+        """Unobservable windows and unset parameters give None with reasons, never zero."""
+
+        members = [Member(T, "news", "news:a")]
+        late = compute_signals(members, evaluated_at=T, params=make_params(), coverage_start=T - timedelta(hours=1), seed_channels=())
+        self.assertEqual((late.previous_items, late.baseline, late.score, late.direction), (None, None, None, "UNKNOWN"))
+        self.assertIn("BASELINE_UNAVAILABLE", late.reasons)
+        unset = compute_signals(members, evaluated_at=T, params=make_params(score={}), coverage_start=T - timedelta(days=30), seed_channels=())
+        self.assertIsNone(unset.score)
+        self.assertEqual(unset.reasons, ["SCORE_PARAMETERS_UNSET"])
+        anonymous = compute_signals([Member(T, "threads", None)], evaluated_at=T, params=make_params(),
+                                    coverage_start=T - timedelta(days=30), seed_channels=())
+        self.assertIsNone(anonymous.spread)
+        self.assertIn("CHANNELS_UNKNOWN", anonymous.reasons)
+
+
+class LifecycleTests(unittest.TestCase):
+    """Topic status and trend transitions of docs/trend.md."""
+
+    def signals(self, current: int, previous: int | None, channels: int = 4, outside: int = 2):
+        """Build signals with chosen counts."""
+
+        hour = timedelta(hours=1)
+        members = [Member(T - hour, "news", f"news:c{i % channels}") for i in range(current)]
+        members += [Member(T - 7 * hour, "news", "news:c0") for _ in range(previous or 0)]
+        coverage = T - timedelta(hours=3) if previous is None else T - timedelta(days=30)
+        seed = {f"news:c{i}" for i in range(channels - outside)}
+        return compute_signals(members, evaluated_at=T, params=make_params(), coverage_start=coverage, seed_channels=seed)
+
+    def test_topic_status(self) -> None:
+        """Insufficient data, low potential, potential and stable topics."""
+
+        params = make_params().lifecycle
+        self.assertEqual(evaluate_topic(self.signals(3, None), params, []).status, "INSUFFICIENT_DATA")
+        self.assertEqual(evaluate_topic(self.signals(10, 2, outside=0), params, []).status, "LOW_POTENTIAL")
+        self.assertEqual(evaluate_topic(self.signals(10, 2), params, []).status, "POTENTIAL_TOPIC")
+        stable = self.signals(6, 6)
+        self.assertEqual(evaluate_topic(stable, params, ["STABLE"]).status, "POTENTIAL_TOPIC")
+        self.assertEqual(evaluate_topic(stable, params, ["STABLE", "STABLE"]).status, "STABLE_TOPIC")
+        conditions = topic_conditions(self.signals(10, 2), params)
+        self.assertEqual((conditions["activity_increasing"], conditions["independent_spread"]), ("TRUE", "TRUE"))
+
+    def test_trend_transitions(self) -> None:
+        """Candidate creation and detection, peaks, falls and the end of an episode."""
+
+        params = make_params().lifecycle
+        rising = evaluate_topic(self.signals(10, 2), params, [])
+        self.assertEqual(next_trend_status(None, rising, inactive_streak=0, params=params), ("RISING", ["TREND_CREATED", "TREND_DETECTED"]))
+        flat = evaluate_topic(self.signals(6, 6), params, [])
+        self.assertEqual(next_trend_status("RISING", flat, inactive_streak=0, params=params)[0], "PEAKED")
+        self.assertEqual(next_trend_status("CANDIDATE", flat, inactive_streak=0, params=params)[0], "CANDIDATE")
+        falling = evaluate_topic(self.signals(1, 6), params, [])
+        self.assertEqual(next_trend_status("PEAKED", falling, inactive_streak=1, params=params)[0], "FALLING")
+        self.assertEqual(next_trend_status("FALLING", falling, inactive_streak=1, params=params)[0], "FALLING")
+        self.assertEqual(next_trend_status("FALLING", falling, inactive_streak=2, params=params)[0], "ENDED")
+        unknown = evaluate_topic(self.signals(10, None), params, [])
+        self.assertEqual(next_trend_status("FALLING", unknown, inactive_streak=5, params=params)[0], "FALLING")
+        self.assertEqual(next_trend_status(None, flat, inactive_streak=0, params=params), ("CANDIDATE", ["TREND_CREATED", "STILL_SPREADING"]))
+        seed_only = evaluate_topic(self.signals(10, 2, outside=0), params, [])
+        self.assertEqual(next_trend_status(None, seed_only, inactive_streak=0, params=params), (None, []))
+        lonely = evaluate_topic(self.signals(4, 4, channels=1, outside=1), params, [])
+        self.assertEqual(next_trend_status("CANDIDATE", lonely, inactive_streak=0, params=params)[0], "DISMISSED")
+        self.assertEqual(inactive_streak_after(1, self.signals(1, 6)), 2)
+        self.assertEqual(inactive_streak_after(2, self.signals(10, 2)), 0)
+
+
+class BertrendBaselineTests(unittest.TestCase):
+    """BERTrend-style popularity and signal labels."""
+
+    def test_popularity_decays_while_idle(self) -> None:
+        """Counts accumulate; idle windows decay exponentially."""
+
+        series = popularity_series([0, 3, 2, 0, 0])
+        self.assertEqual(series[:3], [0.0, 3.0, 5.0])
+        self.assertAlmostEqual(series[3], 5 * math.exp(-0.01))
+        self.assertAlmostEqual(series[4], 5 * math.exp(-0.04))
+
+    def test_labels(self) -> None:
+        """High popularity is strong, rising mid popularity is weak, the rest is noise."""
+
+        labels = classify_signals({"big": [5, 9, 12, 15], "rising": [0, 1, 1, 2], "flat": [1, 0, 0, 0]})
+        self.assertEqual({k: v["signal"] for k, v in labels.items()}, {"big": "strong", "rising": "weak", "flat": "noise"})
+        self.assertEqual(classify_signals({}), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

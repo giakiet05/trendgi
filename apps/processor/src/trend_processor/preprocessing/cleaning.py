@@ -1,0 +1,203 @@
+"""Junk rules of preprocessing: boilerplate hashtags, replies, bot authors and low-content posts.
+
+Rules only flag documents or remove boilerplate from the analysis text; raw observations are never
+changed or deleted. Every constant here is part of the preprocessing version, so changing one
+requires bumping PREPROCESSING_VERSION.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+
+from trend_processor.preprocessing.normalize import normalize_text
+
+# Accounts whose posts are machine-generated (Threads' Meta AI answers summarise other posts).
+BOT_AUTHORS: frozenset[str] = frozenset({"threads:meta.ai"})
+# Platform-wide reach hashtags that say nothing about the topic.
+GENERIC_HASHTAGS: frozenset[str] = frozenset({
+    "fyp", "foryou", "foryoupage", "fypシ", "xuhuong", "xuhuongtiktok", "trending", "trend", "viral", "viralvideo",
+    "tiktok", "tiktoknews", "tiktokgiaitri", "tiktokviral", "capcut", "shorts", "short", "reels", "youtubeshorts",
+})
+# A hashtag used in at least this share of a channel's items is that channel's signature, not content.
+CHANNEL_HASHTAG_SHARE = 0.5
+# Signatures need enough items to be told apart from a channel covering one event repeatedly.
+CHANNEL_HASHTAG_MIN_ITEMS = 5
+# Fewer content words than this (hashtags count, mentions and URLs do not) carries no topic signal.
+MIN_CONTENT_WORDS = 6
+# Flags that keep a document out of Processing; short_text is informational only.
+EXCLUDING_FLAGS: tuple[str, ...] = ("empty_text", "bot_author", "reply", "low_content")
+
+_HASHTAG = re.compile(r"(?<![\w#])#(\w+)", re.UNICODE)
+_MENTION = re.compile(r"(?<![\w@])@[\w.]+", re.UNICODE)
+_URL = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)+/\S*", re.UNICODE)
+_WORD = re.compile(r"\w+", re.UNICODE)
+# Threads search cards start with the author's topic label (one short line) before the post body.
+_THREADS_REPLY = re.compile(r"^(?:[^\n@]{1,60}\n)?@[\w.]+[ \t]*(?:\n|$)", re.UNICODE)
+
+
+def channel_key(source: str, author: Mapping | None) -> str | None:
+    """Return the `source:author` channel key used across the processor.
+
+    Threads only reports a username, which then identifies the channel.
+
+    Args:
+        source: Platform.
+        author: Observation `author` object.
+
+    Returns:
+        Channel key, or None when the author is unknown.
+    """
+
+    author = author or {}
+    identifier = author.get("external_id") or author.get("username")
+    return f"{source}:{identifier}" if identifier else None
+
+
+def item_hashtags(text: str | None, tags: Iterable[str] | None) -> set[str]:
+    """Return the case-folded hashtags of one observation (from text and collected tags).
+
+    Args:
+        text: Raw `content.text`.
+        tags: Raw `content.tags`.
+
+    Returns:
+        Hashtags without the leading `#`.
+    """
+
+    found = {match.casefold() for match in _HASHTAG.findall(normalize_text(text or ""))}
+    found.update(tag for tag in (normalize_text(t).lstrip("#").casefold() for t in tags or []) if tag)
+    return found
+
+
+def signature_hashtags(item_tags: Iterable[set[str]]) -> frozenset[str]:
+    """Return a channel's signature hashtags from the hashtag sets of its items.
+
+    Args:
+        item_tags: One hashtag set per item of the channel.
+
+    Returns:
+        Hashtags used in at least CHANNEL_HASHTAG_SHARE of the items; empty for small channels.
+    """
+
+    sets = list(item_tags)
+    if len(sets) < CHANNEL_HASHTAG_MIN_ITEMS:
+        return frozenset()
+    counts = Counter(tag for tags in sets for tag in tags)
+    return frozenset(tag for tag, count in counts.items() if count / len(sets) >= CHANNEL_HASHTAG_SHARE)
+
+
+def signatures_from_observations(observations: Mapping[str, Sequence[Mapping]]) -> dict[str, frozenset[str]]:
+    """Compute channel signature hashtags from in-memory observation histories.
+
+    Args:
+        observations: Observations grouped by content item ID.
+
+    Returns:
+        Signature hashtags per channel key; channels without a signature are omitted.
+    """
+
+    tags_by_item: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    for item_id, history in observations.items():
+        for observation in history:
+            key = channel_key(observation["source"], observation.get("author"))
+            if key is None:
+                continue
+            content = observation.get("content") or {}
+            tags_by_item[key][item_id] |= item_hashtags(content.get("text"), content.get("tags"))
+    signatures = {key: signature_hashtags(items.values()) for key, items in tags_by_item.items()}
+    return {key: tags for key, tags in signatures.items() if tags}
+
+
+def strip_hashtags(text: str, hashtags: frozenset[str]) -> tuple[str, list[str]]:
+    """Remove whole hashtags (case-insensitive) and lone `/` lines from normalized text.
+
+    Args:
+        text: Normalized text.
+        hashtags: Case-folded hashtags to remove, without `#`.
+
+    Returns:
+        Cleaned text and the removed hashtags in first-seen order.
+    """
+
+    removed: list[str] = []
+
+    def drop(match: re.Match[str]) -> str:
+        tag = match.group(1).casefold()
+        if tag not in hashtags:
+            return match.group(0)
+        if tag not in removed:
+            removed.append(tag)
+        return ""
+
+    cleaned = _HASHTAG.sub(drop, text)
+    # A lone "/" line is the Threads card separator between text and attachments, not content.
+    lines = [line for line in cleaned.split("\n") if line.strip() != "/"]
+    return normalize_text("\n".join(lines)), removed
+
+
+def content_words(text: str) -> int:
+    """Count words that can carry a topic: hashtags count, mentions, URLs and bare numbers do not.
+
+    Args:
+        text: Analysis text after boilerplate removal.
+
+    Returns:
+        Number of content words.
+    """
+
+    stripped = _URL.sub(" ", _MENTION.sub(" ", text)).replace("#", " ")
+    return sum(1 for word in _WORD.findall(stripped) if not word.isdigit())
+
+
+def is_reply(source: str, text: str) -> bool:
+    """Return whether a Threads post is a reply addressed to another account.
+
+    Replies start with the addressed `@handle` on its own line, optionally after the topic label line.
+    Other platforms are excluded: TikTok captions often open by tagging collaborators.
+
+    Args:
+        source: Platform.
+        text: Analysis text.
+
+    Returns:
+        True for Threads replies.
+    """
+
+    return source == "threads" and bool(_THREADS_REPLY.match(text))
+
+
+@dataclass(frozen=True)
+class JunkFlags:
+    """Junk flags of one document.
+
+    Attributes:
+        bot_author: The author is a known bot account.
+        reply: The post is a reply to another account.
+        low_content: Too few content words remain.
+    """
+
+    bot_author: bool
+    reply: bool
+    low_content: bool
+
+
+def junk_flags(source: str, channel: str | None, text: str) -> JunkFlags:
+    """Evaluate the junk rules on a cleaned analysis text.
+
+    Args:
+        source: Platform.
+        channel: Channel key of the latest observation.
+        text: Analysis text after boilerplate removal.
+
+    Returns:
+        Junk flags; empty text is reported separately as `empty_text`.
+    """
+
+    return JunkFlags(
+        bot_author=channel in BOT_AUTHORS,
+        reply=is_reply(source, text),
+        low_content=bool(text) and content_words(text) < MIN_CONTENT_WORDS,
+    )

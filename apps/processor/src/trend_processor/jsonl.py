@@ -19,6 +19,7 @@ from uuid import uuid7
 
 from trend_contracts import RAW_TOPIC_BY_SOURCE
 
+from trend_processor.preprocessing.cleaning import signatures_from_observations
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.preprocessing.records import Rejection, decode_event, observation_from_event
 from trend_processor.preprocessing.selection import build_document, summarize_item
@@ -90,17 +91,22 @@ def preprocess_jsonl(
     parsed = time.perf_counter()
 
     built_at = clock()
+    signatures = signatures_from_observations(observations)
     items: list[dict] = []
     documents: list[dict] = []
     for item_id in sorted(observations):
         history = observations[item_id]
         summary = summarize_item(item_id, history)
-        result = build_document(item_id, history, version=PREPROCESSING_VERSION, run_id=run_id, built_at=built_at)
+        result = build_document(item_id, history, version=PREPROCESSING_VERSION, run_id=run_id, built_at=built_at,
+                                signatures=signatures)
         items.append(summary.fields)
         documents.append(result.document)
         counts["published_at_conflicts"] += summary.published_at_conflict
         counts["empty_text"] += result.document["flags"]["empty_text"]
         counts["short_text"] += result.document["flags"]["short_text"]
+        for name in ("bot_author", "reply", "low_content"):
+            counts[name] += result.document["flags"][name]
+        counts["hashtags_removed"] += bool(result.document["removed_hashtags"])
         counts["transcript_borrowed"] += result.transcript_borrowed
     counts["items"] = len(items)
     counts["documents"] = len(documents)
@@ -149,7 +155,7 @@ def _slim(observation: dict) -> dict:
 
     content = observation["content"]
     slim = {key: observation[key] for key in _KEPT_FIELDS}
-    slim["author"] = {"external_id": observation["author"]["external_id"]}
+    slim["author"] = {"external_id": observation["author"]["external_id"], "username": observation["author"].get("username")}
     slim["content"] = {key: content.get(key) for key in ("title", "text", "tags", "transcript") if key in content}
     return slim
 

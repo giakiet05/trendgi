@@ -16,6 +16,7 @@ from uuid import uuid7  # noqa: E402
 from fixtures import news_event, raw_event, transcript  # noqa: E402
 from harness import WorkerHarness  # noqa: E402
 from pymongo import MongoClient  # noqa: E402
+from trend_processor.preprocessing.compose import PREPROCESSING_VERSION  # noqa: E402
 from trend_processor.preprocessing.identity import content_item_id  # noqa: E402
 
 PARTITIONS = {"raw-threads": 1, "raw-tiktok": 1, "raw-youtube": 1, "raw-news": 2}
@@ -155,6 +156,6 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(seal["state"], "COMPLETED")
         self.assertEqual(seal["result"]["output"]["criteria"]["sources"], None)
         build = self.worker.run(run5, "BUILD_DOCUMENTS", {"kind": "REPROCESS", "criteria": criteria})
-        self.assertEqual((build["state"], build["result"]["counts"]["documents_written"], build["result"]["preprocessing_version"]), ("COMPLETED", 3, "v1"))
+        self.assertEqual((build["state"], build["result"]["counts"]["documents_written"], build["result"]["preprocessing_version"]), ("COMPLETED", 3, PREPROCESSING_VERSION))
         self.assertEqual(self.db.item_documents.count_documents({}), 3)
         self.assertEqual(self.db.item_observations.count_documents({}), 5)
