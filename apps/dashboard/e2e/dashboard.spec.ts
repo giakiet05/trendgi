@@ -109,11 +109,20 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(4);
   });
 
+  test('evaluates trends at a chosen time and runs the processing stage',async({page})=>{
+    await page.goto('/admin/pipeline');await page.getByRole('button',{name:'Evaluate at…'}).click();
+    const now=new Date(Date.now()-5*60_000),local=new Date(now.getTime()-now.getTimezoneOffset()*60_000).toISOString().slice(0,16);
+    await page.getByLabel('Evaluation time T').fill(local);await page.getByRole('button',{name:'Start evaluation'}).click();
+    await expect(page).toHaveURL(/\/admin\/pipeline\/runs\//);await expect(page.getByRole('heading',{level:1})).toContainText('Evaluate');
+    await expect(page.locator('.ci-step').filter({hasText:'Evaluate trends'})).toContainText('Completed',{timeout:15000});
+    await page.goto('/user/trends');await expect(page.getByRole('heading',{level:1,name:'Trends'})).toBeVisible();await expect(page.locator('tbody tr').first()).toBeVisible();
+  });
+
   test('runs a pipeline: pause at the step boundary, resume, cancel, retry and open documents',async({page})=>{
     await page.goto('/admin/pipeline');await expect(page.getByRole('heading',{level:1,name:'Pipeline'})).toBeVisible();
     await expect(page.getByRole('heading',{name:'Kafka backlog'})).toBeVisible();await expect(page.locator('.detail-pair').filter({hasText:'Pending events'})).toContainText(/[1-9]/);
     await page.getByRole('button',{name:'Run ingest'}).click();await expect(page).toHaveURL(/\/admin\/pipeline\/runs\//);
-    await expect(page.getByRole('region',{name:'Processing',exact:true})).toContainText('Not configured');
+    await expect(page.getByRole('region',{name:'Processing',exact:true})).toContainText('Discover topics');
     await page.getByRole('button',{name:'Pause after this step'}).click();
     await expect(page.getByRole('button',{name:'Resume'})).toBeVisible({timeout:10000});
     await expect(page.locator('.ci-step').filter({hasText:'Seal input'})).toContainText('Completed');

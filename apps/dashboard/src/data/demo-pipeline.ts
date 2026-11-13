@@ -1,6 +1,6 @@
 import { v7 as uuid } from 'uuid';
 import { ApiError } from './client';
-import { isActiveRun, sources, stepsByKind, type DemoState, type PipelineAction, type PipelineCriteria, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type StepAttempt } from './contracts';
+import { isActiveRun, processingSteps, sources, stepsByKind, type DemoState, type PipelineAction, type PipelineCriteria, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type StepAttempt } from './contracts';
 
 /** Simulated step duration; long enough to pause or cancel from the UI. */
 export const DEMO_STEP_MS = 1500;
@@ -9,6 +9,9 @@ const demoCounts: Record<PipelineStepName, Record<string, number>> = {
   SEAL_INPUT: { partitions: 4, records_sealed: 1000, expired_records: 0, offset_resets: 0 },
   INGEST: { records_read: 1000, accepted: 992, replayed: 6, rejected_INVALID_CONTRACT: 2, items_written: 940, published_at_conflicts: 0 },
   BUILD_DOCUMENTS: { items_selected: 940, documents_written: 940, empty_text: 7, short_text: 31, transcript_borrowed: 3 },
+  EMBED_DOCUMENTS: { documents_eligible: 6200, embeddings_reused: 5260, embeddings_created: 940 },
+  DISCOVER_TOPICS: { documents_clustered: 6200, clusters: 42, outliers: 410, topics_created: 5, topics_matched: 37, candidate_topics: 40 },
+  EVALUATE_TRENDS: { topics_evaluated: 44, topics_potential_topic: 6, topics_low_potential: 30, topics_insufficient_data: 8, trends_created: 2, trends_rising: 3, trends_falling: 2, trends_archived: 0 },
 };
 
 /** Build an attempt record. */
@@ -17,9 +20,10 @@ function attempt(number: number, status: StepAttempt['status'], at: string, fini
 }
 
 /** Build a run skeleton with every defined step PENDING, mirroring the Backend definition. */
-function skeleton(kind: PipelineKind, criteria: PipelineCriteria | null, requestedAt: string, commandId: string): PipelineRun {
-  return { id: uuid(), command_id: commandId, kind, trigger: 'MANUAL', status: 'QUEUED', criteria, sealed: null, preprocessing_version: null,
-    stages: [{ name: 'PREPROCESSING', steps: stepsByKind[kind].map(name => ({ name, status: 'PENDING', attempts: [] })) }, { name: 'PROCESSING', steps: [] }],
+function skeleton(kind: PipelineKind, criteria: PipelineCriteria | null, requestedAt: string, commandId: string, evaluatedAt: string | null = null): PipelineRun {
+  const pending = (names: PipelineStepName[]): PipelineStep[] => names.map(name => ({ name, status: 'PENDING', attempts: [] }));
+  return { id: uuid(), command_id: commandId, kind, trigger: 'MANUAL', status: 'QUEUED', criteria, evaluated_at: evaluatedAt, parameters: null, sealed: null, preprocessing_version: null,
+    stages: [{ name: 'PREPROCESSING', steps: pending(stepsByKind[kind]) }, { name: 'PROCESSING', steps: pending(processingSteps) }],
     control_revision: 0, control_action: '', control_requested_at: null, error: null, requested_at: requestedAt, started_at: null, finished_at: null };
 }
 
@@ -30,7 +34,9 @@ export function demoPipelineRuns(at: (hoursAgo: number) => string): PipelineRun[
   Object.assign(seal, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(2), at(2), { counts: demoCounts.SEAL_INPUT })] });
   Object.assign(ing, { status: 'COMPLETED', attempts: [attempt(1, 'FAILED', at(2), at(1.98), { error: { code: 'INTERRUPTED', message: 'The worker shut down during the job.' } }), attempt(2, 'COMPLETED', at(1.9), at(1.88), { counts: demoCounts.INGEST })] });
   Object.assign(build, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1.88), at(1.87), { counts: demoCounts.BUILD_DOCUMENTS })] });
-  Object.assign(ingest, { status: 'COMPLETED', sealed: { offsets: demoOffsets, criteria: null, evaluated_at: null }, preprocessing_version: 'v1', started_at: at(2), finished_at: at(1.87), control_revision: 1, control_action: 'retry' });
+  ingest.stages[1].steps.forEach((step, index) => Object.assign(step, { status: 'COMPLETED',
+    attempts: [attempt(1, 'COMPLETED', at(1.87 - index * 0.01), at(1.86 - index * 0.01), { counts: demoCounts[step.name] })] }));
+  Object.assign(ingest, { status: 'COMPLETED', sealed: { offsets: demoOffsets, criteria: null, evaluated_at: at(2) }, preprocessing_version: 'v1', started_at: at(2), finished_at: at(1.84), control_revision: 1, control_action: 'retry' });
   const criteria: PipelineCriteria = { sources: null, last_seen_from: at(48), last_seen_until: at(1) };
   const reprocess = skeleton('REPROCESS', criteria, at(1), uuid());
   const [rSeal, rBuild] = reprocess.stages[0].steps;
@@ -50,12 +56,16 @@ function currentStep(run: PipelineRun): PipelineStep | undefined { return runSte
 const inFlight = (status: StepAttempt['status']) => status === 'QUEUED' || status === 'RUNNING' || status === 'CANCEL_REQUESTED';
 
 /** Create a demo run with the same idempotency and single-active-run rules as the Backend. */
-export function createDemoRun(state: DemoState, kind: PipelineKind, criteria: PipelineCriteria | null, commandId: string, now: string): PipelineRun {
+export function createDemoRun(state: DemoState, kind: PipelineKind, criteria: PipelineCriteria | null, commandId: string, now: string, evaluatedAt: string | null = null): PipelineRun {
   const existing = state.pipelineRuns.find(run => run.command_id === commandId);
   if (existing) return existing;
   if (state.pipelineRuns.some(run => isActiveRun(run.status))) throw new ApiError('PIPELINE_RUN_ALREADY_ACTIVE', 'Another pipeline run is still active.', [], undefined, 409);
   if ((kind === 'REPROCESS') !== (criteria !== null)) throw new ApiError('VALIDATION_FAILED', 'Criteria are required for reprocess runs only.', [{ field: 'criteria', message: 'Invalid for this kind' }], undefined, 422);
-  const run = skeleton(kind, criteria, now, commandId);
+  if ((kind === 'EVALUATE') !== (evaluatedAt !== null)) throw new ApiError('VALIDATION_FAILED', 'An evaluation time is required for evaluate runs only.', [{ field: 'evaluated_at', message: 'Invalid for this kind' }], undefined, 422);
+  if (evaluatedAt && Date.parse(evaluatedAt) > Date.parse(now)) throw new ApiError('VALIDATION_FAILED', 'The request contains invalid values.', [{ field: 'evaluated_at', message: 'must not be in the future' }], undefined, 422);
+  const latest = state.pipelineRuns.filter(item => item.status === 'COMPLETED' && item.sealed?.evaluated_at).map(item => item.sealed!.evaluated_at!).sort().at(-1);
+  if (evaluatedAt && latest && Date.parse(evaluatedAt) < Date.parse(latest)) throw new ApiError('PIPELINE_EVALUATION_OUT_OF_ORDER', 'The evaluation time is earlier than the last completed evaluation.', [], undefined, 409);
+  const run = skeleton(kind, criteria, now, commandId, evaluatedAt);
   state.pipelineRuns.unshift(run);
   // Like the Backend, the first step is dispatched as soon as the run is created.
   advanceDemoRun(run, Date.parse(now));
@@ -103,7 +113,7 @@ export function advanceDemoRun(run: PipelineRun, now: number): boolean {
       return true;
     }
     Object.assign(last, { status: 'COMPLETED', finished_at: at, counts: demoCounts[step.name] }); step.status = 'COMPLETED';
-    if (step.name === 'SEAL_INPUT') run.sealed = { offsets: run.kind === 'INGEST' ? demoOffsets : [], criteria: run.criteria, evaluated_at: run.kind === 'REPROCESS' ? at : null };
+    if (step.name === 'SEAL_INPUT') run.sealed = { offsets: run.kind === 'INGEST' ? demoOffsets : [], criteria: run.criteria, evaluated_at: run.evaluated_at ?? at };
     run.preprocessing_version = 'v1';
     step = currentStep(run);
   } else if (step && last && !inFlight(last.status) && step.status !== 'PENDING' && run.status !== 'QUEUED') {

@@ -257,3 +257,10 @@ The live dashboard and backend were redeployed on 2026-11-09 and verified health
 `/admin/pipeline` shows stored volumes, the Kafka backlog (pending and expired events per topic partition, a warning when events expired before ingestion), the active run and run history, with **Run ingest** and **Reprocess…** (window and sources). `/admin/pipeline/runs/:id` is a CI-style view: Preprocessing and Processing stages (Processing shows "Not configured" until it has steps), one box per step with status, attempt and duration; selecting a step shows its counters and attempt history. Controls use the run's control revision: pause (takes effect after the running step), resume, cancel (confirmed) and retry for failed or unknown runs. `/admin/pipeline/documents[/:id]` browse documents and their provenance. Old `/admin/processor` links redirect.
 
 Verified in Docker: typecheck, lint and 72 unit/component tests; 24 demo-mode browser cases (including start, pause at the boundary, resume, cancel, retry and document provenance); and a hybrid walk-through against the real worker and Backend on the 66,817-event dataset without console errors.
+
+## Processing and live analytics (2026-11-12)
+
+- The Pipeline tab shows the Processing steps (Embed documents, Discover topics, Evaluate trends) and adds **Evaluate at…** to run only Processing at a chosen time T (backtests). Runs created while the server has Processing disabled keep an empty "Not configured" stage.
+- In hybrid mode the user pages (Overview, Trends, Topics, Items) read `GET /api/v1/analytics/snapshot` through `useAnalytics()` (`src/data/analytics-api.ts`); demo mode keeps the synthetic store. Trend analysis stays empty until an LLM step exists.
+
+Verified on 2026-11-12 in Docker: typecheck, lint, 74 unit/component tests, and 26 browser tests (1 skipped) including the new evaluate scenario.

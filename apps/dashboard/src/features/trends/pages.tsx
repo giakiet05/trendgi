@@ -1,9 +1,9 @@
 import { RecordCard, RecordRow } from '../../components/records';
 import { ExternalLink } from 'lucide-react';
 import { Link, useParams } from 'react-router';
-import { useDemo } from '../../app/context';
+import { useAnalytics } from '../../data/analytics-api';
 import type { Item, Trend } from '../../data/contracts';
-import { Badge, BackLink, Empty, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta } from '../../components/ui';
+import { Badge, BackLink, Empty, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState } from '../../components/ui';
 import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, safeLink, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
@@ -32,9 +32,10 @@ export function TrendTable({ trends, compact = false }: { trends: Trend[]; compa
 
 /** Browse all lifecycle episodes with URL-backed search, filters, and pagination. */
 export function TrendsPage() {
-  const data = useDemo(), filters = useFilters();
+  const { data, query, live } = useAnalytics(), filters = useFilters();
+  if (!data) return <QueryState query={query}>{null}</QueryState>;
   const results = filterTrends(data.trends, data.items, filters.params), page = pageNumber(filters.params.get('page'));
-  return <><PageHeading title="Trends" description="Trend episodes and their latest observed status."/><Panel><AnalyticsFilters {...filters} statuses={trendStatuses} risk/><TrendTable trends={results.slice((page-1)*8,page*8)}/><Pagination page={pageMeta(results.length,page)} onPage={value => filters.set('page',String(value))}/></Panel></>;
+  return <><PageHeading live={live} title="Trends" description="Trend episodes and their latest observed status."/><Panel><AnalyticsFilters {...filters} statuses={trendStatuses} risk/><TrendTable trends={results.slice((page-1)*8,page*8)}/><Pagination page={pageMeta(results.length,page)} onPage={value => filters.set('page',String(value))}/></Panel></>;
 }
 
 /** Show bounded evidence with original text and links explicitly marked synthetic. */
@@ -45,11 +46,12 @@ export function EvidenceCards({ items }: { items: Item[] }) {
 
 /** Inspect a complete episode without synthesizing scores or lifecycle decisions. */
 export function TrendDetailPage() {
-  const { id } = useParams(), data = useDemo();
+  const { id } = useParams(), { data, query, live } = useAnalytics();
+  if (!data) return <QueryState query={query}>{null}</QueryState>;
   const trend = data.trends.find(t => t.id === id);
   if (!trend) return <><BackLink to="/user/trends">Trend list</BackLink><Empty title="Trend not found" description="This record may belong to a demo dataset that was reset."/></>;
   const latest = trend.observations.at(-1), topic = data.topics.find(t => t.id === trend.topic_id);
-  return <><BackLink to="/user/trends">Trend list</BackLink><PageHeading title={trend.title} description={`Last observed ${date(trend.updated_at)} · UTC+7`} action={<Badge value={trend.status}/>}/>
+  return <><BackLink to="/user/trends">Trend list</BackLink><PageHeading live={live} title={trend.title} description={`Last observed ${date(trend.updated_at)} · UTC+7`} action={<Badge value={trend.status}/>}/>
     <div className="stats-grid"><Stat label="TrendScore" value={number(latest?.score)} detail="Experimental score supplied by the data provider"/><Stat label="Items in the latest window" value={number(latest?.items)} detail="Not a total over the full history"/><Stat label="Sources with observations" value={Object.values(latest?.sources || {}).filter(v => v > 0).length} detail="Within the monitored sources"/><Stat label="Risk level" value={<Badge value={trend.analysis?.risk}/>} detail={trend.analysis ? 'Demo analysis result' : 'Not analyzed yet'}/></div>
     <div className="two-col wide-left"><Panel title="Activity across windows" description="Gaps represent observations without a score."><TimelineChart data={trend.observations} series={[{ key:'score',label:'TrendScore' }]}/><div className="status-timeline">{trend.observations.map(o => <div key={o.at}><Badge value={o.status}/><small>{date(o.at)}</small></div>)}</div></Panel><Panel title="Source distribution" description="Items in the latest observation window"><SourceChart counts={latest?.sources || {}}/><div className="panel-note">Collection coverage is limited. Counts do not represent entire platforms.</div></Panel></div>
     <div className="two-col"><Panel title="Summary and analysis" description={trend.analysis ? `${trend.analysis.model} · ${date(trend.analysis.generated_at)}` : undefined}>{trend.analysis ? <><p className="body-copy">{trend.analysis.summary}</p><div className="sentiment-bar">{Object.entries(trend.analysis.sentiment).map(([key,value]) => <span key={key} className={key} style={{width:`${value*100}%`}}/>)}</div><div className="sentiment-labels"><span>Positive {number(trend.analysis.sentiment.positive*100)}%</span><span>Neutral {number(trend.analysis.sentiment.neutral*100)}%</span><span>Negative {number(trend.analysis.sentiment.negative*100)}%</span></div><h3 className="section-label">Suggested actions</h3><ul className="clean-list">{trend.analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel><Panel title="Assessment signals"><div className="component-grid">{[['Burst',latest?.burst],['Velocity',latest?.velocity],['Spread',latest?.spread]].map(([label,value]) => <div key={String(label)}><span>{label}</span><strong>{number(value as number | null)}</strong></div>)}</div><ul className="clean-list">{latest?.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul><div className="related-topic"><small>RELATED TOPIC</small><Link to={`/user/topics/${trend.topic_id}`}>{topic?.name || trend.topic_id}</Link></div></Panel></div>

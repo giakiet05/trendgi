@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { v7 as uuid } from 'uuid';
-import { FileText, Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
+import { CalendarClock, FileText, Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
 import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, Stat } from '../../components/ui';
@@ -12,27 +12,38 @@ import { isActiveRun, sourceNames, sources, type KafkaBacklog, type PipelineActi
 import { date, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
 
-export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', INGEST: 'Ingest raw events', BUILD_DOCUMENTS: 'Build documents' };
+export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', INGEST: 'Ingest raw events', BUILD_DOCUMENTS: 'Build documents',
+  EMBED_DOCUMENTS: 'Embed documents', DISCOVER_TOPICS: 'Discover topics', EVALUATE_TRENDS: 'Evaluate trends' };
 const stepDescriptions: Record<PipelineStepName, string> = {
-  SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window',
+  SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window, and the evaluation time T',
   INGEST: 'Validate events, store observations and items',
   BUILD_DOCUMENTS: 'Clean and compose analysis text',
+  EMBED_DOCUMENTS: 'Encode documents of the cluster window that have no vector yet',
+  DISCOVER_TOPICS: 'Cluster with BERTopic and keep topic IDs stable across runs',
+  EVALUATE_TRENDS: 'Observe topics at T, score them and advance trend lifecycles',
 };
 const stageNames = { PREPROCESSING: 'Preprocessing', PROCESSING: 'Processing' };
 const counterNames: Record<string, string> = {
   partitions: 'Partitions', records_sealed: 'Records sealed', expired_records: 'Expired before ingest', offset_resets: 'Offset resets',
   records_read: 'Records read', accepted: 'Accepted', replayed: 'Replayed (already stored)', items_written: 'Items updated', published_at_conflicts: 'Publication-time conflicts',
   items_selected: 'Items selected', documents_written: 'Documents written', empty_text: 'Empty text', short_text: 'Short text', transcript_borrowed: 'Transcript from older observation',
+  documents_eligible: 'Documents in the cluster window', embeddings_reused: 'Vectors reused', embeddings_created: 'Vectors created',
+  documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', topics_created: 'New topics', topics_matched: 'Matched topics', candidate_topics: 'Candidate topics',
+  topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
 };
 const POLL_MS = 2000;
 
 /** Human label for a counter, including per-reason rejection counters. */
 function counterName(key: string): string {
-  return counterNames[key] ?? (key.startsWith('rejected_') ? `Rejected · ${key.slice('rejected_'.length).replaceAll('_', ' ').toLowerCase()}` : key);
+  if (counterNames[key]) return counterNames[key];
+  for (const [prefix, label] of [['rejected_', 'Rejected'], ['topics_', 'Topics'], ['trends_', 'Trends']] as const) {
+    if (key.startsWith(prefix)) return `${label} · ${key.slice(prefix.length).replaceAll('_', ' ').toLowerCase()}`;
+  }
+  return key;
 }
 
 /** Short, stable label for a run in tables and headings. */
-export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${run.kind === 'INGEST' ? 'Ingest' : 'Reprocess'} · ${run.id.slice(-8)}`; }
+export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${({ INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' })[run.kind]} · ${run.id.slice(-8)}`; }
 
 /** Counters of the latest completed attempt of a step. */
 function stepCounts(run: PipelineRun, name: PipelineStepName): Record<string, number> | null {
@@ -68,7 +79,7 @@ export function PipelinePage() {
     </>}</QueryState>
     <Panel title="Run history" description="Newest first. Open a run to see its stages, steps and attempts." action={<Link className="button secondary" to="/admin/pipeline/documents"><FileText size={15}/>Browse documents</Link>}>
       <div className="filters">
-        <Field label="Kind"><select value={filters.params.get('kind') || ''} onChange={e => filters.set('kind', e.target.value)}><option value="">All kinds</option><option value="INGEST">Ingest</option><option value="REPROCESS">Reprocess</option></select></Field>
+        <Field label="Kind"><select value={filters.params.get('kind') || ''} onChange={e => filters.set('kind', e.target.value)}><option value="">All kinds</option><option value="INGEST">Ingest</option><option value="REPROCESS">Reprocess</option><option value="EVALUATE">Evaluate</option></select></Field>
         <Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status', e.target.value)}><option value="">All statuses</option>{['RUNNING', 'PAUSED', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].map(s => <option key={s} value={s}>{s}</option>)}</select></Field>
       </div>
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
@@ -109,13 +120,20 @@ function StepDots({ steps }: { steps: PipelineStep[] }) {
 /** Start buttons: ingest directly, reprocess through a window form. */
 function StartActions({ disabled }: { disabled: boolean }) {
   const { mode } = usePreferences(), client = useQueryClient(), navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [evaluateOpen, setEvaluateOpen] = useState(false), [at, setAt] = useState('');
   const [from, setFrom] = useState(''), [until, setUntil] = useState(''), [selected, setSelected] = useState<Source[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: ({ kind, criteria }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1] }) => pipelineApi(mode).create(kind, criteria, uuid()),
-    onSuccess: run => { setOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/pipeline/runs/${run.id}`); },
+    mutationFn: ({ kind, criteria, evaluatedAt = null }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1]; evaluatedAt?: string | null }) =>
+      pipelineApi(mode).create(kind, criteria, uuid(), evaluatedAt),
+    onSuccess: run => { setOpen(false); setEvaluateOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/pipeline/runs/${run.id}`); },
   });
+  /** Evaluate trends at a past time T (backtest); T must not be earlier than the last completed evaluation. */
+  function evaluate() {
+    if (!at || Date.parse(at) > Date.now()) { create.reset(); setFormError('Choose an evaluation time that is not in the future.'); return; }
+    setFormError(null);
+    create.mutate({ kind: 'EVALUATE', criteria: null, evaluatedAt: new Date(at).toISOString() });
+  }
   /** Validate the window locally before sending; the server validates again. */
   function reprocess() {
     if (!from || !until || Date.parse(from) >= Date.parse(until)) { create.reset(); setFormError('Choose a start earlier than the end.'); return; }
@@ -125,7 +143,14 @@ function StartActions({ disabled }: { disabled: boolean }) {
   return <div className="row-actions">
     <Button busy={create.isPending && !open} disabled={disabled || create.isPending} onClick={() => create.mutate({ kind: 'INGEST', criteria: null })}><Play size={15}/>Run ingest</Button>
     <Button variant="secondary" disabled={disabled || create.isPending} onClick={() => { setOpen(true); create.reset(); }}><RotateCcw size={15}/>Reprocess…</Button>
-    {!open && <ErrorBox error={create.error}/>}
+    <Button variant="secondary" disabled={disabled || create.isPending} onClick={() => { setEvaluateOpen(true); setFormError(null); create.reset(); }}><CalendarClock size={15}/>Evaluate at…</Button>
+    {!open && !evaluateOpen && <ErrorBox error={create.error}/>}
+    <Modal open={evaluateOpen} onOpenChange={value => { if (!create.isPending) setEvaluateOpen(value); }} title="Evaluate trends at a time" description="Run only the Processing stage at time T on stored documents. Times must increase from one evaluation to the next.">
+      <Field label="Evaluation time T"><input type="datetime-local" value={at} onChange={e => setAt(e.target.value)}/></Field>
+      {formError && <Notice>{formError}</Notice>}
+      <ErrorBox error={create.error}/>
+      <div className="form-actions"><Button variant="secondary" disabled={create.isPending} onClick={() => setEvaluateOpen(false)}>Close</Button><Button busy={create.isPending} onClick={evaluate}>Start evaluation</Button></div>
+    </Modal>
     <Modal open={open} onOpenChange={value => { if (!create.isPending) setOpen(value); }} title="Reprocess stored items" description="Rebuild analysis documents of items last seen in this window from MongoDB. Kafka is not read.">
       <div className="form-grid">
         <Field label="Last seen from"><input type="datetime-local" value={from} onChange={e => setFrom(e.target.value)}/></Field>
@@ -146,7 +171,7 @@ export function PipelineRunPage() {
   const run = query.data;
   return <>
     <BackLink to="/admin/pipeline">Pipeline</BackLink>
-    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? `Requested ${date(run.requested_at)}${run.preprocessing_version ? ` · preprocessing ${run.preprocessing_version}` : ''}` : 'Loading run details.'} live={mode === 'hybrid'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
+    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? `Requested ${date(run.requested_at)}${run.preprocessing_version ? ` · preprocessing ${run.preprocessing_version}` : ''}${run.sealed?.evaluated_at ? ` · evaluated at ${date(run.sealed.evaluated_at)}` : ''}` : 'Loading run details.'} live={mode === 'hybrid'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
     <QueryState query={query}>{run && <RunView run={run}/>}</QueryState>
   </>;
 }
@@ -170,7 +195,7 @@ function RunView({ run }: { run: PipelineRun }) {
             <Badge value={step.status === 'PENDING' ? 'NOT_STARTED' : step.status}>{step.status === 'PENDING' ? 'Pending' : undefined}</Badge>
             <small>{last ? `Attempt ${last.number} · ${duration(last.started_at, last.finished_at)}` : stepDescriptions[step.name]}</small>
           </button>
-        </li>; })}</ol> : <p className="muted">Not configured yet. Processing steps (embedding, clustering, trend analysis) appear here once defined.</p>}
+        </li>; })}</ol> : <p className="muted">Not configured on the server (PROCESSING_ENABLED is false when this run was created).</p>}
       </section>)}</div>
     </Panel>
     {focus && <StepDetail run={run} step={focus}/>}

@@ -9,7 +9,7 @@ export interface PipelineApi {
   summary(signal?: AbortSignal): Promise<PipelineSummary>;
   runs(query: ListQuery, signal?: AbortSignal): Promise<Page<PipelineRun>>;
   run(id: string, signal?: AbortSignal): Promise<PipelineRun>;
-  create(kind: PipelineKind, criteria: PipelineCriteria | null, key: string): Promise<PipelineRun>;
+  create(kind: PipelineKind, criteria: PipelineCriteria | null, key: string, evaluatedAt?: string | null): Promise<PipelineRun>;
   control(id: string, action: PipelineAction, revision: number): Promise<PipelineRun>;
   documents(query: ListQuery, signal?: AbortSignal): Promise<Page<ItemDocument>>;
   document(id: string, signal?: AbortSignal): Promise<DocumentDetail>;
@@ -24,7 +24,8 @@ const live: PipelineApi = {
   summary: signal => resource(`${root}/summary`, { signal }),
   runs: (query, signal) => requestPage(`${root}/runs?${queryString(query)}`, signal),
   run: (id, signal) => resource(`${root}/runs/${encodeURIComponent(id)}`, { signal }),
-  create: (kind, criteria, key) => resource(`${root}/runs`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(criteria ? { kind, criteria } : { kind }) }),
+  create: (kind, criteria, key, evaluatedAt) => resource(`${root}/runs`, { method: 'POST', headers: { 'Idempotency-Key': key },
+    body: JSON.stringify({ kind, ...(criteria ? { criteria } : {}), ...(evaluatedAt ? { evaluated_at: evaluatedAt } : {}) }) }),
   control: (id, action, revision) => resource(`${root}/runs/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ expected_control_revision: revision }) }),
   documents: (query, signal) => requestPage(`${root}/documents?${queryString(query)}`, signal),
   document: (id, signal) => resource(`${root}/documents/${encodeURIComponent(id)}`, { signal }),
@@ -95,7 +96,7 @@ const demo: PipelineApi = {
   },
   runs: async query => demoPage(demoSnapshot().pipelineRuns.filter(run => (!query['filter[kind]'] || run.kind === query['filter[kind]']) && (!query['filter[status]'] || run.status === query['filter[status]'])), query, '-requested_at'),
   run: async id => found(demoSnapshot().pipelineRuns.find(run => run.id === id), 'PIPELINE_RUN_NOT_FOUND'),
-  create: async (kind, criteria, key) => mutate((state, now) => createDemoRun(state, kind, criteria, key, now)),
+  create: async (kind, criteria, key, evaluatedAt) => mutate((state, now) => createDemoRun(state, kind, criteria, key, now, evaluatedAt ?? null)),
   control: async (id, action, revision) => mutate((state, now) => controlDemoRun(state, id, action, revision, now)),
   documents: async query => demoPage(filterDocuments(demoDocuments(), query), query, '-collected_at'),
   document: async id => {
