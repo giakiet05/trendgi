@@ -54,22 +54,24 @@ type StageResponse struct {
 
 // RunResponse is the public shape of one pipeline run.
 type RunResponse struct {
-	ID                   string            `json:"id"`
-	CommandID            string            `json:"command_id"`
-	Kind                 model.Kind        `json:"kind"`
-	Trigger              string            `json:"trigger"`
-	Status               model.RunStatus   `json:"status"`
-	Criteria             *CriteriaResponse `json:"criteria"`
-	Sealed               *SealedResponse   `json:"sealed"`
-	PreprocessingVersion *string           `json:"preprocessing_version"`
-	Stages               []StageResponse   `json:"stages"`
-	ControlRevision      int64             `json:"control_revision"`
-	ControlAction        string            `json:"control_action"`
-	ControlRequestedAt   *string           `json:"control_requested_at"`
-	Error                *model.RunError   `json:"error"`
-	RequestedAt          string            `json:"requested_at"`
-	StartedAt            *string           `json:"started_at"`
-	FinishedAt           *string           `json:"finished_at"`
+	ID                   string                      `json:"id"`
+	CommandID            string                      `json:"command_id"`
+	Kind                 model.Kind                  `json:"kind"`
+	Trigger              string                      `json:"trigger"`
+	Status               model.RunStatus             `json:"status"`
+	Criteria             *CriteriaResponse           `json:"criteria"`
+	EvaluatedAt          *string                     `json:"evaluated_at"`
+	Parameters           *model.ProcessingParameters `json:"parameters"`
+	Sealed               *SealedResponse             `json:"sealed"`
+	PreprocessingVersion *string                     `json:"preprocessing_version"`
+	Stages               []StageResponse             `json:"stages"`
+	ControlRevision      int64                       `json:"control_revision"`
+	ControlAction        string                      `json:"control_action"`
+	ControlRequestedAt   *string                     `json:"control_requested_at"`
+	Error                *model.RunError             `json:"error"`
+	RequestedAt          string                      `json:"requested_at"`
+	StartedAt            *string                     `json:"started_at"`
+	FinishedAt           *string                     `json:"finished_at"`
 }
 
 // NewRunResponse maps a run into stages following the pipeline definition.
@@ -79,7 +81,8 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 		steps[step.Name] = step
 	}
 	stages := []StageResponse{}
-	for _, definition := range model.Definition(run.Kind) {
+	// Runs created while Processing was disabled keep an empty Processing stage.
+	for _, definition := range model.Definition(run.Kind, run.Parameters != nil) {
 		stage := StageResponse{Name: definition.Stage, Steps: []StepResponse{}}
 		for _, name := range definition.Steps {
 			step := steps[name]
@@ -97,7 +100,7 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 		stages = append(stages, stage)
 	}
 	response := RunResponse{ID: run.ID, CommandID: run.CommandID, Kind: run.Kind, Trigger: run.Trigger, Status: run.Status,
-		Criteria: criteriaResponse(run.Criteria), Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
+		Criteria: criteriaResponse(run.Criteria), EvaluatedAt: optionalTime(run.EvaluatedAt), Parameters: run.Parameters, Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
 		ControlRequestedAt: optionalTime(run.ControlRequestedAt), Error: run.Error, RequestedAt: formatTime(run.RequestedAt),
 		StartedAt: optionalTime(run.StartedAt), FinishedAt: optionalTime(run.FinishedAt)}
 	if run.PreprocessingVersion != "" {
@@ -120,27 +123,33 @@ func criteriaResponse(c *model.Criteria) *CriteriaResponse {
 
 // CreateRunRequest is the closed body of `POST /pipeline/runs`.
 type CreateRunRequest struct {
-	Kind     *model.Kind `json:"kind"`
-	Criteria *struct {
+	Kind        *model.Kind `json:"kind"`
+	EvaluatedAt *time.Time  `json:"evaluated_at"`
+	Criteria    *struct {
 		Sources       []string   `json:"sources"`
 		LastSeenFrom  *time.Time `json:"last_seen_from"`
 		LastSeenUntil *time.Time `json:"last_seen_until"`
 	} `json:"criteria"`
 }
 
-// Domain converts the request into kind and criteria.
-func (r CreateRunRequest) Domain() (model.Kind, *model.Criteria, error) {
+// Domain converts the request into kind, criteria and the optional evaluation time.
+func (r CreateRunRequest) Domain() (model.Kind, *model.Criteria, *time.Time, error) {
 	if r.Kind == nil {
-		return "", nil, model.NewValidationError("kind", "is required")
+		return "", nil, nil, model.NewValidationError("kind", "is required")
+	}
+	var evaluatedAt *time.Time
+	if r.EvaluatedAt != nil {
+		value := r.EvaluatedAt.UTC().Truncate(time.Millisecond)
+		evaluatedAt = &value
 	}
 	if r.Criteria == nil {
-		return *r.Kind, nil, nil
+		return *r.Kind, nil, evaluatedAt, nil
 	}
 	if r.Criteria.LastSeenFrom == nil || r.Criteria.LastSeenUntil == nil {
-		return "", nil, model.NewValidationError("criteria", "requires last_seen_from and last_seen_until")
+		return "", nil, nil, model.NewValidationError("criteria", "requires last_seen_from and last_seen_until")
 	}
 	return *r.Kind, &model.Criteria{Sources: r.Criteria.Sources, LastSeenFrom: r.Criteria.LastSeenFrom.UTC().Truncate(time.Millisecond),
-		LastSeenUntil: r.Criteria.LastSeenUntil.UTC().Truncate(time.Millisecond)}, nil
+		LastSeenUntil: r.Criteria.LastSeenUntil.UTC().Truncate(time.Millisecond)}, evaluatedAt, nil
 }
 
 // DocumentResponse is the public shape of one item document.

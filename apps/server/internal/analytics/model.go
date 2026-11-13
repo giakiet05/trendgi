@@ -1,0 +1,112 @@
+// Package analytics serves the read-only topic and trend snapshot the user dashboard renders.
+//
+// The Processor writes topics, observations and trends; the Backend only reads them here.
+package analytics
+
+import "errors"
+
+// ErrDatabaseUnavailable marks transient MongoDB failures.
+var ErrDatabaseUnavailable = errors.New("database unavailable")
+
+// Snapshot mirrors the dashboard's analytical contracts (apps/dashboard/src/data/contracts.ts).
+type Snapshot struct {
+	Topics    []Topic `json:"topics"`
+	Trends    []Trend `json:"trends"`
+	Items     []Item  `json:"items"`
+	UpdatedAt *string `json:"updated_at"`
+}
+
+// Keyword is one c-TF-IDF term of a topic.
+type Keyword struct {
+	Term   string  `json:"term" bson:"term"`
+	Weight float64 `json:"weight" bson:"weight"`
+}
+
+// Topic is a semantic cluster tracked across runs.
+type Topic struct {
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	CreatedAt    string             `json:"created_at"`
+	Keywords     []Keyword          `json:"keywords"`
+	Size         int64              `json:"size"`
+	Observations []TopicObservation `json:"observations"`
+}
+
+// TopicObservation is one Evaluate Topic result.
+type TopicObservation struct {
+	ID               string   `json:"id"`
+	At               string   `json:"at"`
+	Status           string   `json:"status"`
+	EnoughData       string   `json:"enough_data"`
+	Direction        string   `json:"direction"`
+	Items            int64    `json:"items"`
+	Authors          *int64   `json:"authors"`
+	Platforms        int64    `json:"platforms"`
+	OutsideSeedRatio *float64 `json:"outside_seed_ratio"`
+	Reasons          []string `json:"reasons"`
+	Coverage         string   `json:"coverage"`
+}
+
+// Trend is one attention episode of a topic.
+type Trend struct {
+	ID           string             `json:"id"`
+	TopicID      string             `json:"topic_id"`
+	Title        string             `json:"title"`
+	Status       string             `json:"status"`
+	CreatedAt    string             `json:"created_at"`
+	UpdatedAt    string             `json:"updated_at"`
+	Observations []TrendObservation `json:"observations"`
+	EvidenceIDs  []string           `json:"evidence_ids"`
+	// Analysis stays null until an LLM analysis step exists.
+	Analysis any `json:"analysis"`
+}
+
+// TrendObservation is the TrendScore and status of a trend at one evaluation time.
+type TrendObservation struct {
+	At       string           `json:"at"`
+	Status   string           `json:"status"`
+	Score    *float64         `json:"score"`
+	Burst    *float64         `json:"burst"`
+	Velocity *float64         `json:"velocity"`
+	Spread   *float64         `json:"spread"`
+	Items    int64            `json:"items"`
+	Sources  map[string]int64 `json:"sources"`
+	Reasons  []string         `json:"reasons"`
+}
+
+// Metrics is the dashboard's subset of an observed metrics snapshot.
+type Metrics struct {
+	Views    *int64 `json:"views" bson:"views"`
+	Likes    *int64 `json:"likes" bson:"likes"`
+	Comments *int64 `json:"comments" bson:"comments"`
+	Shares   *int64 `json:"shares" bson:"shares"`
+}
+
+// MetricPoint is one observed metrics snapshot.
+type MetricPoint struct {
+	At      string  `json:"at"`
+	Metrics Metrics `json:"metrics"`
+}
+
+// Discovery tells how an item was found.
+type Discovery struct {
+	Method string  `json:"method"`
+	Target *string `json:"target"`
+	Query  *string `json:"query"`
+}
+
+// Item is evidence content shown on trend and topic pages.
+type Item struct {
+	ID           string        `json:"id"`
+	Source       string        `json:"source"`
+	Title        *string       `json:"title"`
+	Text         *string       `json:"text"`
+	URL          string        `json:"url"`
+	Author       string        `json:"author"`
+	PublishedAt  *string       `json:"published_at"`
+	CollectedAt  string        `json:"collected_at"`
+	TopicID      *string       `json:"topic_id"`
+	Observations []MetricPoint `json:"observations"`
+	Discovery    Discovery     `json:"discovery"`
+	Language     *string       `json:"language"`
+}

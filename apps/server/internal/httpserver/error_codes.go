@@ -56,6 +56,10 @@ const (
 	ErrorCodePipelineRunAlreadyActive ErrorCode = "PIPELINE_RUN_ALREADY_ACTIVE"
 	// ErrorCodePipelineControlConflict identifies a stale revision or an invalid run transition.
 	ErrorCodePipelineControlConflict ErrorCode = "PIPELINE_CONTROL_CONFLICT"
+	// ErrorCodePipelineProcessingNotConfigured rejects EVALUATE runs while Processing is disabled.
+	ErrorCodePipelineProcessingNotConfigured ErrorCode = "PIPELINE_PROCESSING_NOT_CONFIGURED"
+	// ErrorCodePipelineEvaluationOutOfOrder rejects an evaluation time earlier than the last completed one.
+	ErrorCodePipelineEvaluationOutOfOrder ErrorCode = "PIPELINE_EVALUATION_OUT_OF_ORDER"
 	// ErrorCodeItemDocumentNotFound identifies a missing preprocessed item document.
 	ErrorCodeItemDocumentNotFound ErrorCode = "ITEM_DOCUMENT_NOT_FOUND"
 )

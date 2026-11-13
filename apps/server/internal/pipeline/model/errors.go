@@ -19,6 +19,10 @@ var (
 	ErrWorkerBusy           = errors.New("processor worker is busy")
 	ErrJobNotFound          = errors.New("processor job not found")
 	ErrJobRejected          = errors.New("processor rejected the job")
+	// ErrProcessingNotConfigured rejects EVALUATE runs while PROCESSING_ENABLED is false.
+	ErrProcessingNotConfigured = errors.New("processing stage is not configured")
+	// ErrEvaluationOutOfOrder rejects an evaluation time earlier than the last completed one; trend state is sequential.
+	ErrEvaluationOutOfOrder = errors.New("evaluation time is earlier than the last completed evaluation")
 )
 
 // ValidationError identifies one invalid request or query value.

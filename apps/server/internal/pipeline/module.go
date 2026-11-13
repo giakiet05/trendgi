@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	pipelinehttp "github.com/giakiet05/thesis/apps/server/internal/pipeline/http"
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/remote"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/service"
@@ -23,7 +25,7 @@ type Module struct {
 }
 
 // NewModule wires repositories, the worker client, the service and the handler without I/O.
-func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, tracker config.ScraperConfig) (*Module, error) {
+func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, processing config.ProcessingConfig, tracker config.ScraperConfig) (*Module, error) {
 	if database == nil || logger == nil {
 		return nil, errors.New("MongoDB database and logger are required")
 	}
@@ -39,7 +41,8 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create processor worker client: %w", err)
 	}
-	svc, err := service.New(runs, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval, UnavailableTimeout: tracker.UnavailableTimeout})
+	svc, err := service.New(runs, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval,
+		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing)})
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline service: %w", err)
 	}
@@ -60,3 +63,27 @@ func (m *Module) RegisterRoutes(group *gin.RouterGroup) error {
 
 // Run reconciles active pipeline runs until ctx is cancelled.
 func (m *Module) Run(ctx context.Context) { m.service.Run(ctx) }
+
+// ProcessingParameters converts configuration into the worker parameter snapshot; nil when Processing is disabled.
+func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParameters {
+	if !cfg.Enabled {
+		return nil
+	}
+	score := func(key string) *float64 {
+		if value, ok := cfg.Score[key]; ok {
+			return &value
+		}
+		return nil
+	}
+	hours := func(value time.Duration) int64 { return int64(value / time.Hour) }
+	return &model.ProcessingParameters{
+		MaxItemAgeHours: hours(cfg.MaxItemAge), ClusterWindowHours: hours(cfg.ClusterWindow), TrendWindowHours: hours(cfg.TrendWindow),
+		BaselineWindows: cfg.BaselineWindows, CoverageStart: cfg.CoverageStart, MinClusterSize: cfg.MinClusterSize,
+		MinSamples: cfg.MinSamples, UMAPNeighbors: cfg.UMAPNeighbors, UMAPComponents: cfg.UMAPComponents, Seed: cfg.Seed,
+		TopicMatchThreshold: cfg.TopicMatchThreshold,
+		Score: model.ScoreParameters{NStar: score("n_star"), KB: score("k_b"), KV: score("k_v"), Rho: score("rho"),
+			WB: score("w_b"), WV: score("w_v"), WS: score("w_s")},
+		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: cfg.MinItemsEnoughData, MinChannelsSpread: cfg.MinChannelsSpread,
+			ChangeRatio: cfg.ChangeRatio, StableObservations: cfg.StableObservations, FallingWindowsToEnd: cfg.FallingWindowsToEnd},
+	}
+}

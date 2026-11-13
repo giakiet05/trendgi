@@ -60,6 +60,20 @@ func (m *memoryStore) LatestCompletedIngest(context.Context) (*model.PipelineRun
 	}
 	return latest, nil
 }
+func (m *memoryStore) LatestEvaluatedAt(context.Context) (*time.Time, error) {
+	var latest *time.Time
+	for _, run := range m.runs {
+		if run.Status != model.RunCompleted || run.Sealed == nil || run.Sealed.EvaluatedAt == nil {
+			continue
+		}
+		if slices.ContainsFunc(run.Steps, func(step model.Step) bool { return step.Name == model.StepEvaluateTrends }) &&
+			(latest == nil || run.Sealed.EvaluatedAt.After(*latest)) {
+			value := *run.Sealed.EvaluatedAt
+			latest = &value
+		}
+	}
+	return latest, nil
+}
 func (m *memoryStore) Save(_ context.Context, run model.PipelineRun) (model.PipelineRun, error) {
 	if m.runs[run.ID].Revision != run.Revision {
 		return run, model.ErrControlConflict
@@ -160,11 +174,18 @@ func (w *fakeWorker) set(jobID string, state model.JobState, result *model.JobRe
 // last returns the newest submitted command.
 func (w *fakeWorker) last() model.JobCommand { return w.commands[len(w.commands)-1] }
 
-// complete finishes the newest job; SEAL_INPUT returns offsets.
+// complete finishes the newest job; SEAL_INPUT returns offsets and the evaluation time.
 func (w *fakeWorker) complete(offsets []model.Offset) {
 	result := &model.JobResult{Counts: map[string]int64{"records_read": 3}, PreprocessingVersion: "v1"}
 	if w.last().Step == model.StepSealInput {
 		result.Output.Offsets = offsets
+		var input model.JobInput
+		_ = json.Unmarshal(w.last().Input, &input)
+		evaluated := "2026-11-12T08:00:00Z"
+		if input.EvaluatedAt != nil {
+			evaluated = *input.EvaluatedAt
+		}
+		result.Output.EvaluatedAt = &evaluated
 	}
 	w.set(w.last().JobID, model.JobCompleted, result, nil)
 }
@@ -177,14 +198,17 @@ type harness struct {
 	now     time.Time
 }
 
-func newHarness(t *testing.T) *harness {
+func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
+
+// newHarnessWith enables the Processing stage when parameters are given.
+func newHarnessWith(t *testing.T, processing *model.ProcessingParameters) *harness {
 	t.Helper()
 	h := &harness{t: t, store: &memoryStore{runs: map[string]model.PipelineRun{}}, worker: newWorker(), now: time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC)}
 	service, err := New(h.store, nil, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute})
 	if err == nil {
 		t.Fatal("expected nil document reader to be rejected")
 	}
-	service, err = New(h.store, noDocuments{}, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute})
+	service, err = New(h.store, noDocuments{}, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute, Processing: processing})
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
@@ -223,7 +247,7 @@ func (h *harness) tick(id string) model.PipelineRun {
 
 func (h *harness) create(kind model.Kind, criteria *model.Criteria) model.PipelineRun {
 	h.t.Helper()
-	run, created, err := h.service.CreateRun(context.Background(), key(), kind, criteria)
+	run, created, err := h.service.CreateRun(context.Background(), key(), kind, criteria, nil)
 	if err != nil || !created {
 		h.t.Fatalf("create: %v %v", created, err)
 	}
@@ -447,7 +471,7 @@ func TestCreateValidationIdempotencyAndReprocess(t *testing.T) {
 		{"bad", model.KindIngest, nil, model.ErrInvalidCommandID},
 		{uuid.NewString(), model.KindIngest, nil, model.ErrInvalidCommandID},
 	} {
-		if _, _, err := h.service.CreateRun(ctx, tc.key, tc.kind, tc.criteria); !errors.Is(err, tc.err) {
+		if _, _, err := h.service.CreateRun(ctx, tc.key, tc.kind, tc.criteria, nil); !errors.Is(err, tc.err) {
 			t.Fatalf("%s: %v", tc.key, err)
 		}
 	}
@@ -460,13 +484,13 @@ func TestCreateValidationIdempotencyAndReprocess(t *testing.T) {
 		{model.KindReprocess, &model.Criteria{LastSeenFrom: h.now, LastSeenUntil: h.now}},
 		{model.KindReprocess, &model.Criteria{Sources: []string{"myspace"}, LastSeenFrom: h.now.Add(-time.Hour), LastSeenUntil: h.now}},
 	} {
-		if _, _, err := h.service.CreateRun(ctx, key(), tc.kind, tc.criteria); !errors.As(err, &validation) {
+		if _, _, err := h.service.CreateRun(ctx, key(), tc.kind, tc.criteria, nil); !errors.As(err, &validation) {
 			t.Fatalf("%s %+v: %v", tc.kind, tc.criteria, err)
 		}
 	}
 
 	command := key()
-	run, created, err := h.service.CreateRun(ctx, command, model.KindReprocess, window)
+	run, created, err := h.service.CreateRun(ctx, command, model.KindReprocess, window, nil)
 	if err != nil || !created || len(run.Steps) != 2 || run.Steps[1].Name != model.StepBuildDocuments {
 		t.Fatalf("reprocess: %+v %v", run, err)
 	}
@@ -474,13 +498,13 @@ func TestCreateValidationIdempotencyAndReprocess(t *testing.T) {
 	if err := json.Unmarshal(h.worker.last().Input, &seal); err != nil || seal.Criteria == nil || seal.Criteria.Sources[0] != "news" || seal.PreviousOffsets != nil {
 		t.Fatalf("reprocess seal input = %s", h.worker.last().Input)
 	}
-	if replay, created, err := h.service.CreateRun(ctx, command, model.KindReprocess, window); err != nil || created || replay.ID != run.ID {
+	if replay, created, err := h.service.CreateRun(ctx, command, model.KindReprocess, window, nil); err != nil || created || replay.ID != run.ID {
 		t.Fatalf("replay: %v %v", created, err)
 	}
-	if _, _, err := h.service.CreateRun(ctx, command, model.KindIngest, nil); !errors.Is(err, model.ErrIdempotencyKeyReused) {
+	if _, _, err := h.service.CreateRun(ctx, command, model.KindIngest, nil, nil); !errors.Is(err, model.ErrIdempotencyKeyReused) {
 		t.Fatalf("reused key: %v", err)
 	}
-	if _, _, err := h.service.CreateRun(ctx, key(), model.KindIngest, nil); !errors.Is(err, model.ErrRunAlreadyActive) {
+	if _, _, err := h.service.CreateRun(ctx, key(), model.KindIngest, nil, nil); !errors.Is(err, model.ErrRunAlreadyActive) {
 		t.Fatalf("second active: %v", err)
 	}
 	h.worker.complete(nil)
@@ -544,5 +568,109 @@ func TestSummaryBacklogFollowsLastCompletedIngest(t *testing.T) {
 	summary, err = h.service.Summary(context.Background())
 	if err != nil || summary.Backlog.Available {
 		t.Fatalf("worker down must only mark the backlog unavailable: %+v %v", summary.Backlog, err)
+	}
+}
+
+func processingParameters() *model.ProcessingParameters {
+	return &model.ProcessingParameters{MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12,
+		MinClusterSize: 30, MinSamples: 2, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42, TopicMatchThreshold: 0.75,
+		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: 10, MinChannelsSpread: 3, ChangeRatio: 1.5, StableObservations: 3, FallingWindowsToEnd: 2}}
+}
+
+// drive completes every remaining step of a run in order and returns the submitted inputs per step.
+func (h *harness) drive(id string) (model.PipelineRun, map[model.StepName]model.JobInput) {
+	h.t.Helper()
+	inputs := map[model.StepName]model.JobInput{}
+	run := h.tick(id)
+	for run.Status.IsActive() {
+		var input model.JobInput
+		if err := json.Unmarshal(h.worker.last().Input, &input); err != nil {
+			h.t.Fatalf("decode input: %v", err)
+		}
+		inputs[h.worker.last().Step] = input
+		h.worker.complete(nil)
+		run = h.tick(id)
+		run = h.tick(id)
+	}
+	return run, inputs
+}
+
+func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
+	params := processingParameters()
+	h := newHarnessWith(t, params)
+	at := h.now.Add(-48 * time.Hour)
+	run, created, err := h.service.CreateRun(context.Background(), key(), model.KindEvaluate, nil, &at)
+	if err != nil || !created {
+		t.Fatalf("create: %v %v", created, err)
+	}
+	names := []model.StepName{}
+	for _, step := range run.Steps {
+		names = append(names, step.Name)
+	}
+	if !slices.Equal(names, []model.StepName{model.StepSealInput, model.StepEmbedDocuments, model.StepDiscoverTopics, model.StepEvaluateTrends}) {
+		t.Fatalf("steps = %v", names)
+	}
+	params.Seed = 7 // a later config change must not affect the snapshot
+	finished, inputs := h.drive(run.ID)
+	if finished.Status != model.RunCompleted {
+		t.Fatalf("status = %s", finished.Status)
+	}
+	if seal := inputs[model.StepSealInput]; seal.EvaluatedAt == nil || *seal.EvaluatedAt != "2026-11-10T08:00:00Z" || seal.Parameters != nil {
+		t.Fatalf("seal input = %+v", seal)
+	}
+	for _, step := range []model.StepName{model.StepEmbedDocuments, model.StepDiscoverTopics, model.StepEvaluateTrends} {
+		input := inputs[step]
+		if input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-10T08:00:00Z" || input.Parameters == nil || input.Parameters.Seed != 42 || input.Offsets != nil {
+			t.Fatalf("%s input = %+v", step, input)
+		}
+	}
+	earlier := at.Add(-time.Hour)
+	if _, _, err := h.service.CreateRun(context.Background(), key(), model.KindEvaluate, nil, &earlier); !errors.Is(err, model.ErrEvaluationOutOfOrder) {
+		t.Fatalf("out of order = %v", err)
+	}
+	if _, created, err := h.service.CreateRun(context.Background(), key(), model.KindEvaluate, nil, &at); err != nil || !created {
+		t.Fatalf("same time must be accepted: %v", err)
+	}
+}
+
+func TestIngestAppendsProcessingWhenEnabled(t *testing.T) {
+	h := newHarnessWith(t, processingParameters())
+	run := h.create(model.KindIngest, nil)
+	if len(run.Steps) != 6 || run.Parameters == nil {
+		t.Fatalf("steps = %d parameters = %v", len(run.Steps), run.Parameters)
+	}
+	finished, inputs := h.drive(run.ID)
+	if finished.Status != model.RunCompleted || finished.Sealed.EvaluatedAt == nil {
+		t.Fatalf("run = %+v", finished)
+	}
+	if input := inputs[model.StepEvaluateTrends]; input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-12T08:00:00Z" {
+		t.Fatalf("evaluate input = %+v", input)
+	}
+	if plain := newHarness(t).create(model.KindIngest, nil); len(plain.Steps) != 3 || plain.Parameters != nil {
+		t.Fatalf("disabled processing steps = %d", len(plain.Steps))
+	}
+}
+
+func TestEvaluateValidation(t *testing.T) {
+	ctx := context.Background()
+	disabled := newHarness(t)
+	past := disabled.now.Add(-time.Hour)
+	if _, _, err := disabled.service.CreateRun(ctx, key(), model.KindEvaluate, nil, &past); !errors.Is(err, model.ErrProcessingNotConfigured) {
+		t.Fatalf("disabled = %v", err)
+	}
+	h := newHarnessWith(t, processingParameters())
+	future := h.now.Add(time.Minute)
+	var validation *model.ValidationError
+	for name, call := range map[string]func() error{
+		"missing time": func() error { _, _, err := h.service.CreateRun(ctx, key(), model.KindEvaluate, nil, nil); return err },
+		"future": func() error {
+			_, _, err := h.service.CreateRun(ctx, key(), model.KindEvaluate, nil, &future)
+			return err
+		},
+		"ingest time": func() error { _, _, err := h.service.CreateRun(ctx, key(), model.KindIngest, nil, &past); return err },
+	} {
+		if err := call(); !errors.As(err, &validation) {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }

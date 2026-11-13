@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
@@ -14,7 +15,7 @@ import (
 
 // Service declares the pipeline operations consumed by HTTP.
 type Service interface {
-	CreateRun(context.Context, string, model.Kind, *model.Criteria) (model.PipelineRun, bool, error)
+	CreateRun(context.Context, string, model.Kind, *model.Criteria, *time.Time) (model.PipelineRun, bool, error)
 	GetRun(context.Context, string) (model.PipelineRun, error)
 	ListRuns(context.Context, model.RunListOptions) (model.Page[model.PipelineRun], error)
 	Control(context.Context, string, string, int64) (model.PipelineRun, error)
@@ -54,7 +55,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	return nil
 }
 
-// CreateRun accepts `{kind, criteria?}` with a UUIDv7 `Idempotency-Key`.
+// CreateRun accepts `{kind, criteria?, evaluated_at?}` with a UUIDv7 `Idempotency-Key`.
 func (h *Handler) CreateRun(c *gin.Context) {
 	keys := c.Request.Header.Values("Idempotency-Key")
 	if len(keys) != 1 {
@@ -66,12 +67,12 @@ func (h *Handler) CreateRun(c *gin.Context) {
 		h.writeError(c, "decode pipeline run failed", err)
 		return
 	}
-	kind, criteria, err := request.Domain()
+	kind, criteria, evaluatedAt, err := request.Domain()
 	if err != nil {
 		h.writeError(c, "invalid pipeline run", err)
 		return
 	}
-	run, created, err := h.service.CreateRun(c.Request.Context(), keys[0], kind, criteria)
+	run, created, err := h.service.CreateRun(c.Request.Context(), keys[0], kind, criteria, evaluatedAt)
 	if err != nil {
 		h.writeError(c, "create pipeline run failed", err)
 		return
@@ -194,6 +195,10 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineRunAlreadyActive, "Another pipeline run is still active.", nil)
 	case errors.Is(err, model.ErrControlConflict):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineControlConflict, "The run state or control revision has changed.", nil)
+	case errors.Is(err, model.ErrProcessingNotConfigured):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineProcessingNotConfigured, "The Processing stage is not configured on the server.", nil)
+	case errors.Is(err, model.ErrEvaluationOutOfOrder):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineEvaluationOutOfOrder, "The evaluation time is earlier than the last completed evaluation.", nil)
 	case errors.Is(err, model.ErrRunNotFound):
 		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodePipelineRunNotFound, "The pipeline run was not found.", nil)
 	case errors.Is(err, model.ErrDocumentNotFound):

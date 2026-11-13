@@ -50,6 +50,7 @@ type Config struct {
 	MongoDB     MongoDBConfig
 	Scrapers    ScraperConfig
 	Processor   ProcessorConfig
+	Processing  ProcessingConfig
 }
 
 // HTTPConfig contains listener and lifecycle timeout settings.
@@ -147,9 +148,14 @@ func load(lookup lookupFunc) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	processing, err := loadProcessing(lookup)
+	if err != nil {
+		return Config{}, err
+	}
 	return Config{
 		Scrapers:    scrapers,
 		Processor:   processor,
+		Processing:  processing,
 		Environment: environment,
 		HTTP: HTTPConfig{
 			Port:              port,

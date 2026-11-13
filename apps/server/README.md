@@ -300,3 +300,12 @@ Kafka offsets are not committed to a consumer group: each INGEST run seals its o
 Rules: pause takes effect at the next step boundary; cancel stops the running job and ends the run; retry (`FAILED` or `UNKNOWN` runs) adds a new attempt to the step that did not complete, with the same sealed input; `CANCELLED` is final. A job the worker no longer knows becomes `UNKNOWN / JOB_LOST`; a worker that does not answer within `SCRAPER_UNAVAILABLE_TIMEOUT` makes it `UNKNOWN / WORKER_UNAVAILABLE`. Configuration: `PROCESSOR_URL` (default `http://processor:8000`), `PROCESSOR_REQUEST_TIMEOUT` (default `5s`).
 
 Verified on 2026-11-12 in Docker with MongoDB 7: `go vet` and `go test -race -count=1 ./...` pass, including service tests (dispatch order, pause at boundary, resume, cancel running and paused runs, failure and retry, lost job, worker outage and busy worker, stale snapshots, idempotent create, single active run), MongoDB repository integration tests and handler tests. End-to-end runs against the real worker on the 66,817-event dataset are recorded in the processor README.
+
+## Processing stage and analytics (2026-11-12, ADR-0012)
+
+- `PROCESSING_ENABLED=true` adds EMBED_DOCUMENTS → DISCOVER_TOPICS → EVALUATE_TRENDS to INGEST and REPROCESS runs and enables `kind: EVALUATE` (`POST /api/v1/pipeline/runs {kind:"EVALUATE", evaluated_at}`). Every other `PROCESSING_*` value is then required (no implicit defaults; trial values in `.env.example`); TrendScore values are optional and missing ones make scores null.
+- Parameters are copied into each run (`parameters`) and sent with every Processing job; retries reuse the snapshot.
+- EVALUATE rejects a future `evaluated_at` (`422`), a time earlier than the last completed evaluation (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`) and runs while Processing is disabled (`409 PIPELINE_PROCESSING_NOT_CONFIGURED`).
+- `GET /api/v1/analytics/snapshot` returns `{topics, trends, items, updated_at}` in the dashboard contract shape: the 300 most recently seen topics with their latest 24 observations, their trends, and evidence items built from observations. The Backend never writes these collections.
+
+Verified on 2026-11-12: `go vet` and `go test -count=1 ./...` pass in Docker with MongoDB 7 (including analytics and pipeline repository integration tests); `go test -race ./internal/...` passes on the host.

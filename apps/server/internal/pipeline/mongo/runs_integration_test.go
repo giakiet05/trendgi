@@ -53,16 +53,16 @@ func TestRunRepositoryCreateLockAndReplay(t *testing.T) {
 	repository := newRunRepository(t)
 	ctx := context.Background()
 	now := time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC)
-	first := model.NewRun(newID(), newID(), model.KindIngest, nil, now)
+	first := model.NewRun(newID(), newID(), model.KindIngest, nil, nil, nil, now)
 	stored, created, err := repository.Create(ctx, first)
 	if err != nil || !created || stored.Lock != model.LockValue {
 		t.Fatalf("create: %+v %v %v", stored, created, err)
 	}
-	replayed, created, err := repository.Create(ctx, model.NewRun(newID(), first.CommandID, model.KindIngest, nil, now))
+	replayed, created, err := repository.Create(ctx, model.NewRun(newID(), first.CommandID, model.KindIngest, nil, nil, nil, now))
 	if err != nil || created || replayed.ID != first.ID {
 		t.Fatalf("replay: %+v %v %v", replayed, created, err)
 	}
-	if _, _, err := repository.Create(ctx, model.NewRun(newID(), newID(), model.KindIngest, nil, now)); !errors.Is(err, model.ErrRunAlreadyActive) {
+	if _, _, err := repository.Create(ctx, model.NewRun(newID(), newID(), model.KindIngest, nil, nil, nil, now)); !errors.Is(err, model.ErrRunAlreadyActive) {
 		t.Fatalf("second active run err = %v", err)
 	}
 
@@ -89,7 +89,7 @@ func TestRunRepositoryControlRetryAndHistory(t *testing.T) {
 	repository := newRunRepository(t)
 	ctx := context.Background()
 	now := time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC)
-	run, _, err := repository.Create(ctx, model.NewRun(newID(), newID(), model.KindIngest, nil, now))
+	run, _, err := repository.Create(ctx, model.NewRun(newID(), newID(), model.KindIngest, nil, nil, nil, now))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestRunRepositoryControlRetryAndHistory(t *testing.T) {
 	if _, err := repository.Save(ctx, sealedRun); err != nil {
 		t.Fatalf("save failed: %v", err)
 	}
-	other, _, err := repository.Create(ctx, model.NewRun(newID(), newID(), model.KindReprocess, &model.Criteria{LastSeenFrom: now, LastSeenUntil: finished}, now.Add(time.Hour)))
+	other, _, err := repository.Create(ctx, model.NewRun(newID(), newID(), model.KindReprocess, &model.Criteria{LastSeenFrom: now, LastSeenUntil: finished}, nil, nil, now.Add(time.Hour)))
 	if err != nil {
 		t.Fatalf("create other: %v", err)
 	}

@@ -1,0 +1,373 @@
+package analytics
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+// Bounds keep the snapshot small enough for one dashboard request.
+const (
+	maxTopics               = 300
+	maxObservationsPerTopic = 24
+	maxMetricPoints         = 20
+	maxTextRunes            = 1500
+	evidencePerTopic        = 3
+)
+
+// Repository reads Processor-written collections.
+type Repository struct {
+	topics            *mongo.Collection
+	topicObservations *mongo.Collection
+	trends            *mongo.Collection
+	trendObservations *mongo.Collection
+	documents         *mongo.Collection
+	items             *mongo.Collection
+	observations      *mongo.Collection
+}
+
+// NewRepository binds the repository to a database without I/O.
+func NewRepository(database *mongo.Database) (*Repository, error) {
+	if database == nil {
+		return nil, errors.New("MongoDB database is required")
+	}
+	return &Repository{
+		topics: database.Collection("topics"), topicObservations: database.Collection("topic_observations"),
+		trends: database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
+		documents: database.Collection("item_documents"), items: database.Collection("content_items"),
+		observations: database.Collection("item_observations"),
+	}, nil
+}
+
+type storedTopic struct {
+	ID                        string    `bson:"_id"`
+	Name                      string    `bson:"name"`
+	CreatedAt                 time.Time `bson:"created_at"`
+	Keywords                  []Keyword `bson:"keywords"`
+	Size                      int64     `bson:"size"`
+	RepresentativeDocumentIDs []string  `bson:"representative_document_ids"`
+}
+
+type storedTopicObservation struct {
+	ID         string    `bson:"_id"`
+	TopicID    string    `bson:"topic_id"`
+	ObservedAt time.Time `bson:"observed_at"`
+	Status     string    `bson:"status"`
+	Conditions struct {
+		EnoughData string `bson:"enough_data"`
+	} `bson:"conditions"`
+	Direction        string     `bson:"direction"`
+	Items            int64      `bson:"items"`
+	Channels         int64      `bson:"channels"`
+	UnknownItems     int64      `bson:"unknown_channel_items"`
+	Platforms        int64      `bson:"platforms"`
+	OutsideSeedRatio *float64   `bson:"outside_seed_ratio"`
+	Reasons          []string   `bson:"reasons"`
+	CoverageStart    *time.Time `bson:"coverage_start"`
+}
+
+type storedTrend struct {
+	ID                  string    `bson:"_id"`
+	TopicID             string    `bson:"topic_id"`
+	Title               string    `bson:"title"`
+	Status              string    `bson:"status"`
+	CreatedAt           time.Time `bson:"created_at"`
+	UpdatedAt           time.Time `bson:"updated_at"`
+	EvidenceDocumentIDs []string  `bson:"evidence_document_ids"`
+}
+
+type storedTrendObservation struct {
+	TrendID    string           `bson:"trend_id"`
+	ObservedAt time.Time        `bson:"observed_at"`
+	Status     string           `bson:"status"`
+	Score      *float64         `bson:"score"`
+	Burst      *float64         `bson:"burst"`
+	Velocity   *float64         `bson:"velocity"`
+	Spread     *float64         `bson:"spread"`
+	Items      int64            `bson:"items"`
+	Sources    map[string]int64 `bson:"sources"`
+	Reasons    []string         `bson:"reasons"`
+}
+
+// Snapshot reads the most recently seen topics with their observations, trends and evidence items.
+func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
+	snapshot := Snapshot{Topics: []Topic{}, Trends: []Trend{}, Items: []Item{}}
+	var topics []storedTopic
+	if err := r.find(ctx, r.topics, bson.M{}, options.Find().SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics), &topics, "topics"); err != nil {
+		return snapshot, err
+	}
+	topicIDs := make([]string, 0, len(topics))
+	for _, topic := range topics {
+		topicIDs = append(topicIDs, topic.ID)
+	}
+	var topicObservations []storedTopicObservation
+	if err := r.latestPerSubject(ctx, r.topicObservations, "topic_id", topicIDs, &topicObservations); err != nil {
+		return snapshot, err
+	}
+	var trends []storedTrend
+	if err := r.find(ctx, r.trends, bson.M{"topic_id": bson.M{"$in": topicIDs}}, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}), &trends, "trends"); err != nil {
+		return snapshot, err
+	}
+	trendIDs := make([]string, 0, len(trends))
+	for _, trend := range trends {
+		trendIDs = append(trendIDs, trend.ID)
+	}
+	var trendObservations []storedTrendObservation
+	if err := r.latestPerSubject(ctx, r.trendObservations, "trend_id", trendIDs, &trendObservations); err != nil {
+		return snapshot, err
+	}
+	documentIDs := []string{}
+	for _, topic := range topics {
+		documentIDs = append(documentIDs, topic.RepresentativeDocumentIDs[:min(evidencePerTopic, len(topic.RepresentativeDocumentIDs))]...)
+	}
+	for _, trend := range trends {
+		documentIDs = append(documentIDs, trend.EvidenceDocumentIDs...)
+	}
+	itemOf, err := r.documentItems(ctx, documentIDs)
+	if err != nil {
+		return snapshot, err
+	}
+	items, err := r.evidenceItems(ctx, itemOf)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.Items = items
+	byTopic := map[string][]TopicObservation{}
+	var latest time.Time
+	for _, o := range topicObservations {
+		byTopic[o.TopicID] = append(byTopic[o.TopicID], topicObservation(o))
+		if o.ObservedAt.After(latest) {
+			latest = o.ObservedAt
+		}
+	}
+	for _, topic := range topics {
+		keywords := topic.Keywords
+		if keywords == nil {
+			keywords = []Keyword{}
+		}
+		observations := byTopic[topic.ID]
+		if observations == nil {
+			observations = []TopicObservation{}
+		}
+		snapshot.Topics = append(snapshot.Topics, Topic{ID: topic.ID, Name: topic.Name, CreatedAt: format(topic.CreatedAt),
+			Keywords: keywords, Size: topic.Size, Observations: observations})
+	}
+	byTrend := map[string][]TrendObservation{}
+	for _, o := range trendObservations {
+		sources, reasons := o.Sources, o.Reasons
+		if sources == nil {
+			sources = map[string]int64{}
+		}
+		if reasons == nil {
+			reasons = []string{}
+		}
+		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: o.Status, Score: o.Score,
+			Burst: o.Burst, Velocity: o.Velocity, Spread: o.Spread, Items: o.Items, Sources: sources, Reasons: reasons})
+	}
+	for _, trend := range trends {
+		evidence := []string{}
+		for _, id := range trend.EvidenceDocumentIDs {
+			if item, ok := itemOf[id]; ok && !slices.Contains(evidence, item) {
+				evidence = append(evidence, item)
+			}
+		}
+		observations := byTrend[trend.ID]
+		if observations == nil {
+			observations = []TrendObservation{}
+		}
+		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: trend.Status,
+			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence})
+	}
+	if !latest.IsZero() {
+		value := format(latest)
+		snapshot.UpdatedAt = &value
+	}
+	return snapshot, nil
+}
+
+// topicObservation maps a stored observation; authors are unknown when no channel could be identified.
+func topicObservation(o storedTopicObservation) TopicObservation {
+	var authors *int64
+	if o.Channels > 0 || o.UnknownItems == 0 {
+		value := o.Channels
+		authors = &value
+	}
+	coverage := "Collection coverage unknown."
+	if o.CoverageStart != nil {
+		coverage = fmt.Sprintf("Collection coverage since %s; earlier windows are not observed.", format(*o.CoverageStart))
+	}
+	reasons := o.Reasons
+	if reasons == nil {
+		reasons = []string{}
+	}
+	return TopicObservation{ID: o.ID, At: format(o.ObservedAt), Status: o.Status, EnoughData: o.Conditions.EnoughData, Direction: o.Direction,
+		Items: o.Items, Authors: authors, Platforms: o.Platforms, OutsideSeedRatio: o.OutsideSeedRatio, Reasons: reasons, Coverage: coverage}
+}
+
+// latestPerSubject loads the newest observations per subject, returned oldest first within each subject.
+func (r *Repository) latestPerSubject(ctx context.Context, collection *mongo.Collection, field string, ids []string, target any) error {
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{field: bson.M{"$in": ids}}}},
+		{{Key: "$sort", Value: bson.D{{Key: "observed_at", Value: -1}}}},
+		{{Key: "$group", Value: bson.M{"_id": "$" + field, "rows": bson.M{"$push": "$$ROOT"}}}},
+		{{Key: "$project", Value: bson.M{"rows": bson.M{"$reverseArray": bson.M{"$slice": bson.A{"$rows", maxObservationsPerTopic}}}}}},
+		{{Key: "$unwind", Value: "$rows"}},
+		{{Key: "$replaceRoot", Value: bson.M{"newRoot": "$rows"}}},
+	}
+	cursor, err := collection.Aggregate(ctx, pipeline)
+	if err != nil {
+		return classify(ctx, "aggregate "+collection.Name(), err)
+	}
+	if err := cursor.All(ctx, target); err != nil {
+		return classify(ctx, "decode "+collection.Name(), err)
+	}
+	return nil
+}
+
+// documentItems maps document IDs to their content item IDs.
+func (r *Repository) documentItems(ctx context.Context, documentIDs []string) (map[string]string, error) {
+	var rows []struct {
+		ID     string `bson:"_id"`
+		ItemID string `bson:"content_item_id"`
+	}
+	if err := r.find(ctx, r.documents, bson.M{"_id": bson.M{"$in": documentIDs}}, options.Find().SetProjection(bson.M{"content_item_id": 1}), &rows, "item documents"); err != nil {
+		return nil, err
+	}
+	items := make(map[string]string, len(rows))
+	for _, row := range rows {
+		items[row.ID] = row.ItemID
+	}
+	return items, nil
+}
+
+// evidenceItems builds dashboard items from each item's observations, newest content last.
+func (r *Repository) evidenceItems(ctx context.Context, itemOf map[string]string) ([]Item, error) {
+	ids := []string{}
+	for _, id := range itemOf {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	membership := map[string]*string{}
+	var memberships []struct {
+		ID         string `bson:"_id"`
+		Membership *struct {
+			TopicID *string `bson:"topic_id"`
+		} `bson:"topic_membership"`
+	}
+	if err := r.find(ctx, r.items, bson.M{"_id": bson.M{"$in": ids}}, options.Find().SetProjection(bson.M{"topic_membership": 1}), &memberships, "content items"); err != nil {
+		return nil, err
+	}
+	for _, row := range memberships {
+		if row.Membership != nil {
+			membership[row.ID] = row.Membership.TopicID
+		}
+	}
+	var observations []struct {
+		ItemID      string  `bson:"content_item_id"`
+		Source      string  `bson:"source"`
+		URL         string  `bson:"url"`
+		PublishedAt *string `bson:"published_at"`
+		CollectedAt string  `bson:"collected_at"`
+		Content     struct {
+			Title    *string `bson:"title"`
+			Text     *string `bson:"text"`
+			Language *string `bson:"language"`
+		} `bson:"content"`
+		Author struct {
+			ExternalID  *string `bson:"external_id"`
+			Username    *string `bson:"username"`
+			DisplayName *string `bson:"display_name"`
+		} `bson:"author"`
+		Metrics *struct {
+			ObservedAt string `bson:"observed_at"`
+			Metrics    `bson:",inline"`
+		} `bson:"metrics"`
+		Discovery Discovery `bson:"discovery"`
+	}
+	projection := bson.M{"content_item_id": 1, "source": 1, "url": 1, "published_at": 1, "collected_at": 1, "content.title": 1,
+		"content.text": 1, "content.language": 1, "author": 1, "metrics": 1, "discovery": 1}
+	if err := r.find(ctx, r.observations, bson.M{"content_item_id": bson.M{"$in": ids}},
+		options.Find().SetProjection(projection).SetSort(bson.D{{Key: "content_item_id", Value: 1}, {Key: "collected_at", Value: 1}}), &observations, "observations"); err != nil {
+		return nil, err
+	}
+	items := []Item{}
+	index := map[string]int{}
+	for _, o := range observations {
+		position, seen := index[o.ItemID]
+		if !seen {
+			position = len(items)
+			index[o.ItemID] = position
+			items = append(items, Item{ID: o.ItemID, Observations: []MetricPoint{}, TopicID: membership[o.ItemID]})
+		}
+		item := &items[position]
+		item.Source, item.URL, item.CollectedAt, item.PublishedAt = o.Source, o.URL, o.CollectedAt, o.PublishedAt
+		item.Title, item.Text, item.Language = o.Content.Title, truncate(o.Content.Text), o.Content.Language
+		item.Author = firstNonEmpty(o.Author.DisplayName, o.Author.Username, o.Author.ExternalID)
+		item.Discovery = o.Discovery
+		if o.Metrics != nil {
+			item.Observations = append(item.Observations, MetricPoint{At: o.Metrics.ObservedAt, Metrics: o.Metrics.Metrics})
+			if len(item.Observations) > maxMetricPoints {
+				item.Observations = item.Observations[1:]
+			}
+		}
+	}
+	return items, nil
+}
+
+// find decodes every matching document.
+func (r *Repository) find(ctx context.Context, collection *mongo.Collection, filter bson.M, opts *options.FindOptionsBuilder, target any, name string) error {
+	cursor, err := collection.Find(ctx, filter, opts)
+	if err != nil {
+		return classify(ctx, "find "+name, err)
+	}
+	if err := cursor.All(ctx, target); err != nil {
+		return classify(ctx, "decode "+name, err)
+	}
+	return nil
+}
+
+// truncate bounds long texts (transcripts) in the snapshot.
+func truncate(text *string) *string {
+	if text == nil {
+		return nil
+	}
+	runes := []rune(*text)
+	if len(runes) <= maxTextRunes {
+		return text
+	}
+	value := string(runes[:maxTextRunes]) + "…"
+	return &value
+}
+
+// firstNonEmpty returns the first set author label, or "Unknown author".
+func firstNonEmpty(values ...*string) string {
+	for _, value := range values {
+		if value != nil && *value != "" {
+			return *value
+		}
+	}
+	return "Unknown author"
+}
+
+// format renders a UTC RFC 3339 timestamp.
+func format(value time.Time) string { return value.UTC().Format(time.RFC3339Nano) }
+
+// classify keeps context errors and maps transient driver failures to ErrDatabaseUnavailable.
+func classify(ctx context.Context, operation string, err error) error {
+	switch {
+	case ctx.Err() != nil:
+		return fmt.Errorf("%s: %w", operation, ctx.Err())
+	case mongo.IsNetworkError(err), mongo.IsTimeout(err):
+		return fmt.Errorf("%s: %w", operation, errors.Join(ErrDatabaseUnavailable, err))
+	default:
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+}

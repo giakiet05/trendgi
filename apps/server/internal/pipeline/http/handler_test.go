@@ -37,7 +37,7 @@ type fakeService struct {
 
 func sampleRun() model.PipelineRun {
 	at := time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC)
-	run := model.NewRun(runID, commandID, model.KindIngest, nil, at)
+	run := model.NewRun(runID, commandID, model.KindIngest, nil, nil, nil, at)
 	run.Status = model.RunRunning
 	run.Steps[0].Status = model.StepCompleted
 	run.Steps[0].Attempts = []model.Attempt{{Number: 1, JobID: "job-1", Status: model.StepCompleted, Counts: map[string]int64{"records_sealed": 3}}}
@@ -46,7 +46,7 @@ func sampleRun() model.PipelineRun {
 	return run
 }
 
-func (f *fakeService) CreateRun(_ context.Context, commandID string, kind model.Kind, criteria *model.Criteria) (model.PipelineRun, bool, error) {
+func (f *fakeService) CreateRun(_ context.Context, commandID string, kind model.Kind, criteria *model.Criteria, _ *time.Time) (model.PipelineRun, bool, error) {
 	f.commandID, f.kind, f.criteria = commandID, kind, criteria
 	return sampleRun(), f.created, f.err
 }

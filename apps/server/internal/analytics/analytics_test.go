@@ -1,0 +1,140 @@
+package analytics
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+type fakeReader struct {
+	snapshot Snapshot
+	err      error
+}
+
+func (f fakeReader) Snapshot(context.Context) (Snapshot, error) { return f.snapshot, f.err }
+
+func serve(t *testing.T, reader Reader) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	handler, err := NewHandler(reader, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	router := gin.New()
+	if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+		t.Fatalf("routes: %v", err)
+	}
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot", nil))
+	return recorder
+}
+
+func TestSnapshotHandler(t *testing.T) {
+	if _, err := NewHandler(nil, nil); err == nil {
+		t.Fatal("expected missing dependencies to be rejected")
+	}
+	ok := serve(t, fakeReader{snapshot: Snapshot{Topics: []Topic{}, Trends: []Trend{}, Items: []Item{}}})
+	if ok.Code != http.StatusOK {
+		t.Fatalf("status = %d", ok.Code)
+	}
+	var body struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(ok.Body.Bytes(), &body); err != nil || string(body.Data["topics"]) != "[]" || string(body.Data["updated_at"]) != "null" {
+		t.Fatalf("body = %s", ok.Body.String())
+	}
+	if unavailable := serve(t, fakeReader{err: fmt.Errorf("x: %w", ErrDatabaseUnavailable)}); unavailable.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unavailable status = %d", unavailable.Code)
+	}
+	if failed := serve(t, fakeReader{err: errors.New("boom")}); failed.Code != http.StatusInternalServerError {
+		t.Fatalf("failed status = %d", failed.Code)
+	}
+}
+
+// TestSnapshotReadsProcessorCollections seeds documents shaped like the Python worker writes them.
+func TestSnapshotReadsProcessorCollections(t *testing.T) {
+	uri := os.Getenv("MONGODB_TEST_URI")
+	if uri == "" {
+		t.Skip("MONGODB_TEST_URI is required for MongoDB integration tests")
+	}
+	ctx := context.Background()
+	client, err := mongo.Connect(options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	database := client.Database(fmt.Sprintf("analytics_test_%d", time.Now().UnixNano()))
+	t.Cleanup(func() { _ = database.Drop(ctx); _ = client.Disconnect(ctx) })
+	t1 := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	t2 := t1.Add(6 * time.Hour)
+	insert := func(collection string, documents ...any) {
+		if _, err := database.Collection(collection).InsertMany(ctx, documents); err != nil {
+			t.Fatalf("insert %s: %v", collection, err)
+		}
+	}
+	insert("topics", bson.M{"_id": "topic-a", "name": "vàng, giá", "created_at": t1, "last_seen_at": t2, "size": int32(26),
+		"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "representative_document_ids": bson.A{"doc-1"}})
+	insert("topic_observations",
+		bson.M{"_id": "to-1", "topic_id": "topic-a", "observed_at": t1, "status": "POTENTIAL_TOPIC", "conditions": bson.M{"enough_data": "TRUE"},
+			"direction": "INCREASING", "items": int32(20), "channels": int32(10), "unknown_channel_items": int32(0), "platforms": int32(1),
+			"outside_seed_ratio": 0.5, "reasons": bson.A{"SPREADING_OUTSIDE_SEED"}, "coverage_start": t1.Add(-240 * time.Hour)},
+		bson.M{"_id": "to-2", "topic_id": "topic-a", "observed_at": t2, "status": "LOW_POTENTIAL", "conditions": bson.M{"enough_data": "TRUE"},
+			"direction": "FALLING", "items": int32(2), "channels": int32(0), "unknown_channel_items": int32(2), "platforms": int32(1),
+			"outside_seed_ratio": nil, "reasons": bson.A{}, "coverage_start": nil})
+	insert("trends", bson.M{"_id": "trend-a", "topic_id": "topic-a", "title": "vàng, giá", "status": "FALLING", "created_at": t1,
+		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"}, "analysis": nil})
+	insert("trend_observations",
+		bson.M{"trend_id": "trend-a", "observed_at": t2, "status": "FALLING", "score": nil, "items": int32(2), "sources": bson.M{"news": int32(2)}, "reasons": bson.A{"ACTIVITY_FALLING"}},
+		bson.M{"trend_id": "trend-a", "observed_at": t1, "status": "RISING", "score": 61.5, "burst": 0.4, "velocity": 0.3, "spread": 0.5,
+			"items": int32(20), "sources": bson.M{"news": int32(20)}, "reasons": bson.A{"TREND_DETECTED"}})
+	insert("item_documents", bson.M{"_id": "doc-1", "content_item_id": "item-1"}, bson.M{"_id": "doc-2", "content_item_id": "item-1"})
+	insert("content_items", bson.M{"_id": "item-1", "topic_membership": bson.M{"topic_id": "topic-a", "run_id": "r"}})
+	insert("item_observations",
+		bson.M{"content_item_id": "item-1", "source": "news", "url": "https://example.vn/a", "published_at": "2026-11-04T10:00:00Z",
+			"collected_at": "2026-11-04T11:00:00Z", "content": bson.M{"title": "Giá vàng", "text": "cũ", "language": "vi"},
+			"author": bson.M{"external_id": "example.vn", "display_name": nil}, "metrics": nil,
+			"discovery": bson.M{"method": "rss", "scope": "seed", "target": "feed", "query": nil}},
+		bson.M{"content_item_id": "item-1", "source": "news", "url": "https://example.vn/a", "published_at": "2026-11-04T10:00:00Z",
+			"collected_at": "2026-11-04T13:00:00Z", "content": bson.M{"title": "Giá vàng tăng", "text": "mới", "language": "vi"},
+			"author":    bson.M{"external_id": "example.vn", "display_name": "Example"},
+			"metrics":   bson.M{"observed_at": "2026-11-04T13:00:00Z", "views": int64(10), "likes": nil, "comments": nil, "shares": nil},
+			"discovery": bson.M{"method": "rss", "scope": "seed", "target": "feed", "query": nil}})
+
+	repository, err := NewRepository(database)
+	if err != nil {
+		t.Fatalf("repository: %v", err)
+	}
+	snapshot, err := repository.Snapshot(ctx)
+	if err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	if len(snapshot.Topics) != 1 || len(snapshot.Topics[0].Observations) != 2 || snapshot.Topics[0].Observations[0].Status != "POTENTIAL_TOPIC" {
+		t.Fatalf("topics = %+v", snapshot.Topics)
+	}
+	if latest := snapshot.Topics[0].Observations[1]; latest.Authors != nil || latest.OutsideSeedRatio != nil {
+		t.Fatalf("unknown authors must stay null: %+v", latest)
+	}
+	trend := snapshot.Trends[0]
+	if len(trend.Observations) != 2 || trend.Observations[0].Score == nil || trend.Observations[1].Score != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {
+		t.Fatalf("trend = %+v", trend)
+	}
+	item := snapshot.Items[0]
+	if *item.Title != "Giá vàng tăng" || item.Author != "Example" || len(item.Observations) != 1 || *item.TopicID != "topic-a" {
+		t.Fatalf("item = %+v", item)
+	}
+	if snapshot.UpdatedAt == nil || *snapshot.UpdatedAt != "2026-11-04T18:00:00Z" {
+		t.Fatalf("updated_at = %v", snapshot.UpdatedAt)
+	}
+}

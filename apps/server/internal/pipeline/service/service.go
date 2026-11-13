@@ -24,6 +24,7 @@ type RunStore interface {
 	Latest(context.Context) (*model.PipelineRun, error)
 	Active(context.Context) (*model.PipelineRun, error)
 	LatestCompletedIngest(context.Context) (*model.PipelineRun, error)
+	LatestEvaluatedAt(context.Context) (*time.Time, error)
 	Save(context.Context, model.PipelineRun) (model.PipelineRun, error)
 	RequestControl(context.Context, string, int64, string, time.Time) (model.PipelineRun, error)
 }
@@ -49,6 +50,8 @@ type Options struct {
 	PollInterval time.Duration
 	// UnavailableTimeout turns a job the worker cannot confirm into UNKNOWN.
 	UnavailableTimeout time.Duration
+	// Processing is snapshotted into new runs; nil disables the Processing stage and EVALUATE runs.
+	Processing *model.ProcessingParameters
 }
 
 // Service creates, controls and reconciles pipeline runs.
@@ -75,23 +78,42 @@ func New(runs RunStore, docs DocumentReader, worker Worker, logger *slog.Logger,
 		newID: func() string { return uuid.Must(uuid.NewV7()).String() }}, nil
 }
 
-// CreateRun accepts an idempotent manual run request.
+// CreateRun accepts an idempotent manual run request; evaluatedAt is required for EVALUATE only.
 //
-// Returns the run and true when newly created. Errors: ErrInvalidCommandID,
-// ValidationError, ErrIdempotencyKeyReused, ErrRunAlreadyActive, database errors.
-func (s *Service) CreateRun(ctx context.Context, commandID string, kind model.Kind, criteria *model.Criteria) (model.PipelineRun, bool, error) {
+// Returns the run and true when newly created. Errors: ErrInvalidCommandID, ValidationError,
+// ErrProcessingNotConfigured, ErrEvaluationOutOfOrder, ErrIdempotencyKeyReused, ErrRunAlreadyActive, database errors.
+func (s *Service) CreateRun(ctx context.Context, commandID string, kind model.Kind, criteria *model.Criteria, evaluatedAt *time.Time) (model.PipelineRun, bool, error) {
 	if !isCanonicalUUID(commandID, 7) {
 		return model.PipelineRun{}, false, model.ErrInvalidCommandID
 	}
-	if err := validateRequest(kind, criteria); err != nil {
+	evaluatedAt = utcPointer(evaluatedAt)
+	if err := validateRequest(kind, criteria, evaluatedAt, s.now()); err != nil {
 		return model.PipelineRun{}, false, err
 	}
-	run, created, err := s.runs.Create(ctx, model.NewRun(s.newID(), commandID, kind, criteria, s.now()))
+	if kind == model.KindEvaluate {
+		if s.options.Processing == nil {
+			return model.PipelineRun{}, false, model.ErrProcessingNotConfigured
+		}
+		latest, err := s.runs.LatestEvaluatedAt(ctx)
+		if err != nil {
+			return model.PipelineRun{}, false, err
+		}
+		if latest != nil && evaluatedAt.Before(*latest) {
+			return model.PipelineRun{}, false, model.ErrEvaluationOutOfOrder
+		}
+	}
+	var parameters *model.ProcessingParameters
+	if s.options.Processing != nil {
+		// Copy so the stored snapshot never aliases mutable configuration.
+		snapshot := *s.options.Processing
+		parameters = &snapshot
+	}
+	run, created, err := s.runs.Create(ctx, model.NewRun(s.newID(), commandID, kind, criteria, evaluatedAt, parameters, s.now()))
 	if err != nil {
 		return run, false, err
 	}
 	if !created {
-		if !run.SameCommand(kind, criteria) {
+		if !run.SameCommand(kind, criteria, evaluatedAt) {
 			return model.PipelineRun{}, false, model.ErrIdempotencyKeyReused
 		}
 		return run, false, nil
@@ -422,6 +444,15 @@ func (s *Service) dispatch(ctx context.Context, run *model.PipelineRun, step *mo
 func (s *Service) jobInput(ctx context.Context, run *model.PipelineRun, step model.StepName) (json.RawMessage, error) {
 	input := model.JobInput{Kind: run.Kind}
 	switch {
+	case step.IsProcessing():
+		if run.Sealed == nil || run.Sealed.EvaluatedAt == nil || run.Parameters == nil {
+			return nil, fmt.Errorf("run %s has no sealed evaluation time or parameters for %s", run.ID, step)
+		}
+		evaluated := run.Sealed.EvaluatedAt.UTC().Format(time.RFC3339Nano)
+		input.EvaluatedAt, input.Parameters = &evaluated, run.Parameters
+	case step == model.StepSealInput && run.Kind == model.KindEvaluate:
+		evaluated := run.EvaluatedAt.UTC().Format(time.RFC3339Nano)
+		input.EvaluatedAt = &evaluated
 	case step == model.StepSealInput && run.Kind == model.KindIngest:
 		previous, err := s.runs.LatestCompletedIngest(ctx)
 		if err != nil {
@@ -453,10 +484,25 @@ func (s *Service) finishRun(run *model.PipelineRun, status model.RunStatus, fail
 	s.logger.Info("pipeline run finished", "run_id", run.ID, "status", status)
 }
 
-// validateRequest enforces kind-specific criteria rules.
-func validateRequest(kind model.Kind, criteria *model.Criteria) error {
+// validateRequest enforces kind-specific criteria and evaluation-time rules.
+func validateRequest(kind model.Kind, criteria *model.Criteria, evaluatedAt *time.Time, now time.Time) error {
 	if !kind.IsValid() {
-		return model.NewValidationError("kind", "must be INGEST or REPROCESS")
+		return model.NewValidationError("kind", "must be INGEST, REPROCESS or EVALUATE")
+	}
+	if kind == model.KindEvaluate {
+		if criteria != nil {
+			return model.NewValidationError("criteria", "is only allowed for REPROCESS")
+		}
+		if evaluatedAt == nil {
+			return model.NewValidationError("evaluated_at", "is required for EVALUATE")
+		}
+		if evaluatedAt.After(now) {
+			return model.NewValidationError("evaluated_at", "must not be in the future")
+		}
+		return nil
+	}
+	if evaluatedAt != nil {
+		return model.NewValidationError("evaluated_at", "is only allowed for EVALUATE")
 	}
 	if kind == model.KindIngest {
 		if criteria != nil {

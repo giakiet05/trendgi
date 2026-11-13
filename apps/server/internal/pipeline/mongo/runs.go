@@ -114,6 +114,16 @@ func (r *RunRepository) LatestCompletedIngest(ctx context.Context) (*model.Pipel
 	return r.findOptional(ctx, bson.M{"kind": model.KindIngest, "status": model.RunCompleted}, bson.D{{Key: "finished_at", Value: -1}})
 }
 
+// LatestEvaluatedAt returns the newest evaluation time of a COMPLETED run that evaluated trends.
+func (r *RunRepository) LatestEvaluatedAt(ctx context.Context) (*time.Time, error) {
+	run, err := r.findOptional(ctx, bson.M{"status": model.RunCompleted, "steps.name": model.StepEvaluateTrends,
+		"sealed.evaluated_at": bson.M{"$ne": nil}}, bson.D{{Key: "sealed.evaluated_at", Value: -1}})
+	if err != nil || run == nil {
+		return nil, err
+	}
+	return run.Sealed.EvaluatedAt, nil
+}
+
 // ListActive returns unfinished runs for the tracker.
 func (r *RunRepository) ListActive(ctx context.Context) ([]model.PipelineRun, error) {
 	cursor, err := r.collection.Find(ctx, bson.M{"status": bson.M{"$in": model.ActiveRunStatuses()}}, options.Find().SetSort(bson.D{{Key: "requested_at", Value: 1}}))

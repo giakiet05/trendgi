@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/giakiet05/thesis/apps/server/internal/analytics"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
@@ -51,10 +52,16 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build scraper module: %w", err))
 	}
 
-	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Scrapers)
+	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Processing, cfg.Scrapers)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build pipeline module: %w", err))
+	}
+
+	analyticsHandler, err := analytics.NewModule(mongoClient.Database(), logger)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build analytics module: %w", err))
 	}
 
 	router, err := httpserver.NewRouter(httpserver.Dependencies{
@@ -84,6 +91,10 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("register pipeline module routes: %w", err),
 		)
+	}
+	if err := analyticsHandler.RegisterRoutes(api.Group("/analytics")); err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("register analytics routes: %w", err))
 	}
 
 	return &Application{

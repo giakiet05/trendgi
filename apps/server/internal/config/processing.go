@@ -1,0 +1,176 @@
+package config
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// ProcessingConfig holds the Processing-stage parameters snapshotted into every run.
+//
+// Nothing has an implicit default: when PROCESSING_ENABLED is true every value except the
+// optional TrendScore parameters must be set explicitly (trial values live in .env.example).
+type ProcessingConfig struct {
+	Enabled             bool
+	MaxItemAge          time.Duration
+	ClusterWindow       time.Duration
+	TrendWindow         time.Duration
+	BaselineWindows     int64
+	CoverageStart       *time.Time
+	MinClusterSize      int64
+	MinSamples          int64
+	UMAPNeighbors       int64
+	UMAPComponents      int64
+	Seed                int64
+	TopicMatchThreshold float64
+	// Score holds optional TrendScore parameters keyed n_star, k_b, k_v, rho, w_b, w_v, w_s; missing keys make scores null.
+	Score               map[string]float64
+	MinItemsEnoughData  int64
+	MinChannelsSpread   int64
+	ChangeRatio         float64
+	StableObservations  int64
+	FallingWindowsToEnd int64
+}
+
+// ScoreKeys lists the optional TrendScore parameters in docs/trend.md order.
+var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"}
+
+// loadProcessing reads PROCESSING_* settings; Processing stays disabled unless PROCESSING_ENABLED is true.
+func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
+	enabled, err := strconv.ParseBool(valueOrDefault(lookup, "PROCESSING_ENABLED", "false"))
+	if err != nil {
+		return ProcessingConfig{}, fmt.Errorf("PROCESSING_ENABLED must be true or false")
+	}
+	if !enabled {
+		return ProcessingConfig{}, nil
+	}
+	p := &parser{lookup: lookup}
+	cfg := ProcessingConfig{
+		Enabled:             true,
+		MaxItemAge:          p.hours("PROCESSING_MAX_ITEM_AGE"),
+		ClusterWindow:       p.hours("PROCESSING_CLUSTER_WINDOW"),
+		TrendWindow:         p.hours("PROCESSING_TREND_WINDOW"),
+		BaselineWindows:     p.integer("PROCESSING_BASELINE_WINDOWS", 1),
+		MinClusterSize:      p.integer("PROCESSING_MIN_CLUSTER_SIZE", 2),
+		MinSamples:          p.integer("PROCESSING_MIN_SAMPLES", 1),
+		UMAPNeighbors:       p.integer("PROCESSING_UMAP_NEIGHBORS", 2),
+		UMAPComponents:      p.integer("PROCESSING_UMAP_COMPONENTS", 2),
+		Seed:                p.integer("PROCESSING_SEED", 0),
+		TopicMatchThreshold: p.number("PROCESSING_TOPIC_MATCH_THRESHOLD", 0, 1),
+		Score:               map[string]float64{},
+		MinItemsEnoughData:  p.integer("PROCESSING_MIN_ITEMS_ENOUGH_DATA", 1),
+		MinChannelsSpread:   p.integer("PROCESSING_MIN_CHANNELS_SPREAD", 1),
+		ChangeRatio:         p.number("PROCESSING_CHANGE_RATIO", 1, math.Inf(1)),
+		StableObservations:  p.integer("PROCESSING_STABLE_OBSERVATIONS", 2),
+		FallingWindowsToEnd: p.integer("PROCESSING_FALLING_WINDOWS_TO_END", 1),
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_COVERAGE_START", ""); raw != "" {
+		start, parseErr := time.Parse(time.RFC3339, raw)
+		if parseErr != nil {
+			p.fail(fmt.Errorf("PROCESSING_COVERAGE_START must be an RFC 3339 time"))
+		} else {
+			start = start.UTC()
+			cfg.CoverageStart = &start
+		}
+	}
+	for _, key := range ScoreKeys {
+		name := "PROCESSING_SCORE_" + strings.ToUpper(key)
+		if raw := valueOrDefault(lookup, name, ""); raw != "" {
+			value, parseErr := strconv.ParseFloat(raw, 64)
+			if parseErr != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
+				p.fail(fmt.Errorf("%s must be a non-negative number", name))
+				continue
+			}
+			cfg.Score[key] = value
+		}
+	}
+	if p.err != nil {
+		return ProcessingConfig{}, p.err
+	}
+	return cfg, cfg.validate()
+}
+
+// validate mirrors the worker's ProcessingParameters rules so bad values fail at startup, not mid-run.
+func (c ProcessingConfig) validate() error {
+	if c.ClusterWindow > c.MaxItemAge {
+		return fmt.Errorf("PROCESSING_CLUSTER_WINDOW must not exceed PROCESSING_MAX_ITEM_AGE")
+	}
+	if c.TrendWindow*time.Duration(c.BaselineWindows+1) > c.ClusterWindow {
+		return fmt.Errorf("PROCESSING_TREND_WINDOW * (PROCESSING_BASELINE_WINDOWS + 1) must fit in PROCESSING_CLUSTER_WINDOW")
+	}
+	for _, key := range []string{"n_star", "k_b", "k_v"} {
+		if value, ok := c.Score[key]; ok && value <= 0 {
+			return fmt.Errorf("PROCESSING_SCORE_%s must be positive", strings.ToUpper(key))
+		}
+	}
+	if rho, ok := c.Score["rho"]; ok && rho > 1 {
+		return fmt.Errorf("PROCESSING_SCORE_RHO must be between 0 and 1")
+	}
+	wb, okB := c.Score["w_b"]
+	wv, okV := c.Score["w_v"]
+	ws, okS := c.Score["w_s"]
+	if okB && okV && okS && math.Abs(wb+wv+ws-1) > 1e-6 {
+		return fmt.Errorf("PROCESSING_SCORE_W_B + W_V + W_S must equal 1")
+	}
+	return nil
+}
+
+// parser collects the first error while reading required values.
+type parser struct {
+	lookup lookupFunc
+	err    error
+}
+
+// fail records the first error.
+func (p *parser) fail(err error) {
+	if p.err == nil {
+		p.err = err
+	}
+}
+
+// hours reads a required positive duration made of whole hours.
+func (p *parser) hours(key string) time.Duration {
+	raw, err := parseRequiredString(p.lookup, key)
+	if err != nil {
+		p.fail(err)
+		return 0
+	}
+	value, err := time.ParseDuration(raw)
+	if err != nil || value <= 0 || value%time.Hour != 0 {
+		p.fail(fmt.Errorf("%s must be a positive whole number of hours, e.g. 6h: %q", key, raw))
+		return 0
+	}
+	return value
+}
+
+// integer reads a required integer of at least minimum.
+func (p *parser) integer(key string, minimum int64) int64 {
+	raw, err := parseRequiredString(p.lookup, key)
+	if err != nil {
+		p.fail(err)
+		return 0
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || value < minimum {
+		p.fail(fmt.Errorf("%s must be an integer >= %d: %q", key, minimum, raw))
+		return 0
+	}
+	return value
+}
+
+// number reads a required number in (low, high] (high may be +Inf).
+func (p *parser) number(key string, low, high float64) float64 {
+	raw, err := parseRequiredString(p.lookup, key)
+	if err != nil {
+		p.fail(err)
+		return 0
+	}
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(value) || value <= low || value > high {
+		p.fail(fmt.Errorf("%s must be a number in (%g, %g]: %q", key, low, high, raw))
+		return 0
+	}
+	return value
+}

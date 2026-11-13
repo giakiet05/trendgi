@@ -44,6 +44,9 @@ type JobInput struct {
 	PreviousOffsets []Offset       `json:"previous_offsets"`
 	Offsets         []Offset       `json:"offsets"`
 	Criteria        *CriteriaInput `json:"criteria"`
+	// EvaluatedAt (RFC 3339) and Parameters feed SEAL_INPUT of EVALUATE runs and every Processing step.
+	EvaluatedAt *string               `json:"evaluated_at"`
+	Parameters  *ProcessingParameters `json:"parameters"`
 }
 
 // CriteriaInput is the wire form of Criteria (RFC 3339 timestamps, explicit null sources).
@@ -69,7 +72,7 @@ type JobResult struct {
 	PreprocessingVersion string           `json:"preprocessing_version"`
 }
 
-// JobOutput is the step output the Backend persists (only SEAL_INPUT produces one today).
+// JobOutput is the step output the Backend persists in Sealed (only SEAL_INPUT fields are read).
 type JobOutput struct {
 	Offsets     []Offset       `json:"offsets"`
 	Criteria    *CriteriaInput `json:"criteria"`

@@ -1,0 +1,71 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// processingEnv returns a complete enabled Processing environment.
+func processingEnv() map[string]string {
+	return map[string]string{
+		"PROCESSING_ENABLED": "true", "PROCESSING_MAX_ITEM_AGE": "720h", "PROCESSING_CLUSTER_WINDOW": "168h",
+		"PROCESSING_TREND_WINDOW": "6h", "PROCESSING_BASELINE_WINDOWS": "12", "PROCESSING_MIN_CLUSTER_SIZE": "30",
+		"PROCESSING_MIN_SAMPLES": "2", "PROCESSING_UMAP_NEIGHBORS": "10", "PROCESSING_UMAP_COMPONENTS": "5", "PROCESSING_SEED": "42",
+		"PROCESSING_TOPIC_MATCH_THRESHOLD": "0.75", "PROCESSING_MIN_ITEMS_ENOUGH_DATA": "10", "PROCESSING_MIN_CHANNELS_SPREAD": "3",
+		"PROCESSING_CHANGE_RATIO": "1.5", "PROCESSING_STABLE_OBSERVATIONS": "3", "PROCESSING_FALLING_WINDOWS_TO_END": "2",
+	}
+}
+
+func lookupFrom(values map[string]string) lookupFunc {
+	return func(key string) (string, bool) { value, ok := values[key]; return value, ok }
+}
+
+func TestProcessingDisabledByDefault(t *testing.T) {
+	cfg, err := loadProcessing(lookupFrom(map[string]string{}))
+	if err != nil || cfg.Enabled {
+		t.Fatalf("cfg = %+v err = %v", cfg, err)
+	}
+}
+
+func TestProcessingLoadsExplicitValues(t *testing.T) {
+	env := processingEnv()
+	env["PROCESSING_COVERAGE_START"] = "2026-10-01T00:00:00+07:00"
+	env["PROCESSING_SCORE_N_STAR"], env["PROCESSING_SCORE_W_B"], env["PROCESSING_SCORE_W_V"], env["PROCESSING_SCORE_W_S"] = "10", "0.4", "0.3", "0.3"
+	cfg, err := loadProcessing(lookupFrom(env))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !cfg.Enabled || cfg.TrendWindow != 6*time.Hour || cfg.BaselineWindows != 12 || cfg.TopicMatchThreshold != 0.75 {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	if cfg.CoverageStart == nil || !cfg.CoverageStart.Equal(time.Date(2026, 9, 30, 17, 0, 0, 0, time.UTC)) {
+		t.Fatalf("coverage = %v", cfg.CoverageStart)
+	}
+	if _, ok := cfg.Score["k_b"]; ok || cfg.Score["n_star"] != 10 {
+		t.Fatalf("score = %v", cfg.Score)
+	}
+}
+
+func TestProcessingRejectsInvalidValues(t *testing.T) {
+	cases := map[string]map[string]string{
+		"missing":          {"PROCESSING_TREND_WINDOW": ""},
+		"partial hours":    {"PROCESSING_TREND_WINDOW": "90m"},
+		"cluster too long": {"PROCESSING_CLUSTER_WINDOW": "800h"},
+		"baseline too big": {"PROCESSING_BASELINE_WINDOWS": "40"},
+		"threshold":        {"PROCESSING_TOPIC_MATCH_THRESHOLD": "1.5"},
+		"change ratio":     {"PROCESSING_CHANGE_RATIO": "1"},
+		"weights":          {"PROCESSING_SCORE_W_B": "0.5", "PROCESSING_SCORE_W_V": "0.5", "PROCESSING_SCORE_W_S": "0.5"},
+		"rho":              {"PROCESSING_SCORE_RHO": "2"},
+		"coverage":         {"PROCESSING_COVERAGE_START": "yesterday"},
+	}
+	for name, changes := range cases {
+		env := processingEnv()
+		for key, value := range changes {
+			env[key] = value
+		}
+		if _, err := loadProcessing(lookupFrom(env)); err == nil || !strings.Contains(err.Error(), "PROCESSING_") {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+	}
+}

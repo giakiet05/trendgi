@@ -13,10 +13,12 @@ type Kind string
 const (
 	KindIngest    Kind = "INGEST"
 	KindReprocess Kind = "REPROCESS"
+	// KindEvaluate runs only the Processing stage at a chosen evaluation time (backtests).
+	KindEvaluate Kind = "EVALUATE"
 )
 
 // IsValid reports whether the kind is defined.
-func (k Kind) IsValid() bool { return k == KindIngest || k == KindReprocess }
+func (k Kind) IsValid() bool { return k == KindIngest || k == KindReprocess || k == KindEvaluate }
 
 // RunStatus is the aggregate run state; it mirrors scraper run states.
 type RunStatus string
@@ -85,22 +87,37 @@ const (
 	StepSealInput      StepName = "SEAL_INPUT"
 	StepIngest         StepName = "INGEST"
 	StepBuildDocuments StepName = "BUILD_DOCUMENTS"
+	StepEmbedDocuments StepName = "EMBED_DOCUMENTS"
+	StepDiscoverTopics StepName = "DISCOVER_TOPICS"
+	StepEvaluateTrends StepName = "EVALUATE_TRENDS"
 )
 
-// StageDefinition lists the ordered steps of one stage; Processing has none yet.
+// IsProcessing reports whether the step belongs to the Processing stage (input: evaluated_at + parameters).
+func (s StepName) IsProcessing() bool {
+	return s == StepEmbedDocuments || s == StepDiscoverTopics || s == StepEvaluateTrends
+}
+
+// StageDefinition lists the ordered steps of one stage.
 type StageDefinition struct {
 	Stage Stage
 	Steps []StepName
 }
 
-// Definition returns the ordered stages of a pipeline kind. Adding a Processing
-// step only requires extending this table and a worker handler.
-func Definition(kind Kind) []StageDefinition {
+// Definition returns the ordered stages of a pipeline kind. Processing steps are
+// included only when Processing is enabled; otherwise the stage stays empty ("Not configured").
+func Definition(kind Kind, processing bool) []StageDefinition {
 	preprocessing := []StepName{StepSealInput, StepIngest, StepBuildDocuments}
-	if kind == KindReprocess {
+	switch kind {
+	case KindReprocess:
 		preprocessing = []StepName{StepSealInput, StepBuildDocuments}
+	case KindEvaluate:
+		preprocessing = []StepName{StepSealInput}
 	}
-	return []StageDefinition{{Stage: StagePreprocessing, Steps: preprocessing}, {Stage: StageProcessing, Steps: nil}}
+	var steps []StepName
+	if processing {
+		steps = []StepName{StepEmbedDocuments, StepDiscoverTopics, StepEvaluateTrends}
+	}
+	return []StageDefinition{{Stage: StagePreprocessing, Steps: preprocessing}, {Stage: StageProcessing, Steps: steps}}
 }
 
 // Offset is one sealed half-open Kafka range.
@@ -167,40 +184,44 @@ func (s *Step) LastAttempt() *Attempt {
 
 // PipelineRun is one Backend-owned pipeline execution; the Backend is its sole writer.
 type PipelineRun struct {
-	ID                   string     `bson:"_id"`
-	CommandID            string     `bson:"command_id"`
-	Lock                 string     `bson:"lock"`
-	Kind                 Kind       `bson:"kind"`
-	Trigger              string     `bson:"trigger"`
-	Status               RunStatus  `bson:"status"`
-	Criteria             *Criteria  `bson:"criteria"`
-	Sealed               *Sealed    `bson:"sealed"`
-	PreprocessingVersion string     `bson:"preprocessing_version"`
-	Steps                []Step     `bson:"steps"`
-	ControlRevision      int64      `bson:"control_revision"`
-	ControlAction        string     `bson:"control_action"`
-	ControlRequestedAt   *time.Time `bson:"control_requested_at"`
-	Error                *RunError  `bson:"error"`
-	RequestedAt          time.Time  `bson:"requested_at"`
-	StartedAt            *time.Time `bson:"started_at"`
-	FinishedAt           *time.Time `bson:"finished_at"`
-	UpdatedAt            time.Time  `bson:"updated_at"`
-	Revision             int64      `bson:"revision"`
+	ID        string    `bson:"_id"`
+	CommandID string    `bson:"command_id"`
+	Lock      string    `bson:"lock"`
+	Kind      Kind      `bson:"kind"`
+	Trigger   string    `bson:"trigger"`
+	Status    RunStatus `bson:"status"`
+	Criteria  *Criteria `bson:"criteria"`
+	// EvaluatedAt is the requested evaluation time of an EVALUATE run.
+	EvaluatedAt *time.Time `bson:"evaluated_at"`
+	// Parameters is the Processing snapshot taken at creation; retries reuse it unchanged.
+	Parameters           *ProcessingParameters `bson:"parameters"`
+	Sealed               *Sealed               `bson:"sealed"`
+	PreprocessingVersion string                `bson:"preprocessing_version"`
+	Steps                []Step                `bson:"steps"`
+	ControlRevision      int64                 `bson:"control_revision"`
+	ControlAction        string                `bson:"control_action"`
+	ControlRequestedAt   *time.Time            `bson:"control_requested_at"`
+	Error                *RunError             `bson:"error"`
+	RequestedAt          time.Time             `bson:"requested_at"`
+	StartedAt            *time.Time            `bson:"started_at"`
+	FinishedAt           *time.Time            `bson:"finished_at"`
+	UpdatedAt            time.Time             `bson:"updated_at"`
+	Revision             int64                 `bson:"revision"`
 }
 
 // LockValue is the constant every run stores so a partial unique index admits one active run.
 const LockValue = "pipeline"
 
-// NewRun builds a QUEUED run with every defined step PENDING.
-func NewRun(id, commandID string, kind Kind, criteria *Criteria, now time.Time) PipelineRun {
+// NewRun builds a QUEUED run with every defined step PENDING; nil parameters leave Processing out.
+func NewRun(id, commandID string, kind Kind, criteria *Criteria, evaluatedAt *time.Time, parameters *ProcessingParameters, now time.Time) PipelineRun {
 	steps := []Step{}
-	for _, stage := range Definition(kind) {
+	for _, stage := range Definition(kind, parameters != nil) {
 		for _, name := range stage.Steps {
 			steps = append(steps, Step{Name: name, Stage: stage.Stage, Status: StepPending, Attempts: []Attempt{}})
 		}
 	}
 	return PipelineRun{ID: id, CommandID: commandID, Lock: LockValue, Kind: kind, Trigger: "MANUAL", Status: RunQueued,
-		Criteria: criteria, Steps: steps, RequestedAt: now, UpdatedAt: now, Revision: 1}
+		Criteria: criteria, EvaluatedAt: evaluatedAt, Parameters: parameters, Steps: steps, RequestedAt: now, UpdatedAt: now, Revision: 1}
 }
 
 // CurrentStep returns the first step that is not COMPLETED, or nil when all completed.
@@ -214,8 +235,11 @@ func (r *PipelineRun) CurrentStep() *Step {
 }
 
 // SameCommand reports whether a replayed create request matches this run's intent.
-func (r *PipelineRun) SameCommand(kind Kind, criteria *Criteria) bool {
-	if r.Kind != kind || (r.Criteria == nil) != (criteria == nil) {
+func (r *PipelineRun) SameCommand(kind Kind, criteria *Criteria, evaluatedAt *time.Time) bool {
+	if r.Kind != kind || (r.Criteria == nil) != (criteria == nil) || (r.EvaluatedAt == nil) != (evaluatedAt == nil) {
+		return false
+	}
+	if evaluatedAt != nil && !r.EvaluatedAt.Equal(*evaluatedAt) {
 		return false
 	}
 	if criteria == nil {
@@ -270,7 +294,7 @@ type RunListOptions struct {
 // ValidateRunListOptions rejects unknown enum values and invalid paging.
 func ValidateRunListOptions(o RunListOptions) error {
 	if o.Kind != "" && !o.Kind.IsValid() {
-		return NewValidationError("filter[kind]", "must be INGEST or REPROCESS")
+		return NewValidationError("filter[kind]", "must be INGEST, REPROCESS or EVALUATE")
 	}
 	if o.Status != "" && !o.Status.IsValid() {
 		return NewValidationError("filter[status]", "is not a pipeline run status")
@@ -284,4 +308,41 @@ type RunSummary struct {
 	LatestRun *PipelineRun
 	ActiveRun *PipelineRun
 	Backlog   Backlog
+}
+
+// ScoreParameters are the optional TrendScore parameters; nil values make scores null on the worker.
+type ScoreParameters struct {
+	NStar *float64 `bson:"n_star" json:"n_star"`
+	KB    *float64 `bson:"k_b" json:"k_b"`
+	KV    *float64 `bson:"k_v" json:"k_v"`
+	Rho   *float64 `bson:"rho" json:"rho"`
+	WB    *float64 `bson:"w_b" json:"w_b"`
+	WV    *float64 `bson:"w_v" json:"w_v"`
+	WS    *float64 `bson:"w_s" json:"w_s"`
+}
+
+// LifecycleParameters are the condition and status-transition thresholds.
+type LifecycleParameters struct {
+	MinItemsEnoughData  int64   `bson:"min_items_enough_data" json:"min_items_enough_data"`
+	MinChannelsSpread   int64   `bson:"min_channels_spread" json:"min_channels_spread"`
+	ChangeRatio         float64 `bson:"change_ratio" json:"change_ratio"`
+	StableObservations  int64   `bson:"stable_observations" json:"stable_observations"`
+	FallingWindowsToEnd int64   `bson:"falling_windows_to_end" json:"falling_windows_to_end"`
+}
+
+// ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
+type ProcessingParameters struct {
+	MaxItemAgeHours     int64               `bson:"max_item_age_hours" json:"max_item_age_hours"`
+	ClusterWindowHours  int64               `bson:"cluster_window_hours" json:"cluster_window_hours"`
+	TrendWindowHours    int64               `bson:"trend_window_hours" json:"trend_window_hours"`
+	BaselineWindows     int64               `bson:"baseline_windows" json:"baseline_windows"`
+	CoverageStart       *time.Time          `bson:"coverage_start" json:"coverage_start"`
+	MinClusterSize      int64               `bson:"min_cluster_size" json:"min_cluster_size"`
+	MinSamples          int64               `bson:"min_samples" json:"min_samples"`
+	UMAPNeighbors       int64               `bson:"umap_neighbors" json:"umap_neighbors"`
+	UMAPComponents      int64               `bson:"umap_components" json:"umap_components"`
+	Seed                int64               `bson:"seed" json:"seed"`
+	TopicMatchThreshold float64             `bson:"topic_match_threshold" json:"topic_match_threshold"`
+	Score               ScoreParameters     `bson:"score" json:"score"`
+	Lifecycle           LifecycleParameters `bson:"lifecycle" json:"lifecycle"`
 }
