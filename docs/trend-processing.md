@@ -78,6 +78,13 @@ published_at < T - max_item_age
 
 Item quá cũ vẫn có thể được giữ ở raw data hoặc lưu metadata tối thiểu để audit. Việc lưu record và việc cho record tham gia phát hiện trend là hai quyết định khác nhau.
 
+Triển khai (12/11/2026):
+- Ngưỡng được áp dụng ở bước chọn input của stage Processing, không cắt ở Preprocessing.
+- Mỗi run, Backend snapshot `PROCESSING_MAX_ITEM_AGE` và `PROCESSING_CLUSTER_WINDOW`, với `cluster_window ≤ max_item_age`. Chỉ document có `T − cluster_window ≤ published_at ≤ T` mới được embedding và gom cụm.
+- Topic không được thấy lại trong `max_item_age` sẽ không còn được khớp.
+- Trend `ENDED`/`DISMISSED` quá `max_item_age` chuyển sang `ARCHIVED`.
+- Xem [ADR-0012](adr/0012-processing-bertopic-without-bertrend.md).
+
 ### 4.2. Lý do chọn threshold
 
 Trend trực tuyến thường cần thể hiện hoạt động đáng kể trong khoảng gần hiện tại. Nếu một topic bắt đầu tăng nhẹ từ vài tháng trước nhưng hiện vẫn đang tăng mạnh, cửa sổ gần hiện tại vẫn phải thể hiện được:

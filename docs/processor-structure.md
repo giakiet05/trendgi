@@ -4,7 +4,7 @@
 
 ## 1. Mục tiêu và phạm vi đã chốt
 
-Module Processor gồm hai stage: Preprocessing và Processing. Trước mắt thiết kế và triển khai Preprocessing; stage Processing được xem là blackbox, chưa chốt BERTopic, BERTrend hoặc các step bên trong.
+Module Processor gồm hai stage: Preprocessing và Processing. Stage Processing (EMBED_DOCUMENTS → DISCOVER_TOPICS → EVALUATE_TRENDS) dùng BERTopic với encoder e5 trên Modal và tự quản lý Topic/Trend theo `trend.md`, không dùng thư viện BERTrend ([ADR-0012](adr/0012-processing-bertopic-without-bertrend.md)); chi tiết ở mục Processing bên dưới.
 
 Backend quản lý pipeline: tạo run, điều phối từng step và quyết định retry hoặc cancellation. Processor thực thi step và trực tiếp đọc/ghi data, không truyền toàn bộ dataset qua Backend để lưu trữ. Processor không tự quyết định chuyển sang step tiếp theo của pipeline.
 
@@ -79,12 +79,26 @@ Event phát lại có cùng `event_id` không tạo bản mới. Metrics, tác g
 | `analysis_text` | string | Text đã làm sạch và ghép. |
 | `text_parts` | array | Các phần đã ghép (`title`, `text`, `transcript`, `tags`) và observation nguồn của từng phần. |
 | `char_length` | int | Độ dài `analysis_text`. |
+| `channel` | string hoặc null | `source:author` của observation chính (Threads dùng username). |
 | `flags.empty_text` | bool | Không có text dùng được; vẫn lưu nhưng không đem đi embedding. |
 | `flags.short_text` | bool | Bài ngắn, chỉ phục vụ thống kê, không loại. |
+| `flags.bot_author` | bool | Tác giả là bot đã biết (v2: `threads:meta.ai`); không vào Processing. |
+| `flags.reply` | bool | Bài Threads trả lời tài khoản khác (mở đầu bằng dòng `@handle`); không vào Processing. |
+| `flags.low_content` | bool | Sau khi bỏ hashtag boilerplate, mention và URL còn dưới 6 từ; không vào Processing. |
+| `removed_hashtags` | array | Hashtag boilerplate đã bỏ khỏi `analysis_text` (raw giữ nguyên). |
 | `built_by_run_id` | string | Run đã build document. |
 | `built_at` | date | Thời điểm build. |
 
 Embedding vector và kết quả gán topic không thuộc `item_documents`; chúng thuộc stage Processing.
+
+### Dọn rác (preprocessing v2, 13/11/2026)
+
+Dữ liệu cào theo kênh và theo keyword chứa nhiều bài không mang chủ đề. Rác không bị xóa: document vẫn được lưu, chỉ gắn flag và bị Processing bỏ qua; raw observation không đổi. Quy tắc nằm trong `preprocessing/cleaning.py` và là một phần của `PREPROCESSING_VERSION`.
+
+- Bỏ khỏi `analysis_text` hashtag câu view chung (`#xuhuong`, `#fyp`, `#tiktoknews`…) và hashtag "chữ ký" của kênh: hashtag có trong ít nhất 50% item của một kênh có từ 5 item trở lên (ví dụ `#theanh28`, `#mznews`). Chữ ký được tính trên toàn bộ item đã lưu của kênh ở BUILD_DOCUMENTS. Bỏ dòng `/` đứng riêng (dấu ngăn thẻ Threads). Dòng nhãn chủ đề đầu bài Threads do tác giả gắn nên được giữ.
+- Gắn flag `bot_author`, `reply`, `low_content` như bảng trên. Hashtag nội dung còn lại được tính là từ, nên bài chỉ có `#halloween #buivien` vẫn được giữ.
+- Kết quả trên bộ 66k: 727 bài bot, 2.356 reply, 1.527 bài ít nội dung; 12.076 bài được bỏ hashtag; 260 kênh có chữ ký.
+- Chưa xử lý bài lạc query của keyword search (ví dụ shop "hoa tuoi ha noi" trả về cho "bigbang hà nội"); việc này cần so độ liên quan theo nghĩa nên thuộc Processing, làm sau.
 
 ### Event không hợp lệ
 
@@ -114,7 +128,7 @@ Preprocessing đã được triển khai tại `apps/processor`; cách chạy v�
 
 Đảo quyết định trước đó (Processor tạo run): **Backend sở hữu và điều phối pipeline, Processor là worker chạy từng step**, cùng cơ chế với scraper.
 
-- Backend lưu `pipeline_runs`, mỗi run gồm stage Preprocessing (SEAL_INPUT → INGEST → BUILD_DOCUMENTS, hoặc SEAL_INPUT → BUILD_DOCUMENTS khi reprocess) và stage Processing (chưa có step, hiển thị "Not configured"). Chỉ một run chưa kết thúc tại một thời điểm.
+- Backend lưu `pipeline_runs`, mỗi run gồm stage Preprocessing (SEAL_INPUT → INGEST → BUILD_DOCUMENTS, hoặc SEAL_INPUT → BUILD_DOCUMENTS khi reprocess) và stage Processing (EMBED_DOCUMENTS → DISCOVER_TOPICS → EVALUATE_TRENDS khi Backend bật `PROCESSING_ENABLED`; tắt thì stage rỗng, hiển thị "Not configured"). Kind EVALUATE chỉ seal thời điểm T rồi chạy Processing. Chỉ một run chưa kết thúc tại một thời điểm.
 - Mỗi lần chạy một step là một job: Backend ghi `job_id` và input vào MongoDB rồi gửi `POST /internal/jobs`; tracker đọc `GET /internal/jobs/{id}` và giao step kế khi step trước `COMPLETED`.
 - Pause có hiệu lực ở ranh giới step; resume giao step kế. Cancel dừng job đang chạy qua Spark job group và kết thúc run. Retry (run `FAILED` hoặc `UNKNOWN`) tạo attempt mới cho đúng step lỗi với input đã seal. Run `CANCELLED` là trạng thái cuối.
 - Worker restart làm mất job trong RAM, Backend ghi `UNKNOWN / JOB_LOST`; worker không phản hồi quá thời hạn thì `UNKNOWN / WORKER_UNAVAILABLE`.
@@ -163,7 +177,7 @@ Các trách nhiệm dự kiến tách trong code:
 2. Checkpoint bên trong step dài, giới hạn số lần retry và lịch chạy tự động.
 3. Đánh giá thứ tự ghép text và tiêu chí reprocess hiện tại bằng thực nghiệm.
 4. Retention của MongoDB và xử lý `source-health`.
-5. Cách Processing chọn phiên bản `item_documents` để đọc.
+5. ~~Cách Processing chọn phiên bản `item_documents` để đọc.~~ Đã chốt: Processing đọc `PREPROCESSING_VERSION` hiện hành của worker.
 
 Đã chốt tại mục 3: danh sách step và output, nơi quản lý offset, dedup observation, versioning document, xử lý event không hợp lệ và quy tắc chọn observation.
 
@@ -187,6 +201,24 @@ Các kiểm chứng trên chưa được thực hiện cho module Processor.
 - [Chính sách lưu item từ Kafka](kafka-db.md).
 - [Quy tắc xử lý data cho trend](trend-processing.md).
 - [Preprocessing thử nghiệm](preprocessing.md), chưa phải implementation của service.
-- [Experiment BERTrend](../experiments/bertrend/README.md), chưa quyết định tích hợp vào Processing.
+- [Experiment BERTrend](../experiments/bertrend/README.md): không tích hợp thư viện; chỉ tái hiện nhãn noise/weak/strong làm baseline đánh giá (ADR-0012).
 
 Tài liệu này ghi nhận cuộc thảo luận hiện tại, không thay thế toàn bộ contract database hoặc kiến trúc đã có. Các điểm khác biệt phải được đối chiếu và đồng bộ trước khi triển khai; chưa coi các ngưỡng thử nghiệm hay đề xuất ở đây là mặc định đã duyệt.
+
+## Processing (từ 12/11/2026)
+
+Thời điểm đánh giá T được seal ở SEAL_INPUT: lúc seal với INGEST/REPROCESS, hoặc giá trị chọn khi tạo run EVALUATE. Tham số `PROCESSING_*` được Backend snapshot vào run. Mọi step đọc document của `PREPROCESSING_VERSION`, không mang flag loại trừ (`empty_text`, `bot_author`, `reply`, `low_content`), có `published_at` trong `[T − cluster_window, T]`. Vector embedding lưu kèm hash của text; document được build lại với text khác sẽ được embed lại thay vì dùng vector cũ.
+
+| Step | Việc làm | Ghi |
+| --- | --- | --- |
+| EMBED_DOCUMENTS | Embed document chưa có vector của encoder hiện tại; gửi Modal theo chunk, ghi ngay từng chunk | `document_embeddings` (`_id = doc:identity_key`) |
+| DISCOVER_TOPICS | BERTopic (UMAP, HDBSCAN, c-TF-IDF) trên vector có sẵn; khớp cụm với topic cũ cùng không gian embedding, đã thấy trong `max_item_age`, theo cosine một-một | `topics`, `topic_assignments` (theo run), `content_items.topic_membership` |
+| EVALUATE_TRENDS | Đếm theo cửa sổ `trend_window`, tính baseline, channel, B/V/D/S và TrendScore; đánh giá topic; tạo hoặc cập nhật trend; archive trend đã kết thúc quá `max_item_age` | `topic_observations`, `trends`, `trend_observations` |
+
+Quy tắc chính:
+- ID của observation và của topic/trend mới là UUIDv5 theo run, nên retry ghi đè đúng bản của mình.
+- Trạng thái "trước run" được đọc qua `*_before` (`centroid_before`, `status_before`, `inactive_streak_before`).
+- Cửa sổ bắt đầu trước `coverage_start` được coi là chưa quan sát (null).
+- `coverage_start` mặc định là `collected_at` nhỏ nhất. Khi backtest bộ crawl một lần thì đặt `PROCESSING_COVERAGE_START`.
+- Nhãn BERTrend-style chỉ lưu ở `topic_observations.evaluation.bertrend` để so sánh.
+- Backend chỉ đọc các collection này, qua `GET /api/v1/analytics/snapshot`.

@@ -1,6 +1,7 @@
 # ADR-0003: ViSoBERT, UMAP, and HDBSCAN for Vietnamese topic clustering
 
-> Status: Accepted · Date: 2026-10-13 (concise revision) · Governing SAD: [Sections 2 and 5](../03-architecture.md)
+> Status: Superseded by [ADR-0012](0012-processing-bertopic-without-bertrend.md) (2026-11-12): ViSoBERT with mean pooling merged distinct topics; the encoder is multilingual-e5-large-instruct.<br>
+> Original: Accepted · Date: 2026-10-13 (concise revision) · Governing SAD: [Sections 2 and 5](../03-architecture.md)
 
 ## Context
 
