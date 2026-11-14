@@ -2,31 +2,120 @@ import { RunControls } from './run-controls';
 import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { CircleAlert, Copy, Image, ImageOff, RefreshCw, Target, Upload } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { usePreferences } from '../../app/context';
 import { scraperApi } from '../../data/scraper-api';
 import { isActiveRun, sourceNames, sources, runScopeNames, type ScraperRun } from '../../data/contracts';
-import { Badge, BackLink, Button, Empty, Field, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Stat, statusNames } from '../../components/ui';
-import { date, number, pageNumber } from '../../lib/format';
+import { Badge, BackLink, Button, Empty, Field, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time, statusNames } from '../../components/ui';
+import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
 
-/** Render aggregate execution history without treating acceptance as completion. */
+/** Scope label of a run; News only has seeds. */
+function scopeLabel(run: ScraperRun): string { return run.source === 'news' ? 'Seeds only' : runScopeNames[run.target_scope || 'ALL']; }
+
+/** Execution history: source and outcome first, identifiers as secondary text. */
 export function RunTable({ runs }: { runs: ScraperRun[] }) {
-  return runs.length ? <div className="table-wrap"><table><thead><tr><th>Collection run</th><th>Source</th><th>Run status</th><th>Collection health</th><th>Items published</th><th>Requested at</th></tr></thead><tbody>{runs.map(run => <RecordRow key={run.id} to={`/admin/runs/${run.id}`}><td><Link className="record-title" to={`/admin/runs/${run.id}`}>Run {run.id.slice(-8)}</Link><small>{run.trigger} · {run.source === 'news' ? 'Seeds only' : runScopeNames[run.target_scope || 'ALL']} · Config r{run.config_revision}</small></td><td><SourceBadge source={run.source}/></td><td><Badge value={run.status}/></td><td><Badge value={run.health_status}/></td><td className="numeric">{number(run.counts.items_published)}</td><td className="muted nowrap">{date(run.requested_at)}</td></RecordRow>)}</tbody></table></div> : <Empty title="No matching scraper runs"/>;
+  if (!runs.length) return <Empty title="No matching scraper runs" description="No run matches the filters, or no run has been started yet."/>;
+  return <div className="table-wrap"><table><thead><tr><th>Run</th><th>Status</th><th>Health</th><th className="numeric">Posts</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
+    {runs.map(run => <RecordRow key={run.id} to={`/admin/runs/${run.id}`}>
+      <td><Link className="record-title run-title" to={`/admin/runs/${run.id}`}><SourceBadge source={run.source}/></Link><small>{scopeLabel(run)} · {run.trigger.toLowerCase()} · <code>{run.id.slice(-8)}</code></small></td>
+      <td><Badge value={run.status}/></td>
+      <td>{run.health_status ? <Badge value={run.health_status}/> : <span className="muted">—</span>}</td>
+      <td className="numeric strong">{number(run.counts.items_published)}</td>
+      <td className="muted nowrap">{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
+      <td className="muted nowrap"><Time value={run.requested_at}/></td>
+    </RecordRow>)}
+  </tbody></table></div>;
 }
 
 /** Browse cross-source runs using only the server's supported closed query fields. */
 export function RunsPage() {
   const { mode } = usePreferences(), filters = useFilters(), visible = useVisible();
-  const options = {'filter[source]':filters.params.get('source') || undefined,'filter[status]':filters.params.get('status') || undefined,'filter[trigger]':filters.params.get('trigger') || undefined,'page[number]':pageNumber(filters.params.get('page')),'page[size]':10,sort:filters.params.get('sort') || '-requested_at'};
-  const query = useQuery({queryKey:['scraper',mode,'runs',options],queryFn:({signal}) => scraperApi(mode).runs(options,signal),refetchInterval:query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? 2000 : false});
-  return <><PageHeading title="Scraper runs" description="Dispatch metadata and aggregate counters. Content is published separately to Kafka." live={mode === 'hybrid'} action={<Button variant="secondary" onClick={() => {void query.refetch();}}><RefreshCw size={15}/>Refresh</Button>}/><Panel><div className="filters"><Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source',e.target.value)}><option value="">All sources</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field><Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status',e.target.value)}><option value="">All statuses</option>{['QUEUED','RUNNING','PAUSE_REQUESTED','PAUSED','RESUME_REQUESTED','CANCEL_REQUESTED','CANCELLED','COMPLETED','FAILED','UNKNOWN'].map(status => <option key={status} value={status}>{statusNames[status]}</option>)}</select></Field><Field label="Trigger"><select value={filters.params.get('trigger') || ''} onChange={e => filters.set('trigger',e.target.value)}><option value="">All triggers</option><option value="MANUAL">Manual</option><option value="SCHEDULED">Scheduled</option></select></Field><Field label="Sort by"><select value={options.sort} onChange={e => filters.set('sort',e.target.value)}><option value="-requested_at">Newest request</option><option value="requested_at">Oldest request</option><option value="-finished_at">Latest finish</option><option value="status">Status A–Z</option></select></Field></div><QueryState query={query}>{query.data && <><RunTable runs={query.data.items}/><Pagination page={query.data.page} onPage={value => filters.set('page',String(value))}/></>}</QueryState></Panel></>;
+  const options = { 'filter[source]': filters.params.get('source') || undefined, 'filter[status]': filters.params.get('status') || undefined, 'filter[trigger]': filters.params.get('trigger') || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 10, sort: filters.params.get('sort') || '-requested_at' };
+  const query = useQuery({ queryKey: ['scraper', mode, 'runs', options], queryFn: ({ signal }) => scraperApi(mode).runs(options, signal), refetchInterval: query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? 2000 : false });
+  return <>
+    <PageHeading title="Scraper runs" description="Collection runs of every source; posts go to Kafka, runs keep only counters." action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
+    <Panel>
+      <div className="filters">
+        <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">All sources</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>
+        <Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status', e.target.value)}><option value="">All statuses</option>{['QUEUED', 'RUNNING', 'PAUSE_REQUESTED', 'PAUSED', 'RESUME_REQUESTED', 'CANCEL_REQUESTED', 'CANCELLED', 'COMPLETED', 'FAILED', 'UNKNOWN'].map(status => <option key={status} value={status}>{statusNames[status]}</option>)}</select></Field>
+        <Field label="Trigger"><select value={filters.params.get('trigger') || ''} onChange={e => filters.set('trigger', e.target.value)}><option value="">All triggers</option><option value="MANUAL">Manual</option><option value="SCHEDULED">Scheduled</option></select></Field>
+        <Field label="Sort by"><select value={options.sort} onChange={e => filters.set('sort', e.target.value)}><option value="-requested_at">Newest request</option><option value="requested_at">Oldest request</option><option value="-finished_at">Latest finish</option><option value="status">Status A–Z</option></select></Field>
+      </div>
+      <QueryState query={query}>{query.data && <><RunTable runs={query.data.items}/><Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/></>}</QueryState>
+    </Panel>
+  </>;
+}
+
+/** Requested → started → finished as a horizontal stepper, with the wait and run durations between steps. */
+function RunStepper({ run }: { run: ScraperRun }) {
+  const steps: [string, string | null][] = [['Requested', run.requested_at], ['Started', run.started_at], ['Finished', run.finished_at]];
+  return <ol className="run-stepper">{steps.map(([label, at], index) => <li key={label} className={at ? 'done' : ''}>
+    <span className="stepper-dot"/>
+    <strong>{label}</strong>
+    <span className="muted">{at ? date(at) : '—'}</span>
+    {index > 0 && steps[index - 1][1] && at && <span className="stepper-gap">{index === 1 ? 'waited' : 'ran'} {elapsed(steps[index - 1][1], at)}</span>}
+  </li>)}</ol>;
+}
+
+/** Targets of a run as one bar: succeeded and failed shares of the requested targets. */
+function TargetBar({ requested, failed }: { requested: number; failed: number }) {
+  const ok = Math.max(0, requested - failed), label = `${number(requested)} targets · ${number(failed)} failed`;
+  return <div className="target-bar"><div className="bar-track" role="img" aria-label={label}>{requested > 0 && <><span className="ok" style={{ width: `${(ok / requested) * 100}%` }}/><span className="failed" style={{ width: `${(failed / requested) * 100}%` }}/></>}</div><span className="muted">{label}</span></div>;
+}
+
+/** One image-archival figure with its icon; only rendered when the scraper reported media counters. */
+function MediaFigure({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return <div className="media-figure">{icon}<strong>{value}</strong><span>{label}</span></div>;
+}
+
+/** Copy an identifier to the clipboard; the button stays usable without clipboard permission. */
+function CopyId({ value }: { value: string }) {
+  return <button type="button" className="copy-id" aria-label={`Copy ${value}`} title="Copy" onClick={() => { void navigator.clipboard?.writeText(value).catch(() => undefined); }}><Copy size={13}/></button>;
 }
 
 /** Poll a specific run only while active and visible, preserving UNKNOWN outcomes. */
 export function RunDetailPage() {
-  const {id = ''} = useParams(), {mode} = usePreferences(), visible = useVisible();
-  const query = useQuery({queryKey:['scraper',mode,'run',id],queryFn:({signal}) => scraperApi(mode).run(id,signal),refetchInterval:query => visible && isActiveRun(query.state.data?.status) ? 2000 : false});
-  const run = query.data;
-  return <><BackLink to="/admin/runs">Scraper runs</BackLink><PageHeading title={run ? `${sourceNames[run.source]} · Run ${run.id.slice(-8)}` : 'Run details'} description="Updates every 2 seconds while the run is active and the page is visible." live={mode === 'hybrid'} action={<Button variant="secondary" onClick={() => {void query.refetch();}}><RefreshCw size={15}/>Refresh</Button>}/><QueryState query={query}>{run && <><RunControls run={run}/><div className="stats-grid"><Stat label="Run status" value={<Badge value={run.status}/>} detail="Command execution status"/><Stat label="Collection health" value={<Badge value={run.health_status}/>} detail="Observed collection completeness, when available"/><Stat label="Requested / failed targets" value={`${number(run.counts.targets_requested)} / ${number(run.counts.targets_failed)}`} detail="Aggregated from the poll snapshot"/><Stat label="Items published" value={number(run.counts.items_published)} detail="As reported by the scraper delivery result"/></div><Panel title="Image archival"><div className="stats-grid"><Stat label="Images discovered" value={number(run.counts.media_discovered)} detail="Observed image references"/><Stat label="Images stored" value={number(run.counts.media_stored)} detail="References ready for use, including reused objects"/><Stat label="Images failed" value={number(run.counts.media_failed)} detail="References that could not be archived"/><Stat label="New bytes uploaded" value={number(run.counts.media_bytes_stored)} detail="Bytes uploaded during this run"/><Stat label="Items with incomplete media" value={number(run.counts.items_media_incomplete)} detail="Image collection is partial or unconfirmed"/></div>{run.counts.media_discovered == null && <p>Image archival was not reported for this run.</p>}</Panel>{run.status === 'UNKNOWN' && <Notice>The outcome is unconfirmed. UNKNOWN does not mean failed or no items in Kafka.</Notice>}{run.status === 'FAILED' && run.counts.items_published > 0 && <Notice>This run stopped early. The confirmed published items remain in Kafka.</Notice>}{run.error && <Notice><strong>{run.error.code}</strong><p>{run.error.message}</p></Notice>}<div className="two-col"><Panel title="Execution timeline"><ol className="run-timeline">{[['Requested',run.requested_at],['Started',run.started_at],['Finished',run.finished_at]].map(([label,time]) => <li key={label}><span className={time ? 'timeline-dot complete' : 'timeline-dot'}/><div><strong>{label}</strong><p>{date(time)}</p></div></li>)}</ol></Panel><Panel title="Identifiers and configuration"><dl className="definition-list"><dt>Run ID</dt><dd><code>{run.id}</code></dd><dt>Command ID</dt><dd><code>{run.command_id}</code></dd><dt>Scraper poll ID</dt><dd><code>{run.scraper_poll_id || 'Not received'}</code></dd><dt>Trigger</dt><dd>{run.trigger}</dd><dt>Target scope</dt><dd>{run.source === 'news' ? 'Seeds only' : runScopeNames[run.target_scope || 'ALL']}</dd><dt>Config revision</dt><dd>{run.config_revision}</dd></dl><Link className="text-link" to={`/admin/scrapers/${run.source}`}>Open source configuration</Link></Panel></div><Notice>Runs contain metadata and counters only. Scrapers do not persist items to MongoDB; the Processor will persist accepted items later.</Notice></>}</QueryState></>;
+  const { id = '' } = useParams(), { mode } = usePreferences(), visible = useVisible();
+  const query = useQuery({ queryKey: ['scraper', mode, 'run', id], queryFn: ({ signal }) => scraperApi(mode).run(id, signal), refetchInterval: query => visible && isActiveRun(query.state.data?.status) ? 2000 : false });
+  const run = query.data, media = run?.counts;
+  return <>
+    <BackLink to="/admin/runs">Scraper runs</BackLink>
+    <PageHeading title={run ? `${sourceNames[run.source]} run` : 'Run details'} description={run ? `Run ${run.id.slice(-8)} · ${scopeLabel(run)}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
+    <QueryState query={query}>{run && media && <>
+      <RunControls run={run}/>
+      <section className="panel run-hero">
+        <div className="run-hero-figure"><SourceBadge source={run.source}/><div><strong>{number(run.counts.items_published)}</strong><span>posts published{run.started_at ? ` in ${elapsed(run.started_at, run.finished_at)}` : ''}</span></div></div>
+        <div className="run-hero-states"><span className="muted">Status</span><Badge value={run.status}/><span className="muted">Health</span>{run.health_status ? <Badge value={run.health_status}/> : <span className="muted">—</span>}</div>
+        <TargetBar requested={run.counts.targets_requested} failed={run.counts.targets_failed}/>
+        <RunStepper run={run}/>
+      </section>
+      {run.status === 'UNKNOWN' && <Notice>The outcome is unconfirmed. UNKNOWN does not mean failed or no items in Kafka.</Notice>}
+      {run.status === 'FAILED' && run.counts.items_published > 0 && <Notice>This run stopped early. The confirmed published items remain in Kafka.</Notice>}
+      {run.error && <Notice><strong>{run.error.code}</strong><p>{run.error.message}</p></Notice>}
+      {media.media_discovered == null ? <p className="muted media-missing"><ImageOff size={15}/>Image archival was not reported for this run.</p> : <Panel title="Image archival">
+        <div className="media-figures">
+          <MediaFigure icon={<Image size={16}/>} label="Images discovered" value={number(media.media_discovered)}/>
+          <MediaFigure icon={<Target size={16}/>} label="Images stored" value={number(media.media_stored)}/>
+          <MediaFigure icon={<CircleAlert size={16}/>} label="Images failed" value={number(media.media_failed)}/>
+          <MediaFigure icon={<Upload size={16}/>} label="New bytes uploaded" value={number(media.media_bytes_stored)}/>
+          <MediaFigure icon={<ImageOff size={16}/>} label="Items with incomplete media" value={number(media.items_media_incomplete)}/>
+        </div>
+      </Panel>}
+      <Panel title="Identifiers and configuration">
+        <dl className="definition-list">
+          <dt>Trigger</dt><dd>{run.trigger === 'MANUAL' ? 'Manual' : 'Scheduled'}</dd>
+          <dt>Target scope</dt><dd>{scopeLabel(run)}</dd>
+          <dt>Config revision</dt><dd>{run.config_revision}</dd>
+        </dl>
+        <details className="tech-details"><summary>Technical identifiers</summary><dl className="definition-list">
+          <dt>Run ID</dt><dd><code>{run.id}</code><CopyId value={run.id}/></dd>
+          <dt>Command ID</dt><dd><code>{run.command_id}</code><CopyId value={run.command_id}/></dd>
+          <dt>Scraper poll ID</dt><dd>{run.scraper_poll_id ? <><code>{run.scraper_poll_id}</code><CopyId value={run.scraper_poll_id}/></> : 'Not received'}</dd>
+        </dl></details>
+        <Link className="text-link" to={`/admin/scrapers/${run.source}`}>Open source configuration</Link>
+      </Panel>
+    </>}</QueryState>
+  </>;
 }

@@ -264,3 +264,20 @@ Verified in Docker: typecheck, lint and 72 unit/component tests; 24 demo-mode br
 - In hybrid mode the user pages (Overview, Trends, Topics, Items) read `GET /api/v1/analytics/snapshot` through `useAnalytics()` (`src/data/analytics-api.ts`); demo mode keeps the synthetic store. Trend analysis stays empty until an LLM step exists.
 
 Verified on 2026-11-12 in Docker: typecheck, lint, 74 unit/component tests, and 26 browser tests (1 skipped) including the new evaluate scenario.
+
+## Topic-centric user pages (2026-11-13)
+
+- Topics are the centre of the user workspace: the list shows keywords, size, source mix and a daily sparkline (largest first); the detail page shows posts per day by source, keyword weights, representative posts and a random sample for judging coherence. Overview ranks the largest topics and explains an empty trend list instead of showing zeros.
+- Live data is the default and carries no badge; demo mode is flagged once in the top bar (hidden on phones, where the page heading flags it) and the data mode is changed in System. The context bar and top-bar mode selector were removed.
+- Posts without a title (TikTok, Threads) show the opening of their text; metrics that were never observed are hidden rather than shown as "Not available".
+- Admin fixes: Evaluate runs are labelled as such (overview card and run input panel), the document list defaults to the current preprocessing version, and the overview counts only current-version documents.
+- The stylesheet is formatted one declaration per line and its type scale starts at 11px. The demo store moved to `thesis.dashboard.demo.v4` (topics gained keywords, size, sources, daily activity and member IDs).
+
+- Admin, shared components: `Stat` shows label and value only (explanations sit in an info tooltip, short context in `note`, missing values as a small dash); `Badge` pairs every status with an icon; `Time` shows relative time ("25 min ago") with the absolute UTC+7 time on hover.
+- Admin, Operations overview and Scrapers: one tile per source with a single verdict (`sourceHealth`: configuration and reachability first, then an active run, then the latest outcome), the posts of the latest run and three signal icons (service, configuration, collection health). The latest pipeline run is a strip of step icons beside the Kafka backlog and current document count; recent scraper runs are one line each.
+
+- Admin, Scraper runs: the source is the row title (identifiers are secondary), with health, posts, duration and relative time; the detail page leads with posts published, a target success bar and a requested → started → finished stepper. Image counters appear only when reported; identifiers sit in a collapsed "Technical identifiers" block with copy buttons.
+- Admin, Pipeline: stored data reads as a flow (raw observations → items → documents), the Kafka backlog as per-source bars (offsets collapsed), runs show a kind icon, a one-line output and the duration, steps carry icons, and step counters render as a grid.
+- Admin, scraper configuration: fields are grouped (Status, Schedule, Optional content, Limits, Timeouts, Pacing) with icons; the default is the placeholder and a hint ("Default 100 · saved 200") appears only for saved overrides. Seed/keyword edit actions are icon buttons; enable/disable buttons keep their action colors.
+
+Verified on 2026-11-13 in Docker: typecheck, lint, 84 unit/component tests, and 26 browser tests (`dashboard.spec.ts`, `navigation.spec.ts`, `run-controls.spec.ts`); admin and user pages have no horizontal overflow at 375px.

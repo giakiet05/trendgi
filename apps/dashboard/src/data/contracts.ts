@@ -33,11 +33,17 @@ export interface ApiFailure { success: false; error: { code: string; message: st
 export interface Metrics { views: number | null; likes: number | null; comments: number | null; shares: number | null }
 export interface Item { id: string; source: Source; title: string | null; text: string | null; url: string; author: string; published_at: string | null; collected_at: string; topic_id: string | null; observations: { at: string; metrics: Metrics }[]; discovery: { method: string; target: string | null; query: string | null }; language: string | null }
 export interface TopicObservation { id: string; at: string; status: TopicStatus; enough_data: 'TRUE' | 'FALSE' | 'UNKNOWN'; direction: 'INCREASING' | 'STABLE' | 'FALLING' | 'UNKNOWN'; items: number; authors: number | null; platforms: number; outside_seed_ratio: number | null; reasons: string[]; coverage: string }
-export interface Topic { id: string; name: string; created_at: string; observations: TopicObservation[] }
+/** One c-TF-IDF term of a topic with its relative weight. */
+export interface TopicKeyword { term: string; weight: number }
+/** Member documents published on one local day (YYYY-MM-DD, UTC+7), per source. */
+export interface TopicDay { date: string; counts: Partial<Record<Source, number>> }
+/** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[] }
 export interface TrendObservation { at: string; status: TrendStatus; score: number | null; burst: number | null; velocity: number | null; spread: number | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
 export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: { summary: string; sentiment: { positive: number; neutral: number; negative: number }; risk: 'LOW' | 'MEDIUM' | 'HIGH'; recommendations: string[]; generated_at: string; model: string } | null }
 /** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
+export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
 export type PipelineStage = 'PREPROCESSING' | 'PROCESSING';
 export type PipelineStepName = 'SEAL_INPUT' | 'INGEST' | 'BUILD_DOCUMENTS' | 'EMBED_DOCUMENTS' | 'DISCOVER_TOPICS' | 'EVALUATE_TRENDS';
 export type StepStatus = 'PENDING' | 'QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN';
@@ -60,7 +66,7 @@ export interface PartitionBacklog { topic: string; partition: number; low: numbe
 /** Kafka events not yet ingested, computed from watermarks and the last completed ingest run; `available` is false when Kafka could not be read. */
 export interface KafkaBacklog { available: boolean; pending: number; expired: number; partitions: PartitionBacklog[] }
 export interface PipelineSummary { observations: number; items: number; documents: { version: string; documents: number; empty_text: number; short_text: number }[]; latest_run: PipelineRun | null; active_run: PipelineRun | null; backlog: KafkaBacklog }
-export interface DemoState { version: 3; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; updated_at: string }
+export interface DemoState { version: 4; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; updated_at: string }
 
 /** Identify executions that still occupy their source, including parked runs. */
 export function isActiveRun(status: RunStatus | undefined): boolean {

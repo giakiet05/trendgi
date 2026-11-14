@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { date, inPeriod, number, pageNumber, percent, safeLink } from './format';
+import { ago, date, day, elapsed, excerpt, inPeriod, itemTitle, number, pageNumber, percent, safeLink } from './format';
 import { normalizeKeyword, parseOverrides, validateSchedule, validateSeed } from './validation';
 
 describe('observed values and timestamps',()=>{
@@ -29,4 +29,43 @@ describe('source admission forms',()=>{
     expect(()=>validateSeed('news',{target_key:'example',display_name:'Example',is_active:true,channel_config:{publisher_id:'example.com',feed_urls:['https://example.com/rss'],default_timezone:'Asia/Ho_Chi_Minh'}})).not.toThrow();
   });
   it('normalizes Unicode keywords without altering content items',()=>{expect(normalizeKeyword('  ĐẾN\tVIỆT\nNAM ')).toBe('đến việt nam');expect(()=>normalizeKeyword(' ')).toThrow();expect(()=>normalizeKeyword('ế'.repeat(201))).toThrow();});
+});
+
+describe('post titles and excerpts', () => {
+  it('prefers the own title and falls back to the opening of the text', () => {
+    expect(itemTitle({ title: ' Giá vàng tăng ', text: 'ignored' })).toBe('Giá vàng tăng');
+    expect(itemTitle({ title: null, text: 'Lực lượng   chức năng\nđã bắt giữ' })).toBe('Lực lượng chức năng đã bắt giữ');
+    expect(itemTitle({ title: '', text: null })).toBe('Untitled post');
+  });
+  it('cuts long text at a word boundary and marks the cut', () => {
+    const text = 'một '.repeat(40);
+    const short = excerpt(text, 30);
+    expect(short.endsWith('…')).toBe(true);
+    expect(short.length).toBeLessThanOrEqual(31);
+    expect(short).not.toContain('  ');
+    expect(excerpt('ngắn', 30)).toBe('ngắn');
+    expect(excerpt(undefined)).toBe('');
+  });
+  it('shows local calendar days as day/month', () => {
+    expect(day('2026-11-04')).toBe('04/11');
+    expect(day('invalid')).toBe('invalid');
+  });
+});
+
+describe('relative and elapsed time', () => {
+  const now = Date.parse('2026-11-13T12:00:00Z');
+  it('describes recent instants coarsely and older ones by date', () => {
+    expect(ago('2026-11-13T11:59:30Z', now)).toBe('just now');
+    expect(ago('2026-11-13T11:15:00Z', now)).toBe('45 min ago');
+    expect(ago('2026-11-13T09:00:00Z', now)).toBe('3 h ago');
+    expect(ago('2026-11-12T10:00:00Z', now)).toBe('1 day ago');
+    expect(ago('2026-11-10T12:00:00Z', now)).toBe('3 days ago');
+    expect(ago('2026-10-01T00:00:00Z', now)).toBe(date('2026-10-01T00:00:00Z'));
+  });
+  it('measures runs in seconds, minutes or hours and until now when unfinished', () => {
+    expect(elapsed(null, null, now)).toBe('Not started');
+    expect(elapsed('2026-11-13T11:59:59.4Z', '2026-11-13T12:00:00Z')).toBe('0.6 s');
+    expect(elapsed('2026-11-13T11:57:55Z', '2026-11-13T12:00:00Z')).toBe('2 min 5 s');
+    expect(elapsed('2026-11-13T09:50:00Z', null, now)).toBe('2 h 10 min');
+  });
 });

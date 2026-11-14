@@ -9,6 +9,55 @@ export function date(value: string | null | undefined): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value));
 }
 
+/**
+ * Coarse relative time of a past instant: "just now", "5 min ago", "3 h ago", "2 days ago"; older than a week falls back to the date.
+ * @param now Reference instant in epoch milliseconds (tests pass a fixed clock).
+ */
+export function ago(value: string, now = Date.now()): string {
+  const seconds = (now - Date.parse(value)) / 1000;
+  if (Number.isNaN(seconds)) return 'Not available';
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  if (seconds < 7 * 86400) { const days = Math.floor(seconds / 86400); return `${days} day${days > 1 ? 's' : ''} ago`; }
+  return date(value);
+}
+
+/**
+ * Elapsed time between two instants as "42 s", "3 min 5 s" or "2 h 10 min"; a missing end means "until now".
+ * @returns "Not started" when there is no start.
+ */
+export function elapsed(start: string | null, end: string | null, now = Date.now()): string {
+  if (!start) return 'Not started';
+  const seconds = Math.max(0, ((end ? Date.parse(end) : now) - Date.parse(start)) / 1000);
+  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+  return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
+}
+
+/** Display a local calendar day (`YYYY-MM-DD`, already UTC+7) as `DD/MM`. */
+export function day(value: string): string {
+  const [, month, dayOfMonth] = value.split('-');
+  return month && dayOfMonth ? `${dayOfMonth}/${month}` : value;
+}
+
+/**
+ * Shorten text to at most `limit` characters at a word boundary, collapsing whitespace.
+ * @param text Source text; empty or missing text returns an empty string.
+ * @param limit Maximum length before the ellipsis.
+ */
+export function excerpt(text: string | null | undefined, limit = 90): string {
+  const flat = (text || '').replace(/\s+/g, ' ').trim();
+  if (flat.length <= limit) return flat;
+  const cut = flat.slice(0, limit), space = cut.lastIndexOf(' ');
+  return `${(space > limit * .6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** Title of a post: its own title, else the opening of its text (TikTok/Threads posts have no title). */
+export function itemTitle(item: { title: string | null; text: string | null }): string {
+  return item.title?.trim() || excerpt(item.text) || 'Untitled post';
+}
+
 /** Format a nullable proportion without asserting a missing confidence value. */
 export function percent(value: number | null | undefined): string { return value == null ? 'Not available' : `${number(value * 100)}%`; }
 

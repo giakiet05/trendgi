@@ -52,7 +52,7 @@ describe('config editing',()=>{
   it('keeps Clear overrides distinct from resetting the saved draft',async()=>{
     const user=userEvent.setup();updateDemo(s=>{s.configs[0].runtime_overrides={seed_item_limit:200};});
     mount(<ConfigForm config={structuredClone(demoSnapshot().configs[0])}/>);
-    await waitFor(()=>expect(screen.getByLabelText('Items per seed')).toHaveAccessibleDescription('Scraper default: 100 · Saved effective: 200'));
+    await waitFor(()=>expect(screen.getByLabelText('Items per seed')).toHaveAccessibleDescription('Default 100 · saved 200'));
     await user.click(screen.getByRole('button',{name:'Clear overrides'}));expect(screen.getByLabelText('Items per seed')).toHaveValue(null);
     await user.click(screen.getByRole('button',{name:'Reset changes'}));expect(screen.getByLabelText('Items per seed')).toHaveValue(200);
     expect(screen.getByRole('button',{name:'Save configuration'})).toBeDisabled();

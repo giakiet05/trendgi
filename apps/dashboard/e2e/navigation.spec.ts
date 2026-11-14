@@ -104,6 +104,6 @@ test('opens the overview spotlight and Processor summary cards', async ({ page }
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`${runHref}$`));
   await page.goBack();
-  await processor.locator('.detail-pair').first().click();
+  await processor.locator('.strip-step').first().click();
   await expect(page).toHaveURL(new RegExp(`${runHref}$`));
 });

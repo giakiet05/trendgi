@@ -1,11 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { DemoState } from '../src/data/contracts';
+import { itemTitle } from '../src/lib/format';
 
 /** Seed explicit demo mode before any React query is mounted. */
 async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
 
 /** Read only synthetic browser fixtures, never real service credentials. */
-async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v3'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v3')!));}
+async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v4'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v4')!));}
 
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});
@@ -30,14 +31,14 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/scrapers/threads');
     const save=page.getByRole('button',{name:'Save configuration'}),reset=page.getByRole('button',{name:'Reset changes'}),limit=page.getByLabel('Items per seed',{exact:true});
     await expect(save).toBeDisabled();await expect(limit).toHaveAttribute('placeholder','100');
-    await expect(page.getByText('Scraper default: 100 · Saved effective: 100',{exact:true})).toBeVisible();
+    await expect(page.getByText(/^Default 100 · saved/)).toHaveCount(0);
     const revision=(await demoData(page)).configs[0].revision;
     await limit.fill('200');await page.getByLabel('Interval (minutes)').fill('45');await expect(save).toBeEnabled();
     await reset.click();await expect(limit).toHaveValue('');await expect(page.getByLabel('Interval (minutes)')).toHaveValue('30');await expect(save).toBeDisabled();
     expect((await demoData(page)).configs[0].revision).toBe(revision);
     await limit.fill('200');await save.click();await expect(save).toBeDisabled();
     expect((await demoData(page)).configs[0].revision).toBe(revision+1);
-    await expect(page.getByText('Scraper default: 100 · Saved effective: 200',{exact:true})).toBeVisible();
+    await expect(page.getByText('Default 100 · saved 200',{exact:true})).toBeVisible();
     await page.getByRole('button',{name:'Clear overrides'}).click();await expect(limit).toHaveValue('');
     await reset.click();await expect(limit).toHaveValue('200');await expect(save).toBeDisabled();
     await page.evaluate(()=>window.scrollTo(0,0));
@@ -61,7 +62,7 @@ test.describe('complete demo workspace',()=>{
     await page.locator('.scraper-card a.record-title').first().click();
     await expect(page.getByRole('button',{name:'Save configuration'})).toBeVisible();
     await page.goto('/user/overview');
-    await expect(page.getByText('Stored demo items',{exact:true})).toBeVisible();
+    await expect(page.getByText('Posts in topics',{exact:true})).toBeVisible();
     await page.goto('/user/trends');
     await expect(page.getByRole('columnheader',{name:'Actions',exact:true})).toHaveCount(0);
     await page.locator('tbody tr').first().locator('a.record-title').click();
@@ -72,7 +73,7 @@ test.describe('complete demo workspace',()=>{
     const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto('/user/overview');await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible();
     const data=await demoData(page),trend=data.trends[0],topic=data.topics[0],item=data.items[0];
-    for(const [route,title] of [['/user/trends','Trends'],[`/user/trends/${trend.id}`,trend.title],['/user/topics','Topic'],[`/user/topics/${topic.id}`,topic.name],['/user/items','Explore items'],[`/user/items/${item.id}`,item.title||'Untitled post']]){
+    for(const [route,title] of [['/user/trends','Trends'],[`/user/trends/${trend.id}`,trend.title],['/user/topics','Topics'],[`/user/topics/${topic.id}`,topic.name],['/user/items','Explore items'],[`/user/items/${item.id}`,itemTitle(item)]]){
       await page.goto(route);await expect(page.getByRole('heading',{level:1,name:title,exact:true})).toBeVisible();
       await page.reload();await expect(page.getByRole('heading',{level:1,name:title,exact:true})).toBeVisible();
     }
@@ -180,7 +181,7 @@ test.describe('live failure boundaries',()=>{
     });
     await page.route('**/api/v1/scrapers/news/runtime-config',route=>route.fulfill({json:{success:true,data:{source:'news',defaults:{request_timeout_seconds:7,worker_count:17,item_limit_per_feed:0},observed_at:'2026-11-01T00:01:00Z'},meta:{}}}));
     await page.goto('/admin/scrapers/news');
-    await expect(page.getByText('Scraper default: 17 · Saved effective: 9',{exact:true})).toBeVisible();
+    await expect(page.getByText('Default 17 · saved 9',{exact:true})).toBeVisible();
     await expect(page.getByLabel('Request timeout (seconds)')).toHaveAttribute('placeholder','7');
     await expect(page.getByRole('button',{name:'Save configuration'})).toBeDisabled();expect(writes).toBe(0);
     await page.getByLabel('Worker count').fill('10');await page.getByRole('button',{name:'Save configuration'}).click();

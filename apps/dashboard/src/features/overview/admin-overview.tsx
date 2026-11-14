@@ -1,23 +1,62 @@
 import { RecordCard } from '../../components/records';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Inbox } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { scraperApi } from '../../data/scraper-api';
-import { pipelineApi } from '../../data/pipeline-api';
+import { currentVersion, pipelineApi } from '../../data/pipeline-api';
 import { runSteps } from '../../data/demo-pipeline';
-import { Badge, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
-import { ScraperCards } from '../scrapers/pages';
-import { RunTable } from '../scrapers/runs';
+import type { PipelineSummary } from '../../data/contracts';
+import { Badge, PageHeading, Panel, QueryState, Time } from '../../components/ui';
+import { RunFeed, ScraperCards } from '../scrapers/tiles';
+import { runLabel, stepNames } from '../pipeline/pages';
+import { kindIcons, stepIcons } from '../pipeline/icons';
 import { useSummaries } from '../scrapers/hooks';
 import { date, number } from '../../lib/format';
 import { useVisible } from '../../lib/hooks';
 
-/** Present scraper control-plane health and the latest preprocessing run from the same data mode. */
+/** The latest pipeline run as a strip of step icons, with the Kafka backlog and current document count beside it. */
+function PipelineStrip({ summary }: { summary: PipelineSummary }) {
+  const last = summary.latest_run, version = currentVersion(summary);
+  const documents = summary.documents.find(v => v.version === version)?.documents;
+  return <div className="pipeline-strip">
+    {last ? <RecordCard as="div" className="processor-summary" to={`/admin/pipeline/runs/${last.id}`}>
+      <div className="strip-head">
+        <span className="kind-icon">{kindIcons[last.kind]}</span>
+        <h3><Link className="record-title" to={`/admin/pipeline/runs/${last.id}`}>{runLabel(last)}</Link></h3>
+        <Badge value={last.status}/>
+        <span className="muted strip-time"><Time value={last.requested_at}/></span>
+      </div>
+      <ol className="strip-steps">{runSteps(last).map(step => <li key={step.name} className={`strip-step ${step.status.toLowerCase()}`} title={`${stepNames[step.name]} · ${step.status.toLowerCase()}`}>
+        {stepIcons[step.name]}<span>{stepNames[step.name]}</span>
+      </li>)}</ol>
+      {last.kind === 'EVALUATE' && <p className="muted strip-note">Evaluated at T = {date(last.sealed?.evaluated_at ?? last.evaluated_at)}</p>}
+    </RecordCard> : <p className="muted">No pipeline run yet.</p>}
+    <div className="strip-figures">
+      <div className={`strip-figure ${summary.backlog.pending > 0 ? 'attention' : ''}`}><Inbox size={16}/><strong>{summary.backlog.available ? number(summary.backlog.pending) : '—'}</strong><span>events waiting in Kafka</span></div>
+      <div className="strip-figure"><strong>{documents == null ? '—' : number(documents)}</strong><span>documents{version ? ` (${version})` : ''}</span></div>
+      <div className="strip-figure"><strong>{number(summary.items)}</strong><span>stored items</span></div>
+    </div>
+  </div>;
+}
+
+/** Operations at a glance: one tile per source, the pipeline as a strip of steps, and the latest scraper runs. */
 export function AdminOverview() {
-  const {mode}=usePreferences(),summaries=useSummaries(),visible=useVisible();
-  const runs=useQuery({queryKey:['scraper',mode,'runs','overview'],queryFn:({signal})=>scraperApi(mode).runs({'page[size]':5,sort:'-requested_at'},signal),refetchInterval:visible?10000:false});
-  const pipeline=useQuery({queryKey:['pipeline',mode,'summary'],queryFn:({signal})=>pipelineApi(mode).summary(signal),refetchInterval:visible?10000:false});
-  const last=pipeline.data?.latest_run;
-  return <><PageHeading title="Operations overview" description="Service readiness, run status, and collection health are shown separately." live={mode==='hybrid'}/><div className="stats-grid"><Stat label="Supported sources" value="04" detail="Threads · TikTok · YouTube · RSS"/><Stat label="Ready scrapers" value={summaries.data?`${summaries.data.filter(s=>s.service_status==='READY').length} / 4`:'Not available'} detail={mode==='hybrid'?'From private readiness probes':'Simulated readiness'}/><Stat label="Active scraper runs" value={summaries.data?number(summaries.data.filter(s=>s.last_run&&(s.last_run.status==='QUEUED'||s.last_run.status==='RUNNING')).length):'Not available'} detail="Based on the latest run per source"/><Stat label="Analysis documents" value={pipeline.data?number(pipeline.data.documents.reduce((sum,v)=>sum+v.documents,0)):'Not available'} detail={pipeline.data?`${number(pipeline.data.items)} stored items`:'Processor data unavailable'}/></div><Panel title="Ingestion sources" description="Current readiness and latest collection results" action={<Link className="text-link" to="/admin/scrapers">Manage sources <ArrowRight size={14}/></Link>}><QueryState query={summaries}>{summaries.data&&<ScraperCards items={summaries.data}/>}</QueryState></Panel><div className="two-col wide-left"><Panel title="Recent scraper runs" action={<Link className="text-link" to="/admin/runs">Run history <ArrowRight size={14}/></Link>}><QueryState query={runs}>{runs.data&&<RunTable runs={runs.data.items}/>}</QueryState></Panel><Panel title="Latest pipeline run" action={<Link className="text-link" to="/admin/pipeline">Pipeline <ArrowRight size={14}/></Link>}><QueryState query={pipeline}>{last?<RecordCard as="div" className="processor-summary" to={`/admin/pipeline/runs/${last.id}`}><Badge value={last.status}/><h3><Link className="record-title" to={`/admin/pipeline/runs/${last.id}`}>{last.kind==='INGEST'?'Ingest':'Reprocess'} · {last.id.slice(-8)}</Link></h3><p className="muted">{date(last.requested_at)}</p><div className="detail-pair"><span>Accepted events</span><strong>{number(runSteps(last).find(s=>s.name==='INGEST')?.attempts.filter(a=>a.status==='COMPLETED').at(-1)?.counts?.accepted??0)}</strong></div><div className="detail-pair"><span>Documents written</span><strong>{number(runSteps(last).find(s=>s.name==='BUILD_DOCUMENTS')?.attempts.filter(a=>a.status==='COMPLETED').at(-1)?.counts?.documents_written??0)}</strong></div></RecordCard>:<p className="muted">No pipeline run yet.</p>}</QueryState></Panel></div></>;
+  const { mode } = usePreferences(), summaries = useSummaries(), visible = useVisible();
+  const runs = useQuery({ queryKey: ['scraper', mode, 'runs', 'overview'], queryFn: ({ signal }) => scraperApi(mode).runs({ 'page[size]': 6, sort: '-requested_at' }, signal), refetchInterval: visible ? 10000 : false });
+  const pipeline = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => pipelineApi(mode).summary(signal), refetchInterval: visible ? 10000 : false });
+  return <>
+    <PageHeading title="Operations overview" description="Health of collection and processing."/>
+    <Panel title="Sources" action={<Link className="text-link" to="/admin/scrapers">Manage sources <ArrowRight size={14}/></Link>}>
+      <QueryState query={summaries}>{summaries.data && <ScraperCards items={summaries.data}/>}</QueryState>
+    </Panel>
+    <div className="two-col wide-left">
+      <Panel title="Pipeline" action={<Link className="text-link" to="/admin/pipeline">Pipeline <ArrowRight size={14}/></Link>}>
+        <QueryState query={pipeline}>{pipeline.data && <PipelineStrip summary={pipeline.data}/>}</QueryState>
+      </Panel>
+      <Panel title="Recent scraper runs" action={<Link className="text-link" to="/admin/runs">Run history <ArrowRight size={14}/></Link>}>
+        <QueryState query={runs}>{runs.data && <RunFeed runs={runs.data.items}/>}</QueryState>
+      </Panel>
+    </div>
+  </>;
 }

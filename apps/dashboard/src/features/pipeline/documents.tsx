@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
 import { Badge, BackLink, Button, Empty, Field, PageHeading, Pagination, Panel, QueryState, SourceBadge, Stat } from '../../components/ui';
-import { pipelineApi } from '../../data/pipeline-api';
+import { currentVersion, pipelineApi } from '../../data/pipeline-api';
 import { sourceNames, sources, type DocumentDetail, type ItemDocument, type RawObservation } from '../../data/contracts';
 import { date, number, pageNumber, safeLink } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
@@ -16,19 +16,21 @@ const DOCUMENT_PAGE_SIZE = 20;
 export function DocumentsPage() {
   const { mode } = usePreferences(), filters = useFilters(), api = pipelineApi(mode);
   const runId = filters.params.get('run_id') || undefined;
-  const options = { 'filter[q]': filters.params.get('q') || undefined, 'filter[source]': filters.params.get('source') || undefined, 'filter[flag]': filters.params.get('flag') || undefined,
-    'filter[version]': filters.params.get('version') || undefined, 'filter[run_id]': runId, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': DOCUMENT_PAGE_SIZE };
   const summary = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => api.summary(signal) });
+  // Default to the current version so superseded documents are not listed twice; a run filter shows that run's own version.
+  const versionParam = filters.params.get('version') || (runId ? 'all' : currentVersion(summary.data) || 'all');
+  const options = { 'filter[q]': filters.params.get('q') || undefined, 'filter[source]': filters.params.get('source') || undefined, 'filter[flag]': filters.params.get('flag') || undefined,
+    'filter[version]': versionParam === 'all' ? undefined : versionParam, 'filter[run_id]': runId, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': DOCUMENT_PAGE_SIZE };
   const documents = useQuery({ queryKey: ['pipeline', mode, 'documents', options], queryFn: ({ signal }) => api.documents(options, signal) });
   return <>
     <BackLink to="/admin/pipeline">Pipeline</BackLink>
-    <PageHeading title="Analysis documents" description="Cleaned and composed text sent to embedding and clustering. Raw observations stay unchanged." live={mode === 'hybrid'}/>
+    <PageHeading title="Analysis documents" description="Cleaned and composed text sent to embedding and clustering. Raw observations stay unchanged."/>
     <Panel>
       <div className="filters">
         <Field label="Search text"><input className="search-field" placeholder="Words in the analysis text…" maxLength={100} value={filters.params.get('q') || ''} onChange={e => filters.set('q', e.target.value)}/></Field>
         <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">All sources</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>
         <Field label="Flag"><select value={filters.params.get('flag') || ''} onChange={e => filters.set('flag', e.target.value)}><option value="">Any</option><option value="empty_text">Empty text</option><option value="short_text">Short text</option></select></Field>
-        <Field label="Version"><select value={filters.params.get('version') || ''} onChange={e => filters.set('version', e.target.value)}><option value="">All versions</option>{summary.data?.documents.map(v => <option key={v.version} value={v.version}>{v.version}</option>)}</select></Field>
+        <Field label="Version"><select value={versionParam} onChange={e => filters.set('version', e.target.value)}><option value="all">All versions</option>{summary.data?.documents.map(v => <option key={v.version} value={v.version}>{v.version}</option>)}</select></Field>
       </div>
       {runId && <div className="row-actions"><span className="muted">Built by run <code>{runId.slice(-8)}</code></span><Button variant="secondary" onClick={() => filters.set('run_id', '')}><X size={14}/>Clear run filter</Button></div>}
       <QueryState query={documents}>{documents.data && (documents.data.items.length ? <>
@@ -59,7 +61,7 @@ export function DocumentPage() {
   const query = useQuery({ queryKey: ['pipeline', mode, 'document', id], queryFn: ({ signal }) => pipelineApi(mode).document(id, signal) });
   return <>
     <BackLink to="/admin/pipeline/documents">Analysis documents</BackLink>
-    <PageHeading title="Analysis document" description="Exactly the text used for embedding, with the raw observation behind each part." live={mode === 'hybrid'}/>
+    <PageHeading title="Analysis document" description="Exactly the text used for embedding, with the raw observation behind each part."/>
     <QueryState query={query}>{query.data && <DocumentDetailView detail={query.data}/>}</QueryState>
   </>;
 }
@@ -81,7 +83,7 @@ function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
   return <>
     <div className="stats-grid">
       <Stat label="Source" value={<SourceBadge source={doc.source}/>} detail={item ? item.content_type : 'Item not found'}/>
-      <Stat label="Characters" value={number(doc.char_length)} detail={`Version ${doc.preprocessing_version}`}/>
+      <Stat label="Characters" value={number(doc.char_length)} note={`Version ${doc.preprocessing_version}`}/>
       <Stat label="Flags" value={<Flags document={doc}/>} detail="Flags never remove a document"/>
       <Stat label="Observations" value={number(item?.observation_count ?? observations.length)} detail="Times this item was collected"/>
     </div>

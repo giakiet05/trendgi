@@ -18,7 +18,14 @@ export function createDemoState(clock = new Date()): DemoState {
     created_at: at(120 + i), updated_at: at(i + 1),
   })));
   const topicIds = names.map(() => uuid());
-  const topics = names.map((name, index) => ({ id: topicIds[index], name, created_at: at(200 + index * 3), observations: Array.from({ length: 8 }, (_, j) => ({
+  // Seven local (UTC+7) publication days ending today; shares give each topic a stable source mix.
+  const days = Array.from({ length: 7 }, (_, d) => new Date(now + 7 * 3600000 - (6 - d) * 86400000).toISOString().slice(0, 10));
+  const shares: Record<Source, number> = { threads: 1, tiktok: .8, youtube: .35, news: .6 };
+  const dailyOf = (index: number) => days.map((date, d) => ({ date, counts: Object.fromEntries(sources.map(source => [source,
+    source === 'news' && index % 4 === 1 ? 0 : Math.round((6 + index * 2) * (1 + d * (index % 3 === 0 ? .35 : .08)) * shares[source])])) as Record<Source, number> }));
+  const topics = names.map((name, index) => ({ id: topicIds[index], name, created_at: at(200 + index * 3),
+    keywords: name.toLocaleLowerCase('vi').split(' ').filter(word => word.length > 1).slice(0, 6).map((term, k) => ({ term, weight: Number((.5 / (k + 1)).toFixed(3)) })),
+    daily: dailyOf(index), size: 0, sources: {} as Partial<Record<Source, number>>, representative_ids: [] as string[], sample_ids: [] as string[], observations: Array.from({ length: 8 }, (_, j) => ({
     id: uuid(), at: at((7 - j) * 6 + index * .2), status: (index === 4 || index === 11 ? 'INSUFFICIENT_DATA' : index === 8 ? 'LOW_POTENTIAL' : index === 2 || index === 9 ? 'STABLE_TOPIC' : 'POTENTIAL_TOPIC') as DemoState['topics'][number]['observations'][number]['status'],
     enough_data: (index === 4 || index === 11 ? 'UNKNOWN' : 'TRUE') as 'TRUE' | 'UNKNOWN', direction: (index === 4 || index === 11 ? 'UNKNOWN' : index === 3 || index === 10 ? 'FALLING' : index === 2 ? 'STABLE' : 'INCREASING') as 'UNKNOWN' | 'FALLING' | 'STABLE' | 'INCREASING',
     items: 22 + index * 3 + j * (index === 3 ? 1 : 9), authors: index === 4 ? null : 12 + j * 4, platforms: index === 4 ? 1 : 3,
@@ -35,6 +42,13 @@ export function createDemoState(clock = new Date()): DemoState {
       discovery: { method: i % 2 ? 'keyword_search' : 'seed_channel', target: i % 2 ? null : 'channel_demo', query: i % 2 ? name.toLocaleLowerCase('vi') : null }, language: 'vi',
     };
   }));
+  for (const topic of topics) {
+    topic.sources = Object.fromEntries(sources.map(source => [source, topic.daily.reduce((sum, entry) => sum + entry.counts[source], 0)]));
+    topic.size = Object.values(topic.sources).reduce((sum, value) => sum + (value ?? 0), 0);
+    const members = items.filter(item => item.topic_id === topic.id).map(item => item.id);
+    topic.representative_ids = members.slice(0, 3);
+    topic.sample_ids = members.slice(3);
+  }
   const trends = names.map((name, index) => ({ id: uuid(), topic_id: topicIds[index], title: name, status: trendStates[index], created_at: at(180 + index * 2), updated_at: at(index * .2),
     observations: Array.from({ length: 8 }, (_, j) => ({ at: at((7 - j) * 6 + index * .2), status: j < 2 ? 'CANDIDATE' as const : trendStates[index], score: index === 4 || index === 11 || j === 1 ? null : Math.min(96, 28 + (11 - index) * 2 + j * (index === 3 ? 1 : 5)), burst: index === 4 || index === 11 ? null : .68, velocity: index === 4 || index === 11 ? null : .73, spread: index === 4 || index === 11 ? null : .61, items: 22 + index * 3 + j * 9, sources: { threads: 10 + j * 3, tiktok: 8 + j * 2, youtube: 4 + j, news: j * 3 }, reasons: index === 4 || index === 11 ? ['Insufficient history and coverage to calculate a score.'] : ['Illustrative demo score, not an algorithm output.'] })),
     evidence_ids: items.filter(item => item.topic_id === topicIds[index]).slice(0, 4).map(item => item.id),
@@ -45,5 +59,5 @@ export function createDemoState(clock = new Date()): DemoState {
   prior.observations = prior.observations.map((o, i) => ({ ...o, at: at(300 - i * 6), status: 'ENDED' }));
   trends.push(prior);
   const runs = sources.flatMap((source, index) => ['COMPLETED', 'COMPLETED', 'UNKNOWN'].map((state, j) => ({ id: uuid(), command_id: uuid(), scraper_poll_id: j === 2 ? null : uuid(), source, trigger: 'MANUAL' as const, status: state as 'COMPLETED' | 'UNKNOWN', health_status: j === 2 ? null : index === 1 ? 'DEGRADED' as const : 'HEALTHY' as const, config_revision: 1, requested_at: at(j * 12 + index), started_at: at(j * 12 + index), finished_at: at(j * 12 + index - .05), counts: { targets_requested: 3, targets_failed: index === 1 ? 1 : 0, items_published: j === 2 ? 0 : 74 + index * 29 }, error: j === 2 ? { code: 'POLL_UNAVAILABLE', message: 'The outcome could not be confirmed after the scraper restarted.' } : null })));
-  return { version: 3, configs, seeds, keywords: sources.filter(s => s !== 'news').flatMap(source => names.slice(0, 5).map((query, index) => ({ id: uuid(), source, query: query.toLocaleLowerCase('vi'), is_active: index !== 4, origin: { type: index === 1 ? 'TOPIC' as const : 'USER' as const, topic_id: index === 1 ? topicIds[1] : null }, created_at: at(120), updated_at: at(1) }))), runs, topics, trends, items, pipelineRuns: demoPipelineRuns(at), updated_at: at(0) };
+  return { version: 4, configs, seeds, keywords: sources.filter(s => s !== 'news').flatMap(source => names.slice(0, 5).map((query, index) => ({ id: uuid(), source, query: query.toLocaleLowerCase('vi'), is_active: index !== 4, origin: { type: index === 1 ? 'TOPIC' as const : 'USER' as const, topic_id: index === 1 ? topicIds[1] : null }, created_at: at(120), updated_at: at(1) }))), runs, topics, trends, items, pipelineRuns: demoPipelineRuns(at), updated_at: at(0) };
 }

@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { v7 as uuid } from 'uuid';
-import { CalendarClock, FileText, Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
+import { ArrowRight, Boxes, CalendarClock, Database, FileText, Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
-import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, Stat } from '../../components/ui';
+import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
+import { palette } from '../../components/charts';
+import { kindIcons, stepIcons } from './icons';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runSteps } from '../../data/demo-pipeline';
-import { isActiveRun, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source } from '../../data/contracts';
-import { date, number, pageNumber } from '../../lib/format';
+import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source } from '../../data/contracts';
+import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
 
 export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', INGEST: 'Ingest raw events', BUILD_DOCUMENTS: 'Build documents',
@@ -42,8 +44,17 @@ function counterName(key: string): string {
   return key;
 }
 
+/** What a run produced, in one short phrase for the run table. */
+function runOutput(run: PipelineRun): string {
+  if (run.kind === 'EVALUATE') return `T = ${date(run.sealed?.evaluated_at ?? run.evaluated_at)}`;
+  const documents = stepCounts(run, 'BUILD_DOCUMENTS')?.documents_written;
+  const accepted = run.kind === 'INGEST' ? stepCounts(run, 'INGEST')?.accepted : undefined;
+  const parts = [accepted != null ? `${number(accepted)} events` : null, documents != null ? `${number(documents)} documents` : null].filter(Boolean);
+  return parts.length ? parts.join(' · ') : '—';
+}
+
 /** Short, stable label for a run in tables and headings. */
-export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${({ INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' })[run.kind]} · ${run.id.slice(-8)}`; }
+export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${pipelineKindNames[run.kind]} · ${run.id.slice(-8)}`; }
 
 /** Counters of the latest completed attempt of a step. */
 function stepCounts(run: PipelineRun, name: PipelineStepName): Record<string, number> | null {
@@ -51,11 +62,6 @@ function stepCounts(run: PipelineRun, name: PipelineStepName): Record<string, nu
 }
 
 /** Elapsed time of an attempt, or of the whole step history. */
-function duration(start: string | null, end: string | null): string {
-  if (!start) return 'Not started';
-  const seconds = Math.max(0, ((end ? Date.parse(end) : Date.now()) - Date.parse(start)) / 1000);
-  return seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
-}
 
 /** Run list with start actions; runs are created and controlled through the Backend. */
 export function PipelinePage() {
@@ -65,32 +71,33 @@ export function PipelinePage() {
   const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal), refetchInterval: query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? POLL_MS : false });
   const data = summary.data, latest = data?.documents.at(-1), active = data?.active_run;
   return <>
-    <PageHeading title="Pipeline" description="Backend-orchestrated runs: each step is one Processor job that can be paused between steps, cancelled or retried." live={mode === 'hybrid'}
+    <PageHeading title="Pipeline" description="Each step is one Processor job; runs can be paused between steps, cancelled or retried."
       action={<StartActions disabled={Boolean(active)}/>}/>
     <QueryState query={summary}>{data && <>
       {active && <Notice>Run <Link className="text-link" to={`/admin/pipeline/runs/${active.id}`}>{runLabel(active)}</Link> is {active.status.toLowerCase().replaceAll('_', ' ')}. Only one pipeline runs at a time.</Notice>}
-      <div className="stats-grid">
-        <Stat label="Raw observations stored" value={number(data.observations)} detail="One per accepted Kafka event"/>
-        <Stat label="Content items" value={number(data.items)} detail="Unique (source, external ID)"/>
-        <Stat label="Analysis documents" value={latest ? number(latest.documents) : '0'} detail={latest ? `Version ${latest.version}` : 'No documents built yet'}/>
-        <Stat label="Empty / short text" value={latest ? `${number(latest.empty_text)} / ${number(latest.short_text)}` : '0 / 0'} detail="Kept and flagged, not removed"/>
-      </div>
+      <ol className="data-flow" aria-label="Stored data, from raw events to analysis documents">
+        <li><Database size={18}/><strong>{number(data.observations)}</strong><span>raw observations</span><small>one per accepted Kafka event</small></li>
+        <li aria-hidden="true" className="flow-arrow"><ArrowRight size={18}/></li>
+        <li><Boxes size={18}/><strong>{number(data.items)}</strong><span>content items</span><small>unique source + external ID</small></li>
+        <li aria-hidden="true" className="flow-arrow"><ArrowRight size={18}/></li>
+        <li><FileText size={18}/><strong>{latest ? number(latest.documents) : '0'}</strong><span>analysis documents{latest ? ` (${latest.version})` : ''}</span><small>{latest ? `${number(latest.empty_text)} empty · ${number(latest.short_text)} short, kept and flagged` : 'no documents built yet'}</small></li>
+      </ol>
       <BacklogPanel backlog={data.backlog}/>
     </>}</QueryState>
-    <Panel title="Run history" description="Newest first. Open a run to see its stages, steps and attempts." action={<Link className="button secondary" to="/admin/pipeline/documents"><FileText size={15}/>Browse documents</Link>}>
+    <Panel title="Run history" action={<Link className="button secondary" to="/admin/pipeline/documents"><FileText size={15}/>Browse documents</Link>}>
       <div className="filters">
         <Field label="Kind"><select value={filters.params.get('kind') || ''} onChange={e => filters.set('kind', e.target.value)}><option value="">All kinds</option><option value="INGEST">Ingest</option><option value="REPROCESS">Reprocess</option><option value="EVALUATE">Evaluate</option></select></Field>
         <Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status', e.target.value)}><option value="">All statuses</option>{['RUNNING', 'PAUSED', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].map(s => <option key={s} value={s}>{s}</option>)}</select></Field>
       </div>
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
-        <div className="table-wrap"><table><thead><tr><th>Run</th><th>Status</th><th>Steps</th><th>Accepted events</th><th>Documents</th><th>Requested</th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>Run</th><th>Status</th><th>Steps</th><th>Output</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
           {runs.data.items.map(run => { const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/pipeline/runs/${run.id}`}>
-            <td><Link className="record-title" to={`/admin/pipeline/runs/${run.id}`}>{runLabel(run)}</Link><small>{run.preprocessing_version ? `Version ${run.preprocessing_version}` : 'Version pending'}</small></td>
+            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><Link className="record-title" to={`/admin/pipeline/runs/${run.id}`}>{runLabel(run)}</Link><small>{run.preprocessing_version ? `Preprocessing ${run.preprocessing_version}` : 'Version pending'}</small></div></div></td>
             <td><Badge value={run.status}/></td>
             <td><StepDots steps={steps}/></td>
-            <td>{run.kind === 'INGEST' ? number(stepCounts(run, 'INGEST')?.accepted ?? 0) : 'Not applicable'}</td>
-            <td>{number(stepCounts(run, 'BUILD_DOCUMENTS')?.documents_written ?? 0)}</td>
-            <td className="nowrap">{date(run.requested_at)}</td>
+            <td className="muted">{runOutput(run)}</td>
+            <td className="muted nowrap">{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
+            <td className="muted nowrap"><Time value={run.requested_at}/></td>
           </RecordRow>; })}
         </tbody></table></div>
         <Pagination page={runs.data.page} onPage={value => filters.set('page', String(value))}/>
@@ -101,13 +108,20 @@ export function PipelinePage() {
 
 /** Kafka events waiting for the next ingest run; replaces consumer-group lag, which this pipeline does not use. */
 function BacklogPanel({ backlog }: { backlog: KafkaBacklog }) {
-  return <Panel title="Kafka backlog" description="Events waiting for the next ingest run: Kafka watermarks compared with the end offsets of the last completed ingest run. The pipeline stores offsets per run instead of using a consumer group.">
+  const max = Math.max(1, ...backlog.partitions.map(p => p.pending));
+  return <Panel title="Kafka backlog" description="Events waiting for the next ingest run, per source.">
     {!backlog.available ? <Notice>Backlog unavailable: the Processor worker could not read Kafka watermarks.</Notice> : <>
       {backlog.expired > 0 && <Notice>{number(backlog.expired)} events left Kafka retention before any run ingested them. They cannot be recovered; run ingest more often than the topic retention.</Notice>}
       <div className="detail-pair"><span>Pending events</span><strong>{number(backlog.pending)}</strong></div>
-      {backlog.partitions.length ? <div className="table-wrap"><table><thead><tr><th>Topic</th><th>Partition</th><th>Next offset</th><th>Latest offset</th><th>Pending</th><th>Expired</th></tr></thead><tbody>
+      {backlog.partitions.length > 0 && <ul className="backlog-bars">{backlog.partitions.map(p => { const source = sources.find(s => p.topic === `raw-${s}`); return <li key={`${p.topic}-${p.partition}`}>
+        {source ? <SourceBadge source={source}/> : <code>{p.topic}</code>}
+        <div className="bar-track"><span style={{ width: `${(p.pending / max) * 100}%`, background: source ? palette[source] : 'var(--primary)' }}/></div>
+        <strong className="numeric">{number(p.pending)}</strong>
+        {p.expired > 0 && <Badge value="FAILED">{number(p.expired)} expired</Badge>}
+      </li>; })}</ul>}
+      {backlog.partitions.length ? <details className="tech-details"><summary>Kafka offsets</summary><p className="muted text-sm">Kafka watermarks compared with the end offsets of the last completed ingest run; the pipeline stores offsets per run instead of using a consumer group.</p><div className="table-wrap"><table><thead><tr><th>Topic</th><th>Partition</th><th>Next offset</th><th>Latest offset</th><th>Pending</th><th>Expired</th></tr></thead><tbody>
         {backlog.partitions.map(p => <tr key={`${p.topic}-${p.partition}`}><td><code>{p.topic}</code></td><td>{p.partition}</td><td>{number(p.next)}</td><td>{number(p.high)}</td><td>{number(p.pending)}</td><td>{p.expired ? <Badge value="FAILED">{number(p.expired)}</Badge> : '0'}</td></tr>)}
-      </tbody></table></div> : <Empty title="No raw topics found" description="Kafka reported no partitions for the raw topics."/>}
+      </tbody></table></div></details> : <Empty title="No raw topics found" description="Kafka reported no partitions for the raw topics."/>}
     </>}
   </Panel>;
 }
@@ -171,7 +185,7 @@ export function PipelineRunPage() {
   const run = query.data;
   return <>
     <BackLink to="/admin/pipeline">Pipeline</BackLink>
-    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? `Requested ${date(run.requested_at)}${run.preprocessing_version ? ` · preprocessing ${run.preprocessing_version}` : ''}${run.sealed?.evaluated_at ? ` · evaluated at ${date(run.sealed.evaluated_at)}` : ''}` : 'Loading run details.'} live={mode === 'hybrid'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
+    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? `Requested ${date(run.requested_at)}${run.preprocessing_version ? ` · preprocessing ${run.preprocessing_version}` : ''}${run.sealed?.evaluated_at ? ` · evaluated at ${date(run.sealed.evaluated_at)}` : ''}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
     <QueryState query={query}>{run && <RunView run={run}/>}</QueryState>
   </>;
 }
@@ -186,22 +200,22 @@ function RunView({ run }: { run: PipelineRun }) {
     <Controls run={run}/>
     {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
     {(stepCounts(run, 'SEAL_INPUT')?.expired_records ?? 0) > 0 && <Notice>{number(stepCounts(run, 'SEAL_INPUT')!.expired_records)} events had already left Kafka retention when this run sealed its input; they were skipped and cannot be recovered.</Notice>}
-    <Panel title="Pipeline" description={run.status === 'PAUSE_REQUESTED' ? 'Pausing: the running step finishes first, then no new step starts.' : 'Each box is one step; select it to see attempts and counters.'}>
+    <Panel title="Steps" description={run.status === 'PAUSE_REQUESTED' ? 'Pausing: the running step finishes first, then no new step starts.' : 'Select a step to see its counters and attempts.'}>
       <div className="ci-pipeline">{run.stages.map(stage => <section key={stage.name} className={`ci-stage ${stage.steps.length ? '' : 'empty'}`} aria-label={stageNames[stage.name]}>
         <h3>{stageNames[stage.name]}</h3>
         {stage.steps.length ? <ol className="ci-steps">{stage.steps.map(step => { const last = step.attempts.at(-1); return <li key={step.name}>
-          <button type="button" className={`ci-step ${step.status.toLowerCase()} ${focus?.name === step.name ? 'selected' : ''}`} aria-pressed={focus?.name === step.name} onClick={() => setSelected(step.name)}>
-            <span className="ci-step-title">{stepNames[step.name]}</span>
+          <button type="button" title={stepDescriptions[step.name]} className={`ci-step ${step.status.toLowerCase()} ${focus?.name === step.name ? 'selected' : ''}`} aria-pressed={focus?.name === step.name} onClick={() => setSelected(step.name)}>
+            <span className="ci-step-title"><span className="step-icon">{stepIcons[step.name]}</span>{stepNames[step.name]}</span>
             <Badge value={step.status === 'PENDING' ? 'NOT_STARTED' : step.status}>{step.status === 'PENDING' ? 'Pending' : undefined}</Badge>
-            <small>{last ? `Attempt ${last.number} · ${duration(last.started_at, last.finished_at)}` : stepDescriptions[step.name]}</small>
+            <small>{last ? `${last.number > 1 ? `Attempt ${last.number} · ` : ''}${elapsed(last.started_at, last.finished_at)}` : 'Not started'}</small>
           </button>
         </li>; })}</ol> : <p className="muted">Not configured on the server (PROCESSING_ENABLED is false when this run was created).</p>}
       </section>)}</div>
     </Panel>
     {focus && <StepDetail run={run} step={focus}/>}
-    <Panel title={run.kind === 'INGEST' ? 'Sealed Kafka input' : 'Reprocess window'} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>
-      {run.kind === 'INGEST' ? (run.sealed?.offsets.length ? <div className="table-wrap"><table><thead><tr><th>Topic</th><th>Partition</th><th>Start</th><th>End (exclusive)</th><th>Records</th></tr></thead><tbody>
-        {run.sealed.offsets.map(o => <tr key={`${o.topic}-${o.partition}`}><td><code>{o.topic}</code></td><td>{o.partition}</td><td>{number(o.start_offset)}</td><td>{number(o.end_offset)}</td><td>{number(o.end_offset - o.start_offset)}</td></tr>)}
+    <Panel title={({ INGEST: 'Sealed Kafka input', REPROCESS: 'Reprocess window', EVALUATE: 'Evaluation time' } as const)[run.kind]} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>
+      {run.kind === 'EVALUATE' ? <dl className="definition-list"><dt>Evaluated at (T)</dt><dd>{date(run.sealed?.evaluated_at ?? run.evaluated_at)}</dd></dl> : run.kind === 'INGEST' ? (run.sealed?.offsets.length ? <div className="table-wrap"><table><thead><tr><th>Source</th><th>Partition</th><th>Start</th><th>End (exclusive)</th><th className="numeric">Records</th></tr></thead><tbody>
+        {run.sealed.offsets.map(o => { const source = sources.find(s => o.topic === `raw-${s}`); return <tr key={`${o.topic}-${o.partition}`}><td>{source ? <SourceBadge source={source}/> : <code>{o.topic}</code>}</td><td>{o.partition}</td><td>{number(o.start_offset)}</td><td>{number(o.end_offset)}</td><td className="numeric strong">{number(o.end_offset - o.start_offset)}</td></tr>; })}
       </tbody></table></div> : <Empty title="No offsets sealed yet" description="SEAL_INPUT freezes the Kafka ranges before ingesting."/>) : run.criteria && <dl className="definition-list">
         <dt>Last seen from</dt><dd>{date(run.criteria.last_seen_from)}</dd>
         <dt>Last seen until</dt><dd>{date(run.criteria.last_seen_until)} (exclusive)</dd>
@@ -217,11 +231,11 @@ function StepDetail({ run, step }: { run: PipelineRun; step: PipelineStep }) {
   const last = step.attempts.at(-1), counts = last?.counts ?? last?.progress;
   return <div className="two-col">
     <Panel title={`${stepNames[step.name]} · counters`} description={last?.counts ? 'From the latest attempt.' : last?.progress ? 'Live progress of the running attempt.' : 'Counters appear when the step reports them.'}>
-      {counts ? Object.entries(counts).map(([key, value]) => <div className="detail-pair" key={key}><span>{counterName(key)}</span><strong>{number(value)}</strong></div>) : <Empty title="No counters yet" description="Counters appear once the step reports progress or completes."/>}
+      {counts ? <div className="counter-grid">{Object.entries(counts).map(([key, value]) => <div key={key}><strong>{number(value)}</strong><span>{counterName(key)}</span></div>)}</div> : <Empty title="No counters yet" description="Counters appear once the step reports progress or completes."/>}
     </Panel>
     <Panel title={`${stepNames[step.name]} · attempts`} description={run.status === 'FAILED' || run.status === 'UNKNOWN' ? 'Retry adds a new attempt to the step that did not complete.' : 'Every attempt is kept.'}>
       {step.attempts.length ? <div className="table-wrap"><table><thead><tr><th>Attempt</th><th>Status</th><th>Started</th><th>Duration</th><th>Error</th></tr></thead><tbody>
-        {step.attempts.map(a => <tr key={a.job_id}><td>#{a.number}<small><code>{a.job_id.slice(-8)}</code></small></td><td><Badge value={a.status}/></td><td className="nowrap">{date(a.started_at)}</td><td>{duration(a.started_at, a.finished_at)}</td><td>{a.error ? <><strong>{a.error.code}</strong><small>{a.error.message}</small></> : 'None'}</td></tr>)}
+        {step.attempts.map(a => <tr key={a.job_id}><td>#{a.number}<small><code>{a.job_id.slice(-8)}</code></small></td><td><Badge value={a.status}/></td><td className="nowrap">{date(a.started_at)}</td><td>{elapsed(a.started_at, a.finished_at)}</td><td>{a.error ? <><strong>{a.error.code}</strong><small>{a.error.message}</small></> : 'None'}</td></tr>)}
       </tbody></table></div> : <Empty title="Not dispatched yet" description="The step starts after the previous step completes and the run is not paused."/>}
     </Panel>
   </div>;

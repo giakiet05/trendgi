@@ -32,7 +32,7 @@ export function parseOverrides(source: Source, values: Record<string, string>): 
   for (const [field, raw] of Object.entries(values)) {
     if (!raw.trim()) continue;
     if (collectionOptionFields[source].includes(field)) {
-      if (raw !== 'true' && raw !== 'false') invalid(`runtime_overrides.${field}`, 'Choose On, Off, or Inherit default.');
+      if (raw !== 'true' && raw !== 'false') invalid(`runtime_overrides.${field}`, 'Choose On, Off, or Default.');
       parsed[field] = raw === 'true';
       continue;
     }

@@ -81,6 +81,6 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
     await expect(page.getByRole('heading',{name:'Run controls'}).or(page.locator('.ci-pipeline'))).toBeVisible();
   }
   await page.goto('/user/overview');
-  await expect(page.getByText('Stored demo items', { exact: true })).toBeVisible();
+  await expect(page.getByText('Posts in topics', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('hybrid-dashboard.png'), fullPage: true });
 });

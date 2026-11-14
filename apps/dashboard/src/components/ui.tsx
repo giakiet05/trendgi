@@ -1,20 +1,50 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertCircle, ArrowDownRight, ArrowUpRight, Check, ChevronLeft, ChevronRight, Database, FlaskConical, LoaderCircle, Rss, X } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, Ban, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX, Clock, Database, FlaskConical, Info, LoaderCircle, PauseCircle, Rss, TrendingDown, TrendingUp, TriangleAlert, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { cloneElement, isValidElement, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from '../data/client';
 import { sourceNames, type PageMeta, type Source } from '../data/contracts';
-import { number } from '../lib/format';
+import { ago, date, number } from '../lib/format';
+import { usePreferences } from '../app/context';
 
 export const statusNames: Record<string, string> = { RISING: 'Rising', PEAKED: 'Peaked', FALLING: 'Falling', CANDIDATE: 'Candidate', ENDED: 'Ended', DISMISSED: 'Dismissed', ARCHIVED: 'Archived', INSUFFICIENT_DATA: 'Insufficient data', LOW_POTENTIAL: 'Low potential', STABLE_TOPIC: 'Stable', POTENTIAL_TOPIC: 'Potential topic', PAUSE_REQUESTED: 'Pausing', PAUSED: 'Paused', RESUME_REQUESTED: 'Resuming', CANCEL_REQUESTED: 'Cancelling', CANCELLED: 'Cancelled', QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed', UNKNOWN: 'Unknown', HEALTHY: 'Healthy', DEGRADED: 'Degraded', DOWN: 'Down', READY: 'Ready', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable', LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', TRUE: 'Sufficient data', FALSE: 'Insufficient', INCREASING: 'Rising', STABLE: 'Stable', USER: 'User', TOPIC: 'Topic' };
 
 const errorMessages:Record<string,string>={SCRAPER_CONTROL_CONFLICT:'The run state or control revision changed. Review its refreshed status before trying again.',DATABASE_UNAVAILABLE:'MongoDB is unavailable. Try again when the backend is ready.',BACKEND_UNAVAILABLE:'Could not reach the backend through the dashboard proxy.',SCRAPER_UNAVAILABLE:'The scraper has not confirmed this command. Check the same command again to avoid duplicate runs.',SCRAPER_DISABLED:'This scraper is disabled. Enable its configuration before running it.',SCRAPER_RUN_ALREADY_ACTIVE:'This source already has a queued or active run.',NO_ACTIVE_TARGETS:'There are no active seeds or keywords to collect.',DUPLICATE_SEED_CHANNEL:'This seed already exists for the source. Edit or enable the existing record.',DUPLICATE_KEYWORD:'This keyword already exists after normalization.',CONFIG_REVISION_CONFLICT:'The server configuration changed. Your draft is preserved for comparison.',SCRAPER_RUN_NOT_FOUND:'This run was not found in the selected data source.',SCRAPER_NOT_FOUND:'This source is unconfigured or does not exist.',VALIDATION_FAILED:'Check the values in this form.',SOURCE_CAPABILITY_UNSUPPORTED:'This source does not support this operation.',IDEMPOTENCY_KEY_REUSED:'This key has already been used for a different command.'};
 
-/** Render a semantically colored state, preserving unknown status strings. */
+export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'neutral';
+
+/** Color family of a status value; unknown values stay neutral. */
+export function toneOf(value: string | null | undefined): Tone {
+  const v = value || '';
+  if (['RUNNING', 'RESUME_REQUESTED'].includes(v)) return 'blue';
+  if (['RISING', 'POTENTIAL_TOPIC', 'COMPLETED', 'HEALTHY', 'READY', 'LOW', 'TRUE', 'INCREASING'].includes(v)) return 'green';
+  if (['FAILED', 'DOWN', 'HIGH', 'UNREACHABLE'].includes(v)) return 'red';
+  if (['CANDIDATE', 'QUEUED', 'DEGRADED', 'MEDIUM', 'NOT_READY', 'PEAKED', 'PAUSE_REQUESTED', 'PAUSED', 'CANCEL_REQUESTED'].includes(v)) return 'amber';
+  return 'neutral';
+}
+
+/** Icon of a status: specific ones for movement and run control, otherwise one per tone. */
+function statusIcon(value: string | null | undefined, tone: Tone): ReactNode {
+  const specific: Record<string, ReactNode> = {
+    RUNNING: <LoaderCircle size={12} className="spin"/>, RESUME_REQUESTED: <LoaderCircle size={12} className="spin"/>, QUEUED: <Clock size={12}/>,
+    PAUSED: <PauseCircle size={12}/>, PAUSE_REQUESTED: <PauseCircle size={12}/>, CANCELLED: <Ban size={12}/>, CANCEL_REQUESTED: <Ban size={12}/>,
+    RISING: <TrendingUp size={12}/>, INCREASING: <TrendingUp size={12}/>, FALLING: <TrendingDown size={12}/>, UNKNOWN: <CircleHelp size={12}/>,
+  };
+  if (value && specific[value]) return specific[value];
+  return { green: <CircleCheck size={12}/>, amber: <TriangleAlert size={12}/>, red: <CircleX size={12}/>, blue: <LoaderCircle size={12} className="spin"/>, neutral: <span className="badge-dot"/> }[tone];
+}
+
+/** Render a status as icon plus label, so color is never the only carrier; unknown strings are preserved. */
 export function Badge({ value, children }: { value?: string | null; children?: ReactNode }) {
-  const tone = ['RISING','POTENTIAL_TOPIC','COMPLETED','HEALTHY','READY','LOW','TRUE','INCREASING'].includes(value || '') ? 'green' : ['FAILED','DOWN','HIGH','UNREACHABLE'].includes(value || '') ? 'red' : ['CANDIDATE','QUEUED','RUNNING','DEGRADED','MEDIUM','NOT_READY','PEAKED'].includes(value || '') ? 'amber' : 'neutral';
-  return <span className={`badge ${tone}`}><span className="badge-dot" />{children || (value ? statusNames[value] || value : 'Not available')}</span>;
+  const tone = toneOf(value);
+  return <span className={`badge ${tone}`}>{statusIcon(value, tone)}{children || (value ? statusNames[value] || value : 'Not available')}</span>;
+}
+
+/** Relative time ("2 h ago") with the absolute UTC+7 timestamp on hover and for assistive technology. */
+export function Time({ value, empty = '—' }: { value: string | null | undefined; empty?: string }) {
+  if (!value || Number.isNaN(Date.parse(value))) return <span className="muted">{empty}</span>;
+  return <time dateTime={value} title={date(value)} aria-label={date(value)}>{ago(value)}</time>;
 }
 
 /** Keep synthetic and live data sources visible at the section level. */
@@ -60,17 +90,35 @@ export function Empty({ title = 'Not available', description = 'Try changing the
 /** Frame section content with a concise heading and optional action. */
 export function Panel({ title, description, action, children, className = '' }: { title?: string; description?: string; action?: ReactNode; children: ReactNode; className?: string }) { return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{title}</h2>{description && <p>{description}</p>}</div>{action}</div>}{children}</section>; }
 
-/** Render a page heading without duplicating navigation context. */
-export function PageHeading({ title, description, action, live = false }: { title: string; description: string; action?: ReactNode; live?: boolean }) { return <div className="page-heading"><div><div className="heading-line"><h1>{title}</h1><DataBadge live={live}/></div><p>{description}</p></div><div className="page-actions">{action}</div></div>; }
+/** Render a page heading; live data is the normal case, so only synthetic demo data is flagged. */
+export function PageHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+  const { mode } = usePreferences();
+  return <div className="page-heading"><div><div className="heading-line"><h1>{title}</h1>{mode === 'demo' && <DataBadge/>}</div><p>{description}</p></div><div className="page-actions">{action}</div></div>;
+}
 
-/** Display a scoped statistic; differences are shown only if explicitly supplied. */
-export function Stat({ label, value, detail, change }: { label: string; value: ReactNode; detail: string; change?: string }) { return <div className="stat"><span className="stat-label">{label}</span><div className="stat-value">{value}</div><div className="stat-detail">{change && <span className="stat-change">{change.startsWith('-') ? <ArrowDownRight size={14}/> : <ArrowUpRight size={14}/>} {change}</span>}{detail}</div></div>; }
+/**
+ * Display one figure with its label.
+ * @param detail Explanation shown as a tooltip on an info icon, keeping the card to label and value.
+ * @param note Short visible context worth reading at a glance (e.g. the version a count refers to).
+ * Missing values (`null` or the "Not available" placeholder) render as a small dash instead of large text.
+ */
+export function Stat({ label, value, detail, note, change, icon }: { label: string; value: ReactNode; detail?: string; note?: ReactNode; change?: string; icon?: ReactNode }) {
+  const missing = value == null || value === 'Not available';
+  return <div className="stat">
+    <span className="stat-label">{icon}{label}{detail && <span className="info-tip" title={detail} aria-label={detail} role="img"><Info size={13}/></span>}</span>
+    <div className={`stat-value ${missing ? 'missing' : ''}`}>{missing ? '—' : value}</div>
+    {(note || change) && <div className="stat-detail">{change && <span className="stat-change">{change.startsWith('-') ? <ArrowDownRight size={14}/> : <ArrowUpRight size={14}/>} {change}</span>}{note}</div>}
+  </div>;
+}
 
 /** Paginate against the reported total, including an empty out-of-range page. */
 export function Pagination({ page, onPage }: { page: PageMeta; onPage: (number: number) => void }) { return <div className="pagination"><span>{number(page.total_items)} records · Page {page.number}/{Math.max(1, page.total_pages)}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>Previous</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>Next<ChevronRight size={16}/></Button></div></div>; }
 
-/** Construct a deterministic page projection for analytical demo collections. */
-export function pageMeta(total: number, page: number, size = 8): PageMeta { return { number: page, size, total_items: total, total_pages: Math.ceil(total/size) }; }
+/** Rows per page of the client-side analytical lists. */
+export const PAGE_SIZE = 10;
+
+/** Construct a deterministic page projection for client-side analytical collections. */
+export function pageMeta(total: number, page: number, size = PAGE_SIZE): PageMeta { return { number: page, size, total_items: total, total_pages: Math.ceil(total/size) }; }
 
 /** Manage focus, dismissal, and labelling through Radix's accessible dialog. */
 export function Modal({ open, onOpenChange, title, description, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; description: string; children: ReactNode }) {

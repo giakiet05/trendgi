@@ -1,3 +1,4 @@
+import { Images, Info } from 'lucide-react';
 import type { RuntimeValues, Source } from '../../data/contracts';
 import { Field } from '../../components/ui';
 import { collectionOptionFields } from '../../lib/validation';
@@ -5,6 +6,15 @@ import { collectionOptionFields } from '../../lib/validation';
 /** Show an observed optional-collection flag without inventing a scraper default. */
 function flagLabel(value: number | boolean | undefined): string {
   return typeof value === 'boolean' ? value ? 'On' : 'Off' : 'Unavailable';
+}
+
+/**
+ * Hint of an override field: only when an override is saved, as "Default X · saved Y".
+ * Without a saved override the input's placeholder already shows the default, so no hint is rendered.
+ * @param format Renders a value for display (numbers, On/Off, sentinels).
+ */
+export function overrideHint(saved: number | boolean | undefined, fallback: number | boolean | undefined, format: (value: number | boolean | undefined) => string): string | undefined {
+  return saved === undefined ? undefined : `Default ${format(fallback)} · saved ${format(saved)}`;
 }
 
 /** Edit per-source image/transcript flags while preserving explicit false and inherited defaults. */
@@ -17,16 +27,15 @@ export function CollectionOptions({ source, values, defaults, saved, onChange }:
 }) {
   const fields = collectionOptionFields[source];
   if (!fields.length) return <p className="body-copy muted">News RSS currently collects text only.</p>;
-  return <>
-    <h3 className="section-label">Optional content</h3>
-    <p className="body-copy muted">Image links are kept when downloads are off. Video transcripts are collected only when available.</p>
+  const explanation = 'Image links are kept when downloads are off. Video transcripts are collected only when available.';
+  return <div className="field-group">
+    <h3 className="section-label with-icon"><Images size={15}/>Optional content<span className="info-tip" title={explanation} aria-label={explanation} role="img"><Info size={13}/></span></h3>
     <div className="form-grid">{fields.map(field => <Field key={field}
       label={field === 'download_images' ? 'Download images' : 'Fetch video transcripts'}
-      hint={`Scraper default: ${flagLabel(defaults?.[field])} · Saved effective: ${flagLabel(saved?.[field] ?? defaults?.[field])}`}>
+      hint={overrideHint(saved?.[field], defaults?.[field], flagLabel)}>
       <select value={values[field] ?? ''} onChange={event => onChange({ ...values, [field]: event.target.value })}>
-        <option value="">Inherit default</option><option value="true">On</option><option value="false">Off</option>
+        <option value="">{`Default (${flagLabel(defaults?.[field])})`}</option><option value="true">On</option><option value="false">Off</option>
       </select>
     </Field>)}</div>
-    <div className="divider"/>
-  </>;
+  </div>;
 }

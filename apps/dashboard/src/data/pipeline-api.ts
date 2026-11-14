@@ -111,5 +111,10 @@ const demo: PipelineApi = {
   },
 };
 
+/** Preprocessing version of the newest run, else the highest stored version; documents of older versions are superseded. */
+export function currentVersion(summary: PipelineSummary | undefined): string | undefined {
+  return summary?.latest_run?.preprocessing_version ?? summary?.documents.map(v => v.version).sort().at(-1);
+}
+
 /** Select the live API in hybrid mode and synthetic data in demo mode; failures never fall back. */
 export function pipelineApi(mode: DataMode): PipelineApi { return mode === 'demo' ? demo : live; }
