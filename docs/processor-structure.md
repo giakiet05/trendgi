@@ -81,7 +81,7 @@ Event phát lại có cùng `event_id` không tạo bản mới. Metrics, tác g
 | `char_length` | int | Độ dài `analysis_text`. |
 | `channel` | string hoặc null | `source:author` của observation chính (Threads dùng username). |
 | `flags.empty_text` | bool | Không có text dùng được; vẫn lưu nhưng không đem đi embedding. |
-| `flags.short_text` | bool | Bài ngắn, chỉ phục vụ thống kê, không loại. |
+| `flags.short_text` | bool | Bài ngắn (dưới 24 ký tự); từ v0.2 không vào Processing. |
 | `flags.bot_author` | bool | Tác giả là bot đã biết (v2: `threads:meta.ai`); không vào Processing. |
 | `flags.reply` | bool | Bài Threads trả lời tài khoản khác (mở đầu bằng dòng `@handle`); không vào Processing. |
 | `flags.low_content` | bool | Sau khi bỏ hashtag boilerplate, mention và URL còn dưới 6 từ; không vào Processing. |

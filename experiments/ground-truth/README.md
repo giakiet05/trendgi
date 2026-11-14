@@ -144,6 +144,58 @@ it stayed merged. A 0.1% change of the input is enough to flip it, so single-run
 this kind are instability of the method. Which of the two input changes (20 extra documents,
 embeddings created anew) flipped it between the two runs cannot be told with the old database offline.
 
+## Input gate (v0.2 round 1)
+
+Two changes before clustering: `short_text` joins the excluding flags, and keyword-search results
+whose centered cosine to their query is below `PROCESSING_QUERY_RELEVANCE_MIN` skip clustering
+(`apps/processor/src/trend_processor/processing/relevance.py`).
+
+### Choosing the score and threshold
+
+213 labeled, sure documents were found only by keyword search: 137 on the topic of their query,
+76 off it (49 junk, 26 other meaningful). Both sides were encoded with the deploy encoder and prompt.
+
+| Score | AUC on vs off | Off-query caught when 5% of on-query is lost |
+| --- | --- | --- |
+| Raw cosine | 0.845 | 38 of 76 (21% of the population dropped) |
+| Centered cosine (minus the window mean) | 0.852 | 43 of 76 (29%) |
+| Margin to the best other topic | 0.805 | 36 of 76 |
+| Rank within the query | 0.762 | 26 of 76 |
+
+Raw cosines sit between 0.87 and 0.98, so a raw threshold is fragile; the centered score is used.
+At 0.21 it drops 40 of 76 off-query documents (33 of 49 junk) and 5 of 137 on-query ones, weighted
+on-query loss 1.3%. On the population it removes 1,938 of 7,733 search-only documents. The
+threshold was chosen on this set, so these numbers are optimistic.
+
+### Effect on clustering
+
+Measured offline: the stored deploy vectors at T = 2026-11-05 were clustered with the code of the
+gate, read-only, and scored like `evaluate.py`. Clustering is unstable (see above), so every
+configuration ran on the full window and with 20 random documents removed (two or three draws);
+ranges are min to max. The current configuration reproduces run `01a1d7d5` exactly (macro F1 0.802).
+
+| Configuration | Runs | Clusters | Macro F1 | Macro precision | Junk clustered (weighted) | Target unclustered |
+| --- | --- | --- | --- | --- | --- | --- |
+| Current (`min_cluster_size` 200) | 1 | 26 | 0.802 | 0.751 | 0.779 | 13 / 168 |
+| + `short_text`, 200 | 4 | 27-30 | 0.804-0.839 | 0.756-0.786 | 0.709-0.775 | 13 / 168 |
+| + gate 0.21, 200 | 4 | 19-27 | 0.649-0.764 | 0.694-0.807 | 0.259-0.338 | 26-38 / 168 |
+| + `short_text`, 150 | 3 | 30-34 | 0.800-0.811 | 0.745-0.760 | 0.760-0.780 | 13 / 168 |
+| **+ gate 0.21, 150** | 3 | 29-36 | **0.821-0.842** | **0.785-0.811** | **0.332-0.334** | 15-17 / 168 |
+| + gate 0.21, 100 | 3 | 38-49 | 0.836-0.870 | 0.807-0.851 | 0.264-0.332 | 15-16 / 168 |
+
+- The gate cuts junk entering a cluster from about 0.78 to 0.33 (weighted); the junk share of
+  clustered labeled documents falls from 0.14-0.18 to 0.08.
+- With `min_cluster_size` 200 the gate dissolves California Fitness (218 documents) and France
+  unrest (360): only 4 labeled target documents are gated, but both clusters needed off-query posts
+  to reach 200. At 150 both come back (F1 0.81 and 0.88).
+- 150 is the deploy value. 100 scores slightly higher but adds about ten small general clusters and
+  varies more between draws.
+- bigbang stays unstable (F1 0.47 to 0.88): its junk is seed-channel small talk, which the query
+  gate does not touch.
+
+The first EVALUATE run with the gate on the deploy stack should be scored with `evaluate.py` and
+added here; it replaces these offline numbers as the record.
+
 ## Commands
 
 Run from the repository root. Database commands need the deploy stack (`deploy/docker-compose.yml`,

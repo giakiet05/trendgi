@@ -25,6 +25,9 @@ type ProcessingConfig struct {
 	UMAPComponents      int64
 	Seed                int64
 	TopicMatchThreshold float64
+	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
+	// its query; nil disables the gate.
+	QueryRelevanceMin *float64
 	// Score holds optional TrendScore parameters keyed n_star, k_b, k_v, rho, w_b, w_v, w_s; missing keys make scores null.
 	Score               map[string]float64
 	MinItemsEnoughData  int64
@@ -73,6 +76,14 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 		} else {
 			start = start.UTC()
 			cfg.CoverageStart = &start
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_QUERY_RELEVANCE_MIN", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value < -1 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_QUERY_RELEVANCE_MIN must be a number in [-1, 1]: %q", raw))
+		} else {
+			cfg.QueryRelevanceMin = &value
 		}
 	}
 	for _, key := range ScoreKeys {

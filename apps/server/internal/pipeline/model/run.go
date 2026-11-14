@@ -332,17 +332,19 @@ type LifecycleParameters struct {
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
 type ProcessingParameters struct {
-	MaxItemAgeHours     int64               `bson:"max_item_age_hours" json:"max_item_age_hours"`
-	ClusterWindowHours  int64               `bson:"cluster_window_hours" json:"cluster_window_hours"`
-	TrendWindowHours    int64               `bson:"trend_window_hours" json:"trend_window_hours"`
-	BaselineWindows     int64               `bson:"baseline_windows" json:"baseline_windows"`
-	CoverageStart       *time.Time          `bson:"coverage_start" json:"coverage_start"`
-	MinClusterSize      int64               `bson:"min_cluster_size" json:"min_cluster_size"`
-	MinSamples          int64               `bson:"min_samples" json:"min_samples"`
-	UMAPNeighbors       int64               `bson:"umap_neighbors" json:"umap_neighbors"`
-	UMAPComponents      int64               `bson:"umap_components" json:"umap_components"`
-	Seed                int64               `bson:"seed" json:"seed"`
-	TopicMatchThreshold float64             `bson:"topic_match_threshold" json:"topic_match_threshold"`
-	Score               ScoreParameters     `bson:"score" json:"score"`
-	Lifecycle           LifecycleParameters `bson:"lifecycle" json:"lifecycle"`
+	MaxItemAgeHours     int64      `bson:"max_item_age_hours" json:"max_item_age_hours"`
+	ClusterWindowHours  int64      `bson:"cluster_window_hours" json:"cluster_window_hours"`
+	TrendWindowHours    int64      `bson:"trend_window_hours" json:"trend_window_hours"`
+	BaselineWindows     int64      `bson:"baseline_windows" json:"baseline_windows"`
+	CoverageStart       *time.Time `bson:"coverage_start" json:"coverage_start"`
+	MinClusterSize      int64      `bson:"min_cluster_size" json:"min_cluster_size"`
+	MinSamples          int64      `bson:"min_samples" json:"min_samples"`
+	UMAPNeighbors       int64      `bson:"umap_neighbors" json:"umap_neighbors"`
+	UMAPComponents      int64      `bson:"umap_components" json:"umap_components"`
+	Seed                int64      `bson:"seed" json:"seed"`
+	TopicMatchThreshold float64    `bson:"topic_match_threshold" json:"topic_match_threshold"`
+	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
+	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
+	Score             ScoreParameters     `bson:"score" json:"score"`
+	Lifecycle         LifecycleParameters `bson:"lifecycle" json:"lifecycle"`
 }

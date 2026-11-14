@@ -144,6 +144,8 @@ class ProcessingParameters(Closed):
     umap_components: int = Field(ge=2, strict=True)
     seed: int = Field(ge=0, strict=True)
     topic_match_threshold: float = Field(gt=0, le=1)
+    # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
+    query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
     score: ScoreParameters
     lifecycle: LifecycleParameters
 

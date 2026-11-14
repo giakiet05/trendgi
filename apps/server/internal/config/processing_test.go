@@ -45,6 +45,21 @@ func TestProcessingLoadsExplicitValues(t *testing.T) {
 	if _, ok := cfg.Score["k_b"]; ok || cfg.Score["n_star"] != 10 {
 		t.Fatalf("score = %v", cfg.Score)
 	}
+	if cfg.QueryRelevanceMin != nil {
+		t.Fatalf("query relevance gate must be off when unset: %v", *cfg.QueryRelevanceMin)
+	}
+}
+
+func TestProcessingLoadsQueryRelevanceGate(t *testing.T) {
+	env := processingEnv()
+	env["PROCESSING_QUERY_RELEVANCE_MIN"] = "-0.25"
+	cfg, err := loadProcessing(lookupFrom(env))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.QueryRelevanceMin == nil || *cfg.QueryRelevanceMin != -0.25 {
+		t.Fatalf("query relevance = %v", cfg.QueryRelevanceMin)
+	}
 }
 
 func TestProcessingRejectsInvalidValues(t *testing.T) {
@@ -58,6 +73,8 @@ func TestProcessingRejectsInvalidValues(t *testing.T) {
 		"weights":          {"PROCESSING_SCORE_W_B": "0.5", "PROCESSING_SCORE_W_V": "0.5", "PROCESSING_SCORE_W_S": "0.5"},
 		"rho":              {"PROCESSING_SCORE_RHO": "2"},
 		"coverage":         {"PROCESSING_COVERAGE_START": "yesterday"},
+		"relevance range":  {"PROCESSING_QUERY_RELEVANCE_MIN": "1.5"},
+		"relevance text":   {"PROCESSING_QUERY_RELEVANCE_MIN": "high"},
 	}
 	for name, changes := range cases {
 		env := processingEnv()

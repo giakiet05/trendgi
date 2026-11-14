@@ -27,8 +27,10 @@ CHANNEL_HASHTAG_SHARE = 0.5
 CHANNEL_HASHTAG_MIN_ITEMS = 5
 # Fewer content words than this (hashtags count, mentions and URLs do not) carries no topic signal.
 MIN_CONTENT_WORDS = 6
-# Flags that keep a document out of Processing; short_text is informational only.
-EXCLUDING_FLAGS: tuple[str, ...] = ("empty_text", "bot_author", "reply", "low_content")
+# Flags that keep a document out of Processing. This list only decides eligibility, never the stored
+# documents, so changing it needs no version bump. short_text joined in v0.2: none of the 17 labeled
+# short documents of experiments/ground-truth had a topic.
+EXCLUDING_FLAGS: tuple[str, ...] = ("empty_text", "bot_author", "reply", "low_content", "short_text")
 
 _HASHTAG = re.compile(r"(?<![\w#])#(\w+)", re.UNICODE)
 _MENTION = re.compile(r"(?<![\w@])@[\w.]+", re.UNICODE)

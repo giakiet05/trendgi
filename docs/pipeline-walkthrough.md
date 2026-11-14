@@ -101,7 +101,7 @@ removed_hashtags: ["antuongvtv", "tiktokdieuky", "duonglendinholympia"]
 | `bot_author` | Tác giả là bot đã biết (`threads:meta.ai`) | Câu trả lời của Meta AI trên Threads |
 | `reply` | Bài Threads mở đầu bằng `@handle` trên một dòng riêng, tức là bài trả lời người khác | `"@al.dima.n\nSi aici, baieti…"` (tiếng Rumani, lạc vào query "bigbang hà nội") |
 | `low_content` | Ít hơn 6 "từ có nghĩa". Hashtag có tính; mention, URL và số thì không | `"crypto future trading #crypto #bitcoin"` chỉ có 5 từ |
-| `short_text` | Dưới 24 ký tự. **Chỉ để thống kê, không loại bài** | |
+| `short_text` | Dưới 24 ký tự. Từ v0.2 cũng bị loại khỏi Processing (17 bài ngắn trong bộ nhãn, không bài nào có chủ đề) | |
 
 Kết quả trên toàn bộ 65.985 document v2:
 
@@ -120,7 +120,7 @@ Code: `storage/processing.py::eligible_documents`.
 Ba bước Processing đều làm việc với cùng một tập document. Một document được chọn nếu thỏa cả 3 điều kiện:
 
 1. Thuộc phiên bản preprocessing hiện tại (`v2`).
-2. Không có cờ loại nào (`empty_text`, `bot_author`, `reply`, `low_content`).
+2. Không có cờ loại nào (`empty_text`, `bot_author`, `reply`, `low_content`, và từ v0.2 cả `short_text`).
 3. `published_at` nằm trong **7 ngày trước T**: `T − 168h ≤ published_at ≤ T` (`PROCESSING_CLUSTER_WINDOW`).
 
 Ví dụ thật: với T = `2026-11-05 00:00`, có **20.214 document** đủ điều kiện, tức các bài đăng từ 29/10 đến 05/11.
@@ -166,6 +166,23 @@ Câu này bảo model tập trung vào *sự kiện* thay vì văn phong.
 ## 5. DISCOVER_TOPICS: gom cụm thành topic
 
 Code: `processing/clustering.py`, `steps/discover_topics.py`.
+
+### 5.0 Lọc theo query trước khi gom cụm (từ v0.2)
+
+Code: `processing/relevance.py`. Bật khi `PROCESSING_QUERY_RELEVANCE_MIN` có giá trị.
+
+Tìm kiếm từ khóa trên Threads và TikTok trả về nhiều bài chỉ chứa chữ của query: shop quảng cáo, tán gẫu, tin không liên quan. Trên bộ nhãn tay (`experiments/ground-truth`), 33% bài từ tìm kiếm từ khóa không nói về chủ đề của query, và 75% bài rác vẫn lọt vào một cụm.
+
+Cách lọc:
+
+1. Chỉ xét bài **chỉ** đến từ tìm kiếm từ khóa. Bài mà kênh seed cũng đăng thì luôn giữ.
+2. EMBED_DOCUMENTS embed luôn các query (cùng model, cùng prompt với document) và lưu vào `query_embeddings`.
+3. Trừ vector trung bình của mọi document đủ điều kiện ở cả hai phía, rồi tính cosine giữa bài và query đã tìm ra nó (lấy query tốt nhất nếu có nhiều). Cosine thô của e5 dồn trong khoảng 0,87–0,98 nên gần như không phân biệt được; trừ trung bình thì giãn ra.
+4. Bài có điểm dưới ngưỡng không vào gom cụm. Bài vẫn lưu, `topic_membership` ghi `excluded_reason: off_query`, step đếm `documents_off_query`.
+
+Tại T = 05/11 với ngưỡng 0,21: lọc 1.938 trong khoảng 7.700 bài chỉ đến từ tìm kiếm từ khóa. Ngưỡng được chọn trên chính bộ nhãn nên con số là lạc quan; kết quả đo nằm ở `experiments/ground-truth/README.md`.
+
+Lọc bớt rác làm vài chủ đề nhỏ (California Fitness, biểu tình ở Pháp) không còn đủ 200 bài, nên `MIN_CLUSTER_SIZE` hạ xuống 150 cùng lúc.
 
 Đầu vào là 20.214 vector. BERTopic chạy 3 bước nhỏ:
 
@@ -540,9 +557,10 @@ Những điểm này **chưa sửa**, là việc sau v0.1:
 | `TREND_WINDOW` | 6h | Độ dài một cửa sổ đếm |
 | `BASELINE_WINDOWS` | 12 | Nền = 12 cửa sổ = 72 giờ |
 | `COVERAGE_START` | (trống = observation sớm nhất) | Trước mốc này là "không biết" |
-| `MIN_CLUSTER_SIZE` / `MIN_SAMPLES` | 200 / 5 | HDBSCAN |
+| `MIN_CLUSTER_SIZE` / `MIN_SAMPLES` | 150 / 5 (200 trước khi có lọc theo query) | HDBSCAN |
 | `UMAP_NEIGHBORS` / `UMAP_COMPONENTS` / `SEED` | 10 / 5 / 42 | UMAP |
 | `TOPIC_MATCH_THRESHOLD` | 0,75 | Ghép topic qua các run |
+| `QUERY_RELEVANCE_MIN` | 0,21 (trống = tắt) | Bài chỉ đến từ tìm kiếm từ khóa mà cosine đã trừ trung bình với query dưới ngưỡng thì không gom cụm (mục 5.0) |
 | `SCORE_N_STAR` | 10 | Dưới 10 bài thì score bị giảm theo tỉ lệ |
 | `SCORE_K_B` / `SCORE_K_V` | 2 / 2 | Tăng e² ≈ 7,4 lần thì B/V đạt tối đa |
 | `SCORE_RHO` | 0,5 | Trọng số kênh ngoài seed trong Spread |
@@ -561,6 +579,7 @@ Những điểm này **chưa sửa**, là việc sau v0.1:
 | `content_items` | INGEST, DISCOVER | Một dòng mỗi bài; `topic_membership` mới nhất |
 | `item_documents` | BUILD_DOCUMENTS | Chữ đã làm sạch, cờ rác, hashtag đã xóa (theo version) |
 | `document_embeddings` | EMBED | Vector 1.024 chiều, khóa theo document + encoder + hash chữ |
+| `query_embeddings` | EMBED (khi bật lọc theo query) | Vector của từng query tìm kiếm, khóa theo hash query + encoder |
 | `topics` | DISCOVER | Tên, keyword, centroid, bài đại diện, bài mẫu |
 | `topic_assignments` | DISCOVER | Bài nào thuộc topic nào trong run nào |
 | `topic_observations` | EVALUATE | Mỗi topic mỗi run: số đếm, điều kiện, topic status, baseline BERTrend |

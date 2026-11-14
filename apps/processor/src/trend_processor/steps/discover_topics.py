@@ -16,12 +16,14 @@ from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.clustering import Cluster, cluster_documents
 from trend_processor.processing.embedding import from_binary, identity_of, to_binary
 from trend_processor.processing.matching import CandidateTopic, Match, match_clusters
+from trend_processor.processing.relevance import gated_queries, off_query, query_relevance
 from trend_processor.steps.base import StepContext, StepError, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
 from trend_processor.storage.mongo import ITEMS, connect
 from trend_processor.storage.processing import (
-    ASSIGNMENTS, EMBEDDINGS, TOPICS, EligibleDocument, eligible_documents, load_embeddings,
+    ASSIGNMENTS, EMBEDDINGS, QUERY_EMBEDDINGS, TOPICS, EligibleDocument, eligible_documents, item_discovery, load_embeddings,
+    load_query_embeddings,
 )
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
@@ -101,10 +103,11 @@ class DiscoverTopicsStep:
             context: Job context.
 
         Returns:
-            Counters of clustered documents, clusters, outliers and new or matched topics.
+            Counters of clustered and off-query documents, clusters, outliers and new or matched topics.
 
         Raises:
-            StepError: `EMBEDDINGS_MISSING` when EMBED_DOCUMENTS did not cover every eligible document.
+            StepError: `EMBEDDINGS_MISSING` when EMBED_DOCUMENTS did not cover every eligible document
+                or every keyword query of the gated documents.
         """
 
         identity = identity_of(require_embedding(self._settings))
@@ -120,23 +123,62 @@ class DiscoverTopicsStep:
             context.checkpoint()
             started = time.perf_counter()
             embeddings = np.stack([vectors[document.id] for document in documents]) if documents else np.zeros((0, 1), np.float32)
-            result = cluster_documents([document.text for document in documents], embeddings, params)
+            off = self._off_query(db, documents, embeddings, params.query_relevance_min, identity.key)
+            kept = [index for index in range(len(documents)) if not off[index]]
+            clustered = [documents[index] for index in kept]
+            result = cluster_documents([document.text for document in clustered], embeddings[kept], params)
             context.checkpoint()
             candidates = candidate_topics(db, identity_key=identity.key, evaluated_at=evaluated_at, run_id=run_id, params=params)
             matches = match_clusters({cluster.label: cluster.centroid for cluster in result.clusters}, candidates,
                                      threshold=params.topic_match_threshold, run_id=run_id)
-            self._write(db, documents, result.clusters, matches, candidates, identity.key, evaluated_at, run_id)
+            self._write(db, clustered, result.clusters, matches, candidates, identity.key, evaluated_at, run_id,
+                        off_query_documents=[documents[index] for index in range(len(documents)) if off[index]])
         outliers = sum(1 for label in result.labels if label < 0)
-        counts = {"documents_clustered": len(documents), "clusters": len(result.clusters), "outliers": outliers,
-                  "topics_created": sum(match.is_new for match in matches),
+        counts = {"documents_clustered": len(clustered), "documents_off_query": int(off.sum()), "clusters": len(result.clusters),
+                  "outliers": outliers, "topics_created": sum(match.is_new for match in matches),
                   "topics_matched": sum(not match.is_new for match in matches), "candidate_topics": len(candidates)}
         logger.info("topics discovered", extra={"run_id": run_id, "step": "DISCOVER_TOPICS", "counts": counts,
                                                 "seconds": round(time.perf_counter() - started, 1)})
         return StepResult(counts, {"skipped_reason": result.skipped_reason} if result.skipped_reason else {})
 
+    @staticmethod
+    def _off_query(db: Database, documents: list[EligibleDocument], embeddings: np.ndarray, threshold: float | None,
+                   identity_key: str) -> np.ndarray:
+        """Return which eligible documents the query relevance gate removes before clustering.
+
+        Args:
+            db: Processor database.
+            documents: Eligible documents of the window.
+            embeddings: Their vectors in the same order.
+            threshold: Minimum centered cosine to the query; None disables the gate.
+            identity_key: Encoder identity key.
+
+        Returns:
+            Boolean mask over `documents`.
+
+        Raises:
+            StepError: `EMBEDDINGS_MISSING` when a query of a gated document has no vector.
+        """
+
+        if threshold is None or not documents:
+            return np.zeros(len(documents), dtype=bool)
+        discovery = item_discovery(db, [document.content_item_id for document in documents])
+        queries = [gated_queries(found.seed, found.queries) if (found := discovery.get(document.content_item_id)) else ()
+                   for document in documents]
+        needed = sorted({query for own in queries for query in own})
+        vectors = load_query_embeddings(db[QUERY_EMBEDDINGS], needed, identity_key)
+        if len(vectors) != len(needed):
+            raise StepError("EMBEDDINGS_MISSING", f"{len(needed) - len(vectors)} search queries have no vector; retry EMBED_DOCUMENTS.")
+        return off_query(query_relevance(embeddings, queries, vectors), threshold)
+
     def _write(self, db: Database, documents: list[EligibleDocument], clusters: list[Cluster], matches: list[Match],
-               candidates: list[CandidateTopic], identity_key: str, evaluated_at: datetime, run_id: str) -> None:
-        """Upsert topics, replace this run's assignments and point items at their topic."""
+               candidates: list[CandidateTopic], identity_key: str, evaluated_at: datetime, run_id: str, *,
+               off_query_documents: list[EligibleDocument]) -> None:
+        """Upsert topics, replace this run's assignments and point items at their topic.
+
+        Documents removed by the query relevance gate get no assignment; their item membership is
+        cleared and marked `excluded_reason: off_query` so an earlier run's topic does not linger.
+        """
 
         now = datetime.now(timezone.utc)
         before = {candidate.id: candidate.centroid for candidate in candidates}
@@ -166,5 +208,8 @@ class DiscoverTopicsStep:
         membership = [UpdateOne({"_id": document.content_item_id}, {"$set": {"topic_membership": {
             "topic_id": assigned.get(index), "run_id": run_id, "evaluated_at": evaluated_at}}})
             for index, document in enumerate(documents)]
+        membership += [UpdateOne({"_id": document.content_item_id}, {"$set": {"topic_membership": {
+            "topic_id": None, "run_id": run_id, "evaluated_at": evaluated_at, "excluded_reason": "off_query"}}})
+            for document in off_query_documents]
         for chunk in chunked(membership, 1000):
             db[ITEMS].bulk_write(chunk, ordered=False)

@@ -21,6 +21,7 @@ from trend_processor.steps.batching import chunked
 from trend_processor.storage.mongo import DOCUMENTS, OBSERVATIONS
 
 EMBEDDINGS = "document_embeddings"
+QUERY_EMBEDDINGS = "query_embeddings"
 TOPICS = "topics"
 ASSIGNMENTS = "topic_assignments"
 TOPIC_OBSERVATIONS = "topic_observations"
@@ -183,6 +184,116 @@ def load_embeddings(collection: Collection, document_ids: Sequence[str], identit
         for row in collection.find({"_id": {"$in": ids}}, projection={"document_id": 1, "vector": 1}):
             vectors[row["document_id"]] = from_binary(bytes(row["vector"]))
     return vectors
+
+
+def query_embedding_id(query: str, identity_key: str) -> str:
+    """Return the `query_embeddings` ID of a search query and encoder identity."""
+
+    return f"{text_hash(query)}:{identity_key}"
+
+
+def stored_queries(collection: Collection, queries: Sequence[str], identity_key: str) -> set[str]:
+    """Return the queries that already have a vector of this identity.
+
+    Args:
+        collection: `query_embeddings`.
+        queries: Candidate queries.
+        identity_key: Encoder identity key.
+
+    Returns:
+        Queries with a stored vector.
+    """
+
+    found: set[str] = set()
+    for chunk in chunked(list(queries), LOOKUP_BATCH):
+        ids = [query_embedding_id(query, identity_key) for query in chunk]
+        for row in collection.find({"_id": {"$in": ids}}, projection={"query": 1}):
+            found.add(row["query"])
+    return found
+
+
+def write_query_embeddings(collection: Collection, rows: Iterable[tuple[str, object]], *, identity: dict, identity_key: str,
+                           run_id: str, created_at: datetime) -> int:
+    """Upsert vectors of search queries, encoded exactly like documents.
+
+    Args:
+        collection: `query_embeddings`.
+        rows: `(query, vector)` pairs.
+        identity: Encoder identity fields, stored for provenance.
+        identity_key: Encoder identity key.
+        run_id: Run that computed the vectors.
+        created_at: Write time.
+
+    Returns:
+        Number of vectors written.
+    """
+
+    operations = [ReplaceOne({"_id": query_embedding_id(query, identity_key)}, {
+        "query": query, "identity_key": identity_key, "identity": identity, "vector": Binary(to_binary(vector)),
+        "dimension": len(vector), "run_id": run_id, "created_at": created_at,
+    }, upsert=True) for query, vector in rows]
+    if not operations:
+        return 0
+    collection.bulk_write(operations, ordered=False)
+    return len(operations)
+
+
+def load_query_embeddings(collection: Collection, queries: Sequence[str], identity_key: str) -> dict[str, object]:
+    """Load stored query vectors of one identity.
+
+    Args:
+        collection: `query_embeddings`.
+        queries: Queries to load.
+        identity_key: Encoder identity key.
+
+    Returns:
+        Vector per query; missing queries are absent.
+    """
+
+    vectors: dict[str, object] = {}
+    for chunk in chunked(list(queries), LOOKUP_BATCH):
+        ids = [query_embedding_id(query, identity_key) for query in chunk]
+        for row in collection.find({"_id": {"$in": ids}}, projection={"query": 1, "vector": 1}):
+            vectors[row["query"]] = from_binary(bytes(row["vector"]))
+    return vectors
+
+
+@dataclass(frozen=True)
+class ItemDiscovery:
+    """How the observations of one content item were found.
+
+    Attributes:
+        seed: Whether any observation came from a seed channel.
+        queries: Distinct keyword queries of its expanded-search observations, sorted.
+    """
+
+    seed: bool
+    queries: tuple[str, ...]
+
+
+def item_discovery(db: Database, item_ids: Sequence[str]) -> dict[str, ItemDiscovery]:
+    """Collect the discovery scope and keyword queries of items from their observations.
+
+    Args:
+        db: Processor database.
+        item_ids: Content item IDs.
+
+    Returns:
+        Discovery per item ID; items without observations are absent.
+    """
+
+    found: dict[str, ItemDiscovery] = {}
+    for chunk in chunked(list(item_ids), LOOKUP_BATCH):
+        pipeline = [
+            {"$match": {"content_item_id": {"$in": chunk}}},
+            {"$group": {"_id": "$content_item_id",
+                        "found": {"$addToSet": {"scope": "$discovery.scope", "query": "$discovery.query"}}}},
+        ]
+        for row in db[OBSERVATIONS].aggregate(pipeline):
+            pairs = row["found"]
+            queries = sorted({pair["query"] for pair in pairs if pair.get("scope") == "expanded" and pair.get("query")})
+            found[row["_id"]] = ItemDiscovery(any(pair.get("scope") == "seed" for pair in pairs), tuple(queries))
+    return found
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,7 @@ from trend_processor.processing.clustering import cluster_documents
 from trend_processor.processing.embedding import EmbedderIdentity, ModalEmbedder, from_binary, identity_of, to_binary
 from trend_processor.processing.lifecycle import evaluate_topic, inactive_streak_after, next_trend_status, topic_conditions
 from trend_processor.processing.matching import CandidateTopic, match_clusters, new_topic_id
+from trend_processor.processing.relevance import gated_queries, off_query, query_relevance
 from trend_processor.processing.signals import Member, compute_signals, direction_of, window_index
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.seal_input import SealInputStep
@@ -82,6 +83,14 @@ class SchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             make_params(score={**SCORE, "w_b": 0.9})
         self.assertFalse(make_params(score={"n_star": 5.0}).score.complete)
+
+    def test_query_relevance_gate_is_optional(self) -> None:
+        """Snapshots without the gate stay valid; a set threshold must be a cosine."""
+
+        self.assertIsNone(make_params().query_relevance_min)
+        self.assertEqual(make_params(query_relevance_min=-0.2).query_relevance_min, -0.2)
+        with self.assertRaises(ValidationError):
+            make_params(query_relevance_min=1.5)
 
 
 class SealEvaluatedAtTests(unittest.TestCase):
@@ -324,6 +333,58 @@ class BertrendBaselineTests(unittest.TestCase):
         labels = classify_signals({"big": [5, 9, 12, 15], "rising": [0, 1, 1, 2], "flat": [1, 0, 0, 0]})
         self.assertEqual({k: v["signal"] for k, v in labels.items()}, {"big": "strong", "rising": "weak", "flat": "noise"})
         self.assertEqual(classify_signals({}), {})
+
+
+class QueryRelevanceTests(unittest.TestCase):
+    """Centered cosine between keyword-search results and their queries."""
+
+    def setUp(self) -> None:
+        """Three documents about A, B and C, plus a query vector for A and for B."""
+
+        self.documents = np.stack([unit([1, 0.1, 0]), unit([0.1, 1, 0]), unit([0, 0.1, 1])])
+        self.queries = {"query a": unit([1, 0, 0]), "query b": unit([0, 1, 0])}
+
+    def test_gated_queries(self) -> None:
+        """Seed documents are never gated; queries are deduplicated and sorted."""
+
+        self.assertEqual(gated_queries(True, ["x"]), ())
+        self.assertEqual(gated_queries(False, ["y", "x", "y"]), ("x", "y"))
+
+    def test_scores_on_and_off_query(self) -> None:
+        """A document scores high against its own subject and low against another one."""
+
+        scores = query_relevance(self.documents, [("query a",), ("query a",), ()], self.queries)
+        self.assertGreater(scores[0], 0.5)
+        self.assertLess(scores[1], 0.0)
+        self.assertTrue(math.isnan(scores[2]))
+        self.assertEqual(off_query(scores, 0.2).tolist(), [False, True, False])
+        self.assertEqual(off_query(scores, None).tolist(), [False, False, False])
+
+    def test_best_query_counts(self) -> None:
+        """A document found by several queries keeps its best score."""
+
+        both = query_relevance(self.documents, [(), ("query a", "query b"), ()], self.queries)
+        only_b = query_relevance(self.documents, [(), ("query b",), ()], self.queries)
+        self.assertAlmostEqual(both[1], only_b[1])
+
+    def test_centering_widens_the_band(self) -> None:
+        """Raw cosines of near-parallel vectors are all high; centered ones spread out."""
+
+        base = np.ones(4, dtype=np.float32)
+        documents = np.stack([unit(base + np.eye(4)[index] * 0.1) for index in range(4)])
+        query = {"q": unit(base + np.eye(4)[0] * 0.1)}
+        self.assertGreater(float((documents @ query["q"]).min()), 0.99)
+        scores = query_relevance(documents, [("q",)] * 4, query)
+        self.assertAlmostEqual(scores[0], 1.0, places=5)
+        self.assertLess(scores[1:].max(), 0.0)
+
+    def test_invalid_input(self) -> None:
+        """Length mismatches and missing query vectors fail loudly."""
+
+        with self.assertRaises(ValueError):
+            query_relevance(self.documents, [()], self.queries)
+        with self.assertRaises(ValueError):
+            query_relevance(self.documents, [("unknown",), (), ()], self.queries)
 
 
 if __name__ == "__main__":
