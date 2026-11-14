@@ -135,6 +135,7 @@ class EmbedDocumentsStep:
                                               identity=asdict(identity), identity_key=identity.key,
                                               run_id=context.run_id, created_at=datetime.now(timezone.utc))
         if created:
+            # `created` is a LogRecord attribute, so the counters travel under `counts` like the other step logs.
             logger.info("queries embedded", extra={"run_id": context.run_id, "step": "EMBED_DOCUMENTS",
-                                                   "queries": len(queries), "created": created})
+                                                   "counts": {"queries": len(queries), "query_embeddings_created": created}})
         return {"queries": len(queries), "query_embeddings_created": created}

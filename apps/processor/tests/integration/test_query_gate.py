@@ -138,7 +138,10 @@ class QueryGateIntegrationTests(unittest.TestCase):
 
         run_id = "00000000-0000-4000-8000-0000000000aa"
         embedders: list[FakeEmbedder] = []
-        counts = self.run_steps(run_id, embedders)
+        # Emitting INFO records catches log `extra` keys that clash with LogRecord attributes.
+        with self.assertLogs("trend_processor.steps", level="INFO") as logs:
+            counts = self.run_steps(run_id, embedders)
+        self.assertTrue(any("queries embedded" in line for line in logs.output))
         self.assertEqual(counts["embed"]["documents_eligible"], 43)
         self.assertEqual((counts["embed"]["queries"], counts["embed"]["query_embeddings_created"]), (2, 2))
         self.assertIn("giá vàng", embedders[0].texts)
