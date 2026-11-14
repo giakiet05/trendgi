@@ -4,6 +4,8 @@ services:
       context: ../apps/server
     profiles: ["dashboard"]
     entrypoint: ["/app/bootstrap"]
+    # Processing parameters (not secret, versioned); the Backend snapshots them into every run.
+    env_file: [processing.env]
     environment: &server-environment
       APP_ENV: production
       MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user and supply SERVER_MONGODB_URI}
@@ -15,31 +17,6 @@ services:
       SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
       SCRAPER_NEWS_URL: http://news-scraper:8000
       PROCESSOR_URL: http://processor:8000
-      # Processing stage; disabled unless PROCESSING_ENABLED=true and every value below is set (see .env.example).
-      PROCESSING_ENABLED: ${PROCESSING_ENABLED:-false}
-      PROCESSING_MAX_ITEM_AGE: ${PROCESSING_MAX_ITEM_AGE:-}
-      PROCESSING_CLUSTER_WINDOW: ${PROCESSING_CLUSTER_WINDOW:-}
-      PROCESSING_TREND_WINDOW: ${PROCESSING_TREND_WINDOW:-}
-      PROCESSING_BASELINE_WINDOWS: ${PROCESSING_BASELINE_WINDOWS:-}
-      PROCESSING_COVERAGE_START: ${PROCESSING_COVERAGE_START:-}
-      PROCESSING_MIN_CLUSTER_SIZE: ${PROCESSING_MIN_CLUSTER_SIZE:-}
-      PROCESSING_MIN_SAMPLES: ${PROCESSING_MIN_SAMPLES:-}
-      PROCESSING_UMAP_NEIGHBORS: ${PROCESSING_UMAP_NEIGHBORS:-}
-      PROCESSING_UMAP_COMPONENTS: ${PROCESSING_UMAP_COMPONENTS:-}
-      PROCESSING_SEED: ${PROCESSING_SEED:-}
-      PROCESSING_TOPIC_MATCH_THRESHOLD: ${PROCESSING_TOPIC_MATCH_THRESHOLD:-}
-      PROCESSING_SCORE_N_STAR: ${PROCESSING_SCORE_N_STAR:-}
-      PROCESSING_SCORE_K_B: ${PROCESSING_SCORE_K_B:-}
-      PROCESSING_SCORE_K_V: ${PROCESSING_SCORE_K_V:-}
-      PROCESSING_SCORE_RHO: ${PROCESSING_SCORE_RHO:-}
-      PROCESSING_SCORE_W_B: ${PROCESSING_SCORE_W_B:-}
-      PROCESSING_SCORE_W_V: ${PROCESSING_SCORE_W_V:-}
-      PROCESSING_SCORE_W_S: ${PROCESSING_SCORE_W_S:-}
-      PROCESSING_MIN_ITEMS_ENOUGH_DATA: ${PROCESSING_MIN_ITEMS_ENOUGH_DATA:-}
-      PROCESSING_MIN_CHANNELS_SPREAD: ${PROCESSING_MIN_CHANNELS_SPREAD:-}
-      PROCESSING_CHANGE_RATIO: ${PROCESSING_CHANGE_RATIO:-}
-      PROCESSING_STABLE_OBSERVATIONS: ${PROCESSING_STABLE_OBSERVATIONS:-}
-      PROCESSING_FALLING_WINDOWS_TO_END: ${PROCESSING_FALLING_WINDOWS_TO_END:-}
     depends_on:
       mongodb:
         condition: service_healthy
@@ -50,6 +27,7 @@ services:
       context: ../apps/server
     profiles: ["dashboard"]
     restart: unless-stopped
+    env_file: [processing.env]
     environment: *server-environment
     depends_on:
       server-bootstrap:
@@ -113,16 +91,23 @@ services:
     entrypoint: ["/bin/bash", "-ec"]
     command:
       - |
-        for topic in raw-threads raw-tiktok raw-youtube raw-news source-health; do
+        # Raw topics are the only copy of collected posts that can be replayed, so they never expire;
+        # MongoDB holds derived data that can be wiped and rebuilt by ingesting from the first offset.
+        # --if-not-exists leaves existing topics untouched: change those with kafka-configs.sh --alter.
+        create_topic() {
           /opt/kafka/bin/kafka-topics.sh \
             --bootstrap-server kafka:9092 \
             --create \
             --if-not-exists \
-            --topic "$${topic}" \
+            --topic "$$1" \
             --partitions 1 \
             --replication-factor 1 \
-            --config retention.ms=2592000000
+            --config "retention.ms=$$2"
+        }
+        for topic in raw-threads raw-tiktok raw-youtube raw-news; do
+          create_topic "$${topic}" -1
         done
+        create_topic source-health 2592000000
     networks:
       - backend
 
@@ -172,24 +157,18 @@ services:
         condition: service_completed_successfully
       mongodb:
         condition: service_healthy
+    # processing.env: encoder settings; .env.processor: PROCESSOR_MONGODB_URI from deploy/provision-processor.js.
+    env_file: [processing.env, .env.processor]
     environment:
-      PROCESSOR_MONGODB_URI: ${PROCESSOR_MONGODB_URI:?Provision a MongoDB user for the processor and supply PROCESSOR_MONGODB_URI}
       PROCESSOR_MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SPARK_MASTER: ${PROCESSOR_SPARK_MASTER:-local[*]}
       PROCESSOR_SPARK_CONF: ${PROCESSOR_SPARK_CONF:-}
       PROCESSOR_LOG_LEVEL: ${PROCESSOR_LOG_LEVEL:-INFO}
-      # Processing encoder; empty EMBEDDING_PROVIDER disables Processing steps on this worker.
-      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
-      EMBEDDING_REVISION: ${EMBEDDING_REVISION:-}
-      EMBEDDING_PROMPT: ${EMBEDDING_PROMPT:-}
-      EMBEDDING_MAX_SEQ_LENGTH: ${EMBEDDING_MAX_SEQ_LENGTH:-512}
-      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-32}
-      EMBEDDING_CHUNK_SIZE: ${EMBEDDING_CHUNK_SIZE:-1024}
-      EMBEDDING_MODAL_APP: ${EMBEDDING_MODAL_APP:-trend-embed}
-      MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:-}
-      MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:-}
+    volumes:
+      # Modal credentials from `modal setup` on the host, read-only; never copied into the image.
+      # MODAL_TOKEN_ID/SECRET are deliberately not passed: an empty value would override this file.
+      - ${MODAL_CONFIG:-~/.modal.toml}:/home/processor/.modal.toml:ro
     expose: ["8000"]
     # Lets a running job be interrupted and Spark stop cleanly before Docker kills the container.
     stop_grace_period: 90s

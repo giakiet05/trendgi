@@ -76,7 +76,22 @@ Uvicorn turns SIGTERM/SIGINT into a graceful shutdown: the running job is stoppe
 
 ## Run
 
-The worker is started by Compose next to the server (`deploy/docker-compose.yml`, profile `processor`; the server reaches it at `PROCESSOR_URL=http://processor:8000`). Pipeline runs are created, paused, resumed, cancelled and retried through the Backend API or the dashboard's Pipeline tab, never from this CLI.
+The worker runs in the deploy stack next to the server (`deploy/docker-compose.yml`, profile `processor`; the server reaches it at `PROCESSOR_URL=http://processor:8000`). Pipeline runs are created, paused, resumed, cancelled and retried through the Backend API or the dashboard's Pipeline tab, never from this CLI.
+
+Provision the worker's MongoDB user once (`readWrite` on `trend_detection` only). The URI goes to the private, gitignored `deploy/.env.processor`; never print it:
+
+```bash
+umask 077; set -o noclobber; docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/provision-processor.js > deploy/.env.processor
+```
+
+Processing parameters and the encoder are versioned in `deploy/processing.env`, loaded by the server and the worker. Modal credentials come from the host's `~/.modal.toml`, mounted read-only (`MODAL_CONFIG` changes the path); `MODAL_TOKEN_*` are not passed because an empty value would override the file.
+
+```bash
+docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml --profile dashboard --profile processor up -d --build server-bootstrap server dashboard processor
+```
+
+Raw Kafka topics never expire (`retention.ms=-1`): they are the only replayable copy of collected posts, while MongoDB holds derived data that can be rebuilt. A database without pipeline runs ingests from the first retained offset.
+
 
 ```bash
 docker build -f apps/processor/Dockerfile -t thesis-processor .
@@ -89,6 +104,8 @@ docker run --rm --network <backend-network> --network-alias processor -e PROCESS
 CLI exit codes for the file commands: 0 success, 1 failure, 2 invalid input or configuration.
 
 ## Running on a JSONL dataset
+
+Optional and isolated from the deploy stack, which is the main stack; it is not left running.
 
 Two ways, both on the same rules:
 
@@ -123,15 +140,17 @@ docker compose -f apps/processor/docker-compose.dataset.yml down
 
 ## Processing and backtests
 
-Processing parameters come from the Backend (`PROCESSING_*`, snapshotted per run); the worker only needs an encoder. `EMBEDDING_PROVIDER=modal` calls the deployed app `trend-embed` (`packages/modal-apps/embed.py`) with `intfloat/multilingual-e5-large-instruct` pinned to `EMBEDDING_REVISION`; credentials come from `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET` or a mounted `~/.modal.toml` (the dataset stack mounts it read-only). The image excludes torch: BERTopic only imports sentence-transformers lazily, so `pyproject.toml` overrides it away; `EMBEDDING_PROVIDER=local` requires installing `sentence-transformers` separately.
+Processing parameters come from the Backend (`PROCESSING_*`, snapshotted per run); the worker only needs an encoder. `EMBEDDING_PROVIDER=modal` calls the deployed app `trend-embed` (`packages/modal-apps/embed.py`) with `intfloat/multilingual-e5-large-instruct` pinned to `EMBEDDING_REVISION`; credentials come from `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET` or a mounted `~/.modal.toml` (the deploy and dataset stacks mount it read-only). The image excludes torch: BERTopic only imports sentence-transformers lazily, so `pyproject.toml` overrides it away; `EMBEDDING_PROVIDER=local` requires installing `sentence-transformers` separately.
 
-The dataset stack enables Processing with trial parameters and `PROCESSING_COVERAGE_START=2026-10-20T00:00:00Z` (the ground truth is a one-off crawl; earlier windows count as unobserved). Evaluate one time from the dashboard (**Evaluate at…**) or a series with the backtest command, which creates EVALUATE runs through the Backend in ascending order and writes `runs.csv`, `topic_observations.csv` (status vs. BERTrend-style label) and `trend_observations.csv`:
+`deploy/processing.env` enables Processing with trial parameters and `PROCESSING_COVERAGE_START=2026-10-20T00:00:00Z` (the first crawl on 2026-11-03 backfilled posts from then; earlier windows count as unobserved). Evaluate one time from the dashboard (**Evaluate at…**) or a series with the backtest command, which creates EVALUATE runs through the Backend in ascending order and writes `runs.csv`, `topic_observations.csv` (status vs. BERTrend-style label) and `trend_observations.csv` (not yet run against the deploy stack):
 
 ```bash
-docker compose -f apps/processor/docker-compose.dataset.yml run --rm processor backtest --server http://server:8080 --from 2026-10-25T00:00:00+00:00 --to 2026-11-04T12:00:00+00:00 --step-hours 6 --output /output/backtest-v1
+docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml --profile processor run --rm -v "$PWD/experiments/backtest:/output" processor backtest --server http://server:8080 --from 2026-10-25T00:00:00+00:00 --to 2026-11-04T12:00:00+00:00 --step-hours 6 --output /output/backtest-v1
 ```
 
-Evaluation times must not go backwards (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`); to repeat a backtest, start from a fresh dataset database.
+Evaluation times must not go backwards (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`); to repeat a backtest, clear the processing results first.
+
+The deploy stack was first filled on 2026-11-14: one INGEST without Processing (67,700 observations, 66,711 items and `v2` documents from the first retained offsets), then one EVALUATE at `2026-11-05T00:00:00Z`, the time of the ground-truth reference run.
 
 ## Tests
 

@@ -86,8 +86,12 @@ authenticated `SERVER_MONGODB_URI` and database.
 
 ```sh
 docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml \
-  --profile dashboard up --build -d
+  --profile dashboard --profile processor up --build -d
 ```
+
+The `processor` profile adds the pipeline worker; provision its MongoDB user first
+(`deploy/provision-processor.js`, see `apps/processor/README.md`). Since 2026-11-14 this deploy
+stack on `:3090` is the only stack: the processor dataset stack (`:3100`) is no longer kept running.
 
 Open `http://localhost:3090`. `DASHBOARD_PORT` changes the published loopback port.
 `server-bootstrap` creates indexes and does not seed configs or targets. Provision
