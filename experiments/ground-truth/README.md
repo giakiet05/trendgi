@@ -152,10 +152,16 @@ whose centered cosine to their query is below `PROCESSING_QUERY_RELEVANCE_MIN` s
 
 ### Choosing the score and threshold
 
-213 labeled, sure documents were found only by keyword search: 137 on the topic of their query,
-76 off it (49 junk, 26 other meaningful). Both sides were encoded with the deploy encoder and prompt.
+The score and the threshold were first chosen offline. Those query vectors were encoded with a
+wrong prompt: `docker run --env-file` keeps the single quotes around `EMBEDDING_PROMPT`, while
+Compose strips them. Cosine between the wrong and the right query vectors is 0.96 to 0.99. The
+comparison below uses the wrong vectors; the threshold check after it uses the vectors the deploy
+run stored (right prompt).
 
-| Score | AUC on vs off | Off-query caught when 5% of on-query is lost |
+213 labeled, sure documents were found only by keyword search: 137 on the topic of their query,
+76 off it (49 junk, 26 other meaningful).
+
+| Score (wrong query prompt) | AUC on vs off | Off-query caught when 5% of on-query is lost |
 | --- | --- | --- |
 | Raw cosine | 0.845 | 38 of 76 (21% of the population dropped) |
 | Centered cosine (minus the window mean) | 0.852 | 43 of 76 (29%) |
@@ -163,14 +169,27 @@ whose centered cosine to their query is below `PROCESSING_QUERY_RELEVANCE_MIN` s
 | Rank within the query | 0.762 | 26 of 76 |
 
 Raw cosines sit between 0.87 and 0.98, so a raw threshold is fragile; the centered score is used.
-At 0.21 it drops 40 of 76 off-query documents (33 of 49 junk) and 5 of 137 on-query ones, weighted
-on-query loss 1.3%. On the population it removes 1,938 of 7,733 search-only documents. The
-threshold was chosen on this set, so these numbers are optimistic.
+
+With the right query vectors (210 documents after `short_text` is excluded: 137 on, 73 off), the
+centered score has AUC 0.850:
+
+| Threshold | On-query dropped | Off-query dropped (junk) | Weighted on-query loss | Weighted off-query caught | Population dropped |
+| --- | --- | --- | --- | --- | --- |
+| 0.10 | 2 / 137 | 20 / 73 (18 / 46) | 0.005 | 0.307 | 1,128 / 7,730 |
+| 0.15 | 3 / 137 | 28 / 73 (23 / 46) | 0.007 | 0.398 | 1,469 / 7,730 |
+| **0.21** | 6 / 137 | 35 / 73 (29 / 46) | 0.017 | 0.519 | 1,803 / 7,730 |
+| 0.27 | 6 / 137 | 40 / 73 (30 / 46) | 0.017 | 0.663 | 2,037 / 7,730 |
+| 0.35 | 7 / 137 | 44 / 73 (32 / 46) | 0.018 | 0.676 | 2,338 / 7,730 |
+
+0.21 stays the deploy value. From 0.21 to 0.30 no further on-query document is lost and at most
+five more off-query ones are caught, which is within the noise of this set. The threshold was
+chosen on the set it is scored on, so all numbers here are optimistic.
 
 ### Effect on clustering
 
-Measured offline: the stored deploy vectors at T = 2026-11-05 were clustered with the code of the
-gate, read-only, and scored like `evaluate.py`. Clustering is unstable (see above), so every
+Measured offline first: the stored deploy vectors at T = 2026-11-05 were clustered with the code of
+the gate, read-only, and scored like `evaluate.py` (query vectors with the wrong prompt, so the gate
+removed 1,938 documents instead of 1,803). Clustering is unstable (see above), so every
 configuration ran on the full window and with 20 random documents removed (two or three draws);
 ranges are min to max. The current configuration reproduces run `01a1d7d5` exactly (macro F1 0.802).
 
@@ -193,8 +212,35 @@ ranges are min to max. The current configuration reproduces run `01a1d7d5` exact
 - bigbang stays unstable (F1 0.47 to 0.88): its junk is seed-channel small talk, which the query
   gate does not touch.
 
-The first EVALUATE run with the gate on the deploy stack should be scored with `evaluate.py` and
-added here; it replaces these offline numbers as the record.
+### Deploy run `01a1d95c` (record)
+
+Run `01a1d95c-0899-72d8-bd8e-cb88bd660935`: EVALUATE at T = 2026-11-05T00:00Z on the deploy stack
+with `min_cluster_size` 150 and `query_relevance_min` 0.21. 20,217 eligible documents, 1,803
+removed by the gate, 18,414 clustered into 31 topics (26 matched to run `01a1d7d5`, 5 new),
+2,311 outliers. It falls inside the offline range.
+
+| Metric | `01a1d7d5` (v0.1) | `01a1d95c` (gate) |
+| --- | --- | --- |
+| Macro precision / recall / F1 | 0.751 / 0.921 / 0.802 | 0.798 / 0.893 / 0.826 |
+| ARI / NMI | 0.856 / 0.928 | 0.804 / 0.903 |
+| Junk entering a cluster (weighted) | 0.779 | 0.335 |
+| Junk share of clustered labeled documents | 0.182 | 0.083 |
+| Meaningful without a cluster (weighted) | 0.135 | 0.174 |
+| Target without a cluster | 13 / 168 | 19 / 168 |
+
+| Topic | F1 v0.1 | F1 gate |
+| --- | --- | --- |
+| bigbang | 0.322 | 0.583 |
+| california_fitness | 0.897 | 0.769 |
+| finance_crypto / gold / stocks | 0.909 / 0.909 / 0.952 | 0.909 / 0.909 / 0.952 |
+| france_unrest | 0.786 | 0.846 |
+| halloween | 0.686 | 0.686 |
+| iphone_duo | 0.844 | 0.844 |
+| olympia | 0.884 | 0.974 |
+| organ_donation | 0.830 | 0.784 |
+
+The gain is mostly precision and much less junk in clusters. The price is recall: six more target
+documents have no cluster (gated or outliers), mainly in California Fitness and organ donation.
 
 ## Commands
 

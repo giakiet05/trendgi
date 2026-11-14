@@ -180,7 +180,7 @@ Cách lọc:
 3. Trừ vector trung bình của mọi document đủ điều kiện ở cả hai phía, rồi tính cosine giữa bài và query đã tìm ra nó (lấy query tốt nhất nếu có nhiều). Cosine thô của e5 dồn trong khoảng 0,87–0,98 nên gần như không phân biệt được; trừ trung bình thì giãn ra.
 4. Bài có điểm dưới ngưỡng không vào gom cụm. Bài vẫn lưu, `topic_membership` ghi `excluded_reason: off_query`, step đếm `documents_off_query`.
 
-Tại T = 05/11 với ngưỡng 0,21: lọc 1.938 trong khoảng 7.700 bài chỉ đến từ tìm kiếm từ khóa. Ngưỡng được chọn trên chính bộ nhãn nên con số là lạc quan; kết quả đo nằm ở `experiments/ground-truth/README.md`.
+Tại T = 05/11 với ngưỡng 0,21 (run `01a1d95c`): lọc 1.803 trong 7.730 bài chỉ đến từ tìm kiếm từ khóa; rác lọt vào cụm giảm từ 0,78 xuống 0,34, macro F1 trên bộ nhãn từ 0,80 lên 0,83. Ngưỡng được chọn trên chính bộ nhãn nên con số là lạc quan; chi tiết ở `experiments/ground-truth/README.md`.
 
 Lọc bớt rác làm vài chủ đề nhỏ (California Fitness, biểu tình ở Pháp) không còn đủ 200 bài, nên `MIN_CLUSTER_SIZE` hạ xuống 150 cùng lúc.
 
