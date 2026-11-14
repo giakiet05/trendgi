@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -85,7 +86,14 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		}
 	}
 	insert("topics", bson.M{"_id": "topic-a", "name": "vàng, giá", "created_at": t1, "last_seen_at": t2, "size": int32(26),
-		"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "representative_document_ids": bson.A{"doc-1"}})
+		"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "representative_document_ids": bson.A{"doc-1"},
+		"sample_document_ids": bson.A{"doc-2", "doc-missing"}, "sources": bson.M{"news": int32(20), "tiktok": int32(6)}, "last_run_id": "run-2"})
+	// 23:30 UTC on 03/11 is 04/11 in Asia/Ho_Chi_Minh; run-1 rows are an older membership and must be ignored.
+	insert("topic_assignments",
+		bson.M{"_id": "a1", "run_id": "run-2", "topic_id": "topic-a", "source": "news", "published_at": time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)},
+		bson.M{"_id": "a2", "run_id": "run-2", "topic_id": "topic-a", "source": "news", "published_at": time.Date(2026, 11, 3, 23, 30, 0, 0, time.UTC)},
+		bson.M{"_id": "a3", "run_id": "run-2", "topic_id": "topic-a", "source": "tiktok", "published_at": time.Date(2026, 11, 4, 2, 0, 0, 0, time.UTC)},
+		bson.M{"_id": "a4", "run_id": "run-1", "topic_id": "topic-a", "source": "news", "published_at": time.Date(2026, 11, 4, 2, 0, 0, 0, time.UTC)})
 	insert("topic_observations",
 		bson.M{"_id": "to-1", "topic_id": "topic-a", "observed_at": t1, "status": "POTENTIAL_TOPIC", "conditions": bson.M{"enough_data": "TRUE"},
 			"direction": "INCREASING", "items": int32(20), "channels": int32(10), "unknown_channel_items": int32(0), "platforms": int32(1),
@@ -125,6 +133,18 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if latest := snapshot.Topics[0].Observations[1]; latest.Authors != nil || latest.OutsideSeedRatio != nil {
 		t.Fatalf("unknown authors must stay null: %+v", latest)
+	}
+	topic := snapshot.Topics[0]
+	if topic.Sources["news"] != 20 || topic.Sources["tiktok"] != 6 {
+		t.Fatalf("sources = %+v", topic.Sources)
+	}
+	if len(topic.Daily) != 2 || topic.Daily[0].Date != "2026-11-03" || topic.Daily[0].Counts["news"] != 1 ||
+		topic.Daily[1].Date != "2026-11-04" || topic.Daily[1].Counts["news"] != 1 || topic.Daily[1].Counts["tiktok"] != 1 {
+		t.Fatalf("daily = %+v", topic.Daily)
+	}
+	// doc-1 and doc-2 belong to the same item; the unknown sample document is skipped.
+	if !slices.Equal(topic.RepresentativeIDs, []string{"item-1"}) || !slices.Equal(topic.SampleIDs, []string{"item-1"}) {
+		t.Fatalf("representative = %v, sample = %v", topic.RepresentativeIDs, topic.SampleIDs)
 	}
 	trend := snapshot.Trends[0]
 	if len(trend.Observations) != 2 || trend.Observations[0].Score == nil || trend.Observations[1].Score != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {

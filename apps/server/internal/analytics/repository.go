@@ -19,12 +19,16 @@ const (
 	maxMetricPoints         = 20
 	maxTextRunes            = 1500
 	evidencePerTopic        = 3
+	samplesPerTopic         = 10
+	// displayTimezone buckets publication days the way the dashboard displays dates.
+	displayTimezone = "Asia/Ho_Chi_Minh"
 )
 
 // Repository reads Processor-written collections.
 type Repository struct {
 	topics            *mongo.Collection
 	topicObservations *mongo.Collection
+	assignments       *mongo.Collection
 	trends            *mongo.Collection
 	trendObservations *mongo.Collection
 	documents         *mongo.Collection
@@ -39,19 +43,23 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 	}
 	return &Repository{
 		topics: database.Collection("topics"), topicObservations: database.Collection("topic_observations"),
-		trends: database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
+		assignments: database.Collection("topic_assignments"),
+		trends:      database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
 		documents: database.Collection("item_documents"), items: database.Collection("content_items"),
 		observations: database.Collection("item_observations"),
 	}, nil
 }
 
 type storedTopic struct {
-	ID                        string    `bson:"_id"`
-	Name                      string    `bson:"name"`
-	CreatedAt                 time.Time `bson:"created_at"`
-	Keywords                  []Keyword `bson:"keywords"`
-	Size                      int64     `bson:"size"`
-	RepresentativeDocumentIDs []string  `bson:"representative_document_ids"`
+	ID                        string           `bson:"_id"`
+	Name                      string           `bson:"name"`
+	CreatedAt                 time.Time        `bson:"created_at"`
+	Keywords                  []Keyword        `bson:"keywords"`
+	Size                      int64            `bson:"size"`
+	Sources                   map[string]int64 `bson:"sources"`
+	LastRunID                 string           `bson:"last_run_id"`
+	RepresentativeDocumentIDs []string         `bson:"representative_document_ids"`
+	SampleDocumentIDs         []string         `bson:"sample_document_ids"`
 }
 
 type storedTopicObservation struct {
@@ -122,9 +130,14 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 	if err := r.latestPerSubject(ctx, r.trendObservations, "trend_id", trendIDs, &trendObservations); err != nil {
 		return snapshot, err
 	}
+	daily, err := r.dailyCounts(ctx, topics)
+	if err != nil {
+		return snapshot, err
+	}
 	documentIDs := []string{}
 	for _, topic := range topics {
 		documentIDs = append(documentIDs, topic.RepresentativeDocumentIDs[:min(evidencePerTopic, len(topic.RepresentativeDocumentIDs))]...)
+		documentIDs = append(documentIDs, topic.SampleDocumentIDs[:min(samplesPerTopic, len(topic.SampleDocumentIDs))]...)
 	}
 	for _, trend := range trends {
 		documentIDs = append(documentIDs, trend.EvidenceDocumentIDs...)
@@ -155,8 +168,18 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 		if observations == nil {
 			observations = []TopicObservation{}
 		}
+		sources := topic.Sources
+		if sources == nil {
+			sources = map[string]int64{}
+		}
+		days := daily[topic.ID]
+		if days == nil {
+			days = []DailyCount{}
+		}
 		snapshot.Topics = append(snapshot.Topics, Topic{ID: topic.ID, Name: topic.Name, CreatedAt: format(topic.CreatedAt),
-			Keywords: keywords, Size: topic.Size, Observations: observations})
+			Keywords: keywords, Size: topic.Size, Sources: sources, Daily: days,
+			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
+			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {
@@ -208,6 +231,77 @@ func topicObservation(o storedTopicObservation) TopicObservation {
 	}
 	return TopicObservation{ID: o.ID, At: format(o.ObservedAt), Status: o.Status, EnoughData: o.Conditions.EnoughData, Direction: o.Direction,
 		Items: o.Items, Authors: authors, Platforms: o.Platforms, OutsideSeedRatio: o.OutsideSeedRatio, Reasons: reasons, Coverage: coverage}
+}
+
+// dailyCounts groups each topic's member documents of its latest clustering run by local publication day and source.
+//
+// Assignments are written per run, so only rows of the topic's own `last_run_id` describe its current membership.
+// Returns a map from topic ID to days in ascending order; topics without assignments are absent.
+func (r *Repository) dailyCounts(ctx context.Context, topics []storedTopic) (map[string][]DailyCount, error) {
+	runOf := make(map[string]string, len(topics))
+	runIDs, topicIDs := []string{}, make([]string, 0, len(topics))
+	for _, topic := range topics {
+		topicIDs = append(topicIDs, topic.ID)
+		if topic.LastRunID == "" {
+			continue
+		}
+		runOf[topic.ID] = topic.LastRunID
+		if !slices.Contains(runIDs, topic.LastRunID) {
+			runIDs = append(runIDs, topic.LastRunID)
+		}
+	}
+	result := map[string][]DailyCount{}
+	if len(runIDs) == 0 {
+		return result, nil
+	}
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"run_id": bson.M{"$in": runIDs}, "topic_id": bson.M{"$in": topicIDs}, "published_at": bson.M{"$type": "date"}}}},
+		{{Key: "$group", Value: bson.M{
+			"_id": bson.M{"topic": "$topic_id", "run": "$run_id", "source": "$source",
+				"day": bson.M{"$dateToString": bson.M{"format": "%Y-%m-%d", "date": "$published_at", "timezone": displayTimezone}}},
+			"count": bson.M{"$sum": 1},
+		}}},
+		{{Key: "$sort", Value: bson.D{{Key: "_id.topic", Value: 1}, {Key: "_id.day", Value: 1}, {Key: "_id.source", Value: 1}}}},
+	}
+	cursor, err := r.assignments.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, classify(ctx, "aggregate topic assignments", err)
+	}
+	var rows []struct {
+		Key struct {
+			Topic  string `bson:"topic"`
+			Run    string `bson:"run"`
+			Source string `bson:"source"`
+			Day    string `bson:"day"`
+		} `bson:"_id"`
+		Count int64 `bson:"count"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, classify(ctx, "decode topic assignments", err)
+	}
+	for _, row := range rows {
+		if runOf[row.Key.Topic] != row.Key.Run {
+			continue
+		}
+		days := result[row.Key.Topic]
+		if len(days) == 0 || days[len(days)-1].Date != row.Key.Day {
+			days = append(days, DailyCount{Date: row.Key.Day, Counts: map[string]int64{}})
+		}
+		days[len(days)-1].Counts[row.Key.Source] += row.Count
+		result[row.Key.Topic] = days
+	}
+	return result, nil
+}
+
+// memberItems maps up to `limit` document IDs to distinct content item IDs, keeping order and skipping unknown documents.
+func memberItems(documentIDs []string, limit int, itemOf map[string]string) []string {
+	items := []string{}
+	for _, id := range documentIDs[:min(limit, len(documentIDs))] {
+		if item, ok := itemOf[id]; ok && !slices.Contains(items, item) {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 // latestPerSubject loads the newest observations per subject, returned oldest first within each subject.

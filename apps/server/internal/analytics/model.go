@@ -24,12 +24,25 @@ type Keyword struct {
 
 // Topic is a semantic cluster tracked across runs.
 type Topic struct {
-	ID           string             `json:"id"`
-	Name         string             `json:"name"`
-	CreatedAt    string             `json:"created_at"`
-	Keywords     []Keyword          `json:"keywords"`
-	Size         int64              `json:"size"`
-	Observations []TopicObservation `json:"observations"`
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt string    `json:"created_at"`
+	Keywords  []Keyword `json:"keywords"`
+	Size      int64     `json:"size"`
+	// Sources counts the topic's member documents per source in its latest clustering run.
+	Sources map[string]int64 `json:"sources"`
+	// Daily counts member documents per publication day (Asia/Ho_Chi_Minh), oldest first.
+	Daily []DailyCount `json:"daily"`
+	// RepresentativeIDs are items nearest the topic centre; SampleIDs are random members.
+	RepresentativeIDs []string           `json:"representative_ids"`
+	SampleIDs         []string           `json:"sample_ids"`
+	Observations      []TopicObservation `json:"observations"`
+}
+
+// DailyCount is the number of a topic's member documents published on one local day, per source.
+type DailyCount struct {
+	Date   string           `json:"date"`
+	Counts map[string]int64 `json:"counts"`
 }
 
 // TopicObservation is one Evaluate Topic result.
