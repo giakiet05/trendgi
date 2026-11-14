@@ -1,0 +1,85 @@
+441|OTH|||0|
+442|FRA|||0|French
+443|OTH|||0|
+444|OTH|||0|
+445|OTH|||0|
+446|OTH|||0|
+447|CAL|||0|
+448|OUT|unclear||0|
+449|OTH|||1|political question
+450|FIN|stocks||0|
+451|OUT|unclear||0|
+452|IPH|||0|
+453|FIN|crypto||0|
+454|OUT|commerce|HAL|1|Italian track-day post
+455|FIN|stocks||0|US stock
+456|OTH|||0|
+457|OLY|||0|
+458|OUT|unclear||0|
+459|HAL|||0|
+460|FIN|crypto||0|
+461|OTH|||0|
+462|FIN|gold||0|
+463|OTH|||0|
+464|OUT|unclear||0|
+465|OTH|||0|
+466|OTH|||0|
+467|OTH|||0|
+468|OTH||HAL|0|shootings in the US
+469|OTH|||0|
+470|ORG|||0|
+471|OTH|||0|
+472|OTH|||0|
+473|OTH|||0|
+474|FIN|mixed||0|
+475|OTH|||1|fan event Q&A
+476|OUT|commerce|BIG|0|nail salon ad
+477|OTH|||0|
+478|OTH||FIN|0|bank earnings
+479|ORG|||0|
+480|FIN|mixed||0|
+481|OTH|||0|
+482|OTH|||0|
+483|HAL|||1|sponsored Halloween festival
+484|OUT|commerce||0|
+485|OTH|||0|
+486|OTH|||0|
+487|OTH|||0|
+488|OTH|||0|
+489|OUT|commerce||0|job listings
+490|FRA|||0|Japanese
+491|OLY|||0|
+492|OUT|unclear||0|
+493|OUT|commerce||0|
+494|FRA|||0|
+495|OUT|unclear||0|
+496|OLY|||0|
+497|OLY|||0|
+498|OLY|||0|
+499|ORG|||0|
+500|OUT|chitchat|BIG|0|personal intro
+501|OUT|commerce||0|
+502|OTH|||0|
+503|ORG|||0|
+504|OTH|||0|
+505|FIN|gold||1|article on a scrap dealer site
+506|FIN|gold||0|
+507|OUT|unclear||0|
+508|OTH|||0|
+509|CAL|||0|
+510|OTH|||0|
+511|HAL|||0|
+512|OUT|commerce|IPH|0|
+513|IPH|||0|
+514|OUT|unclear||0|empty
+515|OTH|||1|thin
+516|OTH|||0|
+517|BIG|||1|student survey about the concert
+518|OTH|||0|
+519|OUT|commerce||0|
+520|IPH|||1|title on iPhone Duo, body on delivery
+521|OTH|||0|
+522|IPH|||0|
+523|OTH|||0|
+524|BIG|||0|
+525|IPH|||0|Indonesian

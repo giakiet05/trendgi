@@ -1,0 +1,55 @@
+151|OTH|||0|
+152|OTH|||0|
+153|OUT|commerce|CAL|0|affiliate link
+154|OTH|||0|
+155|OLY|||0|
+156|BIG|||0|
+157|OTH||FIN|0|court case about a trading scam
+158|OTH|||0|
+159|OTH|||0|
+160|OUT|unclear||0|
+161|OTH|||0|
+162|OTH|||0|
+163|OUT|unclear||0|generic daily news teaser
+164|ORG|||0|
+165|FIN|crypto||0|
+166|OUT|commerce||0|flower order request
+167|OTH|||1|thin
+168|OTH|||1|thin
+169|IPH|||0|
+170|FIN|gold||1|gold shop price update, thin
+171|OTH|||0|
+172|CAL|||0|
+173|OUT|commerce|FIN|0|jewelry ad
+174|FIN|mixed||0|
+175|OUT|chitchat||0|
+176|OTH|||1|sponsored review
+177|OTH|||0|
+178|HAL|||0|
+179|OTH|||0|
+180|OTH|||1|opinion comment
+181|ORG|||0|
+182|OTH|||0|
+183|OTH|||0|
+184|FIN|mixed||0|
+185|HAL|||0|
+186|OTH|||0|
+187|OTH|||0|
+188|OUT|chitchat||0|
+189|OTH|||0|
+190|OLY|||0|
+191|OTH|||0|
+192|FIN|crypto||0|
+193|FIN|gold||0|
+194|FIN|crypto||0|
+195|CAL|||0|
+196|OTH|||0|
+197|OTH|||0|
+198|CAL|||0|
+199|OTH|||0|
+200|OUT|unclear||0|
+201|FIN|crypto||0|
+202|OTH|||0|
+203|OTH||IPH|1|Running Man fans, iPhone Duo as a gift
+204|OTH|||1|thin
+205|FIN|stocks||0|

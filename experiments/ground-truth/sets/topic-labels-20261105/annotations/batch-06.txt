@@ -1,0 +1,60 @@
+319|CAL|||0|
+320|OUT|unclear||0|
+321|OTH|||0|
+322|OTH|||0|
+323|OTH||HAL|0|Halloween in the US
+324|OTH|||0|
+325|FIN|stocks||0|
+326|BIG|||0|
+327|OTH||FIN|0|Fed officials
+328|OTH|||0|
+329|OUT|chitchat||0|
+330|OTH|||0|
+331|OUT|chitchat||0|
+332|OTH|||0|
+333|OUT|chitchat||0|parking fee complaint
+334|OTH||BIG|0|Japanese lesson built on a ticket story
+335|FIN|stocks||1|history of the stock market
+336|FIN|mixed||1|explainer on Fed decisions
+337|OTH|||0|
+338|ORG|||0|
+339|FRA|||1|several countries in one bulletin
+340|OTH|||0|
+341|OTH|||0|
+342|OTH|||0|
+343|BIG|||0|
+344|OUT|unclear||0|
+345|OTH|||0|
+346|OTH|||1|advertorial
+347|OTH|||0|
+348|IPH|||0|Chinese
+349|OTH|||0|
+350|IPH|||0|
+351|OTH|||0|
+352|OTH|||0|
+353|OTH|||0|
+354|IPH|||0|Hungarian and English
+355|IPH|||0|
+356|OTH|||0|
+357|HAL|||0|Chinese and English
+358|OTH|||0|
+359|OUT|unclear||0|empty
+360|OTH|||0|
+361|HAL|||0|
+362|IPH|||0|
+363|OUT|unclear||0|
+364|OUT|unclear||0|empty
+365|OTH|||1|personal thanks
+366|OLY|||0|
+367|OTH|||0|
+368|OUT|commerce||0|
+369|OTH|||0|
+370|OTH|||0|
+371|IPH|||0|
+372|FIN|gold||0|
+373|OUT|unclear||0|
+374|OTH|||1|football banter
+375|ORG|||1|draft law not named in the text
+376|OTH|||0|
+377|OTH|||0|
+378|FRA|||0|

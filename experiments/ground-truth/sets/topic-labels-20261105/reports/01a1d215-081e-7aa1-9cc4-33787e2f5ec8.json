@@ -1,0 +1,428 @@
+{
+  "run_id": "01a1d215-081e-7aa1-9cc4-33787e2f5ec8",
+  "evaluated_at": "2026-11-05T00:00:00+00:00",
+  "preprocessing_version": "v2",
+  "parameters": {
+    "cluster_window_hours": 168,
+    "min_cluster_size": 200,
+    "min_samples": 5
+  },
+  "labeled_set": "topic-labels-20261105",
+  "run": {
+    "documents": {
+      "labeled": 525,
+      "unsure_excluded": 65,
+      "target": 168,
+      "other_meaningful": 200,
+      "out_of_scope": 92,
+      "clustered": 339
+    },
+    "topics": {
+      "bigbang": {
+        "documents": 15,
+        "clustered_share": 1.0,
+        "best_cluster": "4ed1a954-8718-5020-971f-f132b722b045",
+        "precision": 0.6667,
+        "recall": 0.9333,
+        "f1": 0.7778,
+        "fragments": 1
+      },
+      "california_fitness": {
+        "documents": 14,
+        "clustered_share": 1.0,
+        "best_cluster": "9cbf241f-7e1d-5266-b91a-51515d19e8c0",
+        "precision": 0.8667,
+        "recall": 0.9286,
+        "f1": 0.8966,
+        "fragments": 1
+      },
+      "finance_crypto": {
+        "documents": 10,
+        "clustered_share": 1.0,
+        "best_cluster": "f52bb2ce-f651-5b05-acde-3a74fdff00dc",
+        "precision": 0.8333,
+        "recall": 1.0,
+        "f1": 0.9091,
+        "fragments": 1
+      },
+      "finance_gold": {
+        "documents": 16,
+        "clustered_share": 0.9375,
+        "best_cluster": "2f9a2ec2-d715-50d5-a7e0-d115cd754166",
+        "precision": 0.9375,
+        "recall": 0.9375,
+        "f1": 0.9375,
+        "fragments": 1
+      },
+      "finance_stocks": {
+        "documents": 10,
+        "clustered_share": 1.0,
+        "best_cluster": "7ff3efa3-7381-5063-945c-8dd3d4c98188",
+        "precision": 0.9091,
+        "recall": 1.0,
+        "f1": 0.9524,
+        "fragments": 1
+      },
+      "france_unrest": {
+        "documents": 13,
+        "clustered_share": 0.8462,
+        "best_cluster": "60056432-b2e1-54ad-9721-cb5d901914e9",
+        "precision": 0.7143,
+        "recall": 0.7692,
+        "f1": 0.7407,
+        "fragments": 1
+      },
+      "halloween": {
+        "documents": 14,
+        "clustered_share": 0.8571,
+        "best_cluster": "532374b5-8101-5a2a-a6f3-e7a7ccf4c43b",
+        "precision": 0.5714,
+        "recall": 0.8571,
+        "f1": 0.6857,
+        "fragments": 1
+      },
+      "iphone_duo": {
+        "documents": 19,
+        "clustered_share": 1.0,
+        "best_cluster": "403c9f5a-f735-552a-9658-e0c57a0cc4b5",
+        "precision": 0.7308,
+        "recall": 1.0,
+        "f1": 0.8444,
+        "fragments": 1
+      },
+      "olympia": {
+        "documents": 19,
+        "clustered_share": 1.0,
+        "best_cluster": "11fe98a3-ac64-5b97-8a3c-0aef85a55bf7",
+        "precision": 0.9048,
+        "recall": 1.0,
+        "f1": 0.95,
+        "fragments": 1
+      },
+      "organ_donation": {
+        "documents": 31,
+        "clustered_share": 0.7097,
+        "best_cluster": "e224c89f-92aa-5747-88c4-232ceedcc3cf",
+        "precision": 1.0,
+        "recall": 0.7097,
+        "f1": 0.8302,
+        "fragments": 1
+      }
+    },
+    "macro": {
+      "topics": 10,
+      "topics_with_cluster": 10,
+      "precision": 0.8135,
+      "recall": 0.9135,
+      "f1": 0.8524
+    },
+    "junk_clustered": {
+      "documents": 92,
+      "count": 61,
+      "rate": 0.663,
+      "weighted_rate": 0.7478
+    },
+    "meaningful_unclustered": {
+      "documents": 368,
+      "count": 90,
+      "rate": 0.2446,
+      "weighted_rate": 0.2179
+    },
+    "target_unclustered": {
+      "documents": 168,
+      "count": 14,
+      "rate": 0.0833,
+      "weighted_rate": 0.1604
+    },
+    "junk_share_of_clustered": 0.1799,
+    "partition": {
+      "documents": 161,
+      "ari": 0.8467,
+      "nmi": 0.922
+    },
+    "clusters": [
+      {
+        "cluster": "a1a75c28-5c24-545d-91f6-120a3a5eb653",
+        "labeled": 28,
+        "majority": "out_of_scope",
+        "purity": 0.8571,
+        "junk_share": 0.8571
+      },
+      {
+        "cluster": "403c9f5a-f735-552a-9658-e0c57a0cc4b5",
+        "labeled": 26,
+        "majority": "iphone_duo",
+        "purity": 0.7308,
+        "junk_share": 0.1538
+      },
+      {
+        "cluster": "e224c89f-92aa-5747-88c4-232ceedcc3cf",
+        "labeled": 22,
+        "majority": "organ_donation",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "11fe98a3-ac64-5b97-8a3c-0aef85a55bf7",
+        "labeled": 21,
+        "majority": "olympia",
+        "purity": 0.9048,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "4ed1a954-8718-5020-971f-f132b722b045",
+        "labeled": 21,
+        "majority": "bigbang",
+        "purity": 0.6667,
+        "junk_share": 0.1905
+      },
+      {
+        "cluster": "532374b5-8101-5a2a-a6f3-e7a7ccf4c43b",
+        "labeled": 21,
+        "majority": "halloween",
+        "purity": 0.5714,
+        "junk_share": 0.1429
+      },
+      {
+        "cluster": "2f9a2ec2-d715-50d5-a7e0-d115cd754166",
+        "labeled": 17,
+        "majority": "finance_gold",
+        "purity": 0.8824,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "f52bb2ce-f651-5b05-acde-3a74fdff00dc",
+        "labeled": 17,
+        "majority": "finance_crypto",
+        "purity": 0.5882,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "9cbf241f-7e1d-5266-b91a-51515d19e8c0",
+        "labeled": 15,
+        "majority": "california_fitness",
+        "purity": 0.8667,
+        "junk_share": 0.1333
+      },
+      {
+        "cluster": "60056432-b2e1-54ad-9721-cb5d901914e9",
+        "labeled": 14,
+        "majority": "france_unrest",
+        "purity": 0.7143,
+        "junk_share": 0.0714
+      },
+      {
+        "cluster": "7ff3efa3-7381-5063-945c-8dd3d4c98188",
+        "labeled": 12,
+        "majority": "finance_stocks",
+        "purity": 0.8333,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "a6d78b06-1f6d-5d2e-bd93-bda87dbc7849",
+        "labeled": 9,
+        "majority": "other_meaningful",
+        "purity": 0.5556,
+        "junk_share": 0.3333
+      },
+      {
+        "cluster": "012fc77b-1881-5680-9c02-6256f583625d",
+        "labeled": 8,
+        "majority": "out_of_scope",
+        "purity": 1.0,
+        "junk_share": 1.0
+      },
+      {
+        "cluster": "1598a0a1-c1bc-5efe-9a2d-b8af420a447e",
+        "labeled": 8,
+        "majority": "other_meaningful",
+        "purity": 0.875,
+        "junk_share": 0.125
+      },
+      {
+        "cluster": "4d075cb6-8047-5824-8c14-731675c60a5b",
+        "labeled": 8,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "4fa2dc42-17e0-5331-b7c2-86feae1b2d78",
+        "labeled": 8,
+        "majority": "other_meaningful",
+        "purity": 0.875,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "58277231-e3aa-5e0d-9935-3fa2d036fd83",
+        "labeled": 8,
+        "majority": "other_meaningful",
+        "purity": 0.75,
+        "junk_share": 0.25
+      },
+      {
+        "cluster": "663a66b8-1a9f-506f-be02-01711be74bb2",
+        "labeled": 8,
+        "majority": "other_meaningful",
+        "purity": 0.5,
+        "junk_share": 0.5
+      },
+      {
+        "cluster": "824aa5a3-773f-5fce-9785-39068b15d3b1",
+        "labeled": 8,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "131c8351-e16f-591a-b4d6-63ed1d1eec43",
+        "labeled": 7,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "31f39dba-4a8a-53fe-be85-07f0940d957d",
+        "labeled": 7,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "c02a0c0f-10ab-57c9-ab44-93aedaf11993",
+        "labeled": 7,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "d87d2a67-08ee-506d-b6b4-252253762b78",
+        "labeled": 7,
+        "majority": "other_meaningful",
+        "purity": 0.7143,
+        "junk_share": 0.1429
+      },
+      {
+        "cluster": "fa4f2f5d-17ab-5017-b126-a921f6939941",
+        "labeled": 7,
+        "majority": "other_meaningful",
+        "purity": 0.8571,
+        "junk_share": 0.1429
+      },
+      {
+        "cluster": "faacafdf-ec21-5f1d-b4a2-2eed4363e21a",
+        "labeled": 7,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "04f31fe8-97dc-51f2-aef9-37bbce81ea48",
+        "labeled": 6,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "1cdb2c96-7823-5a44-b4ae-2951d20bdc33",
+        "labeled": 6,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "4500adb4-5806-5e5a-8d1b-fb5f5483dcd5",
+        "labeled": 6,
+        "majority": "other_meaningful",
+        "purity": 0.5,
+        "junk_share": 0.5
+      }
+    ]
+  },
+  "dataset": {
+    "expanded": {
+      "documents": 203,
+      "off_query_rate": 0.3251,
+      "off_query_rate_lenient": 0.202
+    },
+    "expanded_by_query_group": {
+      "bigbang": {
+        "documents": 26,
+        "off_query_rate": 0.4231,
+        "off_query_rate_lenient": 0.1923
+      },
+      "california_fitness": {
+        "documents": 23,
+        "off_query_rate": 0.4783,
+        "off_query_rate_lenient": 0.3478
+      },
+      "finance_crypto": {
+        "documents": 15,
+        "off_query_rate": 0.0667,
+        "off_query_rate_lenient": 0.0
+      },
+      "finance_gold": {
+        "documents": 12,
+        "off_query_rate": 0.1667,
+        "off_query_rate_lenient": 0.0
+      },
+      "finance_stocks": {
+        "documents": 14,
+        "off_query_rate": 0.4286,
+        "off_query_rate_lenient": 0.2857
+      },
+      "france_unrest": {
+        "documents": 20,
+        "off_query_rate": 0.45,
+        "off_query_rate_lenient": 0.45
+      },
+      "halloween": {
+        "documents": 23,
+        "off_query_rate": 0.4783,
+        "off_query_rate_lenient": 0.2174
+      },
+      "iphone_duo": {
+        "documents": 22,
+        "off_query_rate": 0.2273,
+        "off_query_rate_lenient": 0.0
+      },
+      "olympia": {
+        "documents": 22,
+        "off_query_rate": 0.2273,
+        "off_query_rate_lenient": 0.2273
+      },
+      "organ_donation": {
+        "documents": 26,
+        "off_query_rate": 0.1923,
+        "off_query_rate_lenient": 0.1923
+      }
+    },
+    "expanded_by_source": {
+      "threads": {
+        "documents": 74,
+        "off_query_rate": 0.527,
+        "off_query_rate_lenient": 0.3378
+      },
+      "tiktok": {
+        "documents": 65,
+        "off_query_rate": 0.2615,
+        "off_query_rate_lenient": 0.1846
+      },
+      "youtube": {
+        "documents": 64,
+        "off_query_rate": 0.1562,
+        "off_query_rate_lenient": 0.0625
+      }
+    },
+    "excluded_stratum": {
+      "documents": 26,
+      "meaningful_share": 0.4231,
+      "target_share": 0.3077
+    },
+    "short_text_stratum": {
+      "documents": 17,
+      "meaningful_share": 0.0,
+      "target_share": 0.0
+    }
+  }
+}

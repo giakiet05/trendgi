@@ -1,0 +1,75 @@
+1|OTH|||0|
+2|OTH|||0|
+3|OTH|||0|
+4|ORG|||0|
+5|OTH|||0|
+6|OTH|||1|thin caption, Lien Quan event
+7|FIN|mixed||0|
+8|OTH|||1|thin question about a TV show
+9|HAL|||0|
+10|OUT|commerce||0|recruitment
+11|OTH|||1|personal vlog
+12|OUT|unclear||0|
+13|OUT|unclear||0|
+14|OUT|commerce||0|flower shop
+15|FIN|gold||0|
+16|ORG|||0|
+17|OTH|||0|
+18|FIN|crypto||0|
+19|OLY|||0|
+20|HAL|||0|
+21|FIN|gold||0|
+22|OUT|commerce|IPH|0|seller post
+23|OUT|unclear||0|
+24|CAL|||1|only hints at long-term gym packages
+25|OTH|||0|
+26|OTH|||0|
+27|OUT|commerce|IPH|0|
+28|BIG|||1|mukbang vlog ending at the concert
+29|OUT|unclear||0|
+30|FIN|mixed||0|
+31|FIN|stocks||0|
+32|OTH|||0|halloween only as hashtag
+33|OTH|||0|
+34|FIN|gold||0|
+35|OTH|||0|history
+36|OTH|||0|
+37|OTH|||0|
+38|FRA|||0|
+39|OTH|||0|
+40|OTH|||1|reply fragment, history argument
+41|FIN|gold||1|link preview on a scrap dealer site
+42|CAL|||0|
+43|ORG|||0|
+44|OTH|||0|
+45|OTH|||0|
+46|OTH|||0|
+47|OTH|||1|advertorial
+48|OTH|||0|
+49|OTH|||0|
+50|OTH|||0|esports
+51|ORG|||0|
+52|ORG|||0|
+53|OTH|||0|
+54|OTH|||0|
+55|OTH|||0|
+56|OTH||FIN|0|Fed rate decision, none of the three markets
+57|IPH|||1|news digest led by iPhone Duo
+58|OTH|||1|political essay
+59|BIG|||0|
+60|OUT|commerce||1|seller status
+61|OTH|||0|
+62|OTH|||0|
+63|OTH|||0|
+64|OUT|chitchat||0|
+65|IPH|||0|
+66|OTH|||0|
+67|OTH|||0|
+68|OTH|||0|
+69|OTH|||0|
+70|OTH|||0|
+71|OUT|unclear||0|
+72|FIN|mixed||0|
+73|OTH|||0|
+74|OTH|||0|
+75|OUT|chitchat||0|

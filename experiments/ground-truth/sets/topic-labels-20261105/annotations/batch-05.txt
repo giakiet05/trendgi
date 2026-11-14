@@ -1,0 +1,58 @@
+261|BIG|||0|
+262|OTH|||0|
+263|OUT|commerce||1|looking for a personal trainer
+264|OTH|||0|
+265|OUT|unclear|BIG|0|hashtag spam
+266|OTH|||0|
+267|BIG|||0|
+268|OTH|||0|
+269|OTH|||1|religious verse
+270|FRA|||1|Germany compared with France
+271|OTH|||0|
+272|OTH||OLY|1|news digest
+273|FIN|crypto||0|
+274|OUT|unclear||0|
+275|OTH|||0|
+276|OUT|chitchat||0|
+277|OLY|||0|
+278|OUT|commerce||0|shop status
+279|OLY|||0|
+280|OTH|||0|
+281|OUT|unclear||0|
+282|FRA|||0|
+283|OUT|unclear||0|
+284|FIN|stocks||0|
+285|OUT|unclear||0|
+286|OTH|||0|
+287|FIN|gold||0|
+288|OUT|commerce||0|
+289|OUT|commerce||0|
+290|OUT|unclear||0|
+291|FIN|gold||0|
+292|BIG|||0|concert in Sydney
+293|OTH|||0|
+294|OTH|||0|
+295|HAL|||0|
+296|OTH|||0|
+297|OUT|commerce||1|bank card promotion
+298|FIN|gold||1|hashtag only
+299|BIG|||0|
+300|OTH|||0|
+301|OTH|||0|
+302|OTH|||0|
+303|OTH|||0|
+304|OTH|||0|
+305|BIG|||1|thin
+306|FIN|stocks||0|
+307|OTH|||0|
+308|OUT|commerce||0|
+309|FIN|gold||0|
+310|FIN|gold||0|
+311|OTH|||0|
+312|OLY|||0|
+313|OUT|commerce||0|US gym ad
+314|OTH|||0|
+315|BIG|||0|
+316|OTH|||0|
+317|OUT|chitchat||0|lost pet notice
+318|OTH|||0|

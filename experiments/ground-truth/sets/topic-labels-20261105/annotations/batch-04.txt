@@ -1,0 +1,55 @@
+206|FIN|stocks||0|
+207|HAL|||0|
+208|OTH|||0|
+209|OTH|||0|
+210|FIN|gold||1|gold update mixed with a skincare ad
+211|OTH|||0|
+212|OTH||HAL|0|Halloween of Vietnamese in New Jersey
+213|HAL|||0|
+214|OTH|||0|
+215|IPH|||0|
+216|OUT|unclear|ORG|1|subject not stated in the text
+217|BIG|||0|
+218|BIG|||0|
+219|OTH|||0|
+220|OUT|unclear||0|
+221|FRA|||0|
+222|HAL|||0|
+223|ORG|||0|
+224|OTH|||0|
+225|CAL|||0|
+226|OTH|||0|
+227|IPH|||0|
+228|CAL|||0|
+229|OLY|||0|
+230|OTH|||0|
+231|OTH|||0|
+232|OUT|commerce|CAL|0|apartment listing
+233|OTH|||0|
+234|OUT|commerce|HAL|0|club ad
+235|BIG|||0|
+236|OUT|unclear||0|
+237|OTH|||0|
+238|ORG|||0|
+239|ORG|||0|
+240|OUT|unclear||0|empty
+241|FIN|gold||0|
+242|ORG|||0|
+243|ORG|||0|
+244|OTH|||0|
+245|OTH|||0|
+246|FIN|crypto||0|
+247|BIG|||0|
+248|OTH|||1|thin
+249|OUT|chitchat||0|
+250|OTH|||0|
+251|OTH|||0|
+252|OUT|unclear||0|
+253|OTH|||0|
+254|CAL|||0|
+255|OTH|||0|
+256|OTH|||0|
+257|OUT|unclear||0|
+258|FIN|stocks||0|
+259|OUT|unclear||0|empty
+260|FRA|||1|title mixes several subjects

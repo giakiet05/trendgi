@@ -1,0 +1,331 @@
+{
+  "created_at": "2026-11-13T16:28:25.452140+00:00",
+  "reference_run": {
+    "run_id": "01a1d215-081e-7aa1-9cc4-33787e2f5ec8",
+    "run_kind": "EVALUATE",
+    "evaluated_at": "2026-11-05T00:00:00+00:00",
+    "window_start": "2026-10-29T00:00:00+00:00",
+    "preprocessing_version": "v2",
+    "cluster_parameters": {
+      "cluster_window_hours": 168,
+      "min_cluster_size": 200,
+      "min_samples": 5,
+      "umap_neighbors": 10,
+      "umap_components": 5,
+      "seed": 42
+    },
+    "population_documents": 22043,
+    "population_document_ids_sha256": "a856a0b25f21d8f2912f3d8dcebd5d7ec2365edf1a85a891a6a820b490a21a0d",
+    "reference_topics": 28
+  },
+  "plan": {
+    "seed": 20261105,
+    "expanded_group_quota": {
+      "olympia": 28,
+      "france_unrest": 28,
+      "iphone_duo": 28,
+      "bigbang": 28,
+      "halloween": 28,
+      "organ_donation": 28,
+      "california_fitness": 28,
+      "finance_gold": 16,
+      "finance_stocks": 16,
+      "finance_crypto": 16
+    },
+    "expanded_source_power": 0.5,
+    "expanded_min_per_source": 5,
+    "expanded_outlier_share": 0.25,
+    "seed_quota": {
+      "news": {
+        "clustered": 50,
+        "outlier": 30
+      },
+      "tiktok": {
+        "clustered": 30,
+        "outlier": 20
+      },
+      "youtube": {
+        "clustered": 24,
+        "outlier": 16
+      },
+      "threads": {
+        "clustered": 14,
+        "outlier": 6
+      }
+    },
+    "excluded_quota": 30,
+    "short_quota": 20,
+    "topic_minimum": 8
+  },
+  "sampled_documents": 525,
+  "strata": {
+    "excluded/news": {
+      "population": 2,
+      "sampled": 2
+    },
+    "excluded/threads": {
+      "population": 1343,
+      "sampled": 16
+    },
+    "excluded/tiktok": {
+      "population": 470,
+      "sampled": 10
+    },
+    "excluded/youtube": {
+      "population": 14,
+      "sampled": 2
+    },
+    "expanded/bigbang/threads/clustered": {
+      "population": 974,
+      "sampled": 10
+    },
+    "expanded/bigbang/threads/outlier": {
+      "population": 138,
+      "sampled": 3
+    },
+    "expanded/bigbang/tiktok/clustered": {
+      "population": 145,
+      "sampled": 8
+    },
+    "expanded/bigbang/youtube/clustered": {
+      "population": 100,
+      "sampled": 5
+    },
+    "expanded/bigbang/youtube/outlier": {
+      "population": 17,
+      "sampled": 2
+    },
+    "expanded/california_fitness/threads/clustered": {
+      "population": 603,
+      "sampled": 10
+    },
+    "expanded/california_fitness/threads/outlier": {
+      "population": 91,
+      "sampled": 3
+    },
+    "expanded/california_fitness/tiktok/clustered": {
+      "population": 148,
+      "sampled": 6
+    },
+    "expanded/california_fitness/tiktok/outlier": {
+      "population": 5,
+      "sampled": 2
+    },
+    "expanded/california_fitness/youtube/clustered": {
+      "population": 37,
+      "sampled": 7
+    },
+    "expanded/finance_crypto/threads/clustered": {
+      "population": 50,
+      "sampled": 4
+    },
+    "expanded/finance_crypto/threads/outlier": {
+      "population": 3,
+      "sampled": 1
+    },
+    "expanded/finance_crypto/tiktok/clustered": {
+      "population": 153,
+      "sampled": 5
+    },
+    "expanded/finance_crypto/tiktok/outlier": {
+      "population": 1,
+      "sampled": 1
+    },
+    "expanded/finance_crypto/youtube/clustered": {
+      "population": 48,
+      "sampled": 5
+    },
+    "expanded/finance_gold/threads/clustered": {
+      "population": 65,
+      "sampled": 4
+    },
+    "expanded/finance_gold/threads/outlier": {
+      "population": 1,
+      "sampled": 1
+    },
+    "expanded/finance_gold/tiktok/clustered": {
+      "population": 331,
+      "sampled": 4
+    },
+    "expanded/finance_gold/tiktok/outlier": {
+      "population": 5,
+      "sampled": 2
+    },
+    "expanded/finance_gold/youtube/clustered": {
+      "population": 187,
+      "sampled": 5
+    },
+    "expanded/finance_stocks/threads/clustered": {
+      "population": 110,
+      "sampled": 4
+    },
+    "expanded/finance_stocks/threads/outlier": {
+      "population": 6,
+      "sampled": 1
+    },
+    "expanded/finance_stocks/tiktok/clustered": {
+      "population": 166,
+      "sampled": 4
+    },
+    "expanded/finance_stocks/tiktok/outlier": {
+      "population": 13,
+      "sampled": 2
+    },
+    "expanded/finance_stocks/youtube/clustered": {
+      "population": 178,
+      "sampled": 4
+    },
+    "expanded/finance_stocks/youtube/outlier": {
+      "population": 1,
+      "sampled": 1
+    },
+    "expanded/france_unrest/threads/clustered": {
+      "population": 311,
+      "sampled": 9
+    },
+    "expanded/france_unrest/threads/outlier": {
+      "population": 40,
+      "sampled": 3
+    },
+    "expanded/france_unrest/tiktok/clustered": {
+      "population": 25,
+      "sampled": 6
+    },
+    "expanded/france_unrest/tiktok/outlier": {
+      "population": 1,
+      "sampled": 1
+    },
+    "expanded/france_unrest/youtube/clustered": {
+      "population": 83,
+      "sampled": 7
+    },
+    "expanded/france_unrest/youtube/outlier": {
+      "population": 3,
+      "sampled": 2
+    },
+    "expanded/halloween/threads/clustered": {
+      "population": 211,
+      "sampled": 7
+    },
+    "expanded/halloween/threads/outlier": {
+      "population": 79,
+      "sampled": 2
+    },
+    "expanded/halloween/tiktok/clustered": {
+      "population": 285,
+      "sampled": 7
+    },
+    "expanded/halloween/tiktok/outlier": {
+      "population": 2,
+      "sampled": 2
+    },
+    "expanded/halloween/youtube/clustered": {
+      "population": 329,
+      "sampled": 8
+    },
+    "expanded/halloween/youtube/outlier": {
+      "population": 6,
+      "sampled": 2
+    },
+    "expanded/iphone_duo/threads/clustered": {
+      "population": 29,
+      "sampled": 8
+    },
+    "expanded/iphone_duo/tiktok/clustered": {
+      "population": 142,
+      "sampled": 11
+    },
+    "expanded/iphone_duo/youtube/clustered": {
+      "population": 87,
+      "sampled": 8
+    },
+    "expanded/iphone_duo/youtube/outlier": {
+      "population": 1,
+      "sampled": 1
+    },
+    "expanded/olympia/threads/clustered": {
+      "population": 556,
+      "sampled": 8
+    },
+    "expanded/olympia/threads/outlier": {
+      "population": 17,
+      "sampled": 3
+    },
+    "expanded/olympia/tiktok/clustered": {
+      "population": 276,
+      "sampled": 8
+    },
+    "expanded/olympia/tiktok/outlier": {
+      "population": 1,
+      "sampled": 1
+    },
+    "expanded/olympia/youtube/clustered": {
+      "population": 222,
+      "sampled": 7
+    },
+    "expanded/olympia/youtube/outlier": {
+      "population": 1,
+      "sampled": 1
+    },
+    "expanded/organ_donation/threads/clustered": {
+      "population": 991,
+      "sampled": 9
+    },
+    "expanded/organ_donation/threads/outlier": {
+      "population": 104,
+      "sampled": 3
+    },
+    "expanded/organ_donation/tiktok/clustered": {
+      "population": 123,
+      "sampled": 8
+    },
+    "expanded/organ_donation/youtube/clustered": {
+      "population": 229,
+      "sampled": 8
+    },
+    "seed/news/clustered": {
+      "population": 6930,
+      "sampled": 50
+    },
+    "seed/news/outlier": {
+      "population": 1887,
+      "sampled": 30
+    },
+    "seed/threads/clustered": {
+      "population": 254,
+      "sampled": 14
+    },
+    "seed/threads/outlier": {
+      "population": 27,
+      "sampled": 6
+    },
+    "seed/tiktok/clustered": {
+      "population": 1777,
+      "sampled": 30
+    },
+    "seed/tiktok/outlier": {
+      "population": 434,
+      "sampled": 20
+    },
+    "seed/youtube/clustered": {
+      "population": 793,
+      "sampled": 24
+    },
+    "seed/youtube/outlier": {
+      "population": 365,
+      "sampled": 16
+    },
+    "short/threads": {
+      "population": 3,
+      "sampled": 3
+    },
+    "short/tiktok": {
+      "population": 14,
+      "sampled": 14
+    },
+    "topic_topup": {
+      "population": 0,
+      "sampled": 44
+    }
+  }
+}

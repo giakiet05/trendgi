@@ -1,0 +1,62 @@
+379|BIG|||0|
+380|FRA|||0|
+381|OUT|commerce||0|bank promotion
+382|IPH|||0|
+383|OTH|||0|
+384|OUT|unclear||0|
+385|OTH|||0|colonial history
+386|OUT|unclear||0|
+387|OTH|||0|
+388|OUT|commerce|BIG|0|Thai ticket resale
+389|OUT|commerce||0|
+390|ORG|||0|
+391|OTH|||0|
+392|OUT|unclear||0|
+393|OTH||OLY|1|fan post about a singer
+394|OTH||OLY|1|fan post about a singer
+395|ORG|||0|
+396|OTH|||0|
+397|OUT|unclear|BIG|0|
+398|OUT|unclear||0|
+399|OUT|chitchat||0|
+400|OUT|commerce||0|
+401|OTH||FIN|0|USD exchange rate
+402|ORG|||0|
+403|ORG|||0|
+404|FIN|gold||0|
+405|OTH|||0|
+406|OTH|||1|advertorial
+407|OTH|||0|
+408|OTH|||0|
+409|OTH|||0|
+410|OUT|commerce|IPH|1|shopping sale promotion
+411|ORG|||0|
+412|OTH|||0|
+413|FIN|gold||0|
+414|OTH|||0|
+415|OTH|||1|Korean camping video
+416|ORG|||0|
+417|ORG|||0|
+418|OTH|||0|
+419|OTH|||0|
+420|OTH|||1|startup promotion
+421|ORG|||0|
+422|FRA|||0|
+423|ORG|||0|
+424|OUT|chitchat|FIN|0|wedding ring question
+425|ORG|||0|
+426|IPH|||1|shop commenting on the price
+427|OTH||FIN|0|oil price
+428|OTH|||0|
+429|IPH|||1|foldable comparison
+430|OUT|commerce|HAL|0|
+431|FRA|||0|
+432|OLY|||0|
+433|IPH|||0|
+434|OTH|||0|
+435|OTH|||1|title only
+436|OTH|||0|
+437|OLY|||0|
+438|OUT|unclear||0|empty
+439|OTH||IPH|0|news digest
+440|OTH||HAL|1|game top-up pack

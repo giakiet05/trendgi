@@ -1,0 +1,75 @@
+76|OTH|||0|
+77|OTH|||1|advertorial
+78|OTH|||0|
+79|OUT|unclear||0|
+80|OTH|||0|
+81|OTH|||0|
+82|HAL|||0|
+83|OTH|||0|
+84|OTH|||1|rant about law
+85|ORG|||0|
+86|OUT|commerce||0|recruitment
+87|OTH||FRA|1|grocery vlog in France during the unrest
+88|OTH|||0|
+89|OTH|||0|
+90|FIN|gold||0|
+91|OUT|commerce||1|website promotion
+92|OUT|chitchat||0|
+93|OTH||HAL|0|Halloween in the US
+94|OTH|||0|
+95|OTH|||0|
+96|OUT|unclear|BIG|0|
+97|OUT|commerce|IPH|0|
+98|OTH|||0|
+99|CAL|||0|
+100|OLY|||1|clinic post riding on the final
+101|OUT|unclear||0|
+102|OLY|||0|
+103|OLY|||0|
+104|HAL|||1|event promotion
+105|OUT|unclear||0|
+106|OUT|commerce|HAL|0|
+107|FIN|gold||0|
+108|OTH|||0|
+109|FRA|||0|
+110|OTH||HAL|0|Halloween party in Brooklyn
+111|IPH|||0|
+112|OTH|||0|
+113|CAL|||0|
+114|OTH|||0|
+115|OTH||FIN|0|company earnings
+116|OTH|||0|
+117|IPH|||0|
+118|OTH|||1|advertorial
+119|OTH|||0|
+120|IPH|||0|
+121|OTH|||0|
+122|OLY|||0|
+123|HAL|||0|
+124|OTH|||0|
+125|OUT|commerce||1|livestream sale drama
+126|OUT|unclear||0|
+127|FRA|||0|
+128|ORG|||0|
+129|FIN|stocks||0|
+130|ORG|||0|
+131|OTH|||0|
+132|FRA|||0|
+133|OUT|unclear||0|
+134|OTH|||0|
+135|OUT|unclear||0|
+136|OTH|||0|
+137|OLY|||0|
+138|OTH|||0|
+139|CAL|||0|
+140|FIN|crypto||0|
+141|OTH|||0|
+142|OTH|||0|
+143|OUT|commerce|CAL|0|another gym ad
+144|ORG|||0|
+145|CAL|||0|
+146|ORG|||1|pig organ fact
+147|OTH|||0|
+148|OUT|commerce|HAL|1|Italian event ad
+149|OTH|||0|
+150|OLY|||1|personal memory of the show

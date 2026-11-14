@@ -1,0 +1,170 @@
+# Topic ground-truth set
+
+Labeled sample for measuring topic quality of the Processing stage
+([processing-backlog.md](../../docs/processing-backlog.md) section 1, v0.2.0 plan round 1).
+Everything here is read-only on MongoDB and runs inside the deploy processor image, so no package is installed on the host.
+
+## Sets
+
+| Set | Reference run | Window | Documents |
+| --- | --- | --- | --- |
+| `sets/topic-labels-20261105` | `01a1d215-081e-7aa1-9cc4-33787e2f5ec8` (EVALUATE, preprocessing v2, `min_cluster_size=200`) | 2026-10-29 to 2026-11-05 UTC, 22,043 documents | 525 |
+
+The reference run lived in the former dataset stack (database `trend_dataset`), which has been
+retired; it only decided which documents were sampled. All 525 sampled documents exist in the
+deploy database (`trend_detection`) under the same IDs, so the set scores deploy runs unchanged.
+
+Files of a set:
+
+- `manifest.json`: reference run, sampling plan, population and sample size per stratum.
+- `sample.jsonl`: sampled IDs with stratum, sub-key, weight, query and reference topic.
+- `labels.jsonl`: one label per `content_item_id` (stable across preprocessing versions).
+- `annotations/batch-*.txt`: raw annotation lines, `n|CODE|detail|related|unsure|note`.
+- `reports/<run-id>.json`: scores of a run.
+- `texts.jsonl`, `review.csv`: raw post text for annotation and review; not committed.
+
+## Who labeled it
+
+The labels were assigned by an LLM (`claude-fable-5-2`), not by a human. The annotator saw the
+title and text (first 600 characters), platform, author and publication date. It did not see the
+query, cluster or stratum of a document. Treat this as a silver standard until a human has reviewed
+a sample: open `review.csv`, fill `reviewer_label` for 50 to 100 random rows and report the agreement.
+
+## Sampling
+
+Strata are disjoint and checked in this order:
+
+1. `excluded/<source>`: removed from clustering by a junk flag (measures wrong exclusions).
+2. `short/<source>`: `short_text` documents that are still eligible.
+3. `expanded/<group>/<source>/<status>`: keyword-search results per target-topic group; finance is split into gold, stocks and crypto. About a quarter of each cell comes from reference-run outliers.
+4. `seed/<source>/<status>`: seed-channel posts, clustered and outlier.
+
+Inside a stratum, documents are drawn round-robin over a sub-key (query, reference cluster or
+channel) in SHA-256 order of a fixed seed. `weight` estimates the population documents one sample
+represents. `topic_topup` adds members until every reference topic has eight labeled documents;
+those carry no weight because they depend on the reference clustering.
+
+## Codebook
+
+| Label | Meaning |
+| --- | --- |
+| `olympia` | Đường lên đỉnh Olympia: the 2026 final, contestants, reactions. |
+| `france_unrest` | Protests, strikes and riots in France, including coverage that spans other European countries. |
+| `iphone_duo` | The iPhone Duo: reviews, defects, prices as a subject, opinions. |
+| `bigbang` | BIGBANG and its 2026 tour, in Vietnam or elsewhere. |
+| `halloween` | Halloween in Vietnam: street festivities, costumes, events. |
+| `organ_donation` | Organ and tissue donation, mainly the draft law for people under 18. |
+| `finance` | Gold, stocks or crypto markets; `sub_label` is `gold`, `stocks`, `crypto` or `mixed`. |
+| `california_fitness` | California Fitness & Yoga closures and the consequences for members and staff. |
+| `other_meaningful` | Any other coherent subject of public interest (news, sports, entertainment, technology, history). |
+| `out_of_scope` | `commerce` (ads, listings, recruitment, shop posts), `chitchat` (personal talk without a public subject) or `unclear` (no identifiable subject, empty text). |
+
+Rules applied to edge cases:
+
+- The label is the main subject, in any language.
+- A personal opinion about a target topic belongs to that topic.
+- Ads and sales posts are `out_of_scope` even when they mention a target topic; `related_label` records the topic.
+- Halloween outside Vietnam, company earnings, central-bank rates, exchange rates and oil prices are `other_meaningful`, with `related_label` when a target topic is nearby.
+- A thin caption is labeled by its hashtags when they identify the subject, otherwise `out_of_scope/unclear`.
+- `unsure` marks documents the annotator could not decide confidently; they are excluded from every metric.
+
+## Metrics
+
+- Per topic: precision and recall against the cluster holding most of the topic, F1, clustered share and fragmentation (clusters holding at least 10% of the topic). `finance/mixed` is left out because it fits any finance cluster.
+- Macro precision averages topics that have a cluster; macro recall and F1 average all topics.
+- `junk_clustered`: out-of-scope documents that entered a cluster. `meaningful_unclustered` and `target_unclustered`: documents left without a cluster (outlier or excluded). The weighted rate uses the sampling weights and ignores top-up documents.
+- ARI and NMI on target documents; all unclustered documents form one extra group.
+- Off-query rate: keyword-search results whose label is not the topic of their query (the lenient rate accepts a matching `related_label`).
+
+## Baseline (v0.1, deploy run `01a1d7d5`)
+
+Run `01a1d7d5-d260-70ff-b3ff-bd0feb3c42c2` on the deploy database: EVALUATE at T = 2026-11-05T00:00Z
+with the parameters of `deploy/processing.env` (`min_cluster_size=200`, `min_samples=5`, UMAP 10/5,
+seed 42). 22,063 documents in the window, 20,234 eligible, 17,963 clustered into 26 topics.
+460 labeled documents scored, 65 unsure excluded.
+
+| Topic | Documents | Precision | Recall | F1 |
+| --- | --- | --- | --- | --- |
+| bigbang | 15 | 0.194 | 0.933 | 0.322 |
+| california_fitness | 14 | 0.867 | 0.929 | 0.897 |
+| finance_crypto | 10 | 0.833 | 1.000 | 0.909 |
+| finance_gold | 16 | 0.882 | 0.938 | 0.909 |
+| finance_stocks | 10 | 0.909 | 1.000 | 0.952 |
+| france_unrest | 13 | 0.733 | 0.846 | 0.786 |
+| halloween | 14 | 0.571 | 0.857 | 0.686 |
+| iphone_duo | 19 | 0.731 | 1.000 | 0.844 |
+| olympia | 19 | 0.792 | 1.000 | 0.884 |
+| organ_donation | 31 | 1.000 | 0.710 | 0.830 |
+| **macro** | | 0.751 | 0.921 | 0.802 |
+
+- Partition on 161 target documents: ARI 0.856, NMI 0.928.
+- Junk entering a cluster: 70 of 92 (weighted 0.779). Junk share among clustered labeled documents: 0.182.
+- Meaningful documents without a cluster: 53 of 368 (weighted 0.135); target documents: 13 of 168 (weighted 0.160).
+- Off-query among keyword results: 0.325 (lenient 0.202); Threads 0.527, TikTok 0.262, YouTube 0.156.
+- Excluded stratum: 11 of 26 documents are meaningful (`bot_author` 5 of 5, `low_content` 4 of 9, `reply` 2 of 4, `empty_text` 0 of 8).
+- Short-text stratum: 0 of 17 documents are meaningful.
+
+Per-topic numbers rest on 10 to 31 documents each, so differences of a few points are within noise.
+
+### Historical run `01a1d215` (retired dataset stack)
+
+The set was sampled from this run; its database is offline, so the run cannot be scored again.
+The report is kept in `reports/`. Same parameters and seed, 22,043 documents in the window,
+20,214 eligible, 16,964 clustered into 28 topics.
+
+| Metric | `01a1d215` (dataset) | `01a1d7d5` (deploy) |
+| --- | --- | --- |
+| Macro precision / recall / F1 | 0.814 / 0.914 / 0.852 | 0.751 / 0.921 / 0.802 |
+| bigbang precision / F1 | 0.667 / 0.778 | 0.194 / 0.322 |
+| ARI / NMI | 0.847 / 0.922 | 0.856 / 0.928 |
+| Junk entering a cluster (weighted) | 0.748 | 0.779 |
+| Meaningful without a cluster (weighted) | 0.218 | 0.135 |
+
+What changed between the two runs:
+
+- The populations differ by 20 eligible documents (the deploy Kafka topics hold more events than
+  the export). Both runs exclude the same 1,829 flagged documents. The deploy run also created
+  every embedding anew, because the new database had no stored vectors.
+- The bigbang drop is one merge. The old run kept a bigbang cluster (`4ed1a954`) apart from a
+  generic small-talk cluster (`a1a75c28`, keywords "có, mình, không", 86% junk). In the deploy run
+  both, plus former outliers, form one cluster of 3,593 documents (`200abaa4`, keywords
+  "bigbang, có, diễn"; 2,098 of its members are seed-channel posts). Of the 85 sampled documents
+  now in `200abaa4`, 32 came from the small-talk cluster, 24 from the bigbang cluster, 28 were
+  outliers and 1 came from another cluster.
+- The flower-shop cluster stayed separate (`012fc77b` then, `d532f564` now, 312 documents).
+- The nine other target-topic clusters map one to one. Among general-news clusters two more pairs
+  merged (`663a66b8` + `824aa5a3` into real estate `6151b09c`; `d87d2a67` + `faacafdf` into
+  business `4ca3b3e1`) and a traffic cluster (`23c9fe99`) appeared: 28 - 3 + 1 = 26 topics.
+
+The merge is a knife-edge decision of the full refit, not a parameter or seed difference.
+Clustering the stored deploy vectors again reproduces the run exactly (26 clusters, 2,271 outliers,
+bigbang cluster of 3,593). Removing 20 random documents out of 20,234 (three draws) gave 26 to 28
+clusters and 2,323 to 2,575 outliers; in one draw bigbang separated again (1,099 documents), in two
+it stayed merged. A 0.1% change of the input is enough to flip it, so single-run differences of
+this kind are instability of the method. Which of the two input changes (20 extra documents,
+embeddings created anew) flipped it between the two runs cannot be told with the old database offline.
+
+## Commands
+
+Run from the repository root. Database commands need the deploy stack (`deploy/docker-compose.yml`,
+profile `processor`) to be up. The MongoDB URI is read from `deploy/.env.processor` inside the
+container and never appears on the command line.
+
+```bash
+# gt: a tool without database access; gtdb: a shell command with PROCESSOR_MONGODB_URI set.
+gt() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/experiments/ground-truth:/work" -w /work --entrypoint python deploy-processor "$@"; }
+gtdb() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 --network deploy_backend --env-file deploy/.env.processor -v "$PWD/experiments/ground-truth:/work" -w /work --entrypoint sh deploy-processor -c "$1"; }
+
+# Unit tests (sampler, scorer, annotation parser)
+gt -m unittest test_sampling test_scoring
+
+# New sample from a reference run (never overwrites an existing set)
+gtdb 'python export_sample.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --run-id <run-id> --output sets/<set>'
+
+# Blind view for annotation, then merge annotations into labels.jsonl and review.csv
+python3 experiments/ground-truth/view.py experiments/ground-truth/sets/<set>/texts.jsonl 1 60
+gt build_labels.py sets/<set> --annotator <name>
+
+# Score a run that evaluates the same T as the set
+gtdb 'python evaluate.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --run-id <run-id> --labels sets/<set>'
+```
