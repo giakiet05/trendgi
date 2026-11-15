@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from trend_contracts import RAW_TOPICS
@@ -142,6 +142,90 @@ class LLMSettings:
 
 
 @dataclass(frozen=True)
+class MediaSettings:
+    """Read-only access to the archived images in MinIO (S3 API).
+
+    Attributes:
+        endpoint: S3 endpoint URL, e.g. `http://media-storage:9000`.
+        bucket: Bucket holding `images/sha256/<hash>` objects.
+        region: Signing region.
+        addressing_style: `path` for MinIO.
+        access_key: Read-only access key; never logged.
+        secret_key: Matching secret; never logged.
+    """
+
+    endpoint: str
+    bucket: str
+    region: str
+    addressing_style: str
+    access_key: str
+    secret_key: str = field(repr=False)
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> MediaSettings | None:
+        """Read `MEDIA_S3_*` and `PROCESSOR_MEDIA_*`; return None unless endpoint and both keys are set.
+
+        Missing image access only matters when OCR is enabled, so it never prevents the worker from starting.
+
+        Args:
+            env: Variable mapping.
+
+        Returns:
+            Settings, or None when the processor has no image access.
+        """
+
+        endpoint = env.get("MEDIA_S3_ENDPOINT", "").strip()
+        access_key = env.get("PROCESSOR_MEDIA_ACCESS_KEY", "").strip()
+        secret_key = env.get("PROCESSOR_MEDIA_SECRET_KEY", "").strip()
+        if not (endpoint and access_key and secret_key):
+            return None
+        return cls(endpoint=endpoint, bucket=env.get("MEDIA_S3_BUCKET", "thesis-media").strip() or "thesis-media",
+                   region=env.get("MEDIA_S3_REGION", "us-east-1").strip() or "us-east-1",
+                   addressing_style=env.get("MEDIA_S3_ADDRESSING_STYLE", "path").strip() or "path",
+                   access_key=access_key, secret_key=secret_key)
+
+
+@dataclass(frozen=True)
+class OcrSettings:
+    """OCR engine used by EXTRACT_OCR; its identity is stored with every result.
+
+    Attributes:
+        provider: Only `modal` (app `packages/modal-apps/ocr.py`).
+        model: Pinned engine tag the app must report, e.g. `ppocrv6-tiny-det+vietocr-vgg_seq2seq@fe8c3a7`.
+        modal_app: Deployed Modal app name.
+        chunk_size: Images per remote call and per bulk write.
+    """
+
+    provider: str
+    model: str
+    modal_app: str
+    chunk_size: int
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> OcrSettings | None:
+        """Read `OCR_*`; return None when no provider is configured.
+
+        Args:
+            env: Variable mapping.
+
+        Returns:
+            Settings, or None so EXTRACT_OCR skips.
+
+        Raises:
+            ValueError: The provider is unknown or a variable is invalid.
+        """
+
+        provider = env.get("OCR_PROVIDER", "").strip()
+        if not provider:
+            return None
+        if provider != "modal":
+            raise ValueError("OCR_PROVIDER must be modal")
+        return cls(provider=provider, model=_required(env, "OCR_MODEL"),
+                   modal_app=env.get("OCR_MODAL_APP", "trend-ocr").strip() or "trend-ocr",
+                   chunk_size=_positive_int(env.get("OCR_CHUNK_SIZE", "16"), "OCR_CHUNK_SIZE"))
+
+
+@dataclass(frozen=True)
 class Settings:
     """Runtime configuration for one processor process.
 
@@ -157,6 +241,8 @@ class Settings:
         spark_idle_seconds: Stop the shared Spark session after this long without a job.
         embedding: Processing-stage encoder; None disables Processing steps.
         llm: Topic analysis model; None makes ANALYZE_TOPICS skip.
+        ocr: OCR engine; None makes EXTRACT_OCR skip.
+        media: Image storage access; required with `ocr`.
     """
 
     mongo: MongoTarget
@@ -170,6 +256,8 @@ class Settings:
     spark_idle_seconds: int = 300
     embedding: EmbeddingSettings | None = None
     llm: LLMSettings | None = None
+    ocr: OcrSettings | None = None
+    media: MediaSettings | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -210,6 +298,8 @@ class Settings:
             spark_idle_seconds=_positive_int(env.get("PROCESSOR_SPARK_IDLE_SECONDS", "300"), "PROCESSOR_SPARK_IDLE_SECONDS"),
             embedding=EmbeddingSettings.from_env(env),
             llm=LLMSettings.from_env(env),
+            ocr=OcrSettings.from_env(env),
+            media=MediaSettings.from_env(env),
         )
 
 

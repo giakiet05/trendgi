@@ -14,12 +14,13 @@ import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
 
-export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', STORE_OBSERVATIONS: 'Store observations', BUILD_DOCUMENTS: 'Build documents',
+export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', STORE_OBSERVATIONS: 'Store observations', EXTRACT_OCR: 'Read text in images', BUILD_DOCUMENTS: 'Build documents',
   SELECT_DOCUMENTS: 'Select documents', EMBED_DOCUMENTS: 'Embed documents', FILTER_OFF_QUERY: 'Filter off-query posts', CLUSTER_DOCUMENTS: 'Cluster documents',
   MATCH_TOPICS: 'Match topics', ANALYZE_TOPICS: 'Analyze topics', EVALUATE_TRENDS: 'Evaluate trends', DISCOVER_TOPICS: 'Discover topics (retired)' };
 const stepDescriptions: Record<PipelineStepName, string> = {
   SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window, and the evaluation time T',
   STORE_OBSERVATIONS: 'Validate raw events, store observations and items',
+  EXTRACT_OCR: 'OCR archived images (Modal GPU) that have no cached result; skipped while OCR is off',
   BUILD_DOCUMENTS: 'Clean and compose analysis text',
   SELECT_DOCUMENTS: 'Freeze documents of the cluster window without junk flags',
   EMBED_DOCUMENTS: 'Encode selected documents and search queries that have no vector yet',
@@ -38,6 +39,8 @@ const counterNames: Record<string, string> = {
   partitions: 'Partitions', records_sealed: 'Records sealed', expired_records: 'Expired before ingest', offset_resets: 'Offset resets',
   records_read: 'Records read', accepted: 'Accepted', replayed: 'Replayed (already stored)', items_written: 'Items updated', published_at_conflicts: 'Publication-time conflicts',
   items_selected: 'Items selected', documents_written: 'Documents written', empty_text: 'Empty text', short_text: 'Short text', transcript_borrowed: 'Transcript from older observation',
+  images_cached: 'Images already read', images_read: 'Images read', images_with_text: 'Images with text', images_without_text: 'Images without text',
+  images_failed: 'Images that failed', ocr_included: 'Documents with image text',
   documents_selected: 'Documents selected', documents_eligible: 'Documents to embed', embeddings_reused: 'Vectors reused', embeddings_created: 'Vectors created',
   queries: 'Search queries', query_embeddings_created: 'Query vectors created',
   documents_scored: 'Posts scored against their query', documents_off_query: 'Off-query posts excluded', documents_kept: 'Documents kept',

@@ -55,7 +55,7 @@ func TestRunResponseShowsStoredSteps(t *testing.T) {
 func TestRunResponseKeepsEmptyProcessingStage(t *testing.T) {
 	run := model.NewRun(runID, commandID, model.KindReprocess, nil, nil, nil, time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC))
 	response := NewRunResponse(run)
-	if len(response.Stages) != 2 || len(response.Stages[0].Steps) != 2 || response.Stages[1].Steps == nil || len(response.Stages[1].Steps) != 0 {
+	if len(response.Stages) != 2 || len(response.Stages[0].Steps) != 3 || response.Stages[1].Steps == nil || len(response.Stages[1].Steps) != 0 {
 		t.Fatalf("stages = %+v", response.Stages)
 	}
 }

@@ -145,6 +145,7 @@ def build_document(
     run_id: str,
     built_at: datetime,
     signatures: Mapping[str, frozenset[str]] | None = None,
+    ocr: str | None = None,
 ) -> DocumentResult:
     """Build the analysis document of one item for one preprocessing version.
 
@@ -160,6 +161,7 @@ def build_document(
         run_id: Processing run building the document.
         built_at: Build timestamp (UTC).
         signatures: Signature hashtags per channel key (see `cleaning.signature_hashtags`).
+        ocr: Text read from the latest observation's images, when OCR results exist.
 
     Returns:
         Document and whether its transcript was borrowed.
@@ -180,6 +182,7 @@ def build_document(
         drop_hashtags=drop,
         source=latest["source"],
         options=options_for(version),
+        ocr=ocr,
     )
     junk = junk_flags(latest["source"], channel, composed.text)
     published = [parse_utc(obs["published_at"]) for obs in sorted(observations, key=observation_order) if obs.get("published_at")]

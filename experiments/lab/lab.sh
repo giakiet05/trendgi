@@ -7,6 +7,8 @@
 #       Build documents of another version in the lab for the window of a base run (needs --allow-embed later).
 #   experiments/lab/lab.sh import-transcripts
 #       Add the transcript backfill (experiments/transcripts/output) to the lab as synthetic observations.
+#   experiments/lab/lab.sh ocr --base-run <run-id> [--limit 20]
+#       OCR the images of a few items (labeled ones first) in the lab through the Modal app trend-ocr.
 #   experiments/lab/lab.sh run --base-run <run-id> --name <experiment> [--seeds 42,43] [--set key=value ...]
 #       Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab, score every run against the labeled set,
 #       and print the summary of all experiments under experiments/lab/runs/.
@@ -40,6 +42,10 @@ case "${1:-}" in
     "${processor[@]}" -v "$PWD/experiments/transcripts/output:/transcripts:ro" processor lab import-transcripts \
       --file /transcripts/dataset-with-transcripts-tiktok-headless-20261109/raw-posts.jsonl
     ;;
+  ocr)
+    shift
+    "${processor[@]}" -e OCR_PROVIDER=modal processor lab ocr --items-file "/gt/$LABELS/sample.jsonl" "$@"
+    ;;
   build)
     shift
     "${processor[@]}" processor lab build "$@"
@@ -61,7 +67,7 @@ case "${1:-}" in
     summary
     ;;
   *)
-    sed -n '2,16p' "$0" >&2
+    sed -n '2,18p' "$0" >&2
     exit 2
     ;;
 esac

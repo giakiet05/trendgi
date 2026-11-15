@@ -115,8 +115,8 @@ func TestCreateRunRequiresKeyAndMapsBody(t *testing.T) {
 		t.Fatalf("stages = %v", stages)
 	}
 	steps := stages[0].(map[string]any)["steps"].([]any)
-	if len(steps) != 3 || steps[0].(map[string]any)["status"] != "COMPLETED" || steps[2].(map[string]any)["status"] != "PENDING" ||
-		steps[1].(map[string]any)["name"] != "STORE_OBSERVATIONS" {
+	if len(steps) != 4 || steps[0].(map[string]any)["status"] != "COMPLETED" || steps[2].(map[string]any)["status"] != "PENDING" ||
+		steps[1].(map[string]any)["name"] != "STORE_OBSERVATIONS" || steps[2].(map[string]any)["name"] != "EXTRACT_OCR" {
 		t.Fatalf("steps = %v", steps)
 	}
 	for _, tc := range []struct {

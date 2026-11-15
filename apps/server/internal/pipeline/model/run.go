@@ -87,14 +87,16 @@ type StepName string
 const (
 	StepSealInput         StepName = "SEAL_INPUT"
 	StepStoreObservations StepName = "STORE_OBSERVATIONS"
-	StepBuildDocuments    StepName = "BUILD_DOCUMENTS"
-	StepSelectDocuments   StepName = "SELECT_DOCUMENTS"
-	StepEmbedDocuments    StepName = "EMBED_DOCUMENTS"
-	StepFilterOffQuery    StepName = "FILTER_OFF_QUERY"
-	StepClusterDocuments  StepName = "CLUSTER_DOCUMENTS"
-	StepMatchTopics       StepName = "MATCH_TOPICS"
-	StepAnalyzeTopics     StepName = "ANALYZE_TOPICS"
-	StepEvaluateTrends    StepName = "EVALUATE_TRENDS"
+	// StepExtractOcr reads text in archived images; the worker skips it while OCR is not configured.
+	StepExtractOcr       StepName = "EXTRACT_OCR"
+	StepBuildDocuments   StepName = "BUILD_DOCUMENTS"
+	StepSelectDocuments  StepName = "SELECT_DOCUMENTS"
+	StepEmbedDocuments   StepName = "EMBED_DOCUMENTS"
+	StepFilterOffQuery   StepName = "FILTER_OFF_QUERY"
+	StepClusterDocuments StepName = "CLUSTER_DOCUMENTS"
+	StepMatchTopics      StepName = "MATCH_TOPICS"
+	StepAnalyzeTopics    StepName = "ANALYZE_TOPICS"
+	StepEvaluateTrends   StepName = "EVALUATE_TRENDS"
 )
 
 // processingSteps is the ordered Processing stage of every pipeline kind.
@@ -115,10 +117,10 @@ type StageDefinition struct {
 // Definition returns the ordered stages of a pipeline kind. Processing steps are
 // included only when Processing is enabled; otherwise the stage stays empty ("Not configured").
 func Definition(kind Kind, processing bool) []StageDefinition {
-	preprocessing := []StepName{StepSealInput, StepStoreObservations, StepBuildDocuments}
+	preprocessing := []StepName{StepSealInput, StepStoreObservations, StepExtractOcr, StepBuildDocuments}
 	switch kind {
 	case KindReprocess:
-		preprocessing = []StepName{StepSealInput, StepBuildDocuments}
+		preprocessing = []StepName{StepSealInput, StepExtractOcr, StepBuildDocuments}
 	case KindEvaluate:
 		preprocessing = []StepName{StepSealInput}
 	}

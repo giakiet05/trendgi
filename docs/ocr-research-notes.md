@@ -103,3 +103,11 @@ Người dùng đã xem kết quả và đồng ý chọn Paddle phát hiện v�
 3. Giữ OCR riêng với caption gốc, lưu tên model, phiên bản và cấu hình để đổi hoặc chạy lại được.
 
 Chỉ mở lại việc so sánh model khi lỗi lặp lại làm sai nội dung/topic hoặc tài nguyên không đáp ứng khi chạy trên tập lớn hơn. Không yêu cầu OCR đúng từng dấu mới tiếp tục. Lựa chọn baseline này chưa xác nhận độ chính xác đại diện và chưa có nghĩa đã tích hợp vào service.
+
+## 12. Đưa vào hệ thống — 15/11/2026
+
+- App `trend-ocr` trên Modal (`packages/modal-apps/ocr.py`): Paddle phát hiện vùng chữ trên CPU, VietOCR `vgg_seq2seq` đọc từng vùng trên GPU, đúng cấu hình đã chọn ở mục 11. Model được pin theo revision và kiểm sha256.
+- Chạy lại 30 ảnh của mục 9 qua app (`experiments/ocr/modal_compare.py`): 24 ảnh có chữ, 6 không; text lệch bản CPU 0,02% ký tự; CER trên 14 dòng có nhãn 6,63%, bằng đúng bản CPU. 30 ảnh mất 58 giây, tính cả lần khởi động đầu.
+- Processor có step `EXTRACT_OCR` (Preprocessing, trước `BUILD_DOCUMENTS`): đọc ảnh từ MinIO bằng key chỉ đọc, gửi lên Modal, cache kết quả theo `sha256` của ảnh và identity của engine trong collection `media_ocr`. Document v3 có thêm phần `ocr` (tối đa 400 ký tự, sau transcript).
+- Mặc định **tắt** trên deploy (`OCR_PROVIDER` trống). Kho hiện có khoảng 38k ảnh duy nhất (TikTok 9k, YouTube 7,4k, Threads 21,7k, tổng 6,3 GB). Chưa OCR toàn bộ và chưa đo topic có/không OCR.
+

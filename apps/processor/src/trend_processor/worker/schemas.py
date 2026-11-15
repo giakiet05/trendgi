@@ -17,6 +17,7 @@ class JobStep(StrEnum):
 
     SEAL_INPUT = "SEAL_INPUT"
     STORE_OBSERVATIONS = "STORE_OBSERVATIONS"
+    EXTRACT_OCR = "EXTRACT_OCR"
     BUILD_DOCUMENTS = "BUILD_DOCUMENTS"
     SELECT_DOCUMENTS = "SELECT_DOCUMENTS"
     EMBED_DOCUMENTS = "EMBED_DOCUMENTS"
@@ -225,9 +226,9 @@ class JobCommand(Closed):
             if data.kind != JobKind.INGEST:
                 raise ValueError("STORE_OBSERVATIONS jobs belong to INGEST runs only")
             expected = {"offsets"}
-        elif self.step == JobStep.BUILD_DOCUMENTS:
+        elif self.step in (JobStep.EXTRACT_OCR, JobStep.BUILD_DOCUMENTS):
             if data.kind == JobKind.EVALUATE:
-                raise ValueError("BUILD_DOCUMENTS jobs do not belong to EVALUATE runs")
+                raise ValueError(f"{self.step} jobs do not belong to EVALUATE runs")
             expected = {"offsets"} if data.kind == JobKind.INGEST else {"criteria"}
         else:
             expected = {"evaluated_at", "parameters"}

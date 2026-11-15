@@ -11,6 +11,7 @@ from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
 from trend_processor.steps.build_documents import BuildDocumentsStep
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
+from trend_processor.steps.extract_ocr import ExtractOcrStep
 from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
@@ -48,6 +49,7 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
     manager = JobManager({
         JobStep.SEAL_INPUT: SealInputStep(kafka, settings.raw_topics),
         JobStep.STORE_OBSERVATIONS: StoreObservationsStep(settings, spark),
+        JobStep.EXTRACT_OCR: ExtractOcrStep(settings),
         JobStep.BUILD_DOCUMENTS: BuildDocumentsStep(settings, spark),
         JobStep.SELECT_DOCUMENTS: SelectDocumentsStep(settings),
         JobStep.EMBED_DOCUMENTS: EmbedDocumentsStep(settings),

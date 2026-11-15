@@ -26,6 +26,7 @@ class ComposeOptions:
     Attributes:
         drop_boilerplate: Drop link/contact/subscribe lines from YouTube descriptions.
         include_transcript: Include a successful transcript as a part.
+        include_ocr: Include text read from the item's images as a part.
         clean_transcript: Remove subtitle cues and repeated lines from the transcript.
         part_chars: Character cap per part (`title`, `text`, `transcript`, `tags`); absent means no cap.
         total_chars: Character budget of the whole text, filled in part order; None means no budget.
@@ -33,6 +34,7 @@ class ComposeOptions:
 
     drop_boilerplate: bool = False
     include_transcript: bool = True
+    include_ocr: bool = False
     clean_transcript: bool = False
     part_chars: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
     total_chars: int | None = None
@@ -41,16 +43,18 @@ class ComposeOptions:
 # e5 reads 512 tokens and the instruction prompt takes 21 of them. On 3,000 v2 documents the
 # tokenizer averaged 3.6 characters per token (p10 2.9), so 1,450 characters stay under the limit
 # for nearly every document; only YouTube descriptions exceeded it before (20.7% of them).
-V3_PART_CHARS = MappingProxyType({"title": 300, "text": 1000, "transcript": 600, "tags": 200})
+V3_PART_CHARS = MappingProxyType({"title": 300, "text": 1000, "transcript": 600, "ocr": 400, "tags": 200})
 V3_TOTAL_CHARS = 1450
 VERSION_OPTIONS: Mapping[str, ComposeOptions] = MappingProxyType({
     "v2": ComposeOptions(),
-    "v3": ComposeOptions(drop_boilerplate=True, clean_transcript=True, part_chars=V3_PART_CHARS, total_chars=V3_TOTAL_CHARS),
+    "v3": ComposeOptions(drop_boilerplate=True, include_ocr=True, clean_transcript=True, part_chars=V3_PART_CHARS,
+                         total_chars=V3_TOTAL_CHARS),
 })
 # Experiment-only variants built by `trend-processor lab build`; never selected by the worker.
 VERSION_OPTIONS = MappingProxyType({
     **VERSION_OPTIONS,
     "v3-notx": replace(VERSION_OPTIONS["v3"], include_transcript=False),
+    "v3-noocr": replace(VERSION_OPTIONS["v3"], include_ocr=False),
     "v3-nobudget": replace(VERSION_OPTIONS["v3"], part_chars=MappingProxyType({}), total_chars=None),
 })
 
@@ -119,8 +123,9 @@ def compose_text(
     drop_hashtags: frozenset[str] = frozenset(),
     source: str | None = None,
     options: ComposeOptions = VERSION_OPTIONS["v2"],
+    ocr: str | None = None,
 ) -> ComposedText:
-    """Join normalized parts in the order title, text, transcript, tags.
+    """Join normalized parts in the order title, text, transcript, OCR, tags.
 
     Identical normalized parts are kept once. Tags are appended as hashtags
     only when the hashtag is not already present in the composed text.
@@ -138,6 +143,7 @@ def compose_text(
         drop_hashtags: Case-folded boilerplate hashtags (without `#`) to remove.
         source: Platform of the observation; boilerplate removal applies to YouTube only.
         options: Composition rules of the document version.
+        ocr: Text read from the item's images (of the latest observation), when OCR ran.
 
     Returns:
         Composed text and its part provenance.
@@ -153,6 +159,7 @@ def compose_text(
         ("title", title, observation_id),
         ("text", body, observation_id),
         ("transcript", transcript if options.include_transcript else None, transcript_observation_id or observation_id),
+        ("ocr", ocr if options.include_ocr else None, observation_id),
     )
     for name, value, source_id in candidates:
         if not value:

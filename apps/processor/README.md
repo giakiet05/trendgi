@@ -8,6 +8,7 @@ Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (o
 | --- | --- | --- | --- |
 | `SEAL_INPUT` | Kafka watermarks | `previous_offsets` (INGEST), `criteria` (REPROCESS) or `evaluated_at` (EVALUATE) | Sealed half-open offsets or window, always with the evaluation time `evaluated_at` (T) |
 | `STORE_OBSERVATIONS` | Spark batch read of the sealed ranges | `offsets` | `item_observations` (raw event unchanged + 5 fields), recomputed `content_items` |
+| `EXTRACT_OCR` | Modal GPU app `trend-ocr` (Paddle detection + VietOCR) on images read from MinIO | `offsets` or `criteria` | `media_ocr` (one result per image hash and engine); skipped without `OCR_PROVIDER` |
 | `BUILD_DOCUMENTS` | Spark over item IDs | `offsets` or `criteria` | `item_documents` for `PREPROCESSING_VERSION` |
 | `SELECT_DOCUMENTS` | MongoDB query | `evaluated_at`, `parameters` | `run_documents`: documents of `[T − cluster window, T]` of the current version without excluding flags, frozen for the run |
 | `EMBED_DOCUMENTS` | Modal GPU encoder (or local) | `evaluated_at`, `parameters` | `document_embeddings` for selected documents without a vector of this encoder; `query_embeddings` when the query gate is on |

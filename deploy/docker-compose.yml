@@ -165,6 +165,11 @@ services:
       SPARK_MASTER: ${PROCESSOR_SPARK_MASTER:-local[*]}
       PROCESSOR_SPARK_CONF: ${PROCESSOR_SPARK_CONF:-}
       PROCESSOR_LOG_LEVEL: ${PROCESSOR_LOG_LEVEL:-INFO}
+      # Image access for EXTRACT_OCR; the read-only PROCESSOR_MEDIA_* key lives in .env.processor.
+      MEDIA_S3_ENDPOINT: http://media-storage:9000
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      MEDIA_S3_ADDRESSING_STYLE: path
     volumes:
       # Modal credentials from `modal setup` on the host, read-only; never copied into the image.
       # MODAL_TOKEN_ID/SECRET are deliberately not passed: an empty value would override this file.
@@ -346,6 +351,13 @@ services:
         if ! mc admin user add local "$${AWS_ACCESS_KEY_ID}" "$${AWS_SECRET_ACCESS_KEY}" >/dev/null 2>&1; then echo MINIO_USER_FAILED >&2; exit 1; fi
         if ! mc admin policy attach local readwrite --user "$${AWS_ACCESS_KEY_ID}" >/dev/null 2>&1; then echo MINIO_POLICY_FAILED >&2; exit 1; fi
         if ! mc mb --ignore-existing "local/$${S3_BUCKET}" >/dev/null 2>&1; then echo MINIO_BUCKET_FAILED >&2; exit 1; fi
+        # Optional read-only user for the processor's OCR step (PROCESSOR_MEDIA_* in .media.env).
+        if [ -n "$${PROCESSOR_MEDIA_ACCESS_KEY:-}" ]; then
+          if ! mc admin user add local "$${PROCESSOR_MEDIA_ACCESS_KEY}" "$${PROCESSOR_MEDIA_SECRET_KEY}" >/dev/null 2>&1; then echo MINIO_PROCESSOR_USER_FAILED >&2; exit 1; fi
+          if ! mc admin policy attach local readonly --user "$${PROCESSOR_MEDIA_ACCESS_KEY}" >/dev/null 2>&1; then
+            if ! mc admin user info local "$${PROCESSOR_MEDIA_ACCESS_KEY}" 2>/dev/null | grep -q readonly; then echo MINIO_PROCESSOR_POLICY_FAILED >&2; exit 1; fi
+          fi
+        fi
     networks: [backend]
 
   mongodb:

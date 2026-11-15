@@ -296,8 +296,10 @@ func TestIngestRunsAllStepsAndNextRunContinuesOffsets(t *testing.T) {
 	h.worker.complete(nil)
 	h.tick(run.ID)
 	h.worker.complete(nil)
+	h.tick(run.ID)
+	h.worker.complete(nil)
 	run = h.tick(run.ID)
-	if run.Status != model.RunCompleted || !slices.Equal(stepStatuses(run), []model.StepStatus{model.StepCompleted, model.StepCompleted, model.StepCompleted}) || run.FinishedAt == nil {
+	if run.Status != model.RunCompleted || !slices.Equal(stepStatuses(run), []model.StepStatus{model.StepCompleted, model.StepCompleted, model.StepCompleted, model.StepCompleted}) || run.FinishedAt == nil {
 		t.Fatalf("final: %+v", run)
 	}
 	if run.Steps[1].Attempts[0].Counts["records_read"] != 3 {
@@ -335,7 +337,7 @@ func TestPauseAtStepBoundaryThenResume(t *testing.T) {
 		t.Fatal("a paused run must not dispatch")
 	}
 	resumed := h.control(run.ID, model.ActionResume)
-	if resumed.Status != model.RunRunning || h.worker.last().Step != model.StepBuildDocuments {
+	if resumed.Status != model.RunRunning || h.worker.last().Step != model.StepExtractOcr {
 		t.Fatalf("resume: %s last=%s", resumed.Status, h.worker.last().Step)
 	}
 }
@@ -491,7 +493,7 @@ func TestCreateValidationIdempotencyAndReprocess(t *testing.T) {
 
 	command := key()
 	run, created, err := h.service.CreateRun(ctx, command, model.KindReprocess, window, nil)
-	if err != nil || !created || len(run.Steps) != 2 || run.Steps[1].Name != model.StepBuildDocuments {
+	if err != nil || !created || len(run.Steps) != 3 || run.Steps[1].Name != model.StepExtractOcr || run.Steps[2].Name != model.StepBuildDocuments {
 		t.Fatalf("reprocess: %+v %v", run, err)
 	}
 	var seal model.JobInput
@@ -506,6 +508,12 @@ func TestCreateValidationIdempotencyAndReprocess(t *testing.T) {
 	}
 	if _, _, err := h.service.CreateRun(ctx, key(), model.KindIngest, nil, nil); !errors.Is(err, model.ErrRunAlreadyActive) {
 		t.Fatalf("second active: %v", err)
+	}
+	h.worker.complete(nil)
+	h.tick(run.ID)
+	var ocr model.JobInput
+	if err := json.Unmarshal(h.worker.last().Input, &ocr); err != nil || ocr.Criteria == nil || ocr.Offsets != nil || h.worker.last().Step != model.StepExtractOcr {
+		t.Fatalf("reprocess ocr input = %s", h.worker.last().Input)
 	}
 	h.worker.complete(nil)
 	h.tick(run.ID)
@@ -555,6 +563,8 @@ func TestSummaryBacklogFollowsLastCompletedIngest(t *testing.T) {
 	}
 	run := h.create(model.KindIngest, nil)
 	h.worker.complete(sealedOffsets)
+	h.tick(run.ID)
+	h.worker.complete(nil)
 	h.tick(run.ID)
 	h.worker.complete(nil)
 	h.tick(run.ID)
@@ -643,7 +653,7 @@ func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 func TestIngestAppendsProcessingWhenEnabled(t *testing.T) {
 	h := newHarnessWith(t, processingParameters())
 	run := h.create(model.KindIngest, nil)
-	if len(run.Steps) != 10 || run.Parameters == nil {
+	if len(run.Steps) != 11 || run.Parameters == nil {
 		t.Fatalf("steps = %d parameters = %v", len(run.Steps), run.Parameters)
 	}
 	finished, inputs := h.drive(run.ID)
@@ -653,7 +663,7 @@ func TestIngestAppendsProcessingWhenEnabled(t *testing.T) {
 	if input := inputs[model.StepEvaluateTrends]; input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-12T08:00:00Z" {
 		t.Fatalf("evaluate input = %+v", input)
 	}
-	if plain := newHarness(t).create(model.KindIngest, nil); len(plain.Steps) != 3 || plain.Parameters != nil {
+	if plain := newHarness(t).create(model.KindIngest, nil); len(plain.Steps) != 4 || plain.Parameters != nil {
 		t.Fatalf("disabled processing steps = %d", len(plain.Steps))
 	}
 }

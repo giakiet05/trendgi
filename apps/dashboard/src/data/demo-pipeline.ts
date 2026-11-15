@@ -8,6 +8,7 @@ const demoOffsets = sources.map(source => ({ topic: `raw-${source}`, partition: 
 const demoCounts: Partial<Record<PipelineStepName, Record<string, number>>> = {
   SEAL_INPUT: { partitions: 4, records_sealed: 1000, expired_records: 0, offset_resets: 0 },
   STORE_OBSERVATIONS: { records_read: 1000, accepted: 992, replayed: 6, rejected_INVALID_CONTRACT: 2, items_written: 940, published_at_conflicts: 0 },
+  EXTRACT_OCR: { items_selected: 940, images_cached: 120, images_read: 610, images_with_text: 402, images_without_text: 203, images_failed: 5 },
   BUILD_DOCUMENTS: { items_selected: 940, documents_written: 940, empty_text: 7, short_text: 31, transcript_borrowed: 3 },
   SELECT_DOCUMENTS: { documents_selected: 6200, documents_excluded_reply: 410, documents_excluded_short_text: 120, documents_excluded_bot_author: 64 },
   EMBED_DOCUMENTS: { documents_eligible: 6200, embeddings_reused: 5260, embeddings_created: 940, queries: 12, query_embeddings_created: 1 },
@@ -34,17 +35,19 @@ function skeleton(kind: PipelineKind, criteria: PipelineCriteria | null, request
 /** Synthetic history: a completed ingest whose INGEST step was interrupted then retried, and a failed reprocess to retry. */
 export function demoPipelineRuns(at: (hoursAgo: number) => string): PipelineRun[] {
   const ingest = skeleton('INGEST', null, at(2), uuid());
-  const [seal, ing, build] = ingest.stages[0].steps;
+  const [seal, ing, ocr, build] = ingest.stages[0].steps;
   Object.assign(seal, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(2), at(2), { counts: demoCounts.SEAL_INPUT })] });
   Object.assign(ing, { status: 'COMPLETED', attempts: [attempt(1, 'FAILED', at(2), at(1.98), { error: { code: 'INTERRUPTED', message: 'The worker shut down during the job.' } }), attempt(2, 'COMPLETED', at(1.9), at(1.88), { counts: demoCounts.STORE_OBSERVATIONS })] });
+  Object.assign(ocr, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1.88), at(1.88), { counts: demoCounts.EXTRACT_OCR })] });
   Object.assign(build, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1.88), at(1.87), { counts: demoCounts.BUILD_DOCUMENTS })] });
   ingest.stages[1].steps.forEach((step, index) => Object.assign(step, { status: 'COMPLETED',
     attempts: [attempt(1, 'COMPLETED', at(1.87 - index * 0.01), at(1.86 - index * 0.01), { counts: demoCounts[step.name] ?? null })] }));
   Object.assign(ingest, { status: 'COMPLETED', sealed: { offsets: demoOffsets, criteria: null, evaluated_at: at(2) }, preprocessing_version: 'v1', started_at: at(2), finished_at: at(1.84), control_revision: 1, control_action: 'retry' });
   const criteria: PipelineCriteria = { sources: null, last_seen_from: at(48), last_seen_until: at(1) };
   const reprocess = skeleton('REPROCESS', criteria, at(1), uuid());
-  const [rSeal, rBuild] = reprocess.stages[0].steps;
+  const [rSeal, rOcr, rBuild] = reprocess.stages[0].steps;
   Object.assign(rSeal, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1), at(1), { counts: { partitions: 0, records_sealed: 0, expired_records: 0, offset_resets: 0 } })] });
+  Object.assign(rOcr, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1), at(1), { counts: { items_selected: 120, images_cached: 0, images_read: 0 } })] });
   const failure = { code: 'STEP_FAILED', message: 'Py4JJavaError: executor lost (demo)' };
   Object.assign(rBuild, { status: 'FAILED', attempts: [attempt(1, 'FAILED', at(1), at(0.98), { error: failure })] });
   Object.assign(reprocess, { status: 'FAILED', sealed: { offsets: [], criteria, evaluated_at: at(1) }, preprocessing_version: 'v1', started_at: at(1), finished_at: at(0.98), error: failure });

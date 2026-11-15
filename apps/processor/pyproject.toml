@@ -10,6 +10,8 @@ requires-python = ">=3.14"
 dependencies = [
     # Topic discovery; versions match experiments/bertopic so experiment results transfer.
     "bertopic==0.17.4",
+    # Reads archived images from MinIO (S3 API) for OCR; the scrapers use the same SDK.
+    "boto3==1.43.123",
     "confluent-kafka>=2.16,<3",
     "fastapi>=0.115,<1",
     "hdbscan==0.8.44",

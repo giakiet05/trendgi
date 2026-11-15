@@ -52,3 +52,32 @@ Methods:
 
 Only primitive types and `.npy` bytes cross the boundary, so the caller's Python version
 does not have to match the container's (3.12).
+
+## `ocr.py`: app `trend-ocr`
+
+Reads text in images with the OCR baseline chosen on 05/11/2026 (see `docs/ocr-research-notes.md`):
+PaddleOCR `PP-OCRv6_tiny_det` finds text regions on the CPU, then VietOCR `vgg_seq2seq` reads each
+rectified region on a GPU (L4, then A10, then T4). Pinned model files are downloaded once into the Modal
+Volume `trend-ocr-models` and checked against their SHA-256. Containers scale to zero after 120 s idle.
+
+```bash
+uvx --from modal==1.6.4 modal deploy packages/modal-apps/ocr.py
+```
+
+### Call contract
+
+```python
+import modal
+
+ocr = modal.Cls.from_name("trend-ocr", "Ocr")()
+info = ocr.describe.remote()          # model revisions, checksums, versions, options, device
+results = ocr.extract.remote([image_bytes, ...])
+```
+
+Each result is `{"status": "success" | "no_text_detected" | "error", "text", "regions": [{"text", "score",
+"polygon"}], "skipped_regions", "seconds"}`; `text` joins region texts with newlines in Paddle's region order.
+The processor (`EXTRACT_OCR`) refuses an app whose `describe()` does not match `OCR_MODEL`.
+
+On the frozen 30-image sample of 05/11 the GPU app matches the CPU run: 24 images with text, 6 without, text
+differing from the CPU output by 0.02% of characters, and the same 6.63% CER on the 14 labeled lines
+(`experiments/ocr/modal_compare.py`).

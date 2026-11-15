@@ -381,7 +381,7 @@ def build_documents(settings: Settings, base_run: str, version: str) -> dict[str
     from datetime import timedelta
 
     from trend_processor.preprocessing.compose import options_for
-    from trend_processor.steps.build_documents import build_partition
+    from trend_processor.steps.build_documents import build_partition, ocr_identity_key
     from trend_processor.storage.observations import channel_signatures
 
     options_for(version)
@@ -396,7 +396,7 @@ def build_documents(settings: Settings, base_run: str, version: str) -> dict[str
         signatures = channel_signatures(db[OBSERVATIONS], item_ids)
     started = time.perf_counter()
     counts = next(build_partition(item_ids, target=settings.mongo, version=version, run_id=f"lab-build-{uuid7()}",
-                                  signatures=signatures))
+                                  signatures=signatures, ocr_identity_key=ocr_identity_key(settings)))
     logger.info("lab documents built", extra={"counts": {"items": len(item_ids), **counts},
                                                "seconds": round(time.perf_counter() - started, 1)})
     return {"items": len(item_ids), **counts}
@@ -500,6 +500,61 @@ def import_transcripts(settings: Settings, path: Path) -> dict[str, int]:
                 counts["already_imported"] += duplicates
     logger.info("lab transcripts imported", extra={"counts": counts})
     return counts
+
+
+def ocr_items(settings: Settings, base_run: str, *, limit: int, item_ids: Sequence[str] = (),
+              engine_factory: Callable | None = None, reader_factory: Callable | None = None) -> dict[str, int]:
+    """OCR the images of a few items of a base run's window, in the lab only.
+
+    Args:
+        settings: Settings whose MongoDB target is the lab database; `ocr` and `media` must be configured.
+        base_run: Pipeline run whose window bounds the items.
+        limit: Maximum number of items whose images are read.
+        item_ids: Preferred items (e.g. the labeled sample); others with images fill up to `limit`.
+        engine_factory: OCR engine factory (default: the configured Modal app).
+        reader_factory: Image reader factory (default: MinIO).
+
+    Returns:
+        Counters of the selected items and the images read.
+
+    Raises:
+        ValueError: The base run is missing, or OCR or image access is not configured.
+    """
+
+    from datetime import timedelta
+
+    from trend_processor.processing.ocr import build_ocr, identity_of
+    from trend_processor.steps.extract_ocr import extract_images, pending_images
+    from trend_processor.storage.media import S3MediaReader
+    from trend_processor.storage.observations import observations_by_item
+    from trend_processor.storage.ocr import item_images
+    from trend_processor.preprocessing.selection import latest_observation
+
+    if settings.ocr is None or settings.media is None:
+        raise ValueError("lab ocr needs OCR_* and MEDIA_S3_ENDPOINT/PROCESSOR_MEDIA_* settings")
+    with connect(settings.mongo) as client:
+        db = client[settings.mongo.database]
+        base = db[RUNS].find_one({"_id": base_run})
+        if base is None or base.get("evaluated_at") is None or not base.get("parameters"):
+            raise ValueError(f"base run {base_run} is missing from the lab copy; run `lab snapshot` first")
+        end = base["evaluated_at"]
+        start = end - timedelta(hours=int(base["parameters"]["cluster_window_hours"]))
+        window = set(db[DOCUMENTS].distinct("content_item_id", {"published_at": {"$gte": start, "$lte": end}}))
+        candidates = [item for item in item_ids if item in window] + sorted(window - set(item_ids))
+        chosen: list[str] = []
+        for offset in range(0, len(candidates), COPY_BATCH):
+            grouped = observations_by_item(db[OBSERVATIONS], candidates[offset:offset + COPY_BATCH])
+            for item in candidates[offset:offset + COPY_BATCH]:
+                if item in grouped and item_images(latest_observation(grouped[item])) and len(chosen) < limit:
+                    chosen.append(item)
+            if len(chosen) >= limit:
+                break
+        identity = identity_of(settings.ocr)
+        images, cached = pending_images(db, chosen, identity.key, settings.mongo.batch_size)
+        engine = (engine_factory or build_ocr)(settings.ocr)
+        reader = (reader_factory or S3MediaReader)(settings.media)
+        counts = extract_images(db, images, engine, reader, chunk_size=settings.ocr.chunk_size, run_id=f"lab-ocr-{uuid7()}")
+    return {"items": len(chosen), "preferred_items": sum(item in set(item_ids) for item in chosen), "images_cached": cached, **counts}
 
 
 def lab_settings(settings: Settings, target: MongoTarget) -> Settings:

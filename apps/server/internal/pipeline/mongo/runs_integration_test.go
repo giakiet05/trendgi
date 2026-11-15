@@ -202,7 +202,7 @@ func TestMigrateStepNames(t *testing.T) {
 	if fmt.Sprint(names) != fmt.Sprint(want) || len(stored.Steps[1].Attempts) != 1 || stored.Steps[1].Attempts[0].JobID != "job-1" {
 		t.Fatalf("migrated steps = %v attempts=%+v", names, stored.Steps[1].Attempts)
 	}
-	if untouched, _ := repository.FindByID(ctx, reprocess.ID); untouched.Revision != reprocess.Revision || len(untouched.Steps) != 2 {
+	if untouched, _ := repository.FindByID(ctx, reprocess.ID); untouched.Revision != reprocess.Revision || len(untouched.Steps) != 3 {
 		t.Fatalf("run without INGEST changed: %+v", untouched)
 	}
 	if _, err := MigrateStepNames(ctx, nil); err == nil {

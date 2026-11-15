@@ -46,8 +46,8 @@ func TestDefinitionStepsAndStages(t *testing.T) {
 	processing := []StepName{StepSelectDocuments, StepEmbedDocuments, StepFilterOffQuery, StepClusterDocuments,
 		StepMatchTopics, StepAnalyzeTopics, StepEvaluateTrends}
 	for kind, preprocessing := range map[Kind][]StepName{
-		KindIngest:    {StepSealInput, StepStoreObservations, StepBuildDocuments},
-		KindReprocess: {StepSealInput, StepBuildDocuments},
+		KindIngest:    {StepSealInput, StepStoreObservations, StepExtractOcr, StepBuildDocuments},
+		KindReprocess: {StepSealInput, StepExtractOcr, StepBuildDocuments},
 		KindEvaluate:  {StepSealInput},
 	} {
 		stages := Definition(kind, true)

@@ -47,6 +47,10 @@ def _parser() -> argparse.ArgumentParser:
     lab_build = lab_commands.add_parser("build", help="Build documents of one version in the lab for the window of a base run.")
     lab_build.add_argument("--base-run", required=True, help="Pipeline run whose window defines the items.")
     lab_build.add_argument("--version", required=True, help="Document version, e.g. v3 or an experiment variant.")
+    lab_ocr = lab_commands.add_parser("ocr", help="OCR the images of a few items of a base run's window (lab only).")
+    lab_ocr.add_argument("--base-run", required=True, help="Pipeline run whose window bounds the items.")
+    lab_ocr.add_argument("--limit", type=int, default=20, help="Maximum number of items whose images are read.")
+    lab_ocr.add_argument("--items-file", type=Path, help="JSON Lines with content_item_id to prefer, e.g. a labeled sample.")
     lab_transcripts = lab_commands.add_parser("import-transcripts", help="Add backfilled transcripts to the lab as synthetic observations.")
     lab_transcripts.add_argument("--file", type=Path, required=True, help="Raw-event JSONL with content.transcript (backfill output).")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
@@ -164,8 +168,8 @@ def _lab(args: argparse.Namespace) -> int:
 
     from trend_processor.config import Settings
     from trend_processor.lab import (
-        CachingReducer, LabRunOptions, build_documents, import_transcripts, lab_settings, lab_target, parse_overrides, run_experiment,
-        snapshot,
+        CachingReducer, LabRunOptions, build_documents, import_transcripts, lab_settings, lab_target, ocr_items, parse_overrides,
+        run_experiment, snapshot,
     )
     from trend_processor.steps.base import StepError
 
@@ -174,6 +178,11 @@ def _lab(args: argparse.Namespace) -> int:
         target = lab_target(settings.mongo, os.environ)
         if args.lab_command == "snapshot":
             _print({"copied": snapshot(settings.mongo, target)})
+            return EXIT_OK
+        if args.lab_command == "ocr":
+            preferred = [json.loads(line)["content_item_id"] for line in args.items_file.read_text(encoding="utf-8").splitlines()
+                         if line.strip()] if args.items_file else []
+            _print({"ocr": ocr_items(lab_settings(settings, target), args.base_run, limit=args.limit, item_ids=preferred)})
             return EXIT_OK
         if args.lab_command == "import-transcripts":
             _print({"transcripts": import_transcripts(lab_settings(settings, target), args.file)})
