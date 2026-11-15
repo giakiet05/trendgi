@@ -11,7 +11,8 @@ import numpy as np
 
 from trend_processor.config import MongoTarget
 from trend_processor.lab import (
-    LAB_DATABASE, CachingReducer, apply_overrides, check_lab_target, lab_run_document, lab_target, parse_overrides,
+    LAB_DATABASE, TRANSCRIPT_TOPIC, CachingReducer, apply_overrides, check_lab_target, lab_run_document, lab_target, parse_overrides,
+    transcript_observation_doc,
 )
 
 SOURCE = MongoTarget(uri="mongodb://user:secret@mongodb:27017/trend_detection", database="trend_detection", batch_size=500)
@@ -113,6 +114,28 @@ class RunDocumentTests(unittest.TestCase):
         self.assertEqual((document["parameters"]["seed"], document["preprocessing_version"]), (43, "v2"))
         self.assertEqual({key: document["lab"][key] for key in ("name", "seed", "base_run", "overrides")},
                          {"name": "baseline", "seed": 43, "base_run": "base-run", "overrides": {"min_samples": 5}})
+
+
+class TranscriptImportTests(unittest.TestCase):
+    """Backfilled transcripts become synthetic observations that document building borrows."""
+
+    def test_synthetic_observation(self) -> None:
+        """Copied from the latest observation, 1 ms earlier, no metrics, fake Kafka coordinates, deterministic ID."""
+
+        latest = {"_id": "obs-1", "event_id": "obs-1", "collected_at": "2026-11-03T10:00:00Z", "metrics": {"views": 5},
+                  "content": {"title": "Video", "text": "caption", "tags": []},
+                  "kafka": {"topic": "raw-tiktok", "partition": 0, "offset": 9}}
+        transcript = {"status": "SUCCESS", "text": "lời thoại"}
+        now = datetime(2026, 11, 15, tzinfo=timezone.utc)
+        first = transcript_observation_doc(latest, transcript, event_id="evt-7", line=3, imported_at=now)
+        again = transcript_observation_doc(latest, transcript, event_id="evt-7", line=3, imported_at=now)
+        self.assertEqual(first["_id"], again["_id"])
+        self.assertEqual(first["_id"], first["event_id"])
+        self.assertNotEqual(first["_id"], "obs-1")
+        self.assertEqual((first["collected_at"], first["metrics"]), ("2026-11-03T09:59:59.999000Z", None))
+        self.assertEqual(first["kafka"], {"topic": TRANSCRIPT_TOPIC, "partition": 0, "offset": 3})
+        self.assertEqual((first["content"]["text"], first["content"]["transcript"]), ("caption", transcript))
+        self.assertNotIn("transcript", latest["content"])
 
 
 if __name__ == "__main__":

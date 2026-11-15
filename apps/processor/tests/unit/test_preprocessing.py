@@ -15,7 +15,7 @@ from trend_processor.preprocessing.cleaning import (
     signatures_from_observations,
     strip_hashtags,
 )
-from trend_processor.preprocessing.cleaning import drop_boilerplate_lines
+from trend_processor.preprocessing.cleaning import clean_transcript, drop_boilerplate_lines
 from trend_processor.preprocessing.compose import V3_TOTAL_CHARS, compose_text, options_for
 from trend_processor.preprocessing.identity import content_item_id, document_id
 from trend_processor.preprocessing.normalize import normalize_text
@@ -172,6 +172,19 @@ class DocumentV3Tests(unittest.TestCase):
         self.assertLessEqual(parts["text"].chars, 1000)
         self.assertFalse(parts["text"].chars and composed.text.split("\n")[1].endswith("từ"))
         self.assertEqual([part.chars for part in composed.parts], [len(line) for line in composed.text.split("\n")])
+
+    def test_transcript_is_cleaned_and_capped(self) -> None:
+        """Cues, speaker markers and repeated lines go; the transcript keeps at most its cap."""
+
+        self.assertEqual(clean_transcript("[âm nhạc]\n>> xin chào các bạn\nxin chào các bạn\n[Music]\nhôm nay [vỗ tay] trời đẹp"),
+                         "xin chào các bạn\nhôm nay trời đẹp")
+        long = "\n".join(f"câu nói thứ {index} trong video" for index in range(200))
+        composed = compose_text(title=None, body="Video về thời tiết", tags=[], observation_id="o", transcript="[âm nhạc]\n" + long,
+                                transcript_observation_id="t", options=options_for("v3"))
+        transcript = next(part for part in composed.parts if part.part == "transcript")
+        self.assertTrue(transcript.truncated)
+        self.assertLessEqual(transcript.chars, 600)
+        self.assertNotIn("[âm nhạc]", composed.text)
 
     def test_transcript_variant_and_v2_unchanged(self) -> None:
         """v3-notx drops the transcript; v2 keeps every part uncut and records lengths."""

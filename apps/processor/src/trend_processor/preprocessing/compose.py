@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
-from trend_processor.preprocessing.cleaning import drop_boilerplate_lines, strip_hashtags
+from trend_processor.preprocessing.cleaning import clean_transcript, drop_boilerplate_lines, strip_hashtags
 from trend_processor.preprocessing.normalize import normalize_text
 
 # Bump PREPROCESSING_VERSION whenever any rule in this package changes output text.
@@ -26,12 +26,14 @@ class ComposeOptions:
     Attributes:
         drop_boilerplate: Drop link/contact/subscribe lines from YouTube descriptions.
         include_transcript: Include a successful transcript as a part.
+        clean_transcript: Remove subtitle cues and repeated lines from the transcript.
         part_chars: Character cap per part (`title`, `text`, `transcript`, `tags`); absent means no cap.
         total_chars: Character budget of the whole text, filled in part order; None means no budget.
     """
 
     drop_boilerplate: bool = False
     include_transcript: bool = True
+    clean_transcript: bool = False
     part_chars: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
     total_chars: int | None = None
 
@@ -43,7 +45,7 @@ V3_PART_CHARS = MappingProxyType({"title": 300, "text": 1000, "transcript": 600,
 V3_TOTAL_CHARS = 1450
 VERSION_OPTIONS: Mapping[str, ComposeOptions] = MappingProxyType({
     "v2": ComposeOptions(),
-    "v3": ComposeOptions(drop_boilerplate=True, part_chars=V3_PART_CHARS, total_chars=V3_TOTAL_CHARS),
+    "v3": ComposeOptions(drop_boilerplate=True, clean_transcript=True, part_chars=V3_PART_CHARS, total_chars=V3_TOTAL_CHARS),
 })
 # Experiment-only variants built by `trend-processor lab build`; never selected by the worker.
 VERSION_OPTIONS = MappingProxyType({
@@ -157,6 +159,8 @@ def compose_text(
             continue
         normalized, dropped = strip_hashtags(normalize_text(value, is_html=name in HTML_TEXT_PARTS), drop_hashtags)
         removed.extend(tag for tag in dropped if tag not in removed)
+        if options.clean_transcript and name == "transcript":
+            normalized = clean_transcript(normalized)
         if options.drop_boilerplate and name == "text" and source == "youtube":
             normalized, lines = drop_boilerplate_lines(normalized)
             removed_lines += lines

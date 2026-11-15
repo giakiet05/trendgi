@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -14,8 +15,9 @@ from test_trend_processing import CENTERS, PARAMETERS, T1, FakeEmbedder
 
 from trend_processor.config import EmbeddingSettings, MongoTarget, Settings
 from trend_processor.lab import (
-    LAB_DATABASE, RUNS, CachingReducer, LabRunOptions, build_documents, lab_settings, run_experiment, snapshot,
+    LAB_DATABASE, RUNS, CachingReducer, LabRunOptions, build_documents, import_transcripts, lab_settings, run_experiment, snapshot,
 )
+from trend_processor.preprocessing.identity import content_item_id
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.steps.base import StepError
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
@@ -45,7 +47,7 @@ class LabIntegrationTests(unittest.TestCase):
         documents, observations, items = [], [], []
         for word in CENTERS:
             for index in range(15):
-                item_id, published = str(uuid.uuid4()), T1 - timedelta(hours=1 + index)
+                item_id, published = content_item_id("news", f"ext-{word}-{index}"), T1 - timedelta(hours=1 + index)
                 documents.append({"_id": f"doc-{word}-{index}", "content_item_id": item_id, "preprocessing_version": PREPROCESSING_VERSION,
                                   "source": "news", "published_at": published, "collected_at": published,
                                   "analysis_text": f"tin {word} số {index}", "flags": {}})
@@ -113,6 +115,32 @@ class LabIntegrationTests(unittest.TestCase):
         self.assertEqual(self.client[self.source.database][DOCUMENTS].count_documents({"preprocessing_version": "v3"}), 0)
         with self.assertRaises(ValueError):
             build_documents(lab_settings(self.settings, self.target), "base-run", "v9")
+
+
+    def test_import_transcripts_then_build(self) -> None:
+        """Backfilled transcripts appear in rebuilt documents; a second import inserts nothing."""
+
+        snapshot(self.source, self.target)
+        settings = lab_settings(self.settings, self.target)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "raw-posts.jsonl"
+            rows = [{"event_id": f"evt-{index}", "source": "news", "external_id": f"ext-vàng-{index}",
+                     "content": {"transcript": {"status": "SUCCESS", "text": f"[âm nhạc]\nlời thoại vàng {index}"}}} for index in range(3)]
+            rows.append({"event_id": "evt-missing", "source": "news", "external_id": "unknown",
+                         "content": {"transcript": {"status": "SUCCESS", "text": "x"}}})
+            rows.append({"event_id": "evt-failed", "source": "news", "external_id": "ext-bão-0",
+                         "content": {"transcript": {"status": "FAILED", "error_code": "X"}}})
+            path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n", encoding="utf-8")
+            counts = import_transcripts(settings, path)
+            self.assertEqual((counts["rows"], counts["transcripts"], counts["inserted"], counts["items_missing"]), (5, 4, 3, 1))
+            self.assertEqual(import_transcripts(settings, path)["already_imported"], 3)
+        build_documents(settings, "base-run", "v3")
+        document = self.client[LAB_DATABASE][DOCUMENTS].find_one(
+            {"preprocessing_version": "v3", "content_item_id": content_item_id("news", "ext-vàng-0")})
+        self.assertIn("transcript", [part["part"] for part in document["text_parts"]])
+        self.assertIn("lời thoại vàng 0", document["analysis_text"])
+        self.assertNotIn("[âm nhạc]", document["analysis_text"])
+        self.assertEqual(self.client[self.source.database][OBSERVATIONS].count_documents({"kafka.topic": "backfill-transcripts"}), 0)
 
 
 if __name__ == "__main__":

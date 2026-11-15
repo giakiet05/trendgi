@@ -286,6 +286,30 @@ Every difference is within one standard deviation of seed noise. Most of the F1 
 measurably help topics, so the worker stays on v2; v3 remains the base for the transcript experiment,
 which needs the length budget because transcripts are long.
 
+## Transcripts (v0.2 round 2, 15/11/2026)
+
+The deploy database held only 6 observations with a transcript: the 66k data was crawled before
+transcript enrichment (07/11), and the backfill file was never imported (replaying it through Kafka
+is ignored because its event IDs are already stored). `lab import-transcripts` added the backfill
+(`experiments/transcripts/output/dataset-with-transcripts-tiktok-headless-20261109`) to the lab as
+synthetic observations: 12,200 successful transcripts, 11,660 items. Document v3 then cleans subtitle
+cues (`[âm nhạc]`, `>>`, repeated lines) and keeps at most 600 transcript characters. In the window
+4,978 documents gained a transcript (re-embedded) and 230 more passed the junk filters (short_text
+303 → 153, low_content 599 → 390).
+
+| experiment | P | R | F1 | junk weighted | target unclustered | ARI | NMI |
+|---|---|---|---|---|---|---|---|
+| baseline v2 | 0.805 ± 0.024 | 0.899 ± 0.003 | 0.832 ± 0.018 | 0.330 ± 0.081 | 0.112 ± 0.003 | 0.807 ± 0.002 | 0.905 ± 0.002 |
+| v3 | 0.786 ± 0.022 | 0.893 ± 0.004 | 0.816 ± 0.017 | 0.381 ± 0.069 | 0.107 ± 0.008 | 0.810 ± 0.008 | 0.902 ± 0.003 |
+| v3 + transcripts | 0.782 ± 0.009 | 0.916 ± 0.003 | 0.818 ± 0.004 | 0.347 ± 0.057 | 0.098 ± 0.005 | 0.841 ± 0.007 | 0.929 ± 0.004 |
+
+Transcripts clearly improve the partition: recall +0.02, ARI +0.03 and NMI +0.025, each many times
+the seed deviation, and fewer target documents stay unclustered. Per topic, France unrest rises from
+0.79 to 0.90 F1 and the finance topics reach full recall. Macro precision does not improve because
+bigbang now merges with chit-chat in every seed (bigbang F1 0.39); that is a clustering problem for
+cluster merging and `min_cluster_size` tuning, not an input problem. Seed variance also drops sharply
+(F1 sd 0.004).
+
 ## Commands
 
 Run from the repository root. Database commands need the deploy stack (`deploy/docker-compose.yml`,
@@ -296,6 +320,8 @@ Experiments in the lab (copy of the deploy data in the `lab-mongo` service, prof
 
 ```bash
 experiments/lab/lab.sh snapshot        # copy the processing input from trend_detection into the lab
+experiments/lab/lab.sh import-transcripts   # add the transcript backfill to the lab copy
+experiments/lab/lab.sh build --base-run <run-id> --version v3   # build another document version in the lab
 experiments/lab/lab.sh run --base-run 01a1d95c-0899-72d8-bd8e-cb88bd660935 --name <experiment> \
   --seeds 42,43,44,45,46 [--set min_cluster_size=120 ...]   # replay, score and print the summary
 experiments/lab/lab.sh summary         # summary table of every experiment under experiments/lab/runs/

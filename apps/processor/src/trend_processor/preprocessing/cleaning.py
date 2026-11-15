@@ -41,6 +41,8 @@ _THREADS_REPLY = re.compile(r"^(?:[^\n@]{1,60}\n)?@[\w.]+[ \t]*(?:\n|$)", re.UNI
 # Boilerplate lines of video descriptions (document v3): links, contact details and calls to subscribe.
 # Only short lines are dropped, so a long content line that mentions Facebook or a website survives.
 BOILERPLATE_LINE_MAX_CHARS = 160
+# Subtitle cues such as "[âm nhạc]", "[vỗ tay]", "[Music]" and speaker-change markers ">>".
+_TRANSCRIPT_CUE = re.compile(r"\[[^\]\n]{1,40}\]|^\s*(?:>>|-)\s*", re.MULTILINE | re.UNICODE)
 _BOILERPLATE_LINE = re.compile(
     r"(?:https?://|www\.)\S+"
     r"|\b[\w-]+\.(?:com|vn|net|org|info|me|io|ly|gl|link|shop|store|tv)\b"
@@ -237,3 +239,21 @@ def drop_boilerplate_lines(text: str) -> tuple[str, int]:
         if line.strip() or (kept and kept[-1].strip()):
             kept.append(line)
     return "\n".join(kept).strip("\n"), removed
+
+
+def clean_transcript(text: str) -> str:
+    """Remove subtitle cues and repeated lines from a normalized transcript.
+
+    Args:
+        text: Normalized transcript, one cue per line.
+
+    Returns:
+        Transcript without bracketed cues, `>>` markers, empty lines and consecutive duplicate lines.
+    """
+
+    lines: list[str] = []
+    for line in _TRANSCRIPT_CUE.sub("", text).split("\n"):
+        line = " ".join(line.split())
+        if line and (not lines or line.casefold() != lines[-1].casefold()):
+            lines.append(line)
+    return "\n".join(lines)

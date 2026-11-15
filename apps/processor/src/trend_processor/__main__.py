@@ -47,6 +47,8 @@ def _parser() -> argparse.ArgumentParser:
     lab_build = lab_commands.add_parser("build", help="Build documents of one version in the lab for the window of a base run.")
     lab_build.add_argument("--base-run", required=True, help="Pipeline run whose window defines the items.")
     lab_build.add_argument("--version", required=True, help="Document version, e.g. v3 or an experiment variant.")
+    lab_transcripts = lab_commands.add_parser("import-transcripts", help="Add backfilled transcripts to the lab as synthetic observations.")
+    lab_transcripts.add_argument("--file", type=Path, required=True, help="Raw-event JSONL with content.transcript (backfill output).")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -162,7 +164,8 @@ def _lab(args: argparse.Namespace) -> int:
 
     from trend_processor.config import Settings
     from trend_processor.lab import (
-        CachingReducer, LabRunOptions, build_documents, lab_settings, lab_target, parse_overrides, run_experiment, snapshot,
+        CachingReducer, LabRunOptions, build_documents, import_transcripts, lab_settings, lab_target, parse_overrides, run_experiment,
+        snapshot,
     )
     from trend_processor.steps.base import StepError
 
@@ -172,6 +175,9 @@ def _lab(args: argparse.Namespace) -> int:
         if args.lab_command == "snapshot":
             _print({"copied": snapshot(settings.mongo, target)})
             return EXIT_OK
+        if args.lab_command == "import-transcripts":
+            _print({"transcripts": import_transcripts(lab_settings(settings, target), args.file)})
+            return EXIT_OK
         if args.lab_command == "build":
             _print({"version": args.version, "built": build_documents(lab_settings(settings, target), args.base_run, args.version)})
             return EXIT_OK
@@ -180,7 +186,7 @@ def _lab(args: argparse.Namespace) -> int:
                                 version=args.version, allow_embed=args.allow_embed, analyze=args.analyze)
         folder = args.output / args.name
         folder.mkdir(parents=True, exist_ok=False)
-    except (ValueError, FileExistsError) as error:
+    except (ValueError, FileExistsError, FileNotFoundError) as error:
         logger.error("invalid lab input: %s", error)
         return EXIT_INVALID
     reducer = CachingReducer(args.output / "umap-cache")
