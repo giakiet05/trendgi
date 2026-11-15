@@ -10,10 +10,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from trend_processor.processing.keywords import display_term, keyword_models
 from trend_processor.worker.schemas import ProcessingParameters
 
-# Same keyword stop words as the experiment; they only affect c-TF-IDF keywords, never embeddings.
-STOP_WORDS = ["và", "là", "của", "các", "những", "một", "được", "cho", "với", "trong", "này", "đó"]
 TOP_N_WORDS = 10
 REPRESENTATIVE_DOCUMENTS = 3
 # Random members let a later LLM step spot incoherent clusters; centroid-near documents always look coherent.
@@ -148,6 +147,7 @@ def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
     BERTopic runs in manual mode: dimensionality reduction and clustering are replaced by pass-through
     models and the labels are supplied as `y`, so BERTopic only renumbers clusters by size and
     computes keywords. `y` must never reach a real UMAP model, which would turn it into supervised UMAP.
+    Keywords come from `keyword_models`: segmented Vietnamese words without stop words, with frequent-word damping.
 
     Args:
         texts: Analysis texts in the same order as `embeddings`.
@@ -162,13 +162,14 @@ def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
     from bertopic import BERTopic
     from bertopic.cluster import BaseCluster
     from bertopic.dimensionality import BaseDimensionalityReduction
-    from sklearn.feature_extraction.text import CountVectorizer
 
+    vectorizer, ctfidf = keyword_models()
     model = BERTopic(
         embedding_model=None,
         umap_model=BaseDimensionalityReduction(),
         hdbscan_model=BaseCluster(),
-        vectorizer_model=CountVectorizer(stop_words=STOP_WORDS, ngram_range=(1, 2), min_df=1),
+        vectorizer_model=vectorizer,
+        ctfidf_model=ctfidf,
         # Without an embedding model BERTopic defaults to "english", which strips Vietnamese diacritics from keywords.
         language="multilingual",
         top_n_words=TOP_N_WORDS,
@@ -217,6 +218,29 @@ def _clusters(model: object, labels: list[int], embeddings: np.ndarray, params: 
         closest = [indices[i] for i in np.argsort(-similarity, kind="stable")[:REPRESENTATIVE_DOCUMENTS]]
         rng = np.random.default_rng(params.seed + label)
         sample = sorted(int(i) for i in rng.choice(indices, size=min(SAMPLE_DOCUMENTS, len(indices)), replace=False))
-        keywords = [(str(term), float(weight)) for term, weight in (model.get_topic(label) or []) if term]
+        keywords = _readable_keywords(model.get_topic(label) or [])
         clusters.append(Cluster(label, indices, centroid, keywords, closest, sample))
     return ClusteringResult(clusters, labels)
+
+
+def _readable_keywords(topic: Sequence[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Turn BERTopic topic terms into display form, keeping the best weight of terms that read the same.
+
+    A segmented word (`iphone_duo`) and the bigram of its syllables (`iphone duo`) are separate features
+    but one keyword for a reader.
+
+    Args:
+        topic: `(term, weight)` pairs from `BERTopic.get_topic`, best first.
+
+    Returns:
+        `(readable term, weight)` pairs, best first, without empty or repeated terms.
+    """
+
+    keywords: list[tuple[str, float]] = []
+    seen: set[str] = set()
+    for term, weight in topic:
+        readable = display_term(str(term))
+        if readable and readable not in seen:
+            seen.add(readable)
+            keywords.append((readable, float(weight)))
+    return keywords

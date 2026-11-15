@@ -13,9 +13,10 @@ from pydantic import ValidationError
 from trend_processor.config import EmbeddingSettings, Settings
 from trend_processor.processing.baseline_bertrend import classify_signals, popularity_series
 from trend_processor.processing.clustering import (
-    STOP_WORDS, TOP_N_WORDS, ClusteringResult, _clusters, cluster_documents,
+    TOP_N_WORDS, ClusteringResult, _clusters, cluster_documents,
 )
 from trend_processor.processing.embedding import EmbedderIdentity, ModalEmbedder, from_binary, identity_of, to_binary
+from trend_processor.processing.keywords import keyword_models
 from trend_processor.processing.lifecycle import evaluate_topic, inactive_streak_after, next_trend_status, topic_conditions
 from trend_processor.processing.matching import CandidateTopic, match_clusters, new_topic_id
 from trend_processor.processing.relevance import gated_queries, off_query, query_relevance
@@ -230,21 +231,23 @@ class ClusteringTests(unittest.TestCase):
 
 
 def _single_fit_reference(texts: list[str], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
-    """Run the former single BERTopic fit (UMAP + HDBSCAN inside BERTopic) as the parity reference."""
+    """Run the former single BERTopic fit (UMAP + HDBSCAN inside BERTopic) as the parity reference.
+
+    The reference uses the same keyword models as `describe`, so keywords are compared too.
+    """
 
     from bertopic import BERTopic
     from hdbscan import HDBSCAN
-    from sklearn.feature_extraction.text import CountVectorizer
     from umap import UMAP
 
+    vectorizer, ctfidf = keyword_models()
     model = BERTopic(
         embedding_model=None,
         umap_model=UMAP(n_neighbors=params.umap_neighbors, n_components=params.umap_components, min_dist=0.0,
                         metric="cosine", random_state=params.seed, n_jobs=1),
         hdbscan_model=HDBSCAN(min_cluster_size=params.min_cluster_size, min_samples=params.min_samples,
                               metric="euclidean", cluster_selection_method="eom", prediction_data=True),
-        vectorizer_model=CountVectorizer(stop_words=STOP_WORDS, ngram_range=(1, 2), min_df=1),
-        language="multilingual", top_n_words=TOP_N_WORDS, calculate_probabilities=False, verbose=False,
+        vectorizer_model=vectorizer, ctfidf_model=ctfidf, language="multilingual", top_n_words=TOP_N_WORDS, calculate_probabilities=False, verbose=False,
     )
     labels = [int(label) for label in model.fit_transform(list(texts), embeddings=embeddings)[0]]
     return _clusters(model, labels, embeddings, params)
