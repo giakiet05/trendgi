@@ -14,11 +14,13 @@ var (
 	ErrIdempotencyKeyReused = errors.New("idempotency key belongs to another command")
 	ErrRunAlreadyActive     = errors.New("another pipeline run is active")
 	ErrControlConflict      = errors.New("pipeline run state or control revision conflicts")
-	ErrDatabaseUnavailable  = errors.New("database unavailable")
-	ErrWorkerUnavailable    = errors.New("processor worker unavailable")
-	ErrWorkerBusy           = errors.New("processor worker is busy")
-	ErrJobNotFound          = errors.New("processor job not found")
-	ErrJobRejected          = errors.New("processor rejected the job")
+	// ErrStepRetired rejects retrying a run whose unfinished step was removed from the pipeline definition.
+	ErrStepRetired         = errors.New("pipeline step is no longer part of the pipeline definition")
+	ErrDatabaseUnavailable = errors.New("database unavailable")
+	ErrWorkerUnavailable   = errors.New("processor worker unavailable")
+	ErrWorkerBusy          = errors.New("processor worker is busy")
+	ErrJobNotFound         = errors.New("processor job not found")
+	ErrJobRejected         = errors.New("processor rejected the job")
 	// ErrProcessingNotConfigured rejects EVALUATE runs while PROCESSING_ENABLED is false.
 	ErrProcessingNotConfigured = errors.New("processing stage is not configured")
 	// ErrEvaluationOutOfOrder rejects an evaluation time earlier than the last completed one; trend state is sequential.

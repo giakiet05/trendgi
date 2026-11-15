@@ -147,6 +147,11 @@ func (s *Service) Control(ctx context.Context, id, action string, expected int64
 	if expected < 0 {
 		return model.PipelineRun{}, model.NewValidationError("expected_control_revision", "must be non-negative")
 	}
+	if action == model.ActionRetry {
+		if err := s.checkRetryable(ctx, id); err != nil {
+			return model.PipelineRun{}, err
+		}
+	}
 	run, err := s.runs.RequestControl(ctx, id, expected, action, s.now())
 	if err != nil {
 		return run, err
@@ -156,6 +161,26 @@ func (s *Service) Control(ctx context.Context, id, action string, expected int64
 		return run, nil
 	}
 	return s.advanceBestEffort(ctx, run), nil
+}
+
+// checkRetryable rejects retrying a FAILED or UNKNOWN run whose unfinished step
+// was retired from the pipeline definition, because the worker would reject the job.
+//
+// Returns ErrStepRetired for such a run, the store error when the run cannot be
+// read, and nil otherwise (other invalid retries are left to RequestControl).
+func (s *Service) checkRetryable(ctx context.Context, id string) error {
+	run, err := s.runs.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if run.Status != model.RunFailed && run.Status != model.RunUnknown {
+		return nil
+	}
+	if step := run.RetiredStep(); step != nil {
+		s.logger.WarnContext(ctx, "pipeline retry rejected for retired step", "run_id", run.ID, "step", step.Name)
+		return fmt.Errorf("retry run %s at step %s: %w", run.ID, step.Name, model.ErrStepRetired)
+	}
+	return nil
 }
 
 // Summary joins data volumes with the latest and active runs and the Kafka ingest backlog.

@@ -195,6 +195,8 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineRunAlreadyActive, "Another pipeline run is still active.", nil)
 	case errors.Is(err, model.ErrControlConflict):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineControlConflict, "The run state or control revision has changed.", nil)
+	case errors.Is(err, model.ErrStepRetired):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineStepRetired, "The run stopped at a step that is no longer part of the pipeline and cannot be retried.", nil)
 	case errors.Is(err, model.ErrProcessingNotConfigured):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineProcessingNotConfigured, "The Processing stage is not configured on the server.", nil)
 	case errors.Is(err, model.ErrEvaluationOutOfOrder):

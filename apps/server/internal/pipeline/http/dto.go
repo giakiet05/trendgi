@@ -3,6 +3,7 @@ package pipelinehttp
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -74,30 +75,20 @@ type RunResponse struct {
 	FinishedAt           *string                     `json:"finished_at"`
 }
 
-// NewRunResponse maps a run into stages following the pipeline definition.
+// NewRunResponse maps a run into stages from its stored steps, in stored order.
+//
+// The stored steps are the definition snapshotted when the run was created, so
+// runs created before a step was renamed or retired still show what they ran.
+// Both stages are always present; an empty Processing stage means it was not configured.
 func NewRunResponse(run model.PipelineRun) RunResponse {
-	steps := make(map[model.StepName]model.Step, len(run.Steps))
+	stages := []StageResponse{{Name: model.StagePreprocessing, Steps: []StepResponse{}}, {Name: model.StageProcessing, Steps: []StepResponse{}}}
 	for _, step := range run.Steps {
-		steps[step.Name] = step
-	}
-	stages := []StageResponse{}
-	// Runs created while Processing was disabled keep an empty Processing stage.
-	for _, definition := range model.Definition(run.Kind, run.Parameters != nil) {
-		stage := StageResponse{Name: definition.Stage, Steps: []StepResponse{}}
-		for _, name := range definition.Steps {
-			step := steps[name]
-			response := StepResponse{Name: name, Status: step.Status, Attempts: make([]AttemptResponse, 0, len(step.Attempts))}
-			if response.Status == "" {
-				response.Status = model.StepPending
-			}
-			for _, a := range step.Attempts {
-				response.Attempts = append(response.Attempts, AttemptResponse{Number: a.Number, JobID: a.JobID, Status: a.Status,
-					AcceptedAt: optionalTime(a.AcceptedAt), StartedAt: optionalTime(a.StartedAt), FinishedAt: optionalTime(a.FinishedAt),
-					Progress: a.Progress, Counts: a.Counts, Error: a.Error})
-			}
-			stage.Steps = append(stage.Steps, response)
+		index := slices.IndexFunc(stages, func(stage StageResponse) bool { return stage.Name == step.Stage })
+		if index < 0 {
+			stages = append(stages, StageResponse{Name: step.Stage, Steps: []StepResponse{}})
+			index = len(stages) - 1
 		}
-		stages = append(stages, stage)
+		stages[index].Steps = append(stages[index].Steps, newStepResponse(step))
 	}
 	response := RunResponse{ID: run.ID, CommandID: run.CommandID, Kind: run.Kind, Trigger: run.Trigger, Status: run.Status,
 		Criteria: criteriaResponse(run.Criteria), EvaluatedAt: optionalTime(run.EvaluatedAt), Parameters: run.Parameters, Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
@@ -109,6 +100,20 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 	}
 	if run.Sealed != nil {
 		response.Sealed = &SealedResponse{Offsets: append([]OffsetResponse{}, run.Sealed.Offsets...), Criteria: criteriaResponse(run.Sealed.Criteria), EvaluatedAt: optionalTime(run.Sealed.EvaluatedAt)}
+	}
+	return response
+}
+
+// newStepResponse maps one stored step and its attempts; an unset status reads as PENDING.
+func newStepResponse(step model.Step) StepResponse {
+	response := StepResponse{Name: step.Name, Status: step.Status, Attempts: make([]AttemptResponse, 0, len(step.Attempts))}
+	if response.Status == "" {
+		response.Status = model.StepPending
+	}
+	for _, a := range step.Attempts {
+		response.Attempts = append(response.Attempts, AttemptResponse{Number: a.Number, JobID: a.JobID, Status: a.Status,
+			AcceptedAt: optionalTime(a.AcceptedAt), StartedAt: optionalTime(a.StartedAt), FinishedAt: optionalTime(a.FinishedAt),
+			Progress: a.Progress, Counts: a.Counts, Error: a.Error})
 	}
 	return response
 }
