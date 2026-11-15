@@ -14,6 +14,7 @@ Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (o
 | `FILTER_OFF_QUERY` | Centered cosine to the keyword query | `evaluated_at`, `parameters` | `run_documents.query_relevance` / `excluded_reason: off_query`, `content_items.topic_membership` of excluded items |
 | `CLUSTER_DOCUMENTS` | UMAP → HDBSCAN → merge (not yet) → c-TF-IDF via BERTopic manual mode | `evaluated_at`, `parameters` | `run_clusters` (keywords, centroid, representative and sampled members), `run_documents.cluster_label` |
 | `MATCH_TOPICS` | One-to-one centroid matching | `evaluated_at`, `parameters` | `topics` (stable IDs), `topic_assignments`, `content_items.topic_membership` |
+| `ANALYZE_TOPICS` | OpenAI Decisions API (coherence, scope with probabilities) + Responses API with Structured Outputs (Vietnamese name, summary) | `evaluated_at`, `parameters` | `topics.analysis` for new or changed topics of the run; skipped without `LLM_PROVIDER` (`OPENAI_API_KEY` is read by the SDK) |
 | `EVALUATE_TRENDS` | Window counts, TrendScore, lifecycle | `evaluated_at`, `parameters` | `topic_observations` (with BERTrend-style baseline label), `trends`, `trend_observations` |
 
 ## Private job API

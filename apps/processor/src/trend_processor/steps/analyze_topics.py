@@ -1,0 +1,184 @@
+"""ANALYZE_TOPICS: score and describe the topics of a run with an LLM."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from datetime import datetime, timezone
+
+from pymongo.database import Database
+
+from trend_processor.config import LLMSettings, Settings
+from trend_processor.processing.topic_analysis import (
+    AnalyzerIdentity, AnalyzerResult, TopicAnalyzer, TopicInput, build_analyzer, identity_of,
+)
+from trend_processor.steps.base import StepContext, StepResult
+from trend_processor.storage.mongo import DOCUMENTS, connect
+from trend_processor.storage.processing import ASSIGNMENTS, TOPICS
+from trend_processor.worker.schemas import JobInput
+
+logger = logging.getLogger("trend_processor.steps.analyze_topics")
+
+
+def jaccard(left: set[str], right: set[str]) -> float:
+    """Return the Jaccard similarity of two sets (1.0 when both are empty).
+
+    Args:
+        left: First set.
+        right: Second set.
+
+    Returns:
+        Similarity in `[0, 1]`.
+    """
+
+    union = left | right
+    return len(left & right) / len(union) if union else 1.0
+
+
+def needs_analysis(analysis: dict | None, identity: AnalyzerIdentity, run_id: str,
+                   members: Callable[[str], set[str]], threshold: float) -> bool:
+    """Decide whether a topic is analyzed again in this run.
+
+    Args:
+        analysis: Stored `topics.analysis`, or None.
+        identity: Current analyzer identity.
+        run_id: Current run.
+        members: Member document IDs of the topic in a given run.
+        threshold: Minimum Jaccard similarity to keep the stored analysis.
+
+    Returns:
+        True for a new topic, a changed identity, or members that drifted below the threshold;
+        False when this run already analyzed it (retry) or the members barely changed.
+    """
+
+    if analysis is None or analysis.get("identity_key") != identity.key:
+        return True
+    analyzed_run = analysis.get("analyzed_run_id")
+    if analyzed_run == run_id:
+        return False
+    return jaccard(members(analyzed_run), members(run_id)) < threshold
+
+
+def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run_id: str, flag_min: float) -> dict:
+    """Build the stored `topics.analysis` record.
+
+    Args:
+        result: Analyzer outcome.
+        identity: Analyzer identity.
+        run_id: Run that produced the analysis.
+        flag_min: P(INCOHERENT) from which a topic is flagged.
+
+    Returns:
+        Analysis record; `flagged` is None when the coherence question was refused.
+    """
+
+    coherence, scope = result.coherence, result.scope
+    flagged = coherence.probabilities.get("INCOHERENT", 0.0) >= flag_min if coherence.status == "OK" else None
+    return {
+        "name": result.name, "summary": result.summary, "description_status": result.description_status,
+        "incomplete_reason": result.incomplete_reason,
+        "coherence": coherence.choice, "coherence_probabilities": coherence.probabilities,
+        "coherence_confidence": coherence.confidence, "scope": scope.choice, "scope_probabilities": scope.probabilities,
+        "judgement_status": {"coherence": coherence.status, "scope": scope.status}, "flagged": flagged,
+        "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
+        "prompt_version": identity.prompt_version, "analyzed_run_id": run_id,
+        "analyzed_at": datetime.now(timezone.utc), "usage": result.usage,
+    }
+
+
+class AnalyzeTopicsStep:
+    """Analyze new or changed topics of this run one by one, so a retry only analyzes what is left."""
+
+    def __init__(self, settings: Settings, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer) -> None:
+        """Wire dependencies.
+
+        Args:
+            settings: Processor settings.
+            analyzer_factory: Builds the analyzer; tests inject a fake.
+        """
+
+        self._settings = settings
+        self._factory = analyzer_factory
+        self._analyzer: TopicAnalyzer | None = None
+
+    def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
+        """Analyze the topics MATCH_TOPICS touched in this run.
+
+        Args:
+            job_input: Evaluation time and parameters.
+            context: Job context.
+
+        Returns:
+            Counters of analyzed, reused, flagged, refused and incomplete topics, coherence levels and
+            token usage; output `skipped_reason: LLM_NOT_CONFIGURED` without an LLM.
+
+        Raises:
+            openai.APIError: The provider failed after the SDK's own retries; the job fails and a retry
+                resumes with the topics not analyzed yet.
+        """
+
+        counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
+                  "llm_input_tokens": 0, "llm_output_tokens": 0}
+        llm = self._settings.llm
+        if llm is None:
+            return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
+        identity, run_id = identity_of(llm), context.run_id
+        target = self._settings.mongo
+        with connect(target) as client:
+            db = client[target.database]
+            topics = list(db[TOPICS].find({"last_run_id": run_id}, projection={
+                "keywords": 1, "size": 1, "sources": 1, "representative_document_ids": 1, "sample_document_ids": 1, "analysis": 1,
+            }).sort("_id", 1))
+
+            def members(topic_id: str) -> Callable[[str], set[str]]:
+                return lambda run: {row["document_id"] for row in db[ASSIGNMENTS].find(
+                    {"run_id": run, "topic_id": topic_id}, projection={"document_id": 1})}
+
+            for topic in topics:
+                context.checkpoint()
+                analysis = topic.get("analysis")
+                if not needs_analysis(analysis, identity, run_id, members(topic["_id"]), llm.reanalyze_jaccard):
+                    counts["topics_reused"] += 1
+                    self._count(counts, analysis)
+                    continue
+                result = self._get_analyzer(llm).analyze(self._input(db, topic))
+                stored = analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min)
+                db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
+                counts["topics_analyzed"] += 1
+                counts["llm_input_tokens"] += result.usage["input_tokens"]
+                counts["llm_output_tokens"] += result.usage["output_tokens"]
+                self._count(counts, stored)
+                context.report_progress(counts)
+        logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": counts})
+        return StepResult(counts, {"identity_key": identity.key, "model": identity.model})
+
+    @staticmethod
+    def _count(counts: dict[str, int], analysis: dict) -> None:
+        """Add one stored analysis to the outcome counters."""
+
+        if analysis.get("flagged"):
+            counts["topics_flagged"] += 1
+        statuses = [analysis.get("description_status"), *analysis.get("judgement_status", {}).values()]
+        if "REFUSED" in statuses:
+            counts["topics_refused"] += 1
+        if analysis.get("description_status") == "INCOMPLETE":
+            counts["topics_incomplete"] += 1
+        if analysis.get("coherence"):
+            key = f"topics_{analysis['coherence'].lower()}"
+            counts[key] = counts.get(key, 0) + 1
+
+    @staticmethod
+    def _input(db: Database, topic: dict) -> TopicInput:
+        """Load the evidence of one topic: keywords, size, sources, representative then sampled posts."""
+
+        ids = list(dict.fromkeys([*topic.get("representative_document_ids", []), *topic.get("sample_document_ids", [])]))
+        texts = {row["_id"]: row["analysis_text"] for row in db[DOCUMENTS].find({"_id": {"$in": ids}}, projection={"analysis_text": 1})}
+        return TopicInput(topic["_id"], [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],
+                          int(topic.get("size", 0)), topic.get("sources", {}), [texts[i] for i in ids if i in texts])
+
+    def _get_analyzer(self, settings: LLMSettings) -> TopicAnalyzer:
+        """Build the analyzer on first use."""
+
+        if self._analyzer is None:
+            self._analyzer = self._factory(settings)
+        return self._analyzer

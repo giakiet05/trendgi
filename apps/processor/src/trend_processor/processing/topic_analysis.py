@@ -1,0 +1,334 @@
+"""Analyze topics with an LLM: score coherence and scope (Decisions API), write a name and summary (Responses API).
+
+The two calls share the same evidence but are independent: the Decisions API returns a probability
+per choice, which a threshold can be calibrated on, and never writes free text; the Responses API
+writes the Vietnamese name and summary under a strict JSON schema.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
+from typing import Protocol
+
+from pydantic import BaseModel, ConfigDict
+
+from trend_processor.config import LLMSettings
+
+PROMPT_VERSION = "topic-analysis-v1"
+SCHEMA_VERSION = 1
+COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
+SCOPES = ("EVENT", "GENERAL", "COMMERCIAL", "CHITCHAT")
+KEYWORDS_SHOWN = 10
+POST_CHARS = 600
+NAME_MAX_CHARS = 120
+SUMMARY_MAX_CHARS = 1200
+
+QUESTIONS = [
+    {
+        "type": "choice",
+        "name": "coherence",
+        "instructions": (
+            "The input describes one cluster of Vietnamese social media posts produced by automatic topic clustering: "
+            "its top keywords, its size, and sample posts. Judge whether the posts discuss one shared subject."
+        ),
+        "choices": [
+            {"value": "COHERENT", "description": "Nearly all posts discuss the same event, issue or subject."},
+            {"value": "MIXED", "description": "A clear main subject exists, but a noticeable share of posts is about something else."},
+            {"value": "INCOHERENT", "description": "No shared subject: unrelated posts, generic chit-chat or unrelated ads grouped together."},
+        ],
+    },
+    {
+        "type": "choice",
+        "name": "scope",
+        "instructions": "Classify what kind of subject the main body of posts in this cluster is about.",
+        "choices": [
+            {"value": "EVENT", "description": "A specific event or news story happening at a particular time."},
+            {"value": "GENERAL", "description": "An ongoing general subject or interest without a specific event."},
+            {"value": "COMMERCIAL", "description": "Sales, shop or service advertising."},
+            {"value": "CHITCHAT", "description": "Personal chit-chat, greetings or everyday talk without a subject."},
+        ],
+    },
+]
+
+DESCRIBE_INSTRUCTIONS = (
+    "You label clusters of Vietnamese social media posts produced by automatic topic clustering. "
+    "Read the keywords and sample posts and write, in Vietnamese: `name`, a short readable topic name "
+    "(at most 10 words, no hashtags, no quotes), and `summary`, two or three sentences on what the posts "
+    "are about. Describe only what the posts say; do not invent facts. If the posts have no shared subject, "
+    "say so in the summary."
+)
+
+
+# Pydantic sends this docstring to the model as the schema description, so it addresses the model.
+# Length limits are applied after parsing: strict schemas do not support string length keywords.
+class TopicDescription(BaseModel):
+    """Vietnamese name and summary of one cluster of social media posts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    summary: str
+
+
+@dataclass(frozen=True)
+class TopicInput:
+    """Evidence about one topic sent to both calls.
+
+    Attributes:
+        topic_id: Topic ID (not sent to the model).
+        keywords: `(term, weight)` pairs, best first.
+        size: Number of member documents in this run.
+        sources: Member count per platform.
+        posts: Representative posts first, then sampled posts.
+    """
+
+    topic_id: str
+    keywords: Sequence[tuple[str, float]]
+    size: int
+    sources: Mapping[str, int]
+    posts: Sequence[str]
+
+
+@dataclass(frozen=True)
+class AnalyzerIdentity:
+    """Everything that changes an analysis; stored with it so stale analyses can be detected.
+
+    Attributes:
+        provider: LLM provider.
+        model: Model ID.
+        reasoning_effort: Reasoning effort of the Responses call.
+        prompt_version: Version of the questions and instructions.
+        schema_version: Version of the stored analysis shape.
+    """
+
+    provider: str
+    model: str
+    reasoning_effort: str
+    prompt_version: str = PROMPT_VERSION
+    schema_version: int = SCHEMA_VERSION
+
+    @property
+    def key(self) -> str:
+        """Return a short stable hash of the identity."""
+
+        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class Judgement:
+    """Answer of one Decisions question.
+
+    Attributes:
+        status: `OK` or `REFUSED`.
+        choice: Selected value; None when refused.
+        confidence: Model confidence; None when refused.
+        probabilities: Probability per choice value.
+    """
+
+    status: str
+    choice: str | None = None
+    confidence: float | None = None
+    probabilities: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AnalyzerResult:
+    """Outcome of analyzing one topic.
+
+    Attributes:
+        description_status: `OK`, `REFUSED` or `INCOMPLETE`.
+        name: Vietnamese topic name; None unless the description succeeded.
+        summary: Vietnamese summary; None unless the description succeeded.
+        incomplete_reason: `incomplete_details.reason` of an incomplete Responses call.
+        coherence: Coherence judgement.
+        scope: Scope judgement.
+        usage: Token usage summed over both calls.
+    """
+
+    description_status: str
+    name: str | None
+    summary: str | None
+    incomplete_reason: str | None
+    coherence: Judgement
+    scope: Judgement
+    usage: dict[str, int]
+
+
+class TopicAnalyzer(Protocol):
+    """Analyzes topics; tests inject a fake."""
+
+    identity: AnalyzerIdentity
+
+    def analyze(self, topic: TopicInput) -> AnalyzerResult:
+        """Analyze one topic.
+
+        Args:
+            topic: Evidence about the topic.
+
+        Returns:
+            Judgements, description and usage.
+
+        Raises:
+            openai.APIError: The provider failed after the SDK's own retries.
+        """
+
+
+def identity_of(settings: LLMSettings) -> AnalyzerIdentity:
+    """Build the analyzer identity from settings without contacting the provider.
+
+    Args:
+        settings: LLM settings.
+
+    Returns:
+        Identity.
+    """
+
+    return AnalyzerIdentity(settings.provider, settings.model, settings.reasoning_effort)
+
+
+def render_evidence(topic: TopicInput) -> str:
+    """Render the evidence shared by both calls; static parts come first for prompt caching.
+
+    Args:
+        topic: Evidence about the topic.
+
+    Returns:
+        Plain-text evidence.
+    """
+
+    keywords = ", ".join(term for term, _ in topic.keywords[:KEYWORDS_SHOWN])
+    sources = ", ".join(f"{source}: {count}" for source, count in sorted(topic.sources.items()))
+    posts = "\n".join(f"[{index}] {_clip(text, POST_CHARS)}" for index, text in enumerate(topic.posts, start=1))
+    return f"Keywords: {keywords}\nCluster size: {topic.size} posts ({sources})\nSample posts:\n{posts}"
+
+
+def judgement_from(answer: object | None) -> Judgement:
+    """Convert one Decisions answer into a judgement.
+
+    Args:
+        answer: `AnswerAnswerResourceChoice`, `AnswerAnswerResourceRefusal` or None when missing.
+
+    Returns:
+        Judgement; a refusal or a missing answer becomes `REFUSED`.
+    """
+
+    if answer is None or getattr(answer, "type", None) != "choice":
+        return Judgement("REFUSED")
+    probabilities = {str(entry.value): round(float(entry.probability), 6) for entry in answer.probabilities}
+    return Judgement("OK", str(answer.choice), round(float(answer.confidence), 6), probabilities)
+
+
+def _clip(text: str, limit: int) -> str:
+    """Collapse whitespace and cut text to `limit` characters."""
+
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+def _usage(*usages: object | None) -> dict[str, int]:
+    """Sum token usage of several calls (Decisions and Responses share the usage shape)."""
+
+    total = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
+    for usage in usages:
+        if usage is None:
+            continue
+        total["input_tokens"] += usage.input_tokens
+        total["cached_tokens"] += usage.input_tokens_details.cached_tokens
+        total["output_tokens"] += usage.output_tokens
+        total["reasoning_tokens"] += usage.output_tokens_details.reasoning_tokens
+    return total
+
+
+class OpenAITopicAnalyzer:
+    """Topic analyzer backed by the OpenAI Decisions and Responses APIs."""
+
+    def __init__(self, settings: LLMSettings, client: object | None = None) -> None:
+        """Wire the client.
+
+        Args:
+            settings: LLM settings.
+            client: OpenAI client; built lazily from `OPENAI_API_KEY` when None.
+        """
+
+        self._settings = settings
+        self._client = client
+        self.identity = identity_of(settings)
+
+    def analyze(self, topic: TopicInput) -> AnalyzerResult:
+        """Score coherence and scope, then write the name and summary.
+
+        Args:
+            topic: Evidence about the topic.
+
+        Returns:
+            Judgements, description and summed usage.
+
+        Raises:
+            openai.APIError: A call failed after the SDK's own retries.
+        """
+
+        client = self._get_client()
+        evidence = render_evidence(topic)
+        decision = client.decisions.create(model=self._settings.model, input=evidence, questions=QUESTIONS)
+        answers = {answer.name: answer for answer in decision.answers}
+        # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
+        response = client.responses.parse(
+            model=self._settings.model,
+            instructions=DESCRIBE_INSTRUCTIONS,
+            input=evidence,
+            text_format=TopicDescription,
+            reasoning={"effort": self._settings.reasoning_effort},
+            max_output_tokens=self._settings.max_output_tokens,
+            store=False,
+        )
+        status, name, summary, reason = self._description(response)
+        return AnalyzerResult(status, name, summary, reason, judgement_from(answers.get("coherence")),
+                              judgement_from(answers.get("scope")), _usage(decision.usage, response.usage))
+
+    @staticmethod
+    def _description(response: object) -> tuple[str, str | None, str | None, str | None]:
+        """Read the parsed description, a refusal or an incomplete response."""
+
+        for output in response.output:
+            if output.type != "message":
+                continue
+            for item in output.content:
+                if item.type == "refusal":
+                    return "REFUSED", None, None, None
+        if response.status == "incomplete":
+            details = response.incomplete_details
+            return "INCOMPLETE", None, None, details.reason if details else None
+        parsed = response.output_parsed
+        if parsed is None or not parsed.name.strip():
+            return "INCOMPLETE", None, None, "empty_output"
+        return "OK", _clip(parsed.name, NAME_MAX_CHARS), _clip(parsed.summary, SUMMARY_MAX_CHARS), None
+
+    def _get_client(self) -> object:
+        """Create the OpenAI client on first use (the SDK reads `OPENAI_API_KEY` itself)."""
+
+        if self._client is None:
+            from openai import OpenAI
+
+            self._client = OpenAI(timeout=float(self._settings.timeout_seconds))
+        return self._client
+
+
+def build_analyzer(settings: LLMSettings) -> TopicAnalyzer:
+    """Choose the analyzer for the configured provider.
+
+    Args:
+        settings: LLM settings.
+
+    Returns:
+        Analyzer.
+
+    Raises:
+        ValueError: The provider is unknown.
+    """
+
+    if settings.provider == "openai":
+        return OpenAITopicAnalyzer(settings)
+    raise ValueError(f"unknown LLM provider {settings.provider}")

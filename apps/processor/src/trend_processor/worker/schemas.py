@@ -23,11 +23,13 @@ class JobStep(StrEnum):
     FILTER_OFF_QUERY = "FILTER_OFF_QUERY"
     CLUSTER_DOCUMENTS = "CLUSTER_DOCUMENTS"
     MATCH_TOPICS = "MATCH_TOPICS"
+    ANALYZE_TOPICS = "ANALYZE_TOPICS"
     EVALUATE_TRENDS = "EVALUATE_TRENDS"
 
 
 PROCESSING_STEPS = frozenset({JobStep.SELECT_DOCUMENTS, JobStep.EMBED_DOCUMENTS, JobStep.FILTER_OFF_QUERY,
-                              JobStep.CLUSTER_DOCUMENTS, JobStep.MATCH_TOPICS, JobStep.EVALUATE_TRENDS})
+                              JobStep.CLUSTER_DOCUMENTS, JobStep.MATCH_TOPICS, JobStep.ANALYZE_TOPICS,
+                              JobStep.EVALUATE_TRENDS})
 
 
 class JobKind(StrEnum):

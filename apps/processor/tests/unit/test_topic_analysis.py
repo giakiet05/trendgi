@@ -1,0 +1,175 @@
+"""Unit tests for ANALYZE_TOPICS: LLM settings, OpenAI request shapes, result parsing and re-analysis policy."""
+
+from __future__ import annotations
+
+import unittest
+from types import SimpleNamespace
+
+from openai.lib._pydantic import to_strict_json_schema
+from openai.types.decision import Decision
+
+from trend_processor.config import LLMSettings
+from trend_processor.processing.topic_analysis import (
+    QUESTIONS, AnalyzerIdentity, AnalyzerResult, Judgement, OpenAITopicAnalyzer, TopicDescription, TopicInput, judgement_from,
+    render_evidence,
+)
+from trend_processor.steps.analyze_topics import analysis_document, jaccard, needs_analysis
+
+ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "4000",
+       "LLM_TIMEOUT_SECONDS": "120", "LLM_REANALYZE_JACCARD": "0.7", "LLM_INCOHERENT_FLAG_MIN": "0.5"}
+USAGE = {"input_tokens": 1000, "input_tokens_details": {"cached_tokens": 200, "cache_write_tokens": 0}, "output_tokens": 0,
+         "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 1000}
+TOPIC = TopicInput("topic-1", [("giá vàng", 0.4), ("vàng", 0.3)], 120, {"tiktok": 80, "threads": 40},
+                   ["Giá vàng   hôm nay tăng mạnh", "x" * 900])
+
+
+def decision(coherence: dict | None = None) -> Decision:
+    """Build a real SDK `Decision` with a coherence answer (or a refusal) and a scope answer."""
+
+    answers = [coherence or {"type": "refusal", "name": "coherence"},
+               {"type": "choice", "name": "scope", "choice": "EVENT", "confidence": 0.9,
+                "probabilities": [{"value": "EVENT", "probability": 0.9}, {"value": "GENERAL", "probability": 0.1}]}]
+    return Decision.model_validate({"answers": answers, "model": "gpt-6-luna", "usage": USAGE})
+
+
+def response(*, parsed: TopicDescription | None = None, refusal: bool = False, incomplete: str | None = None) -> SimpleNamespace:
+    """Build a Responses result with the attributes the analyzer reads."""
+
+    content = [SimpleNamespace(type="refusal", refusal="no")] if refusal else [SimpleNamespace(type="output_text", parsed=parsed)]
+    usage = SimpleNamespace(input_tokens=900, input_tokens_details=SimpleNamespace(cached_tokens=100), output_tokens=150,
+                            output_tokens_details=SimpleNamespace(reasoning_tokens=60))
+    return SimpleNamespace(output=[SimpleNamespace(type="reasoning"), SimpleNamespace(type="message", content=content)],
+                           status="incomplete" if incomplete else "completed",
+                           incomplete_details=SimpleNamespace(reason=incomplete) if incomplete else None,
+                           output_parsed=parsed, usage=usage)
+
+
+class FakeClient:
+    """Records calls to `decisions.create` and `responses.parse`."""
+
+    def __init__(self, decided: Decision, responded: SimpleNamespace) -> None:
+        """Remember the canned results."""
+
+        self.calls: dict[str, dict] = {}
+        self.decisions = SimpleNamespace(create=lambda **kwargs: self._record("decisions", kwargs, decided))
+        self.responses = SimpleNamespace(parse=lambda **kwargs: self._record("responses", kwargs, responded))
+
+    def _record(self, name: str, kwargs: dict, result: object) -> object:
+        """Store the keyword arguments and return the canned result."""
+
+        self.calls[name] = kwargs
+        return result
+
+
+class SettingsTests(unittest.TestCase):
+    """`LLM_*` variables."""
+
+    def test_unset_provider_disables_analysis(self) -> None:
+        """Without a provider the step skips instead of failing."""
+
+        self.assertIsNone(LLMSettings.from_env({}))
+
+    def test_values_are_validated(self) -> None:
+        """Provider, effort and fractions are checked."""
+
+        settings = LLMSettings.from_env(ENV)
+        self.assertEqual((settings.model, settings.reasoning_effort, settings.incoherent_flag_min), ("gpt-6-luna", "low", 0.5))
+        for key, value in (("LLM_PROVIDER", "anthropic"), ("LLM_REASONING_EFFORT", "fast"), ("LLM_REANALYZE_JACCARD", "1.5"),
+                           ("LLM_MAX_OUTPUT_TOKENS", "0")):
+            with self.assertRaises(ValueError):
+                LLMSettings.from_env({**ENV, key: value})
+
+
+class AnalyzerTests(unittest.TestCase):
+    """Request shapes and parsing of both OpenAI calls."""
+
+    def setUp(self) -> None:
+        """Build settings."""
+
+        self.settings = LLMSettings.from_env(ENV)
+
+    def test_requests_and_successful_result(self) -> None:
+        """Decisions gets both questions; Responses gets strict output, effort, store=False and no temperature."""
+
+        coherence = {"type": "choice", "name": "coherence", "choice": "MIXED", "confidence": 0.55,
+                     "probabilities": [{"value": "COHERENT", "probability": 0.3}, {"value": "MIXED", "probability": 0.55},
+                                       {"value": "INCOHERENT", "probability": 0.15}]}
+        client = FakeClient(decision(coherence), response(parsed=TopicDescription(name="Giá vàng tăng", summary="Bài nói về giá vàng.")))
+        result = OpenAITopicAnalyzer(self.settings, client).analyze(TOPIC)
+        decided, responded = client.calls["decisions"], client.calls["responses"]
+        self.assertEqual((decided["model"], [q["name"] for q in decided["questions"]]), ("gpt-6-luna", ["coherence", "scope"]))
+        self.assertEqual(decided["input"], responded["input"])
+        self.assertEqual((responded["text_format"], responded["reasoning"], responded["store"], responded["max_output_tokens"]),
+                         (TopicDescription, {"effort": "low"}, False, 4000))
+        self.assertNotIn("temperature", responded)
+        self.assertNotIn("top_p", responded)
+        self.assertEqual((result.description_status, result.name), ("OK", "Giá vàng tăng"))
+        self.assertEqual((result.coherence.choice, result.coherence.probabilities["INCOHERENT"]), ("MIXED", 0.15))
+        self.assertEqual(result.scope.choice, "EVENT")
+        self.assertEqual(result.usage, {"input_tokens": 1900, "cached_tokens": 300, "output_tokens": 150, "reasoning_tokens": 60})
+
+    def test_refusals_and_incomplete_output(self) -> None:
+        """A refused question or description is recorded per part; a truncated response is INCOMPLETE."""
+
+        refused = OpenAITopicAnalyzer(self.settings, FakeClient(decision(), response(refusal=True))).analyze(TOPIC)
+        self.assertEqual((refused.coherence.status, refused.scope.status, refused.description_status), ("REFUSED", "OK", "REFUSED"))
+        truncated = OpenAITopicAnalyzer(self.settings, FakeClient(decision(), response(incomplete="max_output_tokens"))).analyze(TOPIC)
+        self.assertEqual((truncated.description_status, truncated.incomplete_reason, truncated.name),
+                         ("INCOMPLETE", "max_output_tokens", None))
+
+    def test_description_schema_is_valid_for_strict_mode(self) -> None:
+        """The SDK turns TopicDescription into a strict schema: every field required, no extras, no length keywords."""
+
+        schema = to_strict_json_schema(TopicDescription)
+        self.assertEqual((schema["type"], sorted(schema["required"]), schema["additionalProperties"]),
+                         ("object", ["name", "summary"], False))
+        for spec in schema["properties"].values():
+            self.assertEqual(set(spec) - {"title", "type", "description"}, set())
+
+    def test_evidence_and_questions(self) -> None:
+        """Posts are clipped and whitespace-collapsed; every choice has a description."""
+
+        evidence = render_evidence(TOPIC)
+        self.assertIn("Giá vàng hôm nay tăng mạnh", evidence)
+        self.assertIn("tiktok: 80", evidence)
+        self.assertLess(len(evidence), 900)
+        for question in QUESTIONS:
+            self.assertTrue(all(choice.get("description") for choice in question["choices"]))
+        self.assertEqual(judgement_from(None).status, "REFUSED")
+
+
+class PolicyTests(unittest.TestCase):
+    """When a topic is analyzed again and what is stored."""
+
+    identity = AnalyzerIdentity("openai", "gpt-6-luna", "low")
+
+    def test_reanalysis_policy(self) -> None:
+        """New topics, changed identities and drifted members are analyzed; retries and stable topics reuse."""
+
+        members = {"old": {"a", "b", "c", "d"}, "run": {"a", "b", "c", "d", "e"}, "drift": {"a", "x", "y", "z"}}.__getitem__
+        stored = {"identity_key": self.identity.key, "analyzed_run_id": "old"}
+        self.assertTrue(needs_analysis(None, self.identity, "run", members, 0.7))
+        self.assertTrue(needs_analysis({**stored, "identity_key": "other"}, self.identity, "run", members, 0.7))
+        self.assertFalse(needs_analysis(stored, self.identity, "run", members, 0.7))
+        self.assertTrue(needs_analysis(stored, self.identity, "drift", members, 0.7))
+        self.assertFalse(needs_analysis({**stored, "analyzed_run_id": "run"}, self.identity, "run", members, 0.7))
+        self.assertEqual(jaccard(set(), set()), 1.0)
+
+    def test_flag_follows_incoherent_probability(self) -> None:
+        """`flagged` compares P(INCOHERENT) with the threshold and is None when coherence was refused."""
+
+        def result(coherence: Judgement) -> AnalyzerResult:
+            return AnalyzerResult("OK", "Tên", "Tóm tắt", None, coherence, Judgement("OK", "EVENT", 0.9, {"EVENT": 0.9}), {})
+
+        high = Judgement("OK", "INCOHERENT", 0.6, {"COHERENT": 0.1, "MIXED": 0.3, "INCOHERENT": 0.6})
+        low = Judgement("OK", "COHERENT", 0.8, {"COHERENT": 0.8, "MIXED": 0.15, "INCOHERENT": 0.05})
+        self.assertTrue(analysis_document(result(high), self.identity, run_id="r", flag_min=0.5)["flagged"])
+        self.assertFalse(analysis_document(result(low), self.identity, run_id="r", flag_min=0.5)["flagged"])
+        stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
+        self.assertIsNone(stored["flagged"])
+        self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
+                         (self.identity.key, "r", "topic-analysis-v1"))
+
+
+if __name__ == "__main__":
+    unittest.main()

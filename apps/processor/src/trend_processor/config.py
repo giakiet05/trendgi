@@ -84,6 +84,64 @@ class EmbeddingSettings:
 
 
 @dataclass(frozen=True)
+class LLMSettings:
+    """Language model used by ANALYZE_TOPICS; its identity is stored with every analysis.
+
+    The API key is never part of the settings: the OpenAI SDK reads `OPENAI_API_KEY` itself.
+
+    Attributes:
+        provider: Only `openai` for now.
+        model: Model ID used for both the Decisions and the Responses API.
+        reasoning_effort: `reasoning.effort` of the Responses call (Decisions has no such setting).
+        max_output_tokens: Output budget of the Responses call, reasoning tokens included.
+        timeout_seconds: Per-request timeout.
+        reanalyze_jaccard: Re-analyze a topic when the Jaccard similarity of its members to the
+            analyzed run drops below this value.
+        incoherent_flag_min: Flag a topic as incoherent when P(INCOHERENT) reaches this value.
+    """
+
+    provider: str
+    model: str
+    reasoning_effort: str
+    max_output_tokens: int
+    timeout_seconds: int
+    reanalyze_jaccard: float
+    incoherent_flag_min: float
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> LLMSettings | None:
+        """Read `LLM_*`; return None when no provider is configured.
+
+        Args:
+            env: Variable mapping.
+
+        Returns:
+            Settings, or None so ANALYZE_TOPICS skips instead of failing.
+
+        Raises:
+            ValueError: The provider or effort is unknown or a variable is missing or invalid.
+        """
+
+        provider = env.get("LLM_PROVIDER", "").strip()
+        if not provider:
+            return None
+        if provider != "openai":
+            raise ValueError("LLM_PROVIDER must be openai")
+        effort = _required(env, "LLM_REASONING_EFFORT")
+        if effort not in ("none", "low", "medium", "high", "xhigh", "max"):
+            raise ValueError("LLM_REASONING_EFFORT must be none, low, medium, high, xhigh or max")
+        return cls(
+            provider=provider,
+            model=_required(env, "LLM_MODEL"),
+            reasoning_effort=effort,
+            max_output_tokens=_positive_int(_required(env, "LLM_MAX_OUTPUT_TOKENS"), "LLM_MAX_OUTPUT_TOKENS"),
+            timeout_seconds=_positive_int(_required(env, "LLM_TIMEOUT_SECONDS"), "LLM_TIMEOUT_SECONDS"),
+            reanalyze_jaccard=_fraction(_required(env, "LLM_REANALYZE_JACCARD"), "LLM_REANALYZE_JACCARD"),
+            incoherent_flag_min=_fraction(_required(env, "LLM_INCOHERENT_FLAG_MIN"), "LLM_INCOHERENT_FLAG_MIN"),
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     """Runtime configuration for one processor process.
 
@@ -98,6 +156,7 @@ class Settings:
         http_port: Port of the private job API.
         spark_idle_seconds: Stop the shared Spark session after this long without a job.
         embedding: Processing-stage encoder; None disables Processing steps.
+        llm: Topic analysis model; None makes ANALYZE_TOPICS skip.
     """
 
     mongo: MongoTarget
@@ -110,6 +169,7 @@ class Settings:
     http_port: int = 8000
     spark_idle_seconds: int = 300
     embedding: EmbeddingSettings | None = None
+    llm: LLMSettings | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -149,6 +209,7 @@ class Settings:
             http_port=_positive_int(env.get("PROCESSOR_HTTP_PORT", "8000"), "PROCESSOR_HTTP_PORT"),
             spark_idle_seconds=_positive_int(env.get("PROCESSOR_SPARK_IDLE_SECONDS", "300"), "PROCESSOR_SPARK_IDLE_SECONDS"),
             embedding=EmbeddingSettings.from_env(env),
+            llm=LLMSettings.from_env(env),
         )
 
 
@@ -200,4 +261,16 @@ def _positive_int(value: str, name: str) -> int:
         raise ValueError(f"{name} must be a positive integer") from error
     if number < 1:
         raise ValueError(f"{name} must be a positive integer")
+    return number
+
+
+def _fraction(value: str, name: str) -> float:
+    """Parse a number in `[0, 1]` or raise ValueError naming the variable."""
+
+    try:
+        number = float(value)
+    except ValueError as error:
+        raise ValueError(f"{name} must be a number between 0 and 1") from error
+    if not 0.0 <= number <= 1.0:
+        raise ValueError(f"{name} must be a number between 0 and 1")
     return number

@@ -7,6 +7,7 @@ import logging
 from trend_processor.config import Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.spark import SparkProvider
+from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
 from trend_processor.steps.build_documents import BuildDocumentsStep
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
@@ -53,6 +54,7 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
         JobStep.FILTER_OFF_QUERY: FilterOffQueryStep(settings),
         JobStep.CLUSTER_DOCUMENTS: ClusterDocumentsStep(settings),
         JobStep.MATCH_TOPICS: MatchTopicsStep(settings),
+        JobStep.ANALYZE_TOPICS: AnalyzeTopicsStep(settings),
         JobStep.EVALUATE_TRENDS: EvaluateTrendsStep(settings),
     }, PREPROCESSING_VERSION, on_cancel=spark.cancel, on_idle=spark.stop_if_idle)
 

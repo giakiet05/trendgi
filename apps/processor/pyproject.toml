@@ -16,6 +16,8 @@ dependencies = [
     # Client of the shared GPU encoder app (packages/modal-apps/embed.py).
     "modal==1.6.4",
     "numpy>=2.5,<3",
+    # Topic analysis (Decisions + Responses APIs); pinned to a release at least two weeks old.
+    "openai==3.42.0",
     "pydantic>=2.10,<3",
     "pymongo>=4.19,<5",
     # Pinned exactly: the Kafka connector JAR baked into the image must match this Spark version.

@@ -11,10 +11,12 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from trend_processor.config import EmbeddingSettings, Settings
+from trend_processor.config import EmbeddingSettings, LLMSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import identity_of
+from trend_processor.processing.topic_analysis import AnalyzerIdentity, AnalyzerResult, Judgement, TopicInput
 from trend_processor.steps.base import StepContext
+from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
@@ -65,6 +67,26 @@ class FakeEmbedder:
         return np.stack(rows)
 
 
+class FakeAnalyzer:
+    """Names a topic after its first keyword and counts calls."""
+
+    identity = AnalyzerIdentity("openai", "fake-llm", "low")
+
+    def __init__(self) -> None:
+        """Start with no calls."""
+
+        self.calls: list[str] = []
+
+    def analyze(self, topic: TopicInput) -> AnalyzerResult:
+        """Return a coherent analysis without contacting any provider."""
+
+        self.calls.append(topic.topic_id)
+        coherence = Judgement("OK", "COHERENT", 0.9, {"COHERENT": 0.9, "MIXED": 0.08, "INCOHERENT": 0.02})
+        return AnalyzerResult("OK", f"Chủ đề {topic.keywords[0][0]}", "Tóm tắt.", None, coherence,
+                              Judgement("OK", "EVENT", 0.8, {"EVENT": 0.8}), {"input_tokens": 10, "cached_tokens": 0,
+                                                                                 "output_tokens": 5, "reasoning_tokens": 0})
+
+
 @unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
 class ProcessingIntegrationTests(unittest.TestCase):
     """EMBED -> DISCOVER -> EVALUATE across two evaluation times, including retries."""
@@ -75,7 +97,9 @@ class ProcessingIntegrationTests(unittest.TestCase):
 
         settings = Settings.from_env()
         cls.settings = replace(settings, mongo=replace(settings.mongo, database="processor_processing_it"),
-                               embedding=EmbeddingSettings("local", "fake-model", "rev1", "Query: ", 512, 8, 16))
+                               embedding=EmbeddingSettings("local", "fake-model", "rev1", "Query: ", 512, 8, 16),
+                               llm=LLMSettings("openai", "fake-llm", "low", 4000, 120, 0.7, 0.5))
+        cls.analyzer = FakeAnalyzer()
         cls.client = connect(cls.settings.mongo)
         cls.db = cls.client[cls.settings.mongo.database]
         cls.client.drop_database(cls.settings.mongo.database)
@@ -139,7 +163,8 @@ class ProcessingIntegrationTests(unittest.TestCase):
         topics = {**FilterOffQueryStep(self.settings)(job_input, context).counts,
                   **ClusterDocumentsStep(self.settings)(job_input, context).counts,
                   **MatchTopicsStep(self.settings)(job_input, context).counts}
-        return {"select": select, "embed": embed, "topics": topics,
+        analyze = AnalyzeTopicsStep(self.settings, lambda _: self.analyzer)(job_input, context).counts
+        return {"select": select, "embed": embed, "topics": topics, "analyze": analyze,
                 "evaluate": EvaluateTrendsStep(self.settings)(job_input, context).counts}
 
     def topic_of(self, run_id: str, word: str) -> str:
@@ -157,6 +182,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(counts["select"]["documents_selected"], eligible)
         self.assertEqual(self.db[RUN_DOCUMENTS].count_documents({"run_id": first}), eligible)
         self.assertEqual(self.db[RUN_CLUSTERS].count_documents({"run_id": first}), 3)
+        self.assertEqual((counts["analyze"]["topics_analyzed"], counts["analyze"]["topics_coherent"]), (3, 3))
         self.assertEqual((counts["embed"]["embeddings_created"], counts["embed"]["embeddings_reused"]), (eligible, 0))
         self.assertEqual((counts["topics"]["clusters"], counts["topics"]["topics_created"]), (3, 3))
         gold, storm = self.topic_of(first, "vàng"), self.topic_of(first, "bão")
@@ -181,6 +207,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
         again = self.run_processing(first, T1)
         self.assertEqual(again["embed"]["documents_eligible"], eligible)
         self.assertEqual(again["select"]["documents_excluded_reply"], 1)
+        self.assertEqual((again["analyze"]["topics_analyzed"], again["analyze"]["topics_reused"]), (0, 3))
         self.assertEqual(self.db[RUN_DOCUMENTS].count_documents({"run_id": first}), eligible)
         self.assertEqual((again["embed"]["embeddings_created"], again["embed"]["embeddings_reused"]), (1, eligible - 1))
         self.assertEqual(self.topic_of(first, "vàng"), gold)
@@ -195,6 +222,10 @@ class ProcessingIntegrationTests(unittest.TestCase):
         counts = self.run_processing(second, T1 + timedelta(hours=6))
         self.assertEqual(counts["embed"]["embeddings_created"], 3)
         self.assertEqual(counts["topics"]["topics_matched"], 3)
+        self.assertEqual(counts["analyze"]["topics_analyzed"] + counts["analyze"]["topics_reused"], 3)
+        self.assertEqual(len(self.analyzer.calls), 3 + counts["analyze"]["topics_analyzed"])
+        analysis = self.db[TOPICS].find_one({"_id": gold})["analysis"]
+        self.assertEqual((analysis["coherence"], analysis["flagged"], analysis["model"]), ("COHERENT", False, "fake-llm"))
         self.assertEqual((self.topic_of(second, "vàng"), self.topic_of(second, "bão")), (gold, storm))
         trend = self.db[TRENDS].find_one({"_id": gold_trend["_id"]})
         self.assertEqual((trend["status"], trend["status_before"]), ("FALLING", "RISING"))
