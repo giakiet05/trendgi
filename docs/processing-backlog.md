@@ -1,6 +1,6 @@
 # Việc tồn đọng của stage Processing
 
-> Ghi ngày 13/11/2026, sau khi chạy preprocessing v2 và gom cụm một lần tại T = 05/11/2026 (cửa sổ 7 ngày, `min_cluster_size=200`, `min_samples=5`, ra 28 topic). Chưa triển khai mục nào dưới đây.
+> Ghi ngày 13/11/2026, sau khi chạy preprocessing v2 và gom cụm một lần tại T = 05/11/2026 (cửa sổ 7 ngày, `min_cluster_size=200`, `min_samples=5`, ra 28 topic). Cập nhật 15/11/2026: mục 2 đã làm; mục 1 có bộ nhãn LLM (chưa có nhãn người duyệt); mục 3 đang làm theo [ADR-0013](adr/0013-processing-steps-by-checkpoint.md).
 
 ## Bối cảnh
 
@@ -43,6 +43,8 @@ Mục tiêu là có số liệu cho luận văn, và so được v1 với v2 ho�
   - Giữ bộ nhãn cố định qua các lần so sánh.
 
 ## 2. Lọc bài lạc query theo độ liên quan ngữ nghĩa
+
+> **Đã làm** (`b743c42`, 14/11/2026). Ngưỡng `PROCESSING_QUERY_RELEVANCE_MIN=0.21` (cosine sau khi căn giữa), chạy thật ở run deploy `01a1d95c` (T = 05/11): 1.803 document bị lọc, tỉ lệ rác lọt vào cụm giảm từ 0,779 xuống 0,335. Số liệu và cách chọn ngưỡng ở [experiments/ground-truth/README.md](../experiments/ground-truth/README.md). Hiện bộ lọc nằm trong `DISCOVER_TOPICS`; theo [ADR-0013](adr/0013-processing-steps-by-checkpoint.md) nó sẽ thành step riêng `FILTER_OFF_QUERY`. Phần dưới là thiết kế ban đầu, giữ lại để tham khảo.
 
 Keyword search của các nền tảng, nhất là Threads, trả về cả những bài chỉ khớp một phần từ. Ví dụ:
 

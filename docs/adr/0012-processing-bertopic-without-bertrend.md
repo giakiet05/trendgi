@@ -33,7 +33,7 @@ Stage Processing phải biến `item_documents` thành `Topic`, `TopicObservatio
 
 > In the context of near-real-time trend detection on Vietnamese multi-platform posts, facing a news-oriented BERTrend whose popularity and source semantics differ from docs/trend.md, we decided for BERTopic per evaluation window with our own topic matching and lifecycle, encoding with multilingual-e5-large-instruct on Modal, to keep every signal explainable by the thesis model, accepting more own code and a GPU dependency, because correctness of topic identity, channel counting and null-vs-zero handling matters more than reusing BERTrend's pipeline.
 
-- **Pipeline:**
+- **Pipeline** (Amended by [ADR-0013](0013-processing-steps-by-checkpoint.md): Processing nay gồm SELECT_DOCUMENTS → EMBED_DOCUMENTS → FILTER_OFF_QUERY → CLUSTER_DOCUMENTS → MATCH_TOPICS → ANALYZE_TOPICS → EVALUATE_TRENDS, step INGEST đổi tên thành STORE_OBSERVATIONS. các ý về run kind và T bên dưới vẫn giữ nguyên):
   - INGEST và REPROCESS chạy thêm stage Processing gồm EMBED_DOCUMENTS → DISCOVER_TOPICS → EVALUATE_TRENDS, với T là thời điểm seal.
   - Kind EVALUATE chỉ chạy Processing tại T do người dùng chọn, dùng để backtest.
   - Backend từ chối T nhỏ hơn T đã hoàn tất gần nhất, vì trạng thái trend phụ thuộc thứ tự thời gian.
