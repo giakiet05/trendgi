@@ -25,6 +25,8 @@ dependencies = [
     # Imported by BERTopic at module load; it used to arrive only through the excluded sentence-transformers.
     "pyyaml>=6,<7",
     "trend-contracts",
+    # Vietnamese word segmentation for c-TF-IDF keywords only; pinned to a release at least two weeks old.
+    "underthesea==9.5.0",
     "umap-learn==0.5.12",
     "uvicorn>=0.34,<1",
 ]

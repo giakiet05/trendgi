@@ -1,0 +1,198 @@
+# Vietnamese stop words for c-TF-IDF keywords only; they never reach embeddings or clustering.
+# Built from document frequency over the 66k raw export (experiments/bertopic/data/kafka-dataset-20261104T133331Z)
+# and reviewed by hand. Frequent words that name a subject (việt nam, người, giá, hà nội) are kept as keywords;
+# reduce_frequent_words already dampens them. One entry per line; a space joins syllables of one word,
+# matching the word segmenter (có thể -> có_thể). Lines starting with # are comments.
+
+# Function words, one syllable.
+và
+của
+có
+trong
+là
+không
+cho
+các
+được
+với
+tại
+để
+một
+đã
+về
+từ
+ở
+những
+khi
+đến
+sự
+này
+ra
+nhiều
+lại
+chỉ
+trên
+sau
+nhất
+đang
+vào
+làm
+bị
+còn
+theo
+đi
+hơn
+phải
+cùng
+lên
+mà
+sẽ
+việc
+nhưng
+qua
+như
+nay
+đó
+thì
+cũng
+đây
+vì
+nào
+do
+vẫn
+cả
+sao
+ai
+chưa
+gì
+cần
+hay
+nên
+tới
+thấy
+rồi
+nếu
+vừa
+mọi
+quá
+ngay
+rất
+mỗi
+từng
+cái
+lần
+bằng
+khác
+thêm
+dưới
+trước
+hai
+thứ
+nói
+biết
+ạ
+nhé
+nha
+à
+ơi
+vậy
+thế
+đều
+luôn
+chứ
+
+# Pronouns: they top keywords of chatty clusters but say nothing about the subject.
+mình
+bạn
+tôi
+em
+anh
+
+# Function words, two syllables.
+có thể
+hôm nay
+sau khi
+không phải
+thuộc về
+đây là
+là một
+trở thành
+không chỉ
+một số
+không có
+mọi người
+các bạn
+nhiều người
+trong khi
+đối với
+thế nào
+tất cả
+không thể
+trước khi
+mà còn
+chỉ là
+tuy nhiên
+so với
+vì sao
+như vậy
+bởi vì
+thật sự
+hiện nay
+cho biết
+
+# Platform and channel boilerplate.
+video
+kênh
+clip
+link
+fyp
+foryou
+foryoupage
+xuhuong
+xuhuongtiktok
+trending
+trend
+viral
+tiktok
+tiktoknews
+tiktokgiaitri
+shorts
+short
+reels
+capcut
+youtube
+facebook
+fanpage
+website
+https
+http
+www
+com
+vn
+subscribe
+like
+share
+follow
+comment
+reup
+copyright
+đăng ký
+đăng kí
+theo dõi
+bản quyền
+liên hệ
+
+# News-channel slogans ("Tin tức mới nhất 24h", "Thời sự VTV").
+cập nhật
+mới nhất
+tin tức
+tintuc
+tin nóng
+tinnong
+tin mới
+tin hot
+bản tin
+thời sự
+thoisu
+news
+24h
