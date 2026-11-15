@@ -257,3 +257,27 @@ def clean_transcript(text: str) -> str:
         if line and (not lines or line.casefold() != lines[-1].casefold()):
             lines.append(line)
     return "\n".join(lines)
+
+
+# OCR fragments shorter than this many letters or digits are logo pieces and stray glyphs, not text.
+OCR_MIN_LINE_CHARS = 3
+# An OCR part shorter than this after cleaning carries no topic signal and is dropped.
+OCR_MIN_CHARS = 10
+
+
+def clean_ocr(text: str) -> str:
+    """Drop OCR lines that are mostly noise.
+
+    Args:
+        text: OCR text, one detected region per line.
+
+    Returns:
+        Lines with at least `OCR_MIN_LINE_CHARS` letters or digits, or an empty string when what remains
+        is shorter than `OCR_MIN_CHARS`.
+    """
+
+    lines = [" ".join(line.split()) for line in text.split("\n")]
+    kept = [line for line in lines if sum(char.isalnum() for char in line) >= OCR_MIN_LINE_CHARS]
+    cleaned = "\n".join(kept)
+    return cleaned if len(cleaned) >= OCR_MIN_CHARS else ""
+

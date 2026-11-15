@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from trend_processor.config import MediaSettings, OcrSettings
+from trend_processor.preprocessing.cleaning import clean_ocr
 from trend_processor.preprocessing.compose import compose_text, options_for
 from trend_processor.processing.ocr import ModalOcr, engine_tag, identity_of
 from trend_processor.storage.ocr import ItemImage, item_images, ocr_text
@@ -121,6 +122,14 @@ class DocumentPartTests(unittest.TestCase):
         for version in ("v2", "v3-noocr"):
             parts = compose_text(title="T", body="Nội dung", tags=[], observation_id="o", ocr="chữ trong ảnh", options=options_for(version)).parts
             self.assertNotIn("ocr", [part.part for part in parts])
+
+    def test_ocr_noise_is_dropped(self) -> None:
+        """Short fragments go; a part with too little text is dropped entirely."""
+
+        self.assertEqual(clean_ocr("TIN NÓNG\nSE\nr\n1\nGiá vàng   giảm mạnh"), "TIN NÓNG\nGiá vàng giảm mạnh")
+        self.assertEqual(clean_ocr("E\nAB"), "")
+        parts = compose_text(title="T", body="Nội dung bài viết", tags=[], observation_id="o", ocr="E", options=options_for("v3")).parts
+        self.assertNotIn("ocr", [part.part for part in parts])
 
     def test_extract_ocr_job_input(self) -> None:
         """EXTRACT_OCR takes the same input as BUILD_DOCUMENTS and never belongs to EVALUATE runs."""

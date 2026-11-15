@@ -48,7 +48,8 @@ case "${1:-}" in
     ;;
   build)
     shift
-    "${processor[@]}" processor lab build "$@"
+    # OCR_PROVIDER only selects whose stored OCR results feed the `ocr` part; building never calls Modal.
+    "${processor[@]}" -e OCR_PROVIDER=modal processor lab build "$@"
     ;;
   run)
     shift

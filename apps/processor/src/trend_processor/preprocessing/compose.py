@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
-from trend_processor.preprocessing.cleaning import clean_transcript, drop_boilerplate_lines, strip_hashtags
+from trend_processor.preprocessing.cleaning import clean_ocr, clean_transcript, drop_boilerplate_lines, strip_hashtags
 from trend_processor.preprocessing.normalize import normalize_text
 
 # Bump PREPROCESSING_VERSION whenever any rule in this package changes output text.
@@ -168,6 +168,8 @@ def compose_text(
         removed.extend(tag for tag in dropped if tag not in removed)
         if options.clean_transcript and name == "transcript":
             normalized = clean_transcript(normalized)
+        if name == "ocr":
+            normalized = clean_ocr(normalized)
         if options.drop_boilerplate and name == "text" and source == "youtube":
             normalized, lines = drop_boilerplate_lines(normalized)
             removed_lines += lines
