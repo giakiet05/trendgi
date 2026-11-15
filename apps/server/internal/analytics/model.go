@@ -37,6 +37,25 @@ type Topic struct {
 	RepresentativeIDs []string           `json:"representative_ids"`
 	SampleIDs         []string           `json:"sample_ids"`
 	Observations      []TopicObservation `json:"observations"`
+	// Analysis is the ANALYZE_TOPICS result; null until the topic has been analyzed.
+	Analysis *TopicAnalysis `json:"analysis"`
+}
+
+// TopicAnalysis is the LLM view of a topic: a Vietnamese name and summary (Responses API) and
+// coherence and scope judgements with per-choice probabilities (Decisions API).
+type TopicAnalysis struct {
+	// Name and Summary are null when the model refused or the output was incomplete.
+	Name    *string `json:"name"`
+	Summary *string `json:"summary"`
+	// Coherence is COHERENT, MIXED or INCOHERENT; null when the question was refused.
+	Coherence              *string            `json:"coherence"`
+	CoherenceProbabilities map[string]float64 `json:"coherence_probabilities"`
+	// Scope is EVENT, GENERAL, COMMERCIAL or CHITCHAT; null when the question was refused.
+	Scope *string `json:"scope"`
+	// Flagged marks a likely incoherent cluster (P(INCOHERENT) above the worker threshold); null when unknown.
+	Flagged    *bool  `json:"flagged"`
+	Model      string `json:"model"`
+	AnalyzedAt string `json:"analyzed_at"`
 }
 
 // DailyCount is the number of a topic's member documents published on one local day, per source.

@@ -60,6 +60,18 @@ type storedTopic struct {
 	LastRunID                 string           `bson:"last_run_id"`
 	RepresentativeDocumentIDs []string         `bson:"representative_document_ids"`
 	SampleDocumentIDs         []string         `bson:"sample_document_ids"`
+	Analysis                  *storedAnalysis  `bson:"analysis"`
+}
+
+type storedAnalysis struct {
+	Name                   *string            `bson:"name"`
+	Summary                *string            `bson:"summary"`
+	Coherence              *string            `bson:"coherence"`
+	CoherenceProbabilities map[string]float64 `bson:"coherence_probabilities"`
+	Scope                  *string            `bson:"scope"`
+	Flagged                *bool              `bson:"flagged"`
+	Model                  string             `bson:"model"`
+	AnalyzedAt             time.Time          `bson:"analyzed_at"`
 }
 
 type storedTopicObservation struct {
@@ -179,7 +191,8 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 		snapshot.Topics = append(snapshot.Topics, Topic{ID: topic.ID, Name: topic.Name, CreatedAt: format(topic.CreatedAt),
 			Keywords: keywords, Size: topic.Size, Sources: sources, Daily: days,
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
-			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations})
+			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
+			Analysis: topicAnalysis(topic.Analysis)})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {
@@ -464,4 +477,18 @@ func classify(ctx context.Context, operation string, err error) error {
 	default:
 		return fmt.Errorf("%s: %w", operation, err)
 	}
+}
+
+// topicAnalysis converts a stored analysis for the API; nil stays nil.
+func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
+	if stored == nil {
+		return nil
+	}
+	probabilities := stored.CoherenceProbabilities
+	if probabilities == nil {
+		probabilities = map[string]float64{}
+	}
+	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, Coherence: stored.Coherence,
+		CoherenceProbabilities: probabilities, Scope: stored.Scope, Flagged: stored.Flagged, Model: stored.Model,
+		AnalyzedAt: format(stored.AnalyzedAt)}
 }

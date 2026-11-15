@@ -87,7 +87,12 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	insert("topics", bson.M{"_id": "topic-a", "name": "vàng, giá", "created_at": t1, "last_seen_at": t2, "size": int32(26),
 		"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "representative_document_ids": bson.A{"doc-1"},
-		"sample_document_ids": bson.A{"doc-2", "doc-missing"}, "sources": bson.M{"news": int32(20), "tiktok": int32(6)}, "last_run_id": "run-2"})
+		"sample_document_ids": bson.A{"doc-2", "doc-missing"}, "sources": bson.M{"news": int32(20), "tiktok": int32(6)}, "last_run_id": "run-2",
+		"analysis": bson.M{"name": "Giá vàng tăng", "summary": "Bài viết về giá vàng.", "coherence": "MIXED",
+			"coherence_probabilities": bson.M{"COHERENT": 0.3, "MIXED": 0.6, "INCOHERENT": 0.1}, "scope": "EVENT", "flagged": false,
+			"model": "gpt-6-luna", "analyzed_at": t2, "description_status": "OK"}},
+		bson.M{"_id": "topic-b", "name": "có, mình", "created_at": t1, "last_seen_at": t1, "size": int32(5), "keywords": bson.A{},
+			"last_run_id": "run-2", "analysis": nil})
 	// 23:30 UTC on 03/11 is 04/11 in Asia/Ho_Chi_Minh; run-1 rows are an older membership and must be ignored.
 	insert("topic_assignments",
 		bson.M{"_id": "a1", "run_id": "run-2", "topic_id": "topic-a", "source": "news", "published_at": time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)},
@@ -128,6 +133,14 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
+	if analysis := snapshot.Topics[0].Analysis; analysis == nil || *analysis.Name != "Giá vàng tăng" || *analysis.Coherence != "MIXED" ||
+		analysis.CoherenceProbabilities["MIXED"] != 0.6 || *analysis.Flagged || analysis.AnalyzedAt != "2026-11-04T18:00:00Z" {
+		t.Fatalf("analysis = %+v", snapshot.Topics[0].Analysis)
+	}
+	if len(snapshot.Topics) != 2 || snapshot.Topics[1].Analysis != nil {
+		t.Fatalf("unanalyzed topic = %+v", snapshot.Topics)
+	}
+	snapshot.Topics = snapshot.Topics[:1]
 	if len(snapshot.Topics) != 1 || len(snapshot.Topics[0].Observations) != 2 || snapshot.Topics[0].Observations[0].Status != "POTENTIAL_TOPIC" {
 		t.Fatalf("topics = %+v", snapshot.Topics)
 	}
