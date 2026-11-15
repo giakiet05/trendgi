@@ -1,0 +1,76 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { Check, RefreshCw, X } from 'lucide-react';
+import { usePreferences } from '../../app/context';
+import { ApiError } from '../../data/client';
+import { keywordSources, sourceNames, type KeywordProposal, type KeywordSource, type ProposalStatus } from '../../data/contracts';
+import { proposalApi } from '../../data/proposal-api';
+import { Badge, Button, Empty, ErrorBox, Field, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
+import { pageNumber } from '../../lib/format';
+import { useFilters } from '../../lib/hooks';
+
+const statuses: ProposalStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
+
+/**
+ * Admin review of keyword proposals: ANALYZE_TOPICS proposes search queries for coherent event topics,
+ * and nothing is crawled until an admin approves a query for chosen sources.
+ */
+export function KeywordProposalsPage() {
+  const { mode } = usePreferences(), filters = useFilters(), [notice, setNotice] = useState('');
+  const status = (statuses as string[]).includes(filters.params.get('status') || '') ? filters.params.get('status')! : filters.params.get('status') === 'ALL' ? '' : 'PENDING';
+  const options = { 'filter[status]': status || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 20 };
+  const query = useQuery({ queryKey: ['proposals', mode, options], queryFn: ({ signal }) => proposalApi(mode).list(options, signal) });
+  return <>
+    <PageHeading title="Keyword proposals" description="Search queries the LLM proposed from coherent event topics. Approved queries become active scraper keywords for the chosen sources; rejected queries are never proposed again."
+      action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
+    <Panel>
+      <div className="filters"><Field label="Status"><select value={status || 'ALL'} onChange={event => { setNotice(''); filters.set('status', event.target.value === 'PENDING' ? '' : event.target.value); }}>
+        <option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="ALL">All</option>
+      </select></Field></div>
+      {notice && <Notice success>{notice}</Notice>}
+      <QueryState query={query}>{query.data && <>
+        {query.data.items.length ? <div className="table-wrap"><table>
+          <thead><tr><th>Query</th><th>Topic</th><th>Proposed</th><th>Sources</th><th>Decision</th></tr></thead>
+          <tbody>{query.data.items.map(proposal => <ProposalRow key={proposal.id} proposal={proposal} onDecided={setNotice}/>)}</tbody>
+        </table></div> : <Empty title={status === 'PENDING' ? 'No pending proposals' : 'No matching proposals'} description="New proposals appear after an Evaluate run analyzes coherent event topics."/>}
+        <Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/>
+      </>}</QueryState>
+    </Panel>
+  </>;
+}
+
+/** One proposal: pending rows choose sources and decide; decided rows show the outcome. */
+function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDecided: (message: string) => void }) {
+  const { mode } = usePreferences(), client = useQueryClient();
+  const [chosen, setChosen] = useState<KeywordSource[]>(keywordSources);
+  /** Refresh proposals and keyword lists; a conflict means another decision already landed. */
+  function settle() { void client.invalidateQueries({ queryKey: ['proposals', mode] }); void client.invalidateQueries({ queryKey: ['scraper', mode] }); }
+  const approve = useMutation({ mutationFn: () => proposalApi(mode).approve(proposal.id, chosen, proposal.revision),
+    onSuccess: decided => { onDecided(`Approved “${decided.query}” for ${decided.keywords.map(keyword => sourceNames[keyword.source]).join(', ')}.`); settle(); },
+    onError: error => { if (error instanceof ApiError && error.code === 'KEYWORD_PROPOSAL_CONFLICT') settle(); } });
+  const reject = useMutation({ mutationFn: () => proposalApi(mode).reject(proposal.id, proposal.revision),
+    onSuccess: decided => { onDecided(`Rejected “${decided.query}”. It will not be proposed again.`); settle(); },
+    onError: error => { if (error instanceof ApiError && error.code === 'KEYWORD_PROPOSAL_CONFLICT') settle(); } });
+  const busy = approve.isPending || reject.isPending, pending = proposal.status === 'PENDING';
+  return <tr>
+    <td><strong className="record-title">{proposal.query}</strong><small>Coherence: {proposal.coherence.toLowerCase()}</small></td>
+    <td><Link className="text-link" to={`/user/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link></td>
+    <td className="muted nowrap"><Time value={proposal.created_at}/></td>
+    <td>{pending
+      ? <fieldset className="source-choices" aria-label={`Sources for ${proposal.query}`}>{keywordSources.map(source => <label className="check-field" key={source}>
+          <input type="checkbox" checked={chosen.includes(source)} disabled={busy} aria-label={`${sourceNames[source]} for ${proposal.query}`}
+            onChange={event => setChosen(previous => event.target.checked ? keywordSources.filter(value => value === source || previous.includes(value)) : previous.filter(value => value !== source))}/>
+          <span>{sourceNames[source]}</span></label>)}</fieldset>
+      : proposal.keywords.length ? <span className="text-sm">{proposal.keywords.map(keyword => `${sourceNames[keyword.source]}${keyword.created ? '' : ' (existing)'}`).join(', ')}</span> : <span className="muted">—</span>}
+    </td>
+    <td>{pending
+      ? <div className="row-actions">
+          <Button busy={approve.isPending} disabled={busy || chosen.length === 0} aria-label={`Approve ${proposal.query}`} onClick={() => { onDecided(''); approve.mutate(); }}><Check size={15}/>Approve</Button>
+          <Button variant="secondary" busy={reject.isPending} disabled={busy} aria-label={`Reject ${proposal.query}`} onClick={() => { onDecided(''); reject.mutate(); }}><X size={15}/>Reject</Button>
+        </div>
+      : <><Badge value={proposal.status}/><small className="block muted"><Time value={proposal.decided_at}/></small></>}
+      <ErrorBox error={approve.error ?? reject.error}/>
+    </td>
+  </tr>;
+}
