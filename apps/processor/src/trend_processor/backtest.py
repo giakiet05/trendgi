@@ -25,7 +25,7 @@ from trend_processor.storage.processing import TOPIC_OBSERVATIONS, TREND_OBSERVA
 
 logger = logging.getLogger("trend_processor.backtest")
 TERMINAL = frozenset({"COMPLETED", "FAILED", "CANCELLED", "UNKNOWN"})
-RUN_COUNTERS = ("documents_eligible", "embeddings_created", "documents_clustered", "clusters", "outliers", "topics_created",
+RUN_COUNTERS = ("documents_selected", "documents_eligible", "embeddings_created", "documents_off_query", "documents_clustered", "clusters", "outliers", "topics_created",
                 "topics_matched", "topics_evaluated", "trends_created", "trends_rising", "trends_peaked", "trends_falling",
                 "trends_ended", "trends_dismissed", "trends_candidate")
 

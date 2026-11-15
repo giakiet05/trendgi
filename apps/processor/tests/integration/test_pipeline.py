@@ -92,7 +92,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
         # Stage 1: first ingest stores valid observations, counts replays and rejections.
         run1, sealed1, counts = self.worker.ingest_pipeline([])
-        ingest = counts["INGEST"]
+        ingest = counts["STORE_OBSERVATIONS"]
         self.assertEqual((ingest["records_read"], ingest["accepted"], ingest["replayed"]), (8, 4, 1))
         self.assertEqual((ingest["rejected_INVALID_JSON"], ingest["rejected_INVALID_CONTRACT"],
                           ingest["rejected_TOPIC_SOURCE_MISMATCH"]), (1, 1, 1))
@@ -120,7 +120,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
         # Stage 2: nothing new -> empty ranges, nothing rewritten.
         _run2, sealed2, counts2 = self.worker.ingest_pipeline(sealed1)
-        self.assertEqual(counts2["INGEST"]["records_read"], 0)
+        self.assertEqual(counts2["STORE_OBSERVATIONS"]["records_read"], 0)
         self.assertEqual(counts2["BUILD_DOCUMENTS"]["items_selected"], 0)
         self.assertTrue(all(r["start_offset"] == r["end_offset"] for r in sealed2))
 
@@ -130,7 +130,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         news_b2["content"] = {**news_b2["content"], "title": "Bão số 9 suy yếu"}
         self.send("raw-news", json.dumps(news_b2).encode(), partition=0)
         run3, sealed3, counts3 = self.worker.ingest_pipeline(sealed2)
-        self.assertEqual(counts3["INGEST"]["accepted"], 1)
+        self.assertEqual(counts3["STORE_OBSERVATIONS"]["accepted"], 1)
         self.assertEqual(counts3["BUILD_DOCUMENTS"]["items_selected"], 1)
         news_doc = self.db.item_documents.find_one({"content_item_id": content_item_id("news", "https://vnexpress.net/b")})
         self.assertEqual(news_doc["built_by_run_id"], run3)
@@ -139,11 +139,11 @@ class PipelineIntegrationTests(unittest.TestCase):
 
         # Stage 4: one job at a time; identical resubmission replays instead of rerunning.
         run4 = str(uuid7())
-        status, first = self.worker.submit(run4, "INGEST", {"kind": "INGEST", "offsets": sealed1})
+        status, first = self.worker.submit(run4, "STORE_OBSERVATIONS", {"kind": "INGEST", "offsets": sealed1})
         self.assertEqual(status, 202)
         busy_status, busy = self.worker.submit(run4, "BUILD_DOCUMENTS", {"kind": "INGEST", "offsets": sealed1})
         self.assertEqual((busy_status, busy["error"]["code"]), (409, "WORKER_BUSY"))
-        replay_status, replay = self.worker.submit(run4, "INGEST", {"kind": "INGEST", "offsets": sealed1}, job_id=first["job_id"])
+        replay_status, replay = self.worker.submit(run4, "STORE_OBSERVATIONS", {"kind": "INGEST", "offsets": sealed1}, job_id=first["job_id"])
         self.assertEqual((replay_status, replay["job_id"]), (200, first["job_id"]))
         rerun = self.worker.wait(first["job_id"])
         self.assertEqual((rerun["state"], rerun["result"]["counts"]["accepted"], rerun["result"]["counts"]["replayed"]), ("COMPLETED", 0, 5))

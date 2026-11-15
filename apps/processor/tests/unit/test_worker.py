@@ -19,7 +19,7 @@ OFFSETS = [{"topic": "raw-news", "partition": 0, "start_offset": 0, "end_offset"
 CRITERIA = {"sources": None, "last_seen_from": "2026-11-01T00:00:00Z", "last_seen_until": "2026-11-02T00:00:00Z"}
 
 
-def command(step: JobStep = JobStep.INGEST, kind: str = "INGEST", **input_fields) -> JobCommand:
+def command(step: JobStep = JobStep.STORE_OBSERVATIONS, kind: str = "INGEST", **input_fields) -> JobCommand:
     """Build a valid job command; defaults to an INGEST step with sealed offsets."""
 
     if not input_fields:
@@ -73,8 +73,8 @@ class SchemaTests(unittest.TestCase):
         command(JobStep.BUILD_DOCUMENTS, kind="REPROCESS", criteria=CRITERIA)
         invalid = [
             (JobStep.SEAL_INPUT, "INGEST", {"offsets": OFFSETS}),
-            (JobStep.INGEST, "REPROCESS", {"offsets": OFFSETS}),
-            (JobStep.INGEST, "INGEST", {"offsets": OFFSETS, "criteria": CRITERIA}),
+            (JobStep.STORE_OBSERVATIONS, "REPROCESS", {"offsets": OFFSETS}),
+            (JobStep.STORE_OBSERVATIONS, "INGEST", {"offsets": OFFSETS, "criteria": CRITERIA}),
             (JobStep.BUILD_DOCUMENTS, "INGEST", {"criteria": CRITERIA}),
         ]
         for step, kind, fields in invalid:

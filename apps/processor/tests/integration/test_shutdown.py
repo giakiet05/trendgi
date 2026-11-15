@@ -27,7 +27,7 @@ class ShutdownIntegrationTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        """Publish one event so INGEST has Spark work to do."""
+        """Publish one event so STORE_OBSERVATIONS has Spark work to do."""
 
         from confluent_kafka import Producer
 
@@ -48,7 +48,7 @@ class ShutdownIntegrationTests(unittest.TestCase):
             spark.stop()
 
     def test_b_cancel_during_ingest_then_rerun_is_consistent(self) -> None:
-        """A cancelled INGEST leaves idempotent partial data; a new attempt on the same input completes."""
+        """A cancelled STORE_OBSERVATIONS leaves idempotent partial data; a new attempt on the same input completes."""
 
         with MongoClient(Settings.from_env().mongo.uri) as client:
             client.drop_database("processor_cancel")
@@ -57,7 +57,7 @@ class ShutdownIntegrationTests(unittest.TestCase):
             run_id = str(uuid7())
             seal = worker.run(run_id, "SEAL_INPUT", {"kind": "INGEST", "previous_offsets": []})
             offsets = seal["result"]["output"]["offsets"]
-            status, job = worker.submit(run_id, "INGEST", {"kind": "INGEST", "offsets": offsets})
+            status, job = worker.submit(run_id, "STORE_OBSERVATIONS", {"kind": "INGEST", "offsets": offsets})
             self.assertEqual(status, 202)
             worker.wait(job["job_id"], {"RUNNING", "COMPLETED", "FAILED", "CANCELLED"})
             cancel_status, cancelled = http(worker.base, "PUT", f"/internal/jobs/{job['job_id']}/control", {"action": "cancel", "control_revision": 1})
@@ -66,7 +66,7 @@ class ShutdownIntegrationTests(unittest.TestCase):
             self.assertEqual(final["state"], "CANCELLED", final)
             self.assertIsNone(final["result"])
 
-            retry = worker.submit(run_id, "INGEST", {"kind": "INGEST", "offsets": offsets}, attempt=2)[1]
+            retry = worker.submit(run_id, "STORE_OBSERVATIONS", {"kind": "INGEST", "offsets": offsets}, attempt=2)[1]
             completed = worker.wait(retry["job_id"])
             self.assertEqual(completed["state"], "COMPLETED", completed)
             counts = completed["result"]["counts"]
@@ -82,7 +82,7 @@ class ShutdownIntegrationTests(unittest.TestCase):
             worker.close()
 
     def test_c_sigterm_interrupts_job_and_exits_cleanly(self) -> None:
-        """SIGTERM during INGEST fails the job as INTERRUPTED, stops Spark and exits without orphans."""
+        """SIGTERM during STORE_OBSERVATIONS fails the job as INTERRUPTED, stops Spark and exits without orphans."""
 
         port = free_port()
         env = {**os.environ, "PROCESSOR_MONGODB_DATABASE": "processor_shutdown", "PROCESSOR_HTTP_PORT": str(port)}
@@ -104,7 +104,7 @@ class ShutdownIntegrationTests(unittest.TestCase):
             while (seal := http(base, "GET", f"/internal/jobs/{seal_body['job_id']}")[1])["state"] != "COMPLETED":
                 time.sleep(0.1)
             ingest_id = str(uuid7())
-            body = {"job_id": ingest_id, "run_id": run_id, "step": "INGEST", "attempt_number": 1,
+            body = {"job_id": ingest_id, "run_id": run_id, "step": "STORE_OBSERVATIONS", "attempt_number": 1,
                     "input": {"kind": "INGEST", "offsets": seal["result"]["output"]["offsets"]}}
             self.assertEqual(http(base, "POST", "/internal/jobs", body)[0], 202)
             while http(base, "GET", f"/internal/jobs/{ingest_id}")[1]["state"] == "QUEUED":

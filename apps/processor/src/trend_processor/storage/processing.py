@@ -27,8 +27,11 @@ ASSIGNMENTS = "topic_assignments"
 TOPIC_OBSERVATIONS = "topic_observations"
 TRENDS = "trends"
 TREND_OBSERVATIONS = "trend_observations"
+RUN_DOCUMENTS = "run_documents"
+RUN_CLUSTERS = "run_clusters"
 
 LOOKUP_BATCH = 1000
+OFF_QUERY = "off_query"
 
 
 def ensure_processing_indexes(db: Database) -> None:
@@ -60,6 +63,10 @@ def ensure_processing_indexes(db: Database) -> None:
     db[TREND_OBSERVATIONS].create_indexes([
         IndexModel([("trend_id", ASCENDING), ("observed_at", ASCENDING)], name="trend_time"),
     ])
+    db[RUN_DOCUMENTS].create_indexes([
+        IndexModel([("run_id", ASCENDING), ("excluded_reason", ASCENDING)], name="run_excluded"),
+    ])
+    db[RUN_CLUSTERS].create_indexes([IndexModel([("run_id", ASCENDING), ("label", ASCENDING)], name="run_label")])
 
 
 @dataclass(frozen=True)
@@ -102,6 +109,136 @@ def eligible_documents(db: Database, *, version: str, start: datetime, end: date
     ).sort("_id", ASCENDING)
     return [EligibleDocument(row["_id"], row["content_item_id"], row["source"], row["published_at"], row["analysis_text"])
             for row in cursor]
+
+
+def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: datetime) -> dict[str, int]:
+    """Count documents of the window that each excluding flag removes (a document can carry several flags).
+
+    Args:
+        db: Processor database.
+        version: Preprocessing version.
+        start: Earliest publication time (T - cluster window).
+        end: Evaluation time T.
+
+    Returns:
+        Count per flag name, including zeros.
+    """
+
+    group = {"_id": None, **{name: {"$sum": {"$cond": [{"$eq": [f"$flags.{name}", True]}, 1, 0]}} for name in EXCLUDING_FLAGS}}
+    rows = list(db[DOCUMENTS].aggregate([
+        {"$match": {"preprocessing_version": version, "published_at": {"$gte": start, "$lte": end}}},
+        {"$group": group},
+    ]))
+    return {name: int(rows[0][name]) if rows else 0 for name in EXCLUDING_FLAGS}
+
+
+def write_run_documents(collection: Collection, documents: Sequence[EligibleDocument], *, run_id: str,
+                        evaluated_at: datetime) -> int:
+    """Replace the frozen document selection of one run.
+
+    Args:
+        collection: `run_documents`.
+        documents: Eligible documents at T, ordered by ID.
+        run_id: Run that owns the selection.
+        evaluated_at: Evaluation time T.
+
+    Returns:
+        Number of rows written.
+    """
+
+    collection.delete_many({"run_id": run_id})
+    rows = [{"_id": f"{run_id}:{document.id}", "run_id": run_id, "document_id": document.id,
+             "content_item_id": document.content_item_id, "source": document.source, "published_at": document.published_at,
+             "evaluated_at": evaluated_at, "excluded_reason": None, "query_relevance": None, "cluster_label": None}
+            for document in documents]
+    for chunk in chunked(rows, LOOKUP_BATCH):
+        collection.insert_many(chunk, ordered=False)
+    return len(rows)
+
+
+def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, with_text: bool = True) -> list[EligibleDocument]:
+    """Return the documents SELECT_DOCUMENTS froze for a run, ordered by document ID.
+
+    Args:
+        db: Processor database.
+        run_id: Run.
+        kept_only: Only documents no filter excluded.
+        with_text: Load the current analysis text from `item_documents` (empty string otherwise).
+
+    Returns:
+        Selected documents.
+    """
+
+    query: dict = {"run_id": run_id}
+    if kept_only:
+        query["excluded_reason"] = None
+    rows = list(db[RUN_DOCUMENTS].find(query, projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1})
+                .sort("document_id", ASCENDING))
+    texts: dict[str, str] = {}
+    if with_text:
+        for chunk in chunked([row["document_id"] for row in rows], LOOKUP_BATCH):
+            for row in db[DOCUMENTS].find({"_id": {"$in": chunk}}, projection={"analysis_text": 1}):
+                texts[row["_id"]] = row["analysis_text"]
+    return [EligibleDocument(row["document_id"], row["content_item_id"], row["source"], row["published_at"],
+                             texts.get(row["document_id"], "")) for row in rows]
+
+
+def mark_query_relevance(collection: Collection, run_id: str, scores: Mapping[str, float], off: Iterable[str]) -> None:
+    """Store query relevance scores and off-query exclusions of one run, replacing an earlier attempt.
+
+    Args:
+        collection: `run_documents`.
+        run_id: Run.
+        scores: Centered query cosine per scored document ID (documents without a query are absent).
+        off: Document IDs the gate excludes.
+    """
+
+    collection.update_many({"run_id": run_id}, {"$set": {"excluded_reason": None, "query_relevance": None}})
+    excluded = set(off)
+    operations = [UpdateOne({"_id": f"{run_id}:{document_id}"}, {"$set": {
+        "query_relevance": round(float(score), 6), "excluded_reason": OFF_QUERY if document_id in excluded else None}})
+        for document_id, score in scores.items()]
+    for chunk in chunked(operations, LOOKUP_BATCH):
+        collection.bulk_write(chunk, ordered=False)
+
+
+def write_run_clusters(db: Database, run_id: str, rows: Sequence[dict], labels: Mapping[str, int]) -> None:
+    """Replace the clusters of one run and the cluster label of each clustered document.
+
+    Args:
+        db: Processor database.
+        run_id: Run.
+        rows: Cluster documents (without `_id`/`run_id`), one per label.
+        labels: Cluster label per clustered document ID; -1 marks an outlier.
+    """
+
+    db[RUN_CLUSTERS].delete_many({"run_id": run_id})
+    if rows:
+        db[RUN_CLUSTERS].insert_many([{"_id": f"{run_id}:{row['label']}", "run_id": run_id, **row} for row in rows], ordered=False)
+    db[RUN_DOCUMENTS].update_many({"run_id": run_id}, {"$set": {"cluster_label": None}})
+    operations = [UpdateOne({"_id": f"{run_id}:{document_id}"}, {"$set": {"cluster_label": label}})
+                  for document_id, label in labels.items()]
+    for chunk in chunked(operations, LOOKUP_BATCH):
+        db[RUN_DOCUMENTS].bulk_write(chunk, ordered=False)
+
+
+def run_clusters(db: Database, run_id: str) -> list[dict]:
+    """Return the clusters of one run ordered by label, with their member document IDs.
+
+    Args:
+        db: Processor database.
+        run_id: Run.
+
+    Returns:
+        Cluster documents, each with `members` (document IDs ordered by ID).
+    """
+
+    members: dict[int, list[str]] = {}
+    for row in db[RUN_DOCUMENTS].find({"run_id": run_id, "cluster_label": {"$gte": 0}},
+                                      projection={"document_id": 1, "cluster_label": 1}).sort("document_id", ASCENDING):
+        members.setdefault(row["cluster_label"], []).append(row["document_id"])
+    clusters = list(db[RUN_CLUSTERS].find({"run_id": run_id}).sort("label", ASCENDING))
+    return [{**row, "members": members.get(row["label"], [])} for row in clusters]
 
 
 def embedding_id(document_id: str, identity_key: str) -> str:

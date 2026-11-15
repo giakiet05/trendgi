@@ -7,10 +7,13 @@ Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (o
 | Step | Engine | Input (from the Backend) | Output |
 | --- | --- | --- | --- |
 | `SEAL_INPUT` | Kafka watermarks | `previous_offsets` (INGEST), `criteria` (REPROCESS) or `evaluated_at` (EVALUATE) | Sealed half-open offsets or window, always with the evaluation time `evaluated_at` (T) |
-| `INGEST` | Spark batch read of the sealed ranges | `offsets` | `item_observations` (raw event unchanged + 5 fields), recomputed `content_items` |
+| `STORE_OBSERVATIONS` | Spark batch read of the sealed ranges | `offsets` | `item_observations` (raw event unchanged + 5 fields), recomputed `content_items` |
 | `BUILD_DOCUMENTS` | Spark over item IDs | `offsets` or `criteria` | `item_documents` for `PREPROCESSING_VERSION` |
-| `EMBED_DOCUMENTS` | Modal GPU encoder (or local) | `evaluated_at`, `parameters` | `document_embeddings` for documents of `[T − cluster window, T]` without a vector of this encoder |
-| `DISCOVER_TOPICS` | BERTopic (UMAP, HDBSCAN, c-TF-IDF) on stored vectors | `evaluated_at`, `parameters` | `topics` (stable IDs via centroid matching), `topic_assignments`, `content_items.topic_membership` |
+| `SELECT_DOCUMENTS` | MongoDB query | `evaluated_at`, `parameters` | `run_documents`: documents of `[T − cluster window, T]` of the current version without excluding flags, frozen for the run |
+| `EMBED_DOCUMENTS` | Modal GPU encoder (or local) | `evaluated_at`, `parameters` | `document_embeddings` for selected documents without a vector of this encoder; `query_embeddings` when the query gate is on |
+| `FILTER_OFF_QUERY` | Centered cosine to the keyword query | `evaluated_at`, `parameters` | `run_documents.query_relevance` / `excluded_reason: off_query`, `content_items.topic_membership` of excluded items |
+| `CLUSTER_DOCUMENTS` | UMAP → HDBSCAN → merge (not yet) → c-TF-IDF via BERTopic manual mode | `evaluated_at`, `parameters` | `run_clusters` (keywords, centroid, representative and sampled members), `run_documents.cluster_label` |
+| `MATCH_TOPICS` | One-to-one centroid matching | `evaluated_at`, `parameters` | `topics` (stable IDs), `topic_assignments`, `content_items.topic_membership` |
 | `EVALUATE_TRENDS` | Window counts, TrendScore, lifecycle | `evaluated_at`, `parameters` | `topic_observations` (with BERTrend-style baseline label), `trends`, `trend_observations` |
 
 ## Private job API

@@ -16,14 +16,18 @@ class JobStep(StrEnum):
     """Pipeline steps this worker can execute."""
 
     SEAL_INPUT = "SEAL_INPUT"
-    INGEST = "INGEST"
+    STORE_OBSERVATIONS = "STORE_OBSERVATIONS"
     BUILD_DOCUMENTS = "BUILD_DOCUMENTS"
+    SELECT_DOCUMENTS = "SELECT_DOCUMENTS"
     EMBED_DOCUMENTS = "EMBED_DOCUMENTS"
-    DISCOVER_TOPICS = "DISCOVER_TOPICS"
+    FILTER_OFF_QUERY = "FILTER_OFF_QUERY"
+    CLUSTER_DOCUMENTS = "CLUSTER_DOCUMENTS"
+    MATCH_TOPICS = "MATCH_TOPICS"
     EVALUATE_TRENDS = "EVALUATE_TRENDS"
 
 
-PROCESSING_STEPS = frozenset({JobStep.EMBED_DOCUMENTS, JobStep.DISCOVER_TOPICS, JobStep.EVALUATE_TRENDS})
+PROCESSING_STEPS = frozenset({JobStep.SELECT_DOCUMENTS, JobStep.EMBED_DOCUMENTS, JobStep.FILTER_OFF_QUERY,
+                              JobStep.CLUSTER_DOCUMENTS, JobStep.MATCH_TOPICS, JobStep.EVALUATE_TRENDS})
 
 
 class JobKind(StrEnum):
@@ -215,9 +219,9 @@ class JobCommand(Closed):
         if self.step == JobStep.SEAL_INPUT:
             expected = {JobKind.INGEST: {"previous_offsets"}, JobKind.REPROCESS: {"criteria"},
                         JobKind.EVALUATE: {"evaluated_at"}}[data.kind]
-        elif self.step == JobStep.INGEST:
+        elif self.step == JobStep.STORE_OBSERVATIONS:
             if data.kind != JobKind.INGEST:
-                raise ValueError("INGEST jobs belong to INGEST runs only")
+                raise ValueError("STORE_OBSERVATIONS jobs belong to INGEST runs only")
             expected = {"offsets"}
         elif self.step == JobStep.BUILD_DOCUMENTS:
             if data.kind == JobKind.EVALUATE:

@@ -15,12 +15,16 @@ from trend_processor.config import EmbeddingSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import identity_of
 from trend_processor.steps.base import StepContext
-from trend_processor.steps.discover_topics import DiscoverTopicsStep
+from trend_processor.steps.cluster_documents import ClusterDocumentsStep
+from trend_processor.steps.filter_off_query import FilterOffQueryStep
+from trend_processor.steps.match_topics import MatchTopicsStep
+from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
 from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
 from trend_processor.storage.processing import (
-    ASSIGNMENTS, EMBEDDINGS, TOPIC_OBSERVATIONS, TOPICS, TREND_OBSERVATIONS, TRENDS, ensure_processing_indexes,
+    ASSIGNMENTS, EMBEDDINGS, RUN_CLUSTERS, RUN_DOCUMENTS, TOPIC_OBSERVATIONS, TOPICS, TREND_OBSERVATIONS, TRENDS,
+    ensure_processing_indexes,
 )
 from trend_processor.worker.schemas import JobInput
 
@@ -126,15 +130,17 @@ class ProcessingIntegrationTests(unittest.TestCase):
         return embedder
 
     def run_processing(self, run_id: str, evaluated_at: datetime) -> dict:
-        """Run the three steps in order and return their counts."""
+        """Run the processing steps in order and return their counts (filter, cluster and match merged as `topics`)."""
 
         job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(), "parameters": PARAMETERS})
         context = StepContext(job_id=str(uuid.uuid4()), run_id=run_id)
-        return {
-            "embed": EmbedDocumentsStep(self.settings, self.factory)(job_input, context).counts,
-            "discover": DiscoverTopicsStep(self.settings)(job_input, context).counts,
-            "evaluate": EvaluateTrendsStep(self.settings)(job_input, context).counts,
-        }
+        select = SelectDocumentsStep(self.settings)(job_input, context).counts
+        embed = EmbedDocumentsStep(self.settings, self.factory)(job_input, context).counts
+        topics = {**FilterOffQueryStep(self.settings)(job_input, context).counts,
+                  **ClusterDocumentsStep(self.settings)(job_input, context).counts,
+                  **MatchTopicsStep(self.settings)(job_input, context).counts}
+        return {"select": select, "embed": embed, "topics": topics,
+                "evaluate": EvaluateTrendsStep(self.settings)(job_input, context).counts}
 
     def topic_of(self, run_id: str, word: str) -> str:
         """Return the topic ID a run assigned to a keyword group."""
@@ -148,8 +154,11 @@ class ProcessingIntegrationTests(unittest.TestCase):
         first = "00000000-0000-4000-8000-000000000001"
         counts = self.run_processing(first, T1)
         eligible = counts["embed"]["documents_eligible"]
+        self.assertEqual(counts["select"]["documents_selected"], eligible)
+        self.assertEqual(self.db[RUN_DOCUMENTS].count_documents({"run_id": first}), eligible)
+        self.assertEqual(self.db[RUN_CLUSTERS].count_documents({"run_id": first}), 3)
         self.assertEqual((counts["embed"]["embeddings_created"], counts["embed"]["embeddings_reused"]), (eligible, 0))
-        self.assertEqual((counts["discover"]["clusters"], counts["discover"]["topics_created"]), (3, 3))
+        self.assertEqual((counts["topics"]["clusters"], counts["topics"]["topics_created"]), (3, 3))
         gold, storm = self.topic_of(first, "vàng"), self.topic_of(first, "bão")
         gold_trend = self.db[TRENDS].find_one({"topic_id": gold})
         self.assertEqual(gold_trend["status"], "RISING")
@@ -171,6 +180,8 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.db[DOCUMENTS].update_one({"_id": rebuilt["_id"]}, {"$set": {"analysis_text": rebuilt["analysis_text"] + " cập nhật"}})
         again = self.run_processing(first, T1)
         self.assertEqual(again["embed"]["documents_eligible"], eligible)
+        self.assertEqual(again["select"]["documents_excluded_reply"], 1)
+        self.assertEqual(self.db[RUN_DOCUMENTS].count_documents({"run_id": first}), eligible)
         self.assertEqual((again["embed"]["embeddings_created"], again["embed"]["embeddings_reused"]), (1, eligible - 1))
         self.assertEqual(self.topic_of(first, "vàng"), gold)
         self.assertEqual({name: self.db[name].count_documents({}) for name in snapshot}, snapshot)
@@ -183,7 +194,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.seed_docs("vàng", [T1 + timedelta(hours=3)] * 2, channels=2, seed_channels=1)
         counts = self.run_processing(second, T1 + timedelta(hours=6))
         self.assertEqual(counts["embed"]["embeddings_created"], 3)
-        self.assertEqual(counts["discover"]["topics_matched"], 3)
+        self.assertEqual(counts["topics"]["topics_matched"], 3)
         self.assertEqual((self.topic_of(second, "vàng"), self.topic_of(second, "bão")), (gold, storm))
         trend = self.db[TRENDS].find_one({"_id": gold_trend["_id"]})
         self.assertEqual((trend["status"], trend["status_before"]), ("FALLING", "RISING"))

@@ -1,4 +1,4 @@
-"""EMBED_DOCUMENTS: encode eligible documents that have no vector of the configured encoder yet."""
+"""EMBED_DOCUMENTS: encode selected documents that have no vector of the configured encoder yet."""
 
 from __future__ import annotations
 
@@ -6,20 +6,21 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+
+import numpy as np
 
 from pymongo.database import Database
 
 from trend_processor.config import EmbeddingSettings, Settings
-from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import Embedder, build_embedder, identity_of
 from trend_processor.processing.relevance import gated_queries
 from trend_processor.steps.base import StepContext, StepError, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
-    EMBEDDINGS, QUERY_EMBEDDINGS, EligibleDocument, embedded_document_ids, eligible_documents, item_discovery, stored_queries,
-    write_embeddings, write_query_embeddings,
+    EMBEDDINGS, QUERY_EMBEDDINGS, EligibleDocument, embedded_document_ids, item_discovery, load_embeddings, selected_documents,
+    stored_queries, write_embeddings, write_query_embeddings,
 )
 from trend_processor.worker.schemas import JobInput
 
@@ -44,6 +45,27 @@ def require_embedding(settings: Settings) -> EmbeddingSettings:
     return settings.embedding
 
 
+def load_matrix(db: Database, documents: list[EligibleDocument], identity_key: str) -> np.ndarray:
+    """Stack the stored vectors of documents in their given order.
+
+    Args:
+        db: Processor database.
+        documents: Documents whose vectors are needed.
+        identity_key: Encoder identity key.
+
+    Returns:
+        Float32 matrix `(n, d)`; `(0, 1)` without documents.
+
+    Raises:
+        StepError: `EMBEDDINGS_MISSING` when EMBED_DOCUMENTS did not cover every document.
+    """
+
+    vectors = load_embeddings(db[EMBEDDINGS], [document.id for document in documents], identity_key)
+    if len(vectors) != len(documents):
+        raise StepError("EMBEDDINGS_MISSING", f"{len(documents) - len(vectors)} selected documents have no vector; retry EMBED_DOCUMENTS.")
+    return np.stack([vectors[document.id] for document in documents]) if documents else np.zeros((0, 1), np.float32)
+
+
 class EmbedDocumentsStep:
     """Encode missing vectors chunk by chunk, so a retry only encodes what is still missing."""
 
@@ -60,7 +82,7 @@ class EmbedDocumentsStep:
         self._embedder: Embedder | None = None
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
-        """Encode eligible documents of the cluster window ending at T.
+        """Encode the documents SELECT_DOCUMENTS froze for this run.
 
         Args:
             job_input: Evaluation time and parameters.
@@ -76,12 +98,11 @@ class EmbedDocumentsStep:
 
         embedding = require_embedding(self._settings)
         identity = identity_of(embedding)
-        params, evaluated_at = job_input.parameters, job_input.evaluated_at
+        params = job_input.parameters
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
-            documents = eligible_documents(db, version=PREPROCESSING_VERSION, end=evaluated_at,
-                                           start=evaluated_at - timedelta(hours=params.cluster_window_hours))
+            documents = selected_documents(db, context.run_id)
             done = embedded_document_ids(db[EMBEDDINGS], {document.id: document.text for document in documents}, identity.key)
             missing = [document for document in documents if document.id not in done]
             counts = {"documents_eligible": len(documents), "embeddings_reused": len(done), "embeddings_created": 0}
@@ -108,12 +129,12 @@ class EmbedDocumentsStep:
                        context: StepContext) -> dict[str, int]:
         """Encode the keyword queries of gated documents that have no vector yet.
 
-        Queries go through the same encoder and prompt as documents, so DISCOVER_TOPICS can compare
+        Queries go through the same encoder and prompt as documents, so FILTER_OFF_QUERY can compare
         both without contacting the encoder.
 
         Args:
             db: Processor database.
-            documents: Eligible documents of the window.
+            documents: Selected documents of the run.
             embedding: Embedding settings.
             context: Job context.
 

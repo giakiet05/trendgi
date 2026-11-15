@@ -15,10 +15,13 @@ from trend_processor.config import EmbeddingSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import identity_of
 from trend_processor.steps.base import StepContext
-from trend_processor.steps.discover_topics import DiscoverTopicsStep
+from trend_processor.steps.cluster_documents import ClusterDocumentsStep
+from trend_processor.steps.filter_off_query import FilterOffQueryStep
+from trend_processor.steps.match_topics import MatchTopicsStep
+from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
-from trend_processor.storage.processing import ASSIGNMENTS, QUERY_EMBEDDINGS, ensure_processing_indexes
+from trend_processor.storage.processing import ASSIGNMENTS, QUERY_EMBEDDINGS, RUN_DOCUMENTS, ensure_processing_indexes
 from trend_processor.worker.schemas import JobInput
 
 T = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
@@ -116,7 +119,7 @@ class QueryGateIntegrationTests(unittest.TestCase):
         cls.db[ITEMS].insert_many(items)
 
     def run_steps(self, run_id: str, embedders: list[FakeEmbedder]) -> dict:
-        """Run EMBED_DOCUMENTS and DISCOVER_TOPICS and return their counts."""
+        """Run SELECT_DOCUMENTS through MATCH_TOPICS and return their counts (filter, cluster, match merged as `topics`)."""
 
         def factory(settings: EmbeddingSettings) -> FakeEmbedder:
             embedder = FakeEmbedder(settings)
@@ -125,8 +128,11 @@ class QueryGateIntegrationTests(unittest.TestCase):
 
         job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": T.isoformat(), "parameters": PARAMETERS})
         context = StepContext(job_id=str(uuid.uuid4()), run_id=run_id)
-        return {"embed": EmbedDocumentsStep(self.settings, factory)(job_input, context).counts,
-                "discover": DiscoverTopicsStep(self.settings)(job_input, context).counts}
+        SelectDocumentsStep(self.settings)(job_input, context)
+        embed = EmbedDocumentsStep(self.settings, factory)(job_input, context).counts
+        return {"embed": embed, "topics": {**FilterOffQueryStep(self.settings)(job_input, context).counts,
+                                           **ClusterDocumentsStep(self.settings)(job_input, context).counts,
+                                           **MatchTopicsStep(self.settings)(job_input, context).counts}}
 
     def membership(self, group: str) -> list[dict]:
         """Return the topic membership of every item of a group."""
@@ -145,8 +151,12 @@ class QueryGateIntegrationTests(unittest.TestCase):
         self.assertEqual(counts["embed"]["documents_eligible"], 43)
         self.assertEqual((counts["embed"]["queries"], counts["embed"]["query_embeddings_created"]), (2, 2))
         self.assertIn("giá vàng", embedders[0].texts)
-        self.assertEqual((counts["discover"]["documents_off_query"], counts["discover"]["documents_clustered"]), (6, 37))
+        self.assertEqual((counts["topics"]["documents_off_query"], counts["topics"]["documents_clustered"]), (6, 37))
         self.assertEqual(self.db[QUERY_EMBEDDINGS].count_documents({}), 2)
+        stored = self.db[RUN_DOCUMENTS].count_documents({"run_id": run_id, "excluded_reason": "off_query"})
+        self.assertEqual(stored, 6)
+        self.assertEqual(self.db[RUN_DOCUMENTS].count_documents({"run_id": run_id, "query_relevance": {"$ne": None}}),
+                         counts["topics"]["documents_scored"])
 
         off_ids = set(self.ids["off_query"])
         assigned = {row["content_item_id"] for row in self.db[ASSIGNMENTS].find({"run_id": run_id})}
@@ -161,7 +171,7 @@ class QueryGateIntegrationTests(unittest.TestCase):
 
         again = self.run_steps(run_id, embedders)
         self.assertEqual(again["embed"]["query_embeddings_created"], 0)
-        self.assertEqual(again["discover"]["documents_off_query"], 6)
+        self.assertEqual(again["topics"]["documents_off_query"], 6)
         self.assertEqual({row["content_item_id"] for row in self.db[ASSIGNMENTS].find({"run_id": run_id})}, assigned)
 
 

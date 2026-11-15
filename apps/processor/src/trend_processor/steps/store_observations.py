@@ -1,4 +1,4 @@
-"""INGEST: read sealed Kafka ranges with Spark and store observations and items."""
+"""STORE_OBSERVATIONS: read sealed Kafka ranges with Spark and store observations and items."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from trend_processor.storage.mongo import ITEMS, OBSERVATIONS, connect
 from trend_processor.storage.observations import insert_observations, item_ids_in_ranges, observations_by_item
 from trend_processor.worker.schemas import JobInput
 
-logger = logging.getLogger("trend_processor.steps.ingest")
+logger = logging.getLogger("trend_processor.steps.store_observations")
 
 
 def read_kafka_ranges(spark: SparkSession, bootstrap_servers: str, ranges: list[OffsetRange]) -> DataFrame:
@@ -93,7 +93,7 @@ def ingest_partition(rows: Iterable, *, target: MongoTarget, run_id: str) -> Ite
             if isinstance(result, Rejection):
                 counts[f"rejected_{result.code}"] += 1
                 logger.warning("raw event rejected: %s", result.message, extra={
-                    "run_id": run_id, "step": "INGEST", "topic": row.topic, "partition": row.partition,
+                    "run_id": run_id, "step": "STORE_OBSERVATIONS", "topic": row.topic, "partition": row.partition,
                     "offset": row.offset, "reason": result.code})
                 continue
             batch.append(result)
@@ -125,8 +125,8 @@ def summarize_partition(item_ids: Iterable[str], *, target: MongoTarget) -> Iter
     yield dict(counts)
 
 
-class IngestStep:
-    """Spark-backed INGEST step handler."""
+class StoreObservationsStep:
+    """Spark-backed STORE_OBSERVATIONS step handler."""
 
     def __init__(self, settings: Settings, spark: SparkProvider) -> None:
         """Wire dependencies.

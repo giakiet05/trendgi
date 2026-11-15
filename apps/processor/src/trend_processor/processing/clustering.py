@@ -70,8 +70,117 @@ def normalize(vector: np.ndarray) -> np.ndarray:
     return (vector / norm if norm else vector).astype(np.float32)
 
 
+def too_few_documents(count: int, params: ProcessingParameters) -> bool:
+    """Tell whether a window is too small to cluster.
+
+    UMAP needs more points than neighbors and components; HDBSCAN needs at least one possible cluster.
+
+    Args:
+        count: Number of documents to cluster.
+        params: Run parameters.
+
+    Returns:
+        True when clustering must be skipped.
+    """
+
+    return count < max(params.min_cluster_size, params.umap_neighbors + 1, params.umap_components + 2)
+
+
+def reduce(embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:
+    """Reduce embeddings with UMAP exactly as BERTopic does inside `fit_transform`.
+
+    Args:
+        embeddings: L2-normalized float32 matrix `(n, d)`.
+        params: Run parameters (UMAP neighbors, components and seed).
+
+    Returns:
+        Reduced matrix `(n, umap_components)`; NaN values become 0 like in BERTopic.
+    """
+
+    from umap import UMAP
+
+    model = UMAP(n_neighbors=params.umap_neighbors, n_components=params.umap_components, min_dist=0.0,
+                 metric="cosine", random_state=params.seed, n_jobs=1)
+    return np.nan_to_num(model.fit_transform(embeddings))
+
+
+def cluster(reduced: np.ndarray, params: ProcessingParameters) -> np.ndarray:
+    """Cluster reduced embeddings with HDBSCAN.
+
+    Args:
+        reduced: Output of `reduce`.
+        params: Run parameters (minimum cluster size and samples).
+
+    Returns:
+        Raw HDBSCAN label per document; -1 marks an outlier. Labels are not ordered by size yet.
+    """
+
+    from hdbscan import HDBSCAN
+
+    model = HDBSCAN(min_cluster_size=params.min_cluster_size, min_samples=params.min_samples,
+                    metric="euclidean", cluster_selection_method="eom", prediction_data=True)
+    model.fit(reduced)
+    return np.asarray(model.labels_, dtype=int)
+
+
+def merge(labels: np.ndarray, embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:
+    """Merge clusters of one run that describe the same subject.
+
+    Merging is not implemented yet (v0.2 round 3); the hook keeps the step order fixed so c-TF-IDF
+    keywords are always computed on the final labels.
+
+    Args:
+        labels: Labels from `cluster`.
+        embeddings: Original embeddings in the same order.
+        params: Run parameters.
+
+    Returns:
+        The labels unchanged.
+    """
+
+    return labels
+
+
+def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
+             params: ProcessingParameters) -> ClusteringResult:
+    """Describe given clusters with c-TF-IDF keywords, representative and sampled members.
+
+    BERTopic runs in manual mode: dimensionality reduction and clustering are replaced by pass-through
+    models and the labels are supplied as `y`, so BERTopic only renumbers clusters by size and
+    computes keywords. `y` must never reach a real UMAP model, which would turn it into supervised UMAP.
+
+    Args:
+        texts: Analysis texts in the same order as `embeddings`.
+        embeddings: L2-normalized float32 matrix `(n, d)`.
+        labels: Final cluster label per document; -1 marks an outlier.
+        params: Run parameters (seed for the member sample).
+
+    Returns:
+        Clusters renumbered by descending size, with keywords, representative and sampled members.
+    """
+
+    from bertopic import BERTopic
+    from bertopic.cluster import BaseCluster
+    from bertopic.dimensionality import BaseDimensionalityReduction
+    from sklearn.feature_extraction.text import CountVectorizer
+
+    model = BERTopic(
+        embedding_model=None,
+        umap_model=BaseDimensionalityReduction(),
+        hdbscan_model=BaseCluster(),
+        vectorizer_model=CountVectorizer(stop_words=STOP_WORDS, ngram_range=(1, 2), min_df=1),
+        # Without an embedding model BERTopic defaults to "english", which strips Vietnamese diacritics from keywords.
+        language="multilingual",
+        top_n_words=TOP_N_WORDS,
+        calculate_probabilities=False,
+        verbose=False,
+    )
+    final = [int(label) for label in model.fit_transform(list(texts), embeddings=embeddings, y=np.asarray(labels))[0]]
+    return _clusters(model, final, embeddings, params)
+
+
 def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
-    """Cluster documents and describe every cluster.
+    """Cluster documents and describe every cluster: reduce, cluster, merge, then describe.
 
     Args:
         texts: Analysis texts in the same order as `embeddings`.
@@ -87,28 +196,15 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
 
     if len(texts) != embeddings.shape[0]:
         raise ValueError("texts and embeddings must have the same length")
-    # UMAP needs more points than neighbors and components; HDBSCAN needs at least one possible cluster.
-    if len(texts) < max(params.min_cluster_size, params.umap_neighbors + 1, params.umap_components + 2):
+    if too_few_documents(len(texts), params):
         return ClusteringResult([], [-1] * len(texts), skipped_reason="TOO_FEW_DOCUMENTS")
-    from bertopic import BERTopic
-    from hdbscan import HDBSCAN
-    from sklearn.feature_extraction.text import CountVectorizer
-    from umap import UMAP
+    labels = merge(cluster(reduce(embeddings, params), params), embeddings, params)
+    return describe(texts, embeddings, labels, params)
 
-    model = BERTopic(
-        embedding_model=None,
-        umap_model=UMAP(n_neighbors=params.umap_neighbors, n_components=params.umap_components, min_dist=0.0,
-                        metric="cosine", random_state=params.seed, n_jobs=1),
-        hdbscan_model=HDBSCAN(min_cluster_size=params.min_cluster_size, min_samples=params.min_samples,
-                              metric="euclidean", cluster_selection_method="eom", prediction_data=True),
-        vectorizer_model=CountVectorizer(stop_words=STOP_WORDS, ngram_range=(1, 2), min_df=1),
-        # Without an embedding model BERTopic defaults to "english", which strips Vietnamese diacritics from keywords.
-        language="multilingual",
-        top_n_words=TOP_N_WORDS,
-        calculate_probabilities=False,
-        verbose=False,
-    )
-    labels = [int(label) for label in model.fit_transform(list(texts), embeddings=embeddings)[0]]
+
+def _clusters(model: object, labels: list[int], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
+    """Build cluster records from a fitted BERTopic model and its final labels."""
+
     members: dict[int, list[int]] = {}
     for index, label in enumerate(labels):
         if label >= 0:

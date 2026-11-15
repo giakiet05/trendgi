@@ -96,7 +96,7 @@ class WorkerHarness:
         return self.wait(snapshot["job_id"])
 
     def ingest_pipeline(self, previous_offsets: list[dict]) -> tuple[str, list[dict], dict[str, dict]]:
-        """Run SEAL_INPUT → INGEST → BUILD_DOCUMENTS like the Backend orchestrator.
+        """Run SEAL_INPUT → STORE_OBSERVATIONS → BUILD_DOCUMENTS like the Backend orchestrator.
 
         Returns:
             Run ID, sealed offsets and counts per step.
@@ -107,7 +107,7 @@ class WorkerHarness:
         assert seal["state"] == "COMPLETED", seal
         offsets = seal["result"]["output"]["offsets"]
         counts = {"SEAL_INPUT": seal["result"]["counts"]}
-        for step in ("INGEST", "BUILD_DOCUMENTS"):
+        for step in ("STORE_OBSERVATIONS", "BUILD_DOCUMENTS"):
             snapshot = self.run(run_id, step, {"kind": "INGEST", "offsets": offsets})
             assert snapshot["state"] == "COMPLETED", snapshot
             counts[step] = snapshot["result"]["counts"]

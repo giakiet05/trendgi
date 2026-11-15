@@ -12,7 +12,9 @@ from pydantic import ValidationError
 
 from trend_processor.config import EmbeddingSettings, Settings
 from trend_processor.processing.baseline_bertrend import classify_signals, popularity_series
-from trend_processor.processing.clustering import cluster_documents
+from trend_processor.processing.clustering import (
+    STOP_WORDS, TOP_N_WORDS, ClusteringResult, _clusters, cluster_documents,
+)
 from trend_processor.processing.embedding import EmbedderIdentity, ModalEmbedder, from_binary, identity_of, to_binary
 from trend_processor.processing.lifecycle import evaluate_topic, inactive_streak_after, next_trend_status, topic_conditions
 from trend_processor.processing.matching import CandidateTopic, match_clusters, new_topic_id
@@ -58,11 +60,15 @@ class SchemaTests(unittest.TestCase):
         """Processing steps take exactly evaluated_at and parameters for every run kind."""
 
         params = make_params().model_dump(mode="json")
-        for kind in ("INGEST", "REPROCESS", "EVALUATE"):
-            command = self.command("DISCOVER_TOPICS", kind=kind, evaluated_at=T.isoformat(), parameters=params)
-            self.assertEqual(command.input.parameters.trend_window_hours, 6)
+        steps = ("SELECT_DOCUMENTS", "EMBED_DOCUMENTS", "FILTER_OFF_QUERY", "CLUSTER_DOCUMENTS", "MATCH_TOPICS", "EVALUATE_TRENDS")
+        for step in steps:
+            for kind in ("INGEST", "REPROCESS", "EVALUATE"):
+                command = self.command(step, kind=kind, evaluated_at=T.isoformat(), parameters=params)
+                self.assertEqual(command.input.parameters.trend_window_hours, 6)
         with self.assertRaises(ValidationError):
             self.command("EMBED_DOCUMENTS", kind="EVALUATE", evaluated_at=T.isoformat())
+        with self.assertRaises(ValidationError):
+            self.command("DISCOVER_TOPICS", kind="EVALUATE", evaluated_at=T.isoformat(), parameters=params)
 
     def test_evaluate_runs_seal_only_the_time(self) -> None:
         """EVALUATE seals evaluated_at and never builds documents."""
@@ -187,11 +193,60 @@ class ClusteringTests(unittest.TestCase):
         again = cluster_documents(texts, np.stack(vectors), params)
         self.assertEqual([c.sample for c in again.clusters], [c.sample for c in result.clusters])
 
+    def test_split_functions_match_single_fit(self) -> None:
+        """reduce → cluster → merge → describe reproduces the former single BERTopic fit exactly."""
+
+        rng = np.random.default_rng(1)
+        groups = {"giá vàng tăng mạnh": (unit([1, 0, 0, 0, 0]), 35), "bão số năm đổ bộ": (unit([0, 1, 0, 0, 0]), 20),
+                  "hiến tạng cứu người": (unit([0, 0, 1, 0, 0]), 28), "concert bigbang hà nội": (unit([0, 0, 0, 1, 0]), 12)}
+        texts, vectors = [], []
+        for text, (center, size) in groups.items():
+            for index in range(size):
+                texts.append(f"{text} tin {index} {['sáng', 'chiều', 'tối'][index % 3]}")
+                vectors.append(unit(list(center + rng.normal(0, 0.05, 5))))
+        for index in range(15):
+            texts.append(f"chuyện linh tinh {index}")
+            vectors.append(unit(list(rng.normal(0, 1, 5))))
+        embeddings = np.stack(vectors).astype(np.float32)
+        params = make_params(min_cluster_size=8, min_samples=3, umap_neighbors=10, umap_components=3)
+        expected = _single_fit_reference(texts, embeddings, params)
+        actual = cluster_documents(texts, embeddings, params)
+        self.assertGreaterEqual(len(expected.clusters), 3)
+        self.assertEqual(actual.labels, expected.labels)
+        self.assertEqual(len(actual.clusters), len(expected.clusters))
+        for got, want in zip(actual.clusters, expected.clusters, strict=True):
+            self.assertEqual((got.label, got.members, got.representative, got.sample),
+                             (want.label, want.members, want.representative, want.sample))
+            self.assertEqual([term for term, _ in got.keywords], [term for term, _ in want.keywords])
+            np.testing.assert_allclose([w for _, w in got.keywords], [w for _, w in want.keywords], rtol=1e-6)
+            np.testing.assert_allclose(got.centroid, want.centroid, rtol=1e-6)
+
     def test_too_few_documents_skip(self) -> None:
         """Clustering is skipped instead of failing on tiny inputs."""
 
         result = cluster_documents(["a", "b"], np.eye(2, dtype=np.float32), make_params())
         self.assertEqual((result.clusters, result.labels, result.skipped_reason), ([], [-1, -1], "TOO_FEW_DOCUMENTS"))
+
+
+def _single_fit_reference(texts: list[str], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
+    """Run the former single BERTopic fit (UMAP + HDBSCAN inside BERTopic) as the parity reference."""
+
+    from bertopic import BERTopic
+    from hdbscan import HDBSCAN
+    from sklearn.feature_extraction.text import CountVectorizer
+    from umap import UMAP
+
+    model = BERTopic(
+        embedding_model=None,
+        umap_model=UMAP(n_neighbors=params.umap_neighbors, n_components=params.umap_components, min_dist=0.0,
+                        metric="cosine", random_state=params.seed, n_jobs=1),
+        hdbscan_model=HDBSCAN(min_cluster_size=params.min_cluster_size, min_samples=params.min_samples,
+                              metric="euclidean", cluster_selection_method="eom", prediction_data=True),
+        vectorizer_model=CountVectorizer(stop_words=STOP_WORDS, ngram_range=(1, 2), min_df=1),
+        language="multilingual", top_n_words=TOP_N_WORDS, calculate_probabilities=False, verbose=False,
+    )
+    labels = [int(label) for label in model.fit_transform(list(texts), embeddings=embeddings)[0]]
+    return _clusters(model, labels, embeddings, params)
 
 
 class MatchingTests(unittest.TestCase):
