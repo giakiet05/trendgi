@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -114,7 +115,8 @@ func TestCreateRunRequiresKeyAndMapsBody(t *testing.T) {
 		t.Fatalf("stages = %v", stages)
 	}
 	steps := stages[0].(map[string]any)["steps"].([]any)
-	if len(steps) != 3 || steps[0].(map[string]any)["status"] != "COMPLETED" || steps[2].(map[string]any)["status"] != "PENDING" {
+	if len(steps) != 3 || steps[0].(map[string]any)["status"] != "COMPLETED" || steps[2].(map[string]any)["status"] != "PENDING" ||
+		steps[1].(map[string]any)["name"] != "STORE_OBSERVATIONS" {
 		t.Fatalf("steps = %v", steps)
 	}
 	for _, tc := range []struct {
@@ -157,6 +159,7 @@ func TestControlRoutesAndErrors(t *testing.T) {
 		code   string
 	}{
 		{model.ErrControlConflict, 409, "PIPELINE_CONTROL_CONFLICT"},
+		{fmt.Errorf("retry: %w", model.ErrStepRetired), 409, "PIPELINE_STEP_RETIRED"},
 		{model.ErrRunAlreadyActive, 409, "PIPELINE_RUN_ALREADY_ACTIVE"},
 		{model.ErrRunNotFound, 404, "PIPELINE_RUN_NOT_FOUND"},
 		{model.ErrInvalidID, 400, "MALFORMED_REQUEST"},

@@ -286,7 +286,7 @@ func TestIngestRunsAllStepsAndNextRunContinuesOffsets(t *testing.T) {
 	}
 	h.worker.complete(sealedOffsets)
 	run = h.tick(run.ID)
-	if run.Sealed == nil || len(run.Sealed.Offsets) != 1 || run.PreprocessingVersion != "v1" || h.worker.last().Step != model.StepIngest {
+	if run.Sealed == nil || len(run.Sealed.Offsets) != 1 || run.PreprocessingVersion != "v1" || h.worker.last().Step != model.StepStoreObservations {
 		t.Fatalf("after seal: %+v", run)
 	}
 	var ingest model.JobInput
@@ -388,7 +388,7 @@ func TestFailureThenRetryReusesSealedInput(t *testing.T) {
 	}
 	retried := h.control(run.ID, model.ActionRetry)
 	retryJob := h.worker.last()
-	if retried.Status != model.RunRunning || retryJob.Step != model.StepIngest || retryJob.AttemptNumber != 2 || retryJob.JobID == failedJob.JobID || string(retryJob.Input) != string(failedJob.Input) {
+	if retried.Status != model.RunRunning || retryJob.Step != model.StepStoreObservations || retryJob.AttemptNumber != 2 || retryJob.JobID == failedJob.JobID || string(retryJob.Input) != string(failedJob.Input) {
 		t.Fatalf("retry: %s job=%+v", retried.Status, retryJob)
 	}
 	if retried.Steps[0].Attempts[0].Number != 1 || len(retried.Steps[0].Attempts) != 1 {
@@ -595,6 +595,10 @@ func (h *harness) drive(id string) (model.PipelineRun, map[model.StepName]model.
 	return run, inputs
 }
 
+// processingStepNames is the expected Processing stage order.
+var processingStepNames = []model.StepName{model.StepSelectDocuments, model.StepEmbedDocuments, model.StepFilterOffQuery,
+	model.StepClusterDocuments, model.StepMatchTopics, model.StepAnalyzeTopics, model.StepEvaluateTrends}
+
 func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 	params := processingParameters()
 	h := newHarnessWith(t, params)
@@ -607,7 +611,7 @@ func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 	for _, step := range run.Steps {
 		names = append(names, step.Name)
 	}
-	if !slices.Equal(names, []model.StepName{model.StepSealInput, model.StepEmbedDocuments, model.StepDiscoverTopics, model.StepEvaluateTrends}) {
+	if !slices.Equal(names, append([]model.StepName{model.StepSealInput}, processingStepNames...)) {
 		t.Fatalf("steps = %v", names)
 	}
 	params.Seed = 7 // a later config change must not affect the snapshot
@@ -618,8 +622,11 @@ func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 	if seal := inputs[model.StepSealInput]; seal.EvaluatedAt == nil || *seal.EvaluatedAt != "2026-11-10T08:00:00Z" || seal.Parameters != nil {
 		t.Fatalf("seal input = %+v", seal)
 	}
-	for _, step := range []model.StepName{model.StepEmbedDocuments, model.StepDiscoverTopics, model.StepEvaluateTrends} {
-		input := inputs[step]
+	for _, step := range processingStepNames {
+		input, ok := inputs[step]
+		if !ok {
+			t.Fatalf("%s was not dispatched", step)
+		}
 		if input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-10T08:00:00Z" || input.Parameters == nil || input.Parameters.Seed != 42 || input.Offsets != nil {
 			t.Fatalf("%s input = %+v", step, input)
 		}
@@ -636,7 +643,7 @@ func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 func TestIngestAppendsProcessingWhenEnabled(t *testing.T) {
 	h := newHarnessWith(t, processingParameters())
 	run := h.create(model.KindIngest, nil)
-	if len(run.Steps) != 6 || run.Parameters == nil {
+	if len(run.Steps) != 10 || run.Parameters == nil {
 		t.Fatalf("steps = %d parameters = %v", len(run.Steps), run.Parameters)
 	}
 	finished, inputs := h.drive(run.ID)
@@ -672,5 +679,36 @@ func TestEvaluateValidation(t *testing.T) {
 		if err := call(); !errors.As(err, &validation) {
 			t.Fatalf("%s: %v", name, err)
 		}
+	}
+}
+
+// TestRetryRejectsRetiredStep keeps a run that failed at a step removed from the
+// definition (DISCOVER_TOPICS) as history instead of dispatching a job the worker rejects.
+func TestRetryRejectsRetiredStep(t *testing.T) {
+	h := newHarnessWith(t, processingParameters())
+	ctx := context.Background()
+	at := h.now.Add(-time.Hour)
+	run := model.NewRun(key(), key(), model.KindEvaluate, nil, &at, processingParameters(), h.now)
+	run.Steps = []model.Step{
+		{Name: model.StepSealInput, Stage: model.StagePreprocessing, Status: model.StepCompleted, Attempts: []model.Attempt{}},
+		{Name: model.StepEmbedDocuments, Stage: model.StageProcessing, Status: model.StepCompleted, Attempts: []model.Attempt{}},
+		{Name: "DISCOVER_TOPICS", Stage: model.StageProcessing, Status: model.StepFailed, Attempts: []model.Attempt{{Number: 1, Status: model.StepFailed}}},
+		{Name: model.StepEvaluateTrends, Stage: model.StageProcessing, Status: model.StepPending, Attempts: []model.Attempt{}},
+	}
+	run.Status, run.Error = model.RunFailed, &model.RunError{Code: "STEP_FAILED"}
+	h.store.runs[run.ID] = cloneRun(run)
+
+	if _, err := h.service.Control(ctx, run.ID, model.ActionRetry, 0); !errors.Is(err, model.ErrStepRetired) {
+		t.Fatalf("retry retired step = %v", err)
+	}
+	stored, _ := h.store.FindByID(ctx, run.ID)
+	if stored.Status != model.RunFailed || stored.ControlRevision != 0 || len(h.worker.commands) != 0 {
+		t.Fatalf("retired retry changed the run: %s revision=%d commands=%d", stored.Status, stored.ControlRevision, len(h.worker.commands))
+	}
+	if _, err := h.service.Control(ctx, run.ID, model.ActionCancel, 0); !errors.Is(err, model.ErrControlConflict) {
+		t.Fatalf("other actions keep their rules: %v", err)
+	}
+	if _, err := h.service.Control(ctx, key(), model.ActionRetry, 0); !errors.Is(err, model.ErrRunNotFound) {
+		t.Fatalf("missing run = %v", err)
 	}
 }

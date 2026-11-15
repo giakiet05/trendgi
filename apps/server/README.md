@@ -303,9 +303,16 @@ Verified on 2026-11-12 in Docker with MongoDB 7: `go vet` and `go test -race -co
 
 ## Processing stage and analytics (2026-11-12, ADR-0012)
 
-- `PROCESSING_ENABLED=true` adds EMBED_DOCUMENTS → DISCOVER_TOPICS → EVALUATE_TRENDS to INGEST and REPROCESS runs and enables `kind: EVALUATE` (`POST /api/v1/pipeline/runs {kind:"EVALUATE", evaluated_at}`). Every other `PROCESSING_*` value is then required (no implicit defaults; trial values in `.env.example`); TrendScore values are optional and missing ones make scores null.
+- `PROCESSING_ENABLED=true` adds the Processing steps to INGEST and REPROCESS runs (see "Step split" below) and enables `kind: EVALUATE` (`POST /api/v1/pipeline/runs {kind:"EVALUATE", evaluated_at}`). Every other `PROCESSING_*` value is then required (no implicit defaults; trial values in `.env.example`); TrendScore values are optional and missing ones make scores null.
 - Parameters are copied into each run (`parameters`) and sent with every Processing job; retries reuse the snapshot.
 - EVALUATE rejects a future `evaluated_at` (`422`), a time earlier than the last completed evaluation (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`) and runs while Processing is disabled (`409 PIPELINE_PROCESSING_NOT_CONFIGURED`).
 - `GET /api/v1/analytics/snapshot` returns `{topics, trends, items, updated_at}` in the dashboard contract shape: the 300 most recently seen topics with their latest 24 observations, their trends, and evidence items built from observations. The Backend never writes these collections.
 
 Verified on 2026-11-12: `go vet` and `go test -count=1 ./...` pass in Docker with MongoDB 7 (including analytics and pipeline repository integration tests); `go test -race ./internal/...` passes on the host.
+
+## Step split and step-name migration (2026-11-15, ADR-0013)
+
+- Steps: PREPROCESSING `SEAL_INPUT → STORE_OBSERVATIONS → BUILD_DOCUMENTS` (REPROCESS: `SEAL_INPUT → BUILD_DOCUMENTS`; EVALUATE: `SEAL_INPUT`), then PROCESSING `SELECT_DOCUMENTS → EMBED_DOCUMENTS → FILTER_OFF_QUERY → CLUSTER_DOCUMENTS → MATCH_TOPICS → ANALYZE_TOPICS → EVALUATE_TRENDS`. The step formerly named `INGEST` is `STORE_OBSERVATIONS`; the run kind `INGEST` is unchanged. `DISCOVER_TOPICS` is retired.
+- A run's stages and steps are rendered from the steps stored when it was created, so older runs still show `DISCOVER_TOPICS` and its attempts.
+- Retrying a run whose unfinished step is no longer defined returns `409 PIPELINE_STEP_RETIRED` instead of dispatching a job the worker would reject.
+- `MIGRATE_PIPELINE_STEP_NAMES=1` opts bootstrap into renaming stored `steps.name` `INGEST` → `STORE_OBSERVATIONS` in `pipeline_runs`. It refuses while any pipeline run is unfinished, so stop backend writes first; re-running it is a no-op and `DISCOVER_TOPICS` history is left untouched. Example: `docker compose -f deploy/docker-compose.yml run --rm -e MIGRATE_PIPELINE_STEP_NAMES=1 server-bootstrap`.

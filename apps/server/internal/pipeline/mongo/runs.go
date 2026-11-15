@@ -44,6 +44,38 @@ func EnsureRunIndexes(ctx context.Context, database *mongo.Database) error {
 	return nil
 }
 
+// legacyIngestStep is the stored name of STORE_OBSERVATIONS before ADR-0013 renamed it.
+const legacyIngestStep model.StepName = "INGEST"
+
+// MigrateStepNames renames stored INGEST steps to STORE_OBSERVATIONS during an
+// offline maintenance window. Retired steps such as DISCOVER_TOPICS stay as history.
+//
+// It refuses to run while any pipeline run is unfinished, because the tracker
+// would otherwise dispatch the old step name; the caller must stop backend writes
+// first. Re-running it is a no-op.
+//
+// Returns the number of runs modified, or an error when MongoDB fails or a run is still active.
+func MigrateStepNames(ctx context.Context, database *mongo.Database) (int64, error) {
+	if database == nil {
+		return 0, errors.New("MongoDB database is required")
+	}
+	collection := database.Collection(runsCollection)
+	active, err := collection.CountDocuments(ctx, bson.M{"status": bson.M{"$in": model.ActiveRunStatuses()}})
+	if err != nil {
+		return 0, fmt.Errorf("check active pipeline runs before step name migration: %w", err)
+	}
+	if active != 0 {
+		return 0, errors.New("pipeline step name migration requires no unfinished pipeline runs and stopped backend writes")
+	}
+	result, err := collection.UpdateMany(ctx, bson.M{"steps.name": legacyIngestStep},
+		bson.M{"$set": bson.M{"steps.$[step].name": model.StepStoreObservations}},
+		options.UpdateMany().SetArrayFilters([]any{bson.M{"step.name": legacyIngestStep}}))
+	if err != nil {
+		return 0, fmt.Errorf("rename pipeline ingest steps: %w", err)
+	}
+	return result.ModifiedCount, nil
+}
+
 // Create inserts a run, or returns the run already created for the same command ID.
 //
 // Returns:

@@ -56,6 +56,8 @@ const (
 	ErrorCodePipelineRunAlreadyActive ErrorCode = "PIPELINE_RUN_ALREADY_ACTIVE"
 	// ErrorCodePipelineControlConflict identifies a stale revision or an invalid run transition.
 	ErrorCodePipelineControlConflict ErrorCode = "PIPELINE_CONTROL_CONFLICT"
+	// ErrorCodePipelineStepRetired rejects retrying a run stopped at a step removed from the pipeline definition.
+	ErrorCodePipelineStepRetired ErrorCode = "PIPELINE_STEP_RETIRED"
 	// ErrorCodePipelineProcessingNotConfigured rejects EVALUATE runs while Processing is disabled.
 	ErrorCodePipelineProcessingNotConfigured ErrorCode = "PIPELINE_PROCESSING_NOT_CONFIGURED"
 	// ErrorCodePipelineEvaluationOutOfOrder rejects an evaluation time earlier than the last completed one.

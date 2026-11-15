@@ -20,6 +20,7 @@ func main() {
 }
 
 // run loads server environment and ensures scraper indexes without seeding records.
+// Opt-in offline migrations: MIGRATE_RUN_CONTROL_INDEX=1 and MIGRATE_PIPELINE_STEP_NAMES=1.
 func run() (exitCode int) {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg, err := config.Load()
@@ -67,6 +68,14 @@ func run() (exitCode int) {
 	if err := pipelinemongo.EnsureRunIndexes(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap pipeline run indexes", "error", err)
 		return 1
+	}
+	if os.Getenv("MIGRATE_PIPELINE_STEP_NAMES") == "1" {
+		renamed, err := pipelinemongo.MigrateStepNames(ctx, client.Database())
+		if err != nil {
+			logger.Error("failed to migrate pipeline step names", "error", err)
+			return 1
+		}
+		logger.Info("pipeline step names migrated", "from", "INGEST", "to", "STORE_OBSERVATIONS", "runs_modified", renamed)
 	}
 	logger.Info("scraper control and pipeline indexes are ready")
 	return 0

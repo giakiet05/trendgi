@@ -82,20 +82,29 @@ const (
 // StepName identifies a worker step.
 type StepName string
 
-// Steps implemented by the Processor worker.
+// Steps implemented by the Processor worker. Runs created before a step was
+// retired (for example DISCOVER_TOPICS) keep its name in their stored history.
 const (
-	StepSealInput      StepName = "SEAL_INPUT"
-	StepIngest         StepName = "INGEST"
-	StepBuildDocuments StepName = "BUILD_DOCUMENTS"
-	StepEmbedDocuments StepName = "EMBED_DOCUMENTS"
-	StepDiscoverTopics StepName = "DISCOVER_TOPICS"
-	StepEvaluateTrends StepName = "EVALUATE_TRENDS"
+	StepSealInput         StepName = "SEAL_INPUT"
+	StepStoreObservations StepName = "STORE_OBSERVATIONS"
+	StepBuildDocuments    StepName = "BUILD_DOCUMENTS"
+	StepSelectDocuments   StepName = "SELECT_DOCUMENTS"
+	StepEmbedDocuments    StepName = "EMBED_DOCUMENTS"
+	StepFilterOffQuery    StepName = "FILTER_OFF_QUERY"
+	StepClusterDocuments  StepName = "CLUSTER_DOCUMENTS"
+	StepMatchTopics       StepName = "MATCH_TOPICS"
+	StepAnalyzeTopics     StepName = "ANALYZE_TOPICS"
+	StepEvaluateTrends    StepName = "EVALUATE_TRENDS"
 )
 
-// IsProcessing reports whether the step belongs to the Processing stage (input: evaluated_at + parameters).
-func (s StepName) IsProcessing() bool {
-	return s == StepEmbedDocuments || s == StepDiscoverTopics || s == StepEvaluateTrends
+// processingSteps is the ordered Processing stage of every pipeline kind.
+var processingSteps = []StepName{
+	StepSelectDocuments, StepEmbedDocuments, StepFilterOffQuery, StepClusterDocuments,
+	StepMatchTopics, StepAnalyzeTopics, StepEvaluateTrends,
 }
+
+// IsProcessing reports whether the step belongs to the Processing stage (input: evaluated_at + parameters).
+func (s StepName) IsProcessing() bool { return slices.Contains(processingSteps, s) }
 
 // StageDefinition lists the ordered steps of one stage.
 type StageDefinition struct {
@@ -106,7 +115,7 @@ type StageDefinition struct {
 // Definition returns the ordered stages of a pipeline kind. Processing steps are
 // included only when Processing is enabled; otherwise the stage stays empty ("Not configured").
 func Definition(kind Kind, processing bool) []StageDefinition {
-	preprocessing := []StepName{StepSealInput, StepIngest, StepBuildDocuments}
+	preprocessing := []StepName{StepSealInput, StepStoreObservations, StepBuildDocuments}
 	switch kind {
 	case KindReprocess:
 		preprocessing = []StepName{StepSealInput, StepBuildDocuments}
@@ -115,7 +124,7 @@ func Definition(kind Kind, processing bool) []StageDefinition {
 	}
 	var steps []StepName
 	if processing {
-		steps = []StepName{StepEmbedDocuments, StepDiscoverTopics, StepEvaluateTrends}
+		steps = slices.Clone(processingSteps)
 	}
 	return []StageDefinition{{Stage: StagePreprocessing, Steps: preprocessing}, {Stage: StageProcessing, Steps: steps}}
 }
@@ -232,6 +241,22 @@ func (r *PipelineRun) CurrentStep() *Step {
 		}
 	}
 	return nil
+}
+
+// RetiredStep returns the current step when it is no longer part of the run's
+// pipeline definition (a step removed after the run was created), or nil otherwise.
+// Such a run cannot be retried because the worker no longer implements the step.
+func (r *PipelineRun) RetiredStep() *Step {
+	step := r.CurrentStep()
+	if step == nil {
+		return nil
+	}
+	for _, stage := range Definition(r.Kind, r.Parameters != nil) {
+		if slices.Contains(stage.Steps, step.Name) {
+			return nil
+		}
+	}
+	return step
 }
 
 // SameCommand reports whether a replayed create request matches this run's intent.

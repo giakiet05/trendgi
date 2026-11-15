@@ -150,3 +150,62 @@ func TestRunRepositoryControlRetryAndHistory(t *testing.T) {
 		t.Fatalf("active: %+v %v", active, err)
 	}
 }
+
+// TestMigrateStepNames renames stored INGEST steps only when no run is unfinished,
+// keeps retired DISCOVER_TOPICS history and is idempotent.
+func TestMigrateStepNames(t *testing.T) {
+	repository := newRunRepository(t)
+	ctx := context.Background()
+	database := repository.collection.Database()
+	now := time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC)
+	legacy := model.NewRun(newID(), newID(), model.KindIngest, nil, nil, &model.ProcessingParameters{}, now)
+	legacy.Steps = []model.Step{
+		{Name: "SEAL_INPUT", Stage: model.StagePreprocessing, Status: model.StepCompleted, Attempts: []model.Attempt{}},
+		{Name: "INGEST", Stage: model.StagePreprocessing, Status: model.StepCompleted, Attempts: []model.Attempt{{Number: 1, JobID: "job-1", Status: model.StepCompleted}}},
+		{Name: "BUILD_DOCUMENTS", Stage: model.StagePreprocessing, Status: model.StepCompleted, Attempts: []model.Attempt{}},
+		{Name: "DISCOVER_TOPICS", Stage: model.StageProcessing, Status: model.StepCompleted, Attempts: []model.Attempt{}},
+	}
+	if _, _, err := repository.Create(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	reprocess := model.NewRun(newID(), newID(), model.KindReprocess, nil, nil, nil, now)
+	reprocess.Status = model.RunFailed
+	if _, err := repository.collection.InsertOne(ctx, reprocess); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := MigrateStepNames(ctx, database); err == nil {
+		t.Fatal("migration accepted an unfinished run")
+	}
+	if stored, _ := repository.FindByID(ctx, legacy.ID); stored.Steps[1].Name != "INGEST" {
+		t.Fatal("refused migration must not rename steps")
+	}
+	legacy.Status = model.RunCompleted
+	if _, err := repository.Save(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if modified, err := MigrateStepNames(ctx, database); err != nil || modified != 1 {
+		t.Fatalf("migrate: modified=%d err=%v", modified, err)
+	}
+	if modified, err := MigrateStepNames(ctx, database); err != nil || modified != 0 {
+		t.Fatalf("second migrate: modified=%d err=%v", modified, err)
+	}
+	stored, err := repository.FindByID(ctx, legacy.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []model.StepName{}
+	for _, step := range stored.Steps {
+		names = append(names, step.Name)
+	}
+	want := []model.StepName{model.StepSealInput, model.StepStoreObservations, model.StepBuildDocuments, "DISCOVER_TOPICS"}
+	if fmt.Sprint(names) != fmt.Sprint(want) || len(stored.Steps[1].Attempts) != 1 || stored.Steps[1].Attempts[0].JobID != "job-1" {
+		t.Fatalf("migrated steps = %v attempts=%+v", names, stored.Steps[1].Attempts)
+	}
+	if untouched, _ := repository.FindByID(ctx, reprocess.ID); untouched.Revision != reprocess.Revision || len(untouched.Steps) != 2 {
+		t.Fatalf("run without INGEST changed: %+v", untouched)
+	}
+	if _, err := MigrateStepNames(ctx, nil); err == nil {
+		t.Fatal("nil database accepted")
+	}
+}
