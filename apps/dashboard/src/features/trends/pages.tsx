@@ -7,7 +7,7 @@ import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, trendSortOptions } from '../analytics/filters';
-import { EvidenceCards } from '../analytics/parts';
+import { EvidenceCards, topicTitle } from '../analytics/parts';
 
 export const trendStatuses = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
 
@@ -92,7 +92,7 @@ export function TrendDetailPage() {
       <Panel title="Assessment signals">
         <div className="component-grid">{([['Burst', latest?.burst], ['Velocity', latest?.velocity], ['Spread', latest?.spread]] as const).map(([label, value]) => <div key={label}><span>{label}</span><strong>{number(value)}</strong></div>)}</div>
         <ul className="clean-list">{latest?.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
-        <div className="related-topic"><small>RELATED TOPIC</small><Link to={`/user/topics/${trend.topic_id}`}>{topic?.name || trend.topic_id}</Link></div>
+        <div className="related-topic"><small>RELATED TOPIC</small><Link to={`/user/topics/${trend.topic_id}`}>{topic ? topicTitle(topic) : trend.topic_id}</Link></div>
       </Panel>
     </div>
     <Panel title="Evidence" description="Posts selected as evidence for this episode."><EvidenceCards items={data.items.filter(item => trend.evidence_ids.includes(item.id))}/></Panel>

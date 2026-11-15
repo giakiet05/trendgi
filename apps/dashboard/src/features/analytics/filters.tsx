@@ -16,14 +16,14 @@ export const trendSortOptions: SortOptions = [['updated', 'Recently updated'], [
  */
 export function AnalyticsFilters({ params, set, clear, statuses, risk = false, topics, sortOptions, search = true, dates = true }: {
   params: URLSearchParams; set: (key: string, value: string) => void; clear: () => void; statuses?: string[]; risk?: boolean;
-  topics?: { id: string; name: string }[]; sortOptions?: SortOptions; search?: boolean; dates?: boolean;
+  topics?: { id: string; name: string; analysis?: { name: string | null } | null }[]; sortOptions?: SortOptions; search?: boolean; dates?: boolean;
 }) {
   return <div className="filters">
     {search && <label className="search-field"><Search size={16}/><input aria-label="Search" placeholder="Search…" value={params.get('q') || ''} onChange={event => set('q', event.target.value)}/></label>}
     <Field label="Source"><select value={params.get('source') || ''} onChange={event => set('source', event.target.value)}><option value="">All sources</option>{sources.map(source => <option value={source} key={source}>{sourceNames[source]}</option>)}</select></Field>
     {statuses && <Field label="Status"><select value={params.get('status') || ''} onChange={event => set('status', event.target.value)}><option value="">All statuses</option>{statuses.map(status => <option key={status} value={status}>{statusNames[status]}</option>)}</select></Field>}
     {risk && <Field label="Risk"><select value={params.get('risk') || ''} onChange={event => set('risk', event.target.value)}><option value="">All levels</option>{['LOW', 'MEDIUM', 'HIGH'].map(value => <option key={value} value={value}>{statusNames[value]}</option>)}<option value="NONE">Not analyzed</option></select></Field>}
-    {topics && <Field label="Topic"><select value={params.get('topic') || ''} onChange={event => set('topic', event.target.value)}><option value="">All topics</option><option value="unassigned">Unassigned</option>{topics.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</select></Field>}
+    {topics && <Field label="Topic"><select value={params.get('topic') || ''} onChange={event => set('topic', event.target.value)}><option value="">All topics</option><option value="unassigned">Unassigned</option>{topics.map(topic => <option key={topic.id} value={topic.id}>{topic.analysis?.name || topic.name}</option>)}</select></Field>}
     {dates && <Field label="From date"><input type="date" aria-label="From date" value={params.get('from') || ''} onChange={event => set('from', event.target.value)}/></Field>}
     {dates && <Field label="To date"><input type="date" aria-label="To date" value={params.get('to') || ''} min={params.get('from') || undefined} onChange={event => set('to', event.target.value)}/></Field>}
     {sortOptions && <Field label="Sort by"><select value={params.get('sort') || sortOptions[0][0]} onChange={event => set('sort', event.target.value)}>{sortOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>}

@@ -37,20 +37,28 @@ export interface TopicObservation { id: string; at: string; status: TopicStatus;
 export interface TopicKeyword { term: string; weight: number }
 /** Member documents published on one local day (YYYY-MM-DD, UTC+7), per source. */
 export interface TopicDay { date: string; counts: Partial<Record<Source, number>> }
+/** LLM coherence judgement of a cluster (Decisions API). */
+export type TopicCoherence = 'COHERENT' | 'MIXED' | 'INCOHERENT';
+/** What kind of subject a cluster is about (Decisions API). */
+export type TopicScope = 'EVENT' | 'GENERAL' | 'COMMERCIAL' | 'CHITCHAT';
+/** ANALYZE_TOPICS result: Vietnamese name and summary, coherence and scope with probabilities; `flagged` marks a likely junk cluster. */
+export interface TopicAnalysis { name: string | null; summary: string | null; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; flagged: boolean | null; model: string; analyzed_at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[] }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null }
 export interface TrendObservation { at: string; status: TrendStatus; score: number | null; burst: number | null; velocity: number | null; spread: number | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
 export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: { summary: string; sentiment: { positive: number; neutral: number; negative: number }; risk: 'LOW' | 'MEDIUM' | 'HIGH'; recommendations: string[]; generated_at: string; model: string } | null }
 /** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
 export type PipelineStage = 'PREPROCESSING' | 'PROCESSING';
-export type PipelineStepName = 'SEAL_INPUT' | 'INGEST' | 'BUILD_DOCUMENTS' | 'EMBED_DOCUMENTS' | 'DISCOVER_TOPICS' | 'EVALUATE_TRENDS';
+/** `DISCOVER_TOPICS` is retired (split by ADR-0013) and only appears in runs created before the split. */
+export type PipelineStepName = 'SEAL_INPUT' | 'STORE_OBSERVATIONS' | 'BUILD_DOCUMENTS' | 'SELECT_DOCUMENTS' | 'EMBED_DOCUMENTS' | 'FILTER_OFF_QUERY'
+  | 'CLUSTER_DOCUMENTS' | 'MATCH_TOPICS' | 'ANALYZE_TOPICS' | 'EVALUATE_TRENDS' | 'DISCOVER_TOPICS';
 export type StepStatus = 'PENDING' | 'QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN';
 export type PipelineAction = 'pause' | 'resume' | 'cancel' | 'retry';
 /** Preprocessing steps per kind; Processing steps follow when the Backend has Processing enabled. */
-export const stepsByKind: Record<PipelineKind, PipelineStepName[]> = { INGEST: ['SEAL_INPUT', 'INGEST', 'BUILD_DOCUMENTS'], REPROCESS: ['SEAL_INPUT', 'BUILD_DOCUMENTS'], EVALUATE: ['SEAL_INPUT'] };
-export const processingSteps: PipelineStepName[] = ['EMBED_DOCUMENTS', 'DISCOVER_TOPICS', 'EVALUATE_TRENDS'];
+export const stepsByKind: Record<PipelineKind, PipelineStepName[]> = { INGEST: ['SEAL_INPUT', 'STORE_OBSERVATIONS', 'BUILD_DOCUMENTS'], REPROCESS: ['SEAL_INPUT', 'BUILD_DOCUMENTS'], EVALUATE: ['SEAL_INPUT'] };
+export const processingSteps: PipelineStepName[] = ['SELECT_DOCUMENTS', 'EMBED_DOCUMENTS', 'FILTER_OFF_QUERY', 'CLUSTER_DOCUMENTS', 'MATCH_TOPICS', 'ANALYZE_TOPICS', 'EVALUATE_TRENDS'];
 export interface Offset { topic: string; partition: number; start_offset: number; end_offset: number }
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
 export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
@@ -66,7 +74,7 @@ export interface PartitionBacklog { topic: string; partition: number; low: numbe
 /** Kafka events not yet ingested, computed from watermarks and the last completed ingest run; `available` is false when Kafka could not be read. */
 export interface KafkaBacklog { available: boolean; pending: number; expired: number; partitions: PartitionBacklog[] }
 export interface PipelineSummary { observations: number; items: number; documents: { version: string; documents: number; empty_text: number; short_text: number }[]; latest_run: PipelineRun | null; active_run: PipelineRun | null; backlog: KafkaBacklog }
-export interface DemoState { version: 4; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; updated_at: string }
+export interface DemoState { version: 5; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; updated_at: string }
 
 /** Identify executions that still occupy their source, including parked runs. */
 export function isActiveRun(status: RunStatus | undefined): boolean {

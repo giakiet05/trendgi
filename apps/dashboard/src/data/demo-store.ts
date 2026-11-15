@@ -2,9 +2,9 @@ import { createDemoState } from './fixtures';
 import { isActiveRun, sources, type DemoState } from './contracts';
 import { advanceDemoRun } from './demo-pipeline';
 
-const storageKey = 'thesis.dashboard.demo.v4';
+const storageKey = 'thesis.dashboard.demo.v5';
 // Older stores used retired Processor shapes; they are dropped instead of being reported as damaged.
-const retiredStorageKeys = ['thesis.dashboard.demo.v1', 'thesis.dashboard.demo.v2', 'thesis.dashboard.demo.v3'];
+const retiredStorageKeys = ['thesis.dashboard.demo.v1', 'thesis.dashboard.demo.v2', 'thesis.dashboard.demo.v3', 'thesis.dashboard.demo.v4'];
 let cached: DemoState | undefined;
 let storageWarning: string | null = null;
 const listeners = new Set<() => void>();
@@ -13,7 +13,7 @@ const listeners = new Set<() => void>();
 function validState(value: unknown): value is DemoState {
   if (!value || typeof value !== 'object') return false;
   const record = value as Record<string, unknown>;
-  return record.version === 4 && typeof record.updated_at === 'string' && ['configs', 'seeds', 'keywords', 'runs', 'topics', 'trends', 'items', 'pipelineRuns'].every(key => Array.isArray(record[key])) &&
+  return record.version === 5 && typeof record.updated_at === 'string' && ['configs', 'seeds', 'keywords', 'runs', 'topics', 'trends', 'items', 'pipelineRuns'].every(key => Array.isArray(record[key])) &&
     (record.configs as DemoState['configs']).length === 4 && (record.configs as DemoState['configs']).every(c => c && sources.includes(c.source) && typeof c.revision === 'number' && c.schedule && typeof c.schedule.timezone === 'string') &&
     (record.topics as DemoState['topics']).every(t => t && typeof t.name === 'string' && typeof t.size === 'number' && [t.observations, t.keywords, t.daily, t.representative_ids, t.sample_ids].every(Array.isArray)) &&
     (record.trends as DemoState['trends']).every(t => t && typeof t.title === 'string' && Array.isArray(t.observations)) &&

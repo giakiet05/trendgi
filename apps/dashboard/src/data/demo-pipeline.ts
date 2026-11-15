@@ -5,12 +5,16 @@ import { isActiveRun, processingSteps, sources, stepsByKind, type DemoState, typ
 /** Simulated step duration; long enough to pause or cancel from the UI. */
 export const DEMO_STEP_MS = 1500;
 const demoOffsets = sources.map(source => ({ topic: `raw-${source}`, partition: 0, start_offset: 1200, end_offset: 1450 }));
-const demoCounts: Record<PipelineStepName, Record<string, number>> = {
+const demoCounts: Partial<Record<PipelineStepName, Record<string, number>>> = {
   SEAL_INPUT: { partitions: 4, records_sealed: 1000, expired_records: 0, offset_resets: 0 },
-  INGEST: { records_read: 1000, accepted: 992, replayed: 6, rejected_INVALID_CONTRACT: 2, items_written: 940, published_at_conflicts: 0 },
+  STORE_OBSERVATIONS: { records_read: 1000, accepted: 992, replayed: 6, rejected_INVALID_CONTRACT: 2, items_written: 940, published_at_conflicts: 0 },
   BUILD_DOCUMENTS: { items_selected: 940, documents_written: 940, empty_text: 7, short_text: 31, transcript_borrowed: 3 },
-  EMBED_DOCUMENTS: { documents_eligible: 6200, embeddings_reused: 5260, embeddings_created: 940 },
-  DISCOVER_TOPICS: { documents_clustered: 6200, clusters: 42, outliers: 410, topics_created: 5, topics_matched: 37, candidate_topics: 40 },
+  SELECT_DOCUMENTS: { documents_selected: 6200, documents_excluded_reply: 410, documents_excluded_short_text: 120, documents_excluded_bot_author: 64 },
+  EMBED_DOCUMENTS: { documents_eligible: 6200, embeddings_reused: 5260, embeddings_created: 940, queries: 12, query_embeddings_created: 1 },
+  FILTER_OFF_QUERY: { documents_scored: 2400, documents_off_query: 380, documents_kept: 5820 },
+  CLUSTER_DOCUMENTS: { documents_clustered: 5820, clusters: 42, outliers: 410 },
+  MATCH_TOPICS: { topics_created: 5, topics_matched: 37, candidate_topics: 40 },
+  ANALYZE_TOPICS: { topics_analyzed: 9, topics_reused: 33, topics_flagged: 3, topics_coherent: 30, topics_mixed: 9, topics_incoherent: 3, llm_input_tokens: 31000, llm_output_tokens: 2100 },
   EVALUATE_TRENDS: { topics_evaluated: 44, topics_potential_topic: 6, topics_low_potential: 30, topics_insufficient_data: 8, trends_created: 2, trends_rising: 3, trends_falling: 2, trends_archived: 0 },
 };
 
@@ -32,10 +36,10 @@ export function demoPipelineRuns(at: (hoursAgo: number) => string): PipelineRun[
   const ingest = skeleton('INGEST', null, at(2), uuid());
   const [seal, ing, build] = ingest.stages[0].steps;
   Object.assign(seal, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(2), at(2), { counts: demoCounts.SEAL_INPUT })] });
-  Object.assign(ing, { status: 'COMPLETED', attempts: [attempt(1, 'FAILED', at(2), at(1.98), { error: { code: 'INTERRUPTED', message: 'The worker shut down during the job.' } }), attempt(2, 'COMPLETED', at(1.9), at(1.88), { counts: demoCounts.INGEST })] });
+  Object.assign(ing, { status: 'COMPLETED', attempts: [attempt(1, 'FAILED', at(2), at(1.98), { error: { code: 'INTERRUPTED', message: 'The worker shut down during the job.' } }), attempt(2, 'COMPLETED', at(1.9), at(1.88), { counts: demoCounts.STORE_OBSERVATIONS })] });
   Object.assign(build, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1.88), at(1.87), { counts: demoCounts.BUILD_DOCUMENTS })] });
   ingest.stages[1].steps.forEach((step, index) => Object.assign(step, { status: 'COMPLETED',
-    attempts: [attempt(1, 'COMPLETED', at(1.87 - index * 0.01), at(1.86 - index * 0.01), { counts: demoCounts[step.name] })] }));
+    attempts: [attempt(1, 'COMPLETED', at(1.87 - index * 0.01), at(1.86 - index * 0.01), { counts: demoCounts[step.name] ?? null })] }));
   Object.assign(ingest, { status: 'COMPLETED', sealed: { offsets: demoOffsets, criteria: null, evaluated_at: at(2) }, preprocessing_version: 'v1', started_at: at(2), finished_at: at(1.84), control_revision: 1, control_action: 'retry' });
   const criteria: PipelineCriteria = { sources: null, last_seen_from: at(48), last_seen_until: at(1) };
   const reprocess = skeleton('REPROCESS', criteria, at(1), uuid());
@@ -112,7 +116,7 @@ export function advanceDemoRun(run: PipelineRun, now: number): boolean {
       finish(run, 'CANCELLED', at);
       return true;
     }
-    Object.assign(last, { status: 'COMPLETED', finished_at: at, counts: demoCounts[step.name] }); step.status = 'COMPLETED';
+    Object.assign(last, { status: 'COMPLETED', finished_at: at, counts: demoCounts[step.name] ?? null }); step.status = 'COMPLETED';
     if (step.name === 'SEAL_INPUT') run.sealed = { offsets: run.kind === 'INGEST' ? demoOffsets : [], criteria: run.criteria, evaluated_at: run.evaluated_at ?? at };
     run.preprocessing_version = 'v1';
     step = currentStep(run);

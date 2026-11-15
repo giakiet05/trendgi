@@ -6,7 +6,7 @@ import { itemTitle } from '../src/lib/format';
 async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
 
 /** Read only synthetic browser fixtures, never real service credentials. */
-async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v4'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v4')!));}
+async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v5'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v5')!));}
 
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});
@@ -110,12 +110,19 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(4);
   });
 
+  test('shows the LLM analysis of topics and hides flagged ones on request',async({page})=>{
+    await page.goto('/user/topics');const data=await demoData(page);const flagged=data.topics.find(t=>t.analysis?.flagged)!;
+    await page.goto(`/user/topics/${flagged.id}`);await expect(page.getByRole('heading',{level:1})).toContainText(flagged.analysis!.name!);
+    await expect(page.getByText('Flagged as a likely incoherent cluster')).toBeVisible();await expect(page.getByText(flagged.analysis!.summary!)).toBeVisible();
+    await page.goto(`/user/topics?q=${encodeURIComponent(flagged.analysis!.name!)}`);await expect(page.locator('tbody tr')).toHaveCount(1);
+    await page.getByLabel('Hide topics flagged as incoherent').click();await expect(page.getByLabel('Hide topics flagged as incoherent')).toBeChecked();await expect(page.getByText('No matching topics')).toBeVisible();
+  });
   test('evaluates trends at a chosen time and runs the processing stage',async({page})=>{
     await page.goto('/admin/pipeline');await page.getByRole('button',{name:'Evaluate at…'}).click();
     const now=new Date(Date.now()-5*60_000),local=new Date(now.getTime()-now.getTimezoneOffset()*60_000).toISOString().slice(0,16);
     await page.getByLabel('Evaluation time T').fill(local);await page.getByRole('button',{name:'Start evaluation'}).click();
     await expect(page).toHaveURL(/\/admin\/pipeline\/runs\//);await expect(page.getByRole('heading',{level:1})).toContainText('Evaluate');
-    await expect(page.locator('.ci-step').filter({hasText:'Evaluate trends'})).toContainText('Completed',{timeout:15000});
+    await expect(page.locator('.ci-step').filter({hasText:'Evaluate trends'})).toContainText('Completed',{timeout:30000});
     await page.goto('/user/trends');await expect(page.getByRole('heading',{level:1,name:'Trends'})).toBeVisible();await expect(page.locator('tbody tr').first()).toBeVisible();
   });
 
@@ -123,16 +130,16 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/pipeline');await expect(page.getByRole('heading',{level:1,name:'Pipeline'})).toBeVisible();
     await expect(page.getByRole('heading',{name:'Kafka backlog'})).toBeVisible();await expect(page.locator('.detail-pair').filter({hasText:'Pending events'})).toContainText(/[1-9]/);
     await page.getByRole('button',{name:'Run ingest'}).click();await expect(page).toHaveURL(/\/admin\/pipeline\/runs\//);
-    await expect(page.getByRole('region',{name:'Processing',exact:true})).toContainText('Discover topics');
+    await expect(page.getByRole('region',{name:'Processing',exact:true})).toContainText('Cluster documents');
     await page.getByRole('button',{name:'Pause after this step'}).click();
     await expect(page.getByRole('button',{name:'Resume'})).toBeVisible({timeout:10000});
     await expect(page.locator('.ci-step').filter({hasText:'Seal input'})).toContainText('Completed');
-    await expect(page.locator('.ci-step').filter({hasText:'Ingest raw events'})).toContainText('Pending');
+    await expect(page.locator('.ci-step').filter({hasText:'Store observations'})).toContainText('Pending');
     await page.getByRole('button',{name:'Resume'}).click();
-    await expect(page.locator('.ci-step').filter({hasText:'Ingest raw events'})).toContainText('Running');
+    await expect(page.locator('.ci-step').filter({hasText:'Store observations'})).toContainText('Running');
     await page.getByRole('button',{name:'Cancel run'}).click();await page.getByRole('button',{name:'Confirm cancellation'}).click();
     await expect(page.getByRole('heading',{level:1})).toBeVisible();await expect(page.locator('.page-heading,.stats-grid,main').first()).toBeVisible();
-    await expect(page.locator('.ci-step').filter({hasText:'Ingest raw events'})).toContainText('Cancelled',{timeout:10000});
+    await expect(page.locator('.ci-step').filter({hasText:'Store observations'})).toContainText('Cancelled',{timeout:10000});
     await page.goto('/admin/pipeline?status=FAILED');await page.locator('tbody .record-row .record-title').first().click();
     await page.locator('.ci-step').filter({hasText:'Build documents'}).click();await expect(page.locator('tbody').last()).toContainText('STEP_FAILED');
     await page.getByRole('button',{name:'Retry failed step'}).click();

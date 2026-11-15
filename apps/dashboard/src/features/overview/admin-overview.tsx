@@ -9,7 +9,7 @@ import { runSteps } from '../../data/demo-pipeline';
 import type { PipelineSummary } from '../../data/contracts';
 import { Badge, PageHeading, Panel, QueryState, Time } from '../../components/ui';
 import { RunFeed, ScraperCards } from '../scrapers/tiles';
-import { runLabel, stepNames } from '../pipeline/pages';
+import { runLabel, stepLabel } from '../pipeline/pages';
 import { kindIcons, stepIcons } from '../pipeline/icons';
 import { useSummaries } from '../scrapers/hooks';
 import { date, number } from '../../lib/format';
@@ -27,8 +27,8 @@ function PipelineStrip({ summary }: { summary: PipelineSummary }) {
         <Badge value={last.status}/>
         <span className="muted strip-time"><Time value={last.requested_at}/></span>
       </div>
-      <ol className="strip-steps">{runSteps(last).map(step => <li key={step.name} className={`strip-step ${step.status.toLowerCase()}`} title={`${stepNames[step.name]} · ${step.status.toLowerCase()}`}>
-        {stepIcons[step.name]}<span>{stepNames[step.name]}</span>
+      <ol className="strip-steps">{runSteps(last).map(step => <li key={step.name} className={`strip-step ${step.status.toLowerCase()}`} title={`${stepLabel(step.name)} · ${step.status.toLowerCase()}`}>
+        {stepIcons[step.name] ?? null}<span>{stepLabel(step.name)}</span>
       </li>)}</ol>
       {last.kind === 'EVALUATE' && <p className="muted strip-note">Evaluated at T = {date(last.sealed?.evaluated_at ?? last.evaluated_at)}</p>}
     </RecordCard> : <p className="muted">No pipeline run yet.</p>}

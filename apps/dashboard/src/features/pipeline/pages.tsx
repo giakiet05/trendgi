@@ -14,22 +14,34 @@ import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
 
-export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', INGEST: 'Ingest raw events', BUILD_DOCUMENTS: 'Build documents',
-  EMBED_DOCUMENTS: 'Embed documents', DISCOVER_TOPICS: 'Discover topics', EVALUATE_TRENDS: 'Evaluate trends' };
+export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', STORE_OBSERVATIONS: 'Store observations', BUILD_DOCUMENTS: 'Build documents',
+  SELECT_DOCUMENTS: 'Select documents', EMBED_DOCUMENTS: 'Embed documents', FILTER_OFF_QUERY: 'Filter off-query posts', CLUSTER_DOCUMENTS: 'Cluster documents',
+  MATCH_TOPICS: 'Match topics', ANALYZE_TOPICS: 'Analyze topics', EVALUATE_TRENDS: 'Evaluate trends', DISCOVER_TOPICS: 'Discover topics (retired)' };
 const stepDescriptions: Record<PipelineStepName, string> = {
   SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window, and the evaluation time T',
-  INGEST: 'Validate events, store observations and items',
+  STORE_OBSERVATIONS: 'Validate raw events, store observations and items',
   BUILD_DOCUMENTS: 'Clean and compose analysis text',
-  EMBED_DOCUMENTS: 'Encode documents of the cluster window that have no vector yet',
-  DISCOVER_TOPICS: 'Cluster with BERTopic and keep topic IDs stable across runs',
+  SELECT_DOCUMENTS: 'Freeze documents of the cluster window without junk flags',
+  EMBED_DOCUMENTS: 'Encode selected documents and search queries that have no vector yet',
+  FILTER_OFF_QUERY: 'Drop keyword-search posts far from their query',
+  CLUSTER_DOCUMENTS: 'UMAP, HDBSCAN and c-TF-IDF keywords on stored vectors',
+  MATCH_TOPICS: 'Match clusters to existing topics so topic IDs stay stable',
+  ANALYZE_TOPICS: 'LLM scores coherence and scope, and names and summarizes topics',
   EVALUATE_TRENDS: 'Observe topics at T, score them and advance trend lifecycles',
+  DISCOVER_TOPICS: 'Former single topic step, split into select, filter, cluster and match',
 };
+
+/** Label of a step, falling back to its raw name for names this dashboard does not know. */
+export function stepLabel(name: string): string { return (stepNames as Record<string, string>)[name] ?? name; }
 const stageNames = { PREPROCESSING: 'Preprocessing', PROCESSING: 'Processing' };
 const counterNames: Record<string, string> = {
   partitions: 'Partitions', records_sealed: 'Records sealed', expired_records: 'Expired before ingest', offset_resets: 'Offset resets',
   records_read: 'Records read', accepted: 'Accepted', replayed: 'Replayed (already stored)', items_written: 'Items updated', published_at_conflicts: 'Publication-time conflicts',
   items_selected: 'Items selected', documents_written: 'Documents written', empty_text: 'Empty text', short_text: 'Short text', transcript_borrowed: 'Transcript from older observation',
-  documents_eligible: 'Documents in the cluster window', embeddings_reused: 'Vectors reused', embeddings_created: 'Vectors created',
+  documents_selected: 'Documents selected', documents_eligible: 'Documents to embed', embeddings_reused: 'Vectors reused', embeddings_created: 'Vectors created',
+  queries: 'Search queries', query_embeddings_created: 'Query vectors created',
+  documents_scored: 'Posts scored against their query', documents_off_query: 'Off-query posts excluded', documents_kept: 'Documents kept',
+  topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_flagged: 'Topics flagged incoherent', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens',
   documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', topics_created: 'New topics', topics_matched: 'Matched topics', candidate_topics: 'Candidate topics',
   topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
 };
@@ -38,7 +50,7 @@ const POLL_MS = 2000;
 /** Human label for a counter, including per-reason rejection counters. */
 function counterName(key: string): string {
   if (counterNames[key]) return counterNames[key];
-  for (const [prefix, label] of [['rejected_', 'Rejected'], ['topics_', 'Topics'], ['trends_', 'Trends']] as const) {
+  for (const [prefix, label] of [['rejected_', 'Rejected'], ['documents_excluded_', 'Excluded'], ['topics_', 'Topics'], ['trends_', 'Trends']] as const) {
     if (key.startsWith(prefix)) return `${label} · ${key.slice(prefix.length).replaceAll('_', ' ').toLowerCase()}`;
   }
   return key;
@@ -48,7 +60,7 @@ function counterName(key: string): string {
 function runOutput(run: PipelineRun): string {
   if (run.kind === 'EVALUATE') return `T = ${date(run.sealed?.evaluated_at ?? run.evaluated_at)}`;
   const documents = stepCounts(run, 'BUILD_DOCUMENTS')?.documents_written;
-  const accepted = run.kind === 'INGEST' ? stepCounts(run, 'INGEST')?.accepted : undefined;
+  const accepted = run.kind === 'INGEST' ? stepCounts(run, 'STORE_OBSERVATIONS')?.accepted : undefined;
   const parts = [accepted != null ? `${number(accepted)} events` : null, documents != null ? `${number(documents)} documents` : null].filter(Boolean);
   return parts.length ? parts.join(' · ') : '—';
 }
@@ -128,7 +140,7 @@ function BacklogPanel({ backlog }: { backlog: KafkaBacklog }) {
 
 /** Compact per-step status markers for tables. */
 function StepDots({ steps }: { steps: PipelineStep[] }) {
-  return <span className="step-dots" aria-label={steps.map(s => `${stepNames[s.name]}: ${s.status}`).join(', ')}>{steps.map(step => <span key={step.name} className={`step-dot ${step.status.toLowerCase()}`} title={`${stepNames[step.name]} · ${step.status}`}/>)}</span>;
+  return <span className="step-dots" aria-label={steps.map(s => `${stepLabel(s.name)}: ${s.status}`).join(', ')}>{steps.map(step => <span key={step.name} className={`step-dot ${step.status.toLowerCase()}`} title={`${stepLabel(step.name)} · ${step.status}`}/>)}</span>;
 }
 
 /** Start buttons: ingest directly, reprocess through a window form. */
@@ -205,7 +217,7 @@ function RunView({ run }: { run: PipelineRun }) {
         <h3>{stageNames[stage.name]}</h3>
         {stage.steps.length ? <ol className="ci-steps">{stage.steps.map(step => { const last = step.attempts.at(-1); return <li key={step.name}>
           <button type="button" title={stepDescriptions[step.name]} className={`ci-step ${step.status.toLowerCase()} ${focus?.name === step.name ? 'selected' : ''}`} aria-pressed={focus?.name === step.name} onClick={() => setSelected(step.name)}>
-            <span className="ci-step-title"><span className="step-icon">{stepIcons[step.name]}</span>{stepNames[step.name]}</span>
+            <span className="ci-step-title"><span className="step-icon">{stepIcons[step.name] ?? null}</span>{stepLabel(step.name)}</span>
             <Badge value={step.status === 'PENDING' ? 'NOT_STARTED' : step.status}>{step.status === 'PENDING' ? 'Pending' : undefined}</Badge>
             <small>{last ? `${last.number > 1 ? `Attempt ${last.number} · ` : ''}${elapsed(last.started_at, last.finished_at)}` : 'Not started'}</small>
           </button>
@@ -230,10 +242,10 @@ function RunView({ run }: { run: PipelineRun }) {
 function StepDetail({ run, step }: { run: PipelineRun; step: PipelineStep }) {
   const last = step.attempts.at(-1), counts = last?.counts ?? last?.progress;
   return <div className="two-col">
-    <Panel title={`${stepNames[step.name]} · counters`} description={last?.counts ? 'From the latest attempt.' : last?.progress ? 'Live progress of the running attempt.' : 'Counters appear when the step reports them.'}>
+    <Panel title={`${stepLabel(step.name)} · counters`} description={last?.counts ? 'From the latest attempt.' : last?.progress ? 'Live progress of the running attempt.' : 'Counters appear when the step reports them.'}>
       {counts ? <div className="counter-grid">{Object.entries(counts).map(([key, value]) => <div key={key}><strong>{number(value)}</strong><span>{counterName(key)}</span></div>)}</div> : <Empty title="No counters yet" description="Counters appear once the step reports progress or completes."/>}
     </Panel>
-    <Panel title={`${stepNames[step.name]} · attempts`} description={run.status === 'FAILED' || run.status === 'UNKNOWN' ? 'Retry adds a new attempt to the step that did not complete.' : 'Every attempt is kept.'}>
+    <Panel title={`${stepLabel(step.name)} · attempts`} description={run.status === 'FAILED' || run.status === 'UNKNOWN' ? 'Retry adds a new attempt to the step that did not complete.' : 'Every attempt is kept.'}>
       {step.attempts.length ? <div className="table-wrap"><table><thead><tr><th>Attempt</th><th>Status</th><th>Started</th><th>Duration</th><th>Error</th></tr></thead><tbody>
         {step.attempts.map(a => <tr key={a.job_id}><td>#{a.number}<small><code>{a.job_id.slice(-8)}</code></small></td><td><Badge value={a.status}/></td><td className="nowrap">{date(a.started_at)}</td><td>{elapsed(a.started_at, a.finished_at)}</td><td>{a.error ? <><strong>{a.error.code}</strong><small>{a.error.message}</small></> : 'None'}</td></tr>)}
       </tbody></table></div> : <Empty title="Not dispatched yet" description="The step starts after the previous step completes and the run is not paused."/>}

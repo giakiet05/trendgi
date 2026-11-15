@@ -7,6 +7,7 @@ import { Badge, Empty, PageHeading, Panel, Stat, QueryState } from '../../compon
 import { ActivityBars, DailySourceBars, SourceChart, SourceMix } from '../../components/charts';
 import { date, number } from '../../lib/format';
 import { filterTrends, noTrendsYet, TrendTable } from '../trends/pages';
+import { topicTitle } from '../analytics/parts';
 
 /** Sum per-source counts of all topics: posts that belong to some topic. */
 function sourceTotals(topics: Topic[]): Partial<Record<Source, number>> {
@@ -44,7 +45,7 @@ export function UserOverview() {
     <div className="two-col wide-left">
       <Panel title="Largest topics" description="Topics with the most posts." action={<Link className="text-link" to="/user/topics">All topics <ArrowRight size={14}/></Link>}>
         {largest.length ? <ol className="topic-ranking">{largest.map(topic => <li key={topic.id}>
-          <Link className="record-title" to={`/user/topics/${topic.id}`}>{topic.name}</Link>
+          <Link className="record-title" to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link>
           <SourceMix counts={topic.sources}/>
           <strong className="numeric">{number(topic.size)}</strong>
         </li>)}</ol> : <Empty title="No topics yet" description="Topics appear after the first pipeline run with the Processing stage."/>}

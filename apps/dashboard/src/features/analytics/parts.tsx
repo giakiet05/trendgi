@@ -1,9 +1,25 @@
 import { ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
 import { RecordCard } from '../../components/records';
-import { Empty, SourceBadge } from '../../components/ui';
-import type { Item, Topic, TopicKeyword } from '../../data/contracts';
-import { date, excerpt, itemTitle, number, safeLink } from '../../lib/format';
+import { Badge, Empty, SourceBadge } from '../../components/ui';
+import type { Item, Topic, TopicAnalysis, TopicKeyword } from '../../data/contracts';
+import { date, excerpt, itemTitle, number, percent, safeLink } from '../../lib/format';
+
+/** Readable topic title: the LLM name when the topic has been analyzed, otherwise its top keywords. */
+export function topicTitle(topic: Pick<Topic, 'name' | 'analysis'>): string { return topic.analysis?.name || topic.name; }
+
+/** Coherence probabilities in one line, for tooltips and the analysis panel. */
+export function coherenceOdds(analysis: TopicAnalysis): string {
+  const p = analysis.coherence_probabilities;
+  return `Coherent ${percent(p.COHERENT ?? null)} · mixed ${percent(p.MIXED ?? null)} · incoherent ${percent(p.INCOHERENT ?? null)}`;
+}
+
+/** Warn about clusters the LLM judged mixed or flagged as incoherent; coherent or unanalyzed topics show nothing. */
+export function CoherenceBadge({ analysis }: { analysis?: TopicAnalysis | null }) {
+  if (!analysis) return null;
+  const value = analysis.flagged ? 'INCOHERENT' : analysis.coherence === 'MIXED' ? 'MIXED' : null;
+  return value ? <span className="coherence-badge" title={coherenceOdds(analysis)}><Badge value={value}/></span> : null;
+}
 
 /** Total posts per day of a topic, oldest first, for sparklines. */
 export function dailyTotals(topic: Topic): number[] {
