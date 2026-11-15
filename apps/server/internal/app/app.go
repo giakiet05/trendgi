@@ -16,6 +16,7 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline"
+	"github.com/giakiet05/thesis/apps/server/internal/proposal"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper"
 )
 
@@ -64,6 +65,12 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build analytics module: %w", err))
 	}
 
+	proposalModule, err := proposal.NewModule(mongoClient.Database(), logger)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build keyword proposal module: %w", err))
+	}
+
 	router, err := httpserver.NewRouter(httpserver.Dependencies{
 		Logger:           logger,
 		ReadinessTimeout: cfg.HTTP.ReadinessTimeout,
@@ -95,6 +102,10 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	if err := analyticsHandler.RegisterRoutes(api.Group("/analytics")); err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("register analytics routes: %w", err))
+	}
+	if err := proposalModule.RegisterRoutes(api.Group("/keyword-proposals")); err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("register keyword proposal routes: %w", err))
 	}
 
 	return &Application{

@@ -1,0 +1,106 @@
+// Package proposalmongo persists keyword proposals in the collection the Processor writes.
+package proposalmongo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/giakiet05/thesis/apps/server/internal/proposal/model"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+// Collection is shared with the Processor, which creates its indexes and inserts PENDING proposals.
+const Collection = "keyword_proposals"
+
+// Repository reads proposals and applies decisions with compare-and-set on the revision.
+type Repository struct{ collection *mongo.Collection }
+
+// NewRepository binds the collection without performing I/O; a nil database fails.
+func NewRepository(database *mongo.Database) (*Repository, error) {
+	if database == nil {
+		return nil, errors.New("MongoDB database is required")
+	}
+	return &Repository{collection: database.Collection(Collection)}, nil
+}
+
+// List returns proposals newest first with the matching total.
+func (r *Repository) List(ctx context.Context, query model.ListOptions) (model.Page, error) {
+	if err := model.ValidateListOptions(query); err != nil {
+		return model.Page{}, err
+	}
+	filter := bson.M{}
+	if query.Status != "" {
+		filter["status"] = query.Status
+	}
+	total, err := r.collection.CountDocuments(ctx, filter)
+	if err != nil {
+		return model.Page{}, classify(ctx, "count keyword proposals", err)
+	}
+	cursor, err := r.collection.Find(ctx, filter, options.Find().
+		SetSort(bson.D{{Key: "created_at", Value: -1}, {Key: "_id", Value: 1}}).
+		SetSkip((query.PageNumber-1)*query.PageSize).SetLimit(query.PageSize))
+	if err != nil {
+		return model.Page{}, classify(ctx, "list keyword proposals", err)
+	}
+	items := []model.KeywordProposal{}
+	if err := cursor.All(ctx, &items); err != nil {
+		return model.Page{}, classify(ctx, "decode keyword proposals", err)
+	}
+	return model.Page{Items: items, TotalItems: total}, nil
+}
+
+// FindByID returns one proposal or ErrProposalNotFound.
+func (r *Repository) FindByID(ctx context.Context, id string) (model.KeywordProposal, error) {
+	var proposal model.KeywordProposal
+	err := r.collection.FindOne(ctx, bson.M{"_id": id}).Decode(&proposal)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return proposal, model.ErrProposalNotFound
+	}
+	if err != nil {
+		return proposal, classify(ctx, "find keyword proposal", err)
+	}
+	return proposal, nil
+}
+
+// Decide applies a decision only while the proposal is PENDING at the expected revision.
+//
+// Returns the updated proposal with the next revision, ErrProposalNotFound for a
+// missing proposal, or ErrDecisionConflict with the current proposal when another
+// decision or writer changed it first.
+func (r *Repository) Decide(ctx context.Context, id string, expected int64, decision model.Decision) (model.KeywordProposal, error) {
+	set := bson.M{"status": decision.Status, "decided_at": decision.DecidedAt}
+	if len(decision.Keywords) > 0 {
+		set["keywords"] = decision.Keywords
+	}
+	var proposal model.KeywordProposal
+	err := r.collection.FindOneAndUpdate(ctx,
+		bson.M{"_id": id, "status": model.StatusPending, "revision": expected},
+		bson.M{"$set": set, "$inc": bson.M{"revision": 1}},
+		options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&proposal)
+	if err == nil {
+		return proposal, nil
+	}
+	if !errors.Is(err, mongo.ErrNoDocuments) {
+		return proposal, classify(ctx, "decide keyword proposal", err)
+	}
+	current, findErr := r.FindByID(ctx, id)
+	if findErr != nil {
+		return current, findErr
+	}
+	return current, model.ErrDecisionConflict
+}
+
+// classify keeps context errors and maps transient driver failures to ErrDatabaseUnavailable.
+func classify(ctx context.Context, operation string, err error) error {
+	switch {
+	case ctx.Err() != nil:
+		return fmt.Errorf("%s: %w", operation, ctx.Err())
+	case mongo.IsNetworkError(err), mongo.IsTimeout(err):
+		return fmt.Errorf("%s: %w", operation, errors.Join(model.ErrDatabaseUnavailable, err))
+	default:
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+}

@@ -65,3 +65,10 @@ const (
 	// ErrorCodeItemDocumentNotFound identifies a missing preprocessed item document.
 	ErrorCodeItemDocumentNotFound ErrorCode = "ITEM_DOCUMENT_NOT_FOUND"
 )
+
+const (
+	// ErrorCodeKeywordProposalNotFound identifies a missing keyword proposal.
+	ErrorCodeKeywordProposalNotFound ErrorCode = "KEYWORD_PROPOSAL_NOT_FOUND"
+	// ErrorCodeKeywordProposalConflict identifies a proposal already decided or a stale expected revision.
+	ErrorCodeKeywordProposalConflict ErrorCode = "KEYWORD_PROPOSAL_CONFLICT"
+)

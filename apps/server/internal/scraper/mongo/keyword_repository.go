@@ -28,6 +28,20 @@ func (r *KeywordRepository) FindActive(ctx context.Context, source model.Source)
 	return items, nil
 }
 
+// FindByQuery returns the keyword of a source with exactly this normalized query.
+// A missing keyword returns ErrKeywordNotFound.
+func (r *KeywordRepository) FindByQuery(ctx context.Context, source model.Source, query string) (model.ScraperKeyword, error) {
+	var keyword model.ScraperKeyword
+	err := r.collection.FindOne(ctx, bson.M{"source": source, "query": query}).Decode(&keyword)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return model.ScraperKeyword{}, model.ErrKeywordNotFound
+	}
+	if err != nil {
+		return model.ScraperKeyword{}, classifyMongoError(ctx, "find keyword by query", err)
+	}
+	return keyword, nil
+}
+
 // KeywordRepository implements source-local keyword persistence in MongoDB.
 type KeywordRepository struct {
 	collection *mongo.Collection
