@@ -117,7 +117,7 @@ def cluster(reduced: np.ndarray, params: ProcessingParameters) -> np.ndarray:
     from hdbscan import HDBSCAN
 
     model = HDBSCAN(min_cluster_size=params.min_cluster_size, min_samples=params.min_samples,
-                    metric="euclidean", cluster_selection_method="eom", prediction_data=True)
+                    metric="euclidean", cluster_selection_method=params.cluster_selection_method or "eom", prediction_data=True)
     model.fit(reduced)
     return np.asarray(model.labels_, dtype=int)
 

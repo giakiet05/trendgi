@@ -223,6 +223,21 @@ class ClusteringTests(unittest.TestCase):
             np.testing.assert_allclose([w for _, w in got.keywords], [w for _, w in want.keywords], rtol=1e-6)
             np.testing.assert_allclose(got.centroid, want.centroid, rtol=1e-6)
 
+    def test_leaf_selection_is_configurable(self) -> None:
+        """`cluster_selection_method` accepts eom or leaf (None keeps eom) and rejects anything else."""
+
+        rng = np.random.default_rng(3)
+        texts, vectors = [], []
+        for text, center in {"giá vàng": unit([1, 0, 0, 0]), "bão lũ": unit([0, 1, 0, 0])}.items():
+            for index in range(15):
+                texts.append(f"{text} {index}")
+                vectors.append(unit(list(center + rng.normal(0, 0.02, 4))))
+        leaf = cluster_documents(texts, np.stack(vectors), make_params(min_cluster_size=8, umap_neighbors=8, cluster_selection_method="leaf"))
+        self.assertEqual(len(leaf.clusters), 2)
+        self.assertIsNone(make_params().cluster_selection_method)
+        with self.assertRaises(ValidationError):
+            make_params(cluster_selection_method="dbscan")
+
     def test_too_few_documents_skip(self) -> None:
         """Clustering is skipped instead of failing on tiny inputs."""
 

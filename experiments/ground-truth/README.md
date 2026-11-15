@@ -310,6 +310,28 @@ bigbang now merges with chit-chat in every seed (bigbang F1 0.39); that is a clu
 cluster merging and `min_cluster_size` tuning, not an input problem. Seed variance also drops sharply
 (F1 sd 0.004).
 
+## HDBSCAN parameters (v0.2 round 3, 15/11/2026)
+
+Document v3 with transcripts, five seeds per configuration, UMAP cached (`experiments/lab/runs/t7-*`):
+
+| configuration | P | R | F1 | junk weighted | target unclustered | ARI | clusters | bigbang P |
+|---|---|---|---|---|---|---|---|---|
+| base (`min_cluster_size` 150, `min_samples` 5, eom) | 0.769 ± 0.013 | 0.914 ± 0.006 | 0.811 ± 0.009 | 0.357 ± 0.057 | 0.098 | 0.840 | 28.8 | 0.25 |
+| `min_cluster_size` 100 | **0.804 ± 0.017** | 0.912 ± 0.007 | **0.841 ± 0.016** | 0.279 ± 0.120 | 0.096 | 0.837 | 40.6 | 0.56 |
+| `min_cluster_size` 200 | 0.769 ± 0.013 | 0.914 ± 0.006 | 0.811 ± 0.009 | 0.331 ± 0.001 | 0.098 | 0.840 | 24.8 | 0.25 |
+| `min_samples` 2 | 0.770 ± 0.013 | 0.914 ± 0.006 | 0.811 ± 0.011 | 0.359 ± 0.056 | 0.096 | 0.839 | 28.6 | 0.24 |
+| `min_samples` 10 | 0.769 ± 0.014 | 0.914 ± 0.006 | 0.811 ± 0.009 | 0.357 ± 0.057 | 0.098 | 0.840 | 29.2 | 0.24 |
+| `min_samples` 20 | 0.768 ± 0.009 | 0.914 ± 0.006 | 0.811 ± 0.007 | 0.382 ± 0.071 | 0.098 | 0.840 | 27.2 | 0.25 |
+| leaf, `min_cluster_size` 150 | 0.839 ± 0.019 | 0.778 ± 0.032 | 0.766 ± 0.022 | 0.207 ± 0.078 | 0.217 | 0.611 | 41.6 | 0.73 |
+| leaf, `min_cluster_size` 100 | 0.860 ± 0.031 | 0.616 ± 0.054 | 0.672 ± 0.032 | 0.181 ± 0.080 | 0.306 | 0.408 | 59.2 | 0.83 |
+
+- `min_samples` has no effect in this range. `min_cluster_size` 200 only removes a few small clusters.
+- `min_cluster_size` 100 raises precision and F1 by about 0.03 (two to three standard deviations) at the
+  same recall: bigbang is separated from chit-chat in more seeds (precision 0.25 → 0.56). Junk is lower on
+  average but varies a lot between seeds.
+- Leaf selection isolates bigbang best and lets the least junk in, but splits target topics: recall falls
+  to 0.78 / 0.62 and a fifth to a third of target documents end unclustered. Not usable as is.
+
 ## Commands
 
 Run from the repository root. Database commands need the deploy stack (`deploy/docker-compose.yml`,

@@ -153,6 +153,8 @@ class ProcessingParameters(Closed):
     topic_match_threshold: float = Field(gt=0, le=1)
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
+    # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.
+    cluster_selection_method: Literal["eom", "leaf"] | None = None
     score: ScoreParameters
     lifecycle: LifecycleParameters
 
