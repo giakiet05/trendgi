@@ -10,10 +10,11 @@ from openai.types.decision import Decision
 
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import (
-    QUESTIONS, AnalyzerIdentity, AnalyzerResult, Judgement, OpenAITopicAnalyzer, TopicDescription, TopicInput, judgement_from,
-    render_evidence,
+    QUESTIONS, AnalyzerIdentity, AnalyzerResult, Judgement, OpenAITopicAnalyzer, TopicDescription, TopicInput, clean_queries,
+    judgement_from, normalize_query, render_evidence,
 )
-from trend_processor.steps.analyze_topics import analysis_document, jaccard, needs_analysis
+from trend_processor.steps.analyze_topics import analysis_document, jaccard, needs_analysis, proposes_keywords
+from trend_processor.storage.processing import proposal_id
 
 ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "4000",
        "LLM_TIMEOUT_SECONDS": "120", "LLM_REANALYZE_JACCARD": "0.7", "LLM_INCOHERENT_FLAG_MIN": "0.5"}
@@ -94,7 +95,9 @@ class AnalyzerTests(unittest.TestCase):
         coherence = {"type": "choice", "name": "coherence", "choice": "MIXED", "confidence": 0.55,
                      "probabilities": [{"value": "COHERENT", "probability": 0.3}, {"value": "MIXED", "probability": 0.55},
                                        {"value": "INCOHERENT", "probability": 0.15}]}
-        client = FakeClient(decision(coherence), response(parsed=TopicDescription(name="Giá vàng tăng", summary="Bài nói về giá vàng.")))
+        described = TopicDescription(name="Giá vàng tăng", summary="Bài nói về giá vàng.",
+                                     search_queries=["Giá  Vàng hôm nay", "giá vàng hôm nay", "  ", "vàng SJC", "vàng nhẫn", "thừa"])
+        client = FakeClient(decision(coherence), response(parsed=described))
         result = OpenAITopicAnalyzer(self.settings, client).analyze(TOPIC)
         decided, responded = client.calls["decisions"], client.calls["responses"]
         self.assertEqual((decided["model"], [q["name"] for q in decided["questions"]]), ("gpt-6-luna", ["coherence", "scope"]))
@@ -107,6 +110,8 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual((result.coherence.choice, result.coherence.probabilities["INCOHERENT"]), ("MIXED", 0.15))
         self.assertEqual(result.scope.choice, "EVENT")
         self.assertEqual(result.usage, {"input_tokens": 1900, "cached_tokens": 300, "output_tokens": 150, "reasoning_tokens": 60})
+        self.assertEqual(result.search_queries, ("giá vàng hôm nay", "vàng sjc", "vàng nhẫn"))
+        self.assertIn("search_queries", responded["instructions"])
 
     def test_refusals_and_incomplete_output(self) -> None:
         """A refused question or description is recorded per part; a truncated response is INCOMPLETE."""
@@ -114,17 +119,27 @@ class AnalyzerTests(unittest.TestCase):
         refused = OpenAITopicAnalyzer(self.settings, FakeClient(decision(), response(refusal=True))).analyze(TOPIC)
         self.assertEqual((refused.coherence.status, refused.scope.status, refused.description_status), ("REFUSED", "OK", "REFUSED"))
         truncated = OpenAITopicAnalyzer(self.settings, FakeClient(decision(), response(incomplete="max_output_tokens"))).analyze(TOPIC)
-        self.assertEqual((truncated.description_status, truncated.incomplete_reason, truncated.name),
-                         ("INCOMPLETE", "max_output_tokens", None))
+        self.assertEqual((truncated.description_status, truncated.incomplete_reason, truncated.name, truncated.search_queries),
+                         ("INCOMPLETE", "max_output_tokens", None, ()))
 
     def test_description_schema_is_valid_for_strict_mode(self) -> None:
         """The SDK turns TopicDescription into a strict schema: every field required, no extras, no length keywords."""
 
         schema = to_strict_json_schema(TopicDescription)
         self.assertEqual((schema["type"], sorted(schema["required"]), schema["additionalProperties"]),
-                         ("object", ["name", "summary"], False))
+                         ("object", ["name", "search_queries", "summary"], False))
         for spec in schema["properties"].values():
-            self.assertEqual(set(spec) - {"title", "type", "description"}, set())
+            self.assertEqual(set(spec) - {"title", "type", "description", "items"}, set())
+        self.assertEqual(schema["properties"]["search_queries"]["items"], {"type": "string"})
+
+    def test_queries_are_normalized_like_server_keywords(self) -> None:
+        """Lowercase, collapsed whitespace, 1 to 200 characters; duplicates dropped and at most three kept."""
+
+        self.assertEqual(normalize_query("  Bão   Yagi\tmiền Bắc "), "bão yagi miền bắc")
+        self.assertIsNone(normalize_query(" \n "))
+        self.assertEqual(normalize_query("ạ" * 200), "ạ" * 200)
+        self.assertIsNone(normalize_query("ạ" * 201))
+        self.assertEqual(clean_queries(["A", "a", "b", "", "c", "d"]), ("a", "b", "c"))
 
     def test_evidence_and_questions(self) -> None:
         """Posts are clipped and whitespace-collapsed; every choice has a description."""
@@ -168,7 +183,25 @@ class PolicyTests(unittest.TestCase):
         stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
         self.assertIsNone(stored["flagged"])
         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
-                         (self.identity.key, "r", "topic-analysis-v1"))
+                         (self.identity.key, "r", "topic-analysis-v2"))
+
+    def test_only_coherent_unflagged_events_propose_keywords(self) -> None:
+        """Proposals need COHERENT, flagged exactly False, scope EVENT and at least one query."""
+
+        eligible = {"coherence": "COHERENT", "flagged": False, "scope": "EVENT", "search_queries": ["bão yagi"]}
+        self.assertTrue(proposes_keywords(eligible))
+        for change in ({"coherence": "MIXED"}, {"flagged": True}, {"flagged": None}, {"scope": "GENERAL"}, {"search_queries": []}):
+            self.assertFalse(proposes_keywords({**eligible, **change}), change)
+        result = AnalyzerResult("OK", "Tên", "Tóm tắt", None, Judgement("OK", "COHERENT", 0.9, {"INCOHERENT": 0.01}),
+                                Judgement("OK", "EVENT", 0.9, {"EVENT": 0.9}), {}, ("bão yagi",))
+        self.assertTrue(proposes_keywords(analysis_document(result, self.identity, run_id="r", flag_min=0.5)))
+
+    def test_proposal_id_is_deterministic(self) -> None:
+        """The same query always maps to the same UUIDv5."""
+
+        self.assertEqual(proposal_id("bão yagi"), proposal_id("bão yagi"))
+        self.assertNotEqual(proposal_id("bão yagi"), proposal_id("bão yagi 2"))
+        self.assertEqual(proposal_id("bão yagi")[14], "5")
 
 
 if __name__ == "__main__":

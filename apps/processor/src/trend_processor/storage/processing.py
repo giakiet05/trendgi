@@ -6,6 +6,7 @@ Every write uses deterministic IDs so a retried step overwrites its own earlier 
 from __future__ import annotations
 
 import hashlib
+import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -14,6 +15,7 @@ from bson.binary import Binary
 from pymongo import ASCENDING, IndexModel, ReplaceOne, UpdateOne
 from pymongo.collection import Collection
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from trend_processor.preprocessing.cleaning import EXCLUDING_FLAGS
 from trend_processor.processing.embedding import from_binary, to_binary
@@ -29,6 +31,10 @@ TRENDS = "trends"
 TREND_OBSERVATIONS = "trend_observations"
 RUN_DOCUMENTS = "run_documents"
 RUN_CLUSTERS = "run_clusters"
+KEYWORD_PROPOSALS = "keyword_proposals"
+# Owned by the server; the processor only reads it to skip queries that are already crawled.
+SCRAPER_KEYWORDS = "scraper_keywords"
+PROPOSAL_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "urn:trend-processor:keyword-proposal")
 
 LOOKUP_BATCH = 1000
 OFF_QUERY = "off_query"
@@ -67,6 +73,62 @@ def ensure_processing_indexes(db: Database) -> None:
         IndexModel([("run_id", ASCENDING), ("excluded_reason", ASCENDING)], name="run_excluded"),
     ])
     db[RUN_CLUSTERS].create_indexes([IndexModel([("run_id", ASCENDING), ("label", ASCENDING)], name="run_label")])
+    # Unique on the query, whatever the status: a rejected query is never proposed again.
+    db[KEYWORD_PROPOSALS].create_indexes([
+        IndexModel([("query", ASCENDING)], name="query_unique", unique=True),
+        IndexModel([("status", ASCENDING), ("created_at", ASCENDING)], name="status_created"),
+    ])
+
+
+def proposal_id(query: str) -> str:
+    """Return the deterministic proposal ID of a normalized query.
+
+    Args:
+        query: Normalized search query.
+
+    Returns:
+        UUIDv5 string, so a retried step targets the same document.
+    """
+
+    return str(uuid.uuid5(PROPOSAL_NAMESPACE, query))
+
+
+def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coherence: str, queries: Sequence[str],
+                     run_id: str, created_at: datetime) -> int:
+    """Insert PENDING keyword proposals for queries that are neither crawled nor proposed before.
+
+    Args:
+        db: Processor database (shared with the server).
+        topic_id: Topic the queries describe.
+        topic_name: LLM name of the topic.
+        coherence: Coherence level of the topic.
+        queries: Normalized search queries.
+        run_id: Run that produced them.
+        created_at: Creation time.
+
+    Returns:
+        Number of proposals created; existing proposals of any status are left untouched.
+
+    Raises:
+        pymongo.errors.PyMongoError: A read or write failed.
+    """
+
+    if not queries:
+        return 0
+    crawled = {row["query"] for row in db[SCRAPER_KEYWORDS].find({"query": {"$in": list(queries)}}, projection={"query": 1})}
+    created = 0
+    for query in queries:
+        if query in crawled:
+            continue
+        document = {"topic_id": topic_id, "query": query, "status": "PENDING", "topic_name": topic_name, "coherence": coherence,
+                    "created_by_run_id": run_id, "created_at": created_at, "revision": 0}
+        try:
+            result = db[KEYWORD_PROPOSALS].update_one({"_id": proposal_id(query)}, {"$setOnInsert": document}, upsert=True)
+        except DuplicateKeyError:
+            # A concurrent writer inserted the same query between the match and the insert; it already exists.
+            continue
+        created += result.upserted_id is not None
+    return created
 
 
 @dataclass(frozen=True)
