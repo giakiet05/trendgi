@@ -365,9 +365,26 @@ services:
     networks:
       - backend
 
+  # Disposable MongoDB for `trend-processor lab` experiments; holds copies only, never pipeline data.
+  # No auth and no published port: reachable from the backend network only.
+  lab-mongo:
+    image: mongo:7.0
+    profiles: ["lab"]
+    volumes:
+      - lab_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 10s
+    networks:
+      - backend
+
 volumes:
   kafka_data:
   mongodb_data:
+  lab_mongo_data:
   media_data:
     # Retained SeaweedFS data for rollback; never mount it into MinIO.
   minio_data:

@@ -8,7 +8,7 @@ import time
 from bson.binary import Binary
 
 from trend_processor.config import Settings
-from trend_processor.processing.clustering import Cluster, cluster_documents
+from trend_processor.processing.clustering import Cluster, Reducer, cluster_documents
 from trend_processor.processing.embedding import identity_of, to_binary
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
@@ -50,14 +50,16 @@ class ClusterDocumentsStep:
     Clusters are run-scoped; MATCH_TOPICS turns them into long-lived topics.
     """
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, reducer: Reducer | None = None) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
+            reducer: Replaces the UMAP reduction; experiments inject a cached one.
         """
 
         self._settings = settings
+        self._reducer = reducer
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Cluster documents that no filter excluded.
@@ -83,7 +85,7 @@ class ClusterDocumentsStep:
             embeddings = load_matrix(db, documents, identity.key)
             context.checkpoint()
             started = time.perf_counter()
-            result = cluster_documents([document.text for document in documents], embeddings, params)
+            result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer)
             context.checkpoint()
             labels = {document.id: label for document, label in zip(documents, result.labels, strict=True)}
             write_run_clusters(db, run_id, [cluster_row(cluster, documents) for cluster in result.clusters], labels)

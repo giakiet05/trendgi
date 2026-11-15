@@ -5,7 +5,7 @@ The configuration mirrors experiments/bertopic/bertopic.ipynb so experiment resu
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -179,13 +179,18 @@ def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
     return _clusters(model, final, embeddings, params)
 
 
-def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
+Reducer = Callable[[np.ndarray, ProcessingParameters], np.ndarray]
+
+
+def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: ProcessingParameters,
+                      reducer: Reducer | None = None) -> ClusteringResult:
     """Cluster documents and describe every cluster: reduce, cluster, merge, then describe.
 
     Args:
         texts: Analysis texts in the same order as `embeddings`.
         embeddings: L2-normalized float32 matrix `(n, d)`.
         params: Run parameters (UMAP, HDBSCAN and seed).
+        reducer: Replaces `reduce`, e.g. with a cached version in experiments; must return the same result.
 
     Returns:
         Clusters with keywords, representative and sampled members.
@@ -198,7 +203,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         raise ValueError("texts and embeddings must have the same length")
     if too_few_documents(len(texts), params):
         return ClusteringResult([], [-1] * len(texts), skipped_reason="TOO_FEW_DOCUMENTS")
-    labels = merge(cluster(reduce(embeddings, params), params), embeddings, params)
+    labels = merge(cluster((reducer or reduce)(embeddings, params), params), embeddings, params)
     return describe(texts, embeddings, labels, params)
 
 

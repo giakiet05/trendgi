@@ -1,4 +1,4 @@
-"""Score one pipeline run against a labeled ground-truth set.
+"""Score pipeline runs against a labeled ground-truth set.
 
 Read-only on MongoDB: only `pipeline_runs` and `topic_assignments` are read. A labeled document
 counts as clustered when the run assigned it to a topic; everything else (outlier, excluded by a
@@ -21,6 +21,8 @@ from scoring import LabeledDocument, dataset_profile, score_run
 
 logger = logging.getLogger("ground_truth.evaluate")
 LOOKUP_BATCH = 1000
+REPORTED_PARAMETERS = ("cluster_window_hours", "min_cluster_size", "min_samples", "umap_neighbors", "umap_components", "seed",
+                       "query_relevance_min", "topic_match_threshold")
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -92,52 +94,104 @@ def format_report(report: dict) -> str:
     return "\n".join(lines)
 
 
+class RunNotScorable(ValueError):
+    """The run is missing or evaluates another time than the labeled set."""
+
+
+def load_assignments(db, run_id: str, content_item_ids: list[str]) -> dict[str, str]:
+    """Read the topic of each sampled content item in one run.
+
+    Args:
+        db: MongoDB database holding `topic_assignments`.
+        run_id: Pipeline run.
+        content_item_ids: Sampled content items.
+
+    Returns:
+        Topic ID per assigned content item; unassigned items are absent.
+    """
+
+    cluster_of: dict[str, str] = {}
+    for offset in range(0, len(content_item_ids), LOOKUP_BATCH):
+        query = {"run_id": run_id, "content_item_id": {"$in": content_item_ids[offset:offset + LOOKUP_BATCH]}}
+        for row in db["topic_assignments"].find(query, projection={"content_item_id": 1, "topic_id": 1}):
+            cluster_of[row["content_item_id"]] = row["topic_id"]
+    return cluster_of
+
+
+def evaluate_run(db, run_id: str, labels_dir: Path, manifest: dict, sample: list[dict], labels: list[dict]) -> dict:
+    """Score one run against the labeled set.
+
+    Args:
+        db: MongoDB database holding `pipeline_runs` and `topic_assignments`.
+        run_id: Pipeline run.
+        labels_dir: Labeled set directory (its name is recorded).
+        manifest: Parsed `manifest.json`.
+        sample: Rows of `sample.jsonl`.
+        labels: Rows of `labels.jsonl`.
+
+    Returns:
+        Report with run facts, lab metadata (when the run was made by `trend-processor lab`), scores and dataset profile.
+
+    Raises:
+        RunNotScorable: The run is missing, has no evaluation time, or evaluates another time.
+    """
+
+    run = db["pipeline_runs"].find_one({"_id": run_id})
+    if run is None or run.get("evaluated_at") is None:
+        raise RunNotScorable(f"pipeline run {run_id} not found or has no evaluated_at")
+    evaluated_at = run["evaluated_at"].replace(tzinfo=timezone.utc).isoformat()
+    # Labels describe one evaluation window; another T clusters a different population.
+    if evaluated_at != manifest["reference_run"]["evaluated_at"]:
+        raise RunNotScorable(f"run evaluates {evaluated_at} but the labeled set was sampled at {manifest['reference_run']['evaluated_at']}")
+    cluster_of = load_assignments(db, run_id, [row["content_item_id"] for row in sample])
+    documents = join(sample, labels, cluster_of)
+    lab = run.get("lab")
+    return {"run_id": run_id, "evaluated_at": evaluated_at, "preprocessing_version": run.get("preprocessing_version"),
+            "parameters": {key: run["parameters"].get(key) for key in REPORTED_PARAMETERS},
+            "lab": {"name": lab["name"], "seed": lab.get("seed"), "base_run": lab.get("base_run"), "overrides": lab.get("overrides", {})} if lab else None,
+            "labeled_set": labels_dir.name, "run": score_run(documents), "dataset": dataset_profile(documents)}
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Run the evaluation and write the JSON report.
+    """Score one or more runs and write their JSON reports.
 
     Args:
         argv: Command-line arguments; defaults to `sys.argv[1:]`.
 
     Returns:
-        Process exit code (1 when the run is missing or evaluates a different time than the labeled set).
+        Process exit code (1 when a run is missing or evaluates a different time than the labeled set).
     """
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mongodb-uri", required=True)
     parser.add_argument("--database", required=True)
-    parser.add_argument("--run-id", required=True)
+    runs = parser.add_mutually_exclusive_group(required=True)
+    runs.add_argument("--run-id", help="one run")
+    runs.add_argument("--runs-file", type=Path, help="JSON Lines with a run_id per line, e.g. runs.jsonl of `trend-processor lab run`")
     parser.add_argument("--labels", required=True, type=Path, help="labeled set directory")
-    parser.add_argument("--output", type=Path, help="report path; default <labels>/reports/<run-id>.json")
+    parser.add_argument("--output", type=Path, help="report path for --run-id; default <labels>/reports/<run-id>.json")
+    parser.add_argument("--output-dir", type=Path, help="report directory for --runs-file; default <labels>/reports")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     manifest = json.loads((args.labels / "manifest.json").read_text(encoding="utf-8"))
     sample, labels = read_jsonl(args.labels / "sample.jsonl"), read_jsonl(args.labels / "labels.jsonl")
+    run_ids = [args.run_id] if args.run_id else [row["run_id"] for row in read_jsonl(args.runs_file)]
     with MongoClient(args.mongodb_uri, serverSelectionTimeoutMS=10000) as client:
         db = client[args.database]
-        run = db["pipeline_runs"].find_one({"_id": args.run_id})
-        if run is None or run.get("evaluated_at") is None:
-            logger.error("pipeline run %s not found or has no evaluated_at", args.run_id)
-            return 1
-        evaluated_at = run["evaluated_at"].replace(tzinfo=timezone.utc).isoformat()
-        # Labels describe one evaluation window; another T clusters a different population.
-        if evaluated_at != manifest["reference_run"]["evaluated_at"]:
-            logger.error("run evaluates %s but the labeled set was sampled at %s", evaluated_at, manifest["reference_run"]["evaluated_at"])
-            return 1
-        ids = [row["content_item_id"] for row in sample]
-        cluster_of: dict[str, str] = {}
-        for offset in range(0, len(ids), LOOKUP_BATCH):
-            query = {"run_id": args.run_id, "content_item_id": {"$in": ids[offset:offset + LOOKUP_BATCH]}}
-            for row in db["topic_assignments"].find(query, projection={"content_item_id": 1, "topic_id": 1}):
-                cluster_of[row["content_item_id"]] = row["topic_id"]
-    documents = join(sample, labels, cluster_of)
-    report = {"run_id": args.run_id, "evaluated_at": evaluated_at, "preprocessing_version": run.get("preprocessing_version"),
-              "parameters": {key: run["parameters"].get(key) for key in ("cluster_window_hours", "min_cluster_size", "min_samples")},
-              "labeled_set": args.labels.name, "run": score_run(documents), "dataset": dataset_profile(documents)}
-    output = args.output or args.labels / "reports" / f"{args.run_id}.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(format_report(report))
-    logger.info("report written: %s", output)
+        for run_id in run_ids:
+            try:
+                report = evaluate_run(db, run_id, args.labels, manifest, sample, labels)
+            except RunNotScorable as error:
+                logger.error("%s", error)
+                return 1
+            if args.run_id and args.output:
+                output = args.output
+            else:
+                output = (args.output_dir or args.labels / "reports") / f"{run_id}.json"
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(format_report(report))
+            logger.info("report written: %s", output)
     return 0
 
 

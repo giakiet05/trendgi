@@ -1,0 +1,100 @@
+"""The experiment lab against a real MongoDB: snapshot into `lab`, replay runs with seeds, never touch the source."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+import uuid
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+
+from test_trend_processing import CENTERS, PARAMETERS, T1, FakeEmbedder
+
+from trend_processor.config import EmbeddingSettings, MongoTarget, Settings
+from trend_processor.lab import LAB_DATABASE, RUNS, CachingReducer, LabRunOptions, lab_settings, run_experiment, snapshot
+from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
+from trend_processor.steps.base import StepError
+from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
+from trend_processor.storage.processing import ASSIGNMENTS, EMBEDDINGS, RUN_CLUSTERS
+
+
+@unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
+class LabIntegrationTests(unittest.TestCase):
+    """Snapshot copies the processing input; runs are replayed only in the lab database."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Seed a source database with three keyword groups and a base pipeline run."""
+
+        settings = Settings.from_env()
+        cls.source = replace(settings.mongo, database="processor_lab_source")
+        # Same server in tests, so the lab URI differs only by an option; the guard compares URIs.
+        cls.target = MongoTarget(uri=settings.mongo.uri.rstrip("/") + "/?appName=lab", database=LAB_DATABASE,
+                                 batch_size=settings.mongo.batch_size)
+        cls.settings = replace(settings, mongo=cls.source,
+                               embedding=EmbeddingSettings("local", "fake-model", "rev1", "Query: ", 512, 8, 16), llm=None)
+        cls.client = connect(cls.source)
+        for name in (cls.source.database, LAB_DATABASE):
+            cls.client.drop_database(name)
+        db = cls.client[cls.source.database]
+        ensure_indexes(db)
+        documents, observations, items = [], [], []
+        for word in CENTERS:
+            for index in range(15):
+                item_id, published = str(uuid.uuid4()), T1 - timedelta(hours=1 + index)
+                documents.append({"_id": f"doc-{word}-{index}", "content_item_id": item_id, "preprocessing_version": PREPROCESSING_VERSION,
+                                  "source": "news", "published_at": published, "collected_at": published,
+                                  "analysis_text": f"tin {word} số {index}", "flags": {}})
+                observations.append({"_id": f"obs-{word}-{index}", "content_item_id": item_id, "source": "news",
+                                     "collected_at": published.isoformat(), "author": {"external_id": f"{word}-{index % 3}"},
+                                     "discovery": {"scope": "seed"}, "kafka": {"topic": "raw-news", "partition": 0, "offset": len(observations)}})
+                items.append({"_id": item_id, "source": "news", "external_id": item_id})
+        db[DOCUMENTS].insert_many(documents)
+        db[OBSERVATIONS].insert_many(observations)
+        db[ITEMS].insert_many(items)
+        db[RUNS].insert_one({"_id": "base-run", "command_id": "base-command", "kind": "EVALUATE", "evaluated_at": T1.replace(tzinfo=None),
+                             "parameters": {**PARAMETERS, "coverage_start": None}, "preprocessing_version": PREPROCESSING_VERSION})
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        """Drop both databases."""
+
+        for name in (cls.source.database, LAB_DATABASE):
+            cls.client.drop_database(name)
+        cls.client.close()
+
+    def test_snapshot_and_seeded_runs(self) -> None:
+        """Runs per seed are scorable, UMAP is cached per seed, the encoder is refused unless allowed."""
+
+        copied = snapshot(self.source, self.target)
+        self.assertEqual((copied[DOCUMENTS], copied[OBSERVATIONS], copied[ITEMS], copied[RUNS]), (45, 45, 45, 1))
+        settings = lab_settings(self.settings, self.target)
+        with tempfile.TemporaryDirectory() as folder:
+            reducer = CachingReducer(Path(folder))
+            with self.assertRaises(StepError) as refused:
+                run_experiment(settings, LabRunOptions(base_run="base-run", name="no-vectors"), reducer)
+            self.assertEqual(refused.exception.code, "EMBEDDING_DISABLED_IN_LAB")
+            records = run_experiment(settings, LabRunOptions(base_run="base-run", name="seeded", seeds=(42, 43), allow_embed=True),
+                                     reducer, embedder_factory=FakeEmbedder)
+            self.assertEqual([record["seed"] for record in records], [42, 43])
+            self.assertEqual(records[0]["counts"]["SELECT_DOCUMENTS"]["documents_selected"], 45)
+            self.assertEqual(reducer.misses, 2)
+            again = run_experiment(settings, LabRunOptions(base_run="base-run", name="cached", seeds=(42,),
+                                                           overrides={"min_samples": 3}), reducer)
+            self.assertEqual((reducer.hits, again[0]["counts"]["EMBED_DOCUMENTS"]["embeddings_created"]), (1, 0))
+        lab_db = self.client[LAB_DATABASE]
+        for record in records:
+            run = lab_db[RUNS].find_one({"_id": record["run_id"]})
+            self.assertEqual((run["lab"]["name"], run["parameters"]["seed"]), ("seeded", record["seed"]))
+            self.assertGreater(lab_db[ASSIGNMENTS].count_documents({"run_id": record["run_id"]}), 0)
+            self.assertEqual(lab_db[RUN_CLUSTERS].count_documents({"run_id": record["run_id"]}), 3)
+        source_db = self.client[self.source.database]
+        # The source database is never written: no vectors, runs or assignments appear there.
+        self.assertEqual((source_db[EMBEDDINGS].count_documents({}), source_db[RUNS].count_documents({}),
+                          source_db[ASSIGNMENTS].count_documents({})), (0, 1, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

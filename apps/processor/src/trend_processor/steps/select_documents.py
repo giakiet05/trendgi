@@ -22,14 +22,16 @@ class SelectDocumentsStep:
     and every retry sees the same input.
     """
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, version: str = PREPROCESSING_VERSION) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
+            version: Document version to select; experiments compare versions, the worker uses its own.
         """
 
         self._settings = settings
+        self._version = version
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Select eligible documents of the cluster window ending at T.
@@ -47,10 +49,10 @@ class SelectDocumentsStep:
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
-            documents = eligible_documents(db, version=PREPROCESSING_VERSION, start=start, end=evaluated_at)
+            documents = eligible_documents(db, version=self._version, start=start, end=evaluated_at)
             context.checkpoint()
             selected = write_run_documents(db[RUN_DOCUMENTS], documents, run_id=context.run_id, evaluated_at=evaluated_at)
-            excluded = excluded_flag_counts(db, version=PREPROCESSING_VERSION, start=start, end=evaluated_at)
+            excluded = excluded_flag_counts(db, version=self._version, start=start, end=evaluated_at)
         counts = {"documents_selected": selected, **{f"documents_excluded_{name}": count for name, count in excluded.items()}}
         logger.info("documents selected", extra={"run_id": context.run_id, "step": "SELECT_DOCUMENTS", "counts": counts})
-        return StepResult(counts, {"preprocessing_version": PREPROCESSING_VERSION})
+        return StepResult(counts, {"preprocessing_version": self._version})

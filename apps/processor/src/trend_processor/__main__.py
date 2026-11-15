@@ -2,7 +2,8 @@
 
 `serve` runs the private job worker; the Backend creates and orchestrates pipeline
 runs. The file commands work on JSONL exports and never create runs; `backtest` asks
-the Backend to create EVALUATE runs for a series of past times.
+the Backend to create EVALUATE runs for a series of past times; `lab` replays Processing in a
+disposable MongoDB for experiments and never writes to the pipeline database.
 """
 
 from __future__ import annotations
@@ -40,6 +41,19 @@ def _parser() -> argparse.ArgumentParser:
     backtest.add_argument("--to", dest="end", required=True, type=datetime.fromisoformat, help="Last evaluation time (inclusive).")
     backtest.add_argument("--step-hours", type=int, default=6, help="Spacing between evaluation times; usually the trend window.")
     backtest.add_argument("--output", type=Path, required=True, help="New directory for runs.csv and observation CSVs.")
+    lab = commands.add_parser("lab", help="Experiments in a disposable MongoDB (LAB_MONGODB_URI, database 'lab').")
+    lab_commands = lab.add_subparsers(dest="lab_command", required=True)
+    lab_commands.add_parser("snapshot", help="Copy the collections Processing reads from the pipeline database into the lab.")
+    lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
+    lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
+    lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
+    lab_run.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
+                         help="Parameter override, JSON value, dotted keys for nested groups (repeatable).")
+    lab_run.add_argument("--seeds", default="", help="Comma-separated seeds, e.g. 42,43,44; empty keeps the base seed.")
+    lab_run.add_argument("--version", default="", help="Document version to select; default: this worker's version.")
+    lab_run.add_argument("--allow-embed", action="store_true", help="Encode documents without a vector (calls Modal).")
+    lab_run.add_argument("--analyze", action="store_true", help="Also run ANALYZE_TOPICS (calls the LLM).")
+    lab_run.add_argument("--output", type=Path, required=True, help="Directory holding experiment folders and the UMAP cache.")
     return parser
 
 
@@ -67,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
         return _replay_jsonl(args)
     if args.command == "backtest":
         return _backtest(args)
+    if args.command == "lab":
+        return _lab(args)
     return _serve()
 
 
@@ -136,6 +152,44 @@ def _backtest(args: argparse.Namespace) -> int:
     completed = sum(row["status"] == "COMPLETED" for row in rows)
     _print({"evaluations": len(rows), "completed": completed, "planned": len(times), **exported, "output": str(args.output)})
     return EXIT_OK if completed == len(times) else EXIT_FAILED
+
+
+def _lab(args: argparse.Namespace) -> int:
+    """Copy data into the lab or replay Processing there; reads PROCESSOR_MONGODB_* and LAB_MONGODB_URI."""
+
+    from trend_processor.config import Settings
+    from trend_processor.lab import CachingReducer, LabRunOptions, lab_settings, lab_target, parse_overrides, run_experiment, snapshot
+    from trend_processor.steps.base import StepError
+
+    try:
+        settings = Settings.from_env()
+        target = lab_target(settings.mongo, os.environ)
+        if args.lab_command == "snapshot":
+            _print({"copied": snapshot(settings.mongo, target)})
+            return EXIT_OK
+        seeds = tuple(int(seed) for seed in args.seeds.split(",") if seed.strip())
+        options = LabRunOptions(base_run=args.base_run, name=args.name, seeds=seeds, overrides=parse_overrides(args.overrides),
+                                version=args.version, allow_embed=args.allow_embed, analyze=args.analyze)
+        folder = args.output / args.name
+        folder.mkdir(parents=True, exist_ok=False)
+    except (ValueError, FileExistsError) as error:
+        logger.error("invalid lab input: %s", error)
+        return EXIT_INVALID
+    reducer = CachingReducer(args.output / "umap-cache")
+    try:
+        records = run_experiment(lab_settings(settings, target), options, reducer)
+    except (ValueError, StepError) as error:
+        logger.error("lab run failed: %s", error)
+        return EXIT_FAILED
+    except Exception:
+        logger.exception("lab run failed")
+        return EXIT_FAILED
+    with (folder / "runs.jsonl").open("w", encoding="utf-8") as handle:
+        for record in records:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    _print({"name": args.name, "runs": [record["run_id"] for record in records], "umap_cache": {"hits": reducer.hits, "misses": reducer.misses},
+            "output": str(folder)})
+    return EXIT_OK
 
 
 def _serve() -> int:

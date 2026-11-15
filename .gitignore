@@ -67,3 +67,6 @@ tmp/
 
 # Legacy reference source code
 legacy/
+
+# Cached UMAP output of `trend-processor lab` (regenerated on demand).
+/experiments/lab/runs/umap-cache/
