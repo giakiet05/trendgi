@@ -242,11 +242,45 @@ removed by the gate, 18,414 clustered into 31 topics (26 matched to run `01a1d7d
 The gain is mostly precision and much less junk in clusters. The price is recall: six more target
 documents have no cluster (gated or outliers), mainly in California Fitness and organ donation.
 
+## Seed noise (v0.2, lab baseline of 15/11/2026)
+
+`trend-processor lab` (see Commands) replays run `01a1d95c` on a copy of the deploy database. Seed 42
+reproduces the deploy run exactly (0.798 / 0.893 / 0.826, junk 0.335, 31 clusters). Five UMAP seeds
+with the same configuration (document v2, query gate 0.21, `min_cluster_size` 150, `min_samples` 5):
+
+| seed | precision | F1 | junk weighted | clusters | bigbang precision |
+|---|---|---|---|---|---|
+| 42 | 0.798 | 0.826 | 0.335 | 31 | 0.42 |
+| 43 | 0.817 | 0.846 | 0.266 | 36 | 0.64 |
+| 44 | 0.772 | 0.810 | 0.406 | 31 | 0.33 |
+| 45 | 0.836 | 0.855 | 0.231 | 37 | 0.67 |
+| 46 | 0.801 | 0.824 | 0.410 | 30 | 0.29 |
+| **mean ± sd** | **0.805 ± 0.024** | **0.832 ± 0.018** | **0.330 ± 0.081** | 33 | |
+
+Recall (0.899 ± 0.003), target unclustered (0.112 ± 0.003), ARI (0.807 ± 0.002) and NMI
+(0.905 ± 0.002) barely move. Precision, F1 and junk move a lot, almost entirely through one cluster:
+depending on the seed, the bigbang posts are clustered with or apart from generic chit-chat.
+
+Consequences:
+- A change that moves macro F1 by less than about 0.02, or junk by less than about 0.08, is within
+  seed noise. Compare experiments on the mean of the five seeds, never on one run.
+- The gate run above (0.826 vs 0.802) was a single seed; its F1 gain is about one standard deviation.
+  Its junk reduction (0.779 → about 0.33) is far outside the noise and stands.
+
 ## Commands
 
 Run from the repository root. Database commands need the deploy stack (`deploy/docker-compose.yml`,
 profile `processor`) to be up. The MongoDB URI is read from `deploy/.env.processor` inside the
 container and never appears on the command line.
+
+Experiments in the lab (copy of the deploy data in the `lab-mongo` service, profile `lab`):
+
+```bash
+experiments/lab/lab.sh snapshot        # copy the processing input from trend_detection into the lab
+experiments/lab/lab.sh run --base-run 01a1d95c-0899-72d8-bd8e-cb88bd660935 --name <experiment> \
+  --seeds 42,43,44,45,46 [--set min_cluster_size=120 ...]   # replay, score and print the summary
+experiments/lab/lab.sh summary         # summary table of every experiment under experiments/lab/runs/
+```
 
 ```bash
 # gt: a tool without database access; gtdb: a shell command with PROCESSOR_MONGODB_URI set.
@@ -254,7 +288,7 @@ gt() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 -
 gtdb() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 --network deploy_backend --env-file deploy/.env.processor -v "$PWD/experiments/ground-truth:/work" -w /work --entrypoint sh deploy-processor -c "$1"; }
 
 # Unit tests (sampler, scorer, annotation parser)
-gt -m unittest test_sampling test_scoring
+gt -m unittest test_sampling test_scoring test_summarize
 
 # New sample from a reference run (never overwrites an existing set)
 gtdb 'python export_sample.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --run-id <run-id> --output sets/<set>'
