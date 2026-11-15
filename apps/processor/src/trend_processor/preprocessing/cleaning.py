@@ -38,6 +38,19 @@ _URL = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)+/\S*", re.UNICOD
 _WORD = re.compile(r"\w+", re.UNICODE)
 # Threads search cards start with the author's topic label (one short line) before the post body.
 _THREADS_REPLY = re.compile(r"^(?:[^\n@]{1,60}\n)?@[\w.]+[ \t]*(?:\n|$)", re.UNICODE)
+# Boilerplate lines of video descriptions (document v3): links, contact details and calls to subscribe.
+# Only short lines are dropped, so a long content line that mentions Facebook or a website survives.
+BOILERPLATE_LINE_MAX_CHARS = 160
+_BOILERPLATE_LINE = re.compile(
+    r"(?:https?://|www\.)\S+"
+    r"|\b[\w-]+\.(?:com|vn|net|org|info|me|io|ly|gl|link|shop|store|tv)\b"
+    r"|[\w.+-]+@[\w-]+\.[\w.]+"
+    r"|(?:\+84|\b0)(?:[\s.-]?\d){8,10}\b"
+    r"|\b(?:đăng\s*k[ýí]|subscribe|sub\s+kênh|nhấn\s+chuông|bấm\s+chuông|bật\s+chuông|theo\s+dõi\s+kênh|ủng\s+hộ\s+kênh"
+    r"|like\s*(?:và|&|,)\s*share|follow\s+(?:kênh|fanpage|page))"
+    r"|\b(?:facebook|fanpage|zalo|hotline|liên\s+hệ|instagram|telegram|tiktok)\b",
+    re.IGNORECASE | re.UNICODE,
+)
 
 
 def channel_key(source: str, author: Mapping | None) -> str | None:
@@ -203,3 +216,24 @@ def junk_flags(source: str, channel: str | None, text: str) -> JunkFlags:
         reply=is_reply(source, text),
         low_content=bool(text) and content_words(text) < MIN_CONTENT_WORDS,
     )
+
+
+def drop_boilerplate_lines(text: str) -> tuple[str, int]:
+    """Remove short description lines that only carry links, contacts or calls to subscribe.
+
+    Args:
+        text: Normalized description text.
+
+    Returns:
+        Text without boilerplate lines (blank-line runs collapsed) and the number of removed lines.
+    """
+
+    kept: list[str] = []
+    removed = 0
+    for line in text.split("\n"):
+        if line.strip() and len(line) <= BOILERPLATE_LINE_MAX_CHARS and _BOILERPLATE_LINE.search(line):
+            removed += 1
+            continue
+        if line.strip() or (kept and kept[-1].strip()):
+            kept.append(line)
+    return "\n".join(kept).strip("\n"), removed

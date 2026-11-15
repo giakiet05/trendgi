@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from trend_processor.preprocessing.cleaning import GENERIC_HASHTAGS, channel_key, junk_flags
-from trend_processor.preprocessing.compose import SHORT_TEXT_CHARS, compose_text
+from trend_processor.preprocessing.compose import SHORT_TEXT_CHARS, compose_text, options_for
 from trend_processor.preprocessing.identity import document_id
 
 
@@ -178,6 +178,8 @@ def build_document(
         transcript=_transcript_text(transcript_source) if transcript_source else None,
         transcript_observation_id=transcript_source["_id"] if transcript_source else None,
         drop_hashtags=drop,
+        source=latest["source"],
+        options=options_for(version),
     )
     junk = junk_flags(latest["source"], channel, composed.text)
     published = [parse_utc(obs["published_at"]) for obs in sorted(observations, key=observation_order) if obs.get("published_at")]
@@ -191,7 +193,8 @@ def build_document(
         "published_at": published[0] if published else None,
         "collected_at": parse_utc(latest["collected_at"]),
         "analysis_text": composed.text,
-        "text_parts": [{"part": part.part, "observation_id": part.observation_id} for part in composed.parts],
+        "text_parts": [{"part": part.part, "observation_id": part.observation_id, "chars": part.chars, "truncated": part.truncated}
+                       for part in composed.parts],
         "char_length": len(composed.text),
         "flags": {
             "empty_text": not composed.text,
@@ -201,6 +204,7 @@ def build_document(
             "low_content": junk.low_content,
         },
         "removed_hashtags": list(composed.removed_hashtags),
+        "removed_lines": composed.removed_lines,
         "built_by_run_id": run_id,
         "built_at": built_at,
     }

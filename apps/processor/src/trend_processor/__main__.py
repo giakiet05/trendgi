@@ -44,6 +44,9 @@ def _parser() -> argparse.ArgumentParser:
     lab = commands.add_parser("lab", help="Experiments in a disposable MongoDB (LAB_MONGODB_URI, database 'lab').")
     lab_commands = lab.add_subparsers(dest="lab_command", required=True)
     lab_commands.add_parser("snapshot", help="Copy the collections Processing reads from the pipeline database into the lab.")
+    lab_build = lab_commands.add_parser("build", help="Build documents of one version in the lab for the window of a base run.")
+    lab_build.add_argument("--base-run", required=True, help="Pipeline run whose window defines the items.")
+    lab_build.add_argument("--version", required=True, help="Document version, e.g. v3 or an experiment variant.")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -158,7 +161,9 @@ def _lab(args: argparse.Namespace) -> int:
     """Copy data into the lab or replay Processing there; reads PROCESSOR_MONGODB_* and LAB_MONGODB_URI."""
 
     from trend_processor.config import Settings
-    from trend_processor.lab import CachingReducer, LabRunOptions, lab_settings, lab_target, parse_overrides, run_experiment, snapshot
+    from trend_processor.lab import (
+        CachingReducer, LabRunOptions, build_documents, lab_settings, lab_target, parse_overrides, run_experiment, snapshot,
+    )
     from trend_processor.steps.base import StepError
 
     try:
@@ -166,6 +171,9 @@ def _lab(args: argparse.Namespace) -> int:
         target = lab_target(settings.mongo, os.environ)
         if args.lab_command == "snapshot":
             _print({"copied": snapshot(settings.mongo, target)})
+            return EXIT_OK
+        if args.lab_command == "build":
+            _print({"version": args.version, "built": build_documents(lab_settings(settings, target), args.base_run, args.version)})
             return EXIT_OK
         seeds = tuple(int(seed) for seed in args.seeds.split(",") if seed.strip())
         options = LabRunOptions(base_run=args.base_run, name=args.name, seeds=seeds, overrides=parse_overrides(args.overrides),

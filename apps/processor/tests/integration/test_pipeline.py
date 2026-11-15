@@ -113,7 +113,7 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(stored["content"]["transcript"]["status"], "FAILED")
         document = self.db.item_documents.find_one({"content_item_id": video_id})
         self.assertIn("Giá vàng hôm nay giảm mạnh.", document["analysis_text"])
-        self.assertIn({"part": "transcript", "observation_id": video_old["event_id"]}, document["text_parts"])
+        self.assertIn(("transcript", video_old["event_id"]), [(part["part"], part["observation_id"]) for part in document["text_parts"]])
         sealed = {(r["topic"], r["partition"]): (r["start_offset"], r["end_offset"]) for r in sealed1}
         self.assertEqual(sealed[("raw-news", 0)], (0, 2))
         self.assertEqual(sealed[("raw-youtube", 0)], (0, 3))

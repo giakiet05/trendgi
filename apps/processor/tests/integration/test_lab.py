@@ -13,7 +13,9 @@ from pathlib import Path
 from test_trend_processing import CENTERS, PARAMETERS, T1, FakeEmbedder
 
 from trend_processor.config import EmbeddingSettings, MongoTarget, Settings
-from trend_processor.lab import LAB_DATABASE, RUNS, CachingReducer, LabRunOptions, lab_settings, run_experiment, snapshot
+from trend_processor.lab import (
+    LAB_DATABASE, RUNS, CachingReducer, LabRunOptions, build_documents, lab_settings, run_experiment, snapshot,
+)
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.steps.base import StepError
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
@@ -48,7 +50,9 @@ class LabIntegrationTests(unittest.TestCase):
                                   "source": "news", "published_at": published, "collected_at": published,
                                   "analysis_text": f"tin {word} số {index}", "flags": {}})
                 observations.append({"_id": f"obs-{word}-{index}", "content_item_id": item_id, "source": "news",
-                                     "collected_at": published.isoformat(), "author": {"external_id": f"{word}-{index % 3}"},
+                                     "collected_at": published.isoformat(), "published_at": published.isoformat(),
+                                     "content": {"title": f"Tin {word}", "text": f"tin {word} số {index}", "tags": []},
+                                     "author": {"external_id": f"{word}-{index % 3}"},
                                      "discovery": {"scope": "seed"}, "kafka": {"topic": "raw-news", "partition": 0, "offset": len(observations)}})
                 items.append({"_id": item_id, "source": "news", "external_id": item_id})
         db[DOCUMENTS].insert_many(documents)
@@ -94,6 +98,21 @@ class LabIntegrationTests(unittest.TestCase):
         # The source database is never written: no vectors, runs or assignments appear there.
         self.assertEqual((source_db[EMBEDDINGS].count_documents({}), source_db[RUNS].count_documents({}),
                           source_db[ASSIGNMENTS].count_documents({})), (0, 1, 0))
+
+
+    def test_build_another_version_in_the_lab(self) -> None:
+        """`lab build` writes documents of a new version for the base window, only in the lab."""
+
+        snapshot(self.source, self.target)
+        counts = build_documents(lab_settings(self.settings, self.target), "base-run", "v3")
+        self.assertEqual((counts["items"], counts["documents_written"]), (45, 45))
+        lab_db = self.client[LAB_DATABASE]
+        document = lab_db[DOCUMENTS].find_one({"preprocessing_version": "v3"})
+        parts = document["text_parts"]
+        self.assertEqual(sum(part["chars"] for part in parts) + len(parts) - 1, len(document["analysis_text"]))
+        self.assertEqual(self.client[self.source.database][DOCUMENTS].count_documents({"preprocessing_version": "v3"}), 0)
+        with self.assertRaises(ValueError):
+            build_documents(lab_settings(self.settings, self.target), "base-run", "v9")
 
 
 if __name__ == "__main__":

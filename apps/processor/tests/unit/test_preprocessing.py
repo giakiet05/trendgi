@@ -15,7 +15,8 @@ from trend_processor.preprocessing.cleaning import (
     signatures_from_observations,
     strip_hashtags,
 )
-from trend_processor.preprocessing.compose import compose_text
+from trend_processor.preprocessing.cleaning import drop_boilerplate_lines
+from trend_processor.preprocessing.compose import V3_TOTAL_CHARS, compose_text, options_for
 from trend_processor.preprocessing.identity import content_item_id, document_id
 from trend_processor.preprocessing.normalize import normalize_text
 from trend_processor.preprocessing.records import KafkaRecord, Rejection, parse_record
@@ -126,6 +127,65 @@ class RecordTests(unittest.TestCase):
         self.assertIsInstance(self.parse(json.dumps(event).encode()), dict)
 
 
+class DocumentV3Tests(unittest.TestCase):
+    """Length budget and description boilerplate of document v3; v2 output stays unchanged."""
+
+    DESCRIPTION = "\n".join([
+        "Giá vàng hôm nay tăng mạnh sau phiên giao dịch biến động của thị trường thế giới.",
+        "Đăng ký kênh để xem thêm video mới mỗi ngày!",
+        "Facebook: fb.com/kenhtintuc",
+        "Liên hệ quảng cáo: 0912 345 678",
+        "Email: lienhe@kenhtintuc.vn",
+        "https://youtube.com/@kenhtintuc",
+        "Các chuyên gia dự báo giá vàng có thể tiếp tục tăng trong tuần tới do lạm phát.",
+    ])
+
+    def test_boilerplate_lines_dropped_only_from_youtube_descriptions(self) -> None:
+        """Links, contacts and subscribe calls are dropped from YouTube text; other sources keep them."""
+
+        cleaned, removed = drop_boilerplate_lines(self.DESCRIPTION)
+        self.assertEqual(removed, 5)
+        self.assertEqual(cleaned.splitlines(), [self.DESCRIPTION.splitlines()[0], self.DESCRIPTION.splitlines()[-1]])
+        youtube = compose_text(title="Giá vàng", body=self.DESCRIPTION, tags=[], observation_id="o", source="youtube",
+                               options=options_for("v3"))
+        self.assertEqual(youtube.removed_lines, 5)
+        self.assertNotIn("0912", youtube.text)
+        tiktok = compose_text(title=None, body=self.DESCRIPTION, tags=[], observation_id="o", source="tiktok",
+                              options=options_for("v3"))
+        self.assertEqual((tiktok.removed_lines, "0912" in tiktok.text), (0, True))
+
+    def test_long_content_line_mentioning_facebook_is_kept(self) -> None:
+        """Only short lines can be boilerplate."""
+
+        line = "Facebook vừa công bố " + "thay đổi lớn về chính sách nội dung " * 6
+        self.assertEqual(drop_boilerplate_lines(line), (line, 0))
+
+    def test_budget_caps_parts_at_word_boundaries(self) -> None:
+        """Parts are cut to their caps and the total budget, and marked truncated."""
+
+        body = " ".join(f"từ{index}" for index in range(600))
+        composed = compose_text(title="Tiêu đề", body=body, tags=["vang"], observation_id="o", transcript=body + " lời",
+                                transcript_observation_id="t", source="youtube", options=options_for("v3"))
+        self.assertLessEqual(len(composed.text), V3_TOTAL_CHARS)
+        parts = {part.part: part for part in composed.parts}
+        self.assertEqual((parts["title"].truncated, parts["text"].truncated, parts["transcript"].truncated), (False, True, True))
+        self.assertLessEqual(parts["text"].chars, 1000)
+        self.assertFalse(parts["text"].chars and composed.text.split("\n")[1].endswith("từ"))
+        self.assertEqual([part.chars for part in composed.parts], [len(line) for line in composed.text.split("\n")])
+
+    def test_transcript_variant_and_v2_unchanged(self) -> None:
+        """v3-notx drops the transcript; v2 keeps every part uncut and records lengths."""
+
+        body = "nội dung " * 400
+        notx = compose_text(title=None, body="Bài viết", tags=[], observation_id="o", transcript="lời thoại", options=options_for("v3-notx"))
+        self.assertEqual([part.part for part in notx.parts], ["text"])
+        v2 = compose_text(title=None, body=body, tags=[], observation_id="o", source="youtube", options=options_for("v2"))
+        self.assertEqual(v2.text, body.strip())
+        self.assertEqual((v2.parts[0].chars, v2.parts[0].truncated, v2.removed_lines), (len(body.strip()), False, 0))
+        with self.assertRaises(ValueError):
+            options_for("v9")
+
+
 class SelectionTests(unittest.TestCase):
     """Observation selection, item summaries and document building."""
 
@@ -168,13 +228,13 @@ class SelectionTests(unittest.TestCase):
         old = observation(raw_event(collected_at="2026-11-07T03:00:00Z", content={**content, "transcript": transcript()}), 0)
         new = observation(raw_event(collected_at="2026-11-07T04:00:00Z",
                                     content={**content, "transcript": transcript("FAILED")}), 1)
-        result = build_document(old["content_item_id"], [old, new], version="v1", run_id="run-2", built_at=BUILT_AT)
+        result = build_document(old["content_item_id"], [old, new], version="v2", run_id="run-2", built_at=BUILT_AT)
         document = result.document
         self.assertTrue(result.transcript_borrowed)
         self.assertEqual(document["observation_id"], new["_id"])
         self.assertIn("Giá vàng hôm nay giảm mạnh.", document["analysis_text"])
-        self.assertIn({"part": "transcript", "observation_id": old["_id"]}, document["text_parts"])
-        self.assertEqual(document["_id"], document_id(old["content_item_id"], "v1"))
+        self.assertIn(("transcript", old["_id"]), [(part["part"], part["observation_id"]) for part in document["text_parts"]])
+        self.assertEqual(document["_id"], document_id(old["content_item_id"], "v2"))
         self.assertEqual(document["char_length"], len(document["analysis_text"]))
 
     def test_empty_latest_text_is_not_replaced_by_older_content(self) -> None:
@@ -184,7 +244,7 @@ class SelectionTests(unittest.TestCase):
         emptied = news_event(collected_at="2026-11-07T04:00:00Z")
         emptied["content"] = {**emptied["content"], "title": None, "text": "  "}
         new = observation(emptied, 1)
-        result = build_document(old["content_item_id"], [old, new], version="v1", run_id="r", built_at=BUILT_AT)
+        result = build_document(old["content_item_id"], [old, new], version="v2", run_id="r", built_at=BUILT_AT)
         self.assertEqual(result.document["analysis_text"], "")
         self.assertEqual(result.document["flags"], {"empty_text": True, "short_text": False, "bot_author": False,
                                                    "reply": False, "low_content": False})
@@ -195,7 +255,7 @@ class SelectionTests(unittest.TestCase):
 
         event = news_event()
         event["content"] = {**event["content"], "title": "Bão", "text": None}
-        result = build_document("i", [observation(event)], version="v1", run_id="r", built_at=BUILT_AT)
+        result = build_document("i", [observation(event)], version="v2", run_id="r", built_at=BUILT_AT)
         self.assertEqual(result.document["analysis_text"], "Bão")
         self.assertTrue(result.document["flags"]["short_text"])
         self.assertTrue(result.document["flags"]["low_content"])

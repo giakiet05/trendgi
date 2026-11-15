@@ -178,6 +178,10 @@ type DocumentResponse struct {
 type TextPartResponse struct {
 	Part          string `json:"part"`
 	ObservationID string `json:"observation_id"`
+	// Chars is the part's length in the analysis text; 0 for documents built before v3.
+	Chars int64 `json:"chars"`
+	// Truncated reports that the part was cut to fit its cap or the length budget.
+	Truncated bool `json:"truncated"`
 }
 
 // FlagsResponse exposes document attention flags.
@@ -190,7 +194,7 @@ type FlagsResponse struct {
 func NewDocumentResponse(d model.ItemDocument) DocumentResponse {
 	parts := make([]TextPartResponse, 0, len(d.TextParts))
 	for _, p := range d.TextParts {
-		parts = append(parts, TextPartResponse{Part: p.Part, ObservationID: p.ObservationID})
+		parts = append(parts, TextPartResponse{Part: p.Part, ObservationID: p.ObservationID, Chars: p.Chars, Truncated: p.Truncated})
 	}
 	return DocumentResponse{ID: d.ID, ContentItemID: d.ContentItemID, PreprocessingVersion: d.PreprocessingVersion,
 		ObservationID: d.ObservationID, Source: d.Source, PublishedAt: optionalTime(d.PublishedAt),

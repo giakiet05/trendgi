@@ -69,7 +69,7 @@ class PreprocessJsonlTests(unittest.TestCase):
         documents = {doc["content_item_id"]: doc for doc in read_jsonl(self.root / "out" / "documents.jsonl")}
         video = documents[content_item_id("youtube", "v1")]
         self.assertEqual(video["observation_id"], new["event_id"])
-        self.assertIn({"part": "transcript", "observation_id": old["event_id"]}, video["text_parts"])
+        self.assertIn(("transcript", old["event_id"]), [(part["part"], part["observation_id"]) for part in video["text_parts"]])
         self.assertTrue(video["collected_at"].endswith("Z"))
         items = read_jsonl(self.root / "out" / "items.jsonl")
         self.assertEqual(sorted(item["observation_count"] for item in items), [1, 2])

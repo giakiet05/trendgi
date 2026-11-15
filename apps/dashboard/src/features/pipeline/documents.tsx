@@ -9,7 +9,7 @@ import { sourceNames, sources, type DocumentDetail, type ItemDocument, type RawO
 import { date, number, pageNumber, safeLink } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 
-const partNames: Record<string, string> = { title: 'Title', text: 'Text', transcript: 'Transcript', tags: 'Tags' };
+const partNames: Record<string, string> = { title: 'Title', text: 'Text', transcript: 'Transcript', ocr: 'Text in images (OCR)', tags: 'Tags' };
 const DOCUMENT_PAGE_SIZE = 20;
 
 /** Filterable list of analysis documents. */
@@ -105,7 +105,7 @@ function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
     <Panel title="Text provenance" description="Each part of the analysis text and the raw value it came from. A transcript may come from an older observation when the latest attempt failed.">
       {doc.text_parts.length ? <div className="table-wrap"><table><thead><tr><th>Part</th><th>Observation</th><th>Raw value</th></tr></thead><tbody>
         {doc.text_parts.map(part => { const raw = rawPart(part.part, byId.get(part.observation_id)); return <tr key={part.part}>
-          <td>{partNames[part.part] ?? part.part}{part.observation_id !== doc.observation_id && <small>From an older observation</small>}</td>
+          <td>{partNames[part.part] ?? part.part}{part.observation_id !== doc.observation_id && <small>From an older observation</small>}{part.truncated && <small>Cut to fit the length budget{part.chars ? ` (${part.chars} characters kept)` : ''}</small>}</td>
           <td><code>{part.observation_id.slice(-12)}</code></td>
           <td><span className="clamp-3">{raw ?? 'Observation not in the latest 50'}</span></td>
         </tr>; })}

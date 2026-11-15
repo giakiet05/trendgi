@@ -267,6 +267,25 @@ Consequences:
 - The gate run above (0.826 vs 0.802) was a single seed; its F1 gain is about one standard deviation.
   Its junk reduction (0.779 → about 0.33) is far outside the noise and stands.
 
+## Document v3 (v0.2 round 2, 15/11/2026)
+
+Document v3 drops boilerplate lines from YouTube descriptions (links, contacts, calls to subscribe)
+and cuts every part to a character cap within a 1,450-character budget (e5 reads 512 tokens; the
+tokenizer averages 3.6 characters per token on Vietnamese, p10 2.9). It changed the text of 1,793
+of 22,063 documents in the window, almost all YouTube (1,579 with boilerplate removed, 983 cut).
+Built with `lab build --version v3`, embedded on Modal, five seeds:
+
+| experiment | P | R | F1 | junk weighted | target unclustered | ARI |
+|---|---|---|---|---|---|---|
+| baseline v2 | 0.805 ± 0.024 | 0.899 ± 0.003 | 0.832 ± 0.018 | 0.330 ± 0.081 | 0.112 ± 0.003 | 0.807 ± 0.002 |
+| v3 | 0.786 ± 0.022 | 0.893 ± 0.004 | 0.816 ± 0.017 | 0.381 ± 0.069 | 0.107 ± 0.008 | 0.810 ± 0.008 |
+
+Every difference is within one standard deviation of seed noise. Most of the F1 gap is bigbang
+(merged with chit-chat in 4 of 5 v3 seeds against 3 of 5 for v2) and France unrest precision
+(0.835 → 0.735); iPhone Duo (0.841 → 0.856) and organ donation (0.784 → 0.803) moved up. v3 does not
+measurably help topics, so the worker stays on v2; v3 remains the base for the transcript experiment,
+which needs the length budget because transcripts are long.
+
 ## Commands
 
 Run from the repository root. Database commands need the deploy stack (`deploy/docker-compose.yml`,

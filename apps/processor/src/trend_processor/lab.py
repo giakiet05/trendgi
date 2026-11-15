@@ -358,6 +358,48 @@ def _replay(settings: Settings, options: LabRunOptions, reducer: CachingReducer,
     return record
 
 
+def build_documents(settings: Settings, base_run: str, version: str) -> dict[str, int]:
+    """Build documents of one version, in the lab, for every item published in the window of a base run.
+
+    The item set is taken from documents of any version published in `[T - cluster window, T]`, so a
+    new version covers exactly the population the base run clustered.
+
+    Args:
+        settings: Settings whose MongoDB target is the lab database.
+        base_run: Pipeline run whose evaluation time and cluster window define the items.
+        version: Document version to build (see `compose.VERSION_OPTIONS`).
+
+    Returns:
+        Build counters (documents written, flags, removed hashtags, borrowed transcripts) and the item count.
+
+    Raises:
+        ValueError: The base run is missing or the version is unknown.
+    """
+
+    from datetime import timedelta
+
+    from trend_processor.preprocessing.compose import options_for
+    from trend_processor.steps.build_documents import build_partition
+    from trend_processor.storage.observations import channel_signatures
+
+    options_for(version)
+    with connect(settings.mongo) as client:
+        db = client[settings.mongo.database]
+        base = db[RUNS].find_one({"_id": base_run})
+        if base is None or base.get("evaluated_at") is None or not base.get("parameters"):
+            raise ValueError(f"base run {base_run} is missing from the lab copy; run `lab snapshot` first")
+        end = base["evaluated_at"]
+        start = end - timedelta(hours=int(base["parameters"]["cluster_window_hours"]))
+        item_ids = sorted(db[DOCUMENTS].distinct("content_item_id", {"published_at": {"$gte": start, "$lte": end}}))
+        signatures = channel_signatures(db[OBSERVATIONS], item_ids)
+    started = time.perf_counter()
+    counts = next(build_partition(item_ids, target=settings.mongo, version=version, run_id=f"lab-build-{uuid7()}",
+                                  signatures=signatures))
+    logger.info("lab documents built", extra={"counts": {"items": len(item_ids), **counts},
+                                               "seconds": round(time.perf_counter() - started, 1)})
+    return {"items": len(item_ids), **counts}
+
+
 def lab_settings(settings: Settings, target: MongoTarget) -> Settings:
     """Return settings that point every step at the lab database.
 

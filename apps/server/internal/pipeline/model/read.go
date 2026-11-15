@@ -19,6 +19,9 @@ var (
 type TextPart struct {
 	Part          string `bson:"part"`
 	ObservationID string `bson:"observation_id"`
+	// Chars and Truncated exist from document v3 on; older documents decode them as 0 and false.
+	Chars     int64 `bson:"chars"`
+	Truncated bool  `bson:"truncated"`
 }
 
 // DocumentFlagValues marks documents that need attention without excluding them.

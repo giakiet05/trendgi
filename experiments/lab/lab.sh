@@ -3,6 +3,8 @@
 #
 #   experiments/lab/lab.sh snapshot
 #       Copy the collections Processing reads into the disposable `lab-mongo` (database `lab`).
+#   experiments/lab/lab.sh build --base-run <run-id> --version v3
+#       Build documents of another version in the lab for the window of a base run (needs --allow-embed later).
 #   experiments/lab/lab.sh run --base-run <run-id> --name <experiment> [--seeds 42,43] [--set key=value ...]
 #       Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab, score every run against the labeled set,
 #       and print the summary of all experiments under experiments/lab/runs/.
@@ -32,6 +34,10 @@ case "${1:-}" in
   snapshot)
     "${processor[@]}" processor lab snapshot
     ;;
+  build)
+    shift
+    "${processor[@]}" processor lab build "$@"
+    ;;
   run)
     shift
     name=""
@@ -49,7 +55,7 @@ case "${1:-}" in
     summary
     ;;
   *)
-    sed -n '2,12p' "$0" >&2
+    sed -n '2,14p' "$0" >&2
     exit 2
     ;;
 esac
