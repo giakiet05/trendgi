@@ -25,8 +25,8 @@ from trend_processor.steps.embed_documents import EmbedDocumentsStep
 from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
 from trend_processor.storage.processing import (
-    ASSIGNMENTS, EMBEDDINGS, RUN_CLUSTERS, RUN_DOCUMENTS, TOPIC_OBSERVATIONS, TOPICS, TREND_OBSERVATIONS, TRENDS,
-    ensure_processing_indexes,
+    ASSIGNMENTS, EMBEDDINGS, KEYWORD_PROPOSALS, RUN_CLUSTERS, RUN_DOCUMENTS, SCRAPER_KEYWORDS, TOPIC_OBSERVATIONS, TOPICS,
+    TREND_OBSERVATIONS, TRENDS, ensure_processing_indexes, proposal_id,
 )
 from trend_processor.worker.schemas import JobInput
 
@@ -67,8 +67,12 @@ class FakeEmbedder:
         return np.stack(rows)
 
 
+SHARED_QUERY = "tin nóng hôm nay"
+CRAWLED_QUERY = "đã có trong scraper"
+
+
 class FakeAnalyzer:
-    """Names a topic after its first keyword and counts calls."""
+    """Names a topic after its first keyword, proposes one shared, one crawled and one own query, and counts calls."""
 
     identity = AnalyzerIdentity("openai", "fake-llm", "low")
 
@@ -84,7 +88,8 @@ class FakeAnalyzer:
         coherence = Judgement("OK", "COHERENT", 0.9, {"COHERENT": 0.9, "MIXED": 0.08, "INCOHERENT": 0.02})
         return AnalyzerResult("OK", f"Chủ đề {topic.keywords[0][0]}", "Tóm tắt.", None, coherence,
                               Judgement("OK", "EVENT", 0.8, {"EVENT": 0.8}), {"input_tokens": 10, "cached_tokens": 0,
-                                                                                 "output_tokens": 5, "reasoning_tokens": 0})
+                                                                                 "output_tokens": 5, "reasoning_tokens": 0},
+                              (SHARED_QUERY, CRAWLED_QUERY, f"chủ đề {topic.topic_id}"))
 
 
 @unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
@@ -105,6 +110,8 @@ class ProcessingIntegrationTests(unittest.TestCase):
         cls.client.drop_database(cls.settings.mongo.database)
         ensure_indexes(cls.db)
         ensure_processing_indexes(cls.db)
+        # A keyword the server already crawls (any source) is never proposed.
+        cls.db[SCRAPER_KEYWORDS].insert_one({"_id": "kw-1", "source": "threads", "query": CRAWLED_QUERY, "is_active": True})
         cls.embedders: list[FakeEmbedder] = []
         cls.counter = 0
         hour = timedelta(hours=1)
@@ -195,6 +202,16 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertIn(storm_observation["evaluation"]["bertrend"]["signal"], {"noise", "weak", "strong"})
         item = self.db[ITEMS].find_one({"_id": self.db[DOCUMENTS].find_one({"analysis_text": {"$regex": "vàng"}})["content_item_id"]})
         self.assertEqual(item["topic_membership"]["topic_id"], gold)
+        # One shared query plus one own query per topic; the crawled query is skipped.
+        self.assertEqual(counts["analyze"]["keyword_proposals_created"], 4)
+        self.assertEqual(self.db[KEYWORD_PROPOSALS].count_documents({}), 4)
+        self.assertIsNone(self.db[KEYWORD_PROPOSALS].find_one({"query": CRAWLED_QUERY}))
+        own = self.db[KEYWORD_PROPOSALS].find_one({"query": f"chủ đề {gold}"})
+        self.assertEqual({key: own[key] for key in ("_id", "topic_id", "status", "coherence", "created_by_run_id", "revision")},
+                         {"_id": proposal_id(f"chủ đề {gold}"), "topic_id": gold, "status": "PENDING", "coherence": "COHERENT",
+                          "created_by_run_id": first, "revision": 0})
+        self.assertTrue(own["topic_name"].startswith("Chủ đề "))
+        self.assertTrue(self.db[KEYWORD_PROPOSALS].index_information()["query_unique"]["unique"])
 
         # Retrying the same run reuses vectors and reproduces topics, assignments and observations. A junk-flagged
         # document never becomes eligible, and a document rebuilt with new text is embedded again.
@@ -208,6 +225,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(again["embed"]["documents_eligible"], eligible)
         self.assertEqual(again["select"]["documents_excluded_reply"], 1)
         self.assertEqual((again["analyze"]["topics_analyzed"], again["analyze"]["topics_reused"]), (0, 3))
+        self.assertEqual(again["analyze"]["keyword_proposals_created"], 0)
         self.assertEqual(self.db[RUN_DOCUMENTS].count_documents({"run_id": first}), eligible)
         self.assertEqual((again["embed"]["embeddings_created"], again["embed"]["embeddings_reused"]), (1, eligible - 1))
         self.assertEqual(self.topic_of(first, "vàng"), gold)
@@ -217,6 +235,8 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.db[DOCUMENTS].update_one({"_id": rebuilt["_id"]}, {"$set": {"analysis_text": rebuilt["analysis_text"]}})
 
         # Six hours later only two new gold posts arrive: same topic IDs, the gold trend falls.
+        # A rejected query keeps its status and is never proposed again.
+        self.db[KEYWORD_PROPOSALS].update_one({"query": SHARED_QUERY}, {"$set": {"status": "REJECTED", "revision": 1}})
         second = "00000000-0000-4000-8000-000000000002"
         self.seed_docs("vàng", [T1 + timedelta(hours=3)] * 2, channels=2, seed_channels=1)
         counts = self.run_processing(second, T1 + timedelta(hours=6))
@@ -226,6 +246,10 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(len(self.analyzer.calls), 3 + counts["analyze"]["topics_analyzed"])
         analysis = self.db[TOPICS].find_one({"_id": gold})["analysis"]
         self.assertEqual((analysis["coherence"], analysis["flagged"], analysis["model"]), ("COHERENT", False, "fake-llm"))
+        self.assertEqual(analysis["search_queries"], [SHARED_QUERY, CRAWLED_QUERY, f"chủ đề {gold}"])
+        self.assertEqual(counts["analyze"]["keyword_proposals_created"], 0)
+        self.assertEqual(self.db[KEYWORD_PROPOSALS].count_documents({}), 4)
+        self.assertEqual(self.db[KEYWORD_PROPOSALS].find_one({"query": SHARED_QUERY})["status"], "REJECTED")
         self.assertEqual((self.topic_of(second, "vàng"), self.topic_of(second, "bão")), (gold, storm))
         trend = self.db[TRENDS].find_one({"_id": gold_trend["_id"]})
         self.assertEqual((trend["status"], trend["status_before"]), ("FALLING", "RISING"))

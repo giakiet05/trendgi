@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { Activity, ChartNoAxesCombined, ChevronRight, Database, FlaskConical, Layers3, LayoutDashboard, Menu, Moon, Radio, Settings2, Shield, SlidersHorizontal, Sun, Workflow } from 'lucide-react';
+import { Activity, ChartNoAxesCombined, ChevronRight, Database, FlaskConical, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Shield, SlidersHorizontal, Sun, Workflow } from 'lucide-react';
 import { usePreferences } from './context';
 import { Modal } from '../components/ui';
 
@@ -15,6 +15,7 @@ const adminLinks = [
   { path: '/admin/scrapers', label: 'Scrapers', icon: Radio },
   { path: '/admin/runs', label: 'Scraper runs', icon: Activity },
   { path: '/admin/pipeline', label: 'Pipeline', icon: Workflow },
+  { path: '/admin/keyword-proposals', label: 'Keyword proposals', icon: Lightbulb },
   { path: '/admin/system', label: 'System', icon: Settings2 },
 ];
 

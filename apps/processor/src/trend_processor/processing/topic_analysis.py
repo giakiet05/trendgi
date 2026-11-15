@@ -17,14 +17,17 @@ from pydantic import BaseModel, ConfigDict
 
 from trend_processor.config import LLMSettings
 
-PROMPT_VERSION = "topic-analysis-v1"
-SCHEMA_VERSION = 1
+PROMPT_VERSION = "topic-analysis-v2"
+SCHEMA_VERSION = 2
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "COMMERCIAL", "CHITCHAT")
 KEYWORDS_SHOWN = 10
 POST_CHARS = 600
 NAME_MAX_CHARS = 120
 SUMMARY_MAX_CHARS = 1200
+MAX_SEARCH_QUERIES = 3
+# Same bounds as the server's keyword normalization, so a proposed query can become a scraper keyword unchanged.
+QUERY_MAX_RUNES = 200
 
 QUESTIONS = [
     {
@@ -57,20 +60,23 @@ DESCRIBE_INSTRUCTIONS = (
     "You label clusters of Vietnamese social media posts produced by automatic topic clustering. "
     "Read the keywords and sample posts and write, in Vietnamese: `name`, a short readable topic name "
     "(at most 10 words, no hashtags, no quotes), and `summary`, two or three sentences on what the posts "
-    "are about. Describe only what the posts say; do not invent facts. If the posts have no shared subject, "
-    "say so in the summary."
+    "are about; and `search_queries`, one to three short Vietnamese search queries (two to six words each, "
+    "no hashtags) that would find more posts about the same specific subject on social media search. "
+    "Describe only what the posts say; do not invent facts. If the posts have no shared subject, say so in "
+    "the summary and return an empty `search_queries` list."
 )
 
 
 # Pydantic sends this docstring to the model as the schema description, so it addresses the model.
-# Length limits are applied after parsing: strict schemas do not support string length keywords.
+# Length and count limits are applied after parsing: strict schemas do not support length keywords.
 class TopicDescription(BaseModel):
-    """Vietnamese name and summary of one cluster of social media posts."""
+    """Vietnamese name, summary and search queries of one cluster of social media posts."""
 
     model_config = ConfigDict(extra="forbid")
 
     name: str
     summary: str
+    search_queries: list[str]
 
 
 @dataclass(frozen=True)
@@ -146,6 +152,7 @@ class AnalyzerResult:
         coherence: Coherence judgement.
         scope: Scope judgement.
         usage: Token usage summed over both calls.
+        search_queries: Normalized Vietnamese search queries (at most three); empty unless the description succeeded.
     """
 
     description_status: str
@@ -155,6 +162,7 @@ class AnalyzerResult:
     coherence: Judgement
     scope: Judgement
     usage: dict[str, int]
+    search_queries: tuple[str, ...] = ()
 
 
 class TopicAnalyzer(Protocol):
@@ -221,6 +229,34 @@ def judgement_from(answer: object | None) -> Judgement:
     return Judgement("OK", str(answer.choice), round(float(answer.confidence), 6), probabilities)
 
 
+def normalize_query(text: str) -> str | None:
+    """Normalize a search query the way the server normalizes scraper keywords.
+
+    Args:
+        text: Raw query.
+
+    Returns:
+        Lowercased query with whitespace collapsed, or None when it is empty or longer than 200 characters.
+    """
+
+    query = " ".join(text.split()).lower()
+    return query if 1 <= len(query) <= QUERY_MAX_RUNES else None
+
+
+def clean_queries(queries: Sequence[str]) -> tuple[str, ...]:
+    """Normalize, deduplicate and cap the model's search queries.
+
+    Args:
+        queries: Queries as returned by the model.
+
+    Returns:
+        At most `MAX_SEARCH_QUERIES` distinct valid queries in model order.
+    """
+
+    normalized = (normalize_query(query) for query in queries)
+    return tuple(dict.fromkeys(query for query in normalized if query))[:MAX_SEARCH_QUERIES]
+
+
 def _clip(text: str, limit: int) -> str:
     """Collapse whitespace and cut text to `limit` characters."""
 
@@ -285,8 +321,9 @@ class OpenAITopicAnalyzer:
             store=False,
         )
         status, name, summary, reason = self._description(response)
+        queries = clean_queries(response.output_parsed.search_queries) if status == "OK" else ()
         return AnalyzerResult(status, name, summary, reason, judgement_from(answers.get("coherence")),
-                              judgement_from(answers.get("scope")), _usage(decision.usage, response.usage))
+                              judgement_from(answers.get("scope")), _usage(decision.usage, response.usage), queries)
 
     @staticmethod
     def _description(response: object) -> tuple[str, str | None, str | None, str | None]:

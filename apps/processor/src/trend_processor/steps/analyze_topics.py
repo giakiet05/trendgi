@@ -14,7 +14,7 @@ from trend_processor.processing.topic_analysis import (
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import DOCUMENTS, connect
-from trend_processor.storage.processing import ASSIGNMENTS, TOPICS
+from trend_processor.storage.processing import ASSIGNMENTS, TOPICS, propose_keywords
 from trend_processor.worker.schemas import JobInput
 
 logger = logging.getLogger("trend_processor.steps.analyze_topics")
@@ -82,8 +82,22 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
         "judgement_status": {"coherence": coherence.status, "scope": scope.status}, "flagged": flagged,
         "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
         "prompt_version": identity.prompt_version, "analyzed_run_id": run_id,
-        "analyzed_at": datetime.now(timezone.utc), "usage": result.usage,
+        "analyzed_at": datetime.now(timezone.utc), "usage": result.usage, "search_queries": list(result.search_queries),
     }
+
+
+def proposes_keywords(analysis: dict) -> bool:
+    """Decide whether an analysis may turn its search queries into keyword proposals.
+
+    Args:
+        analysis: Stored `topics.analysis`.
+
+    Returns:
+        True only for a coherent, unflagged topic about a specific event that has queries.
+    """
+
+    return (analysis.get("coherence") == "COHERENT" and analysis.get("flagged") is False and analysis.get("scope") == "EVENT"
+            and bool(analysis.get("search_queries")))
 
 
 class AnalyzeTopicsStep:
@@ -109,8 +123,8 @@ class AnalyzeTopicsStep:
             context: Job context.
 
         Returns:
-            Counters of analyzed, reused, flagged, refused and incomplete topics, coherence levels and
-            token usage; output `skipped_reason: LLM_NOT_CONFIGURED` without an LLM.
+            Counters of analyzed, reused, flagged, refused and incomplete topics, coherence levels, keyword
+            proposals created and token usage; output `skipped_reason: LLM_NOT_CONFIGURED` without an LLM.
 
         Raises:
             openai.APIError: The provider failed after the SDK's own retries; the job fails and a retry
@@ -118,7 +132,7 @@ class AnalyzeTopicsStep:
         """
 
         counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
-                  "llm_input_tokens": 0, "llm_output_tokens": 0}
+                  "keyword_proposals_created": 0, "llm_input_tokens": 0, "llm_output_tokens": 0}
         llm = self._settings.llm
         if llm is None:
             return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
@@ -140,10 +154,14 @@ class AnalyzeTopicsStep:
                 if not needs_analysis(analysis, identity, run_id, members(topic["_id"]), llm.reanalyze_jaccard):
                     counts["topics_reused"] += 1
                     self._count(counts, analysis)
+                    if analysis.get("analyzed_run_id") == run_id:
+                        # A retry after a crash between storing the analysis and proposing; proposals are idempotent.
+                        counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id)
                     continue
                 result = self._get_analyzer(llm).analyze(self._input(db, topic))
                 stored = analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min)
                 db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
+                counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id)
                 counts["topics_analyzed"] += 1
                 counts["llm_input_tokens"] += result.usage["input_tokens"]
                 counts["llm_output_tokens"] += result.usage["output_tokens"]
@@ -151,6 +169,19 @@ class AnalyzeTopicsStep:
                 context.report_progress(counts)
         logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": counts})
         return StepResult(counts, {"identity_key": identity.key, "model": identity.model})
+
+    @staticmethod
+    def _propose(db: Database, topic_id: str, analysis: dict, run_id: str) -> int:
+        """Write keyword proposals of one eligible analysis and return how many were created."""
+
+        if not proposes_keywords(analysis):
+            return 0
+        created = propose_keywords(db, topic_id=topic_id, topic_name=analysis.get("name"), coherence=analysis["coherence"],
+                                   queries=analysis["search_queries"], run_id=run_id, created_at=datetime.now(timezone.utc))
+        if created:
+            logger.info("keyword proposals created", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id,
+                                                           "proposals": created})
+        return created
 
     @staticmethod
     def _count(counts: dict[str, int], analysis: dict) -> None:

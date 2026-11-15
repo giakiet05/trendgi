@@ -1,5 +1,5 @@
 import { v7 as uuid } from 'uuid';
-import { sources, type DemoState, type Source, type TopicAnalysis, type TopicCoherence, type TrendStatus } from './contracts';
+import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type Source, type TopicAnalysis, type TopicCoherence, type TrendStatus } from './contracts';
 import { demoPipelineRuns } from './demo-pipeline';
 
 const names = ['Metro và nhịp sống đô thị', 'Du lịch xanh cuối năm', 'Cà phê Việt và câu chuyện bản địa', 'Thanh toán không tiền mặt', 'Giáo dục kỹ năng số', 'An toàn thông tin cá nhân', 'Chợ phiên của người trẻ', 'Không gian đọc trong thành phố', 'Âm nhạc độc lập', 'Thói quen sống khỏe', 'Giao thông giờ cao điểm', 'Sản phẩm tái chế'];
@@ -59,7 +59,20 @@ export function createDemoState(clock = new Date()): DemoState {
   prior.observations = prior.observations.map((o, i) => ({ ...o, at: at(300 - i * 6), status: 'ENDED' }));
   trends.push(prior);
   const runs = sources.flatMap((source, index) => ['COMPLETED', 'COMPLETED', 'UNKNOWN'].map((state, j) => ({ id: uuid(), command_id: uuid(), scraper_poll_id: j === 2 ? null : uuid(), source, trigger: 'MANUAL' as const, status: state as 'COMPLETED' | 'UNKNOWN', health_status: j === 2 ? null : index === 1 ? 'DEGRADED' as const : 'HEALTHY' as const, config_revision: 1, requested_at: at(j * 12 + index), started_at: at(j * 12 + index), finished_at: at(j * 12 + index - .05), counts: { targets_requested: 3, targets_failed: index === 1 ? 1 : 0, items_published: j === 2 ? 0 : 74 + index * 29 }, error: j === 2 ? { code: 'POLL_UNAVAILABLE', message: 'The outcome could not be confirmed after the scraper restarted.' } : null })));
-  return { version: 5, configs, seeds, keywords: sources.filter(s => s !== 'news').flatMap(source => names.slice(0, 5).map((query, index) => ({ id: uuid(), source, query: query.toLocaleLowerCase('vi'), is_active: index !== 4, origin: { type: index === 1 ? 'TOPIC' as const : 'USER' as const, topic_id: index === 1 ? topicIds[1] : null }, created_at: at(120), updated_at: at(1) }))), runs, topics, trends, items, pipelineRuns: demoPipelineRuns(at), updated_at: at(0) };
+  return { version: 6, configs, seeds, proposals: demoProposals(topics, at), keywords: sources.filter(s => s !== 'news').flatMap(source => names.slice(0, 5).map((query, index) => ({ id: uuid(), source, query: query.toLocaleLowerCase('vi'), is_active: index !== 4, origin: { type: index === 1 ? 'TOPIC' as const : 'USER' as const, topic_id: index === 1 ? topicIds[1] : null }, created_at: at(120), updated_at: at(1) }))), runs, topics, trends, items, pipelineRuns: demoPipelineRuns(at), updated_at: at(0) };
+}
+
+/** Demo search queries per topic, as ANALYZE_TOPICS would propose them for coherent event topics. */
+const proposalQueries: Record<number, string[]> = { 0: ['metro số 1 vận hành', 'giờ chạy metro'], 2: ['cà phê muối'], 6: ['chợ phiên cuối tuần'], 7: ['không gian đọc mới mở'] };
+
+/** Synthetic keyword proposals: three pending, one approved and one rejected, all from coherent event topics. */
+function demoProposals(topics: DemoState['topics'], at: (hours: number) => string): KeywordProposal[] {
+  const runId = uuid(), statuses: ProposalStatus[] = ['PENDING', 'PENDING', 'APPROVED', 'PENDING', 'REJECTED'];
+  return Object.entries(proposalQueries).flatMap(([index, queries]) => queries.map(query => ({ index: Number(index), query }))).map(({ index, query }, position) => {
+    const status = statuses[position] ?? 'PENDING';
+    return { id: uuid(), topic_id: topics[index].id, topic_name: topics[index].analysis?.name ?? topics[index].name, query, status, coherence: 'COHERENT', created_by_run_id: runId,
+      created_at: at(6 + position), revision: status === 'PENDING' ? 0 : 1, decided_at: status === 'PENDING' ? null : at(position), keywords: [] };
+  });
 }
 
 /** Synthetic ANALYZE_TOPICS result: most demo topics are coherent, a few mixed, one flagged incoherent and one not analyzed. */

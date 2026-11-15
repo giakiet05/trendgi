@@ -24,6 +24,12 @@ export interface Seed { id: string; source: Source; target_key: string; display_
 export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: { type: 'USER' | 'TOPIC'; topic_id: string | null }; created_at: string; updated_at: string }
 export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'is_active' | 'channel_config'>;
 export type KeywordInput = Pick<Keyword, 'query' | 'is_active'>;
+/** Sources that accept keyword searches (News crawls feeds only). */
+export type KeywordSource = Exclude<Source, 'news'>;
+export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube'];
+export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+/** A search query the Processor proposed from a coherent event topic (`/api/v1/keyword-proposals`); admins approve or reject it. */
+export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[] }
 export interface PageMeta { number: number; size: number; total_items: number; total_pages: number }
 export interface Page<T> { items: T[]; page: PageMeta }
 export interface ApiEnvelope<T> { success: true; data: T; meta: { request_id?: string; page?: PageMeta } }
@@ -74,7 +80,7 @@ export interface PartitionBacklog { topic: string; partition: number; low: numbe
 /** Kafka events not yet ingested, computed from watermarks and the last completed ingest run; `available` is false when Kafka could not be read. */
 export interface KafkaBacklog { available: boolean; pending: number; expired: number; partitions: PartitionBacklog[] }
 export interface PipelineSummary { observations: number; items: number; documents: { version: string; documents: number; empty_text: number; short_text: number }[]; latest_run: PipelineRun | null; active_run: PipelineRun | null; backlog: KafkaBacklog }
-export interface DemoState { version: 5; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; updated_at: string }
+export interface DemoState { version: 6; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; proposals: KeywordProposal[]; updated_at: string }
 
 /** Identify executions that still occupy their source, including parked runs. */
 export function isActiveRun(status: RunStatus | undefined): boolean {
