@@ -168,7 +168,7 @@ Thêm vài quy tắc:
 
 ## 5. Document v2 và v3
 
-| | **v2** **[đang chạy]** | **v3** **[chưa deploy]** |
+| | **v2** **[đang chạy trên `:3090`]** | **v3** **[bật trong code, chưa deploy]** |
 |---|---|---|
 | Độ dài | Không giới hạn; e5 tự cắt sau 512 token mà không báo | Ngân sách 1.450 ký tự, mỗi phần có trần riêng (tiêu đề 300, nội dung 1.000, transcript 600, OCR 400, tags 200), cắt ở ranh giới từ, có ghi phần nào bị cắt |
 | Mô tả YouTube | Giữ nguyên | Bỏ dòng ngắn chỉ có link, số điện thoại, email, "đăng ký kênh", facebook/zalo/hotline |
@@ -176,7 +176,7 @@ Thêm vài quy tắc:
 | Chữ trong ảnh (OCR) | Không có | Có, bỏ các mảnh rác dưới 3 chữ cái/số |
 
 - Ngân sách 1.450 ký tự lấy từ phép đo tokenizer e5: trung bình 3,6 ký tự/token, nhóm 10% thấp nhất 2,9. Trước đây 20,7% bài YouTube bị vượt 512 token.
-- Worker vẫn chạy v2 (`PREPROCESSING_VERSION = "v2"`). Chuyển sang v3 cần làm cùng lúc 3 việc, mục 9 có ghi.
+- Từ 16/11 code đã chuyển sang v3 (`PREPROCESSING_VERSION = "v3"`). Processing chỉ chọn document đúng version này, nên DB đang có document v2 cần một run REPROCESS trước khi EVALUATE thấy bài (mục 9).
 
 ---
 
@@ -256,12 +256,11 @@ Tham số `PROCESSING_*` được chụp vào từng run lúc tạo. Đổi giá
 - Đề xuất keyword từ topic, kèm trang duyệt trên dashboard.
 - CLI lab.
 
-**Muốn đưa document v3 + transcript lên production thì cần Kiệt duyệt 3 việc:**
-1. nạp transcript cào bù vào `trend_detection`;
-2. đổi `PREPROCESSING_VERSION` sang `v3`;
-3. chạy một run REPROCESS cửa sổ rộng để dựng lại document cho khoảng 66k bài.
+**Đưa document v3 + transcript lên `:3090`:**
+1. ~~đổi `PREPROCESSING_VERSION` sang `v3`~~: xong 16/11;
+2. nạp transcript cào bù vào `trend_detection`: chưa làm, hiện chỉ có lệnh cho DB lab (`lab import-transcripts`);
+3. chạy một run REPROCESS cửa sổ rộng để dựng lại document cho khoảng 66k bài (việc vận hành).
 
-**Còn lại của v0.2:**
-- Đợt 0: scheduler chạy scraper và INGEST theo lịch. Hiện không có dữ liệu mới nên run gần nhất chỉ có 437 bài và không ra cụm nào.
-- Bước 8: prompt v2 cho `coherence`, hiệu chỉnh ngưỡng gắn cờ tạp.
-- Người duyệt lại bộ nhãn.
+**Đã xong 16/11:** scheduler scraper và INGEST (đợt 0), bước 8 (giữ prompt v2, ngưỡng gắn cờ 0,3), duyệt 100 nhãn (đồng ý 100/100).
+
+**Còn lại của v0.2:** merge vào `dev` và tag `v0.2.0`.

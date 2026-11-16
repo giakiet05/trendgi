@@ -23,6 +23,8 @@ from trend_processor.steps.base import StepError
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
 from trend_processor.storage.processing import ASSIGNMENTS, EMBEDDINGS, RUN_CLUSTERS
 
+# A version other than the fixture documents' (PREPROCESSING_VERSION) that still keeps cleaned transcripts.
+OTHER_VERSION = "v3-noocr"
 
 @unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
 class LabIntegrationTests(unittest.TestCase):
@@ -106,13 +108,13 @@ class LabIntegrationTests(unittest.TestCase):
         """`lab build` writes documents of a new version for the base window, only in the lab."""
 
         snapshot(self.source, self.target)
-        counts = build_documents(lab_settings(self.settings, self.target), "base-run", "v3")
+        counts = build_documents(lab_settings(self.settings, self.target), "base-run", OTHER_VERSION)
         self.assertEqual((counts["items"], counts["documents_written"]), (45, 45))
         lab_db = self.client[LAB_DATABASE]
-        document = lab_db[DOCUMENTS].find_one({"preprocessing_version": "v3"})
+        document = lab_db[DOCUMENTS].find_one({"preprocessing_version": OTHER_VERSION})
         parts = document["text_parts"]
         self.assertEqual(sum(part["chars"] for part in parts) + len(parts) - 1, len(document["analysis_text"]))
-        self.assertEqual(self.client[self.source.database][DOCUMENTS].count_documents({"preprocessing_version": "v3"}), 0)
+        self.assertEqual(self.client[self.source.database][DOCUMENTS].count_documents({"preprocessing_version": OTHER_VERSION}), 0)
         with self.assertRaises(ValueError):
             build_documents(lab_settings(self.settings, self.target), "base-run", "v9")
 
@@ -134,9 +136,9 @@ class LabIntegrationTests(unittest.TestCase):
             counts = import_transcripts(settings, path)
             self.assertEqual((counts["rows"], counts["transcripts"], counts["inserted"], counts["items_missing"]), (5, 4, 3, 1))
             self.assertEqual(import_transcripts(settings, path)["already_imported"], 3)
-        build_documents(settings, "base-run", "v3")
+        build_documents(settings, "base-run", OTHER_VERSION)
         document = self.client[LAB_DATABASE][DOCUMENTS].find_one(
-            {"preprocessing_version": "v3", "content_item_id": content_item_id("news", "ext-vàng-0")})
+            {"preprocessing_version": OTHER_VERSION, "content_item_id": content_item_id("news", "ext-vàng-0")})
         self.assertIn("transcript", [part["part"] for part in document["text_parts"]])
         self.assertIn("lời thoại vàng 0", document["analysis_text"])
         self.assertNotIn("[âm nhạc]", document["analysis_text"])

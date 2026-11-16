@@ -11,7 +11,10 @@ from trend_processor.preprocessing.cleaning import clean_ocr, clean_transcript, 
 from trend_processor.preprocessing.normalize import normalize_text
 
 # Bump PREPROCESSING_VERSION whenever any rule in this package changes output text.
-PREPROCESSING_VERSION = "v2"
+# v3 since v0.2.0: with transcripts it raised recall to 0.916 and ARI to 0.841 on the labeled set
+# (experiments/ground-truth/README.md). Processing selects documents of this version only, so a
+# database built with v2 needs a REPROCESS before EVALUATE finds documents.
+PREPROCESSING_VERSION = "v3"
 SHORT_TEXT_CHARS = 24
 # Parts parsed as HTML; empty by default because no source is confirmed to send markup.
 HTML_TEXT_PARTS: frozenset[str] = frozenset()
