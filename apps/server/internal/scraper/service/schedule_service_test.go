@@ -77,6 +77,36 @@ func TestDispatchDueStartsEachSlotOnce(t *testing.T) {
 	}
 }
 
+// TestDispatchDueWaitsForSlotsAfterTheScheduleChange does not start a slot that passed before the
+// schedule was enabled, and starts the first slot after it.
+func TestDispatchDueWaitsForSlotsAfterTheScheduleChange(t *testing.T) {
+	runs := &scheduleRuns{runs: map[string]model.ScraperRun{}}
+	creator := &scheduleCreator{runs: runs}
+	cfg := scheduled(model.SourceTikTok, true, true)
+	// Enabled at 21:41 local with anchor 21:42: the latest slot is yesterday's 18:42.
+	cfg.Schedule.AnchorTime = "21:42"
+	cfg.UpdatedAt = time.Date(2026, 11, 16, 14, 41, 0, 0, time.UTC)
+	service, err := NewScheduleService(scheduleConfigs{items: []model.ScraperConfig{cfg}}, runs, creator,
+		slog.New(slog.NewTextHandler(io.Discard, nil)), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.now = func() time.Time { return time.Date(2026, 11, 16, 14, 41, 30, 0, time.UTC) }
+	if err := service.DispatchDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(creator.calls) != 0 {
+		t.Fatalf("stale slot started: %v", creator.calls)
+	}
+	service.now = func() time.Time { return time.Date(2026, 11, 16, 14, 42, 5, 0, time.UTC) }
+	if err := service.DispatchDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(creator.calls) != 1 || creator.calls[0] != "tiktok@2026-11-16T14:42:00Z" {
+		t.Fatalf("calls = %v", creator.calls)
+	}
+}
+
 // TestDispatchDueRetriesBusySources keeps trying a slot while the source has an active run.
 func TestDispatchDueRetriesBusySources(t *testing.T) {
 	runs := &scheduleRuns{runs: map[string]model.ScraperRun{}}

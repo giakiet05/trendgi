@@ -27,7 +27,9 @@ type ScheduledRunCreator interface {
 
 // ScheduleService starts scraper runs at the slots of each source's stored schedule.
 //
-// Only the latest slot is considered, so a server that was down does not replay missed slots.
+// Only the latest slot is considered, so a server that was down does not replay missed slots,
+// and only slots at or after the configuration's last update, so enabling a schedule waits
+// for its next due time.
 // A slot whose source is busy (another run unfinished) is retried on later ticks until it runs.
 type ScheduleService struct {
 	configs  ScheduleConfigLister
@@ -98,6 +100,11 @@ func (s *ScheduleService) DispatchDue(ctx context.Context) error {
 			continue
 		}
 		slot := plan.Latest(now)
+		// A slot that passed before the schedule was enabled or edited was never promised; without
+		// this check, enabling a schedule would immediately start yesterday's last slot.
+		if slot.Before(cfg.UpdatedAt) {
+			continue
+		}
 		if _, err := s.runs.FindScheduled(ctx, cfg.Source, slot); err == nil {
 			continue
 		} else if !errors.Is(err, model.ErrScraperRunNotFound) {
