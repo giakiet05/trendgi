@@ -258,7 +258,7 @@ Tham số `PROCESSING_*` được chụp vào từng run lúc tạo. Đổi giá
 
 **Đưa document v3 + transcript lên `:3090`:**
 1. ~~đổi `PREPROCESSING_VERSION` sang `v3`~~: xong 16/11;
-2. nạp transcript cào bù vào `trend_detection`: chưa làm, hiện chỉ có lệnh cho DB lab (`lab import-transcripts`);
+2. nạp transcript cào bù vào `trend_detection`: lệnh `trend-processor import-transcripts` đã có (16/11, cách chạy trong `apps/processor/README.md`), chưa chạy;
 3. chạy một run REPROCESS cửa sổ rộng để dựng lại document cho khoảng 66k bài (việc vận hành).
 
 **Đã xong 16/11:** scheduler scraper và INGEST (đợt 0), bước 8 (giữ prompt v2, ngưỡng gắn cờ 0,3), duyệt 100 nhãn (đồng ý 100/100).

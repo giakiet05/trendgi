@@ -119,6 +119,27 @@ class LabIntegrationTests(unittest.TestCase):
             build_documents(lab_settings(self.settings, self.target), "base-run", "v9")
 
 
+    def test_import_transcripts_into_the_pipeline_database(self) -> None:
+        """The pipeline-database import counts in a dry run, inserts once, and stays removable by topic."""
+
+        from trend_processor.transcript_backfill import TRANSCRIPT_TOPIC, import_transcripts as backfill
+
+        observations = self.client[self.source.database][OBSERVATIONS]
+        self.addCleanup(observations.delete_many, {"kafka.topic": TRANSCRIPT_TOPIC})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "raw-posts.jsonl"
+            rows = [{"event_id": f"evt-b-{index}", "source": "news", "external_id": f"ext-bão-{index}",
+                     "content": {"transcript": {"status": "SUCCESS", "text": f"lời bão {index}"}}} for index in range(2)]
+            path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n", encoding="utf-8")
+            dry = backfill(self.source, path, ingest_run_id="import-transcripts", dry_run=True)
+            self.assertEqual((dry["would_insert"], dry["inserted"]), (2, 0))
+            self.assertEqual(observations.count_documents({"kafka.topic": TRANSCRIPT_TOPIC}), 0)
+            counts = backfill(self.source, path, ingest_run_id="import-transcripts")
+            self.assertEqual(counts["inserted"], 2)
+            self.assertEqual(backfill(self.source, path, ingest_run_id="import-transcripts")["already_imported"], 2)
+        stored = observations.find_one({"kafka.topic": TRANSCRIPT_TOPIC})
+        self.assertEqual((stored["ingest_run_id"], stored["metrics"]), ("import-transcripts", None))
+
     def test_import_transcripts_then_build(self) -> None:
         """Backfilled transcripts appear in rebuilt documents; a second import inserts nothing."""
 

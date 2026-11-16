@@ -157,6 +157,23 @@ Evaluation times must not go backwards (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`);
 
 The deploy stack was first filled on 2026-11-14: one INGEST without Processing (67,700 observations, 66,711 items and `v2` documents from the first retained offsets), then one EVALUATE at `2026-11-05T00:00:00Z`, the time of the ground-truth reference run.
 
+## Backfilled transcripts
+
+Items scraped before 2026-11-07 have no transcript; the backfill in `experiments/transcripts/output`
+has about 12,200 of them. `import-transcripts` adds each one to `item_observations` of the pipeline
+database as a synthetic observation (copy of the item's latest observation, the transcript, no
+metrics, Kafka topic `backfill-transcripts`), so the next BUILD_DOCUMENTS of the item includes it.
+It writes nothing else, refuses to run unless `--confirm-database` equals `PROCESSOR_MONGODB_DATABASE`,
+and inserts nothing on a second run. Run it with `--dry-run` first, then without, then a REPROCESS:
+
+```bash
+docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml --profile processor run --rm --no-deps \
+  -v "$PWD/experiments/transcripts/output:/transcripts:ro" processor import-transcripts \
+  --file /transcripts/dataset-with-transcripts-tiktok-headless-20261109/raw-posts.jsonl --confirm-database trend_detection --dry-run
+```
+
+To undo: `db.item_observations.deleteMany({"kafka.topic": "backfill-transcripts"})`, then REPROCESS.
+
 ## Tests
 
 Unit and integration suites run in Docker against an isolated Kafka and MongoDB (no volumes):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
@@ -59,6 +60,23 @@ class ConfigTests(unittest.TestCase):
             log_level_from_env({"PROCESSOR_LOG_LEVEL": "LOUD"})
         with patch.dict(os.environ, {"PROCESSOR_LOG_LEVEL": "LOUD"}), redirect_stdout(io.StringIO()):
             self.assertEqual(main(["serve"]), 2)
+
+
+    def test_transcript_import_requires_the_configured_database_name(self) -> None:
+        """A wrong --confirm-database exits 2 before MongoDB is touched; the right one imports."""
+
+        from types import SimpleNamespace
+
+        settings = SimpleNamespace(mongo=SimpleNamespace(database="trend_detection"))
+        with tempfile.NamedTemporaryFile(suffix=".jsonl") as backfill, \
+                patch("trend_processor.config.Settings.from_env", return_value=settings), \
+                patch("trend_processor.transcript_backfill.import_transcripts", return_value={"inserted": 0}) as run, \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["import-transcripts", "--file", backfill.name, "--confirm-database", "lab"]), 2)
+            run.assert_not_called()
+            self.assertEqual(main(["import-transcripts", "--file", backfill.name, "--confirm-database", "trend_detection",
+                                   "--dry-run"]), 0)
+            self.assertTrue(run.call_args.kwargs["dry_run"])
 
 
 if __name__ == "__main__":

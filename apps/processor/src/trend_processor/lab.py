@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from uuid import UUID, uuid5, uuid7
+from uuid import uuid7
 
 import numpy as np
 
@@ -35,6 +35,9 @@ from trend_processor.steps.match_topics import MatchTopicsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
 from trend_processor.storage.processing import EMBEDDINGS, QUERY_EMBEDDINGS, ensure_processing_indexes
+# Re-exported: the lab import and its tests use the shared backfill format.
+from trend_processor.transcript_backfill import TRANSCRIPT_TOPIC, transcript_observation_doc  # noqa: F401
+from trend_processor.transcript_backfill import import_transcripts as backfill_transcripts
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.lab")
@@ -44,8 +47,6 @@ LAB_URI_ENV = "LAB_MONGODB_URI"
 RUNS = "pipeline_runs"
 SNAPSHOT_COLLECTIONS = (DOCUMENTS, EMBEDDINGS, QUERY_EMBEDDINGS, OBSERVATIONS, ITEMS, RUNS)
 COPY_BATCH = 1000
-TRANSCRIPT_TOPIC = "backfill-transcripts"
-TRANSCRIPT_NAMESPACE = UUID("5b1e8f63-2f1d-4c64-9a52-6c7ad0a1e2f4")
 
 
 def lab_target(source: MongoTarget, env: Mapping[str, str]) -> MongoTarget:
@@ -402,102 +403,18 @@ def build_documents(settings: Settings, base_run: str, version: str) -> dict[str
     return {"items": len(item_ids), **counts}
 
 
-def transcript_observation_doc(latest: Mapping[str, object], transcript: Mapping[str, object], *, event_id: str,
-                               line: int, imported_at: datetime) -> dict:
-    """Build a synthetic observation carrying a backfilled transcript for one item.
-
-    It copies the item's latest observation, is collected 1 ms earlier so it never becomes the
-    latest one, and has no metrics. Document building then borrows its transcript like any older
-    successful transcript. Kafka coordinates point to a fake topic so they never collide.
-
-    Args:
-        latest: Latest stored observation of the item.
-        transcript: Successful transcript from the backfill file.
-        event_id: Event ID of the backfill row (makes the synthetic ID deterministic).
-        line: Line number in the backfill file.
-        imported_at: Import time.
-
-    Returns:
-        Observation document.
-    """
-
-    from datetime import timedelta
-
-    from trend_processor.preprocessing.selection import parse_utc
-
-    synthetic_id = str(uuid5(TRANSCRIPT_NAMESPACE, event_id))
-    collected = parse_utc(str(latest["collected_at"])) - timedelta(milliseconds=1)
-    return {**latest, "_id": synthetic_id, "event_id": synthetic_id,
-            "content": {**dict(latest["content"]), "transcript": dict(transcript)}, "metrics": None,
-            "collected_at": collected.isoformat(timespec="microseconds").replace("+00:00", "Z"),
-            "kafka": {"topic": TRANSCRIPT_TOPIC, "partition": 0, "offset": line},
-            "ingest_run_id": "lab-import-transcripts", "stored_at": imported_at}
-
-
 def import_transcripts(settings: Settings, path: Path) -> dict[str, int]:
-    """Add backfilled transcripts to the lab as synthetic observations (lab only, never the pipeline database).
-
-    Replaying the backfill file through Kafka would be ignored because its event IDs are already stored.
+    """Add backfilled transcripts to the lab as synthetic observations (see `transcript_backfill`).
 
     Args:
         settings: Settings whose MongoDB target is the lab database.
         path: Raw-event JSON Lines with `content.transcript` (the transcript backfill output).
 
     Returns:
-        Counters: file rows, successful transcripts, items found in the lab, inserted, already
-        imported, skipped because the latest observation already has a transcript, items missing.
+        Counters of `transcript_backfill.import_transcripts`.
     """
 
-    from pymongo.errors import BulkWriteError
-
-    from trend_processor.preprocessing.identity import content_item_id
-    from trend_processor.preprocessing.selection import latest_observation
-    from trend_processor.steps.batching import chunked
-    from trend_processor.storage.observations import observations_by_item
-
-    counts = {"rows": 0, "transcripts": 0, "items_found": 0, "inserted": 0, "already_imported": 0,
-              "latest_has_transcript": 0, "items_missing": 0}
-    wanted: dict[str, tuple[int, str, dict]] = {}
-    with path.open(encoding="utf-8") as handle:
-        for line, raw in enumerate(handle, start=1):
-            counts["rows"] += 1
-            row = json.loads(raw)
-            transcript = (row.get("content") or {}).get("transcript")
-            if not transcript or transcript.get("status") != "SUCCESS" or not transcript.get("text"):
-                continue
-            counts["transcripts"] += 1
-            # Several rows can describe one video; the last one wins, matching the latest observation.
-            wanted[content_item_id(row["source"], row["external_id"])] = (line, row["event_id"], transcript)
-    imported_at = datetime.now(timezone.utc)
-    with connect(settings.mongo) as client:
-        collection = client[settings.mongo.database][OBSERVATIONS]
-        for chunk in chunked(sorted(wanted), COPY_BATCH):
-            grouped = observations_by_item(collection, chunk)
-            documents = []
-            for item_id in chunk:
-                history = [observation for observation in grouped.get(item_id, [])
-                           if observation["kafka"]["topic"] != TRANSCRIPT_TOPIC]
-                if not history:
-                    counts["items_missing"] += 1
-                    continue
-                counts["items_found"] += 1
-                latest = latest_observation(history)
-                if ((latest.get("content") or {}).get("transcript") or {}).get("status") == "SUCCESS":
-                    counts["latest_has_transcript"] += 1
-                    continue
-                line, event_id, transcript = wanted[item_id]
-                documents.append(transcript_observation_doc(latest, transcript, event_id=event_id, line=line, imported_at=imported_at))
-            if not documents:
-                continue
-            try:
-                result = collection.insert_many(documents, ordered=False)
-                counts["inserted"] += len(result.inserted_ids)
-            except BulkWriteError as error:
-                duplicates = sum(1 for failure in error.details.get("writeErrors", []) if failure.get("code") == 11000)
-                if duplicates != len(error.details.get("writeErrors", [])):
-                    raise
-                counts["inserted"] += error.details.get("nInserted", 0)
-                counts["already_imported"] += duplicates
+    counts = backfill_transcripts(settings.mongo, path, ingest_run_id="lab-import-transcripts")
     logger.info("lab transcripts imported", extra={"counts": counts})
     return counts
 

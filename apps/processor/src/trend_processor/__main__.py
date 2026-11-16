@@ -3,7 +3,8 @@
 `serve` runs the private job worker; the Backend creates and orchestrates pipeline
 runs. The file commands work on JSONL exports and never create runs; `backtest` asks
 the Backend to create EVALUATE runs for a series of past times; `lab` replays Processing in a
-disposable MongoDB for experiments and never writes to the pipeline database.
+disposable MongoDB for experiments and never writes to the pipeline database; `import-transcripts`
+adds backfilled transcripts to the pipeline database after the database name is confirmed.
 """
 
 from __future__ import annotations
@@ -41,6 +42,12 @@ def _parser() -> argparse.ArgumentParser:
     backtest.add_argument("--to", dest="end", required=True, type=datetime.fromisoformat, help="Last evaluation time (inclusive).")
     backtest.add_argument("--step-hours", type=int, default=6, help="Spacing between evaluation times; usually the trend window.")
     backtest.add_argument("--output", type=Path, required=True, help="New directory for runs.csv and observation CSVs.")
+    backfill = commands.add_parser("import-transcripts",
+                                   help="Add backfilled transcripts to the pipeline database as synthetic observations.")
+    backfill.add_argument("--file", type=Path, required=True, help="Raw-event JSONL with content.transcript (backfill output).")
+    backfill.add_argument("--confirm-database", required=True,
+                          help="Must equal PROCESSOR_MONGODB_DATABASE; guards against writing to the wrong database.")
+    backfill.add_argument("--dry-run", action="store_true", help="Count what would be inserted without writing.")
     lab = commands.add_parser("lab", help="Experiments in a disposable MongoDB (LAB_MONGODB_URI, database 'lab').")
     lab_commands = lab.add_subparsers(dest="lab_command", required=True)
     lab_commands.add_parser("snapshot", help="Copy the collections Processing reads from the pipeline database into the lab.")
@@ -92,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
         return _backtest(args)
     if args.command == "lab":
         return _lab(args)
+    if args.command == "import-transcripts":
+        return _import_transcripts(args)
     return _serve()
 
 
@@ -161,6 +170,41 @@ def _backtest(args: argparse.Namespace) -> int:
     completed = sum(row["status"] == "COMPLETED" for row in rows)
     _print({"evaluations": len(rows), "completed": completed, "planned": len(times), **exported, "output": str(args.output)})
     return EXIT_OK if completed == len(times) else EXIT_FAILED
+
+
+def _import_transcripts(args: argparse.Namespace) -> int:
+    """Insert backfilled transcripts into the pipeline database (PROCESSOR_MONGODB_*) after confirmation.
+
+    Args:
+        args: Parsed `import-transcripts` arguments.
+
+    Returns:
+        0 success, 1 MongoDB failure, 2 invalid input or an unconfirmed database.
+    """
+
+    from trend_processor.config import Settings
+    from trend_processor.transcript_backfill import import_transcripts
+
+    try:
+        settings = Settings.from_env()
+        if args.confirm_database != settings.mongo.database:
+            raise ValueError(f"--confirm-database {args.confirm_database!r} does not match the configured database "
+                             f"{settings.mongo.database!r}")
+        if not args.file.is_file():
+            raise FileNotFoundError(f"backfill file not found: {args.file}")
+    except (ValueError, FileNotFoundError) as error:
+        logger.error("invalid import input: %s", error)
+        return EXIT_INVALID
+    try:
+        counts = import_transcripts(settings.mongo, args.file, ingest_run_id="import-transcripts", dry_run=args.dry_run)
+    except ValueError as error:
+        logger.error("invalid backfill file: %s", error)
+        return EXIT_INVALID
+    except Exception:
+        logger.exception("transcript import failed")
+        return EXIT_FAILED
+    _print({"database": settings.mongo.database, "dry_run": args.dry_run, "transcripts": counts})
+    return EXIT_OK
 
 
 def _lab(args: argparse.Namespace) -> int:
