@@ -235,7 +235,7 @@ Chấm bằng bộ 525 bài có nhãn (`experiments/ground-truth`, nhãn do LLM 
 | `PROCESSING_TREND_WINDOW` / `_BASELINE_WINDOWS` | 6h / 12 | Cửa sổ đếm trend và số cửa sổ làm mức nền |
 | `EMBEDDING_*` | e5-large-instruct trên Modal | Model embed, đã pin revision |
 | `LLM_MODEL` / `LLM_REASONING_EFFORT` | gpt-6-luna / low | Model LLM cho `ANALYZE_TOPICS` |
-| `LLM_INCOHERENT_FLAG_MIN` | 0,5 | Ngưỡng gắn cờ tạp (chưa hiệu chỉnh: chưa có cụm rác thật để đo) |
+| `LLM_INCOHERENT_FLAG_MIN` | 0,3 | Ngưỡng gắn cờ tạp, hiệu chỉnh 16/11 bằng cụm trộn có kiểm soát ([llm-calibration](../experiments/llm-calibration/README.md)) |
 | `OCR_PROVIDER` | (trống) | OCR đang tắt |
 
 Tham số `PROCESSING_*` được chụp vào từng run lúc tạo. Đổi giá trị thì phải khởi động lại server, và chỉ run tạo sau đó mới dùng giá trị mới.
