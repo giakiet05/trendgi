@@ -1,0 +1,946 @@
+{
+  "run_id": "01a1e2c4-fcee-74f6-98e5-83279470fead",
+  "evaluated_at": "2026-11-05T00:00:00+00:00",
+  "preprocessing_version": "v3",
+  "parameters": {
+    "cluster_window_hours": 168,
+    "min_cluster_size": 40,
+    "min_samples": 5,
+    "umap_neighbors": 10,
+    "umap_components": 5,
+    "seed": 42,
+    "query_relevance_min": null,
+    "topic_match_threshold": 0.75
+  },
+  "lab": {
+    "name": "junk-mcs40",
+    "seed": 42,
+    "base_run": "01a1d95c-0899-72d8-bd8e-cb88bd660935",
+    "overrides": {
+      "query_relevance_min": null,
+      "min_cluster_size": 40
+    }
+  },
+  "labeled_set": "topic-labels-20261105",
+  "run": {
+    "documents": {
+      "labeled": 525,
+      "unsure_excluded": 65,
+      "target": 168,
+      "other_meaningful": 200,
+      "out_of_scope": 92,
+      "clustered": 364
+    },
+    "topics": {
+      "bigbang": {
+        "documents": 15,
+        "clustered_share": 0.7333,
+        "best_cluster": "da50a30c-723f-5dea-b40f-0d4fd3ddc688",
+        "precision": 0.8,
+        "recall": 0.2667,
+        "f1": 0.4,
+        "fragments": 3
+      },
+      "california_fitness": {
+        "documents": 14,
+        "clustered_share": 1.0,
+        "best_cluster": "0615ed4a-60bf-5ca6-9b04-37fd54dcade7",
+        "precision": 0.8667,
+        "recall": 0.9286,
+        "f1": 0.8966,
+        "fragments": 1
+      },
+      "finance_crypto": {
+        "documents": 10,
+        "clustered_share": 0.9,
+        "best_cluster": "854f6d46-8493-5943-98b3-0c9bb3b289c7",
+        "precision": 0.8571,
+        "recall": 0.6,
+        "f1": 0.7059,
+        "fragments": 2
+      },
+      "finance_gold": {
+        "documents": 16,
+        "clustered_share": 1.0,
+        "best_cluster": "8f8c98bf-336d-5df7-80fc-a1a226c81561",
+        "precision": 0.8889,
+        "recall": 1.0,
+        "f1": 0.9412,
+        "fragments": 1
+      },
+      "finance_stocks": {
+        "documents": 10,
+        "clustered_share": 1.0,
+        "best_cluster": "e09e92eb-48d6-5ffb-b8eb-0bac4f1a3e6b",
+        "precision": 0.9091,
+        "recall": 1.0,
+        "f1": 0.9524,
+        "fragments": 1
+      },
+      "france_unrest": {
+        "documents": 13,
+        "clustered_share": 0.9231,
+        "best_cluster": "f5f424f8-76b3-5248-82c6-da91152918a4",
+        "precision": 1.0,
+        "recall": 0.9231,
+        "f1": 0.96,
+        "fragments": 1
+      },
+      "halloween": {
+        "documents": 14,
+        "clustered_share": 0.5714,
+        "best_cluster": "05fb7f9a-edd9-580d-89ad-3fe97616dc85",
+        "precision": 1.0,
+        "recall": 0.1429,
+        "f1": 0.25,
+        "fragments": 3
+      },
+      "iphone_duo": {
+        "documents": 19,
+        "clustered_share": 1.0,
+        "best_cluster": "1e4a08ee-57dc-5663-87ad-310bf50d1ab6",
+        "precision": 0.7308,
+        "recall": 1.0,
+        "f1": 0.8444,
+        "fragments": 1
+      },
+      "olympia": {
+        "documents": 19,
+        "clustered_share": 1.0,
+        "best_cluster": "a218fce5-b1fb-57e9-99f4-e8a828004a9e",
+        "precision": 0.8636,
+        "recall": 1.0,
+        "f1": 0.9268,
+        "fragments": 1
+      },
+      "organ_donation": {
+        "documents": 31,
+        "clustered_share": 0.8065,
+        "best_cluster": "3e936875-8ec7-5444-a679-52d7a9cca4a1",
+        "precision": 0.9565,
+        "recall": 0.7097,
+        "f1": 0.8148,
+        "fragments": 1
+      }
+    },
+    "macro": {
+      "topics": 10,
+      "topics_with_cluster": 10,
+      "precision": 0.8873,
+      "recall": 0.7571,
+      "f1": 0.7692
+    },
+    "junk_clustered": {
+      "documents": 92,
+      "count": 58,
+      "rate": 0.6304,
+      "weighted_rate": 0.5841
+    },
+    "meaningful_unclustered": {
+      "documents": 368,
+      "count": 62,
+      "rate": 0.1685,
+      "weighted_rate": 0.209
+    },
+    "target_unclustered": {
+      "documents": 168,
+      "count": 22,
+      "rate": 0.131,
+      "weighted_rate": 0.198
+    },
+    "junk_share_of_clustered": 0.1593,
+    "partition": {
+      "documents": 161,
+      "ari": 0.7538,
+      "nmi": 0.8569
+    },
+    "clusters": [
+      {
+        "cluster": "1e4a08ee-57dc-5663-87ad-310bf50d1ab6",
+        "labeled": 26,
+        "majority": "iphone_duo",
+        "purity": 0.7308,
+        "junk_share": 0.1538
+      },
+      {
+        "cluster": "3e936875-8ec7-5444-a679-52d7a9cca4a1",
+        "labeled": 23,
+        "majority": "organ_donation",
+        "purity": 0.9565,
+        "junk_share": 0.0435
+      },
+      {
+        "cluster": "a218fce5-b1fb-57e9-99f4-e8a828004a9e",
+        "labeled": 22,
+        "majority": "olympia",
+        "purity": 0.8636,
+        "junk_share": 0.0455
+      },
+      {
+        "cluster": "8f8c98bf-336d-5df7-80fc-a1a226c81561",
+        "labeled": 18,
+        "majority": "finance_gold",
+        "purity": 0.8889,
+        "junk_share": 0.0556
+      },
+      {
+        "cluster": "0615ed4a-60bf-5ca6-9b04-37fd54dcade7",
+        "labeled": 15,
+        "majority": "california_fitness",
+        "purity": 0.8667,
+        "junk_share": 0.1333
+      },
+      {
+        "cluster": "f5f424f8-76b3-5248-82c6-da91152918a4",
+        "labeled": 12,
+        "majority": "france_unrest",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "e09e92eb-48d6-5ffb-b8eb-0bac4f1a3e6b",
+        "labeled": 11,
+        "majority": "finance_stocks",
+        "purity": 0.9091,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "87f1c8e4-efce-5d61-b3e4-1fb00ba7aa3c",
+        "labeled": 8,
+        "majority": "other_meaningful",
+        "purity": 0.5,
+        "junk_share": 0.5
+      },
+      {
+        "cluster": "4dfbe804-72c0-5239-b078-4d0df3c81fae",
+        "labeled": 7,
+        "majority": "out_of_scope",
+        "purity": 1.0,
+        "junk_share": 1.0
+      },
+      {
+        "cluster": "724829c7-928a-59b9-8cee-bbacd52213c7",
+        "labeled": 7,
+        "majority": "other_meaningful",
+        "purity": 0.7143,
+        "junk_share": 0.2857
+      },
+      {
+        "cluster": "854f6d46-8493-5943-98b3-0c9bb3b289c7",
+        "labeled": 7,
+        "majority": "finance_crypto",
+        "purity": 0.8571,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "51bb42cc-c77d-5693-b268-08d3c54c1574",
+        "labeled": 6,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "a774e0d1-d18d-5aad-930b-d1d9ee942e29",
+        "labeled": 6,
+        "majority": "finance_crypto",
+        "purity": 0.5,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "cd2ad754-5341-54b8-96ca-3aa6232cf4eb",
+        "labeled": 6,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "3112fe6d-d65f-5c4b-82e0-b590c680fdbe",
+        "labeled": 5,
+        "majority": "out_of_scope",
+        "purity": 0.8,
+        "junk_share": 0.8
+      },
+      {
+        "cluster": "4f2b2380-d215-594c-a675-80dd7171d466",
+        "labeled": 5,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "8279167d-6898-5910-8313-13afdb8ce1ba",
+        "labeled": 5,
+        "majority": "bigbang",
+        "purity": 0.6,
+        "junk_share": 0.4
+      },
+      {
+        "cluster": "cb5aec09-e2f4-5e34-9d4b-fde7c5406676",
+        "labeled": 5,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "cd827d29-0641-584d-861a-baf0ec840596",
+        "labeled": 5,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "da50a30c-723f-5dea-b40f-0d4fd3ddc688",
+        "labeled": 5,
+        "majority": "bigbang",
+        "purity": 0.8,
+        "junk_share": 0.2
+      },
+      {
+        "cluster": "f17f1ed4-02ec-57e2-aed8-211f4199f6f6",
+        "labeled": 5,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "08219ee8-d5ac-5dce-87fa-8a6cfdd2b96a",
+        "labeled": 4,
+        "majority": "other_meaningful",
+        "purity": 0.75,
+        "junk_share": 0.25
+      },
+      {
+        "cluster": "37ffc4b7-d9f1-53ae-b91d-09842a57432a",
+        "labeled": 4,
+        "majority": "other_meaningful",
+        "purity": 0.75,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "48019671-eccb-53b0-a255-ccdbc74c067b",
+        "labeled": 4,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "52b33473-3e4b-5d35-a5ae-e1a0e56a69ab",
+        "labeled": 4,
+        "majority": "out_of_scope",
+        "purity": 0.75,
+        "junk_share": 0.75
+      },
+      {
+        "cluster": "5b8b28b6-6b73-520e-8f3b-ca00614521e0",
+        "labeled": 4,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "097b936b-8c76-52a2-b021-8064eda0ff34",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "0ab423ec-62bd-5a35-9419-c0973c2ea5e6",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 0.6667,
+        "junk_share": 0.3333
+      },
+      {
+        "cluster": "1612df2d-a365-5a96-8ffe-af1ee3006128",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 0.6667,
+        "junk_share": 0.3333
+      },
+      {
+        "cluster": "16a42360-82ef-5af7-acdd-5b96e9bf311f",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "2327493f-0bde-503e-afe4-c7612acefdf2",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "5d351ef5-a6d3-5e88-9d29-461cdf562853",
+        "labeled": 3,
+        "majority": "bigbang",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "5da15567-cd5d-5f25-8315-8e09c421e7d5",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 0.6667,
+        "junk_share": 0.3333
+      },
+      {
+        "cluster": "744a968b-4bd6-59bd-a7a8-20a72fc7724b",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "75d3a43d-481b-50f5-a35c-3c7e5fb46fdf",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "86919215-8f25-54c0-b58c-3a5213a5db13",
+        "labeled": 3,
+        "majority": "halloween",
+        "purity": 0.6667,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "94a65e15-b4d1-5d4f-8304-7ec006eb7706",
+        "labeled": 3,
+        "majority": "out_of_scope",
+        "purity": 0.6667,
+        "junk_share": 0.6667
+      },
+      {
+        "cluster": "a08c2321-4c17-53fe-a580-02fd421de56b",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "c1e74d69-3afd-54e6-a0ff-7b9fd768b0d6",
+        "labeled": 3,
+        "majority": "out_of_scope",
+        "purity": 1.0,
+        "junk_share": 1.0
+      },
+      {
+        "cluster": "e038bb81-da24-5027-94b7-19b773de846d",
+        "labeled": 3,
+        "majority": "other_meaningful",
+        "purity": 0.6667,
+        "junk_share": 0.3333
+      },
+      {
+        "cluster": "e5571c21-79e7-5718-ac6f-c7ac46817284",
+        "labeled": 3,
+        "majority": "organ_donation",
+        "purity": 0.3333,
+        "junk_share": 0.3333
+      },
+      {
+        "cluster": "eb1a665b-7701-5fa1-8b37-826711092684",
+        "labeled": 3,
+        "majority": "halloween",
+        "purity": 0.3333,
+        "junk_share": 0.3333
+      },
+      {
+        "cluster": "05fb7f9a-edd9-580d-89ad-3fe97616dc85",
+        "labeled": 2,
+        "majority": "halloween",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "073494d6-cb3d-5f3e-903b-1aa3ec4d5440",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "115c4fcc-f65a-5f77-af98-6f9c65865c7f",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "14401601-007e-51c7-8766-39071dacf777",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "302b2b91-28e3-50b1-9e88-f81397488421",
+        "labeled": 2,
+        "majority": "out_of_scope",
+        "purity": 1.0,
+        "junk_share": 1.0
+      },
+      {
+        "cluster": "38f80cc8-30cf-541b-9ec7-2e83dd727060",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "40b39ce8-5261-5025-8f8c-3518e6dd5c91",
+        "labeled": 2,
+        "majority": "halloween",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "5b395a96-5601-5780-9492-2062d972ad65",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "64fe2cfc-a968-591e-9ee3-b949a7cf1de9",
+        "labeled": 2,
+        "majority": "out_of_scope",
+        "purity": 1.0,
+        "junk_share": 1.0
+      },
+      {
+        "cluster": "72dcfe5e-c4d7-5207-8026-75ffded93db5",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "78eb1886-ef82-54ff-9885-428c74c0b7bf",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "8bf075ff-9f75-569d-9d63-66cd244e3dfc",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "8f3f2605-7a31-570d-b3df-faa7d4672582",
+        "labeled": 2,
+        "majority": "organ_donation",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "8fe2f787-2047-56fc-8e38-ca794037c6fc",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "908aef06-e63a-5644-8d90-ac3e46182155",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "9af26c0b-9f13-5e86-aa2f-ce9829c646b1",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "9edece0d-7443-55c4-9100-eb84bc0129f1",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 0.5,
+        "junk_share": 0.5
+      },
+      {
+        "cluster": "9fb2df25-873c-547f-ae28-4afecbaa7218",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "a4a1de91-390f-53ee-8f7d-a42c4cbef996",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "a589c073-9aab-5fd1-9c64-f24bd54aa320",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "a85d53b8-0e97-5588-96aa-ff4d5eb662e9",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "b224e606-404d-5bbe-8e19-fb79488a4c6a",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 0.5,
+        "junk_share": 0.5
+      },
+      {
+        "cluster": "be31c769-0e80-507c-9bf2-442bdd8597fe",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 0.5,
+        "junk_share": 0.5
+      },
+      {
+        "cluster": "e180a34a-ca63-590a-b58c-a3063034355d",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 0.5,
+        "junk_share": 0.5
+      },
+      {
+        "cluster": "e1e45f19-9b95-5853-b950-072a68b9ecbf",
+        "labeled": 2,
+        "majority": "bigbang",
+        "purity": 0.5,
+        "junk_share": 0.5
+      },
+      {
+        "cluster": "ed2201f7-4c41-53bf-8d3a-a6ea558a1b5c",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 0.5,
+        "junk_share": 0.5
+      },
+      {
+        "cluster": "f1df0245-5141-575a-a4f2-1163505dc52b",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "f4ba6959-11f5-5da2-851a-7442ac43a628",
+        "labeled": 2,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "fb8d4989-6e2e-5ae2-84f8-8c7e6f2202ee",
+        "labeled": 2,
+        "majority": "out_of_scope",
+        "purity": 1.0,
+        "junk_share": 1.0
+      },
+      {
+        "cluster": "281f4040-0704-55d9-a6df-2a86d4d75e25",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "299c6298-4aac-5644-a207-c3c50c4765fa",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "2ff43013-7a76-50b1-ac7d-96b72b92562a",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "3ff45dde-5ef6-54e7-a030-77c044bc70e6",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "445de5c2-cab3-51ac-9696-6453d66c62f0",
+        "labeled": 1,
+        "majority": "out_of_scope",
+        "purity": 1.0,
+        "junk_share": 1.0
+      },
+      {
+        "cluster": "4d42025a-f81c-5615-ade1-3ce32bf45aad",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "5099b59d-3c7a-5143-85d7-07d6a66973c1",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "519dbfd1-cf07-5688-9274-0c820251bb59",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "551a0f52-c270-5025-9d07-8cede6eb038d",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "5925e19b-5037-51e2-82a4-3c744d2616dc",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "5b3247db-001c-5fde-a1d0-38dda885f395",
+        "labeled": 1,
+        "majority": "out_of_scope",
+        "purity": 1.0,
+        "junk_share": 1.0
+      },
+      {
+        "cluster": "5fe5ef9a-9e11-5152-8138-ec78185fa8a9",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "683c905e-dc80-5747-b238-971f193bf4f5",
+        "labeled": 1,
+        "majority": "halloween",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "71655651-9cf9-5cdb-9044-2472176325ba",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "7ee9904f-426e-577e-90a2-314b7cfeeec7",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "7fc08356-7063-52a9-87ba-fcecd16f253c",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "8236b728-830a-5260-8211-6dd2fb11c362",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "8e475021-e877-5ac7-a8c1-64bad454b8e4",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "974cad80-884a-5771-bf25-3fdf123e7da0",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "9e4580b8-bdb1-5af4-a98b-fdd968557e0b",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "a264542a-7310-5174-a7d5-96b734c8faef",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "a7ef05a0-b8e0-53e8-b6f4-8854ad4d4af9",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "ae596f2b-f20a-5c73-af04-4d112f61f03f",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "ba4fef9a-e57d-54c8-900d-671c27e45e45",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "bc04f77a-58b9-5181-8fc7-0f007d74b8a8",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "d53101d7-b1c1-500c-9765-a290204c10f4",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "e3eca1f0-01a7-5115-a632-c2cbc86da156",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "f0d400b4-518f-5c37-9c94-7caa67f54df8",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      },
+      {
+        "cluster": "fdf27f9d-be01-55a0-ae79-566c5d005458",
+        "labeled": 1,
+        "majority": "other_meaningful",
+        "purity": 1.0,
+        "junk_share": 0.0
+      }
+    ]
+  },
+  "dataset": {
+    "expanded": {
+      "documents": 203,
+      "off_query_rate": 0.3251,
+      "off_query_rate_lenient": 0.202
+    },
+    "expanded_by_query_group": {
+      "bigbang": {
+        "documents": 26,
+        "off_query_rate": 0.4231,
+        "off_query_rate_lenient": 0.1923
+      },
+      "california_fitness": {
+        "documents": 23,
+        "off_query_rate": 0.4783,
+        "off_query_rate_lenient": 0.3478
+      },
+      "finance_crypto": {
+        "documents": 15,
+        "off_query_rate": 0.0667,
+        "off_query_rate_lenient": 0.0
+      },
+      "finance_gold": {
+        "documents": 12,
+        "off_query_rate": 0.1667,
+        "off_query_rate_lenient": 0.0
+      },
+      "finance_stocks": {
+        "documents": 14,
+        "off_query_rate": 0.4286,
+        "off_query_rate_lenient": 0.2857
+      },
+      "france_unrest": {
+        "documents": 20,
+        "off_query_rate": 0.45,
+        "off_query_rate_lenient": 0.45
+      },
+      "halloween": {
+        "documents": 23,
+        "off_query_rate": 0.4783,
+        "off_query_rate_lenient": 0.2174
+      },
+      "iphone_duo": {
+        "documents": 22,
+        "off_query_rate": 0.2273,
+        "off_query_rate_lenient": 0.0
+      },
+      "olympia": {
+        "documents": 22,
+        "off_query_rate": 0.2273,
+        "off_query_rate_lenient": 0.2273
+      },
+      "organ_donation": {
+        "documents": 26,
+        "off_query_rate": 0.1923,
+        "off_query_rate_lenient": 0.1923
+      }
+    },
+    "expanded_by_source": {
+      "threads": {
+        "documents": 74,
+        "off_query_rate": 0.527,
+        "off_query_rate_lenient": 0.3378
+      },
+      "tiktok": {
+        "documents": 65,
+        "off_query_rate": 0.2615,
+        "off_query_rate_lenient": 0.1846
+      },
+      "youtube": {
+        "documents": 64,
+        "off_query_rate": 0.1562,
+        "off_query_rate_lenient": 0.0625
+      }
+    },
+    "excluded_stratum": {
+      "documents": 26,
+      "meaningful_share": 0.4231,
+      "target_share": 0.3077
+    },
+    "short_text_stratum": {
+      "documents": 17,
+      "meaningful_share": 0.0,
+      "target_share": 0.0
+    }
+  }
+}
