@@ -14,7 +14,7 @@ const now = new Date();
 for (const source of ['threads', 'tiktok', 'youtube', 'news']) {
   database.scraper_configs.updateOne({ _id: source }, { $setOnInsert: {
     is_enabled: true,
-    schedule: { is_enabled: false, timezone: 'Asia/Ho_Chi_Minh', anchor_time: '06:00', interval_minutes: 30 },
+    schedule: { is_enabled: false, timezone: 'Asia/Ho_Chi_Minh', anchor_time: '00:00', interval_minutes: 360 },
     runtime_overrides: null, revision: NumberLong(1), created_at: now, updated_at: now,
   } }, { upsert: true });
 }

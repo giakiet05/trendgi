@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
+	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/http/handler"
@@ -26,8 +28,12 @@ type Module struct {
 	keywordHandler       *handler.KeywordHandler
 	runHandler           *handler.RunHandler
 	runService           *service.RunService
+	scheduleService      *service.ScheduleService
 	summaryHandler       *handler.SummaryHandler
 }
+
+// scheduleCheckInterval is how often stored schedules are checked for a due slot.
+const scheduleCheckInterval = 30 * time.Second
 
 // NewModule wires scraper repositories, services, and handlers from shared dependencies.
 // Nil database/logger or constructor failures return an error. It performs no
@@ -95,6 +101,10 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create run service: %w", err)
 	}
+	scheduleService, err := service.NewScheduleService(configRepository, runRepository, runService, logger, scheduleCheckInterval)
+	if err != nil {
+		return nil, fmt.Errorf("create schedule service: %w", err)
+	}
 	runHandler, err := handler.NewRunHandler(runService, logger)
 	if err != nil {
 		return nil, fmt.Errorf("create run handler: %w", err)
@@ -107,11 +117,16 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create scraper summary handler: %w", err)
 	}
-	return &Module{runtimeConfigHandler: runtimeHandler, configHandler: configHandler, seedChannelHandler: seedHandler, keywordHandler: keywordHandler, runHandler: runHandler, runService: runService, summaryHandler: summaryHandler}, nil
+	return &Module{runtimeConfigHandler: runtimeHandler, configHandler: configHandler, seedChannelHandler: seedHandler, keywordHandler: keywordHandler, runHandler: runHandler, runService: runService, scheduleService: scheduleService, summaryHandler: summaryHandler}, nil
 }
 
-// Run tracks active scraper commands until cancellation; the app owns its lifetime.
-func (m *Module) Run(ctx context.Context) { m.runService.Run(ctx) }
+// Run tracks active scraper commands and starts scheduled runs until cancellation; the app owns its lifetime.
+func (m *Module) Run(ctx context.Context) {
+	var loops sync.WaitGroup
+	loops.Go(func() { m.runService.Run(ctx) })
+	loops.Go(func() { m.scheduleService.Run(ctx) })
+	loops.Wait()
+}
 
 // RegisterRoutes attaches source-scoped endpoints to the supplied scraper group.
 // Nil groups or incomplete modules fail before registering any endpoint.

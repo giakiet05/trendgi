@@ -79,7 +79,7 @@ export function ConfigForm({ config }: { config: ScraperConfig }) {
         <div className="divider"/>
         <SectionTitle icon={<CalendarClock size={15}/>}>Collection schedule</SectionTitle>
         <ScheduleFields value={draft.schedule} onChange={schedule => setDraft({ ...draft, schedule })}/>
-        <Notice>No scheduler yet: schedules are saved, but runs start only with Run now.</Notice>
+        <Notice>When the schedule is on, the server starts a run of all active targets at the anchor time and then every interval within the same local day; the sequence restarts at the next day's anchor. Anchor 00:00 with 360 minutes runs at 00:00, 06:00, 12:00 and 18:00.</Notice>
         <p className="muted text-sm">Updated <Time value={baseline.updated_at}/></p>
       </Panel>
       <Panel title="Runtime overrides" description="Leave blank to use the scraper default. Applies from the next run." action={<Button variant="secondary" busy={runtime.isFetching} onClick={() => { void runtime.refetch(); }}><RefreshCw size={14}/>Refresh defaults</Button>}>

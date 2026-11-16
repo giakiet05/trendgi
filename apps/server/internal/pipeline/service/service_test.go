@@ -29,6 +29,15 @@ func (m *memoryStore) Create(_ context.Context, run model.PipelineRun) (model.Pi
 	m.runs[run.ID] = cloneRun(run)
 	return run, true, nil
 }
+func (m *memoryStore) FindScheduled(_ context.Context, kind model.Kind, slot time.Time) (*model.PipelineRun, error) {
+	for _, run := range m.runs {
+		if run.Kind == kind && run.ScheduledFor != nil && run.ScheduledFor.Equal(slot) {
+			copied := cloneRun(run)
+			return &copied, nil
+		}
+	}
+	return nil, nil
+}
 func (m *memoryStore) FindByID(_ context.Context, id string) (model.PipelineRun, error) {
 	run, ok := m.runs[id]
 	if !ok {
@@ -720,5 +729,22 @@ func TestRetryRejectsRetiredStep(t *testing.T) {
 	}
 	if _, err := h.service.Control(ctx, key(), model.ActionRetry, 0); !errors.Is(err, model.ErrRunNotFound) {
 		t.Fatalf("missing run = %v", err)
+	}
+}
+
+// TestScheduledIngestRunsOncePerSlot starts one SCHEDULED INGEST per slot and waits while another run is active.
+func TestScheduledIngestRunsOncePerSlot(t *testing.T) {
+	h := newHarness(t)
+	slot := time.Date(2026, 11, 12, 6, 0, 0, 0, time.UTC)
+	run, created, err := h.service.CreateScheduledIngest(context.Background(), slot)
+	if err != nil || !created || run.Trigger != model.TriggerScheduled || run.ScheduledFor == nil || !run.ScheduledFor.Equal(slot) || run.Kind != model.KindIngest {
+		t.Fatalf("scheduled run = %+v created=%v err=%v", run, created, err)
+	}
+	again, created, err := h.service.CreateScheduledIngest(context.Background(), slot)
+	if err != nil || created || again.ID != run.ID {
+		t.Fatalf("same slot created again: %+v %v %v", again, created, err)
+	}
+	if _, _, err := h.service.CreateScheduledIngest(context.Background(), slot.Add(6*time.Hour)); !errors.Is(err, model.ErrRunAlreadyActive) {
+		t.Fatalf("next slot while the first run is active: %v", err)
 	}
 }

@@ -53,6 +53,19 @@ func (r *ConfigRepository) FindBySource(
 	return config, nil
 }
 
+// FindAll returns every provisioned scraper configuration, ordered by source.
+func (r *ConfigRepository) FindAll(ctx context.Context) ([]model.ScraperConfig, error) {
+	cursor, err := r.collection.Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, classifyMongoError(ctx, "list scraper configs", err)
+	}
+	var configs []model.ScraperConfig
+	if err := cursor.All(ctx, &configs); err != nil {
+		return nil, classifyMongoError(ctx, "decode scraper configs", err)
+	}
+	return configs, nil
+}
+
 // Replace preserves semantic no-ops; changed values use atomic revision matching.
 func (r *ConfigRepository) Replace(
 	ctx context.Context,

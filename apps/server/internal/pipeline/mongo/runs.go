@@ -37,6 +37,9 @@ func EnsureRunIndexes(ctx context.Context, database *mongo.Database) error {
 			SetPartialFilterExpression(bson.M{"status": bson.M{"$in": model.ActiveRunStatuses()}})},
 		{Keys: bson.D{{Key: "requested_at", Value: -1}, {Key: "_id", Value: 1}}, Options: options.Index().SetName("ix_pipeline_requested")},
 		{Keys: bson.D{{Key: "kind", Value: 1}, {Key: "status", Value: 1}, {Key: "finished_at", Value: -1}}, Options: options.Index().SetName("ix_pipeline_kind_status")},
+		// One scheduled run per kind and slot, so a restarted server never repeats a slot.
+		{Keys: bson.D{{Key: "kind", Value: 1}, {Key: "scheduled_for", Value: 1}}, Options: options.Index().SetName("uq_pipeline_scheduled_slot").SetUnique(true).
+			SetPartialFilterExpression(bson.M{"scheduled_for": bson.M{"$type": "date"}})},
 	})
 	if err != nil {
 		return fmt.Errorf("ensure pipeline run indexes: %w", err)
@@ -98,6 +101,18 @@ func (r *RunRepository) Create(ctx context.Context, run model.PipelineRun) (mode
 		return model.PipelineRun{}, false, lookupErr
 	}
 	return model.PipelineRun{}, false, model.ErrRunAlreadyActive
+}
+
+// FindScheduled returns the run of one kind that served a schedule slot, or nil when none exists.
+func (r *RunRepository) FindScheduled(ctx context.Context, kind model.Kind, slot time.Time) (*model.PipelineRun, error) {
+	run, err := r.find(ctx, bson.M{"kind": kind, "scheduled_for": slot.UTC()})
+	if errors.Is(err, model.ErrRunNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &run, nil
 }
 
 // FindByID returns one run.

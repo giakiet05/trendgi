@@ -89,6 +89,29 @@ func NewRunService(deps RunDependencies, options RunOptions) (*RunService, error
 // CreateManual freezes active targets before dispatch. Replays return the original
 // source-owned run even if configuration or targets have subsequently changed.
 func (s *RunService) CreateManual(ctx context.Context, source model.Source, commandID string, scope model.RunTargetScope) (model.ScraperRun, bool, error) {
+	return s.create(ctx, source, commandID, scope, model.TriggerManual, nil)
+}
+
+// CreateScheduled starts the ALL-target run of one schedule slot under a fresh command ID.
+//
+// Parameters:
+//   - source: scraper to run.
+//   - slot: due time of the schedule slot, stored as `scheduled_for`.
+//
+// Returns the run and whether it was created, or the same errors as CreateManual
+// (ErrScraperRunAlreadyActive when another run of the source is unfinished).
+func (s *RunService) CreateScheduled(ctx context.Context, source model.Source, slot time.Time) (model.ScraperRun, bool, error) {
+	commandID, err := uuid.NewV7()
+	if err != nil {
+		return model.ScraperRun{}, false, fmt.Errorf("generate scheduled command ID: %w", err)
+	}
+	slot = slot.UTC()
+	return s.create(ctx, source, commandID.String(), model.RunTargetsAll, model.TriggerScheduled, &slot)
+}
+
+// create validates, freezes targets and dispatches a run with the given origin.
+func (s *RunService) create(ctx context.Context, source model.Source, commandID string, scope model.RunTargetScope,
+	trigger model.RunTrigger, scheduledFor *time.Time) (model.ScraperRun, bool, error) {
 	if !source.IsValid() {
 		return model.ScraperRun{}, false, model.ErrScraperNotFound
 	}
@@ -146,7 +169,7 @@ func (s *RunService) CreateManual(ctx context.Context, source model.Source, comm
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
 	run, created, err := s.deps.Runs.Create(ctx, model.ScraperRun{
-		ID: id.String(), CommandID: commandID, Source: source, Trigger: model.TriggerManual, TargetScope: scope,
+		ID: id.String(), CommandID: commandID, Source: source, Trigger: trigger, ScheduledFor: scheduledFor, TargetScope: scope,
 		Status: model.RunQueued, ConfigRevision: cfg.Revision, RequestedAt: now, UpdatedAt: now,
 		Revision: 1, Input: input, Counts: model.RunCounts{TargetsRequested: int64(len(input.Targets))},
 	})

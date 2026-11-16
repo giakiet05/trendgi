@@ -86,3 +86,23 @@ func TestProcessingRejectsInvalidValues(t *testing.T) {
 		}
 	}
 }
+
+// TestIngestScheduleIsOptionalAndValidated keeps the automatic INGEST off unless an interval is set.
+func TestIngestScheduleIsOptionalAndValidated(t *testing.T) {
+	lookup := func(values map[string]string) lookupFunc {
+		return func(key string) (string, bool) { value, ok := values[key]; return value, ok }
+	}
+	cfg, err := loadProcessor(lookup(map[string]string{}))
+	if err != nil || cfg.IngestSchedule != nil {
+		t.Fatalf("default schedule = %+v %v", cfg.IngestSchedule, err)
+	}
+	cfg, err = loadProcessor(lookup(map[string]string{"PIPELINE_INGEST_INTERVAL": "6h", "PIPELINE_INGEST_ANCHOR": "01:00"}))
+	if err != nil || cfg.IngestSchedule == nil {
+		t.Fatalf("enabled schedule = %+v %v", cfg.IngestSchedule, err)
+	}
+	for _, bad := range []map[string]string{{"PIPELINE_INGEST_INTERVAL": "often"}, {"PIPELINE_INGEST_INTERVAL": "6h", "PIPELINE_INGEST_ANCHOR": "1am"}} {
+		if _, err := loadProcessor(lookup(bad)); err == nil {
+			t.Fatalf("expected an error for %v", bad)
+		}
+	}
+}

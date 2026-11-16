@@ -55,10 +55,12 @@ type StageResponse struct {
 
 // RunResponse is the public shape of one pipeline run.
 type RunResponse struct {
-	ID                   string                      `json:"id"`
-	CommandID            string                      `json:"command_id"`
-	Kind                 model.Kind                  `json:"kind"`
-	Trigger              string                      `json:"trigger"`
+	ID        string     `json:"id"`
+	CommandID string     `json:"command_id"`
+	Kind      model.Kind `json:"kind"`
+	Trigger   string     `json:"trigger"`
+	// ScheduledFor is the schedule slot of a SCHEDULED run; null for manual runs.
+	ScheduledFor         *string                     `json:"scheduled_for"`
 	Status               model.RunStatus             `json:"status"`
 	Criteria             *CriteriaResponse           `json:"criteria"`
 	EvaluatedAt          *string                     `json:"evaluated_at"`
@@ -90,7 +92,7 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 		}
 		stages[index].Steps = append(stages[index].Steps, newStepResponse(step))
 	}
-	response := RunResponse{ID: run.ID, CommandID: run.CommandID, Kind: run.Kind, Trigger: run.Trigger, Status: run.Status,
+	response := RunResponse{ID: run.ID, CommandID: run.CommandID, Kind: run.Kind, Trigger: run.Trigger, ScheduledFor: optionalTime(run.ScheduledFor), Status: run.Status,
 		Criteria: criteriaResponse(run.Criteria), EvaluatedAt: optionalTime(run.EvaluatedAt), Parameters: run.Parameters, Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
 		ControlRequestedAt: optionalTime(run.ControlRequestedAt), Error: run.Error, RequestedAt: formatTime(run.RequestedAt),
 		StartedAt: optionalTime(run.StartedAt), FinishedAt: optionalTime(run.FinishedAt)}

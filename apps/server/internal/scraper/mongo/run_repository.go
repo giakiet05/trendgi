@@ -73,6 +73,11 @@ func (r *RunRepository) Create(ctx context.Context, run model.ScraperRun) (model
 	return model.ScraperRun{}, false, classifyMongoError(ctx, "create scraper run", err)
 }
 
+// FindScheduled returns the run that served one schedule slot of a source, or ErrScraperRunNotFound.
+func (r *RunRepository) FindScheduled(ctx context.Context, source model.Source, slot time.Time) (model.ScraperRun, error) {
+	return r.find(ctx, bson.M{"source": source, "scheduled_for": slot.UTC()})
+}
+
 // SaveProgress updates only mutable metadata at the expected revision.
 // A concurrent update wins without allowing stale snapshots to regress its state.
 func (r *RunRepository) SaveProgress(ctx context.Context, run model.ScraperRun) (model.ScraperRun, error) {

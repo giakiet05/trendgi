@@ -195,13 +195,15 @@ func (s *Step) LastAttempt() *Attempt {
 
 // PipelineRun is one Backend-owned pipeline execution; the Backend is its sole writer.
 type PipelineRun struct {
-	ID        string    `bson:"_id"`
-	CommandID string    `bson:"command_id"`
-	Lock      string    `bson:"lock"`
-	Kind      Kind      `bson:"kind"`
-	Trigger   string    `bson:"trigger"`
-	Status    RunStatus `bson:"status"`
-	Criteria  *Criteria `bson:"criteria"`
+	ID        string `bson:"_id"`
+	CommandID string `bson:"command_id"`
+	Lock      string `bson:"lock"`
+	Kind      Kind   `bson:"kind"`
+	Trigger   string `bson:"trigger"`
+	// ScheduledFor is the schedule slot a SCHEDULED run serves; nil for manual runs.
+	ScheduledFor *time.Time `bson:"scheduled_for,omitempty"`
+	Status       RunStatus  `bson:"status"`
+	Criteria     *Criteria  `bson:"criteria"`
 	// EvaluatedAt is the requested evaluation time of an EVALUATE run.
 	EvaluatedAt *time.Time `bson:"evaluated_at"`
 	// Parameters is the Processing snapshot taken at creation; retries reuse it unchanged.
@@ -223,6 +225,12 @@ type PipelineRun struct {
 // LockValue is the constant every run stores so a partial unique index admits one active run.
 const LockValue = "pipeline"
 
+// Run triggers: who asked for a run.
+const (
+	TriggerManual    = "MANUAL"
+	TriggerScheduled = "SCHEDULED"
+)
+
 // NewRun builds a QUEUED run with every defined step PENDING; nil parameters leave Processing out.
 func NewRun(id, commandID string, kind Kind, criteria *Criteria, evaluatedAt *time.Time, parameters *ProcessingParameters, now time.Time) PipelineRun {
 	steps := []Step{}
@@ -231,7 +239,7 @@ func NewRun(id, commandID string, kind Kind, criteria *Criteria, evaluatedAt *ti
 			steps = append(steps, Step{Name: name, Stage: stage.Stage, Status: StepPending, Attempts: []Attempt{}})
 		}
 	}
-	return PipelineRun{ID: id, CommandID: commandID, Lock: LockValue, Kind: kind, Trigger: "MANUAL", Status: RunQueued,
+	return PipelineRun{ID: id, CommandID: commandID, Lock: LockValue, Kind: kind, Trigger: TriggerManual, Status: RunQueued,
 		Criteria: criteria, EvaluatedAt: evaluatedAt, Parameters: parameters, Steps: steps, RequestedAt: now, UpdatedAt: now, Revision: 1}
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/config"
@@ -14,15 +15,20 @@ import (
 	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/remote"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/service"
+	"github.com/giakiet05/thesis/apps/server/internal/schedule"
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // Module owns the wired handler and run tracker; the application owns the database client.
 type Module struct {
-	handler *pipelinehttp.Handler
-	service *service.Service
+	handler  *pipelinehttp.Handler
+	service  *service.Service
+	schedule *schedule.Plan
 }
+
+// scheduleCheckInterval is how often the INGEST schedule is checked for a due slot.
+const scheduleCheckInterval = 30 * time.Second
 
 // NewModule wires repositories, the worker client, the service and the handler without I/O.
 func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, processing config.ProcessingConfig, tracker config.ScraperConfig) (*Module, error) {
@@ -50,7 +56,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline handler: %w", err)
 	}
-	return &Module{handler: handler, service: svc}, nil
+	return &Module{handler: handler, service: svc, schedule: processor.IngestSchedule}, nil
 }
 
 // RegisterRoutes attaches the endpoints to the supplied `/pipeline` group.
@@ -61,8 +67,15 @@ func (m *Module) RegisterRoutes(group *gin.RouterGroup) error {
 	return pipelinehttp.RegisterRoutes(group, m.handler)
 }
 
-// Run reconciles active pipeline runs until ctx is cancelled.
-func (m *Module) Run(ctx context.Context) { m.service.Run(ctx) }
+// Run reconciles active pipeline runs, and starts scheduled INGEST runs when configured, until ctx is cancelled.
+func (m *Module) Run(ctx context.Context) {
+	var loops sync.WaitGroup
+	loops.Go(func() { m.service.Run(ctx) })
+	if m.schedule != nil {
+		loops.Go(func() { m.service.RunIngestSchedule(ctx, *m.schedule, scheduleCheckInterval) })
+	}
+	loops.Wait()
+}
 
 // ProcessingParameters converts configuration into the worker parameter snapshot; nil when Processing is disabled.
 func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParameters {

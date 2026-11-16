@@ -22,6 +22,9 @@ func EnsureRunIndexes(ctx context.Context, database *mongo.Database) error {
 		{Keys: bson.D{{Key: "scraper_poll_id", Value: 1}}, Options: options.Index().SetName("uq_run_poll").SetUnique(true).SetPartialFilterExpression(bson.M{"scraper_poll_id": bson.M{"$type": "string"}})},
 		{Keys: bson.D{{Key: "source", Value: 1}}, Options: options.Index().SetName("uq_active_run_source").SetUnique(true).SetPartialFilterExpression(bson.M{"status": bson.M{"$in": model.ActiveRunStatuses()}})},
 		{Keys: bson.D{{Key: "source", Value: 1}, {Key: "requested_at", Value: -1}, {Key: "_id", Value: 1}}, Options: options.Index().SetName("ix_run_source_requested")},
+		// One scheduled run per source and slot, so a restarted server never repeats a slot.
+		{Keys: bson.D{{Key: "source", Value: 1}, {Key: "scheduled_for", Value: 1}}, Options: options.Index().SetName("uq_run_scheduled_slot").SetUnique(true).
+			SetPartialFilterExpression(bson.M{"scheduled_for": bson.M{"$type": "date"}})},
 	})
 	if err != nil {
 		return fmt.Errorf("ensure scraper run indexes: %w", err)

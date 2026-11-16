@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
+	"github.com/giakiet05/thesis/apps/server/internal/schedule"
 	"github.com/google/uuid"
 )
 
@@ -27,6 +28,7 @@ type RunStore interface {
 	LatestEvaluatedAt(context.Context) (*time.Time, error)
 	Save(context.Context, model.PipelineRun) (model.PipelineRun, error)
 	RequestControl(context.Context, string, int64, string, time.Time) (model.PipelineRun, error)
+	FindScheduled(context.Context, model.Kind, time.Time) (*model.PipelineRun, error)
 }
 
 // DocumentReader reads Processor-written data.
@@ -120,6 +122,67 @@ func (s *Service) CreateRun(ctx context.Context, commandID string, kind model.Ki
 	}
 	s.logger.InfoContext(ctx, "pipeline run created", "run_id", run.ID, "kind", run.Kind)
 	return s.advanceBestEffort(ctx, run), true, nil
+}
+
+// CreateScheduledIngest starts the INGEST run of one schedule slot unless the slot already has a run.
+//
+// Parameters:
+//   - slot: due time of the slot, stored as `scheduled_for`.
+//
+// Returns the run and whether it was created; ErrRunAlreadyActive when another pipeline run is
+// unfinished (the caller retries the slot later).
+func (s *Service) CreateScheduledIngest(ctx context.Context, slot time.Time) (model.PipelineRun, bool, error) {
+	slot = slot.UTC()
+	existing, err := s.runs.FindScheduled(ctx, model.KindIngest, slot)
+	if err != nil {
+		return model.PipelineRun{}, false, err
+	}
+	if existing != nil {
+		return *existing, false, nil
+	}
+	var parameters *model.ProcessingParameters
+	if s.options.Processing != nil {
+		snapshot := *s.options.Processing
+		parameters = &snapshot
+	}
+	run := model.NewRun(s.newID(), s.newID(), model.KindIngest, nil, nil, parameters, s.now())
+	run.Trigger, run.ScheduledFor = model.TriggerScheduled, &slot
+	run, created, err := s.runs.Create(ctx, run)
+	if err != nil || !created {
+		return run, false, err
+	}
+	s.logger.InfoContext(ctx, "scheduled pipeline run created", "run_id", run.ID, "kind", run.Kind, "slot", slot)
+	return s.advanceBestEffort(ctx, run), true, nil
+}
+
+// RunIngestSchedule starts the latest INGEST slot of a plan, checking every interval until ctx is cancelled.
+//
+// Only the latest slot is considered, so slots missed while the server was down are not replayed;
+// a slot blocked by an unfinished run is retried on later checks.
+func (s *Service) RunIngestSchedule(ctx context.Context, plan schedule.Plan, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	var waiting time.Time
+	for {
+		slot := plan.Latest(s.now())
+		_, created, err := s.CreateScheduledIngest(ctx, slot)
+		switch {
+		case errors.Is(err, model.ErrRunAlreadyActive):
+			if !waiting.Equal(slot) {
+				waiting = slot
+				s.logger.InfoContext(ctx, "scheduled ingest waits for the active pipeline run", "slot", slot)
+			}
+		case err != nil && ctx.Err() == nil:
+			s.logger.ErrorContext(ctx, "scheduled ingest failed", "slot", slot, "error", err)
+		case created:
+			waiting = time.Time{}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // GetRun returns a run, refreshing it from the worker while it is active.
