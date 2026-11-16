@@ -1,5 +1,7 @@
 # Từ bài viết thô đến trend: đi qua pipeline bằng ví dụ thật
 
+> **Đã cũ (v0.1).** Pipeline v0.2 đã tách step khác (ADR-0013), có thêm LLM, OCR và document v3. Đọc [pipeline-v0.2.md](pipeline-v0.2.md) trước; file này giữ lại vì các ví dụ số liệu của v0.1.
+
 > Viết ngày 13/11/2026 cho `preprocessing_version = v2` và các tham số trong `apps/server/.env.example`. Mọi con số trong file đều lấy từ DB `trend_dataset` (stack dataset, 66.817 observation). Phần nào là mô phỏng thì có ghi rõ.
 >
 > Tài liệu gốc: [trend.md](trend.md) (định nghĩa), [processor-structure.md](processor-structure.md) (cấu trúc code). File này chỉ giải thích lại cho dễ hiểu, không thay thế hai file đó.
