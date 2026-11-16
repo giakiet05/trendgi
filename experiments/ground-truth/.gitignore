@@ -2,3 +2,4 @@
 sets/*/texts.jsonl
 sets/*/review.csv
 __pycache__/
+sets/*/review-short.csv

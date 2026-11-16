@@ -27,8 +27,18 @@ Files of a set:
 
 The labels were assigned by an LLM (`claude-fable-5-2`), not by a human. The annotator saw the
 title and text (first 600 characters), platform, author and publication date. It did not see the
-query, cluster or stratum of a document. Treat this as a silver standard until a human has reviewed
-a sample: open `review.csv`, fill `reviewer_label` for 50 to 100 random rows and report the agreement.
+query, cluster or stratum of a document.
+
+Human review (2026-11-16): Kiệt reviewed 100 rows drawn uniformly at random from the 525
+(`random.Random(20261116).sample`) and agreed with all 100 LLM labels (agreement 100/100; label mix
+of the sample: 40 other_meaningful, 23 out_of_scope, 37 across the eight target topics). The review
+was not blind: the sheet showed the LLM label next to the text, so the figure can overstate
+agreement. The reviewer labels are in the `reviewer_label` column of `review.csv` (not committed).
+
+Short and empty posts stay in the set on purpose. Processing never sees documents flagged
+`empty_text`, `short_text`, `low_content`, `reply` or `bot_author`, and the scorer counts them as
+not clustered: an excluded out-of-scope post costs nothing, an excluded target-topic post lowers
+recall. The `excluded` and `short` strata exist to measure exactly these wrong exclusions.
 
 ## Sampling
 
