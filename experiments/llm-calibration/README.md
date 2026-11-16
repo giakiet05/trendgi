@@ -6,7 +6,7 @@ flag threshold `LLM_INCOHERENT_FLAG_MIN`, on the lab database only. Run on 2026-
 ```bash
 experiments/llm-calibration/run.sh synthetic --run 01a1df68-c651-76d9-ac2a-1553d486290a
 experiments/llm-calibration/run.sh real --run 01a1df68-c651-76d9-ac2a-1553d486290a --run 01a1e2c4-fcee-74f6-98e5-83279470fead
-experiments/llm-calibration/run.sh report      # writes output/report.txt
+experiments/llm-calibration/run.sh report      # writes output/report.txt (output/ is local, gitignored)
 ```
 
 ## Inputs
