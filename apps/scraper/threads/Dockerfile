@@ -12,6 +12,9 @@ COPY apps/scraper/threads/pyproject.toml /workspace/apps/scraper/threads/pyproje
 COPY apps/scraper/threads/src /workspace/apps/scraper/threads/src
 
 RUN uv pip install --system /workspace/packages/contracts /workspace/apps/scraper/shared /workspace/apps/scraper/threads
+# Playwright's bundled Node driver links libatomic, which the slim base image lacks; without it
+# `playwright install --with-deps` fails before it can install the browser dependencies itself.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 RUN python -m playwright install --with-deps chromium
 RUN groupadd --gid 1000 scraper && useradd --create-home --uid 1000 --gid 1000 scraper && mkdir -p /app/session /app/tmp && chown scraper:scraper /app/session /app/tmp
 

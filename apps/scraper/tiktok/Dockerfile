@@ -6,6 +6,9 @@ COPY --from=uv /uv /uvx /bin/
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 WORKDIR /app
 
+# Playwright's bundled Node driver links libatomic, which the slim base image lacks; without it
+# `playwright install --with-deps` fails before it can install the browser dependencies itself.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 COPY apps/scraper/tiktok/pyproject.toml /tmp/tiktok-pyproject.toml
 RUN PLAYWRIGHT_SPEC="$(python -c 'import tomllib; dependencies = tomllib.load(open("/tmp/tiktok-pyproject.toml", "rb"))["project"]["dependencies"]; print(next(item for item in dependencies if item.startswith("playwright")))')" \
     && uv pip install --system "$PLAYWRIGHT_SPEC" \
