@@ -32,7 +32,7 @@ class ConfigParserTests(unittest.TestCase):
 
         with patch.dict(os.environ, {}, clear=True):
             defaults = load_settings()
-        self.assertEqual((defaults.seed_limit, defaults.keyword_limit), (100, 1000))
+        self.assertEqual((defaults.seed_limit, defaults.keyword_limit, defaults.max_age_hours), (100, 100, 168))
         self.assertEqual((defaults.seed_timeout_seconds, defaults.keyword_timeout_seconds, defaults.poll_timeout_seconds), (180, 300, 3600))
         with patch.dict(os.environ, {
             "YOUTUBE_API_KEY": "private-test-key", "YOUTUBE_SEED_LIMIT": "3", "YOUTUBE_KEYWORD_LIMIT": "7",

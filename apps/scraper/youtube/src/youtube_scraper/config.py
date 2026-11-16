@@ -18,7 +18,8 @@ class ScraperSettings:
     seeds_path: Path = Path("/app/config/seeds.json")
     keywords_path: Path = Path("/app/config/keywords.json")
     seed_limit: int = 100
-    keyword_limit: int = 1000
+    keyword_limit: int = 100
+    max_age_hours: int = 168
     download_images: bool = False
     fetch_transcript: bool = True
     seed_timeout_seconds: float = 180
@@ -70,7 +71,8 @@ def load_settings() -> ScraperSettings:
         seeds_path=Path(os.getenv("YOUTUBE_SEEDS_PATH", "/app/config/seeds.json")),
         keywords_path=Path(os.getenv("YOUTUBE_KEYWORDS_PATH", "/app/config/keywords.json")),
         seed_limit=int(_number("YOUTUBE_SEED_LIMIT", "100", 1, integer=True)),
-        keyword_limit=int(_number("YOUTUBE_KEYWORD_LIMIT", "1000", 1, integer=True)),
+        keyword_limit=int(_number("YOUTUBE_KEYWORD_LIMIT", "100", 1, integer=True)),
+        max_age_hours=int(_number("YOUTUBE_MAX_AGE_HOURS", "168", 0, integer=True)),
         seed_timeout_seconds=float(_number("YOUTUBE_SEED_TIMEOUT_SECONDS", "180", 0.1)),
         keyword_timeout_seconds=float(_number("YOUTUBE_KEYWORD_TIMEOUT_SECONDS", "300", 0.1)),
         poll_timeout_seconds=float(_number("YOUTUBE_POLL_TIMEOUT_SECONDS", "3600", 0.1)),

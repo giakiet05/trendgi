@@ -23,7 +23,9 @@ class ScraperSettings:
     keywords_path: Path = Path("/app/config/keywords.json")
     search_sort: str = "recent"
     seed_limit: int = 100
-    keyword_limit: int = 1000
+    keyword_limit: int = 100
+    max_age_hours: int = 168
+    relevance_window: int = 30
     download_images: bool = False
     seed_timeout_seconds: float = 180
     keyword_timeout_seconds: float = 300
@@ -106,7 +108,9 @@ def load_settings() -> ScraperSettings:
         keywords_path=Path(os.getenv("THREADS_KEYWORDS_PATH", "/app/config/keywords.json")),
         search_sort=search_sort,
         seed_limit=int(_number("THREADS_SEED_LIMIT", "100", 1, integer=True)),
-        keyword_limit=int(_number("THREADS_KEYWORD_LIMIT", "1000", 1, integer=True)),
+        keyword_limit=int(_number("THREADS_KEYWORD_LIMIT", "100", 1, integer=True)),
+        max_age_hours=int(_number("THREADS_MAX_AGE_HOURS", "168", 0, integer=True)),
+        relevance_window=int(_number("THREADS_RELEVANCE_WINDOW", "30", 0, integer=True)),
         seed_timeout_seconds=float(_number("THREADS_SEED_TIMEOUT_SECONDS", "180", 0.1)),
         keyword_timeout_seconds=float(_number("THREADS_KEYWORD_TIMEOUT_SECONDS", "300", 0.1)),
         poll_timeout_seconds=float(_number("THREADS_POLL_TIMEOUT_SECONDS", "3600", 0.1)),

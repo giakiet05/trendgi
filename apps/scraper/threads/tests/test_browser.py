@@ -178,7 +178,7 @@ class BrowserDomTests(unittest.TestCase):
                       <div><button><svg title="Reply"></svg></button></div>
                     </article>
                 """)
-                settings = ScraperSettings("example", "")
+                settings = ScraperSettings("example", "", max_age_hours=0)
                 with patch("threads_scraper.collector.navigate"), patch.object(page, "wait_for_timeout"):
                     events = collect_profile(page, "example", settings)
                 self.assertEqual(len(events), 1)

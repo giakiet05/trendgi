@@ -104,7 +104,7 @@ class ConfigTests(unittest.TestCase):
 
         with patch.dict(os.environ, {}, clear=True):
             settings = load_settings()
-        self.assertEqual((settings.seed_limit, settings.keyword_limit), (100, 1000))
+        self.assertEqual((settings.seed_limit, settings.keyword_limit, settings.max_age_hours), (100, 100, 168))
         self.assertFalse(settings.disable_gpu)
         self.assertEqual((settings.seed_timeout_seconds, settings.keyword_timeout_seconds, settings.poll_timeout_seconds), (180, 300, 3600))
         with patch.dict(os.environ, {"TIKTOK_SEED_LIMIT": "3", "TIKTOK_KEYWORD_LIMIT": "7", "TIKTOK_HEADLESS": "false", "TIKTOK_DISABLE_GPU": "true", "TIKTOK_CHALLENGE_WAIT_SECONDS": "90"}, clear=True):

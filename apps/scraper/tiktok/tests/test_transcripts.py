@@ -106,7 +106,7 @@ class TikTokTranscriptTests(unittest.TestCase):
             enricher = TranscriptEnricher(TikTokTracks(), client, TranscriptSettings(), logging.getLogger("test.tiktok"))
             observed = []
             collector, target = (collect_profile, "vtv24news") if seed else (collect_keyword, "giá vàng")
-            events = collector(page, target, ScraperSettings(), transcripts=enricher,
+            events = collector(page, target, ScraperSettings(max_age_hours=0), transcripts=enricher,
                                on_event=lambda event, deadline: observed.append(event))
             self.assertEqual(events, observed)
             self.assertEqual(events[0]["content"]["transcript"]["text"], "Giá vàng giảm")
@@ -125,7 +125,7 @@ class TikTokTranscriptTests(unittest.TestCase):
         client = MagicMock()
         client.fetch.side_effect = TranscriptError("TIMEOUT")
         enricher = TranscriptEnricher(TikTokTracks(), client, TranscriptSettings(), logging.getLogger("test.tiktok"))
-        records = collect_profile(MagicMock(), "vtv24news", ScraperSettings(), transcripts=enricher)
+        records = collect_profile(MagicMock(), "vtv24news", ScraperSettings(max_age_hours=0), transcripts=enricher)
         self.assertEqual(records[0]["content"]["transcript"]["error_code"], "TIMEOUT")
         self.assertNotIn("segments", records[0]["content"]["transcript"])
         self.assertEqual(records[0]["content"]["text"], "A test #topic")

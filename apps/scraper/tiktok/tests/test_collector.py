@@ -1,6 +1,7 @@
 """Verify response-driven collection and preservation of partial observations."""
 
 from dataclasses import replace
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -16,10 +17,10 @@ class CollectorTests(unittest.TestCase):
     """Keep exact identities and distinguish incomplete response data from healthy output."""
 
     def setUp(self) -> None:
-        """Bind a fake page and deterministic no-wait settings."""
+        """Bind a fake page and deterministic no-wait settings; fixtures are older than the default cutoff."""
 
         self.page = MagicMock()
-        self.settings = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0)
+        self.settings = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0, max_age_hours=0)
 
     def _capture(self, items: list[dict], failure: Exception | None = None) -> TikTokItemCapture:
         """Return a real capture store populated with controlled test items."""
@@ -55,6 +56,29 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual([item["external_id"] for item in raised.exception.events], ["123"])
         self.page.goto.assert_not_called()
         self.assertEqual(self.page.remove_listener.call_count, 4)
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", return_value=[("linhbarbie", "111"), ("linhbarbie", "222")])
+    def test_seed_skips_videos_older_than_the_cutoff(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Drop old seed videos without enriching them; keep keyword results of any age."""
+
+        recent = {**sample_item("222", "linhbarbie"), "createTime": str(int(time.time()) - 3600)}
+        capture_type.return_value = self._capture([sample_item("111", "linhbarbie"), recent])
+        transcripts = MagicMock()
+        records = collect_profile(self.page, "linhbarbie", replace(self.settings, max_age_hours=168), transcripts=transcripts)
+        self.assertEqual([record["external_id"] for record in records], ["222"])
+        self.assertEqual(transcripts.enrich.call_count, 1)
+        discovery.return_value = [("linhbarbie", "111")]
+        capture_type.return_value = self._capture([sample_item("111", "linhbarbie")])
+        self.assertEqual(len(collect_keyword(self.page, "topic", replace(self.settings, max_age_hours=168))), 1)
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", return_value=[("linhbarbie", "111")])
+    def test_seed_with_only_old_videos_is_not_a_failure(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Return no events instead of TARGET_UNAVAILABLE when every video is too old."""
+
+        capture_type.return_value = self._capture([sample_item("111", "linhbarbie")])
+        self.assertEqual(collect_profile(self.page, "linhbarbie", replace(self.settings, max_age_hours=168)), [])
 
     @patch("tiktok_scraper.collector.TikTokItemCapture")
     @patch("tiktok_scraper.collector.discover_links", return_value=[("another", "123")])

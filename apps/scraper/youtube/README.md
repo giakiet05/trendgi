@@ -40,7 +40,8 @@ Configure the ignored local `.env` as documented by `.env.example`. Compose inje
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `YOUTUBE_SEED_LIMIT` | `100` | Maximum distinct candidate video IDs per channel |
-| `YOUTUBE_KEYWORD_LIMIT` | `1000` | Maximum distinct candidate video IDs per query |
+| `YOUTUBE_KEYWORD_LIMIT` | `100` | Maximum distinct candidate video IDs per query |
+| `YOUTUBE_MAX_AGE_HOURS` | `168` | Seeds skip older uploads and stop paging (`OLDER_THAN_SINCE`); keyword search sends `publishedAfter`. `0` disables |
 | `YOUTUBE_SEED_TIMEOUT_SECONDS` | `180` | Per-channel collection budget |
 | `YOUTUBE_KEYWORD_TIMEOUT_SECONDS` | `300` | Per-query collection budget |
 | `YOUTUBE_POLL_TIMEOUT_SECONDS` | `3600` | Global collection/inter-target-delay budget |

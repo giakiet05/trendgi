@@ -183,7 +183,7 @@ class ServiceTests(unittest.TestCase):
                 service.run_poll(command=PollCommand(command_id=str(uuid7()), targets=command.targets))
                 self.assertEqual(profile.call_args.args[2].seed_limit, 100)
                 self.assertEqual(profile.call_args.args[2].target_delay_min_seconds, 10)
-                self.assertEqual(search.call_args.args[2].keyword_limit, 1000)
+                self.assertEqual(search.call_args.args[2].keyword_limit, 100)
             self.assertEqual((runtime.started, runtime.closed, runtime.operations), (1, 0, 2))
             self.assertEqual(service.target_names, set())
         finally:

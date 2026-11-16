@@ -12,12 +12,16 @@ from trend_contracts import RawPostEvent, Source
 
 from scraper_shared.control import finish_item
 from scraper_shared.logging import log_event
+from scraper_shared.recency import is_older, mentions_query, published_cutoff, query_terms
 
 from threads_scraper.browser import check_page_access, navigate
 from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import CrawlTimeoutError, TargetUnavailableError
 from threads_scraper.parser import card_event, profile_metadata, utc_now
 from threads_scraper.timeouts import Deadline
+
+# Profiles pin a few old posts above the newest ones, so a single old card does not end a seed.
+OLD_CARD_STREAK = 5
 
 
 def complete_card_media(page: Page, card: dict, budget: Deadline) -> dict:
@@ -116,44 +120,79 @@ def _collect_cards(
     profile: dict | None = None, query: str | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
 ) -> list[RawPostEvent]:
-    """Return capped cards on inactivity/limit, or attach partial cards to a timeout."""
+    """Return capped cards on inactivity/limit, or attach partial cards to a timeout.
+
+    Seed targets skip cards published before the `max_age_hours` cutoff and stop after
+    `OLD_CARD_STREAK` consecutive old cards. Keyword targets stop after `relevance_window`
+    consecutive new cards that mention none of the query's subject words, because a recent-sorted
+    search keeps returning loosely related posts long after the matching ones run out.
+    """
 
     script = files("threads_scraper").joinpath("scripts/profile_cards.js").read_text(encoding="utf-8")
     events: dict[str, RawPostEvent] = {}
+    skipped_old: set[str] = set()
     idle_checks = 0
     scans = 0
+    old_streak = 0
+    irrelevant_streak = 0
+    stop_reason: str | None = None
+    cutoff = published_cutoff(settings.max_age_hours) if username is not None else None
+    terms = query_terms(query) if query is not None and settings.relevance_window > 0 else ()
     logger = logging.getLogger("scraper.threads")
     target_id = username if username is not None else f"keyword:{query}"
     try:
         while True:
             page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
             check_page_access(page)
-            previous_count = len(events)
+            previous_count = len(events) + len(skipped_old)
             cards = page.locator('a[href*="/post/"]').evaluate_all(script, {"expectedUsername": username})
             budget.remaining()
             observed_at = utc_now()
             for card in cards:
                 budget.remaining()
+                if card.get("shortcode") in skipped_old:
+                    continue
                 author = username if username is not None else str(card.get("username") or "")
-                if card.get("mediaCompleteness") == "PARTIAL" and card.get("shortcode") not in events:
+                event = card_event(card, author, profile or {}, observed_at=observed_at, query=query)
+                if event is None or event["external_id"] in events:
+                    continue
+                if is_older(event.get("published_at"), cutoff):
+                    skipped_old.add(event["external_id"])
+                    old_streak += 1
+                    if old_streak >= OLD_CARD_STREAK:
+                        stop_reason = "OLDER_THAN_SINCE"
+                        break
+                    continue
+                old_streak = 0
+                if card.get("mediaCompleteness") == "PARTIAL":
+                    # Checked after the age cutoff so skipped posts never open a gallery tab.
                     with finish_item():
                         card = complete_card_media(page, card, budget)
-                event = card_event(card, author, profile or {}, observed_at=observed_at, query=query)
-                if event is not None and event["external_id"] not in events:
-                    events[event["external_id"]] = event
-                    if on_event is not None:
-                        on_event(event, budget.expires_at)
+                    event = card_event(card, author, profile or {}, observed_at=observed_at, query=query) or event
+                events[event["external_id"]] = event
+                if on_event is not None:
+                    on_event(event, budget.expires_at)
+                if terms:
+                    content = event.get("content") or {}
+                    text = " ".join(part for part in (content.get("title"), content.get("text")) if isinstance(part, str))
+                    irrelevant_streak = 0 if mentions_query(text, terms) else irrelevant_streak + 1
+                    if irrelevant_streak >= settings.relevance_window:
+                        stop_reason = "RELEVANCE_EXHAUSTED"
+                        break
                 if len(events) >= limit:
                     break
             if on_batch is not None:
                 on_batch()
             scans += 1
-            idle_checks = idle_checks + 1 if len(events) == previous_count else 0
-            if len(events) >= limit or idle_checks >= settings.no_progress_checks:
+            idle_checks = idle_checks + 1 if len(events) + len(skipped_old) == previous_count else 0
+            if stop_reason is None and len(events) >= limit:
+                stop_reason = "ITEM_LIMIT_REACHED"
+            if stop_reason is None and idle_checks >= settings.no_progress_checks:
+                stop_reason = "NO_NEW_POSTS_OBSERVED"
+            if stop_reason is not None:
                 log_event(
                     logger, logging.INFO, "collection_stopped", source=Source.THREADS,
-                    target_id=target_id, item_count=len(events),
-                    error_code="ITEM_LIMIT_REACHED" if len(events) >= limit else "NO_NEW_POSTS_OBSERVED",
+                    target_id=target_id, item_count=len(events), error_code=stop_reason,
                 )
                 break
             if scans % 25 == 0:
@@ -174,6 +213,6 @@ def _collect_cards(
     except CrawlTimeoutError as error:
         error.events = list(events.values())
         raise
-    if not events:
+    if not events and not skipped_old:
         raise TargetUnavailableError("Threads page exposed no parseable post cards")
     return list(events.values())

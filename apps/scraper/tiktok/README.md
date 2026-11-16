@@ -31,7 +31,8 @@ src/tiktok_scraper/
 
 The ignored `.env` and committed `.env.example` contain all runtime controls. The service reads process environment only; Docker injects the file. Public collection does not require username/password. When TikTok requires login or verification, the owner recovers the dedicated session manually.
 
-- `TIKTOK_SEED_LIMIT=100`, `TIKTOK_KEYWORD_LIMIT=1000`: independent per-target ceilings aligned with the other social scrapers, not guaranteed collection sizes.
+- `TIKTOK_SEED_LIMIT=100`, `TIKTOK_KEYWORD_LIMIT=100`: independent per-target ceilings aligned with the other social scrapers, not guaranteed collection sizes.
+- `TIKTOK_MAX_AGE_HOURS=168`: seed videos published earlier are dropped before transcript enrichment (`0` disables). Keyword results are kept regardless of age.
 - `TIKTOK_KEYWORD_SEARCH_SURFACE=top`: select Top results and publish only response items matching canonical `/video/` links. Account and photo cards are excluded. Events record `search_top_web` and `search_general_full_api`; Top ordering/coverage differs from Video. Set `video` explicitly for the older route and provenance; there is no silent surface fallback.
 - `TIKTOK_SEED_TIMEOUT_SECONDS=180`, `TIKTOK_KEYWORD_TIMEOUT_SECONDS=300`, `TIKTOK_POLL_TIMEOUT_SECONDS=3600`: discovery and response capture share each target's budget; the earlier global/target deadline wins.
 - `TIKTOK_BROWSER_TIMEOUT_SECONDS=30`: cap individual browser waits/navigation by remaining budget.

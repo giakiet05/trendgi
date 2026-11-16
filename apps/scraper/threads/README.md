@@ -11,18 +11,20 @@ Fill `THREADS_USERNAME` and `THREADS_PASSWORD` in `apps/scraper/threads/.env`. C
 | Variable | Default | Scope |
 | --- | --- | --- |
 | `THREADS_SEED_LIMIT` | `100` | Maximum distinct posts per seed profile |
-| `THREADS_KEYWORD_LIMIT` | `1000` | Maximum distinct posts per keyword query |
+| `THREADS_KEYWORD_LIMIT` | `100` | Maximum distinct posts per keyword query |
+| `THREADS_MAX_AGE_HOURS` | `168` | Seeds skip posts older than this; 5 consecutive old cards stop the seed (`OLDER_THAN_SINCE`). `0` disables |
+| `THREADS_RELEVANCE_WINDOW` | `30` | A keyword stops after this many consecutive new posts without the query's subject words (`RELEVANCE_EXHAUSTED`). `0` disables |
 | `THREADS_SEED_TIMEOUT_SECONDS` | `180` | Navigation, loading, and collection for one seed |
 | `THREADS_KEYWORD_TIMEOUT_SECONDS` | `300` | Navigation, loading, and collection for one query |
 | `THREADS_POLL_TIMEOUT_SECONDS` | `3600` | Browser startup/authentication, all targets, and inter-target delays |
 | `THREADS_NO_PROGRESS_CHECKS` | `20` | Consecutive scans without a new parseable post ID |
 | `THREADS_SCROLL_WAIT_SECONDS` | `1.5` | Loading wait after each scroll |
 
-The old `THREADS_LIMIT_PER_TARGET` and `THREADS_MAX_SCROLLS` variables are ignored, including when present in an existing environment file. There is no total-scroll ceiling or age filter; item limits, inactivity checks, and time budgets bound collection instead. The old CLI `--limit-per-target` option has been removed so seed and keyword budgets cannot be accidentally coupled.
+The old `THREADS_LIMIT_PER_TARGET` and `THREADS_MAX_SCROLLS` variables are ignored, including when present in an existing environment file. There is no total-scroll ceiling; item limits, the seed age cutoff, the keyword relevance stop, inactivity checks, and time budgets bound collection instead. Subject words are the query's words of at least 5 letters after removing accents ("đêm diễn bigbang" -> `bigbang`); a query with none is matched as a whole phrase. The old CLI `--limit-per-target` option has been removed so seed and keyword budgets cannot be accidentally coupled.
 
 Monotonic deadlines bound browser navigation, waits, and collection loops to the earlier target/poll deadline. There is no detached crawl task left running after a timeout. `TARGET_TIMEOUT` retains partial observations, marks the target failed, and allows the remaining targets to proceed within the global budget. `POLL_TIMEOUT` stops further targets, exits the browser context, mirrors/publishes partial data with DOWN or DEGRADED health, and raises an actionable command failure. Browser cleanup, diagnostic file writes, and final Kafka delivery happen after collection stops; Kafka acknowledgment retains its separate `KAFKA_DELIVERY_TIMEOUT_SECONDS` setting. These are cooperative browser-operation deadlines, not an OS process watchdog for a broken/hung browser runtime.
 
-The inactivity threshold tolerates delayed loading; any newly observed ID resets it. Structured logs distinguish `ITEM_LIMIT_REACHED`, `NO_NEW_POSTS_OBSERVED`, `TARGET_TIMEOUT`, and `POLL_TIMEOUT`. Neither an item cap nor inactivity proves complete source coverage. Existing navigation/login timeouts, access/challenge checks, and randomized 4–6-second waits between targets remain. Records are buffered until the poll finishes, so Kafka receives raw observations at the end, not after each scroll.
+The inactivity threshold tolerates delayed loading; any newly observed ID resets it. Structured logs distinguish `ITEM_LIMIT_REACHED`, `NO_NEW_POSTS_OBSERVED`, `OLDER_THAN_SINCE`, `RELEVANCE_EXHAUSTED`, `TARGET_TIMEOUT`, and `POLL_TIMEOUT`. Neither an item cap nor inactivity proves complete source coverage. Existing navigation/login timeouts, access/challenge checks, and randomized 4–6-second waits between targets remain. Records are buffered until the poll finishes, so Kafka receives raw observations at the end, not after each scroll.
 
 The seed list currently contains 18 profiles. Six additions were discovered in prior experiment search output and verified live on 2026-10-24: `topcomments.vn`, `vietlinkernews`, `trendradarvn`, `rfi_vi`, `elly_tran0208`, and `hanh.le.official`. Each exposed three parseable posts in a bounded verification run, including posts dated 2026-10-23 or 2026-10-24. This verifies access, not editorial reliability or permanent availability. The original profiles remain configured, including some with old content; a successful crawl is not evidence of recent activity.
 
@@ -52,7 +54,7 @@ GET  /readyz
 Command shape:
 
 ```json
-{"command_id":"01900000-0000-7000-8000-000000000001","targets":[{"kind":"SEED","target_key":"theanh28entertainment","display_name":"The Anh 28","channel_config":null},{"kind":"KEYWORD","query":"bigbang"}],"options":{"seed_item_limit":100,"keyword_item_limit":1000}}
+{"command_id":"01900000-0000-7000-8000-000000000001","targets":[{"kind":"SEED","target_key":"theanh28entertainment","display_name":"The Anh 28","channel_config":null},{"kind":"KEYWORD","query":"bigbang"}],"options":{"seed_item_limit":100,"keyword_item_limit":100}}
 ```
 
 `targets` must contain complete `SEED`/`KEYWORD` objects; omitted, empty, or name-only selections are rejected. The API does not read seed/keyword files and accepts valid backend targets without a restart. Optional `options` override only the current poll; omitted fields retain environment defaults. Only the approved operational fields from `docs/04-api.md` are accepted.

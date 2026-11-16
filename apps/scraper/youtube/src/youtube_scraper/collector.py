@@ -2,10 +2,12 @@
 
 import logging
 import re
+from datetime import datetime, timezone
 from typing import Callable, Protocol
 
 from trend_contracts import RawPostEvent, Source
 from scraper_shared.logging import log_event
+from scraper_shared.recency import is_older, published_cutoff
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post
 
@@ -30,7 +32,11 @@ def collect_seed(
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
-    """Resolve a channel's uploads playlist and return capped current video snapshots."""
+    """Resolve a channel's uploads playlist and return capped current video snapshots.
+
+    Videos published before the `max_age_hours` cutoff are skipped; since the uploads playlist is
+    newest first, paging stops after the first page that reaches the cutoff.
+    """
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
     channels = client.get("channels", {"part": "snippet,contentDetails", "id": channel_id}, budget).get("items", [])
@@ -44,6 +50,7 @@ def collect_seed(
     return _collect_pages(
         client, "playlistItems", {"part": "contentDetails", "playlistId": uploads},
         budget, settings.seed_limit, channel_id=channel_id, on_event=on_event, on_batch=on_batch, transcripts=transcripts,
+        cutoff=published_cutoff(settings.max_age_hours),
     )
 
 
@@ -52,7 +59,10 @@ def collect_keyword(
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
-    """Discover video IDs through search.list, then hydrate official metrics as for seeds."""
+    """Discover video IDs through search.list, then hydrate official metrics as for seeds.
+
+    The search is limited to videos published after the `max_age_hours` cutoff (`publishedAfter`).
+    """
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
     params = {"part": "snippet", "q": query, "type": "video", "order": settings.search_order}
@@ -60,18 +70,32 @@ def collect_keyword(
         params["regionCode"] = settings.search_region
     if settings.search_language:
         params["relevanceLanguage"] = settings.search_language
+    cutoff = published_cutoff(settings.max_age_hours)
+    if cutoff is not None:
+        params["publishedAfter"] = rfc3339(cutoff)
     return _collect_pages(client, "search", params, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, transcripts=transcripts)
+
+
+def rfc3339(value: datetime) -> str:
+    """Format an aware time as the second-precision UTC RFC 3339 text the Data API accepts."""
+
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _collect_pages(
     client: ApiClient, endpoint: str, params: dict[str, str], budget: Deadline, limit: int,
     *, channel_id: str | None = None, query: str | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
-    transcripts: TranscriptEnricher | None = None,
+    transcripts: TranscriptEnricher | None = None, cutoff: datetime | None = None,
 ) -> list[RawPostEvent]:
-    """Paginate distinct IDs, hydrate batches up to 50, and retain data on later failure."""
+    """Paginate distinct IDs, hydrate batches up to 50, and retain data on later failure.
+
+    With a cutoff (seeds only), playlist items published earlier are skipped before hydration and
+    paging stops after the page that contained them.
+    """
 
     events: dict[str, RawPostEvent] = {}
+    reached_cutoff = False
     seen: set[str] = set()
     tokens: set[str] = set()
     logger = logging.getLogger("scraper.youtube")
@@ -88,6 +112,9 @@ def _collect_pages(
                 video_id = identity.get("videoId") if isinstance(identity, dict) else None
                 if not isinstance(video_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
                     log_event(logger, logging.WARNING, "video_id_unavailable", source=Source.YOUTUBE, target_id=target)
+                    continue
+                if isinstance(identity, dict) and is_older(identity.get("videoPublishedAt"), cutoff):
+                    reached_cutoff = True
                     continue
                 if video_id not in seen and len(seen) < limit:
                     seen.add(video_id)
@@ -122,6 +149,9 @@ def _collect_pages(
             budget.remaining()
             if len(seen) >= limit:
                 reason = "ITEM_LIMIT_REACHED"
+                break
+            if reached_cutoff:
+                reason = "OLDER_THAN_SINCE"
                 break
             token = page.get("nextPageToken")
             if not token:

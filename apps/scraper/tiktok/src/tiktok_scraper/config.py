@@ -19,7 +19,8 @@ class ScraperSettings:
     seeds_path: Path = Path("/app/config/seeds.json")
     keywords_path: Path = Path("/app/config/keywords.json")
     seed_limit: int = 100
-    keyword_limit: int = 1000
+    keyword_limit: int = 100
+    max_age_hours: int = 168
     download_images: bool = False
     fetch_transcript: bool = True
     keyword_search_surface: Literal["top", "video"] = "top"
@@ -163,7 +164,7 @@ def load_settings() -> ScraperSettings:
         raise ValueError("Kafka bootstrap servers and client ID must be nonempty")
     numeric = {}
     for name, default, minimum, integer in (
-        ("seed_limit", "100", 1, True), ("keyword_limit", "1000", 1, True),
+        ("seed_limit", "100", 1, True), ("keyword_limit", "100", 1, True), ("max_age_hours", "168", 0, True),
         ("seed_timeout_seconds", "180", 0.1, False), ("keyword_timeout_seconds", "300", 0.1, False),
         ("poll_timeout_seconds", "3600", 0.1, False), ("browser_timeout_seconds", "30", 0.1, False),
         ("initial_wait_min_seconds", "3", 0, False), ("initial_wait_max_seconds", "7", 0, False),

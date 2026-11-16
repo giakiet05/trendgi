@@ -137,7 +137,7 @@ class ServiceTests(unittest.TestCase):
             self.client.with_timeout.assert_called_with(5)
             self.service.run_poll(command=PollCommand(command_id=str(uuid7()), targets=command.targets))
             self.assertEqual(seed.call_args.args[2].seed_limit, 100)
-            self.assertEqual(search.call_args.args[2].keyword_limit, 1000)
+            self.assertEqual(search.call_args.args[2].keyword_limit, 100)
             self.client.with_timeout.assert_called_with(30)
         self.assertNotIn(channel, self.service.target_names)
 

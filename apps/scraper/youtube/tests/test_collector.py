@@ -1,6 +1,7 @@
 """Verify experiment-style uploads, keyword pagination, and partial collection outcomes."""
 
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -48,6 +49,35 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in calls], ["channels", "playlistItems", "videos", "playlistItems", "videos"])
         self.assertEqual(calls[3].args[1]["pageToken"], "next")
         self.assertEqual(calls[-1].args[1]["id"], "00000000002")
+
+    def test_seed_skips_uploads_older_than_the_cutoff_and_stops_paging(self) -> None:
+        """Hydrate only recent uploads and do not request the page after the cutoff."""
+
+        recent = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        page = {"items": [{"contentDetails": {"videoId": f"{1:011d}", "videoPublishedAt": recent}},
+                          {"contentDetails": {"videoId": f"{2:011d}", "videoPublishedAt": "2020-01-01T00:00:00Z"}}],
+                "nextPageToken": "next"}
+        self.client.get.side_effect = [channel_page(), page, {"items": [sample_video(1)]}]
+        with self.assertLogs("scraper.youtube", level="INFO") as logs:
+            events = collect_seed(self.client, CHANNEL, replace(self.settings, seed_limit=10))
+        self.assertEqual([event["external_id"] for event in events], ["00000000001"])
+        self.assertEqual(self.client.get.call_args_list[-1].args[1]["id"], "00000000001")
+        self.assertEqual(self.client.get.call_count, 3)
+        self.assertEqual(logs.records[-1].error_code, "OLDER_THAN_SINCE")
+
+    def test_keyword_search_is_limited_to_the_age_window(self) -> None:
+        """Send publishedAfter for the cutoff and omit it when the cutoff is disabled."""
+
+        for hours, expected in ((168, True), (0, False)):
+            with self.subTest(hours=hours):
+                self.client.get.reset_mock()
+                self.client.get.side_effect = [id_page([], search=True)]
+                collect_keyword(self.client, "topic", replace(self.settings, max_age_hours=hours))
+                params = self.client.get.call_args_list[0].args[1]
+                self.assertEqual("publishedAfter" in params, expected)
+                if expected:
+                    sent = datetime.strptime(params["publishedAfter"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                    self.assertLess(abs((datetime.now(timezone.utc) - timedelta(hours=168) - sent).total_seconds()), 60)
 
     def test_keyword_has_separate_cap_and_hydrates_metrics_from_actual_authors(self) -> None:
         """Search videos only, allow non-seed channels, and ignore a smaller seed cap."""

@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime, timedelta, timezone
 from dataclasses import replace
 from itertools import chain, repeat
 from pathlib import Path
@@ -9,7 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
 
-from threads_scraper.collector import collect_keyword, collect_profile
+from threads_scraper.collector import OLD_CARD_STREAK, collect_keyword, collect_profile
 from threads_scraper.config import ScraperSettings, keyword_target, load_keywords, load_seeds, load_settings
 from threads_scraper.errors import CrawlTimeoutError, RateLimitedError, TargetUnavailableError
 from threads_scraper.timeouts import Deadline
@@ -69,7 +70,8 @@ class ConfigTests(unittest.TestCase):
             settings = load_settings()
         self.assertFalse(hasattr(settings, "max_scrolls"))
         self.assertFalse(hasattr(settings, "limit_per_target"))
-        self.assertEqual((settings.seed_limit, settings.keyword_limit), (100, 1000))
+        self.assertEqual((settings.seed_limit, settings.keyword_limit), (100, 100))
+        self.assertEqual((settings.max_age_hours, settings.relevance_window), (168, 30))
         self.assertEqual((settings.seed_timeout_seconds, settings.keyword_timeout_seconds, settings.poll_timeout_seconds), (180, 300, 3600))
 
     def test_independent_limits_and_timeouts_are_environment_configurable(self) -> None:
@@ -79,13 +81,14 @@ class ConfigTests(unittest.TestCase):
             "THREADS_SEED_LIMIT": "42", "THREADS_KEYWORD_LIMIT": "250",
             "THREADS_SEED_TIMEOUT_SECONDS": "12", "THREADS_KEYWORD_TIMEOUT_SECONDS": "45",
             "THREADS_POLL_TIMEOUT_SECONDS": "120", "THREADS_NO_PROGRESS_CHECKS": "3",
-            "THREADS_SCROLL_WAIT_SECONDS": "0.25",
+            "THREADS_SCROLL_WAIT_SECONDS": "0.25", "THREADS_MAX_AGE_HOURS": "0", "THREADS_RELEVANCE_WINDOW": "12",
         }
         with patch.dict(os.environ, values, clear=True):
             settings = load_settings()
         self.assertEqual((settings.seed_limit, settings.keyword_limit), (42, 250))
         self.assertEqual((settings.seed_timeout_seconds, settings.keyword_timeout_seconds, settings.poll_timeout_seconds), (12, 45, 120))
         self.assertEqual((settings.no_progress_checks, settings.scroll_wait_seconds), (3, 0.25))
+        self.assertEqual((settings.max_age_hours, settings.relevance_window), (0, 12))
 
     def test_keyword_configuration_normalizes_and_validates_queries(self) -> None:
         """Allow empty configuration, normalize whitespace, and reject invalid queries."""
@@ -108,9 +111,9 @@ class CollectorTests(unittest.TestCase):
     """Check inactivity termination, ownership filtering, and continued scrolling."""
 
     def setUp(self) -> None:
-        """Provide an offline page double without volume controls."""
+        """Provide an offline page double; age and relevance stops are covered by their own tests."""
 
-        self.settings = ScraperSettings("account", "private", delay_seconds=0)
+        self.settings = ScraperSettings("account", "private", delay_seconds=0, max_age_hours=0, relevance_window=0)
         self.page = MagicMock()
         self.page.url = "https://www.threads.com/@example"
         self.page.goto.return_value.status = 200
@@ -235,3 +238,50 @@ class CollectorTests(unittest.TestCase):
         self.links.evaluate_all.return_value = [sample_card()]
         collect_keyword(self.page, "sample", replace(self.settings, search_sort="top"))
         self.assertNotIn("filter=recent", self.page.goto.call_args.args[0])
+
+
+def dated_card(shortcode: str, age_hours: float, text: str = "A visible post", username: str = "example") -> dict:
+    """Return a sample card published `age_hours` before now."""
+
+    published = datetime.now(timezone.utc) - timedelta(hours=age_hours)
+    return {**sample_card(shortcode, username), "timestamp": published.isoformat().replace("+00:00", "Z"), "text": text}
+
+
+class StopRuleTests(unittest.TestCase):
+    """Check the seed age cutoff and the keyword relevance stop."""
+
+    def setUp(self) -> None:
+        """Reuse the collector page double with a 7-day cutoff and a 3-card relevance window."""
+
+        CollectorTests.setUp(self)
+        self.settings = replace(self.settings, max_age_hours=168, relevance_window=3)
+
+    def test_seed_skips_old_cards_and_stops_after_an_old_streak(self) -> None:
+        """Keep a recent card below old pinned posts, then stop at five consecutive old cards."""
+
+        cards = [dated_card("pinned", 400), dated_card("new", 2)] + [dated_card(f"old{index}", 200) for index in range(OLD_CARD_STREAK)]
+        self.links.evaluate_all.return_value = cards
+        with self.assertLogs("scraper.threads", level="INFO") as logs:
+            events = collect_profile(self.page, "example", self.settings)
+        self.assertEqual([event["external_id"] for event in events], ["new"])
+        self.assertEqual(logs.records[-1].error_code, "OLDER_THAN_SINCE")
+        self.page.evaluate.assert_not_called()
+
+    def test_seed_with_only_old_cards_is_not_a_failure(self) -> None:
+        """Return no events instead of TARGET_UNAVAILABLE when every visible post is too old."""
+
+        self.links.evaluate_all.return_value = [dated_card(f"old{index}", 300) for index in range(OLD_CARD_STREAK)]
+        self.assertEqual(collect_profile(self.page, "example", self.settings), [])
+
+    def test_keyword_ignores_age_but_stops_when_results_stop_matching(self) -> None:
+        """Keep old search results and stop after three cards without the query's subject word."""
+
+        self.links.evaluate_all.return_value = [
+            dated_card("a", 300, "Đêm diễn BIGBANG tại Hà Nội"), dated_card("b", 1, "bigbang comeback"),
+            dated_card("c", 1, "trời mưa"), dated_card("d", 1, "ăn gì tối nay"), dated_card("e", 1, "xem phim"),
+            dated_card("f", 1, "bigbang lần nữa"),
+        ]
+        with self.assertLogs("scraper.threads", level="INFO") as logs:
+            events = collect_keyword(self.page, "đêm diễn bigbang", self.settings)
+        self.assertEqual([event["external_id"] for event in events], ["a", "b", "c", "d", "e"])
+        self.assertEqual(logs.records[-1].error_code, "RELEVANCE_EXHAUSTED")

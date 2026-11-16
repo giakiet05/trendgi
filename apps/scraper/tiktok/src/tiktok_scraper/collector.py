@@ -5,6 +5,7 @@ from typing import Callable
 
 from playwright.sync_api import Error as PlaywrightError, Page
 from scraper_shared.logging import log_event
+from scraper_shared.recency import is_older, published_cutoff
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post
 from trend_contracts import RawPostEvent, Source
@@ -25,9 +26,15 @@ def _collect(
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None,
 ) -> list[RawPostEvent]:
-    """Collect capped response items, preserving earlier records on timeout or item failure."""
+    """Collect capped response items, preserving earlier records on timeout or item failure.
+
+    Seed targets drop videos published before the `max_age_hours` cutoff (before transcript
+    enrichment, so old videos cost no subtitle requests). Keyword results are kept regardless of age.
+    """
 
     events = {}
+    skipped_old: set[str] = set()
+    cutoff = published_cutoff(settings.max_age_hours) if username is not None else None
     logger = logging.getLogger("scraper.tiktok")
     target = username or f"keyword:{query}"
     failures = 0
@@ -46,7 +53,7 @@ def _collect(
             raise capture.failure
         for rank, (author, video_id) in enumerate(references, 1):
             budget.remaining()
-            if video_id in events:
+            if video_id in events or video_id in skipped_old:
                 continue
             item = capture.get(video_id)
             if item is None:
@@ -57,6 +64,9 @@ def _collect(
                 validate_raw_post(event)
             except (ValueError, TypeError, KeyError):
                 log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code="INVALID_VIDEO_DATA")
+                continue
+            if is_older(event.get("published_at"), cutoff):
+                skipped_old.add(video_id)
                 continue
             if transcripts is not None:
                 transcripts.enrich(event, item, budget.expires_at)
@@ -81,7 +91,7 @@ def _collect(
             raise capture.failure
         for rank, (author, video_id) in enumerate(references, 1):
             budget.remaining()
-            if video_id in events:
+            if video_id in events or video_id in skipped_old:
                 continue
             try:
                 item = capture.get(video_id)
@@ -97,6 +107,9 @@ def _collect(
                 failures += 1
                 log_event(logger, logging.WARNING, "video_failed", source=Source.TIKTOK, target_id=target, error_code="INVALID_VIDEO_DATA")
             else:
+                if is_older(event.get("published_at"), cutoff):
+                    skipped_old.add(video_id)
+                    continue
                 if transcripts is not None:
                     transcripts.enrich(event, item, budget.expires_at)
                 events.setdefault(event["external_id"], event)
@@ -109,7 +122,7 @@ def _collect(
         budget.remaining()
         if failures or (capture.last_response_invalid and events):
             raise TargetUnavailableError("Some discovered TikTok videos had no valid response item", code="DETAILS_INCOMPLETE")
-        if not events:
+        if not events and not skipped_old:
             raise TargetUnavailableError("TikTok exposed no parseable video data",
                                          code="INVALID_RESULTS_RESPONSE" if capture.invalid_response_count else "TARGET_UNAVAILABLE")
     except BrowserError as error:
@@ -133,6 +146,8 @@ def _collect(
         page.remove_listener("requestfailed", capture.request_finished)
         logger.info("target_response_observed", extra={"source": Source.TIKTOK, "target_id": target,
                     **capture.summary()})
+    if skipped_old:
+        log_event(logger, logging.INFO, "old_videos_skipped", source=Source.TIKTOK, target_id=target, item_count=len(skipped_old))
     log_event(logger, logging.INFO, "collection_completed", source=Source.TIKTOK, target_id=target, item_count=len(events))
     return list(events.values())
 
