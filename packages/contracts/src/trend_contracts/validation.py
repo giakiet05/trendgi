@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from trend_contracts.contracts import (
+    RAW_POST_SCHEMA_VERSION,
+    SOURCE_HEALTH_SCHEMA_VERSION,
     Author,
     Content,
     ContentType,
@@ -18,14 +20,11 @@ from trend_contracts.contracts import (
     HealthStatus,
     MetricMethod,
     MetricsSnapshot,
-    RAW_POST_SCHEMA_VERSION,
     RawPostEvent,
     Source,
-    SOURCE_HEALTH_SCHEMA_VERSION,
     SourceHealthEvent,
     Transcript,
 )
-
 
 METRIC_COUNTS = ("views", "likes", "comments", "shares", "reposts", "quotes", "saves")
 

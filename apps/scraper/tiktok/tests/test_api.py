@@ -2,22 +2,21 @@
 
 import json
 import logging
-from dataclasses import replace
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 from uuid import uuid7
 
 from scraper_shared.api.routes import ApiRuntime
-from trend_contracts import Source
-from tiktok_scraper.api.app import app, _lifespan
-from tiktok_scraper.api.worker import PollManager
-from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.errors import ChallengeRequiredError
-from tiktok_scraper.errors import TargetUnavailableError
-from tiktok_scraper.parser import utc_now, video_event
-from tiktok_scraper.service import TikTokScraperService
 from test_parser_config import sample_item
 from test_service import FakePublisher, fake_browser
+from tiktok_scraper.api.app import _lifespan, app
+from tiktok_scraper.api.worker import PollManager
+from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.errors import ChallengeRequiredError, TargetUnavailableError
+from tiktok_scraper.parser import utc_now, video_event
+from tiktok_scraper.service import TikTokScraperService
+from trend_contracts import Source
 
 
 def target(value: str) -> dict:

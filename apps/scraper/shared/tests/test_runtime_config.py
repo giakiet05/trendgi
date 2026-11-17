@@ -1,14 +1,14 @@
 """Verify runtime projections never expose process configuration or secrets."""
 
-from dataclasses import dataclass
-from types import SimpleNamespace
 import json
 import unittest
+from dataclasses import dataclass
+from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException
-from trend_contracts import Source
 from scraper_shared.api.commands import OPTION_FIELDS, runtime_defaults
 from scraper_shared.api.routes import ApiRuntime, get_runtime_config, router
+from trend_contracts import Source
 
 
 @dataclass(frozen=True)

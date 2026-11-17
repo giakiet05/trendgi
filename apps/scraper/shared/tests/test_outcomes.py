@@ -1,20 +1,20 @@
 """Verify confirmed delivery counts survive terminal worker failures."""
 
-import logging
 import asyncio
+import logging
 import threading
-from types import SimpleNamespace
 import unittest
 from dataclasses import dataclass
+from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid7
 
-from trend_contracts import HealthStatus, Source
 from scraper_shared.api.commands import PollCommand
 from scraper_shared.api.worker import PollManager
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
 from scraper_shared.outcomes import PollExecutionError, publish_poll
 from test_shared import FakeProducer, raw_event
+from trend_contracts import HealthStatus, Source
 
 
 @dataclass

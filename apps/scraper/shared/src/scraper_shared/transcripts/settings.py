@@ -1,10 +1,10 @@
 """Load deployment-varying subtitle configuration once from process environment."""
 
-from dataclasses import dataclass, fields
 import ipaddress
 import math
 import os
 import re
+from dataclasses import dataclass, fields
 
 
 def environment_settings[T](settings_type: type[T], prefix: str) -> T:

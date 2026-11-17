@@ -1,19 +1,19 @@
 """Verify incremental RSS delivery against an explicitly isolated Kafka broker."""
 
-from dataclasses import replace
 import json
 import os
 import threading
 import time
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 from uuid import uuid7
 
+import test_service as fixtures
 from confluent_kafka import Consumer, TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
 from news_scraper.collector import collect_feed
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher
-import test_service as fixtures
 
 
 @unittest.skipUnless(os.getenv("NEWS_INTEGRATION_KAFKA"), "An isolated News-test Kafka broker is required")

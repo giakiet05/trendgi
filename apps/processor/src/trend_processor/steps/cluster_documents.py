@@ -13,7 +13,11 @@ from trend_processor.processing.embedding import identity_of, to_binary
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
 from trend_processor.storage.mongo import connect
-from trend_processor.storage.processing import EligibleDocument, selected_documents, write_run_clusters
+from trend_processor.storage.processing import (
+    EligibleDocument,
+    selected_documents,
+    write_run_clusters,
+)
 from trend_processor.worker.schemas import JobInput
 
 logger = logging.getLogger("trend_processor.steps.cluster_documents")

@@ -6,17 +6,22 @@ import argparse
 import logging
 from pathlib import Path
 
-from trend_contracts import HealthStatus, Source
-
-from scraper_shared.media import archive_from_environment
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
 from scraper_shared.logging import configure_logging, log_event
+from scraper_shared.media import archive_from_environment
 from scraper_shared.outcomes import PollExecutionError
+from trend_contracts import HealthStatus, Source
+
 from tiktok_scraper.browser import setup_session
-from tiktok_scraper.config import keyword_target, load_keywords, load_seeds, load_settings
+from tiktok_scraper.config import (
+    keyword_target,
+    load_keywords,
+    load_seeds,
+    load_settings,
+)
 from tiktok_scraper.errors import BrowserError
-from tiktok_scraper.transcripts import transcript_factory_from_environment
 from tiktok_scraper.service import TikTokScraperService
+from tiktok_scraper.transcripts import transcript_factory_from_environment
 
 
 def main() -> int:

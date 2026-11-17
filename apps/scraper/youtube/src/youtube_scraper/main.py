@@ -4,17 +4,22 @@ import argparse
 import logging
 from pathlib import Path
 
-from trend_contracts import HealthStatus, Source
-from scraper_shared.media import archive_from_environment
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
 from scraper_shared.logging import configure_logging, log_event
+from scraper_shared.media import archive_from_environment
 from scraper_shared.outcomes import PollExecutionError
+from trend_contracts import HealthStatus, Source
 
 from youtube_scraper.api_client import YouTubeApiClient
-from youtube_scraper.config import keyword_target, load_keywords, load_seeds, load_settings
+from youtube_scraper.config import (
+    keyword_target,
+    load_keywords,
+    load_seeds,
+    load_settings,
+)
 from youtube_scraper.errors import YouTubeError
-from youtube_scraper.transcripts import transcript_factory_from_environment
 from youtube_scraper.service import YouTubeScraperService
+from youtube_scraper.transcripts import transcript_factory_from_environment
 
 
 def main() -> int:

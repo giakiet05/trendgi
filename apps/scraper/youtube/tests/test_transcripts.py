@@ -8,16 +8,20 @@ import unittest
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
+from scraper_shared.api.commands import PollCommand
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.transcripts.models import TranscriptError, TranscriptSettings
-from scraper_shared.api.commands import PollCommand
-from youtube_scraper.collector import collect_keyword, collect_seed
-from youtube_scraper.config import ScraperSettings
-from youtube_scraper.service import YouTubeScraperService
-from youtube_scraper.transcripts import YouTubeTracks, player_tracks, transcript_factory_from_environment
 from test_collector import channel_page, id_page
 from test_config_parser import CHANNEL, sample_video
 from test_service import FakePublisher
+from youtube_scraper.collector import collect_keyword, collect_seed
+from youtube_scraper.config import ScraperSettings
+from youtube_scraper.service import YouTubeScraperService
+from youtube_scraper.transcripts import (
+    YouTubeTracks,
+    player_tracks,
+    transcript_factory_from_environment,
+)
 
 
 def player(identity: str = "00000000001") -> dict:
@@ -170,7 +174,7 @@ class TranscriptStartupTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_config_fails_before_kafka(self) -> None:
         """Validate env during API startup rather than after accepting a crawl command."""
 
-        from youtube_scraper.api.app import app, _lifespan
+        from youtube_scraper.api.app import _lifespan, app
 
         with patch.dict(os.environ, {'YOUTUBE_TRANSCRIPT_FAILURE_THRESHOLD': '0'}), \
              patch('youtube_scraper.api.app.KafkaPublisher') as publisher:

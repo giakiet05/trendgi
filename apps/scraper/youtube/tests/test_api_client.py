@@ -1,15 +1,19 @@
 """Test safe official API requests without using real credentials or contacting YouTube."""
 
-from io import BytesIO
 import json
 import traceback
 import unittest
+from io import BytesIO
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 
 from youtube_scraper.api_client import NoRedirect, YouTubeApiClient
-from youtube_scraper.errors import CrawlTimeoutError, TargetUnavailableError, YouTubeError
+from youtube_scraper.errors import (
+    CrawlTimeoutError,
+    TargetUnavailableError,
+    YouTubeError,
+)
 from youtube_scraper.timeouts import Deadline
 
 

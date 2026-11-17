@@ -1,14 +1,18 @@
 """Adapt the experiment's urllib YouTube client with safe errors and bounded requests."""
 
+import json
 from contextlib import AbstractContextManager
 from http.client import HTTPException
-import json
 from typing import BinaryIO, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from youtube_scraper.errors import CrawlTimeoutError, TargetUnavailableError, YouTubeError
+from youtube_scraper.errors import (
+    CrawlTimeoutError,
+    TargetUnavailableError,
+    YouTubeError,
+)
 from youtube_scraper.timeouts import Deadline
 
 API_ROOT = "https://www.googleapis.com/youtube/v3"
@@ -83,7 +87,7 @@ class YouTubeApiClient:
             raise YouTubeError("Configure YOUTUBE_API_KEY before collection", code="API_KEY_MISSING")
         if endpoint not in {"channels", "playlistItems", "videos", "search"}:
             raise ValueError("Unsupported YouTube API endpoint")
-        request = Request(f"{API_ROOT}/{endpoint}?{urlencode({**params, 'key': self._api_key})}", headers={"Accept": "application/json"})
+        request = Request(f"{API_ROOT}/{endpoint}?{urlencode({**params, 'key': self._api_key})}", headers={"Accept": "application/json"})  # noqa: S310 - fixed https API_ROOT and an allow-listed endpoint
         try:
             with self._opener.open(request, timeout=deadline.timeout(self._timeout_seconds)) as response:
                 chunks = []

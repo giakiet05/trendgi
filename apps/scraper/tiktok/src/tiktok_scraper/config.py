@@ -1,14 +1,15 @@
 """Load TikTok environment budgets and exact seed/query configuration."""
 
-from dataclasses import dataclass
 import json
 import math
 import os
-from pathlib import Path
-from trend_contracts import Source
-from scraper_shared.api.enrichment import collection_defaults
 import re
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
+
+from scraper_shared.api.enrichment import collection_defaults
+from trend_contracts import Source
 
 
 @dataclass(frozen=True, slots=True)

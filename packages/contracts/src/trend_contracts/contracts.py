@@ -3,7 +3,6 @@
 from enum import StrEnum
 from typing import NotRequired, TypedDict
 
-
 RAW_POST_SCHEMA_VERSION = 2
 SOURCE_HEALTH_SCHEMA_VERSION = 1
 

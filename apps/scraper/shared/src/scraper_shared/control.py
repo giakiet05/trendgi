@@ -1,9 +1,9 @@
 """Coordinate cooperative poll control without moving browser work across threads."""
 
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import Condition
-import time
 from typing import Callable, Iterator
 
 

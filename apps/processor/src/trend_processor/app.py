@@ -11,8 +11,8 @@ from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
 from trend_processor.steps.build_documents import BuildDocumentsStep
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
-from trend_processor.steps.extract_ocr import ExtractOcrStep
 from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
+from trend_processor.steps.extract_ocr import ExtractOcrStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
 from trend_processor.steps.seal_input import SealInputStep

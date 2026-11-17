@@ -2,23 +2,29 @@
 
 import json
 import logging
+import threading
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
-import threading
-from scraper_shared.control import PollControl, PollCancelled, checkpoint
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
-from trend_contracts import HealthStatus
+from scraper_shared.api.commands import PollCommand
+from scraper_shared.control import PollCancelled, PollControl, checkpoint
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError
-from scraper_shared.api.commands import PollCommand
+from test_parser import sample_card
 from threads_scraper.config import ScraperSettings
-from threads_scraper.errors import AuthRequiredError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
+from threads_scraper.errors import (
+    AuthRequiredError,
+    ChallengeRequiredError,
+    CrawlTimeoutError,
+    RateLimitedError,
+    TargetUnavailableError,
+)
 from threads_scraper.parser import card_event
 from threads_scraper.service import ThreadsScraperService
-from test_parser import sample_card
+from trend_contracts import HealthStatus
 
 
 class FakePublisher:
@@ -215,7 +221,7 @@ class ServiceTests(unittest.TestCase):
 
         collect.return_value = [card_event(sample_card(), "example", {})]
         with patch.object(self.publisher, "publish_raw_posts", side_effect=PublishError("unconfirmed")):
-            with self.assertRaises(PollExecutionError) as caught:
+            with self.assertRaises(PollExecutionError):
                 self.service.run_poll(["example"])
         self.assertEqual(self.publisher.health, [])
 

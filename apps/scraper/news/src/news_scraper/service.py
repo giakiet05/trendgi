@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-from scraper_shared.control import checkpoint
-from scraper_shared.kafka import PublishError
-from scraper_shared.outcomes import PollExecutionError
-
 import json
 import logging
 from dataclasses import dataclass
@@ -15,13 +11,27 @@ from typing import Callable, Iterable, Protocol
 from uuid import uuid7
 from xml.etree import ElementTree
 
-from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent
+from scraper_shared.api.commands import (
+    PollCommand,
+    SeedTarget,
+    command_settings,
+    prepare_command,
+)
+from scraper_shared.control import checkpoint
+from scraper_shared.kafka import PublishError
+from scraper_shared.logging import log_event
+from scraper_shared.outcomes import PollExecutionError
+from scraper_shared.validation import validate_raw_post, validate_source_health
+from trend_contracts import (
+    SOURCE_HEALTH_SCHEMA_VERSION,
+    HealthStatus,
+    RawPostEvent,
+    Source,
+    SourceHealthEvent,
+)
 
 from news_scraper.collector import FeedResult, collect_publisher, discover_feed_urls
 from news_scraper.config import PublisherSeed, ScraperSettings
-from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command
-from scraper_shared.logging import log_event
-from scraper_shared.validation import validate_raw_post, validate_source_health
 
 
 class EventPublisher(Protocol):

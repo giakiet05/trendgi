@@ -213,11 +213,10 @@ func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
 func newHarnessWith(t *testing.T, processing *model.ProcessingParameters) *harness {
 	t.Helper()
 	h := &harness{t: t, store: &memoryStore{runs: map[string]model.PipelineRun{}}, worker: newWorker(), now: time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC)}
-	service, err := New(h.store, nil, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute})
-	if err == nil {
+	if _, err := New(h.store, nil, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute}); err == nil {
 		t.Fatal("expected nil document reader to be rejected")
 	}
-	service, err = New(h.store, noDocuments{}, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute, Processing: processing})
+	service, err := New(h.store, noDocuments{}, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute, Processing: processing})
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}

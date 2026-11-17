@@ -64,7 +64,7 @@ class SubtitleHttpClient:
                    "Accept-Encoding": "identity"}
         if post_body is not None:
             headers["Content-Type"] = "application/json"
-        request = Request(url, data=json.dumps(post_body).encode() if post_body is not None else None, headers=headers)
+        request = Request(url, data=json.dumps(post_body).encode() if post_body is not None else None, headers=headers)  # noqa: S310 - validate_url() checked scheme and allowed domain above
         limit = self.settings.max_caption_bytes if captions else self.settings.max_page_bytes
         try:
             with self._opener.open(request, timeout=min(self.settings.socket_timeout_seconds, remaining)) as response:

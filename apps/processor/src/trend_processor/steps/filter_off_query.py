@@ -10,13 +10,23 @@ from pymongo.database import Database
 
 from trend_processor.config import Settings
 from trend_processor.processing.embedding import identity_of
-from trend_processor.processing.relevance import gated_queries, off_query, query_relevance
+from trend_processor.processing.relevance import (
+    gated_queries,
+    off_query,
+    query_relevance,
+)
 from trend_processor.steps.base import StepContext, StepError, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
 from trend_processor.storage.mongo import ITEMS, connect
 from trend_processor.storage.processing import (
-    OFF_QUERY, QUERY_EMBEDDINGS, RUN_DOCUMENTS, EligibleDocument, item_discovery, load_query_embeddings, mark_query_relevance,
+    OFF_QUERY,
+    QUERY_EMBEDDINGS,
+    RUN_DOCUMENTS,
+    EligibleDocument,
+    item_discovery,
+    load_query_embeddings,
+    mark_query_relevance,
     selected_documents,
 )
 from trend_processor.worker.schemas import JobInput

@@ -6,8 +6,6 @@ deduplication are adapted from ``apps/experiments/news/news_experiment.py``.
 
 from __future__ import annotations
 
-from scraper_shared.control import checkpoint, PollCancelled
-
 import gzip
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,12 +16,12 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
+from scraper_shared.control import PollCancelled, checkpoint
+from scraper_shared.logging import log_event
 from trend_contracts import RawPostEvent
 
 from news_scraper.config import PublisherSeed
 from news_scraper.parser import host_matches, parse_feed, parse_feed_events
-from scraper_shared.logging import log_event
-
 
 MAX_INDEX_BYTES = 3_000_000
 MAX_FEED_BYTES = 2_000_000
@@ -68,9 +66,18 @@ class RssIndexParser(HTMLParser):
 
 
 def fetch_url(url: str, timeout: float, max_bytes: int, allowed_host: str) -> bytes:
-    """Fetch one bounded HTTPS resource and reject cross-host redirects."""
+    """Fetch one bounded HTTPS resource and reject cross-host redirects.
 
-    request = Request(
+    Raises:
+        ValueError: The URL is not HTTPS on the publisher's host, a redirect leaves that host,
+            or the response is too large.
+    """
+
+    # Checked before opening: urllib also serves file: and ftp: URLs, and links come from feeds.
+    requested = urlsplit(url)
+    if requested.scheme != "https" or not host_matches(requested.hostname, allowed_host):
+        raise ValueError(f"refusing non-HTTPS or cross-host URL: {url}")
+    request = Request(  # noqa: S310 - scheme and host validated above
         url,
         headers={
             "User-Agent": USER_AGENT,
@@ -78,7 +85,7 @@ def fetch_url(url: str, timeout: float, max_bytes: int, allowed_host: str) -> by
             "Accept-Encoding": "gzip",
         },
     )
-    with urlopen(request, timeout=timeout) as response:
+    with urlopen(request, timeout=timeout) as response:  # noqa: S310 - scheme and host validated above
         actual = urlsplit(response.geturl())
         if actual.scheme != "https" or not host_matches(actual.hostname, allowed_host):
             raise ValueError(f"unexpected redirect host for {url}: {actual.hostname}")

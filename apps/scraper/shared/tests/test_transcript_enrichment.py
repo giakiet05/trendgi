@@ -1,12 +1,12 @@
 """Verify optional enrichment, Kafka serialization and poll-local access protection."""
 
-from copy import deepcopy
-from dataclasses import replace
 import json
 import logging
 import os
 import time
 import unittest
+from copy import deepcopy
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher

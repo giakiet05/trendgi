@@ -1,10 +1,10 @@
 """Exercise text-only HTTP bounds, redirects and access failures using fake responses."""
 
-from email.message import Message
 import io
 import time
 import unittest
 from dataclasses import replace
+from email.message import Message
 from unittest.mock import MagicMock
 from urllib.error import HTTPError
 

@@ -9,11 +9,29 @@ import unittest
 from uuid import uuid4, uuid7
 
 from pydantic import ValidationError
-
 from trend_processor.steps.base import JobCancelled, StepContext, StepResult
-from trend_processor.worker.api import WorkerRuntime, control_job, get_job, get_watermarks, readiness, submit_job
-from trend_processor.worker.jobs import CommandConflictError, ControlConflictError, JobManager, WorkerBusyError, WorkerNotReadyError
-from trend_processor.worker.schemas import ControlCommand, JobCommand, JobInput, JobState, JobStep
+from trend_processor.worker.api import (
+    WorkerRuntime,
+    control_job,
+    get_job,
+    get_watermarks,
+    readiness,
+    submit_job,
+)
+from trend_processor.worker.jobs import (
+    CommandConflictError,
+    ControlConflictError,
+    JobManager,
+    WorkerBusyError,
+    WorkerNotReadyError,
+)
+from trend_processor.worker.schemas import (
+    ControlCommand,
+    JobCommand,
+    JobInput,
+    JobState,
+    JobStep,
+)
 
 OFFSETS = [{"topic": "raw-news", "partition": 0, "start_offset": 0, "end_offset": 3}]
 CRITERIA = {"sources": None, "last_seen_from": "2026-11-01T00:00:00Z", "last_seen_until": "2026-11-02T00:00:00Z"}

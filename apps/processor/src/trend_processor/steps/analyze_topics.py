@@ -10,7 +10,12 @@ from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
 from trend_processor.processing.topic_analysis import (
-    AnalyzerIdentity, AnalyzerResult, TopicAnalyzer, TopicInput, build_analyzer, identity_of,
+    AnalyzerIdentity,
+    AnalyzerResult,
+    TopicAnalyzer,
+    TopicInput,
+    build_analyzer,
+    identity_of,
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import DOCUMENTS, connect

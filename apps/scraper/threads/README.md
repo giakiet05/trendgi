@@ -109,7 +109,7 @@ Tests use fake credentials, fake source pages, and offline HTML in real Chromium
 
 ```bash
 mkdir -p apps/scraper/threads/.session apps/scraper/threads/tmp
-docker compose -f deploy/docker-compose.yml --profile scrapers up -d --build threads-scraper
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile scrapers up -d --build threads-scraper
 ```
 
 The API is reachable only on the Compose network at `http://threads-scraper:8000`. It waits for a command; startup does not crawl.
@@ -119,7 +119,7 @@ Environment changes require a new/recreated container. Unpausing an existing con
 A CLI poll with the configured limits/timeouts and a diagnostic mirror:
 
 ```bash
-docker compose -f deploy/docker-compose.yml --profile scrapers run --rm --entrypoint python threads-scraper -m threads_scraper --target theanh28entertainment --output-dir /app/tmp
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile scrapers run --rm --entrypoint python threads-scraper -m threads_scraper --target theanh28entertainment --output-dir /app/tmp
 ```
 
 Raw observations are acknowledged in `raw-threads`; the final health observation is acknowledged in `source-health`. Diagnostic JSONL lives under ignored `tmp/<poll_id>/`. Authentication failures emit a DOWN health observation and expose the corresponding command failure; partial successful data may already be published before a later source failure.

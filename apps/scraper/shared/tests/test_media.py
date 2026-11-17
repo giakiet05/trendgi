@@ -1,23 +1,27 @@
 """Verify image archival, compatibility, and partial publication without live sources."""
 
-from copy import deepcopy
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import os
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from email.message import Message
 from threading import Barrier
 from unittest.mock import Mock, patch
-from email.message import Message
 
 from botocore.exceptions import ClientError
-
 from scraper_shared.batches import PollBatches
 from scraper_shared.kafka import PublishError
 from scraper_shared.media import (
-    HTTPImageDownloader, MediaArchiver, MediaError, MediaSettings,
-    archive_from_environment, image_mime, image_reference, public_image_url,
+    HTTPImageDownloader,
+    MediaArchiver,
+    MediaError,
+    MediaSettings,
+    archive_from_environment,
+    image_mime,
+    image_reference,
+    public_image_url,
 )
 from scraper_shared.outcomes import PollExecutionError
 from scraper_shared.storage import S3ObjectStore, S3Settings, StorageError

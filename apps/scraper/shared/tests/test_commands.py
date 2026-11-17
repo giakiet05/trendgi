@@ -1,15 +1,18 @@
 """Test backend target validation and per-poll defaults without external services."""
 
-from dataclasses import dataclass
 import unittest
+from dataclasses import dataclass
 from uuid import uuid4, uuid7
 
 from pydantic import ValidationError
-from trend_contracts import Source
-
 from scraper_shared.api.commands import (
-    OPTION_FIELDS, PollCommand, command_settings, prepare_command, profile_targets,
+    OPTION_FIELDS,
+    PollCommand,
+    command_settings,
+    prepare_command,
+    profile_targets,
 )
+from trend_contracts import Source
 
 
 @dataclass(frozen=True)

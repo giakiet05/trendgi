@@ -14,13 +14,28 @@ from pymongo.database import Database
 from trend_processor.config import Settings
 from trend_processor.processing.baseline_bertrend import classify_signals
 from trend_processor.processing.lifecycle import (
-    CLOSED_TREND_STATUSES, OPEN_TREND_STATUSES, evaluate_topic, inactive_streak_after, next_trend_status,
+    CLOSED_TREND_STATUSES,
+    OPEN_TREND_STATUSES,
+    evaluate_topic,
+    inactive_streak_after,
+    next_trend_status,
 )
-from trend_processor.processing.signals import Member, TopicSignals, compute_signals, window_index
+from trend_processor.processing.signals import (
+    Member,
+    TopicSignals,
+    compute_signals,
+    window_index,
+)
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
-    ASSIGNMENTS, TOPIC_OBSERVATIONS, TOPICS, TREND_OBSERVATIONS, TRENDS, collection_start, item_channels,
+    ASSIGNMENTS,
+    TOPIC_OBSERVATIONS,
+    TOPICS,
+    TREND_OBSERVATIONS,
+    TRENDS,
+    collection_start,
+    item_channels,
 )
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 

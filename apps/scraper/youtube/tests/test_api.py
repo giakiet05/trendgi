@@ -6,16 +6,16 @@ import unittest
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
-from trend_contracts import Source
 from scraper_shared.api.routes import ApiRuntime
-from youtube_scraper.api.app import app, _lifespan
+from test_config_parser import CHANNEL, sample_video
+from test_service import FakePublisher
+from trend_contracts import Source
+from youtube_scraper.api.app import _lifespan, app
 from youtube_scraper.api.worker import PollManager
 from youtube_scraper.config import ScraperSettings
 from youtube_scraper.errors import YouTubeError
 from youtube_scraper.parser import utc_now, video_event
 from youtube_scraper.service import YouTubeScraperService
-from test_config_parser import CHANNEL, sample_video
-from test_service import FakePublisher
 
 
 def target(value: str) -> dict:

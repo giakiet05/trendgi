@@ -58,7 +58,7 @@ Run from the repository root:
 docker build -f apps/scraper/tiktok/Dockerfile -t thesis-tiktok-scraper:test .
 docker run --rm --network none --entrypoint python -v "$PWD/apps/scraper/tiktok/tests:/tests:ro" thesis-tiktok-scraper:test -m unittest discover -s /tests -v
 mkdir -p apps/scraper/tiktok/.session apps/scraper/tiktok/tmp
-docker compose -f deploy/docker-compose.yml --profile scrapers up -d --build tiktok-scraper
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile scrapers up -d --build tiktok-scraper
 ```
 
 The default process is an internal API at `http://tiktok-scraper:8000`. It launches one persistent Chromium context at service startup but does not navigate to TikTok or crawl until a command arrives. The same context, cookies, storage, cache, and browser process are reused across independent seed and keyword polls until service shutdown; the runtime-owned page may be replaced at policy boundaries or during bounded recovery. Do not scale this process against a shared browser profile. One poll runs at a time, one additional command may wait, and later commands receive the shared busy response. The filesystem lock remains held for the service lifetime and rejects a separate CLI/browser process using the same dedicated profile.
@@ -83,7 +83,7 @@ Omitted override fields retain environment defaults. Delay bounds are checked af
 A small live combined seed/search poll, without changing `.env` defaults:
 
 ```bash
-docker compose -f deploy/docker-compose.yml --profile scrapers run --rm --no-deps --entrypoint python -e TIKTOK_SEED_LIMIT=3 -e TIKTOK_KEYWORD_LIMIT=3 tiktok-scraper -m tiktok_scraper --target vtv24news --keyword 'iphone duo' --output-dir /app/tmp
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile scrapers run --rm --no-deps --entrypoint python -e TIKTOK_SEED_LIMIT=3 -e TIKTOK_KEYWORD_LIMIT=3 tiktok-scraper -m tiktok_scraper --target vtv24news --keyword 'iphone duo' --output-dir /app/tmp
 ```
 
 With explicit targets/queries, only those selections run. Without them, all configured seeds and keywords run. Raw-item JSONL mirrors remain optional and CLI-only. Every poll writes a small target-attempt report to `TIKTOK_REPORT_ROOT/<poll_id>/target-outcomes.jsonl`; API polls do not mirror raw posts. Kafbat at `http://localhost:8081` exposes `raw-tiktok` and `source-health`.
@@ -95,7 +95,7 @@ Use the optional `deploy/docker-compose.tiktok-ui.yml` override only on the loca
 Do not run a second manual browser against the profile while the API service is alive. In visible mode, complete verification directly in the service-owned Chromium window; a challenge timeout fails only that poll and deliberately leaves the browser/page open for manual recovery and a later poll. The standalone setup command is only for periods when the API service is stopped:
 
 ```bash
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.tiktok-ui.yml --profile scrapers run --rm --no-deps --entrypoint python tiktok-scraper -m tiktok_scraper --setup-session
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml -f deploy/docker-compose.tiktok-ui.yml --profile scrapers run --rm --no-deps --entrypoint python tiktok-scraper -m tiktok_scraper --setup-session
 ```
 
 Log in or verify manually if requested; close the setup browser when finished, or let its configured timer expire. The scraper does not assert authentication merely because a profile directory exists. Reusing one live context reduces browser restarts but does not guarantee that a later navigation will avoid CAPTCHA.

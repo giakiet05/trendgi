@@ -5,6 +5,7 @@ from dataclasses import replace
 from typing import Callable
 
 from trend_contracts import Source
+
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 
 

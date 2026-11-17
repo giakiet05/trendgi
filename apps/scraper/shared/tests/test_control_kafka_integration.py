@@ -9,7 +9,7 @@ from uuid import uuid7
 from confluent_kafka import Consumer
 from confluent_kafka.admin import AdminClient, NewTopic
 from scraper_shared.batches import PollBatches
-from scraper_shared.control import PollControl, PollCancelled, checkpoint
+from scraper_shared.control import PollCancelled, PollControl, checkpoint
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher
 from test_shared import raw_event
 

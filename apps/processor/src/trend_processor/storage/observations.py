@@ -9,7 +9,10 @@ from pymongo.collection import Collection
 from pymongo.errors import BulkWriteError
 
 from trend_processor.offsets import OffsetRange
-from trend_processor.preprocessing.cleaning import channel_key, signatures_from_observations
+from trend_processor.preprocessing.cleaning import (
+    channel_key,
+    signatures_from_observations,
+)
 from trend_processor.steps.batching import chunked
 
 _LOOKUP_BATCH = 1000

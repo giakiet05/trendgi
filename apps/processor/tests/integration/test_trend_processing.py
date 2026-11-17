@@ -10,23 +10,43 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
-
 from trend_processor.config import EmbeddingSettings, LLMSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import identity_of
-from trend_processor.processing.topic_analysis import AnalyzerIdentity, AnalyzerResult, Judgement, TopicInput
-from trend_processor.steps.base import StepContext
+from trend_processor.processing.topic_analysis import (
+    AnalyzerIdentity,
+    AnalyzerResult,
+    Judgement,
+    TopicInput,
+)
 from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
+from trend_processor.steps.base import StepContext
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
+from trend_processor.steps.embed_documents import EmbedDocumentsStep
+from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
-from trend_processor.steps.embed_documents import EmbedDocumentsStep
-from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
-from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
+from trend_processor.storage.mongo import (
+    DOCUMENTS,
+    ITEMS,
+    OBSERVATIONS,
+    connect,
+    ensure_indexes,
+)
 from trend_processor.storage.processing import (
-    ASSIGNMENTS, EMBEDDINGS, KEYWORD_PROPOSALS, RUN_CLUSTERS, RUN_DOCUMENTS, SCRAPER_KEYWORDS, TOPIC_OBSERVATIONS, TOPICS,
-    TREND_OBSERVATIONS, TRENDS, ensure_processing_indexes, proposal_id,
+    ASSIGNMENTS,
+    EMBEDDINGS,
+    KEYWORD_PROPOSALS,
+    RUN_CLUSTERS,
+    RUN_DOCUMENTS,
+    SCRAPER_KEYWORDS,
+    TOPIC_OBSERVATIONS,
+    TOPICS,
+    TREND_OBSERVATIONS,
+    TRENDS,
+    ensure_processing_indexes,
+    proposal_id,
 )
 from trend_processor.worker.schemas import JobInput
 

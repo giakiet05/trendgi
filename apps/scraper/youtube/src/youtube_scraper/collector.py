@@ -5,11 +5,11 @@ import re
 from datetime import datetime, timezone
 from typing import Callable, Protocol
 
-from trend_contracts import RawPostEvent, Source
 from scraper_shared.logging import log_event
 from scraper_shared.recency import is_older, published_cutoff
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post
+from trend_contracts import RawPostEvent, Source
 
 from youtube_scraper.config import ScraperSettings
 from youtube_scraper.errors import TargetUnavailableError, YouTubeError

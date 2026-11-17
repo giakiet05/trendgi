@@ -9,18 +9,27 @@ from datetime import datetime, timezone
 from fixtures import news_event, observation, raw_event, transcript
 from trend_processor.preprocessing.cleaning import (
     EXCLUDING_FLAGS,
+    clean_transcript,
     content_words,
+    drop_boilerplate_lines,
     is_reply,
     signature_hashtags,
     signatures_from_observations,
     strip_hashtags,
 )
-from trend_processor.preprocessing.cleaning import clean_transcript, drop_boilerplate_lines
-from trend_processor.preprocessing.compose import V3_TOTAL_CHARS, compose_text, options_for
+from trend_processor.preprocessing.compose import (
+    V3_TOTAL_CHARS,
+    compose_text,
+    options_for,
+)
 from trend_processor.preprocessing.identity import content_item_id, document_id
 from trend_processor.preprocessing.normalize import normalize_text
 from trend_processor.preprocessing.records import KafkaRecord, Rejection, parse_record
-from trend_processor.preprocessing.selection import build_document, latest_observation, summarize_item
+from trend_processor.preprocessing.selection import (
+    build_document,
+    latest_observation,
+    summarize_item,
+)
 
 BUILT_AT = datetime(2026, 11, 11, 8, tzinfo=timezone.utc)
 

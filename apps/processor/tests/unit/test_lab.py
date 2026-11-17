@@ -8,10 +8,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
-
 from trend_processor.config import MongoTarget
 from trend_processor.lab import (
-    LAB_DATABASE, TRANSCRIPT_TOPIC, CachingReducer, apply_overrides, check_lab_target, lab_run_document, lab_target, parse_overrides,
+    LAB_DATABASE,
+    TRANSCRIPT_TOPIC,
+    CachingReducer,
+    apply_overrides,
+    check_lab_target,
+    lab_run_document,
+    lab_target,
+    parse_overrides,
     transcript_observation_doc,
 )
 

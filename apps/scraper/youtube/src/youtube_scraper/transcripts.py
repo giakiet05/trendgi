@@ -7,9 +7,17 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import urlencode, urlsplit
 
-from scraper_shared.transcripts.enrichment import TranscriptEnricher, make_transcript_factory
+from scraper_shared.transcripts.enrichment import (
+    TranscriptEnricher,
+    make_transcript_factory,
+)
 from scraper_shared.transcripts.http import validate_url
-from scraper_shared.transcripts.models import TextClient, Track, TranscriptError, TranscriptSettings
+from scraper_shared.transcripts.models import (
+    TextClient,
+    Track,
+    TranscriptError,
+    TranscriptSettings,
+)
 from scraper_shared.transcripts.settings import environment_settings
 
 

@@ -3,20 +3,19 @@
 import html
 import json
 import logging
-from dataclasses import replace
 import unittest
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
 
 from playwright.sync_api import sync_playwright
-
-from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.collector import collect_keyword
+from test_parser_config import sample_item
 from tiktok_scraper.browsing import browse_between_targets
+from tiktok_scraper.collector import collect_keyword
+from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.discovery import discover_links, page_has_empty_results
 from tiktok_scraper.errors import AccessDeniedError, TargetUnavailableError
 from tiktok_scraper.timeouts import Deadline
-from test_parser_config import sample_item
 
 
 def fixture_html(query: str, *, hidden: bool = False, caption: bool = False) -> str:

@@ -197,7 +197,7 @@ def parse_article_time(body: bytes) -> str | None:
 def parse_feed(body: bytes) -> ElementTree.Element:
     """Validate an RSS document and return its channel element."""
 
-    root = ElementTree.fromstring(body.lstrip())
+    root = ElementTree.fromstring(body.lstrip())  # noqa: S314 - expat >= 2.4.1 blocks entity expansion; ElementTree resolves no external entities
     if root.tag != "rss":
         raise ValueError(f"expected RSS root, got {root.tag}")
     channel = root.find("channel")

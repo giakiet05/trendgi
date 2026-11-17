@@ -7,6 +7,9 @@ import unittest
 from copy import deepcopy
 from uuid import uuid7
 
+from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.logging import JsonFormatter, log_event
+from scraper_shared.validation import validate_raw_post, validate_source_health
 from trend_contracts import (
     RAW_POST_SCHEMA_VERSION,
     RAW_TOPIC_BY_SOURCE,
@@ -18,10 +21,6 @@ from trend_contracts import (
     HealthStatus,
     Source,
 )
-
-from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
-from scraper_shared.logging import JsonFormatter, log_event
-from scraper_shared.validation import validate_raw_post, validate_source_health
 
 
 def raw_event() -> dict:

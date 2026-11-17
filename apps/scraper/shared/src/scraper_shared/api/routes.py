@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
+from trend_contracts import Source
 
-from scraper_shared.api.schemas import PollCommand, PollSnapshot, ControlCommand
-from scraper_shared.control import ControlConflict
+from scraper_shared.api.schemas import ControlCommand, PollCommand, PollSnapshot
 from scraper_shared.api.worker import (
     CommandConflictError,
     InvalidTargetError,
@@ -17,9 +17,8 @@ from scraper_shared.api.worker import (
     PollManagerNotReadyError,
     PollQueueFullError,
 )
+from scraper_shared.control import ControlConflict
 from scraper_shared.kafka import KafkaPublisher
-from trend_contracts import Source
-
 
 router = APIRouter()
 

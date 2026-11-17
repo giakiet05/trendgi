@@ -164,7 +164,7 @@ func (c *Client) request(ctx context.Context, source model.Source, method, path 
 	if len(data) > 1<<20 {
 		return model.PollSnapshot{}, fmt.Errorf("private poll response exceeds size limit: %w", model.ErrScraperUnavailable)
 	}
-	if response.StatusCode != http.StatusOK && !(method == http.MethodPost && response.StatusCode == http.StatusAccepted) {
+	if response.StatusCode != http.StatusOK && (method != http.MethodPost || response.StatusCode != http.StatusAccepted) {
 		var failure struct {
 			Detail struct {
 				Code string `json:"code"`

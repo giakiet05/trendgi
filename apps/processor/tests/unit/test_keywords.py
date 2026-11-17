@@ -5,9 +5,14 @@ from __future__ import annotations
 import unittest
 
 import numpy as np
-
 from trend_processor.processing.clustering import _readable_keywords, describe
-from trend_processor.processing.keywords import analyze, display_term, keyword_models, load_stop_words, tokenize
+from trend_processor.processing.keywords import (
+    analyze,
+    display_term,
+    keyword_models,
+    load_stop_words,
+    tokenize,
+)
 from trend_processor.worker.schemas import ProcessingParameters
 
 SCORE = {"n_star": 10.0, "k_b": 2.0, "k_v": 2.0, "rho": 0.5, "w_b": 0.4, "w_v": 0.3, "w_s": 0.3}

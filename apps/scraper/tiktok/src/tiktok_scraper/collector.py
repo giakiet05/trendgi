@@ -3,7 +3,8 @@
 import logging
 from typing import Callable
 
-from playwright.sync_api import Error as PlaywrightError, Page
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page
 from scraper_shared.logging import log_event
 from scraper_shared.recency import is_older, published_cutoff
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
@@ -13,9 +14,14 @@ from trend_contracts import RawPostEvent, Source
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.discovery import discover_links
 from tiktok_scraper.errors import BrowserError, TargetUnavailableError
-from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.pacing import DelaySampler, random_between
-from tiktok_scraper.responses import GENERAL_SEARCH_ITEMS_PATH, PROFILE_ITEMS_PATH, SEARCH_ITEMS_PATH, TikTokItemCapture
+from tiktok_scraper.parser import utc_now, video_event
+from tiktok_scraper.responses import (
+    GENERAL_SEARCH_ITEMS_PATH,
+    PROFILE_ITEMS_PATH,
+    SEARCH_ITEMS_PATH,
+    TikTokItemCapture,
+)
 from tiktok_scraper.timeouts import Deadline
 
 
@@ -83,9 +89,9 @@ def _collect(
                 on_references=stream_references,
                 response_check=lambda: capture.check(page, budget, settings.browser_timeout_seconds),
             )
-        except TargetUnavailableError:
+        except TargetUnavailableError as error:
             if capture.failure is not None:
-                raise capture.failure
+                raise capture.failure from error
             raise
         if capture.failure is not None:
             raise capture.failure

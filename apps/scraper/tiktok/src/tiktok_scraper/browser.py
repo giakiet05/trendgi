@@ -1,25 +1,35 @@
 """Manage persistent browsers and bounded human recovery without solving CAPTCHA."""
 
-from contextlib import contextmanager
-from concurrent.futures import ThreadPoolExecutor
-from contextvars import copy_context
 import fcntl
 import logging
 import re
-import time
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import copy_context
 from typing import Callable, Iterator, TypeVar
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Error as PlaywrightError, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from scraper_shared.logging import log_event
 from trend_contracts import Source
 
 from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.errors import AccessDeniedError, AuthRequiredError, BrowserError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
-from tiktok_scraper.timeouts import Deadline
-from tiktok_scraper.responses import retry_after_seconds
+from tiktok_scraper.errors import (
+    AccessDeniedError,
+    AuthRequiredError,
+    BrowserError,
+    ChallengeRequiredError,
+    CrawlTimeoutError,
+    RateLimitedError,
+    TargetUnavailableError,
+)
 from tiktok_scraper.pacing import wait_with_jitter
+from tiktok_scraper.responses import retry_after_seconds
+from tiktok_scraper.timeouts import Deadline
 
 CHALLENGE_MARKERS = ("drag the slider", "slide to verify", "verify to continue", "complete the puzzle", "kéo thanh trượt", "trượt để xác minh", "verify that you are human")
 ResultT = TypeVar("ResultT")

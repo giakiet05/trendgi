@@ -2,23 +2,27 @@
 
 import json
 import logging
+import threading
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
-import threading
-from scraper_shared.control import PollControl, PollCancelled, checkpoint
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
-from trend_contracts import HealthStatus
+from scraper_shared.api.commands import PollCommand
+from scraper_shared.control import PollCancelled, PollControl, checkpoint
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError
-from scraper_shared.api.commands import PollCommand
+from test_config_parser import CHANNEL, sample_video
+from trend_contracts import HealthStatus
 from youtube_scraper.config import ScraperSettings
-from youtube_scraper.errors import CrawlTimeoutError, TargetUnavailableError, YouTubeError
+from youtube_scraper.errors import (
+    CrawlTimeoutError,
+    TargetUnavailableError,
+    YouTubeError,
+)
 from youtube_scraper.parser import utc_now, video_event
 from youtube_scraper.service import YouTubeScraperService
-from test_config_parser import CHANNEL, sample_video
 
 
 class FakePublisher:
@@ -229,7 +233,7 @@ class ServiceTests(unittest.TestCase):
         """Propagate broker acknowledgment failures and do not publish success health."""
 
         with patch.object(self.publisher, "publish_raw_posts", side_effect=PublishError("Unconfirmed")):
-            with self.assertRaises(PollExecutionError) as caught:
+            with self.assertRaises(PollExecutionError):
                 self.service.run_poll([CHANNEL])
         self.assertEqual(self.publisher.health, [])
 

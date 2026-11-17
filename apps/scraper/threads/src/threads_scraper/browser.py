@@ -8,13 +8,19 @@ from contextlib import contextmanager
 from typing import Iterator
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Error as PlaywrightError, Page, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page, sync_playwright
 
 from threads_scraper.config import ScraperSettings
-from threads_scraper.timeouts import Deadline
 from threads_scraper.errors import (
-    AuthRequiredError, BrowserError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError,
+    AuthRequiredError,
+    BrowserError,
+    ChallengeRequiredError,
+    CrawlTimeoutError,
+    RateLimitedError,
+    TargetUnavailableError,
 )
+from threads_scraper.timeouts import Deadline
 
 
 def check_page_access(page: Page) -> None:

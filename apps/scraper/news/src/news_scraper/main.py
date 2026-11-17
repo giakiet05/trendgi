@@ -7,13 +7,13 @@ import logging
 from dataclasses import replace
 from pathlib import Path
 
+from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.logging import configure_logging, log_event
+from scraper_shared.outcomes import PollExecutionError
 from trend_contracts import HealthStatus, Source
 
 from news_scraper.config import load_seeds, load_settings
 from news_scraper.service import NewsScraperService
-from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
-from scraper_shared.logging import configure_logging, log_event
-from scraper_shared.outcomes import PollExecutionError
 
 
 def _parser() -> argparse.ArgumentParser:

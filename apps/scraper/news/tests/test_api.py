@@ -6,26 +6,24 @@ import asyncio
 import logging
 import threading
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4, uuid7
 
-from pydantic import ValidationError
-from trend_contracts import HealthStatus, Source
-from scraper_shared.api.commands import PollCommand, prepare_command, profile_targets
-from news_scraper.config import ScraperSettings
-from pathlib import Path
-
-
-from news_scraper.api.app import app, _lifespan
-from news_scraper.api.schemas import PollCommand, PollState
+from news_scraper.api.app import _lifespan, app
+from news_scraper.api.schemas import PollState
 from news_scraper.api.worker import (
     CommandConflictError,
     InvalidTargetError,
     PollManager,
     PollQueueFullError,
 )
+from news_scraper.config import ScraperSettings
 from news_scraper.service import PollResult
+from pydantic import ValidationError
+from scraper_shared.api.commands import PollCommand, prepare_command
 from scraper_shared.kafka import PublishError
+from trend_contracts import HealthStatus, Source
 
 
 def target(value: str) -> dict:

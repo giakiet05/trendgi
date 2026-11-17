@@ -1,16 +1,20 @@
 """Verify response-driven collection and preservation of partial observations."""
 
-from dataclasses import replace
 import time
 import unittest
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
+from test_parser_config import sample_item
 from tiktok_scraper.collector import collect_keyword, collect_profile
 from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.errors import AccessDeniedError, CrawlTimeoutError, TargetUnavailableError
+from tiktok_scraper.errors import (
+    AccessDeniedError,
+    CrawlTimeoutError,
+    TargetUnavailableError,
+)
 from tiktok_scraper.responses import TikTokItemCapture
 from tiktok_scraper.timeouts import Deadline
-from test_parser_config import sample_item
 
 
 class CollectorTests(unittest.TestCase):

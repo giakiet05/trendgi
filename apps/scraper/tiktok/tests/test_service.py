@@ -1,26 +1,30 @@
 """Check Kafka orchestration, partial outcomes, and poll-local deduplication."""
 
-from contextlib import contextmanager
 import json
 import logging
+import threading
+import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
-import threading
-from scraper_shared.control import PollControl, PollCancelled, checkpoint
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
-from trend_contracts import HealthStatus
-
+from scraper_shared.api.commands import PollCommand
+from scraper_shared.control import PollCancelled, PollControl, checkpoint
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError
-from scraper_shared.api.commands import PollCommand
+from test_parser_config import sample_item
 from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.errors import AccessDeniedError, ChallengeRequiredError, CrawlTimeoutError, TargetUnavailableError
+from tiktok_scraper.errors import (
+    AccessDeniedError,
+    ChallengeRequiredError,
+    CrawlTimeoutError,
+    TargetUnavailableError,
+)
 from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.service import TikTokScraperService
-from test_parser_config import sample_item
+from trend_contracts import HealthStatus
 
 
 class FakePublisher:
@@ -305,6 +309,6 @@ class ServiceTests(unittest.TestCase):
 
         profile.return_value = [self.event]
         self.publisher.publish_raw_posts = MagicMock(side_effect=PublishError("Not confirmed"))
-        with self.assertRaises(PollExecutionError) as caught:
+        with self.assertRaises(PollExecutionError):
             self.service.run_poll(["vtv24news"])
         self.assertEqual(self.publisher.health, [])

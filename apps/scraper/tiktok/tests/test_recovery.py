@@ -1,19 +1,25 @@
 """Verify bounded target recovery, progress reports and retained Kafka acknowledgements."""
 
-from dataclasses import replace
 import json
 import logging
+import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import MagicMock, patch
 
-from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.errors import AccessDeniedError, ChallengeRequiredError, RateLimitedError, SearchResultsUnverifiedError, TargetUnavailableError
-from tiktok_scraper.parser import utc_now, video_event
-from tiktok_scraper.service import TikTokScraperService
 from test_parser_config import sample_item
 from test_service import FakePersistentRuntime, FakePublisher
+from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.errors import (
+    AccessDeniedError,
+    ChallengeRequiredError,
+    RateLimitedError,
+    SearchResultsUnverifiedError,
+    TargetUnavailableError,
+)
+from tiktok_scraper.parser import utc_now, video_event
+from tiktok_scraper.service import TikTokScraperService
 
 
 class ReplacingRuntime(FakePersistentRuntime):

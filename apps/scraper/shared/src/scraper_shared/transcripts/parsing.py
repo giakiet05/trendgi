@@ -1,9 +1,9 @@
 """Parse observed subtitle text while retaining Vietnamese and cue timings."""
 
-from html import unescape
 import json
 import math
 import re
+from html import unescape
 from xml.etree import ElementTree
 
 from scraper_shared.transcripts.models import TranscriptError
@@ -39,7 +39,7 @@ def parse_subtitles(payload: str, *, max_segments: int = 10000) -> list[dict]:
             else:
                 raise TranscriptError("SUBTITLE_PARSE_ERROR")
         elif stripped.startswith("<"):
-            root = ElementTree.fromstring(payload)
+            root = ElementTree.fromstring(payload)  # noqa: S314 - expat >= 2.4.1 blocks entity expansion; ElementTree resolves no external entities
             if root.tag.rsplit("}", 1)[-1] not in ("transcript", "timedtext"):
                 raise TranscriptError("SUBTITLE_PARSE_ERROR")
             for element in root.iter():
