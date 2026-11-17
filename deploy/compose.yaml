@@ -1,0 +1,229 @@
+# Application services: the deploy file. CI builds every service that has a `build:` section and
+# pushes it to its `image:` (contract: github.com/giakiet05/ci-templates); a deploy target runs
+# them with TAG set to a release. Infrastructure (Kafka, MongoDB, media storage) and local tools
+# live in compose.dev.yaml. Local stack, from the repository root:
+#
+#   docker compose --env-file deploy/.env --env-file deploy/.env.server \
+#     -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile dashboard up -d --build
+#
+# Paths in x-ci are relative to the repository root.
+x-ci:
+  # Shared library without an image: linted and tested whenever it changes.
+  checks: [apps/scraper/shared]
+
+services:
+  # Listed before server-bootstrap, which runs the same image: CI names the build after the first.
+  server:
+    image: ghcr.io/giakiet05/thesis-server:${TAG:-dev}
+    build:
+      context: ../apps/server
+    profiles: ["dashboard"]
+    restart: unless-stopped
+    # Processing parameters (not secret, versioned); the Backend snapshots them into every run.
+    env_file: [processing.env]
+    environment: &server-environment
+      APP_ENV: production
+      MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user and supply SERVER_MONGODB_URI}
+      MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
+      MONGODB_CONNECT_TIMEOUT: 10s
+      MONGODB_OPERATION_TIMEOUT: 10s
+      SCRAPER_THREADS_URL: http://threads-scraper:8000
+      SCRAPER_TIKTOK_URL: http://tiktok-scraper:8000
+      SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
+      SCRAPER_NEWS_URL: http://news-scraper:8000
+      PROCESSOR_URL: http://processor:8000
+    depends_on:
+      server-bootstrap:
+        condition: service_completed_successfully
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    networks: [backend]
+
+  server-bootstrap:
+    image: ghcr.io/giakiet05/thesis-server:${TAG:-dev}
+    build:
+      context: ../apps/server
+    profiles: ["dashboard"]
+    entrypoint: ["/app/bootstrap"]
+    env_file: [processing.env]
+    environment: *server-environment
+    networks: [backend]
+
+  dashboard:
+    image: ghcr.io/giakiet05/thesis-dashboard:${TAG:-dev}
+    build:
+      context: ../apps/dashboard
+    profiles: ["dashboard"]
+    restart: unless-stopped
+    environment:
+      APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
+      API_UPSTREAM: http://server:8080
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-3090}:3000"]
+    depends_on:
+      server:
+        condition: service_started
+    networks: [backend]
+
+  # Pipeline worker: the server dispatches one step job at a time over this private API.
+  processor:
+    image: ghcr.io/giakiet05/thesis-processor:${TAG:-dev}
+    build:
+      context: ..
+      dockerfile: apps/processor/Dockerfile
+    x-ci:
+      watch: ["packages/contracts/**"]
+    profiles: ["processor"]
+    restart: unless-stopped
+    # processing.env: encoder settings; .env.processor: PROCESSOR_MONGODB_URI from deploy/provision-processor.js.
+    env_file: [processing.env, .env.processor]
+    environment:
+      PROCESSOR_MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPARK_MASTER: ${PROCESSOR_SPARK_MASTER:-local[*]}
+      PROCESSOR_SPARK_CONF: ${PROCESSOR_SPARK_CONF:-}
+      PROCESSOR_LOG_LEVEL: ${PROCESSOR_LOG_LEVEL:-INFO}
+      # Image access for EXTRACT_OCR; the read-only PROCESSOR_MEDIA_* key lives in .env.processor.
+      MEDIA_S3_ENDPOINT: http://media-storage:9000
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      MEDIA_S3_ADDRESSING_STYLE: path
+    volumes:
+      # Modal credentials from `modal setup` on the host, read-only; never copied into the image.
+      # MODAL_TOKEN_ID/SECRET are deliberately not passed: an empty value would override this file.
+      - ${MODAL_CONFIG:-~/.modal.toml}:/home/processor/.modal.toml:ro
+    expose: ["8000"]
+    # Lets a running job be interrupted and Spark stop cleanly before Docker kills the container.
+    stop_grace_period: 90s
+    networks: [backend]
+
+  news-scraper:
+    image: ghcr.io/giakiet05/thesis-news-scraper:${TAG:-dev}
+    build:
+      context: ..
+      dockerfile: apps/scraper/news/Dockerfile
+    x-ci: &scraper-ci
+      # The image installs the shared library and contracts; tests run from the workspace lock.
+      watch:
+        - apps/scraper/shared/**
+        - packages/contracts/**
+        - apps/scraper/pyproject.toml
+        - apps/scraper/uv.lock
+    profiles: ["scrapers"]
+    restart: unless-stopped
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_CLIENT_ID: news-scraper
+      NEWS_SEEDS_PATH: /app/config/seeds.json
+    volumes:
+      - ../apps/scraper/news/tmp:/app/tmp
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - backend
+
+  threads-scraper:
+    image: ghcr.io/giakiet05/thesis-threads-scraper:${TAG:-dev}
+    build:
+      context: ..
+      dockerfile: apps/scraper/threads/Dockerfile
+    x-ci: *scraper-ci
+    profiles: ["scrapers"]
+    restart: unless-stopped
+    env_file:
+      - ../apps/scraper/threads/.env
+      - .media.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      <<: &media-environment
+        MEDIA_ARCHIVE_ENABLED: ${MEDIA_ARCHIVE_ENABLED:-true}
+        MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://media-storage:9000}
+        MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+        MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+        MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
+        MEDIA_WORKERS: ${MEDIA_WORKERS:-4}
+        MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-20971520}
+        MEDIA_TIMEOUT_SECONDS: ${MEDIA_TIMEOUT_SECONDS:-120}
+    shm_size: "1gb"
+    volumes:
+      - ../apps/scraper/threads/.session:/app/session
+      - ../apps/scraper/threads/tmp:/app/tmp
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - backend
+
+  tiktok-scraper:
+    image: ghcr.io/giakiet05/thesis-tiktok-scraper:${TAG:-dev}
+    build:
+      context: ..
+      dockerfile: apps/scraper/tiktok/Dockerfile
+    x-ci: *scraper-ci
+    profiles: ["scrapers"]
+    restart: unless-stopped
+    env_file:
+      - ../apps/scraper/tiktok/.env
+      - .media.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      <<: *media-environment
+    shm_size: "1gb"
+    volumes:
+      - ../apps/scraper/tiktok/.session:/app/session
+      - ../apps/scraper/tiktok/tmp:/app/tmp
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - backend
+
+  youtube-scraper:
+    image: ghcr.io/giakiet05/thesis-youtube-scraper:${TAG:-dev}
+    build:
+      context: ..
+      dockerfile: apps/scraper/youtube/Dockerfile
+    x-ci: *scraper-ci
+    profiles: ["scrapers"]
+    restart: unless-stopped
+    env_file:
+      - ../apps/scraper/youtube/.env
+      - .media.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      <<: *media-environment
+    volumes:
+      - ../apps/scraper/youtube/tmp:/app/tmp
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge

@@ -39,7 +39,7 @@ Tại một thời điểm chỉ một run được thực thi trong toàn modul
 
 ### Vai trò của Kafka và MongoDB
 
-Kafka là bộ đệm tạm giữ data vừa cào trong thời hạn retention của topic (hiện cấu hình 30 ngày tại `deploy/docker-compose.yml`) để chờ vào pipeline. MongoDB là nguồn dữ liệu lâu dài: chứa data hợp lệ với giá trị gốc được giữ nguyên cùng các kết quả xử lý, phục vụ tính toán vòng đời trend. Reprocess đọc từ MongoDB và không phụ thuộc thời hạn lưu của Kafka.
+Kafka là bộ đệm tạm giữ data vừa cào trong thời hạn retention của topic (hiện cấu hình 30 ngày tại `deploy/compose.dev.yaml`) để chờ vào pipeline. MongoDB là nguồn dữ liệu lâu dài: chứa data hợp lệ với giá trị gốc được giữ nguyên cùng các kết quả xử lý, phục vụ tính toán vòng đời trend. Reprocess đọc từ MongoDB và không phụ thuộc thời hạn lưu của Kafka.
 
 ### Các step Preprocessing
 

@@ -8,7 +8,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-compose=(docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml --profile processor --profile lab)
+compose=(docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile processor --profile lab)
 mkdir -p experiments/llm-calibration/output  # created here so the container user can write to it
 "${compose[@]}" up -d --wait lab-mongo >/dev/null
 "${compose[@]}" run --rm --no-deps -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/src -e LAB_MONGODB_URI=mongodb://lab-mongo:27017 \
