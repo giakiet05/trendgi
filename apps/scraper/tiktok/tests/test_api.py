@@ -2,8 +2,11 @@
 
 import json
 import logging
+import os
 import unittest
 from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid7
 
@@ -17,6 +20,23 @@ from tiktok_scraper.errors import ChallengeRequiredError, TargetUnavailableError
 from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.service import TikTokScraperService
 from trend_contracts import Source
+
+# Polls write progress reports under report_root and the browser keeps a profile in session_dir;
+# both default to image-only paths (/app/tmp, /app/session), so tests use a temporary directory.
+_scratch = TemporaryDirectory(prefix="tiktok-test-")
+
+
+def tearDownModule() -> None:
+    """Remove the reports and browser profile written by this module's tests."""
+
+    _scratch.cleanup()
+
+
+def make_settings(**overrides: object) -> ScraperSettings:
+    """Build settings whose reports and browser profile live in a temporary directory."""
+
+    root = Path(_scratch.name)
+    return ScraperSettings(report_root=root / "reports", session_dir=root / "session", **overrides)
 
 
 def target(value: str) -> dict:
@@ -59,7 +79,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         """Start one offline worker with both seed and keyword targets."""
 
         self.publisher = FakePublisher()
-        settings = ScraperSettings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0)
+        settings = make_settings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0)
         self.service = TikTokScraperService(
             settings, {"vtv24news": "vtv24news"}, self.publisher,
             logging.getLogger("test.tiktok.api"), browser_factory=fake_browser,
@@ -149,7 +169,10 @@ class LifespanTests(unittest.IsolatedAsyncioTestCase):
     async def test_startup_and_shutdown_own_browser_and_kafka_lifecycles(self) -> None:
         """Launch Chromium without navigation and close it only during API shutdown."""
 
-        with patch("tiktok_scraper.api.app.KafkaPublisher") as publisher, patch("tiktok_scraper.browser.sync_playwright") as browser:
+        # The app reads its settings from the environment; keep its profile and reports out of /app.
+        scratch_env = {"TIKTOK_SESSION_DIR": f"{_scratch.name}/session", "TIKTOK_REPORT_ROOT": f"{_scratch.name}/reports"}
+        with patch.dict(os.environ, scratch_env), patch("tiktok_scraper.api.app.KafkaPublisher") as publisher, \
+                patch("tiktok_scraper.browser.sync_playwright") as browser:
             publisher.return_value.is_ready.return_value = True
             context = browser.return_value.start.return_value.chromium.launch_persistent_context.return_value
             context.pages[0].is_closed.return_value = False
@@ -169,7 +192,7 @@ class BackendStartupTests(unittest.IsolatedAsyncioTestCase):
     async def test_startup_does_not_read_seed_or_keyword_files(self) -> None:
         """Start an empty-target worker with offline process dependencies."""
 
-        with patch("tiktok_scraper.api.app.load_settings", return_value=ScraperSettings(pacing_enabled=False, )), \
+        with patch("tiktok_scraper.api.app.load_settings", return_value=make_settings(pacing_enabled=False, )), \
              patch("tiktok_scraper.api.app.KafkaPublisher"), \
              patch("pathlib.Path.read_text", side_effect=AssertionError("API must not read target files")), \
              patch("tiktok_scraper.service.PersistentBrowserRuntime"):

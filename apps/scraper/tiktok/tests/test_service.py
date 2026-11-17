@@ -26,6 +26,23 @@ from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.service import TikTokScraperService
 from trend_contracts import HealthStatus
 
+# Polls write progress reports under report_root and the browser keeps a profile in session_dir;
+# both default to image-only paths (/app/tmp, /app/session), so tests use a temporary directory.
+_scratch = TemporaryDirectory(prefix="tiktok-test-")
+
+
+def tearDownModule() -> None:
+    """Remove the reports and browser profile written by this module's tests."""
+
+    _scratch.cleanup()
+
+
+def make_settings(**overrides: object) -> ScraperSettings:
+    """Build settings whose reports and browser profile live in a temporary directory."""
+
+    root = Path(_scratch.name)
+    return ScraperSettings(report_root=root / "reports", session_dir=root / "session", **overrides)
+
 
 class FakePublisher:
     """Capture validated publication attempts and emulate confirmed delivery."""
@@ -169,7 +186,7 @@ class ServiceTests(unittest.TestCase):
         """Run new targets without seed files while retaining one persistent runtime."""
 
         runtime = FakePersistentRuntime()
-        service = TikTokScraperService(ScraperSettings(pacing_enabled=False, ), {}, self.publisher,
+        service = TikTokScraperService(make_settings(pacing_enabled=False, ), {}, self.publisher,
             logging.getLogger("test.tiktok.command"), browser_runtime=runtime, sleep=lambda _delay: None,
             sampler=lambda minimum, maximum: minimum)
         command = PollCommand(command_id=str(uuid7()), targets=[
@@ -197,7 +214,7 @@ class ServiceTests(unittest.TestCase):
         """Bind exact targets with a fake browser and acknowledged publisher."""
 
         self.publisher = FakePublisher()
-        settings = ScraperSettings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0)
+        settings = make_settings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0)
         self.service = TikTokScraperService(
             settings, {"vtv24news": "vtv24news"}, self.publisher,
             logging.getLogger("test.tiktok"), browser_factory=fake_browser,
@@ -230,7 +247,7 @@ class ServiceTests(unittest.TestCase):
 
         runtime = FakePersistentRuntime()
         service = TikTokScraperService(
-            ScraperSettings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0),
+            make_settings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0),
             {"vtv24news": "vtv24news"}, self.publisher,
             logging.getLogger("test.tiktok.runtime"), browser_runtime=runtime,
             keywords={"keyword:topic": "topic"},
