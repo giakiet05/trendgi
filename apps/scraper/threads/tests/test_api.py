@@ -7,15 +7,14 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid7
 
-from trend_contracts import HealthStatus, Source
 from scraper_shared.api.commands import PollCommand, prepare_command, profile_targets
-from threads_scraper.config import ScraperSettings
-
 from scraper_shared.api.routes import ApiRuntime
-from threads_scraper.api.app import app, _lifespan
+from threads_scraper.api.app import _lifespan, app
 from threads_scraper.api.worker import PollManager
+from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import AuthRequiredError, CrawlTimeoutError
 from threads_scraper.service import PollResult
+from trend_contracts import HealthStatus, Source
 
 
 def target(value: str) -> dict:

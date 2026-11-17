@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from scraper_shared.control import PollCancelled, controlled_sleep
-
 import json
 import logging
 import time
@@ -14,25 +12,41 @@ from typing import Callable, Iterable, Protocol, TypeVar
 from uuid import uuid7
 
 from playwright.sync_api import Page
+from scraper_shared.api.commands import (
+    PollCommand,
+    command_settings,
+    prepare_command,
+    profile_targets,
+)
+from scraper_shared.api.enrichment import poll_transcripts, validate_image_storage
+from scraper_shared.batches import PollBatches
+from scraper_shared.control import PollCancelled
+from scraper_shared.logging import log_event
+from scraper_shared.media import MediaArchiver
+from scraper_shared.outcomes import PollExecutionError
+from scraper_shared.transcripts.enrichment import TranscriptEnricher
+from scraper_shared.validation import validate_raw_post, validate_source_health
 from trend_contracts import (
-    SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent,
+    SOURCE_HEALTH_SCHEMA_VERSION,
+    HealthStatus,
+    RawPostEvent,
+    Source,
+    SourceHealthEvent,
 )
 
-from scraper_shared.api.commands import PollCommand, command_settings, prepare_command, profile_targets
-from scraper_shared.logging import log_event
-from scraper_shared.batches import PollBatches
-from scraper_shared.transcripts.enrichment import TranscriptEnricher
-from scraper_shared.media import MediaArchiver
-from scraper_shared.api.enrichment import validate_image_storage, poll_transcripts
-from scraper_shared.validation import validate_raw_post, validate_source_health
-from scraper_shared.outcomes import PollExecutionError
 from tiktok_scraper.browser import PersistentBrowserRuntime
 from tiktok_scraper.browsing import BrowsingController
 from tiktok_scraper.collector import collect_keyword, collect_profile
 from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.errors import BrowserError, CrawlTimeoutError, RateLimitedError, SearchResultsUnverifiedError, TargetUnavailableError
-from tiktok_scraper.parser import utc_now
+from tiktok_scraper.errors import (
+    BrowserError,
+    CrawlTimeoutError,
+    RateLimitedError,
+    SearchResultsUnverifiedError,
+    TargetUnavailableError,
+)
 from tiktok_scraper.pacing import DelaySampler, random_between, sample_between
+from tiktok_scraper.parser import utc_now
 from tiktok_scraper.timeouts import Deadline
 
 

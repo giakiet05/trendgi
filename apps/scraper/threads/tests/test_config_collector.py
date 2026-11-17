@@ -2,19 +2,36 @@
 
 import json
 import os
-from datetime import datetime, timedelta, timezone
+import unittest
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from itertools import chain, repeat
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import MagicMock, patch
 
-from threads_scraper.collector import OLD_CARD_STREAK, collect_keyword, collect_profile
-from threads_scraper.config import ScraperSettings, keyword_target, load_keywords, load_seeds, load_settings
-from threads_scraper.errors import CrawlTimeoutError, RateLimitedError, TargetUnavailableError
-from threads_scraper.timeouts import Deadline
 from test_parser import sample_card
+from threads_scraper.collector import OLD_CARD_STREAK, collect_keyword, collect_profile
+from threads_scraper.config import (
+    ScraperSettings,
+    keyword_target,
+    load_keywords,
+    load_seeds,
+    load_settings,
+)
+from threads_scraper.errors import (
+    CrawlTimeoutError,
+    RateLimitedError,
+    TargetUnavailableError,
+)
+from threads_scraper.timeouts import Deadline
+
+
+def committed_config(name: str) -> Path:
+    """Return a committed target file: next to the package in a checkout, under /app/config in the image."""
+
+    local = Path(__file__).resolve().parents[1] / name
+    return local if local.exists() else Path("/app/config") / name
 
 
 class ConfigTests(unittest.TestCase):
@@ -23,7 +40,7 @@ class ConfigTests(unittest.TestCase):
     def test_loads_verified_seed_list(self) -> None:
         """Retain the original verified profiles when expanding the seed configuration."""
 
-        seeds = load_seeds(Path("/app/config/seeds.json"))
+        seeds = load_seeds(committed_config("seeds.json"))
         self.assertGreaterEqual(len(seeds), 12)
         self.assertIn("theanh28entertainment", seeds)
 

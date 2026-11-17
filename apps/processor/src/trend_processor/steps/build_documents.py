@@ -20,7 +20,11 @@ from trend_processor.steps.batching import chunked, merge_counts, slice_count
 from trend_processor.storage.documents import upsert_documents
 from trend_processor.storage.items import item_ids_in_window
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect
-from trend_processor.storage.observations import channel_signatures, item_ids_in_ranges, observations_by_item
+from trend_processor.storage.observations import (
+    channel_signatures,
+    item_ids_in_ranges,
+    observations_by_item,
+)
 from trend_processor.storage.ocr import MEDIA_OCR, item_images, ocr_text, stored_ocr
 from trend_processor.worker.schemas import JobInput
 

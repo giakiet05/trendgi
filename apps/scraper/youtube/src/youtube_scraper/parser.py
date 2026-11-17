@@ -1,12 +1,18 @@
 """Adapt the experiment's duration, metric, and video mapping to trend_contracts."""
 
-from datetime import datetime, timezone
 import re
+from datetime import datetime, timezone
 from uuid import uuid7
 
 from scraper_shared.media import image_reference
 from trend_contracts import (
-    RAW_POST_SCHEMA_VERSION, ContentType, DiscoveryMethod, DiscoveryScope, MetricMethod, RawPostEvent, Source,
+    RAW_POST_SCHEMA_VERSION,
+    ContentType,
+    DiscoveryMethod,
+    DiscoveryScope,
+    MetricMethod,
+    RawPostEvent,
+    Source,
 )
 
 DURATION_PATTERN = re.compile(r"^P(?:(?P<days>\d+)D)?(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?)?$")

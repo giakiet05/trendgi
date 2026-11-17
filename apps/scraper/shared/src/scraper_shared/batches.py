@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from trend_contracts import RawPostEvent, SourceHealthEvent
+
 from scraper_shared.control import paused_seconds
 from scraper_shared.kafka import PublishError
 from scraper_shared.media import MediaArchiver

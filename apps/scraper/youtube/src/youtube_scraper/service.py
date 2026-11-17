@@ -1,27 +1,42 @@
 """Orchestrate one YouTube poll without database state or cross-poll deduplication."""
 
-from dataclasses import dataclass
-from scraper_shared.control import PollCancelled, controlled_sleep
-
 import json
 import logging
-from pathlib import Path
 import time
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Iterable, Protocol
 from uuid import uuid7
 
-from trend_contracts import SOURCE_HEALTH_SCHEMA_VERSION, HealthStatus, RawPostEvent, Source, SourceHealthEvent
-from scraper_shared.api.commands import PollCommand, SeedTarget, command_settings, prepare_command, profile_targets
-from scraper_shared.logging import log_event
+from scraper_shared.api.commands import (
+    PollCommand,
+    SeedTarget,
+    command_settings,
+    prepare_command,
+    profile_targets,
+)
+from scraper_shared.api.enrichment import poll_transcripts, validate_image_storage
 from scraper_shared.batches import PollBatches
-from scraper_shared.transcripts.enrichment import TranscriptEnricher
+from scraper_shared.control import PollCancelled, controlled_sleep
+from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
-from scraper_shared.api.enrichment import validate_image_storage, poll_transcripts
+from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post, validate_source_health
+from trend_contracts import (
+    SOURCE_HEALTH_SCHEMA_VERSION,
+    HealthStatus,
+    RawPostEvent,
+    Source,
+    SourceHealthEvent,
+)
 
 from youtube_scraper.collector import ApiClient, collect_keyword, collect_seed
 from youtube_scraper.config import ScraperSettings
-from youtube_scraper.errors import CrawlTimeoutError, TargetUnavailableError, YouTubeError
+from youtube_scraper.errors import (
+    CrawlTimeoutError,
+    TargetUnavailableError,
+    YouTubeError,
+)
 from youtube_scraper.parser import utc_now
 from youtube_scraper.timeouts import Deadline
 

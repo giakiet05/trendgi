@@ -33,11 +33,27 @@ from trend_processor.steps.embed_documents import EmbedDocumentsStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
-from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
-from trend_processor.storage.processing import EMBEDDINGS, QUERY_EMBEDDINGS, ensure_processing_indexes
+from trend_processor.storage.mongo import (
+    DOCUMENTS,
+    ITEMS,
+    OBSERVATIONS,
+    connect,
+    ensure_indexes,
+)
+from trend_processor.storage.processing import (
+    EMBEDDINGS,
+    QUERY_EMBEDDINGS,
+    ensure_processing_indexes,
+)
+
 # Re-exported: the lab import and its tests use the shared backfill format.
-from trend_processor.transcript_backfill import TRANSCRIPT_TOPIC, transcript_observation_doc  # noqa: F401
-from trend_processor.transcript_backfill import import_transcripts as backfill_transcripts
+from trend_processor.transcript_backfill import (  # noqa: F401
+    TRANSCRIPT_TOPIC,
+    transcript_observation_doc,
+)
+from trend_processor.transcript_backfill import (
+    import_transcripts as backfill_transcripts,
+)
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.lab")
@@ -440,12 +456,12 @@ def ocr_items(settings: Settings, base_run: str, *, limit: int, item_ids: Sequen
 
     from datetime import timedelta
 
+    from trend_processor.preprocessing.selection import latest_observation
     from trend_processor.processing.ocr import build_ocr, identity_of
     from trend_processor.steps.extract_ocr import extract_images, pending_images
     from trend_processor.storage.media import S3MediaReader
     from trend_processor.storage.observations import observations_by_item
     from trend_processor.storage.ocr import item_images
-    from trend_processor.preprocessing.selection import latest_observation
 
     if settings.ocr is None or settings.media is None:
         raise ValueError("lab ocr needs OCR_* and MEDIA_S3_ENDPOINT/PROCESSOR_MEDIA_* settings")

@@ -7,13 +7,26 @@ from types import SimpleNamespace
 
 from openai.lib._pydantic import to_strict_json_schema
 from openai.types.decision import Decision
-
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import (
-    QUESTIONS, AnalyzerIdentity, AnalyzerResult, Judgement, OpenAITopicAnalyzer, TopicDescription, TopicInput, clean_queries,
-    judgement_from, normalize_query, render_evidence,
+    QUESTIONS,
+    AnalyzerIdentity,
+    AnalyzerResult,
+    Judgement,
+    OpenAITopicAnalyzer,
+    TopicDescription,
+    TopicInput,
+    clean_queries,
+    judgement_from,
+    normalize_query,
+    render_evidence,
 )
-from trend_processor.steps.analyze_topics import analysis_document, jaccard, needs_analysis, proposes_keywords
+from trend_processor.steps.analyze_topics import (
+    analysis_document,
+    jaccard,
+    needs_analysis,
+    proposes_keywords,
+)
 from trend_processor.storage.processing import proposal_id
 
 ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "4000",

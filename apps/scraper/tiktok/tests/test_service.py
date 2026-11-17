@@ -1,26 +1,47 @@
 """Check Kafka orchestration, partial outcomes, and poll-local deduplication."""
 
-from contextlib import contextmanager
 import json
 import logging
+import threading
+import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
-import threading
-from scraper_shared.control import PollControl, PollCancelled, checkpoint
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
-from trend_contracts import HealthStatus
-
+from scraper_shared.api.commands import PollCommand
+from scraper_shared.control import PollCancelled, PollControl, checkpoint
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError
-from scraper_shared.api.commands import PollCommand
+from test_parser_config import sample_item
 from tiktok_scraper.config import ScraperSettings
-from tiktok_scraper.errors import AccessDeniedError, ChallengeRequiredError, CrawlTimeoutError, TargetUnavailableError
+from tiktok_scraper.errors import (
+    AccessDeniedError,
+    ChallengeRequiredError,
+    CrawlTimeoutError,
+    TargetUnavailableError,
+)
 from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.service import TikTokScraperService
-from test_parser_config import sample_item
+from trend_contracts import HealthStatus
+
+# Polls write progress reports under report_root and the browser keeps a profile in session_dir;
+# both default to image-only paths (/app/tmp, /app/session), so tests use a temporary directory.
+_scratch = TemporaryDirectory(prefix="tiktok-test-")
+
+
+def tearDownModule() -> None:
+    """Remove the reports and browser profile written by this module's tests."""
+
+    _scratch.cleanup()
+
+
+def make_settings(**overrides: object) -> ScraperSettings:
+    """Build settings whose reports and browser profile live in a temporary directory."""
+
+    root = Path(_scratch.name)
+    return ScraperSettings(report_root=root / "reports", session_dir=root / "session", **overrides)
 
 
 class FakePublisher:
@@ -165,7 +186,7 @@ class ServiceTests(unittest.TestCase):
         """Run new targets without seed files while retaining one persistent runtime."""
 
         runtime = FakePersistentRuntime()
-        service = TikTokScraperService(ScraperSettings(pacing_enabled=False, ), {}, self.publisher,
+        service = TikTokScraperService(make_settings(pacing_enabled=False, ), {}, self.publisher,
             logging.getLogger("test.tiktok.command"), browser_runtime=runtime, sleep=lambda _delay: None,
             sampler=lambda minimum, maximum: minimum)
         command = PollCommand(command_id=str(uuid7()), targets=[
@@ -193,7 +214,7 @@ class ServiceTests(unittest.TestCase):
         """Bind exact targets with a fake browser and acknowledged publisher."""
 
         self.publisher = FakePublisher()
-        settings = ScraperSettings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0)
+        settings = make_settings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0)
         self.service = TikTokScraperService(
             settings, {"vtv24news": "vtv24news"}, self.publisher,
             logging.getLogger("test.tiktok"), browser_factory=fake_browser,
@@ -226,7 +247,7 @@ class ServiceTests(unittest.TestCase):
 
         runtime = FakePersistentRuntime()
         service = TikTokScraperService(
-            ScraperSettings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0),
+            make_settings(pacing_enabled=False, target_delay_min_seconds=0, target_delay_max_seconds=0),
             {"vtv24news": "vtv24news"}, self.publisher,
             logging.getLogger("test.tiktok.runtime"), browser_runtime=runtime,
             keywords={"keyword:topic": "topic"},
@@ -305,6 +326,6 @@ class ServiceTests(unittest.TestCase):
 
         profile.return_value = [self.event]
         self.publisher.publish_raw_posts = MagicMock(side_effect=PublishError("Not confirmed"))
-        with self.assertRaises(PollExecutionError) as caught:
+        with self.assertRaises(PollExecutionError):
             self.service.run_poll(["vtv24news"])
         self.assertEqual(self.publisher.health, [])

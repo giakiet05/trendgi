@@ -1,12 +1,12 @@
 """Verify CLI selection without reading credentials, opening browsers, or using Kafka."""
 
-from contextlib import ExitStack
 import unittest
+from contextlib import ExitStack
 from unittest.mock import patch
 
-from trend_contracts import HealthStatus
 from threads_scraper.config import ScraperSettings
 from threads_scraper.main import main
+from trend_contracts import HealthStatus
 
 
 class CliTests(unittest.TestCase):

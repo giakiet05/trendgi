@@ -22,7 +22,7 @@ cd "$(git rev-parse --show-toplevel)"
 LABELS=sets/topic-labels-20261105
 OUT=experiments/lab/runs
 LAB_URI=mongodb://lab-mongo:27017
-compose=(docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml --profile processor --profile lab)
+compose=(docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile processor --profile lab)
 
 "${compose[@]}" up -d --wait lab-mongo >/dev/null
 mkdir -p "$OUT"

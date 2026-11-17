@@ -9,18 +9,47 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from pydantic import ValidationError
-
 from trend_processor.config import EmbeddingSettings, Settings
-from trend_processor.processing.baseline_bertrend import classify_signals, popularity_series
-from trend_processor.processing.clustering import (
-    TOP_N_WORDS, ClusteringResult, _clusters, cluster_documents,
+from trend_processor.processing.baseline_bertrend import (
+    classify_signals,
+    popularity_series,
 )
-from trend_processor.processing.embedding import EmbedderIdentity, ModalEmbedder, from_binary, identity_of, to_binary
+from trend_processor.processing.clustering import (
+    TOP_N_WORDS,
+    ClusteringResult,
+    _clusters,
+    cluster_documents,
+)
+from trend_processor.processing.embedding import (
+    EmbedderIdentity,
+    ModalEmbedder,
+    from_binary,
+    identity_of,
+    to_binary,
+)
 from trend_processor.processing.keywords import keyword_models
-from trend_processor.processing.lifecycle import evaluate_topic, inactive_streak_after, next_trend_status, topic_conditions
-from trend_processor.processing.matching import CandidateTopic, match_clusters, new_topic_id
-from trend_processor.processing.relevance import gated_queries, off_query, query_relevance
-from trend_processor.processing.signals import Member, compute_signals, direction_of, window_index
+from trend_processor.processing.lifecycle import (
+    evaluate_topic,
+    inactive_streak_after,
+    next_trend_status,
+    topic_conditions,
+)
+from trend_processor.processing.matching import (
+    CandidateTopic,
+    match_clusters,
+    new_topic_id,
+)
+from trend_processor.processing.relevance import (
+    gated_queries,
+    off_query,
+    query_relevance,
+)
+from trend_processor.processing.signals import (
+    Member,
+    compute_signals,
+    direction_of,
+    window_index,
+)
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.seal_input import SealInputStep
 from trend_processor.worker.schemas import JobCommand, JobInput, ProcessingParameters

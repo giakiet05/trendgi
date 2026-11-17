@@ -1,16 +1,15 @@
 """Check deadline selection and actual cancellation of a slow offline navigation."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
-
 from tiktok_scraper.browser import navigate, page_has_challenge
-from tiktok_scraper.discovery import read_video_links
 from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.discovery import read_video_links
 from tiktok_scraper.errors import CrawlTimeoutError
 from tiktok_scraper.timeouts import Deadline
 

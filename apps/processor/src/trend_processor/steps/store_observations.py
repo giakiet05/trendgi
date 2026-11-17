@@ -21,7 +21,11 @@ from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked, merge_counts, slice_count
 from trend_processor.storage.items import write_summaries
 from trend_processor.storage.mongo import ITEMS, OBSERVATIONS, connect
-from trend_processor.storage.observations import insert_observations, item_ids_in_ranges, observations_by_item
+from trend_processor.storage.observations import (
+    insert_observations,
+    item_ids_in_ranges,
+    observations_by_item,
+)
 from trend_processor.worker.schemas import JobInput
 
 logger = logging.getLogger("trend_processor.steps.store_observations")

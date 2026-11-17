@@ -7,15 +7,15 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI
+from scraper_shared.api.commands import runtime_defaults
+from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.logging import configure_logging
 from trend_contracts import Source
 
 from news_scraper.api.routes import ApiRuntime, router
 from news_scraper.api.worker import PollManager
 from news_scraper.config import load_settings
 from news_scraper.service import NewsScraperService
-from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
-from scraper_shared.api.commands import runtime_defaults
-from scraper_shared.logging import configure_logging
 
 
 @asynccontextmanager

@@ -344,7 +344,7 @@ Document v3 with transcripts, five seeds per configuration, UMAP cached (`experi
 
 ## Commands
 
-Run from the repository root. Database commands need the deploy stack (`deploy/docker-compose.yml`,
+Run from the repository root. Database commands need the deploy stack (`deploy/compose.yaml` + `deploy/compose.dev.yaml`,
 profile `processor`) to be up. The MongoDB URI is read from `deploy/.env.processor` inside the
 container and never appears on the command line.
 

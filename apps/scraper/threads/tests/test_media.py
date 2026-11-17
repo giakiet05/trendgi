@@ -1,15 +1,14 @@
 """Verify actual DOM image ownership and carousel completeness in offline Chromium."""
 
-from importlib.resources import files
 import unittest
+from importlib.resources import files
 from unittest.mock import MagicMock, patch
 
 from playwright.sync_api import sync_playwright
-
-from threads_scraper.collector import complete_card_media
-from threads_scraper.timeouts import Deadline
-from threads_scraper.parser import card_event
 from scraper_shared.validation import validate_raw_post
+from threads_scraper.collector import complete_card_media
+from threads_scraper.parser import card_event
+from threads_scraper.timeouts import Deadline
 
 
 class ThreadImageTests(unittest.TestCase):

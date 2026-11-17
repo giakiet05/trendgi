@@ -1,10 +1,10 @@
 """Bound synchronous browser collection using monotonic target and poll deadlines."""
 
-from dataclasses import dataclass, field
-from scraper_shared.control import checkpoint, paused_seconds, controlled_sleep
 import time
+from dataclasses import dataclass, field
 
 from playwright.sync_api import Page
+from scraper_shared.control import checkpoint, controlled_sleep, paused_seconds
 
 from tiktok_scraper.errors import CrawlTimeoutError
 

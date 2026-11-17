@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from scraper_shared.transcripts.settings import TranscriptSettings
+# Re-exported: the HTTP fetcher and the scraper tests import settings next to the error types.
+from scraper_shared.transcripts.settings import TranscriptSettings as TranscriptSettings
 
 
 class TranscriptError(Exception):

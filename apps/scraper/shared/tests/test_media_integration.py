@@ -6,15 +6,14 @@ import json
 import os
 import time
 import unittest
-from uuid import uuid7
 from urllib.error import HTTPError
 from urllib.request import urlopen
+from uuid import uuid7
 
 import boto3
 from botocore.config import Config
 from confluent_kafka import Consumer
 from confluent_kafka.admin import AdminClient, NewTopic
-
 from scraper_shared.batches import PollBatches
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher
 from scraper_shared.media import MediaArchiver, image_reference

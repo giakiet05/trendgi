@@ -124,7 +124,11 @@ def _preprocess_jsonl(args: argparse.Namespace) -> int:
 def _replay_jsonl(args: argparse.Namespace) -> int:
     """Publish a JSONL export into Kafka."""
 
-    from trend_processor.replay import ALLOW_REPLAY_ENV, ReplayNotAllowedError, replay_jsonl
+    from trend_processor.replay import (
+        ALLOW_REPLAY_ENV,
+        ReplayNotAllowedError,
+        replay_jsonl,
+    )
 
     bootstrap = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "").strip()
     if not bootstrap:
@@ -148,7 +152,13 @@ def _backtest(args: argparse.Namespace) -> int:
 
     from datetime import timedelta
 
-    from trend_processor.backtest import HttpBackend, evaluation_times, export_observations, run_backtest, write_csv
+    from trend_processor.backtest import (
+        HttpBackend,
+        evaluation_times,
+        export_observations,
+        run_backtest,
+        write_csv,
+    )
     from trend_processor.config import Settings
     from trend_processor.storage.mongo import connect
 
@@ -212,8 +222,16 @@ def _lab(args: argparse.Namespace) -> int:
 
     from trend_processor.config import Settings
     from trend_processor.lab import (
-        CachingReducer, LabRunOptions, build_documents, import_transcripts, lab_settings, lab_target, ocr_items, parse_overrides,
-        run_experiment, snapshot,
+        CachingReducer,
+        LabRunOptions,
+        build_documents,
+        import_transcripts,
+        lab_settings,
+        lab_target,
+        ocr_items,
+        parse_overrides,
+        run_experiment,
+        snapshot,
     )
     from trend_processor.steps.base import StepError
 
@@ -278,7 +296,7 @@ def _serve() -> int:
         logger.error("invalid processor input: %s", error)
         return EXIT_INVALID
     app = create_app(lambda: build_runtime(settings))
-    uvicorn.run(app, host="0.0.0.0", port=settings.http_port, log_config=None, access_log=False)
+    uvicorn.run(app, host="0.0.0.0", port=settings.http_port, log_config=None, access_log=False)  # noqa: S104 - container service; Docker networking limits exposure
     return EXIT_OK
 
 

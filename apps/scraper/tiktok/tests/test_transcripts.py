@@ -9,11 +9,15 @@ from unittest.mock import MagicMock, patch
 
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.transcripts.models import TranscriptError, TranscriptSettings
+from test_parser_config import sample_item
 from tiktok_scraper.collector import collect_keyword, collect_profile
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.responses import TikTokItemCapture
-from tiktok_scraper.transcripts import TikTokTracks, item_tracks, transcript_factory_from_environment
-from test_parser_config import sample_item
+from tiktok_scraper.transcripts import (
+    TikTokTracks,
+    item_tracks,
+    transcript_factory_from_environment,
+)
 
 
 def item_with_tracks() -> dict:
@@ -137,7 +141,7 @@ class TranscriptStartupTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_config_fails_before_browser_and_kafka(self) -> None:
         """Fail on malformed language at startup without opening external resources."""
 
-        from tiktok_scraper.api.app import app, _lifespan
+        from tiktok_scraper.api.app import _lifespan, app
 
         with patch.dict(os.environ, {'TIKTOK_TRANSCRIPT_LANGUAGE': 'invalid language'}), \
              patch('tiktok_scraper.api.app.KafkaPublisher') as publisher, \

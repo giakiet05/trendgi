@@ -7,7 +7,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
-from trend_processor.preprocessing.cleaning import clean_ocr, clean_transcript, drop_boilerplate_lines, strip_hashtags
+from trend_processor.preprocessing.cleaning import (
+    clean_ocr,
+    clean_transcript,
+    drop_boilerplate_lines,
+    strip_hashtags,
+)
 from trend_processor.preprocessing.normalize import normalize_text
 
 # Bump PREPROCESSING_VERSION whenever any rule in this package changes output text.

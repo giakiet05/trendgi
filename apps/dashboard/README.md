@@ -85,7 +85,7 @@ its URI into dashboard env. Existing installations can instead supply their own
 authenticated `SERVER_MONGODB_URI` and database.
 
 ```sh
-docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml \
+docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/compose.yaml -f deploy/compose.dev.yaml \
   --profile dashboard --profile processor up --build -d
 ```
 

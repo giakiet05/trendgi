@@ -1,8 +1,9 @@
 """Track monotonic YouTube target/poll budgets without depending on a browser runtime."""
 
-from dataclasses import dataclass, field
-from scraper_shared.control import checkpoint, paused_seconds
 import time
+from dataclasses import dataclass, field
+
+from scraper_shared.control import checkpoint, paused_seconds
 
 from youtube_scraper.errors import CrawlTimeoutError
 

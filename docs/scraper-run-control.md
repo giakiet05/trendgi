@@ -50,14 +50,14 @@ Trước khi nâng cấp stack:
 2. Build image mới bằng Docker. Chạy bootstrap một lần với `MIGRATE_RUN_CONTROL_INDEX=1` trong maintenance window, dùng cấu hình MongoDB hiện có. Ví dụ với Compose đã được cấp environment của deployment:
 
    ```bash
-   docker compose -f deploy/docker-compose.yml run --rm -e MIGRATE_RUN_CONTROL_INDEX=1 server-bootstrap
+   docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml run --rm -e MIGRATE_RUN_CONTROL_INDEX=1 server-bootstrap
    ```
 
 3. Migration kiểm tra không có run hoạt động, thay riêng index `uq_active_run_source` để bao gồm mọi trạng thái chưa kết thúc; không sửa/xóa lịch sử run. Chỉ chạy khi backend writes đã dừng vì kiểm tra và thay index không phải một transaction. Bootstrap bình thường từ chối định nghĩa index cũ thay vì tự thay âm thầm.
 4. Khởi động các image scraper, backend và dashboard mới cùng phiên bản, sau khi migration thành công:
 
    ```bash
-   docker compose -f deploy/docker-compose.yml up -d --build threads-scraper tiktok-scraper youtube-scraper news-scraper server dashboard
+   docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml up -d --build threads-scraper tiktok-scraper youtube-scraper news-scraper server dashboard
    ```
 
    Dùng cùng environment files/cấu hình Compose của deployment hiện có. Bản ghi cũ mặc định các revision mới bằng `0`. Không chạy lẫn backend cũ với trạng thái mới.

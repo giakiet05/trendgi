@@ -1,14 +1,21 @@
 """Verify bounded extraction from TikTok profile and search response payloads."""
 
 import unittest
-
-from tiktok_scraper.errors import AccessDeniedError, RateLimitedError
-from tiktok_scraper.responses import PROFILE_ITEMS_PATH, SEARCH_ITEMS_PATH, TikTokItemCapture
-from tiktok_scraper.responses import retry_after_seconds
-from tiktok_scraper.timeouts import Deadline
 from unittest.mock import MagicMock
-from tiktok_scraper.errors import TargetUnavailableError
+
 from test_parser_config import sample_item
+from tiktok_scraper.errors import (
+    AccessDeniedError,
+    RateLimitedError,
+    TargetUnavailableError,
+)
+from tiktok_scraper.responses import (
+    PROFILE_ITEMS_PATH,
+    SEARCH_ITEMS_PATH,
+    TikTokItemCapture,
+    retry_after_seconds,
+)
+from tiktok_scraper.timeouts import Deadline
 
 
 class FakeResponse:

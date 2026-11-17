@@ -9,7 +9,12 @@ from trend_processor.config import Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import connect
-from trend_processor.storage.processing import RUN_DOCUMENTS, eligible_documents, excluded_flag_counts, write_run_documents
+from trend_processor.storage.processing import (
+    RUN_DOCUMENTS,
+    eligible_documents,
+    excluded_flag_counts,
+    write_run_documents,
+)
 from trend_processor.worker.schemas import JobInput
 
 logger = logging.getLogger("trend_processor.steps.select_documents")

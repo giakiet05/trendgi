@@ -2,13 +2,18 @@
 
 import json
 import os
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 from scraper_shared.validation import validate_raw_post
-from youtube_scraper.config import keyword_target, load_keywords, load_seeds, load_settings
+from youtube_scraper.config import (
+    keyword_target,
+    load_keywords,
+    load_seeds,
+    load_settings,
+)
 from youtube_scraper.parser import duration_seconds, optional_int, utc_now, video_event
 
 CHANNEL = "UCabsTV34JwALXKGMqHpvUiA"
@@ -22,6 +27,13 @@ def sample_video(index: int = 1, channel: str = CHANNEL) -> dict:
         "snippet": {"channelId": channel, "channelTitle": "Fixture channel", "title": "Fixture video", "publishedAt": "2026-10-19T01:00:00Z"},
         "contentDetails": {"duration": "PT40S"}, "statistics": {"viewCount": "0"},
     }
+
+
+def committed_config(name: str) -> Path:
+    """Return a committed target file: next to the package in a checkout, under /app/config in the image."""
+
+    local = Path(__file__).resolve().parents[1] / name
+    return local if local.exists() else Path("/app/config") / name
 
 
 class ConfigParserTests(unittest.TestCase):
@@ -63,7 +75,7 @@ class ConfigParserTests(unittest.TestCase):
     def test_seed_configuration_retains_experiment_and_verified_creators(self) -> None:
         """Retain experiment seeds, diversified creators, and unique exact channel IDs."""
 
-        seed_path = Path("/app/config/seeds.json")
+        seed_path = committed_config("seeds.json")
         seeds = load_seeds(seed_path)
         original = {CHANNEL, "UC47WI-kZXFf0H_f7pvaNCEQ", "UCORwVnph7TK6rmyKozkV8_g", "UCyQobySFx_h9oFwsBV0KGdg", "UCOEucCL9r4YfNZ9Es6G-g9Q"}
         self.assertLess(original, set(seeds))

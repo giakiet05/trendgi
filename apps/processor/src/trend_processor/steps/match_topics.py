@@ -16,7 +16,13 @@ from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
 from trend_processor.storage.mongo import ITEMS, connect
-from trend_processor.storage.processing import ASSIGNMENTS, TOPICS, EligibleDocument, run_clusters, selected_documents
+from trend_processor.storage.processing import (
+    ASSIGNMENTS,
+    TOPICS,
+    EligibleDocument,
+    run_clusters,
+    selected_documents,
+)
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.match_topics")

@@ -10,32 +10,54 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
-
 from trend_processor.config import EmbeddingSettings, LLMSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import identity_of
-from trend_processor.processing.topic_analysis import AnalyzerIdentity, AnalyzerResult, Judgement, TopicInput
-from trend_processor.steps.base import StepContext
+from trend_processor.processing.topic_analysis import (
+    AnalyzerIdentity,
+    AnalyzerResult,
+    Judgement,
+    TopicInput,
+)
 from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
+from trend_processor.steps.base import StepContext
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
+from trend_processor.steps.embed_documents import EmbedDocumentsStep
+from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
-from trend_processor.steps.embed_documents import EmbedDocumentsStep
-from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
-from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
+from trend_processor.storage.mongo import (
+    DOCUMENTS,
+    ITEMS,
+    OBSERVATIONS,
+    connect,
+    ensure_indexes,
+)
 from trend_processor.storage.processing import (
-    ASSIGNMENTS, EMBEDDINGS, KEYWORD_PROPOSALS, RUN_CLUSTERS, RUN_DOCUMENTS, SCRAPER_KEYWORDS, TOPIC_OBSERVATIONS, TOPICS,
-    TREND_OBSERVATIONS, TRENDS, ensure_processing_indexes, proposal_id,
+    ASSIGNMENTS,
+    EMBEDDINGS,
+    KEYWORD_PROPOSALS,
+    RUN_CLUSTERS,
+    RUN_DOCUMENTS,
+    SCRAPER_KEYWORDS,
+    TOPIC_OBSERVATIONS,
+    TOPICS,
+    TREND_OBSERVATIONS,
+    TRENDS,
+    ensure_processing_indexes,
+    proposal_id,
 )
 from trend_processor.worker.schemas import JobInput
 
 T1 = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
 CENTERS = {"vàng": 0, "bão": 1, "tạng": 2}
+# umap_neighbors stays at UMAP's default: with 5, the 50-document "bão" group fragmented into sub-clusters on
+# some CPUs (numba compiles UMAP for the host), so cluster counts and topic IDs depended on the machine.
 PARAMETERS = {
     "max_item_age_hours": 720, "cluster_window_hours": 48, "trend_window_hours": 6, "baseline_windows": 4,
     "coverage_start": (T1 - timedelta(days=10)).isoformat(), "min_cluster_size": 8, "min_samples": 2,
-    "umap_neighbors": 5, "umap_components": 2, "seed": 42, "topic_match_threshold": 0.8,
+    "umap_neighbors": 15, "umap_components": 2, "seed": 42, "topic_match_threshold": 0.8,
     "score": {"n_star": 10.0, "k_b": 2.0, "k_v": 2.0, "rho": 0.5, "w_b": 0.4, "w_v": 0.3, "w_s": 0.3},
     "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
                   "falling_windows_to_end": 2},

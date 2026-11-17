@@ -1,19 +1,19 @@
 """Exercise feed-at-a-time publication with real collection and fake I/O boundaries."""
 
+import threading
+import unittest
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import threading
-import unittest
 from unittest.mock import patch
 
+import test_service as fixtures
 from news_scraper.collector import FeedResult
 from news_scraper.config import PublisherSeed
 from scraper_shared.control import PollCancelled, PollControl
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError
 from trend_contracts import HealthStatus
-import test_service as fixtures
 
 
 def article(name: str, feed_url: str):

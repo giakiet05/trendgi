@@ -11,7 +11,12 @@ from trend_contracts import Source
 from tiktok_scraper.browser import check_page_access, navigate
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import TargetUnavailableError
-from tiktok_scraper.pacing import DelaySampler, random_between, sample_between, wait_with_jitter
+from tiktok_scraper.pacing import (
+    DelaySampler,
+    random_between,
+    sample_between,
+    wait_with_jitter,
+)
 from tiktok_scraper.parser import video_reference
 from tiktok_scraper.timeouts import Deadline
 

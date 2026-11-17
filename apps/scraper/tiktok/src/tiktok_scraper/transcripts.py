@@ -1,14 +1,22 @@
 """Find TikTok subtitleInfos without navigating away from active browser discovery."""
 
-from html.parser import HTMLParser
 import json
 import logging
 import re
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from typing import Callable
 
-from scraper_shared.transcripts.enrichment import TranscriptEnricher, make_transcript_factory
-from scraper_shared.transcripts.models import TextClient, Track, TranscriptError, TranscriptSettings
+from scraper_shared.transcripts.enrichment import (
+    TranscriptEnricher,
+    make_transcript_factory,
+)
+from scraper_shared.transcripts.models import (
+    TextClient,
+    Track,
+    TranscriptError,
+    TranscriptSettings,
+)
 from scraper_shared.transcripts.settings import environment_settings
 
 

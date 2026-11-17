@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
-from importlib.resources import files
 import logging
+from importlib.resources import files
 from typing import Callable
 from urllib.parse import quote, urlencode
 
-from playwright.sync_api import Page, Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError
-from trend_contracts import RawPostEvent, Source
-
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from scraper_shared.control import finish_item
 from scraper_shared.logging import log_event
-from scraper_shared.recency import is_older, mentions_query, published_cutoff, query_terms
+from scraper_shared.recency import (
+    is_older,
+    mentions_query,
+    published_cutoff,
+    query_terms,
+)
+from trend_contracts import RawPostEvent, Source
 
 from threads_scraper.browser import check_page_access, navigate
 from threads_scraper.config import ScraperSettings

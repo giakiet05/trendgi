@@ -73,7 +73,9 @@ def analyze(text: str) -> list[str]:
 
     segments = _segments(text)
     unigrams = [token for token in segments if token is not None]
-    bigrams = [f"{left} {right}" for left, right in zip(segments, segments[1:]) if left is not None and right is not None]
+    # Pairs each segment with its successor, so the shorter second list is intended.
+    pairs = zip(segments, segments[1:], strict=False)
+    bigrams = [f"{left} {right}" for left, right in pairs if left is not None and right is not None]
     return unigrams + bigrams
 
 

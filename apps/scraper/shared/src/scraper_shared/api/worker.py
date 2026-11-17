@@ -6,14 +6,21 @@ import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from uuid import uuid7
 from pathlib import Path
 from typing import Callable, Protocol
+from uuid import uuid7
 
 from trend_contracts import Source
 
-from scraper_shared.api.schemas import PollCommand, PollErrorPayload, PollResultPayload, PollSnapshot, PollState, PollProgressPayload
-from scraper_shared.control import PollControl, PollCancelled
+from scraper_shared.api.schemas import (
+    PollCommand,
+    PollErrorPayload,
+    PollProgressPayload,
+    PollResultPayload,
+    PollSnapshot,
+    PollState,
+)
+from scraper_shared.control import PollCancelled, PollControl
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError, PollOutcome
 
@@ -219,14 +226,14 @@ class PollManager:
                             current.control.revision += 1
 
                 try:
-                    def execute() -> PollOutcome:
+                    def execute(current: PollRecord = record) -> PollOutcome:
                         """Bind control on the blocking runner thread and honor queued cancellation."""
-                        with record.control.bind():
-                            with record.control.condition:
-                                record.control.start()
-                                record.started_at = _utc_now()
-                            return self._service.run_poll(None, None, poll_id=record.poll_id,
-                                                          command=record.command, progress=update_progress)
+                        with current.control.bind():
+                            with current.control.condition:
+                                current.control.start()
+                                current.started_at = _utc_now()
+                            return self._service.run_poll(None, None, poll_id=current.poll_id,
+                                                          command=current.command, progress=update_progress)
 
                     result = await asyncio.to_thread(execute)
                 except PollCancelled:

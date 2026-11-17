@@ -3,14 +3,19 @@
 import asyncio
 import logging
 import threading
-import time
 import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid7
 
 from scraper_shared.api.commands import PollCommand
 from scraper_shared.api.worker import PollManager
-from scraper_shared.control import ControlConflict, PollCancelled, PollControl, checkpoint, controlled_sleep
+from scraper_shared.control import (
+    ControlConflict,
+    PollCancelled,
+    PollControl,
+    checkpoint,
+    controlled_sleep,
+)
 from trend_contracts import Source
 
 
@@ -154,6 +159,7 @@ class ManagerControlTests(unittest.IsolatedAsyncioTestCase):
     async def test_private_control_reports_pending_and_replays(self) -> None:
         """The HTTP handler accepts intent without claiming the owner has paused."""
         from types import SimpleNamespace
+
         from fastapi import HTTPException
         from scraper_shared.api.routes import ApiRuntime, control_poll
         from scraper_shared.api.schemas import ControlCommand

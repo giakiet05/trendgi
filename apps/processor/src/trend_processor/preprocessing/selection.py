@@ -6,8 +6,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from trend_processor.preprocessing.cleaning import GENERIC_HASHTAGS, channel_key, junk_flags
-from trend_processor.preprocessing.compose import SHORT_TEXT_CHARS, compose_text, options_for
+from trend_processor.preprocessing.cleaning import (
+    GENERIC_HASHTAGS,
+    channel_key,
+    junk_flags,
+)
+from trend_processor.preprocessing.compose import (
+    SHORT_TEXT_CHARS,
+    compose_text,
+    options_for,
+)
 from trend_processor.preprocessing.identity import document_id
 
 

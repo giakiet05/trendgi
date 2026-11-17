@@ -43,7 +43,7 @@ News rejects keyword targets. Omitted options use environment defaults; an omitt
 Start the API with Kafka and initialized topics:
 
 ```bash
-docker compose -f deploy/docker-compose.yml --profile scrapers up -d --build news-scraper
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile scrapers up -d --build news-scraper
 ```
 
 ## Unit tests
@@ -66,9 +66,9 @@ Start Kafka, initialize topics, and run one direct-feed publisher with a JSONL m
 
 ```bash
 mkdir -p apps/scraper/news/tmp
-docker compose -f deploy/docker-compose.yml up -d kafka
-docker compose -f deploy/docker-compose.yml run --rm kafka-init
-docker compose -f deploy/docker-compose.yml --profile scrapers run --rm \
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml up -d kafka
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml run --rm kafka-init
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile scrapers run --rm \
   --entrypoint python news-scraper -m news_scraper \
   --publisher tienphong \
   --limit-per-feed 5 \
@@ -89,7 +89,7 @@ The raw mirror appends after each fully acknowledged feed batch; a failed partia
 Start the optional local tool profile:
 
 ```bash
-docker compose -f deploy/docker-compose.yml --profile tools up -d kafbat-ui
+docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile tools up -d kafbat-ui
 ```
 
 Open `http://localhost:8081`, select the `local` cluster, then inspect `Topics` → `raw-news` → `Messages` or `Topics` → `source-health` → `Messages`.
