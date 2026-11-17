@@ -52,10 +52,12 @@ from trend_processor.worker.schemas import JobInput
 
 T1 = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
 CENTERS = {"vàng": 0, "bão": 1, "tạng": 2}
+# umap_neighbors stays at UMAP's default: with 5, the 50-document "bão" group fragmented into sub-clusters on
+# some CPUs (numba compiles UMAP for the host), so cluster counts and topic IDs depended on the machine.
 PARAMETERS = {
     "max_item_age_hours": 720, "cluster_window_hours": 48, "trend_window_hours": 6, "baseline_windows": 4,
     "coverage_start": (T1 - timedelta(days=10)).isoformat(), "min_cluster_size": 8, "min_samples": 2,
-    "umap_neighbors": 5, "umap_components": 2, "seed": 42, "topic_match_threshold": 0.8,
+    "umap_neighbors": 15, "umap_components": 2, "seed": 42, "topic_match_threshold": 0.8,
     "score": {"n_star": 10.0, "k_b": 2.0, "k_v": 2.0, "rho": 0.5, "w_b": 0.4, "w_v": 0.3, "w_s": 0.3},
     "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
                   "falling_windows_to_end": 2},
