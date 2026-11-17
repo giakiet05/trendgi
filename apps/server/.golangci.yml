@@ -1,0 +1,17 @@
+# Bug- and security-focused lint set for the Go server (golangci-lint v2).
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - gosec
+  settings:
+    errcheck:
+      exclude-functions:
+        # Closing an HTTP response body after reading it has no error the caller can act on.
+        - (io.ReadCloser).Close
+  exclusions:
+    rules:
+      # Test servers and fixtures use fixed credentials and plain http.Server values on purpose.
+      - path: _test\.go
+        linters: [gosec]
