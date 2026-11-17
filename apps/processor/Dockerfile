@@ -12,8 +12,13 @@ RUN apt-get update \
 COPY packages/contracts /workspace/packages/contracts
 COPY apps/processor/pyproject.toml apps/processor/uv.lock /workspace/apps/processor/
 
+# uv's cache lives in a BuildKit cache mount, never in a layer: left in place it added ~1.5GB of
+# downloaded archives to the image. A mount is a separate filesystem, so packages are copied, not hardlinked.
+ENV UV_LINK_MODE=copy
+
 # Install third-party dependencies exactly as locked (hash-checked) in a cacheable layer.
-RUN cd /workspace/apps/processor \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    cd /workspace/apps/processor \
     && uv export --frozen --no-emit-project --no-emit-package trend-contracts --no-header -o /tmp/requirements.txt \
     && uv pip install --system --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
@@ -31,7 +36,8 @@ RUN python -c "from pyspark.sql import SparkSession; SparkSession.builder.master
 
 # Application code last, so editing source does not re-resolve dependencies or JARs.
 COPY apps/processor/src /workspace/apps/processor/src
-RUN uv pip install --system --no-deps /workspace/packages/contracts /workspace/apps/processor
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --system --no-deps /workspace/packages/contracts /workspace/apps/processor
 
 RUN groupadd --gid 1000 processor && useradd --create-home --uid 1000 --gid 1000 processor
 
