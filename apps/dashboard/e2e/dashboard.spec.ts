@@ -82,10 +82,11 @@ test.describe('complete demo workspace',()=>{
 
   test('filters, paginates, preserves query URLs and distinguishes missing analysis',async({page})=>{
     await page.goto('/user/trends');await page.getByLabel('Search',{exact:true}).fill('Metro');
-    await expect(page.locator('tbody tr')).toHaveCount(2);expect(new URL(page.url()).searchParams.get('q')).toBe('Metro');
+    await expect(page.locator('tbody tr')).toHaveCount(1);expect(new URL(page.url()).searchParams.get('q')).toBe('Metro');
+    await page.getByLabel('Status',{exact:true}).selectOption('ALL');await expect(page.locator('tbody tr')).toHaveCount(2);
     await page.getByLabel('Status',{exact:true}).selectOption('RISING');await expect(page.locator('tbody tr')).toHaveCount(1);
     await page.reload();await expect(page.getByLabel('Search',{exact:true})).toHaveValue('Metro');
-    await page.getByRole('button',{name:'Clear filters'}).click();await page.getByRole('button',{name:'Next page'}).click();expect(new URL(page.url()).searchParams.get('page')).toBe('2');
+    await page.getByRole('button',{name:'Clear filters'}).click();await expect(page.getByLabel('Search',{exact:true})).toHaveValue('');await page.getByLabel('Status',{exact:true}).selectOption('ALL');await expect(page.getByRole('button',{name:'Next page'})).toBeEnabled();await page.getByRole('button',{name:'Next page'}).click();expect(new URL(page.url()).searchParams.get('page')).toBe('2');
     const data=await demoData(page),missing=data.trends.find(t=>t.analysis===null)!;
     await page.goto(`/user/trends/${missing.id}`);await expect(page.getByRole('heading',{name:'Analysis unavailable'})).toBeVisible();await expect(page.getByText('Not available',{exact:true}).first()).toBeVisible();
     await page.goto('/user/items?topic=unassigned');await expect(page.locator('tbody tr')).toHaveCount(3);
@@ -117,6 +118,14 @@ test.describe('complete demo workspace',()=>{
     await page.goto(`/user/topics?q=${encodeURIComponent(flagged.analysis!.name!)}`);await expect(page.locator('tbody tr')).toHaveCount(1);
     await page.getByLabel('Hide topics flagged as incoherent').click();await expect(page.getByLabel('Hide topics flagged as incoherent')).toBeChecked();await expect(page.getByText('No matching topics')).toBeVisible();
   });
+  test('links topics to their open trend and trends back to their topic',async({page})=>{
+    await page.goto('/user/topics');await expect(page.getByRole('columnheader',{name:'Assessment'})).toHaveCount(0);await expect(page.getByRole('columnheader',{name:'Trend',exact:true})).toHaveCount(0);await expect(page.locator('tbody .topic-cell a.badge-link').first()).toBeVisible();
+    const badge=page.locator('tbody a.badge-link').first();const trendHref=await badge.getAttribute('href');await badge.click();await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
+    await page.goto('/user/topics?status=NONE');await expect(page.locator('tbody a.badge-link')).toHaveCount(0);
+    await page.goto('/user/trends');const topicLink=page.locator('tbody .topic-link-cell a').first();const topicHref=await topicLink.getAttribute('href');await topicLink.click();await expect(page).toHaveURL(new RegExp(`${topicHref}$`));
+    await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();
+  });
+
   test('evaluates trends at a chosen time and runs the processing stage',async({page})=>{
     await page.goto('/admin/pipeline');await page.getByRole('button',{name:'Evaluate at…'}).click();
     const now=new Date(Date.now()-5*60_000),local=new Date(now.getTime()-now.getTimezoneOffset()*60_000).toISOString().slice(0,16);

@@ -29,7 +29,7 @@ function mergedDays(topics: Topic[]): TopicDay[] {
 export function UserOverview() {
   const { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
-  const trends = filterTrends(data.trends, data.items, new URLSearchParams());
+  const trends = filterTrends(data.trends, data.items, new URLSearchParams('status=ALL'));
   const rising = trends.filter(t => t.status === 'RISING'), highlight = rising[0];
   const largest = [...data.topics].sort((a, b) => b.size - a.size).slice(0, 6);
   const posts = data.topics.reduce((sum, topic) => sum + topic.size, 0);

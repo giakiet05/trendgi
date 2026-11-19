@@ -1,25 +1,44 @@
 import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { useAnalytics } from '../../data/analytics-api';
-import type { Item, Trend } from '../../data/contracts';
-import { Badge, BackLink, Empty, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState } from '../../components/ui';
+import type { Item, Topic, Trend, TrendStatus } from '../../data/contracts';
+import { Badge, BackLink, Empty, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState, statusNames } from '../../components/ui';
 import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
-import { AnalyticsFilters, trendSortOptions } from '../analytics/filters';
+import { AnalyticsFilters, trendSortOptions, type SortOptions } from '../analytics/filters';
 import { EvidenceCards, topicTitle } from '../analytics/parts';
 
-export const trendStatuses = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
+export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
+
+/** Statuses of an episode that is still going on; the others are closed and only shown on request. */
+export const openTrendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING'];
+
+/** Status filter of the Trends tab: open episodes by default (CANDIDATE included, to see early signals), `ALL`, or one status. */
+const trendStatusOptions: SortOptions = [['', 'Open trends'], ['ALL', 'All statuses'], ...trendStatuses.map(status => [status, statusNames[status]] as const)];
+
+/**
+ * Pick the open trend episode of a topic, the most recently updated one if several are open.
+ * @param topicId Topic whose episodes are searched.
+ * @param trends All trend episodes of the snapshot.
+ * @returns The open episode, or undefined when the topic is not trending.
+ */
+export function openTrendOf(topicId: string, trends: Trend[]): Trend | undefined {
+  return trends.filter(trend => trend.topic_id === topicId && openTrendStatuses.includes(trend.status)).sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
+}
 
 /** Explains an empty trend list when nothing has been detected yet, as opposed to filters hiding results. */
 export const noTrendsYet = 'A trend needs several evaluations over consecutive 6-hour windows. Until then every topic stays "Insufficient data" and no trend is created.';
 
-/** Filter only observed records; missing scores sort after real zero scores. */
+/**
+ * Filter only observed records; missing scores sort after real zero scores.
+ * Without a `status` param only open episodes are kept; `status=ALL` keeps every lifecycle state.
+ */
 export function filterTrends(trends: Trend[], items: Item[], params: URLSearchParams): Trend[] {
-  const query = searchKey(params.get('q') || '');
+  const query = searchKey(params.get('q') || ''), status = params.get('status') || '';
   const selected = trends.filter(trend => {
     const latest = trend.observations.at(-1);
-    return searchKey(trend.title).includes(query) && (!params.get('status') || trend.status === params.get('status')) &&
+    return searchKey(trend.title).includes(query) && (status === 'ALL' || (status ? trend.status === status : openTrendStatuses.includes(trend.status))) &&
       (!params.get('source') || items.some(item => trend.evidence_ids.includes(item.id) && item.source === params.get('source'))) &&
       (!params.get('risk') || (params.get('risk') === 'NONE' ? !trend.analysis : trend.analysis?.risk === params.get('risk'))) &&
       inPeriod(latest?.at || trend.updated_at, params.get('from') || undefined, params.get('to') || undefined);
@@ -27,15 +46,19 @@ export function filterTrends(trends: Trend[], items: Item[], params: URLSearchPa
   return selected.sort((a, b) => params.get('sort') === 'name' ? a.title.localeCompare(b.title, 'vi') : params.get('sort') === 'score' ? (b.observations.at(-1)?.score ?? -1) - (a.observations.at(-1)?.score ?? -1) || a.id.localeCompare(b.id) : b.updated_at.localeCompare(a.updated_at));
 }
 
-/** Present a ranked collection with explicit score absence and supporting sources. */
-export function TrendTable({ trends, compact = false, empty }: { trends: Trend[]; compact?: boolean; empty?: { title: string; description?: string } }) {
+/**
+ * Present a ranked collection with explicit score absence and supporting sources.
+ * @param topics When given, a Topic column links each episode back to its topic.
+ */
+export function TrendTable({ trends, topics, compact = false, empty }: { trends: Trend[]; topics?: Topic[]; compact?: boolean; empty?: { title: string; description?: string } }) {
   if (!trends.length) return <Empty title={empty?.title ?? 'No matching trends'} description={empty?.description}/>;
-  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>Trend</th><th>Status</th><th>TrendScore</th>{!compact && <th>Sources</th>}<th className="numeric">Posts / window</th><th>Updated</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>Trend</th>{topics && <th>Topic</th>}<th>Status</th><th>TrendScore</th>{!compact && <th>Sources</th>}<th className="numeric">Posts / window</th><th>Updated</th></tr></thead><tbody>
     {trends.map((trend, index) => {
-      const latest = trend.observations.at(-1);
+      const latest = trend.observations.at(-1), topic = topics?.find(t => t.id === trend.topic_id);
       return <RecordRow key={trend.id} to={`/user/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
         <td><Link className="record-title" to={`/user/trends/${trend.id}`}>{trend.title}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
+        {topics && <td className="topic-link-cell">{topic ? <Link to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
         <td><Badge value={trend.status}/></td>
         <td><span className="score">{latest?.score == null ? '—' : number(latest.score)}</span>{latest?.score != null && <span className="score-max"> /100</span>}</td>
         {!compact && <td><div className="source-stack">{Object.entries(latest?.sources || {}).filter(([, value]) => value > 0).map(([source]) => <SourceBadge key={source} source={source as Item['source']}/>)}</div></td>}
@@ -53,10 +76,10 @@ export function TrendsPage() {
   const results = filterTrends(data.trends, data.items, filters.params), page = pageNumber(filters.params.get('page'));
   const empty = data.trends.length ? undefined : { title: 'No trends yet', description: noTrendsYet };
   return <>
-    <PageHeading title="Trends" description="Attention episodes of topics and their latest lifecycle status."/>
+    <PageHeading title="Trends" description="Which topics are drawing attention right now, and at which stage. Ended, dismissed and archived episodes are under the Status filter."/>
     <Panel>
-      <AnalyticsFilters {...filters} statuses={trendStatuses} risk sortOptions={trendSortOptions}/>
-      <TrendTable trends={results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)} empty={empty}/>
+      <AnalyticsFilters {...filters} statusOptions={trendStatusOptions} risk sortOptions={trendSortOptions}/>
+      <TrendTable trends={results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)} topics={data.topics} empty={empty}/>
       <Pagination page={pageMeta(results.length, page)} onPage={value => filters.set('page', String(value))}/>
     </Panel>
   </>;

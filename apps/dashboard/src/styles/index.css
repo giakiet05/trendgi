@@ -708,6 +708,32 @@ summary {
   max-width:100%;
 }
 
+/* Status badge that opens a related record, e.g. the open trend of a topic. */
+.badge-link {
+  display:inline-flex;
+  border-radius:5px;
+  text-decoration:none;
+}
+
+.badge-link:hover .badge {
+  box-shadow:inset 0 0 0 1px currentColor;
+}
+
+.badge-link:focus-visible {
+  outline:2px solid var(--primary);
+  outline-offset:2px;
+}
+
+.topic-link-cell a {
+  color:var(--primary);
+  font-size:12px;
+  line-height:1.4;
+}
+
+.topic-link-cell a:hover {
+  text-decoration:underline;
+}
+
 .badge-dot {
   height:4px;
   width:4px;
@@ -2490,6 +2516,15 @@ td.strong {
 
 .topic-cell .record-title {
   max-width:360px;
+}
+
+/* Trend and coherence badges share one row under the topic name. */
+.topic-badges {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  margin-top:4px;
 }
 
 .post-cell .record-title {
