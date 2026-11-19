@@ -29,12 +29,12 @@
 
 ## Hệ quả
 
-- **Image:** `ghcr.io/giakiet05/thesis-<service>`. Push lên `dev` tạo tag `:sha-<7 ký tự>` và dời `:dev`. Service không đổi được gắn lại tag (carry), không build lại. Tag `vX.Y.Z` chỉ gắn lại tag (promote), không build.
+- **Image:** `ghcr.io/giakiet05/thesis-<service>`. PR (vào `dev` hoặc `main`) chỉ lint, test và build thử service thay đổi, không push. Merge PR vào `main` build **mọi** image, quét Trivy, push `:sha-<7 ký tự>` và dời `:main`. Tag `vX.Y.Z` trên commit của `main` chỉ gắn lại tag (promote), không build. Push lên `dev` không chạy gì. (Cập nhật 2026-11-19 theo ADR 0001 của ci-templates: bỏ build trên `dev`, bỏ carry và luật fast-forward.)
 - **Lint ưu tiên lỗi thật và bảo mật:**
   - Go: `golangci-lint` bộ `standard` + `gosec`, cấu hình ở `apps/server/.golangci.yml`.
   - Python: `ruff` với E4/E7/E9/F/B/S/I, cấu hình chung ở `/ruff.toml`.
   - Dashboard: ESLint + `tsc`.
   - Các chỗ `noqa` đều ghi lý do.
 - **Chạy local:** `docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml ...`. Project name vẫn là `deploy`, nên volume cũ vẫn dùng được.
-- **Chưa deploy:** `pipeline.yml` đang để `deploy: none`. Khi home server có Coolify và hạ tầng chung, đổi sang `deploy: coolify` và thêm secret `COOLIFY_*`.
+- **Chưa deploy:** `pipeline.yml` đang để `deploy: none`. Khi home server có Coolify và hạ tầng chung, đổi sang `deploy: coolify` và thêm secret `COOLIFY_*`. Trước đó phải tách các khối `build:` và `x-ci` ra `deploy/compose.override.yaml` và khai báo `build-compose-file`, vì Coolify tự build lại image khi thấy `build:` (ADR 0002 của ci-templates).
 - **Integration test của scraper** (Kafka/S3) vẫn tự skip trong CI, vì chưa có target `test-integration` cho scraper. Server và processor đã có.
