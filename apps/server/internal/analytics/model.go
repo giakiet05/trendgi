@@ -8,6 +8,41 @@ import "errors"
 // ErrDatabaseUnavailable marks transient MongoDB failures.
 var ErrDatabaseUnavailable = errors.New("database unavailable")
 
+// ErrTopicNotFound marks a missing topic record.
+var ErrTopicNotFound = errors.New("topic not found")
+
+// ErrInvalidTopicCategory marks an unsupported manual category value.
+var ErrInvalidTopicCategory = errors.New("invalid topic category")
+
+// TopicCategory is a user-facing topic bucket used to separate events, general subjects, and noise.
+type TopicCategory string
+
+const (
+	// TopicCategoryEvent marks a specific event or news story happening at a particular time.
+	TopicCategoryEvent TopicCategory = "EVENT"
+	// TopicCategoryGeneral marks an ongoing general subject without a specific event.
+	TopicCategoryGeneral TopicCategory = "GENERAL"
+	// TopicCategoryNoise marks incoherent, commercial, or chit-chat clusters hidden from main lists.
+	TopicCategoryNoise TopicCategory = "NOISE"
+)
+
+// IsValid reports whether c is one of the allowed manual topic categories.
+func (c TopicCategory) IsValid() bool {
+	return c == TopicCategoryEvent || c == TopicCategoryGeneral || c == TopicCategoryNoise
+}
+
+// TopicCategoryOverride records a human review override of the LLM-derived topic category.
+type TopicCategoryOverride struct {
+	Value     TopicCategory `json:"value"`
+	UpdatedAt string        `json:"updated_at"`
+}
+
+// TopicCategoryUpdate is returned by `PATCH /api/v1/analytics/topics/:id/category`.
+type TopicCategoryUpdate struct {
+	TopicID          string                 `json:"topic_id"`
+	CategoryOverride *TopicCategoryOverride `json:"category_override"`
+}
+
 // Snapshot mirrors the dashboard's analytical contracts (apps/dashboard/src/data/contracts.ts).
 type Snapshot struct {
 	Topics    []Topic `json:"topics"`
@@ -39,6 +74,8 @@ type Topic struct {
 	Observations      []TopicObservation `json:"observations"`
 	// Analysis is the ANALYZE_TOPICS result; null until the topic has been analyzed.
 	Analysis *TopicAnalysis `json:"analysis"`
+	// CategoryOverride is a human review override (EVENT, GENERAL, NOISE); null when following the LLM.
+	CategoryOverride *TopicCategoryOverride `json:"category_override"`
 }
 
 // TopicAnalysis is the LLM view of a topic: a Vietnamese name and summary (Responses API) and

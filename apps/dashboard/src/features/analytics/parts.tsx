@@ -3,11 +3,54 @@ import { ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
 import { RecordCard } from '../../components/records';
 import { Badge, Empty, Panel, SourceBadge } from '../../components/ui';
-import type { Item, Topic, TopicAnalysis, TopicDetection, TopicKeyword, TopicStatus, Trend, TrendAnalysis } from '../../data/contracts';
+import type { Item, Topic, TopicAnalysis, TopicDetection, TopicKeyword, TopicStatus, TopicTab, Trend, TrendAnalysis } from '../../data/contracts';
 import { date, excerpt, itemTitle, number, percent, safeLink } from '../../lib/format';
 
 /** Readable topic title: the LLM name when the topic has been analyzed, otherwise its top keywords. */
 export function topicTitle(topic: Pick<Topic, 'name' | 'analysis'>): string { return topic.analysis?.name || topic.name; }
+
+/**
+ * Derive the LLM-only category bucket of a topic (ignoring any human override).
+ * @param topic Topic containing optional `analysis`.
+ * @returns `NOISE` for flagged, commercial or chit-chat clusters; `EVENT` or `GENERAL`; or `UNANALYZED`.
+ */
+export function llmTopicCategory(topic: Pick<Topic, 'analysis'>): TopicTab {
+  const analysis = topic.analysis;
+  if (!analysis) return 'UNANALYZED';
+  if (analysis.flagged || analysis.scope === 'COMMERCIAL' || analysis.scope === 'CHITCHAT') return 'NOISE';
+  if (analysis.scope === 'GENERAL') return 'GENERAL';
+  if (analysis.scope === 'EVENT') return 'EVENT';
+  return 'UNANALYZED';
+}
+
+/**
+ * Effective display bucket of a topic: human review override takes precedence over the LLM classification.
+ * @param topic Topic with optional `analysis` and `category_override`.
+ * @returns `EVENT`, `GENERAL`, `NOISE`, or `UNANALYZED`.
+ */
+export function topicCategory(topic: Pick<Topic, 'analysis' | 'category_override'>): TopicTab {
+  return topic.category_override?.value ?? llmTopicCategory(topic);
+}
+
+/**
+ * Plain-language reason a topic sits in the Noise tab.
+ * @param topic Topic in the Noise bucket.
+ * @returns Concise reason badge text.
+ */
+export function noiseReason(topic: Pick<Topic, 'analysis' | 'category_override'>): string {
+  if (topic.category_override?.value === 'NOISE') return 'Marked as noise';
+  if (topic.analysis?.scope === 'COMMERCIAL') return 'Commercial / ad';
+  if (topic.analysis?.scope === 'CHITCHAT') return 'Chit-chat';
+  if (topic.analysis?.flagged || topic.analysis?.coherence === 'INCOHERENT') return 'Incoherent cluster';
+  return 'Noise';
+}
+
+/** Cluster quality badge for a dedicated table column (Coherent, Mixed, Incoherent, or Not analyzed). */
+export function QualityBadge({ analysis }: { analysis?: TopicAnalysis | null }) {
+  if (!analysis?.coherence) return <span className="muted">Not analyzed</span>;
+  const value = analysis.flagged && analysis.coherence !== 'INCOHERENT' ? 'INCOHERENT' : analysis.coherence;
+  return <span title={coherenceOdds(analysis)}><Badge value={value}/></span>;
+}
 
 /**
  * Readable trend title: prefer the trend's own LLM headline, then its topic's LLM name, then the raw trend title.

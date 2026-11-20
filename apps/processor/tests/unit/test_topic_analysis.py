@@ -197,6 +197,9 @@ class PolicyTests(unittest.TestCase):
         self.assertIsNone(stored["flagged"])
         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
                          (self.identity.key, "r", "topic-analysis-v2"))
+        for noise_scope in ("COMMERCIAL", "CHITCHAT"):
+            noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
+            self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
 
     def test_only_coherent_unflagged_events_propose_keywords(self) -> None:
         """Proposals need COHERENT, flagged exactly False, scope EVENT and at least one query."""

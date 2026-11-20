@@ -111,15 +111,33 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(4);
   });
 
-  test('shows the LLM analysis of topics and hides flagged ones on request',async({page})=>{
+  test('separates topics into Events, General, and Noise tabs with human category review',async({page})=>{
     await page.goto('/user/topics');const data=await demoData(page);const flagged=data.topics.find(t=>t.analysis?.flagged)!;
-    await page.goto(`/user/topics/${flagged.id}`);await expect(page.getByRole('heading',{level:1})).toContainText(flagged.analysis!.name!);
-    await expect(page.getByText('Flagged as a likely incoherent cluster')).toBeVisible();await expect(page.getByText(flagged.analysis!.summary!)).toBeVisible();
-    await page.goto(`/user/topics?q=${encodeURIComponent(flagged.analysis!.name!)}`);await expect(page.locator('tbody tr')).toHaveCount(1);
-    await page.getByLabel('Hide topics flagged as incoherent').click();await expect(page.getByLabel('Hide topics flagged as incoherent')).toBeChecked();await expect(page.getByText('No matching topics')).toBeVisible();
+    const general=data.topics.find(t=>t.analysis?.scope==='GENERAL'&&!t.analysis?.flagged)!;
+    await expect(page.getByRole('tab',{name:/^Events/})).toHaveAttribute('aria-selected','true');
+    await page.getByRole('tab',{name:/^Noise/}).click();
+    await expect(page.getByRole('link',{name:flagged.analysis!.name!,exact:true})).toBeVisible();
+    await page.getByRole('tab',{name:/^General/}).click();
+    await expect(page.getByRole('link',{name:general.analysis!.name!,exact:true})).toBeVisible();
+    await page.getByRole('button',{name:`Reclassify ${general.analysis!.name!}`}).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('radio',{name:/^Event/}).check();
+    await page.getByRole('button',{name:'Save category',exact:true}).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.getByRole('link',{name:general.analysis!.name!,exact:true})).toHaveCount(0);
+    await page.getByRole('tab',{name:/^Events/}).click();
+    await expect(page.getByRole('link',{name:general.analysis!.name!,exact:true})).toBeVisible();
+    await page.goto(`/user/topics/${general.id}`);await expect(page.getByRole('heading',{level:1})).toContainText(general.analysis!.name!);
+    await expect(page.getByText(/Human override/)).toBeVisible();
+    await page.getByRole('button',{name:'Reclassify',exact:true}).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button',{name:'Reset to LLM',exact:true}).click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.getByText('Classified by LLM')).toBeVisible();
+    await page.goto(`/user/topics/${flagged.id}`);await expect(page.getByText(flagged.analysis!.summary!)).toBeVisible();
   });
   test('links topics to their open trend and trends back to their topic',async({page})=>{
-    await page.goto('/user/topics');await expect(page.getByRole('columnheader',{name:'Assessment'})).toHaveCount(0);await expect(page.getByRole('columnheader',{name:'Trend',exact:true})).toHaveCount(0);await expect(page.locator('tbody .topic-cell a.badge-link').first()).toBeVisible();
+    await page.goto('/user/topics');await expect(page.getByRole('columnheader',{name:'Assessment'})).toHaveCount(0);await expect(page.getByRole('columnheader',{name:'Quality',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'Trend',exact:true})).toBeVisible();await expect(page.locator('tbody a.badge-link').first()).toBeVisible();
     const badge=page.locator('tbody a.badge-link').first();const trendHref=await badge.getAttribute('href');await badge.click();await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
     await page.goto('/user/topics?status=NONE');await expect(page.locator('tbody a.badge-link')).toHaveCount(0);
     await page.goto('/user/trends');await expect(page.getByRole('columnheader',{name:'Surprise (z)',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'TrendScore',exact:true})).toHaveCount(0);

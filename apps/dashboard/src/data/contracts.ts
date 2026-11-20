@@ -49,10 +49,16 @@ export interface TopicDay { date: string; counts: Partial<Record<Source, number>
 export type TopicCoherence = 'COHERENT' | 'MIXED' | 'INCOHERENT';
 /** What kind of subject a cluster is about (Decisions API). */
 export type TopicScope = 'EVENT' | 'GENERAL' | 'COMMERCIAL' | 'CHITCHAT';
+/** User-facing topic bucket separating events, general subjects, and noise. */
+export type TopicCategory = 'EVENT' | 'GENERAL' | 'NOISE';
+/** Tab key on the Topics screen (`UNANALYZED` appears only when topics lack LLM analysis). */
+export type TopicTab = TopicCategory | 'UNANALYZED';
+/** Human review override stored independently of `Topic.analysis` so pipeline runs never overwrite it. */
+export interface TopicCategoryOverride { value: TopicCategory; updated_at: string }
 /** ANALYZE_TOPICS result: Vietnamese name and summary, coherence and scope with probabilities; `flagged` marks a likely junk cluster. */
 export interface TopicAnalysis { name: string | null; summary: string | null; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; flagged: boolean | null; model: string; analyzed_at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null }
 export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
 /** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment and risk probabilities. */
 export interface TrendAnalysis {

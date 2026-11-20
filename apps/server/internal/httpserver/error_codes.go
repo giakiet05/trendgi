@@ -71,4 +71,6 @@ const (
 	ErrorCodeKeywordProposalNotFound ErrorCode = "KEYWORD_PROPOSAL_NOT_FOUND"
 	// ErrorCodeKeywordProposalConflict identifies a proposal already decided or a stale expected revision.
 	ErrorCodeKeywordProposalConflict ErrorCode = "KEYWORD_PROPOSAL_CONFLICT"
+	// ErrorCodeTopicNotFound identifies a missing analytical topic.
+	ErrorCodeTopicNotFound ErrorCode = "TOPIC_NOT_FOUND"
 )

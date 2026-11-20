@@ -24,6 +24,8 @@ from trend_processor.worker.schemas import JobInput
 
 logger = logging.getLogger("trend_processor.steps.analyze_topics")
 
+NOISE_SCOPES = frozenset({"COMMERCIAL", "CHITCHAT"})
+
 
 def jaccard(left: set[str], right: set[str]) -> float:
     """Return the Jaccard similarity of two sets (1.0 when both are empty).
@@ -74,11 +76,14 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
         flag_min: P(INCOHERENT) from which a topic is flagged.
 
     Returns:
-        Analysis record; `flagged` is None when the coherence question was refused.
+        Analysis record; `flagged` is True when the cluster is likely incoherent or has a noise scope
+        (`COMMERCIAL`, `CHITCHAT`), and None when coherence was refused and scope is not noise.
     """
 
     coherence, scope = result.coherence, result.scope
-    flagged = coherence.probabilities.get("INCOHERENT", 0.0) >= flag_min if coherence.status == "OK" else None
+    incoherent = coherence.probabilities.get("INCOHERENT", 0.0) >= flag_min if coherence.status == "OK" else None
+    noise_scope = scope.status == "OK" and scope.choice in NOISE_SCOPES
+    flagged = True if noise_scope else incoherent
     return {
         "name": result.name, "summary": result.summary, "description_status": result.description_status,
         "incomplete_reason": result.incomplete_reason,

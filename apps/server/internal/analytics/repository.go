@@ -50,17 +50,23 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 	}, nil
 }
 
+type storedCategoryOverride struct {
+	Value     string    `bson:"value"`
+	UpdatedAt time.Time `bson:"updated_at"`
+}
+
 type storedTopic struct {
-	ID                        string           `bson:"_id"`
-	Name                      string           `bson:"name"`
-	CreatedAt                 time.Time        `bson:"created_at"`
-	Keywords                  []Keyword        `bson:"keywords"`
-	Size                      int64            `bson:"size"`
-	Sources                   map[string]int64 `bson:"sources"`
-	LastRunID                 string           `bson:"last_run_id"`
-	RepresentativeDocumentIDs []string         `bson:"representative_document_ids"`
-	SampleDocumentIDs         []string         `bson:"sample_document_ids"`
-	Analysis                  *storedAnalysis  `bson:"analysis"`
+	ID                        string                  `bson:"_id"`
+	Name                      string                  `bson:"name"`
+	CreatedAt                 time.Time               `bson:"created_at"`
+	Keywords                  []Keyword               `bson:"keywords"`
+	Size                      int64                   `bson:"size"`
+	Sources                   map[string]int64        `bson:"sources"`
+	LastRunID                 string                  `bson:"last_run_id"`
+	RepresentativeDocumentIDs []string                `bson:"representative_document_ids"`
+	SampleDocumentIDs         []string                `bson:"sample_document_ids"`
+	Analysis                  *storedAnalysis         `bson:"analysis"`
+	CategoryOverride          *storedCategoryOverride `bson:"category_override"`
 }
 
 type storedAnalysis struct {
@@ -204,7 +210,7 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 			Keywords: keywords, Size: topic.Size, Sources: sources, Daily: days,
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
-			Analysis: topicAnalysis(topic.Analysis)})
+			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride)})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {
@@ -491,6 +497,48 @@ func classify(ctx context.Context, operation string, err error) error {
 	default:
 		return fmt.Errorf("%s: %w", operation, err)
 	}
+}
+
+// SetTopicCategory persists or clears a human review category override on one topic without modifying `analysis`.
+func (r *Repository) SetTopicCategory(ctx context.Context, topicID string, category *TopicCategory) (*TopicCategoryOverride, error) {
+	if topicID == "" {
+		return nil, ErrTopicNotFound
+	}
+	if category != nil && !category.IsValid() {
+		return nil, ErrInvalidTopicCategory
+	}
+	if category == nil {
+		result, err := r.topics.UpdateOne(ctx, bson.M{"_id": topicID}, bson.M{"$unset": bson.M{"category_override": ""}})
+		if err != nil {
+			return nil, classify(ctx, "clear topic category override", err)
+		}
+		if result.MatchedCount == 0 {
+			return nil, ErrTopicNotFound
+		}
+		return nil, nil
+	}
+	now := time.Now().UTC()
+	stored := storedCategoryOverride{Value: string(*category), UpdatedAt: now}
+	result, err := r.topics.UpdateOne(ctx, bson.M{"_id": topicID}, bson.M{"$set": bson.M{"category_override": stored}})
+	if err != nil {
+		return nil, classify(ctx, "set topic category override", err)
+	}
+	if result.MatchedCount == 0 {
+		return nil, ErrTopicNotFound
+	}
+	return &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}, nil
+}
+
+// topicCategoryOverride converts a stored human category override for the API; nil stays nil.
+func topicCategoryOverride(stored *storedCategoryOverride) *TopicCategoryOverride {
+	if stored == nil {
+		return nil
+	}
+	category := TopicCategory(stored.Value)
+	if !category.IsValid() {
+		return nil
+	}
+	return &TopicCategoryOverride{Value: category, UpdatedAt: format(stored.UpdatedAt)}
 }
 
 // topicAnalysis converts a stored analysis for the API; nil stays nil.

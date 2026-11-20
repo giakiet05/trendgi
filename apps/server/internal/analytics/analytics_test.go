@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,10 +28,14 @@ type fakeReader struct {
 
 func (f fakeReader) Snapshot(context.Context) (Snapshot, error) { return f.snapshot, f.err }
 
-func serve(t *testing.T, reader Reader) *httptest.ResponseRecorder {
+func (f fakeReader) SetTopicCategory(context.Context, string, *TopicCategory) (*TopicCategoryOverride, error) {
+	return nil, f.err
+}
+
+func serve(t *testing.T, store Store) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	handler, err := NewHandler(reader, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler, err := NewHandler(store, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("handler: %v", err)
 	}
@@ -197,5 +202,69 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if snapshot.UpdatedAt == nil || *snapshot.UpdatedAt != "2026-11-04T18:00:00Z" {
 		t.Fatalf("updated_at = %v", snapshot.UpdatedAt)
+	}
+
+	// Set, read back, reject invalid/missing, and clear human category override via HTTP handler.
+	gin.SetMode(gin.TestMode)
+	handler, err := NewHandler(repository, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	router := gin.New()
+	if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+		t.Fatalf("routes: %v", err)
+	}
+	req, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":"GENERAL"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch category status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	var patchBody struct {
+		Data TopicCategoryUpdate `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &patchBody); err != nil {
+		t.Fatalf("decode patch response: %v", err)
+	}
+	if patchBody.Data.TopicID != "topic-a" || patchBody.Data.CategoryOverride == nil || patchBody.Data.CategoryOverride.Value != TopicCategoryGeneral {
+		t.Fatalf("patch response = %+v", patchBody.Data)
+	}
+	var snapBody struct {
+		Data Snapshot `json:"data"`
+	}
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot", nil))
+	if err := json.Unmarshal(rec.Body.Bytes(), &snapBody); err != nil {
+		t.Fatalf("decode refreshed snapshot: %v", err)
+	}
+	if snapBody.Data.Topics[0].CategoryOverride == nil || snapBody.Data.Topics[0].CategoryOverride.Value != TopicCategoryGeneral {
+		t.Fatalf("snapshot category_override = %+v", snapBody.Data.Topics[0].CategoryOverride)
+	}
+	badReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":"UNKNOWN"}`))
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, badReq)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid category status = %d", rec.Code)
+	}
+	missingReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/does-not-exist/category", strings.NewReader(`{"category":"NOISE"}`))
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, missingReq)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing topic status = %d", rec.Code)
+	}
+	clearReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":null}`))
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, clearReq)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear category status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot", nil))
+	if err := json.Unmarshal(rec.Body.Bytes(), &snapBody); err != nil {
+		t.Fatalf("decode cleared snapshot: %v", err)
+	}
+	if snapBody.Data.Topics[0].CategoryOverride != nil {
+		t.Fatalf("cleared category_override = %+v", snapBody.Data.Topics[0].CategoryOverride)
 	}
 }

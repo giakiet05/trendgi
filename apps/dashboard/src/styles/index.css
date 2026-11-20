@@ -4272,3 +4272,220 @@ td small {
     font-size:20px;
   }
 }
+
+/* ==========================================================================
+   Topic Category Tabs, Dedicated Table Columns & Human Review Controls
+   ========================================================================== */
+
+.badge.orange {
+  background:#ffedd5;
+  color:#c2410c;
+}
+
+[data-theme=dark] .badge.orange {
+  background:#431407;
+  color:#fdba74;
+}
+
+.topic-tabs {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  border-bottom:1px solid var(--border);
+  margin:-4px 0 12px;
+  padding-bottom:12px;
+  overflow-x:auto;
+}
+
+.tab-hint {
+  margin:0 0 16px;
+  font-size:13.5px;
+  line-height:1.55;
+  color:var(--muted);
+}
+
+.topic-tab {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 14px;
+  border:1px solid transparent;
+  border-radius:8px;
+  background:transparent;
+  color:var(--muted);
+  font-size:14px;
+  font-weight:600;
+  white-space:nowrap;
+}
+
+.topic-tab:hover {
+  background:var(--surface-alt);
+  color:var(--text);
+}
+
+.topic-tab.active {
+  background:var(--primary-tint);
+  color:var(--primary);
+  border-color:color-mix(in srgb,var(--primary) 28%,var(--border));
+}
+
+.tab-count {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:24px;
+  padding:1px 7px;
+  border-radius:999px;
+  font-size:12px;
+  font-weight:650;
+  font-variant-numeric:tabular-nums;
+  background:var(--surface-alt);
+  color:var(--muted);
+  border:1px solid var(--border);
+}
+
+.topic-tab.active .tab-count {
+  background:var(--surface);
+  color:var(--primary);
+  border-color:color-mix(in srgb,var(--primary) 30%,var(--border));
+}
+
+.topic-cell {
+  min-width:280px;
+  max-width:480px;
+}
+
+.topic-cell .record-title {
+  max-width:none;
+}
+
+.topic-summary-line {
+  margin:4px 0 0;
+  font-size:13px;
+  line-height:1.5;
+  color:var(--muted);
+  display:-webkit-box;
+  -webkit-line-clamp:1;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+
+.review-cell {
+  width:1%;
+  white-space:nowrap;
+}
+
+.category-control {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+}
+
+.review-btn {
+  padding:6px 11px;
+  font-size:13px;
+  font-weight:550;
+  color:var(--text-secondary);
+}
+
+.review-btn:hover {
+  color:var(--primary);
+  border-color:color-mix(in srgb,var(--primary) 35%,var(--border));
+  background:var(--primary-tint);
+}
+
+.reviewed-tag {
+  display:inline-flex;
+  align-items:center;
+  padding:2px 7px;
+  border-radius:999px;
+  font-size:11.5px;
+  font-weight:600;
+  background:var(--primary-tint);
+  color:var(--primary);
+  white-space:nowrap;
+}
+
+.category-review-col {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+
+.category-review {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+}
+
+.category-hint {
+  margin:0;
+  font-size:13px;
+  line-height:1.55;
+  color:var(--muted);
+}
+
+.category-options {
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  margin:14px 0 18px;
+}
+
+.category-option {
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  padding:13px 15px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  background:var(--surface-alt);
+  cursor:pointer;
+  transition:border-color .14s,background .14s;
+}
+
+.category-option:hover {
+  border-color:color-mix(in srgb,var(--primary) 40%,var(--border));
+}
+
+.category-option.selected {
+  border-color:var(--primary);
+  background:var(--primary-tint);
+}
+
+.category-option input[type="radio"] {
+  width:16px;
+  height:16px;
+  margin:3px 0 0;
+  flex-shrink:0;
+  accent-color:var(--primary);
+}
+
+.category-option strong {
+  display:block;
+  font-size:14.5px;
+  font-weight:650;
+  color:var(--text);
+  margin-bottom:3px;
+}
+
+.category-option p {
+  margin:0;
+  font-size:13.5px;
+  line-height:1.55;
+  color:var(--text-secondary);
+}
+
+.modal-footer-split {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+  margin-top:16px;
+}
+
+.modal-footer-split .form-actions {
+  margin-top:0;
+}
