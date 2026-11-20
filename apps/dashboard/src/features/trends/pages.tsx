@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { useAnalytics } from '../../data/analytics-api';
@@ -115,19 +116,23 @@ export function TrendDetailPage() {
       <Panel title="Surprise (z) across windows" description="Gaps are windows without enough baseline history."><TimelineChart data={surpriseSeries} series={[{ key: 'z', label: 'Surprise (z)' }]}/><div className="status-timeline">{trend.observations.map(o => <div key={o.at}><Badge value={o.status}/><small>{date(o.at)}</small></div>)}</div></Panel>
       <Panel title="Source distribution" description="Posts in the latest window"><SourceChart counts={latest?.sources || {}}/><div className="panel-note">Collection covers selected channels and keywords, not whole platforms.</div></Panel>
     </div>
-    <div className="two-col">
+    <div className="two-col wide-left">
       <Panel title="Summary and analysis" description={analysis ? `${analysis.model} · ${date(analysis.generated_at)}` : undefined}>{analysis ? <>
-        {analysis.summary ? <p className="body-copy">{analysis.summary}</p> : <p className="muted">The model returned no summary for this trend.</p>}
-        {analysis.sentiment && <>
+        {analysis.summary ? <p className="body-copy analysis-summary">{analysis.summary}</p> : <p className="muted">The model returned no summary for this trend.</p>}
+        {analysis.sentiment && <div className="sentiment-block">
           <div className="sentiment-bar">{Object.entries(analysis.sentiment).map(([key, value]) => <span key={key} className={key} style={{ width: `${value * 100}%` }}/>)}</div>
-          <div className="sentiment-labels"><span>Positive {number(Math.round(analysis.sentiment.positive * 100))}%</span><span>Neutral {number(Math.round(analysis.sentiment.neutral * 100))}%</span><span>Negative {number(Math.round(analysis.sentiment.negative * 100))}%</span></div>
-        </>}
+          <div className="sentiment-labels">
+            <span><i className="dot positive"/>Positive <strong>{number(Math.round(analysis.sentiment.positive * 100))}%</strong></span>
+            <span><i className="dot neutral"/>Neutral <strong>{number(Math.round(analysis.sentiment.neutral * 100))}%</strong></span>
+            <span><i className="dot negative"/>Negative <strong>{number(Math.round(analysis.sentiment.negative * 100))}%</strong></span>
+          </div>
+        </div>}
         {odds && <div className="detail-pair"><span>Risk probabilities</span><span>{odds}</span></div>}
-        {(analysis.key_events?.length ?? 0) > 0 && <><h3 className="section-label">Key events</h3><ul className="clean-list">{(analysis.key_events ?? []).map(event => <li key={event}>{event}</li>)}</ul></>}
+        {(analysis.key_events?.length ?? 0) > 0 && <><h3 className="section-label">Key events</h3><ul className="clean-list event-list">{(analysis.key_events ?? []).map(event => <li key={event}>{event}</li>)}</ul></>}
         {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">Entities</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
-        {analysis.recommendations.length > 0 && <><h3 className="section-label">Suggested actions</h3><ul className="clean-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>}
+        {analysis.recommendations.length > 0 && <><h3 className="section-label">Suggested actions</h3><ul className="clean-list action-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>}
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
-      <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<div className="related-topic"><small>RELATED TOPIC</small><Link to={`/user/topics/${trend.topic_id}`}>{topic ? topicTitle(topic) : trend.topic_id}</Link></div>}/>
+      <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<div className="related-topic"><small>RELATED TOPIC</small><Link to={`/user/topics/${trend.topic_id}`}><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={16}/></Link></div>}/>
     </div>
     <Panel title="Evidence" description="Posts selected as evidence for this episode."><EvidenceCards items={data.items.filter(item => trend.evidence_ids.includes(item.id))}/></Panel>
     <Panel title="Other episodes of this topic"><TrendTable trends={data.trends.filter(t => t.topic_id === trend.topic_id && t.id !== trend.id)} topics={topic ? [topic] : undefined} compact empty={{ title: 'No other episodes' }}/></Panel>

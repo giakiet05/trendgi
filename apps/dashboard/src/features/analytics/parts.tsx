@@ -133,15 +133,19 @@ export function DetectionPanel({ detection, checkedAt, fallback, footer }: {
     </Panel>;
   }
   const tone = detection.decision === 'TRUE' ? 'RISING' : detection.decision === 'FALSE' ? 'STABLE' : 'UNKNOWN';
-  return <Panel title="Trend screening" description={`Checked ${date(checkedAt)} · is this topic drawing more attention than usual at this hour?`}>
-    <div className="detail-pair"><span>Result</span><Badge value={tone}>{detectionLabels[detection.decision]}</Badge></div>
-    <div className="detail-pair"><span>Posts in the last {detection.window_hours} hours</span><strong>{number(detection.items)}</strong></div>
-    <div className="detail-pair"><span>Usual for this time</span><strong>{formatDecimal(detection.expected)}</strong></div>
-    <div className="detail-pair"><span>Same window, 1–{detection.baseline_windows.length} days earlier</span><span>{detection.baseline_windows.map(value => value == null ? 'insufficient data' : number(value)).join(' · ')}</span></div>
-    <div className="detail-pair"><span>Surprise (z-score)</span><strong>{formatDecimal(detection.z)}</strong></div>
-    <div className="detail-pair"><span>Independent channels</span><strong>{number(detection.channels)}</strong></div>
+  return <Panel title="Trend screening" description={`Checked ${date(checkedAt)} · compared to this hour on earlier days`} action={<Badge value={tone}>{detectionLabels[detection.decision]}</Badge>}>
+    <div className="detection-metrics">
+      <div className="metric-tile"><span>Posts (last {detection.window_hours}h)</span><strong>{number(detection.items)}</strong></div>
+      <div className="metric-tile"><span>Usual for this hour</span><strong>{formatDecimal(detection.expected)}</strong></div>
+      <div className={`metric-tile ${detection.decision === 'TRUE' ? 'highlight' : ''}`}><span>Surprise (z-score)</span><strong>{formatDecimal(detection.z)}</strong></div>
+      <div className="metric-tile"><span>Independent channels</span><strong>{number(detection.channels)}</strong></div>
+    </div>
+    <div className="baseline-strip">
+      <span>Same window, 1–{detection.baseline_windows.length} days earlier</span>
+      <div className="baseline-values">{detection.baseline_windows.map((value, idx) => <span className="baseline-pill" key={idx}>{value == null ? 'insufficient data' : number(value)}</span>)}</div>
+    </div>
     <div className="gate-row">{Object.entries(detection.gates).map(([gate, value]) => <Badge key={gate} value={value === 'TRUE' ? 'COMPLETED' : value === 'FALSE' ? 'FAILED' : 'UNKNOWN'}>{gateNames[gate] ?? gate}</Badge>)}</div>
-    <ul className="clean-list">{detection.reasons.map(reason => <li key={reason}>{detectionReasons[reason] ?? reason}</li>)}</ul>
+    {detection.reasons.length > 0 && <ul className="detection-reasons">{detection.reasons.map(reason => <li key={reason}>{detectionReasons[reason] ?? reason}</li>)}</ul>}
     {footer}
   </Panel>;
 }
