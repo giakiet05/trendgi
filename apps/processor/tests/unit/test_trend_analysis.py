@@ -1,0 +1,184 @@
+"""Unit tests for ANALYZE_TRENDS: evidence rendering, OpenAI request shapes, result parsing and stored document."""
+
+from __future__ import annotations
+
+import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from openai.lib._pydantic import to_strict_json_schema
+from openai.types.decision import Decision
+from trend_processor.config import LLMSettings
+from trend_processor.processing.topic_analysis import Judgement
+from trend_processor.processing.trend_analysis import (
+    PROMPT_VERSION,
+    TREND_QUESTIONS,
+    OpenAITrendAnalyzer,
+    TrendAnalyzerResult,
+    TrendDescription,
+    TrendEvidencePost,
+    TrendInput,
+    clean_items,
+    render_trend_evidence,
+    trend_identity_of,
+)
+from trend_processor.steps.analyze_topics import needs_analysis
+from trend_processor.steps.analyze_trends import trend_analysis_document
+
+ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "4000",
+       "LLM_TIMEOUT_SECONDS": "120", "LLM_REANALYZE_JACCARD": "0.7", "LLM_INCOHERENT_FLAG_MIN": "0.3"}
+USAGE = {"input_tokens": 1200, "input_tokens_details": {"cached_tokens": 300, "cache_write_tokens": 0}, "output_tokens": 0,
+         "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 1200}
+TREND = TrendInput(
+    trend_id="trend-1",
+    topic_name="Chung kết Đường lên đỉnh Olympia 2026",
+    topic_summary="Thảo luận về trận chung kết năm thứ 26.",
+    topic_scope="EVENT",
+    keywords=[("olympia", 0.5), ("chung kết", 0.4)],
+    status="RISING",
+    created_at=datetime(2026, 11, 1, 1, 30, tzinfo=timezone.utc),
+    detection={"items": 120, "expected": 10.0, "z": 33.17, "channels": 38, "window_hours": 6},
+    sources={"tiktok": 60, "threads": 40, "news": 20},
+    posts=[
+        TrendEvidencePost(datetime(2026, 11, 1, 2, 0, tzinfo=timezone.utc), "news", "Trận chung kết Olympia bắt đầu."),
+        TrendEvidencePost(datetime(2026, 11, 1, 4, 15, tzinfo=timezone.utc), "threads", "Đoàn Lê Anh Đức   giành vòng nguyệt quế."),
+    ],
+)
+
+
+def decision(sentiment: dict | None = None, risk: dict | None = None) -> Decision:
+    """Build a real SDK `Decision` with sentiment and risk answers (or refusals)."""
+
+    answers = [
+        sentiment or {"type": "refusal", "name": "sentiment"},
+        risk or {"type": "refusal", "name": "risk"},
+    ]
+    return Decision.model_validate({"answers": answers, "model": "gpt-6-luna", "usage": USAGE})
+
+
+def response(*, parsed: TrendDescription | None = None, refusal: bool = False, incomplete: str | None = None) -> SimpleNamespace:
+    """Build a Responses result with the attributes `OpenAITrendAnalyzer` reads."""
+
+    content = [SimpleNamespace(type="refusal", refusal="no")] if refusal else [SimpleNamespace(type="output_text", parsed=parsed)]
+    usage = SimpleNamespace(input_tokens=1100, input_tokens_details=SimpleNamespace(cached_tokens=200), output_tokens=220,
+                            output_tokens_details=SimpleNamespace(reasoning_tokens=80))
+    return SimpleNamespace(output=[SimpleNamespace(type="reasoning"), SimpleNamespace(type="message", content=content)],
+                           status="incomplete" if incomplete else "completed",
+                           incomplete_details=SimpleNamespace(reason=incomplete) if incomplete else None,
+                           output_parsed=parsed, usage=usage)
+
+
+class FakeClient:
+    """Records calls to `decisions.create` and `responses.parse`."""
+
+    def __init__(self, decided: Decision, responded: SimpleNamespace) -> None:
+        """Remember canned responses."""
+
+        self.calls: dict[str, dict] = {}
+        self.decisions = SimpleNamespace(create=lambda **kwargs: self._record("decisions", kwargs, decided))
+        self.responses = SimpleNamespace(parse=lambda **kwargs: self._record("responses", kwargs, responded))
+
+    def _record(self, name: str, kwargs: dict, result: object) -> object:
+        """Store keyword arguments and return the canned result."""
+
+        self.calls[name] = kwargs
+        return result
+
+
+class TrendAnalysisTests(unittest.TestCase):
+    """Prompt rendering, OpenAI request shape, parsing and stored MongoDB document."""
+
+    def setUp(self) -> None:
+        """Build LLM settings."""
+
+        self.settings = LLMSettings.from_env(ENV)
+
+    def test_strict_schema_is_accepted_by_openai_sdk(self) -> None:
+        """`TrendDescription` satisfies strict Structured Outputs without unsupported constraints."""
+
+        schema = to_strict_json_schema(TrendDescription)
+        self.assertEqual(set(schema["required"]), {"title", "summary", "key_events", "entities", "recommendations"})
+        self.assertFalse(schema["additionalProperties"])
+
+    def test_render_evidence_includes_context_metrics_and_chronological_posts(self) -> None:
+        """Both OpenAI calls share one deterministic evidence block."""
+
+        rendered = render_trend_evidence(TREND)
+        self.assertIn("Topic: Chung kết Đường lên đỉnh Olympia 2026", rendered)
+        self.assertIn("Topic scope: EVENT", rendered)
+        self.assertIn("Latest 6h surge: 120 posts (usual 10.0, z=33.17), 38 independent channels", rendered)
+        self.assertIn("[1] (news, 2026-11-01 02:00 UTC)", rendered)
+        self.assertIn("Đoàn Lê Anh Đức giành vòng nguyệt quế.", rendered)
+
+    def test_requests_and_successful_result(self) -> None:
+        """Decisions gets sentiment and risk; Responses gets strict schema, effort, store=False, no temperature."""
+
+        sentiment = {"type": "choice", "name": "sentiment", "choice": "POSITIVE", "confidence": 0.78,
+                     "probabilities": [{"value": "POSITIVE", "probability": 0.78}, {"value": "NEUTRAL", "probability": 0.17},
+                                       {"value": "NEGATIVE", "probability": 0.05}]}
+        risk = {"type": "choice", "name": "risk", "choice": "LOW", "confidence": 0.91,
+                "probabilities": [{"value": "LOW", "probability": 0.91}, {"value": "MEDIUM", "probability": 0.07},
+                                  {"value": "HIGH", "probability": 0.02}]}
+        described = TrendDescription(
+            title="Chung kết Olympia 2026 bùng nổ chúc mừng nhà vô địch",
+            summary="Lượt thảo luận tăng vọt khi chung kết Olympia 2026 khép lại với chiến thắng của Đoàn Lê Anh Đức.",
+            key_events=["Sáng 1/11 diễn ra trận chung kết.", "Sáng 1/11 diễn ra trận chung kết.", "  ", "Đoàn Lê Anh Đức vô địch."],
+            entities=["Đoàn Lê Anh Đức", "Olympia 2026", "olympia 2026"],
+            recommendations=["Theo dõi nội dung tích cực từ cộng đồng học sinh."],
+        )
+        client = FakeClient(decision(sentiment, risk), response(parsed=described))
+        analyzer = OpenAITrendAnalyzer(self.settings, client)
+        result = analyzer.analyze(TREND)
+
+        decided, responded = client.calls["decisions"], client.calls["responses"]
+        self.assertEqual((decided["model"], [q["name"] for q in decided["questions"]]), ("gpt-6-luna", ["sentiment", "risk"]))
+        self.assertEqual(decided["input"], responded["input"])
+        self.assertEqual((responded["text_format"], responded["reasoning"], responded["store"], responded["max_output_tokens"]),
+                         (TrendDescription, {"effort": "low"}, False, 4000))
+        self.assertNotIn("temperature", responded)
+        self.assertEqual(result.description_status, "OK")
+        self.assertEqual(result.key_events, ("Sáng 1/11 diễn ra trận chung kết.", "Đoàn Lê Anh Đức vô địch."))
+        self.assertEqual(result.entities, ("Đoàn Lê Anh Đức", "Olympia 2026"))
+        self.assertEqual(result.usage, {"input_tokens": 2300, "cached_tokens": 500, "output_tokens": 220, "reasoning_tokens": 80})
+
+        stored = trend_analysis_document(result, analyzer.identity, run_id="run-1")
+        self.assertEqual(stored["prompt_version"], PROMPT_VERSION)
+        self.assertEqual(stored["sentiment"], {"positive": 0.78, "neutral": 0.17, "negative": 0.05})
+        self.assertEqual(stored["risk"], "LOW")
+        self.assertEqual(stored["risk_probabilities"]["LOW"], 0.91)
+        self.assertEqual(stored["analyzed_run_id"], "run-1")
+
+    def test_refusal_and_incomplete_responses_leave_fields_null_or_empty(self) -> None:
+        """Refused or truncated model outputs never fabricate scores or text."""
+
+        refused_client = FakeClient(decision(), response(refusal=True))
+        refused = OpenAITrendAnalyzer(self.settings, refused_client).analyze(TREND)
+        self.assertEqual((refused.description_status, refused.title, refused.summary, refused.key_events), ("REFUSED", None, None, ()))
+        stored = trend_analysis_document(refused, trend_identity_of(self.settings), run_id="run-1")
+        self.assertIsNone(stored["sentiment"])
+        self.assertIsNone(stored["risk"])
+        self.assertEqual(stored["judgement_status"], {"sentiment": "REFUSED", "risk": "REFUSED"})
+
+        incomplete_client = FakeClient(decision(), response(incomplete="max_output_tokens"))
+        incomplete = OpenAITrendAnalyzer(self.settings, incomplete_client).analyze(TREND)
+        self.assertEqual((incomplete.description_status, incomplete.incomplete_reason), ("INCOMPLETE", "max_output_tokens"))
+
+    def test_clean_items_and_reanalysis_policy(self) -> None:
+        """List normalization deduplicates case-insensitively and re-analysis follows identity and Jaccard."""
+
+        self.assertEqual(clean_items([" A ", "a", "", "B", "C"], limit=2, max_chars=10), ("A", "B"))
+        identity = trend_identity_of(self.settings)
+        doc = trend_analysis_document(
+            TrendAnalyzerResult("OK", "T", "S", (), (), (), None, Judgement("REFUSED"), Judgement("REFUSED"),
+                                {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}),
+            identity, run_id="run-1",
+        )
+        # Same run (retry) or high Jaccard reuses; drifted members or changed prompt version re-analyzes.
+        self.assertFalse(needs_analysis(doc, identity, "run-1", lambda _: set(), 0.7))
+        self.assertFalse(needs_analysis(doc, identity, "run-2", lambda r: {"a", "b", "c"} if r == "run-1" else {"a", "b", "c", "d"}, 0.7))
+        self.assertTrue(needs_analysis(doc, identity, "run-2", lambda r: {"a", "b"} if r == "run-1" else {"c", "d"}, 0.7))
+        self.assertEqual([q["name"] for q in TREND_QUESTIONS], ["sentiment", "risk"])
+
+
+if __name__ == "__main__":
+    unittest.main()

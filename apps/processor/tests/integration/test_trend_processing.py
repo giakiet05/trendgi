@@ -19,7 +19,15 @@ from trend_processor.processing.topic_analysis import (
     Judgement,
     TopicInput,
 )
+from trend_processor.processing.trend_analysis import (
+    PROMPT_VERSION as TREND_PROMPT_VERSION,
+)
+from trend_processor.processing.trend_analysis import (
+    TrendAnalyzerResult,
+    TrendInput,
+)
 from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
+from trend_processor.steps.analyze_trends import AnalyzeTrendsStep
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
@@ -116,9 +124,39 @@ class FakeAnalyzer:
                               (SHARED_QUERY, CRAWLED_QUERY, f"chủ đề {topic.topic_id}"))
 
 
+class FakeTrendAnalyzer:
+    """Writes a deterministic Vietnamese briefing, sentiment and risk for open trends and counts calls."""
+
+    identity = AnalyzerIdentity("openai", "fake-llm", "low", prompt_version=TREND_PROMPT_VERSION, schema_version=1)
+
+    def __init__(self) -> None:
+        """Start with no calls."""
+
+        self.calls: list[str] = []
+
+    def analyze(self, trend: TrendInput) -> TrendAnalyzerResult:
+        """Return a synthetic briefing without contacting any provider."""
+
+        self.calls.append(trend.trend_id)
+        sentiment = Judgement("OK", "POSITIVE", 0.6, {"POSITIVE": 0.6, "NEUTRAL": 0.3, "NEGATIVE": 0.1})
+        risk = Judgement("OK", "MEDIUM", 0.7, {"LOW": 0.2, "MEDIUM": 0.7, "HIGH": 0.1})
+        return TrendAnalyzerResult(
+            description_status="OK",
+            title=f"Xu hướng {trend.topic_name}",
+            summary="Tóm tắt diễn biến trend.",
+            key_events=("Diễn biến đầu tiên.",),
+            entities=("Việt Nam",),
+            recommendations=("Tiếp tục theo dõi.",),
+            incomplete_reason=None,
+            sentiment=sentiment,
+            risk=risk,
+            usage={"input_tokens": 20, "cached_tokens": 0, "output_tokens": 10, "reasoning_tokens": 0},
+        )
+
+
 @unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
 class ProcessingIntegrationTests(unittest.TestCase):
-    """EMBED -> DISCOVER -> EVALUATE across two evaluation times, including retries."""
+    """EMBED -> DISCOVER -> EVALUATE -> ANALYZE_TRENDS across two evaluation times, including retries."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -129,6 +167,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
                                embedding=EmbeddingSettings("local", "fake-model", "rev1", "Query: ", 512, 8, 16),
                                llm=LLMSettings("openai", "fake-llm", "low", 4000, 120, 0.7, 0.5))
         cls.analyzer = FakeAnalyzer()
+        cls.trend_analyzer = FakeTrendAnalyzer()
         cls.client = connect(cls.settings.mongo)
         cls.db = cls.client[cls.settings.mongo.database]
         cls.client.drop_database(cls.settings.mongo.database)
@@ -195,8 +234,10 @@ class ProcessingIntegrationTests(unittest.TestCase):
                   **ClusterDocumentsStep(self.settings)(job_input, context).counts,
                   **MatchTopicsStep(self.settings)(job_input, context).counts}
         analyze = AnalyzeTopicsStep(self.settings, lambda _: self.analyzer)(job_input, context).counts
+        evaluate = EvaluateTrendsStep(self.settings)(job_input, context).counts
+        trend_analyze = AnalyzeTrendsStep(self.settings, lambda _: self.trend_analyzer)(job_input, context).counts
         return {"select": select, "embed": embed, "topics": topics, "analyze": analyze,
-                "evaluate": EvaluateTrendsStep(self.settings)(job_input, context).counts}
+                "evaluate": evaluate, "trend_analyze": trend_analyze}
 
     def topic_of(self, run_id: str, word: str) -> str:
         """Return the topic ID a run assigned to a keyword group."""
@@ -225,6 +266,10 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(gold_trend_obs["detection"]["decision"], "TRUE")
         self.assertNotIn("score", gold_trend_obs)
         self.assertNotIn("score", gold_trend_obs["detection"])
+        self.assertEqual((counts["trend_analyze"]["trends_analyzed"], counts["trend_analyze"]["trends_reused"]), (1, 0))
+        self.assertEqual(gold_trend["analysis"]["risk"], "MEDIUM")
+        self.assertEqual(gold_trend["analysis"]["sentiment"], {"positive": 0.6, "neutral": 0.3, "negative": 0.1})
+        self.assertEqual(gold_trend["analysis"]["entities"], ["Việt Nam"])
         storm_observation = self.db[TOPIC_OBSERVATIONS].find_one({"topic_id": storm, "run_id": first})
         self.assertEqual(storm_observation["status"], "LOW_POTENTIAL")
         self.assertIsNone(self.db[TRENDS].find_one({"topic_id": storm}))
@@ -261,6 +306,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(again["embed"]["documents_eligible"], eligible)
         self.assertEqual(again["select"]["documents_excluded_reply"], 1)
         self.assertEqual((again["analyze"]["topics_analyzed"], again["analyze"]["topics_reused"]), (0, 3))
+        self.assertEqual((again["trend_analyze"]["trends_analyzed"], again["trend_analyze"]["trends_reused"]), (0, 1))
         self.assertEqual(again["analyze"]["keyword_proposals_created"], 0)
         self.assertEqual(self.db[RUN_DOCUMENTS].count_documents({"run_id": first}), eligible)
         self.assertEqual((again["embed"]["embeddings_created"], again["embed"]["embeddings_reused"]), (1, eligible - 1))

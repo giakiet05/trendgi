@@ -16,7 +16,7 @@ import { useFilters, useVisible } from '../../lib/hooks';
 
 export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', STORE_OBSERVATIONS: 'Store observations', EXTRACT_OCR: 'Read text in images', BUILD_DOCUMENTS: 'Build documents',
   SELECT_DOCUMENTS: 'Select documents', EMBED_DOCUMENTS: 'Embed documents', FILTER_OFF_QUERY: 'Filter off-query posts', CLUSTER_DOCUMENTS: 'Cluster documents',
-  MATCH_TOPICS: 'Match topics', ANALYZE_TOPICS: 'Analyze topics', EVALUATE_TRENDS: 'Evaluate trends', DISCOVER_TOPICS: 'Discover topics (retired)' };
+  MATCH_TOPICS: 'Match topics', ANALYZE_TOPICS: 'Analyze topics', EVALUATE_TRENDS: 'Evaluate trends', ANALYZE_TRENDS: 'Analyze trends', DISCOVER_TOPICS: 'Discover topics (retired)' };
 const stepDescriptions: Record<PipelineStepName, string> = {
   SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window, and the evaluation time T',
   STORE_OBSERVATIONS: 'Validate raw events, store observations and items',
@@ -28,7 +28,8 @@ const stepDescriptions: Record<PipelineStepName, string> = {
   CLUSTER_DOCUMENTS: 'UMAP, HDBSCAN and c-TF-IDF keywords on stored vectors',
   MATCH_TOPICS: 'Match clusters to existing topics so topic IDs stay stable',
   ANALYZE_TOPICS: 'LLM scores coherence and scope, and names and summarizes topics',
-  EVALUATE_TRENDS: 'Observe topics at T, score them and advance trend lifecycles',
+  EVALUATE_TRENDS: 'Observe topics at T, detect unusual attention and advance trend lifecycles',
+  ANALYZE_TRENDS: 'LLM writes Vietnamese briefings, key events, entities, sentiment, risk and actions for open trends',
   DISCOVER_TOPICS: 'Former single topic step, split into select, filter, cluster and match',
 };
 
@@ -47,6 +48,7 @@ const counterNames: Record<string, string> = {
   topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_flagged: 'Topics flagged incoherent', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens',
   documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', topics_created: 'New topics', topics_matched: 'Matched topics', candidate_topics: 'Candidate topics',
   topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
+  trends_analyzed: 'Trends analyzed', trends_reused: 'Trend analyses reused',
 };
 const POLL_MS = 2000;
 

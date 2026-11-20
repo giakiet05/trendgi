@@ -93,14 +93,28 @@ type storedTopicObservation struct {
 	Detection        *Detection `bson:"detection"`
 }
 
+type storedTrendAnalysis struct {
+	Title             *string             `bson:"title"`
+	Summary           *string             `bson:"summary"`
+	KeyEvents         []string            `bson:"key_events"`
+	Entities          []string            `bson:"entities"`
+	Sentiment         *SentimentBreakdown `bson:"sentiment"`
+	Risk              *string             `bson:"risk"`
+	RiskProbabilities map[string]float64  `bson:"risk_probabilities"`
+	Recommendations   []string            `bson:"recommendations"`
+	Model             string              `bson:"model"`
+	GeneratedAt       time.Time           `bson:"generated_at"`
+}
+
 type storedTrend struct {
-	ID                  string    `bson:"_id"`
-	TopicID             string    `bson:"topic_id"`
-	Title               string    `bson:"title"`
-	Status              string    `bson:"status"`
-	CreatedAt           time.Time `bson:"created_at"`
-	UpdatedAt           time.Time `bson:"updated_at"`
-	EvidenceDocumentIDs []string  `bson:"evidence_document_ids"`
+	ID                  string               `bson:"_id"`
+	TopicID             string               `bson:"topic_id"`
+	Title               string               `bson:"title"`
+	Status              string               `bson:"status"`
+	CreatedAt           time.Time            `bson:"created_at"`
+	UpdatedAt           time.Time            `bson:"updated_at"`
+	EvidenceDocumentIDs []string             `bson:"evidence_document_ids"`
+	Analysis            *storedTrendAnalysis `bson:"analysis"`
 }
 
 type storedTrendObservation struct {
@@ -216,7 +230,8 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 			observations = []TrendObservation{}
 		}
 		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: trend.Status,
-			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence})
+			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
+			Analysis: trendAnalysis(trend.Analysis)})
 	}
 	if !latest.IsZero() {
 		value := format(latest)
@@ -490,4 +505,32 @@ func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
 	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, Coherence: stored.Coherence,
 		CoherenceProbabilities: probabilities, Scope: stored.Scope, Flagged: stored.Flagged, Model: stored.Model,
 		AnalyzedAt: format(stored.AnalyzedAt)}
+}
+
+// trendAnalysis converts a stored trend analysis for the API; nil stays nil and empty slices serialize as [].
+func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
+	if stored == nil {
+		return nil
+	}
+	keyEvents := stored.KeyEvents
+	if keyEvents == nil {
+		keyEvents = []string{}
+	}
+	entities := stored.Entities
+	if entities == nil {
+		entities = []string{}
+	}
+	recommendations := stored.Recommendations
+	if recommendations == nil {
+		recommendations = []string{}
+	}
+	riskProbs := stored.RiskProbabilities
+	if riskProbs == nil {
+		riskProbs = map[string]float64{}
+	}
+	return &TrendAnalysis{
+		Title: stored.Title, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
+		Sentiment: stored.Sentiment, Risk: stored.Risk, RiskProbabilities: riskProbs,
+		Recommendations: recommendations, Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
+	}
 }

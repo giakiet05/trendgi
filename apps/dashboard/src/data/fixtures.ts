@@ -74,10 +74,22 @@ export function createDemoState(clock = new Date()): DemoState {
   const trends = names.map((name, index) => ({ id: uuid(), topic_id: topicIds[index], title: name, status: trendStates[index], created_at: at(180 + index * 2), updated_at: at(index * .2),
     observations: Array.from({ length: 8 }, (_, j) => ({ at: at((7 - j) * 6 + index * .2), status: j < 2 ? 'CANDIDATE' as const : trendStates[index], detection: demoDetection(index, j), items: 22 + index * 3 + j * 9, sources: { threads: 10 + j * 3, tiktok: 8 + j * 2, youtube: 4 + j, news: j * 3 }, reasons: index === 4 || index === 11 ? ['WAITING_FOR_DATA'] : ['TREND_DETECTED'] })),
     evidence_ids: items.filter(item => item.topic_id === topicIds[index]).slice(0, 4).map(item => item.id),
-    analysis: index === 4 || index === 11 ? null : { summary: `Thảo luận về ${name.toLocaleLowerCase('vi')} xuất hiện trong nhiều nhóm nội dung. Các quan sát demo minh họa cách hệ thống theo dõi hoạt động và độ lan rộng qua thời gian.`, sentiment: { positive: index === 5 ? .18 : .52, neutral: index === 5 ? .28 : index % 3 === 0 ? .23 : .38, negative: index === 5 ? .54 : index % 3 === 0 ? .25 : .10 }, risk: index === 5 ? 'HIGH' as const : index % 3 === 0 ? 'MEDIUM' as const : 'LOW' as const, recommendations: ['Monitor changes across subsequent observation windows.', 'Read the original evidence before using analytical conclusions.'], generated_at: at(index * .2), model: 'Demo analysis · synthetic' },
+    analysis: index === 4 || index === 11 ? null : {
+      title: name,
+      summary: `Thảo luận về ${name.toLocaleLowerCase('vi')} xuất hiện trong nhiều nhóm nội dung. Các quan sát demo minh họa cách hệ thống theo dõi hoạt động và độ lan rộng qua thời gian.`,
+      key_events: [`Thảo luận về ${name.toLocaleLowerCase('vi')} bắt đầu tăng mạnh trên nhiều kênh độc lập.`, 'Các bài chia sẻ trải nghiệm và phản hồi cộng đồng xuất hiện dồn dập trong 6 giờ gần nhất.'],
+      entities: [name.split(' ').slice(0, 2).join(' '), 'Cộng đồng mạng Việt Nam'],
+      sentiment: { positive: index === 5 ? .18 : .52, neutral: index === 5 ? .28 : index % 3 === 0 ? .23 : .38, negative: index === 5 ? .54 : index % 3 === 0 ? .25 : .10 },
+      risk: index === 5 ? 'HIGH' as const : index % 3 === 0 ? 'MEDIUM' as const : 'LOW' as const,
+      risk_probabilities: index === 5 ? { LOW: .08, MEDIUM: .24, HIGH: .68 } : index % 3 === 0 ? { LOW: .22, MEDIUM: .61, HIGH: .17 } : { LOW: .78, MEDIUM: .17, HIGH: .05 },
+      recommendations: ['Monitor changes across subsequent observation windows.', 'Read the original evidence before using analytical conclusions.'],
+      generated_at: at(index * .2),
+      model: 'Demo analysis · synthetic',
+    },
   }));
   const prior = structuredClone(trends[0]);
   prior.id = uuid(); prior.title += ' · Previous episode'; prior.status = 'ENDED'; prior.created_at = at(330); prior.updated_at = at(240);
+  if (prior.analysis) prior.analysis.title = prior.title;
   prior.observations = prior.observations.map((o, i) => ({ ...o, at: at(300 - i * 6), status: 'ENDED' }));
   trends.push(prior);
   const runs = sources.flatMap((source, index) => ['COMPLETED', 'COMPLETED', 'UNKNOWN'].map((state, j) => ({ id: uuid(), command_id: uuid(), scraper_poll_id: j === 2 ? null : uuid(), source, trigger: 'MANUAL' as const, status: state as 'COMPLETED' | 'UNKNOWN', health_status: j === 2 ? null : index === 1 ? 'DEGRADED' as const : 'HEALTHY' as const, config_revision: 1, requested_at: at(j * 12 + index), started_at: at(j * 12 + index), finished_at: at(j * 12 + index - .05), counts: { targets_requested: 3, targets_failed: index === 1 ? 1 : 0, items_published: j === 2 ? 0 : 74 + index * 29 }, error: j === 2 ? { code: 'POLL_UNAVAILABLE', message: 'The outcome could not be confirmed after the scraper restarted.' } : null })));

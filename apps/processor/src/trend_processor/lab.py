@@ -409,7 +409,8 @@ def evaluation_series(start: datetime, end: datetime, step: timedelta) -> list[d
 
 
 def evaluate_runs(settings: Settings, run_ids: Sequence[str], overrides: Mapping[str, object] | None = None, *,
-                  analyze: bool = False, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer) -> list[dict]:
+                  analyze: bool = False, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer,
+                  trend_analyzer_factory: Callable[[LLMSettings], object] | None = None) -> list[dict]:
     """Run EVALUATE_TRENDS over lab runs in time order, writing topic observations and trends into the lab.
 
     A `lab run --from/--to` series stops at MATCH_TOPICS; this replays trend detection and the
@@ -421,18 +422,21 @@ def evaluate_runs(settings: Settings, run_ids: Sequence[str], overrides: Mapping
         settings: Settings whose MongoDB target is the lab database.
         run_ids: Lab runs of a series, in any order.
         overrides: Overrides per dotted key, e.g. `{"detection.z_threshold": 5}`.
-        analyze: Also run ANALYZE_TOPICS (calls the LLM) before each evaluation, as the pipeline does;
-            topic names, summaries and the incoherence flag then reach detection.
-        analyzer_factory: LLM analyzer factory used with `analyze`.
+        analyze: Also run ANALYZE_TOPICS before and ANALYZE_TRENDS after each evaluation (calls the LLM),
+            as the pipeline does.
+        analyzer_factory: Topic LLM analyzer factory used with `analyze`.
+        trend_analyzer_factory: Trend LLM analyzer factory used with `analyze`; defaults to OpenAI.
 
     Returns:
         One record per run: run ID, evaluation time, EVALUATE_TRENDS counters and, with `analyze`,
-        ANALYZE_TOPICS counters.
+        ANALYZE_TOPICS and ANALYZE_TRENDS counters.
 
     Raises:
         ValueError: A run is missing or has no parameters.
     """
 
+    from trend_processor.processing.trend_analysis import build_trend_analyzer
+    from trend_processor.steps.analyze_trends import AnalyzeTrendsStep
     from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
     from trend_processor.worker.schemas import DetectionParameters
 
@@ -442,6 +446,7 @@ def evaluate_runs(settings: Settings, run_ids: Sequence[str], overrides: Mapping
         raise ValueError("every run must exist in the lab with an evaluation time and parameters")
     step = EvaluateTrendsStep(settings)
     analyzer = AnalyzeTopicsStep(settings, analyzer_factory) if analyze else None
+    trend_analyzer = AnalyzeTrendsStep(settings, trend_analyzer_factory or build_trend_analyzer) if analyze else None
     records = []
     for run in sorted(runs, key=lambda row: _aware(row["evaluated_at"])):
         base = {**run["parameters"], "detection": DetectionParameters().model_dump(mode="python")}
@@ -452,8 +457,10 @@ def evaluate_runs(settings: Settings, run_ids: Sequence[str], overrides: Mapping
         context = StepContext(job_id=str(uuid7()), run_id=run["_id"])
         analysis = analyzer(job_input, context).counts if analyzer else None
         result = step(job_input, context)
-        records.append({"run_id": run["_id"], "evaluated_at": evaluated_at.isoformat(), "counts": result.counts, "analysis": analysis})
-        logger.info("lab trends evaluated", extra={"run_id": run["_id"], "counts": result.counts})
+        trend_analysis = trend_analyzer(job_input, context).counts if trend_analyzer else None
+        records.append({"run_id": run["_id"], "evaluated_at": evaluated_at.isoformat(), "counts": result.counts,
+                        "analysis": analysis, "trend_analysis": trend_analysis})
+        logger.info("lab trends evaluated", extra={"run_id": run["_id"], "counts": result.counts, "trend_analysis": trend_analysis})
     return records
 
 

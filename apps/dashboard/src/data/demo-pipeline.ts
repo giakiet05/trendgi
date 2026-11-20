@@ -17,6 +17,7 @@ const demoCounts: Partial<Record<PipelineStepName, Record<string, number>>> = {
   MATCH_TOPICS: { topics_created: 5, topics_matched: 37, candidate_topics: 40 },
   ANALYZE_TOPICS: { topics_analyzed: 9, topics_reused: 33, topics_flagged: 3, topics_coherent: 30, topics_mixed: 9, topics_incoherent: 3, llm_input_tokens: 31000, llm_output_tokens: 2100 },
   EVALUATE_TRENDS: { topics_evaluated: 44, topics_potential_topic: 6, topics_low_potential: 30, topics_insufficient_data: 8, trends_created: 2, trends_rising: 3, trends_falling: 2, trends_archived: 0 },
+  ANALYZE_TRENDS: { trends_analyzed: 3, trends_reused: 2, trends_risk_low: 3, trends_risk_medium: 1, trends_risk_high: 1, llm_input_tokens: 9200, llm_output_tokens: 1400 },
 };
 
 /** Build an attempt record. */

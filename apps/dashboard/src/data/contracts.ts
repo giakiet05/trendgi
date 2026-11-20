@@ -54,19 +54,32 @@ export interface TopicAnalysis { name: string | null; summary: string | null; co
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
 export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null }
 export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: { summary: string; sentiment: { positive: number; neutral: number; negative: number }; risk: 'LOW' | 'MEDIUM' | 'HIGH'; recommendations: string[]; generated_at: string; model: string } | null }
+/** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment and risk probabilities. */
+export interface TrendAnalysis {
+  title?: string | null;
+  summary: string | null;
+  key_events?: string[];
+  entities?: string[];
+  sentiment: { positive: number; neutral: number; negative: number } | null;
+  risk: 'LOW' | 'MEDIUM' | 'HIGH' | null;
+  risk_probabilities?: Partial<Record<'LOW' | 'MEDIUM' | 'HIGH', number>>;
+  recommendations: string[];
+  generated_at: string;
+  model: string;
+}
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null }
 /** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
 export type PipelineStage = 'PREPROCESSING' | 'PROCESSING';
 /** `DISCOVER_TOPICS` is retired (split by ADR-0013) and only appears in runs created before the split. */
 export type PipelineStepName = 'SEAL_INPUT' | 'STORE_OBSERVATIONS' | 'EXTRACT_OCR' | 'BUILD_DOCUMENTS' | 'SELECT_DOCUMENTS' | 'EMBED_DOCUMENTS' | 'FILTER_OFF_QUERY'
-  | 'CLUSTER_DOCUMENTS' | 'MATCH_TOPICS' | 'ANALYZE_TOPICS' | 'EVALUATE_TRENDS' | 'DISCOVER_TOPICS';
+  | 'CLUSTER_DOCUMENTS' | 'MATCH_TOPICS' | 'ANALYZE_TOPICS' | 'EVALUATE_TRENDS' | 'ANALYZE_TRENDS' | 'DISCOVER_TOPICS';
 export type StepStatus = 'PENDING' | 'QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN';
 export type PipelineAction = 'pause' | 'resume' | 'cancel' | 'retry';
 /** Preprocessing steps per kind; Processing steps follow when the Backend has Processing enabled. */
 export const stepsByKind: Record<PipelineKind, PipelineStepName[]> = { INGEST: ['SEAL_INPUT', 'STORE_OBSERVATIONS', 'EXTRACT_OCR', 'BUILD_DOCUMENTS'], REPROCESS: ['SEAL_INPUT', 'EXTRACT_OCR', 'BUILD_DOCUMENTS'], EVALUATE: ['SEAL_INPUT'] };
-export const processingSteps: PipelineStepName[] = ['SELECT_DOCUMENTS', 'EMBED_DOCUMENTS', 'FILTER_OFF_QUERY', 'CLUSTER_DOCUMENTS', 'MATCH_TOPICS', 'ANALYZE_TOPICS', 'EVALUATE_TRENDS'];
+export const processingSteps: PipelineStepName[] = ['SELECT_DOCUMENTS', 'EMBED_DOCUMENTS', 'FILTER_OFF_QUERY', 'CLUSTER_DOCUMENTS', 'MATCH_TOPICS', 'ANALYZE_TOPICS', 'EVALUATE_TRENDS', 'ANALYZE_TRENDS'];
 export interface Offset { topic: string; partition: number; start_offset: number; end_offset: number }
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
 export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }

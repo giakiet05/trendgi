@@ -111,7 +111,12 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 				"gates":   bson.M{"coverage": "TRUE", "volume": "TRUE", "channels": "TRUE", "coherent": "TRUE"},
 				"reasons": bson.A{"ABOVE_THRESHOLD"}, "window_hours": int32(6)}})
 	insert("trends", bson.M{"_id": "trend-a", "topic_id": "topic-a", "title": "vàng, giá", "status": "FALLING", "created_at": t1,
-		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"}, "analysis": nil})
+		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"},
+		"analysis": bson.M{"title": "Giá vàng biến động mạnh", "summary": "Tóm tắt biến động giá vàng.",
+			"key_events": bson.A{"Giá vàng tăng đầu phiên."}, "entities": bson.A{"SJC"},
+			"sentiment": bson.M{"positive": 0.2, "neutral": 0.5, "negative": 0.3}, "risk": "MEDIUM",
+			"risk_probabilities": bson.M{"LOW": 0.2, "MEDIUM": 0.65, "HIGH": 0.15},
+			"recommendations": bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2}})
 	insert("trend_observations",
 		bson.M{"trend_id": "trend-a", "observed_at": t2, "status": "FALLING", "detection": nil, "items": int32(2), "sources": bson.M{"news": int32(2)}, "reasons": bson.A{"ACTIVITY_FALLING"}},
 		bson.M{"trend_id": "trend-a", "observed_at": t1, "status": "RISING",
@@ -180,6 +185,11 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if len(trend.Observations) != 2 || trend.Observations[0].Detection == nil || *trend.Observations[0].Detection.Z != 9.2 ||
 		trend.Observations[1].Detection != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {
 		t.Fatalf("trend = %+v", trend)
+	}
+	if ta := trend.Analysis; ta == nil || *ta.Title != "Giá vàng biến động mạnh" || *ta.Risk != "MEDIUM" ||
+		ta.Sentiment == nil || ta.Sentiment.Neutral != 0.5 || ta.RiskProbabilities["MEDIUM"] != 0.65 ||
+		!slices.Equal(ta.Entities, []string{"SJC"}) || ta.GeneratedAt != "2026-11-04T18:00:00Z" {
+		t.Fatalf("trend analysis = %+v", trend.Analysis)
 	}
 	item := snapshot.Items[0]
 	if *item.Title != "Giá vàng tăng" || item.Author != "Example" || len(item.Observations) != 1 || *item.TopicID != "topic-a" {

@@ -6,7 +6,7 @@ import { itemTitle } from '../src/lib/format';
 async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
 
 /** Read only synthetic browser fixtures, never real service credentials. */
-async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v8'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v8')!));}
+async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v9'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v9')!));}
 
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});
@@ -125,6 +125,7 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/user/trends');await expect(page.getByRole('columnheader',{name:'Surprise (z)',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'TrendScore',exact:true})).toHaveCount(0);
     await page.locator('tbody tr').first().locator('a.record-title').click();
     await expect(page).toHaveURL(/\/user\/trends\//);await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Surprise (z-score)').first()).toBeVisible();await expect(page.getByRole('heading',{name:'Assessment signals'})).toHaveCount(0);
+    await expect(page.getByRole('heading',{name:'Key events'})).toBeVisible();await expect(page.getByRole('heading',{name:'Entities'})).toBeVisible();await expect(page.getByRole('heading',{name:'Suggested actions'})).toBeVisible();
     await page.goto('/user/trends');const topicLink=page.locator('tbody .topic-link-cell a').first();const topicHref=await topicLink.getAttribute('href');await topicLink.click();await expect(page).toHaveURL(new RegExp(`${topicHref}$`));
     await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Surprise (z-score)')).toBeVisible();await expect(page.getByText('Unusual attention').or(page.getByText('Usual activity')).or(page.getByText('Not enough history')).first()).toBeVisible();
   });
@@ -135,6 +136,7 @@ test.describe('complete demo workspace',()=>{
     await page.getByLabel('Evaluation time T').fill(local);await page.getByRole('button',{name:'Start evaluation'}).click();
     await expect(page).toHaveURL(/\/admin\/pipeline\/runs\//);await expect(page.getByRole('heading',{level:1})).toContainText('Evaluate');
     await expect(page.locator('.ci-step').filter({hasText:'Evaluate trends'})).toContainText('Completed',{timeout:30000});
+    await expect(page.locator('.ci-step').filter({hasText:'Analyze trends'})).toContainText('Completed',{timeout:30000});
     await page.goto('/user/trends');await expect(page.getByRole('heading',{level:1,name:'Trends'})).toBeVisible();await expect(page.locator('tbody tr').first()).toBeVisible();
   });
 

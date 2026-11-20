@@ -91,7 +91,7 @@ class SchemaTests(unittest.TestCase):
 
         params = make_params().model_dump(mode="json")
         steps = ("SELECT_DOCUMENTS", "EMBED_DOCUMENTS", "FILTER_OFF_QUERY", "CLUSTER_DOCUMENTS", "MATCH_TOPICS", "ANALYZE_TOPICS",
-                 "EVALUATE_TRENDS")
+                 "EVALUATE_TRENDS", "ANALYZE_TRENDS")
         for step in steps:
             for kind in ("INGEST", "REPROCESS", "EVALUATE"):
                 command = self.command(step, kind=kind, evaluated_at=T.isoformat(), parameters=params)

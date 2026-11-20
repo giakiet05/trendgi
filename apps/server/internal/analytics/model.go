@@ -96,6 +96,28 @@ type Detection struct {
 	WindowHours     int64             `json:"window_hours" bson:"window_hours"`
 }
 
+// SentimentBreakdown holds the Decisions API probability distribution across sentiment classes.
+type SentimentBreakdown struct {
+	Positive float64 `json:"positive" bson:"positive"`
+	Neutral  float64 `json:"neutral" bson:"neutral"`
+	Negative float64 `json:"negative" bson:"negative"`
+}
+
+// TrendAnalysis is the ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, timeline,
+// entities, actionable recommendations (Responses API) and sentiment/risk probabilities (Decisions API).
+type TrendAnalysis struct {
+	Title             *string             `json:"title"`
+	Summary           *string             `json:"summary"`
+	KeyEvents         []string            `json:"key_events"`
+	Entities          []string            `json:"entities"`
+	Sentiment         *SentimentBreakdown `json:"sentiment"`
+	Risk              *string             `json:"risk"`
+	RiskProbabilities map[string]float64  `json:"risk_probabilities"`
+	Recommendations   []string            `json:"recommendations"`
+	Model             string              `json:"model"`
+	GeneratedAt       string              `json:"generated_at"`
+}
+
 // Trend is one attention episode of a topic.
 type Trend struct {
 	ID           string             `json:"id"`
@@ -106,8 +128,8 @@ type Trend struct {
 	UpdatedAt    string             `json:"updated_at"`
 	Observations []TrendObservation `json:"observations"`
 	EvidenceIDs  []string           `json:"evidence_ids"`
-	// Analysis stays null until an LLM analysis step exists.
-	Analysis any `json:"analysis"`
+	// Analysis is the ANALYZE_TRENDS result; null until the trend has been analyzed.
+	Analysis *TrendAnalysis `json:"analysis"`
 }
 
 // TrendObservation is the detection snapshot and lifecycle status of a trend at one evaluation time.

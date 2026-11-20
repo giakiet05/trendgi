@@ -3,11 +3,32 @@ import { ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
 import { RecordCard } from '../../components/records';
 import { Badge, Empty, Panel, SourceBadge } from '../../components/ui';
-import type { Item, Topic, TopicAnalysis, TopicDetection, TopicKeyword, TopicStatus } from '../../data/contracts';
+import type { Item, Topic, TopicAnalysis, TopicDetection, TopicKeyword, TopicStatus, Trend, TrendAnalysis } from '../../data/contracts';
 import { date, excerpt, itemTitle, number, percent, safeLink } from '../../lib/format';
 
 /** Readable topic title: the LLM name when the topic has been analyzed, otherwise its top keywords. */
 export function topicTitle(topic: Pick<Topic, 'name' | 'analysis'>): string { return topic.analysis?.name || topic.name; }
+
+/**
+ * Readable trend title: prefer the trend's own LLM headline, then its topic's LLM name, then the raw trend title.
+ * @param trend Trend episode being rendered.
+ * @param topic Optional parent topic of the trend.
+ * @returns Display title for headings, tables, and filters.
+ */
+export function trendTitle(trend: Pick<Trend, 'title' | 'analysis'>, topic?: Pick<Topic, 'name' | 'analysis'>): string {
+  return trend.analysis?.title || topic?.analysis?.name || trend.title;
+}
+
+/**
+ * Format risk classification probabilities into one readable line for the trend analysis panel.
+ * @param analysis Trend analysis payload containing logprob-derived risk probabilities.
+ * @returns One-line probability summary, or an empty string when no probabilities were recorded.
+ */
+export function riskOdds(analysis: Pick<TrendAnalysis, 'risk_probabilities'>): string {
+  const p = analysis.risk_probabilities;
+  if (!p || !Object.keys(p).length) return '';
+  return `Low ${percent(p.LOW ?? null)} · medium ${percent(p.MEDIUM ?? null)} · high ${percent(p.HIGH ?? null)}`;
+}
 
 /** Coherence probabilities in one line, for tooltips and the analysis panel. */
 export function coherenceOdds(analysis: TopicAnalysis): string {

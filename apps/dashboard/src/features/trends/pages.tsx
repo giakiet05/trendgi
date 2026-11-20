@@ -7,7 +7,7 @@ import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, trendSortOptions, type SortOptions } from '../analytics/filters';
-import { DetectionPanel, EvidenceCards, formatDecimal, topicTitle } from '../analytics/parts';
+import { DetectionPanel, EvidenceCards, formatDecimal, riskOdds, topicTitle, trendTitle } from '../analytics/parts';
 
 export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
 
@@ -34,34 +34,38 @@ export const noTrendsYet = 'A trend needs several evaluations over consecutive 6
  * Filter only observed records; missing surprise values sort after real values (including negative z).
  * Without a `status` param only open episodes are kept; `status=ALL` keeps every lifecycle state.
  */
-export function filterTrends(trends: Trend[], items: Item[], params: URLSearchParams): Trend[] {
+export function filterTrends(trends: Trend[], items: Item[], params: URLSearchParams, topics?: Topic[]): Trend[] {
   const query = searchKey(params.get('q') || ''), status = params.get('status') || '';
+  const topicById = topics ? new Map(topics.map(t => [t.id, t])) : undefined;
+  const displayTitle = (trend: Trend) => trendTitle(trend, topicById?.get(trend.topic_id));
   const selected = trends.filter(trend => {
     const latest = trend.observations.at(-1);
-    return searchKey(trend.title).includes(query) && (status === 'ALL' || (status ? trend.status === status : openTrendStatuses.includes(trend.status))) &&
+    const haystack = [displayTitle(trend), trend.title, trend.analysis?.summary ?? ''].join(' ');
+    return searchKey(haystack).includes(query) && (status === 'ALL' || (status ? trend.status === status : openTrendStatuses.includes(trend.status))) &&
       (!params.get('source') || items.some(item => trend.evidence_ids.includes(item.id) && item.source === params.get('source'))) &&
       (!params.get('risk') || (params.get('risk') === 'NONE' ? !trend.analysis : trend.analysis?.risk === params.get('risk'))) &&
       inPeriod(latest?.at || trend.updated_at, params.get('from') || undefined, params.get('to') || undefined);
   });
   const surpriseOf = (trend: Trend) => trend.observations.at(-1)?.detection?.z ?? Number.NEGATIVE_INFINITY;
-  return selected.sort((a, b) => params.get('sort') === 'name' ? a.title.localeCompare(b.title, 'vi')
+  return selected.sort((a, b) => params.get('sort') === 'name' ? displayTitle(a).localeCompare(displayTitle(b), 'vi')
     : params.get('sort') === 'surprise' ? surpriseOf(b) - surpriseOf(a) || a.id.localeCompare(b.id)
     : b.updated_at.localeCompare(a.updated_at));
 }
 
 /**
  * Present a ranked collection with explicit surprise (z), posts vs usual baseline, and supporting sources.
- * @param topics When given, a Topic column links each episode back to its topic.
+ * @param topics When given, resolves LLM fallback titles and (when not compact) links each episode back to its topic.
  */
 export function TrendTable({ trends, topics, compact = false, empty }: { trends: Trend[]; topics?: Topic[]; compact?: boolean; empty?: { title: string; description?: string } }) {
   if (!trends.length) return <Empty title={empty?.title ?? 'No matching trends'} description={empty?.description}/>;
-  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>Trend</th>{topics && <th>Topic</th>}<th>Status</th><th className="numeric">Surprise (z)</th>{!compact && <th>Sources</th>}<th className="numeric">Posts / window</th><th>Updated</th></tr></thead><tbody>
+  const showTopic = Boolean(topics) && !compact;
+  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>Trend</th>{showTopic && <th>Topic</th>}<th>Status</th><th className="numeric">Surprise (z)</th>{!compact && <th>Sources</th>}<th className="numeric">Posts / window</th><th>Updated</th></tr></thead><tbody>
     {trends.map((trend, index) => {
       const latest = trend.observations.at(-1), detection = latest?.detection, topic = topics?.find(t => t.id === trend.topic_id);
       return <RecordRow key={trend.id} to={`/user/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
-        <td><Link className="record-title" to={`/user/trends/${trend.id}`}>{trend.title}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
-        {topics && <td className="topic-link-cell">{topic ? <Link to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
+        <td><Link className="record-title" to={`/user/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
+        {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
         <td><Badge value={trend.status}/></td>
         <td className="numeric"><span className="score">{formatDecimal(detection?.z)}</span></td>
         {!compact && <td><div className="source-stack">{Object.entries(latest?.sources || {}).filter(([, value]) => value > 0).map(([source]) => <SourceBadge key={source} source={source as Item['source']}/>)}</div></td>}
@@ -76,7 +80,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
 export function TrendsPage() {
   const { data, query } = useAnalytics(), filters = useFilters();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
-  const results = filterTrends(data.trends, data.items, filters.params), page = pageNumber(filters.params.get('page'));
+  const results = filterTrends(data.trends, data.items, filters.params, data.topics), page = pageNumber(filters.params.get('page'));
   const empty = data.trends.length ? undefined : { title: 'No trends yet', description: noTrendsYet };
   return <>
     <PageHeading title="Trends" description="Which topics are drawing attention right now, and at which stage. Ended, dismissed and archived episodes are under the Status filter."/>
@@ -97,29 +101,35 @@ export function TrendDetailPage() {
   const latest = trend.observations.at(-1), detection = latest?.detection, topic = data.topics.find(t => t.id === trend.topic_id);
   const activeSources = Object.values(latest?.sources || {}).filter(v => v > 0).length;
   const surpriseSeries = trend.observations.map(o => ({ at: o.at, z: o.detection?.z ?? null }));
+  const analysis = trend.analysis, odds = analysis ? riskOdds(analysis) : '';
   return <>
     <BackLink to="/user/trends">Trends</BackLink>
-    <PageHeading title={trend.title} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<Badge value={trend.status}/>}/>
+    <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<Badge value={trend.status}/>}/>
     <div className="stats-grid">
       <Stat label="Surprise (z-score)" value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'Poisson z-score vs same hour on earlier days'}/>
       <Stat label={`Posts in the last ${detection?.window_hours ?? 6}h`} value={number(latest?.items)} note={detection?.expected != null ? `Usual for this time: ${formatDecimal(detection.expected)}` : undefined} detail={detection?.expected == null ? 'Not a total over the full history' : undefined}/>
       <Stat label="Spread" value={detection ? `${number(detection.channels)} channels` : `${activeSources} / ${sources.length} sources`} detail={`${activeSources} / ${sources.length} platforms in the latest window`}/>
-      <Stat label="Risk level" value={<Badge value={trend.analysis?.risk}/>} detail={trend.analysis ? 'From the analysis' : 'Not analyzed yet'}/>
+      <Stat label="Risk level" value={<Badge value={analysis?.risk}/>} detail={analysis ? (analysis.risk ? 'From the analysis' : 'Risk undecided') : 'Not analyzed yet'}/>
     </div>
     <div className="two-col wide-left">
       <Panel title="Surprise (z) across windows" description="Gaps are windows without enough baseline history."><TimelineChart data={surpriseSeries} series={[{ key: 'z', label: 'Surprise (z)' }]}/><div className="status-timeline">{trend.observations.map(o => <div key={o.at}><Badge value={o.status}/><small>{date(o.at)}</small></div>)}</div></Panel>
       <Panel title="Source distribution" description="Posts in the latest window"><SourceChart counts={latest?.sources || {}}/><div className="panel-note">Collection covers selected channels and keywords, not whole platforms.</div></Panel>
     </div>
     <div className="two-col">
-      <Panel title="Summary and analysis" description={trend.analysis ? `${trend.analysis.model} · ${date(trend.analysis.generated_at)}` : undefined}>{trend.analysis ? <>
-        <p className="body-copy">{trend.analysis.summary}</p>
-        <div className="sentiment-bar">{Object.entries(trend.analysis.sentiment).map(([key, value]) => <span key={key} className={key} style={{ width: `${value * 100}%` }}/>)}</div>
-        <div className="sentiment-labels"><span>Positive {number(trend.analysis.sentiment.positive * 100)}%</span><span>Neutral {number(trend.analysis.sentiment.neutral * 100)}%</span><span>Negative {number(trend.analysis.sentiment.negative * 100)}%</span></div>
-        <h3 className="section-label">Suggested actions</h3><ul className="clean-list">{trend.analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul>
+      <Panel title="Summary and analysis" description={analysis ? `${analysis.model} · ${date(analysis.generated_at)}` : undefined}>{analysis ? <>
+        {analysis.summary ? <p className="body-copy">{analysis.summary}</p> : <p className="muted">The model returned no summary for this trend.</p>}
+        {analysis.sentiment && <>
+          <div className="sentiment-bar">{Object.entries(analysis.sentiment).map(([key, value]) => <span key={key} className={key} style={{ width: `${value * 100}%` }}/>)}</div>
+          <div className="sentiment-labels"><span>Positive {number(Math.round(analysis.sentiment.positive * 100))}%</span><span>Neutral {number(Math.round(analysis.sentiment.neutral * 100))}%</span><span>Negative {number(Math.round(analysis.sentiment.negative * 100))}%</span></div>
+        </>}
+        {odds && <div className="detail-pair"><span>Risk probabilities</span><span>{odds}</span></div>}
+        {(analysis.key_events?.length ?? 0) > 0 && <><h3 className="section-label">Key events</h3><ul className="clean-list">{(analysis.key_events ?? []).map(event => <li key={event}>{event}</li>)}</ul></>}
+        {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">Entities</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
+        {analysis.recommendations.length > 0 && <><h3 className="section-label">Suggested actions</h3><ul className="clean-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>}
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
       <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<div className="related-topic"><small>RELATED TOPIC</small><Link to={`/user/topics/${trend.topic_id}`}>{topic ? topicTitle(topic) : trend.topic_id}</Link></div>}/>
     </div>
     <Panel title="Evidence" description="Posts selected as evidence for this episode."><EvidenceCards items={data.items.filter(item => trend.evidence_ids.includes(item.id))}/></Panel>
-    <Panel title="Other episodes of this topic"><TrendTable trends={data.trends.filter(t => t.topic_id === trend.topic_id && t.id !== trend.id)} compact empty={{ title: 'No other episodes' }}/></Panel>
+    <Panel title="Other episodes of this topic"><TrendTable trends={data.trends.filter(t => t.topic_id === trend.topic_id && t.id !== trend.id)} topics={topic ? [topic] : undefined} compact empty={{ title: 'No other episodes' }}/></Panel>
   </>;
 }

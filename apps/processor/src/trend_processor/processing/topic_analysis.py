@@ -257,14 +257,14 @@ def clean_queries(queries: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(query for query in normalized if query))[:MAX_SEARCH_QUERIES]
 
 
-def _clip(text: str, limit: int) -> str:
+def clip_text(text: str, limit: int) -> str:
     """Collapse whitespace and cut text to `limit` characters."""
 
     flat = " ".join(text.split())
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
-def _usage(*usages: object | None) -> dict[str, int]:
+def sum_usage(*usages: object | None) -> dict[str, int]:
     """Sum token usage of several calls (Decisions and Responses share the usage shape)."""
 
     total = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
@@ -276,6 +276,10 @@ def _usage(*usages: object | None) -> dict[str, int]:
         total["output_tokens"] += usage.output_tokens
         total["reasoning_tokens"] += usage.output_tokens_details.reasoning_tokens
     return total
+
+
+_clip = clip_text
+_usage = sum_usage
 
 
 class OpenAITopicAnalyzer:

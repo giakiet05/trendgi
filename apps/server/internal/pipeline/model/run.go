@@ -97,12 +97,13 @@ const (
 	StepMatchTopics      StepName = "MATCH_TOPICS"
 	StepAnalyzeTopics    StepName = "ANALYZE_TOPICS"
 	StepEvaluateTrends   StepName = "EVALUATE_TRENDS"
+	StepAnalyzeTrends    StepName = "ANALYZE_TRENDS"
 )
 
 // processingSteps is the ordered Processing stage of every pipeline kind.
 var processingSteps = []StepName{
 	StepSelectDocuments, StepEmbedDocuments, StepFilterOffQuery, StepClusterDocuments,
-	StepMatchTopics, StepAnalyzeTopics, StepEvaluateTrends,
+	StepMatchTopics, StepAnalyzeTopics, StepEvaluateTrends, StepAnalyzeTrends,
 }
 
 // IsProcessing reports whether the step belongs to the Processing stage (input: evaluated_at + parameters).
