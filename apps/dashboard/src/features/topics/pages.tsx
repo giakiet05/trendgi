@@ -4,10 +4,10 @@ import { useAnalytics } from '../../data/analytics-api';
 import { sources, type Item, type Topic, type Trend } from '../../data/contracts';
 import { Badge, BackLink, CheckField, Empty, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, pageMeta, QueryState, statusNames } from '../../components/ui';
 import { DailySourceBars, SourceChart, SourceMix, Sparkline } from '../../components/charts';
-import { date, day, number, pageNumber, percent, searchKey } from '../../lib/format';
+import { date, day, number, pageNumber, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, type SortOptions } from '../analytics/filters';
-import { CoherenceBadge, coherenceOdds, dailyTotals, EvidenceCards, KeywordChips, KeywordWeights, topicTitle } from '../analytics/parts';
+import { CoherenceBadge, coherenceOdds, dailyTotals, DetectionPanel, EvidenceCards, KeywordChips, KeywordWeights, topicTitle } from '../analytics/parts';
 import { openTrendOf, openTrendStatuses, TrendTable } from '../trends/pages';
 
 /** Status filter of the Topics tab: the status of the topic's open trend, or `NONE` for topics that are not trending. */
@@ -89,21 +89,6 @@ function AnalysisPanel({ topic }: { topic: Topic }) {
   </Panel>;
 }
 
-/** Explain the latest trend screening in words; it is the gate a topic passes before a trend episode is opened, not a verdict on the topic. */
-function TrendScreeningPanel({ topic }: { topic: Topic }) {
-  const latest = topic.observations.at(-1);
-  if (!latest) return <Panel title="Trend screening"><Empty title="Not screened yet" description="The topic has not been through a trend evaluation."/></Panel>;
-  return <Panel title="Trend screening" description={`Checked ${date(latest.at)} · whether the topic shows enough activity to become a trend`}>
-    <div className="detail-pair"><span>Result</span><Badge value={latest.status}/></div>
-    <div className="detail-pair"><span>Enough data</span><Badge value={latest.enough_data}/></div>
-    <div className="detail-pair"><span>Activity direction</span><Badge value={latest.direction}/></div>
-    <div className="detail-pair"><span>Posts in the latest window</span><strong>{number(latest.items)}</strong></div>
-    <div className="detail-pair"><span>Authors outside seed channels</span><strong>{percent(latest.outside_seed_ratio)}</strong></div>
-    {latest.reasons.length > 0 && <ul className="clean-list">{latest.reasons.map(reason => <li key={reason}><code>{reason}</code></li>)}</ul>}
-    <p className="panel-note">{latest.coverage}</p>
-  </Panel>;
-}
-
 /** Show what a topic is about (keywords, posts), how big it is and when it was discussed. */
 export function TopicDetailPage() {
   const { id } = useParams(), { data, query } = useAnalytics();
@@ -113,6 +98,7 @@ export function TopicDetailPage() {
   const totals = dailyTotals(topic), peak = totals.length ? totals.indexOf(Math.max(...totals)) : -1;
   const itemsOf = (ids: string[]) => ids.map(itemId => data.items.find(item => item.id === itemId)).filter((item): item is Item => Boolean(item));
   const sourcesWithPosts = sources.filter(source => (topic.sources[source] ?? 0) > 0).length, openTrend = openTrendOf(topic.id, data.trends);
+  const latest = topic.observations.at(-1);
   return <>
     <BackLink to="/user/topics">Topics</BackLink>
     <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<TrendBadgeLink trend={openTrend}/>}/>
@@ -129,7 +115,7 @@ export function TopicDetailPage() {
     </div>
     <div className="two-col">
       <Panel title="Source mix" description="Posts of this topic per platform."><SourceChart counts={topic.sources}/></Panel>
-      <TrendScreeningPanel topic={topic}/>
+      <DetectionPanel detection={latest?.detection} checkedAt={latest?.at} fallback={latest ? { status: latest.status, items: latest.items, note: latest.coverage } : undefined}/>
     </div>
     <Panel title="Trend episodes"><TrendTable trends={data.trends.filter(t => t.topic_id === topic.id)} compact empty={{ title: 'No trend episodes', description: 'This topic has not been detected as trending.' }}/></Panel>
     <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(topic.representative_ids)}/></Panel>

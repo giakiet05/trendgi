@@ -6,7 +6,7 @@ import { itemTitle } from '../src/lib/format';
 async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
 
 /** Read only synthetic browser fixtures, never real service credentials. */
-async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v6'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v6')!));}
+async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v8'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v8')!));}
 
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});
@@ -122,8 +122,11 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/user/topics');await expect(page.getByRole('columnheader',{name:'Assessment'})).toHaveCount(0);await expect(page.getByRole('columnheader',{name:'Trend',exact:true})).toHaveCount(0);await expect(page.locator('tbody .topic-cell a.badge-link').first()).toBeVisible();
     const badge=page.locator('tbody a.badge-link').first();const trendHref=await badge.getAttribute('href');await badge.click();await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
     await page.goto('/user/topics?status=NONE');await expect(page.locator('tbody a.badge-link')).toHaveCount(0);
+    await page.goto('/user/trends');await expect(page.getByRole('columnheader',{name:'Surprise (z)',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'TrendScore',exact:true})).toHaveCount(0);
+    await page.locator('tbody tr').first().locator('a.record-title').click();
+    await expect(page).toHaveURL(/\/user\/trends\//);await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Surprise (z-score)').first()).toBeVisible();await expect(page.getByRole('heading',{name:'Assessment signals'})).toHaveCount(0);
     await page.goto('/user/trends');const topicLink=page.locator('tbody .topic-link-cell a').first();const topicHref=await topicLink.getAttribute('href');await topicLink.click();await expect(page).toHaveURL(new RegExp(`${topicHref}$`));
-    await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Surprise (z-score)')).toBeVisible();await expect(page.getByText('Unusual attention').or(page.getByText('Usual activity')).or(page.getByText('Not enough history')).first()).toBeVisible();
   });
 
   test('evaluates trends at a chosen time and runs the processing stage',async({page})=>{

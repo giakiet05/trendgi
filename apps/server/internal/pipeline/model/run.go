@@ -365,6 +365,16 @@ type LifecycleParameters struct {
 	FallingWindowsToEnd int64   `bson:"falling_windows_to_end" json:"falling_windows_to_end"`
 }
 
+// DetectionParameters are the trend detection parameters (seasonal baseline and Poisson z-score).
+type DetectionParameters struct {
+	ZThreshold       float64 `bson:"z_threshold" json:"z_threshold"`
+	MinItems         int64   `bson:"min_items" json:"min_items"`
+	MinChannels      int64   `bson:"min_channels" json:"min_channels"`
+	BaselineDays     int64   `bson:"baseline_days" json:"baseline_days"`
+	MinBaselineTotal int64   `bson:"min_baseline_total" json:"min_baseline_total"`
+	BaselineMode     string  `bson:"baseline_mode" json:"baseline_mode"`
+}
+
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
 type ProcessingParameters struct {
 	MaxItemAgeHours     int64      `bson:"max_item_age_hours" json:"max_item_age_hours"`
@@ -382,4 +392,6 @@ type ProcessingParameters struct {
 	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
 	Score             ScoreParameters     `bson:"score" json:"score"`
 	Lifecycle         LifecycleParameters `bson:"lifecycle" json:"lifecycle"`
+	// Detection is nil on runs created before v0.3; the worker then applies its starting values.
+	Detection *DetectionParameters `bson:"detection,omitempty" json:"detection,omitempty"`
 }

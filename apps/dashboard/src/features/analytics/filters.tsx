@@ -5,7 +5,7 @@ import { Button, Field, statusNames } from '../../components/ui';
 /** Sort choices of a list: `[value, label]`, the first one being the default. */
 export type SortOptions = readonly (readonly [string, string])[];
 
-export const trendSortOptions: SortOptions = [['updated', 'Recently updated'], ['score', 'Highest score'], ['name', 'Name A–Z']];
+export const trendSortOptions: SortOptions = [['updated', 'Recently updated'], ['surprise', 'Highest surprise (z)'], ['name', 'Name A–Z']];
 
 /**
  * Bind analytical list controls to URL state, retaining shareable navigation.

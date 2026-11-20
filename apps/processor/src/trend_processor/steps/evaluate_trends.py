@@ -1,4 +1,9 @@
-"""EVALUATE_TRENDS: observe every topic at T, then create or advance its trend episode."""
+"""EVALUATE_TRENDS: observe every topic at T, detect unusual attention, then create or advance its trend episode.
+
+Trend detection (seasonal baseline + Poisson z-score, `processing/detection.py`) alone decides whether
+a new episode opens; the v0.2 topic status and lifecycle signals are still computed and stored, and
+drive the transitions of episodes that are already open.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +18,7 @@ from pymongo.database import Database
 
 from trend_processor.config import Settings
 from trend_processor.processing.baseline_bertrend import classify_signals
+from trend_processor.processing.detection import TRUE, detect_windows, window_totals
 from trend_processor.processing.lifecycle import (
     CLOSED_TREND_STATUSES,
     OPEN_TREND_STATUSES,
@@ -30,6 +36,7 @@ from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
+    RUN_DOCUMENTS,
     TOPIC_OBSERVATIONS,
     TOPICS,
     TREND_OBSERVATIONS,
@@ -179,7 +186,8 @@ class EvaluateTrendsStep:
             topic_ids = sorted(set(members) | set(open_trends))
             names = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}},
                                                                 projection={"name": 1, "representative_document_ids": 1,
-                                                                            "sample_document_ids": 1})}
+                                                                            "sample_document_ids": 1, "analysis.flagged": 1})}
+            totals = self._totals(db, run_id, evaluated_at, params)
             history = previous_directions(db, topic_ids, evaluated_at, params.lifecycle.stable_observations - 1)
             context.checkpoint()
             baseline = classify_signals({topic_id: window_series(members.get(topic_id, []), evaluated_at, params)
@@ -192,10 +200,15 @@ class EvaluateTrendsStep:
                                           coverage_start=coverage_start, seed_channels=seed_channels)
                 evaluation = evaluate_topic(signals, params.lifecycle, history.get(topic_id, []))
                 counts[f"topics_{evaluation.status.lower()}"] += 1
+                analysis = names.get(topic_id, {}).get("analysis") or {}
+                detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
+                                           trend_window_hours=params.trend_window_hours, params=params.detection,
+                                           totals=totals, flagged=analysis.get("flagged"))
+                counts[f"detections_{detection.decision.lower()}"] += 1
                 state = open_trends.get(topic_id)
                 streak = inactive_streak_after(state.inactive_streak if state else 0, signals)
-                status, reasons = next_trend_status(state.status if state else None, evaluation,
-                                                    inactive_streak=streak, params=params.lifecycle)
+                status, reasons = next_trend_status(state.status if state else None, evaluation, inactive_streak=streak,
+                                                    params=params.lifecycle, opens=detection.decision == TRUE)
                 trend_id = None
                 if status is not None:
                     created = state is None
@@ -208,7 +221,7 @@ class EvaluateTrendsStep:
                     evidence = list(dict.fromkeys(topic.get("representative_document_ids", []) + topic.get("sample_document_ids", [])))
                     trend_set = {"title": topic.get("name", topic_id), "status": status, "inactive_streak": streak,
                                  "updated_at": evaluated_at, "last_run_id": run_id, "last_observed_at": evaluated_at,
-                                 "score": signals.score, "evidence_document_ids": evidence[:EVIDENCE_DOCUMENTS], "written_at": now}
+                                 "z": detection.z, "evidence_document_ids": evidence[:EVIDENCE_DOCUMENTS], "written_at": now}
                     if created:
                         trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": None, "inactive_streak_before": 0},
                                                                         "$setOnInsert": {"topic_id": topic_id, "created_at": evaluated_at,
@@ -218,13 +231,12 @@ class EvaluateTrendsStep:
                                                                                  "inactive_streak_before": state.inactive_streak}}))
                     trend_observation_ops.append(ReplaceOne({"_id": observation_id(run_id, trend_id)}, {
                         "trend_id": trend_id, "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": status,
-                        "score": signals.score, "burst": signals.burst, "velocity": signals.velocity, "spread": signals.spread,
-                        "concentration": signals.concentration, "items": signals.items, "sources": signals.sources,
+                        "detection": detection.to_document(), "items": signals.items, "sources": signals.sources,
                         "reasons": reasons + signals.reasons, "written_at": now}, upsert=True))
                 topic_ops.append(ReplaceOne({"_id": observation_id(run_id, topic_id)}, {
                     "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": evaluation.status,
                     "conditions": evaluation.conditions, "reasons": evaluation.reasons, **_signals_fields(signals),
-                    "coverage_start": coverage_start, "trend_id": trend_id,
+                    "coverage_start": coverage_start, "trend_id": trend_id, "detection": detection.to_document(),
                     "evaluation": {"bertrend": baseline.get(topic_id)}, "written_at": now}, upsert=True))
                 topic_updates.append(UpdateOne({"_id": topic_id}, {"$set": {"last_evaluated_at": evaluated_at, "last_status": evaluation.status}}))
             context.checkpoint()
@@ -239,6 +251,15 @@ class EvaluateTrendsStep:
         result = {"topics_evaluated": len(topic_ids), "trends_archived": archived, **dict(sorted(counts.items()))}
         logger.info("trends evaluated", extra={"run_id": run_id, "step": "EVALUATE_TRENDS", "counts": result})
         return StepResult(result, {"coverage_start": coverage_start.isoformat()})
+
+    @staticmethod
+    def _totals(db: Database, run_id: str, evaluated_at: datetime, params: ProcessingParameters) -> dict[int, list[int]]:
+        """Documents selected at T per detection window and seasonal baseline window (collection volume for "share" mode)."""
+
+        published = [row["published_at"] for row in db[RUN_DOCUMENTS].find({"run_id": run_id}, projection={"published_at": 1})]
+        published = [moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc) for moment in published]
+        return {hours: window_totals(published, evaluated_at, hours, params.detection.baseline_days)
+                for hours in params.detection.windows_hours or (params.trend_window_hours,)}
 
     @staticmethod
     def _members(db: Database, run_id: str) -> tuple[dict[str, list[Member]], dict]:

@@ -77,6 +77,23 @@ type TopicObservation struct {
 	OutsideSeedRatio *float64 `json:"outside_seed_ratio"`
 	Reasons          []string `json:"reasons"`
 	Coverage         string   `json:"coverage"`
+	// Detection is the v0.3 trend detection result; null on observations written before v0.3.
+	Detection *Detection `json:"detection"`
+}
+
+// Detection is whether a topic drew unusual attention at T: its count against the same window on
+// earlier days, as a Poisson z-score, plus the gates it had to pass.
+type Detection struct {
+	Decision        string            `json:"decision" bson:"decision"`
+	Z               *float64          `json:"z" bson:"z"`
+	Items           int64             `json:"items" bson:"items"`
+	Expected        *float64          `json:"expected" bson:"expected"`
+	BaselineWindows []*int64          `json:"baseline_windows" bson:"baseline_windows"`
+	Channels        int64             `json:"channels" bson:"channels"`
+	Spread          *float64          `json:"spread" bson:"spread"`
+	Gates           map[string]string `json:"gates" bson:"gates"`
+	Reasons         []string          `json:"reasons" bson:"reasons"`
+	WindowHours     int64             `json:"window_hours" bson:"window_hours"`
 }
 
 // Trend is one attention episode of a topic.
@@ -93,17 +110,14 @@ type Trend struct {
 	Analysis any `json:"analysis"`
 }
 
-// TrendObservation is the TrendScore and status of a trend at one evaluation time.
+// TrendObservation is the detection snapshot and lifecycle status of a trend at one evaluation time.
 type TrendObservation struct {
-	At       string           `json:"at"`
-	Status   string           `json:"status"`
-	Score    *float64         `json:"score"`
-	Burst    *float64         `json:"burst"`
-	Velocity *float64         `json:"velocity"`
-	Spread   *float64         `json:"spread"`
-	Items    int64            `json:"items"`
-	Sources  map[string]int64 `json:"sources"`
-	Reasons  []string         `json:"reasons"`
+	At        string           `json:"at"`
+	Status    string           `json:"status"`
+	Detection *Detection       `json:"detection"`
+	Items     int64            `json:"items"`
+	Sources   map[string]int64 `json:"sources"`
+	Reasons   []string         `json:"reasons"`
 }
 
 // Metrics is the dashboard's subset of an observed metrics snapshot.

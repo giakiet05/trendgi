@@ -415,6 +415,11 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(next_trend_status(None, seed_only, inactive_streak=0, params=params), (None, []))
         lonely = evaluate_topic(self.signals(4, 4, channels=1, outside=1), params, [])
         self.assertEqual(next_trend_status("CANDIDATE", lonely, inactive_streak=0, params=params)[0], "DISMISSED")
+        # v0.3: trend detection decides alone whether an episode opens; later transitions are unchanged.
+        self.assertEqual(next_trend_status(None, seed_only, inactive_streak=0, params=params, opens=True),
+                         ("RISING", ["TREND_CREATED", "TREND_DETECTED"]))
+        self.assertEqual(next_trend_status(None, rising, inactive_streak=0, params=params, opens=False), (None, []))
+        self.assertEqual(next_trend_status("PEAKED", falling, inactive_streak=1, params=params, opens=False)[0], "FALLING")
         self.assertEqual(inactive_streak_after(1, self.signals(1, 6)), 2)
         self.assertEqual(inactive_streak_after(2, self.signals(10, 2)), 0)
 

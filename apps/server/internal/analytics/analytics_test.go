@@ -105,12 +105,20 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 			"outside_seed_ratio": 0.5, "reasons": bson.A{"SPREADING_OUTSIDE_SEED"}, "coverage_start": t1.Add(-240 * time.Hour)},
 		bson.M{"_id": "to-2", "topic_id": "topic-a", "observed_at": t2, "status": "LOW_POTENTIAL", "conditions": bson.M{"enough_data": "TRUE"},
 			"direction": "FALLING", "items": int32(2), "channels": int32(0), "unknown_channel_items": int32(2), "platforms": int32(1),
-			"outside_seed_ratio": nil, "reasons": bson.A{}, "coverage_start": nil})
+			"outside_seed_ratio": nil, "reasons": bson.A{}, "coverage_start": nil,
+			"detection": bson.M{"decision": "TRUE", "z": 7.5, "items": int32(30), "expected": 4.0,
+				"baseline_windows": bson.A{int32(3), nil, int32(5)}, "channels": int32(9), "spread": 0.8,
+				"gates":   bson.M{"coverage": "TRUE", "volume": "TRUE", "channels": "TRUE", "coherent": "TRUE"},
+				"reasons": bson.A{"ABOVE_THRESHOLD"}, "window_hours": int32(6)}})
 	insert("trends", bson.M{"_id": "trend-a", "topic_id": "topic-a", "title": "vàng, giá", "status": "FALLING", "created_at": t1,
 		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"}, "analysis": nil})
 	insert("trend_observations",
-		bson.M{"trend_id": "trend-a", "observed_at": t2, "status": "FALLING", "score": nil, "items": int32(2), "sources": bson.M{"news": int32(2)}, "reasons": bson.A{"ACTIVITY_FALLING"}},
-		bson.M{"trend_id": "trend-a", "observed_at": t1, "status": "RISING", "score": 61.5, "burst": 0.4, "velocity": 0.3, "spread": 0.5,
+		bson.M{"trend_id": "trend-a", "observed_at": t2, "status": "FALLING", "detection": nil, "items": int32(2), "sources": bson.M{"news": int32(2)}, "reasons": bson.A{"ACTIVITY_FALLING"}},
+		bson.M{"trend_id": "trend-a", "observed_at": t1, "status": "RISING",
+			"detection": bson.M{"decision": "TRUE", "z": 9.2, "items": int32(20), "expected": 2.0,
+				"baseline_windows": bson.A{int32(2), int32(2), int32(3)}, "channels": int32(8), "spread": 0.82,
+				"gates":   bson.M{"coverage": "TRUE", "volume": "TRUE", "channels": "TRUE", "coherent": "TRUE"},
+				"reasons": bson.A{"ABOVE_THRESHOLD"}, "window_hours": int32(6)},
 			"items": int32(20), "sources": bson.M{"news": int32(20)}, "reasons": bson.A{"TREND_DETECTED"}})
 	insert("item_documents", bson.M{"_id": "doc-1", "content_item_id": "item-1"}, bson.M{"_id": "doc-2", "content_item_id": "item-1"})
 	insert("content_items", bson.M{"_id": "item-1", "topic_membership": bson.M{"topic_id": "topic-a", "run_id": "r"}})
@@ -132,6 +140,15 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	snapshot, err := repository.Snapshot(ctx)
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
+	}
+	observations := snapshot.Topics[0].Observations
+	if len(observations) != 2 || observations[0].Detection != nil {
+		t.Fatalf("observations before v0.3 carry no detection: %+v", observations)
+	}
+	if detection := observations[1].Detection; detection == nil || detection.Decision != "TRUE" || *detection.Z != 7.5 ||
+		detection.BaselineWindows[1] != nil || *detection.BaselineWindows[2] != 5 || detection.Gates["coherent"] != "TRUE" ||
+		detection.WindowHours != 6 {
+		t.Fatalf("detection = %+v", observations[1].Detection)
 	}
 	if analysis := snapshot.Topics[0].Analysis; analysis == nil || *analysis.Name != "Giá vàng tăng" || *analysis.Coherence != "MIXED" ||
 		analysis.CoherenceProbabilities["MIXED"] != 0.6 || *analysis.Flagged || analysis.AnalyzedAt != "2026-11-04T18:00:00Z" {
@@ -160,7 +177,8 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		t.Fatalf("representative = %v, sample = %v", topic.RepresentativeIDs, topic.SampleIDs)
 	}
 	trend := snapshot.Trends[0]
-	if len(trend.Observations) != 2 || trend.Observations[0].Score == nil || trend.Observations[1].Score != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {
+	if len(trend.Observations) != 2 || trend.Observations[0].Detection == nil || *trend.Observations[0].Detection.Z != 9.2 ||
+		trend.Observations[1].Detection != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {
 		t.Fatalf("trend = %+v", trend)
 	}
 	item := snapshot.Items[0]

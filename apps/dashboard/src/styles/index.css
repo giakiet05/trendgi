@@ -2518,6 +2518,14 @@ td.strong {
   max-width:360px;
 }
 
+/* Detection gates as one wrapping row of pass/fail badges. */
+.gate-row {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:10px 0 4px;
+}
+
 /* Trend and coherence badges share one row under the topic name. */
 .topic-badges {
   display:flex;

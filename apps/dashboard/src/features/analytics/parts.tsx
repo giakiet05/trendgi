@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
 import { RecordCard } from '../../components/records';
-import { Badge, Empty, SourceBadge } from '../../components/ui';
-import type { Item, Topic, TopicAnalysis, TopicKeyword } from '../../data/contracts';
+import { Badge, Empty, Panel, SourceBadge } from '../../components/ui';
+import type { Item, Topic, TopicAnalysis, TopicDetection, TopicKeyword, TopicStatus } from '../../data/contracts';
 import { date, excerpt, itemTitle, number, percent, safeLink } from '../../lib/format';
 
 /** Readable topic title: the LLM name when the topic has been analyzed, otherwise its top keywords. */
@@ -64,4 +65,62 @@ export function EvidenceCards({ items, empty = 'No posts available' }: { items: 
       {link && <a className="evidence-link" href={link} target="_blank" rel="noreferrer">Open original <ExternalLink size={12}/></a>}
     </RecordCard>;
   })}</div>;
+}
+
+/** Plain-language meaning of detection decisions and reason codes (docs/v0.3.0-plan.md sections 3.5, 3.9). */
+export const detectionLabels: Record<TopicDetection['decision'], string> = { TRUE: 'Unusual attention', FALSE: 'Usual activity', UNKNOWN: 'Not enough history' };
+export const detectionReasons: Record<string, string> = {
+  ABOVE_THRESHOLD: 'Posts are far above the usual level for this time of day.',
+  BELOW_THRESHOLD: 'Posts stay within the usual level for this time of day.',
+  TOO_FEW_ITEMS: 'Too few posts in the window to call it a trend.',
+  TOO_FEW_CHANNELS: 'Too few independent channels post about it.',
+  CHANNELS_UNKNOWN: 'Authors of some posts are unknown, so the channel count is undecided.',
+  FLAGGED_INCOHERENT: 'The topic mixes unrelated posts (flagged by the LLM), so it is not opened as a trend.',
+  BASELINE_UNOBSERVED: 'No posts were collected in one or more of the earlier baseline windows.',
+  BASELINE_THIN: 'Too few total posts were collected in one of the earlier windows to form a reliable baseline.',
+  COLLECTION_GAP: 'Nothing was collected in one of the earlier windows.',
+};
+export const gateNames: Record<string, string> = { coverage: 'History', volume: 'Posts', channels: 'Channels', coherent: 'Coherent' };
+
+/** Format a Poisson z-score or expected baseline count to one decimal place, preserving missing values. */
+export function formatDecimal(value: number | null | undefined): string {
+  return value == null ? '—' : number(Math.round(value * 10) / 10);
+}
+
+/**
+ * Shared trend detection panel used by both Topic Detail and Trend Detail pages.
+ * @param detection v0.3 seasonal baseline detection result, or null for pre-v0.3 observations.
+ * @param checkedAt ISO timestamp of the latest observation.
+ * @param fallback Pre-v0.3 display values when detection is absent.
+ * @param footer Optional trailing block (e.g., related topic link on Trend Detail).
+ */
+export function DetectionPanel({ detection, checkedAt, fallback, footer }: {
+  detection?: TopicDetection | null;
+  checkedAt?: string;
+  fallback?: { status?: TopicStatus; items?: number; note?: string };
+  footer?: ReactNode;
+}) {
+  if (!checkedAt) {
+    return <Panel title="Trend screening"><Empty title="Not screened yet" description="No trend evaluation has been recorded yet."/>{footer}</Panel>;
+  }
+  if (!detection) {
+    return <Panel title="Trend screening" description={`Checked ${date(checkedAt)} · recorded before v0.3 detection`}>
+      {fallback?.status && <div className="detail-pair"><span>Result</span><Badge value={fallback.status}/></div>}
+      <div className="detail-pair"><span>Posts in the latest window</span><strong>{number(fallback?.items)}</strong></div>
+      {fallback?.note && <p className="panel-note">{fallback.note}</p>}
+      {footer}
+    </Panel>;
+  }
+  const tone = detection.decision === 'TRUE' ? 'RISING' : detection.decision === 'FALSE' ? 'STABLE' : 'UNKNOWN';
+  return <Panel title="Trend screening" description={`Checked ${date(checkedAt)} · is this topic drawing more attention than usual at this hour?`}>
+    <div className="detail-pair"><span>Result</span><Badge value={tone}>{detectionLabels[detection.decision]}</Badge></div>
+    <div className="detail-pair"><span>Posts in the last {detection.window_hours} hours</span><strong>{number(detection.items)}</strong></div>
+    <div className="detail-pair"><span>Usual for this time</span><strong>{formatDecimal(detection.expected)}</strong></div>
+    <div className="detail-pair"><span>Same window, 1–{detection.baseline_windows.length} days earlier</span><span>{detection.baseline_windows.map(value => value == null ? 'insufficient data' : number(value)).join(' · ')}</span></div>
+    <div className="detail-pair"><span>Surprise (z-score)</span><strong>{formatDecimal(detection.z)}</strong></div>
+    <div className="detail-pair"><span>Independent channels</span><strong>{number(detection.channels)}</strong></div>
+    <div className="gate-row">{Object.entries(detection.gates).map(([gate, value]) => <Badge key={gate} value={value === 'TRUE' ? 'COMPLETED' : value === 'FALSE' ? 'FAILED' : 'UNKNOWN'}>{gateNames[gate] ?? gate}</Badge>)}</div>
+    <ul className="clean-list">{detection.reasons.map(reason => <li key={reason}>{detectionReasons[reason] ?? reason}</li>)}</ul>
+    {footer}
+  </Panel>;
 }

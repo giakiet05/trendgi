@@ -38,7 +38,9 @@ export interface ApiFailure { success: false; error: { code: string; message: st
 /** Analytical read models are UI contracts, not a proposed backend wire schema. */
 export interface Metrics { views: number | null; likes: number | null; comments: number | null; shares: number | null }
 export interface Item { id: string; source: Source; title: string | null; text: string | null; url: string; author: string; published_at: string | null; collected_at: string; topic_id: string | null; observations: { at: string; metrics: Metrics }[]; discovery: { method: string; target: string | null; query: string | null }; language: string | null }
-export interface TopicObservation { id: string; at: string; status: TopicStatus; enough_data: 'TRUE' | 'FALSE' | 'UNKNOWN'; direction: 'INCREASING' | 'STABLE' | 'FALLING' | 'UNKNOWN'; items: number; authors: number | null; platforms: number; outside_seed_ratio: number | null; reasons: string[]; coverage: string }
+export interface TopicObservation { id: string; at: string; status: TopicStatus; enough_data: 'TRUE' | 'FALSE' | 'UNKNOWN'; direction: 'INCREASING' | 'STABLE' | 'FALLING' | 'UNKNOWN'; items: number; authors: number | null; platforms: number; outside_seed_ratio: number | null; reasons: string[]; coverage: string; detection?: TopicDetection | null }
+/** Trend detection (v0.3): posts in the latest window against the same window on earlier days, as a Poisson z-score. Null before v0.3. */
+export interface TopicDetection { decision: 'TRUE' | 'FALSE' | 'UNKNOWN'; z: number | null; items: number; expected: number | null; baseline_windows: (number | null)[]; channels: number; spread: number | null; gates: Record<string, 'TRUE' | 'FALSE' | 'UNKNOWN'>; reasons: string[]; window_hours: number }
 /** One c-TF-IDF term of a topic with its relative weight. */
 export interface TopicKeyword { term: string; weight: number }
 /** Member documents published on one local day (YYYY-MM-DD, UTC+7), per source. */
@@ -51,7 +53,7 @@ export type TopicScope = 'EVENT' | 'GENERAL' | 'COMMERCIAL' | 'CHITCHAT';
 export interface TopicAnalysis { name: string | null; summary: string | null; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; flagged: boolean | null; model: string; analyzed_at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
 export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null }
-export interface TrendObservation { at: string; status: TrendStatus; score: number | null; burst: number | null; velocity: number | null; spread: number | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
+export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
 export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: { summary: string; sentiment: { positive: number; neutral: number; negative: number }; risk: 'LOW' | 'MEDIUM' | 'HIGH'; recommendations: string[]; generated_at: string; model: string } | null }
 /** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';

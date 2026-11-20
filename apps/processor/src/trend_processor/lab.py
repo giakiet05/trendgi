@@ -16,7 +16,7 @@ import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid7
 
@@ -256,7 +256,8 @@ class CachingReducer:
 
 
 def lab_run_document(base: Mapping[str, object], *, run_id: str, name: str, seed: int | None,
-                     overrides: Mapping[str, object], params: ProcessingParameters, version: str) -> dict:
+                     overrides: Mapping[str, object], params: ProcessingParameters, version: str,
+                     evaluated_at: datetime | None = None) -> dict:
     """Describe one lab run in `pipeline_runs`, so the ground-truth scorer can read it.
 
     Args:
@@ -267,13 +268,14 @@ def lab_run_document(base: Mapping[str, object], *, run_id: str, name: str, seed
         overrides: Overrides given on the command line.
         params: Effective parameters.
         version: Document version selected.
+        evaluated_at: Evaluation time replayed; None keeps the base run's time.
 
     Returns:
         Run document.
     """
 
     return {"_id": run_id, "command_id": run_id, "kind": "EVALUATE", "trigger": "LAB", "status": "COMPLETED",
-            "evaluated_at": base["evaluated_at"], "parameters": params.model_dump(mode="python"),
+            "evaluated_at": evaluated_at or base["evaluated_at"], "parameters": params.model_dump(mode="python"),
             "preprocessing_version": version, "steps": [],
             "lab": {"name": name, "seed": seed, "base_run": base["_id"], "overrides": dict(overrides),
                     "created_at": datetime.now(timezone.utc)}}
@@ -291,6 +293,7 @@ class LabRunOptions:
         version: Document version to select.
         allow_embed: Allow calling the encoder for documents without a vector.
         analyze: Also run ANALYZE_TOPICS (calls the LLM).
+        evaluated_at: Evaluation time to replay instead of the base run's (backtest series); timezone-aware.
     """
 
     base_run: str
@@ -300,6 +303,7 @@ class LabRunOptions:
     version: str = ""
     allow_embed: bool = False
     analyze: bool = False
+    evaluated_at: datetime | None = None
 
 
 def run_experiment(settings: Settings, options: LabRunOptions, reducer: CachingReducer, *,
@@ -331,14 +335,14 @@ def run_experiment(settings: Settings, options: LabRunOptions, reducer: CachingR
         base = runs.find_one({"_id": options.base_run})
         if base is None or base.get("evaluated_at") is None or not base.get("parameters"):
             raise ValueError(f"base run {options.base_run} is missing from the lab copy; run `lab snapshot` first")
-        evaluated_at = _aware(base["evaluated_at"])
+        evaluated_at = options.evaluated_at or _aware(base["evaluated_at"])
         records = []
         for seed in options.seeds or (None,):
             effective = {**overrides, **({"seed": seed} if seed is not None else {})}
             params = apply_overrides(base["parameters"], effective)
             run_id = str(uuid7())
             runs.insert_one(lab_run_document(base, run_id=run_id, name=options.name, seed=seed, overrides=overrides,
-                                             params=params, version=version))
+                                             params=params, version=version, evaluated_at=evaluated_at))
             records.append(_replay(settings, options, reducer, run_id, seed, version, evaluated_at, params,
                                    embedder_factory, analyzer_factory))
     return records
@@ -371,13 +375,89 @@ def _replay(settings: Settings, options: LabRunOptions, reducer: CachingReducer,
     counts = {}
     for name, step in steps:
         counts[name] = step(job_input, context).counts
-    record = {"run_id": run_id, "name": options.name, "seed": seed, "version": version, "counts": counts,
+    record = {"run_id": run_id, "name": options.name, "seed": seed, "version": version,
+              "evaluated_at": evaluated_at.isoformat(), "counts": counts,
               "seconds": round(time.perf_counter() - started, 1)}
     logger.info("lab run finished", extra={"run_id": run_id, "lab_name": options.name, "seed": seed, "seconds": record["seconds"]})
     return record
 
 
-def build_documents(settings: Settings, base_run: str, version: str) -> dict[str, int]:
+def evaluation_series(start: datetime, end: datetime, step: timedelta) -> list[datetime]:
+    """Return the evaluation times of a backtest series, `start` to `end` inclusive.
+
+    Args:
+        start: First time (timezone-aware).
+        end: Last time, included when it falls on a step.
+        step: Spacing, e.g. the trend window.
+
+    Returns:
+        Times in increasing order.
+
+    Raises:
+        ValueError: Naive times, a non-positive step, or end before start.
+    """
+
+    if start.tzinfo is None or end.tzinfo is None:
+        raise ValueError("series times must include a timezone")
+    if step <= timedelta(0) or end < start:
+        raise ValueError("series needs a positive step and end >= start")
+    times, moment = [], start
+    while moment <= end:
+        times.append(moment)
+        moment += step
+    return times
+
+
+def evaluate_runs(settings: Settings, run_ids: Sequence[str], overrides: Mapping[str, object] | None = None, *,
+                  analyze: bool = False, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer) -> list[dict]:
+    """Run EVALUATE_TRENDS over lab runs in time order, writing topic observations and trends into the lab.
+
+    A `lab run --from/--to` series stops at MATCH_TOPICS; this replays trend detection and the
+    lifecycle on top of it, as the pipeline would have done every 6 hours. The runs' stored
+    parameters are kept except detection, which takes the worker's current defaults unless overridden,
+    so a series made before a detection change shows the current method.
+
+    Args:
+        settings: Settings whose MongoDB target is the lab database.
+        run_ids: Lab runs of a series, in any order.
+        overrides: Overrides per dotted key, e.g. `{"detection.z_threshold": 5}`.
+        analyze: Also run ANALYZE_TOPICS (calls the LLM) before each evaluation, as the pipeline does;
+            topic names, summaries and the incoherence flag then reach detection.
+        analyzer_factory: LLM analyzer factory used with `analyze`.
+
+    Returns:
+        One record per run: run ID, evaluation time, EVALUATE_TRENDS counters and, with `analyze`,
+        ANALYZE_TOPICS counters.
+
+    Raises:
+        ValueError: A run is missing or has no parameters.
+    """
+
+    from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
+    from trend_processor.worker.schemas import DetectionParameters
+
+    with connect(settings.mongo) as client:
+        runs = list(client[settings.mongo.database][RUNS].find({"_id": {"$in": list(run_ids)}}, projection={"evaluated_at": 1, "parameters": 1}))
+    if len(runs) != len(set(run_ids)) or any(not run.get("parameters") or run.get("evaluated_at") is None for run in runs):
+        raise ValueError("every run must exist in the lab with an evaluation time and parameters")
+    step = EvaluateTrendsStep(settings)
+    analyzer = AnalyzeTopicsStep(settings, analyzer_factory) if analyze else None
+    records = []
+    for run in sorted(runs, key=lambda row: _aware(row["evaluated_at"])):
+        base = {**run["parameters"], "detection": DetectionParameters().model_dump(mode="python")}
+        params = apply_overrides(base, overrides or {})
+        evaluated_at = _aware(run["evaluated_at"])
+        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(),
+                                             "parameters": params.model_dump(mode="json")})
+        context = StepContext(job_id=str(uuid7()), run_id=run["_id"])
+        analysis = analyzer(job_input, context).counts if analyzer else None
+        result = step(job_input, context)
+        records.append({"run_id": run["_id"], "evaluated_at": evaluated_at.isoformat(), "counts": result.counts, "analysis": analysis})
+        logger.info("lab trends evaluated", extra={"run_id": run["_id"], "counts": result.counts})
+    return records
+
+
+def build_documents(settings: Settings, base_run: str, version: str, since: datetime | None = None) -> dict[str, int]:
     """Build documents of one version, in the lab, for every item published in the window of a base run.
 
     The item set is taken from documents of any version published in `[T - cluster window, T]`, so a
@@ -387,6 +467,7 @@ def build_documents(settings: Settings, base_run: str, version: str) -> dict[str
         settings: Settings whose MongoDB target is the lab database.
         base_run: Pipeline run whose evaluation time and cluster window define the items.
         version: Document version to build (see `compose.VERSION_OPTIONS`).
+        since: Earlier start of the item window, for backtest series that replay times before the base run.
 
     Returns:
         Build counters (documents written, flags, removed hashtags, borrowed transcripts) and the item count.
@@ -409,6 +490,8 @@ def build_documents(settings: Settings, base_run: str, version: str) -> dict[str
             raise ValueError(f"base run {base_run} is missing from the lab copy; run `lab snapshot` first")
         end = base["evaluated_at"]
         start = end - timedelta(hours=int(base["parameters"]["cluster_window_hours"]))
+        if since is not None:
+            start = min(start, since)
         item_ids = sorted(db[DOCUMENTS].distinct("content_item_id", {"published_at": {"$gte": start, "$lte": end}}))
         signatures = channel_signatures(db[OBSERVATIONS], item_ids)
     started = time.perf_counter()

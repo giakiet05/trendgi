@@ -61,6 +61,8 @@ PARAMETERS = {
     "score": {"n_star": 10.0, "k_b": 2.0, "k_v": 2.0, "rho": 0.5, "w_b": 0.4, "w_v": 0.3, "w_s": 0.3},
     "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
                   "falling_windows_to_end": 2},
+    # The 48-hour cluster window holds one seasonal day; the tiny synthetic fixture has 22 docs per baseline slot.
+    "detection": {"baseline_days": 1, "min_baseline_total": 10},
 }
 
 
@@ -217,11 +219,23 @@ class ProcessingIntegrationTests(unittest.TestCase):
         gold, storm = self.topic_of(first, "vàng"), self.topic_of(first, "bão")
         gold_trend = self.db[TRENDS].find_one({"topic_id": gold})
         self.assertEqual(gold_trend["status"], "RISING")
-        self.assertIsNotNone(gold_trend["score"])
+        self.assertGreaterEqual(gold_trend["z"], 6.0)
+        self.assertNotIn("score", gold_trend)
+        gold_trend_obs = self.db[TREND_OBSERVATIONS].find_one({"trend_id": gold_trend["_id"], "run_id": first})
+        self.assertEqual(gold_trend_obs["detection"]["decision"], "TRUE")
+        self.assertNotIn("score", gold_trend_obs)
+        self.assertNotIn("score", gold_trend_obs["detection"])
         storm_observation = self.db[TOPIC_OBSERVATIONS].find_one({"topic_id": storm, "run_id": first})
         self.assertEqual(storm_observation["status"], "LOW_POTENTIAL")
         self.assertIsNone(self.db[TRENDS].find_one({"topic_id": storm}))
         self.assertIn(storm_observation["evaluation"]["bertrend"]["signal"], {"noise", "weak", "strong"})
+        # Detection opens the gold trend (no gold yesterday at this hour) and not the steady storm topic.
+        gold_observation = self.db[TOPIC_OBSERVATIONS].find_one({"topic_id": gold, "run_id": first})
+        self.assertEqual(gold_observation["detection"]["decision"], "TRUE")
+        self.assertEqual(gold_observation["detection"]["baseline_windows"], [0])
+        self.assertEqual(storm_observation["detection"]["decision"], "FALSE")
+        self.assertEqual(storm_observation["detection"]["reasons"], ["BELOW_THRESHOLD"])
+        self.assertEqual(counts["evaluate"]["detections_true"], 1)
         item = self.db[ITEMS].find_one({"_id": self.db[DOCUMENTS].find_one({"analysis_text": {"$regex": "vàng"}})["content_item_id"]})
         self.assertEqual(item["topic_membership"]["topic_id"], gold)
         # One shared query plus one own query per topic; the crawled query is skipped.

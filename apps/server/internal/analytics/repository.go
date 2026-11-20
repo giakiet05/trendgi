@@ -90,6 +90,7 @@ type storedTopicObservation struct {
 	OutsideSeedRatio *float64   `bson:"outside_seed_ratio"`
 	Reasons          []string   `bson:"reasons"`
 	CoverageStart    *time.Time `bson:"coverage_start"`
+	Detection        *Detection `bson:"detection"`
 }
 
 type storedTrend struct {
@@ -106,10 +107,7 @@ type storedTrendObservation struct {
 	TrendID    string           `bson:"trend_id"`
 	ObservedAt time.Time        `bson:"observed_at"`
 	Status     string           `bson:"status"`
-	Score      *float64         `bson:"score"`
-	Burst      *float64         `bson:"burst"`
-	Velocity   *float64         `bson:"velocity"`
-	Spread     *float64         `bson:"spread"`
+	Detection  *Detection       `bson:"detection"`
 	Items      int64            `bson:"items"`
 	Sources    map[string]int64 `bson:"sources"`
 	Reasons    []string         `bson:"reasons"`
@@ -203,8 +201,8 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 		if reasons == nil {
 			reasons = []string{}
 		}
-		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: o.Status, Score: o.Score,
-			Burst: o.Burst, Velocity: o.Velocity, Spread: o.Spread, Items: o.Items, Sources: sources, Reasons: reasons})
+		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: o.Status,
+			Detection: o.Detection, Items: o.Items, Sources: sources, Reasons: reasons})
 	}
 	for _, trend := range trends {
 		evidence := []string{}
@@ -243,7 +241,8 @@ func topicObservation(o storedTopicObservation) TopicObservation {
 		reasons = []string{}
 	}
 	return TopicObservation{ID: o.ID, At: format(o.ObservedAt), Status: o.Status, EnoughData: o.Conditions.EnoughData, Direction: o.Direction,
-		Items: o.Items, Authors: authors, Platforms: o.Platforms, OutsideSeedRatio: o.OutsideSeedRatio, Reasons: reasons, Coverage: coverage}
+		Items: o.Items, Authors: authors, Platforms: o.Platforms, OutsideSeedRatio: o.OutsideSeedRatio, Reasons: reasons, Coverage: coverage,
+		Detection: o.Detection}
 }
 
 // dailyCounts groups each topic's member documents of its latest clustering run by local publication day and source.

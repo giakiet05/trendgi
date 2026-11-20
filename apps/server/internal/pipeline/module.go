@@ -98,5 +98,8 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 			WB: score("w_b"), WV: score("w_v"), WS: score("w_s")},
 		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: cfg.MinItemsEnoughData, MinChannelsSpread: cfg.MinChannelsSpread,
 			ChangeRatio: cfg.ChangeRatio, StableObservations: cfg.StableObservations, FallingWindowsToEnd: cfg.FallingWindowsToEnd},
+		Detection: &model.DetectionParameters{ZThreshold: cfg.Detection.ZThreshold, MinItems: cfg.Detection.MinItems,
+			MinChannels: cfg.Detection.MinChannels, BaselineDays: cfg.Detection.BaselineDays,
+			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode},
 	}
 }
