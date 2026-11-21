@@ -1,7 +1,7 @@
 # ADR-0016: Tìm trend bằng baseline theo khung giờ và z-score Poisson
 
-> Status: Proposed (chờ Kiệt duyệt)<br>
-> Date: 2026-11-19<br>
+> Status: Accepted<br>
+> Date: 2026-11-19 (cập nhật 2026-11-21 theo backtest bản code cuối)<br>
 > Sửa đổi: [ADR-0013](0013-processing-steps-by-checkpoint.md) (phần quyết định của `EVALUATE_TRENDS`)<br>
 > Liên quan: [v0.3.0-plan.md](../v0.3.0-plan.md) mục 3.0 và 3.5, [trend-detection.md](../trend-detection.md), [experiments/trend-detection](../../experiments/trend-detection/README.md)
 
@@ -28,7 +28,7 @@ Cách tìm của v0.2 mở trend khi topic thành `POTENTIAL_TOPIC`: đủ 10 b�
 
 Chọn **C**, trong module thuần `processing/detection.py`, gọi từ `EVALUATE_TRENDS`:
 
-- Quyết định `TRUE` khi qua đủ cổng (đủ dữ liệu bài đăng ở 3 khung lịch sử theo `published_at` `≥ min_baseline_total`, ≥ `min_items` bài, ≥ `min_channels` kênh, không bị LLM gắn cờ incoherent) và `z ≥ z_threshold`. Thiếu hoặc quá thưa dữ liệu nền (`< min_baseline_total`) là `UNKNOWN`, không phải `FALSE`.
+- Quyết định `TRUE` khi qua đủ cổng (đủ dữ liệu bài đăng ở 3 khung lịch sử theo `published_at` `≥ min_baseline_total`, ≥ `min_items` bài, ≥ `min_channels` kênh, không bị LLM gắn cờ) và `z ≥ z_threshold`. Cờ của LLM (`topics.analysis.flagged`) bật khi topic bị chấm lẫn lộn (incoherent) hoặc có scope rác `COMMERCIAL`/`CHITCHAT` (thêm 21/11). Thiếu hoặc quá thưa dữ liệu nền (`< min_baseline_total`) là `UNKNOWN`, không phải `FALSE`.
 - Chỉ `decision = TRUE` mới mở trend mới (`next_trend_status(..., opens=...)`). Lifecycle từ `CANDIDATE` trở đi giữ nguyên code v0.2.
 - **Bỏ hẳn `TrendScore` 0–100** (cập nhật 20/11): không dùng thang điểm nhân tạo vì không quyết định gì, dễ tạo điểm sàn ảo từ `spread` và bão hòa sớm. Xếp hạng và hiển thị trực tiếp bằng 3 chỉ số thật: độ bất ngờ `z`, số bài so với mức thường (`n` vs `E`), và số kênh/nền tảng.
 - Bỏ điều kiện "có kênh ngoài seed"; "lan ra" do cổng số kênh và độ đa dạng kênh đảm nhận.
@@ -37,13 +37,13 @@ Chọn **C**, trong module thuần `processing/detection.py`, gọi từ `EVALUA
 
 ## Kết quả backtest
 
-Chuỗi 57 lần chạy lại pipeline mỗi 6 giờ, 21/10 → 04/11, trên bộ 66k; 6 sự kiện chuẩn và 4 chủ đề đối chứng. Tham số chọn trên nửa đầu (21–28/10), kiểm tra trên nửa sau (28/10–04/11) không chỉnh lại:
+Chuỗi 57 lần chạy lại pipeline mỗi 6 giờ, 21/10 → 04/11, trên bộ 66k; 6 sự kiện chuẩn và 4 chủ đề đối chứng. Tham số chọn trên nửa đầu (21–28/10), kiểm tra trên nửa sau (28/10–04/11) không chỉnh lại. Số dưới đây lấy từ lần chạy lại ngày 21/11 trên bản code cuối ([REPORT.md](../../experiments/trend-detection/reports/detect-series-v3-final/REPORT.md)), trùng với lần chạy 19/11:
 
-| Nửa sau | Recall | Báo nhầm/ngày |
-|---|---|---|
-| v0.2 | 1,0 | 10,9 |
-| BERTrend | 1,0 | 10,9 |
-| C | 1,0 | 1,1 |
+| Nửa sau | Recall | Độ trễ trung vị | Báo nhầm/ngày |
+|---|---|---|---|
+| v0.2 | 1,0 | −21 giờ | 10,9 |
+| BERTrend | 1,0 | −3 giờ | 10,9 |
+| C | 1,0 | 3 giờ | 1,3 |
 
 Cả chuỗi: C có recall 0,83 (5/6), độ trễ trung vị 6 giờ, 0,86 báo nhầm/ngày; v0.2 và BERTrend cùng recall, khoảng 8 báo nhầm/ngày. Chi tiết trong [trend-detection.md](../trend-detection.md).
 
@@ -51,8 +51,8 @@ Cả chuỗi: C có recall 0,83 (5/6), độ trễ trung vị 6 giờ, 0,86 báo
 
 - **Tốt:** báo nhầm giảm khoảng 10 lần mà không mất sự kiện; mỗi quyết định giải thích được bằng ba con số (số bài, mức thường, z); không phụ thuộc topic giữ ID qua các run để có baseline.
 - **Phải chấp nhận:**
-  - Khởi động lạnh 3 ngày: deploy mới hoặc có lỗ hổng cào thì mọi topic là `UNKNOWN`.
+  - Khởi động lạnh: cần 3 ngày bài đăng (theo `published_at`, mỗi khung cùng giờ ≥ `min_baseline_total` bài toàn hệ thống). Cào lùi đủ 3 ngày thì phát hiện được ngay; thiếu dữ liệu hoặc có lỗ hổng cào thì topic là `UNKNOWN`.
   - Không có nhịp tuần (cuối tuần khác ngày thường).
   - Sự kiện quá nhỏ để thành cụm (`min_cluster_size=150`) không thể được phát hiện; California Fitness bị trượt vì lý do này, ở mọi bộ phát hiện.
   - Tham số mới chỉ hiệu chỉnh trên một lần cào; phải đo lại trên dữ liệu cào liên tục (đợt 0).
-- **Ngoài phạm vi:** lifecycle (phía vòng đời của A1, ENDED/REVIVED) và phân tích trend để bản sau.
+- **Ngoài phạm vi:** lifecycle (phía vòng đời của A1, ENDED/REVIVED) và phân tích động lực trend (B1) để bản sau. Phân tích nội dung trend bằng LLM (B2, step `ANALYZE_TRENDS`) đã làm trong v0.3 nhưng không thuộc quyết định này.

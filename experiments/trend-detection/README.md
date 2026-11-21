@@ -70,12 +70,22 @@ Chosen on the first half, checked unchanged on the second half:
 | --- | --- | --- | --- |
 | v0.2 rule | 1.0 | -21 h | 10.9 |
 | BERTrend baseline | 1.0 | -3 h | 10.9 |
-| New (z 6, share, 6 h) | 1.0 | 6 h | 1.1 |
+| New (z 6, share, 6 h) | 1.0 | 3 h | 1.3 |
+
+An earlier version of this table gave 6 h and 1.1 for the new detector; those are the numbers of
+`min_items = 20`, not of the chosen `min_items = 10`.
 
 Whole series: recall 0.83 (5 of 6) for all three detectors; false alarms per day 8.0 (v0.2), 7.9
 (BERTrend) and 0.86 (new, z 6, min items 10, min channels 3). California Fitness is missed by
 every detector: the event only became its own cluster after the 48-hour horizon. The method and the
 reading of these numbers are in [docs/trend-detection.md](../../docs/trend-detection.md).
+
+## Results on the final v0.3 code (2026-11-21)
+
+Same series and grid, rescored after the coverage gate moved to published volume
+(`min_baseline_total = 50`) and `TrendScore` was removed: [`reports/detect-series-v3-final`](reports/detect-series-v3-final)
+([REPORT.md](reports/detect-series-v3-final/REPORT.md)). The chosen setting gives the same numbers
+as on 2026-11-19 in every split, so the new coverage gate costs nothing on this data.
 
 The three files directly under `reports/detect-series-v3/` are a superseded first scoring
 (recall counted onsets only, match share 0.5, z up to 5); keep them only to compare the scoring change.
