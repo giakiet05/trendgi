@@ -1,29 +1,47 @@
-# Application services: the deploy file. CI builds every service that has a `build:` section and
-# pushes it to its `image:` (contract: github.com/giakiet05/ci-templates); a deploy target runs
-# them with TAG set to a release. Infrastructure (Kafka, MongoDB, media storage) and local tools
-# live in compose.dev.yaml. Local stack, from the repository root:
+# Application services: the deploy file. A deploy target (Coolify) runs exactly this file with TAG
+# set to a release, pulling the images CI built and scanned. It therefore has no `build:` sections
+# (they live in compose.override.yaml) and no profiles (every service here runs on deploy).
+# Infrastructure (Kafka, MongoDB, media storage) is provided by the target; locally it comes from
+# compose.dev.yaml. See deploy/README.md for the file layout and the local commands.
 #
-#   docker compose --env-file deploy/.env --env-file deploy/.env.server \
-#     -f deploy/compose.yaml -f deploy/compose.dev.yaml --profile dashboard up -d --build
-#
-# Paths in x-ci are relative to the repository root.
-x-ci:
-  # Shared library without an image: linted and tested whenever it changes.
-  checks: [apps/scraper/shared]
+# Configuration:
+#   - Secrets and per-environment values: `${VAR}` below, from deploy/.env locally or the Coolify
+#     environment variables on deploy. deploy/.env.example lists every one of them.
+#   - Processing parameters (not secret, versioned): processing.env, snapshotted into every run.
+#   - Everything else uses the application defaults; override one by adding it here, versioned.
+
+x-media-environment: &media-environment
+  MEDIA_ARCHIVE_ENABLED: ${MEDIA_ARCHIVE_ENABLED:-true}
+  # Empty (not unset) selects AWS S3 with the default endpoint.
+  MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://media-storage:9000}
+  MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+  MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+  MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
+  MEDIA_WORKERS: ${MEDIA_WORKERS:-4}
+  MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-20971520}
+  MEDIA_TIMEOUT_SECONDS: ${MEDIA_TIMEOUT_SECONDS:-120}
+  # Read-write key of the scrapers on the media bucket.
+  AWS_ACCESS_KEY_ID: ${MEDIA_S3_ACCESS_KEY_ID:?Set MEDIA_S3_ACCESS_KEY_ID (scraper key for the media bucket)}
+  AWS_SECRET_ACCESS_KEY: ${MEDIA_S3_SECRET_ACCESS_KEY:?Set MEDIA_S3_SECRET_ACCESS_KEY}
+  AWS_DEFAULT_REGION: ${MEDIA_S3_REGION:-us-east-1}
+
+x-scraper-healthcheck: &scraper-healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+  interval: 10s
+  timeout: 3s
+  retries: 3
+  start_period: 10s
 
 services:
   # Listed before server-bootstrap, which runs the same image: CI names the build after the first.
   server:
     image: ghcr.io/giakiet05/thesis-server:${TAG:-main}
-    build:
-      context: ../apps/server
-    profiles: ["dashboard"]
     restart: unless-stopped
     # Processing parameters (not secret, versioned); the Backend snapshots them into every run.
     env_file: [processing.env]
     environment: &server-environment
       APP_ENV: production
-      MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user and supply SERVER_MONGODB_URI}
+      MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user (deploy/scripts/provision-server.js) and set SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
       MONGODB_CONNECT_TIMEOUT: 10s
       MONGODB_OPERATION_TIMEOUT: 10s
@@ -43,11 +61,9 @@ services:
       retries: 3
     networks: [backend]
 
+  # One-shot: creates indexes and runs opted-in migrations, then exits.
   server-bootstrap:
     image: ghcr.io/giakiet05/thesis-server:${TAG:-main}
-    build:
-      context: ../apps/server
-    profiles: ["dashboard"]
     entrypoint: ["/app/bootstrap"]
     env_file: [processing.env]
     environment: *server-environment
@@ -55,9 +71,6 @@ services:
 
   dashboard:
     image: ghcr.io/giakiet05/thesis-dashboard:${TAG:-main}
-    build:
-      context: ../apps/dashboard
-    profiles: ["dashboard"]
     restart: unless-stopped
     environment:
       APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
@@ -71,30 +84,28 @@ services:
   # Pipeline worker: the server dispatches one step job at a time over this private API.
   processor:
     image: ghcr.io/giakiet05/thesis-processor:${TAG:-main}
-    build:
-      context: ..
-      dockerfile: apps/processor/Dockerfile
-    x-ci:
-      watch: ["packages/contracts/**"]
-    profiles: ["processor"]
     restart: unless-stopped
-    # processing.env: encoder settings; .env.processor: PROCESSOR_MONGODB_URI from deploy/provision-processor.js.
-    env_file: [processing.env, .env.processor]
+    # Encoder, LLM and OCR settings (not secret) are in processing.env.
+    env_file: [processing.env]
     environment:
+      PROCESSOR_MONGODB_URI: ${PROCESSOR_MONGODB_URI:?Provision the processor MongoDB user (deploy/scripts/provision-processor.js) and set PROCESSOR_MONGODB_URI}
       PROCESSOR_MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
       SPARK_MASTER: ${PROCESSOR_SPARK_MASTER:-local[*]}
       PROCESSOR_SPARK_CONF: ${PROCESSOR_SPARK_CONF:-}
       PROCESSOR_LOG_LEVEL: ${PROCESSOR_LOG_LEVEL:-INFO}
-      # Image access for EXTRACT_OCR; the read-only PROCESSOR_MEDIA_* key lives in .env.processor.
-      MEDIA_S3_ENDPOINT: http://media-storage:9000
+      # Modal (EMBEDDING_PROVIDER=modal): the token pair from `modal token new` / ~/.modal.toml.
+      MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:?Set MODAL_TOKEN_ID (Modal token for the embedding and OCR apps)}
+      MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}
+      # ANALYZE_TOPICS / ANALYZE_TRENDS; empty makes those steps fail when LLM_PROVIDER=openai.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # EXTRACT_OCR reads archived images with a read-only key; empty is fine while OCR_PROVIDER is empty.
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://media-storage:9000}
       MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
       MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
-      MEDIA_S3_ADDRESSING_STYLE: path
-    volumes:
-      # Modal credentials from `modal setup` on the host, read-only; never copied into the image.
-      # MODAL_TOKEN_ID/SECRET are deliberately not passed: an empty value would override this file.
-      - ${MODAL_CONFIG:-~/.modal.toml}:/home/processor/.modal.toml:ro
+      MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
+      PROCESSOR_MEDIA_ACCESS_KEY: ${PROCESSOR_MEDIA_ACCESS_KEY:-}
+      PROCESSOR_MEDIA_SECRET_KEY: ${PROCESSOR_MEDIA_SECRET_KEY:-}
     expose: ["8000"]
     # Lets a running job be interrupted and Spark stop cleanly before Docker kills the container.
     stop_grace_period: 90s
@@ -102,127 +113,71 @@ services:
 
   news-scraper:
     image: ghcr.io/giakiet05/thesis-news-scraper:${TAG:-main}
-    build:
-      context: ..
-      dockerfile: apps/scraper/news/Dockerfile
-    x-ci: &scraper-ci
-      # The image installs the shared library and contracts; tests run from the workspace lock.
-      watch:
-        - apps/scraper/shared/**
-        - packages/contracts/**
-        - apps/scraper/pyproject.toml
-        - apps/scraper/uv.lock
-    profiles: ["scrapers"]
     restart: unless-stopped
     environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
       KAFKA_CLIENT_ID: news-scraper
       NEWS_SEEDS_PATH: /app/config/seeds.json
     volumes:
-      - ../apps/scraper/news/tmp:/app/tmp
-    expose:
-      - "8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
-    networks:
-      - backend
+      - news-tmp:/app/tmp
+    expose: ["8000"]
+    healthcheck: *scraper-healthcheck
+    networks: [backend]
 
   threads-scraper:
     image: ghcr.io/giakiet05/thesis-threads-scraper:${TAG:-main}
-    build:
-      context: ..
-      dockerfile: apps/scraper/threads/Dockerfile
-    x-ci: *scraper-ci
-    profiles: ["scrapers"]
     restart: unless-stopped
-    env_file:
-      - ../apps/scraper/threads/.env
-      - .media.env
     environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      <<: &media-environment
-        MEDIA_ARCHIVE_ENABLED: ${MEDIA_ARCHIVE_ENABLED:-true}
-        MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://media-storage:9000}
-        MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
-        MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
-        MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
-        MEDIA_WORKERS: ${MEDIA_WORKERS:-4}
-        MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-20971520}
-        MEDIA_TIMEOUT_SECONDS: ${MEDIA_TIMEOUT_SECONDS:-120}
+      <<: *media-environment
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_CLIENT_ID: threads-scraper
+      THREADS_USERNAME: ${THREADS_USERNAME:?Set THREADS_USERNAME (Threads login of the scraper account)}
+      THREADS_PASSWORD: ${THREADS_PASSWORD:?Set THREADS_PASSWORD}
     shm_size: "1gb"
     volumes:
-      - ../apps/scraper/threads/.session:/app/session
-      - ../apps/scraper/threads/tmp:/app/tmp
-    expose:
-      - "8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
-    networks:
-      - backend
+      # The logged-in browser profile survives restarts and redeploys.
+      - threads-session:/app/session
+      - threads-tmp:/app/tmp
+    expose: ["8000"]
+    healthcheck: *scraper-healthcheck
+    networks: [backend]
 
   tiktok-scraper:
     image: ghcr.io/giakiet05/thesis-tiktok-scraper:${TAG:-main}
-    build:
-      context: ..
-      dockerfile: apps/scraper/tiktok/Dockerfile
-    x-ci: *scraper-ci
-    profiles: ["scrapers"]
     restart: unless-stopped
-    env_file:
-      - ../apps/scraper/tiktok/.env
-      - .media.env
     environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       <<: *media-environment
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_CLIENT_ID: tiktok-scraper
     shm_size: "1gb"
     volumes:
-      - ../apps/scraper/tiktok/.session:/app/session
-      - ../apps/scraper/tiktok/tmp:/app/tmp
-    expose:
-      - "8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
-    networks:
-      - backend
+      - tiktok-session:/app/session
+      - tiktok-tmp:/app/tmp
+    expose: ["8000"]
+    healthcheck: *scraper-healthcheck
+    networks: [backend]
 
   youtube-scraper:
     image: ghcr.io/giakiet05/thesis-youtube-scraper:${TAG:-main}
-    build:
-      context: ..
-      dockerfile: apps/scraper/youtube/Dockerfile
-    x-ci: *scraper-ci
-    profiles: ["scrapers"]
     restart: unless-stopped
-    env_file:
-      - ../apps/scraper/youtube/.env
-      - .media.env
     environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       <<: *media-environment
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_CLIENT_ID: youtube-scraper
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:?Set YOUTUBE_API_KEY (YouTube Data API v3 key)}
     volumes:
-      - ../apps/scraper/youtube/tmp:/app/tmp
-    expose:
-      - "8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
-    networks:
-      - backend
+      - youtube-tmp:/app/tmp
+    expose: ["8000"]
+    healthcheck: *scraper-healthcheck
+    networks: [backend]
+
+volumes:
+  news-tmp:
+  threads-session:
+  threads-tmp:
+  tiktok-session:
+  tiktok-tmp:
+  youtube-tmp:
 
 networks:
   backend:

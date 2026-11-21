@@ -1,5 +1,6 @@
 # CI/CD for the thesis monorepo via the shared template (github.com/giakiet05/ci-templates).
-# The template reads deploy/compose.yaml to find the images and each app's Makefile to lint and test.
+# The template reads deploy/compose.yaml (what runs) plus deploy/compose.override.yaml (how to build)
+# to find the images, and each app's Makefile to lint and test.
 name: pipeline
 
 on:
@@ -25,5 +26,6 @@ jobs:
     uses: giakiet05/ci-templates/.github/workflows/service.yml@main
     with:
       compose-file: deploy/compose.yaml
+      build-compose-file: deploy/compose.override.yaml
       deploy: none # switch to coolify once the home server deployment exists
     secrets: inherit

@@ -1,9 +1,9 @@
 # Disposable stack for checking scraper schedules end to end without touching the main stack.
 # It has its own Kafka, MongoDB, network and volumes; only the Threads session folder and the
-# scraper credential env files are shared with the main stack.
+# scraper credentials in deploy/.env are shared with the main stack. From the repository root:
 #
-#   docker compose -p schedtest -f deploy/docker-compose.schedtest.yml up -d --build
-#   docker compose -p schedtest -f deploy/docker-compose.schedtest.yml down          # keeps volumes
+#   docker compose -p schedtest --env-file deploy/.env -f deploy/schedtest/compose.yaml up -d --build
+#   docker compose -p schedtest --env-file deploy/.env -f deploy/schedtest/compose.yaml down   # keeps volumes
 #
 # The dashboard listens on 127.0.0.1:3091. Ingest scheduling is disabled (no processor here).
 services:
@@ -57,9 +57,9 @@ services:
 
   server-bootstrap:
     build:
-      context: ../apps/server
+      context: ../../apps/server
     entrypoint: ["/app/bootstrap"]
-    env_file: [processing.env]
+    env_file: [../processing.env]
     environment: &server-environment
       APP_ENV: production
       MONGODB_URI: mongodb://mongodb:27017
@@ -78,8 +78,8 @@ services:
 
   server:
     build:
-      context: ../apps/server
-    env_file: [processing.env]
+      context: ../../apps/server
+    env_file: [../processing.env]
     environment: *server-environment
     depends_on:
       server-bootstrap:
@@ -89,7 +89,7 @@ services:
 
   dashboard:
     build:
-      context: ../apps/dashboard
+      context: ../../apps/dashboard
     environment:
       APP_DATA_MODE: hybrid
       API_UPSTREAM: http://server:8080
@@ -100,40 +100,42 @@ services:
 
   threads-scraper:
     build:
-      context: ..
+      context: ../..
       dockerfile: apps/scraper/threads/Dockerfile
-    env_file: [../apps/scraper/threads/.env]
-    environment: &scraper-environment
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      # Images stay out of the shared MinIO bucket during schedule tests.
-      MEDIA_ARCHIVE_ENABLED: "false"
+    environment:
+      <<: &scraper-environment
+        KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+        # Images stay out of the shared MinIO bucket during schedule tests.
+        MEDIA_ARCHIVE_ENABLED: "false"
+      THREADS_USERNAME: ${THREADS_USERNAME:?Set THREADS_USERNAME in deploy/.env}
+      THREADS_PASSWORD: ${THREADS_PASSWORD:?Set THREADS_PASSWORD in deploy/.env}
     depends_on: &scraper-depends
       kafka-init:
         condition: service_completed_successfully
     shm_size: "1gb"
     volumes:
-      - ../apps/scraper/threads/.session:/app/session
+      - ../../apps/scraper/threads/.session:/app/session
     expose: ["8000"]
 
   tiktok-scraper:
     build:
-      context: ..
+      context: ../..
       dockerfile: apps/scraper/tiktok/Dockerfile
-    env_file: [../apps/scraper/tiktok/.env]
     environment: *scraper-environment
     depends_on: *scraper-depends
     shm_size: "1gb"
     volumes:
       # The main TikTok scraper holds a lock on its session; public collection works from an empty one.
-      - ../apps/scraper/tiktok/tmp/schedtest-session:/app/session
+      - ../../apps/scraper/tiktok/tmp/schedtest-session:/app/session
     expose: ["8000"]
 
   youtube-scraper:
     build:
-      context: ..
+      context: ../..
       dockerfile: apps/scraper/youtube/Dockerfile
-    env_file: [../apps/scraper/youtube/.env]
-    environment: *scraper-environment
+    environment:
+      <<: *scraper-environment
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:?Set YOUTUBE_API_KEY in deploy/.env}
     depends_on: *scraper-depends
     expose: ["8000"]
 
