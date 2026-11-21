@@ -346,6 +346,16 @@ def evaluate_series(runs: Sequence[RunSnapshot], events: Sequence[Event],
     return summary, [{column: row.get(column) for column in columns} for row in detail]
 
 
+def _parse_run_parameters(raw: Mapping[str, object]) -> ProcessingParameters:
+    """Validate stored lab run parameters, ignoring retired keys such as `detection.z_cap`."""
+
+    cleaned = dict(raw)
+    detection = cleaned.get("detection")
+    if isinstance(detection, Mapping) and "z_cap" in detection:
+        cleaned["detection"] = {k: v for k, v in detection.items() if k != "z_cap"}
+    return ProcessingParameters.model_validate(cleaned)
+
+
 def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], share: float) -> list[RunSnapshot]:
     """Read a lab series from MongoDB, in increasing evaluation time, labelling topics with events.
 
@@ -365,7 +375,7 @@ def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], s
     matched: dict[str, frozenset[str]] = {}
     runs = []
     for run in db[RUNS].find({"_id": {"$in": list(run_ids)}}):
-        params = ProcessingParameters.model_validate(run["parameters"])
+        params = _parse_run_parameters(run["parameters"])
         selected = tuple(_utc(row["published_at"]) for row in db[RUN_DOCUMENTS].find({"run_id": run["_id"]}, projection={"published_at": 1}))
         rows = list(db[ASSIGNMENTS].find({"run_id": run["_id"]}, projection={"topic_id": 1, "document_id": 1, "content_item_id": 1,
                                                                                "source": 1, "published_at": 1}))
