@@ -72,25 +72,24 @@ local MongoDB deployment, explicitly provision a dedicated server user once:
 
 ```sh
 umask 077
-set -o noclobber
 docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin \
-  < deploy/provision-server.js > deploy/.env.server
+  < deploy/scripts/provision-server.js >> deploy/.env
 ```
 
 This operator command creates a user restricted to `trend_detection` and inserts
 only missing source configs: enabled scrapers, disabled schedules, no overrides,
 no targets. It preserves existing configs. It refuses to replace an existing user.
-Keep the generated, gitignored `deploy/.env.server` private; never print it or put
+Keep the appended lines of the gitignored `deploy/.env` private; never print them or put
 its URI into dashboard env. Existing installations can instead supply their own
 authenticated `SERVER_MONGODB_URI` and database.
 
 ```sh
-docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/compose.yaml -f deploy/compose.dev.yaml \
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml \
   --profile dashboard --profile processor up --build -d
 ```
 
 The `processor` profile adds the pipeline worker; provision its MongoDB user first
-(`deploy/provision-processor.js`, see `apps/processor/README.md`). Since 2026-11-14 this deploy
+(`deploy/scripts/provision-processor.js`, see `apps/processor/README.md`). Since 2026-11-14 this deploy
 stack on `:3090` is the only stack: the processor dataset stack (`:3100`) is no longer kept running.
 
 Open `http://localhost:3090`. `DASHBOARD_PORT` changes the published loopback port.

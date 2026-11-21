@@ -1,0 +1,63 @@
+# How to build the images of compose.yaml. CI reads it as the build overlay
+# (`build-compose-file` in .github/workflows/pipeline.yml, contract: github.com/giakiet05/ci-templates)
+# and the local stack layers it in through COMPOSE_FILE. The deploy target never sees it: a
+# `build:` section in compose.yaml would make Coolify build on the server instead of pulling the
+# images CI tested and scanned.
+#
+# Paths in `build:` are relative to this directory (Compose resolves every file from the first one,
+# deploy/); paths in x-ci are relative to the repository root.
+x-ci:
+  # Shared library without an image: linted and tested whenever it changes.
+  checks: [apps/scraper/shared]
+
+x-scraper-ci: &scraper-ci
+  # The image installs the shared library and contracts; tests run from the workspace lock.
+  watch:
+    - apps/scraper/shared/**
+    - packages/contracts/**
+    - apps/scraper/pyproject.toml
+    - apps/scraper/uv.lock
+
+services:
+  server:
+    build:
+      context: ../apps/server
+
+  server-bootstrap:
+    build:
+      context: ../apps/server
+
+  dashboard:
+    build:
+      context: ../apps/dashboard
+
+  processor:
+    build:
+      context: ..
+      dockerfile: apps/processor/Dockerfile
+    x-ci:
+      watch: ["packages/contracts/**"]
+
+  news-scraper:
+    build:
+      context: ..
+      dockerfile: apps/scraper/news/Dockerfile
+    x-ci: *scraper-ci
+
+  threads-scraper:
+    build:
+      context: ..
+      dockerfile: apps/scraper/threads/Dockerfile
+    x-ci: *scraper-ci
+
+  tiktok-scraper:
+    build:
+      context: ..
+      dockerfile: apps/scraper/tiktok/Dockerfile
+    x-ci: *scraper-ci
+
+  youtube-scraper:
+    build:
+      context: ..
+      dockerfile: apps/scraper/youtube/Dockerfile
+    x-ci: *scraper-ci

@@ -1,18 +1,26 @@
-# Local infrastructure and tools, layered on top of compose.yaml; never deployed. A deploy target
-# provides Kafka, MongoDB and media storage itself, so the app services in compose.yaml carry no
-# dependency on these containers. Always used together with compose.yaml:
+# Local stack only, never deployed: infrastructure, tools, profiles and host folders, layered on
+# compose.yaml and compose.override.yaml through COMPOSE_FILE in deploy/.env (see deploy/README.md).
+# A deploy target provides Kafka, MongoDB and media storage itself, so the app services in
+# compose.yaml carry no dependency on these containers.
 #
-#   docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml ...
-#
-# The project name stays "deploy" (the directory of compose.yaml), so existing volumes are reused.
+# The project name stays "deploy" (the project directory), so existing volumes are reused.
 services:
-  # Start order against the local infrastructure (merged into the app services of compose.yaml).
+  # App services of compose.yaml: local profiles, start order against the local infrastructure, and
+  # host folders instead of named volumes so sessions and poll reports stay visible in the repo.
+  server:
+    profiles: ["dashboard"]
+
   server-bootstrap:
+    profiles: ["dashboard"]
     depends_on:
       mongodb:
         condition: service_healthy
 
+  dashboard:
+    profiles: ["dashboard"]
+
   processor:
+    profiles: ["processor"]
     depends_on:
       kafka-init:
         condition: service_completed_successfully
@@ -20,11 +28,15 @@ services:
         condition: service_healthy
 
   news-scraper:
+    profiles: ["scrapers"]
     depends_on:
       kafka-init:
         condition: service_completed_successfully
+    volumes:
+      - ../apps/scraper/news/tmp:/app/tmp
 
   threads-scraper:
+    profiles: ["scrapers"]
     depends_on: &media-dependencies
       kafka-init:
         condition: service_completed_successfully
@@ -32,12 +44,22 @@ services:
         condition: service_healthy
       media-storage-init:
         condition: service_completed_successfully
+    volumes:
+      - ../apps/scraper/threads/.session:/app/session
+      - ../apps/scraper/threads/tmp:/app/tmp
 
   tiktok-scraper:
+    profiles: ["scrapers"]
     depends_on: *media-dependencies
+    volumes:
+      - ../apps/scraper/tiktok/.session:/app/session
+      - ../apps/scraper/tiktok/tmp:/app/tmp
 
   youtube-scraper:
+    profiles: ["scrapers"]
     depends_on: *media-dependencies
+    volumes:
+      - ../apps/scraper/youtube/tmp:/app/tmp
 
   kafka:
     image: apache/kafka:3.8.0
@@ -132,13 +154,15 @@ services:
 
   media-storage:
     build:
-      context: .
-      dockerfile: minio.Dockerfile
+      context: minio
     image: thesis-minio:RELEASE.2025-10-15T17-29-55Z
     profiles: ["scrapers"]
     restart: unless-stopped
     command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
-    env_file: [.minio.env]
+    environment: &minio-root
+      # Console administrator; the scrapers and the processor use their own keys.
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-thesis-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in deploy/.env}
     volumes:
       - minio_data:/data
     ports:
@@ -155,9 +179,14 @@ services:
   media-storage-init:
     image: thesis-minio:RELEASE.2025-10-15T17-29-55Z
     profiles: ["scrapers"]
-    env_file: [.minio.env, .media.env]
     environment:
+      <<: *minio-root
       S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+      # Creates the scrapers' read-write key and the processor's optional read-only key.
+      AWS_ACCESS_KEY_ID: ${MEDIA_S3_ACCESS_KEY_ID:?Set MEDIA_S3_ACCESS_KEY_ID in deploy/.env}
+      AWS_SECRET_ACCESS_KEY: ${MEDIA_S3_SECRET_ACCESS_KEY:?Set MEDIA_S3_SECRET_ACCESS_KEY in deploy/.env}
+      PROCESSOR_MEDIA_ACCESS_KEY: ${PROCESSOR_MEDIA_ACCESS_KEY:-}
+      PROCESSOR_MEDIA_SECRET_KEY: ${PROCESSOR_MEDIA_SECRET_KEY:-}
     depends_on:
       media-storage:
         condition: service_healthy
@@ -168,7 +197,7 @@ services:
         if ! mc admin user add local "$${AWS_ACCESS_KEY_ID}" "$${AWS_SECRET_ACCESS_KEY}" >/dev/null 2>&1; then echo MINIO_USER_FAILED >&2; exit 1; fi
         if ! mc admin policy attach local readwrite --user "$${AWS_ACCESS_KEY_ID}" >/dev/null 2>&1; then echo MINIO_POLICY_FAILED >&2; exit 1; fi
         if ! mc mb --ignore-existing "local/$${S3_BUCKET}" >/dev/null 2>&1; then echo MINIO_BUCKET_FAILED >&2; exit 1; fi
-        # Optional read-only user for the processor's OCR step (PROCESSOR_MEDIA_* in .media.env).
+        # Optional read-only user for the processor's OCR step (PROCESSOR_MEDIA_* in deploy/.env).
         if [ -n "$${PROCESSOR_MEDIA_ACCESS_KEY:-}" ]; then
           if ! mc admin user add local "$${PROCESSOR_MEDIA_ACCESS_KEY}" "$${PROCESSOR_MEDIA_SECRET_KEY}" >/dev/null 2>&1; then echo MINIO_PROCESSOR_USER_FAILED >&2; exit 1; fi
           if ! mc admin policy attach local readonly --user "$${PROCESSOR_MEDIA_ACCESS_KEY}" >/dev/null 2>&1; then

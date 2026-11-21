@@ -1,5 +1,5 @@
-// Run explicitly with mongosh inside the existing MongoDB container. Redirect
-// stdout to a new private env file (deploy/.env.processor); never print the generated credential.
+// Run explicitly with mongosh inside the existing MongoDB container. Append stdout to the private
+// deploy/.env (see deploy/README.md); never print the generated credential.
 const databaseName = 'trend_detection';
 const applicationUser = 'socitrend_processor';
 const admin = db.getSiblingDB('admin');

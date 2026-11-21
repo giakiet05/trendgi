@@ -35,6 +35,6 @@
   - Python: `ruff` với E4/E7/E9/F/B/S/I, cấu hình chung ở `/ruff.toml`.
   - Dashboard: ESLint + `tsc`.
   - Các chỗ `noqa` đều ghi lý do.
-- **Chạy local:** `docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml ...`. Project name vẫn là `deploy`, nên volume cũ vẫn dùng được.
-- **Chưa deploy:** `pipeline.yml` đang để `deploy: none`. Khi home server có Coolify và hạ tầng chung, đổi sang `deploy: coolify` và thêm secret `COOLIFY_*`. Trước đó phải tách các khối `build:` và `x-ci` ra `deploy/compose.override.yaml` và khai báo `build-compose-file`, vì Coolify tự build lại image khi thấy `build:` (ADR 0002 của ci-templates).
+- **Chạy local:** `cd deploy && docker compose --profile ... up` (`COMPOSE_FILE` trong `deploy/.env` gộp `compose.yaml`, `compose.override.yaml`, `compose.dev.yaml`; xem `deploy/README.md`). Project name vẫn là `deploy`, nên volume cũ vẫn dùng được.
+- **Chưa deploy:** `pipeline.yml` đang để `deploy: none`. Khi home server có Coolify và hạ tầng chung, đổi sang `deploy: coolify` và thêm secret `COOLIFY_*`. Các khối `build:` và `x-ci` đã tách ra `deploy/compose.override.yaml` (khai báo `build-compose-file`, 21/11/2026), vì Coolify tự build lại image khi thấy `build:` (ADR 0002 của ci-templates); `compose.yaml` cũng không còn profile, để Coolify chạy đủ mọi service.
 - **Integration test của scraper** (Kafka/S3) vẫn tự skip trong CI, vì chưa có target `test-integration` cho scraper. Server và processor đã có.
