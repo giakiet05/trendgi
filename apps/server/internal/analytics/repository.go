@@ -72,6 +72,7 @@ type storedTopic struct {
 type storedAnalysis struct {
 	Name                   *string            `bson:"name"`
 	Summary                *string            `bson:"summary"`
+	KeyPoints              []string           `bson:"key_points"`
 	Coherence              *string            `bson:"coherence"`
 	CoherenceProbabilities map[string]float64 `bson:"coherence_probabilities"`
 	Scope                  *string            `bson:"scope"`
@@ -550,7 +551,11 @@ func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
 	if probabilities == nil {
 		probabilities = map[string]float64{}
 	}
-	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, Coherence: stored.Coherence,
+	keyPoints := stored.KeyPoints
+	if keyPoints == nil {
+		keyPoints = []string{}
+	}
+	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, KeyPoints: keyPoints, Coherence: stored.Coherence,
 		CoherenceProbabilities: probabilities, Scope: stored.Scope, Flagged: stored.Flagged, Model: stored.Model,
 		AnalyzedAt: format(stored.AnalyzedAt)}
 }

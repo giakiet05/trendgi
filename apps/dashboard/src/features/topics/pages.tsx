@@ -210,7 +210,13 @@ function AnalysisPanel({ topic }: { topic: Topic }) {
   return <>
     <Panel title="LLM analysis & review" description={analysis ? `${analysis.model} · ${date(analysis.analyzed_at)}` : 'Not analyzed by LLM yet'}>
       {analysis ? (
-        analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">The model returned no summary for this topic.</p>
+        <>
+          {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">The model returned no summary for this topic.</p>}
+          {(analysis.key_points?.length ?? 0) > 0 && <>
+            <h3 className="section-label">Key points</h3>
+            <ul className="clean-list">{(analysis.key_points ?? []).map(point => <li key={point}>{point}</li>)}</ul>
+          </>}
+        </>
       ) : <p className="muted body-copy">Topics receive an automatic name, summary, coherence and category check when the Analyze topics step runs. You can still classify it manually below.</p>}
       <div className="detail-pair">
         <span>Category</span>

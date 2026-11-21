@@ -134,7 +134,7 @@ test.describe('complete demo workspace',()=>{
     await page.getByRole('button',{name:'Reset to LLM',exact:true}).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await expect(page.getByText('Classified by LLM')).toBeVisible();
-    await page.goto(`/user/topics/${flagged.id}`);await expect(page.getByText(flagged.analysis!.summary!)).toBeVisible();
+    await page.goto(`/user/topics/${flagged.id}`);await expect(page.getByText(flagged.analysis!.summary!)).toBeVisible();await expect(page.getByRole('heading',{name:'Key points'})).toBeVisible();
   });
   test('links topics to their open trend and trends back to their topic',async({page})=>{
     await page.goto('/user/topics');await expect(page.getByRole('columnheader',{name:'Assessment'})).toHaveCount(0);await expect(page.getByRole('columnheader',{name:'Quality',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'Trend',exact:true})).toBeVisible();await expect(page.locator('tbody a.badge-link').first()).toBeVisible();

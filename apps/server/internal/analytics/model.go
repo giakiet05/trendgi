@@ -78,12 +78,13 @@ type Topic struct {
 	CategoryOverride *TopicCategoryOverride `json:"category_override"`
 }
 
-// TopicAnalysis is the LLM view of a topic: a Vietnamese name and summary (Responses API) and
-// coherence and scope judgements with per-choice probabilities (Decisions API).
+// TopicAnalysis is the LLM view of a topic: a Vietnamese name, detailed summary and key points (Responses API)
+// and coherence and scope judgements with per-choice probabilities (Decisions API).
 type TopicAnalysis struct {
 	// Name and Summary are null when the model refused or the output was incomplete.
-	Name    *string `json:"name"`
-	Summary *string `json:"summary"`
+	Name      *string  `json:"name"`
+	Summary   *string  `json:"summary"`
+	KeyPoints []string `json:"key_points"`
 	// Coherence is COHERENT, MIXED or INCOHERENT; null when the question was refused.
 	Coherence              *string            `json:"coherence"`
 	CoherenceProbabilities map[string]float64 `json:"coherence_probabilities"`

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from pymongo.database import Database
 
@@ -13,6 +13,7 @@ from trend_processor.processing.topic_analysis import (
     AnalyzerIdentity,
     AnalyzerResult,
     TopicAnalyzer,
+    TopicEvidencePost,
     TopicInput,
     build_analyzer,
     identity_of,
@@ -25,6 +26,10 @@ from trend_processor.worker.schemas import JobInput
 logger = logging.getLogger("trend_processor.steps.analyze_topics")
 
 NOISE_SCOPES = frozenset({"COMMERCIAL", "CHITCHAT"})
+DISPLAY_TZ = timezone(timedelta(hours=7))
+MAX_EVIDENCE_POSTS = 18
+RECENT_PER_SOURCE = 2
+MIN_SUBSTANTIVE_CHARS = 60
 
 
 def jaccard(left: set[str], right: set[str]) -> float:
@@ -85,8 +90,8 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
     noise_scope = scope.status == "OK" and scope.choice in NOISE_SCOPES
     flagged = True if noise_scope else incoherent
     return {
-        "name": result.name, "summary": result.summary, "description_status": result.description_status,
-        "incomplete_reason": result.incomplete_reason,
+        "name": result.name, "summary": result.summary, "key_points": list(result.key_points),
+        "description_status": result.description_status, "incomplete_reason": result.incomplete_reason,
         "coherence": coherence.choice, "coherence_probabilities": coherence.probabilities,
         "coherence_confidence": coherence.confidence, "scope": scope.choice, "scope_probabilities": scope.probabilities,
         "judgement_status": {"coherence": coherence.status, "scope": scope.status}, "flagged": flagged,
@@ -168,7 +173,7 @@ class AnalyzeTopicsStep:
                         # A retry after a crash between storing the analysis and proposing; proposals are idempotent.
                         counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id)
                     continue
-                result = self._get_analyzer(llm).analyze(self._input(db, topic))
+                result = self._get_analyzer(llm).analyze(self._input(db, topic, run_id))
                 stored = analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min)
                 db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
                 counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id)
@@ -209,13 +214,101 @@ class AnalyzeTopicsStep:
             counts[key] = counts.get(key, 0) + 1
 
     @staticmethod
-    def _input(db: Database, topic: dict) -> TopicInput:
-        """Load the evidence of one topic: keywords, size, sources, representative then sampled posts."""
+    def _format_day(value: object) -> str | None:
+        """Format a stored UTC datetime or ISO string as a compact UTC+7 `dd/mm` label."""
 
-        ids = list(dict.fromkeys([*topic.get("representative_document_ids", []), *topic.get("sample_document_ids", [])]))
-        texts = {row["_id"]: row["analysis_text"] for row in db[DOCUMENTS].find({"_id": {"$in": ids}}, projection={"analysis_text": 1})}
-        return TopicInput(topic["_id"], [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],
-                          int(topic.get("size", 0)), topic.get("sources", {}), [texts[i] for i in ids if i in texts])
+        if isinstance(value, datetime):
+            dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+            return dt.astimezone(DISPLAY_TZ).strftime("%d/%m")
+        if isinstance(value, str) and value:
+            try:
+                dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(DISPLAY_TZ).strftime("%d/%m")
+        return None
+
+    @classmethod
+    def _input(cls, db: Database, topic: dict, run_id: str) -> TopicInput:
+        """Load diverse evidence for one topic: centroid representatives, recent per-source posts, and random sample.
+
+        Combining centroid representatives, source-stratified recent substantive posts, and the uniform random
+        sample keeps `coherence` judgement unbiased while giving the summary concrete multi-platform context.
+        """
+
+        rep_ids = list(dict.fromkeys(topic.get("representative_document_ids", [])))
+        sample_ids = list(dict.fromkeys(topic.get("sample_document_ids", [])))
+        seen: set[str] = set()
+        selected: list[tuple[str, str]] = []
+
+        def add(doc_id: str, role: str) -> None:
+            if doc_id in seen or len(selected) >= MAX_EVIDENCE_POSTS:
+                return
+            seen.add(doc_id)
+            selected.append((doc_id, role))
+
+        for doc_id in rep_ids:
+            add(doc_id, "representative")
+
+        # Pull up to RECENT_PER_SOURCE recent posts per platform present in this topic's latest run.
+        sources = sorted(source for source, count in topic.get("sources", {}).items() if count > 0)
+        recent_candidates: list[str] = []
+        for source in sources:
+            rows = list(db[ASSIGNMENTS].find(
+                {"run_id": run_id, "topic_id": topic["_id"], "source": source},
+                projection={"document_id": 1},
+            ).sort("published_at", -1).limit(RECENT_PER_SOURCE * 3))
+            recent_candidates.extend(row["document_id"] for row in rows if row["document_id"] not in seen)
+
+        lookup_ids = list(dict.fromkeys([*rep_ids, *sample_ids, *recent_candidates]))
+        docs = {
+            row["_id"]: row
+            for row in db[DOCUMENTS].find(
+                {"_id": {"$in": lookup_ids}},
+                projection={"analysis_text": 1, "source": 1, "published_at": 1, "collected_at": 1, "char_length": 1},
+            )
+        }
+
+        per_source_added: dict[str, int] = {}
+        # Prefer substantive recent posts first, then allow shorter recent posts if a source only has short ones.
+        for min_len in (MIN_SUBSTANTIVE_CHARS, 1):
+            for doc_id in recent_candidates:
+                doc = docs.get(doc_id)
+                if doc is None or doc_id in seen:
+                    continue
+                src = doc.get("source") or "unknown"
+                if per_source_added.get(src, 0) >= RECENT_PER_SOURCE:
+                    continue
+                text = (doc.get("analysis_text") or "").strip()
+                if len(text) < min_len:
+                    continue
+                add(doc_id, "recent")
+                per_source_added[src] = per_source_added.get(src, 0) + 1
+
+        # Fill remaining slots with the uniform random sample (preserving unbiased coherence coverage).
+        for doc_id in sample_ids:
+            if doc_id in docs:
+                add(doc_id, "sample")
+
+        posts = [
+            TopicEvidencePost(
+                text=docs[doc_id]["analysis_text"],
+                source=docs[doc_id].get("source"),
+                published_at=cls._format_day(docs[doc_id].get("published_at") or docs[doc_id].get("collected_at")),
+                role=role,
+            )
+            for doc_id, role in selected
+            if doc_id in docs and docs[doc_id].get("analysis_text")
+        ]
+        return TopicInput(
+            topic["_id"],
+            [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],
+            int(topic.get("size", 0)),
+            topic.get("sources", {}),
+            posts,
+        )
 
     def _get_analyzer(self, settings: LLMSettings) -> TopicAnalyzer:
         """Build the analyzer on first use."""

@@ -114,6 +114,7 @@ function demoTopicAnalysis(name: string, index: number, analyzedAt: string): Top
   if (index === 11) return null;
   const coherence: TopicCoherence = index === 8 ? 'INCOHERENT' : index === 3 || index === 10 ? 'MIXED' : 'COHERENT';
   const probabilities = { COHERENT: { COHERENT: .86, MIXED: .11, INCOHERENT: .03 }, MIXED: { COHERENT: .28, MIXED: .57, INCOHERENT: .15 }, INCOHERENT: { COHERENT: .06, MIXED: .24, INCOHERENT: .70 } }[coherence];
-  return { name, summary: `Các bài viết minh họa xoay quanh ${name.toLocaleLowerCase('vi')}. Đây là tóm tắt tổng hợp cho bản demo, không phải kết quả của mô hình.`,
+  return { name, summary: `Các bài viết minh họa xoay quanh ${name.toLocaleLowerCase('vi')}. Nội dung ghi nhận các mốc cập nhật chính, phản hồi cộng đồng đa nền tảng và những điểm đang thu hút tranh luận trong bản demo.`,
+    key_points: [`Tập trung vào diễn biến mới nhất liên quan đến ${name.toLocaleLowerCase('vi')}.`, 'Phản hồi từ báo chí và mạng xã hội cho thấy nhiều góc nhìn trái chiều.', 'Đây là các ý chính minh họa cho bản demo, không phải kết quả của mô hình.'],
     coherence, coherence_probabilities: probabilities, scope: index % 4 === 1 ? 'GENERAL' : 'EVENT', flagged: coherence === 'INCOHERENT', model: 'Demo analysis · synthetic', analyzed_at: analyzedAt };
 }
