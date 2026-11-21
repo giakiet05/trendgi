@@ -35,7 +35,21 @@ type ProcessingConfig struct {
 	ChangeRatio         float64
 	StableObservations  int64
 	FallingWindowsToEnd int64
+	Detection           DetectionConfig
 }
+
+// DetectionConfig holds the trend detection parameters (seasonal baseline and Poisson z-score).
+type DetectionConfig struct {
+	ZThreshold       float64
+	MinItems         int64
+	MinChannels      int64
+	BaselineDays     int64
+	MinBaselineTotal int64
+	BaselineMode     string
+}
+
+// detectionModes are the accepted PROCESSING_DETECTION_BASELINE_MODE values.
+var detectionModes = map[string]bool{"count": true, "share": true}
 
 // ScoreKeys lists the optional TrendScore parameters in docs/trend.md order.
 var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"}
@@ -68,6 +82,17 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 		ChangeRatio:         p.number("PROCESSING_CHANGE_RATIO", 1, math.Inf(1)),
 		StableObservations:  p.integer("PROCESSING_STABLE_OBSERVATIONS", 2),
 		FallingWindowsToEnd: p.integer("PROCESSING_FALLING_WINDOWS_TO_END", 1),
+		Detection: DetectionConfig{
+			ZThreshold:       p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
+			MinItems:         p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
+			MinChannels:      p.integer("PROCESSING_DETECTION_MIN_CHANNELS", 1),
+			BaselineDays:     p.integer("PROCESSING_DETECTION_BASELINE_DAYS", 1),
+			MinBaselineTotal: p.integer("PROCESSING_DETECTION_MIN_BASELINE_TOTAL", 1),
+			BaselineMode:     valueOrDefault(lookup, "PROCESSING_DETECTION_BASELINE_MODE", ""),
+		},
+	}
+	if !detectionModes[cfg.Detection.BaselineMode] {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_BASELINE_MODE must be count or share: %q", cfg.Detection.BaselineMode))
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_COVERAGE_START", ""); raw != "" {
 		start, parseErr := time.Parse(time.RFC3339, raw)
@@ -110,6 +135,13 @@ func (c ProcessingConfig) validate() error {
 	}
 	if c.TrendWindow*time.Duration(c.BaselineWindows+1) > c.ClusterWindow {
 		return fmt.Errorf("PROCESSING_TREND_WINDOW * (PROCESSING_BASELINE_WINDOWS + 1) must fit in PROCESSING_CLUSTER_WINDOW")
+	}
+	// Detection compares a window with the same slot on earlier days, so windows must tile a day.
+	if c.TrendWindow <= 0 || (24*time.Hour)%c.TrendWindow != 0 {
+		return fmt.Errorf("PROCESSING_TREND_WINDOW must divide 24h")
+	}
+	if time.Duration(c.Detection.BaselineDays)*24*time.Hour+c.TrendWindow > c.ClusterWindow {
+		return fmt.Errorf("PROCESSING_DETECTION_BASELINE_DAYS * 24h + PROCESSING_TREND_WINDOW must fit in PROCESSING_CLUSTER_WINDOW")
 	}
 	for _, key := range []string{"n_star", "k_b", "k_v"} {
 		if value, ok := c.Score[key]; ok && value <= 0 {

@@ -50,22 +50,29 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 	}, nil
 }
 
+type storedCategoryOverride struct {
+	Value     string    `bson:"value"`
+	UpdatedAt time.Time `bson:"updated_at"`
+}
+
 type storedTopic struct {
-	ID                        string           `bson:"_id"`
-	Name                      string           `bson:"name"`
-	CreatedAt                 time.Time        `bson:"created_at"`
-	Keywords                  []Keyword        `bson:"keywords"`
-	Size                      int64            `bson:"size"`
-	Sources                   map[string]int64 `bson:"sources"`
-	LastRunID                 string           `bson:"last_run_id"`
-	RepresentativeDocumentIDs []string         `bson:"representative_document_ids"`
-	SampleDocumentIDs         []string         `bson:"sample_document_ids"`
-	Analysis                  *storedAnalysis  `bson:"analysis"`
+	ID                        string                  `bson:"_id"`
+	Name                      string                  `bson:"name"`
+	CreatedAt                 time.Time               `bson:"created_at"`
+	Keywords                  []Keyword               `bson:"keywords"`
+	Size                      int64                   `bson:"size"`
+	Sources                   map[string]int64        `bson:"sources"`
+	LastRunID                 string                  `bson:"last_run_id"`
+	RepresentativeDocumentIDs []string                `bson:"representative_document_ids"`
+	SampleDocumentIDs         []string                `bson:"sample_document_ids"`
+	Analysis                  *storedAnalysis         `bson:"analysis"`
+	CategoryOverride          *storedCategoryOverride `bson:"category_override"`
 }
 
 type storedAnalysis struct {
 	Name                   *string            `bson:"name"`
 	Summary                *string            `bson:"summary"`
+	KeyPoints              []string           `bson:"key_points"`
 	Coherence              *string            `bson:"coherence"`
 	CoherenceProbabilities map[string]float64 `bson:"coherence_probabilities"`
 	Scope                  *string            `bson:"scope"`
@@ -90,26 +97,38 @@ type storedTopicObservation struct {
 	OutsideSeedRatio *float64   `bson:"outside_seed_ratio"`
 	Reasons          []string   `bson:"reasons"`
 	CoverageStart    *time.Time `bson:"coverage_start"`
+	Detection        *Detection `bson:"detection"`
+}
+
+type storedTrendAnalysis struct {
+	Title             *string             `bson:"title"`
+	Summary           *string             `bson:"summary"`
+	KeyEvents         []string            `bson:"key_events"`
+	Entities          []string            `bson:"entities"`
+	Sentiment         *SentimentBreakdown `bson:"sentiment"`
+	Risk              *string             `bson:"risk"`
+	RiskProbabilities map[string]float64  `bson:"risk_probabilities"`
+	Recommendations   []string            `bson:"recommendations"`
+	Model             string              `bson:"model"`
+	GeneratedAt       time.Time           `bson:"generated_at"`
 }
 
 type storedTrend struct {
-	ID                  string    `bson:"_id"`
-	TopicID             string    `bson:"topic_id"`
-	Title               string    `bson:"title"`
-	Status              string    `bson:"status"`
-	CreatedAt           time.Time `bson:"created_at"`
-	UpdatedAt           time.Time `bson:"updated_at"`
-	EvidenceDocumentIDs []string  `bson:"evidence_document_ids"`
+	ID                  string               `bson:"_id"`
+	TopicID             string               `bson:"topic_id"`
+	Title               string               `bson:"title"`
+	Status              string               `bson:"status"`
+	CreatedAt           time.Time            `bson:"created_at"`
+	UpdatedAt           time.Time            `bson:"updated_at"`
+	EvidenceDocumentIDs []string             `bson:"evidence_document_ids"`
+	Analysis            *storedTrendAnalysis `bson:"analysis"`
 }
 
 type storedTrendObservation struct {
 	TrendID    string           `bson:"trend_id"`
 	ObservedAt time.Time        `bson:"observed_at"`
 	Status     string           `bson:"status"`
-	Score      *float64         `bson:"score"`
-	Burst      *float64         `bson:"burst"`
-	Velocity   *float64         `bson:"velocity"`
-	Spread     *float64         `bson:"spread"`
+	Detection  *Detection       `bson:"detection"`
 	Items      int64            `bson:"items"`
 	Sources    map[string]int64 `bson:"sources"`
 	Reasons    []string         `bson:"reasons"`
@@ -192,7 +211,7 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 			Keywords: keywords, Size: topic.Size, Sources: sources, Daily: days,
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
-			Analysis: topicAnalysis(topic.Analysis)})
+			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride)})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {
@@ -203,8 +222,8 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 		if reasons == nil {
 			reasons = []string{}
 		}
-		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: o.Status, Score: o.Score,
-			Burst: o.Burst, Velocity: o.Velocity, Spread: o.Spread, Items: o.Items, Sources: sources, Reasons: reasons})
+		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: o.Status,
+			Detection: o.Detection, Items: o.Items, Sources: sources, Reasons: reasons})
 	}
 	for _, trend := range trends {
 		evidence := []string{}
@@ -218,7 +237,8 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 			observations = []TrendObservation{}
 		}
 		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: trend.Status,
-			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence})
+			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
+			Analysis: trendAnalysis(trend.Analysis)})
 	}
 	if !latest.IsZero() {
 		value := format(latest)
@@ -243,7 +263,8 @@ func topicObservation(o storedTopicObservation) TopicObservation {
 		reasons = []string{}
 	}
 	return TopicObservation{ID: o.ID, At: format(o.ObservedAt), Status: o.Status, EnoughData: o.Conditions.EnoughData, Direction: o.Direction,
-		Items: o.Items, Authors: authors, Platforms: o.Platforms, OutsideSeedRatio: o.OutsideSeedRatio, Reasons: reasons, Coverage: coverage}
+		Items: o.Items, Authors: authors, Platforms: o.Platforms, OutsideSeedRatio: o.OutsideSeedRatio, Reasons: reasons, Coverage: coverage,
+		Detection: o.Detection}
 }
 
 // dailyCounts groups each topic's member documents of its latest clustering run by local publication day and source.
@@ -479,6 +500,48 @@ func classify(ctx context.Context, operation string, err error) error {
 	}
 }
 
+// SetTopicCategory persists or clears a human review category override on one topic without modifying `analysis`.
+func (r *Repository) SetTopicCategory(ctx context.Context, topicID string, category *TopicCategory) (*TopicCategoryOverride, error) {
+	if topicID == "" {
+		return nil, ErrTopicNotFound
+	}
+	if category != nil && !category.IsValid() {
+		return nil, ErrInvalidTopicCategory
+	}
+	if category == nil {
+		result, err := r.topics.UpdateOne(ctx, bson.M{"_id": topicID}, bson.M{"$unset": bson.M{"category_override": ""}})
+		if err != nil {
+			return nil, classify(ctx, "clear topic category override", err)
+		}
+		if result.MatchedCount == 0 {
+			return nil, ErrTopicNotFound
+		}
+		return nil, nil
+	}
+	now := time.Now().UTC()
+	stored := storedCategoryOverride{Value: string(*category), UpdatedAt: now}
+	result, err := r.topics.UpdateOne(ctx, bson.M{"_id": topicID}, bson.M{"$set": bson.M{"category_override": stored}})
+	if err != nil {
+		return nil, classify(ctx, "set topic category override", err)
+	}
+	if result.MatchedCount == 0 {
+		return nil, ErrTopicNotFound
+	}
+	return &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}, nil
+}
+
+// topicCategoryOverride converts a stored human category override for the API; nil stays nil.
+func topicCategoryOverride(stored *storedCategoryOverride) *TopicCategoryOverride {
+	if stored == nil {
+		return nil
+	}
+	category := TopicCategory(stored.Value)
+	if !category.IsValid() {
+		return nil
+	}
+	return &TopicCategoryOverride{Value: category, UpdatedAt: format(stored.UpdatedAt)}
+}
+
 // topicAnalysis converts a stored analysis for the API; nil stays nil.
 func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
 	if stored == nil {
@@ -488,7 +551,39 @@ func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
 	if probabilities == nil {
 		probabilities = map[string]float64{}
 	}
-	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, Coherence: stored.Coherence,
+	keyPoints := stored.KeyPoints
+	if keyPoints == nil {
+		keyPoints = []string{}
+	}
+	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, KeyPoints: keyPoints, Coherence: stored.Coherence,
 		CoherenceProbabilities: probabilities, Scope: stored.Scope, Flagged: stored.Flagged, Model: stored.Model,
 		AnalyzedAt: format(stored.AnalyzedAt)}
+}
+
+// trendAnalysis converts a stored trend analysis for the API; nil stays nil and empty slices serialize as [].
+func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
+	if stored == nil {
+		return nil
+	}
+	keyEvents := stored.KeyEvents
+	if keyEvents == nil {
+		keyEvents = []string{}
+	}
+	entities := stored.Entities
+	if entities == nil {
+		entities = []string{}
+	}
+	recommendations := stored.Recommendations
+	if recommendations == nil {
+		recommendations = []string{}
+	}
+	riskProbs := stored.RiskProbabilities
+	if riskProbs == nil {
+		riskProbs = map[string]float64{}
+	}
+	return &TrendAnalysis{
+		Title: stored.Title, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
+		Sentiment: stored.Sentiment, Risk: stored.Risk, RiskProbabilities: riskProbs,
+		Recommendations: recommendations, Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
+	}
 }

@@ -110,6 +110,7 @@ def next_trend_status(
     *,
     inactive_streak: int,
     params: LifecycleParameters,
+    opens: bool | None = None,
 ) -> tuple[str | None, list[str]]:
     """Advance the open trend of a topic, or start one.
 
@@ -118,6 +119,9 @@ def next_trend_status(
         topic: Topic evaluation of this run.
         inactive_streak: Consecutive observations, including this one, with falling or no activity.
         params: Lifecycle thresholds.
+        opens: Trend detection's decision that the topic draws unusual attention (v0.3). It alone
+            decides whether a new episode opens; None keeps the v0.2 rule (POTENTIAL_TOPIC), which
+            backtests use to reproduce the old detector.
 
     Returns:
         New status (None when no trend exists or starts) and reasons.
@@ -127,7 +131,7 @@ def next_trend_status(
     increasing, falling = conditions["activity_increasing"], conditions["activity_falling"]
     reasons: list[str] = []
     if current is None:
-        if topic.status != "POTENTIAL_TOPIC":
+        if not (topic.status == "POTENTIAL_TOPIC" if opens is None else opens):
             return None, []
         current, reasons = "CANDIDATE", ["TREND_CREATED"]
     if current == "CANDIDATE":

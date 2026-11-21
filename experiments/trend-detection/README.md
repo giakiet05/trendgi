@@ -1,0 +1,91 @@
+# Trend detection evaluation (v0.3)
+
+Benchmark and offline evaluation for the new trend detection (seasonal baseline + Poisson z-score),
+see [v0.3.0-plan.md](../../docs/v0.3.0-plan.md) section 3.5. Everything here reads MongoDB only.
+
+## Data available (checked 2026-11-19, read-only)
+
+Observations in `trend_detection.item_observations` by collection day (UTC+7):
+
+| Collected | Observations | Note |
+| --- | --- | --- |
+| 2026-11-03 | 45,712 | The 66k ground-truth crawl |
+| 2026-11-04 | 21,105 | The 66k ground-truth crawl |
+| 2026-11-07 | 6 | Scheduler test |
+| 2026-11-10 | 877 | Manual news and Threads runs |
+
+The Kafka backlog is 0 (every message is ingested), so Kafka's 30-day retention loses nothing.
+There is **no continuous collection after 2026-11-04**: the "validation" period of the plan does
+not exist yet. Validation has to come from new data (round 0 of the plan) or, until then, from
+holding out events of the 66k crawl.
+
+Documents by publication day grow from 372 (15/10) to 5,628 (03/11) across every source, news
+included (153 to 2,631 per day). A one-off crawl sees recent days more completely than older ones,
+so raw counts rise for every topic over time. This is the crawl bias A8; gold and stock topics
+follow the same curve. The evaluation therefore compares a raw-count baseline with a
+volume-normalised one (expected count = baseline share of the topic times the current total).
+
+## Benchmark
+
+[`events.json`](events.json): six events with an onset (organ donation draft law, iPhone Duo,
+BIGBANG concert, California Fitness closures, Halloween, Olympia final) and four ongoing controls
+(France unrest, gold, stocks, crypto) that should not be detected. Start times were read from
+6-hour counts of documents matching each rule and still need Kiet's review. A topic matches an event
+when at least 30% of its members match the rule (0.5 missed topics that mix an event with related
+chatter, e.g. gym posts around the California Fitness closures).
+
+Metrics, per detector and parameter set:
+
+- Recall: events whose topic is detected in any run from 24 hours before to 48 hours after the start.
+- Delay: hours from the event start to the first such detection (negative when early).
+- False alarms per day: onsets (newly detected topics) matching no event, plus onsets of controls.
+  Unmatched topics include real news outside the benchmark, so this is an upper bound.
+
+## How to reproduce
+
+All commands run the processor image of this branch (`TAG=trend-detection`) on the deploy stack's
+`deploy_backend` network against the disposable `lab-mongo`. The scoring container is capped at 3 GB:
+an uncapped first attempt kept every document text in memory and pushed the host into OOM.
+
+1. `lab build --base-run 01a1d95c-0899-72d8-bd8e-cb88bd660935 --version v3 --since 2026-10-14T00:00:00+00:00`
+   (37,171 v3 documents).
+2. `lab run --base-run 01a1d95c-... --name detect-series-v3 --version v3 --allow-embed
+   --set 'coverage_start="2026-10-14T17:00:00+00:00"' --from 2026-10-21T00:00:00+07:00
+   --to 2026-11-04T00:00:00+07:00 --step-hours 6` (57 runs, about 1 hour; 13,754 documents embedded
+   through Modal). Run list: `experiments/lab/runs/detect-series-v3/runs.jsonl`, split into
+   `runs-first-half.jsonl` (21-28/10) and `runs-second-half.jsonl` (28/10-04/11).
+3. `lab detect --runs-file <runs> --events events.json --output reports/detect-series-v3/<part>`
+   for `full`, `first-half` and `second-half` (about 13 minutes for the full series).
+
+## Results (2026-11-19)
+
+Reports: [`reports/detect-series-v3`](reports/detect-series-v3)`/{full,first-half,second-half}` (`summary.csv` for every setting,
+`summary.json` for the best one and the references, `detections.csv` per run and topic). The grid
+covered z in {3, 4, 5, 6, 8}, min items in {5, 10, 20}, min channels in {2, 3}, count and share
+modes, and 6-hour, 24-hour and 6+24-hour windows (180 settings).
+
+Chosen on the first half, checked unchanged on the second half:
+
+| Second half | Recall | Median delay | False alarms per day |
+| --- | --- | --- | --- |
+| v0.2 rule | 1.0 | -21 h | 10.9 |
+| BERTrend baseline | 1.0 | -3 h | 10.9 |
+| New (z 6, share, 6 h) | 1.0 | 3 h | 1.3 |
+
+An earlier version of this table gave 6 h and 1.1 for the new detector; those are the numbers of
+`min_items = 20`, not of the chosen `min_items = 10`.
+
+Whole series: recall 0.83 (5 of 6) for all three detectors; false alarms per day 8.0 (v0.2), 7.9
+(BERTrend) and 0.86 (new, z 6, min items 10, min channels 3). California Fitness is missed by
+every detector: the event only became its own cluster after the 48-hour horizon. The method and the
+reading of these numbers are in [docs/trend-detection.md](../../docs/trend-detection.md).
+
+## Results on the final v0.3 code (2026-11-21)
+
+Same series and grid, rescored after the coverage gate moved to published volume
+(`min_baseline_total = 50`) and `TrendScore` was removed: [`reports/detect-series-v3-final`](reports/detect-series-v3-final)
+([REPORT.md](reports/detect-series-v3-final/REPORT.md)). The chosen setting gives the same numbers
+as on 2026-11-19 in every split, so the new coverage gate costs nothing on this data.
+
+The three files directly under `reports/detect-series-v3/` are a superseded first scoring
+(recall counted onsets only, match share 0.5, z up to 5); keep them only to compare the scoring change.

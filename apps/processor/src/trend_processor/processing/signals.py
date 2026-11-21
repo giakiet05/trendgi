@@ -112,6 +112,23 @@ def clip(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return min(high, max(low, value))
 
 
+def channel_diversity(per_channel: Counter[str]) -> float | None:
+    """Return the Gini-Simpson diversity of documents over channels.
+
+    Args:
+        per_channel: Document count per known channel.
+
+    Returns:
+        `1 - sum(share^2)`: 0 when one channel posts everything, near 1 when many channels share evenly;
+        None when no document has a known channel.
+    """
+
+    known = sum(per_channel.values())
+    if not known:
+        return None
+    return 1 - sum((count / known) ** 2 for count in per_channel.values())
+
+
 def direction_of(items: int, previous: int | None, change_ratio: float) -> str:
     """Classify the change from the previous window.
 
@@ -188,16 +205,12 @@ def _score(signals: TopicSignals, per_channel: Counter[str], params: ProcessingP
 
     reasons: list[str] = []
     score_params = params.score
-    known_items = sum(per_channel.values())
-    concentration: float | None
+    concentration = channel_diversity(per_channel)
     spread: float | None
-    if known_items:
-        concentration = 1 - sum((count / known_items) ** 2 for count in per_channel.values())
-    elif signals.items == 0:
+    if concentration is None and signals.items == 0:
         # Convention of section 12.3: an observed empty window has no dispersion and no spread.
         concentration = 0.0
-    else:
-        concentration = None
+    elif concentration is None:
         reasons.append("CHANNELS_UNKNOWN")
     if not score_params.complete:
         reasons.append("SCORE_PARAMETERS_UNSET")

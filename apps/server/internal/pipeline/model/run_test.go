@@ -44,7 +44,7 @@ func TestProcessingParametersOmitUnsetQueryGate(t *testing.T) {
 // Processing-stage step is classified as Processing (it receives evaluated_at, not offsets).
 func TestDefinitionStepsAndStages(t *testing.T) {
 	processing := []StepName{StepSelectDocuments, StepEmbedDocuments, StepFilterOffQuery, StepClusterDocuments,
-		StepMatchTopics, StepAnalyzeTopics, StepEvaluateTrends}
+		StepMatchTopics, StepAnalyzeTopics, StepEvaluateTrends, StepAnalyzeTrends}
 	for kind, preprocessing := range map[Kind][]StepName{
 		KindIngest:    {StepSealInput, StepStoreObservations, StepExtractOcr, StepBuildDocuments},
 		KindReprocess: {StepSealInput, StepExtractOcr, StepBuildDocuments},

@@ -15,7 +15,9 @@ from trend_processor.processing.topic_analysis import (
     Judgement,
     OpenAITopicAnalyzer,
     TopicDescription,
+    TopicEvidencePost,
     TopicInput,
+    clean_key_points,
     clean_queries,
     judgement_from,
     normalize_query,
@@ -109,6 +111,7 @@ class AnalyzerTests(unittest.TestCase):
                      "probabilities": [{"value": "COHERENT", "probability": 0.3}, {"value": "MIXED", "probability": 0.55},
                                        {"value": "INCOHERENT", "probability": 0.15}]}
         described = TopicDescription(name="Giá vàng tăng", summary="Bài nói về giá vàng.",
+                                     key_points=["- Giá vàng SJC tăng mạnh đầu phiên", "giá vàng sjc tăng mạnh đầu phiên", "  ", "Phản ứng người mua trên Threads"],
                                      search_queries=["Giá  Vàng hôm nay", "giá vàng hôm nay", "  ", "vàng SJC", "vàng nhẫn", "thừa"])
         client = FakeClient(decision(coherence), response(parsed=described))
         result = OpenAITopicAnalyzer(self.settings, client).analyze(TOPIC)
@@ -124,7 +127,9 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(result.scope.choice, "EVENT")
         self.assertEqual(result.usage, {"input_tokens": 1900, "cached_tokens": 300, "output_tokens": 150, "reasoning_tokens": 60})
         self.assertEqual(result.search_queries, ("giá vàng hôm nay", "vàng sjc", "vàng nhẫn"))
+        self.assertEqual(result.key_points, ("Giá vàng SJC tăng mạnh đầu phiên", "Phản ứng người mua trên Threads"))
         self.assertIn("search_queries", responded["instructions"])
+        self.assertIn("key_points", responded["instructions"])
 
     def test_refusals_and_incomplete_output(self) -> None:
         """A refused question or description is recorded per part; a truncated response is INCOMPLETE."""
@@ -140,10 +145,11 @@ class AnalyzerTests(unittest.TestCase):
 
         schema = to_strict_json_schema(TopicDescription)
         self.assertEqual((schema["type"], sorted(schema["required"]), schema["additionalProperties"]),
-                         ("object", ["name", "search_queries", "summary"], False))
+                         ("object", ["key_points", "name", "search_queries", "summary"], False))
         for spec in schema["properties"].values():
             self.assertEqual(set(spec) - {"title", "type", "description", "items"}, set())
         self.assertEqual(schema["properties"]["search_queries"]["items"], {"type": "string"})
+        self.assertEqual(schema["properties"]["key_points"]["items"], {"type": "string"})
 
     def test_queries_are_normalized_like_server_keywords(self) -> None:
         """Lowercase, collapsed whitespace, 1 to 200 characters; duplicates dropped and at most three kept."""
@@ -155,12 +161,17 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(clean_queries(["A", "a", "b", "", "c", "d"]), ("a", "b", "c"))
 
     def test_evidence_and_questions(self) -> None:
-        """Posts are clipped and whitespace-collapsed; every choice has a description."""
+        """Posts are clipped and whitespace-collapsed with optional metadata tags; every choice has a description."""
 
         evidence = render_evidence(TOPIC)
         self.assertIn("Giá vàng hôm nay tăng mạnh", evidence)
         self.assertIn("tiktok: 80", evidence)
-        self.assertLess(len(evidence), 900)
+        self.assertLess(len(evidence), 1100)
+        rich = TopicInput("topic-2", [("vàng", 0.5)], 50, {"news": 30, "threads": 20},
+                          [TopicEvidencePost("Bản tin chiều 03/11", source="news", published_at="03/11", role="representative")])
+        self.assertIn("[1] (representative | news | 03/11) Bản tin chiều 03/11", render_evidence(rich))
+        self.assertEqual(clean_key_points(["• Ý 1", "ý 1", "", "Ý 2", "Ý 3", "Ý 4", "Ý 5", "Ý 6"]),
+                         ("Ý 1", "Ý 2", "Ý 3", "Ý 4", "Ý 5"))
         for question in QUESTIONS:
             self.assertTrue(all(choice.get("description") for choice in question["choices"]))
         self.assertEqual(judgement_from(None).status, "REFUSED")
@@ -196,7 +207,10 @@ class PolicyTests(unittest.TestCase):
         stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
         self.assertIsNone(stored["flagged"])
         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
-                         (self.identity.key, "r", "topic-analysis-v2"))
+                         (self.identity.key, "r", "topic-analysis-v3"))
+        for noise_scope in ("COMMERCIAL", "CHITCHAT"):
+            noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
+            self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
 
     def test_only_coherent_unflagged_events_propose_keywords(self) -> None:
         """Proposals need COHERENT, flagged exactly False, scope EVENT and at least one query."""

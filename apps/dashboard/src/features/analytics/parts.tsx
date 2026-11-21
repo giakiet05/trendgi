@@ -1,12 +1,77 @@
+import type { ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
 import { RecordCard } from '../../components/records';
-import { Badge, Empty, SourceBadge } from '../../components/ui';
-import type { Item, Topic, TopicAnalysis, TopicKeyword } from '../../data/contracts';
+import { Badge, Empty, Panel, SourceBadge } from '../../components/ui';
+import type { Item, Topic, TopicAnalysis, TopicDetection, TopicKeyword, TopicStatus, TopicTab, Trend, TrendAnalysis } from '../../data/contracts';
 import { date, excerpt, itemTitle, number, percent, safeLink } from '../../lib/format';
 
 /** Readable topic title: the LLM name when the topic has been analyzed, otherwise its top keywords. */
 export function topicTitle(topic: Pick<Topic, 'name' | 'analysis'>): string { return topic.analysis?.name || topic.name; }
+
+/**
+ * Derive the LLM-only category bucket of a topic (ignoring any human override).
+ * @param topic Topic containing optional `analysis`.
+ * @returns `NOISE` for flagged, commercial or chit-chat clusters; `EVENT` or `GENERAL`; or `UNANALYZED`.
+ */
+export function llmTopicCategory(topic: Pick<Topic, 'analysis'>): TopicTab {
+  const analysis = topic.analysis;
+  if (!analysis) return 'UNANALYZED';
+  if (analysis.flagged || analysis.scope === 'COMMERCIAL' || analysis.scope === 'CHITCHAT') return 'NOISE';
+  if (analysis.scope === 'GENERAL') return 'GENERAL';
+  if (analysis.scope === 'EVENT') return 'EVENT';
+  return 'UNANALYZED';
+}
+
+/**
+ * Effective display bucket of a topic: human review override takes precedence over the LLM classification.
+ * @param topic Topic with optional `analysis` and `category_override`.
+ * @returns `EVENT`, `GENERAL`, `NOISE`, or `UNANALYZED`.
+ */
+export function topicCategory(topic: Pick<Topic, 'analysis' | 'category_override'>): TopicTab {
+  return topic.category_override?.value ?? llmTopicCategory(topic);
+}
+
+/**
+ * Plain-language reason a topic sits in the Noise tab.
+ * @param topic Topic in the Noise bucket.
+ * @returns Concise reason badge text.
+ */
+export function noiseReason(topic: Pick<Topic, 'analysis' | 'category_override'>): string {
+  if (topic.category_override?.value === 'NOISE') return 'Marked as noise';
+  if (topic.analysis?.scope === 'COMMERCIAL') return 'Commercial / ad';
+  if (topic.analysis?.scope === 'CHITCHAT') return 'Chit-chat';
+  if (topic.analysis?.flagged || topic.analysis?.coherence === 'INCOHERENT') return 'Incoherent cluster';
+  return 'Noise';
+}
+
+/** Cluster quality badge for a dedicated table column (Coherent, Mixed, Incoherent, or Not analyzed). */
+export function QualityBadge({ analysis }: { analysis?: TopicAnalysis | null }) {
+  if (!analysis?.coherence) return <span className="muted">Not analyzed</span>;
+  const value = analysis.flagged && analysis.coherence !== 'INCOHERENT' ? 'INCOHERENT' : analysis.coherence;
+  return <span title={coherenceOdds(analysis)}><Badge value={value}/></span>;
+}
+
+/**
+ * Readable trend title: prefer the trend's own LLM headline, then its topic's LLM name, then the raw trend title.
+ * @param trend Trend episode being rendered.
+ * @param topic Optional parent topic of the trend.
+ * @returns Display title for headings, tables, and filters.
+ */
+export function trendTitle(trend: Pick<Trend, 'title' | 'analysis'>, topic?: Pick<Topic, 'name' | 'analysis'>): string {
+  return trend.analysis?.title || topic?.analysis?.name || trend.title;
+}
+
+/**
+ * Format risk classification probabilities into one readable line for the trend analysis panel.
+ * @param analysis Trend analysis payload containing logprob-derived risk probabilities.
+ * @returns One-line probability summary, or an empty string when no probabilities were recorded.
+ */
+export function riskOdds(analysis: Pick<TrendAnalysis, 'risk_probabilities'>): string {
+  const p = analysis.risk_probabilities;
+  if (!p || !Object.keys(p).length) return '';
+  return `Low ${percent(p.LOW ?? null)} · medium ${percent(p.MEDIUM ?? null)} · high ${percent(p.HIGH ?? null)}`;
+}
 
 /** Coherence probabilities in one line, for tooltips and the analysis panel. */
 export function coherenceOdds(analysis: TopicAnalysis): string {
@@ -64,4 +129,66 @@ export function EvidenceCards({ items, empty = 'No posts available' }: { items: 
       {link && <a className="evidence-link" href={link} target="_blank" rel="noreferrer">Open original <ExternalLink size={12}/></a>}
     </RecordCard>;
   })}</div>;
+}
+
+/** Plain-language meaning of detection decisions and reason codes (docs/v0.3.0-plan.md sections 3.5, 3.9). */
+export const detectionLabels: Record<TopicDetection['decision'], string> = { TRUE: 'Unusual attention', FALSE: 'Usual activity', UNKNOWN: 'Not enough history' };
+export const detectionReasons: Record<string, string> = {
+  ABOVE_THRESHOLD: 'Posts are far above the usual level for this time of day.',
+  BELOW_THRESHOLD: 'Posts stay within the usual level for this time of day.',
+  TOO_FEW_ITEMS: 'Too few posts in the window to call it a trend.',
+  TOO_FEW_CHANNELS: 'Too few independent channels post about it.',
+  CHANNELS_UNKNOWN: 'Authors of some posts are unknown, so the channel count is undecided.',
+  FLAGGED_INCOHERENT: 'The topic mixes unrelated posts (flagged by the LLM), so it is not opened as a trend.',
+  BASELINE_UNOBSERVED: 'No posts were collected in one or more of the earlier baseline windows.',
+  BASELINE_THIN: 'Too few total posts were collected in one of the earlier windows to form a reliable baseline.',
+  COLLECTION_GAP: 'Nothing was collected in one of the earlier windows.',
+};
+export const gateNames: Record<string, string> = { coverage: 'History', volume: 'Posts', channels: 'Channels', coherent: 'Coherent' };
+
+/** Format a Poisson z-score or expected baseline count to one decimal place, preserving missing values. */
+export function formatDecimal(value: number | null | undefined): string {
+  return value == null ? '—' : number(Math.round(value * 10) / 10);
+}
+
+/**
+ * Shared trend detection panel used by both Topic Detail and Trend Detail pages.
+ * @param detection v0.3 seasonal baseline detection result, or null for pre-v0.3 observations.
+ * @param checkedAt ISO timestamp of the latest observation.
+ * @param fallback Pre-v0.3 display values when detection is absent.
+ * @param footer Optional trailing block (e.g., related topic link on Trend Detail).
+ */
+export function DetectionPanel({ detection, checkedAt, fallback, footer }: {
+  detection?: TopicDetection | null;
+  checkedAt?: string;
+  fallback?: { status?: TopicStatus; items?: number; note?: string };
+  footer?: ReactNode;
+}) {
+  if (!checkedAt) {
+    return <Panel title="Trend screening"><Empty title="Not screened yet" description="No trend evaluation has been recorded yet."/>{footer}</Panel>;
+  }
+  if (!detection) {
+    return <Panel title="Trend screening" description={`Checked ${date(checkedAt)} · recorded before v0.3 detection`}>
+      {fallback?.status && <div className="detail-pair"><span>Result</span><Badge value={fallback.status}/></div>}
+      <div className="detail-pair"><span>Posts in the latest window</span><strong>{number(fallback?.items)}</strong></div>
+      {fallback?.note && <p className="panel-note">{fallback.note}</p>}
+      {footer}
+    </Panel>;
+  }
+  const tone = detection.decision === 'TRUE' ? 'RISING' : detection.decision === 'FALSE' ? 'STABLE' : 'UNKNOWN';
+  return <Panel title="Trend screening" description={`Checked ${date(checkedAt)} · compared to this hour on earlier days`} action={<Badge value={tone}>{detectionLabels[detection.decision]}</Badge>}>
+    <div className="detection-metrics">
+      <div className="metric-tile"><span>Posts (last {detection.window_hours}h)</span><strong>{number(detection.items)}</strong></div>
+      <div className="metric-tile"><span>Usual for this hour</span><strong>{formatDecimal(detection.expected)}</strong></div>
+      <div className={`metric-tile ${detection.decision === 'TRUE' ? 'highlight' : ''}`}><span>Surprise (z-score)</span><strong>{formatDecimal(detection.z)}</strong></div>
+      <div className="metric-tile"><span>Independent channels</span><strong>{number(detection.channels)}</strong></div>
+    </div>
+    <div className="baseline-strip">
+      <span>Same window, 1–{detection.baseline_windows.length} days earlier</span>
+      <div className="baseline-values">{detection.baseline_windows.map((value, idx) => <span className="baseline-pill" key={idx}>{value == null ? 'insufficient data' : number(value)}</span>)}</div>
+    </div>
+    <div className="gate-row">{Object.entries(detection.gates).map(([gate, value]) => <Badge key={gate} value={value === 'TRUE' ? 'COMPLETED' : value === 'FALSE' ? 'FAILED' : 'UNKNOWN'}>{gateNames[gate] ?? gate}</Badge>)}</div>
+    {detection.reasons.length > 0 && <ul className="detection-reasons">{detection.reasons.map(reason => <li key={reason}>{detectionReasons[reason] ?? reason}</li>)}</ul>}
+    {footer}
+  </Panel>;
 }

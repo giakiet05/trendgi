@@ -1,0 +1,321 @@
+"""Analyze open trends with an LLM: score sentiment and risk (Decisions API), write briefing (Responses API).
+
+Mirrors `topic_analysis.py`: both calls share one deterministic evidence block for prompt caching,
+the Decisions API returns calibrated probabilities without free text, and the Responses API writes
+the Vietnamese trend briefing under a strict JSON schema.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Protocol
+
+from pydantic import BaseModel, ConfigDict
+
+from trend_processor.config import LLMSettings
+from trend_processor.processing.topic_analysis import (
+    AnalyzerIdentity,
+    Judgement,
+    clip_text,
+    judgement_from,
+    sum_usage,
+)
+
+PROMPT_VERSION = "trend-analysis-v1"
+SCHEMA_VERSION = 1
+SENTIMENT_LEVELS = ("POSITIVE", "NEUTRAL", "NEGATIVE")
+RISK_LEVELS = ("LOW", "MEDIUM", "HIGH")
+KEYWORDS_SHOWN = 10
+POST_CHARS = 600
+TITLE_MAX_CHARS = 120
+SUMMARY_MAX_CHARS = 1500
+ITEM_MAX_CHARS = 300
+ENTITY_MAX_CHARS = 80
+MAX_KEY_EVENTS = 6
+MAX_ENTITIES = 10
+MAX_RECOMMENDATIONS = 5
+
+TREND_QUESTIONS = [
+    {
+        "type": "choice",
+        "name": "sentiment",
+        "instructions": (
+            "The input describes a Vietnamese social media trend: its topic context, surge metrics, "
+            "and representative posts. Judge the dominant public sentiment expressed across the posts."
+        ),
+        "choices": [
+            {"value": "POSITIVE", "description": "Predominantly supportive, celebratory, enthusiastic or optimistic."},
+            {"value": "NEUTRAL", "description": "Mostly factual reporting, announcements, balanced discussion or mixed without a clear tilt."},
+            {"value": "NEGATIVE", "description": "Predominantly critical, angry, worried, scandal-driven or expressing dissatisfaction."},
+        ],
+    },
+    {
+        "type": "choice",
+        "name": "risk",
+        "instructions": (
+            "Judge the communication, reputational, public-safety or social-crisis risk level of this trend "
+            "for analysts and communications teams monitoring Vietnamese social media."
+        ),
+        "choices": [
+            {"value": "LOW", "description": "Routine entertainment, cultural, sports or benign public interest with minimal crisis risk."},
+            {"value": "MEDIUM", "description": "Notable controversy, policy debate, consumer complaints or market volatility worth monitoring."},
+            {"value": "HIGH", "description": "Severe crisis, scandal, public-safety incident, unrest, legal/regulatory probe or intense backlash."},
+        ],
+    },
+]
+
+TREND_INSTRUCTIONS = (
+    "You analyze trending topics on Vietnamese social media for communications and public-opinion analysts. "
+    "Read the topic context, surge metrics, and chronological evidence posts, then write in Vietnamese: "
+    "`title`, a concise readable trend headline (at most 12 words, no hashtags, no quotes); "
+    "`summary`, two to four sentences summarizing what is happening and why attention surged; "
+    "`key_events`, three to five concise chronological developments supported strictly by the posts; "
+    "`entities`, up to eight key people, organizations, brands, or places named in the posts; "
+    "and `recommendations`, two to four practical monitoring or communication actions for analysts. "
+    "Rely strictly on the provided evidence; do not invent facts, dates, or names."
+)
+
+
+# Pydantic sends this docstring to the model as the schema description, so it addresses the model.
+# Length and count limits are applied after parsing: strict schemas do not support length keywords.
+class TrendDescription(BaseModel):
+    """Vietnamese briefing of one open social media trend."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    summary: str
+    key_events: list[str]
+    entities: list[str]
+    recommendations: list[str]
+
+
+@dataclass(frozen=True)
+class TrendEvidencePost:
+    """One evidence post attached to a trend, carrying time and platform for chronological context."""
+
+    published_at: datetime | None
+    source: str
+    text: str
+
+
+@dataclass(frozen=True)
+class TrendInput:
+    """Evidence about one open trend sent to both OpenAI calls.
+
+    Attributes:
+        trend_id: Trend ID (not sent to the model).
+        topic_name: Analyzed topic name when available, otherwise topic keywords.
+        topic_summary: Analyzed topic summary, or None.
+        topic_scope: Analyzed topic scope (`EVENT`, `GENERAL`, ...), or None.
+        keywords: Top `(term, weight)` pairs of the underlying topic.
+        status: Current trend lifecycle status (`CANDIDATE`, `RISING`, ...).
+        created_at: Timestamp when the trend episode first opened.
+        detection: Latest `detection` document (z, items, expected, channels, window_hours), or None.
+        sources: Post count per platform in the latest trend observation.
+        posts: Representative and sampled posts ordered chronologically.
+    """
+
+    trend_id: str
+    topic_name: str
+    topic_summary: str | None
+    topic_scope: str | None
+    keywords: Sequence[tuple[str, float]]
+    status: str
+    created_at: datetime | None
+    detection: Mapping[str, object] | None
+    sources: Mapping[str, int]
+    posts: Sequence[TrendEvidencePost]
+
+
+@dataclass(frozen=True)
+class TrendAnalyzerResult:
+    """Outcome of analyzing one open trend."""
+
+    description_status: str
+    title: str | None
+    summary: str | None
+    key_events: tuple[str, ...]
+    entities: tuple[str, ...]
+    recommendations: tuple[str, ...]
+    incomplete_reason: str | None
+    sentiment: Judgement
+    risk: Judgement
+    usage: dict[str, int]
+
+
+class TrendAnalyzer(Protocol):
+    """Analyzes open trends; tests inject a fake."""
+
+    identity: AnalyzerIdentity
+
+    def analyze(self, trend: TrendInput) -> TrendAnalyzerResult:
+        """Analyze one open trend.
+
+        Args:
+            trend: Evidence about the trend.
+
+        Returns:
+            Briefing, sentiment/risk judgements and summed token usage.
+
+        Raises:
+            openai.APIError: The provider failed after the SDK's own retries.
+        """
+
+
+def trend_identity_of(settings: LLMSettings) -> AnalyzerIdentity:
+    """Build the trend analyzer identity from LLM settings without contacting the provider."""
+
+    return AnalyzerIdentity(settings.provider, settings.model, settings.reasoning_effort,
+                            prompt_version=PROMPT_VERSION, schema_version=SCHEMA_VERSION)
+
+
+def render_trend_evidence(trend: TrendInput) -> str:
+    """Render deterministic plain-text evidence shared by Decisions and Responses calls."""
+
+    lines = [f"Topic: {trend.topic_name}"]
+    if trend.topic_scope:
+        lines.append(f"Topic scope: {trend.topic_scope}")
+    if trend.topic_summary:
+        lines.append(f"Topic summary: {clip_text(trend.topic_summary, SUMMARY_MAX_CHARS)}")
+    if trend.keywords:
+        lines.append("Keywords: " + ", ".join(term for term, _ in trend.keywords[:KEYWORDS_SHOWN]))
+    opened = trend.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if trend.created_at else "unknown"
+    lines.append(f"Trend episode: status={trend.status}, opened_at={opened}")
+    if trend.detection:
+        z = trend.detection.get("z")
+        expected = trend.detection.get("expected")
+        z_text = f"{float(z):.2f}" if isinstance(z, (int, float)) else "unknown"
+        expected_text = f"{float(expected):.1f}" if isinstance(expected, (int, float)) else "unknown"
+        window_hours = trend.detection.get("window_hours", 6)
+        lines.append(
+            f"Latest {window_hours}h surge: {trend.detection.get('items', 0)} posts (usual {expected_text}, "
+            f"z={z_text}), {trend.detection.get('channels', 0)} independent channels"
+        )
+    if trend.sources:
+        lines.append("Sources in latest window: " + ", ".join(f"{src}: {cnt}" for src, cnt in sorted(trend.sources.items())))
+    lines.append("Evidence posts:")
+    for index, post in enumerate(trend.posts, start=1):
+        when = post.published_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if post.published_at else "undated"
+        lines.append(f"[{index}] ({post.source}, {when}) {clip_text(post.text, POST_CHARS)}")
+    return "\n".join(lines)
+
+
+def clean_items(items: Sequence[str], *, limit: int, max_chars: int) -> tuple[str, ...]:
+    """Normalize, deduplicate and bound string lists returned by the model."""
+
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in items:
+        text = clip_text(raw, max_chars)
+        if not text:
+            continue
+        key = text.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(text)
+        if len(cleaned) >= limit:
+            break
+    return tuple(cleaned)
+
+
+class OpenAITrendAnalyzer:
+    """Trend analyzer backed by the OpenAI Decisions and Responses APIs."""
+
+    def __init__(self, settings: LLMSettings, client: object | None = None) -> None:
+        """Wire the client.
+
+        Args:
+            settings: LLM settings.
+            client: OpenAI client; built lazily from `OPENAI_API_KEY` when None.
+        """
+
+        self._settings = settings
+        self._client = client
+        self.identity = trend_identity_of(settings)
+
+    def analyze(self, trend: TrendInput) -> TrendAnalyzerResult:
+        """Score sentiment and risk, then write the Vietnamese trend briefing.
+
+        Args:
+            trend: Evidence about the trend.
+
+        Returns:
+            Briefing, judgements and summed token usage.
+
+        Raises:
+            openai.APIError: A call failed after the SDK's own retries.
+        """
+
+        client = self._get_client()
+        evidence = render_trend_evidence(trend)
+        decision = client.decisions.create(model=self._settings.model, input=evidence, questions=TREND_QUESTIONS)
+        answers = {answer.name: answer for answer in decision.answers}
+        # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
+        response = client.responses.parse(
+            model=self._settings.model,
+            instructions=TREND_INSTRUCTIONS,
+            input=evidence,
+            text_format=TrendDescription,
+            reasoning={"effort": self._settings.reasoning_effort},
+            max_output_tokens=self._settings.max_output_tokens,
+            store=False,
+        )
+        status, title, summary, key_events, entities, recommendations, reason = self._briefing(response)
+        return TrendAnalyzerResult(
+            description_status=status,
+            title=title,
+            summary=summary,
+            key_events=key_events,
+            entities=entities,
+            recommendations=recommendations,
+            incomplete_reason=reason,
+            sentiment=judgement_from(answers.get("sentiment")),
+            risk=judgement_from(answers.get("risk")),
+            usage=sum_usage(decision.usage, response.usage),
+        )
+
+    @staticmethod
+    def _briefing(
+        response: object,
+    ) -> tuple[str, str | None, str | None, tuple[str, ...], tuple[str, ...], tuple[str, ...], str | None]:
+        """Read the parsed briefing, a refusal, or an incomplete response."""
+
+        for output in response.output:
+            if output.type != "message":
+                continue
+            for item in output.content:
+                if item.type == "refusal":
+                    return "REFUSED", None, None, (), (), (), None
+        if response.status == "incomplete":
+            details = response.incomplete_details
+            return "INCOMPLETE", None, None, (), (), (), details.reason if details else None
+        parsed = response.output_parsed
+        if parsed is None or not parsed.summary.strip():
+            return "INCOMPLETE", None, None, (), (), (), "empty_output"
+        title = clip_text(parsed.title, TITLE_MAX_CHARS) if parsed.title.strip() else None
+        summary = clip_text(parsed.summary, SUMMARY_MAX_CHARS)
+        key_events = clean_items(parsed.key_events, limit=MAX_KEY_EVENTS, max_chars=ITEM_MAX_CHARS)
+        entities = clean_items(parsed.entities, limit=MAX_ENTITIES, max_chars=ENTITY_MAX_CHARS)
+        recommendations = clean_items(parsed.recommendations, limit=MAX_RECOMMENDATIONS, max_chars=ITEM_MAX_CHARS)
+        return "OK", title, summary, key_events, entities, recommendations, None
+
+    def _get_client(self) -> object:
+        """Create the OpenAI client on first use (the SDK reads `OPENAI_API_KEY` itself)."""
+
+        if self._client is None:
+            from openai import OpenAI
+
+            self._client = OpenAI(timeout=float(self._settings.timeout_seconds))
+        return self._client
+
+
+def build_trend_analyzer(settings: LLMSettings) -> TrendAnalyzer:
+    """Choose the trend analyzer for the configured LLM provider."""
+
+    if settings.provider == "openai":
+        return OpenAITrendAnalyzer(settings)
+    raise ValueError(f"unknown LLM provider {settings.provider}")

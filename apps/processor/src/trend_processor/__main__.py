@@ -14,7 +14,7 @@ import json
 import logging
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from trend_processor.logs import configure_logging, log_level_from_env
@@ -54,12 +54,23 @@ def _parser() -> argparse.ArgumentParser:
     lab_build = lab_commands.add_parser("build", help="Build documents of one version in the lab for the window of a base run.")
     lab_build.add_argument("--base-run", required=True, help="Pipeline run whose window defines the items.")
     lab_build.add_argument("--version", required=True, help="Document version, e.g. v3 or an experiment variant.")
+    lab_build.add_argument("--since", type=datetime.fromisoformat, help="Earlier window start (ISO time with zone) for backtest series.")
     lab_ocr = lab_commands.add_parser("ocr", help="OCR the images of a few items of a base run's window (lab only).")
     lab_ocr.add_argument("--base-run", required=True, help="Pipeline run whose window bounds the items.")
     lab_ocr.add_argument("--limit", type=int, default=20, help="Maximum number of items whose images are read.")
     lab_ocr.add_argument("--items-file", type=Path, help="JSON Lines with content_item_id to prefer, e.g. a labeled sample.")
     lab_transcripts = lab_commands.add_parser("import-transcripts", help="Add backfilled transcripts to the lab as synthetic observations.")
     lab_transcripts.add_argument("--file", type=Path, required=True, help="Raw-event JSONL with content.transcript (backfill output).")
+    lab_evaluate = lab_commands.add_parser("evaluate", help="Run EVALUATE_TRENDS over a lab series, writing trends into the lab.")
+    lab_evaluate.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
+    lab_evaluate.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
+                              help="Parameter override, JSON value, dotted keys for nested groups (repeatable).")
+    lab_evaluate.add_argument("--analyze", action="store_true", help="Run ANALYZE_TOPICS (calls the LLM) before each evaluation.")
+    lab_detect = lab_commands.add_parser("detect", help="Score trend detectors on a lab backtest series against benchmark events.")
+    lab_detect.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
+    lab_detect.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
+    lab_detect.add_argument("--output", type=Path, required=True, help="Report directory.")
+    lab_detect.add_argument("--budget", type=float, default=2.0, help="False alarms per day allowed when picking the best setting.")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -70,6 +81,10 @@ def _parser() -> argparse.ArgumentParser:
     lab_run.add_argument("--allow-embed", action="store_true", help="Encode documents without a vector (calls Modal).")
     lab_run.add_argument("--analyze", action="store_true", help="Also run ANALYZE_TOPICS (calls the LLM).")
     lab_run.add_argument("--output", type=Path, required=True, help="Directory holding experiment folders and the UMAP cache.")
+    lab_run.add_argument("--from", dest="series_from", type=datetime.fromisoformat,
+                         help="Backtest series: first evaluation time (ISO with zone); replaces the base run's time.")
+    lab_run.add_argument("--to", dest="series_to", type=datetime.fromisoformat, help="Backtest series: last evaluation time.")
+    lab_run.add_argument("--step-hours", type=int, default=6, help="Backtest series: hours between evaluation times.")
     return parser
 
 
@@ -225,6 +240,8 @@ def _lab(args: argparse.Namespace) -> int:
         CachingReducer,
         LabRunOptions,
         build_documents,
+        evaluate_runs,
+        evaluation_series,
         import_transcripts,
         lab_settings,
         lab_target,
@@ -249,31 +266,81 @@ def _lab(args: argparse.Namespace) -> int:
         if args.lab_command == "import-transcripts":
             _print({"transcripts": import_transcripts(lab_settings(settings, target), args.file)})
             return EXIT_OK
+        if args.lab_command == "evaluate":
+            run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+            records = evaluate_runs(lab_settings(settings, target), run_ids, parse_overrides(args.overrides), analyze=args.analyze)
+            llm = [record["analysis"] for record in records if record["analysis"]]
+            _print({"runs": len(records), "trends_created": sum(record["counts"].get("trends_created", 0) for record in records),
+                    "topics_analyzed": sum(counts.get("topics_analyzed", 0) for counts in llm),
+                    "llm_input_tokens": sum(counts.get("llm_input_tokens", 0) for counts in llm),
+                    "llm_output_tokens": sum(counts.get("llm_output_tokens", 0) for counts in llm),
+                    "last": records[-1] if records else None})
+            return EXIT_OK
+        if args.lab_command == "detect":
+            return _lab_detect(args, lab_settings(settings, target))
         if args.lab_command == "build":
-            _print({"version": args.version, "built": build_documents(lab_settings(settings, target), args.base_run, args.version)})
+            _print({"version": args.version, "built": build_documents(lab_settings(settings, target), args.base_run, args.version,
+                                                                      since=args.since)})
             return EXIT_OK
         seeds = tuple(int(seed) for seed in args.seeds.split(",") if seed.strip())
-        options = LabRunOptions(base_run=args.base_run, name=args.name, seeds=seeds, overrides=parse_overrides(args.overrides),
-                                version=args.version, allow_embed=args.allow_embed, analyze=args.analyze)
+        times: list[datetime | None] = [None]
+        if args.series_from or args.series_to:
+            if not (args.series_from and args.series_to):
+                raise ValueError("--from and --to go together")
+            times = list(evaluation_series(args.series_from, args.series_to, timedelta(hours=args.step_hours)))
+        options = [LabRunOptions(base_run=args.base_run, name=args.name, seeds=seeds, overrides=parse_overrides(args.overrides),
+                                 version=args.version, allow_embed=args.allow_embed, analyze=args.analyze, evaluated_at=moment)
+                   for moment in times]
         folder = args.output / args.name
         folder.mkdir(parents=True, exist_ok=False)
     except (ValueError, FileExistsError, FileNotFoundError) as error:
         logger.error("invalid lab input: %s", error)
         return EXIT_INVALID
     reducer = CachingReducer(args.output / "umap-cache")
-    try:
-        records = run_experiment(lab_settings(settings, target), options, reducer)
-    except (ValueError, StepError) as error:
-        logger.error("lab run failed: %s", error)
-        return EXIT_FAILED
-    except Exception:
-        logger.exception("lab run failed")
-        return EXIT_FAILED
+    records: list[dict] = []
+    # A series takes hours: write each run as it finishes, so a failure keeps the runs already done.
     with (folder / "runs.jsonl").open("w", encoding="utf-8") as handle:
-        for record in records:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        try:
+            for option in options:
+                for record in run_experiment(lab_settings(settings, target), option, reducer):
+                    records.append(record)
+                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    handle.flush()
+        except (ValueError, StepError) as error:
+            logger.error("lab run failed after %d runs: %s", len(records), error)
+            return EXIT_FAILED
+        except Exception:
+            logger.exception("lab run failed after %d runs", len(records))
+            return EXIT_FAILED
     _print({"name": args.name, "runs": [record["run_id"] for record in records], "umap_cache": {"hits": reducer.hits, "misses": reducer.misses},
             "output": str(folder)})
+    return EXIT_OK
+
+
+def _lab_detect(args: argparse.Namespace, settings: object) -> int:
+    """Score the old rule, BERTrend and the new detector grid on a lab series and write the report."""
+
+    from trend_processor.detection_backtest import (
+        evaluate_series,
+        load_events,
+        load_series,
+        pick_best,
+        write_report,
+    )
+    from trend_processor.storage.mongo import connect
+
+    run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    events, share = load_events(args.events)
+    with connect(settings.mongo) as client:
+        runs = load_series(client[settings.mongo.database], run_ids, events, share)
+    if not runs:
+        logger.error("no lab runs found for %s", args.runs_file)
+        return EXIT_INVALID
+    summary, detail = evaluate_series(runs, events)
+    best = pick_best(summary, args.budget)
+    write_report(args.output, summary, detail, best, args.budget)
+    _print({"runs": len(runs), "from": runs[0].evaluated_at.isoformat(), "to": runs[-1].evaluated_at.isoformat(),
+            "best_new": best, "reference": [row for row in summary if row["detector"] in ("old", "bertrend")], "output": str(args.output)})
     return EXIT_OK
 
 

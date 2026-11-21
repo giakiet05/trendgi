@@ -1,8 +1,29 @@
 import { v7 as uuid } from 'uuid';
-import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type Source, type TopicAnalysis, type TopicCoherence, type TrendStatus } from './contracts';
+import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type Source, type TopicAnalysis, type TopicCoherence, type TopicDetection, type TrendStatus } from './contracts';
 import { demoPipelineRuns } from './demo-pipeline';
 
 const names = ['Metro và nhịp sống đô thị', 'Du lịch xanh cuối năm', 'Cà phê Việt và câu chuyện bản địa', 'Thanh toán không tiền mặt', 'Giáo dục kỹ năng số', 'An toàn thông tin cá nhân', 'Chợ phiên của người trẻ', 'Không gian đọc trong thành phố', 'Âm nhạc độc lập', 'Thói quen sống khỏe', 'Giao thông giờ cao điểm', 'Sản phẩm tái chế'];
+/**
+ * Illustrative detection of a demo topic observation: topics with an open trend stand out from their baseline in recent windows.
+ * @param index Topic index in the demo list.
+ * @param window Observation index, oldest first.
+ * @returns A detection in the live contract shape; topics without coverage stay undecided.
+ */
+function demoDetection(index: number, window: number): TopicDetection {
+  const items = 22 + index * 3 + window * 9;
+  if (index === 4 || index === 11 || window === 1) {
+    return { decision: 'UNKNOWN', z: null, items, expected: null, baseline_windows: [items - 4, null, null], channels: 12, spread: .7,
+      gates: { coverage: 'UNKNOWN', volume: 'TRUE', channels: 'TRUE', coherent: 'TRUE' }, reasons: ['BASELINE_THIN'], window_hours: 6 };
+  }
+  const trending = ['RISING', 'PEAKED', 'CANDIDATE'].includes(trendStates[index]) && window >= 2;
+  const expected = trending ? Math.round(items / 3) : items - 2;
+  const z = Number(((items - expected) / Math.sqrt(expected + 1)).toFixed(2));
+  return { decision: trending ? 'TRUE' : 'FALSE', z, items, expected,
+    baseline_windows: [expected - 2, expected, expected + 3], channels: 10 + index, spread: .72,
+    gates: { coverage: 'TRUE', volume: 'TRUE', channels: 'TRUE', coherent: index === 8 ? 'FALSE' : 'TRUE' },
+    reasons: index === 8 ? ['FLAGGED_INCOHERENT'] : [trending ? 'ABOVE_THRESHOLD' : 'BELOW_THRESHOLD'], window_hours: 6 };
+}
+
 const trendStates: TrendStatus[] = ['RISING', 'RISING', 'PEAKED', 'FALLING', 'CANDIDATE', 'RISING', 'ENDED', 'ARCHIVED', 'DISMISSED', 'PEAKED', 'FALLING', 'CANDIDATE'];
 
 /** Create relationally consistent synthetic observations, never live source claims. */
@@ -32,6 +53,7 @@ export function createDemoState(clock = new Date()): DemoState {
     outside_seed_ratio: index === 4 ? null : .32 + j * .04,
     reasons: index === 4 || index === 11 ? ['Not enough comparable observation windows.', 'Coverage is unknown for one source.'] : ['Activity observed across multiple windows.', 'Discussion includes independent authors.'],
     coverage: index === 4 || index === 11 ? 'Insufficient coverage for cross-source comparison.' : 'Three platforms have completed collection in the observation window.',
+    detection: demoDetection(index, j),
   })), analysis: demoTopicAnalysis(name, index, at(index * .2)) }));
   const items = names.flatMap((name, index) => Array.from({ length: 6 }, (_, i) => {
     const source: Source = sources[(index + i) % 4];
@@ -50,12 +72,24 @@ export function createDemoState(clock = new Date()): DemoState {
     topic.sample_ids = members.slice(3);
   }
   const trends = names.map((name, index) => ({ id: uuid(), topic_id: topicIds[index], title: name, status: trendStates[index], created_at: at(180 + index * 2), updated_at: at(index * .2),
-    observations: Array.from({ length: 8 }, (_, j) => ({ at: at((7 - j) * 6 + index * .2), status: j < 2 ? 'CANDIDATE' as const : trendStates[index], score: index === 4 || index === 11 || j === 1 ? null : Math.min(96, 28 + (11 - index) * 2 + j * (index === 3 ? 1 : 5)), burst: index === 4 || index === 11 ? null : .68, velocity: index === 4 || index === 11 ? null : .73, spread: index === 4 || index === 11 ? null : .61, items: 22 + index * 3 + j * 9, sources: { threads: 10 + j * 3, tiktok: 8 + j * 2, youtube: 4 + j, news: j * 3 }, reasons: index === 4 || index === 11 ? ['Insufficient history and coverage to calculate a score.'] : ['Illustrative demo score, not an algorithm output.'] })),
+    observations: Array.from({ length: 8 }, (_, j) => ({ at: at((7 - j) * 6 + index * .2), status: j < 2 ? 'CANDIDATE' as const : trendStates[index], detection: demoDetection(index, j), items: 22 + index * 3 + j * 9, sources: { threads: 10 + j * 3, tiktok: 8 + j * 2, youtube: 4 + j, news: j * 3 }, reasons: index === 4 || index === 11 ? ['WAITING_FOR_DATA'] : ['TREND_DETECTED'] })),
     evidence_ids: items.filter(item => item.topic_id === topicIds[index]).slice(0, 4).map(item => item.id),
-    analysis: index === 4 || index === 11 ? null : { summary: `Thảo luận về ${name.toLocaleLowerCase('vi')} xuất hiện trong nhiều nhóm nội dung. Các quan sát demo minh họa cách hệ thống theo dõi hoạt động và độ lan rộng qua thời gian.`, sentiment: { positive: index === 5 ? .18 : .52, neutral: index === 5 ? .28 : index % 3 === 0 ? .23 : .38, negative: index === 5 ? .54 : index % 3 === 0 ? .25 : .10 }, risk: index === 5 ? 'HIGH' as const : index % 3 === 0 ? 'MEDIUM' as const : 'LOW' as const, recommendations: ['Monitor changes across subsequent observation windows.', 'Read the original evidence before using analytical conclusions.'], generated_at: at(index * .2), model: 'Demo analysis · synthetic' },
+    analysis: index === 4 || index === 11 ? null : {
+      title: name,
+      summary: `Thảo luận về ${name.toLocaleLowerCase('vi')} xuất hiện trong nhiều nhóm nội dung. Các quan sát demo minh họa cách hệ thống theo dõi hoạt động và độ lan rộng qua thời gian.`,
+      key_events: [`Thảo luận về ${name.toLocaleLowerCase('vi')} bắt đầu tăng mạnh trên nhiều kênh độc lập.`, 'Các bài chia sẻ trải nghiệm và phản hồi cộng đồng xuất hiện dồn dập trong 6 giờ gần nhất.'],
+      entities: [name.split(' ').slice(0, 2).join(' '), 'Cộng đồng mạng Việt Nam'],
+      sentiment: { positive: index === 5 ? .18 : .52, neutral: index === 5 ? .28 : index % 3 === 0 ? .23 : .38, negative: index === 5 ? .54 : index % 3 === 0 ? .25 : .10 },
+      risk: index === 5 ? 'HIGH' as const : index % 3 === 0 ? 'MEDIUM' as const : 'LOW' as const,
+      risk_probabilities: index === 5 ? { LOW: .08, MEDIUM: .24, HIGH: .68 } : index % 3 === 0 ? { LOW: .22, MEDIUM: .61, HIGH: .17 } : { LOW: .78, MEDIUM: .17, HIGH: .05 },
+      recommendations: ['Monitor changes across subsequent observation windows.', 'Read the original evidence before using analytical conclusions.'],
+      generated_at: at(index * .2),
+      model: 'Demo analysis · synthetic',
+    },
   }));
   const prior = structuredClone(trends[0]);
   prior.id = uuid(); prior.title += ' · Previous episode'; prior.status = 'ENDED'; prior.created_at = at(330); prior.updated_at = at(240);
+  if (prior.analysis) prior.analysis.title = prior.title;
   prior.observations = prior.observations.map((o, i) => ({ ...o, at: at(300 - i * 6), status: 'ENDED' }));
   trends.push(prior);
   const runs = sources.flatMap((source, index) => ['COMPLETED', 'COMPLETED', 'UNKNOWN'].map((state, j) => ({ id: uuid(), command_id: uuid(), scraper_poll_id: j === 2 ? null : uuid(), source, trigger: 'MANUAL' as const, status: state as 'COMPLETED' | 'UNKNOWN', health_status: j === 2 ? null : index === 1 ? 'DEGRADED' as const : 'HEALTHY' as const, config_revision: 1, requested_at: at(j * 12 + index), started_at: at(j * 12 + index), finished_at: at(j * 12 + index - .05), counts: { targets_requested: 3, targets_failed: index === 1 ? 1 : 0, items_published: j === 2 ? 0 : 74 + index * 29 }, error: j === 2 ? { code: 'POLL_UNAVAILABLE', message: 'The outcome could not be confirmed after the scraper restarted.' } : null })));
@@ -80,6 +114,7 @@ function demoTopicAnalysis(name: string, index: number, analyzedAt: string): Top
   if (index === 11) return null;
   const coherence: TopicCoherence = index === 8 ? 'INCOHERENT' : index === 3 || index === 10 ? 'MIXED' : 'COHERENT';
   const probabilities = { COHERENT: { COHERENT: .86, MIXED: .11, INCOHERENT: .03 }, MIXED: { COHERENT: .28, MIXED: .57, INCOHERENT: .15 }, INCOHERENT: { COHERENT: .06, MIXED: .24, INCOHERENT: .70 } }[coherence];
-  return { name, summary: `Các bài viết minh họa xoay quanh ${name.toLocaleLowerCase('vi')}. Đây là tóm tắt tổng hợp cho bản demo, không phải kết quả của mô hình.`,
+  return { name, summary: `Các bài viết minh họa xoay quanh ${name.toLocaleLowerCase('vi')}. Nội dung ghi nhận các mốc cập nhật chính, phản hồi cộng đồng đa nền tảng và những điểm đang thu hút tranh luận trong bản demo.`,
+    key_points: [`Tập trung vào diễn biến mới nhất liên quan đến ${name.toLocaleLowerCase('vi')}.`, 'Phản hồi từ báo chí và mạng xã hội cho thấy nhiều góc nhìn trái chiều.', 'Đây là các ý chính minh họa cho bản demo, không phải kết quả của mô hình.'],
     coherence, coherence_probabilities: probabilities, scope: index % 4 === 1 ? 'GENERAL' : 'EVENT', flagged: coherence === 'INCOHERENT', model: 'Demo analysis · synthetic', analyzed_at: analyzedAt };
 }
