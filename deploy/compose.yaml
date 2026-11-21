@@ -14,7 +14,7 @@ x-ci:
 services:
   # Listed before server-bootstrap, which runs the same image: CI names the build after the first.
   server:
-    image: ghcr.io/giakiet05/thesis-server:${TAG:-dev}
+    image: ghcr.io/giakiet05/thesis-server:${TAG:-main}
     build:
       context: ../apps/server
     profiles: ["dashboard"]
@@ -44,7 +44,7 @@ services:
     networks: [backend]
 
   server-bootstrap:
-    image: ghcr.io/giakiet05/thesis-server:${TAG:-dev}
+    image: ghcr.io/giakiet05/thesis-server:${TAG:-main}
     build:
       context: ../apps/server
     profiles: ["dashboard"]
@@ -54,7 +54,7 @@ services:
     networks: [backend]
 
   dashboard:
-    image: ghcr.io/giakiet05/thesis-dashboard:${TAG:-dev}
+    image: ghcr.io/giakiet05/thesis-dashboard:${TAG:-main}
     build:
       context: ../apps/dashboard
     profiles: ["dashboard"]
@@ -70,7 +70,7 @@ services:
 
   # Pipeline worker: the server dispatches one step job at a time over this private API.
   processor:
-    image: ghcr.io/giakiet05/thesis-processor:${TAG:-dev}
+    image: ghcr.io/giakiet05/thesis-processor:${TAG:-main}
     build:
       context: ..
       dockerfile: apps/processor/Dockerfile
@@ -101,7 +101,7 @@ services:
     networks: [backend]
 
   news-scraper:
-    image: ghcr.io/giakiet05/thesis-news-scraper:${TAG:-dev}
+    image: ghcr.io/giakiet05/thesis-news-scraper:${TAG:-main}
     build:
       context: ..
       dockerfile: apps/scraper/news/Dockerfile
@@ -132,7 +132,7 @@ services:
       - backend
 
   threads-scraper:
-    image: ghcr.io/giakiet05/thesis-threads-scraper:${TAG:-dev}
+    image: ghcr.io/giakiet05/thesis-threads-scraper:${TAG:-main}
     build:
       context: ..
       dockerfile: apps/scraper/threads/Dockerfile
@@ -169,7 +169,7 @@ services:
       - backend
 
   tiktok-scraper:
-    image: ghcr.io/giakiet05/thesis-tiktok-scraper:${TAG:-dev}
+    image: ghcr.io/giakiet05/thesis-tiktok-scraper:${TAG:-main}
     build:
       context: ..
       dockerfile: apps/scraper/tiktok/Dockerfile
@@ -198,7 +198,7 @@ services:
       - backend
 
   youtube-scraper:
-    image: ghcr.io/giakiet05/thesis-youtube-scraper:${TAG:-dev}
+    image: ghcr.io/giakiet05/thesis-youtube-scraper:${TAG:-main}
     build:
       context: ..
       dockerfile: apps/scraper/youtube/Dockerfile
