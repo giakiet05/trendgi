@@ -30,8 +30,11 @@ from threads_scraper.timeouts import Deadline
 OLD_CARD_STREAK = 5
 
 
-def complete_card_media(page: Page, card: dict, budget: Deadline) -> dict:
-    """Inspect an incomplete carousel in a separate tab without replacing profile metrics."""
+def complete_card_media(page: Page, card: dict, budget: Deadline, *, poll_id: str | None = None) -> dict:
+    """Inspect an incomplete carousel in a separate tab without replacing profile metrics.
+
+    `poll_id` only tags the warning logged when the gallery cannot be completed.
+    """
 
     result = {**card, "images": list(card.get("images", [])), "mediaCompleteness": "PARTIAL"}
     detail = page.context.new_page()
@@ -69,7 +72,7 @@ def complete_card_media(page: Page, card: dict, budget: Deadline) -> dict:
             budget.wait(detail, 0.5)
     except (PlaywrightError, TargetUnavailableError, CrawlTimeoutError) as error:
         log_event(logging.getLogger("scraper.threads"), logging.WARNING, "media_gallery_incomplete",
-                  source=Source.THREADS, target_id=card.get("shortcode"), error_code=getattr(error, "code", "MEDIA_GALLERY_UNAVAILABLE"))
+                  source=Source.THREADS, poll_id=poll_id, target_id=card.get("shortcode"), error_code=getattr(error, "code", "MEDIA_GALLERY_UNAVAILABLE"))
     finally:
         detail.close()
     return result
@@ -78,8 +81,12 @@ def complete_card_media(page: Page, card: dict, budget: Deadline) -> dict:
 def collect_profile(
     page: Page, username: str, settings: ScraperSettings, *, poll_deadline: Deadline | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    poll_id: str | None = None,
 ) -> list[RawPostEvent]:
-    """Return at most seed_limit cards, or raise a deadline/access failure with partial data."""
+    """Return at most seed_limit cards, or raise a deadline/access failure with partial data.
+
+    `poll_id` tags collection logs (stop reason, progress) so they can be filtered per poll.
+    """
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
     try:
@@ -88,7 +95,7 @@ def collect_profile(
         budget.wait(page, 2.5)
         check_page_access(page)
         profile = profile_metadata(page.title(), page.locator("body").inner_text(timeout=budget.timeout(settings.browser_timeout_seconds) * 1000))
-        return _collect_cards(page, settings, budget, settings.seed_limit, username=username, profile=profile, on_event=on_event, on_batch=on_batch)
+        return _collect_cards(page, settings, budget, settings.seed_limit, username=username, profile=profile, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
     except PlaywrightTimeoutError:
         try:
             budget.remaining()
@@ -100,8 +107,12 @@ def collect_profile(
 def collect_keyword(
     page: Page, query: str, settings: ScraperSettings, *, poll_deadline: Deadline | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    poll_id: str | None = None,
 ) -> list[RawPostEvent]:
-    """Return keyword_limit search cards within the earlier query/poll deadline."""
+    """Return keyword_limit search cards within the earlier query/poll deadline.
+
+    `poll_id` tags collection logs (stop reason, progress) so they can be filtered per poll.
+    """
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
     parameters = {"q": query, "hl": "en"}
@@ -112,7 +123,7 @@ def collect_keyword(
         navigate(page, f"https://www.threads.com/search?{urlencode(parameters)}", budget.timeout(settings.browser_timeout_seconds))
         budget.wait(page, 2.5)
         check_page_access(page)
-        return _collect_cards(page, settings, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch)
+        return _collect_cards(page, settings, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
     except PlaywrightTimeoutError:
         try:
             budget.remaining()
@@ -125,6 +136,7 @@ def _collect_cards(
     page: Page, settings: ScraperSettings, budget: Deadline, limit: int, *, username: str | None = None,
     profile: dict | None = None, query: str | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    poll_id: str | None = None,
 ) -> list[RawPostEvent]:
     """Return capped cards on inactivity/limit, or attach partial cards to a timeout.
 
@@ -173,7 +185,7 @@ def _collect_cards(
                 if card.get("mediaCompleteness") == "PARTIAL":
                     # Checked after the age cutoff so skipped posts never open a gallery tab.
                     with finish_item():
-                        card = complete_card_media(page, card, budget)
+                        card = complete_card_media(page, card, budget, poll_id=poll_id)
                     event = card_event(card, author, profile or {}, observed_at=observed_at, query=query) or event
                 events[event["external_id"]] = event
                 if on_event is not None:
@@ -197,13 +209,13 @@ def _collect_cards(
                 stop_reason = "NO_NEW_POSTS_OBSERVED"
             if stop_reason is not None:
                 log_event(
-                    logger, logging.INFO, "collection_stopped", source=Source.THREADS,
+                    logger, logging.INFO, "collection_stopped", source=Source.THREADS, poll_id=poll_id,
                     target_id=target_id, item_count=len(events), error_code=stop_reason,
                 )
                 break
             if scans % 25 == 0:
                 log_event(
-                    logger, logging.INFO, "collection_progress", source=Source.THREADS,
+                    logger, logging.INFO, "collection_progress", source=Source.THREADS, poll_id=poll_id,
                     target_id=target_id, item_count=len(events),
                 )
             # Experiment evidence showed new cards after several unchanged scrolls.
