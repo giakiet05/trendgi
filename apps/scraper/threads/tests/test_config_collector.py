@@ -182,6 +182,20 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate.call_count, self.settings.no_progress_checks)
         self.assertEqual(logs.records[-1].error_code, "NO_NEW_POSTS_OBSERVED")
 
+    def test_stop_reason_log_carries_poll_id_for_both_collectors(self) -> None:
+        """Tag collection_stopped with the poll ID so per-poll log filters include the stop reason."""
+
+        self.links.evaluate_all.return_value = [sample_card()]
+        for collector in (collect_profile, collect_keyword):
+            with self.subTest(collector=collector.__name__):
+                with self.assertLogs("scraper.threads", level="INFO") as logs:
+                    collector(self.page, "example", self.settings, poll_id="poll-123")
+                stopped = [record for record in logs.records if record.getMessage() == "collection_stopped"]
+                self.assertEqual(len(stopped), 1)
+                self.assertEqual(stopped[0].poll_id, "poll-123")
+                self.assertEqual(stopped[0].target_id, "example" if collector is collect_profile else "keyword:example")
+                self.assertEqual(stopped[0].error_code, "NO_NEW_POSTS_OBSERVED")
+
     def test_target_timeout_preserves_partial_cards_and_clips_wait(self) -> None:
         """Stop in the active call, retaining observations collected before expiration."""
 
