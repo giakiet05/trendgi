@@ -102,6 +102,10 @@ Log in or verify manually if requested; close the setup browser when finished, o
 
 To resolve verification during API operation, start the service with both Compose files and send normal private poll commands. The UI override uses a 120-second human-verification wait, still bounded by each target's deadline. No automated slider interaction occurs.
 
+## Remote CAPTCHA viewer on the server
+
+The deployed service runs with `TIKTOK_REMOTE_DISPLAY=true` (ADR-0017): `docker/entrypoint.sh` starts Xvfb, x11vnc bound to localhost and a noVNC client on port 6080 before the API, and Chromium runs visibly on that virtual display. Open the viewer domain (behind Cloudflare Access), enter `TIKTOK_VNC_PASSWORD`, and complete any verification in the scraper's own window. No automated slider interaction occurs. Locally `compose.dev.yaml` keeps this off.
+
 ## Failure behavior and verification
 
 - `CHALLENGE_REQUIRED`: owner verification is needed; do not retry aggressively.
