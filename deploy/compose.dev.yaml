@@ -52,6 +52,11 @@ services:
   tiktok-scraper:
     profiles: ["scrapers"]
     depends_on: *media-dependencies
+    # Locally the browser is headless, or shown on the desktop by docker-compose.tiktok-ui.yml.
+    environment:
+      TIKTOK_REMOTE_DISPLAY: "false"
+      TIKTOK_HEADLESS: ${TIKTOK_HEADLESS:-true}
+      TIKTOK_CHALLENGE_WAIT_SECONDS: ${TIKTOK_CHALLENGE_WAIT_SECONDS:-0}
     volumes:
       - ../apps/scraper/tiktok/.session:/app/session
       - ../apps/scraper/tiktok/tmp:/app/tmp
@@ -83,9 +88,10 @@ services:
     volumes:
       - kafka_data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      # TCP probe of the broker port: kafka-topics.sh started a JVM on every check (~1 CPU core).
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9092"]
       interval: 5s
-      timeout: 5s
+      timeout: 3s
       retries: 20
       start_period: 10s
     networks:

@@ -152,11 +152,18 @@ services:
       <<: *media-environment
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
       KAFKA_CLIENT_ID: tiktok-scraper
+      # Visible Chromium on a virtual display with a noVNC viewer on port 6080 (ADR-0017): TikTok asks
+      # for slider verification often, and an operator completes it from a browser. The wait is still
+      # capped by each target's deadline; a timed-out challenge page stays open for later recovery.
+      TIKTOK_REMOTE_DISPLAY: ${TIKTOK_REMOTE_DISPLAY:-true}
+      TIKTOK_VNC_PASSWORD: ${TIKTOK_VNC_PASSWORD:-}
+      TIKTOK_HEADLESS: "false"
+      TIKTOK_CHALLENGE_WAIT_SECONDS: ${TIKTOK_CHALLENGE_WAIT_SECONDS:-600}
     shm_size: "1gb"
     volumes:
       - tiktok-session:/app/session
       - tiktok-tmp:/app/tmp
-    expose: ["8000"]
+    expose: ["8000", "6080"]
     healthcheck: *scraper-healthcheck
     networks: [backend, infra]
 
