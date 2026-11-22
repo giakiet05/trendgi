@@ -19,7 +19,7 @@ class SettingsTests(unittest.TestCase):
             'MAX_PAGE_BYTES': '1000', 'MAX_CAPTION_BYTES': '2000', 'MAX_EVENT_BYTES': '3000',
             'MAX_SEGMENTS': '12', 'READ_CHUNK_BYTES': '256', 'USER_AGENT': 'FixtureAgent/2',
             'ACCEPT_LANGUAGE': 'en-US', 'ALLOWED_DOMAINS': 'youtube.com, googlevideo.com',
-            'PREFER_MANUAL': 'false', 'PREFERRED_FORMAT': 'json3',
+            'PREFER_MANUAL': 'false', 'PREFERRED_FORMAT': 'json3', 'WORKERS': '8',
         }
         with patch.dict(os.environ, {'YOUTUBE_TRANSCRIPT_' + key: value for key, value in values.items()}, clear=True):
             settings = TranscriptSettings.from_environment('youtube')
@@ -29,7 +29,7 @@ class SettingsTests(unittest.TestCase):
             deadline_reserve_seconds=0, failure_threshold=7, max_page_bytes=1000,
             max_caption_bytes=2000, max_event_bytes=3000, max_segments=12, read_chunk_bytes=256,
             user_agent='FixtureAgent/2', accept_language='en-US',
-            allowed_domains=('youtube.com', 'googlevideo.com'), prefer_manual=False, preferred_format='json3',
+            allowed_domains=('youtube.com', 'googlevideo.com'), prefer_manual=False, preferred_format='json3', workers=8,
         ))
         self.assertEqual(tiktok, TranscriptSettings())
 
@@ -38,6 +38,7 @@ class SettingsTests(unittest.TestCase):
 
         invalid = [
             ('ENABLED', 'maybe'), ('PREFER_MANUAL', '1'), ('TIMEOUT_SECONDS', 'nan'),
+            ('WORKERS', '0'), ('WORKERS', '17'), ('WORKERS', '2.5'),
             ('SOCKET_TIMEOUT_SECONDS', 'inf'), ('DEADLINE_RESERVE_SECONDS', '-1'),
             ('FAILURE_THRESHOLD', '1.5'), ('MAX_PAGE_BYTES', '0'), ('MAX_CAPTION_BYTES', '-1'),
             ('MAX_EVENT_BYTES', '0'), ('MAX_SEGMENTS', '0'), ('READ_CHUNK_BYTES', '0'),

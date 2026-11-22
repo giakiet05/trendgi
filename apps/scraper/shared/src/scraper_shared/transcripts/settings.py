@@ -6,6 +6,8 @@ import os
 import re
 from dataclasses import dataclass, fields
 
+# Upper bound on concurrent transcript fetches; more mostly invites rate limiting and challenges.
+MAX_WORKERS = 16
 
 def environment_settings[T](settings_type: type[T], prefix: str) -> T:
     """Build typed dataclass settings from prefixed env vars; errors expose names only."""
@@ -13,6 +15,9 @@ def environment_settings[T](settings_type: type[T], prefix: str) -> T:
     defaults = settings_type()
     values = {}
     for item in fields(defaults):
+        # Non-init fields hold runtime state (for example caches), never deployment configuration.
+        if not item.init:
+            continue
         name = prefix + item.name.upper()
         default = getattr(defaults, item.name)
         raw = os.getenv(name)
@@ -78,6 +83,8 @@ class TranscriptSettings:
     )
     prefer_manual: bool = True
     preferred_format: str = "webvtt"
+    # Concurrent transcript fetches per batch; kept low because a challenge opens the poll's circuit.
+    workers: int = 4
 
     def __post_init__(self) -> None:
         """Reject invalid numeric budgets, language, headers or domains with safe field names."""
@@ -87,6 +94,9 @@ class TranscriptSettings:
             if name in {"enabled", "prefer_manual"}:
                 if type(value) is not bool:
                     raise ValueError(name.upper() + " must be boolean")
+            elif name == "workers":
+                if type(value) is not int or not 1 <= value <= MAX_WORKERS:
+                    raise ValueError(f"WORKERS must be an integer from 1 to {MAX_WORKERS}")
             elif name.endswith(("_bytes", "_threshold")) or name == "max_segments":
                 if type(value) is not int or value <= 0:
                     raise ValueError(name.upper() + " must be a positive integer")

@@ -260,3 +260,89 @@ class EnrichmentTests(unittest.TestCase):
                 logging.getLogger('test.transcripts'))
             enricher.enrich(video(), {}, self.deadline)
             self.assertEqual(self.client.fetch.call_args.args[0], 'https://www.youtube.com/' + expected)
+
+
+class ConcurrentEnrichmentTests(unittest.TestCase):
+    """Run batch enrichment on worker threads without corrupting poll-local state."""
+
+    def events(self, count: int) -> list[tuple[dict, dict]]:
+        """Return `count` distinct video events paired with empty metadata."""
+
+        items = []
+        for index in range(count):
+            event = video()
+            event["external_id"] = str(1000 + index)
+            items.append((event, {}))
+        return items
+
+    def enricher(self, provider: MagicMock, workers: int) -> TranscriptEnricher:
+        """Build an enricher whose caption fetch always returns one Vietnamese cue."""
+
+        client = MagicMock()
+        client.fetch.return_value = "WEBVTT\n\n00:00.000 --> 00:01.000\nGiá vàng\n"
+        return TranscriptEnricher(provider, client, TranscriptSettings(workers=workers), logging.getLogger("test.concurrent"))
+
+    def test_batch_items_are_fetched_concurrently(self) -> None:
+        """A barrier sized to the worker count only releases when all fetches overlap."""
+
+        import threading
+
+        barrier = threading.Barrier(4, timeout=5)
+        provider = MagicMock()
+        track = Track("https://www.tiktok.com/sub", "vi", None, "fixture", "webvtt")
+
+        def tracks(*_args) -> list[Track]:
+            """Block until four item fetches are in flight at once."""
+
+            barrier.wait()
+            return [track]
+
+        provider.tracks.side_effect = tracks
+        items = self.events(4)
+        self.enricher(provider, workers=4).enrich_many(items, time.monotonic() + 60)
+        self.assertEqual([event["content"]["transcript"]["status"] for event, _ in items], ["SUCCESS"] * 4)
+
+    def test_single_worker_is_sequential_and_circuit_stops_later_items(self) -> None:
+        """With one worker a challenge on the first item skips the rest, as before batching."""
+
+        provider = MagicMock()
+        provider.tracks.side_effect = TranscriptError("CHALLENGE")
+        items = self.events(3)
+        self.enricher(provider, workers=1).enrich_many(items, time.monotonic() + 60)
+        codes = [event["content"]["transcript"]["error_code"] for event, _ in items]
+        self.assertEqual(codes, ["CHALLENGE", "CIRCUIT_OPEN_CHALLENGE", "CIRCUIT_OPEN_CHALLENGE"])
+        self.assertEqual(provider.tracks.call_count, 1)
+
+    def test_concurrent_failures_still_open_circuit_and_every_item_gets_outcome(self) -> None:
+        """Threads share the breaker: no item is left without a transcript outcome."""
+
+        provider = MagicMock()
+        provider.tracks.side_effect = TranscriptError("RATE_LIMITED")
+        items = self.events(20)
+        enricher = self.enricher(provider, workers=4)
+        enricher.enrich_many(items, time.monotonic() + 60)
+        self.assertEqual(enricher._stopped, "RATE_LIMITED")
+        self.assertTrue(all(event["content"]["transcript"]["status"] == "FAILED" or
+                            event["content"]["transcript"]["error_code"] == "CIRCUIT_OPEN_RATE_LIMITED"
+                            for event, _ in items))
+        self.assertLess(provider.tracks.call_count, 20)
+
+    def test_duplicate_ids_in_one_batch_are_fetched_once(self) -> None:
+        """Deduplication holds across threads: one fetch, one DUPLICATE_OBSERVATION."""
+
+        provider = MagicMock()
+        provider.tracks.return_value = []
+        first, second = video(), video()
+        self.enricher(provider, workers=4).enrich_many([(first, {}), (second, {})], time.monotonic() + 60)
+        outcomes = sorted(event["content"]["transcript"]["error_code"] or event["content"]["transcript"]["status"]
+                          for event in (first, second))
+        self.assertEqual(outcomes, ["DUPLICATE_OBSERVATION", "NO_TRACKS_OBSERVED"])
+        self.assertEqual(provider.tracks.call_count, 1)
+
+    def test_programming_errors_propagate(self) -> None:
+        """Only TranscriptError is an item outcome; other exceptions surface to the caller."""
+
+        provider = MagicMock()
+        provider.tracks.side_effect = RuntimeError("bug")
+        with self.assertRaises(RuntimeError):
+            self.enricher(provider, workers=4).enrich_many(self.events(3), time.monotonic() + 60)
