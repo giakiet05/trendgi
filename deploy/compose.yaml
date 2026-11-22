@@ -64,6 +64,9 @@ services:
   # One-shot: creates indexes and runs opted-in migrations, then exits.
   server-bootstrap:
     image: ghcr.io/giakiet05/thesis-server:${TAG:-main}
+    # Explicit and quoted: Coolify adds `unless-stopped` to services without a policy, which
+    # restarts the finished job forever and blocks `server` (service_completed_successfully).
+    restart: "no"
     entrypoint: ["/app/bootstrap"]
     env_file: [processing.env]
     environment: *server-environment
