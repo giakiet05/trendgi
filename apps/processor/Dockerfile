@@ -4,8 +4,14 @@ FROM python:3.14-slim
 
 COPY --from=uv /uv /uvx /bin/
 
+# Bump to the current date when the CI image scan reports a fixed CVE in a Debian package: the
+# cached layer below otherwise keeps the old package. Pinning package versions instead would break
+# the build once Debian drops them from the archive.
+ARG APT_REFRESH=2026-11-22
+
 # Spark 4.2 runs on Java 17/21; procps provides `ps` used by Spark launcher scripts.
-RUN apt-get update \
+RUN echo "apt refresh ${APT_REFRESH}" \
+    && apt-get update \
     && apt-get install -y --no-install-recommends openjdk-21-jre-headless procps \
     && rm -rf /var/lib/apt/lists/*
 
