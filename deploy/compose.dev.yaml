@@ -52,6 +52,11 @@ services:
   tiktok-scraper:
     profiles: ["scrapers"]
     depends_on: *media-dependencies
+    # Locally the browser is headless, or shown on the desktop by docker-compose.tiktok-ui.yml.
+    environment:
+      TIKTOK_REMOTE_DISPLAY: "false"
+      TIKTOK_HEADLESS: ${TIKTOK_HEADLESS:-true}
+      TIKTOK_CHALLENGE_WAIT_SECONDS: ${TIKTOK_CHALLENGE_WAIT_SECONDS:-0}
     volumes:
       - ../apps/scraper/tiktok/.session:/app/session
       - ../apps/scraper/tiktok/tmp:/app/tmp
