@@ -40,7 +40,8 @@ docker compose --profile dashboard --profile processor --profile scrapers up -d 
 `COMPOSE_FILE` in `deploy/.env` layers `compose.yaml`, `compose.override.yaml` and `compose.dev.yaml`,
 so commands run from `deploy/` need no `-f`. Profiles: `dashboard` (server, bootstrap, dashboard),
 `processor`, `scrapers` (scrapers and MinIO), `tools` (kafbat-ui, mongo-express), `lab` (lab-mongo).
-The project name stays `deploy`, so existing volumes and the `deploy_backend` network are reused.
+The project name stays `deploy`, so existing volumes and the `deploy_backend` network are reused;
+Compose also creates `deploy_infra`, where Kafka, MongoDB and MinIO answer as on the deploy target.
 
 Scripts run from the repository root name the files explicitly; `deploy/.env` is still read because
 the project directory is `deploy/`:
@@ -65,9 +66,35 @@ docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/scrip
 
 Coolify runs `compose.yaml` only, from the git repository, with `TAG` moved to each release by CI
 (`.github/workflows/pipeline.yml`, `deploy: coolify`). Enter the "Deploy" section of `.env.example`
-as environment variables of the resource. `processing.env` comes from the checkout. Kafka, MongoDB
-and MinIO are separate resources; point `KAFKA_BOOTSTRAP_SERVERS`, the MongoDB URIs and
-`MEDIA_S3_ENDPOINT` at them.
+as environment variables of the resource. `processing.env` comes from the checkout.
+
+Kafka, MongoDB and MinIO are separate Coolify resources, shared with other projects. Each Coolify
+resource gets its own network, so they meet the app on one extra network, `infra`:
+
+| Resource | Joins `infra` as | Used by |
+|---|---|---|
+| MongoDB | `mongodb` | `SERVER_MONGODB_URI`, `PROCESSOR_MONGODB_URI` (as printed by the provision scripts) |
+| Kafka | `kafka` (advertised listener `kafka:9092`) | `KAFKA_BOOTSTRAP_SERVERS` default |
+| MinIO | `minio` | `MEDIA_S3_ENDPOINT` default |
+
+Create it once on the server with `docker network create infra`, then add it to the compose file of
+each infrastructure resource:
+
+```yaml
+services:
+  kafka:            # mongodb / minio: the service of that resource
+    networks:
+      infra:
+        aliases: [kafka]
+networks:
+  infra:
+    external: true
+```
+
+Coolify's shared `coolify` network is not used for this: every resource registers its service names
+there, so `server` or `dashboard` could resolve to another app's container. Locally,
+`compose.dev.yaml` creates the network (`deploy_infra`) and joins the local containers under the same
+names.
 
 ## Moving from the old env files (before 2026-11-21)
 

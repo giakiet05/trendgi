@@ -27,5 +27,7 @@ jobs:
     with:
       compose-file: deploy/compose.yaml
       build-compose-file: deploy/compose.override.yaml
-      deploy: none # switch to coolify once the home server deployment exists
+      # Release tags (v*) deploy to the home server's Coolify. Needs the repository secrets
+      # COOLIFY_API_URL, COOLIFY_TOKEN and COOLIFY_APP_UUID (contract: ci-templates deploy-coolify).
+      deploy: coolify
     secrets: inherit
