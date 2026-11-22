@@ -59,9 +59,10 @@ services:
     build:
       context: ../../apps/server
     entrypoint: ["/app/bootstrap"]
-    env_file: [../processing.env]
     environment: &server-environment
       APP_ENV: production
+      # No processor in this stack.
+      PROCESSING_ENABLED: "false"
       MONGODB_URI: mongodb://mongodb:27017
       MONGODB_DATABASE: schedtest
       MONGODB_CONNECT_TIMEOUT: 10s
@@ -79,7 +80,6 @@ services:
   server:
     build:
       context: ../../apps/server
-    env_file: [../processing.env]
     environment: *server-environment
     depends_on:
       server-bootstrap:
