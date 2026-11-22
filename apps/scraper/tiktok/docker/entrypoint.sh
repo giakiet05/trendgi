@@ -11,6 +11,33 @@
 # a scraper that cannot show its challenges.
 set -euo pipefail
 
+# log LEVEL MESSAGE: one JSON line on stderr, matching the scraper's structured logs.
+log() {
+  printf '{"time":"%s","level":"%s","msg":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >&2
+}
+
+# clear_stale_profile_locks: remove Chromium's Singleton* links from the persistent profile.
+#
+# Chromium records the owning hostname in SingletonLock. A container killed while Chromium runs (a
+# redeploy) leaves the link behind, and the next container, with a new hostname, sees the profile as
+# used by another computer and refuses to start. Cross-process exclusion is the scraper's own
+# .scraper.lock, so the links are removed only while that lock can be taken (no other scraper owns the
+# profile); a busy lock leaves everything in place and the scraper reports SESSION_IN_USE itself.
+clear_stale_profile_locks() {
+  local dir="${TIKTOK_SESSION_DIR:-/app/session}" fd
+  [[ -d "$dir" ]] || return 0
+  exec {fd}>>"$dir/.scraper.lock"
+  if flock -n "$fd"; then
+    rm -f -- "$dir/SingletonLock" "$dir/SingletonCookie" "$dir/SingletonSocket"
+    flock -u "$fd"
+  else
+    log WARN "TikTok session is in use, keeping Chromium profile locks"
+  fi
+  exec {fd}>&-
+}
+
+clear_stale_profile_locks
+
 if [[ "${TIKTOK_REMOTE_DISPLAY:-false}" != "true" ]]; then
   exec uvicorn tiktok_scraper.api.app:app "$@"
 fi
@@ -23,11 +50,6 @@ fi
 display_number="${TIKTOK_DISPLAY_NUMBER:-99}"
 display=":${display_number}"
 socket="/tmp/.X11-unix/X${display_number}"
-
-# log LEVEL MESSAGE: one JSON line on stderr, matching the scraper's structured logs.
-log() {
-  printf '{"time":"%s","level":"%s","msg":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >&2
-}
 
 # Leave room around Chromium's 1280x900 viewport for the window frame and toolbar.
 Xvfb "$display" -screen 0 "${TIKTOK_DISPLAY_SIZE:-1440x1080}x24" -nolisten tcp &
