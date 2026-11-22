@@ -8,12 +8,12 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI
+from scraper_shared.api.commands import runtime_defaults
+from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.logging import configure_logging, log_event
+from scraper_shared.media import archive_from_environment
 from trend_contracts import Source
 
-from scraper_shared.media import archive_from_environment
-from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
-from scraper_shared.api.commands import runtime_defaults
-from scraper_shared.logging import configure_logging, log_event
 from threads_scraper.api.routes import ApiRuntime, router
 from threads_scraper.api.worker import PollManager
 from threads_scraper.config import load_settings

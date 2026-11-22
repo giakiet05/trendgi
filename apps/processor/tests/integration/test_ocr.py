@@ -14,7 +14,13 @@ from trend_processor.steps.base import StepContext
 from trend_processor.steps.build_documents import build_partition
 from trend_processor.steps.extract_ocr import ExtractOcrStep
 from trend_processor.storage.media import ImageNotReadable
-from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
+from trend_processor.storage.mongo import (
+    DOCUMENTS,
+    ITEMS,
+    OBSERVATIONS,
+    connect,
+    ensure_indexes,
+)
 from trend_processor.storage.ocr import MEDIA_OCR
 from trend_processor.worker.schemas import JobInput
 

@@ -1,12 +1,20 @@
 """Adapt the experiment's URL validation and embedded-detail mapping to shared contracts."""
 
-from datetime import datetime, timezone
 import re
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from uuid import uuid7
 
 from scraper_shared.media import image_reference
-from trend_contracts import RAW_POST_SCHEMA_VERSION, ContentType, DiscoveryMethod, DiscoveryScope, MetricMethod, RawPostEvent, Source
+from trend_contracts import (
+    RAW_POST_SCHEMA_VERSION,
+    ContentType,
+    DiscoveryMethod,
+    DiscoveryScope,
+    MetricMethod,
+    RawPostEvent,
+    Source,
+)
 
 
 def utc_now() -> str:

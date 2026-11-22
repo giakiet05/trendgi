@@ -1,14 +1,14 @@
 """Check CLI composition and selection without contacting external systems."""
 
-from contextlib import ExitStack
 import unittest
+from contextlib import ExitStack
 from unittest.mock import patch
 
+from test_config_parser import CHANNEL
 from trend_contracts import HealthStatus
 from youtube_scraper.config import ScraperSettings
 from youtube_scraper.errors import YouTubeError
 from youtube_scraper.main import main
-from test_config_parser import CHANNEL
 
 
 class CliTests(unittest.TestCase):

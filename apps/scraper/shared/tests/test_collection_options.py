@@ -1,18 +1,22 @@
 """Test strict, immutable collection flags without a browser or storage connection."""
 
-from dataclasses import replace
 import logging
 import os
 import unittest
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 from uuid import uuid7
 
-from trend_contracts import Source
 from scraper_shared.api.commands import PollCommand
-from scraper_shared.api.enrichment import collection_defaults, poll_transcripts, validate_image_storage
+from scraper_shared.api.enrichment import (
+    collection_defaults,
+    poll_transcripts,
+    validate_image_storage,
+)
 from scraper_shared.media import archive_from_environment
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.transcripts.settings import TranscriptSettings
+from trend_contracts import Source
 
 
 class CollectionOptionTests(unittest.TestCase):

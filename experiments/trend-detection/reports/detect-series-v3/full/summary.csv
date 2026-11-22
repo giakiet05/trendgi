@@ -1,0 +1,183 @@
+detector,recall,events_found,events,median_delay_hours,false_alarms_per_day,unmatched_onsets,control_onsets,onsets
+old,0.833,5,6,-18.0,8.0,90,22,144
+bertrend,0.833,5,6,0.0,7.86,93,17,128
+"new:z_threshold=3.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,-12.0,8.21,94,21,142
+"new:z_threshold=3.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,-6.0,8.5,103,16,141
+"new:z_threshold=3.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,-12.0,9.07,111,16,153
+"new:z_threshold=3.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,-12.0,4.57,49,15,83
+"new:z_threshold=3.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,0.0,4.93,58,11,85
+"new:z_threshold=3.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,-12.0,6.14,73,13,106
+"new:z_threshold=3.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,-12.0,8.21,94,21,142
+"new:z_threshold=3.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,-6.0,8.5,103,16,141
+"new:z_threshold=3.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,-12.0,9.07,111,16,153
+"new:z_threshold=3.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,-12.0,4.57,49,15,83
+"new:z_threshold=3.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,0.0,4.93,58,11,85
+"new:z_threshold=3.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,-12.0,6.14,73,13,106
+"new:z_threshold=3.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,0.0,8.43,97,21,144
+"new:z_threshold=3.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,-6.0,8.5,103,16,141
+"new:z_threshold=3.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,-6.0,9.0,111,15,152
+"new:z_threshold=3.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,4.21,45,14,77
+"new:z_threshold=3.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,0.0,4.93,58,11,85
+"new:z_threshold=3.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,0.0,5.86,70,12,101
+"new:z_threshold=3.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,0.0,8.43,97,21,144
+"new:z_threshold=3.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,-6.0,8.5,103,16,141
+"new:z_threshold=3.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,-6.0,9.0,111,15,152
+"new:z_threshold=3.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,4.21,45,14,77
+"new:z_threshold=3.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,0.0,4.93,58,11,85
+"new:z_threshold=3.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,0.0,5.86,70,12,101
+"new:z_threshold=3.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,0.0,7.0,80,18,124
+"new:z_threshold=3.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,-6.0,8.5,103,16,141
+"new:z_threshold=3.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,-6.0,8.79,108,15,149
+"new:z_threshold=3.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,3.36,35,12,64
+"new:z_threshold=3.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,0.0,4.93,58,11,85
+"new:z_threshold=3.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,0.0,5.43,65,11,95
+"new:z_threshold=3.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,0.0,7.0,80,18,124
+"new:z_threshold=3.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,-6.0,8.5,103,16,141
+"new:z_threshold=3.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,-6.0,8.79,108,15,149
+"new:z_threshold=3.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,3.36,35,12,64
+"new:z_threshold=3.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,0.0,4.93,58,11,85
+"new:z_threshold=3.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,0.0,5.43,65,11,95
+"new:z_threshold=4.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,6.36,74,15,110
+"new:z_threshold=4.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,7.21,86,15,122
+"new:z_threshold=4.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,7.79,92,17,133
+"new:z_threshold=4.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,2.71,27,11,53
+"new:z_threshold=4.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,3.79,42,11,67
+"new:z_threshold=4.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,4.86,54,14,84
+"new:z_threshold=4.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,6.36,74,15,110
+"new:z_threshold=4.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,7.21,86,15,122
+"new:z_threshold=4.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,7.79,92,17,133
+"new:z_threshold=4.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,2.71,27,11,53
+"new:z_threshold=4.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,3.79,42,11,67
+"new:z_threshold=4.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,4.86,54,14,84
+"new:z_threshold=4.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,6.29,74,14,109
+"new:z_threshold=4.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,7.21,86,15,122
+"new:z_threshold=4.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,7.64,91,16,131
+"new:z_threshold=4.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,2.64,27,10,52
+"new:z_threshold=4.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,3.79,42,11,67
+"new:z_threshold=4.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,4.79,54,13,83
+"new:z_threshold=4.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,6.29,74,14,109
+"new:z_threshold=4.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,7.21,86,15,122
+"new:z_threshold=4.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,7.64,91,16,131
+"new:z_threshold=4.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,2.64,27,10,52
+"new:z_threshold=4.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,3.79,42,11,67
+"new:z_threshold=4.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,4.79,54,13,83
+"new:z_threshold=4.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,5.14,61,11,94
+"new:z_threshold=4.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,7.21,86,15,122
+"new:z_threshold=4.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,7.57,90,16,130
+"new:z_threshold=4.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,1.93,18,9,42
+"new:z_threshold=4.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,3.79,42,11,67
+"new:z_threshold=4.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,4.21,47,12,75
+"new:z_threshold=4.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,5.14,61,11,94
+"new:z_threshold=4.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,7.21,86,15,122
+"new:z_threshold=4.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,7.57,90,16,130
+"new:z_threshold=4.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,1.93,18,9,42
+"new:z_threshold=4.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,3.79,42,11,67
+"new:z_threshold=4.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,4.21,47,12,75
+"new:z_threshold=5.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,4.14,50,8,75
+"new:z_threshold=5.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,6.29,73,15,109
+"new:z_threshold=5.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,6.86,80,16,118
+"new:z_threshold=5.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,1.5,14,7,32
+"new:z_threshold=5.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,2.86,33,7,56
+"new:z_threshold=5.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,3.14,36,8,60
+"new:z_threshold=5.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,4.14,50,8,75
+"new:z_threshold=5.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,6.29,73,15,109
+"new:z_threshold=5.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,6.86,80,16,118
+"new:z_threshold=5.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,1.5,14,7,32
+"new:z_threshold=5.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,2.86,33,7,56
+"new:z_threshold=5.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,3.14,36,8,60
+"new:z_threshold=5.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,4.14,50,8,75
+"new:z_threshold=5.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,6.29,73,15,109
+"new:z_threshold=5.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,6.86,80,16,118
+"new:z_threshold=5.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,1.5,14,7,32
+"new:z_threshold=5.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,2.86,33,7,56
+"new:z_threshold=5.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,3.21,37,8,61
+"new:z_threshold=5.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,4.14,50,8,75
+"new:z_threshold=5.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,6.29,73,15,109
+"new:z_threshold=5.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,6.86,80,16,118
+"new:z_threshold=5.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,1.5,14,7,32
+"new:z_threshold=5.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,2.86,33,7,56
+"new:z_threshold=5.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,3.21,37,8,61
+"new:z_threshold=5.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,3.36,40,7,64
+"new:z_threshold=5.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,6.29,73,15,109
+"new:z_threshold=5.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,6.64,77,16,115
+"new:z_threshold=5.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,1.21,10,7,29
+"new:z_threshold=5.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,2.86,33,7,56
+"new:z_threshold=5.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,3.07,35,8,59
+"new:z_threshold=5.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,3.36,40,7,64
+"new:z_threshold=5.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,0.0,6.29,73,15,109
+"new:z_threshold=5.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,0.0,6.64,77,16,115
+"new:z_threshold=5.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,1.21,10,7,29
+"new:z_threshold=5.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,2.86,33,7,56
+"new:z_threshold=5.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,3.07,35,8,59
+"new:z_threshold=6.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,3.43,41,7,62
+"new:z_threshold=6.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,5.14,62,10,87
+"new:z_threshold=6.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,5.64,69,10,94
+"new:z_threshold=6.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.93,8,5,22
+"new:z_threshold=6.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,1.93,23,4,39
+"new:z_threshold=6.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,2.07,23,6,41
+"new:z_threshold=6.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,3.43,41,7,62
+"new:z_threshold=6.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,5.14,62,10,87
+"new:z_threshold=6.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,5.64,69,10,94
+"new:z_threshold=6.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.93,8,5,22
+"new:z_threshold=6.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,1.93,23,4,39
+"new:z_threshold=6.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,2.07,23,6,41
+"new:z_threshold=6.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,3.36,40,7,61
+"new:z_threshold=6.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,5.14,62,10,87
+"new:z_threshold=6.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,5.71,70,10,95
+"new:z_threshold=6.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.86,7,5,21
+"new:z_threshold=6.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,1.93,23,4,39
+"new:z_threshold=6.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,2.14,24,6,42
+"new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,3.36,40,7,61
+"new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,5.14,62,10,87
+"new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,5.71,70,10,95
+"new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.86,7,5,21
+"new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,1.93,23,4,39
+"new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,2.14,24,6,42
+"new:z_threshold=6.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,2.71,31,7,53
+"new:z_threshold=6.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,5.14,62,10,87
+"new:z_threshold=6.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,5.43,66,10,91
+"new:z_threshold=6.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.64,5,4,20
+"new:z_threshold=6.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,1.93,23,4,39
+"new:z_threshold=6.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,2.07,24,5,41
+"new:z_threshold=6.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,2.71,31,7,53
+"new:z_threshold=6.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,5.14,62,10,87
+"new:z_threshold=6.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,5.43,66,10,91
+"new:z_threshold=6.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.64,5,4,20
+"new:z_threshold=6.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,1.93,23,4,39
+"new:z_threshold=6.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,2.07,24,5,41
+"new:z_threshold=8.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,1.29,15,3,31
+"new:z_threshold=8.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,2.43,28,6,49
+"new:z_threshold=8.0,min_items=5,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,2.79,33,6,55
+"new:z_threshold=8.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.43,4,2,15
+"new:z_threshold=8.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,0.93,11,2,21
+"new:z_threshold=8.0,min_items=5,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,1.07,12,3,23
+"new:z_threshold=8.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,1.29,15,3,31
+"new:z_threshold=8.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,2.43,28,6,49
+"new:z_threshold=8.0,min_items=5,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,2.79,33,6,55
+"new:z_threshold=8.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.43,4,2,15
+"new:z_threshold=8.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,0.93,11,2,21
+"new:z_threshold=8.0,min_items=5,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,1.07,12,3,23
+"new:z_threshold=8.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,1.29,15,3,31
+"new:z_threshold=8.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,2.43,28,6,49
+"new:z_threshold=8.0,min_items=10,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,2.79,33,6,55
+"new:z_threshold=8.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.43,4,2,15
+"new:z_threshold=8.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,0.93,11,2,21
+"new:z_threshold=8.0,min_items=10,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,1.07,12,3,23
+"new:z_threshold=8.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,1.29,15,3,31
+"new:z_threshold=8.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,2.43,28,6,49
+"new:z_threshold=8.0,min_items=10,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,2.79,33,6,55
+"new:z_threshold=8.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.43,4,2,15
+"new:z_threshold=8.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,0.93,11,2,21
+"new:z_threshold=8.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,1.07,12,3,23
+"new:z_threshold=8.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,1.14,13,3,30
+"new:z_threshold=8.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,2.43,28,6,49
+"new:z_threshold=8.0,min_items=20,min_channels=2,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,2.79,33,6,55
+"new:z_threshold=8.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.36,3,2,15
+"new:z_threshold=8.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,0.93,11,2,21
+"new:z_threshold=8.0,min_items=20,min_channels=2,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,1.07,12,3,23
+"new:z_threshold=8.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=()",0.833,5,6,6.0,1.14,13,3,30
+"new:z_threshold=8.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(24,)",0.833,5,6,6.0,2.43,28,6,49
+"new:z_threshold=8.0,min_items=20,min_channels=3,baseline_mode=count,windows_hours=(6, 24)",0.833,5,6,6.0,2.79,33,6,55
+"new:z_threshold=8.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=()",0.833,5,6,6.0,0.36,3,2,15
+"new:z_threshold=8.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(24,)",0.833,5,6,6.0,0.93,11,2,21
+"new:z_threshold=8.0,min_items=20,min_channels=3,baseline_mode=share,windows_hours=(6, 24)",0.833,5,6,6.0,1.07,12,3,23

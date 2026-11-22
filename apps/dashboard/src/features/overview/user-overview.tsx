@@ -7,7 +7,7 @@ import { Badge, Empty, PageHeading, Panel, Stat, QueryState } from '../../compon
 import { ActivityBars, DailySourceBars, SourceChart, SourceMix } from '../../components/charts';
 import { date, number } from '../../lib/format';
 import { filterTrends, noTrendsYet, TrendTable } from '../trends/pages';
-import { topicTitle } from '../analytics/parts';
+import { formatDecimal, topicTitle, trendTitle } from '../analytics/parts';
 
 /** Sum per-source counts of all topics: posts that belong to some topic. */
 function sourceTotals(topics: Topic[]): Partial<Record<Source, number>> {
@@ -29,8 +29,9 @@ function mergedDays(topics: Topic[]): TopicDay[] {
 export function UserOverview() {
   const { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
-  const trends = filterTrends(data.trends, data.items, new URLSearchParams());
+  const trends = filterTrends(data.trends, data.items, new URLSearchParams('status=ALL'), data.topics);
   const rising = trends.filter(t => t.status === 'RISING'), highlight = rising[0];
+  const highlightTopic = highlight ? data.topics.find(t => t.id === highlight.topic_id) : undefined;
   const largest = [...data.topics].sort((a, b) => b.size - a.size).slice(0, 6);
   const posts = data.topics.reduce((sum, topic) => sum + topic.size, 0);
   const days = mergedDays(data.topics);
@@ -56,11 +57,11 @@ export function UserOverview() {
     {trends.length ? <div className="two-col wide-left">
       <Panel title="Rising trend" action={<Link className="text-link" to="/user/trends?status=RISING">All rising <ArrowRight size={14}/></Link>}>
         {highlight ? <RecordCard as="div" className="spotlight" to={`/user/trends/${highlight.id}`}>
-          <div><Badge value={highlight.status}/><Link to={`/user/trends/${highlight.id}`}><h2>{highlight.title}</h2></Link><p>{highlight.analysis?.summary || 'Not analyzed yet.'}</p></div>
-          <div className="spotlight-score"><span>{highlight.observations.at(-1)?.score == null ? '—' : number(highlight.observations.at(-1)?.score)}</span><small>TrendScore</small><ActivityBars data={highlight.observations.map(o => ({ at: o.at, items: o.items }))}/></div>
+          <div><Badge value={highlight.status}/><Link to={`/user/trends/${highlight.id}`}><h2>{trendTitle(highlight, highlightTopic)}</h2></Link><p>{highlight.analysis?.summary || 'Not analyzed yet.'}</p></div>
+          <div className="spotlight-score"><span>{formatDecimal(highlight.observations.at(-1)?.detection?.z)}</span><small>Surprise (z)</small><ActivityBars data={highlight.observations.map(o => ({ at: o.at, items: o.items }))}/></div>
         </RecordCard> : <Empty title="No rising trend" description="No trend is currently in the RISING state."/>}
       </Panel>
-      <Panel title="Recently updated trends" action={<Link className="text-link" to="/user/trends">All trends <ArrowRight size={14}/></Link>}><TrendTable trends={trends.slice(0, 5)} compact/></Panel>
+      <Panel title="Recently updated trends" action={<Link className="text-link" to="/user/trends">All trends <ArrowRight size={14}/></Link>}><TrendTable trends={trends.slice(0, 5)} topics={data.topics} compact/></Panel>
     </div> : <Panel title="Trends"><Empty title="No trends yet" description={noTrendsYet}/></Panel>}
   </>;
 }

@@ -9,7 +9,6 @@ from pathlib import Path
 
 from confluent_kafka import Producer
 from confluent_kafka.admin import AdminClient, NewTopic
-
 from trend_contracts import RAW_TOPIC_BY_SOURCE
 
 logger = logging.getLogger("trend_processor.replay")

@@ -1,0 +1,206 @@
+"""ANALYZE_TRENDS: synthesize Vietnamese briefings, sentiment and risk for open trends with an LLM."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from datetime import datetime, timezone
+
+from pymongo.database import Database
+
+from trend_processor.config import LLMSettings, Settings
+from trend_processor.processing.lifecycle import OPEN_TREND_STATUSES
+from trend_processor.processing.topic_analysis import AnalyzerIdentity
+from trend_processor.processing.trend_analysis import (
+    TrendAnalyzer,
+    TrendAnalyzerResult,
+    TrendEvidencePost,
+    TrendInput,
+    build_trend_analyzer,
+    trend_identity_of,
+)
+from trend_processor.steps.analyze_topics import needs_analysis
+from trend_processor.steps.base import StepContext, StepResult
+from trend_processor.steps.evaluate_trends import observation_id
+from trend_processor.storage.mongo import DOCUMENTS, connect
+from trend_processor.storage.processing import (
+    ASSIGNMENTS,
+    TOPICS,
+    TREND_OBSERVATIONS,
+    TRENDS,
+)
+from trend_processor.worker.schemas import JobInput
+
+logger = logging.getLogger("trend_processor.steps.analyze_trends")
+
+
+def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdentity, *, run_id: str) -> dict:
+    """Build the stored `trends.analysis` document.
+
+    Args:
+        result: Trend analyzer outcome.
+        identity: Analyzer identity.
+        run_id: Run that produced the analysis.
+
+    Returns:
+        Document stored on `trends.analysis`; refused sentiment or risk stays None.
+    """
+
+    sentiment_j, risk_j = result.sentiment, result.risk
+    sentiment = None
+    if sentiment_j.status == "OK":
+        sentiment = {
+            "positive": sentiment_j.probabilities.get("POSITIVE", 0.0),
+            "neutral": sentiment_j.probabilities.get("NEUTRAL", 0.0),
+            "negative": sentiment_j.probabilities.get("NEGATIVE", 0.0),
+        }
+    return {
+        "title": result.title,
+        "summary": result.summary,
+        "key_events": list(result.key_events),
+        "entities": list(result.entities),
+        "recommendations": list(result.recommendations),
+        "description_status": result.description_status,
+        "incomplete_reason": result.incomplete_reason,
+        "sentiment": sentiment,
+        "sentiment_choice": sentiment_j.choice,
+        "risk": risk_j.choice,
+        "risk_probabilities": risk_j.probabilities,
+        "judgement_status": {"sentiment": sentiment_j.status, "risk": risk_j.status},
+        "identity_key": identity.key,
+        "model": identity.model,
+        "reasoning_effort": identity.reasoning_effort,
+        "prompt_version": identity.prompt_version,
+        "schema_version": identity.schema_version,
+        "analyzed_run_id": run_id,
+        "generated_at": datetime.now(timezone.utc),
+        "usage": result.usage,
+    }
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    """Normalize stored naive timestamps to UTC."""
+
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+class AnalyzeTrendsStep:
+    """Analyze open trends touched by this run one by one, so retries only cover what is left."""
+
+    def __init__(self, settings: Settings,
+                 analyzer_factory: Callable[[LLMSettings], TrendAnalyzer] = build_trend_analyzer) -> None:
+        """Wire dependencies.
+
+        Args:
+            settings: Processor settings.
+            analyzer_factory: Builds the trend analyzer; tests inject a fake.
+        """
+
+        self._settings = settings
+        self._factory = analyzer_factory
+        self._analyzer: TrendAnalyzer | None = None
+
+    def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
+        """Analyze open trends updated by EVALUATE_TRENDS in this run.
+
+        Args:
+            job_input: Evaluation time and parameters.
+            context: Job context.
+
+        Returns:
+            Counters of analyzed, reused, refused, incomplete trends, risk levels and token usage;
+            output `skipped_reason: LLM_NOT_CONFIGURED` when no LLM is configured.
+        """
+
+        counts = {"trends_analyzed": 0, "trends_reused": 0, "trends_refused": 0, "trends_incomplete": 0,
+                  "llm_input_tokens": 0, "llm_output_tokens": 0}
+        llm = self._settings.llm
+        if llm is None:
+            return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
+        identity, run_id = trend_identity_of(llm), context.run_id
+        target = self._settings.mongo
+        with connect(target) as client:
+            db = client[target.database]
+            trends = list(db[TRENDS].find(
+                {"last_run_id": run_id, "status": {"$in": sorted(OPEN_TREND_STATUSES)}},
+                projection={"topic_id": 1, "title": 1, "status": 1, "created_at": 1, "evidence_document_ids": 1, "analysis": 1},
+            ).sort("_id", 1))
+            topic_ids = sorted({trend["topic_id"] for trend in trends})
+            topics = {row["_id"]: row for row in db[TOPICS].find(
+                {"_id": {"$in": topic_ids}}, projection={"name": 1, "keywords": 1, "analysis": 1})}
+            obs_ids = [observation_id(run_id, trend["_id"]) for trend in trends]
+            observations = {row["trend_id"]: row for row in db[TREND_OBSERVATIONS].find(
+                {"_id": {"$in": obs_ids}}, projection={"trend_id": 1, "detection": 1, "sources": 1})}
+
+            def members(topic_id: str) -> Callable[[str], set[str]]:
+                return lambda run: {row["document_id"] for row in db[ASSIGNMENTS].find(
+                    {"run_id": run, "topic_id": topic_id}, projection={"document_id": 1})}
+
+            for trend in trends:
+                context.checkpoint()
+                analysis = trend.get("analysis")
+                if not needs_analysis(analysis, identity, run_id, members(trend["topic_id"]), llm.reanalyze_jaccard):
+                    counts["trends_reused"] += 1
+                    self._count(counts, analysis)
+                    continue
+                payload = self._input(db, trend, topics.get(trend["topic_id"], {}), observations.get(trend["_id"], {}))
+                result = self._get_analyzer(llm).analyze(payload)
+                stored = trend_analysis_document(result, identity, run_id=run_id)
+                db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": {"analysis": stored}})
+                counts["trends_analyzed"] += 1
+                counts["llm_input_tokens"] += result.usage["input_tokens"]
+                counts["llm_output_tokens"] += result.usage["output_tokens"]
+                self._count(counts, stored)
+                context.report_progress(counts)
+        logger.info("trends analyzed", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "counts": counts})
+        return StepResult(counts, {"identity_key": identity.key, "model": identity.model})
+
+    @staticmethod
+    def _count(counts: dict[str, int], analysis: dict) -> None:
+        """Add one stored trend analysis to the outcome counters."""
+
+        statuses = [analysis.get("description_status"), *analysis.get("judgement_status", {}).values()]
+        if "REFUSED" in statuses:
+            counts["trends_refused"] += 1
+        if analysis.get("description_status") == "INCOMPLETE":
+            counts["trends_incomplete"] += 1
+        if analysis.get("risk"):
+            key = f"trends_risk_{analysis['risk'].lower()}"
+            counts[key] = counts.get(key, 0) + 1
+
+    @staticmethod
+    def _input(db: Database, trend: dict, topic: dict, observation: dict) -> TrendInput:
+        """Assemble topic context, detection snapshot and chronological evidence posts for one trend."""
+
+        topic_analysis = topic.get("analysis") or {}
+        topic_name = topic_analysis.get("name") or topic.get("name") or trend.get("title") or trend["_id"]
+        ids = list(dict.fromkeys(trend.get("evidence_document_ids", [])))
+        rows = list(db[DOCUMENTS].find({"_id": {"$in": ids}}, projection={"analysis_text": 1, "published_at": 1, "source": 1}))
+        order = {doc_id: idx for idx, doc_id in enumerate(ids)}
+        # Sort chronologically when dated so the model derives accurate key events; undated posts follow in original order.
+        rows.sort(key=lambda row: (row.get("published_at") is None, _aware(row.get("published_at")) or datetime.max.replace(tzinfo=timezone.utc),
+                                   order.get(row["_id"], 0)))
+        posts = [TrendEvidencePost(_aware(row.get("published_at")), str(row.get("source") or "unknown"), row.get("analysis_text") or "")
+                 for row in rows if row.get("analysis_text")]
+        keywords = [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])]
+        return TrendInput(
+            trend_id=trend["_id"],
+            topic_name=topic_name,
+            topic_summary=topic_analysis.get("summary"),
+            topic_scope=topic_analysis.get("scope"),
+            keywords=keywords,
+            status=trend.get("status", "CANDIDATE"),
+            created_at=_aware(trend.get("created_at")),
+            detection=observation.get("detection"),
+            sources=observation.get("sources") or {},
+            posts=posts,
+        )
+
+    def _get_analyzer(self, settings: LLMSettings) -> TrendAnalyzer:
+        """Build the trend analyzer on first use."""
+
+        if self._analyzer is None:
+            self._analyzer = self._factory(settings)
+        return self._analyzer

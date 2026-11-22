@@ -1,9 +1,15 @@
 """Check publication cutoffs and query-relevance matching used by the scrapers."""
 
-from datetime import datetime, timezone
 import unittest
+from datetime import datetime, timezone
 
-from scraper_shared.recency import fold, is_older, mentions_query, published_cutoff, query_terms
+from scraper_shared.recency import (
+    fold,
+    is_older,
+    mentions_query,
+    published_cutoff,
+    query_terms,
+)
 
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=timezone.utc)
 

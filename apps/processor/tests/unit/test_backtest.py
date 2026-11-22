@@ -8,7 +8,13 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from trend_processor.backtest import evaluation_times, run_backtest, run_counts, write_csv
+from trend_processor.backtest import (
+    HttpBackend,
+    evaluation_times,
+    run_backtest,
+    run_counts,
+    write_csv,
+)
 
 T = datetime(2026, 11, 1, tzinfo=timezone.utc)
 
@@ -73,6 +79,19 @@ class BacktestTests(unittest.TestCase):
                 self.assertEqual(list(csv.DictReader(handle)), [{"a": "1", "b": "x"}])
             write_csv(path, [])
             self.assertEqual(path.read_text(encoding="utf-8"), "")
+
+
+class HttpBackendTest(unittest.TestCase):
+    """The HTTP client only accepts http(s) Backend URLs."""
+
+    def test_accepts_http_and_https(self) -> None:
+        HttpBackend("http://server:8080")
+        HttpBackend("https://backend.example.com/")
+
+    def test_rejects_other_schemes(self) -> None:
+        for url in ("file:///etc/passwd", "ftp://server/", "server:8080"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                HttpBackend(url)
 
 
 if __name__ == "__main__":

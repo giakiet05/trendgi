@@ -6,21 +6,33 @@ import json
 import os
 import tempfile
 import unittest
-import uuid
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
 from test_trend_processing import CENTERS, PARAMETERS, T1, FakeEmbedder
-
 from trend_processor.config import EmbeddingSettings, MongoTarget, Settings
 from trend_processor.lab import (
-    LAB_DATABASE, RUNS, CachingReducer, LabRunOptions, build_documents, import_transcripts, lab_settings, run_experiment, snapshot,
+    LAB_DATABASE,
+    RUNS,
+    CachingReducer,
+    LabRunOptions,
+    build_documents,
+    import_transcripts,
+    lab_settings,
+    run_experiment,
+    snapshot,
 )
-from trend_processor.preprocessing.identity import content_item_id
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
+from trend_processor.preprocessing.identity import content_item_id
 from trend_processor.steps.base import StepError
-from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
+from trend_processor.storage.mongo import (
+    DOCUMENTS,
+    ITEMS,
+    OBSERVATIONS,
+    connect,
+    ensure_indexes,
+)
 from trend_processor.storage.processing import ASSIGNMENTS, EMBEDDINGS, RUN_CLUSTERS
 
 # A version other than the fixture documents' (PREPROCESSING_VERSION) that still keeps cleaned transcripts.
@@ -122,7 +134,8 @@ class LabIntegrationTests(unittest.TestCase):
     def test_import_transcripts_into_the_pipeline_database(self) -> None:
         """The pipeline-database import counts in a dry run, inserts once, and stays removable by topic."""
 
-        from trend_processor.transcript_backfill import TRANSCRIPT_TOPIC, import_transcripts as backfill
+        from trend_processor.transcript_backfill import TRANSCRIPT_TOPIC
+        from trend_processor.transcript_backfill import import_transcripts as backfill
 
         observations = self.client[self.source.database][OBSERVATIONS]
         self.addCleanup(observations.delete_many, {"kafka.topic": TRANSCRIPT_TOPIC})

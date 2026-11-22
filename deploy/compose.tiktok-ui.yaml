@@ -1,4 +1,8 @@
-# Explicit local-desktop override; the regular scraper does not mount a display socket.
+# Explicit local-desktop override; the regular scraper does not mount a display socket. Only on the
+# desktop where DISPLAY and XAUTHORITY are set, from deploy/:
+#
+#   docker compose -f compose.yaml -f compose.override.yaml -f compose.dev.yaml -f compose.tiktok-ui.yaml \
+#     --profile scrapers run --rm --no-deps tiktok-scraper ...
 services:
   tiktok-scraper:
     environment:

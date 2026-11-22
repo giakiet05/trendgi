@@ -106,7 +106,7 @@ From the repository root:
 docker build -f apps/scraper/youtube/Dockerfile -t thesis-youtube-scraper:test .
 docker run --rm --network none --entrypoint python -v "$PWD/apps/scraper/youtube/tests:/tests:ro" thesis-youtube-scraper:test -m unittest discover -s /tests -v
 mkdir -p apps/scraper/youtube/tmp
-docker compose -f deploy/docker-compose.yml --profile scrapers up -d --build youtube-scraper
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile scrapers up -d --build youtube-scraper
 ```
 
 Startup waits for commands; it does not crawl. The API is internal at `http://youtube-scraper:8000`. Kafbat at `http://localhost:8081` shows `raw-youtube` records. Offline tests use fake keys, API fixtures, and loopback HTTP only; they do not read `.env` or contact Google.
@@ -114,7 +114,7 @@ Startup waits for commands; it does not crawl. The API is internal at `http://yo
 A small real smoke poll, without changing `.env` defaults:
 
 ```bash
-docker compose -f deploy/docker-compose.yml --profile scrapers run --rm --no-deps --entrypoint python -e YOUTUBE_SEED_LIMIT=3 -e YOUTUBE_KEYWORD_LIMIT=3 youtube-scraper -m youtube_scraper --target UCabsTV34JwALXKGMqHpvUiA --keyword 'trí tuệ nhân tạo' --output-dir /app/tmp
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile scrapers run --rm --no-deps --entrypoint python -e YOUTUBE_SEED_LIMIT=3 -e YOUTUBE_KEYWORD_LIMIT=3 youtube-scraper -m youtube_scraper --target UCabsTV34JwALXKGMqHpvUiA --keyword 'trí tuệ nhân tạo' --output-dir /app/tmp
 ```
 
 With explicit CLI `--target`/`--keyword`, only those selections run; without them, every configured seed/query runs. CLI queries can be saved in `keywords.json`; the API receives its targets directly from the backend and does not require these files. Automatic topic discovery remains outside the scraper.

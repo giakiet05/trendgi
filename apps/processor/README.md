@@ -81,18 +81,18 @@ Uvicorn turns SIGTERM/SIGINT into a graceful shutdown: the running job is stoppe
 
 ## Run
 
-The worker runs in the deploy stack next to the server (`deploy/docker-compose.yml`, profile `processor`; the server reaches it at `PROCESSOR_URL=http://processor:8000`). Pipeline runs are created, paused, resumed, cancelled and retried through the Backend API or the dashboard's Pipeline tab, never from this CLI.
+The worker runs in the deploy stack next to the server (`deploy/compose.yaml`, profile `processor`; the server reaches it at `PROCESSOR_URL=http://processor:8000`). Pipeline runs are created, paused, resumed, cancelled and retried through the Backend API or the dashboard's Pipeline tab, never from this CLI.
 
-Provision the worker's MongoDB user once (`readWrite` on `trend_detection` only). The URI goes to the private, gitignored `deploy/.env.processor`; never print it:
+Provision the worker's MongoDB user once (`readWrite` on `trend_detection` only). The URI is appended to the private, gitignored `deploy/.env`; never print it:
 
 ```bash
-umask 077; set -o noclobber; docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/provision-processor.js > deploy/.env.processor
+umask 077; docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/scripts/provision-processor.js >> deploy/.env
 ```
 
-Processing parameters and the encoder are versioned in `deploy/processing.env`, loaded by the server and the worker. Modal credentials come from the host's `~/.modal.toml`, mounted read-only (`MODAL_CONFIG` changes the path); `MODAL_TOKEN_*` are not passed because an empty value would override the file.
+Processing parameters and the encoder are versioned in `deploy/processing.env`, loaded by the server and the worker. Modal credentials are `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` in `deploy/.env` (the pair from `~/.modal.toml`); the OpenAI key is `OPENAI_API_KEY` there too.
 
 ```bash
-docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml --profile dashboard --profile processor up -d --build server-bootstrap server dashboard processor
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile dashboard --profile processor up -d --build server-bootstrap server dashboard processor
 ```
 
 Raw Kafka topics never expire (`retention.ms=-1`): they are the only replayable copy of collected posts, while MongoDB holds derived data that can be rebuilt. A database without pipeline runs ingests from the first retained offset.
@@ -150,7 +150,7 @@ Processing parameters come from the Backend (`PROCESSING_*`, snapshotted per run
 `deploy/processing.env` enables Processing with trial parameters and `PROCESSING_COVERAGE_START=2026-10-20T00:00:00Z` (the first crawl on 2026-11-03 backfilled posts from then; earlier windows count as unobserved). Evaluate one time from the dashboard (**Evaluate at…**) or a series with the backtest command, which creates EVALUATE runs through the Backend in ascending order and writes `runs.csv`, `topic_observations.csv` (status vs. BERTrend-style label) and `trend_observations.csv` (not yet run against the deploy stack):
 
 ```bash
-docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml --profile processor run --rm -v "$PWD/experiments/backtest:/output" processor backtest --server http://server:8080 --from 2026-10-25T00:00:00+00:00 --to 2026-11-04T12:00:00+00:00 --step-hours 6 --output /output/backtest-v1
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile processor run --rm -v "$PWD/experiments/backtest:/output" processor backtest --server http://server:8080 --from 2026-10-25T00:00:00+00:00 --to 2026-11-04T12:00:00+00:00 --step-hours 6 --output /output/backtest-v1
 ```
 
 Evaluation times must not go backwards (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`); to repeat a backtest, clear the processing results first.
@@ -167,7 +167,7 @@ It writes nothing else, refuses to run unless `--confirm-database` equals `PROCE
 and inserts nothing on a second run. Run it with `--dry-run` first, then without, then a REPROCESS:
 
 ```bash
-docker compose --env-file deploy/.env --env-file deploy/.env.server -f deploy/docker-compose.yml --profile processor run --rm --no-deps \
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile processor run --rm --no-deps \
   -v "$PWD/experiments/transcripts/output:/transcripts:ro" processor import-transcripts \
   --file /transcripts/dataset-with-transcripts-tiktok-headless-20261109/raw-posts.jsonl --confirm-database trend_detection --dry-run
 ```

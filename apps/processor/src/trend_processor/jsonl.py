@@ -21,7 +21,11 @@ from trend_contracts import RAW_TOPIC_BY_SOURCE
 
 from trend_processor.preprocessing.cleaning import signatures_from_observations
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
-from trend_processor.preprocessing.records import Rejection, decode_event, observation_from_event
+from trend_processor.preprocessing.records import (
+    Rejection,
+    decode_event,
+    observation_from_event,
+)
 from trend_processor.preprocessing.selection import build_document, summarize_item
 
 logger = logging.getLogger("trend_processor.jsonl")

@@ -1,9 +1,9 @@
 """Verify actual urllib socket timeout and redirect rejection on a loopback HTTP server."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 from youtube_scraper.api_client import YouTubeApiClient

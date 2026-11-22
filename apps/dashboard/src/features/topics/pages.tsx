@@ -1,86 +1,244 @@
+import { useState } from 'react';
+import { Pencil } from 'lucide-react';
 import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
-import { useAnalytics } from '../../data/analytics-api';
-import { sources, type Item, type Topic } from '../../data/contracts';
-import { Badge, BackLink, CheckField, Empty, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, pageMeta, QueryState } from '../../components/ui';
+import { useAnalytics, useUpdateTopicCategory } from '../../data/analytics-api';
+import { sources, type Item, type Topic, type TopicCategory, type TopicTab, type Trend } from '../../data/contracts';
+import { Badge, BackLink, Button, Empty, ErrorBox, Modal, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, pageMeta, QueryState, statusNames } from '../../components/ui';
 import { DailySourceBars, SourceChart, SourceMix, Sparkline } from '../../components/charts';
-import { date, day, number, pageNumber, percent, searchKey } from '../../lib/format';
+import { date, day, number, pageNumber, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, type SortOptions } from '../analytics/filters';
-import { CoherenceBadge, coherenceOdds, dailyTotals, EvidenceCards, KeywordChips, KeywordWeights, topicTitle } from '../analytics/parts';
-import { TrendTable } from '../trends/pages';
+import { coherenceOdds, dailyTotals, DetectionPanel, EvidenceCards, KeywordChips, KeywordWeights, llmTopicCategory, noiseReason, QualityBadge, topicCategory, topicTitle } from '../analytics/parts';
+import { openTrendOf, openTrendStatuses, TrendTable } from '../trends/pages';
 
-export const topicStatuses = ['INSUFFICIENT_DATA', 'LOW_POTENTIAL', 'STABLE_TOPIC', 'POTENTIAL_TOPIC'];
+/** Status filter of the Topics tab: the status of the topic's open trend, or `NONE` for topics that are not trending. */
+const topicTrendOptions: SortOptions = [['', 'All topics'], ...openTrendStatuses.map(status => [status, `Trend: ${statusNames[status]}`] as const), ['NONE', 'Not trending']];
 const topicSortOptions: SortOptions = [['size', 'Most posts'], ['recent', 'Recently evaluated'], ['name', 'Name A–Z']];
+const categoryChoices: { value: TopicCategory; label: string; hint: string }[] = [
+  { value: 'EVENT', label: 'Event', hint: 'A specific event, news story, or discussion peak tied to a point in time (e.g. a concert, policy debate, or market shock).' },
+  { value: 'GENERAL', label: 'General', hint: 'An ongoing broad subject or everyday interest without one specific event (e.g. general football, education, or business news).' },
+  { value: 'NOISE', label: 'Noise', hint: 'Incoherent cluster, ads/commercial listings, or casual chit-chat — kept out of main topic lists.' },
+];
+const tabLabels: Record<TopicTab, string> = { EVENT: 'Events', GENERAL: 'General', NOISE: 'Noise', UNANALYZED: 'Unanalyzed' };
+const tabHints: Record<TopicTab, string> = {
+  EVENT: 'Specific events or time-bound stories. Use Reclassify on any row—or open a topic—if the LLM mislabeled it.',
+  GENERAL: 'Ongoing general subjects without a single event. Reclassify to Event if a cluster is actually a concrete story.',
+  NOISE: 'Incoherent clusters, commercial ads, or casual chit-chat hidden from main lists. Reclassify to restore a valid topic.',
+  UNANALYZED: 'Clusters waiting for the Analyze topics step. You can still classify them manually before the LLM runs.',
+};
 
-/** Filter topics by search (name, LLM name and summary, keywords), source, latest assessment and LLM flag, then sort (largest first by default). */
-export function filterTopics(topics: Topic[], params: URLSearchParams): Topic[] {
+/**
+ * Filter topics by search (name, LLM name and summary, keywords), source, open trend status and optional tab bucket,
+ * then sort (largest first by default).
+ * @param trends Trend episodes, used by the `status` param: an open trend status, or `NONE` for topics without an open trend.
+ * @param params URL search params (`q`, `source`, `status`, `sort`, `tab`).
+ */
+export function filterTopics(topics: Topic[], trends: Trend[], params: URLSearchParams): Topic[] {
   const query = searchKey(params.get('q') || ''), source = params.get('source') as Item['source'] | null, status = params.get('status');
-  const hideFlagged = params.get('hide_flagged') === '1';
+  const tab = params.get('tab') as TopicTab | null;
+  const matchesTrend = (topic: Topic) => {
+    if (!status) return true;
+    const open = openTrendOf(topic.id, trends);
+    return status === 'NONE' ? !open : open?.status === status;
+  };
   const selected = topics.filter(topic => searchKey(`${topic.name} ${topic.analysis?.name ?? ''} ${topic.analysis?.summary ?? ''} ${topic.keywords.map(k => k.term).join(' ')}`).includes(query)
-    && (!source || (topic.sources[source] ?? 0) > 0) && (!status || topic.observations.at(-1)?.status === status) && !(hideFlagged && topic.analysis?.flagged));
+    && (!source || (topic.sources[source] ?? 0) > 0) && matchesTrend(topic) && (!tab || topicCategory(topic) === tab));
   const sort = params.get('sort') || 'size';
   return selected.sort((a, b) => sort === 'name' ? topicTitle(a).localeCompare(topicTitle(b), 'vi')
     : sort === 'recent' ? (b.observations.at(-1)?.at || '').localeCompare(a.observations.at(-1)?.at || '') || b.size - a.size
     : b.size - a.size || topicTitle(a).localeCompare(topicTitle(b), 'vi'));
 }
 
-/** Topic rows: keywords, size, source mix and the shape of daily activity in one glance. */
-export function TopicTable({ topics, compact = false }: { topics: Topic[]; compact?: boolean }) {
+/** Badge of a topic's open trend that links to the episode; nothing when the topic is not trending. */
+export function TrendBadgeLink({ trend }: { trend?: Trend }) {
+  if (!trend) return null;
+  return <Link className="badge-link" to={`/user/trends/${trend.id}`} aria-label={`Trend ${statusNames[trend.status]}: ${trend.title}`}><Badge value={trend.status}/></Link>;
+}
+
+/**
+ * Modal dialog for reclassifying one topic between Event, General, and Noise with explicit guidance per bucket.
+ * @param topic Topic currently being reviewed, or null when closed.
+ * @param onClose Callback invoked after saving, resetting, or dismissing the modal.
+ */
+function ReclassifyModal({ topic, onClose }: { topic: Topic | null; onClose: () => void }) {
+  const updateCategory = useUpdateTopicCategory();
+  const current = topic ? topicCategory(topic) : 'EVENT';
+  const [selected, setSelected] = useState<TopicCategory>(current === 'UNANALYZED' ? 'EVENT' : current);
+  if (!topic) return null;
+  const llmBucket = llmTopicCategory(topic), overridden = Boolean(topic.category_override);
+  const unchanged = current !== 'UNANALYZED' && selected === current;
+  return <Modal
+    open
+    onOpenChange={open => { if (!open) onClose(); }}
+    title="Reclassify topic"
+    description={`${topicTitle(topic)} · ${topic.analysis ? `LLM classified as ${tabLabels[llmBucket]}` : 'Not analyzed by LLM yet'}`}
+  >
+    <div className="category-options" role="radiogroup" aria-label="Choose topic category">
+      {categoryChoices.map(choice => (
+        <label key={choice.value} className={`category-option ${selected === choice.value ? 'selected' : ''}`}>
+          <input type="radio" name="topic-category" value={choice.value} checked={selected === choice.value} onChange={() => setSelected(choice.value)}/>
+          <div>
+            <strong>{choice.label}</strong>
+            <p>{choice.hint}</p>
+          </div>
+        </label>
+      ))}
+    </div>
+    {updateCategory.error && <ErrorBox error={updateCategory.error}/>}
+    <div className="modal-footer-split">
+      <div>{overridden && <Button variant="ghost" busy={updateCategory.isPending} onClick={() => updateCategory.mutate({ topicId: topic.id, category: null }, { onSuccess: onClose })}>Reset to LLM</Button>}</div>
+      <div className="form-actions">
+        <Button variant="secondary" disabled={updateCategory.isPending} onClick={onClose}>Cancel</Button>
+        <Button variant="primary" disabled={unchanged} busy={updateCategory.isPending} onClick={() => updateCategory.mutate({ topicId: topic.id, category: selected }, { onSuccess: onClose })}>Save category</Button>
+      </div>
+    </div>
+  </Modal>;
+}
+
+/**
+ * Topic rows with dedicated columns for cluster quality (or noise reason), trend status, volume, source mix,
+ * daily sparkline, and an explicit Reclassify action that opens the guided review modal.
+ */
+export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onReview }: {
+  topics: Topic[];
+  trends: Trend[];
+  tab?: TopicTab;
+  compact?: boolean;
+  onReview?: (topic: Topic) => void;
+}) {
   if (!topics.length) return <Empty title="No matching topics"/>;
-  return <div className="table-wrap"><table><thead><tr><th>Topic</th><th className="numeric">Posts</th><th>Sources</th>{!compact && <th>Daily posts</th>}{!compact && <th>Assessment</th>}</tr></thead><tbody>
-    {topics.map(topic => <RecordRow key={topic.id} to={`/user/topics/${topic.id}`}>
-      <td className="topic-cell"><Link className="record-title" to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link><CoherenceBadge analysis={topic.analysis}/><KeywordChips keywords={topic.analysis?.name ? topic.keywords : topic.keywords.slice(3)} limit={4}/></td>
-      <td className="numeric strong">{number(topic.size)}</td>
-      <td className="mix-cell"><SourceMix counts={topic.sources}/></td>
-      {!compact && <td><Sparkline values={dailyTotals(topic)}/></td>}
-      {!compact && <td><Badge value={topic.observations.at(-1)?.status}/></td>}
-    </RecordRow>)}
+  const isNoise = tab === 'NOISE';
+  return <div className="table-wrap"><table><thead><tr>
+    <th>Topic</th>
+    {!compact && <th>{isNoise ? 'Reason' : 'Quality'}</th>}
+    {!compact && <th>Trend</th>}
+    <th className="numeric">Posts</th>
+    <th>Sources</th>
+    {!compact && <th>Daily posts</th>}
+    {!compact && onReview && <th>Review</th>}
+  </tr></thead><tbody>
+    {topics.map(topic => {
+      const openTrend = openTrendOf(topic.id, trends);
+      return <RecordRow key={topic.id} to={`/user/topics/${topic.id}`}>
+        <td className="topic-cell">
+          <Link className="record-title" to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link>
+          {topic.analysis?.summary && <p className="topic-summary-line">{topic.analysis.summary}</p>}
+          <KeywordChips keywords={topic.analysis?.name ? topic.keywords : topic.keywords.slice(3)} limit={4}/>
+        </td>
+        {!compact && <td>{isNoise ? <Badge value="NOISE">{noiseReason(topic)}</Badge> : <QualityBadge analysis={topic.analysis}/>}</td>}
+        {!compact && <td>{openTrend ? <TrendBadgeLink trend={openTrend}/> : <span className="muted">—</span>}</td>}
+        <td className="numeric strong">{number(topic.size)}</td>
+        <td className="mix-cell"><SourceMix counts={topic.sources}/></td>
+        {!compact && <td><Sparkline values={dailyTotals(topic)} width={116}/></td>}
+        {!compact && onReview && <td className="review-cell" onClick={e => e.stopPropagation()}>
+          <div className="category-control">
+            <Button
+              variant="ghost"
+              className="review-btn"
+              aria-label={`Reclassify ${topicTitle(topic)}`}
+              title="Move this topic between Event, General, and Noise"
+              onClick={() => onReview(topic)}
+            >
+              <Pencil size={13}/>Reclassify
+            </Button>
+            {topic.category_override && <span className="reviewed-tag" title={`Overridden by human · LLM: ${tabLabels[llmTopicCategory(topic)]}`}>Edited</span>}
+          </div>
+        </td>}
+      </RecordRow>;
+    })}
   </tbody></table></div>;
 }
 
-/** Browse topics, largest first: what people post about, regardless of whether it is trending. */
+/** Browse topics separated into Events, General, and Noise tabs (plus Unanalyzed only when present), with human category review. */
 export function TopicsPage() {
   const { data, query } = useAnalytics(), filters = useFilters();
+  const [reviewTopicId, setReviewTopicId] = useState<string | null>(null);
   if (!data) return <QueryState query={query}>{null}</QueryState>;
-  const filtered = filterTopics(data.topics, filters.params), page = pageNumber(filters.params.get('page'));
+  const baseParams = new URLSearchParams(filters.params);
+  baseParams.delete('tab');
+  const baseFiltered = filterTopics(data.topics, data.trends, baseParams);
+  const counts: Record<TopicTab, number> = { EVENT: 0, GENERAL: 0, NOISE: 0, UNANALYZED: 0 };
+  for (const topic of baseFiltered) counts[topicCategory(topic)]++;
+  const totalUnanalyzed = data.topics.filter(t => topicCategory(t) === 'UNANALYZED').length;
+  const visibleTabs: TopicTab[] = totalUnanalyzed > 0 ? ['EVENT', 'GENERAL', 'NOISE', 'UNANALYZED'] : ['EVENT', 'GENERAL', 'NOISE'];
+  const requestedTab = filters.params.get('tab') as TopicTab | null;
+  const activeTab: TopicTab = requestedTab && visibleTabs.includes(requestedTab) ? requestedTab : 'EVENT';
+  const filtered = baseFiltered.filter(topic => topicCategory(topic) === activeTab);
+  const page = pageNumber(filters.params.get('page'));
+  const reviewTopic = reviewTopicId ? data.topics.find(t => t.id === reviewTopicId) ?? null : null;
   return <>
-    <PageHeading title="Topics" description="Groups of posts about the same subject, found by clustering. A topic is not a trend: trends are attention episodes of a topic."/>
+    <PageHeading title="Topics" description="Semantic clusters grouped into Events, General subjects, and Noise. Review or reclassify any topic without losing the original LLM judgement."/>
     <Panel>
-      <AnalyticsFilters {...filters} statuses={topicStatuses} sortOptions={topicSortOptions} dates={false}/>
-      {data.topics.some(topic => topic.analysis?.flagged) && <CheckField label="Hide topics flagged as incoherent" value={filters.params.get('hide_flagged') === '1'} onChange={value => filters.set('hide_flagged', value ? '1' : '')}/>}
-      {data.topics.length ? <TopicTable topics={filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}/> : <Empty title="No topics yet" description="Topics appear after the first pipeline run with the Processing stage."/>}
+      <div className="topic-tabs" role="tablist" aria-label="Topic categories">
+        {visibleTabs.map(tab => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab}
+            className={`topic-tab ${activeTab === tab ? 'active' : ''}`}
+            onClick={() => filters.set('tab', tab === 'EVENT' ? '' : tab)}
+          >
+            <span>{tabLabels[tab]}</span>
+            <span className="tab-count">{number(counts[tab])}</span>
+          </button>
+        ))}
+      </div>
+      <p className="tab-hint">{tabHints[activeTab]}</p>
+      <AnalyticsFilters {...filters} statusOptions={topicTrendOptions} sortOptions={topicSortOptions} dates={false}/>
+      {data.topics.length ? (
+        <TopicTable
+          topics={filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
+          trends={data.trends}
+          tab={activeTab}
+          onReview={topic => setReviewTopicId(topic.id)}
+        />
+      ) : <Empty title="No topics yet" description="Topics appear after the first pipeline run with the Processing stage."/>}
       <Pagination page={pageMeta(filtered.length, page)} onPage={value => filters.set('page', String(value))}/>
     </Panel>
+    <ReclassifyModal key={reviewTopic?.id ?? 'closed'} topic={reviewTopic} onClose={() => setReviewTopicId(null)}/>
   </>;
 }
 
-/** What the LLM read in the cluster: summary, coherence with probabilities, and scope. */
+/** What the LLM read in the cluster (summary, coherence, scope) plus a guided Reclassify button that opens the review modal. */
 function AnalysisPanel({ topic }: { topic: Topic }) {
+  const [editing, setEditing] = useState(false);
   const analysis = topic.analysis;
-  if (!analysis) return <Panel title="LLM analysis"><Empty title="Not analyzed yet" description="Topics get a name, a summary and a coherence check after the Analyze topics step runs."/></Panel>;
-  return <Panel title="LLM analysis" description={`${analysis.model} · ${date(analysis.analyzed_at)}`}>
-    {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">The model returned no summary for this topic.</p>}
-    <div className="detail-pair"><span>Coherence</span>{analysis.coherence ? <Badge value={analysis.coherence}/> : <span className="muted">—</span>}</div>
-    <div className="detail-pair"><span>Probabilities</span><span>{coherenceOdds(analysis)}</span></div>
-    <div className="detail-pair"><span>Kind of subject</span>{analysis.scope ? <Badge value={analysis.scope}/> : <span className="muted">—</span>}</div>
-    {analysis.flagged && <p className="panel-note">Flagged as a likely incoherent cluster. Check the random sample before relying on this topic.</p>}
-  </Panel>;
-}
-
-/** Explain the latest assessment in words; topic statuses are inputs to trend detection, not verdicts. */
-function AssessmentPanel({ topic }: { topic: Topic }) {
-  const latest = topic.observations.at(-1);
-  if (!latest) return <Panel title="Latest assessment"><Empty title="Not evaluated yet" description="The topic has not been through a trend evaluation."/></Panel>;
-  return <Panel title="Latest assessment" description={`Evaluated ${date(latest.at)}`}>
-    <div className="detail-pair"><span>Result</span><Badge value={latest.status}/></div>
-    <div className="detail-pair"><span>Enough data</span><Badge value={latest.enough_data}/></div>
-    <div className="detail-pair"><span>Activity direction</span><Badge value={latest.direction}/></div>
-    <div className="detail-pair"><span>Posts in the latest window</span><strong>{number(latest.items)}</strong></div>
-    <div className="detail-pair"><span>Authors outside seed channels</span><strong>{percent(latest.outside_seed_ratio)}</strong></div>
-    {latest.reasons.length > 0 && <ul className="clean-list">{latest.reasons.map(reason => <li key={reason}><code>{reason}</code></li>)}</ul>}
-    <p className="panel-note">{latest.coverage}</p>
-  </Panel>;
+  const effective = topicCategory(topic), llmBucket = llmTopicCategory(topic), overridden = Boolean(topic.category_override);
+  const activeHint = categoryChoices.find(choice => choice.value === effective)?.hint ?? tabHints.UNANALYZED;
+  return <>
+    <Panel title="LLM analysis & review" description={analysis ? `${analysis.model} · ${date(analysis.analyzed_at)}` : 'Not analyzed by LLM yet'}>
+      {analysis ? (
+        <>
+          {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">The model returned no summary for this topic.</p>}
+          {(analysis.key_points?.length ?? 0) > 0 && <>
+            <h3 className="section-label">Key points</h3>
+            <ul className="clean-list">{(analysis.key_points ?? []).map(point => <li key={point}>{point}</li>)}</ul>
+          </>}
+        </>
+      ) : <p className="muted body-copy">Topics receive an automatic name, summary, coherence and category check when the Analyze topics step runs. You can still classify it manually below.</p>}
+      <div className="detail-pair">
+        <span>Category</span>
+        <div className="category-review-col">
+          <div className="category-review">
+            {effective === 'UNANALYZED' ? <Badge value="UNKNOWN">Unanalyzed</Badge> : <Badge value={effective}/>}
+            <Button variant="ghost" className="review-btn" onClick={() => setEditing(true)} title="Move this topic between Event, General, and Noise"><Pencil size={13}/>Reclassify</Button>
+            {overridden && <span className="reviewed-tag">Edited</span>}
+            <small className="muted">{overridden ? `Human override · LLM: ${tabLabels[llmBucket]}` : analysis ? 'Classified by LLM' : 'Not classified yet'}</small>
+          </div>
+          <p className="category-hint">{activeHint}</p>
+        </div>
+      </div>
+      {analysis && <>
+        <div className="detail-pair"><span>Coherence</span>{analysis.coherence ? <Badge value={analysis.coherence}/> : <span className="muted">—</span>}</div>
+        <div className="detail-pair"><span>Probabilities</span><span>{coherenceOdds(analysis)}</span></div>
+        <div className="detail-pair"><span>LLM raw scope</span>{analysis.scope ? <Badge value={analysis.scope}/> : <span className="muted">—</span>}</div>
+        {analysis.flagged && <p className="panel-note">Flagged by the LLM ({noiseReason({ analysis, category_override: null })}). Check the random sample or click Reclassify above if this is a valid subject.</p>}
+      </>}
+    </Panel>
+    <ReclassifyModal key={editing ? topic.id : 'closed'} topic={editing ? topic : null} onClose={() => setEditing(false)}/>
+  </>;
 }
 
 /** Show what a topic is about (keywords, posts), how big it is and when it was discussed. */
@@ -91,10 +249,11 @@ export function TopicDetailPage() {
   if (!topic) return <><BackLink to="/user/topics">Topics</BackLink><Empty title="Topic not found" description="It may have disappeared in a later clustering run."/></>;
   const totals = dailyTotals(topic), peak = totals.length ? totals.indexOf(Math.max(...totals)) : -1;
   const itemsOf = (ids: string[]) => ids.map(itemId => data.items.find(item => item.id === itemId)).filter((item): item is Item => Boolean(item));
-  const sourcesWithPosts = sources.filter(source => (topic.sources[source] ?? 0) > 0).length;
+  const sourcesWithPosts = sources.filter(source => (topic.sources[source] ?? 0) > 0).length, openTrend = openTrendOf(topic.id, data.trends);
+  const latest = topic.observations.at(-1);
   return <>
     <BackLink to="/user/topics">Topics</BackLink>
-    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<Badge value={topic.observations.at(-1)?.status}/>}/>
+    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<TrendBadgeLink trend={openTrend}/>}/>
     <div className="stats-grid">
       <Stat label="Posts" value={number(topic.size)} detail="Members in the latest clustering run"/>
       <Stat label="Sources" value={`${sourcesWithPosts} / ${sources.length}`} detail="Platforms with at least one post"/>
@@ -106,12 +265,12 @@ export function TopicDetailPage() {
       <Panel title="Posts per day" description="By publication day (UTC+7) and source.">{topic.daily.length ? <DailySourceBars days={topic.daily}/> : <Empty title="No dated posts"/>}</Panel>
       <Panel title="Keywords" description="Most distinctive terms of the topic (c-TF-IDF)."><KeywordWeights keywords={topic.keywords}/></Panel>
     </div>
-    <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(topic.representative_ids)}/></Panel>
-    <Panel title="Random sample" description="Random members of the topic. Read them to judge whether the topic is coherent."><EvidenceCards items={itemsOf(topic.sample_ids)}/></Panel>
     <div className="two-col">
       <Panel title="Source mix" description="Posts of this topic per platform."><SourceChart counts={topic.sources}/></Panel>
-      <AssessmentPanel topic={topic}/>
+      <DetectionPanel detection={latest?.detection} checkedAt={latest?.at} fallback={latest ? { status: latest.status, items: latest.items, note: latest.coverage } : undefined}/>
     </div>
-    <Panel title="Trend episodes"><TrendTable trends={data.trends.filter(t => t.topic_id === topic.id)} compact empty={{ title: 'No trend episodes', description: 'This topic has not been detected as trending.' }}/></Panel>
+    <Panel title="Trend episodes"><TrendTable trends={data.trends.filter(t => t.topic_id === topic.id)} topics={[topic]} compact empty={{ title: 'No trend episodes', description: 'This topic has not been detected as trending.' }}/></Panel>
+    <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(topic.representative_ids)}/></Panel>
+    <Panel title="Random sample" description="Random members of the topic. Read them to judge whether the topic is coherent."><EvidenceCards items={itemsOf(topic.sample_ids)}/></Panel>
   </>;
 }

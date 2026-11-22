@@ -1,14 +1,13 @@
 """Check CLI composition and manual recovery without real browser or broker access."""
 
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
-
-from trend_contracts import HealthStatus
 
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import ChallengeRequiredError
 from tiktok_scraper.main import main
+from trend_contracts import HealthStatus
 
 
 class MainTests(unittest.TestCase):

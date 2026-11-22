@@ -48,7 +48,7 @@ test('opens pipeline runs and documents from their rows', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`${documentHref}$`));
 });
 
-for (const [path, cell] of [['trends', 2], ['topics', 1], ['items', 1]] as const) {
+for (const [path, cell] of [['trends', 3], ['topics', 1], ['items', 1]] as const) {
   test(`opens ${path} by clicking non-link cells`, async ({ page }) => {
     await page.goto(`/user/${path}`);
     await expect(page.getByRole('columnheader', { name: 'Actions', exact: true })).toHaveCount(0);

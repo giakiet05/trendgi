@@ -1,13 +1,19 @@
 """Verify experiment-derived mapping and environment budgets without external access."""
 
 import os
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 from scraper_shared.validation import validate_raw_post
-from tiktok_scraper.config import keyword_target, load_keywords, load_seeds, load_settings, normalize_username
+from tiktok_scraper.config import (
+    keyword_target,
+    load_keywords,
+    load_seeds,
+    load_settings,
+    normalize_username,
+)
 from tiktok_scraper.parser import observed_count, utc_now, video_event, video_reference
 
 
@@ -15,6 +21,13 @@ def sample_item(video_id: str = "7696488195638316308", username: str = "vtv24new
     """Return the shape used by the validated public-video experiment."""
 
     return {"id": video_id, "desc": "A test #topic", "createTime": "1791978307", "author": {"id": "123", "uniqueId": username, "nickname": "Fixture creator", "verified": True}, "authorStats": {"followerCount": 1000}, "video": {"duration": 39, "cover": "https://example.test/cover.jpg"}, "textExtra": [{"hashtagName": "topic"}], "stats": {"playCount": 1300000, "diggCount": 14200, "commentCount": 0, "shareCount": 17500, "collectCount": "1427"}}
+
+
+def committed_config(name: str) -> Path:
+    """Return a committed target file: next to the package in a checkout, under /app/config in the image."""
+
+    local = Path(__file__).resolve().parents[1] / name
+    return local if local.exists() else Path("/app/config") / name
 
 
 class ParserTests(unittest.TestCase):
@@ -168,7 +181,7 @@ class ConfigTests(unittest.TestCase):
     def test_seed_and_keyword_files_validate_exact_targets(self) -> None:
         """Keep experiment handles and allow empty keyword configuration without guessing seeds."""
 
-        seeds = load_seeds(Path("/app/config/seeds.json"))
+        seeds = load_seeds(committed_config("seeds.json"))
         self.assertEqual(len(seeds), 10)
         self.assertTrue({"vtv24news", "linhbarbie", "vekechuyen", "sammy.becool"}.issubset(seeds))
         with TemporaryDirectory() as directory:

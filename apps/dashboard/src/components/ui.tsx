@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertCircle, ArrowDownRight, ArrowUpRight, Ban, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX, Clock, Database, FlaskConical, Info, LoaderCircle, PauseCircle, Rss, TrendingDown, TrendingUp, TriangleAlert, X } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, Ban, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX, Clock, Database, Flame, FlaskConical, Info, LoaderCircle, PauseCircle, Rss, TrendingDown, TrendingUp, TriangleAlert, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { cloneElement, isValidElement, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
@@ -8,19 +8,20 @@ import { sourceNames, type PageMeta, type Source } from '../data/contracts';
 import { ago, date, number } from '../lib/format';
 import { usePreferences } from '../app/context';
 
-export const statusNames: Record<string, string> = { RISING: 'Rising', PEAKED: 'Peaked', FALLING: 'Falling', CANDIDATE: 'Candidate', ENDED: 'Ended', DISMISSED: 'Dismissed', ARCHIVED: 'Archived', INSUFFICIENT_DATA: 'Insufficient data', LOW_POTENTIAL: 'Low potential', STABLE_TOPIC: 'Stable', POTENTIAL_TOPIC: 'Potential topic', PAUSE_REQUESTED: 'Pausing', PAUSED: 'Paused', RESUME_REQUESTED: 'Resuming', CANCEL_REQUESTED: 'Cancelling', CANCELLED: 'Cancelled', QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed', UNKNOWN: 'Unknown', HEALTHY: 'Healthy', DEGRADED: 'Degraded', DOWN: 'Down', READY: 'Ready', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable', LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', COHERENT: 'Coherent', MIXED: 'Mixed', INCOHERENT: 'Incoherent', EVENT: 'Event', GENERAL: 'General subject', COMMERCIAL: 'Commercial', CHITCHAT: 'Chit-chat', TRUE: 'Sufficient data', FALSE: 'Insufficient', INCREASING: 'Rising', STABLE: 'Stable', USER: 'User', TOPIC: 'Topic', PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected' };
+export const statusNames: Record<string, string> = { RISING: 'Rising', PEAKED: 'Peaked', FALLING: 'Falling', CANDIDATE: 'Candidate', ENDED: 'Ended', DISMISSED: 'Dismissed', ARCHIVED: 'Archived', INSUFFICIENT_DATA: 'Insufficient data', LOW_POTENTIAL: 'Low potential', STABLE_TOPIC: 'Stable', POTENTIAL_TOPIC: 'Potential topic', PAUSE_REQUESTED: 'Pausing', PAUSED: 'Paused', RESUME_REQUESTED: 'Resuming', CANCEL_REQUESTED: 'Cancelling', CANCELLED: 'Cancelled', QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed', UNKNOWN: 'Unknown', HEALTHY: 'Healthy', DEGRADED: 'Degraded', DOWN: 'Down', READY: 'Ready', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable', LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', COHERENT: 'Coherent', MIXED: 'Mixed', INCOHERENT: 'Incoherent', EVENT: 'Event', GENERAL: 'General', COMMERCIAL: 'Commercial', CHITCHAT: 'Chit-chat', NOISE: 'Noise', TRUE: 'Sufficient data', FALSE: 'Insufficient', INCREASING: 'Rising', STABLE: 'Stable', USER: 'User', TOPIC: 'Topic', PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected' };
 
-const errorMessages:Record<string,string>={SCRAPER_CONTROL_CONFLICT:'The run state or control revision changed. Review its refreshed status before trying again.',DATABASE_UNAVAILABLE:'MongoDB is unavailable. Try again when the backend is ready.',BACKEND_UNAVAILABLE:'Could not reach the backend through the dashboard proxy.',SCRAPER_UNAVAILABLE:'The scraper has not confirmed this command. Check the same command again to avoid duplicate runs.',SCRAPER_DISABLED:'This scraper is disabled. Enable its configuration before running it.',SCRAPER_RUN_ALREADY_ACTIVE:'This source already has a queued or active run.',NO_ACTIVE_TARGETS:'There are no active seeds or keywords to collect.',DUPLICATE_SEED_CHANNEL:'This seed already exists for the source. Edit or enable the existing record.',DUPLICATE_KEYWORD:'This keyword already exists after normalization.',CONFIG_REVISION_CONFLICT:'The server configuration changed. Your draft is preserved for comparison.',SCRAPER_RUN_NOT_FOUND:'This run was not found in the selected data source.',SCRAPER_NOT_FOUND:'This source is unconfigured or does not exist.',VALIDATION_FAILED:'Check the values in this form.',SOURCE_CAPABILITY_UNSUPPORTED:'This source does not support this operation.',IDEMPOTENCY_KEY_REUSED:'This key has already been used for a different command.',KEYWORD_PROPOSAL_CONFLICT:'This proposal was already decided or changed. The list has been refreshed.',KEYWORD_PROPOSAL_NOT_FOUND:'This proposal no longer exists.'};
+const errorMessages:Record<string,string>={SCRAPER_CONTROL_CONFLICT:'The run state or control revision changed. Review its refreshed status before trying again.',DATABASE_UNAVAILABLE:'MongoDB is unavailable. Try again when the backend is ready.',BACKEND_UNAVAILABLE:'Could not reach the backend through the dashboard proxy.',SCRAPER_UNAVAILABLE:'The scraper has not confirmed this command. Check the same command again to avoid duplicate runs.',SCRAPER_DISABLED:'This scraper is disabled. Enable its configuration before running it.',SCRAPER_RUN_ALREADY_ACTIVE:'This source already has a queued or active run.',NO_ACTIVE_TARGETS:'There are no active seeds or keywords to collect.',DUPLICATE_SEED_CHANNEL:'This seed already exists for the source. Edit or enable the existing record.',DUPLICATE_KEYWORD:'This keyword already exists after normalization.',CONFIG_REVISION_CONFLICT:'The server configuration changed. Your draft is preserved for comparison.',SCRAPER_RUN_NOT_FOUND:'This run was not found in the selected data source.',SCRAPER_NOT_FOUND:'This source is unconfigured or does not exist.',VALIDATION_FAILED:'Check the values in this form.',SOURCE_CAPABILITY_UNSUPPORTED:'This source does not support this operation.',IDEMPOTENCY_KEY_REUSED:'This key has already been used for a different command.',KEYWORD_PROPOSAL_CONFLICT:'This proposal was already decided or changed. The list has been refreshed.',KEYWORD_PROPOSAL_NOT_FOUND:'This proposal no longer exists.',TOPIC_NOT_FOUND:'This topic no longer exists in the database.'};
 
-export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'neutral';
+export type Tone = 'green' | 'amber' | 'orange' | 'red' | 'blue' | 'neutral';
 
 /** Color family of a status value; unknown values stay neutral. */
 export function toneOf(value: string | null | undefined): Tone {
   const v = value || '';
-  if (['RUNNING', 'RESUME_REQUESTED'].includes(v)) return 'blue';
+  if (['RUNNING', 'RESUME_REQUESTED', 'EVENT'].includes(v)) return 'blue';
+  if (['PEAKED'].includes(v)) return 'orange';
   if (['RISING', 'POTENTIAL_TOPIC', 'COMPLETED', 'HEALTHY', 'READY', 'LOW', 'TRUE', 'INCREASING', 'COHERENT', 'APPROVED'].includes(v)) return 'green';
-  if (['FAILED', 'DOWN', 'HIGH', 'UNREACHABLE', 'INCOHERENT', 'REJECTED'].includes(v)) return 'red';
-  if (['CANDIDATE', 'QUEUED', 'DEGRADED', 'MEDIUM', 'NOT_READY', 'PEAKED', 'PAUSE_REQUESTED', 'PAUSED', 'CANCEL_REQUESTED', 'MIXED'].includes(v)) return 'amber';
+  if (['FAILED', 'DOWN', 'HIGH', 'UNREACHABLE', 'INCOHERENT', 'REJECTED', 'NOISE'].includes(v)) return 'red';
+  if (['CANDIDATE', 'QUEUED', 'DEGRADED', 'MEDIUM', 'NOT_READY', 'PAUSE_REQUESTED', 'PAUSED', 'CANCEL_REQUESTED', 'MIXED'].includes(v)) return 'amber';
   return 'neutral';
 }
 
@@ -29,10 +30,10 @@ function statusIcon(value: string | null | undefined, tone: Tone): ReactNode {
   const specific: Record<string, ReactNode> = {
     RUNNING: <LoaderCircle size={12} className="spin"/>, RESUME_REQUESTED: <LoaderCircle size={12} className="spin"/>, QUEUED: <Clock size={12}/>,
     PAUSED: <PauseCircle size={12}/>, PAUSE_REQUESTED: <PauseCircle size={12}/>, CANCELLED: <Ban size={12}/>, CANCEL_REQUESTED: <Ban size={12}/>,
-    RISING: <TrendingUp size={12}/>, INCREASING: <TrendingUp size={12}/>, FALLING: <TrendingDown size={12}/>, UNKNOWN: <CircleHelp size={12}/>,
+    RISING: <TrendingUp size={12}/>, PEAKED: <Flame size={12}/>, INCREASING: <TrendingUp size={12}/>, FALLING: <TrendingDown size={12}/>, UNKNOWN: <CircleHelp size={12}/>,
   };
   if (value && specific[value]) return specific[value];
-  return { green: <CircleCheck size={12}/>, amber: <TriangleAlert size={12}/>, red: <CircleX size={12}/>, blue: <LoaderCircle size={12} className="spin"/>, neutral: <span className="badge-dot"/> }[tone];
+  return { green: <CircleCheck size={12}/>, amber: <TriangleAlert size={12}/>, orange: <Flame size={12}/>, red: <CircleX size={12}/>, blue: <CircleCheck size={12}/>, neutral: <span className="badge-dot"/> }[tone];
 }
 
 /** Render a status as icon plus label, so color is never the only carrier; unknown strings are preserved. */

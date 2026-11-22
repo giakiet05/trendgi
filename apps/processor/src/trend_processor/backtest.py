@@ -12,6 +12,7 @@ import json
 import logging
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Callable, Iterable, Sequence
@@ -49,8 +50,13 @@ class HttpBackend:
         Args:
             base_url: Backend origin without a trailing path.
             timeout: Per-request timeout in seconds.
+
+        Raises:
+            ValueError: base_url is not an http(s) URL; urllib would otherwise also open file: URLs.
         """
 
+        if urllib.parse.urlsplit(base_url).scheme not in {"http", "https"}:
+            raise ValueError(f"backend URL must be http or https: {base_url}")
         self._base = base_url.rstrip("/")
         self._timeout = timeout
 
@@ -62,10 +68,10 @@ class HttpBackend:
         """
 
         data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(self._base + path, data=data, method=method,
+        request = urllib.request.Request(self._base + path, data=data, method=method,  # noqa: S310 - scheme checked in __init__
                                          headers={"Content-Type": "application/json", **(headers or {})})
         try:
-            with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            with urllib.request.urlopen(request, timeout=self._timeout) as response:  # noqa: S310 - scheme checked in __init__
                 return json.loads(response.read())["data"]
         except urllib.error.HTTPError as error:
             payload = error.read().decode(errors="replace")

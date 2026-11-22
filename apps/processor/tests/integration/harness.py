@@ -12,7 +12,6 @@ from dataclasses import replace
 from uuid import uuid7
 
 import uvicorn
-
 from trend_processor.app import build_runtime
 from trend_processor.config import Settings
 from trend_processor.worker.api import create_app

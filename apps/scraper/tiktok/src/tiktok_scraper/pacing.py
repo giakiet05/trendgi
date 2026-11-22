@@ -13,7 +13,7 @@ DelaySampler = Callable[[float, float], float]
 def random_between(minimum: float, maximum: float) -> float:
     """Return a process-local random value inside the inclusive configured interval."""
 
-    return random.uniform(minimum, maximum)
+    return random.uniform(minimum, maximum)  # noqa: S311 - pacing jitter, not security
 
 
 def sample_between(minimum: float, maximum: float, sampler: DelaySampler) -> float:

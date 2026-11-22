@@ -1,23 +1,23 @@
 """Expose the shared ingestion contracts used by producers and consumers."""
 
 from trend_contracts.contracts import (
+    RAW_POST_SCHEMA_VERSION,
+    SOURCE_HEALTH_SCHEMA_VERSION,
     Author,
     Content,
     ContentType,
-    Transcript,
     Discovery,
     DiscoveryMethod,
     DiscoveryScope,
     HealthStatus,
-    MetricMethod,
-    MetricsSnapshot,
     MediaReference,
     MediaStorage,
-    RAW_POST_SCHEMA_VERSION,
+    MetricMethod,
+    MetricsSnapshot,
     RawPostEvent,
     Source,
-    SOURCE_HEALTH_SCHEMA_VERSION,
     SourceHealthEvent,
+    Transcript,
 )
 from trend_contracts.topics import RAW_TOPIC_BY_SOURCE, RAW_TOPICS, SOURCE_HEALTH_TOPIC
 

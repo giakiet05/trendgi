@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from contextlib import closing
 import os
 import time
+from contextlib import closing
+from dataclasses import dataclass
 from threading import local
 from typing import Protocol
 

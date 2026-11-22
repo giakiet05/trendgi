@@ -1,17 +1,20 @@
 """Capture public TikTok item payloads already loaded by profile and search pages."""
 
+import math
+import time
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-import math
-import time
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Page, Request, Response
 
-from tiktok_scraper.errors import AccessDeniedError, RateLimitedError, TargetUnavailableError
+from tiktok_scraper.errors import (
+    AccessDeniedError,
+    RateLimitedError,
+    TargetUnavailableError,
+)
 from tiktok_scraper.timeouts import Deadline
-
 
 PROFILE_ITEMS_PATH = "/api/post/item_list/"
 SEARCH_ITEMS_PATH = "/api/search/item/full/"

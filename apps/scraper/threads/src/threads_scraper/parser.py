@@ -10,10 +10,14 @@ from uuid import uuid7
 
 from scraper_shared.media import image_reference
 from trend_contracts import (
-    RAW_POST_SCHEMA_VERSION, ContentType, DiscoveryMethod, DiscoveryScope,
-    MetricMethod, RawPostEvent, Source,
+    RAW_POST_SCHEMA_VERSION,
+    ContentType,
+    DiscoveryMethod,
+    DiscoveryScope,
+    MetricMethod,
+    RawPostEvent,
+    Source,
 )
-
 
 COUNT_PATTERN = re.compile(r"(?<![\w.])([\d][\d.,]*(?:\s*[KMB])?)(?![\w.])", re.IGNORECASE)
 METRIC_WORDS = {

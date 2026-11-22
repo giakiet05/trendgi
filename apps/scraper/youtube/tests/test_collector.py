@@ -1,15 +1,19 @@
 """Verify experiment-style uploads, keyword pagination, and partial collection outcomes."""
 
+import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-import unittest
 from unittest.mock import MagicMock, patch
 
+from test_config_parser import CHANNEL, sample_video
 from youtube_scraper.collector import collect_keyword, collect_seed
 from youtube_scraper.config import ScraperSettings
-from youtube_scraper.errors import CrawlTimeoutError, TargetUnavailableError, YouTubeError
+from youtube_scraper.errors import (
+    CrawlTimeoutError,
+    TargetUnavailableError,
+    YouTubeError,
+)
 from youtube_scraper.timeouts import Deadline
-from test_config_parser import CHANNEL, sample_video
 
 
 def channel_page() -> dict:

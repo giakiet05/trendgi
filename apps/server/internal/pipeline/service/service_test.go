@@ -213,11 +213,10 @@ func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
 func newHarnessWith(t *testing.T, processing *model.ProcessingParameters) *harness {
 	t.Helper()
 	h := &harness{t: t, store: &memoryStore{runs: map[string]model.PipelineRun{}}, worker: newWorker(), now: time.Date(2026, 11, 12, 8, 0, 0, 0, time.UTC)}
-	service, err := New(h.store, nil, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute})
-	if err == nil {
+	if _, err := New(h.store, nil, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute}); err == nil {
 		t.Fatal("expected nil document reader to be rejected")
 	}
-	service, err = New(h.store, noDocuments{}, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute, Processing: processing})
+	service, err := New(h.store, noDocuments{}, h.worker, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{PollInterval: time.Second, UnavailableTimeout: time.Minute, Processing: processing})
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
@@ -616,7 +615,7 @@ func (h *harness) drive(id string) (model.PipelineRun, map[model.StepName]model.
 
 // processingStepNames is the expected Processing stage order.
 var processingStepNames = []model.StepName{model.StepSelectDocuments, model.StepEmbedDocuments, model.StepFilterOffQuery,
-	model.StepClusterDocuments, model.StepMatchTopics, model.StepAnalyzeTopics, model.StepEvaluateTrends}
+	model.StepClusterDocuments, model.StepMatchTopics, model.StepAnalyzeTopics, model.StepEvaluateTrends, model.StepAnalyzeTrends}
 
 func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 	params := processingParameters()
@@ -662,7 +661,7 @@ func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 func TestIngestAppendsProcessingWhenEnabled(t *testing.T) {
 	h := newHarnessWith(t, processingParameters())
 	run := h.create(model.KindIngest, nil)
-	if len(run.Steps) != 11 || run.Parameters == nil {
+	if len(run.Steps) != 12 || run.Parameters == nil {
 		t.Fatalf("steps = %d parameters = %v", len(run.Steps), run.Parameters)
 	}
 	finished, inputs := h.drive(run.ID)
@@ -671,6 +670,9 @@ func TestIngestAppendsProcessingWhenEnabled(t *testing.T) {
 	}
 	if input := inputs[model.StepEvaluateTrends]; input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-12T08:00:00Z" {
 		t.Fatalf("evaluate input = %+v", input)
+	}
+	if input := inputs[model.StepAnalyzeTrends]; input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-12T08:00:00Z" {
+		t.Fatalf("analyze trends input = %+v", input)
 	}
 	if plain := newHarness(t).create(model.KindIngest, nil); len(plain.Steps) != 4 || plain.Parameters != nil {
 		t.Fatalf("disabled processing steps = %d", len(plain.Steps))

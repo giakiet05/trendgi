@@ -4,7 +4,7 @@ The Threads scraper collects configured profiles through an authenticated persis
 
 ## Configuration
 
-Fill `THREADS_USERNAME` and `THREADS_PASSWORD` in `apps/scraper/threads/.env`. Compose injects this file into the process; application code never opens it. Quote values containing `$` or `#` with single quotes so Compose preserves the password literally. Do not send credentials through HTTP, CLI arguments, logs, or source control.
+Fill `THREADS_USERNAME` and `THREADS_PASSWORD` in `deploy/.env`; `deploy/compose.yaml` passes them to this service only and application code never opens a dotenv file. Quote values containing `$` or `#` with single quotes so Compose preserves the password literally. Do not send credentials through HTTP, CLI arguments, logs, or source control.
 
 `.env.example` documents the defaults. For the standalone CLI, `seeds.json` contains verified profile handles and `keywords.json` contains configured search queries. `THREADS_KEYWORDS_PATH` selects that CLI file and `THREADS_SEARCH_SORT` selects `recent` (default) or `top`, matching the experiment's search tabs. The API receives targets directly from the backend. Collection defaults come from the process environment, injected from `.env` by Compose; approved API options override them for one poll:
 
@@ -109,7 +109,7 @@ Tests use fake credentials, fake source pages, and offline HTML in real Chromium
 
 ```bash
 mkdir -p apps/scraper/threads/.session apps/scraper/threads/tmp
-docker compose -f deploy/docker-compose.yml --profile scrapers up -d --build threads-scraper
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile scrapers up -d --build threads-scraper
 ```
 
 The API is reachable only on the Compose network at `http://threads-scraper:8000`. It waits for a command; startup does not crawl.
@@ -119,7 +119,7 @@ Environment changes require a new/recreated container. Unpausing an existing con
 A CLI poll with the configured limits/timeouts and a diagnostic mirror:
 
 ```bash
-docker compose -f deploy/docker-compose.yml --profile scrapers run --rm --entrypoint python threads-scraper -m threads_scraper --target theanh28entertainment --output-dir /app/tmp
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile scrapers run --rm --entrypoint python threads-scraper -m threads_scraper --target theanh28entertainment --output-dir /app/tmp
 ```
 
 Raw observations are acknowledged in `raw-threads`; the final health observation is acknowledged in `source-health`. Diagnostic JSONL lives under ignored `tmp/<poll_id>/`. Authentication failures emit a DOWN health observation and expose the corresponding command failure; partial successful data may already be published before a later source failure.

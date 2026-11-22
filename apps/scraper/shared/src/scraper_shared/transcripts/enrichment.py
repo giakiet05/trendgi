@@ -1,13 +1,19 @@
 """Attach optional subtitle outcomes without losing successfully observed source items."""
 
-from datetime import datetime, timezone
 import json
 import logging
 import time
+from datetime import datetime, timezone
 from typing import Callable
 
 from scraper_shared.logging import log_event
-from scraper_shared.transcripts.models import TextClient, TrackProvider, TranscriptError, TranscriptSettings, language_matches
+from scraper_shared.transcripts.models import (
+    TextClient,
+    TrackProvider,
+    TranscriptError,
+    TranscriptSettings,
+    language_matches,
+)
 from scraper_shared.transcripts.parsing import parse_subtitles
 
 ACCESS_FAILURES = {"ACCESS_DENIED", "RATE_LIMITED", "LOGIN_REQUIRED", "CHALLENGE"}

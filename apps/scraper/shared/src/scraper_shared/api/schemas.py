@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Literal
 from trend_contracts import HealthStatus, Source
 
-from scraper_shared.api.commands import PollCommand
+# Re-exported for routes and scrapers that import every API schema from this module.
+from scraper_shared.api.commands import PollCommand as PollCommand
 
 
 class PollState(StrEnum):

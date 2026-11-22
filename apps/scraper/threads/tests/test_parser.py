@@ -4,7 +4,12 @@ import unittest
 
 from scraper_shared.validation import validate_raw_post
 from threads_scraper.parser import (
-    candidate_metric, card_event, normalized_time, parse_count, profile_metadata, public_post_identity,
+    candidate_metric,
+    card_event,
+    normalized_time,
+    parse_count,
+    profile_metadata,
+    public_post_identity,
 )
 
 

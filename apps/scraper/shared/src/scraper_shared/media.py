@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import hashlib
 import ipaddress
 import math
 import os
 import socket
 import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Callable, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from trend_contracts.contracts import MediaReference, RawPostEvent
+
 from scraper_shared.storage import ObjectStore, S3ObjectStore, S3Settings, StorageError
 
 
@@ -102,7 +103,7 @@ class HTTPImageDownloader:
         if remaining <= 0:
             raise MediaError("MEDIA_TIMEOUT")
         opener = build_opener(ProxyHandler({}), ImageRedirectHandler())
-        request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/*"})
+        request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/*"})  # noqa: S310 - public_image_url() validated scheme and host above
         try:
             with opener.open(request, timeout=min(15, remaining)) as response:
                 mime = response.headers.get_content_type()

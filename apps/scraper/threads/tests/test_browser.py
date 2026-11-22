@@ -1,20 +1,25 @@
 """Verify login decisions offline and execute the packaged DOM script locally."""
 
+import unittest
 from dataclasses import replace
 from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import MagicMock, patch
 
-from playwright.sync_api import Error as PlaywrightError, sync_playwright
-
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import sync_playwright
+from scraper_shared.validation import validate_raw_post
 from threads_scraper.browser import ensure_authenticated, open_browser
 from threads_scraper.collector import collect_keyword, collect_profile
 from threads_scraper.config import ScraperSettings
-from threads_scraper.errors import AuthRequiredError, BrowserError, ChallengeRequiredError, CrawlTimeoutError
+from threads_scraper.errors import (
+    AuthRequiredError,
+    BrowserError,
+    ChallengeRequiredError,
+    CrawlTimeoutError,
+)
 from threads_scraper.timeouts import Deadline
-from scraper_shared.validation import validate_raw_post
 
 
 class LoginTests(unittest.TestCase):

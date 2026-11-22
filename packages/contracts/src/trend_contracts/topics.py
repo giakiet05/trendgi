@@ -2,7 +2,6 @@
 
 from trend_contracts.contracts import Source
 
-
 RAW_TOPIC_BY_SOURCE = {
     Source.THREADS: "raw-threads",
     Source.TIKTOK: "raw-tiktok",

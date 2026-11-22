@@ -1,20 +1,25 @@
 """Bound page recycling, read-only navigation and crawl pauses within one poll."""
 
-from scraper_shared.control import controlled_sleep
-
 import logging
 import time
 from typing import Callable, Protocol
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from scraper_shared.control import controlled_sleep
 from scraper_shared.logging import log_event
 from trend_contracts import Source
 
 from tiktok_scraper.browser import check_page_access, navigate, trusted_url
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import BrowserError, CrawlTimeoutError
-from tiktok_scraper.pacing import DelaySampler, random_between, sample_between, wait_with_jitter
+from tiktok_scraper.pacing import (
+    DelaySampler,
+    random_between,
+    sample_between,
+    wait_with_jitter,
+)
 from tiktok_scraper.timeouts import Deadline
 
 

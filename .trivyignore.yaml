@@ -1,0 +1,21 @@
+# Critical findings accepted by the CI image scan (giakiet05/ci-templates, service.yml).
+# Every entry names the exact package, why it is not exploitable here, and an expiry date: after
+# that date the scan fails again, so re-check whether a newer pyspark bundles fixed JARs
+# (netty-handler >= 4.2.17.Final, derby >= 10.16.1.2). If it does, bump pyspark and delete the entry.
+vulnerabilities:
+  - id: CVE-2026-75595
+    paths:
+      - usr/local/lib/python3.14/site-packages/pyspark/jars/netty-handler-4.2.13.Final.jar
+      - usr/local/lib/python3.14/site-packages/pyspark/jars/connect-repl/spark-connect-client-jvm_2.13-4.2.0.jar
+    statement: >-
+      Netty SNI routing bypass on TLS servers. Bundled by pyspark 4.2.0 (also 4.2.1 and 4.3.0). The
+      processor runs Spark in local mode inside its container with no TLS listener, no SNI routing and
+      no Spark Connect server, and Spark's internal ports are not published.
+    expired_at: 2027-02-17
+  - id: CVE-2022-46337
+    paths:
+      - usr/local/lib/python3.14/site-packages/pyspark/jars/derby-10.16.1.1.jar
+    statement: >-
+      Derby LDAP authentication bypass. Bundled by pyspark for the embedded Hive metastore, which the
+      processor never enables (no enableHiveSupport), so Derby never runs.
+    expired_at: 2027-02-17

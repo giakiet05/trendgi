@@ -5,6 +5,7 @@
 *.pem
 *.key
 credentials.json
+# Pre-2026-11-21 split env files: keep ignored until their values are moved into deploy/.env.
 deploy/.media.env
 deploy/.minio.env
 deploy/.minio-console-access.txt

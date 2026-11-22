@@ -1,13 +1,12 @@
 """Check deadline selection and actual cancellation of a slow offline navigation."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
-
 from threads_scraper.collector import collect_profile
 from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import CrawlTimeoutError

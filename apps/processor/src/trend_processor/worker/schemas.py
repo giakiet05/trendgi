@@ -8,7 +8,6 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
 from trend_contracts import Source
 
 
@@ -26,11 +25,12 @@ class JobStep(StrEnum):
     MATCH_TOPICS = "MATCH_TOPICS"
     ANALYZE_TOPICS = "ANALYZE_TOPICS"
     EVALUATE_TRENDS = "EVALUATE_TRENDS"
+    ANALYZE_TRENDS = "ANALYZE_TRENDS"
 
 
 PROCESSING_STEPS = frozenset({JobStep.SELECT_DOCUMENTS, JobStep.EMBED_DOCUMENTS, JobStep.FILTER_OFF_QUERY,
                               JobStep.CLUSTER_DOCUMENTS, JobStep.MATCH_TOPICS, JobStep.ANALYZE_TOPICS,
-                              JobStep.EVALUATE_TRENDS})
+                              JobStep.EVALUATE_TRENDS, JobStep.ANALYZE_TRENDS})
 
 
 class JobKind(StrEnum):
@@ -133,6 +133,36 @@ class LifecycleParameters(Closed):
     falling_windows_to_end: int = Field(ge=1, strict=True)
 
 
+class DetectionParameters(Closed):
+    """Trend detection by seasonal baseline and Poisson z-score (docs/v0.3.0-plan.md sections 3.5, 3.9).
+
+    Defaults are the values chosen by the 2026-11-19 backtest (experiments/trend-detection): z 6 picked on
+    21-28/10 and confirmed on 28/10-04/11; the Backend config overrides them.
+    `baseline_mode` "share" scales the baseline by the current collection volume, which cancels
+    collection-wide changes (crawl recency bias, scraper outages); "count" compares raw counts.
+    `min_baseline_total` is the minimum number of collected documents (across all topics) required in
+    each historical baseline slot to treat that slot's share as reliable.
+    """
+
+    z_threshold: float = Field(default=6.0, gt=0)
+    min_items: int = Field(default=10, ge=1, strict=True)
+    min_channels: int = Field(default=3, ge=1, strict=True)
+    baseline_days: int = Field(default=3, ge=1, strict=True)
+    min_baseline_total: int = Field(default=50, ge=1, strict=True)
+    baseline_mode: Literal["count", "share"] = "share"
+    # Window lengths counted at each evaluation; empty uses the trend window. Several = detect if any detects.
+    windows_hours: tuple[int, ...] = ()
+
+    @field_validator("windows_hours")
+    @classmethod
+    def _daily_windows(cls, value: tuple[int, ...]) -> tuple[int, ...]:
+        """Require distinct window lengths that tile a day."""
+
+        if any(hours < 1 or 24 % hours for hours in value) or len(set(value)) != len(value):
+            raise ValueError("windows_hours must be distinct divisors of 24")
+        return value
+
+
 class ProcessingParameters(Closed):
     """Processing parameters the Backend snapshots per run; retries reuse the same snapshot.
 
@@ -157,6 +187,8 @@ class ProcessingParameters(Closed):
     cluster_selection_method: Literal["eom", "leaf"] | None = None
     score: ScoreParameters
     lifecycle: LifecycleParameters
+    # Runs created before v0.3 carry no detection block; they get the plan's starting values.
+    detection: DetectionParameters = Field(default_factory=DetectionParameters)
 
     @model_validator(mode="after")
     def _windows(self) -> ProcessingParameters:
@@ -168,6 +200,12 @@ class ProcessingParameters(Closed):
             raise ValueError("trend_window_hours * (baseline_windows + 1) must fit in cluster_window_hours")
         if self.coverage_start is not None and self.coverage_start.tzinfo is None:
             raise ValueError("coverage_start must include a timezone")
+        # Detection compares a window with the same slot on earlier days, so windows must tile a day.
+        if 24 % self.trend_window_hours:
+            raise ValueError("trend_window_hours must divide 24")
+        widest = max(self.detection.windows_hours or (self.trend_window_hours,))
+        if self.detection.baseline_days * 24 + widest > self.cluster_window_hours:
+            raise ValueError("detection.baseline_days * 24 + the widest detection window must fit in cluster_window_hours")
         return self
 
 

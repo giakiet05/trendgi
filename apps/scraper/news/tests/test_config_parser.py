@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import json
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from news_scraper.collector import collect_publisher, discover_feed_urls
 from news_scraper.config import PublisherSeed, load_seeds
 from news_scraper.parser import canonical_article_url, parse_feed_events, parse_rss_time
 from scraper_shared.logging import configure_logging
 from scraper_shared.validation import validate_raw_post
-
 
 VNEXPRESS_RSS = b"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0"><channel><title>Tin moi nhat - VnExpress RSS</title>

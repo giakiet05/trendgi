@@ -9,18 +9,47 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from pydantic import ValidationError
-
 from trend_processor.config import EmbeddingSettings, Settings
-from trend_processor.processing.baseline_bertrend import classify_signals, popularity_series
-from trend_processor.processing.clustering import (
-    TOP_N_WORDS, ClusteringResult, _clusters, cluster_documents,
+from trend_processor.processing.baseline_bertrend import (
+    classify_signals,
+    popularity_series,
 )
-from trend_processor.processing.embedding import EmbedderIdentity, ModalEmbedder, from_binary, identity_of, to_binary
+from trend_processor.processing.clustering import (
+    TOP_N_WORDS,
+    ClusteringResult,
+    _clusters,
+    cluster_documents,
+)
+from trend_processor.processing.embedding import (
+    EmbedderIdentity,
+    ModalEmbedder,
+    from_binary,
+    identity_of,
+    to_binary,
+)
 from trend_processor.processing.keywords import keyword_models
-from trend_processor.processing.lifecycle import evaluate_topic, inactive_streak_after, next_trend_status, topic_conditions
-from trend_processor.processing.matching import CandidateTopic, match_clusters, new_topic_id
-from trend_processor.processing.relevance import gated_queries, off_query, query_relevance
-from trend_processor.processing.signals import Member, compute_signals, direction_of, window_index
+from trend_processor.processing.lifecycle import (
+    evaluate_topic,
+    inactive_streak_after,
+    next_trend_status,
+    topic_conditions,
+)
+from trend_processor.processing.matching import (
+    CandidateTopic,
+    match_clusters,
+    new_topic_id,
+)
+from trend_processor.processing.relevance import (
+    gated_queries,
+    off_query,
+    query_relevance,
+)
+from trend_processor.processing.signals import (
+    Member,
+    compute_signals,
+    direction_of,
+    window_index,
+)
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.seal_input import SealInputStep
 from trend_processor.worker.schemas import JobCommand, JobInput, ProcessingParameters
@@ -62,7 +91,7 @@ class SchemaTests(unittest.TestCase):
 
         params = make_params().model_dump(mode="json")
         steps = ("SELECT_DOCUMENTS", "EMBED_DOCUMENTS", "FILTER_OFF_QUERY", "CLUSTER_DOCUMENTS", "MATCH_TOPICS", "ANALYZE_TOPICS",
-                 "EVALUATE_TRENDS")
+                 "EVALUATE_TRENDS", "ANALYZE_TRENDS")
         for step in steps:
             for kind in ("INGEST", "REPROCESS", "EVALUATE"):
                 command = self.command(step, kind=kind, evaluated_at=T.isoformat(), parameters=params)
@@ -386,6 +415,11 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(next_trend_status(None, seed_only, inactive_streak=0, params=params), (None, []))
         lonely = evaluate_topic(self.signals(4, 4, channels=1, outside=1), params, [])
         self.assertEqual(next_trend_status("CANDIDATE", lonely, inactive_streak=0, params=params)[0], "DISMISSED")
+        # v0.3: trend detection decides alone whether an episode opens; later transitions are unchanged.
+        self.assertEqual(next_trend_status(None, seed_only, inactive_streak=0, params=params, opens=True),
+                         ("RISING", ["TREND_CREATED", "TREND_DETECTED"]))
+        self.assertEqual(next_trend_status(None, rising, inactive_streak=0, params=params, opens=False), (None, []))
+        self.assertEqual(next_trend_status("PEAKED", falling, inactive_streak=1, params=params, opens=False)[0], "FALLING")
         self.assertEqual(inactive_streak_after(1, self.signals(1, 6)), 2)
         self.assertEqual(inactive_streak_after(2, self.signals(10, 2)), 0)
 

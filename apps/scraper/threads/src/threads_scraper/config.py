@@ -8,8 +8,9 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from trend_contracts import Source
+
 from scraper_shared.api.enrichment import collection_defaults
+from trend_contracts import Source
 
 
 @dataclass(frozen=True, slots=True)

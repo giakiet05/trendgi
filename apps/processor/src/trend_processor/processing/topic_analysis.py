@@ -17,14 +17,16 @@ from pydantic import BaseModel, ConfigDict
 
 from trend_processor.config import LLMSettings
 
-PROMPT_VERSION = "topic-analysis-v2"
-SCHEMA_VERSION = 2
+PROMPT_VERSION = "topic-analysis-v3"
+SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "COMMERCIAL", "CHITCHAT")
 KEYWORDS_SHOWN = 10
-POST_CHARS = 600
+POST_CHARS = 800
 NAME_MAX_CHARS = 120
-SUMMARY_MAX_CHARS = 1200
+SUMMARY_MAX_CHARS = 2400
+MAX_KEY_POINTS = 5
+KEY_POINT_MAX_CHARS = 320
 MAX_SEARCH_QUERIES = 3
 # Same bounds as the server's keyword normalization, so a proposed query can become a scraper keyword unchanged.
 QUERY_MAX_RUNES = 200
@@ -57,26 +59,51 @@ QUESTIONS = [
 ]
 
 DESCRIBE_INSTRUCTIONS = (
-    "You label clusters of Vietnamese social media posts produced by automatic topic clustering. "
-    "Read the keywords and sample posts and write, in Vietnamese: `name`, a short readable topic name "
-    "(at most 10 words, no hashtags, no quotes), and `summary`, two or three sentences on what the posts "
-    "are about; and `search_queries`, one to three short Vietnamese search queries (two to six words each, "
-    "no hashtags) that would find more posts about the same specific subject on social media search. "
-    "Describe only what the posts say; do not invent facts. If the posts have no shared subject, say so in "
-    "the summary and return an empty `search_queries` list."
+    "You analyze clusters of Vietnamese social media and news posts produced by automatic topic clustering. "
+    "Read the keywords, platform mix, and sample posts (each tagged with selection role, source, and date when known) "
+    "and write in clear, natural Vietnamese:\n"
+    "- `name`: a short, specific readable topic name (at most 10 words, no hashtags, no quotes).\n"
+    "- `summary`: 4 to 6 concrete, informative sentences explaining specifically what happened or what subject is "
+    "being discussed. Name concrete people, organizations, locations, figures, or dates mentioned in the posts, and "
+    "explain the main angles, debates, or reactions across platforms. Avoid vague filler openings like "
+    "'Các bài đăng xoay quanh...' or 'Nhóm bài viết nói về...'.\n"
+    "- `key_points`: 3 to 5 concise, non-overlapping Vietnamese bullet points capturing the most important facts, "
+    "sub-topics, developments, or community perspectives present in the posts (empty list if the posts share no subject).\n"
+    "- `search_queries`: 1 to 3 short Vietnamese search queries (2 to 6 words each, no hashtags) that would find more "
+    "posts about the same specific subject on social media search.\n"
+    "Ground every statement strictly in the provided posts; never invent facts or figures. "
+    "If the posts have no shared subject, state that clearly in `summary` and return empty `key_points` and `search_queries`."
 )
 
 
 # Pydantic sends this docstring to the model as the schema description, so it addresses the model.
 # Length and count limits are applied after parsing: strict schemas do not support length keywords.
 class TopicDescription(BaseModel):
-    """Vietnamese name, summary and search queries of one cluster of social media posts."""
+    """Vietnamese name, detailed summary, key points and search queries of one cluster of posts."""
 
     model_config = ConfigDict(extra="forbid")
 
     name: str
     summary: str
+    key_points: list[str]
     search_queries: list[str]
+
+
+@dataclass(frozen=True)
+class TopicEvidencePost:
+    """One evidence post sent to the topic analyzer with source, timestamp, and selection role.
+
+    Attributes:
+        text: Post analysis text.
+        source: Origin platform (e.g. `news`, `threads`, `tiktok`, `youtube`), or None.
+        published_at: Short UTC+7 date label (e.g. `03/11`), or None.
+        role: How the post was selected (`representative`, `recent`, `sample`), or None.
+    """
+
+    text: str
+    source: str | None = None
+    published_at: str | None = None
+    role: str | None = None
 
 
 @dataclass(frozen=True)
@@ -88,14 +115,14 @@ class TopicInput:
         keywords: `(term, weight)` pairs, best first.
         size: Number of member documents in this run.
         sources: Member count per platform.
-        posts: Representative posts first, then sampled posts.
+        posts: Representative, recent, and sampled posts (plain strings or `TopicEvidencePost`).
     """
 
     topic_id: str
     keywords: Sequence[tuple[str, float]]
     size: int
     sources: Mapping[str, int]
-    posts: Sequence[str]
+    posts: Sequence[str | TopicEvidencePost]
 
 
 @dataclass(frozen=True)
@@ -163,6 +190,7 @@ class AnalyzerResult:
     scope: Judgement
     usage: dict[str, int]
     search_queries: tuple[str, ...] = ()
+    key_points: tuple[str, ...] = ()
 
 
 class TopicAnalyzer(Protocol):
@@ -197,6 +225,16 @@ def identity_of(settings: LLMSettings) -> AnalyzerIdentity:
     return AnalyzerIdentity(settings.provider, settings.model, settings.reasoning_effort)
 
 
+def _format_evidence_post(index: int, post: str | TopicEvidencePost) -> str:
+    """Format one evidence post line with optional role, source, and date metadata."""
+
+    if isinstance(post, TopicEvidencePost):
+        tags = [part for part in (post.role, post.source, post.published_at) if part]
+        prefix = f"[{index}] ({' | '.join(tags)}) " if tags else f"[{index}] "
+        return f"{prefix}{_clip(post.text, POST_CHARS)}"
+    return f"[{index}] {_clip(post, POST_CHARS)}"
+
+
 def render_evidence(topic: TopicInput) -> str:
     """Render the evidence shared by both calls; static parts come first for prompt caching.
 
@@ -209,7 +247,7 @@ def render_evidence(topic: TopicInput) -> str:
 
     keywords = ", ".join(term for term, _ in topic.keywords[:KEYWORDS_SHOWN])
     sources = ", ".join(f"{source}: {count}" for source, count in sorted(topic.sources.items()))
-    posts = "\n".join(f"[{index}] {_clip(text, POST_CHARS)}" for index, text in enumerate(topic.posts, start=1))
+    posts = "\n".join(_format_evidence_post(index, post) for index, post in enumerate(topic.posts, start=1))
     return f"Keywords: {keywords}\nCluster size: {topic.size} posts ({sources})\nSample posts:\n{posts}"
 
 
@@ -257,14 +295,40 @@ def clean_queries(queries: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(query for query in normalized if query))[:MAX_SEARCH_QUERIES]
 
 
-def _clip(text: str, limit: int) -> str:
+def clean_key_points(items: Sequence[str]) -> tuple[str, ...]:
+    """Trim, deduplicate case-insensitively, clip, and cap topic key points.
+
+    Args:
+        items: Raw bullet strings returned by the model.
+
+    Returns:
+        At most `MAX_KEY_POINTS` clean bullet strings.
+    """
+
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in items:
+        text = _clip(raw.lstrip("-•* ").strip(), KEY_POINT_MAX_CHARS)
+        if not text:
+            continue
+        key = text.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(text)
+        if len(cleaned) >= MAX_KEY_POINTS:
+            break
+    return tuple(cleaned)
+
+
+def clip_text(text: str, limit: int) -> str:
     """Collapse whitespace and cut text to `limit` characters."""
 
     flat = " ".join(text.split())
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
-def _usage(*usages: object | None) -> dict[str, int]:
+def sum_usage(*usages: object | None) -> dict[str, int]:
     """Sum token usage of several calls (Decisions and Responses share the usage shape)."""
 
     total = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
@@ -276,6 +340,10 @@ def _usage(*usages: object | None) -> dict[str, int]:
         total["output_tokens"] += usage.output_tokens
         total["reasoning_tokens"] += usage.output_tokens_details.reasoning_tokens
     return total
+
+
+_clip = clip_text
+_usage = sum_usage
 
 
 class OpenAITopicAnalyzer:
@@ -322,8 +390,10 @@ class OpenAITopicAnalyzer:
         )
         status, name, summary, reason = self._description(response)
         queries = clean_queries(response.output_parsed.search_queries) if status == "OK" else ()
+        key_points = clean_key_points(response.output_parsed.key_points) if status == "OK" else ()
         return AnalyzerResult(status, name, summary, reason, judgement_from(answers.get("coherence")),
-                              judgement_from(answers.get("scope")), _usage(decision.usage, response.usage), queries)
+                              judgement_from(answers.get("scope")), _usage(decision.usage, response.usage),
+                              queries, key_points)
 
     @staticmethod
     def _description(response: object) -> tuple[str, str | None, str | None, str | None]:

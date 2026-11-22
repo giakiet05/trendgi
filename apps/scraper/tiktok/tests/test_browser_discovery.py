@@ -1,21 +1,36 @@
 """Exercise browser safety and experiment-derived discovery without contacting TikTok."""
 
-from dataclasses import replace
-from contextlib import contextmanager
 import fcntl
 import logging
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import threading
 import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
-from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError
-
-from tiktok_scraper.browser import PersistentBrowserRuntime, check_page_access, navigate, open_browser, page_has_challenge, setup_session, trusted_url
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from tiktok_scraper.browser import (
+    PersistentBrowserRuntime,
+    check_page_access,
+    navigate,
+    open_browser,
+    page_has_challenge,
+    setup_session,
+    trusted_url,
+)
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.discovery import discover_links, read_video_links
-from tiktok_scraper.errors import AccessDeniedError, AuthRequiredError, BrowserError, ChallengeRequiredError, CrawlTimeoutError, RateLimitedError, TargetUnavailableError
+from tiktok_scraper.errors import (
+    AccessDeniedError,
+    AuthRequiredError,
+    BrowserError,
+    ChallengeRequiredError,
+    CrawlTimeoutError,
+    RateLimitedError,
+    TargetUnavailableError,
+)
 from tiktok_scraper.timeouts import Deadline
 
 

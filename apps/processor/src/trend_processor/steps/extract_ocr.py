@@ -18,7 +18,13 @@ from trend_processor.steps.batching import chunked
 from trend_processor.storage.media import ImageNotReadable, MediaReader, S3MediaReader
 from trend_processor.storage.mongo import OBSERVATIONS, connect
 from trend_processor.storage.observations import observations_by_item
-from trend_processor.storage.ocr import MEDIA_OCR, ItemImage, item_images, stored_ocr, write_ocr
+from trend_processor.storage.ocr import (
+    MEDIA_OCR,
+    ItemImage,
+    item_images,
+    stored_ocr,
+    write_ocr,
+)
 from trend_processor.worker.schemas import JobInput
 
 logger = logging.getLogger("trend_processor.steps.extract_ocr")

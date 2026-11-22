@@ -1,11 +1,15 @@
 """Verify bounded page recycling and allowlisted navigation without network access."""
 
-from dataclasses import replace
 import logging
 import unittest
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
-from tiktok_scraper.browsing import BrowsingController, browse_between_targets, sample_integer
+from tiktok_scraper.browsing import (
+    BrowsingController,
+    browse_between_targets,
+    sample_integer,
+)
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import ChallengeRequiredError, CrawlTimeoutError
 from tiktok_scraper.timeouts import Deadline

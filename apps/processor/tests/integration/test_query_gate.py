@@ -10,18 +10,28 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
-
 from trend_processor.config import EmbeddingSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import identity_of
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
+from trend_processor.steps.embed_documents import EmbedDocumentsStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
-from trend_processor.steps.embed_documents import EmbedDocumentsStep
-from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect, ensure_indexes
-from trend_processor.storage.processing import ASSIGNMENTS, QUERY_EMBEDDINGS, RUN_DOCUMENTS, ensure_processing_indexes
+from trend_processor.storage.mongo import (
+    DOCUMENTS,
+    ITEMS,
+    OBSERVATIONS,
+    connect,
+    ensure_indexes,
+)
+from trend_processor.storage.processing import (
+    ASSIGNMENTS,
+    QUERY_EMBEDDINGS,
+    RUN_DOCUMENTS,
+    ensure_processing_indexes,
+)
 from trend_processor.worker.schemas import JobInput
 
 T = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
@@ -32,6 +42,8 @@ PARAMETERS = {
     "seed": 42, "topic_match_threshold": 0.8, "query_relevance_min": 0.21,
     "score": {}, "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5,
                                "stable_observations": 3, "falling_windows_to_end": 2},
+    # The 48-hour cluster window holds one seasonal day: compare with the same slot yesterday.
+    "detection": {"baseline_days": 1},
 }
 
 

@@ -344,8 +344,8 @@ Document v3 with transcripts, five seeds per configuration, UMAP cached (`experi
 
 ## Commands
 
-Run from the repository root. Database commands need the deploy stack (`deploy/docker-compose.yml`,
-profile `processor`) to be up. The MongoDB URI is read from `deploy/.env.processor` inside the
+Run from the repository root. Database commands need the deploy stack (`deploy/`, see `deploy/README.md`,
+profile `processor`) to be up. The MongoDB URI (`PROCESSOR_MONGODB_URI`) is read from `deploy/.env` inside the
 container and never appears on the command line.
 
 Experiments in the lab (copy of the deploy data in the `lab-mongo` service, profile `lab`):
@@ -362,7 +362,7 @@ experiments/lab/lab.sh summary         # summary table of every experiment under
 ```bash
 # gt: a tool without database access; gtdb: a shell command with PROCESSOR_MONGODB_URI set.
 gt() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/experiments/ground-truth:/work" -w /work --entrypoint python deploy-processor "$@"; }
-gtdb() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 --network deploy_backend --env-file deploy/.env.processor -v "$PWD/experiments/ground-truth:/work" -w /work --entrypoint sh deploy-processor -c "$1"; }
+gtdb() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 --network deploy_backend --env-file deploy/.env -v "$PWD/experiments/ground-truth:/work" -w /work --entrypoint sh deploy-processor -c "$1"; }
 
 # Unit tests (sampler, scorer, annotation parser)
 gt -m unittest test_sampling test_scoring test_summarize

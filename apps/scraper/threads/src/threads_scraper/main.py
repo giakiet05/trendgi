@@ -6,13 +6,18 @@ import argparse
 import logging
 from pathlib import Path
 
-from trend_contracts import HealthStatus, Source
-
-from scraper_shared.media import archive_from_environment
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
 from scraper_shared.logging import configure_logging, log_event
+from scraper_shared.media import archive_from_environment
 from scraper_shared.outcomes import PollExecutionError
-from threads_scraper.config import keyword_target, load_keywords, load_seeds, load_settings
+from trend_contracts import HealthStatus, Source
+
+from threads_scraper.config import (
+    keyword_target,
+    load_keywords,
+    load_seeds,
+    load_settings,
+)
 from threads_scraper.errors import BrowserError
 from threads_scraper.service import ThreadsScraperService
 

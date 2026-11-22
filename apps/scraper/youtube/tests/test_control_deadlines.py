@@ -3,6 +3,7 @@
 import threading
 import unittest
 from unittest.mock import patch
+
 from scraper_shared.control import PollControl
 from youtube_scraper.timeouts import Deadline
 

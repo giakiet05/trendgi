@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import json
+import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 from uuid import uuid7
 
+from news_scraper.collector import FeedResult, PublisherResult
+from news_scraper.config import PublisherSeed, ScraperSettings
+from news_scraper.service import NewsScraperService
+from scraper_shared.api.commands import PollCommand
+from scraper_shared.logging import configure_logging
 from trend_contracts import (
     RAW_POST_SCHEMA_VERSION,
     ContentType,
@@ -20,12 +25,6 @@ from trend_contracts import (
     Source,
     SourceHealthEvent,
 )
-
-from news_scraper.collector import FeedResult, PublisherResult
-from news_scraper.config import PublisherSeed, ScraperSettings
-from news_scraper.service import NewsScraperService
-from scraper_shared.logging import configure_logging
-from scraper_shared.api.commands import PollCommand
 
 
 def raw_event() -> RawPostEvent:

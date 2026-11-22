@@ -5,10 +5,10 @@ import threading
 import unittest
 from unittest.mock import patch
 
+import test_service as fixtures
 from news_scraper.collector import FeedResult, collect_publisher
 from news_scraper.config import PublisherSeed
-from scraper_shared.control import PollControl, PollCancelled, checkpoint
-import test_service as fixtures
+from scraper_shared.control import PollCancelled, PollControl
 
 
 class NewsWorkerControlTests(unittest.TestCase):

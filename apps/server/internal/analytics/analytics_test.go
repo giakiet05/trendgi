@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,10 +28,14 @@ type fakeReader struct {
 
 func (f fakeReader) Snapshot(context.Context) (Snapshot, error) { return f.snapshot, f.err }
 
-func serve(t *testing.T, reader Reader) *httptest.ResponseRecorder {
+func (f fakeReader) SetTopicCategory(context.Context, string, *TopicCategory) (*TopicCategoryOverride, error) {
+	return nil, f.err
+}
+
+func serve(t *testing.T, store Store) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	handler, err := NewHandler(reader, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler, err := NewHandler(store, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("handler: %v", err)
 	}
@@ -88,8 +93,8 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	insert("topics", bson.M{"_id": "topic-a", "name": "vàng, giá", "created_at": t1, "last_seen_at": t2, "size": int32(26),
 		"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "representative_document_ids": bson.A{"doc-1"},
 		"sample_document_ids": bson.A{"doc-2", "doc-missing"}, "sources": bson.M{"news": int32(20), "tiktok": int32(6)}, "last_run_id": "run-2",
-		"analysis": bson.M{"name": "Giá vàng tăng", "summary": "Bài viết về giá vàng.", "coherence": "MIXED",
-			"coherence_probabilities": bson.M{"COHERENT": 0.3, "MIXED": 0.6, "INCOHERENT": 0.1}, "scope": "EVENT", "flagged": false,
+		"analysis": bson.M{"name": "Giá vàng tăng", "summary": "Bài viết về giá vàng.", "key_points": bson.A{"Giá SJC tăng mạnh."},
+			"coherence": "MIXED", "coherence_probabilities": bson.M{"COHERENT": 0.3, "MIXED": 0.6, "INCOHERENT": 0.1}, "scope": "EVENT", "flagged": false,
 			"model": "gpt-6-luna", "analyzed_at": t2, "description_status": "OK"}},
 		bson.M{"_id": "topic-b", "name": "có, mình", "created_at": t1, "last_seen_at": t1, "size": int32(5), "keywords": bson.A{},
 			"last_run_id": "run-2", "analysis": nil})
@@ -105,12 +110,25 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 			"outside_seed_ratio": 0.5, "reasons": bson.A{"SPREADING_OUTSIDE_SEED"}, "coverage_start": t1.Add(-240 * time.Hour)},
 		bson.M{"_id": "to-2", "topic_id": "topic-a", "observed_at": t2, "status": "LOW_POTENTIAL", "conditions": bson.M{"enough_data": "TRUE"},
 			"direction": "FALLING", "items": int32(2), "channels": int32(0), "unknown_channel_items": int32(2), "platforms": int32(1),
-			"outside_seed_ratio": nil, "reasons": bson.A{}, "coverage_start": nil})
+			"outside_seed_ratio": nil, "reasons": bson.A{}, "coverage_start": nil,
+			"detection": bson.M{"decision": "TRUE", "z": 7.5, "items": int32(30), "expected": 4.0,
+				"baseline_windows": bson.A{int32(3), nil, int32(5)}, "channels": int32(9), "spread": 0.8,
+				"gates":   bson.M{"coverage": "TRUE", "volume": "TRUE", "channels": "TRUE", "coherent": "TRUE"},
+				"reasons": bson.A{"ABOVE_THRESHOLD"}, "window_hours": int32(6)}})
 	insert("trends", bson.M{"_id": "trend-a", "topic_id": "topic-a", "title": "vàng, giá", "status": "FALLING", "created_at": t1,
-		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"}, "analysis": nil})
+		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"},
+		"analysis": bson.M{"title": "Giá vàng biến động mạnh", "summary": "Tóm tắt biến động giá vàng.",
+			"key_events": bson.A{"Giá vàng tăng đầu phiên."}, "entities": bson.A{"SJC"},
+			"sentiment": bson.M{"positive": 0.2, "neutral": 0.5, "negative": 0.3}, "risk": "MEDIUM",
+			"risk_probabilities": bson.M{"LOW": 0.2, "MEDIUM": 0.65, "HIGH": 0.15},
+			"recommendations": bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2}})
 	insert("trend_observations",
-		bson.M{"trend_id": "trend-a", "observed_at": t2, "status": "FALLING", "score": nil, "items": int32(2), "sources": bson.M{"news": int32(2)}, "reasons": bson.A{"ACTIVITY_FALLING"}},
-		bson.M{"trend_id": "trend-a", "observed_at": t1, "status": "RISING", "score": 61.5, "burst": 0.4, "velocity": 0.3, "spread": 0.5,
+		bson.M{"trend_id": "trend-a", "observed_at": t2, "status": "FALLING", "detection": nil, "items": int32(2), "sources": bson.M{"news": int32(2)}, "reasons": bson.A{"ACTIVITY_FALLING"}},
+		bson.M{"trend_id": "trend-a", "observed_at": t1, "status": "RISING",
+			"detection": bson.M{"decision": "TRUE", "z": 9.2, "items": int32(20), "expected": 2.0,
+				"baseline_windows": bson.A{int32(2), int32(2), int32(3)}, "channels": int32(8), "spread": 0.82,
+				"gates":   bson.M{"coverage": "TRUE", "volume": "TRUE", "channels": "TRUE", "coherent": "TRUE"},
+				"reasons": bson.A{"ABOVE_THRESHOLD"}, "window_hours": int32(6)},
 			"items": int32(20), "sources": bson.M{"news": int32(20)}, "reasons": bson.A{"TREND_DETECTED"}})
 	insert("item_documents", bson.M{"_id": "doc-1", "content_item_id": "item-1"}, bson.M{"_id": "doc-2", "content_item_id": "item-1"})
 	insert("content_items", bson.M{"_id": "item-1", "topic_membership": bson.M{"topic_id": "topic-a", "run_id": "r"}})
@@ -133,8 +151,18 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
+	observations := snapshot.Topics[0].Observations
+	if len(observations) != 2 || observations[0].Detection != nil {
+		t.Fatalf("observations before v0.3 carry no detection: %+v", observations)
+	}
+	if detection := observations[1].Detection; detection == nil || detection.Decision != "TRUE" || *detection.Z != 7.5 ||
+		detection.BaselineWindows[1] != nil || *detection.BaselineWindows[2] != 5 || detection.Gates["coherent"] != "TRUE" ||
+		detection.WindowHours != 6 {
+		t.Fatalf("detection = %+v", observations[1].Detection)
+	}
 	if analysis := snapshot.Topics[0].Analysis; analysis == nil || *analysis.Name != "Giá vàng tăng" || *analysis.Coherence != "MIXED" ||
-		analysis.CoherenceProbabilities["MIXED"] != 0.6 || *analysis.Flagged || analysis.AnalyzedAt != "2026-11-04T18:00:00Z" {
+		analysis.CoherenceProbabilities["MIXED"] != 0.6 || *analysis.Flagged || analysis.AnalyzedAt != "2026-11-04T18:00:00Z" ||
+		!slices.Equal(analysis.KeyPoints, []string{"Giá SJC tăng mạnh."}) {
 		t.Fatalf("analysis = %+v", snapshot.Topics[0].Analysis)
 	}
 	if len(snapshot.Topics) != 2 || snapshot.Topics[1].Analysis != nil {
@@ -160,8 +188,14 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		t.Fatalf("representative = %v, sample = %v", topic.RepresentativeIDs, topic.SampleIDs)
 	}
 	trend := snapshot.Trends[0]
-	if len(trend.Observations) != 2 || trend.Observations[0].Score == nil || trend.Observations[1].Score != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {
+	if len(trend.Observations) != 2 || trend.Observations[0].Detection == nil || *trend.Observations[0].Detection.Z != 9.2 ||
+		trend.Observations[1].Detection != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {
 		t.Fatalf("trend = %+v", trend)
+	}
+	if ta := trend.Analysis; ta == nil || *ta.Title != "Giá vàng biến động mạnh" || *ta.Risk != "MEDIUM" ||
+		ta.Sentiment == nil || ta.Sentiment.Neutral != 0.5 || ta.RiskProbabilities["MEDIUM"] != 0.65 ||
+		!slices.Equal(ta.Entities, []string{"SJC"}) || ta.GeneratedAt != "2026-11-04T18:00:00Z" {
+		t.Fatalf("trend analysis = %+v", trend.Analysis)
 	}
 	item := snapshot.Items[0]
 	if *item.Title != "Giá vàng tăng" || item.Author != "Example" || len(item.Observations) != 1 || *item.TopicID != "topic-a" {
@@ -169,5 +203,69 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if snapshot.UpdatedAt == nil || *snapshot.UpdatedAt != "2026-11-04T18:00:00Z" {
 		t.Fatalf("updated_at = %v", snapshot.UpdatedAt)
+	}
+
+	// Set, read back, reject invalid/missing, and clear human category override via HTTP handler.
+	gin.SetMode(gin.TestMode)
+	handler, err := NewHandler(repository, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	router := gin.New()
+	if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+		t.Fatalf("routes: %v", err)
+	}
+	req, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":"GENERAL"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch category status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	var patchBody struct {
+		Data TopicCategoryUpdate `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &patchBody); err != nil {
+		t.Fatalf("decode patch response: %v", err)
+	}
+	if patchBody.Data.TopicID != "topic-a" || patchBody.Data.CategoryOverride == nil || patchBody.Data.CategoryOverride.Value != TopicCategoryGeneral {
+		t.Fatalf("patch response = %+v", patchBody.Data)
+	}
+	var snapBody struct {
+		Data Snapshot `json:"data"`
+	}
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot", nil))
+	if err := json.Unmarshal(rec.Body.Bytes(), &snapBody); err != nil {
+		t.Fatalf("decode refreshed snapshot: %v", err)
+	}
+	if snapBody.Data.Topics[0].CategoryOverride == nil || snapBody.Data.Topics[0].CategoryOverride.Value != TopicCategoryGeneral {
+		t.Fatalf("snapshot category_override = %+v", snapBody.Data.Topics[0].CategoryOverride)
+	}
+	badReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":"UNKNOWN"}`))
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, badReq)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid category status = %d", rec.Code)
+	}
+	missingReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/does-not-exist/category", strings.NewReader(`{"category":"NOISE"}`))
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, missingReq)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing topic status = %d", rec.Code)
+	}
+	clearReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":null}`))
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, clearReq)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear category status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot", nil))
+	if err := json.Unmarshal(rec.Body.Bytes(), &snapBody); err != nil {
+		t.Fatalf("decode cleared snapshot: %v", err)
+	}
+	if snapBody.Data.Topics[0].CategoryOverride != nil {
+		t.Fatalf("cleared category_override = %+v", snapBody.Data.Topics[0].CategoryOverride)
 	}
 }

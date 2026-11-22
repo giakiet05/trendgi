@@ -9,7 +9,6 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 import numpy as np
-
 from pymongo.database import Database
 
 from trend_processor.config import EmbeddingSettings, Settings
@@ -19,8 +18,16 @@ from trend_processor.steps.base import StepContext, StepError, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
-    EMBEDDINGS, QUERY_EMBEDDINGS, EligibleDocument, embedded_document_ids, item_discovery, load_embeddings, selected_documents,
-    stored_queries, write_embeddings, write_query_embeddings,
+    EMBEDDINGS,
+    QUERY_EMBEDDINGS,
+    EligibleDocument,
+    embedded_document_ids,
+    item_discovery,
+    load_embeddings,
+    selected_documents,
+    stored_queries,
+    write_embeddings,
+    write_query_embeddings,
 )
 from trend_processor.worker.schemas import JobInput
 
@@ -114,7 +121,9 @@ class EmbedDocumentsStep:
                     self._embedder = self._factory(embedding)
                 vectors = self._embedder.encode([document.text for document in chunk])
                 counts["embeddings_created"] += write_embeddings(
-                    db[EMBEDDINGS], zip([document.id for document in chunk], [document.text for document in chunk], vectors),
+                    # strict: an encoder returning fewer vectors than texts must fail, not drop documents.
+                    db[EMBEDDINGS],
+                    zip([document.id for document in chunk], [document.text for document in chunk], vectors, strict=True),
                     identity=asdict(identity),
                     identity_key=identity.key, run_id=context.run_id, created_at=datetime.now(timezone.utc))
                 context.report_progress(counts)
@@ -152,7 +161,7 @@ class EmbedDocumentsStep:
             context.checkpoint()
             if self._embedder is None:
                 self._embedder = self._factory(embedding)
-            created += write_query_embeddings(db[QUERY_EMBEDDINGS], zip(chunk, self._embedder.encode(chunk)),
+            created += write_query_embeddings(db[QUERY_EMBEDDINGS], zip(chunk, self._embedder.encode(chunk), strict=True),
                                               identity=asdict(identity), identity_key=identity.key,
                                               run_id=context.run_id, created_at=datetime.now(timezone.utc))
         if created:
