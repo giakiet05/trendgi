@@ -207,3 +207,9 @@ YouTube also exposes `YOUTUBE_TRANSCRIPT_CLIENT_NAME`, `YOUTUBE_TRANSCRIPT_CLIEN
 `YOUTUBE_TRANSCRIPT_WATCH_URL` and `YOUTUBE_TRANSCRIPT_PLAYER_URL`. Endpoint URLs must be HTTPS, contain no
 credentials/query/fragment, and match `ALLOWED_DOMAINS`. Provenance records the
 configured player client, such as `youtube_player_android_caption_tracks`.
+
+Each Data API batch (up to 50 videos) is enriched with `YOUTUBE_TRANSCRIPT_WORKERS`
+concurrent fetches (default 4, maximum 16); items are still published in API order. Lower it if
+polls start reporting `CHALLENGE` or `RATE_LIMITED`. The public player key is read from one watch
+page and cached for the process lifetime; a player `HTTP_ERROR`/`ACCESS_DENIED` with a cached key
+refetches it once.

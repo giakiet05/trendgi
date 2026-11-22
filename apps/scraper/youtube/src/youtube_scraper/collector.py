@@ -100,6 +100,7 @@ def _collect_pages(
     tokens: set[str] = set()
     logger = logging.getLogger("scraper.youtube")
     target = channel_id or f"keyword:{query}"
+    fresh: list[tuple[RawPostEvent, dict]] = []
     try:
         while len(seen) < limit:
             budget.remaining()
@@ -122,6 +123,7 @@ def _collect_pages(
             if ids:
                 batch = client.get("videos", {"part": "snippet,contentDetails,statistics", "id": ",".join(ids)}, budget)
                 observed_at = utc_now()
+                fresh = []
                 for video in batch["items"]:
                     budget.remaining()
                     if not isinstance(video, dict) or video.get("id") not in ids:
@@ -137,12 +139,16 @@ def _collect_pages(
                         validate_raw_post(event)
                     except (ValueError, TypeError, KeyError, AttributeError):
                         raise TargetUnavailableError("YouTube video did not match the event contract", code="INVALID_VIDEO_DATA") from None
-                    if event["external_id"] not in events:
-                        if transcripts is not None:
-                            transcripts.enrich(event, video, budget.expires_at)
-                        events[event["external_id"]] = event
-                        if on_event is not None:
-                            on_event(event, budget.expires_at)
+                    if event["external_id"] not in events and event["external_id"] not in {item[0]["external_id"] for item in fresh}:
+                        fresh.append((event, video))
+                # Transcripts dominate per-video time, so the batch is enriched concurrently before
+                # any item is registered; callbacks still see enriched items in API order.
+                if transcripts is not None and fresh:
+                    transcripts.enrich_many(fresh, budget.expires_at)
+                for event, _ in fresh:
+                    events[event["external_id"]] = event
+                    if on_event is not None:
+                        on_event(event, budget.expires_at)
                 if on_batch is not None:
                     on_batch()
                 log_event(logger, logging.INFO, "collection_progress", source=Source.YOUTUBE, target_id=target, item_count=len(events))
@@ -162,6 +168,9 @@ def _collect_pages(
             tokens.add(token)
             params = {**params, "pageToken": token}
     except YouTubeError as error:
+        # Keep validated items of an interrupted batch, enriched or not, like earlier batches.
+        for event, _ in fresh:
+            events.setdefault(event["external_id"], event)
         error.events = list(events.values())
         raise
     log_event(logger, logging.INFO, "collection_stopped", source=Source.YOUTUBE, target_id=target, item_count=len(events), error_code=reason)
