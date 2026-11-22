@@ -1,8 +1,8 @@
 # Application services: the deploy file. A deploy target (Coolify) runs exactly this file with TAG
 # set to a release, pulling the images CI built and scanned. It therefore has no `build:` sections
 # (they live in compose.override.yaml) and no profiles (every service here runs on deploy).
-# Infrastructure (Kafka, MongoDB, media storage) is provided by the target; locally it comes from
-# compose.dev.yaml. See deploy/README.md for the file layout and the local commands.
+# Infrastructure (Kafka, MongoDB, media storage) is provided by the target on the external `infra`
+# network; locally it comes from compose.dev.yaml. See deploy/README.md for the file layout and the local commands.
 #
 # Configuration:
 #   - Secrets and per-environment values: `${VAR}` below, from deploy/.env locally or the Coolify
@@ -13,7 +13,7 @@
 x-media-environment: &media-environment
   MEDIA_ARCHIVE_ENABLED: ${MEDIA_ARCHIVE_ENABLED:-true}
   # Empty (not unset) selects AWS S3 with the default endpoint.
-  MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://media-storage:9000}
+  MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://minio:9000}
   MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
   MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
   MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
@@ -59,7 +59,7 @@ services:
       interval: 15s
       timeout: 3s
       retries: 3
-    networks: [backend]
+    networks: [backend, infra]
 
   # One-shot: creates indexes and runs opted-in migrations, then exits.
   server-bootstrap:
@@ -67,7 +67,7 @@ services:
     entrypoint: ["/app/bootstrap"]
     env_file: [processing.env]
     environment: *server-environment
-    networks: [backend]
+    networks: [backend, infra]
 
   dashboard:
     image: ghcr.io/giakiet05/thesis-dashboard:${TAG:-main}
@@ -100,7 +100,7 @@ services:
       # ANALYZE_TOPICS / ANALYZE_TRENDS; empty makes those steps fail when LLM_PROVIDER=openai.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # EXTRACT_OCR reads archived images with a read-only key; empty is fine while OCR_PROVIDER is empty.
-      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://media-storage:9000}
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://minio:9000}
       MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
       MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
       MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
@@ -109,7 +109,7 @@ services:
     expose: ["8000"]
     # Lets a running job be interrupted and Spark stop cleanly before Docker kills the container.
     stop_grace_period: 90s
-    networks: [backend]
+    networks: [backend, infra]
 
   news-scraper:
     image: ghcr.io/giakiet05/thesis-news-scraper:${TAG:-main}
@@ -122,7 +122,7 @@ services:
       - news-tmp:/app/tmp
     expose: ["8000"]
     healthcheck: *scraper-healthcheck
-    networks: [backend]
+    networks: [backend, infra]
 
   threads-scraper:
     image: ghcr.io/giakiet05/thesis-threads-scraper:${TAG:-main}
@@ -140,7 +140,7 @@ services:
       - threads-tmp:/app/tmp
     expose: ["8000"]
     healthcheck: *scraper-healthcheck
-    networks: [backend]
+    networks: [backend, infra]
 
   tiktok-scraper:
     image: ghcr.io/giakiet05/thesis-tiktok-scraper:${TAG:-main}
@@ -155,7 +155,7 @@ services:
       - tiktok-tmp:/app/tmp
     expose: ["8000"]
     healthcheck: *scraper-healthcheck
-    networks: [backend]
+    networks: [backend, infra]
 
   youtube-scraper:
     image: ghcr.io/giakiet05/thesis-youtube-scraper:${TAG:-main}
@@ -169,7 +169,7 @@ services:
       - youtube-tmp:/app/tmp
     expose: ["8000"]
     healthcheck: *scraper-healthcheck
-    networks: [backend]
+    networks: [backend, infra]
 
 volumes:
   news-tmp:
@@ -180,5 +180,13 @@ volumes:
   youtube-tmp:
 
 networks:
+  # App-to-app traffic (server -> processor and scrapers, dashboard -> server).
   backend:
     driver: bridge
+  # Shared with the infrastructure, which joins it with the aliases mongodb, kafka and minio, so
+  # the default endpoints work unchanged. Created once on the target: `docker network create infra`.
+  # A dedicated network instead of Coolify's shared `coolify` one, where every resource registers
+  # its service names and names like `server` would resolve to containers of other apps.
+  infra:
+    external: true
+    name: infra
