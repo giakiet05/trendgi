@@ -164,8 +164,8 @@ class ThreadsScraperService:
                         deadline.remaining()
                     try:
                         found = (
-                            collect_keyword(page, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush)
-                            if name in keywords else collect_profile(page, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush)
+                            collect_keyword(page, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, poll_id=poll_id)
+                            if name in keywords else collect_profile(page, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, poll_id=poll_id)
                         )
                         for event in found:
                             validate_raw_post(event)

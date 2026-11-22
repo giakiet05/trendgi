@@ -173,6 +173,15 @@ class ServiceTests(unittest.TestCase):
             self.assertIn("last_success_at", self.publisher.health[0])
 
     @patch("threads_scraper.service.collect_profile")
+    def test_passes_poll_id_to_collector_for_log_correlation(self, collect) -> None:
+        """Hand the poll identity to the collector so its stop-reason logs can be filtered per poll."""
+
+        collect.return_value = []
+        with TemporaryDirectory() as directory:
+            self.service.run_poll(["example"], Path(directory), poll_id="chosen-poll")
+        self.assertEqual(collect.call_args.kwargs["poll_id"], "chosen-poll")
+
+    @patch("threads_scraper.service.collect_profile")
     def test_target_failure_keeps_other_target_data(self, collect) -> None:
         """Preserve successful observations and report partial coverage."""
 
