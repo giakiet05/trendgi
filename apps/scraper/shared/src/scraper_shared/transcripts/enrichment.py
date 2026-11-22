@@ -2,7 +2,10 @@
 
 import json
 import logging
+import threading
 import time
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -33,9 +36,16 @@ class TranscriptEnricher:
         self._seen: set[str] = set()
         self._stopped: str | None = None
         self._failures = 0
+        # Guards the poll-local state above when `enrich_many` runs items on worker threads.
+        self._lock = threading.Lock()
 
     def enrich(self, event: dict, metadata: dict, deadline: float) -> None:
-        """Attach combined text or a safe outcome; keep original text and metrics untouched."""
+        """Attach combined text or a safe outcome; keep original text and metrics untouched.
+
+        Thread-safe: deduplication and the circuit breaker are shared under a lock, while the
+        network work runs unlocked. Under concurrency the failure count is per completion order,
+        so "consecutive" failures are approximate.
+        """
 
         if "transcript" in event["content"]:
             return
@@ -44,32 +54,60 @@ class TranscriptEnricher:
                   "text": None, "error_code": None}
         event["content"]["transcript"] = result
         identity = event["external_id"]
-        if not self.settings.enabled:
-            result["error_code"] = "DISABLED"
-        elif self._stopped:
-            result["error_code"] = "CIRCUIT_OPEN_" + self._stopped
-        elif identity in self._seen:
-            result["error_code"] = "DUPLICATE_OBSERVATION"
-        elif deadline - time.monotonic() <= self.settings.deadline_reserve_seconds:
-            # Reserve time to publish metadata already collected near the target deadline.
-            result["error_code"] = "BUDGET_EXHAUSTED"
-        else:
-            self._seen.add(identity)
+        acquire = False
+        with self._lock:
+            if not self.settings.enabled:
+                result["error_code"] = "DISABLED"
+            elif self._stopped:
+                result["error_code"] = "CIRCUIT_OPEN_" + self._stopped
+            elif identity in self._seen:
+                result["error_code"] = "DUPLICATE_OBSERVATION"
+            elif deadline - time.monotonic() <= self.settings.deadline_reserve_seconds:
+                # Reserve time to publish metadata already collected near the target deadline.
+                result["error_code"] = "BUDGET_EXHAUSTED"
+            else:
+                self._seen.add(identity)
+                acquire = True
+        if acquire:
             try:
                 self._acquire(event, metadata, min(deadline - self.settings.deadline_reserve_seconds,
                                                   time.monotonic() + self.settings.timeout_seconds), result)
-                self._failures = 0
+                with self._lock:
+                    self._failures = 0
             except TranscriptError as error:
                 result.update(status="FAILED", error_code=error.code, text=None)
-                if error.code in ITEM_FAILURES:
-                    self._failures = 0
-                else:
-                    self._failures += 1
-                    if error.code in ACCESS_FAILURES or self._failures >= self.settings.failure_threshold:
-                        self._stopped = error.code
+                with self._lock:
+                    if error.code in ITEM_FAILURES:
+                        self._failures = 0
+                    else:
+                        self._failures += 1
+                        if error.code in ACCESS_FAILURES or self._failures >= self.settings.failure_threshold:
+                            self._stopped = error.code
         log_event(self.logger, logging.WARNING if result["status"] == "FAILED" else logging.DEBUG,
                   "transcript_observed", source=event["source"], target_id=identity,
                   error_code=result["error_code"] or result["status"])
+
+    def enrich_many(self, items: Sequence[tuple[dict, dict]], deadline: float) -> None:
+        """Enrich several items with up to `settings.workers` concurrent fetches.
+
+        Args:
+            items: `(event, metadata)` pairs; each event is updated in place as by `enrich`.
+            deadline: Absolute monotonic deadline shared by the whole batch.
+
+        Raises:
+            Exception: Any non-TranscriptError raised by `enrich` (a programming error) propagates
+                after the remaining items finish.
+        """
+
+        workers = min(self.settings.workers, len(items))
+        if workers <= 1:
+            for event, metadata in items:
+                self.enrich(event, metadata, deadline)
+            return
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="transcript") as pool:
+            futures = [pool.submit(self.enrich, event, metadata, deadline) for event, metadata in items]
+        for future in futures:
+            future.result()
 
     def _acquire(self, event: dict, metadata: dict, deadline: float, result: dict) -> None:
         """Select one matching-language track and parse it; never translate or silently truncate text."""

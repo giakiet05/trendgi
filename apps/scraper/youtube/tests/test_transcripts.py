@@ -168,6 +168,87 @@ class YouTubeTranscriptTests(unittest.TestCase):
         self.assertTrue(all(event["content"]["transcript"]["status"] == "FAILED" for event in publisher.raw))
 
 
+class InnertubeKeyCacheTests(unittest.TestCase):
+    """Scrape the shared public player key once and recover when it rotates."""
+
+    CAPTION = "WEBVTT\n\n00:00.000 --> 00:01.000\nText\n"
+
+    def test_watch_page_is_fetched_once_across_videos_and_polls(self) -> None:
+        """Later videos, even in a new poll's enricher, reuse the cached key."""
+
+        provider, client = YouTubeTracks(), MagicMock()
+        client.fetch.side_effect = ['"INNERTUBE_API_KEY":"k1"', json.dumps(player("00000000001")), self.CAPTION,
+                                    json.dumps(player("00000000002")), self.CAPTION]
+        for identity in ("00000000001", "00000000002"):
+            event = {"source": "youtube", "external_id": identity, "content": {}}
+            TranscriptEnricher(provider, client, TranscriptSettings(), logging.getLogger("test.key")).enrich(event, {}, time.monotonic() + 60)
+            self.assertEqual(event["content"]["transcript"]["status"], "SUCCESS")
+        urls = [call.args[0] for call in client.fetch.call_args_list]
+        self.assertEqual(sum("watch?" in url for url in urls), 1)
+        self.assertTrue(urls[3].endswith("player?key=k1"))
+
+    def test_stale_cached_key_is_refetched_once(self) -> None:
+        """A player error with a cached key refreshes the key and retries the same video."""
+
+        provider, client = YouTubeTracks(), MagicMock()
+        client.fetch.side_effect = ['"INNERTUBE_API_KEY":"old"', json.dumps(player("00000000001")),
+                                    TranscriptError("HTTP_ERROR"), '"INNERTUBE_API_KEY":"new"', json.dumps(player("00000000002"))]
+        provider.tracks({"external_id": "00000000001"}, {}, client, time.monotonic() + 10)
+        tracks = provider.tracks({"external_id": "00000000002"}, {}, client, time.monotonic() + 10)
+        self.assertEqual(len(tracks), 2)
+        self.assertTrue(client.fetch.call_args_list[4].args[0].endswith("player?key=new"))
+
+    def test_fresh_key_failure_is_not_retried(self) -> None:
+        """A key fetched for this very call is not refetched; the error is the item outcome."""
+
+        provider, client = YouTubeTracks(), MagicMock()
+        client.fetch.side_effect = ['"INNERTUBE_API_KEY":"k1"', TranscriptError("ACCESS_DENIED")]
+        with self.assertRaises(TranscriptError) as error:
+            provider.tracks({"external_id": "00000000001"}, {}, client, time.monotonic() + 10)
+        self.assertEqual((error.exception.code, client.fetch.call_count), ("ACCESS_DENIED", 2))
+
+    def test_non_key_failure_with_cached_key_is_not_retried(self) -> None:
+        """Only key-shaped failures trigger a refetch; timeouts surface unchanged."""
+
+        provider, client = YouTubeTracks(), MagicMock()
+        client.fetch.side_effect = ['"INNERTUBE_API_KEY":"k1"', json.dumps(player()), TranscriptError("TIMEOUT")]
+        provider.tracks({"external_id": "00000000001"}, {}, client, time.monotonic() + 10)
+        with self.assertRaises(TranscriptError) as error:
+            provider.tracks({"external_id": "00000000001"}, {}, client, time.monotonic() + 10)
+        self.assertEqual((error.exception.code, client.fetch.call_count), ("TIMEOUT", 3))
+
+    def test_cache_is_not_environment_configuration(self) -> None:
+        """The runtime cache field is skipped by environment parsing."""
+
+        with patch.dict(os.environ, {"YOUTUBE_TRANSCRIPT_KEY_CACHE": "x"}, clear=True):
+            factory = transcript_factory_from_environment()
+        self.assertIsNone(factory().provider.key_cache._key)
+
+
+class BatchEnrichmentTests(unittest.TestCase):
+    """Enrich each Data API batch at once and keep callback order."""
+
+    def test_collector_enriches_whole_batch_once_before_callbacks(self) -> None:
+        """One enrich_many call per batch; callbacks follow API order with transcripts attached."""
+
+        api, transcripts = MagicMock(), MagicMock()
+        api.get.side_effect = [channel_page(), id_page([1, 2, 3]), {"items": [sample_video(i) for i in (1, 2, 3)]}]
+
+        def enrich_many(items, _deadline) -> None:
+            """Mark every event as enriched in place."""
+
+            for event, _ in items:
+                event["content"]["transcript"] = {"status": "SKIPPED"}
+
+        transcripts.enrich_many.side_effect = enrich_many
+        observed = []
+        collect_seed(api, CHANNEL, ScraperSettings(seed_limit=3), transcripts=transcripts,
+                     on_event=lambda event, _deadline: observed.append(event))
+        self.assertEqual(transcripts.enrich_many.call_count, 1)
+        self.assertEqual([event["external_id"] for event in observed], [f"{i:011d}" for i in (1, 2, 3)])
+        self.assertTrue(all("transcript" in event["content"] for event in observed))
+
+
 class TranscriptStartupTests(unittest.IsolatedAsyncioTestCase):
     """Ensure invalid transcript deployment settings fail before network-backed dependencies."""
 
