@@ -89,7 +89,7 @@ Provision the worker's MongoDB user once (`readWrite` on `trend_detection` only)
 umask 077; docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/scripts/provision-processor.js >> deploy/.env
 ```
 
-Processing parameters and the encoder are versioned in `deploy/processing.env`, loaded by the server and the worker. Modal credentials are `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` in `deploy/.env` (the pair from `~/.modal.toml`); the OpenAI key is `OPENAI_API_KEY` there too.
+Processing parameters and the encoder are versioned in `x-processing-environment` of `deploy/compose.yaml`, merged into the server and the worker. Modal credentials are `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` in `deploy/.env` (the pair from `~/.modal.toml`); the OpenAI key is `OPENAI_API_KEY` there too.
 
 ```bash
 docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile dashboard --profile processor up -d --build server-bootstrap server dashboard processor
@@ -147,7 +147,7 @@ docker compose -f apps/processor/docker-compose.dataset.yml down
 
 Processing parameters come from the Backend (`PROCESSING_*`, snapshotted per run); the worker only needs an encoder. `EMBEDDING_PROVIDER=modal` calls the deployed app `trend-embed` (`packages/modal-apps/embed.py`) with `intfloat/multilingual-e5-large-instruct` pinned to `EMBEDDING_REVISION`; credentials come from `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET` or a mounted `~/.modal.toml` (the deploy and dataset stacks mount it read-only). The image excludes torch: BERTopic only imports sentence-transformers lazily, so `pyproject.toml` overrides it away; `EMBEDDING_PROVIDER=local` requires installing `sentence-transformers` separately.
 
-`deploy/processing.env` enables Processing with trial parameters and `PROCESSING_COVERAGE_START=2026-10-20T00:00:00Z` (the first crawl on 2026-11-03 backfilled posts from then; earlier windows count as unobserved). Evaluate one time from the dashboard (**Evaluate at…**) or a series with the backtest command, which creates EVALUATE runs through the Backend in ascending order and writes `runs.csv`, `topic_observations.csv` (status vs. BERTrend-style label) and `trend_observations.csv` (not yet run against the deploy stack):
+`deploy/compose.yaml` enables Processing with trial parameters and `PROCESSING_COVERAGE_START` defaulting to `2026-10-20T00:00:00Z` (the first local crawl on 2026-11-03 backfilled posts from then; earlier windows count as unobserved); each environment can set its own. Evaluate one time from the dashboard (**Evaluate at…**) or a series with the backtest command, which creates EVALUATE runs through the Backend in ascending order and writes `runs.csv`, `topic_observations.csv` (status vs. BERTrend-style label) and `trend_observations.csv` (not yet run against the deploy stack):
 
 ```bash
 docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile processor run --rm -v "$PWD/experiments/backtest:/output" processor backtest --server http://server:8080 --from 2026-10-25T00:00:00+00:00 --to 2026-11-04T12:00:00+00:00 --step-hours 6 --output /output/backtest-v1

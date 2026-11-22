@@ -8,7 +8,6 @@ deploy/
 ├── compose.override.yaml   # how to build those images (CI build overlay, local builds)
 ├── compose.dev.yaml        # local only: Kafka, MongoDB, MinIO, tools, profiles, host folders
 ├── compose.tiktok-ui.yaml  # optional desktop overlay: visible TikTok browser over X11
-├── processing.env          # processing parameters, encoder, LLM, OCR, ingest schedule (not secret)
 ├── .env.example            # every ${VAR} the Compose files read; copy to .env
 ├── minio/Dockerfile        # local MinIO built from pinned upstream source
 ├── scripts/                # mongosh scripts that provision the server and processor MongoDB users
@@ -22,7 +21,7 @@ There are exactly two places for configuration:
 | What | Where | Versioned |
 |---|---|---|
 | Secrets and per-environment values (credentials, URIs, endpoints, ports) | `deploy/.env` locally, environment variables of the Coolify resource on deploy | No |
-| Processing parameters and other settings that results depend on | `processing.env` | Yes |
+| Processing parameters and other settings that results depend on | `x-processing-environment` in `compose.yaml` | Yes |
 
 Each service in `compose.yaml` lists the variables it receives, so the file shows which service can
 see which secret. Application tunables not listed there use their code defaults, documented in
@@ -66,7 +65,9 @@ docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/scrip
 
 Coolify runs `compose.yaml` only, from the git repository, with `TAG` moved to each release by CI
 (`.github/workflows/pipeline.yml`, `deploy: coolify`). Enter the "Deploy" section of `.env.example`
-as environment variables of the resource. `processing.env` comes from the checkout.
+as environment variables of the resource. Processing parameters are inside `compose.yaml` because
+Coolify deploys that file alone: an `env_file` next to it is not copied to the server. The homeserver
+sets `PROCESSING_COVERAGE_START` to its own first crawl window.
 
 Kafka, MongoDB and MinIO are separate Coolify resources, shared with other projects. Each Coolify
 resource gets its own network, so they meet the app on one extra network, `infra`:
