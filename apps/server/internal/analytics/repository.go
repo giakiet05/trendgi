@@ -122,6 +122,18 @@ type storedTrend struct {
 	UpdatedAt           time.Time            `bson:"updated_at"`
 	EvidenceDocumentIDs []string             `bson:"evidence_document_ids"`
 	Analysis            *storedTrendAnalysis `bson:"analysis"`
+	// Wave, Waves and Share24h are absent on trends written before lifecycle v2 (ADR-0019).
+	Wave     *int64            `bson:"wave"`
+	Waves    []storedTrendWave `bson:"waves"`
+	Share24h *float64          `bson:"share_24h"`
+}
+
+// storedTrendWave is one element of a trend's `waves` array as the Processor writes it.
+type storedTrendWave struct {
+	Wave      int64      `bson:"wave"`
+	StartedAt time.Time  `bson:"started_at"`
+	PeakAt    *time.Time `bson:"peak_at"`
+	PeakShare float64    `bson:"peak_share"`
 }
 
 type storedTrendObservation struct {
@@ -132,6 +144,8 @@ type storedTrendObservation struct {
 	Items      int64            `bson:"items"`
 	Sources    map[string]int64 `bson:"sources"`
 	Reasons    []string         `bson:"reasons"`
+	Wave       *int64           `bson:"wave"`
+	Share24h   *float64         `bson:"share_24h"`
 }
 
 // Snapshot reads the most recently seen topics with their observations, trends and evidence items.
@@ -223,7 +237,7 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 			reasons = []string{}
 		}
 		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: o.Status,
-			Detection: o.Detection, Items: o.Items, Sources: sources, Reasons: reasons})
+			Detection: o.Detection, Items: o.Items, Sources: sources, Reasons: reasons, Wave: waveNumber(o.Wave), Share24h: o.Share24h})
 	}
 	for _, trend := range trends {
 		evidence := []string{}
@@ -238,13 +252,41 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 		}
 		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: trend.Status,
 			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
-			Analysis: trendAnalysis(trend.Analysis)})
+			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h})
 	}
 	if !latest.IsZero() {
 		value := format(latest)
 		snapshot.UpdatedAt = &value
 	}
 	return snapshot, nil
+}
+
+// waveNumber returns the stored wave, or 1 when it is missing or invalid (records written before lifecycle v2).
+//
+// @param stored the `wave` field as read from MongoDB; nil when absent or null.
+// @returns the wave number, at least 1.
+func waveNumber(stored *int64) int64 {
+	if stored == nil || *stored < 1 {
+		return 1
+	}
+	return *stored
+}
+
+// trendWaves maps the stored `waves` array to the API shape, keeping the Processor's order.
+//
+// @param stored the stored waves; nil on trends written before lifecycle v2.
+// @returns the waves with RFC 3339 times, never nil so the API always sends an array.
+func trendWaves(stored []storedTrendWave) []TrendWave {
+	waves := make([]TrendWave, 0, len(stored))
+	for _, wave := range stored {
+		var peakAt *string
+		if wave.PeakAt != nil {
+			value := format(*wave.PeakAt)
+			peakAt = &value
+		}
+		waves = append(waves, TrendWave{Wave: wave.Wave, StartedAt: format(wave.StartedAt), PeakAt: peakAt, PeakShare: wave.PeakShare})
+	}
+	return waves
 }
 
 // topicObservation maps a stored observation; authors are unknown when no channel could be identified.

@@ -168,6 +168,21 @@ type Trend struct {
 	EvidenceIDs  []string           `json:"evidence_ids"`
 	// Analysis is the ANALYZE_TRENDS result; null until the trend has been analyzed.
 	Analysis *TrendAnalysis `json:"analysis"`
+	// Wave is the current attention wave (lifecycle v2, ADR-0019); 1 on trends written before v2.
+	Wave int64 `json:"wave"`
+	// Waves lists every wave oldest first; empty on trends written before v2.
+	Waves []TrendWave `json:"waves"`
+	// Share24h is the topic's 24h rolling share of collected documents at the latest evaluation;
+	// null before v2 or when the share could not be computed.
+	Share24h *float64 `json:"share_24h"`
+}
+
+// TrendWave is one heating-up episode of a trend: when it started, when and how high it peaked.
+type TrendWave struct {
+	Wave      int64   `json:"wave"`
+	StartedAt string  `json:"started_at"`
+	PeakAt    *string `json:"peak_at"`
+	PeakShare float64 `json:"peak_share"`
 }
 
 // TrendObservation is the detection snapshot and lifecycle status of a trend at one evaluation time.
@@ -178,6 +193,10 @@ type TrendObservation struct {
 	Items     int64            `json:"items"`
 	Sources   map[string]int64 `json:"sources"`
 	Reasons   []string         `json:"reasons"`
+	// Wave is the trend's wave at this evaluation; 1 on observations written before lifecycle v2.
+	Wave int64 `json:"wave"`
+	// Share24h is the topic's 24h rolling share at this evaluation; null before lifecycle v2.
+	Share24h *float64 `json:"share_24h"`
 }
 
 // Metrics is the dashboard's subset of an observed metrics snapshot.
