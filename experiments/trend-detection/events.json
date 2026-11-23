@@ -1,6 +1,7 @@
 {
   "description": "Benchmark events for trend detection (v0.3 plan, step 1). Times are UTC+7. A topic at time T matches an event when at least `match_share` of its members' analysis_text matches `rule` (case-insensitive regex).",
   "status": "PROPOSED: start times read from 6-hour counts of matching v2 documents on 2026-11-19; waiting for Kiet's review. match_share lowered to 0.3 after the first backtest: topics mixing an event with related chatter (gym posts around the California Fitness closures) fell under 0.5",
+  "waves_status": "REVIEWED by Kiet on 2026-11-23, proposed by `lab waves` from the daily share of matching v3 documents. Pre-event level = share over the 3 days before the onset day; a wave ends on the first day under 2x that level; a new wave starts on a day reaching 1.5x the dip after the share fell to 0.67 of the peak or lower. Times are window starts (UTC+7) like `start`; `end: null` = still active when the data ends (04/11) or followed by the next wave.",
   "match_share": 0.3,
   "events": [
     {
@@ -10,7 +11,24 @@
       "start": "2026-10-21T18:00:00+07:00",
       "rule": "hiến (mô|tạng)|hiến mô, tạng|ghép tạng",
       "evidence": "0-1 matching posts per 6h before 21/10 18h, then 14, 44, 85, 98. Second waves on 28/10 12h (146) and 02/11 (648 that day).",
-      "ground_truth_label": "organ_donation"
+      "ground_truth_label": "organ_donation",
+      "waves": [
+        {
+          "start": "2026-10-21T18:00:00+07:00",
+          "peak": "2026-10-22T12:00:00+07:00",
+          "end": null
+        },
+        {
+          "start": "2026-10-28T00:00:00+07:00",
+          "peak": "2026-10-28T12:00:00+07:00",
+          "end": null
+        },
+        {
+          "start": "2026-11-02T00:00:00+07:00",
+          "peak": "2026-11-02T18:00:00+07:00",
+          "end": null
+        }
+      ]
     },
     {
       "id": "iphone_duo",
@@ -19,7 +37,14 @@
       "start": "2026-10-21T18:00:00+07:00",
       "rule": "iphone duo",
       "evidence": "Under 4 posts per 6h before 21/10 18h (14), then 24 on 22/10 06h and 64 on 23/10 12h.",
-      "ground_truth_label": "iphone_duo"
+      "ground_truth_label": "iphone_duo",
+      "waves": [
+        {
+          "start": "2026-10-21T18:00:00+07:00",
+          "peak": "2026-10-23T12:00:00+07:00",
+          "end": "2026-10-28T00:00:00+07:00"
+        }
+      ]
     },
     {
       "id": "bigbang",
@@ -28,7 +53,14 @@
       "start": "2026-10-24T12:00:00+07:00",
       "rule": "big ?bang|g-?dragon|taeyang|daesung",
       "evidence": "Steady 9-13 per 6h on 20-21/10, ramp to 46-72 on 23/10, jump to 129 on 24/10 12h and 367 on 24/10 18h.",
-      "ground_truth_label": "bigbang"
+      "ground_truth_label": "bigbang",
+      "waves": [
+        {
+          "start": "2026-10-24T12:00:00+07:00",
+          "peak": "2026-10-25T18:00:00+07:00",
+          "end": "2026-10-27T00:00:00+07:00"
+        }
+      ]
     },
     {
       "id": "california_fitness",
@@ -37,7 +69,14 @@
       "start": "2026-10-24T12:00:00+07:00",
       "rule": "california fitness|cali fitness|california centuryon|\\bcfyc\\b|california (gym|yoga)",
       "evidence": "0-4 per 6h before 24/10 12h, then 8, 10, peak 17 on 26/10 06h. Small event: tests the min_items gate.",
-      "ground_truth_label": "california_fitness"
+      "ground_truth_label": "california_fitness",
+      "waves": [
+        {
+          "start": "2026-10-24T12:00:00+07:00",
+          "peak": "2026-10-26T06:00:00+07:00",
+          "end": "2026-11-01T00:00:00+07:00"
+        }
+      ]
     },
     {
       "id": "halloween",
@@ -46,7 +85,14 @@
       "start": "2026-10-30T18:00:00+07:00",
       "rule": "halloween",
       "evidence": "Slow seasonal build-up 3-26 per 6h from 20/10, then 90 on 30/10 18h and 161 on 31/10 18h. Recurring yearly; this year's peak is the event.",
-      "ground_truth_label": "halloween"
+      "ground_truth_label": "halloween",
+      "waves": [
+        {
+          "start": "2026-10-30T18:00:00+07:00",
+          "peak": "2026-10-31T18:00:00+07:00",
+          "end": "2026-11-02T00:00:00+07:00"
+        }
+      ]
     },
     {
       "id": "olympia",
@@ -55,7 +101,14 @@
       "start": "2026-11-01T06:00:00+07:00",
       "rule": "olympia|đường lên đỉnh",
       "evidence": "Pre-final buzz 14-21 per 6h on 30-31/10, then 275 on 01/11 06h. Pre-final rise is the A5 case.",
-      "ground_truth_label": "olympia"
+      "ground_truth_label": "olympia",
+      "waves": [
+        {
+          "start": "2026-11-01T06:00:00+07:00",
+          "peak": "2026-11-01T12:00:00+07:00",
+          "end": "2026-11-03T00:00:00+07:00"
+        }
+      ]
     }
   ],
   "controls": [
