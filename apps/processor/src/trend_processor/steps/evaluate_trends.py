@@ -21,6 +21,7 @@ from pymongo.database import Database
 from trend_processor.config import Settings
 from trend_processor.processing.baseline_bertrend import classify_signals
 from trend_processor.processing.detection import TRUE, detect_windows, window_totals
+from trend_processor.processing.dynamics import trend_dynamics
 from trend_processor.processing.lifecycle import (
     CLOSED_TREND_STATUSES,
     OPEN_TREND_STATUSES,
@@ -292,7 +293,8 @@ class EvaluateTrendsStep:
                     evidence = list(dict.fromkeys(topic.get("representative_document_ids", []) + topic.get("sample_document_ids", [])))
                     trend_set = {"title": topic.get("name", topic_id), "status": status, "inactive_streak": streak,
                                  "updated_at": evaluated_at, "last_run_id": run_id, "last_observed_at": evaluated_at,
-                                 "z": detection.z, "evidence_document_ids": evidence[:EVIDENCE_DOCUMENTS], "written_at": now}
+                                 "z": detection.z, "evidence_document_ids": evidence[:EVIDENCE_DOCUMENTS], "written_at": now,
+                                 "dynamics": trend_dynamics(members.get(topic_id, []), seed_channels, evaluated_at, params.trend_window_hours)}
                     if lifecycle is not None:
                         prior = (state.lifecycle if state and state.lifecycle else None)
                         trend_set |= {**lifecycle.to_document(), "lifecycle_before": prior.to_document() if prior else None}

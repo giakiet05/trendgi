@@ -180,6 +180,10 @@ type Trend struct {
 	// Share24h is the topic's 24h rolling share of collected documents at the latest evaluation;
 	// null before v2 or when the share could not be computed.
 	Share24h *float64 `json:"share_24h"`
+	// PreTrendShare is the 24h share frozen when the trend opened (lifecycle v2); null on older trends.
+	PreTrendShare *float64 `json:"pre_trend_share"`
+	// Dynamics answers the spread questions (v0.5 round 3): windows, channels, platforms, concentration; null on older trends.
+	Dynamics map[string]any `json:"dynamics"`
 	// DismissedBy is "USER" when a human dismissed the trend; null otherwise.
 	DismissedBy *string `json:"dismissed_by"`
 	// Dismissal describes the user dismissal; null unless DismissedBy is "USER".

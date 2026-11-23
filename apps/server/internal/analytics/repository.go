@@ -136,6 +136,9 @@ type storedTrend struct {
 	Wave     *int64            `bson:"wave"`
 	Waves    []storedTrendWave `bson:"waves"`
 	Share24h *float64          `bson:"share_24h"`
+	// PreTrendShare and Dynamics are written by lifecycle v2 and v0.5 respectively; absent on older trends.
+	PreTrendShare *float64       `bson:"pre_trend_share"`
+	Dynamics      map[string]any `bson:"dynamics"`
 	// DismissedBy, Dismissal and Label are written by manual actions only.
 	DismissedBy *string          `bson:"dismissed_by"`
 	Dismissal   *storedDismissal `bson:"dismissal"`
@@ -275,6 +278,7 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: trend.Status,
 			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
 			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h,
+			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
 			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label)})
 	}
 	if !latest.IsZero() {
@@ -1074,4 +1078,16 @@ func trendLabel(stored *storedLabel) *TrendLabel {
 		return nil
 	}
 	return &TrendLabel{Value: TrendLabelValue(stored.Value), Note: stored.Note, At: format(stored.At)}
+}
+
+// trendDynamics converts stored dynamics to JSON-friendly values: BSON datetimes become RFC 3339 strings.
+func trendDynamics(stored map[string]any) map[string]any {
+	if stored == nil {
+		return nil
+	}
+	converted := make(map[string]any, len(stored))
+	for key, value := range stored {
+		converted[key] = jsonValue(value)
+	}
+	return converted
 }
