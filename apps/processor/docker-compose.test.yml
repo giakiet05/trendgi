@@ -52,4 +52,5 @@ services:
     volumes:
       - ./tests:/tests:ro
     working_dir: /tests
-    entrypoint: ["sh", "-ec", "python -m unittest discover -s unit -v && python -m unittest discover -s integration -v"]
+    # Unit tests run outside the image (make test); the image is only needed for the integration suite.
+    entrypoint: ["python", "-m", "unittest", "discover", "-s", "integration", "-v"]
