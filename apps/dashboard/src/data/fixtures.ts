@@ -1,5 +1,5 @@
 import { v7 as uuid } from 'uuid';
-import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type Source, type TopicAnalysis, type TopicCoherence, type TopicDetection, type TrendStatus } from './contracts';
+import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type Source, type TopicAnalysis, type TopicCoherence, type TopicDetection, type Trend, type TrendStatus } from './contracts';
 import { demoPipelineRuns } from './demo-pipeline';
 
 const names = ['Metro và nhịp sống đô thị', 'Du lịch xanh cuối năm', 'Cà phê Việt và câu chuyện bản địa', 'Thanh toán không tiền mặt', 'Giáo dục kỹ năng số', 'An toàn thông tin cá nhân', 'Chợ phiên của người trẻ', 'Không gian đọc trong thành phố', 'Âm nhạc độc lập', 'Thói quen sống khỏe', 'Giao thông giờ cao điểm', 'Sản phẩm tái chế'];
@@ -92,6 +92,12 @@ export function createDemoState(clock = new Date()): DemoState {
   if (prior.analysis) prior.analysis.title = prior.title;
   prior.observations = prior.observations.map((o, i) => ({ ...o, at: at(300 - i * 6), status: 'ENDED' }));
   trends.push(prior);
+  // Lifecycle v2 demo: the third trend cooled down after a first wave and heated up again, so it keeps its id with wave 2.
+  const revived = trends[2] as typeof trends[number] & Pick<Trend, 'wave' | 'waves' | 'share_24h'>;
+  revived.wave = 2;
+  revived.share_24h = .034;
+  revived.waves = [{ wave: 1, started_at: at(150), peak_at: at(132), peak_share: .052 }, { wave: 2, started_at: at(36), peak_at: at(6), peak_share: .041 }];
+  revived.observations = revived.observations.map((o, j) => ({ ...o, wave: 2, share_24h: .012 + j * .004 }));
   const runs = sources.flatMap((source, index) => ['COMPLETED', 'COMPLETED', 'UNKNOWN'].map((state, j) => ({ id: uuid(), command_id: uuid(), scraper_poll_id: j === 2 ? null : uuid(), source, trigger: 'MANUAL' as const, status: state as 'COMPLETED' | 'UNKNOWN', health_status: j === 2 ? null : index === 1 ? 'DEGRADED' as const : 'HEALTHY' as const, config_revision: 1, requested_at: at(j * 12 + index), started_at: at(j * 12 + index), finished_at: at(j * 12 + index - .05), counts: { targets_requested: 3, targets_failed: index === 1 ? 1 : 0, items_published: j === 2 ? 0 : 74 + index * 29 }, error: j === 2 ? { code: 'POLL_UNAVAILABLE', message: 'The outcome could not be confirmed after the scraper restarted.' } : null })));
   return { version: 6, configs, seeds, proposals: demoProposals(topics, at), keywords: sources.filter(s => s !== 'news').flatMap(source => names.slice(0, 5).map((query, index) => ({ id: uuid(), source, query: query.toLocaleLowerCase('vi'), is_active: index !== 4, origin: { type: index === 1 ? 'TOPIC' as const : 'USER' as const, topic_id: index === 1 ? topicIds[1] : null }, created_at: at(120), updated_at: at(1) }))), runs, topics, trends, items, pipelineRuns: demoPipelineRuns(at), updated_at: at(0) };
 }

@@ -62,6 +62,46 @@ func TestProcessingParametersTopicMatchMode(t *testing.T) {
 	}
 }
 
+// TestLifecycleParametersV2 omits the v2 fields when unset, so old snapshots keep their shape and a worker that
+// predates lifecycle v2 accepts them, sends them once configured, and still decodes a stored v1 snapshot.
+func TestLifecycleParametersV2(t *testing.T) {
+	params := LifecycleParameters{MinItemsEnoughData: 10, ChangeRatio: 1.5}
+	encoded, err := json.Marshal(params)
+	if err != nil {
+		t.Fatalf("marshal json: %v", err)
+	}
+	for _, key := range []string{"mode", "dip_ratio", "rise_ratio", "end_factor", "end_peak_fraction", "candidate_max_hours", "revive_days"} {
+		if strings.Contains(string(encoded), `"`+key+`"`) {
+			t.Fatalf("unset %s must be omitted: %s", key, encoded)
+		}
+	}
+	params.Mode, params.DipRatio, params.RiseRatio, params.EndFactor = "v2", 0.67, 1.5, 2
+	params.EndPeakFraction, params.CandidateMaxHours, params.ReviveDays = 0.15, 24, 7
+	encoded, err = json.Marshal(params)
+	if err != nil {
+		t.Fatalf("marshal json: %v", err)
+	}
+	for _, want := range []string{`"mode":"v2"`, `"dip_ratio":0.67`, `"rise_ratio":1.5`, `"end_factor":2`,
+		`"end_peak_fraction":0.15`, `"candidate_max_hours":24`, `"revive_days":7`} {
+		if !strings.Contains(string(encoded), want) {
+			t.Fatalf("missing %s: %s", want, encoded)
+		}
+	}
+
+	legacy, err := bson.Marshal(bson.M{"min_items_enough_data": 10, "min_channels_spread": 3, "change_ratio": 1.5,
+		"stable_observations": 3, "falling_windows_to_end": 2})
+	if err != nil {
+		t.Fatalf("marshal legacy: %v", err)
+	}
+	var decoded LifecycleParameters
+	if err := bson.Unmarshal(legacy, &decoded); err != nil {
+		t.Fatalf("decode legacy snapshot: %v", err)
+	}
+	if decoded.Mode != "" || decoded.ReviveDays != 0 || decoded.StableObservations != 3 {
+		t.Fatalf("legacy = %+v", decoded)
+	}
+}
+
 // TestDefinitionStepsAndStages checks every kind's step order and that every
 // Processing-stage step is classified as Processing (it receives evaluated_at, not offsets).
 func TestDefinitionStepsAndStages(t *testing.T) {
