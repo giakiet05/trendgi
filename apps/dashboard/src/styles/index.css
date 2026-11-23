@@ -4637,3 +4637,10 @@ td small {
 .target-progress button .badge { flex-shrink:0; }
 .target-explain { margin:10px 0 0; font-size:13px; }
 .target-progress small { color:var(--muted); }
+
+/* Processing configuration (v0.5 round 2). */
+.run-overrides { margin:12px 0; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-alt); }
+.run-overrides summary { cursor:pointer; font-weight:600; }
+.override-row { display:flex; gap:10px; align-items:flex-end; }
+.override-row > :first-child { flex:1; min-width:0; }
+.plain-list { list-style:none; margin:0; padding:0; display:grid; gap:2px; }

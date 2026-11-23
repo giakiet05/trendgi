@@ -24,6 +24,7 @@ const PipelineRun=lazy(()=>import('../features/pipeline/pages').then(m=>({defaul
 const KeywordProposals=lazy(()=>import('../features/proposals/page').then(m=>({default:m.KeywordProposalsPage})));
 const System=lazy(()=>import('../features/system/page').then(m=>({default:m.SystemPage})));
 const Backtests=lazy(()=>import('../features/pipeline/backtests').then(m=>({default:m.BacktestsPage})));
+const ProcessingConfig=lazy(()=>import('../features/pipeline/config').then(m=>({default:m.ProcessingConfigPage})));
 
 
 /** Render a recoverable error screen without showing stack traces or raw payloads. */
@@ -37,7 +38,7 @@ export const router=createBrowserRouter([{path:'/',element:<AppFrame/>,errorElem
   {path:'user',element:<Navigate replace to="/user/overview"/>},{path:'admin',element:<Navigate replace to="/admin/overview"/>},
   {path:'user/overview',element:<UserOverview/>},{path:'user/trends',element:<Trends/>},{path:'user/trends/:id',element:<Trend/>},{path:'user/topics',element:<Topics/>},{path:'user/topics/:id',element:<Topic/>},{path:'user/items',element:<Items/>},{path:'user/items/:id',element:<Item/>},
   {path:'admin/overview',element:<AdminOverview/>},{path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/runs',element:<Runs/>},{path:'admin/scrapers/runs/:id',element:<Run/>},{path:'admin/scrapers/:source',element:<Scraper/>},
-  {path:'admin/processing',element:<Pipeline/>},{path:'admin/processing/runs/:id',element:<PipelineRun/>},{path:'admin/processing/documents',element:<PipelineDocuments/>},{path:'admin/processing/documents/:id',element:<PipelineDocument/>},{path:'admin/processing/backtests',element:<Backtests/>},
+  {path:'admin/processing',element:<Pipeline/>},{path:'admin/processing/runs/:id',element:<PipelineRun/>},{path:'admin/processing/documents',element:<PipelineDocuments/>},{path:'admin/processing/documents/:id',element:<PipelineDocument/>},{path:'admin/processing/backtests',element:<Backtests/>},{path:'admin/processing/configuration',element:<ProcessingConfig/>},
   {path:'admin/runs/*',element:<MovedTo from="/admin/runs" to="/admin/scrapers/runs"/>},{path:'admin/pipeline/*',element:<MovedTo from="/admin/pipeline" to="/admin/processing"/>},{path:'admin/processor/*',element:<Navigate replace to="/admin/processing"/>},
   {path:'admin/keyword-proposals',element:<KeywordProposals/>},{path:'admin/system',element:<System/>},
   {path:'*',element:<Empty title="Page not found" action={<Link className="button primary" to="/user/overview">Back to overview</Link>}/>},

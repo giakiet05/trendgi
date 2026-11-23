@@ -15,7 +15,10 @@ import (
 
 // Service declares the pipeline operations consumed by HTTP.
 type Service interface {
-	CreateRun(context.Context, string, model.Kind, *model.Criteria, *time.Time) (model.PipelineRun, bool, error)
+	CreateRunWithOverrides(context.Context, string, model.Kind, *model.Criteria, *time.Time, map[string]any) (model.PipelineRun, bool, error)
+	GetConfig(context.Context) (model.ProcessingConfig, error)
+	UpdateConfig(context.Context, int64, map[string]any, string) (model.ProcessingConfig, error)
+	ConfigHistory(context.Context) ([]model.ConfigRevision, error)
 	GetRun(context.Context, string) (model.PipelineRun, error)
 	ListRuns(context.Context, model.RunListOptions) (model.Page[model.PipelineRun], error)
 	Control(context.Context, string, string, int64) (model.PipelineRun, error)
@@ -64,6 +67,9 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	for _, action := range []string{model.ActionPause, model.ActionResume, model.ActionCancel, model.ActionRetry} {
 		group.POST("/runs/:run_id/"+action, func(c *gin.Context) { h.control(c, action) })
 	}
+	group.GET("/config", h.GetConfig)
+	group.PUT("/config", h.UpdateConfig)
+	group.GET("/config/history", h.ConfigHistory)
 	group.GET("/offset-resets", h.ListOffsetResets)
 	group.POST("/offset-resets/preview", h.PreviewOffsetReset)
 	group.POST("/offset-resets", h.CreateOffsetReset)
@@ -96,7 +102,7 @@ func (h *Handler) CreateRun(c *gin.Context) {
 		h.writeError(c, "invalid pipeline run", err)
 		return
 	}
-	run, created, err := h.service.CreateRun(c.Request.Context(), keys[0], kind, criteria, evaluatedAt)
+	run, created, err := h.service.CreateRunWithOverrides(c.Request.Context(), keys[0], kind, criteria, evaluatedAt, request.Parameters)
 	if err != nil {
 		h.writeError(c, "create pipeline run failed", err)
 		return
@@ -198,6 +204,66 @@ func (h *Handler) GetDocument(c *gin.Context) {
 	httpserver.WriteSuccess(c, http.StatusOK, NewDocumentDetailResponse(detail))
 }
 
+// configResponse is the processing configuration with the editable fields and their current values.
+type configResponse struct {
+	model.ProcessingConfig
+	Fields []model.ConfigField `json:"fields"`
+	Values map[string]any      `json:"values"`
+}
+
+// GetConfig returns the current processing configuration, its editable fields and their values.
+func (h *Handler) GetConfig(c *gin.Context) {
+	config, err := h.service.GetConfig(c.Request.Context())
+	if err != nil {
+		h.writeError(c, "get processing config failed", err)
+		return
+	}
+	h.writeConfig(c, config)
+}
+
+// UpdateConfig applies `{expected_revision, changes, note}` and returns the new configuration.
+func (h *Handler) UpdateConfig(c *gin.Context) {
+	var input struct {
+		ExpectedRevision *int64         `json:"expected_revision"`
+		Changes          map[string]any `json:"changes"`
+		Note             string         `json:"note"`
+	}
+	if err := httpserver.DecodeJSONBody(c.Request, &input); err != nil {
+		h.writeError(c, "decode processing config failed", err)
+		return
+	}
+	if input.ExpectedRevision == nil || *input.ExpectedRevision < 1 {
+		h.writeError(c, "invalid processing config", model.NewValidationError("expected_revision", "is required and must be positive"))
+		return
+	}
+	config, err := h.service.UpdateConfig(c.Request.Context(), *input.ExpectedRevision, input.Changes, input.Note)
+	if err != nil {
+		h.writeError(c, "update processing config failed", err)
+		return
+	}
+	h.writeConfig(c, config)
+}
+
+// ConfigHistory lists configuration revisions, newest first.
+func (h *Handler) ConfigHistory(c *gin.Context) {
+	history, err := h.service.ConfigHistory(c.Request.Context())
+	if err != nil {
+		h.writeError(c, "list processing config history failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, history)
+}
+
+// writeConfig renders a configuration with its fields and flat values.
+func (h *Handler) writeConfig(c *gin.Context, config model.ProcessingConfig) {
+	values, err := model.ConfigValues(config.Parameters)
+	if err != nil {
+		h.writeError(c, "render processing config failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, configResponse{ProcessingConfig: config, Fields: model.ConfigFields, Values: values})
+}
+
 // writeError maps domain errors to the public envelope and logs unexpected ones.
 func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 	var unknownField *httpserver.UnknownJSONFieldError
@@ -221,6 +287,8 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineControlConflict, "The run state or control revision has changed.", nil)
 	case errors.Is(err, model.ErrStepRetired):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineStepRetired, "The run stopped at a step that is no longer part of the pipeline and cannot be retried.", nil)
+	case errors.Is(err, model.ErrConfigRevisionConflict):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeConfigRevisionConflict, "The processing configuration changed since it was loaded.", nil)
 	case errors.Is(err, model.ErrProcessingNotConfigured):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineProcessingNotConfigured, "The Processing stage is not configured on the server.", nil)
 	case errors.Is(err, model.ErrEvaluationOutOfOrder):

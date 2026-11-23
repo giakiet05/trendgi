@@ -34,6 +34,9 @@ type fakeService struct {
 	expected      int64
 	runQuery      model.RunListOptions
 	documentQuery model.DocumentListOptions
+	overrides     map[string]any
+	changes       map[string]any
+	note          string
 }
 
 func sampleRun() model.PipelineRun {
@@ -47,9 +50,19 @@ func sampleRun() model.PipelineRun {
 	return run
 }
 
-func (f *fakeService) CreateRun(_ context.Context, commandID string, kind model.Kind, criteria *model.Criteria, _ *time.Time) (model.PipelineRun, bool, error) {
-	f.commandID, f.kind, f.criteria = commandID, kind, criteria
+func (f *fakeService) CreateRunWithOverrides(_ context.Context, commandID string, kind model.Kind, criteria *model.Criteria, _ *time.Time, overrides map[string]any) (model.PipelineRun, bool, error) {
+	f.commandID, f.kind, f.criteria, f.overrides = commandID, kind, criteria, overrides
 	return sampleRun(), f.created, f.err
+}
+func (f *fakeService) GetConfig(context.Context) (model.ProcessingConfig, error) {
+	return model.ProcessingConfig{Revision: 3, Parameters: model.ProcessingParameters{MinClusterSize: 100}}, f.err
+}
+func (f *fakeService) UpdateConfig(_ context.Context, expected int64, changes map[string]any, note string) (model.ProcessingConfig, error) {
+	f.expected, f.changes, f.note = expected, changes, note
+	return model.ProcessingConfig{Revision: expected + 1, Parameters: model.ProcessingParameters{MinClusterSize: 120}}, f.err
+}
+func (f *fakeService) ConfigHistory(context.Context) ([]model.ConfigRevision, error) {
+	return []model.ConfigRevision{{ID: "h", Revision: 2, Changes: []model.ConfigChange{{Key: "min_cluster_size", Before: 100.0, After: 120.0}}}}, f.err
 }
 func (f *fakeService) GetRun(context.Context, string) (model.PipelineRun, error) {
 	return sampleRun(), f.err
@@ -321,5 +334,34 @@ func TestBacktestRoutes(t *testing.T) {
 		if status != tc.status || body["error"].(map[string]any)["code"] != tc.code {
 			t.Fatalf("expected %d %s, got %d %v", tc.status, tc.code, status, body)
 		}
+	}
+}
+
+// TestConfigRoutes checks the config read, update validation and history, and run overrides.
+func TestConfigRoutes(t *testing.T) {
+	service := &fakeService{created: true}
+	code, body := serve(t, service, http.MethodGet, "/api/v1/pipeline/config", "", nil)
+	data, _ := body["data"].(map[string]any)
+	if code != http.StatusOK || data["revision"] != 3.0 || len(data["fields"].([]any)) != len(model.ConfigFields) || data["values"].(map[string]any)["min_cluster_size"] != 100.0 {
+		t.Fatalf("get config: %d %v", code, body)
+	}
+	code, body = serve(t, service, http.MethodPut, "/api/v1/pipeline/config", `{"expected_revision":3,"changes":{"min_cluster_size":120},"note":"tune"}`, nil)
+	if code != http.StatusOK || service.expected != 3 || service.changes["min_cluster_size"] != 120.0 || service.note != "tune" {
+		t.Fatalf("put config: %d %v %+v", code, body, service)
+	}
+	if code, _ = serve(t, service, http.MethodPut, "/api/v1/pipeline/config", `{"changes":{}}`, nil); code != http.StatusUnprocessableEntity {
+		t.Fatalf("missing revision: %d", code)
+	}
+	service.err = model.ErrConfigRevisionConflict
+	if code, body = serve(t, service, http.MethodPut, "/api/v1/pipeline/config", `{"expected_revision":1,"changes":{}}`, nil); code != http.StatusConflict {
+		t.Fatalf("conflict: %d %v", code, body)
+	}
+	service.err = nil
+	if code, body = serve(t, service, http.MethodGet, "/api/v1/pipeline/config/history", "", nil); code != http.StatusOK || len(body["data"].([]any)) != 1 {
+		t.Fatalf("history: %d %v", code, body)
+	}
+	code, _ = serve(t, service, http.MethodPost, "/api/v1/pipeline/runs", `{"kind":"INGEST","parameters":{"seed":7}}`, map[string]string{"Idempotency-Key": commandID})
+	if code != http.StatusAccepted || service.overrides["seed"] != 7.0 {
+		t.Fatalf("run overrides: %d %+v", code, service.overrides)
 	}
 }

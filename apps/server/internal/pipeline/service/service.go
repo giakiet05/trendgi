@@ -59,6 +59,15 @@ type Options struct {
 	Resets OffsetResetStore
 	// Backtests stores backtest series (dev mode, ADR-0020); nil disables them.
 	Backtests BacktestStore
+	// Config stores the editable processing configuration (v0.5 round 2); nil snapshots Processing as is.
+	Config ConfigStore
+}
+
+// ConfigStore keeps the current processing configuration, seeded from the environment, and its history.
+type ConfigStore interface {
+	Current(ctx context.Context, defaults model.ProcessingParameters, now time.Time) (model.ProcessingConfig, error)
+	Update(ctx context.Context, expectedRevision int64, next model.ProcessingConfig, entry model.ConfigRevision) error
+	History(ctx context.Context, limit int64) ([]model.ConfigRevision, error)
 }
 
 // Service creates, controls and reconciles pipeline runs.
@@ -90,6 +99,15 @@ func New(runs RunStore, docs DocumentReader, worker Worker, logger *slog.Logger,
 // Returns the run and true when newly created. Errors: ErrInvalidCommandID, ValidationError,
 // ErrProcessingNotConfigured, ErrEvaluationOutOfOrder, ErrIdempotencyKeyReused, ErrRunAlreadyActive, database errors.
 func (s *Service) CreateRun(ctx context.Context, commandID string, kind model.Kind, criteria *model.Criteria, evaluatedAt *time.Time) (model.PipelineRun, bool, error) {
+	return s.CreateRunWithOverrides(ctx, commandID, kind, criteria, evaluatedAt, nil)
+}
+
+// CreateRunWithOverrides is CreateRun with some processing parameters replaced for this run only.
+//
+// Overrides use the keys of model.ConfigFields and the same ranges as the configuration form; they are
+// applied to the current configuration and never stored back into it. A replay with the same key
+// returns the original run whatever the overrides are.
+func (s *Service) CreateRunWithOverrides(ctx context.Context, commandID string, kind model.Kind, criteria *model.Criteria, evaluatedAt *time.Time, overrides map[string]any) (model.PipelineRun, bool, error) {
 	if !isCanonicalUUID(commandID, 7) {
 		return model.PipelineRun{}, false, model.ErrInvalidCommandID
 	}
@@ -109,11 +127,19 @@ func (s *Service) CreateRun(ctx context.Context, commandID string, kind model.Ki
 			return model.PipelineRun{}, false, model.ErrEvaluationOutOfOrder
 		}
 	}
-	var parameters *model.ProcessingParameters
-	if s.options.Processing != nil {
-		// Copy so the stored snapshot never aliases mutable configuration.
-		snapshot := *s.options.Processing
-		parameters = &snapshot
+	parameters, err := s.currentParameters(ctx)
+	if err != nil {
+		return model.PipelineRun{}, false, err
+	}
+	if len(overrides) > 0 {
+		if parameters == nil {
+			return model.PipelineRun{}, false, model.ErrProcessingNotConfigured
+		}
+		overridden, _, err := model.ApplyConfigChanges(*parameters, overrides)
+		if err != nil {
+			return model.PipelineRun{}, false, err
+		}
+		parameters = &overridden
 	}
 	run, created, err := s.runs.Create(ctx, model.NewRun(s.newID(), commandID, kind, criteria, evaluatedAt, parameters, s.now()))
 	if err != nil {
@@ -145,10 +171,9 @@ func (s *Service) CreateScheduledIngest(ctx context.Context, slot time.Time) (mo
 	if existing != nil {
 		return *existing, false, nil
 	}
-	var parameters *model.ProcessingParameters
-	if s.options.Processing != nil {
-		snapshot := *s.options.Processing
-		parameters = &snapshot
+	parameters, err := s.currentParameters(ctx)
+	if err != nil {
+		return model.PipelineRun{}, false, err
 	}
 	run := model.NewRun(s.newID(), s.newID(), model.KindIngest, nil, nil, parameters, s.now())
 	run.Trigger, run.ScheduledFor = model.TriggerScheduled, &slot

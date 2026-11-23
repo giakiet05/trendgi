@@ -9,7 +9,7 @@ export interface PipelineApi {
   summary(signal?: AbortSignal): Promise<PipelineSummary>;
   runs(query: ListQuery, signal?: AbortSignal): Promise<Page<PipelineRun>>;
   run(id: string, signal?: AbortSignal): Promise<PipelineRun>;
-  create(kind: PipelineKind, criteria: PipelineCriteria | null, key: string, evaluatedAt?: string | null): Promise<PipelineRun>;
+  create(kind: PipelineKind, criteria: PipelineCriteria | null, key: string, evaluatedAt?: string | null, parameters?: Record<string, number | string>): Promise<PipelineRun>;
   control(id: string, action: PipelineAction, revision: number): Promise<PipelineRun>;
   documents(query: ListQuery, signal?: AbortSignal): Promise<Page<ItemDocument>>;
   document(id: string, signal?: AbortSignal): Promise<DocumentDetail>;
@@ -24,8 +24,8 @@ const live: PipelineApi = {
   summary: signal => resource(`${root}/summary`, { signal }),
   runs: (query, signal) => requestPage(`${root}/runs?${queryString(query)}`, signal),
   run: (id, signal) => resource(`${root}/runs/${encodeURIComponent(id)}`, { signal }),
-  create: (kind, criteria, key, evaluatedAt) => resource(`${root}/runs`, { method: 'POST', headers: { 'Idempotency-Key': key },
-    body: JSON.stringify({ kind, ...(criteria ? { criteria } : {}), ...(evaluatedAt ? { evaluated_at: evaluatedAt } : {}) }) }),
+  create: (kind, criteria, key, evaluatedAt, parameters) => resource(`${root}/runs`, { method: 'POST', headers: { 'Idempotency-Key': key },
+    body: JSON.stringify({ kind, ...(criteria ? { criteria } : {}), ...(evaluatedAt ? { evaluated_at: evaluatedAt } : {}), ...(parameters && Object.keys(parameters).length ? { parameters } : {}) }) }),
   control: (id, action, revision) => resource(`${root}/runs/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ expected_control_revision: revision }) }),
   documents: (query, signal) => requestPage(`${root}/documents?${queryString(query)}`, signal),
   document: (id, signal) => resource(`${root}/documents/${encodeURIComponent(id)}`, { signal }),

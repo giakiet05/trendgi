@@ -1,0 +1,66 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { AppProviders, queryClient } from '../../app/context';
+import { changedValues } from '../../data/config-api';
+import type { ConfigField, ProcessingConfig } from '../../data/contracts';
+import { overrideValues, ProcessingConfigPage } from './config';
+
+const fields: ConfigField[] = [
+  { key: 'min_cluster_size', group: 'clustering', label: 'Minimum cluster size', description: 'HDBSCAN', kind: 'integer', min: 2, max: 5000 },
+  { key: 'detection.z_threshold', group: 'detection', label: 'z threshold', description: 'z', kind: 'number', min: 0.5, max: 50 },
+  { key: 'lifecycle.mode', group: 'lifecycle', label: 'Lifecycle', description: 'mode', kind: 'enum', options: ['v2', 'v1'] },
+];
+const config: ProcessingConfig = { revision: 3, updated_at: '2026-11-23T10:00:00Z', note: '', parameters: {}, fields,
+  values: { min_cluster_size: 100, 'detection.z_threshold': 6, 'lifecycle.mode': 'v2' } };
+
+type Call = { url: string; method: string; body: unknown };
+
+/** Answer config calls and record requests. */
+function backend() {
+  const calls: Call[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const data = url.endsWith('/config/history') ? [{ id: 'h', revision: 3, changes: [{ key: 'min_cluster_size', before: 80, after: 100 }], note: 'tune', at: '2026-11-23T10:00:00Z' }]
+      : url.endsWith('/config') && init?.method === 'PUT' ? { ...config, revision: 4, values: { ...config.values, 'detection.z_threshold': 7.5 } }
+        : url.endsWith('/config') ? config : url.startsWith('/api/v1/system/info') ? { mode: 'production' } : {};
+    return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
+  }));
+  return calls;
+}
+
+beforeEach(() => { queryClient.clear(); localStorage.clear(); localStorage.setItem('thesis.dashboard.mode', 'hybrid'); vi.unstubAllGlobals(); });
+
+describe('configuration values', () => {
+  it('sends only changed values, typed, and names invalid numbers', () => {
+    const kinds = { min_cluster_size: 'integer', 'detection.z_threshold': 'number', 'lifecycle.mode': 'enum' };
+    expect(changedValues(config.values, { min_cluster_size: '100', 'detection.z_threshold': '7.5', 'lifecycle.mode': 'v1' }, kinds))
+      .toEqual({ changes: { 'detection.z_threshold': 7.5, 'lifecycle.mode': 'v1' }, invalid: null });
+    expect(changedValues(config.values, { min_cluster_size: '' }, kinds).invalid).toBe('min_cluster_size');
+    expect(overrideValues([{ key: 'detection.z_threshold', value: '8' }, { key: 'lifecycle.mode', value: 'v1' }], fields))
+      .toEqual({ parameters: { 'detection.z_threshold': 8, 'lifecycle.mode': 'v1' }, invalid: null });
+    expect(overrideValues([{ key: 'min_cluster_size', value: 'x' }], fields).invalid).toBe('Minimum cluster size');
+  });
+});
+
+describe('configuration page', () => {
+  it('saves the changed field with the loaded revision and a note, and shows history', async () => {
+    const calls = backend();
+    render(<AppProviders><MemoryRouter><ProcessingConfigPage/></MemoryRouter></AppProviders>);
+    const z = await screen.findByLabelText(/z threshold/);
+    expect(screen.getByText('Revision 3')).toBeTruthy();
+    await screen.findByText('tune');
+    fireEvent.change(z, { target: { value: '7.5' } });
+    fireEvent.change(screen.getByLabelText('Why (kept in the history)'), { target: { value: 'stricter' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save as revision 4/ }));
+    await waitFor(() => expect(calls.some(c => c.method === 'PUT')).toBe(true));
+    expect(calls.find(c => c.method === 'PUT')!.body).toEqual({ expected_revision: 3, changes: { 'detection.z_threshold': 7.5 }, note: 'stricter' });
+    await screen.findByText('Revision 4');
+  });
+
+  it('explains that demo mode has no server configuration', async () => {
+    localStorage.setItem('thesis.dashboard.mode', 'demo');
+    render(<AppProviders><MemoryRouter><ProcessingConfigPage/></MemoryRouter></AppProviders>);
+    await screen.findByText(/switch to live data/);
+  });
+});

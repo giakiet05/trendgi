@@ -150,3 +150,9 @@ export interface RunLogEntry { id: string; run_id: string; kind: 'PIPELINE' | 'S
 export interface RunLogPage { items: RunLogEntry[]; next: string }
 /** Filters of the run log endpoints. */
 export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }
+/** One editable processing parameter with its accepted range (v0.5 round 2). */
+export interface ConfigField { key: string; group: 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
+/** Processing configuration new runs snapshot, with its editable fields and their current values. */
+export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
+/** One configuration revision with what changed. */
+export interface ConfigRevision { id: string; revision: number; changes: { key: string; before: unknown; after: unknown }[]; note: string; at: string }

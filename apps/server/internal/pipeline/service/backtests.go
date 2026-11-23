@@ -193,7 +193,11 @@ func (s *Service) startBacktestRun(ctx context.Context, series model.BacktestSer
 	if err != nil || active != nil {
 		return err
 	}
-	parameters := *s.options.Processing
+	current, err := s.currentParameters(ctx)
+	if err != nil {
+		return err
+	}
+	parameters := *current
 	parameters.TopicNamespace = series.Name
 	at := *series.NextAt
 	run := model.NewRun(s.newID(), s.newID(), model.KindEvaluate, nil, &at, &parameters, s.now())
