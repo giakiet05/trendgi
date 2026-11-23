@@ -1,0 +1,12 @@
+topic_id,topic,event,scope,scope_probabilities,runs_detected,first_detected,review_scope
+86919215-8f25-54c0-b58c-3a5213a5db13,Halloween đông vui ở Bùi Viện và Nguyễn Huệ,halloween,EVENT,EVENT=0.98;GENERAL=0.02;NOISE=0.00,7,2026-10-30T17:00:00+00:00,
+a218fce5-b1fb-57e9-99f4-e8a828004a9e,Đoàn Lê Anh Đức vô địch Olympia 2026,olympia,EVENT,EVENT=0.99;GENERAL=0.01;NOISE=0.00,6,2026-10-31T23:00:00+00:00,
+3e936875-8ec7-5444-a679-52d7a9cca4a1,"Tranh cãi đề xuất trẻ dưới 18 tuổi hiến mô, tạng",organ_donation,EVENT,EVENT=0.99;GENERAL=0.01;NOISE=0.00,3,2026-11-02T05:00:00+00:00,
+e09e92eb-48d6-5ffb-b8eb-0bac4f1a3e6b,"VN-Index giảm sâu, mất mốc 1.700 điểm đầu tháng 11",stocks,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,3,2026-11-02T17:00:00+00:00,
+9fb2df25-873c-547f-ae28-4afecbaa7218,Chủ tịch Quốc hội Lào thăm chính thức Việt Nam,,EVENT,EVENT=0.98;GENERAL=0.02;NOISE=0.00,2,2026-11-03T11:00:00+00:00,
+f5f424f8-76b3-5248-82c6-da91152918a4,Biểu tình phản đối chi phí sinh hoạt tại Pháp,france_unrest,EVENT,EVENT=0.69;GENERAL=0.31;NOISE=0.00,1,2026-10-27T23:00:00+00:00,
+a08c2321-4c17-53fe-a580-02fd421de56b,Các vụ việc và chính sách giáo dục đầu tháng 11,,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-10-28T11:00:00+00:00,
+a774e0d1-d18d-5aad-930b-d1d9ee942e29,Diễn biến chứng khoán và lợi nhuận doanh nghiệp cuối tháng 10,stocks,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-10-30T05:00:00+00:00,
+5b8b28b6-6b73-520e-8f3b-ca00614521e0,Các dự án giao thông và sự cố đường sá,,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-11-03T05:00:00+00:00,
+cd827d29-0641-584d-861a-baf0ec840596,Chiến sự Ukraine và thương vụ tên lửa Patriot của Mỹ,,GENERAL,GENERAL=0.99;EVENT=0.01;NOISE=0.00,1,2026-11-03T05:00:00+00:00,
+8f8c98bf-336d-5df7-80fc-a1a226c81561,Giá vàng biến động mạnh đầu tháng 11/2026,gold,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-11-03T17:00:00+00:00,

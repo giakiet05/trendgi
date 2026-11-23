@@ -142,6 +142,9 @@ class DetectionParameters(Closed):
     collection-wide changes (crawl recency bias, scraper outages); "count" compares raw counts.
     `min_baseline_total` is the minimum number of collected documents (across all topics) required in
     each historical baseline slot to treat that slot's share as reliable.
+    `general_scope` decides what happens to topics the LLM scoped `GENERAL` (ongoing subjects):
+    "allow" treats them like events, "block" never opens them, "raise" needs `general_z_threshold`
+    (or `z_threshold` when higher) instead of `z_threshold`.
     """
 
     z_threshold: float = Field(default=6.0, gt=0)
@@ -150,6 +153,9 @@ class DetectionParameters(Closed):
     baseline_days: int = Field(default=3, ge=1, strict=True)
     min_baseline_total: int = Field(default=50, ge=1, strict=True)
     baseline_mode: Literal["count", "share"] = "share"
+    # "block" chosen by the 2026-11-23 backtest (experiments/trend-detection/reports/detect-series-v4-scope).
+    general_scope: Literal["allow", "block", "raise"] = "block"
+    general_z_threshold: float = Field(default=10.0, gt=0)
     # Window lengths counted at each evaluation; empty uses the trend window. Several = detect if any detects.
     windows_hours: tuple[int, ...] = ()
 

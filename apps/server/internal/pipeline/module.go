@@ -100,6 +100,7 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 			ChangeRatio: cfg.ChangeRatio, StableObservations: cfg.StableObservations, FallingWindowsToEnd: cfg.FallingWindowsToEnd},
 		Detection: &model.DetectionParameters{ZThreshold: cfg.Detection.ZThreshold, MinItems: cfg.Detection.MinItems,
 			MinChannels: cfg.Detection.MinChannels, BaselineDays: cfg.Detection.BaselineDays,
-			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode},
+			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode,
+			GeneralScope: cfg.Detection.GeneralScope, GeneralZThreshold: cfg.Detection.GeneralZThreshold},
 	}
 }

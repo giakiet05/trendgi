@@ -88,7 +88,7 @@ type TopicAnalysis struct {
 	// Coherence is COHERENT, MIXED or INCOHERENT; null when the question was refused.
 	Coherence              *string            `json:"coherence"`
 	CoherenceProbabilities map[string]float64 `json:"coherence_probabilities"`
-	// Scope is EVENT, GENERAL, COMMERCIAL or CHITCHAT; null when the question was refused.
+	// Scope is EVENT, GENERAL or NOISE (COMMERCIAL or CHITCHAT on analyses before topic-analysis-v5); null when the question was refused.
 	Scope *string `json:"scope"`
 	// Flagged marks a likely incoherent cluster (P(INCOHERENT) above the worker threshold); null when unknown.
 	Flagged    *bool  `json:"flagged"`

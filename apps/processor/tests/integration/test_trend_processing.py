@@ -112,11 +112,13 @@ class FakeAnalyzer:
         """Start with no calls."""
 
         self.calls: list[str] = []
+        self.inputs: list[TopicInput] = []
 
     def analyze(self, topic: TopicInput) -> AnalyzerResult:
         """Return a coherent analysis without contacting any provider."""
 
         self.calls.append(topic.topic_id)
+        self.inputs.append(topic)
         coherence = Judgement("OK", "COHERENT", 0.9, {"COHERENT": 0.9, "MIXED": 0.08, "INCOHERENT": 0.02})
         return AnalyzerResult("OK", f"Chủ đề {topic.keywords[0][0]}", "Tóm tắt.", None, coherence,
                               Judgement("OK", "EVENT", 0.8, {"EVENT": 0.8}), {"input_tokens": 10, "cached_tokens": 0,
@@ -255,6 +257,11 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(self.db[RUN_DOCUMENTS].count_documents({"run_id": first}), eligible)
         self.assertEqual(self.db[RUN_CLUSTERS].count_documents({"run_id": first}), 3)
         self.assertEqual((counts["analyze"]["topics_analyzed"], counts["analyze"]["topics_coherent"]), (3, 3))
+        # The evidence carries the channel concentration and the per-day spread of each topic's members.
+        for topic_input in self.analyzer.inputs:
+            self.assertGreater(topic_input.channels or 0, 0)
+            self.assertEqual(sum(topic_input.top_channel_counts), topic_input.size)
+            self.assertEqual(sum(count for _day, count in topic_input.posts_per_day), topic_input.size)
         self.assertEqual((counts["embed"]["embeddings_created"], counts["embed"]["embeddings_reused"]), (eligible, 0))
         self.assertEqual((counts["topics"]["clusters"], counts["topics"]["topics_created"]), (3, 3))
         gold, storm = self.topic_of(first, "vàng"), self.topic_of(first, "bão")
@@ -338,6 +345,15 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(self.db[TREND_OBSERVATIONS].count_documents({"trend_id": trend["_id"]}), 2)
         stored = self.db[EMBEDDINGS].find_one()
         self.assertEqual((stored["identity"]["model"], stored["dimension"]), ("fake-model", 8))
+
+        # Detection reads the LLM scope from MongoDB: with GENERAL blocked, re-evaluating the first run no
+        # longer detects gold once its stored scope says GENERAL. Last, because it rewrites the first run's observations.
+        self.db[TOPICS].update_one({"_id": gold}, {"$set": {"analysis.scope": "GENERAL"}})
+        blocked = {**PARAMETERS, "detection": {**PARAMETERS["detection"], "general_scope": "block"}}
+        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": T1.isoformat(), "parameters": blocked})
+        EvaluateTrendsStep(self.settings)(job_input, StepContext(job_id=str(uuid.uuid4()), run_id=first))
+        detection = self.db[TOPIC_OBSERVATIONS].find_one({"topic_id": gold, "run_id": first})["detection"]
+        self.assertEqual((detection["decision"], detection["reasons"], detection["gates"]["scope"]), ("FALSE", ["GENERAL_SCOPE"], "FALSE"))
 
 
 if __name__ == "__main__":

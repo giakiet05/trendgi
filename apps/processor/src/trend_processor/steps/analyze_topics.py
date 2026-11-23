@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
@@ -20,12 +21,18 @@ from trend_processor.processing.topic_analysis import (
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import DOCUMENTS, connect
-from trend_processor.storage.processing import ASSIGNMENTS, TOPICS, propose_keywords
+from trend_processor.storage.processing import (
+    ASSIGNMENTS,
+    TOPICS,
+    item_channels,
+    propose_keywords,
+)
 from trend_processor.worker.schemas import JobInput
 
 logger = logging.getLogger("trend_processor.steps.analyze_topics")
 
-NOISE_SCOPES = frozenset({"COMMERCIAL", "CHITCHAT"})
+# NOISE since topic-analysis-v5; COMMERCIAL and CHITCHAT are the v4-and-earlier labels of the same thing.
+NOISE_SCOPES = frozenset({"NOISE", "COMMERCIAL", "CHITCHAT"})
 DISPLAY_TZ = timezone(timedelta(hours=7))
 MAX_EVIDENCE_POSTS = 18
 RECENT_PER_SOURCE = 2
@@ -82,7 +89,7 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
 
     Returns:
         Analysis record; `flagged` is True when the cluster is likely incoherent or has a noise scope
-        (`COMMERCIAL`, `CHITCHAT`), and None when coherence was refused and scope is not noise.
+        (`NOISE`, or `COMMERCIAL`/`CHITCHAT` before v5), and None when coherence was refused and scope is not noise.
     """
 
     coherence, scope = result.coherence, result.scope
@@ -302,13 +309,44 @@ class AnalyzeTopicsStep:
             for doc_id, role in selected
             if doc_id in docs and docs[doc_id].get("analysis_text")
         ]
+        channels, top_counts, per_day = cls._spread(db, topic["_id"], run_id)
         return TopicInput(
             topic["_id"],
             [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],
             int(topic.get("size", 0)),
             topic.get("sources", {}),
             posts,
+            channels=channels,
+            top_channel_counts=top_counts,
+            posts_per_day=per_day,
         )
+
+    @classmethod
+    def _spread(cls, db: Database, topic_id: str, run_id: str) -> tuple[int | None, list[int], list[tuple[str, int]]]:
+        """Count a topic's members per channel and per UTC+7 publication day in one run.
+
+        Args:
+            db: Processor database.
+            topic_id: Topic.
+            run_id: Run whose assignments are counted.
+
+        Returns:
+            Distinct known channels (None when no member has a known author), member counts of the
+            channels largest first, and `(dd/mm, count)` per day oldest first.
+        """
+
+        rows = list(db[ASSIGNMENTS].find({"run_id": run_id, "topic_id": topic_id}, projection={"content_item_id": 1, "published_at": 1}))
+        known = item_channels(db, sorted({row["content_item_id"] for row in rows}))
+        per_channel = Counter(known[row["content_item_id"]].channel for row in rows
+                              if row["content_item_id"] in known and known[row["content_item_id"]].channel)
+        days: Counter[datetime] = Counter()
+        for row in rows:
+            published = row.get("published_at")
+            if isinstance(published, datetime):
+                local = (published if published.tzinfo else published.replace(tzinfo=timezone.utc)).astimezone(DISPLAY_TZ)
+                days[local.replace(hour=0, minute=0, second=0, microsecond=0)] += 1
+        per_day = [(day.strftime("%d/%m"), count) for day, count in sorted(days.items())]
+        return (len(per_channel) or None), [count for _channel, count in per_channel.most_common()], per_day
 
     def _get_analyzer(self, settings: LLMSettings) -> TopicAnalyzer:
         """Build the analyzer on first use."""

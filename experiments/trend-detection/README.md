@@ -89,3 +89,25 @@ as on 2026-11-19 in every split, so the new coverage gate costs nothing on this 
 
 The three files directly under `reports/detect-series-v3/` are a superseded first scoring
 (recall counted onsets only, match share 0.5, z up to 5); keep them only to compare the scoring change.
+
+## GENERAL scope gate and topic continuity (v0.4 round 0, 2026-11-23)
+
+Same series rescored with the detection `scope` gate (`general_scope` = allow / block / raise) on top of the
+v0.3 production setting: [`reports/detect-series-v4-scope`](reports/detect-series-v4-scope)
+([REPORT.md](reports/detect-series-v4-scope/REPORT.md)). `allow` reproduces the v0.3 numbers; `block` keeps
+recall 0.83 and the 6-hour median delay and lowers false alarms per day from 0.86 to 0.57 (0.43 to 0.14 on
+the first half, 1.29 to 1.00 on the second). Each report also has `scope-audit.csv` (topics the detector opens,
+with the LLM scope and an empty `review_scope` column) and `continuity.csv` (how each event's documents spread
+over topic IDs across runs). Reviewed audits are summarized with
+`python3 -I experiments/trend-detection/scope_review.py <reviewed scope-audit.csv>`.
+
+Same day, the scope question was rewritten twice (`topic-analysis-v4`, then `v5` with a single `NOISE` scope and
+channel/day counts in the evidence) and the 50 topics re-analyzed. With v5, `block` keeps recall and delay and lowers
+false alarms per day from 0.86 (v0.3) to 0.21; `block` and v5 are the chosen settings
+([REPORT.md](reports/detect-series-v4-scope/REPORT.md) sections 5 and 6).
+
+Faster loop: `experiments/lab/lab.sh detect --name <report> --grid production` scores only the production setting
+and the scope variants, writes `full/`, `first-half/` and `second-half/` from one read of the series, and runs the
+working tree's processor code mounted over the image's package, so Python-only changes need no image rebuild
+(49 seconds instead of about 14 minutes for the 180-setting grid). Use `--grid full` when re-choosing detection
+parameters. Topic re-analysis after a prompt change: `lab evaluate --runs-file <runs.jsonl> --analyze --skip-trend-analysis`.

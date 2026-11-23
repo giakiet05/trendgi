@@ -186,7 +186,7 @@ class EvaluateTrendsStep:
             topic_ids = sorted(set(members) | set(open_trends))
             names = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}},
                                                                 projection={"name": 1, "representative_document_ids": 1,
-                                                                            "sample_document_ids": 1, "analysis.flagged": 1})}
+                                                                            "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1})}
             totals = self._totals(db, run_id, evaluated_at, params)
             history = previous_directions(db, topic_ids, evaluated_at, params.lifecycle.stable_observations - 1)
             context.checkpoint()
@@ -203,7 +203,7 @@ class EvaluateTrendsStep:
                 analysis = names.get(topic_id, {}).get("analysis") or {}
                 detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
-                                           totals=totals, flagged=analysis.get("flagged"))
+                                           totals=totals, flagged=analysis.get("flagged"), scope=analysis.get("scope"))
                 counts[f"detections_{detection.decision.lower()}"] += 1
                 state = open_trends.get(topic_id)
                 streak = inactive_streak_after(state.inactive_streak if state else 0, signals)

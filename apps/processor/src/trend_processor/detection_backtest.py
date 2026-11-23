@@ -19,9 +19,9 @@ import json
 import logging
 import re
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -49,6 +49,19 @@ EARLY_TOLERANCE = timedelta(hours=24)
 RECALL_HORIZON = timedelta(hours=48)
 DEFAULT_GRID = {"z_threshold": (3.0, 4.0, 5.0, 6.0, 8.0), "min_items": (5, 10, 20), "min_channels": (2, 3),
                 "baseline_mode": ("count", "share"), "windows_hours": ((), (24,), (6, 24))}
+# Only the production setting, for checks that do not re-choose detection parameters (scope gate, continuity).
+PRODUCTION_GRID = {key: (getattr(DetectionParameters(), key),) for key in DEFAULT_GRID}
+GRIDS = {"full": DEFAULT_GRID, "production": PRODUCTION_GRID}
+# Ways to treat GENERAL-scoped topics (v0.4 round 0), scored on top of the default detection parameters
+# rather than multiplied into the grid: the grid already fixed z, items, channels, mode and windows.
+SCOPE_VARIANTS = ({"general_scope": "allow"}, {"general_scope": "block"},
+                  {"general_scope": "raise", "general_z_threshold": 8.0}, {"general_scope": "raise", "general_z_threshold": 10.0},
+                  {"general_scope": "raise", "general_z_threshold": 12.0})
+ALLOW_VARIANT = "scope:general_scope=allow"
+# Topic continuity ignores runs where an event has fewer matching clustered documents than this.
+CONTINUITY_MIN_DOCUMENTS = 5
+# A topic counts as holding an event in a run when it has at least this share of the event's documents.
+CONTINUITY_HOLDER_SHARE = 0.2
 
 
 @dataclass(frozen=True)
@@ -78,6 +91,9 @@ class TopicSnapshot:
         members: Clustered documents of the topic.
         event: Benchmark event or control the topic matches, or None.
         flagged: LLM incoherence flag, or None when not analyzed.
+        scope: LLM topic scope (EVENT, GENERAL, NOISE; COMMERCIAL or CHITCHAT before v5), or None when not analyzed.
+        scope_probabilities: LLM probability per scope, empty when not analyzed.
+        event_counts: Members matching each event or control rule, for topic continuity.
     """
 
     topic_id: str
@@ -85,6 +101,9 @@ class TopicSnapshot:
     members: tuple[Member, ...]
     event: str | None
     flagged: bool | None
+    scope: str | None = None
+    scope_probabilities: Mapping[str, float] = field(default_factory=dict)
+    event_counts: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -228,7 +247,7 @@ def new_detections(runs: Sequence[RunSnapshot], params: DetectionParameters,
     for run in runs:
         for topic in run.topics:
             detection = detect_windows(topic.members, evaluated_at=run.evaluated_at, trend_window_hours=run.params.trend_window_hours,
-                                       params=params, totals=totals[run.run_id], flagged=topic.flagged)
+                                       params=params, totals=totals[run.run_id], flagged=topic.flagged, scope=topic.scope)
             result[(run.run_id, topic.topic_id)] = detection.to_document()
     return result
 
@@ -313,8 +332,16 @@ def pick_best(rows: Sequence[dict], max_false_alarms_per_day: float) -> dict | N
 
 
 def evaluate_series(runs: Sequence[RunSnapshot], events: Sequence[Event],
-                    grid: Mapping[str, Sequence[object]] = DEFAULT_GRID) -> tuple[list[dict], list[dict]]:
+                    grid: Mapping[str, Sequence[object]] = DEFAULT_GRID,
+                    scope_variants: Sequence[Mapping[str, object]] = SCOPE_VARIANTS) -> tuple[list[dict], list[dict]]:
     """Run every detector on a series and score it.
+
+    Args:
+        runs: Series in increasing time.
+        events: Events and controls.
+        grid: Parameter grid of the new detector.
+        scope_variants: GENERAL-scope settings scored on top of the default detection parameters,
+            reported as `scope:<setting>` rows.
 
     Returns:
         Summary rows (one per detector setting) and detection rows of the new detector at its
@@ -337,13 +364,99 @@ def evaluate_series(runs: Sequence[RunSnapshot], events: Sequence[Event],
         summary.append({"detector": name, **score(runs, detected, labels, events)})
         if params == DetectionParameters():
             detail.extend({"detector": name, "run_id": key[0], "topic_id": key[1], **value} for key, value in found.items())
-    names = {(run.run_id, topic.topic_id): (run.evaluated_at.isoformat(), topic.name) for run in runs for topic in run.topics}
+    base = DetectionParameters().model_dump()
+    for variant in scope_variants:
+        params = DetectionParameters.model_validate({**base, **variant})
+        found = new_detections(runs, params, totals.get(params.baseline_days) or run_totals(runs, windows, params.baseline_days))
+        detected = {key: value["decision"] == TRUE for key, value in found.items()}
+        name = "scope:" + ",".join(f"{key}={value}" for key, value in variant.items())
+        summary.append({"detector": name, **score(runs, detected, labels, events)})
+        # The audit lists what a scope gate acts on, so it needs the detections that let every scope open.
+        if variant.get("general_scope") == "allow":
+            detail.extend({"detector": name, "run_id": key[0], "topic_id": key[1], **value} for key, value in found.items())
+    names = {(run.run_id, topic.topic_id): (run.evaluated_at.isoformat(), topic.name, topic.scope) for run in runs for topic in run.topics}
     for row in detail:
         key = (row["run_id"], row["topic_id"])
-        row["evaluated_at"], row["topic"], row["event"] = *names[key], labels.get(key)
+        row["evaluated_at"], row["topic"], row["scope"], row["event"] = *names[key], labels.get(key)
     # Old and BERTrend rows carry fewer fields than new-detector rows; one CSV needs one column set.
     columns = list(dict.fromkeys(column for row in detail for column in row))
     return summary, [{column: row.get(column) for column in columns} for row in detail]
+
+
+def scope_audit(runs: Sequence[RunSnapshot], detail: Sequence[dict]) -> list[dict]:
+    """List every topic the new detector opens when GENERAL topics are allowed, for a human scope review.
+
+    Uses the `scope:general_scope=allow` detections (production parameters with the scope gate open),
+    so the list shows exactly the topics a scope gate acts on, events and ongoing subjects alike.
+
+    Args:
+        runs: Series in increasing time.
+        detail: Detection rows from `evaluate_series`.
+
+    Returns:
+        One row per topic, most often detected first, with an empty `review_scope` column for the
+        reviewer (EVENT, GENERAL or NOISE). Empty when the allow variant was not scored.
+    """
+
+    hits: dict[str, list[str]] = defaultdict(list)
+    for row in detail:
+        if row["detector"] == ALLOW_VARIANT and row.get("decision") == TRUE:
+            hits[row["topic_id"]].append(row["evaluated_at"])
+    latest: dict[str, TopicSnapshot] = {}
+    for run in runs:
+        for topic in run.topics:
+            latest[topic.topic_id] = topic
+    rows = []
+    for topic_id, times in hits.items():
+        topic = latest[topic_id]
+        probabilities = ";".join(f"{name}={value:.2f}" for name, value in sorted(topic.scope_probabilities.items(), key=lambda item: -item[1]))
+        rows.append({"topic_id": topic_id, "topic": topic.name, "event": topic.event, "scope": topic.scope,
+                     "scope_probabilities": probabilities, "runs_detected": len(times), "first_detected": min(times),
+                     "review_scope": ""})
+    return sorted(rows, key=lambda row: (-row["runs_detected"], row["first_detected"]))
+
+
+def topic_continuity(runs: Sequence[RunSnapshot], events: Sequence[Event],
+                     min_documents: int = CONTINUITY_MIN_DOCUMENTS, holder_share: float = CONTINUITY_HOLDER_SHARE) -> list[dict]:
+    """Measure whether MATCH_TOPICS keeps each event in one topic ID across runs.
+
+    Per run, the event's clustered documents (members matching its rule) are spread over topics;
+    the main topic holds the most. A stable event keeps one main topic ID with a high share.
+
+    Args:
+        runs: Series in increasing time.
+        events: Events and controls; only events are measured.
+        min_documents: Runs with fewer matching clustered documents are skipped.
+        holder_share: Share of the event's documents from which a topic counts as holding it.
+
+    Returns:
+        One row per event: runs measured, distinct holding topics, distinct main topics, main
+        topic changes between consecutive measured runs, the median share of the main topic, and
+        the run-length encoded sequence of main topics (first 8 characters of the ID, `id*runs`).
+    """
+
+    rows = []
+    for event in events:
+        if event.kind != "event":
+            continue
+        holders: set[str] = set()
+        mains: list[str] = []
+        shares: list[float] = []
+        for run in runs:
+            counts = Counter({topic.topic_id: topic.event_counts.get(event.id, 0) for topic in run.topics})
+            total = sum(counts.values())
+            if total < min_documents:
+                continue
+            main, top = counts.most_common(1)[0]
+            mains.append(main)
+            shares.append(top / total)
+            holders.update(topic_id for topic_id, count in counts.items() if count / total >= holder_share)
+        changes = sum(1 for previous, current in itertools.pairwise(mains) if previous != current)
+        sequence = " ".join(f"{topic_id[:8]}*{len(list(group))}" for topic_id, group in itertools.groupby(mains))
+        rows.append({"event": event.id, "runs_measured": len(mains), "holding_topics": len(holders), "main_topics": len(set(mains)),
+                     "main_topic_changes": changes, "median_main_share": round(statistics.median(shares), 3) if shares else None,
+                     "main_sequence": sequence})
+    return rows
 
 
 def _parse_run_parameters(raw: Mapping[str, object]) -> ProcessingParameters:
@@ -391,22 +504,30 @@ def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], s
         for topic_id, members in sorted(grouped.items()):
             info = topic_rows.get(topic_id, {})
             analysis = info.get("analysis") or {}
+            member_matches = [matched.get(row["document_id"], frozenset()) for row in members]
             topics.append(TopicSnapshot(
                 topic_id=topic_id, name=analysis.get("name") or info.get("name", topic_id),
                 members=tuple(Member(_utc(row["published_at"]), row["source"],
                                      channels[row["content_item_id"]].channel if row["content_item_id"] in channels else None)
                               for row in members),
-                event=majority_event([matched.get(row["document_id"], frozenset()) for row in members], events, share),
-                flagged=analysis.get("flagged") if analysis else None))
+                event=majority_event(member_matches, events, share),
+                flagged=analysis.get("flagged") if analysis else None,
+                scope=analysis.get("scope"), scope_probabilities=analysis.get("scope_probabilities") or {},
+                event_counts=Counter(event_id for found in member_matches for event_id in found)))
         seeds = frozenset(channel.channel for channel in channels.values() if channel.seed and channel.channel)
         runs.append(RunSnapshot(run["_id"], _utc(run["evaluated_at"]), params, selected, seeds, tuple(topics)))
     return sorted(runs, key=lambda run: run.evaluated_at)
 
 
-def write_report(output: Path, summary: Sequence[dict], detail: Sequence[dict], best: dict | None, budget: float) -> None:
-    """Write `summary.csv`, `detections.csv` and `summary.json` into `output`."""
+def write_report(output: Path, summary: Sequence[dict], detail: Sequence[dict], best: dict | None, budget: float,
+                 audit: Sequence[dict] = (), continuity: Sequence[dict] = ()) -> None:
+    """Write `summary.csv`, `detections.csv`, `summary.json` and, when given, `scope-audit.csv` and `continuity.csv`."""
 
     output.mkdir(parents=True, exist_ok=True)
+    if audit:
+        write_csv(output / "scope-audit.csv", list(audit))
+    if continuity:
+        write_csv(output / "continuity.csv", list(continuity))
     write_csv(output / "summary.csv", [{key: value for key, value in row.items() if key != "first_detection_hours"} for row in summary])
     write_csv(output / "detections.csv", list(detail))
     reference = [row for row in summary if row["detector"] in ("old", "bertrend")]

@@ -48,7 +48,8 @@ export interface TopicDay { date: string; counts: Partial<Record<Source, number>
 /** LLM coherence judgement of a cluster (Decisions API). */
 export type TopicCoherence = 'COHERENT' | 'MIXED' | 'INCOHERENT';
 /** What kind of subject a cluster is about (Decisions API). */
-export type TopicScope = 'EVENT' | 'GENERAL' | 'COMMERCIAL' | 'CHITCHAT';
+/** LLM topic scope; NOISE since topic-analysis-v5, COMMERCIAL and CHITCHAT on older analyses. */
+export type TopicScope = 'EVENT' | 'GENERAL' | 'NOISE' | 'COMMERCIAL' | 'CHITCHAT';
 /** User-facing topic bucket separating events, general subjects, and noise. */
 export type TopicCategory = 'EVENT' | 'GENERAL' | 'NOISE';
 /** Tab key on the Topics screen (`UNANALYZED` appears only when topics lack LLM analysis). */

@@ -1,0 +1,7 @@
+topic_id,topic,event,scope,scope_probabilities,runs_detected,first_detected,review_scope
+e1e45f19-9b95-5853-b950-072a68b9ecbf,Concert BIGBANG tại Mỹ Đình,bigbang,EVENT,EVENT=0.96;GENERAL=0.04;NOISE=0.00,9,2026-10-23T17:00:00+00:00,
+3e936875-8ec7-5444-a679-52d7a9cca4a1,"Tranh cãi đề xuất trẻ dưới 18 tuổi hiến mô, tạng",organ_donation,EVENT,EVENT=0.99;GENERAL=0.01;NOISE=0.00,6,2026-10-22T05:00:00+00:00,
+1e4a08ee-57dc-5663-87ad-310bf50d1ab6,iPhone Duo: lỗi màn hình và độ bền gây lo ngại,iphone_duo,EVENT,EVENT=0.74;GENERAL=0.26;NOISE=0.00,3,2026-10-23T05:00:00+00:00,
+c1e74d69-3afd-54e6-a0ff-7b9fd768b0d6,Tìm mua và sang nhượng vé xem BIGBANG,bigbang,EVENT,EVENT=0.93;GENERAL=0.05;NOISE=0.02,1,2026-10-24T17:00:00+00:00,
+974cad80-884a-5771-bf25-3fdf123e7da0,Tin bóng đá quốc tế và Việt Nam đầu tháng 11,,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-10-25T23:00:00+00:00,
+8236b728-830a-5260-8211-6dd2fb11c362,Người đàn ông ném chìa khóa vào nữ chủ quán ở Nghệ An,,EVENT,EVENT=0.58;GENERAL=0.42;NOISE=0.00,1,2026-10-27T11:00:00+00:00,

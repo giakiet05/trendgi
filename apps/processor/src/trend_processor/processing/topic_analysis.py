@@ -17,12 +17,15 @@ from pydantic import BaseModel, ConfigDict
 
 from trend_processor.config import LLMSettings
 
-PROMPT_VERSION = "topic-analysis-v3"
+PROMPT_VERSION = "topic-analysis-v5"
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
-SCOPES = ("EVENT", "GENERAL", "COMMERCIAL", "CHITCHAT")
+SCOPES = ("EVENT", "GENERAL", "NOISE")
 KEYWORDS_SHOWN = 10
-POST_CHARS = 800
+# v5: the subject sits in the title and first lines; long tails (transcripts, hashtags) mostly add noise.
+POST_CHARS = 400
+# Largest channels whose share of the cluster is shown to the model.
+TOP_CHANNELS_SHOWN = 3
 NAME_MAX_CHARS = 120
 SUMMARY_MAX_CHARS = 2400
 MAX_KEY_POINTS = 5
@@ -48,12 +51,28 @@ QUESTIONS = [
     {
         "type": "choice",
         "name": "scope",
-        "instructions": "Classify what kind of subject the main body of posts in this cluster is about.",
+        # v4: "without a specific event" let clusters of many separate incidents (police cases, conflicts,
+        # construction projects) and routine price updates pass as EVENT, since each post is itself specific.
+        # v5: COMMERCIAL and CHITCHAT merged into NOISE (handled the same way); channel and day counts added
+        # because single-creator series and evenly spread beats were otherwise invisible to the model.
+        "instructions": (
+            "Classify what kind of subject the main body of posts in this cluster is about. Ask whether most posts refer "
+            "to one and the same story. If the posts cover several distinct stories of the same kind, choose GENERAL "
+            "even when each story is specific. The channel counts and posts per day are hints: posts packed into one or "
+            "two days lean towards EVENT, posts spread evenly over the period lean towards GENERAL, and one channel "
+            "producing most posts leans towards NOISE."
+        ),
         "choices": [
-            {"value": "EVENT", "description": "A specific event or news story happening at a particular time."},
-            {"value": "GENERAL", "description": "An ongoing general subject or interest without a specific event."},
-            {"value": "COMMERCIAL", "description": "Sales, shop or service advertising."},
-            {"value": "CHITCHAT", "description": "Personal chit-chat, greetings or everyday talk without a subject."},
+            {"value": "EVENT", "description": (
+                "One specific story that most posts refer to: a single incident, announcement, product launch, "
+                "competition, policy draft or occasion, happening at a particular time. Posts may discuss it from "
+                "different angles.")},
+            {"value": "GENERAL", "description": (
+                "A recurring category or ongoing beat rather than one story: many separate incidents, cases, matches, "
+                "projects or conflicts of the same kind, or routine updates and forecasts on an ongoing subject.")},
+            {"value": "NOISE", "description": (
+                "Not a public subject: sales, shop or service advertising; personal chit-chat or greetings; personal or "
+                "entertainment content such as vlogs, cooking or daily-life clips, or a series from a single creator.")},
         ],
     },
 ]
@@ -116,6 +135,9 @@ class TopicInput:
         size: Number of member documents in this run.
         sources: Member count per platform.
         posts: Representative, recent, and sampled posts (plain strings or `TopicEvidencePost`).
+        channels: Distinct channels among members with a known author, or None when unknown.
+        top_channel_counts: Member counts of the largest channels, largest first.
+        posts_per_day: `(dd/mm, count)` of members by UTC+7 publication day, oldest first.
     """
 
     topic_id: str
@@ -123,6 +145,9 @@ class TopicInput:
     size: int
     sources: Mapping[str, int]
     posts: Sequence[str | TopicEvidencePost]
+    channels: int | None = None
+    top_channel_counts: Sequence[int] = ()
+    posts_per_day: Sequence[tuple[str, int]] = ()
 
 
 @dataclass(frozen=True)
@@ -247,8 +272,16 @@ def render_evidence(topic: TopicInput) -> str:
 
     keywords = ", ".join(term for term, _ in topic.keywords[:KEYWORDS_SHOWN])
     sources = ", ".join(f"{source}: {count}" for source, count in sorted(topic.sources.items()))
+    lines = [f"Keywords: {keywords}", f"Cluster size: {topic.size} posts ({sources})"]
+    if topic.channels is not None:
+        # Shares, not channel IDs: the model needs the concentration, and raw author IDs mean nothing to it.
+        shares = ", ".join(f"{count} ({count / topic.size:.0%})" for count in topic.top_channel_counts[:TOP_CHANNELS_SHOWN]) \
+            if topic.size else ""
+        lines.append(f"Channels: {topic.channels} distinct; largest channels: {shares or 'none'}")
+    if topic.posts_per_day:
+        lines.append("Posts per day: " + ", ".join(f"{day}: {count}" for day, count in topic.posts_per_day))
     posts = "\n".join(_format_evidence_post(index, post) for index, post in enumerate(topic.posts, start=1))
-    return f"Keywords: {keywords}\nCluster size: {topic.size} posts ({sources})\nSample posts:\n{posts}"
+    return "\n".join([*lines, f"Sample posts:\n{posts}"])
 
 
 def judgement_from(answer: object | None) -> Judgement:
