@@ -323,3 +323,19 @@ Verified on 2026-11-12: `go vet` and `go test -count=1 ./...` pass in Docker wit
 - Kafka read-point resets (both modes): `POST /api/v1/pipeline/offset-resets/preview` and `POST /api/v1/pipeline/offset-resets` take `{target: time|earliest|latest, at?, reason?}` and return the offset per partition before and after; `GET /api/v1/pipeline/offset-resets` lists the last 20. The worker resolves `at` with Kafka `offsets_for_times` (`GET /internal/offsets?at=`); `at` is when events entered Kafka, not when posts were published. The next INGEST run reads from the newest reset made after the last completed INGEST run finished, and the summary backlog uses the same read point. Creating a reset during an INGEST run is `409 PIPELINE_INGEST_ACTIVE`.
 - Backtest series (dev mode only): `POST /api/v1/pipeline/backtests {name, from, to, step_hours?}` (`step_hours` divides 24, default 6, at most 200 runs), `GET /backtests`, `GET /backtests/{id}`, `POST /backtests/{id}/pause|resume|cancel`. The tracker creates the series' EVALUATE runs one at a time (`trigger: BACKTEST`, `parameters.topic_namespace` = series name); the evaluation-order rule applies per namespace. `GET /api/v1/analytics/snapshot?namespace=<series>` reads a series (dev mode only); without it the snapshot reads live data only.
 - `cmd/bootstrap` also creates the `kafka_offset_resets` and `backtest_series` indexes.
+
+## Manual topic and trend actions (2026-11-23, v0.4 round 3)
+
+Humans can hide topics, dismiss trends and label trends. Nothing is hard-deleted: every action changes a stored state that has an inverse, and every action (including `PATCH /topics/{id}/category`, recorded as `set_category`) is appended to `manual_actions` with the changed fields before and after. Routes under `/api/v1/analytics`, closed JSON bodies, `note` optional and at most 500 characters:
+
+| Route | Body | Effect |
+| --- | --- | --- |
+| `POST /topics/{id}/hide` | `{reason, note?}`, reason `SPAM`, `DUPLICATE`, `OUT_OF_SCOPE`, `OTHER` | sets `topics.hidden = {reason, note, at}` (a second hide replaces it) |
+| `POST /topics/{id}/unhide` | none | removes `topics.hidden`; `409` when the topic is not hidden |
+| `POST /trends/{id}/dismiss` | `{reason, note?}`, reason `FALSE_ALARM`, `NOT_AN_EVENT`, `DUPLICATE`, `OTHER` | sets `status: DISMISSED`, `dismissed_by: USER`, `dismissal = {reason, note, at, status_before}` and the topic's `trend_blocked_until` to now + 7 days; `409` when the trend is `ENDED`, `ARCHIVED` or already `DISMISSED` |
+| `POST /trends/{id}/restore` | none | restores `status_before`, removes `dismissed_by`, `dismissal` and the topic's `trend_blocked_until`; `409` unless `dismissed_by` is `USER` |
+| `PUT /trends/{id}/label` | `{value, note?}`, value `CONFIRMED`, `FALSE_ALARM` or `null` | sets `trends.label = {value, note, at}`, or `null` to clear |
+| `GET /actions?subject_id=` | | newest 50 actions, optionally of one topic or trend: `{id, subject, subject_id, action, reason, note, before, after, at}` |
+| `GET /trend-labels.csv` | | `text/csv`, one row per labelled trend of every namespace: `trend_id, topic_id, title, status, label, note, labelled_at, namespace` |
+
+Errors: `404 TOPIC_NOT_FOUND` / `404 TREND_NOT_FOUND`, `409 ANALYTICS_ACTION_CONFLICT`, `422 VALIDATION_FAILED` for an unknown reason, label or an over-long note, `400 MALFORMED_REQUEST` for invalid JSON or unknown fields. The snapshot keeps returning hidden topics and dismissed trends (the dashboard filters them) and adds `hidden` on topics and `dismissed_by`, `dismissal`, `label` on trends. The Processor reads `topics.hidden`, `topics.category_override` and `topics.trend_blocked_until` and never overwrites trends with `dismissed_by: USER`. `cmd/bootstrap` creates the `manual_actions (subject_id, at)` index. Without a replica set there is no transaction: the state change is written first and a failed history insert is reported as an error.

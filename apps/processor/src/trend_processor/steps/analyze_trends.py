@@ -10,6 +10,7 @@ from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
 from trend_processor.processing.lifecycle import OPEN_TREND_STATUSES
+from trend_processor.processing.manual import manual_gate
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
 from trend_processor.processing.trend_analysis import (
     TrendAnalyzer,
@@ -114,7 +115,7 @@ class AnalyzeTrendsStep:
             output `skipped_reason: LLM_NOT_CONFIGURED` when no LLM is configured.
         """
 
-        counts = {"trends_analyzed": 0, "trends_reused": 0, "trends_refused": 0, "trends_incomplete": 0,
+        counts = {"trends_analyzed": 0, "trends_reused": 0, "trends_skipped_manual": 0, "trends_refused": 0, "trends_incomplete": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0}
         llm = self._settings.llm
         if llm is None:
@@ -129,7 +130,7 @@ class AnalyzeTrendsStep:
             ).sort("_id", 1))
             topic_ids = sorted({trend["topic_id"] for trend in trends})
             topics = {row["_id"]: row for row in db[TOPICS].find(
-                {"_id": {"$in": topic_ids}}, projection={"name": 1, "keywords": 1, "analysis": 1})}
+                {"_id": {"$in": topic_ids}}, projection={"name": 1, "keywords": 1, "analysis": 1, "hidden": 1, "category_override": 1})}
             obs_ids = [observation_id(run_id, trend["_id"]) for trend in trends]
             observations = {row["trend_id"]: row for row in db[TREND_OBSERVATIONS].find(
                 {"_id": {"$in": obs_ids}}, projection={"trend_id": 1, "detection": 1, "sources": 1})}
@@ -140,6 +141,9 @@ class AnalyzeTrendsStep:
 
             for trend in trends:
                 context.checkpoint()
+                if manual_gate(topics.get(trend["topic_id"]), datetime.now(timezone.utc)).suppressed:
+                    counts["trends_skipped_manual"] += 1
+                    continue
                 analysis = trend.get("analysis")
                 if not needs_analysis(analysis, identity, run_id, members(trend["topic_id"]), llm.reanalyze_jaccard):
                     counts["trends_reused"] += 1

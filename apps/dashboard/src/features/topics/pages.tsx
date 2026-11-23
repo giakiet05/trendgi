@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { Eye, EyeOff, Pencil } from 'lucide-react';
 import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
-import { useAnalytics, useUpdateTopicCategory } from '../../data/analytics-api';
+import { hideTopicAction, unhideTopicAction, useAnalytics, useAnalyticsAction, useUpdateTopicCategory } from '../../data/analytics-api';
 import { sources, type Item, type Topic, type TopicCategory, type TopicTab, type Trend } from '../../data/contracts';
 import { Badge, BackLink, Button, Empty, ErrorBox, Modal, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, pageMeta, QueryState, statusNames } from '../../components/ui';
 import { DailySourceBars, SourceChart, SourceMix, Sparkline } from '../../components/charts';
@@ -11,6 +11,7 @@ import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, type SortOptions } from '../analytics/filters';
 import { coherenceOdds, dailyTotals, DetectionPanel, EvidenceCards, KeywordChips, KeywordWeights, llmTopicCategory, noiseReason, QualityBadge, topicCategory, topicTitle } from '../analytics/parts';
 import { openTrendOf, openTrendStatuses, TrendTable } from '../trends/pages';
+import { ActionHistory, hideReasons, ReasonModal, reasonName } from '../analytics/manual-actions';
 
 /** Status filter of the Topics tab: the status of the topic's open trend, or `NONE` for topics that are not trending. */
 const topicTrendOptions: SortOptions = [['', 'All topics'], ...openTrendStatuses.map(status => [status, `Trend: ${statusNames[status]}`] as const), ['NONE', 'Not trending']];
@@ -20,8 +21,11 @@ const categoryChoices: { value: TopicCategory; label: string; hint: string }[] =
   { value: 'GENERAL', label: 'General', hint: 'An ongoing broad subject or everyday interest without one specific event (e.g. general football, education, or business news).' },
   { value: 'NOISE', label: 'Noise', hint: 'Incoherent cluster, ads/commercial listings, or casual chit-chat — kept out of main topic lists.' },
 ];
-const tabLabels: Record<TopicTab, string> = { EVENT: 'Events', GENERAL: 'General', NOISE: 'Noise', UNANALYZED: 'Unanalyzed' };
-const tabHints: Record<TopicTab, string> = {
+/** Tab of the Topics screen: a category bucket, or `HIDDEN` for topics a human hid from those buckets. */
+type TopicListTab = TopicTab | 'HIDDEN';
+const tabLabels: Record<TopicListTab, string> = { EVENT: 'Events', GENERAL: 'General', NOISE: 'Noise', UNANALYZED: 'Unanalyzed', HIDDEN: 'Hidden' };
+const tabHints: Record<TopicListTab, string> = {
+  HIDDEN: 'Topics hidden by a reviewer (spam, duplicates, out of scope). They stay stored with their history; Unhide returns one to its category.',
   EVENT: 'Specific events or time-bound stories. Use Reclassify on any row—or open a topic—if the LLM mislabeled it.',
   GENERAL: 'Ongoing general subjects without a single event. Reclassify to Event if a cluster is actually a concrete story.',
   NOISE: 'Incoherent clusters, commercial ads, or casual chit-chat hidden from main lists. Reclassify to restore a valid topic.',
@@ -32,18 +36,20 @@ const tabHints: Record<TopicTab, string> = {
  * Filter topics by search (name, LLM name and summary, keywords), source, open trend status and optional tab bucket,
  * then sort (largest first by default).
  * @param trends Trend episodes, used by the `status` param: an open trend status, or `NONE` for topics without an open trend.
- * @param params URL search params (`q`, `source`, `status`, `sort`, `tab`).
+ * @param params URL search params (`q`, `source`, `status`, `sort`, `tab`). `tab=HIDDEN` keeps only hidden topics,
+ * a category tab keeps only visible topics of that category, and no tab keeps every topic.
  */
 export function filterTopics(topics: Topic[], trends: Trend[], params: URLSearchParams): Topic[] {
   const query = searchKey(params.get('q') || ''), source = params.get('source') as Item['source'] | null, status = params.get('status');
-  const tab = params.get('tab') as TopicTab | null;
+  const tab = params.get('tab') as TopicListTab | null;
+  const matchesTab = (topic: Topic) => !tab || (tab === 'HIDDEN' ? Boolean(topic.hidden) : !topic.hidden && topicCategory(topic) === tab);
   const matchesTrend = (topic: Topic) => {
     if (!status) return true;
     const open = openTrendOf(topic.id, trends);
     return status === 'NONE' ? !open : open?.status === status;
   };
   const selected = topics.filter(topic => searchKey(`${topic.name} ${topic.analysis?.name ?? ''} ${topic.analysis?.summary ?? ''} ${topic.keywords.map(k => k.term).join(' ')}`).includes(query)
-    && (!source || (topic.sources[source] ?? 0) > 0) && matchesTrend(topic) && (!tab || topicCategory(topic) === tab));
+    && (!source || (topic.sources[source] ?? 0) > 0) && matchesTrend(topic) && matchesTab(topic));
   const sort = params.get('sort') || 'size';
   return selected.sort((a, b) => sort === 'name' ? topicTitle(a).localeCompare(topicTitle(b), 'vi')
     : sort === 'recent' ? (b.observations.at(-1)?.at || '').localeCompare(a.observations.at(-1)?.at || '') || b.size - a.size
@@ -97,21 +103,42 @@ function ReclassifyModal({ topic, onClose }: { topic: Topic | null; onClose: () 
 }
 
 /**
- * Topic rows with dedicated columns for cluster quality (or noise reason), trend status, volume, source mix,
- * daily sparkline, and an explicit Reclassify action that opens the guided review modal.
+ * Dialog that hides one topic from the category tabs with a reason and an optional note.
+ * @param topic Topic to hide.
+ * @param onClose Called after hiding or when the dialog is dismissed.
  */
-export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onReview }: {
+function HideTopicModal({ topic, onClose }: { topic: Topic; onClose: () => void }) {
+  const action = useAnalyticsAction();
+  return <ReasonModal title="Hide topic" description={`${topicTitle(topic)} · moves to the Hidden tab and can be unhidden later.`} reasons={hideReasons}
+    confirmLabel="Hide topic" busy={action.isPending} error={action.error} onClose={onClose}
+    onConfirm={(reason, note) => action.mutate(hideTopicAction(topic.id, { reason, note }), { onSuccess: onClose })}/>;
+}
+
+/** Button that returns a hidden topic to its category tab. @param topic Hidden topic. */
+function UnhideButton({ topic }: { topic: Topic }) {
+  const action = useAnalyticsAction();
+  return <Button variant="ghost" className="review-btn" busy={action.isPending} aria-label={`Unhide ${topicTitle(topic)}`} title={action.error instanceof Error ? action.error.message : 'Return this topic to its category tab'}
+    onClick={() => action.mutate(unhideTopicAction(topic.id))}><Eye size={13}/>Unhide</Button>;
+}
+
+/**
+ * Topic rows with dedicated columns for cluster quality (or noise reason), trend status, volume, source mix,
+ * daily sparkline, and explicit Reclassify / Hide actions (Unhide on the Hidden tab).
+ * @param onHide Opens the Hide dialog for a topic; omitted hides the Hide button.
+ */
+export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onReview, onHide }: {
   topics: Topic[];
   trends: Trend[];
-  tab?: TopicTab;
+  tab?: TopicListTab;
   compact?: boolean;
   onReview?: (topic: Topic) => void;
+  onHide?: (topic: Topic) => void;
 }) {
   if (!topics.length) return <Empty title="No matching topics"/>;
-  const isNoise = tab === 'NOISE';
+  const isNoise = tab === 'NOISE', isHidden = tab === 'HIDDEN';
   return <div className="table-wrap"><table><thead><tr>
     <th>Topic</th>
-    {!compact && <th>{isNoise ? 'Reason' : 'Quality'}</th>}
+    {!compact && <th>{isNoise || isHidden ? 'Reason' : 'Quality'}</th>}
     {!compact && <th>Trend</th>}
     <th className="numeric">Posts</th>
     <th>Sources</th>
@@ -126,14 +153,15 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
           {topic.analysis?.summary && <p className="topic-summary-line">{topic.analysis.summary}</p>}
           <KeywordChips keywords={topic.analysis?.name ? topic.keywords : topic.keywords.slice(3)} limit={4}/>
         </td>
-        {!compact && <td>{isNoise ? <Badge value="NOISE">{noiseReason(topic)}</Badge> : <QualityBadge analysis={topic.analysis}/>}</td>}
+        {!compact && <td>{isHidden ? <span title={topic.hidden?.note || undefined}><Badge value="HIDDEN">{reasonName(topic.hidden?.reason)}</Badge></span>
+          : isNoise ? <Badge value="NOISE">{noiseReason(topic)}</Badge> : <QualityBadge analysis={topic.analysis}/>}</td>}
         {!compact && <td>{openTrend ? <TrendBadgeLink trend={openTrend}/> : <span className="muted">—</span>}</td>}
         <td className="numeric strong">{number(topic.size)}</td>
         <td className="mix-cell"><SourceMix counts={topic.sources}/></td>
         {!compact && <td><Sparkline values={dailyTotals(topic)} width={116}/></td>}
         {!compact && onReview && <td className="review-cell" onClick={e => e.stopPropagation()}>
           <div className="category-control">
-            <Button
+            {isHidden ? <UnhideButton topic={topic}/> : <><Button
               variant="ghost"
               className="review-btn"
               aria-label={`Reclassify ${topicTitle(topic)}`}
@@ -142,7 +170,8 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
             >
               <Pencil size={13}/>Reclassify
             </Button>
-            {topic.category_override && <span className="reviewed-tag" title={`Overridden by human · LLM: ${tabLabels[llmTopicCategory(topic)]}`}>Edited</span>}
+            {onHide && <Button variant="ghost" className="review-btn" aria-label={`Hide ${topicTitle(topic)}`} title="Hide this topic from the category tabs" onClick={() => onHide(topic)}><EyeOff size={13}/>Hide</Button>}
+            {topic.category_override && <span className="reviewed-tag" title={`Overridden by human · LLM: ${tabLabels[llmTopicCategory(topic)]}`}>Edited</span>}</>}
           </div>
         </td>}
       </RecordRow>;
@@ -153,20 +182,21 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
 /** Browse topics separated into Events, General, and Noise tabs (plus Unanalyzed only when present), with human category review. */
 export function TopicsPage() {
   const { data, query } = useAnalytics(), filters = useFilters();
-  const [reviewTopicId, setReviewTopicId] = useState<string | null>(null);
+  const [reviewTopicId, setReviewTopicId] = useState<string | null>(null), [hideTopicId, setHideTopicId] = useState<string | null>(null);
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const baseParams = new URLSearchParams(filters.params);
   baseParams.delete('tab');
   const baseFiltered = filterTopics(data.topics, data.trends, baseParams);
-  const counts: Record<TopicTab, number> = { EVENT: 0, GENERAL: 0, NOISE: 0, UNANALYZED: 0 };
-  for (const topic of baseFiltered) counts[topicCategory(topic)]++;
-  const totalUnanalyzed = data.topics.filter(t => topicCategory(t) === 'UNANALYZED').length;
-  const visibleTabs: TopicTab[] = totalUnanalyzed > 0 ? ['EVENT', 'GENERAL', 'NOISE', 'UNANALYZED'] : ['EVENT', 'GENERAL', 'NOISE'];
-  const requestedTab = filters.params.get('tab') as TopicTab | null;
-  const activeTab: TopicTab = requestedTab && visibleTabs.includes(requestedTab) ? requestedTab : 'EVENT';
-  const filtered = baseFiltered.filter(topic => topicCategory(topic) === activeTab);
+  const counts: Record<TopicListTab, number> = { EVENT: 0, GENERAL: 0, NOISE: 0, UNANALYZED: 0, HIDDEN: 0 };
+  for (const topic of baseFiltered) counts[topic.hidden ? 'HIDDEN' : topicCategory(topic)]++;
+  const totalUnanalyzed = data.topics.filter(t => !t.hidden && topicCategory(t) === 'UNANALYZED').length;
+  const visibleTabs: TopicListTab[] = totalUnanalyzed > 0 ? ['EVENT', 'GENERAL', 'NOISE', 'UNANALYZED', 'HIDDEN'] : ['EVENT', 'GENERAL', 'NOISE', 'HIDDEN'];
+  const requestedTab = filters.params.get('tab') as TopicListTab | null;
+  const activeTab: TopicListTab = requestedTab && visibleTabs.includes(requestedTab) ? requestedTab : 'EVENT';
+  const filtered = baseFiltered.filter(topic => activeTab === 'HIDDEN' ? Boolean(topic.hidden) : !topic.hidden && topicCategory(topic) === activeTab);
   const page = pageNumber(filters.params.get('page'));
   const reviewTopic = reviewTopicId ? data.topics.find(t => t.id === reviewTopicId) ?? null : null;
+  const hideTopic = hideTopicId ? data.topics.find(t => t.id === hideTopicId) : undefined;
   return <>
     <PageHeading title="Topics" description="Semantic clusters grouped into Events, General subjects, and Noise. Review or reclassify any topic without losing the original LLM judgement."/>
     <Panel>
@@ -193,11 +223,29 @@ export function TopicsPage() {
           trends={data.trends}
           tab={activeTab}
           onReview={topic => setReviewTopicId(topic.id)}
+          onHide={topic => setHideTopicId(topic.id)}
         />
       ) : <Empty title="No topics yet" description="Topics appear after the first pipeline run with the Processing stage."/>}
       <Pagination page={pageMeta(filtered.length, page)} onPage={value => filters.set('page', String(value))}/>
     </Panel>
     <ReclassifyModal key={reviewTopic?.id ?? 'closed'} topic={reviewTopic} onClose={() => setReviewTopicId(null)}/>
+    {hideTopic && <HideTopicModal key={hideTopic.id} topic={hideTopic} onClose={() => setHideTopicId(null)}/>}
+  </>;
+}
+
+/**
+ * Hide / Unhide control of the topic detail page, with the hide reason and note when the topic is hidden.
+ * @param topic Topic shown on the page.
+ */
+function VisibilityControl({ topic }: { topic: Topic }) {
+  const [hiding, setHiding] = useState(false);
+  if (topic.hidden) return <div className="badge-row">
+    <span title={topic.hidden.note || undefined}><Badge value="HIDDEN">Hidden · {reasonName(topic.hidden.reason)}</Badge></span>
+    <UnhideButton topic={topic}/>
+  </div>;
+  return <>
+    <Button variant="secondary" onClick={() => setHiding(true)}><EyeOff size={14}/>Hide</Button>
+    {hiding && <HideTopicModal topic={topic} onClose={() => setHiding(false)}/>}
   </>;
 }
 
@@ -253,7 +301,7 @@ export function TopicDetailPage() {
   const latest = topic.observations.at(-1);
   return <>
     <BackLink to="/user/topics">Topics</BackLink>
-    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<TrendBadgeLink trend={openTrend}/>}/>
+    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<div className="badge-row"><TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/></div>}/>
     <div className="stats-grid">
       <Stat label="Posts" value={number(topic.size)} detail="Members in the latest clustering run"/>
       <Stat label="Sources" value={`${sourcesWithPosts} / ${sources.length}`} detail="Platforms with at least one post"/>
@@ -272,5 +320,6 @@ export function TopicDetailPage() {
     <Panel title="Trend episodes"><TrendTable trends={data.trends.filter(t => t.topic_id === topic.id)} topics={[topic]} compact empty={{ title: 'No trend episodes', description: 'This topic has not been detected as trending.' }}/></Panel>
     <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(topic.representative_ids)}/></Panel>
     <Panel title="Random sample" description="Random members of the topic. Read them to judge whether the topic is coherent."><EvidenceCards items={itemsOf(topic.sample_ids)}/></Panel>
+    <ActionHistory subjectId={topic.id}/>
   </>;
 }

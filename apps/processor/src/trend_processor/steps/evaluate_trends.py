@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from pymongo import ReplaceOne, UpdateOne
@@ -32,6 +32,7 @@ from trend_processor.processing.lifecycle import (
     next_trend_status,
     open_trend,
 )
+from trend_processor.processing.manual import USER, dismissed_by_user, manual_gate
 from trend_processor.processing.signals import (
     Member,
     TopicSignals,
@@ -110,6 +111,10 @@ def trends_before_run(db: Database, run_id: str, namespace: str | None = None
              "namespace": namespace}
     for row in db[TRENDS].find(query):
         if row.get("created_by_run_id") == run_id:
+            continue
+        if dismissed_by_user(row):
+            # A user's dismissal is final for runs, even when this run advanced the trend before (retry).
+            closed_topics.add(row["topic_id"])
             continue
         mine = row.get("last_run_id") == run_id
         status = row["status_before"] if mine else row["status"]
@@ -218,7 +223,8 @@ class EvaluateTrendsStep:
             topic_ids = sorted(set(members) | set(open_trends))
             names = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}},
                                                                 projection={"name": 1, "representative_document_ids": 1,
-                                                                            "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1})}
+                                                                            "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1,
+                                                                            "hidden": 1, "category_override": 1, "trend_blocked_until": 1})}
             published = self._published(db, run_id)
             totals = {hours: window_totals(published, evaluated_at, hours, params.detection.baseline_days)
                       for hours in params.detection.windows_hours or (params.trend_window_hours,)}
@@ -235,18 +241,21 @@ class EvaluateTrendsStep:
                 evaluation = evaluate_topic(signals, params.lifecycle, history.get(topic_id, []))
                 counts[f"topics_{evaluation.status.lower()}"] += 1
                 analysis = names.get(topic_id, {}).get("analysis") or {}
+                gate = manual_gate(names.get(topic_id), evaluated_at)
                 detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
-                                           totals=totals, flagged=analysis.get("flagged"), scope=analysis.get("scope"))
+                                           totals=totals, flagged=analysis.get("flagged"), scope=gate.scope_override or analysis.get("scope"))
                 counts[f"detections_{detection.decision.lower()}"] += 1
-                opens = detection.decision == TRUE
+                # Human decisions win: a hidden, NOISE or recently dismissed topic opens no trend (plan v0.4 section 3.7).
+                opens = detection.decision == TRUE and gate.may_open
+                counts["topics_suppressed_manual"] += gate.suppressed
                 state = open_trends.get(topic_id)
                 streak = inactive_streak_after(state.inactive_streak if state else 0, signals)
                 lifecycle: LifecycleState | None = None
                 if v2:
                     member_times = [_aware(member.published_at) for member in members.get(topic_id, [])]
                     share, pre_trend = lifecycle_shares(member_times, published, evaluated_at)
-                    ended = ended_trends.get(topic_id) if state is None and topic_id in members else None
+                    ended = ended_trends.get(topic_id) if state is None and topic_id in members and gate.may_open else None
                     previous = state or ended
                     if previous is not None:
                         before = previous.lifecycle or _from_v1(previous, member_times, published, evaluated_at, share)
@@ -254,7 +263,7 @@ class EvaluateTrendsStep:
                         state = previous
                         if ended is not None and lifecycle.status == "ENDED":
                             # Still ended: keep the lowest share for a later revival, no trend observation.
-                            trend_ops.append(UpdateOne({"_id": ended.id}, {"$set": {
+                            trend_ops.append(UpdateOne({"_id": ended.id, "dismissed_by": {"$ne": USER}}, {"$set": {
                                 **lifecycle.to_document(), "lifecycle_before": before.to_document(), "status_before": "ENDED",
                                 "inactive_streak_before": ended.inactive_streak, "last_run_id": run_id}}))
                             lifecycle = None
@@ -264,6 +273,11 @@ class EvaluateTrendsStep:
                 else:
                     status, reasons = next_trend_status(state.status if state else None, evaluation, inactive_streak=streak,
                                                         params=params.lifecycle, opens=opens)
+                if gate.suppressed and state is not None and status is not None and status != "ENDED":
+                    # The topic was hidden or set to NOISE by a user while its trend was open.
+                    status, reasons = "DISMISSED", ["MANUAL_HIDDEN"]
+                    if lifecycle is not None:
+                        lifecycle = replace(lifecycle, status="DISMISSED")
                 trend_id = None
                 if status is not None:
                     created = state is None
@@ -288,8 +302,10 @@ class EvaluateTrendsStep:
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace}}, upsert=True))
                     else:
-                        trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": state.status,
-                                                                                 "inactive_streak_before": state.inactive_streak}}))
+                        # Never overwrite a trend a user dismissed while this run was evaluating.
+                        trend_ops.append(UpdateOne({"_id": trend_id, "dismissed_by": {"$ne": USER}},
+                                                   {"$set": {**trend_set, "status_before": state.status,
+                                                             "inactive_streak_before": state.inactive_streak}}))
                     trend_observation_ops.append(ReplaceOne({"_id": observation_id(run_id, trend_id)}, {
                         "trend_id": trend_id, "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": status,
                         "detection": detection.to_document(), "items": signals.items, "sources": signals.sources,

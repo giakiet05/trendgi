@@ -249,6 +249,19 @@ Sơ đồ trên là lifecycle v1. Nó so 6 giờ hiện tại với 6 giờ trư
   - Cùng một sự kiện nóng nhiều lần vẫn là một `Trend`, có lịch sử `waves`. Chỉ khi `ENDED` đã quá 7 ngày thì mới tạo `Trend` mới.
 - Trạng thái vẫn là 7 giá trị ở bảng 7.2. Run cũ không có `mode` thì giữ lifecycle v1.
 
+### Quyết định của người (từ v0.4)
+
+Người dùng không xoá topic hay trend. Mỗi thao tác là một trạng thái được lưu, có lịch sử, hoàn tác được, và các run sau phải tôn trọng:
+
+| Thao tác | Lưu ở | Run sau làm gì |
+| --- | --- | --- |
+| Ẩn topic | `topics.hidden` | Không mở trend. Trend đang mở chuyển `DISMISSED` với lý do `MANUAL_HIDDEN`. LLM không phân tích topic hay trend của nó nữa |
+| Đổi category | `topics.category_override` | Noise xử lý như ẩn. Event hoặc General thay cho scope của LLM ở cổng `GENERAL` |
+| Bác bỏ trend | `trends.dismissed_by = USER`, `topics.trend_blocked_until` | Run không bao giờ ghi đè trend đó. Topic không mở trend mới trong 7 ngày; muốn chặn vĩnh viễn thì ẩn topic |
+| Xác nhận / báo nhầm | `trends.label` | Không đổi trạng thái. Chỉ là nhãn để tính precision |
+
+Phần hiển thị đổi ngay khi bấm. Phần tác động lên pipeline có hiệu lực từ run kế tiếp.
+
 ## 10. Theo dõi một topic theo thời gian
 
 - Mỗi topic có một ID ổn định, tên đại diện, tập nội dung liên quan và lịch sử quan sát.
