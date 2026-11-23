@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   pipeline:
-    uses: giakiet05/ci-templates/.github/workflows/service.yml@feat/registry-build-cache
+    uses: giakiet05/ci-templates/.github/workflows/service.yml@main
     with:
       compose-file: deploy/compose.yaml
       build-compose-file: deploy/compose.override.yaml
