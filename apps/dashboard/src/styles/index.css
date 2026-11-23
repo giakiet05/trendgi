@@ -738,6 +738,13 @@ summary {
   text-decoration:underline;
 }
 
+.badge-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .badge-dot {
   height:4px;
   width:4px;
