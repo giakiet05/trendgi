@@ -72,6 +72,7 @@ class TrendView:
         statuses: Status in each run, aligned with `SeriesView.run_times`; None where not observed.
         peak_items: Largest item count observed.
         peak_z: Largest detection z-score observed, if any.
+        wave: Wave number of a lifecycle v2 trend (1 for v1 trends).
     """
 
     trend_id: str
@@ -80,6 +81,7 @@ class TrendView:
     statuses: tuple[str | None, ...]
     peak_items: int
     peak_z: float | None
+    wave: int = 1
 
     @property
     def first_index(self) -> int:
@@ -105,13 +107,15 @@ class SeriesView:
     trends: tuple[TrendView, ...]
 
 
-def load_view(db: Database, name: str, run_ids: Iterable[str]) -> SeriesView:
+def load_view(db: Database, name: str, run_ids: Iterable[str], trend_namespace: str | None = None) -> SeriesView:
     """Read the topics and trends a lab series wrote.
 
     Args:
         db: Lab database.
         name: Series name shown on the page.
         run_ids: Runs of the series.
+        trend_namespace: Namespace of the trend evaluation to show (`lab evaluate --set topic_namespace=...`);
+            None shows trends without one.
 
     Returns:
         The series view; topics of other topic namespaces and trends of other runs are left out.
@@ -135,7 +139,8 @@ def load_view(db: Database, name: str, run_ids: Iterable[str]) -> SeriesView:
     topics = [_topic(row, activity[row["_id"]]) for row in db[TOPICS].find({"_id": {"$in": list(activity)}})
               if row.get("namespace") in namespaces]
     activity = {topic.topic_id: activity[topic.topic_id] for topic in topics}
-    trend_rows = list(db[TRENDS].find({"topic_id": {"$in": list(activity)}, "created_by_run_id": {"$in": list(position)}}))
+    trend_rows = list(db[TRENDS].find({"topic_id": {"$in": list(activity)}, "created_by_run_id": {"$in": list(position)},
+                                       "namespace": trend_namespace}))
     observations: dict[str, list[Mapping]] = {}
     for row in db[TREND_OBSERVATIONS].find({"trend_id": {"$in": [row["_id"] for row in trend_rows]}}):
         observations.setdefault(row["trend_id"], []).append(row)
@@ -163,7 +168,7 @@ def render_view(view: SeriesView) -> str:
         (len(view.run_times), "run"), (len(view.topics), "topic"), (scope_counts["EVENT"], "sự kiện"),
         (scope_counts["GENERAL"], "chủ đề chung"), (scope_counts["NOISE"], "nhiễu"), (len(view.trends), "trend")))
     trend_rows = "".join(_trend_row(trend, names.get(trend.topic_id, trend.topic_id), view.run_times) for trend in view.trends)
-    trends = (f"<div class=wrap><table><thead><tr><th>Phát hiện</th><th>Topic</th><th>Trạng thái</th><th>Diễn biến qua các run</th>"
+    trends = (f"<div class=wrap><table><thead><tr><th>Phát hiện</th><th>Topic</th><th>Trạng thái</th><th>Sóng</th><th>Diễn biến qua các run</th>"
               f"<th>Bài nhiều nhất</th><th>z lớn nhất</th></tr></thead><tbody>{trend_rows}</tbody></table></div>"
               if view.trends else "<p class=lead>Series này chưa có trend nào.</p>")
     filters = "".join(f'<button type=button id="f-{scope.lower()}" data-f="{scope}" aria-pressed=false>{SCOPE_LABELS[scope]}</button>'
@@ -206,7 +211,7 @@ def _trend(row: Mapping, observations: Sequence[Mapping], position: Mapping[str,
         z = (observation.get("detection") or {}).get("z")
         if z is not None:
             peak_z = z if peak_z is None else max(peak_z, z)
-    return TrendView(row["_id"], row["topic_id"], row.get("status") or "", tuple(statuses), peak_items, peak_z)
+    return TrendView(row["_id"], row["topic_id"], row.get("status") or "", tuple(statuses), peak_items, peak_z, row.get("wave") or 1)
 
 
 def _trend_row(trend: TrendView, topic_name: str, run_times: Sequence[datetime]) -> str:
@@ -218,6 +223,7 @@ def _trend_row(trend: TrendView, topic_name: str, run_times: Sequence[datetime])
     z = f"{trend.peak_z:.1f}" if trend.peak_z is not None else ""
     return (f"<tr><td class=num>{first}</td><td class=tcol>{_e(topic_name)}</td>"
             f"<td><span class='chip st-{_e(trend.status)}'>{_e(STATUS_LABELS.get(trend.status, trend.status))}</span></td>"
+            f"<td class=num>{trend.wave}</td>"
             f"<td><span class=strip>{cells}</span></td><td class=num>{trend.peak_items}</td><td class=num>{z}</td></tr>")
 
 

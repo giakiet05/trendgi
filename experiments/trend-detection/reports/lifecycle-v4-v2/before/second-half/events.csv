@@ -1,0 +1,4 @@
+event,waves,waves_detected,rises,status_changes_per_day,trends,event_end,end_delay_hours,false_ended,false_ended_at
+organ_donation,2,2,4,2.67,2,,,1,2026-10-29T06:00:00+07:00
+halloween,1,1,4,4.0,1,2026-11-02T00:00:00+07:00,6.0,0,
+olympia,1,1,3,3.2,2,2026-11-03T00:00:00+07:00,,1,2026-11-02T06:00:00+07:00

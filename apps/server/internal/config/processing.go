@@ -40,7 +40,30 @@ type ProcessingConfig struct {
 	ChangeRatio         float64
 	StableObservations  int64
 	FallingWindowsToEnd int64
-	Detection           DetectionConfig
+	// LifecycleV2 holds the share-based lifecycle parameters (ADR-0019).
+	LifecycleV2 LifecycleV2Config
+	Detection   DetectionConfig
+}
+
+// LifecycleV2Config holds the lifecycle mode and the share-based (v2) status thresholds (ADR-0019).
+//
+// The v2 thresholds are read in both modes so a switch between v1 and v2 is a single env change.
+type LifecycleV2Config struct {
+	// Mode selects the lifecycle algorithm: v1 (window counts) or v2 (24h rolling share).
+	Mode string
+	// DipRatio is the share drop, relative to the wave peak, that moves a trend from PEAKED to FALLING.
+	DipRatio float64
+	// RiseRatio is the share growth, relative to the frozen pre-trend share, that confirms RISING.
+	RiseRatio float64
+	// EndFactor ends a trend once its share falls below EndFactor times the pre-trend share.
+	EndFactor float64
+	// EndPeakFraction ends a trend once its share falls below this fraction of the wave peak.
+	EndPeakFraction float64
+	// CandidateMaxHours dismisses a CANDIDATE that is not confirmed within this many hours.
+	CandidateMaxHours int64
+	// ReviveDays is how long after ENDED a re-detected topic continues the trend as a new wave; at least 1
+	// because the snapshot omits zero values and the worker would read 0 as "use the default".
+	ReviveDays int64
 }
 
 // DetectionConfig holds the trend detection parameters (seasonal baseline and Poisson z-score).
@@ -65,6 +88,9 @@ var generalScopes = map[string]bool{"allow": true, "block": true, "raise": true}
 
 // topicMatchModes are the accepted PROCESSING_TOPIC_MATCH_MODE values.
 var topicMatchModes = map[string]bool{"centroid": true, "shared_items": true}
+
+// lifecycleModes are the accepted PROCESSING_LIFECYCLE_MODE values.
+var lifecycleModes = map[string]bool{"v1": true, "v2": true}
 
 // ScoreKeys lists the optional TrendScore parameters in docs/trend.md order.
 var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"}
@@ -99,6 +125,15 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 		ChangeRatio:          p.number("PROCESSING_CHANGE_RATIO", 1, math.Inf(1)),
 		StableObservations:   p.integer("PROCESSING_STABLE_OBSERVATIONS", 2),
 		FallingWindowsToEnd:  p.integer("PROCESSING_FALLING_WINDOWS_TO_END", 1),
+		LifecycleV2: LifecycleV2Config{
+			Mode:              valueOrDefault(lookup, "PROCESSING_LIFECYCLE_MODE", ""),
+			DipRatio:          p.number("PROCESSING_LIFECYCLE_DIP_RATIO", 0, 1),
+			RiseRatio:         p.number("PROCESSING_LIFECYCLE_RISE_RATIO", 1, math.Inf(1)),
+			EndFactor:         p.number("PROCESSING_LIFECYCLE_END_FACTOR", 0, math.Inf(1)),
+			EndPeakFraction:   p.number("PROCESSING_LIFECYCLE_END_PEAK_FRACTION", 0, 1),
+			CandidateMaxHours: p.integer("PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS", 1),
+			ReviveDays:        p.integer("PROCESSING_LIFECYCLE_REVIVE_DAYS", 1),
+		},
 		Detection: DetectionConfig{
 			ZThreshold:        p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
 			MinItems:          p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
@@ -118,6 +153,9 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 	}
 	if !topicMatchModes[cfg.TopicMatchMode] {
 		p.fail(fmt.Errorf("PROCESSING_TOPIC_MATCH_MODE must be centroid or shared_items: %q", cfg.TopicMatchMode))
+	}
+	if !lifecycleModes[cfg.LifecycleV2.Mode] {
+		p.fail(fmt.Errorf("PROCESSING_LIFECYCLE_MODE must be v1 or v2: %q", cfg.LifecycleV2.Mode))
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_COVERAGE_START", ""); raw != "" {
 		start, parseErr := time.Parse(time.RFC3339, raw)

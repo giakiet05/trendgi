@@ -364,6 +364,15 @@ type LifecycleParameters struct {
 	ChangeRatio         float64 `bson:"change_ratio" json:"change_ratio"`
 	StableObservations  int64   `bson:"stable_observations" json:"stable_observations"`
 	FallingWindowsToEnd int64   `bson:"falling_windows_to_end" json:"falling_windows_to_end"`
+	// Mode and the share-based thresholds below are omitted on runs created before lifecycle v2
+	// (ADR-0019); the worker then runs the v1 lifecycle.
+	Mode              string  `bson:"mode,omitempty" json:"mode,omitempty"`
+	DipRatio          float64 `bson:"dip_ratio,omitempty" json:"dip_ratio,omitempty"`
+	RiseRatio         float64 `bson:"rise_ratio,omitempty" json:"rise_ratio,omitempty"`
+	EndFactor         float64 `bson:"end_factor,omitempty" json:"end_factor,omitempty"`
+	EndPeakFraction   float64 `bson:"end_peak_fraction,omitempty" json:"end_peak_fraction,omitempty"`
+	CandidateMaxHours int64   `bson:"candidate_max_hours,omitempty" json:"candidate_max_hours,omitempty"`
+	ReviveDays        int64   `bson:"revive_days,omitempty" json:"revive_days,omitempty"`
 }
 
 // DetectionParameters are the trend detection parameters (seasonal baseline and Poisson z-score).

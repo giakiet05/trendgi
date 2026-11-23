@@ -28,6 +28,46 @@ export function openTrendOf(topicId: string, trends: Trend[]): Trend | undefined
   return trends.filter(trend => trend.topic_id === topicId && openTrendStatuses.includes(trend.status)).sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
 }
 
+/**
+ * Current wave of a trend; trends written before lifecycle v2 have no `wave` and count as their first wave.
+ * @param trend Trend episode to read.
+ * @returns The wave number, at least 1.
+ */
+export function waveOf(trend: Pick<Trend, 'wave'>): number {
+  return trend.wave && trend.wave > 1 ? trend.wave : 1;
+}
+
+/**
+ * Format a share of collected documents as a percentage, keeping two decimals for shares under 1%.
+ * @param value Share in [0, 1], or null/undefined when unknown.
+ * @returns A percentage such as "3.4%" or "0.42%", or an em dash when unknown.
+ */
+export function shareText(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const percentValue = value * 100;
+  return `${percentValue.toFixed(percentValue < 1 ? 2 : 1)}%`;
+}
+
+/** "Wave N" badge for a trend that heated up again after cooling down; renders nothing on a first wave. */
+export function WaveBadge({ trend }: { trend: Pick<Trend, 'wave'> }) {
+  const wave = waveOf(trend);
+  return wave > 1 ? <Badge value="WAVE">Wave {wave}</Badge> : null;
+}
+
+/** Waves of a lifecycle v2 trend, oldest first: when each started, when it peaked and how high its 24h share got. */
+export function WaveList({ trend }: { trend: Pick<Trend, 'waves' | 'wave'> }) {
+  const waves = trend.waves ?? [];
+  if (!waves.length) return <Empty title="No wave history" description="Trends tracked before lifecycle v2 have a single episode and no wave history."/>;
+  return <div className="table-wrap"><table><thead><tr><th>Wave</th><th>Started</th><th>Peak</th><th className="numeric">Peak share (24h)</th></tr></thead><tbody>
+    {waves.map(wave => <tr key={wave.wave}>
+      <td>Wave {wave.wave}{wave.wave === waveOf(trend) && <small className="muted"> · current</small>}</td>
+      <td className="nowrap">{date(wave.started_at)}</td>
+      <td className="nowrap">{wave.peak_at ? date(wave.peak_at) : <span className="muted">Not peaked yet</span>}</td>
+      <td className="numeric">{shareText(wave.peak_share)}</td>
+    </tr>)}
+  </tbody></table></div>;
+}
+
 /** Explains an empty trend list when nothing has been detected yet, as opposed to filters hiding results. */
 export const noTrendsYet = 'A trend needs several evaluations over consecutive 6-hour windows. Until then every topic stays "Insufficient data" and no trend is created.';
 
@@ -67,7 +107,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
         <td><Link className="record-title" to={`/user/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
         {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
-        <td><Badge value={trend.status}/></td>
+        <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/></div></td>
         <td className="numeric"><span className="score">{formatDecimal(detection?.z)}</span></td>
         {!compact && <td><div className="source-stack">{Object.entries(latest?.sources || {}).filter(([, value]) => value > 0).map(([source]) => <SourceBadge key={source} source={source as Item['source']}/>)}</div></td>}
         <td className="numeric">{number(latest?.items)}{detection?.expected != null && <small className="muted"> vs {formatDecimal(detection.expected)}</small>}</td>
@@ -105,7 +145,7 @@ export function TrendDetailPage() {
   const analysis = trend.analysis, odds = analysis ? riskOdds(analysis) : '';
   return <>
     <BackLink to="/user/trends">Trends</BackLink>
-    <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<Badge value={trend.status}/>}/>
+    <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/></div>}/>
     <div className="stats-grid">
       <Stat label="Surprise (z-score)" value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'Poisson z-score vs same hour on earlier days'}/>
       <Stat label={`Posts in the last ${detection?.window_hours ?? 6}h`} value={number(latest?.items)} note={detection?.expected != null ? `Usual for this time: ${formatDecimal(detection.expected)}` : undefined} detail={detection?.expected == null ? 'Not a total over the full history' : undefined}/>
@@ -134,6 +174,7 @@ export function TrendDetailPage() {
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
       <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<div className="related-topic"><small>RELATED TOPIC</small><Link to={`/user/topics/${trend.topic_id}`}><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={16}/></Link></div>}/>
     </div>
+    {(trend.waves?.length ?? 0) > 0 && <Panel title="Waves" description={`Each time the topic heated up again within this trend. Current 24h share: ${shareText(trend.share_24h)}`}><WaveList trend={trend}/></Panel>}
     <Panel title="Evidence" description="Posts selected as evidence for this episode."><EvidenceCards items={data.items.filter(item => trend.evidence_ids.includes(item.id))}/></Panel>
     <Panel title="Other episodes of this topic"><TrendTable trends={data.trends.filter(t => t.topic_id === trend.topic_id && t.id !== trend.id)} topics={topic ? [topic] : undefined} compact empty={{ title: 'No other episodes' }}/></Panel>
   </>;

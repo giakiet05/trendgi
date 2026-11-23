@@ -60,7 +60,10 @@ export interface TopicCategoryOverride { value: TopicCategory; updated_at: strin
 export interface TopicAnalysis { name: string | null; summary: string | null; key_points?: string[]; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; flagged: boolean | null; model: string; analyzed_at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
 export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null }
-export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
+/** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
+export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null }
+/** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
+export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
 /** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment and risk probabilities. */
 export interface TrendAnalysis {
   title?: string | null;
@@ -74,7 +77,12 @@ export interface TrendAnalysis {
   generated_at: string;
   model: string;
 }
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null }
+/**
+ * An attention episode of a topic. Lifecycle v2 (ADR-0019) keeps one trend when the event heats up again:
+ * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
+ * `share_24h` is the topic's latest 24h rolling share of collected documents.
+ */
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null }
 /** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };

@@ -1,0 +1,7 @@
+event,waves,waves_detected,rises,status_changes_per_day,trends,event_end,end_delay_hours,false_ended,false_ended_at
+organ_donation,3,3,9,2.91,2,,,1,2026-10-29T06:00:00+07:00
+iphone_duo,1,1,7,3.11,1,2026-10-28T00:00:00+07:00,54.0,0,
+bigbang,1,1,3,0.42,2,2026-10-27T00:00:00+07:00,30.0,0,
+california_fitness,1,0,0,,0,2026-11-01T00:00:00+07:00,,0,
+halloween,1,1,4,4.0,1,2026-11-02T00:00:00+07:00,6.0,0,
+olympia,1,1,3,3.2,2,2026-11-03T00:00:00+07:00,,1,2026-11-02T06:00:00+07:00
