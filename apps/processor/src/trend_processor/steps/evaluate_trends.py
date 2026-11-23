@@ -1,8 +1,10 @@
 """EVALUATE_TRENDS: observe every topic at T, detect unusual attention, then create or advance its trend episode.
 
 Trend detection (seasonal baseline + Poisson z-score, `processing/detection.py`) alone decides whether
-a new episode opens; the v0.2 topic status and lifecycle signals are still computed and stored, and
-drive the transitions of episodes that are already open.
+a new episode opens; the v0.2 topic status and lifecycle signals are still computed and stored. Episodes
+that are already open move with lifecycle v1 (6-hour directions) or v2 (24-hour share against the
+pre-trend share, ADR-0019), per the run's `lifecycle.mode`; a v2 trend that ended within `revive_days`
+heats up again as its next wave instead of a new trend.
 """
 
 from __future__ import annotations
@@ -22,14 +24,20 @@ from trend_processor.processing.detection import TRUE, detect_windows, window_to
 from trend_processor.processing.lifecycle import (
     CLOSED_TREND_STATUSES,
     OPEN_TREND_STATUSES,
+    LifecycleState,
+    WaveRecord,
     evaluate_topic,
     inactive_streak_after,
+    next_trend_state,
     next_trend_status,
+    open_trend,
 )
 from trend_processor.processing.signals import (
     Member,
     TopicSignals,
     compute_signals,
+    lifecycle_shares,
+    share_between,
     window_index,
 )
 from trend_processor.steps.base import StepContext, StepResult
@@ -66,16 +74,21 @@ class TrendState:
         topic_id: Topic ID.
         status: Status before this run.
         inactive_streak: Inactive streak before this run.
+        created_at: Evaluation time the trend was created at.
+        lifecycle: Lifecycle v2 state before this run; None for a trend that never ran v2.
     """
 
     id: str
     topic_id: str
     status: str
     inactive_streak: int
+    created_at: datetime | None = None
+    lifecycle: LifecycleState | None = None
 
 
-def trends_before_run(db: Database, run_id: str) -> tuple[dict[str, TrendState], set[str]]:
-    """Return open trends per topic and topics with closed trends, as they were before this run.
+def trends_before_run(db: Database, run_id: str, namespace: str | None = None
+                      ) -> tuple[dict[str, TrendState], set[str], dict[str, TrendState]]:
+    """Return open trends per topic, topics with closed trends and the latest ended trend per topic, as before this run.
 
     A retried step sees the same state: trends created by this run are ignored and trends it
     already advanced expose their `*_before` fields.
@@ -83,26 +96,41 @@ def trends_before_run(db: Database, run_id: str) -> tuple[dict[str, TrendState],
     Args:
         db: Processor database.
         run_id: Current run.
+        namespace: Trend namespace (lab series); None in production, which also matches trends without one.
 
     Returns:
-        Open trend per topic ID, and topic IDs that had an ended or dismissed trend.
+        Open trend per topic ID, topic IDs that had an ended or dismissed trend, and the most recently ended
+        trend per topic (the trend lifecycle v2 may revive).
     """
 
     open_by_topic: dict[str, TrendState] = {}
     closed_topics: set[str] = set()
-    query = {"$or": [{"status": {"$in": sorted(OPEN_TREND_STATUSES | CLOSED_TREND_STATUSES)}}, {"last_run_id": run_id}]}
-    for row in db[TRENDS].find(query, projection={"topic_id": 1, "status": 1, "status_before": 1, "inactive_streak": 1,
-                                                  "inactive_streak_before": 1, "last_run_id": 1, "created_by_run_id": 1}):
+    ended_by_topic: dict[str, TrendState] = {}
+    query = {"$or": [{"status": {"$in": sorted(OPEN_TREND_STATUSES | CLOSED_TREND_STATUSES)}}, {"last_run_id": run_id}],
+             "namespace": namespace}
+    for row in db[TRENDS].find(query):
         if row.get("created_by_run_id") == run_id:
             continue
         mine = row.get("last_run_id") == run_id
         status = row["status_before"] if mine else row["status"]
         streak = row["inactive_streak_before"] if mine else row.get("inactive_streak", 0)
+        lifecycle = LifecycleState.from_document((row.get("lifecycle_before") or {}) if mine else row)
+        state = TrendState(row["_id"], row["topic_id"], status, streak, _aware(row.get("created_at")), lifecycle)
         if status in OPEN_TREND_STATUSES:
-            open_by_topic[row["topic_id"]] = TrendState(row["_id"], row["topic_id"], status, streak)
+            open_by_topic[row["topic_id"]] = state
         elif status in CLOSED_TREND_STATUSES:
             closed_topics.add(row["topic_id"])
-    return open_by_topic, closed_topics
+            previous = ended_by_topic.get(row["topic_id"])
+            if status == "ENDED" and lifecycle and lifecycle.ended_at and (
+                    previous is None or previous.lifecycle.ended_at < lifecycle.ended_at):
+                ended_by_topic[row["topic_id"]] = state
+    return open_by_topic, closed_topics, ended_by_topic
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    """Treat naive times from MongoDB as UTC."""
+
+    return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
 
 
 def previous_directions(db: Database, topic_ids: list[str], evaluated_at: datetime, limit: int) -> dict[str, list[str]]:
@@ -182,12 +210,18 @@ class EvaluateTrendsStep:
             members, channels = self._members(db, run_id)
             seed_channels = {channel.channel for channel in channels.values() if channel.seed and channel.channel}
             coverage_start = params.coverage_start or collection_start(db) or evaluated_at
-            open_trends, closed_topics = trends_before_run(db, run_id)
+            namespace = params.topic_namespace
+            open_trends, closed_topics, ended_trends = trends_before_run(db, run_id, namespace)
+            v2 = params.lifecycle.mode == "v2"
+            if not v2:
+                ended_trends = {}
             topic_ids = sorted(set(members) | set(open_trends))
             names = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}},
                                                                 projection={"name": 1, "representative_document_ids": 1,
                                                                             "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1})}
-            totals = self._totals(db, run_id, evaluated_at, params)
+            published = self._published(db, run_id)
+            totals = {hours: window_totals(published, evaluated_at, hours, params.detection.baseline_days)
+                      for hours in params.detection.windows_hours or (params.trend_window_hours,)}
             history = previous_directions(db, topic_ids, evaluated_at, params.lifecycle.stable_observations - 1)
             context.checkpoint()
             baseline = classify_signals({topic_id: window_series(members.get(topic_id, []), evaluated_at, params)
@@ -205,14 +239,37 @@ class EvaluateTrendsStep:
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
                                            totals=totals, flagged=analysis.get("flagged"), scope=analysis.get("scope"))
                 counts[f"detections_{detection.decision.lower()}"] += 1
+                opens = detection.decision == TRUE
                 state = open_trends.get(topic_id)
                 streak = inactive_streak_after(state.inactive_streak if state else 0, signals)
-                status, reasons = next_trend_status(state.status if state else None, evaluation, inactive_streak=streak,
-                                                    params=params.lifecycle, opens=detection.decision == TRUE)
+                lifecycle: LifecycleState | None = None
+                if v2:
+                    member_times = [_aware(member.published_at) for member in members.get(topic_id, [])]
+                    share, pre_trend = lifecycle_shares(member_times, published, evaluated_at)
+                    ended = ended_trends.get(topic_id) if state is None and topic_id in members else None
+                    previous = state or ended
+                    if previous is not None:
+                        before = previous.lifecycle or _from_v1(previous, member_times, published, evaluated_at, share)
+                        lifecycle, reasons = next_trend_state(before, share, evaluated_at, params.lifecycle, opens=opens)
+                        state = previous
+                        if ended is not None and lifecycle.status == "ENDED":
+                            # Still ended: keep the lowest share for a later revival, no trend observation.
+                            trend_ops.append(UpdateOne({"_id": ended.id}, {"$set": {
+                                **lifecycle.to_document(), "lifecycle_before": before.to_document(), "status_before": "ENDED",
+                                "inactive_streak_before": ended.inactive_streak, "last_run_id": run_id}}))
+                            lifecycle = None
+                    elif opens:
+                        lifecycle, reasons = open_trend(evaluated_at, share, pre_trend), ["TREND_CREATED"]
+                    status = lifecycle.status if lifecycle else None
+                else:
+                    status, reasons = next_trend_status(state.status if state else None, evaluation, inactive_streak=streak,
+                                                        params=params.lifecycle, opens=opens)
                 trend_id = None
                 if status is not None:
                     created = state is None
-                    trend_id = observation_id(run_id, f"trend:{topic_id}") if created else state.id
+                    # Lab series replayed over the same runs keep their own trends (production has no namespace).
+                    key = f"trend:{namespace}:{topic_id}" if namespace else f"trend:{topic_id}"
+                    trend_id = observation_id(run_id, key) if created else state.id
                     if created and topic_id in closed_topics:
                         reasons = [*reasons, "REVIVED"]
                     counts["trends_created"] += created
@@ -222,17 +279,22 @@ class EvaluateTrendsStep:
                     trend_set = {"title": topic.get("name", topic_id), "status": status, "inactive_streak": streak,
                                  "updated_at": evaluated_at, "last_run_id": run_id, "last_observed_at": evaluated_at,
                                  "z": detection.z, "evidence_document_ids": evidence[:EVIDENCE_DOCUMENTS], "written_at": now}
+                    if lifecycle is not None:
+                        prior = (state.lifecycle if state and state.lifecycle else None)
+                        trend_set |= {**lifecycle.to_document(), "lifecycle_before": prior.to_document() if prior else None}
                     if created:
                         trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": None, "inactive_streak_before": 0},
                                                                         "$setOnInsert": {"topic_id": topic_id, "created_at": evaluated_at,
-                                                                                         "created_by_run_id": run_id, "analysis": None}}, upsert=True))
+                                                                                         "created_by_run_id": run_id, "analysis": None,
+                                                                                         "namespace": namespace}}, upsert=True))
                     else:
                         trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": state.status,
                                                                                  "inactive_streak_before": state.inactive_streak}}))
                     trend_observation_ops.append(ReplaceOne({"_id": observation_id(run_id, trend_id)}, {
                         "trend_id": trend_id, "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": status,
                         "detection": detection.to_document(), "items": signals.items, "sources": signals.sources,
-                        "reasons": reasons + signals.reasons, "written_at": now}, upsert=True))
+                        "reasons": reasons + signals.reasons, "wave": lifecycle.wave if lifecycle else None,
+                        "share_24h": lifecycle.share if lifecycle else None, "written_at": now}, upsert=True))
                 topic_ops.append(ReplaceOne({"_id": observation_id(run_id, topic_id)}, {
                     "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": evaluation.status,
                     "conditions": evaluation.conditions, "reasons": evaluation.reasons, **_signals_fields(signals),
@@ -245,7 +307,7 @@ class EvaluateTrendsStep:
                 if operations:
                     db[collection].bulk_write(operations, ordered=False)
             archived = db[TRENDS].update_many(
-                {"status": {"$in": sorted(CLOSED_TREND_STATUSES)},
+                {"status": {"$in": sorted(CLOSED_TREND_STATUSES)}, "namespace": namespace,
                  "updated_at": {"$lt": evaluated_at - timedelta(hours=params.max_item_age_hours)}},
                 {"$set": {"status": "ARCHIVED", "archived_at": evaluated_at}}).modified_count
         result = {"topics_evaluated": len(topic_ids), "trends_archived": archived, **dict(sorted(counts.items()))}
@@ -253,13 +315,11 @@ class EvaluateTrendsStep:
         return StepResult(result, {"coverage_start": coverage_start.isoformat()})
 
     @staticmethod
-    def _totals(db: Database, run_id: str, evaluated_at: datetime, params: ProcessingParameters) -> dict[int, list[int]]:
-        """Documents selected at T per detection window and seasonal baseline window (collection volume for "share" mode)."""
+    def _published(db: Database, run_id: str) -> list[datetime]:
+        """Publication times of every document selected at T (collection volume for "share" mode and lifecycle v2)."""
 
         published = [row["published_at"] for row in db[RUN_DOCUMENTS].find({"run_id": run_id}, projection={"published_at": 1})]
-        published = [moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc) for moment in published]
-        return {hours: window_totals(published, evaluated_at, hours, params.detection.baseline_days)
-                for hours in params.detection.windows_hours or (params.trend_window_hours,)}
+        return [moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc) for moment in published]
 
     @staticmethod
     def _members(db: Database, run_id: str) -> tuple[dict[str, list[Member]], dict]:
@@ -272,3 +332,25 @@ class EvaluateTrendsStep:
             channel = channels.get(row["content_item_id"])
             members[row["topic_id"]].append(Member(row["published_at"], row["source"], channel.channel if channel else None))
         return dict(members), channels
+
+
+def _from_v1(trend: TrendState, member_times: list[datetime], published: list[datetime], evaluated_at: datetime,
+             share: float) -> LifecycleState:
+    """Start lifecycle v2 for a trend opened under v1: freeze the pre-trend share as of its creation.
+
+    Args:
+        trend: The v1 trend before this run.
+        member_times: Publication times of the topic's documents at T.
+        published: Publication times of every document selected at T.
+        evaluated_at: Evaluation time T.
+        share: The topic's 24-hour share at T.
+
+    Returns:
+        A v2 state in the trend's status (CANDIDATE stays CANDIDATE), wave 1, peaking now.
+    """
+
+    created = trend.created_at or evaluated_at
+    day = timedelta(days=1)
+    pre_trend = share_between(member_times, published, created - 4 * day, created - day)
+    status = trend.status if trend.status in OPEN_TREND_STATUSES else "CANDIDATE"
+    return LifecycleState(status, 1, pre_trend, share, None, share, created, None, (WaveRecord(1, created, evaluated_at, share),))

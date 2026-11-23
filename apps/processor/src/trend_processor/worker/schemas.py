@@ -124,13 +124,29 @@ class ScoreParameters(Closed):
 
 
 class LifecycleParameters(Closed):
-    """Thresholds of the three-valued conditions and trend status transitions (docs/trend.md sections 6-9)."""
+    """Thresholds of the three-valued conditions and trend status transitions (docs/trend.md sections 6-9).
+
+    `mode` picks the trend lifecycle: "v1" moves the status on the direction between two 6-hour windows
+    (the v0.2 rules, kept so older run snapshots replay their decisions); "v2" (ADR-0019) moves it on the
+    topic's 24-hour share of collected documents against the share frozen when the trend opened, and keeps
+    one trend across waves. The v2 thresholds below are unused in "v1".
+    """
 
     min_items_enough_data: int = Field(ge=1, strict=True)
     min_channels_spread: int = Field(ge=1, strict=True)
     change_ratio: float = Field(gt=1)
     stable_observations: int = Field(ge=2, strict=True)
     falling_windows_to_end: int = Field(ge=1, strict=True)
+    mode: Literal["v1", "v2"] = "v1"
+    # A wave is falling once the 24h share drops to this fraction of its peak.
+    dip_ratio: float = Field(default=0.67, gt=0, lt=1)
+    # A falling or ended trend heats up again (next wave) at this multiple of its lowest share since the peak.
+    rise_ratio: float = Field(default=1.5, gt=1)
+    # A trend ends under the higher of end_factor x the pre-trend share and end_peak_fraction x the wave peak.
+    end_factor: float = Field(default=2.0, gt=0)
+    end_peak_fraction: float = Field(default=0.15, gt=0, lt=1)
+    candidate_max_hours: int = Field(default=24, ge=1, strict=True)
+    revive_days: int = Field(default=7, ge=1, strict=True)
 
 
 class DetectionParameters(Closed):

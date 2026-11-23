@@ -20,6 +20,14 @@ from pathlib import Path
 from pymongo.database import Database
 
 from trend_processor.detection_backtest import Event, RunSnapshot
+from trend_processor.processing.detection import TRUE, detect_windows, window_totals
+from trend_processor.processing.lifecycle import (
+    LifecycleState,
+    next_trend_state,
+    open_trend,
+)
+from trend_processor.processing.signals import lifecycle_shares
+from trend_processor.worker.schemas import LifecycleParameters
 
 DISPLAY_ZONE = timezone(timedelta(hours=7))
 WINDOW = timedelta(hours=6)
@@ -35,6 +43,8 @@ DETECTION_EARLY = timedelta(hours=24)
 DETECTION_LATE = timedelta(hours=12)
 END_TOLERANCE = timedelta(hours=12)
 OPEN = frozenset({"CANDIDATE", "RISING", "PEAKED", "FALLING"})
+# Lifecycle v2 settings tried by `lab lifecycle --replay --grid` (ADR-0019 calibration).
+LIFECYCLE_GRID = {"dip_ratio": (0.6, 0.67, 0.75), "rise_ratio": (1.3, 1.5, 2.0), "end_peak_fraction": (0.1, 0.15, 0.2, 0.25)}
 
 
 @dataclass(frozen=True)
@@ -195,12 +205,13 @@ def load_waves(path: Path) -> dict[str, tuple[Wave, ...]]:
             for row in raw["events"] if row.get("waves")}
 
 
-def load_trend_paths(db: Database, series: Sequence[RunSnapshot]) -> list[TrendPath]:
+def load_trend_paths(db: Database, series: Sequence[RunSnapshot], namespace: str | None = None) -> list[TrendPath]:
     """Read the trends a series' runs created, with their statuses and benchmark event.
 
     Args:
         db: Lab database.
         series: Series snapshots (topics labelled with events) from `load_series`.
+        namespace: Trend namespace of the evaluation to read; None reads trends without one.
 
     Returns:
         Trend paths ordered by first observation.
@@ -208,7 +219,7 @@ def load_trend_paths(db: Database, series: Sequence[RunSnapshot]) -> list[TrendP
 
     times = {run.run_id: run.evaluated_at for run in series}
     events_by_run = {(run.run_id, topic.topic_id): topic.event for run in series for topic in run.topics}
-    trends = list(db[TRENDS].find({"created_by_run_id": {"$in": list(times)}}, {"topic_id": 1}))
+    trends = list(db[TRENDS].find({"created_by_run_id": {"$in": list(times)}, "namespace": namespace}, {"topic_id": 1}))
     observed: dict[str, list[tuple[datetime, str, str]]] = defaultdict(list)
     for row in db[TREND_OBSERVATIONS].find({"trend_id": {"$in": [trend["_id"] for trend in trends]}, "run_id": {"$in": list(times)}},
                                            {"trend_id": 1, "run_id": 1, "status": 1, "topic_id": 1}):
@@ -376,3 +387,84 @@ def _utc(value: datetime) -> datetime:
     """Return an aware UTC time; naive values are UTC as stored by the pipeline."""
 
     return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+
+
+def replay_lifecycle(series: Sequence[RunSnapshot], params: LifecycleParameters) -> list[TrendPath]:
+    """Replay trend opening and lifecycle v2 over a series in memory, as EVALUATE_TRENDS would in v2 mode.
+
+    Opening uses each run's own detection parameters (`detect_windows`, ADR-0016); open trends advance with
+    `next_trend_state`; an ended trend whose topic appears again is passed to it for a next wave. Nothing is
+    read from or written to the stored trends.
+
+    Args:
+        series: Series snapshots from `load_series`, ascending.
+        params: Lifecycle parameters (v2 thresholds).
+
+    Returns:
+        Trend paths labelled with benchmark events, like `load_trend_paths`.
+    """
+
+    open_trends: dict[str, tuple[str, LifecycleState]] = {}
+    ended: dict[str, tuple[str, LifecycleState]] = {}
+    observed: dict[str, list[tuple[datetime, str, str | None]]] = defaultdict(list)
+    for run in series:
+        detection = run.params.detection
+        totals = {hours: window_totals(run.selected, run.evaluated_at, hours, detection.baseline_days)
+                  for hours in detection.windows_hours or (run.params.trend_window_hours,)}
+        topics = {topic.topic_id: topic for topic in run.topics}
+        for topic_id in sorted(set(topics) | set(open_trends)):
+            topic = topics.get(topic_id)
+            members = topic.members if topic else ()
+            share, pre_trend = lifecycle_shares([member.published_at for member in members], run.selected, run.evaluated_at)
+            opens = topic is not None and detect_windows(
+                list(members), evaluated_at=run.evaluated_at, trend_window_hours=run.params.trend_window_hours, params=detection,
+                totals=totals, flagged=topic.flagged, scope=topic.scope).decision == TRUE
+            if topic_id in open_trends:
+                trend_id, state = open_trends.pop(topic_id)
+                state, _ = next_trend_state(state, share, run.evaluated_at, params, opens=opens)
+            elif topic is not None and topic_id in ended:
+                trend_id, before = ended[topic_id]
+                state, _ = next_trend_state(before, share, run.evaluated_at, params, opens=opens)
+                if state.status == "ENDED":
+                    ended[topic_id] = (trend_id, state)
+                    continue
+                del ended[topic_id]
+            elif opens:
+                trend_id, state = f"{run.run_id}:{topic_id}", open_trend(run.evaluated_at, share, pre_trend)
+            else:
+                continue
+            observed[trend_id].append((run.evaluated_at, state.status, topic.event if topic else None))
+            if state.status in OPEN:
+                open_trends[topic_id] = (trend_id, state)
+            elif state.status == "ENDED":
+                ended[topic_id] = (trend_id, state)
+    paths = []
+    for trend_id, rows in observed.items():
+        labels = Counter(event for _, _, event in rows if event)
+        paths.append(TrendPath(trend_id, labels.most_common(1)[0][0] if labels else None, tuple((time, status) for time, status, _ in rows)))
+    return sorted(paths, key=lambda path: (path.statuses[0][0], path.trend_id))
+
+
+def restrict(waves: Mapping[str, Sequence[Wave]], paths: Sequence[TrendPath], since: datetime, until: datetime
+             ) -> tuple[dict[str, tuple[Wave, ...]], list[TrendPath]]:
+    """Keep the waves starting in `[since, until]` and the trend statuses observed from 24h before `since` to `until`.
+
+    Used to score the calibration and test halves of a series separately.
+
+    Args:
+        waves: Waves per event.
+        paths: Trend paths.
+        since: First time of the part.
+        until: Last time of the part.
+
+    Returns:
+        Waves and paths of the part; events and trends left empty are dropped.
+    """
+
+    kept_waves = {event: tuple(wave for wave in event_waves if since <= wave.start <= until) for event, event_waves in waves.items()}
+    kept_paths = []
+    for path in paths:
+        statuses = tuple(row for row in path.statuses if since - DETECTION_EARLY <= row[0] <= until)
+        if statuses:
+            kept_paths.append(TrendPath(path.trend_id, path.event, statuses))
+    return {event: event_waves for event, event_waves in kept_waves.items() if event_waves}, kept_paths

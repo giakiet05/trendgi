@@ -140,3 +140,13 @@ stored trends against them: detected waves, peak and end delays, false ENDED, ri
 per day, split events. Baseline of the current lifecycle: [`reports/lifecycle-v4-baseline`](reports/lifecycle-v4-baseline)
 ([REPORT.md](reports/lifecycle-v4-baseline/REPORT.md)): the status follows the daily cycle (3.1 changes per day, 19
 rises beyond 8 waves) and one quiet night ends a trend (2 false ENDED).
+
+## Lifecycle v2 (v0.4 round 2)
+
+`lifecycle.mode = "v2"` moves trend status on the topic's 24-hour share against the share frozen at opening, and keeps
+one trend across waves ([ADR-0019](../../docs/adr/0019-trend-lifecycle-v2.md)). Backtest:
+[`reports/lifecycle-v4-v2`](reports/lifecycle-v4-v2) ([REPORT.md](reports/lifecycle-v4-v2/REPORT.md)). On the test half,
+status changes per day drop from 3.2 to 1.2, rises beyond the waves from 7 to 2, false ENDED from 2 to 0 and split
+events from 2 to 0; peaks are reported 15-18 h later. Fast loop for lifecycle changes:
+`experiments/lab/lab.sh lifecycle --report <report> --replay [--set key=value] [--grid] [--split-at <time>]`
+replays opening and lifecycle v2 in memory (about a minute, nothing written).

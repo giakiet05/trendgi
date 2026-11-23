@@ -92,6 +92,7 @@ def _parser() -> argparse.ArgumentParser:
     lab_view.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
     lab_view.add_argument("--output", type=Path, required=True, help="HTML file to write.")
     lab_view.add_argument("--name", default="", help="Title of the page; default: the runs file's folder name.")
+    lab_view.add_argument("--trend-namespace", default=None, help="Show the trends of this `lab evaluate` namespace.")
     lab_waves = lab_commands.add_parser("waves", help="Propose lifecycle waves of the benchmark events from daily shares of matching documents.")
     lab_waves.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series (window grid, data end).")
     lab_waves.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
@@ -103,6 +104,15 @@ def _parser() -> argparse.ArgumentParser:
     lab_lifecycle.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a series evaluated with `lab evaluate`.")
     lab_lifecycle.add_argument("--events", type=Path, required=True, help="Benchmark events JSON with reviewed `waves`.")
     lab_lifecycle.add_argument("--output", type=Path, required=True, help="Directory for waves.csv, events.csv and summary.json.")
+    lab_lifecycle.add_argument("--replay", action="store_true",
+                               help="Replay trend opening and lifecycle v2 in memory instead of scoring the stored trends.")
+    lab_lifecycle.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
+                               help="Lifecycle parameter override for --replay, e.g. end_peak_fraction=0.2 (repeatable).")
+    lab_lifecycle.add_argument("--trend-namespace", default=None,
+                               help="Score the stored trends of this namespace (a `lab evaluate --set topic_namespace=...`).")
+    lab_lifecycle.add_argument("--grid", action="store_true", help="With --replay, also score every setting of the v2 grid into grid.csv.")
+    lab_lifecycle.add_argument("--split-at", type=datetime.fromisoformat, default=None,
+                               help="Also score runs up to and from this time into first-half/ and second-half/.")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -400,13 +410,19 @@ def _lab_waves(args: argparse.Namespace, settings: object) -> int:
 
 
 def _lab_lifecycle(args: argparse.Namespace, settings: object) -> int:
-    """Score the stored trend lifecycles of a series against the events' reviewed waves."""
+    """Score trend lifecycles of a series against the events' reviewed waves: stored trends, or a v2 replay."""
+
+    import itertools
 
     from trend_processor.backtest import write_csv
     from trend_processor.detection_backtest import load_events, load_series
+    from trend_processor.lab import parse_overrides
     from trend_processor.lifecycle_backtest import (
+        LIFECYCLE_GRID,
         load_trend_paths,
         load_waves,
+        replay_lifecycle,
+        restrict,
         score_lifecycle,
     )
     from trend_processor.storage.mongo import connect
@@ -422,16 +438,42 @@ def _lab_lifecycle(args: argparse.Namespace, settings: object) -> int:
         if not times:
             logger.error("no runs found for %s", args.runs_file)
             return EXIT_INVALID
-        paths = load_trend_paths(db, load_series(db, run_ids, events, share))
-    wave_rows, event_rows, summary = score_lifecycle(waves, paths, times[-1])
-    args.output.mkdir(parents=True, exist_ok=True)
-    write_csv(args.output / "waves.csv", wave_rows)
-    write_csv(args.output / "events.csv", event_rows)
+        series = load_series(db, run_ids, events, share)
+        stored = None if args.replay else load_trend_paths(db, series, args.trend_namespace)
+    parts = {"full": (times[0], times[-1])}
+    if args.split_at:
+        split = args.split_at.astimezone(timezone.utc)
+        parts |= {"first-half": (times[0], split), "second-half": (split, times[-1])}
+
+    def lifecycle_params(overrides: dict) -> object:
+        """Return the series' lifecycle parameters in v2 mode with overrides."""
+
+        return series[0].params.lifecycle.model_copy(update={"mode": "v2", **overrides})
+
+    def score_parts(paths: list) -> dict[str, tuple[list, list, dict]]:
+        """Score each part of the series."""
+
+        return {name: score_lifecycle(*restrict(waves, paths, since, until), until) for name, (since, until) in parts.items()}
+
+    paths = stored if stored is not None else replay_lifecycle(series, lifecycle_params(parse_overrides(args.overrides)))
+    scored = score_parts(paths)
+    for name, (wave_rows, event_rows, summary) in scored.items():
+        folder = args.output if len(parts) == 1 else args.output / name
+        folder.mkdir(parents=True, exist_ok=True)
+        write_csv(folder / "waves.csv", wave_rows)
+        write_csv(folder / "events.csv", event_rows)
+        (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     write_csv(args.output / "trends.csv", [{"trend_id": path.trend_id, "event": path.event,
                                             "statuses": " ".join(f"{time.astimezone(DISPLAY_ZONE):%d/%m %H}h:{status}"
                                                                  for time, status in path.statuses)} for path in paths])
-    (args.output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    _print({"summary": summary, "output": str(args.output)})
+    if args.replay and args.grid:
+        rows = []
+        for values in itertools.product(*LIFECYCLE_GRID.values()):
+            setting = dict(zip(LIFECYCLE_GRID, values, strict=True))
+            for name, (_, _, summary) in score_parts(replay_lifecycle(series, lifecycle_params(setting))).items():
+                rows.append({**setting, "part": name, **summary})
+        write_csv(args.output / "grid.csv", rows)
+    _print({"summary": {name: summary for name, (_, _, summary) in scored.items()}, "output": str(args.output)})
     return EXIT_OK
 
 
@@ -445,7 +487,7 @@ def _lab_view(args: argparse.Namespace, settings: object) -> int:
     name = args.name or args.runs_file.parent.name
     with connect(settings.mongo) as client:
         try:
-            view = load_view(client[settings.mongo.database], name, run_ids)
+            view = load_view(client[settings.mongo.database], name, run_ids, args.trend_namespace)
         except ValueError as error:
             logger.error("cannot render %s: %s", args.runs_file, error)
             return EXIT_INVALID

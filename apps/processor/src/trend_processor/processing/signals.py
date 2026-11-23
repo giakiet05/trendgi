@@ -241,3 +241,44 @@ def _with(signals: TopicSignals, **changes: object) -> TopicSignals:
     """Return a copy of frozen signals with some fields replaced."""
 
     return replace(signals, **changes)
+
+
+def share_between(member_times: Sequence[datetime], all_times: Sequence[datetime], start: datetime, end: datetime) -> float:
+    """Return the topic's share of collected documents published in `(start, end]` (lifecycle v2, ADR-0019).
+
+    Args:
+        member_times: Publication times of the topic's documents.
+        all_times: Publication times of every document selected at T (all topics and outliers).
+        start: Exclusive start of the period.
+        end: Inclusive end of the period.
+
+    Returns:
+        Topic documents / all documents in the period, 0 when nothing was collected.
+    """
+
+    total = sum(1 for moment in all_times if start < moment <= end)
+    if not total:
+        return 0.0
+    return sum(1 for moment in member_times if start < moment <= end) / total
+
+
+def lifecycle_shares(member_times: Sequence[datetime], all_times: Sequence[datetime], evaluated_at: datetime,
+                     baseline_days: int = 3) -> tuple[float, float]:
+    """Return the topic's share over the last 24 hours and over the `baseline_days` days before them.
+
+    The 24-hour period cancels the daily cycle that moves 6-hour counts; shares cancel changes in how much is
+    collected overall. The second value is the pre-trend share frozen when a trend opens.
+
+    Args:
+        member_times: Publication times of the topic's documents.
+        all_times: Publication times of every document selected at T.
+        evaluated_at: Evaluation time T.
+        baseline_days: Days before the last 24 hours for the pre-trend share.
+
+    Returns:
+        (share over `(T - 24h, T]`, share over `(T - 24h - baseline_days, T - 24h]`).
+    """
+
+    day = timedelta(days=1)
+    return (share_between(member_times, all_times, evaluated_at - day, evaluated_at),
+            share_between(member_times, all_times, evaluated_at - day - baseline_days * day, evaluated_at - day))

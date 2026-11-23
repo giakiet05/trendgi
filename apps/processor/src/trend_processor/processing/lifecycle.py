@@ -1,12 +1,16 @@
 """Three-valued conditions, topic status and trend lifecycle of docs/trend.md sections 6-9.
 
+Two trend lifecycles live here: v1 (`next_trend_status`, the v0.2 rules on 6-hour directions) and v2
+(`open_trend` / `next_trend_state`, ADR-0019, on the 24-hour share against the pre-trend share).
+
 UNKNOWN is never turned into FALSE: missing coverage keeps a trend in its current status.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
 
 from trend_processor.processing.signals import TopicSignals
 from trend_processor.worker.schemas import LifecycleParameters
@@ -175,3 +179,150 @@ def inactive_streak_after(previous_streak: int, signals: TopicSignals) -> int:
     if signals.direction == "UNKNOWN":
         return previous_streak
     return previous_streak + 1 if signals.direction == "FALLING" or signals.items == 0 else 0
+
+
+@dataclass(frozen=True)
+class WaveRecord:
+    """One wave of a v2 trend.
+
+    Attributes:
+        wave: Wave number, from 1.
+        started_at: Evaluation time the wave started (trend opened or heated up again).
+        peak_at: Evaluation time of the wave's highest 24-hour share so far.
+        peak_share: That share.
+    """
+
+    wave: int
+    started_at: datetime
+    peak_at: datetime
+    peak_share: float
+
+    def to_document(self) -> dict:
+        """Return the stored form."""
+
+        return {"wave": self.wave, "started_at": self.started_at, "peak_at": self.peak_at, "peak_share": self.peak_share}
+
+
+@dataclass(frozen=True)
+class LifecycleState:
+    """State of a v2 trend after an evaluation (ADR-0019).
+
+    Attributes:
+        status: Trend status.
+        wave: Current wave number.
+        pre_trend_share: 24-hour share level before the trend opened, frozen at opening.
+        peak_share: Highest 24-hour share of the current wave.
+        dip_share: Lowest 24-hour share since the current wave started falling; None while not falling.
+        share: 24-hour share at this evaluation.
+        candidate_since: When the trend opened as CANDIDATE.
+        ended_at: When the trend ended; None while open.
+        waves: Every wave so far.
+    """
+
+    status: str
+    wave: int
+    pre_trend_share: float
+    peak_share: float
+    dip_share: float | None
+    share: float
+    candidate_since: datetime
+    ended_at: datetime | None
+    waves: tuple[WaveRecord, ...]
+
+    def to_document(self) -> dict:
+        """Return the fields stored on the trend document."""
+
+        return {"status": self.status, "wave": self.wave, "pre_trend_share": self.pre_trend_share, "peak_share": self.peak_share,
+                "dip_share": self.dip_share, "share_24h": self.share, "candidate_since": self.candidate_since,
+                "ended_at": self.ended_at, "waves": [wave.to_document() for wave in self.waves]}
+
+    @classmethod
+    def from_document(cls, row: Mapping) -> LifecycleState | None:
+        """Read a v2 state from a trend document (or its `lifecycle_before`); None for a trend without one (v1)."""
+
+        if row.get("pre_trend_share") is None or row.get("candidate_since") is None:
+            return None
+        waves = tuple(WaveRecord(wave["wave"], _aware(wave["started_at"]), _aware(wave["peak_at"]), wave["peak_share"])
+                      for wave in row.get("waves") or [])
+        return cls(row["status"], row.get("wave") or 1, row["pre_trend_share"], row.get("peak_share") or 0.0, row.get("dip_share"),
+                   row.get("share_24h") or 0.0, _aware(row["candidate_since"]),
+                   _aware(row["ended_at"]) if row.get("ended_at") else None, waves)
+
+
+def open_trend(evaluated_at: datetime, share: float, pre_trend_share: float) -> LifecycleState:
+    """Start a v2 trend as CANDIDATE, freezing the pre-trend share.
+
+    Args:
+        evaluated_at: Evaluation time T.
+        share: 24-hour share at T.
+        pre_trend_share: Share over the days before the last 24 hours.
+
+    Returns:
+        The new state, wave 1.
+    """
+
+    return LifecycleState("CANDIDATE", 1, pre_trend_share, share, None, share, evaluated_at, None,
+                          (WaveRecord(1, evaluated_at, evaluated_at, share),))
+
+
+def next_trend_state(state: LifecycleState, share: float, evaluated_at: datetime, params: LifecycleParameters, *,
+                     opens: bool = False) -> tuple[LifecycleState, list[str]]:
+    """Advance a v2 trend with this evaluation's 24-hour share (ADR-0019).
+
+    - CANDIDATE: RISING once the share grows; DISMISSED after `candidate_max_hours` without growing.
+    - RISING / PEAKED: RISING on a new peak, FALLING at `dip_ratio` of the peak or lower, else PEAKED.
+    - FALLING: next wave (RISING, reason REVIVED) at `rise_ratio` times the lowest share since the peak;
+      ENDED under the end level, the higher of `end_factor` x pre-trend share and `end_peak_fraction` x peak.
+    - ENDED: next wave within `revive_days` on the same rise rule, or when detection opens the topic again.
+
+    Args:
+        state: State before this evaluation.
+        share: 24-hour share at T.
+        evaluated_at: Evaluation time T.
+        params: Lifecycle thresholds.
+        opens: Trend detection's decision that the topic draws unusual attention at T.
+
+    Returns:
+        New state and reasons.
+    """
+
+    status = state.status
+    end_level = max(params.end_factor * state.pre_trend_share, params.end_peak_fraction * state.peak_share)
+    if status == "CANDIDATE":
+        if share > state.share:
+            return _peak(replace(state, status="RISING"), share, evaluated_at), ["TREND_DETECTED"]
+        if evaluated_at - state.candidate_since >= timedelta(hours=params.candidate_max_hours):
+            return replace(state, status="DISMISSED", share=share), ["NOT_RISING"]
+        return replace(state, share=share), ["WAITING_FOR_RISE"]
+    if status in ("RISING", "PEAKED"):
+        if share > state.peak_share:
+            return _peak(replace(state, status="RISING"), share, evaluated_at), ["ACTIVITY_INCREASING"]
+        if share <= params.dip_ratio * state.peak_share:
+            return replace(state, status="FALLING", dip_share=share, share=share), ["ACTIVITY_FALLING"]
+        return replace(state, status="PEAKED", share=share), ["GROWTH_STALLED"]
+    if status in ("FALLING", "ENDED"):
+        dip = share if state.dip_share is None else min(state.dip_share, share)
+        revivable = status == "FALLING" or (state.ended_at is not None
+                                            and evaluated_at - state.ended_at <= timedelta(days=params.revive_days))
+        if revivable and share >= end_level and (share >= params.rise_ratio * dip or (status == "ENDED" and opens)):
+            wave = state.wave + 1
+            revived = replace(state, status="RISING", wave=wave, peak_share=share, dip_share=None, share=share, ended_at=None,
+                              waves=(*state.waves, WaveRecord(wave, evaluated_at, evaluated_at, share)))
+            return revived, ["REVIVED", "ACTIVITY_INCREASING"]
+        if status == "FALLING" and share < end_level:
+            return replace(state, status="ENDED", dip_share=dip, share=share, ended_at=evaluated_at), ["BACK_TO_PRE_TREND_LEVEL"]
+        return replace(state, dip_share=dip, share=share), ["ACTIVITY_FALLING" if status == "FALLING" else "STILL_ENDED"]
+    raise ValueError(f"trend status {status} cannot advance")
+
+
+def _peak(state: LifecycleState, share: float, evaluated_at: datetime) -> LifecycleState:
+    """Record a new peak of the current wave."""
+
+    waves = state.waves[:-1] + (replace(state.waves[-1], peak_at=evaluated_at, peak_share=share),) if state.waves else state.waves
+    return replace(state, peak_share=share, dip_share=None, share=share, waves=waves)
+
+
+def _aware(value: datetime) -> datetime:
+    """Treat naive times from MongoDB as UTC."""
+
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
