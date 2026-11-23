@@ -22,12 +22,20 @@ type Service interface {
 	Summary(context.Context) (model.RunSummary, error)
 	ListDocuments(context.Context, model.DocumentListOptions) (model.Page[model.ItemDocument], error)
 	GetDocument(context.Context, string) (model.DocumentDetail, error)
+	PreviewOffsetReset(context.Context, string, *time.Time) (model.OffsetReset, error)
+	CreateOffsetReset(context.Context, string, *time.Time, string) (model.OffsetReset, error)
+	ListOffsetResets(context.Context) ([]model.OffsetReset, error)
+	CreateBacktest(context.Context, string, time.Time, time.Time, int64) (model.BacktestSeries, error)
+	ListBacktests(context.Context) ([]model.BacktestSeries, error)
+	GetBacktest(context.Context, string) (model.BacktestSeries, error)
+	ControlBacktest(context.Context, string, string) (model.BacktestSeries, error)
 }
 
 // Handler serves `/api/v1/pipeline`.
 type Handler struct {
 	service Service
 	logger  *slog.Logger
+	devMode bool
 }
 
 // NewHandler rejects missing dependencies without performing I/O.
@@ -36,6 +44,12 @@ func NewHandler(service Service, logger *slog.Logger) (*Handler, error) {
 		return nil, errors.New("pipeline service and logger are required")
 	}
 	return &Handler{service: service, logger: logger}, nil
+}
+
+// WithDevMode enables the development-only endpoints (backtest series, ADR-0020) and returns the handler.
+func (h *Handler) WithDevMode(devMode bool) *Handler {
+	h.devMode = devMode
+	return h
 }
 
 // RegisterRoutes attaches the endpoints to the `/pipeline` group.
@@ -49,6 +63,16 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	group.GET("/runs/:run_id", h.GetRun)
 	for _, action := range []string{model.ActionPause, model.ActionResume, model.ActionCancel, model.ActionRetry} {
 		group.POST("/runs/:run_id/"+action, func(c *gin.Context) { h.control(c, action) })
+	}
+	group.GET("/offset-resets", h.ListOffsetResets)
+	group.POST("/offset-resets/preview", h.PreviewOffsetReset)
+	group.POST("/offset-resets", h.CreateOffsetReset)
+	backtests := group.Group("/backtests", httpserver.DevOnly(h.devMode))
+	backtests.GET("", h.ListBacktests)
+	backtests.POST("", h.CreateBacktest)
+	backtests.GET("/:series_id", h.GetBacktest)
+	for _, action := range []string{"pause", "resume", "cancel"} {
+		backtests.POST("/:series_id/"+action, func(c *gin.Context) { h.controlBacktest(c, action) })
 	}
 	group.GET("/documents", h.ListDocuments)
 	group.GET("/documents/:document_id", h.GetDocument)
@@ -201,6 +225,16 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineProcessingNotConfigured, "The Processing stage is not configured on the server.", nil)
 	case errors.Is(err, model.ErrEvaluationOutOfOrder):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineEvaluationOutOfOrder, "The evaluation time is earlier than the last completed evaluation.", nil)
+	case errors.Is(err, model.ErrIngestActive):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineIngestActive, "An ingest run is still active; reset the read point after it finishes.", nil)
+	case errors.Is(err, model.ErrWorkerUnavailable):
+		httpserver.WriteError(c, http.StatusServiceUnavailable, httpserver.ErrorCodeProcessorUnavailable, "The Processor or Kafka could not be reached.", nil)
+	case errors.Is(err, model.ErrBacktestNotFound):
+		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeBacktestNotFound, "The backtest series was not found.", nil)
+	case errors.Is(err, model.ErrBacktestNameTaken):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeBacktestNameTaken, "A backtest series with this name already exists.", nil)
+	case errors.Is(err, model.ErrBacktestControlConflict):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeBacktestControlConflict, "The series status does not allow this action.", nil)
 	case errors.Is(err, model.ErrRunNotFound):
 		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodePipelineRunNotFound, "The pipeline run was not found.", nil)
 	case errors.Is(err, model.ErrDocumentNotFound):
@@ -237,4 +271,128 @@ func pageMeta(number, size, total int64) httpserver.PageMeta {
 func isCanonicalUUID(value string) bool {
 	id, err := uuid.Parse(value)
 	return err == nil && id.Variant() == uuid.RFC4122 && id.String() == value
+}
+
+// offsetResetRequest is the body of the offset reset endpoints: `{target, at?, reason?}`.
+type offsetResetRequest struct {
+	Target string     `json:"target"`
+	At     *time.Time `json:"at"`
+	Reason string     `json:"reason"`
+}
+
+// PreviewOffsetReset returns where each partition would start reading after a reset, without storing it.
+func (h *Handler) PreviewOffsetReset(c *gin.Context) {
+	var request offsetResetRequest
+	if err := httpserver.DecodeJSONBody(c.Request, &request); err != nil {
+		h.writeError(c, "decode offset reset preview failed", err)
+		return
+	}
+	reset, err := h.service.PreviewOffsetReset(c.Request.Context(), request.Target, request.At)
+	if err != nil {
+		h.writeError(c, "preview offset reset failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, reset)
+}
+
+// CreateOffsetReset stores a reset; the next INGEST run reads from it.
+func (h *Handler) CreateOffsetReset(c *gin.Context) {
+	var request offsetResetRequest
+	if err := httpserver.DecodeJSONBody(c.Request, &request); err != nil {
+		h.writeError(c, "decode offset reset failed", err)
+		return
+	}
+	reset, err := h.service.CreateOffsetReset(c.Request.Context(), request.Target, request.At, request.Reason)
+	if err != nil {
+		h.writeError(c, "create offset reset failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusCreated, reset)
+}
+
+// ListOffsetResets returns the most recent resets, newest first.
+func (h *Handler) ListOffsetResets(c *gin.Context) {
+	resets, err := h.service.ListOffsetResets(c.Request.Context())
+	if err != nil {
+		h.writeError(c, "list offset resets failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, resets)
+}
+
+// backtestRequest is the body of `POST /backtests`.
+type backtestRequest struct {
+	Name      string     `json:"name"`
+	From      *time.Time `json:"from"`
+	To        *time.Time `json:"to"`
+	StepHours *int64     `json:"step_hours"`
+}
+
+// BacktestResponse is a series with its progress.
+type BacktestResponse struct {
+	model.BacktestSeries
+	Total     int64 `json:"total"`
+	Completed int64 `json:"completed"`
+}
+
+// newBacktestResponse adds progress counters to a series.
+func newBacktestResponse(series model.BacktestSeries) BacktestResponse {
+	return BacktestResponse{BacktestSeries: series, Total: series.Total(), Completed: series.Completed()}
+}
+
+// CreateBacktest accepts `{name, from, to, step_hours?}`; step_hours defaults to 6.
+func (h *Handler) CreateBacktest(c *gin.Context) {
+	var request backtestRequest
+	if err := httpserver.DecodeJSONBody(c.Request, &request); err != nil {
+		h.writeError(c, "decode backtest failed", err)
+		return
+	}
+	if request.From == nil || request.To == nil {
+		h.writeError(c, "invalid backtest", model.NewValidationError("from", "from and to are required"))
+		return
+	}
+	step := int64(6)
+	if request.StepHours != nil {
+		step = *request.StepHours
+	}
+	series, err := h.service.CreateBacktest(c.Request.Context(), request.Name, *request.From, *request.To, step)
+	if err != nil {
+		h.writeError(c, "create backtest failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusCreated, newBacktestResponse(series))
+}
+
+// ListBacktests returns the most recent series, newest first.
+func (h *Handler) ListBacktests(c *gin.Context) {
+	all, err := h.service.ListBacktests(c.Request.Context())
+	if err != nil {
+		h.writeError(c, "list backtests failed", err)
+		return
+	}
+	items := make([]BacktestResponse, 0, len(all))
+	for _, series := range all {
+		items = append(items, newBacktestResponse(series))
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, items)
+}
+
+// GetBacktest returns one series.
+func (h *Handler) GetBacktest(c *gin.Context) {
+	series, err := h.service.GetBacktest(c.Request.Context(), c.Param("series_id"))
+	if err != nil {
+		h.writeError(c, "get backtest failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, newBacktestResponse(series))
+}
+
+// controlBacktest pauses, resumes or cancels a series.
+func (h *Handler) controlBacktest(c *gin.Context, action string) {
+	series, err := h.service.ControlBacktest(c.Request.Context(), c.Param("series_id"), action)
+	if err != nil {
+		h.writeError(c, "backtest control failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusAccepted, newBacktestResponse(series))
 }

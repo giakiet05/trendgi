@@ -31,7 +31,7 @@ type Module struct {
 const scheduleCheckInterval = 30 * time.Second
 
 // NewModule wires repositories, the worker client, the service and the handler without I/O.
-func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, processing config.ProcessingConfig, tracker config.ScraperConfig) (*Module, error) {
+func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, processing config.ProcessingConfig, tracker config.ScraperConfig, devMode bool) (*Module, error) {
 	if database == nil || logger == nil {
 		return nil, errors.New("MongoDB database and logger are required")
 	}
@@ -43,12 +43,20 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create document repository: %w", err)
 	}
+	resets, err := pipelinemongo.NewOffsetResetRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create offset reset repository: %w", err)
+	}
+	backtests, err := pipelinemongo.NewBacktestRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create backtest repository: %w", err)
+	}
 	worker, err := remote.NewWorkerClient(processor.URL, processor.RequestTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("create processor worker client: %w", err)
 	}
 	svc, err := service.New(runs, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval,
-		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing)})
+		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing), Resets: resets, Backtests: backtests})
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline service: %w", err)
 	}
@@ -56,7 +64,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline handler: %w", err)
 	}
-	return &Module{handler: handler, service: svc, schedule: processor.IngestSchedule}, nil
+	return &Module{handler: handler.WithDevMode(devMode), service: svc, schedule: processor.IngestSchedule}, nil
 }
 
 // RegisterRoutes attaches the endpoints to the supplied `/pipeline` group.

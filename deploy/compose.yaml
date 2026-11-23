@@ -148,6 +148,8 @@ services:
     environment: &server-environment
       <<: *processing-environment
       APP_ENV: production
+      # System mode (ADR-0020): "dev" exposes development-only features (backtest series); set APP_MODE=dev in deploy/.env.
+      APP_MODE: ${APP_MODE:-production}
       MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user (deploy/scripts/provision-server.js) and set SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
       MONGODB_CONNECT_TIMEOUT: 10s

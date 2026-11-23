@@ -152,16 +152,16 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/pipeline');await page.getByRole('button',{name:'Evaluate at…'}).click();
     const now=new Date(Date.now()-5*60_000),local=new Date(now.getTime()-now.getTimezoneOffset()*60_000).toISOString().slice(0,16);
     await page.getByLabel('Evaluation time T').fill(local);await page.getByRole('button',{name:'Start evaluation'}).click();
-    await expect(page).toHaveURL(/\/admin\/pipeline\/runs\//);await expect(page.getByRole('heading',{level:1})).toContainText('Evaluate');
+    await expect(page).toHaveURL(/\/admin\/processing\/runs\//);await expect(page.getByRole('heading',{level:1})).toContainText('Evaluate');
     await expect(page.locator('.ci-step').filter({hasText:'Evaluate trends'})).toContainText('Completed',{timeout:30000});
     await expect(page.locator('.ci-step').filter({hasText:'Analyze trends'})).toContainText('Completed',{timeout:30000});
     await page.goto('/user/trends');await expect(page.getByRole('heading',{level:1,name:'Trends'})).toBeVisible();await expect(page.locator('tbody tr').first()).toBeVisible();
   });
 
   test('runs a pipeline: pause at the step boundary, resume, cancel, retry and open documents',async({page})=>{
-    await page.goto('/admin/pipeline');await expect(page.getByRole('heading',{level:1,name:'Pipeline'})).toBeVisible();
+    await page.goto('/admin/pipeline');await expect(page.getByRole('heading',{level:1,name:'Processing runs'})).toBeVisible();
     await expect(page.getByRole('heading',{name:'Kafka backlog'})).toBeVisible();await expect(page.locator('.detail-pair').filter({hasText:'Pending events'})).toContainText(/[1-9]/);
-    await page.getByRole('button',{name:'Run ingest'}).click();await expect(page).toHaveURL(/\/admin\/pipeline\/runs\//);
+    await page.getByRole('button',{name:'Run ingest'}).click();await expect(page).toHaveURL(/\/admin\/processing\/runs\//);
     await expect(page.getByRole('region',{name:'Processing',exact:true})).toContainText('Cluster documents');
     await page.getByRole('button',{name:'Pause after this step'}).click();
     await expect(page.getByRole('button',{name:'Resume'})).toBeVisible({timeout:10000});
@@ -179,7 +179,7 @@ test.describe('complete demo workspace',()=>{
     await expect(page.getByRole('link',{name:'Documents built by this run'})).toBeVisible();
     await page.goto('/admin/pipeline/documents');const first=page.locator('tbody .record-row').first();await first.locator('.record-title').click();
     await expect(page.getByRole('heading',{name:'Text provenance'})).toBeVisible();
-    await page.goto('/admin/processor');await expect(page).toHaveURL(/\/admin\/pipeline$/);
+    await page.goto('/admin/processor');await expect(page).toHaveURL(/\/admin\/processing$/);
   });
 
   test('supports theme, mobile keyboard navigation and scoped reset',async({page})=>{

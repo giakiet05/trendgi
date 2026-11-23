@@ -53,13 +53,13 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build scraper module: %w", err))
 	}
 
-	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Processing, cfg.Scrapers)
+	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Processing, cfg.Scrapers, cfg.Mode == config.ModeDev)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build pipeline module: %w", err))
 	}
 
-	analyticsHandler, err := analytics.NewModule(mongoClient.Database(), logger)
+	analyticsHandler, err := analytics.NewModule(mongoClient.Database(), logger, cfg.Mode == config.ModeDev)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build analytics module: %w", err))
@@ -84,6 +84,7 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		)
 	}
 	api := router.Group("/api/v1")
+	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode)})
 	if err := scraperModule.RegisterRoutes(api.Group("/scrapers")); err != nil {
 		return nil, closeMongoAfterBuildFailure(
 			mongoClient,

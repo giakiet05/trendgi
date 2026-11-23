@@ -25,7 +25,7 @@ type RunStore interface {
 	Latest(context.Context) (*model.PipelineRun, error)
 	Active(context.Context) (*model.PipelineRun, error)
 	LatestCompletedIngest(context.Context) (*model.PipelineRun, error)
-	LatestEvaluatedAt(context.Context) (*time.Time, error)
+	LatestEvaluatedAt(context.Context, string) (*time.Time, error)
 	Save(context.Context, model.PipelineRun) (model.PipelineRun, error)
 	RequestControl(context.Context, string, int64, string, time.Time) (model.PipelineRun, error)
 	FindScheduled(context.Context, model.Kind, time.Time) (*model.PipelineRun, error)
@@ -44,6 +44,7 @@ type Worker interface {
 	Get(context.Context, string) (model.JobSnapshot, error)
 	Cancel(context.Context, string, int64) (model.JobSnapshot, error)
 	Watermarks(context.Context) ([]model.Watermark, error)
+	OffsetsAt(context.Context, string) ([]model.PartitionOffset, error)
 }
 
 // Options bounds tracker timing.
@@ -54,6 +55,10 @@ type Options struct {
 	UnavailableTimeout time.Duration
 	// Processing is snapshotted into new runs; nil disables the Processing stage and EVALUATE runs.
 	Processing *model.ProcessingParameters
+	// Resets stores Kafka read-point resets; nil disables them and INGEST continues from the last ingest run.
+	Resets OffsetResetStore
+	// Backtests stores backtest series (dev mode, ADR-0020); nil disables them.
+	Backtests BacktestStore
 }
 
 // Service creates, controls and reconciles pipeline runs.
@@ -96,7 +101,7 @@ func (s *Service) CreateRun(ctx context.Context, commandID string, kind model.Ki
 		if s.options.Processing == nil {
 			return model.PipelineRun{}, false, model.ErrProcessingNotConfigured
 		}
-		latest, err := s.runs.LatestEvaluatedAt(ctx)
+		latest, err := s.runs.LatestEvaluatedAt(ctx, "")
 		if err != nil {
 			return model.PipelineRun{}, false, err
 		}
@@ -262,7 +267,7 @@ func (s *Service) Summary(ctx context.Context) (model.RunSummary, error) {
 		return model.RunSummary{}, err
 	}
 	summary := model.RunSummary{Data: data, LatestRun: latest, ActiveRun: active}
-	previous, err := s.runs.LatestCompletedIngest(ctx)
+	offsets, err := s.readFrom(ctx)
 	if err != nil {
 		return model.RunSummary{}, err
 	}
@@ -270,10 +275,6 @@ func (s *Service) Summary(ctx context.Context) (model.RunSummary, error) {
 	if err != nil {
 		s.logger.WarnContext(ctx, "kafka backlog unavailable", "error", err)
 		return summary, nil
-	}
-	var offsets []model.Offset
-	if previous != nil && previous.Sealed != nil {
-		offsets = previous.Sealed.Offsets
 	}
 	summary.Backlog = model.ComputeBacklog(marks, offsets)
 	return summary, nil
@@ -308,6 +309,9 @@ func (s *Service) Run(ctx context.Context) {
 			if _, err := s.advance(ctx, run); err != nil && ctx.Err() == nil {
 				s.logger.WarnContext(ctx, "reconcile pipeline run failed", "run_id", run.ID, "error", err)
 			}
+		}
+		if err := s.advanceBacktests(ctx); err != nil && ctx.Err() == nil {
+			s.logger.WarnContext(ctx, "advance backtest series failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -542,14 +546,11 @@ func (s *Service) jobInput(ctx context.Context, run *model.PipelineRun, step mod
 		evaluated := run.EvaluatedAt.UTC().Format(time.RFC3339Nano)
 		input.EvaluatedAt = &evaluated
 	case step == model.StepSealInput && run.Kind == model.KindIngest:
-		previous, err := s.runs.LatestCompletedIngest(ctx)
+		from, err := s.readFrom(ctx)
 		if err != nil {
 			return nil, err
 		}
-		input.PreviousOffsets = []model.Offset{}
-		if previous != nil && previous.Sealed != nil {
-			input.PreviousOffsets = append(input.PreviousOffsets, previous.Sealed.Offsets...)
-		}
+		input.PreviousOffsets = from
 	case run.Kind == model.KindReprocess:
 		input.Criteria = criteriaInput(run.Criteria)
 	default:

@@ -99,7 +99,7 @@ export interface Offset { topic: string; partition: number; start_offset: number
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
 export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
 export interface PipelineStep { name: PipelineStepName; status: StepStatus; attempts: StepAttempt[] }
-export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
+export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
 export interface DocumentFlags { empty_text: boolean; short_text: boolean }
 export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; text_parts: { part: 'title' | 'text' | 'transcript' | 'ocr' | 'tags'; observation_id: string; chars?: number; truncated?: boolean }[]; char_length: number; flags: DocumentFlags; built_by_run_id: string; built_at: string }
 export interface ContentItem { id: string; source: Source; external_id: string; content_type: string; canonical_url: string; published_at: string | null; author_external_id: string | null; first_seen_at: string; last_seen_at: string; observation_count: number; latest_observation_id: string }
@@ -117,3 +117,13 @@ export function isActiveRun(status: RunStatus | undefined): boolean {
   return status !== undefined && ['QUEUED', 'RUNNING', 'PAUSE_REQUESTED', 'PAUSED', 'RESUME_REQUESTED', 'CANCEL_REQUESTED'].includes(status);
 }
 export type RunControlAction = 'pause' | 'resume' | 'cancel';
+/** System mode of the deployment (ADR-0020): `dev` exposes development-only features such as backtest series. */
+export interface SystemInfo { mode: 'dev' | 'production' }
+/** One partition of a Kafka read-point reset: where reading continued before and where it starts after. */
+export interface ResetPartition { topic: string; partition: number; low: number; high: number; before: number; after: number }
+/** A Kafka read-point reset; `at` is when events entered Kafka (close to collection time), not publication time. */
+export interface OffsetReset { id: string; requested_at: string; target: 'time' | 'earliest' | 'latest'; at: string | null; reason: string; partitions: ResetPartition[] }
+/** Status of a backtest series. */
+export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+/** A backtest series: EVALUATE runs at past times in its own topic namespace (`name`). */
+export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }

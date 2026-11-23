@@ -51,7 +51,7 @@ export function ScraperCards({ items }: { items: ScraperSummary[] }) {
         <div className={`tile-verdict ${health.tone}`}><span className={`health-dot ${health.tone}`}/>{health.label}</div>
       </div>
       {run && <div className="scraper-card-footer">
-        <Link className="tile-run" to={`/admin/runs/${run.id}`}><Badge value={run.status}/><Time value={run.finished_at ?? run.started_at ?? run.requested_at}/></Link>
+        <Link className="tile-run" to={`/admin/scrapers/runs/${run.id}`}><Badge value={run.status}/><Time value={run.finished_at ?? run.started_at ?? run.requested_at}/></Link>
       </div>}
     </RecordCard>;
   })}</div>;
@@ -61,7 +61,7 @@ export function ScraperCards({ items }: { items: ScraperSummary[] }) {
 export function RunFeed({ runs }: { runs: ScraperRun[] }) {
   if (!runs.length) return <p className="muted">No scraper run yet.</p>;
   return <ul className="run-feed">{runs.map(run => <li key={run.id}>
-    <Link to={`/admin/runs/${run.id}`} aria-label={`${sourceNames[run.source]} run ${run.id.slice(-8)}`}>
+    <Link to={`/admin/scrapers/runs/${run.id}`} aria-label={`${sourceNames[run.source]} run ${run.id.slice(-8)}`}>
       <span className="run-feed-main"><SourceBadge source={run.source}/><Badge value={run.status}/></span>
       <span className="run-feed-meta"><strong>{number(run.counts.items_published)}</strong> posts · {run.started_at ? elapsed(run.started_at, run.finished_at) : 'not started'} · <Time value={run.requested_at}/></span>
     </Link>

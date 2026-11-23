@@ -54,3 +54,34 @@ func TestWorkerClientMapsResponses(t *testing.T) {
 		t.Fatal("expected invalid URL error")
 	}
 }
+
+// TestWorkerClientOffsetsAt verifies the read-point query, decoding and failure mapping.
+func TestWorkerClientOffsetsAt(t *testing.T) {
+	var query string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query().Get("at")
+		switch query {
+		case "latest":
+			_, _ = w.Write([]byte(`{"partitions":[{"topic":"raw-news","partition":0,"offset":9}]}`))
+		case "broken":
+			_, _ = w.Write([]byte(`{"partitions":[{"topic":"","partition":0,"offset":9}]}`))
+		default:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer server.Close()
+	client, err := NewWorkerClient(server.URL, time.Second)
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
+	offsets, err := client.OffsetsAt(context.Background(), "latest")
+	if err != nil || len(offsets) != 1 || offsets[0].Offset != 9 {
+		t.Fatalf("offsets = %+v %v", offsets, err)
+	}
+	if _, err := client.OffsetsAt(context.Background(), "2026-11-01T00:00:00+07:00"); !errors.Is(err, model.ErrWorkerUnavailable) || query != "2026-11-01T00:00:00+07:00" {
+		t.Fatalf("expected 503 to map to unavailable with the time passed through, got %v (%q)", err, query)
+	}
+	if _, err := client.OffsetsAt(context.Background(), "broken"); !errors.Is(err, model.ErrWorkerUnavailable) {
+		t.Fatalf("expected invalid offsets to be rejected, got %v", err)
+	}
+}

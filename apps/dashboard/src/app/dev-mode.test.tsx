@@ -1,0 +1,141 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { AppProviders, queryClient } from './context';
+import { AppLayout } from './layout';
+import { MovedTo } from './moved';
+import { fetchAnalytics } from '../data/analytics-api';
+import { setAnalyticsNamespace } from '../data/namespace';
+import { OffsetResetPanel } from '../features/pipeline/offset-reset';
+import { BacktestsPage } from '../features/pipeline/backtests';
+
+const series = { id: 's1', name: 'nov-week', from: '2026-11-01T00:00:00Z', to: '2026-11-02T00:00:00Z', step_hours: 6, status: 'RUNNING', next_at: null,
+  run_ids: ['r1'], active_run_id: 'r1', error: '', created_at: '2026-11-23T00:00:00Z', updated_at: '2026-11-23T00:00:00Z', finished_at: null, total: 5, completed: 0 };
+const preview = { id: '', requested_at: '2026-11-23T00:00:00Z', target: 'latest', at: null, reason: '', partitions: [{ topic: 'raw-news', partition: 0, low: 0, high: 50, before: 10, after: 50 }] };
+
+/** Answer backend calls by path; records every request for assertions. */
+function backend(mode: 'dev' | 'production') {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    const data = url.startsWith('/api/v1/system/info') ? { mode }
+      : url.includes('/backtests') ? (init?.method === 'POST' ? series : [series])
+        : url.includes('/offset-resets') ? (init?.method === 'POST' ? preview : [])
+          : {};
+    return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return calls;
+}
+
+/** Show the current path so redirects can be asserted. */
+function Where() { const { pathname, search } = useLocation(); return <output>{pathname}{search}</output>; }
+
+beforeEach(() => {
+  queryClient.clear();
+  localStorage.clear();
+  sessionStorage.clear();
+  localStorage.setItem('thesis.dashboard.mode', 'hybrid');
+  setAnalyticsNamespace(null);
+});
+
+describe('system mode', () => {
+  it('shows the DEV pill and dev-only navigation in dev mode', async () => {
+    backend('dev');
+    render(<AppProviders><MemoryRouter initialEntries={['/admin/overview']}><Routes><Route element={<AppLayout/>}><Route path="/admin/overview" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
+    expect(await screen.findByText('DEV')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Backtests/ }).length).toBeGreaterThan(0);
+    expect(screen.getByText('Collection')).toBeInTheDocument();
+  });
+
+  it('hides dev-only features in production mode', async () => {
+    const calls = backend('production');
+    render(<AppProviders><MemoryRouter initialEntries={['/admin/overview']}><Routes><Route element={<AppLayout/>}><Route path="/admin/overview" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
+    await waitFor(() => expect(calls.some(call => call.url === '/api/v1/system/info')).toBe(true));
+    expect(screen.queryByText('DEV')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Backtests/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Runs/ })).toHaveAttribute('href', '/admin/processing');
+  });
+
+  it('selects a backtest series from ?namespace= on the user pages', async () => {
+    backend('dev');
+    render(<AppProviders><MemoryRouter initialEntries={['/user/trends?namespace=nov-week']}><Routes><Route element={<AppLayout/>}><Route path="/user/trends" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
+    expect(await screen.findByText('nov-week', { selector: 'strong' })).toBeInTheDocument();
+  });
+});
+
+describe('moved admin routes', () => {
+  it.each([
+    ['/admin/pipeline/runs/abc?x=1', '/admin/processing/runs/abc?x=1'],
+    ['/admin/runs/r1', '/admin/scrapers/runs/r1'],
+  ])('redirects %s to %s', async (from, to) => {
+    render(<MemoryRouter initialEntries={[from]}><Routes>
+      <Route path="/admin/pipeline/*" element={<MovedTo from="/admin/pipeline" to="/admin/processing"/>}/>
+      <Route path="/admin/runs/*" element={<MovedTo from="/admin/runs" to="/admin/scrapers/runs"/>}/>
+      <Route path="*" element={<Where/>}/>
+    </Routes></MemoryRouter>);
+    expect(await screen.findByText(to)).toBeInTheDocument();
+  });
+});
+
+describe('analytics namespace', () => {
+  it('reads a series snapshot only when a namespace is given', async () => {
+    const calls = backend('dev');
+    await fetchAnalytics(undefined, null);
+    await fetchAnalytics(undefined, 'nov week');
+    expect(calls.map(call => call.url)).toEqual(['/api/v1/analytics/snapshot', '/api/v1/analytics/snapshot?namespace=nov%20week']);
+  });
+});
+
+describe('offset reset', () => {
+  it('previews before confirming and sends the chosen target', async () => {
+    const calls = backend('production');
+    render(<AppProviders><MemoryRouter><OffsetResetPanel disabled={false}/></MemoryRouter></AppProviders>);
+    fireEvent.click(await screen.findByRole('button', { name: /Reset read point/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Latest' }));
+    expect(screen.getByRole('button', { name: 'Confirm reset' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText('40 skipped')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+    await waitFor(() => expect(calls.some(call => call.url === '/api/v1/pipeline/offset-resets' && call.init?.method === 'POST')).toBe(true));
+    const body = JSON.parse(String(calls.find(call => call.url === '/api/v1/pipeline/offset-resets/preview')?.init?.body));
+    expect(body).toMatchObject({ target: 'latest', at: null });
+  });
+
+  it('is disabled while an ingest run is active', async () => {
+    backend('production');
+    render(<AppProviders><MemoryRouter><OffsetResetPanel disabled/></MemoryRouter></AppProviders>);
+    expect(await screen.findByRole('button', { name: /Reset read point/ })).toBeDisabled();
+  });
+});
+
+describe('backtests page', () => {
+  it('lists series with progress and a link to their results', async () => {
+    backend('dev');
+    render(<AppProviders><MemoryRouter><BacktestsPage/></MemoryRouter></AppProviders>);
+    expect(await screen.findByText('nov-week')).toBeInTheDocument();
+    expect(screen.getByText(/0\/5 runs/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View results' })).toHaveAttribute('href', '/user/trends?namespace=nov-week');
+  });
+
+  it('validates the form before creating a series', async () => {
+    const calls = backend('dev');
+    render(<AppProviders><MemoryRouter><BacktestsPage/></MemoryRouter></AppProviders>);
+    fireEvent.click(await screen.findByRole('button', { name: /New series/ }));
+    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
+    expect(screen.getByText(/3-40 lowercase/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'nov-week-2' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01T00:00' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-02T00:00' } });
+    expect(screen.getByText(/^5 runs/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
+    await waitFor(() => expect(calls.some(call => call.url === '/api/v1/pipeline/backtests' && call.init?.method === 'POST')).toBe(true));
+  });
+
+  it('explains that backtests need dev mode', async () => {
+    backend('production');
+    render(<AppProviders><MemoryRouter><BacktestsPage/></MemoryRouter></AppProviders>);
+    expect(await screen.findByText(/APP_MODE=dev/)).toBeInTheDocument();
+  });
+});

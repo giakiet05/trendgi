@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Link, Navigate, useRouteError } from 'react-router';
+import { MovedTo } from './moved';
 import { AppLayout } from './layout';
 import { Button, Empty, ErrorBox } from '../components/ui';
 import { resetDemo } from '../data/demo-store';
@@ -22,6 +23,8 @@ const PipelineDocument=lazy(()=>import('../features/pipeline/documents').then(m=
 const PipelineRun=lazy(()=>import('../features/pipeline/pages').then(m=>({default:m.PipelineRunPage})));
 const KeywordProposals=lazy(()=>import('../features/proposals/page').then(m=>({default:m.KeywordProposalsPage})));
 const System=lazy(()=>import('../features/system/page').then(m=>({default:m.SystemPage})));
+const Backtests=lazy(()=>import('../features/pipeline/backtests').then(m=>({default:m.BacktestsPage})));
+
 
 /** Render a recoverable error screen without showing stack traces or raw payloads. */
 function RouteError() { const error=useRouteError();return <div className="fatal-error"><h1>Unable to open this page</h1><ErrorBox error={error instanceof Error?new Error('The displayed data is invalid or a resource could not be loaded.'):null}/><p>Reload this page. If the demo store is invalid, reset it before continuing.</p><div className="row-actions"><Button onClick={()=>window.location.reload()}>Reload</Button><Button variant="secondary" onClick={()=>{resetDemo();window.location.assign('/user/overview');}}>Reset demo data</Button><Link className="text-link" to="/user/overview">Back to overview</Link></div></div>; }
@@ -33,7 +36,9 @@ export const router=createBrowserRouter([{path:'/',element:<AppFrame/>,errorElem
   {index:true,element:<Navigate replace to="/user/overview"/>},
   {path:'user',element:<Navigate replace to="/user/overview"/>},{path:'admin',element:<Navigate replace to="/admin/overview"/>},
   {path:'user/overview',element:<UserOverview/>},{path:'user/trends',element:<Trends/>},{path:'user/trends/:id',element:<Trend/>},{path:'user/topics',element:<Topics/>},{path:'user/topics/:id',element:<Topic/>},{path:'user/items',element:<Items/>},{path:'user/items/:id',element:<Item/>},
-  {path:'admin/overview',element:<AdminOverview/>},{path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/:source',element:<Scraper/>},{path:'admin/runs',element:<Runs/>},{path:'admin/runs/:id',element:<Run/>},
-  {path:'admin/pipeline',element:<Pipeline/>},{path:'admin/pipeline/runs/:id',element:<PipelineRun/>},{path:'admin/pipeline/documents',element:<PipelineDocuments/>},{path:'admin/pipeline/documents/:id',element:<PipelineDocument/>},{path:'admin/processor/*',element:<Navigate replace to="/admin/pipeline"/>},{path:'admin/processor',element:<Navigate replace to="/admin/pipeline"/>},{path:'admin/keyword-proposals',element:<KeywordProposals/>},{path:'admin/system',element:<System/>},
+  {path:'admin/overview',element:<AdminOverview/>},{path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/runs',element:<Runs/>},{path:'admin/scrapers/runs/:id',element:<Run/>},{path:'admin/scrapers/:source',element:<Scraper/>},
+  {path:'admin/processing',element:<Pipeline/>},{path:'admin/processing/runs/:id',element:<PipelineRun/>},{path:'admin/processing/documents',element:<PipelineDocuments/>},{path:'admin/processing/documents/:id',element:<PipelineDocument/>},{path:'admin/processing/backtests',element:<Backtests/>},
+  {path:'admin/runs/*',element:<MovedTo from="/admin/runs" to="/admin/scrapers/runs"/>},{path:'admin/pipeline/*',element:<MovedTo from="/admin/pipeline" to="/admin/processing"/>},{path:'admin/processor/*',element:<Navigate replace to="/admin/processing"/>},
+  {path:'admin/keyword-proposals',element:<KeywordProposals/>},{path:'admin/system',element:<System/>},
   {path:'*',element:<Empty title="Page not found" action={<Link className="button primary" to="/user/overview">Back to overview</Link>}/>},
 ]}]);

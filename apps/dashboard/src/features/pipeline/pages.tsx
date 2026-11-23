@@ -8,6 +8,7 @@ import { RecordRow } from '../../components/records';
 import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
 import { palette } from '../../components/charts';
 import { kindIcons, stepIcons } from './icons';
+import { OffsetResetPanel } from './offset-reset';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source } from '../../data/contracts';
@@ -88,10 +89,10 @@ export function PipelinePage() {
   const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal), refetchInterval: query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? POLL_MS : false });
   const data = summary.data, latest = data?.documents.at(-1), active = data?.active_run;
   return <>
-    <PageHeading title="Pipeline" description="Each step is one Processor job; runs can be paused between steps, cancelled or retried."
+    <PageHeading title="Processing runs" description="Each step is one Processor job; runs can be paused between steps, cancelled or retried."
       action={<StartActions disabled={Boolean(active)}/>}/>
     <QueryState query={summary}>{data && <>
-      {active && <Notice>Run <Link className="text-link" to={`/admin/pipeline/runs/${active.id}`}>{runLabel(active)}</Link> is {active.status.toLowerCase().replaceAll('_', ' ')}. Only one pipeline runs at a time.</Notice>}
+      {active && <Notice>Run <Link className="text-link" to={`/admin/processing/runs/${active.id}`}>{runLabel(active)}</Link> is {active.status.toLowerCase().replaceAll('_', ' ')}. Only one pipeline runs at a time.</Notice>}
       <ol className="data-flow" aria-label="Stored data, from raw events to analysis documents">
         <li><Database size={18}/><strong>{number(data.observations)}</strong><span>raw observations</span><small>one per accepted Kafka event</small></li>
         <li aria-hidden="true" className="flow-arrow"><ArrowRight size={18}/></li>
@@ -100,16 +101,17 @@ export function PipelinePage() {
         <li><FileText size={18}/><strong>{latest ? number(latest.documents) : '0'}</strong><span>analysis documents{latest ? ` (${latest.version})` : ''}</span><small>{latest ? `${number(latest.empty_text)} empty · ${number(latest.short_text)} short, kept and flagged` : 'no documents built yet'}</small></li>
       </ol>
       <BacklogPanel backlog={data.backlog}/>
+      <OffsetResetPanel disabled={active?.kind === 'INGEST'}/>
     </>}</QueryState>
-    <Panel title="Run history" action={<Link className="button secondary" to="/admin/pipeline/documents"><FileText size={15}/>Browse documents</Link>}>
+    <Panel title="Run history" action={<Link className="button secondary" to="/admin/processing/documents"><FileText size={15}/>Browse documents</Link>}>
       <div className="filters">
         <Field label="Kind"><select value={filters.params.get('kind') || ''} onChange={e => filters.set('kind', e.target.value)}><option value="">All kinds</option><option value="INGEST">Ingest</option><option value="REPROCESS">Reprocess</option><option value="EVALUATE">Evaluate</option></select></Field>
         <Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status', e.target.value)}><option value="">All statuses</option>{['RUNNING', 'PAUSED', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].map(s => <option key={s} value={s}>{s}</option>)}</select></Field>
       </div>
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
         <div className="table-wrap"><table><thead><tr><th>Run</th><th>Status</th><th>Steps</th><th>Output</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
-          {runs.data.items.map(run => { const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/pipeline/runs/${run.id}`}>
-            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><Link className="record-title" to={`/admin/pipeline/runs/${run.id}`}>{runLabel(run)}</Link><small>{run.preprocessing_version ? `Preprocessing ${run.preprocessing_version}` : 'Version pending'}</small></div></div></td>
+          {runs.data.items.map(run => { const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/processing/runs/${run.id}`}>
+            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><Link className="record-title" to={`/admin/processing/runs/${run.id}`}>{runLabel(run)}</Link><small>{run.preprocessing_version ? `Preprocessing ${run.preprocessing_version}` : 'Version pending'}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">backtest {run.parameters.topic_namespace}</span></>}</small></div></div></td>
             <td><Badge value={run.status}/></td>
             <td><StepDots steps={steps}/></td>
             <td className="muted">{runOutput(run)}</td>
@@ -157,7 +159,7 @@ function StartActions({ disabled }: { disabled: boolean }) {
   const create = useMutation({
     mutationFn: ({ kind, criteria, evaluatedAt = null }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1]; evaluatedAt?: string | null }) =>
       pipelineApi(mode).create(kind, criteria, uuid(), evaluatedAt),
-    onSuccess: run => { setOpen(false); setEvaluateOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/pipeline/runs/${run.id}`); },
+    onSuccess: run => { setOpen(false); setEvaluateOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/processing/runs/${run.id}`); },
   });
   /** Evaluate trends at a past time T (backtest); T must not be earlier than the last completed evaluation. */
   function evaluate() {
@@ -201,7 +203,7 @@ export function PipelineRunPage() {
   const query = useQuery({ queryKey: ['pipeline', mode, 'run', id], queryFn: ({ signal }) => pipelineApi(mode).run(id, signal), refetchInterval: q => visible && isActiveRun(q.state.data?.status) ? POLL_MS : false });
   const run = query.data;
   return <>
-    <BackLink to="/admin/pipeline">Pipeline</BackLink>
+    <BackLink to="/admin/processing">Processing runs</BackLink>
     <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? `Requested ${date(run.requested_at)}${run.preprocessing_version ? ` · preprocessing ${run.preprocessing_version}` : ''}${run.sealed?.evaluated_at ? ` · evaluated at ${date(run.sealed.evaluated_at)}` : ''}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
     <QueryState query={query}>{run && <RunView run={run}/>}</QueryState>
   </>;
@@ -238,7 +240,7 @@ function RunView({ run }: { run: PipelineRun }) {
         <dt>Last seen until</dt><dd>{date(run.criteria.last_seen_until)} (exclusive)</dd>
         <dt>Sources</dt><dd>{run.criteria.sources?.length ? run.criteria.sources.map(s => sourceNames[s] ?? s).join(', ') : 'All sources'}</dd>
       </dl>}
-      {stepCounts(run, 'BUILD_DOCUMENTS') && <Link className="button secondary" to={`/admin/pipeline/documents?run_id=${run.id}`}><FileText size={15}/>Documents built by this run</Link>}
+      {stepCounts(run, 'BUILD_DOCUMENTS') && <Link className="button secondary" to={`/admin/processing/documents?run_id=${run.id}`}><FileText size={15}/>Documents built by this run</Link>}
     </Panel>
   </>;
 }
