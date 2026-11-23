@@ -14,6 +14,10 @@
 #       and print the summary of all experiments under experiments/lab/runs/.
 #   experiments/lab/lab.sh summary
 #       Print the summary table again.
+#   experiments/lab/lab.sh detect --name <report> [--grid full|production] [--runs-file <runs.jsonl>]
+#       Score trend detectors on the detect-series-v3 backtest into experiments/trend-detection/reports/<report>/
+#       {full,first-half,second-half}. Runs the working tree's processor code mounted over the image's package,
+#       so Python-only changes need no image rebuild. --grid production scores only the production setting.
 #
 # The pipeline database is only read (snapshot). Results: experiments/lab/runs/<experiment>/.
 set -euo pipefail
@@ -66,6 +70,23 @@ case "${1:-}" in
     ;;
   summary)
     summary
+    ;;
+  detect)
+    shift
+    report="" grid="full" runs="detect-series-v3/runs.jsonl"
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --name) report="$2"; shift 2 ;;
+        --grid) grid="$2"; shift 2 ;;
+        --runs-file) runs="$2"; shift 2 ;;
+        *) echo "unknown detect option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$report" ]] || { echo "--name is required" >&2; exit 2; }
+    # The image's installed package is shadowed by the working tree, read-only.
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      -v "$PWD/experiments/trend-detection:/td" processor lab detect --runs-file "/output/$runs" --events /td/events.json \
+      --output "/td/reports/$report" --grid "$grid" --split-at 2026-10-28T00:00:00+07:00
     ;;
   *)
     sed -n '2,18p' "$0" >&2

@@ -1,0 +1,7 @@
+event,runs_measured,holding_topics,main_topics,main_topic_changes,median_main_share,main_sequence
+organ_donation,29,1,1,0,0.99,3e936875*29
+iphone_duo,29,1,1,0,0.963,1e4a08ee*29
+bigbang,29,2,2,3,0.986,e1e45f19*16 da50a30c*3 e1e45f19*1 da50a30c*9
+california_fitness,29,1,1,0,0.989,0615ed4a*29
+halloween,29,1,1,0,0.938,86919215*29
+olympia,26,3,3,4,0.986,974cad80*1 0615ed4a*2 974cad80*4 0615ed4a*1 a218fce5*18

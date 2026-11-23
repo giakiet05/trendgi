@@ -17,7 +17,7 @@ export function topicTitle(topic: Pick<Topic, 'name' | 'analysis'>): string { re
 export function llmTopicCategory(topic: Pick<Topic, 'analysis'>): TopicTab {
   const analysis = topic.analysis;
   if (!analysis) return 'UNANALYZED';
-  if (analysis.flagged || analysis.scope === 'COMMERCIAL' || analysis.scope === 'CHITCHAT') return 'NOISE';
+  if (analysis.flagged || analysis.scope === 'NOISE' || analysis.scope === 'COMMERCIAL' || analysis.scope === 'CHITCHAT') return 'NOISE';
   if (analysis.scope === 'GENERAL') return 'GENERAL';
   if (analysis.scope === 'EVENT') return 'EVENT';
   return 'UNANALYZED';
@@ -39,6 +39,7 @@ export function topicCategory(topic: Pick<Topic, 'analysis' | 'category_override
  */
 export function noiseReason(topic: Pick<Topic, 'analysis' | 'category_override'>): string {
   if (topic.category_override?.value === 'NOISE') return 'Marked as noise';
+  if (topic.analysis?.scope === 'NOISE') return 'Noise';
   if (topic.analysis?.scope === 'COMMERCIAL') return 'Commercial / ad';
   if (topic.analysis?.scope === 'CHITCHAT') return 'Chit-chat';
   if (topic.analysis?.flagged || topic.analysis?.coherence === 'INCOHERENT') return 'Incoherent cluster';
@@ -140,11 +141,13 @@ export const detectionReasons: Record<string, string> = {
   TOO_FEW_CHANNELS: 'Too few independent channels post about it.',
   CHANNELS_UNKNOWN: 'Authors of some posts are unknown, so the channel count is undecided.',
   FLAGGED_INCOHERENT: 'The topic mixes unrelated posts (flagged by the LLM), so it is not opened as a trend.',
+  GENERAL_SCOPE: 'The topic is an ongoing general subject, not a specific event, so it is not opened as a trend.',
+  BELOW_GENERAL_THRESHOLD: 'Posts are above the usual level, but not enough for an ongoing general subject.',
   BASELINE_UNOBSERVED: 'No posts were collected in one or more of the earlier baseline windows.',
   BASELINE_THIN: 'Too few total posts were collected in one of the earlier windows to form a reliable baseline.',
   COLLECTION_GAP: 'Nothing was collected in one of the earlier windows.',
 };
-export const gateNames: Record<string, string> = { coverage: 'History', volume: 'Posts', channels: 'Channels', coherent: 'Coherent' };
+export const gateNames: Record<string, string> = { coverage: 'History', volume: 'Posts', channels: 'Channels', coherent: 'Coherent', scope: 'Event scope' };
 
 /** Format a Poisson z-score or expected baseline count to one decimal place, preserving missing values. */
 export function formatDecimal(value: number | null | undefined): string {

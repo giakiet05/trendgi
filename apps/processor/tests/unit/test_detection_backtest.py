@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from trend_processor.detection_backtest import (
+    PRODUCTION_GRID,
     Event,
     RunSnapshot,
     TopicSnapshot,
@@ -18,7 +19,9 @@ from trend_processor.detection_backtest import (
     match_event,
     matching_events,
     pick_best,
+    scope_audit,
     score,
+    topic_continuity,
 )
 from trend_processor.lab import evaluation_series
 from trend_processor.processing.signals import Member
@@ -140,7 +143,8 @@ class SeriesTests(unittest.TestCase):
         """Only the concert surge after its start is detected by the default new setting."""
 
         runs = [run_at(START + 6 * HOUR * step, 40 if step >= 4 else 0) for step in range(8)]
-        summary, detail = evaluate_series(runs, [EVENT, CONTROL], grid={"z_threshold": (6.0,), "baseline_mode": ("count", "share")})
+        summary, detail = evaluate_series(runs, [EVENT, CONTROL], grid={"z_threshold": (6.0,), "baseline_mode": ("count", "share")},
+                                          scope_variants=())
         rows = {row["detector"]: row for row in summary}
         self.assertEqual(set(rows), {"old", "bertrend", "new:z_threshold=6.0,baseline_mode=count", "new:z_threshold=6.0,baseline_mode=share"})
         new = rows["new:z_threshold=6.0,baseline_mode=share"]
@@ -150,6 +154,74 @@ class SeriesTests(unittest.TestCase):
         self.assertTrue(default)
         self.assertTrue(all(row["event"] == "concert" and row["topic"] == "Concert" for row in default))
         self.assertEqual(len({tuple(row) for row in detail}), 1, "every detection row must share one column set")
+
+
+class ScopeTests(unittest.TestCase):
+    """GENERAL-scope variants, the scope audit and topic continuity on a synthetic series."""
+
+    def general_series(self) -> list[RunSnapshot]:
+        """The surge series with the concert topic scoped GENERAL by the LLM."""
+
+        runs = []
+        for step in range(8):
+            run = run_at(START + 6 * HOUR * step, 40 if step >= 4 else 0)
+            topics = tuple(TopicSnapshot(topic.topic_id, topic.name, topic.members, topic.event, topic.flagged,
+                                         scope="GENERAL" if topic.topic_id == "concert-topic" else "EVENT",
+                                         scope_probabilities={"GENERAL": 0.7, "EVENT": 0.3})
+                           for topic in run.topics)
+            runs.append(RunSnapshot(run.run_id, run.evaluated_at, run.params, run.selected, run.seed_channels, topics))
+        return runs
+
+    def test_scope_variants_are_scored(self) -> None:
+        """Blocking GENERAL loses the event; allowing keeps it; a low raised threshold keeps it too."""
+
+        summary, _detail = evaluate_series(self.general_series(), [EVENT, CONTROL], grid={"z_threshold": (6.0,)},
+                                           scope_variants=({"general_scope": "allow"}, {"general_scope": "block"},
+                                                           {"general_scope": "raise", "general_z_threshold": 8.0}))
+        rows = {row["detector"]: row for row in summary}
+        self.assertEqual(rows["scope:general_scope=allow"]["recall"], 1.0)
+        self.assertEqual(rows["scope:general_scope=block"]["recall"], 0.0)
+        self.assertEqual(rows["scope:general_scope=raise,general_z_threshold=8.0"]["recall"], 1.0)
+
+    def test_scope_audit_lists_opened_topics_with_their_scope(self) -> None:
+        """Every topic opened at the default setting appears once, with an empty review column."""
+
+        runs = self.general_series()
+        _summary, detail = evaluate_series(runs, [EVENT, CONTROL], grid={"z_threshold": (6.0,)},
+                                           scope_variants=({"general_scope": "allow"}, {"general_scope": "block"}))
+        audit = scope_audit(runs, detail)
+        self.assertEqual([row["topic_id"] for row in audit], ["concert-topic"])
+        self.assertEqual((audit[0]["scope"], audit[0]["event"], audit[0]["review_scope"]), ("GENERAL", "concert", ""))
+        self.assertEqual(audit[0]["scope_probabilities"], "GENERAL=0.70;EVENT=0.30")
+        self.assertTrue(all(row["scope"] in ("GENERAL", "EVENT") for row in detail))
+        self.assertFalse(any(row["detector"] == "scope:general_scope=block" for row in detail), "only the allow variant is kept")
+
+    def test_topic_continuity(self) -> None:
+        """An event that moves to a new topic ID counts one change; runs with few matching documents are skipped."""
+
+        def run(index: int, counts: dict[str, int]) -> RunSnapshot:
+            topics = tuple(TopicSnapshot(topic_id, topic_id, (), None, None, event_counts={"concert": count})
+                           for topic_id, count in counts.items())
+            return RunSnapshot(f"run-{index}", START + 6 * HOUR * index, PARAMS, (), frozenset(), topics)
+
+        runs = [run(0, {"a": 2}), run(1, {"a": 8, "b": 2}), run(2, {"a": 9, "b": 1}), run(3, {"b": 6, "a": 4})]
+        (row,) = topic_continuity(runs, [EVENT, CONTROL])
+        self.assertEqual((row["event"], row["runs_measured"], row["main_topics"], row["main_topic_changes"], row["holding_topics"]),
+                         ("concert", 3, 2, 1, 2))
+        self.assertEqual(row["median_main_share"], 0.8)
+        self.assertEqual(row["main_sequence"], "a*2 b*1")
+
+
+class GridTests(unittest.TestCase):
+    """The production grid is the single default setting, named like its row in the full grid."""
+
+    def test_production_grid_scores_only_the_default(self) -> None:
+        """One new-detector row whose name matches the full grid's default row."""
+
+        runs = [run_at(START + 6 * HOUR * step, 40 if step >= 4 else 0) for step in range(8)]
+        summary, _detail = evaluate_series(runs, [EVENT, CONTROL], PRODUCTION_GRID, scope_variants=())
+        names = [row["detector"] for row in summary if row["detector"].startswith("new:")]
+        self.assertEqual(names, ["new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()"])
 
 
 class EvaluationSeriesTests(unittest.TestCase):

@@ -166,10 +166,17 @@ class AnalyzerTests(unittest.TestCase):
         evidence = render_evidence(TOPIC)
         self.assertIn("Giá vàng hôm nay tăng mạnh", evidence)
         self.assertIn("tiktok: 80", evidence)
-        self.assertLess(len(evidence), 1100)
+        self.assertLess(len(evidence), 700, "posts are clipped to 400 characters")
         rich = TopicInput("topic-2", [("vàng", 0.5)], 50, {"news": 30, "threads": 20},
                           [TopicEvidencePost("Bản tin chiều 03/11", source="news", published_at="03/11", role="representative")])
         self.assertIn("[1] (representative | news | 03/11) Bản tin chiều 03/11", render_evidence(rich))
+        self.assertNotIn("Channels:", render_evidence(rich), "channel and day lines are optional")
+        spread = TopicInput("topic-3", [("nấu ăn", 0.5)], 40, {"tiktok": 40}, ["Món ngon hôm nay"],
+                            channels=3, top_channel_counts=(36, 3, 1), posts_per_day=(("01/11", 10), ("02/11", 30)))
+        evidence = render_evidence(spread)
+        self.assertIn("Channels: 3 distinct; largest channels: 36 (90%), 3 (8%), 1 (2%)", evidence)
+        self.assertIn("Posts per day: 01/11: 10, 02/11: 30", evidence)
+        self.assertLess(evidence.index("Posts per day"), evidence.index("Sample posts"))
         self.assertEqual(clean_key_points(["• Ý 1", "ý 1", "", "Ý 2", "Ý 3", "Ý 4", "Ý 5", "Ý 6"]),
                          ("Ý 1", "Ý 2", "Ý 3", "Ý 4", "Ý 5"))
         for question in QUESTIONS:
@@ -207,8 +214,8 @@ class PolicyTests(unittest.TestCase):
         stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
         self.assertIsNone(stored["flagged"])
         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
-                         (self.identity.key, "r", "topic-analysis-v3"))
-        for noise_scope in ("COMMERCIAL", "CHITCHAT"):
+                         (self.identity.key, "r", "topic-analysis-v5"))
+        for noise_scope in ("NOISE", "COMMERCIAL", "CHITCHAT"):
             noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
             self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
 

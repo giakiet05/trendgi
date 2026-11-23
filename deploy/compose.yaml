@@ -83,6 +83,9 @@ x-processing-environment: &processing-environment
   PROCESSING_DETECTION_BASELINE_DAYS: "3"
   PROCESSING_DETECTION_MIN_BASELINE_TOTAL: "50"
   PROCESSING_DETECTION_BASELINE_MODE: "share"
+  # Topics the LLM scoped GENERAL (ongoing subjects): allow, block, or raise (needs the GENERAL z threshold).
+  PROCESSING_DETECTION_GENERAL_SCOPE: "block"
+  PROCESSING_DETECTION_GENERAL_Z_THRESHOLD: "10"
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.

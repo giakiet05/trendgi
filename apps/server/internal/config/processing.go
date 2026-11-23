@@ -46,10 +46,17 @@ type DetectionConfig struct {
 	BaselineDays     int64
 	MinBaselineTotal int64
 	BaselineMode     string
+	// GeneralScope decides what happens to topics scoped GENERAL by the LLM: allow, block or raise.
+	GeneralScope string
+	// GeneralZThreshold is the z threshold of GENERAL topics when GeneralScope is raise.
+	GeneralZThreshold float64
 }
 
 // detectionModes are the accepted PROCESSING_DETECTION_BASELINE_MODE values.
 var detectionModes = map[string]bool{"count": true, "share": true}
+
+// generalScopes are the accepted PROCESSING_DETECTION_GENERAL_SCOPE values.
+var generalScopes = map[string]bool{"allow": true, "block": true, "raise": true}
 
 // ScoreKeys lists the optional TrendScore parameters in docs/trend.md order.
 var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"}
@@ -83,16 +90,21 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 		StableObservations:  p.integer("PROCESSING_STABLE_OBSERVATIONS", 2),
 		FallingWindowsToEnd: p.integer("PROCESSING_FALLING_WINDOWS_TO_END", 1),
 		Detection: DetectionConfig{
-			ZThreshold:       p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
-			MinItems:         p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
-			MinChannels:      p.integer("PROCESSING_DETECTION_MIN_CHANNELS", 1),
-			BaselineDays:     p.integer("PROCESSING_DETECTION_BASELINE_DAYS", 1),
-			MinBaselineTotal: p.integer("PROCESSING_DETECTION_MIN_BASELINE_TOTAL", 1),
-			BaselineMode:     valueOrDefault(lookup, "PROCESSING_DETECTION_BASELINE_MODE", ""),
+			ZThreshold:        p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
+			MinItems:          p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
+			MinChannels:       p.integer("PROCESSING_DETECTION_MIN_CHANNELS", 1),
+			BaselineDays:      p.integer("PROCESSING_DETECTION_BASELINE_DAYS", 1),
+			MinBaselineTotal:  p.integer("PROCESSING_DETECTION_MIN_BASELINE_TOTAL", 1),
+			BaselineMode:      valueOrDefault(lookup, "PROCESSING_DETECTION_BASELINE_MODE", ""),
+			GeneralScope:      valueOrDefault(lookup, "PROCESSING_DETECTION_GENERAL_SCOPE", ""),
+			GeneralZThreshold: p.number("PROCESSING_DETECTION_GENERAL_Z_THRESHOLD", 0, math.Inf(1)),
 		},
 	}
 	if !detectionModes[cfg.Detection.BaselineMode] {
 		p.fail(fmt.Errorf("PROCESSING_DETECTION_BASELINE_MODE must be count or share: %q", cfg.Detection.BaselineMode))
+	}
+	if !generalScopes[cfg.Detection.GeneralScope] {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_GENERAL_SCOPE must be allow, block or raise: %q", cfg.Detection.GeneralScope))
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_COVERAGE_START", ""); raw != "" {
 		start, parseErr := time.Parse(time.RFC3339, raw)

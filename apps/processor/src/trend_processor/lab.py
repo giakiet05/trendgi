@@ -410,7 +410,7 @@ def evaluation_series(start: datetime, end: datetime, step: timedelta) -> list[d
 
 def evaluate_runs(settings: Settings, run_ids: Sequence[str], overrides: Mapping[str, object] | None = None, *,
                   analyze: bool = False, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer,
-                  trend_analyzer_factory: Callable[[LLMSettings], object] | None = None) -> list[dict]:
+                  trend_analyzer_factory: Callable[[LLMSettings], object] | None = None, analyze_trends: bool = True) -> list[dict]:
     """Run EVALUATE_TRENDS over lab runs in time order, writing topic observations and trends into the lab.
 
     A `lab run --from/--to` series stops at MATCH_TOPICS; this replays trend detection and the
@@ -426,6 +426,8 @@ def evaluate_runs(settings: Settings, run_ids: Sequence[str], overrides: Mapping
             as the pipeline does.
         analyzer_factory: Topic LLM analyzer factory used with `analyze`.
         trend_analyzer_factory: Trend LLM analyzer factory used with `analyze`; defaults to OpenAI.
+        analyze_trends: With `analyze`, also run ANALYZE_TRENDS; False re-analyzes topics only (e.g. after a
+            topic prompt change), which spares the trend LLM calls.
 
     Returns:
         One record per run: run ID, evaluation time, EVALUATE_TRENDS counters and, with `analyze`,
@@ -446,7 +448,7 @@ def evaluate_runs(settings: Settings, run_ids: Sequence[str], overrides: Mapping
         raise ValueError("every run must exist in the lab with an evaluation time and parameters")
     step = EvaluateTrendsStep(settings)
     analyzer = AnalyzeTopicsStep(settings, analyzer_factory) if analyze else None
-    trend_analyzer = AnalyzeTrendsStep(settings, trend_analyzer_factory or build_trend_analyzer) if analyze else None
+    trend_analyzer = AnalyzeTrendsStep(settings, trend_analyzer_factory or build_trend_analyzer) if analyze and analyze_trends else None
     records = []
     for run in sorted(runs, key=lambda row: _aware(row["evaluated_at"])):
         base = {**run["parameters"], "detection": DetectionParameters().model_dump(mode="python")}

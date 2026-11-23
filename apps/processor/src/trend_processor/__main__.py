@@ -66,11 +66,18 @@ def _parser() -> argparse.ArgumentParser:
     lab_evaluate.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
                               help="Parameter override, JSON value, dotted keys for nested groups (repeatable).")
     lab_evaluate.add_argument("--analyze", action="store_true", help="Run ANALYZE_TOPICS (calls the LLM) before each evaluation.")
+    lab_evaluate.add_argument("--skip-trend-analysis", action="store_true",
+                              help="With --analyze, skip ANALYZE_TRENDS so only topics are analyzed.")
     lab_detect = lab_commands.add_parser("detect", help="Score trend detectors on a lab backtest series against benchmark events.")
     lab_detect.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
     lab_detect.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
     lab_detect.add_argument("--output", type=Path, required=True, help="Report directory.")
     lab_detect.add_argument("--budget", type=float, default=2.0, help="False alarms per day allowed when picking the best setting.")
+    lab_detect.add_argument("--grid", choices=("full", "production"), default="full",
+                            help="full: the 180-setting parameter grid; production: only the production setting (fast).")
+    lab_detect.add_argument("--split-at", type=datetime.fromisoformat, default=None,
+                            help="Also score the runs up to and from this time (both inclusive) into first-half/ and second-half/; "
+                                 "the whole series goes to full/.")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -268,7 +275,8 @@ def _lab(args: argparse.Namespace) -> int:
             return EXIT_OK
         if args.lab_command == "evaluate":
             run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-            records = evaluate_runs(lab_settings(settings, target), run_ids, parse_overrides(args.overrides), analyze=args.analyze)
+            records = evaluate_runs(lab_settings(settings, target), run_ids, parse_overrides(args.overrides), analyze=args.analyze,
+                                    analyze_trends=not args.skip_trend_analysis)
             llm = [record["analysis"] for record in records if record["analysis"]]
             _print({"runs": len(records), "trends_created": sum(record["counts"].get("trends_created", 0) for record in records),
                     "topics_analyzed": sum(counts.get("topics_analyzed", 0) for counts in llm),
@@ -321,10 +329,13 @@ def _lab_detect(args: argparse.Namespace, settings: object) -> int:
     """Score the old rule, BERTrend and the new detector grid on a lab series and write the report."""
 
     from trend_processor.detection_backtest import (
+        GRIDS,
         evaluate_series,
         load_events,
         load_series,
         pick_best,
+        scope_audit,
+        topic_continuity,
         write_report,
     )
     from trend_processor.storage.mongo import connect
@@ -336,11 +347,26 @@ def _lab_detect(args: argparse.Namespace, settings: object) -> int:
     if not runs:
         logger.error("no lab runs found for %s", args.runs_file)
         return EXIT_INVALID
-    summary, detail = evaluate_series(runs, events)
-    best = pick_best(summary, args.budget)
-    write_report(args.output, summary, detail, best, args.budget)
-    _print({"runs": len(runs), "from": runs[0].evaluated_at.isoformat(), "to": runs[-1].evaluated_at.isoformat(),
-            "best_new": best, "reference": [row for row in summary if row["detector"] in ("old", "bertrend")], "output": str(args.output)})
+    parts = {"": runs}
+    if args.split_at is not None:
+        if args.split_at.tzinfo is None:
+            logger.error("--split-at needs a timezone")
+            return EXIT_INVALID
+        parts = {"full": runs, "first-half": [run for run in runs if run.evaluated_at <= args.split_at],
+                 "second-half": [run for run in runs if run.evaluated_at >= args.split_at]}
+    report = {}
+    for part, series in parts.items():
+        summary, detail = evaluate_series(series, events, GRIDS[args.grid])
+        best = pick_best(summary, args.budget)
+        continuity = topic_continuity(series, events)
+        output = args.output / part if part else args.output
+        write_report(output, summary, detail, best, args.budget, audit=scope_audit(series, detail), continuity=continuity)
+        report[part or "series"] = {"runs": len(series), "from": series[0].evaluated_at.isoformat() if series else None,
+                                    "to": series[-1].evaluated_at.isoformat() if series else None, "best_new": best,
+                                    "reference": [row for row in summary if row["detector"] in ("old", "bertrend")],
+                                    "scope": [row for row in summary if row["detector"].startswith("scope:")],
+                                    "continuity": continuity, "output": str(output)}
+    _print(report)
     return EXIT_OK
 
 

@@ -374,6 +374,9 @@ type DetectionParameters struct {
 	BaselineDays     int64   `bson:"baseline_days" json:"baseline_days"`
 	MinBaselineTotal int64   `bson:"min_baseline_total" json:"min_baseline_total"`
 	BaselineMode     string  `bson:"baseline_mode" json:"baseline_mode"`
+	// GeneralScope and GeneralZThreshold are empty/zero on runs made before v0.4; the worker then applies its starting values.
+	GeneralScope      string  `bson:"general_scope,omitempty" json:"general_scope,omitempty"`
+	GeneralZThreshold float64 `bson:"general_z_threshold,omitempty" json:"general_z_threshold,omitempty"`
 }
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
