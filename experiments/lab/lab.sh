@@ -21,6 +21,8 @@
 #   experiments/lab/lab.sh rematch --name <report> [--runs-file <runs.jsonl>] [--thresholds 0.75] [--min-overlaps 0.1,0.3]
 #       Replay only MATCH_TOPICS over a finished series' stored clusters (seconds, no LLM, nothing written to
 #       MongoDB) into experiments/trend-detection/reports/<report>/: continuity and matching per setting.
+#   experiments/lab/lab.sh view --series <name>
+#       Render one series' topics and trends into experiments/lab/runs/<name>/view.html (read-only; open it in a browser).
 #
 # The pipeline database is only read (snapshot). Results: experiments/lab/runs/<experiment>/.
 set -euo pipefail
@@ -107,8 +109,22 @@ case "${1:-}" in
       -v "$PWD/experiments/trend-detection:/td" processor lab rematch --runs-file "/output/$runs" --events /td/events.json \
       --output "/td/reports/$report" "${extra[@]}"
     ;;
+  view)
+    shift
+    series=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --series) series="$2"; shift 2 ;;
+        *) echo "unknown view option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$series" ]] || { echo "--series is required" >&2; exit 2; }
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      processor lab view --runs-file "/output/$series/runs.jsonl" --output "/output/$series/view.html"
+    echo "open: $PWD/$OUT/$series/view.html" >&2
+    ;;
   *)
-    sed -n '2,21p' "$0" >&2
+    sed -n '2,26p' "$0" >&2
     exit 2
     ;;
 esac
