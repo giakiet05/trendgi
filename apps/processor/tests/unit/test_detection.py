@@ -135,6 +135,26 @@ class DetectTests(unittest.TestCase):
         small = detect(posts(8), evaluated_at=T, window_hours=6, params=counts_params(), coverage_start=LONG_AGO)
         self.assertEqual((small.decision, small.reasons), ("FALSE", ["TOO_FEW_ITEMS"]))
 
+    def test_general_scope(self) -> None:
+        """GENERAL topics open as before, never open, or need the higher GENERAL threshold; other scopes are untouched."""
+
+        surge = posts(12)  # z = 12 against an empty baseline
+        def run(scope: str | None, **changes: object):
+            return detect(surge, evaluated_at=T, window_hours=6, params=counts_params(**changes), coverage_start=LONG_AGO, scope=scope)
+
+        self.assertEqual(run("GENERAL", general_scope="allow").decision, "TRUE")
+        blocked = run("GENERAL")
+        self.assertEqual((blocked.decision, blocked.reasons, blocked.gates["scope"]), ("FALSE", ["GENERAL_SCOPE"], "FALSE"))
+        raised = run("GENERAL", general_scope="raise", general_z_threshold=20.0)
+        self.assertEqual((raised.decision, raised.reasons, raised.gates["scope"]), ("FALSE", ["BELOW_GENERAL_THRESHOLD"], "TRUE"))
+        self.assertEqual(run("GENERAL", general_scope="raise", general_z_threshold=10.0).decision, "TRUE")
+        self.assertEqual(run("GENERAL", general_scope="raise", general_z_threshold=2.0, z_threshold=15.0).reasons, ["BELOW_THRESHOLD"],
+                         "the usual threshold still applies when it is the higher one")
+        for scope in ("EVENT", None):
+            for mode in ("block", "raise"):
+                result = run(scope, general_scope=mode, general_z_threshold=20.0)
+                self.assertEqual((result.decision, result.gates["scope"]), ("TRUE", "TRUE"), f"{scope} under {mode}")
+
     def test_unknown_authors_leave_channels_undecided(self) -> None:
         """Two known channels plus anonymous posts might be three channels."""
 
@@ -253,6 +273,17 @@ class ParameterTests(unittest.TestCase):
             DetectionParameters.model_validate({"windows_hours": [5]})
         with self.assertRaises(ValidationError):
             DetectionParameters.model_validate({"windows_hours": [6, 6]})
+        with self.assertRaises(ValidationError):
+            DetectionParameters.model_validate({"general_scope": "ignore"})
+        with self.assertRaises(ValidationError):
+            DetectionParameters.model_validate({"general_z_threshold": 0})
+
+    def test_runs_without_general_scope_take_the_v04_default(self) -> None:
+        """Parameters stored before v0.4 have no GENERAL fields and get the chosen default: GENERAL is blocked."""
+
+        stored = {"z_threshold": 6.0, "min_items": 10, "min_channels": 3, "baseline_days": 3, "min_baseline_total": 50, "baseline_mode": "share"}
+        params = DetectionParameters.model_validate(stored)
+        self.assertEqual((params.general_scope, params.general_z_threshold), ("block", 10.0))
 
 
 if __name__ == "__main__":

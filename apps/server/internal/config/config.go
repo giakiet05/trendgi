@@ -11,6 +11,7 @@ import (
 
 const (
 	envAppEnvironment     = "APP_ENV"
+	envAppMode            = "APP_MODE"
 	envHTTPPort           = "HTTP_PORT"
 	envReadHeaderTimeout  = "HTTP_READ_HEADER_TIMEOUT"
 	envIdleTimeout        = "HTTP_IDLE_TIMEOUT"
@@ -43,9 +44,20 @@ const (
 	EnvironmentProduction Environment = "production"
 )
 
+// Mode is the system mode: which features the deployment exposes, independent of APP_ENV.
+type Mode string
+
+const (
+	// ModeDev enables development-only features such as backtest series (ADR-0020).
+	ModeDev Mode = "dev"
+	// ModeProduction exposes only the features meant for live operation.
+	ModeProduction Mode = "production"
+)
+
 // Config contains the validated configuration required to build the server.
 type Config struct {
 	Environment Environment
+	Mode        Mode
 	HTTP        HTTPConfig
 	MongoDB     MongoDBConfig
 	Scrapers    ScraperConfig
@@ -83,6 +95,11 @@ func Load() (Config, error) {
 // load reads configuration through the supplied lookup function.
 func load(lookup lookupFunc) (Config, error) {
 	environment, err := parseEnvironment(valueOrDefault(lookup, envAppEnvironment, string(EnvironmentDevelopment)))
+	if err != nil {
+		return Config{}, err
+	}
+
+	mode, err := parseMode(valueOrDefault(lookup, envAppMode, string(ModeProduction)))
 	if err != nil {
 		return Config{}, err
 	}
@@ -157,6 +174,7 @@ func load(lookup lookupFunc) (Config, error) {
 		Processor:   processor,
 		Processing:  processing,
 		Environment: environment,
+		Mode:        mode,
 		HTTP: HTTPConfig{
 			Port:              port,
 			ReadHeaderTimeout: readHeaderTimeout,
@@ -238,4 +256,15 @@ func parsePositiveUint64(value string, key string) (uint64, error) {
 	}
 
 	return parsed, nil
+}
+
+// parseMode validates the system mode; an unset mode is production so dev-only features stay off by default.
+func parseMode(value string) (Mode, error) {
+	mode := Mode(strings.ToLower(strings.TrimSpace(value)))
+	switch mode {
+	case ModeDev, ModeProduction:
+		return mode, nil
+	default:
+		return "", fmt.Errorf("%s must be dev or production: %q", envAppMode, value)
+	}
 }

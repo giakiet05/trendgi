@@ -1,0 +1,62 @@
+{
+  "false_alarm_budget_per_day": 2.0,
+  "best_new": {
+    "detector": "new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()",
+    "recall": 0.833,
+    "events_found": 5,
+    "events": 6,
+    "median_delay_hours": 6.0,
+    "false_alarms_per_day": 0.21,
+    "unmatched_onsets": 1,
+    "control_onsets": 2,
+    "onsets": 12,
+    "first_detection_hours": {
+      "organ_donation": 18.0,
+      "iphone_duo": 42.0,
+      "bigbang": -12.0,
+      "california_fitness": null,
+      "halloween": 6.0,
+      "olympia": 0.0
+    }
+  },
+  "reference": [
+    {
+      "detector": "old",
+      "recall": 0.833,
+      "events_found": 5,
+      "events": 6,
+      "median_delay_hours": -18.0,
+      "false_alarms_per_day": 7.5,
+      "unmatched_onsets": 87,
+      "control_onsets": 18,
+      "onsets": 130,
+      "first_detection_hours": {
+        "organ_donation": 18.0,
+        "iphone_duo": 24.0,
+        "bigbang": -24.0,
+        "california_fitness": null,
+        "halloween": -24.0,
+        "olympia": -18.0
+      }
+    },
+    {
+      "detector": "bertrend",
+      "recall": 0.833,
+      "events_found": 5,
+      "events": 6,
+      "median_delay_hours": 0.0,
+      "false_alarms_per_day": 6.57,
+      "unmatched_onsets": 77,
+      "control_onsets": 15,
+      "onsets": 103,
+      "first_detection_hours": {
+        "organ_donation": 30.0,
+        "iphone_duo": 24.0,
+        "bigbang": -24.0,
+        "california_fitness": null,
+        "halloween": 0.0,
+        "olympia": -6.0
+      }
+    }
+  ]
+}

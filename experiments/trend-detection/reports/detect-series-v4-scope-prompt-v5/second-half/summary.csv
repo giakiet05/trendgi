@@ -1,0 +1,9 @@
+detector,recall,events_found,events,median_delay_hours,false_alarms_per_day,unmatched_onsets,control_onsets,onsets
+old,1.0,2,2,-21.0,10.86,59,17,97
+bertrend,1.0,2,2,-3.0,10.86,60,16,85
+"new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()",1.0,2,2,3.0,0.29,1,1,5
+scope:general_scope=allow,1.0,2,2,3.0,1.29,4,5,12
+scope:general_scope=block,1.0,2,2,3.0,0.29,1,1,5
+"scope:general_scope=raise,general_z_threshold=8.0",1.0,2,2,3.0,0.71,2,3,8
+"scope:general_scope=raise,general_z_threshold=10.0",1.0,2,2,3.0,0.43,1,2,6
+"scope:general_scope=raise,general_z_threshold=12.0",1.0,2,2,3.0,0.43,1,2,6

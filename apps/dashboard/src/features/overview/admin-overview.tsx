@@ -20,10 +20,10 @@ function PipelineStrip({ summary }: { summary: PipelineSummary }) {
   const last = summary.latest_run, version = currentVersion(summary);
   const documents = summary.documents.find(v => v.version === version)?.documents;
   return <div className="pipeline-strip">
-    {last ? <RecordCard as="div" className="processor-summary" to={`/admin/pipeline/runs/${last.id}`}>
+    {last ? <RecordCard as="div" className="processor-summary" to={`/admin/processing/runs/${last.id}`}>
       <div className="strip-head">
         <span className="kind-icon">{kindIcons[last.kind]}</span>
-        <h3><Link className="record-title" to={`/admin/pipeline/runs/${last.id}`}>{runLabel(last)}</Link></h3>
+        <h3><Link className="record-title" to={`/admin/processing/runs/${last.id}`}>{runLabel(last)}</Link></h3>
         <Badge value={last.status}/>
         <span className="muted strip-time"><Time value={last.requested_at}/></span>
       </div>
@@ -51,10 +51,10 @@ export function AdminOverview() {
       <QueryState query={summaries}>{summaries.data && <ScraperCards items={summaries.data}/>}</QueryState>
     </Panel>
     <div className="two-col wide-left">
-      <Panel title="Pipeline" action={<Link className="text-link" to="/admin/pipeline">Pipeline <ArrowRight size={14}/></Link>}>
+      <Panel title="Processing" action={<Link className="text-link" to="/admin/processing">Processing runs <ArrowRight size={14}/></Link>}>
         <QueryState query={pipeline}>{pipeline.data && <PipelineStrip summary={pipeline.data}/>}</QueryState>
       </Panel>
-      <Panel title="Recent scraper runs" action={<Link className="text-link" to="/admin/runs">Run history <ArrowRight size={14}/></Link>}>
+      <Panel title="Recent scraper runs" action={<Link className="text-link" to="/admin/scrapers">Run history <ArrowRight size={14}/></Link>}>
         <QueryState query={runs}>{runs.data && <RunFeed runs={runs.data.items}/>}</QueryState>
       </Panel>
     </div>

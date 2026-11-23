@@ -161,10 +161,15 @@ func (r *RunRepository) LatestCompletedIngest(ctx context.Context) (*model.Pipel
 	return r.findOptional(ctx, bson.M{"kind": model.KindIngest, "status": model.RunCompleted}, bson.D{{Key: "finished_at", Value: -1}})
 }
 
-// LatestEvaluatedAt returns the newest evaluation time of a COMPLETED run that evaluated trends.
-func (r *RunRepository) LatestEvaluatedAt(ctx context.Context) (*time.Time, error) {
+// LatestEvaluatedAt returns the newest evaluation time of a COMPLETED run that evaluated trends in a topic
+// namespace ("" for live runs, or a backtest series name).
+func (r *RunRepository) LatestEvaluatedAt(ctx context.Context, namespace string) (*time.Time, error) {
+	var scope any
+	if namespace != "" {
+		scope = namespace
+	}
 	run, err := r.findOptional(ctx, bson.M{"status": model.RunCompleted, "steps.name": model.StepEvaluateTrends,
-		"sealed.evaluated_at": bson.M{"$ne": nil}}, bson.D{{Key: "sealed.evaluated_at", Value: -1}})
+		"sealed.evaluated_at": bson.M{"$ne": nil}, "parameters.topic_namespace": scope}, bson.D{{Key: "sealed.evaluated_at", Value: -1}})
 	if err != nil || run == nil {
 		return nil, err
 	}

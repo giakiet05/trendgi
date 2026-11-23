@@ -1,0 +1,9 @@
+# CI-only overlay for docker-compose.test.yml (the Makefile adds it when CI=true).
+# Imports the layer cache the ci-templates pipeline writes on every main publish of the processor
+# image; the test image builds from the same Dockerfile, so only the source layers rebuild. A missing
+# cache (first run, dependency change) only makes the build slower.
+services:
+  processor-test:
+    build:
+      cache_from:
+        - type=registry,ref=ghcr.io/giakiet05/thesis-processor:buildcache

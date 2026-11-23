@@ -29,9 +29,11 @@ Pipeline chạy mỗi 6 giờ (00h, 06h, 12h, 18h giờ VN). Mỗi lần, với 
    | Lịch sử | Cả 3 khung ngày trước đều có ít nhất `50` bài đăng toàn hệ thống theo `published_at` (`min_baseline_total`) | `UNKNOWN` (`BASELINE_UNOBSERVED` nếu 0 bài, `BASELINE_THIN` nếu `< 50`) |
    | Số bài | `n ≥ 10` | `FALSE` |
    | Số kênh | ≥ 3 kênh khác nhau trong khung hiện tại | `FALSE` (hoặc `UNKNOWN` nếu thiếu tác giả) |
-   | Không bị gắn cờ | LLM không gắn cờ topic (`analysis.flagged`): chấm lẫn lộn (incoherent), hoặc scope là rác `COMMERCIAL`/`CHITCHAT` (thêm 21/11) | `FALSE` (`FLAGGED_INCOHERENT`) |
+   | Không bị gắn cờ | LLM không gắn cờ topic (`analysis.flagged`): chấm lẫn lộn (incoherent), hoặc scope là rác `NOISE` (thêm 21/11 với tên `COMMERCIAL`/`CHITCHAT`, gộp thành `NOISE` ở prompt v5) | `FALSE` (`FLAGGED_INCOHERENT`) |
+   | Scope (v0.4) | Topic LLM gắn `GENERAL` (chủ đề lúc nào cũng có) chỉ bị chặn khi `general_scope = block`. Topic chưa được phân tích (scope `null`) luôn qua | `FALSE` (`GENERAL_SCOPE`) |
 
 5. **Quyết định:** `TRUE` khi qua hết cổng và `z ≥ 6`. Chỉ `TRUE` mới mở một trend mới.
+   - Topic `GENERAL` với `general_scope = raise` phải vượt `max(z_threshold, general_z_threshold)`. Vượt ngưỡng thường mà chưa vượt ngưỡng `GENERAL` thì `FALSE` (`BELOW_GENERAL_THRESHOLD`). Với `allow`, topic `GENERAL` được xét như mọi topic khác (hành vi v0.3).
    - Với topic mới (`E ≈ 0`) thì `z ≈ n`, nên cổng `n ≥ 10` đã đủ vượt `z ≥ 6`: cụm mới nào có từ 10 bài và 3 kênh trong 6 giờ là mở trend. Ngưỡng `z` chủ yếu lọc các topic đã có mức thường.
 6. **Xếp hạng & hiển thị (không dùng `TrendScore`):** Bỏ hẳn thang điểm nhân tạo `0–100` ở v0.3; danh sách và trang chi tiết dùng trực tiếp 3 chỉ số thật: **độ bất ngờ (`z`)** (cũng là khóa xếp hạng), **số bài so với mức thường (`n` vs `E`)**, và **độ lan tỏa (`channels`, số nền tảng)**.
 

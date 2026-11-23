@@ -26,7 +26,7 @@ type fakeReader struct {
 	err      error
 }
 
-func (f fakeReader) Snapshot(context.Context) (Snapshot, error) { return f.snapshot, f.err }
+func (f fakeReader) Snapshot(context.Context, string) (Snapshot, error) { return f.snapshot, f.err }
 
 func (f fakeReader) SetTopicCategory(context.Context, string, *TopicCategory) (*TopicCategoryOverride, error) {
 	return nil, f.err
@@ -68,6 +68,25 @@ func TestSnapshotHandler(t *testing.T) {
 	if failed := serve(t, fakeReader{err: errors.New("boom")}); failed.Code != http.StatusInternalServerError {
 		t.Fatalf("failed status = %d", failed.Code)
 	}
+	handler, err := NewHandler(fakeReader{snapshot: Snapshot{Topics: []Topic{}, Trends: []Trend{}, Items: []Item{}}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	for _, tc := range []struct {
+		devMode bool
+		status  int
+	}{{false, http.StatusForbidden}, {true, http.StatusOK}} {
+		handler.devMode = tc.devMode
+		router := gin.New()
+		if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+			t.Fatalf("routes: %v", err)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot?namespace=series-a", nil))
+		if recorder.Code != tc.status {
+			t.Fatalf("dev mode %v: expected %d, got %d", tc.devMode, tc.status, recorder.Code)
+		}
+	}
 }
 
 // TestSnapshotReadsProcessorCollections seeds documents shaped like the Python worker writes them.
@@ -97,7 +116,9 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 			"coherence": "MIXED", "coherence_probabilities": bson.M{"COHERENT": 0.3, "MIXED": 0.6, "INCOHERENT": 0.1}, "scope": "EVENT", "flagged": false,
 			"model": "gpt-6-luna", "analyzed_at": t2, "description_status": "OK"}},
 		bson.M{"_id": "topic-b", "name": "có, mình", "created_at": t1, "last_seen_at": t1, "size": int32(5), "keywords": bson.A{},
-			"last_run_id": "run-2", "analysis": nil})
+			"last_run_id": "run-2", "analysis": nil, "namespace": nil},
+		bson.M{"_id": "topic-series", "name": "series topic", "created_at": t1, "last_seen_at": t2, "size": int32(9), "keywords": bson.A{},
+			"last_run_id": "run-s", "analysis": nil, "namespace": "series-a"})
 	// 23:30 UTC on 03/11 is 04/11 in Asia/Ho_Chi_Minh; run-1 rows are an older membership and must be ignored.
 	insert("topic_assignments",
 		bson.M{"_id": "a1", "run_id": "run-2", "topic_id": "topic-a", "source": "news", "published_at": time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)},
@@ -121,7 +142,13 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 			"key_events": bson.A{"Giá vàng tăng đầu phiên."}, "entities": bson.A{"SJC"},
 			"sentiment": bson.M{"positive": 0.2, "neutral": 0.5, "negative": 0.3}, "risk": "MEDIUM",
 			"risk_probabilities": bson.M{"LOW": 0.2, "MEDIUM": 0.65, "HIGH": 0.15},
-			"recommendations": bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2}})
+			"recommendations":    bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2}},
+		// trend-b is a lifecycle v2 trend in its second wave; trend-a predates v2 and has no wave fields.
+		bson.M{"_id": "trend-b", "topic_id": "topic-b", "title": "có, mình", "status": "RISING", "created_at": t1, "updated_at": t1,
+			"evidence_document_ids": bson.A{}, "analysis": nil, "wave": int32(2), "share_24h": 0.031,
+			"waves": bson.A{
+				bson.M{"wave": int32(1), "started_at": t1.Add(-96 * time.Hour), "peak_at": t1.Add(-84 * time.Hour), "peak_share": 0.05},
+				bson.M{"wave": int32(2), "started_at": t1.Add(-6 * time.Hour), "peak_at": nil, "peak_share": 0.031}}})
 	insert("trend_observations",
 		bson.M{"trend_id": "trend-a", "observed_at": t2, "status": "FALLING", "detection": nil, "items": int32(2), "sources": bson.M{"news": int32(2)}, "reasons": bson.A{"ACTIVITY_FALLING"}},
 		bson.M{"trend_id": "trend-a", "observed_at": t1, "status": "RISING",
@@ -129,7 +156,9 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 				"baseline_windows": bson.A{int32(2), int32(2), int32(3)}, "channels": int32(8), "spread": 0.82,
 				"gates":   bson.M{"coverage": "TRUE", "volume": "TRUE", "channels": "TRUE", "coherent": "TRUE"},
 				"reasons": bson.A{"ABOVE_THRESHOLD"}, "window_hours": int32(6)},
-			"items": int32(20), "sources": bson.M{"news": int32(20)}, "reasons": bson.A{"TREND_DETECTED"}})
+			"items": int32(20), "sources": bson.M{"news": int32(20)}, "reasons": bson.A{"TREND_DETECTED"}},
+		bson.M{"trend_id": "trend-b", "observed_at": t1, "status": "RISING", "detection": nil, "items": int32(9),
+			"sources": bson.M{"news": int32(9)}, "reasons": bson.A{}, "wave": int32(2), "share_24h": 0.031})
 	insert("item_documents", bson.M{"_id": "doc-1", "content_item_id": "item-1"}, bson.M{"_id": "doc-2", "content_item_id": "item-1"})
 	insert("content_items", bson.M{"_id": "item-1", "topic_membership": bson.M{"topic_id": "topic-a", "run_id": "r"}})
 	insert("item_observations",
@@ -147,7 +176,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repository: %v", err)
 	}
-	snapshot, err := repository.Snapshot(ctx)
+	snapshot, err := repository.Snapshot(ctx, "")
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
@@ -167,6 +196,10 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if len(snapshot.Topics) != 2 || snapshot.Topics[1].Analysis != nil {
 		t.Fatalf("unanalyzed topic = %+v", snapshot.Topics)
+	}
+	series, err := repository.Snapshot(ctx, "series-a")
+	if err != nil || len(series.Topics) != 1 || series.Topics[0].ID != "topic-series" || len(series.Trends) != 0 {
+		t.Fatalf("series snapshot = %+v (%v)", series.Topics, err)
 	}
 	snapshot.Topics = snapshot.Topics[:1]
 	if len(snapshot.Topics) != 1 || len(snapshot.Topics[0].Observations) != 2 || snapshot.Topics[0].Observations[0].Status != "POTENTIAL_TOPIC" {
@@ -191,6 +224,19 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if len(trend.Observations) != 2 || trend.Observations[0].Detection == nil || *trend.Observations[0].Detection.Z != 9.2 ||
 		trend.Observations[1].Detection != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {
 		t.Fatalf("trend = %+v", trend)
+	}
+	if trend.ID != "trend-a" || trend.Wave != 1 || len(trend.Waves) != 0 || trend.Waves == nil || trend.Share24h != nil ||
+		trend.Observations[0].Wave != 1 || trend.Observations[0].Share24h != nil {
+		t.Fatalf("legacy trend must read as wave 1 without waves: %+v", trend)
+	}
+	v2 := snapshot.Trends[1]
+	if v2.ID != "trend-b" || v2.Wave != 2 || v2.Share24h == nil || *v2.Share24h != 0.031 || len(v2.Waves) != 2 ||
+		v2.Waves[0].StartedAt != "2026-10-31T12:00:00Z" || v2.Waves[0].PeakAt == nil || *v2.Waves[0].PeakAt != "2026-11-01T00:00:00Z" ||
+		v2.Waves[0].PeakShare != 0.05 || v2.Waves[1].Wave != 2 || v2.Waves[1].PeakAt != nil {
+		t.Fatalf("v2 trend = %+v", v2)
+	}
+	if len(v2.Observations) != 1 || v2.Observations[0].Wave != 2 || v2.Observations[0].Share24h == nil || *v2.Observations[0].Share24h != 0.031 {
+		t.Fatalf("v2 observations = %+v", v2.Observations)
 	}
 	if ta := trend.Analysis; ta == nil || *ta.Title != "Giá vàng biến động mạnh" || *ta.Risk != "MEDIUM" ||
 		ta.Sentiment == nil || ta.Sentiment.Neutral != 0.5 || ta.RiskProbabilities["MEDIUM"] != 0.65 ||
@@ -267,5 +313,31 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if snapBody.Data.Topics[0].CategoryOverride != nil {
 		t.Fatalf("cleared category_override = %+v", snapBody.Data.Topics[0].CategoryOverride)
+	}
+}
+
+// TestTrendWaveMapping keeps v1 records readable: a missing or invalid wave reads as 1 and missing waves as an empty array.
+func TestTrendWaveMapping(t *testing.T) {
+	two, zero := int64(2), int64(0)
+	if waveNumber(nil) != 1 || waveNumber(&zero) != 1 || waveNumber(&two) != 2 {
+		t.Fatalf("waveNumber mapping is wrong")
+	}
+	if waves := trendWaves(nil); waves == nil || len(waves) != 0 {
+		t.Fatalf("missing waves = %#v", waves)
+	}
+	started := time.Date(2026, 11, 20, 0, 0, 0, 0, time.FixedZone("ICT", 7*3600))
+	peak := started.Add(12 * time.Hour)
+	waves := trendWaves([]storedTrendWave{{Wave: 1, StartedAt: started, PeakAt: &peak, PeakShare: 0.04}, {Wave: 2, StartedAt: peak}})
+	if len(waves) != 2 || waves[0].StartedAt != "2026-11-19T17:00:00Z" || waves[0].PeakAt == nil ||
+		*waves[0].PeakAt != "2026-11-20T05:00:00Z" || waves[0].PeakShare != 0.04 || waves[1].PeakAt != nil {
+		t.Fatalf("waves = %+v", waves)
+	}
+	encoded, err := json.Marshal(Trend{Wave: 1, Waves: []TrendWave{}})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(encoded), `"wave":1`) || !strings.Contains(string(encoded), `"waves":[]`) ||
+		!strings.Contains(string(encoded), `"share_24h":null`) {
+		t.Fatalf("trend json = %s", encoded)
 	}
 }

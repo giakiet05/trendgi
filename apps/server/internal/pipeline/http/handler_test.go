@@ -75,6 +75,31 @@ func (f *fakeService) GetDocument(context.Context, string) (model.DocumentDetail
 	return model.DocumentDetail{Document: model.ItemDocument{ID: documentID}}, f.err
 }
 
+func (f *fakeService) PreviewOffsetReset(_ context.Context, target string, at *time.Time) (model.OffsetReset, error) {
+	return model.OffsetReset{Target: target, At: at, Partitions: []model.ResetPartition{{Topic: "raw-news", Before: 5, After: 2}}}, f.err
+}
+func (f *fakeService) CreateOffsetReset(_ context.Context, target string, at *time.Time, reason string) (model.OffsetReset, error) {
+	return model.OffsetReset{ID: "reset-1", Target: target, At: at, Reason: reason}, f.err
+}
+func (f *fakeService) ListOffsetResets(context.Context) ([]model.OffsetReset, error) {
+	return []model.OffsetReset{{ID: "reset-1"}}, f.err
+}
+
+func (f *fakeService) CreateBacktest(_ context.Context, name string, from, to time.Time, step int64) (model.BacktestSeries, error) {
+	return model.BacktestSeries{ID: "series-1", Name: name, From: from, To: to, StepHours: step, Status: model.BacktestRunning}, f.err
+}
+func (f *fakeService) ListBacktests(context.Context) ([]model.BacktestSeries, error) {
+	from := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
+	return []model.BacktestSeries{{ID: "series-1", From: from, To: from.Add(12 * time.Hour), StepHours: 6, RunIDs: []string{"a"}}}, f.err
+}
+func (f *fakeService) GetBacktest(context.Context, string) (model.BacktestSeries, error) {
+	return model.BacktestSeries{ID: "series-1", StepHours: 6}, f.err
+}
+func (f *fakeService) ControlBacktest(_ context.Context, _ string, action string) (model.BacktestSeries, error) {
+	f.action = action
+	return model.BacktestSeries{ID: "series-1", StepHours: 6}, f.err
+}
+
 // serve sends one request through the registered routes and decodes the envelope.
 func serve(t *testing.T, service Service, method, target, body string, headers map[string]string) (int, map[string]any) {
 	t.Helper()
@@ -84,6 +109,7 @@ func serve(t *testing.T, service Service, method, target, body string, headers m
 	if err != nil {
 		t.Fatalf("create handler: %v", err)
 	}
+	handler.WithDevMode(headers["X-Test-Dev-Mode"] == "1")
 	if err := RegisterRoutes(router.Group("/api/v1/pipeline"), handler); err != nil {
 		t.Fatalf("register routes: %v", err)
 	}
@@ -215,5 +241,85 @@ func TestConstructorRejectsNil(t *testing.T) {
 	}
 	if err := RegisterRoutes(nil, &Handler{}); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+// TestOffsetResetRoutes verifies the offset reset endpoints and their error mapping.
+func TestOffsetResetRoutes(t *testing.T) {
+	t.Parallel()
+
+	status, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/offset-resets/preview",
+		`{"target":"time","at":"2026-11-01T00:00:00+07:00"}`, nil)
+	if status != http.StatusOK || body["data"].(map[string]any)["target"] != "time" {
+		t.Fatalf("unexpected preview %d %v", status, body)
+	}
+	status, body = serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/offset-resets", `{"target":"latest","reason":"skip"}`, nil)
+	if status != http.StatusCreated || body["data"].(map[string]any)["reason"] != "skip" {
+		t.Fatalf("unexpected create %d %v", status, body)
+	}
+	status, _ = serve(t, &fakeService{}, http.MethodGet, "/api/v1/pipeline/offset-resets", "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("unexpected list status %d", status)
+	}
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{model.ErrIngestActive, http.StatusConflict, "PIPELINE_INGEST_ACTIVE"},
+		{model.ErrWorkerUnavailable, http.StatusServiceUnavailable, "PROCESSOR_UNAVAILABLE"},
+		{model.NewValidationError("target", "must be time, earliest or latest"), http.StatusUnprocessableEntity, "VALIDATION_FAILED"},
+	} {
+		status, body = serve(t, &fakeService{err: tc.err}, http.MethodPost, "/api/v1/pipeline/offset-resets", `{"target":"latest"}`, nil)
+		if status != tc.status || body["error"].(map[string]any)["code"] != tc.code {
+			t.Fatalf("expected %d %s, got %d %v", tc.status, tc.code, status, body)
+		}
+	}
+	status, _ = serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/offset-resets", `{"target":"latest","extra":1}`, nil)
+	if status != http.StatusUnprocessableEntity {
+		t.Fatalf("expected unknown fields to be rejected, got %d", status)
+	}
+}
+
+// TestBacktestRoutes verifies the dev-only gate, defaults, progress and error mapping of backtest series.
+func TestBacktestRoutes(t *testing.T) {
+	t.Parallel()
+	dev := map[string]string{"X-Test-Dev-Mode": "1"}
+
+	status, body := serve(t, &fakeService{}, http.MethodGet, "/api/v1/pipeline/backtests", "", nil)
+	if status != http.StatusForbidden || body["error"].(map[string]any)["code"] != "DEV_MODE_REQUIRED" {
+		t.Fatalf("production mode must reject backtests, got %d %v", status, body)
+	}
+	status, body = serve(t, &fakeService{}, http.MethodGet, "/api/v1/pipeline/backtests", "", dev)
+	item := body["data"].([]any)[0].(map[string]any)
+	if status != http.StatusOK || item["total"] != float64(3) || item["completed"] != float64(1) {
+		t.Fatalf("unexpected list %d %v", status, body)
+	}
+	status, body = serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/backtests",
+		`{"name":"live-week","from":"2026-11-20T00:00:00Z","to":"2026-11-21T00:00:00Z"}`, dev)
+	if status != http.StatusCreated || body["data"].(map[string]any)["step_hours"] != float64(6) {
+		t.Fatalf("unexpected create %d %v", status, body)
+	}
+	status, _ = serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/backtests", `{"name":"x"}`, dev)
+	if status != http.StatusUnprocessableEntity {
+		t.Fatalf("missing times must be rejected, got %d", status)
+	}
+	service := &fakeService{}
+	if status, _ = serve(t, service, http.MethodPost, "/api/v1/pipeline/backtests/series-1/pause", "", dev); status != http.StatusAccepted || service.action != "pause" {
+		t.Fatalf("pause: %d %q", status, service.action)
+	}
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{model.ErrBacktestNotFound, http.StatusNotFound, "BACKTEST_NOT_FOUND"},
+		{model.ErrBacktestNameTaken, http.StatusConflict, "BACKTEST_NAME_TAKEN"},
+		{model.ErrBacktestControlConflict, http.StatusConflict, "BACKTEST_CONTROL_CONFLICT"},
+	} {
+		status, body = serve(t, &fakeService{err: tc.err}, http.MethodGet, "/api/v1/pipeline/backtests/series-1", "", dev)
+		if status != tc.status || body["error"].(map[string]any)["code"] != tc.code {
+			t.Fatalf("expected %d %s, got %d %v", tc.status, tc.code, status, body)
+		}
 	}
 }

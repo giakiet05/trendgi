@@ -1,0 +1,15 @@
+{
+  "waves": 8,
+  "waves_detected": 7,
+  "median_detection_delay_hours": 6.0,
+  "peaks_reported": 7,
+  "median_peak_delay_hours": 0.0,
+  "events_ending": 5,
+  "ends_reported": 3,
+  "median_end_delay_hours": 30.0,
+  "false_ended": 2,
+  "extra_rises": 19,
+  "median_status_changes_per_day": 3.1,
+  "events_split": 3,
+  "extra_trends": 3
+}

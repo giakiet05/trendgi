@@ -1,0 +1,8 @@
+topic_id,topic,event,scope,scope_probabilities,runs_detected,first_detected,review_scope
+e1e45f19-9b95-5853-b950-072a68b9ecbf,"BIGBANG tổ chức concert tại Mỹ Đình, Hà Nội",bigbang,EVENT,EVENT=0.98;GENERAL=0.02;COMMERCIAL=0.00;CHITCHAT=0.00,9,2026-10-23T17:00:00+00:00,
+3e936875-8ec7-5444-a679-52d7a9cca4a1,"Tranh luận dự thảo hiến mô, tạng dưới 18 tuổi",organ_donation,EVENT,EVENT=1.00;GENERAL=0.00;COMMERCIAL=0.00;CHITCHAT=0.00,6,2026-10-22T05:00:00+00:00,
+1e4a08ee-57dc-5663-87ad-310bf50d1ab6,iPhone Duo: lỗi màn hình và tranh cãi về giá,iphone_duo,EVENT,EVENT=0.79;GENERAL=0.20;COMMERCIAL=0.01;CHITCHAT=0.00,3,2026-10-23T05:00:00+00:00,
+c1e74d69-3afd-54e6-a0ff-7b9fd768b0d6,Tìm mua và sang nhượng vé xem BIGBANG,bigbang,EVENT,EVENT=0.95;GENERAL=0.04;COMMERCIAL=0.01;CHITCHAT=0.00,1,2026-10-24T17:00:00+00:00,
+974cad80-884a-5771-bf25-3fdf123e7da0,Tin tức bóng đá trong nước và quốc tế,,GENERAL,GENERAL=0.99;EVENT=0.01;COMMERCIAL=0.00;CHITCHAT=0.00,1,2026-10-25T23:00:00+00:00,
+94a65e15-b4d1-5d4f-8304-7ec006eb7706,"Tin giải trí rời rạc về phim, nghệ sĩ và đám cưới",,GENERAL,GENERAL=0.98;EVENT=0.01;CHITCHAT=0.01;COMMERCIAL=0.00,1,2026-10-26T11:00:00+00:00,
+8236b728-830a-5260-8211-6dd2fb11c362,Ném chìa khóa vào nữ chủ quán ở Hưng Nguyên,,EVENT,EVENT=0.94;GENERAL=0.06;COMMERCIAL=0.00;CHITCHAT=0.00,1,2026-10-27T11:00:00+00:00,

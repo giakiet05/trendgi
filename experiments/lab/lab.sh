@@ -14,6 +14,22 @@
 #       and print the summary of all experiments under experiments/lab/runs/.
 #   experiments/lab/lab.sh summary
 #       Print the summary table again.
+#   experiments/lab/lab.sh detect --name <report> [--grid full|production] [--runs-file <runs.jsonl>]
+#       Score trend detectors on the detect-series-v3 backtest into experiments/trend-detection/reports/<report>/
+#       {full,first-half,second-half}. Runs the working tree's processor code mounted over the image's package,
+#       so Python-only changes need no image rebuild. --grid production scores only the production setting.
+#   experiments/lab/lab.sh rematch --name <report> [--runs-file <runs.jsonl>] [--thresholds 0.75] [--min-overlaps 0.1,0.3]
+#       Replay only MATCH_TOPICS over a finished series' stored clusters (seconds, no LLM, nothing written to
+#       MongoDB) into experiments/trend-detection/reports/<report>/: continuity and matching per setting.
+#   experiments/lab/lab.sh view --series <name> [--trend-namespace <namespace>]
+#       Render one series' topics and trends into experiments/lab/runs/<name>/view.html (view-<namespace>.html for
+#       the trends of a `lab evaluate --set topic_namespace=...`); read-only, open it in a browser.
+#   experiments/lab/lab.sh waves --report <report> [--runs-file <runs.jsonl>]
+#       Propose lifecycle waves of the benchmark events into experiments/trend-detection/reports/<report>/waves.json.
+#   experiments/lab/lab.sh lifecycle --report <report> [--runs-file <runs.jsonl>] [--split-at <time>]
+#       [--replay [--set key=value ...] [--grid]]
+#       Score a series' stored trend lifecycles (or, with --replay, lifecycle v2 replayed in memory) against the
+#       waves in events.json into reports/<report>/.
 #
 # The pipeline database is only read (snapshot). Results: experiments/lab/runs/<experiment>/.
 set -euo pipefail
@@ -67,8 +83,74 @@ case "${1:-}" in
   summary)
     summary
     ;;
+  detect)
+    shift
+    report="" grid="full" runs="detect-series-v3/runs.jsonl"
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --name) report="$2"; shift 2 ;;
+        --grid) grid="$2"; shift 2 ;;
+        --runs-file) runs="$2"; shift 2 ;;
+        *) echo "unknown detect option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$report" ]] || { echo "--name is required" >&2; exit 2; }
+    # The image's installed package is shadowed by the working tree, read-only.
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      -v "$PWD/experiments/trend-detection:/td" processor lab detect --runs-file "/output/$runs" --events /td/events.json \
+      --output "/td/reports/$report" --grid "$grid" --split-at 2026-10-28T00:00:00+07:00
+    ;;
+  rematch)
+    shift
+    report="" runs="detect-series-v3/runs.jsonl" extra=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --name) report="$2"; shift 2 ;;
+        --runs-file) runs="$2"; shift 2 ;;
+        --thresholds | --min-overlaps) extra+=("$1" "$2"); shift 2 ;;
+        *) echo "unknown rematch option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$report" ]] || { echo "--name is required" >&2; exit 2; }
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      -v "$PWD/experiments/trend-detection:/td" processor lab rematch --runs-file "/output/$runs" --events /td/events.json \
+      --output "/td/reports/$report" "${extra[@]}"
+    ;;
+  view)
+    shift
+    series="" page="view.html" extra=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --series) series="$2"; shift 2 ;;
+        --trend-namespace) extra+=("$1" "$2"); page="view-$2.html"; shift 2 ;;
+        *) echo "unknown view option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$series" ]] || { echo "--series is required" >&2; exit 2; }
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      processor lab view --runs-file "/output/$series/runs.jsonl" --output "/output/$series/$page" "${extra[@]}"
+    echo "open: $PWD/$OUT/$series/$page" >&2
+    ;;
+  waves | lifecycle)
+    command="$1"
+    shift
+    report="" runs="detect-series-v4-shared-o20/runs.jsonl" extra=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --report) report="$2"; shift 2 ;;
+        --runs-file) runs="$2"; shift 2 ;;
+        --replay | --grid) extra+=("$1"); shift ;;
+        --set | --split-at | --trend-namespace) extra+=("$1" "$2"); shift 2 ;;
+        *) echo "unknown $command option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$report" ]] || { echo "--report is required" >&2; exit 2; }
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      -v "$PWD/experiments/trend-detection:/td" processor lab "$command" --runs-file "/output/$runs" --events /td/events.json \
+      --output "/td/reports/$report" "${extra[@]}"
+    ;;
   *)
-    sed -n '2,18p' "$0" >&2
+    sed -n '2,34p' "$0" >&2
     exit 2
     ;;
 esac

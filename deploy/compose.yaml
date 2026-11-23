@@ -60,6 +60,9 @@ x-processing-environment: &processing-environment
   PROCESSING_UMAP_COMPONENTS: "5"
   PROCESSING_SEED: "42"
   PROCESSING_TOPIC_MATCH_THRESHOLD: "0.75"
+  # shared_items chosen by the v0.4 round 0b backtest (reports/detect-series-v4-matching); centroid is the v0.3 matcher.
+  PROCESSING_TOPIC_MATCH_MODE: shared_items
+  PROCESSING_TOPIC_MATCH_MIN_OVERLAP: "0.2"
   # Query relevance gate: keyword-search results whose centered cosine to their query is below this
   # value skip clustering. Chosen on experiments/ground-truth (T = 2026-11-05); empty disables the gate.
   PROCESSING_QUERY_RELEVANCE_MIN: "0.21"
@@ -76,6 +79,14 @@ x-processing-environment: &processing-environment
   PROCESSING_CHANGE_RATIO: "1.5"
   PROCESSING_STABLE_OBSERVATIONS: "3"
   PROCESSING_FALLING_WINDOWS_TO_END: "2"
+  # Lifecycle v2 (ADR-0019): status from the topic's 24h rolling share vs its frozen pre-trend share; v1 keeps the window-count lifecycle above.
+  PROCESSING_LIFECYCLE_MODE: "v2"
+  PROCESSING_LIFECYCLE_DIP_RATIO: "0.67"
+  PROCESSING_LIFECYCLE_RISE_RATIO: "1.5"
+  PROCESSING_LIFECYCLE_END_FACTOR: "2.0"
+  PROCESSING_LIFECYCLE_END_PEAK_FRACTION: "0.15"
+  PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS: "24"
+  PROCESSING_LIFECYCLE_REVIVE_DAYS: "7"
   # Trend detection (v0.3): seasonal baseline + Poisson z-score; values from the 2026-11-19 backtest (experiments/trend-detection).
   PROCESSING_DETECTION_Z_THRESHOLD: "6"
   PROCESSING_DETECTION_MIN_ITEMS: "10"
@@ -83,6 +94,9 @@ x-processing-environment: &processing-environment
   PROCESSING_DETECTION_BASELINE_DAYS: "3"
   PROCESSING_DETECTION_MIN_BASELINE_TOTAL: "50"
   PROCESSING_DETECTION_BASELINE_MODE: "share"
+  # Topics the LLM scoped GENERAL (ongoing subjects): allow, block, or raise (needs the GENERAL z threshold).
+  PROCESSING_DETECTION_GENERAL_SCOPE: "block"
+  PROCESSING_DETECTION_GENERAL_Z_THRESHOLD: "10"
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.
@@ -134,6 +148,8 @@ services:
     environment: &server-environment
       <<: *processing-environment
       APP_ENV: production
+      # System mode (ADR-0020): "dev" exposes development-only features (backtest series); set APP_MODE=dev in deploy/.env.
+      APP_MODE: ${APP_MODE:-production}
       MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user (deploy/scripts/provision-server.js) and set SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
       MONGODB_CONNECT_TIMEOUT: 10s

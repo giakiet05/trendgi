@@ -13,11 +13,14 @@ import argparse
 import json
 import logging
 import os
+import statistics
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from trend_processor.logs import configure_logging, log_level_from_env
+
+DISPLAY_ZONE = timezone(timedelta(hours=7))
 
 logger = logging.getLogger("trend_processor.cli")
 
@@ -66,11 +69,50 @@ def _parser() -> argparse.ArgumentParser:
     lab_evaluate.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
                               help="Parameter override, JSON value, dotted keys for nested groups (repeatable).")
     lab_evaluate.add_argument("--analyze", action="store_true", help="Run ANALYZE_TOPICS (calls the LLM) before each evaluation.")
+    lab_evaluate.add_argument("--skip-trend-analysis", action="store_true",
+                              help="With --analyze, skip ANALYZE_TRENDS so only topics are analyzed.")
     lab_detect = lab_commands.add_parser("detect", help="Score trend detectors on a lab backtest series against benchmark events.")
     lab_detect.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
     lab_detect.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
     lab_detect.add_argument("--output", type=Path, required=True, help="Report directory.")
     lab_detect.add_argument("--budget", type=float, default=2.0, help="False alarms per day allowed when picking the best setting.")
+    lab_detect.add_argument("--grid", choices=("full", "production"), default="full",
+                            help="full: the 180-setting parameter grid; production: only the production setting (fast).")
+    lab_detect.add_argument("--split-at", type=datetime.fromisoformat, default=None,
+                            help="Also score the runs up to and from this time (both inclusive) into first-half/ and second-half/; "
+                                 "the whole series goes to full/.")
+    lab_rematch = lab_commands.add_parser("rematch", help="Replay only MATCH_TOPICS over a finished series' clusters (seconds, no LLM).")
+    lab_rematch.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
+    lab_rematch.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
+    lab_rematch.add_argument("--output", type=Path, required=True, help="Report directory; one folder per setting plus summary.csv.")
+    lab_rematch.add_argument("--thresholds", default="0.75", help="Comma-separated cosine thresholds for centroid mode; empty skips it.")
+    lab_rematch.add_argument("--min-overlaps", default="0.1,0.2,0.3,0.5",
+                             help="Comma-separated minimum overlaps for shared_items mode; empty skips it.")
+    lab_view = lab_commands.add_parser("view", help="Render a lab series' topics and trends into one static HTML page.")
+    lab_view.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
+    lab_view.add_argument("--output", type=Path, required=True, help="HTML file to write.")
+    lab_view.add_argument("--name", default="", help="Title of the page; default: the runs file's folder name.")
+    lab_view.add_argument("--trend-namespace", default=None, help="Show the trends of this `lab evaluate` namespace.")
+    lab_waves = lab_commands.add_parser("waves", help="Propose lifecycle waves of the benchmark events from daily shares of matching documents.")
+    lab_waves.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series (window grid, data end).")
+    lab_waves.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
+    lab_waves.add_argument("--version", default="v3", help="Preprocessing version of the documents counted.")
+    lab_waves.add_argument("--since", type=datetime.fromisoformat, default=datetime.fromisoformat("2026-10-14T00:00:00+07:00"),
+                           help="Earliest publication time counted.")
+    lab_waves.add_argument("--output", type=Path, required=True, help="Directory for waves.json and window-counts.csv.")
+    lab_lifecycle = lab_commands.add_parser("lifecycle", help="Score a series' stored trend lifecycles against the events' waves.")
+    lab_lifecycle.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a series evaluated with `lab evaluate`.")
+    lab_lifecycle.add_argument("--events", type=Path, required=True, help="Benchmark events JSON with reviewed `waves`.")
+    lab_lifecycle.add_argument("--output", type=Path, required=True, help="Directory for waves.csv, events.csv and summary.json.")
+    lab_lifecycle.add_argument("--replay", action="store_true",
+                               help="Replay trend opening and lifecycle v2 in memory instead of scoring the stored trends.")
+    lab_lifecycle.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
+                               help="Lifecycle parameter override for --replay, e.g. end_peak_fraction=0.2 (repeatable).")
+    lab_lifecycle.add_argument("--trend-namespace", default=None,
+                               help="Score the stored trends of this namespace (a `lab evaluate --set topic_namespace=...`).")
+    lab_lifecycle.add_argument("--grid", action="store_true", help="With --replay, also score every setting of the v2 grid into grid.csv.")
+    lab_lifecycle.add_argument("--split-at", type=datetime.fromisoformat, default=None,
+                               help="Also score runs up to and from this time into first-half/ and second-half/.")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -248,6 +290,7 @@ def _lab(args: argparse.Namespace) -> int:
         ocr_items,
         parse_overrides,
         run_experiment,
+        series_overrides,
         snapshot,
     )
     from trend_processor.steps.base import StepError
@@ -268,7 +311,8 @@ def _lab(args: argparse.Namespace) -> int:
             return EXIT_OK
         if args.lab_command == "evaluate":
             run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-            records = evaluate_runs(lab_settings(settings, target), run_ids, parse_overrides(args.overrides), analyze=args.analyze)
+            records = evaluate_runs(lab_settings(settings, target), run_ids, parse_overrides(args.overrides), analyze=args.analyze,
+                                    analyze_trends=not args.skip_trend_analysis)
             llm = [record["analysis"] for record in records if record["analysis"]]
             _print({"runs": len(records), "trends_created": sum(record["counts"].get("trends_created", 0) for record in records),
                     "topics_analyzed": sum(counts.get("topics_analyzed", 0) for counts in llm),
@@ -278,17 +322,27 @@ def _lab(args: argparse.Namespace) -> int:
             return EXIT_OK
         if args.lab_command == "detect":
             return _lab_detect(args, lab_settings(settings, target))
+        if args.lab_command == "rematch":
+            return _lab_rematch(args, lab_settings(settings, target))
+        if args.lab_command == "view":
+            return _lab_view(args, lab_settings(settings, target))
+        if args.lab_command == "waves":
+            return _lab_waves(args, lab_settings(settings, target))
+        if args.lab_command == "lifecycle":
+            return _lab_lifecycle(args, lab_settings(settings, target))
         if args.lab_command == "build":
             _print({"version": args.version, "built": build_documents(lab_settings(settings, target), args.base_run, args.version,
                                                                       since=args.since)})
             return EXIT_OK
         seeds = tuple(int(seed) for seed in args.seeds.split(",") if seed.strip())
         times: list[datetime | None] = [None]
+        overrides = parse_overrides(args.overrides)
         if args.series_from or args.series_to:
             if not (args.series_from and args.series_to):
                 raise ValueError("--from and --to go together")
             times = list(evaluation_series(args.series_from, args.series_to, timedelta(hours=args.step_hours)))
-        options = [LabRunOptions(base_run=args.base_run, name=args.name, seeds=seeds, overrides=parse_overrides(args.overrides),
+            overrides = series_overrides(overrides, args.name)
+        options = [LabRunOptions(base_run=args.base_run, name=args.name, seeds=seeds, overrides=overrides,
                                  version=args.version, allow_embed=args.allow_embed, analyze=args.analyze, evaluated_at=moment)
                    for moment in times]
         folder = args.output / args.name
@@ -317,14 +371,206 @@ def _lab(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _series_times(db: object, runs_file: Path) -> tuple[list[str], list[datetime]]:
+    """Return the run IDs of a runs file and their evaluation times, ascending."""
+
+    run_ids = [json.loads(line)["run_id"] for line in runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    times = sorted(row["evaluated_at"] for row in db["pipeline_runs"].find({"_id": {"$in": run_ids}}, {"evaluated_at": 1}))
+    return run_ids, [time if time.tzinfo else time.replace(tzinfo=timezone.utc) for time in times]
+
+
+def _lab_waves(args: argparse.Namespace, settings: object) -> int:
+    """Propose the waves of every benchmark event and write them with the window counts behind them."""
+
+    from trend_processor.backtest import write_csv
+    from trend_processor.detection_backtest import load_events
+    from trend_processor.lifecycle_backtest import WINDOW, propose_waves, window_counts
+    from trend_processor.storage.mongo import connect
+
+    events, _ = load_events(args.events)
+    with connect(settings.mongo) as client:
+        db = client[settings.mongo.database]
+        _, times = _series_times(db, args.runs_file)
+        if not times:
+            logger.error("no runs found for %s", args.runs_file)
+            return EXIT_INVALID
+        counts, totals = window_counts(db, events, version=args.version, anchor=times[0], since=args.since, until=times[-1])
+    data_end = times[-1] - WINDOW
+    proposals = {event.id: [{"start": wave.start.astimezone(DISPLAY_ZONE).isoformat(), "peak": wave.peak.astimezone(DISPLAY_ZONE).isoformat(),
+                             "end": wave.end.astimezone(DISPLAY_ZONE).isoformat() if wave.end else None}
+                            for wave in propose_waves(counts.get(event.id, {}), totals, onset=event.start, data_end=data_end)]
+                 for event in events if event.start}
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "waves.json").write_text(json.dumps(proposals, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_csv(args.output / "window-counts.csv",
+              [{"window_start": window.astimezone(DISPLAY_ZONE).isoformat(), "total": totals[window],
+                **{event.id: counts.get(event.id, {}).get(window, 0) for event in events}} for window in sorted(totals)])
+    _print({"waves": proposals, "output": str(args.output)})
+    return EXIT_OK
+
+
+def _lab_lifecycle(args: argparse.Namespace, settings: object) -> int:
+    """Score trend lifecycles of a series against the events' reviewed waves: stored trends, or a v2 replay."""
+
+    import itertools
+
+    from trend_processor.backtest import write_csv
+    from trend_processor.detection_backtest import load_events, load_series
+    from trend_processor.lab import parse_overrides
+    from trend_processor.lifecycle_backtest import (
+        LIFECYCLE_GRID,
+        load_trend_paths,
+        load_waves,
+        replay_lifecycle,
+        restrict,
+        score_lifecycle,
+    )
+    from trend_processor.storage.mongo import connect
+
+    events, share = load_events(args.events)
+    waves = load_waves(args.events)
+    if not waves:
+        logger.error("no event in %s has waves", args.events)
+        return EXIT_INVALID
+    with connect(settings.mongo) as client:
+        db = client[settings.mongo.database]
+        run_ids, times = _series_times(db, args.runs_file)
+        if not times:
+            logger.error("no runs found for %s", args.runs_file)
+            return EXIT_INVALID
+        series = load_series(db, run_ids, events, share)
+        stored = None if args.replay else load_trend_paths(db, series, args.trend_namespace)
+    parts = {"full": (times[0], times[-1])}
+    if args.split_at:
+        split = args.split_at.astimezone(timezone.utc)
+        parts |= {"first-half": (times[0], split), "second-half": (split, times[-1])}
+
+    def lifecycle_params(overrides: dict) -> object:
+        """Return the series' lifecycle parameters in v2 mode with overrides."""
+
+        return series[0].params.lifecycle.model_copy(update={"mode": "v2", **overrides})
+
+    def score_parts(paths: list) -> dict[str, tuple[list, list, dict]]:
+        """Score each part of the series."""
+
+        return {name: score_lifecycle(*restrict(waves, paths, since, until), until) for name, (since, until) in parts.items()}
+
+    paths = stored if stored is not None else replay_lifecycle(series, lifecycle_params(parse_overrides(args.overrides)))
+    scored = score_parts(paths)
+    for name, (wave_rows, event_rows, summary) in scored.items():
+        folder = args.output if len(parts) == 1 else args.output / name
+        folder.mkdir(parents=True, exist_ok=True)
+        write_csv(folder / "waves.csv", wave_rows)
+        write_csv(folder / "events.csv", event_rows)
+        (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_csv(args.output / "trends.csv", [{"trend_id": path.trend_id, "event": path.event,
+                                            "statuses": " ".join(f"{time.astimezone(DISPLAY_ZONE):%d/%m %H}h:{status}"
+                                                                 for time, status in path.statuses)} for path in paths])
+    if args.replay and args.grid:
+        rows = []
+        for values in itertools.product(*LIFECYCLE_GRID.values()):
+            setting = dict(zip(LIFECYCLE_GRID, values, strict=True))
+            for name, (_, _, summary) in score_parts(replay_lifecycle(series, lifecycle_params(setting))).items():
+                rows.append({**setting, "part": name, **summary})
+        write_csv(args.output / "grid.csv", rows)
+    _print({"summary": {name: summary for name, (_, _, summary) in scored.items()}, "output": str(args.output)})
+    return EXIT_OK
+
+
+def _lab_view(args: argparse.Namespace, settings: object) -> int:
+    """Write the static HTML page of a lab series' topics and trends."""
+
+    from trend_processor.lab_view import load_view, render_view
+    from trend_processor.storage.mongo import connect
+
+    run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    name = args.name or args.runs_file.parent.name
+    with connect(settings.mongo) as client:
+        try:
+            view = load_view(client[settings.mongo.database], name, run_ids, args.trend_namespace)
+        except ValueError as error:
+            logger.error("cannot render %s: %s", args.runs_file, error)
+            return EXIT_INVALID
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(render_view(view), encoding="utf-8")
+    _print({"series": name, "runs": len(view.run_times), "topics": len(view.topics), "trends": len(view.trends),
+            "output": str(args.output)})
+    return EXIT_OK
+
+
+def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
+    """Replay MATCH_TOPICS with each matching setting over a finished series and write continuity and matching reports."""
+
+    from trend_processor.backtest import write_csv
+    from trend_processor.detection_backtest import (
+        load_events,
+        load_series,
+        match_quality,
+        topic_continuity,
+    )
+    from trend_processor.rematch import (
+        RematchSetting,
+        assignment_rows,
+        load_clusters,
+        rematch,
+    )
+    from trend_processor.storage.mongo import connect
+
+    def numbers(raw: str) -> list[float]:
+        """Parse a comma-separated list of numbers."""
+
+        return [float(part) for part in raw.split(",") if part.strip()]
+
+    settings_to_try = ([RematchSetting("centroid", threshold=value) for value in numbers(args.thresholds)]
+                       + [RematchSetting("shared_items", min_overlap=value) for value in numbers(args.min_overlaps)])
+    if not settings_to_try:
+        logger.error("give at least one threshold or min overlap")
+        return EXIT_INVALID
+    run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    events, share = load_events(args.events)
+    summary, text_matches = [], {}
+    with connect(settings.mongo) as client:
+        db = client[settings.mongo.database]
+        stored = load_clusters(db, run_ids)
+        if not stored:
+            logger.error("no clusters found for %s", args.runs_file)
+            return EXIT_INVALID
+        for setting in settings_to_try:
+            series = load_series(db, run_ids, events, share, rows_by_run=assignment_rows(stored, rematch(stored, setting)),
+                                 text_matches=text_matches)
+            continuity, matching = topic_continuity(series, events), match_quality(series)
+            folder = args.output / setting.name.replace(":", "_").replace("=", "-")
+            folder.mkdir(parents=True, exist_ok=True)
+            write_csv(folder / "continuity.csv", continuity)
+            write_csv(folder / "matching.csv", matching)
+            after_own = [row["changes_after_own_topic"] for row in continuity if row["changes_after_own_topic"] is not None]
+            overlaps = [row["median_overlap"] for row in matching if row["median_overlap"] is not None]
+            summary.append({"setting": setting.name, "runs": len(series),
+                            "topics": len({topic.topic_id for run in series for topic in run.topics}),
+                            "new_topics": sum(row["new"] for row in matching),
+                            "suspect_links": sum(row["suspect_links"] for row in matching),
+                            "median_overlap": round(statistics.median(overlaps), 3) if overlaps else None,
+                            "main_topic_changes": sum(row["main_topic_changes"] for row in continuity),
+                            "changes_after_own_topic": sum(after_own),
+                            "events_broken_after_own_topic": sum(1 for value in after_own if value)})
+    args.output.mkdir(parents=True, exist_ok=True)
+    write_csv(args.output / "summary.csv", summary)
+    _print({"settings": summary, "output": str(args.output)})
+    return EXIT_OK
+
+
 def _lab_detect(args: argparse.Namespace, settings: object) -> int:
     """Score the old rule, BERTrend and the new detector grid on a lab series and write the report."""
 
     from trend_processor.detection_backtest import (
+        GRIDS,
         evaluate_series,
         load_events,
         load_series,
+        match_quality,
         pick_best,
+        scope_audit,
+        topic_continuity,
         write_report,
     )
     from trend_processor.storage.mongo import connect
@@ -336,11 +582,31 @@ def _lab_detect(args: argparse.Namespace, settings: object) -> int:
     if not runs:
         logger.error("no lab runs found for %s", args.runs_file)
         return EXIT_INVALID
-    summary, detail = evaluate_series(runs, events)
-    best = pick_best(summary, args.budget)
-    write_report(args.output, summary, detail, best, args.budget)
-    _print({"runs": len(runs), "from": runs[0].evaluated_at.isoformat(), "to": runs[-1].evaluated_at.isoformat(),
-            "best_new": best, "reference": [row for row in summary if row["detector"] in ("old", "bertrend")], "output": str(args.output)})
+    parts = {"": runs}
+    if args.split_at is not None:
+        if args.split_at.tzinfo is None:
+            logger.error("--split-at needs a timezone")
+            return EXIT_INVALID
+        parts = {"full": runs, "first-half": [run for run in runs if run.evaluated_at <= args.split_at],
+                 "second-half": [run for run in runs if run.evaluated_at >= args.split_at]}
+    report = {}
+    for part, series in parts.items():
+        summary, detail = evaluate_series(series, events, GRIDS[args.grid])
+        best = pick_best(summary, args.budget)
+        continuity = topic_continuity(series, events)
+        matching = match_quality(series)
+        output = args.output / part if part else args.output
+        write_report(output, summary, detail, best, args.budget, audit=scope_audit(series, detail), continuity=continuity,
+                     matching=matching)
+        report[part or "series"] = {"runs": len(series), "from": series[0].evaluated_at.isoformat() if series else None,
+                                    "to": series[-1].evaluated_at.isoformat() if series else None, "best_new": best,
+                                    "reference": [row for row in summary if row["detector"] in ("old", "bertrend")],
+                                    "scope": [row for row in summary if row["detector"].startswith("scope:")],
+                                    "continuity": continuity,
+                                    "matching": {"suspect_links": sum(row["suspect_links"] for row in matching),
+                                                 "new_topics": sum(row["new"] for row in matching)},
+                                    "output": str(output)}
+    _print(report)
     return EXIT_OK
 
 

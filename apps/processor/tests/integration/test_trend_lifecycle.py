@@ -1,0 +1,135 @@
+"""EVALUATE_TRENDS with lifecycle v2 against a real MongoDB (v0.4 round 2, ADR-0019)."""
+
+from __future__ import annotations
+
+import itertools
+import os
+import unittest
+import uuid
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+
+from trend_processor.config import Settings
+from trend_processor.steps.base import StepContext
+from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
+from trend_processor.storage.mongo import OBSERVATIONS, connect, ensure_indexes
+from trend_processor.storage.processing import (
+    ASSIGNMENTS,
+    RUN_DOCUMENTS,
+    TOPICS,
+    TREND_OBSERVATIONS,
+    TRENDS,
+    ensure_processing_indexes,
+)
+from trend_processor.worker.schemas import JobInput
+
+T = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
+PARAMETERS = {
+    "max_item_age_hours": 720, "cluster_window_hours": 168, "trend_window_hours": 6, "baseline_windows": 4,
+    "min_cluster_size": 8, "min_samples": 2, "umap_neighbors": 15, "umap_components": 2, "seed": 42,
+    "topic_match_threshold": 0.8, "topic_namespace": "series-a", "coverage_start": "2026-10-01T00:00:00+00:00",
+    "score": {"n_star": 10.0, "k_b": 2.0, "k_v": 2.0, "rho": 0.5, "w_b": 0.4, "w_v": 0.3, "w_s": 0.3},
+    "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
+                  "falling_windows_to_end": 2, "mode": "v2"},
+    "detection": {"baseline_days": 1, "min_baseline_total": 10},
+}
+OTHERS_PER_WINDOW = 25
+OFFSETS = itertools.count()
+
+
+@unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
+class TrendLifecycleIntegrationTests(unittest.TestCase):
+    """A trend opens, rises, falls, ends and heats up again as wave 2 of the same trend."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Use an isolated database."""
+
+        settings = Settings.from_env()
+        cls.settings = replace(settings, mongo=replace(settings.mongo, database="processor_lifecycle_it"))
+        cls.client = connect(cls.settings.mongo)
+        cls.db = cls.client[cls.settings.mongo.database]
+        cls.client.drop_database(cls.settings.mongo.database)
+        ensure_indexes(cls.db)
+        ensure_processing_indexes(cls.db)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        """Drop the test database."""
+
+        cls.client.drop_database(cls.settings.mongo.database)
+        cls.client.close()
+
+    def seed_run(self, run_id: str, evaluated_at: datetime, topics: dict[str, int]) -> None:
+        """Store what EVALUATE_TRENDS reads for a run.
+
+        Every run selects `OTHERS_PER_WINDOW` unrelated documents per 6-hour window over the 4 days before T,
+        plus `count` documents of each topic published in the hour before T, each from its own channel.
+        """
+
+        documents, assignments, observations = [], [], []
+        for window in range(16):
+            for n in range(OTHERS_PER_WINDOW):
+                documents.append({"run_id": run_id, "document_id": f"{run_id}-other-{window}-{n}",
+                                  "published_at": evaluated_at - timedelta(hours=6 * window + 1), "evaluated_at": evaluated_at})
+        for topic_id, count in topics.items():
+            self.db[TOPICS].update_one({"_id": topic_id}, {"$set": {"name": topic_id}}, upsert=True)
+            for n in range(count):
+                item_id = f"{run_id}-{topic_id}-{n}"
+                published = evaluated_at - timedelta(minutes=30)
+                documents.append({"run_id": run_id, "document_id": f"doc-{item_id}", "published_at": published,
+                                  "evaluated_at": evaluated_at})
+                assignments.append({"run_id": run_id, "topic_id": topic_id, "document_id": f"doc-{item_id}",
+                                    "content_item_id": item_id, "source": "news", "published_at": published})
+                observations.append({"_id": f"obs-{item_id}", "content_item_id": item_id, "source": "news",
+                                     "collected_at": datetime(2026, 10, 1, tzinfo=timezone.utc),
+                                     "author": {"external_id": f"author-{item_id}"}, "discovery": {"scope": "keyword"},
+                                     "kafka": {"topic": "raw", "partition": 0, "offset": next(OFFSETS)}})
+        self.db[RUN_DOCUMENTS].insert_many(documents)
+        if assignments:
+            self.db[ASSIGNMENTS].insert_many(assignments)
+            self.db[OBSERVATIONS].insert_many(observations)
+
+    def evaluate(self, run_id: str, evaluated_at: datetime) -> dict:
+        """Run EVALUATE_TRENDS once and return its counters."""
+
+        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(), "parameters": PARAMETERS})
+        return EvaluateTrendsStep(self.settings)(job_input, StepContext(job_id=str(uuid.uuid4()), run_id=run_id)).counts
+
+    def test_waves_retry_migration_and_namespace(self) -> None:
+        """One trend carries both waves; a retry repeats the run; a v1 trend gets a pre-trend share; other namespaces stay."""
+
+        foreign = {"_id": "foreign-trend", "topic_id": "gold", "status": "RISING", "namespace": "series-b", "last_run_id": "x",
+                   "created_at": T - timedelta(days=1), "pre_trend_share": 0.0, "candidate_since": T - timedelta(days=1),
+                   "peak_share": 0.5, "share_24h": 0.5, "wave": 1, "waves": []}
+        legacy = {"_id": "legacy-trend", "topic_id": "olympia", "status": "PEAKED", "namespace": "series-a", "last_run_id": "x",
+                  "created_at": T - timedelta(days=1), "inactive_streak": 0}
+        self.db[TRENDS].insert_many([foreign, legacy])
+
+        # gold opens (z far above 6), rises, falls, ends, then heats up again a day after opening.
+        steps = [(0, {"gold": 30, "olympia": 10}), (6, {"gold": 60}), (12, {"gold": 20}), (18, {"gold": 1}), (24, {"gold": 40})]
+        for hours, topics in steps:
+            self.seed_run(f"run-{hours}", T + timedelta(hours=hours), topics)
+            self.evaluate(f"run-{hours}", T + timedelta(hours=hours))
+
+        gold = list(self.db[TRENDS].find({"topic_id": "gold", "namespace": "series-a"}))
+        self.assertEqual(len(gold), 1)
+        statuses = [row["status"] for row in self.db[TREND_OBSERVATIONS].find({"trend_id": gold[0]["_id"]}).sort("observed_at", 1)]
+        self.assertEqual(statuses, ["CANDIDATE", "RISING", "FALLING", "ENDED", "RISING"])
+        self.assertEqual((gold[0]["status"], gold[0]["wave"], len(gold[0]["waves"])), ("RISING", 2, 2))
+        self.assertIsNone(gold[0]["ended_at"])
+
+        # A retry of the last run repeats it instead of starting wave 3.
+        self.evaluate("run-24", T + timedelta(hours=24))
+        again = self.db[TRENDS].find_one({"_id": gold[0]["_id"]})
+        self.assertEqual((again["status"], again["wave"], len(again["waves"])), ("RISING", 2, 2))
+
+        legacy_after = self.db[TRENDS].find_one({"_id": "legacy-trend"})
+        self.assertIsNotNone(legacy_after["pre_trend_share"])
+        self.assertEqual(legacy_after["wave"], 1)
+
+        self.assertEqual(self.db[TRENDS].find_one({"_id": "foreign-trend"})["last_run_id"], "x")
+
+
+if __name__ == "__main__":
+    unittest.main()

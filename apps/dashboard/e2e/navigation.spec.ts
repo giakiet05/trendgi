@@ -17,7 +17,7 @@ test('opens scraper cards and keeps their latest-run links independent', async (
   await card.locator('.scraper-service').click();
   await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   await page.goto('/admin/scrapers');
-  const run = page.locator('.scraper-card').first().locator('a[href^="/admin/runs/"]');
+  const run = page.locator('.scraper-card').first().locator('a[href^="/admin/scrapers/runs/"]');
   const href = await run.getAttribute('href');
   await run.click();
   await expect(page).toHaveURL(new RegExp(`${href}$`));
@@ -35,7 +35,7 @@ test('opens scraper runs by clicking their status cells', async ({ page }) => {
 
 test('opens pipeline runs and documents from their rows', async ({ page }) => {
   await page.goto('/admin/pipeline');
-  const run = page.locator('.record-row').filter({ has: page.locator('a[href^="/admin/pipeline/runs/"]') }).first();
+  const run = page.locator('.record-row').filter({ has: page.locator('a[href^="/admin/processing/runs/"]') }).first();
   const runHref = await run.locator('.record-title').getAttribute('href');
   await expect(run.locator('a')).toHaveCount(1);
   await expect(page.getByRole('columnheader', { name: 'Actions', exact: true })).toHaveCount(0);

@@ -71,3 +71,6 @@ legacy/
 
 # Cached UMAP output of `trend-processor lab` (regenerated on demand).
 /experiments/lab/runs/umap-cache/
+
+# Static pages of `lab.sh view` (regenerated on demand).
+/experiments/lab/runs/*/view*.html

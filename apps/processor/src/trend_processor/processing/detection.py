@@ -27,6 +27,8 @@ from trend_processor.processing.signals import (
 from trend_processor.worker.schemas import DetectionParameters
 
 TRUE, FALSE, UNKNOWN = "TRUE", "FALSE", "UNKNOWN"
+# LLM topic scope of ongoing subjects (films, education, football) that are always discussed.
+GENERAL_SCOPE = "GENERAL"
 
 
 @dataclass(frozen=True)
@@ -137,6 +139,7 @@ def detect(
     coverage_start: datetime | None = None,
     totals: Sequence[int] | None = None,
     flagged: bool | None = None,
+    scope: str | None = None,
 ) -> Detection:
     """Decide whether a topic draws unusual attention at T.
 
@@ -154,6 +157,8 @@ def detect(
         totals: Collected documents (all topics and outliers) in the current window then in each
             seasonal baseline window; required when `params.baseline_mode` is "share".
         flagged: Whether the LLM flagged the topic as incoherent; None when it was not analyzed.
+        scope: LLM topic scope (`EVENT`, `GENERAL`, ...); None when it was not analyzed. A
+            `GENERAL` topic is blocked or needs a higher z depending on `params.general_scope`.
 
     Returns:
         The detection. Missing or thin baseline data gives UNKNOWN, never FALSE.
@@ -173,20 +178,27 @@ def detect(
     expected = (expected_count(history, totals, params.baseline_mode, min_total=params.min_baseline_total)
                 if all(observable) else None)
     z = None if expected is None else (items - expected) / math.sqrt(expected + 1)
+    # Ongoing subjects swing past the usual z threshold on ordinary volume changes, so "raise" asks more of them.
+    general = scope == GENERAL_SCOPE
+    threshold = (max(params.z_threshold, params.general_z_threshold)
+                 if general and params.general_scope == "raise" else params.z_threshold)
 
     gates = {
         "coverage": TRUE if expected is not None else UNKNOWN,
         "volume": TRUE if items >= params.min_items else FALSE,
         "channels": channel_gate(channels, unknown_channel_items, params.min_channels),
         "coherent": FALSE if flagged else TRUE,
+        "scope": FALSE if general and params.general_scope == "block" else TRUE,
     }
     reasons = gate_reasons(gates, coverage_reason)
     if FALSE in gates.values():
         decision = FALSE
     elif UNKNOWN in gates.values():
         decision = UNKNOWN
-    elif z is not None and z >= params.z_threshold:
+    elif z is not None and z >= threshold:
         decision, reasons = TRUE, ["ABOVE_THRESHOLD"]
+    elif z is not None and z >= params.z_threshold:
+        decision, reasons = FALSE, ["BELOW_GENERAL_THRESHOLD"]
     else:
         decision, reasons = FALSE, ["BELOW_THRESHOLD"]
     return Detection(decision=decision, z=z, items=items, expected=expected, baseline_windows=baseline_windows,
@@ -242,6 +254,7 @@ def detect_windows(
     coverage_start: datetime | None = None,
     totals: Mapping[int, Sequence[int]] | None = None,
     flagged: bool | None = None,
+    scope: str | None = None,
 ) -> Detection:
     """Detect over every configured window length and combine: any window that detects wins.
 
@@ -257,6 +270,7 @@ def detect_windows(
         coverage_start: Optional fallback collection start used only when `totals` is None in "count" mode.
         totals: Output of `window_totals` per window length; required for "share" mode.
         flagged: LLM incoherence flag, or None when not analyzed.
+        scope: LLM topic scope, or None when not analyzed.
 
     Returns:
         The detecting window with the highest z when any detects; otherwise the first undecided
@@ -264,7 +278,7 @@ def detect_windows(
     """
 
     results = [detect(members, evaluated_at=evaluated_at, window_hours=hours, params=params, coverage_start=coverage_start,
-                      totals=totals.get(hours) if totals is not None else None, flagged=flagged)
+                      totals=totals.get(hours) if totals is not None else None, flagged=flagged, scope=scope)
                for hours in params.windows_hours or (trend_window_hours,)]
     detected = [result for result in results if result.decision == TRUE]
     if detected:
@@ -292,7 +306,7 @@ def channel_gate(channels: int, unknown_channel_items: int, minimum: int) -> str
 def gate_reasons(gates: dict[str, str], coverage_reason: str | None) -> list[str]:
     """Explain failed or undecided gates with stable codes."""
 
-    codes = {"volume": "TOO_FEW_ITEMS", "channels": "TOO_FEW_CHANNELS", "coherent": "FLAGGED_INCOHERENT"}
+    codes = {"volume": "TOO_FEW_ITEMS", "channels": "TOO_FEW_CHANNELS", "coherent": "FLAGGED_INCOHERENT", "scope": "GENERAL_SCOPE"}
     reasons = [codes[name] for name, value in gates.items() if value == FALSE and name in codes]
     if gates["coverage"] == UNKNOWN:
         reasons.append(coverage_reason or "BASELINE_UNOBSERVED")

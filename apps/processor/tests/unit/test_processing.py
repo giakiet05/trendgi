@@ -36,6 +36,7 @@ from trend_processor.processing.lifecycle import (
 )
 from trend_processor.processing.matching import (
     CandidateTopic,
+    match_by_shared_items,
     match_clusters,
     new_topic_id,
 )
@@ -128,6 +129,17 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(make_params(query_relevance_min=-0.2).query_relevance_min, -0.2)
         with self.assertRaises(ValidationError):
             make_params(query_relevance_min=1.5)
+
+    def test_topic_matching_parameters(self) -> None:
+        """Snapshots from before round 0b match by centroid; the overlap must lie in (0, 1]."""
+
+        params = make_params()
+        self.assertEqual((params.topic_match_mode, params.topic_match_min_overlap, params.topic_namespace), ("centroid", 0.2, None))
+        self.assertEqual(make_params(topic_match_mode="shared_items", topic_namespace="series").topic_match_mode, "shared_items")
+        for bad in ({"topic_match_min_overlap": 0}, {"topic_match_min_overlap": 1.2}, {"topic_match_mode": "nearest"},
+                    {"topic_namespace": ""}):
+            with self.assertRaises(ValidationError):
+                make_params(**bad)
 
 
 class SealEvaluatedAtTests(unittest.TestCase):
@@ -310,6 +322,67 @@ class MatchingTests(unittest.TestCase):
         self.assertTrue(matches[0].is_new and matches[2].is_new)
         self.assertEqual(matches[0].topic_id, new_topic_id(RUN_ID, 0))
         self.assertEqual(match_clusters(centroids, topics, threshold=0.8, run_id=RUN_ID), matches)
+
+
+def items(prefix: str, count: int, start: int = 0) -> set[str]:
+    """Return `count` content item IDs `prefix<n>`."""
+
+    return {f"{prefix}{n}" for n in range(start, start + count)}
+
+
+class SharedItemMatchingTests(unittest.TestCase):
+    """Matching by shared content items (v0.4 round 0b)."""
+
+    def test_continues_topics_by_their_items(self) -> None:
+        """Each cluster takes the topic its old items came from; the score is the overlap."""
+
+        topics = {"concert": items("c", 300), "tickets": items("t", 60)}
+        clusters = {0: items("c", 290) | items("new", 25), 1: items("t", 55) | {"c10"} | items("x", 3)}
+        matches = match_by_shared_items(clusters, topics, min_overlap=0.3, run_id=RUN_ID)
+        self.assertEqual([match.topic_id for match in matches], ["concert", "tickets"])
+        self.assertAlmostEqual(matches[0].similarity, 290 / 315)
+        self.assertFalse(matches[1].is_new)
+
+    def test_new_event_creates_a_topic(self) -> None:
+        """A cluster of new items shares nothing and becomes a new topic."""
+
+        matches = match_by_shared_items({0: items("fresh", 40)}, {"old": items("o", 50)}, min_overlap=0.3, run_id=RUN_ID)
+        self.assertTrue(matches[0].is_new)
+        self.assertEqual(matches[0].topic_id, new_topic_id(RUN_ID, 0))
+
+    def test_split_keeps_the_id_on_the_larger_part(self) -> None:
+        """When a topic splits, the cluster holding most of its old items keeps the ID."""
+
+        topics = {"bigbang": items("b", 400)}
+        clusters = {0: items("b", 120), 1: items("b", 280, start=120)}
+        matches = match_by_shared_items(clusters, topics, min_overlap=0.3, run_id=RUN_ID)
+        self.assertEqual(matches[1].topic_id, "bigbang")
+        self.assertTrue(matches[0].is_new)
+
+    def test_merge_takes_the_largest_contributor(self) -> None:
+        """Two topics merged into one cluster: the larger contributor's ID wins, the other ends."""
+
+        topics = {"a": items("a", 100), "b": items("b", 60)}
+        matches = match_by_shared_items({0: items("a", 100) | items("b", 60)}, topics, min_overlap=0.3, run_id=RUN_ID)
+        self.assertEqual(matches[0].topic_id, "a")
+
+    def test_large_cluster_with_few_old_items_does_not_take_the_topic(self) -> None:
+        """A few old items in a large new cluster stay below the minimum overlap."""
+
+        topics = {"old": items("o", 100)}
+        matches = match_by_shared_items({0: items("o", 20) | items("new", 180)}, topics, min_overlap=0.3, run_id=RUN_ID)
+        self.assertTrue(matches[0].is_new)
+
+    def test_deterministic_and_empty_inputs(self) -> None:
+        """Ties break on label then topic ID; no candidates or empty clusters create new topics."""
+
+        topics = {"x": items("s", 10), "y": items("s", 10, start=10)}
+        clusters = {0: items("s", 10), 1: items("s", 10, start=10)}
+        first = match_by_shared_items(clusters, topics, min_overlap=0.3, run_id=RUN_ID)
+        self.assertEqual(first, match_by_shared_items(clusters, topics, min_overlap=0.3, run_id=RUN_ID))
+        self.assertEqual([match.topic_id for match in first], ["x", "y"])
+        self.assertTrue(all(match.is_new for match in match_by_shared_items({0: set(), 1: items("s", 3)}, {}, min_overlap=0.3,
+                                                                              run_id=RUN_ID)))
 
 
 class SignalTests(unittest.TestCase):

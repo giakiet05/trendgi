@@ -6,6 +6,7 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -32,6 +33,7 @@ class WorkerRuntime:
         check_dependencies: Returns names of unavailable dependencies (empty when ready).
         close: Releases Spark and database resources after the manager stops.
         watermarks: Returns `(low, high)` per `(topic, partition)` of the raw topics.
+        offsets_at: Returns the offset per `(topic, partition)` of the raw topics for "earliest", "latest" or a time.
     """
 
     manager: JobManager
@@ -39,6 +41,7 @@ class WorkerRuntime:
     check_dependencies: Callable[[], list[str]]
     close: Callable[[], None]
     watermarks: Callable[[], dict[tuple[str, int], tuple[int, int]]] = lambda: {}
+    offsets_at: Callable[[datetime | str], dict[tuple[str, int], int]] = lambda target: {}
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -106,6 +109,34 @@ def get_watermarks(runtime: WorkerRuntime) -> JSONResponse:
     return JSONResponse({"partitions": partitions})
 
 
+def get_offsets(runtime: WorkerRuntime, at: str) -> JSONResponse:
+    """Return the offset per partition a Kafka read point set to `at` would start from.
+
+    Args:
+        runtime: Worker runtime.
+        at: "earliest", "latest" or an ISO time with zone (Kafka timestamps are when events entered Kafka).
+
+    Returns:
+        200 with `{partitions: [{topic, partition, offset}]}`, 422 for an invalid `at`, or 503 when Kafka cannot be read.
+    """
+
+    target: datetime | str = at
+    if at not in ("earliest", "latest"):
+        try:
+            target = datetime.fromisoformat(at)
+        except ValueError:
+            return _error(422, "INVALID_READ_POINT", "at must be earliest, latest or an ISO time with zone.")
+        if target.tzinfo is None:
+            return _error(422, "INVALID_READ_POINT", "at must carry a time zone.")
+    try:
+        offsets = runtime.offsets_at(target)
+    except Exception as error:
+        logger.warning("offsets unavailable", exc_info=True)
+        return _error(503, "KAFKA_UNAVAILABLE", type(error).__name__)
+    partitions = [{"topic": topic, "partition": partition, "offset": offset} for (topic, partition), offset in sorted(offsets.items())]
+    return JSONResponse({"partitions": partitions})
+
+
 def readiness(runtime: WorkerRuntime) -> JSONResponse:
     """Report readiness of the worker thread and its dependencies."""
 
@@ -168,6 +199,12 @@ def create_app(build_runtime: Callable[[], WorkerRuntime]) -> FastAPI:
         """Kafka watermarks of the raw topics."""
 
         return get_watermarks(runtime_of(request))
+
+    @app.get("/internal/offsets")
+    def read_offsets(at: str, request: Request) -> JSONResponse:
+        """Kafka offsets of the raw topics for a read point."""
+
+        return get_offsets(runtime_of(request), at)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

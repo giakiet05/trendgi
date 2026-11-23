@@ -10,10 +10,12 @@ from uuid import uuid4, uuid7
 
 from pydantic import ValidationError
 from trend_processor.steps.base import JobCancelled, StepContext, StepResult
+from trend_processor.storage.kafka_offsets import resolve_offsets
 from trend_processor.worker.api import (
     WorkerRuntime,
     control_job,
     get_job,
+    get_offsets,
     get_watermarks,
     readiness,
     submit_job,
@@ -350,6 +352,43 @@ class WatermarkApiTests(unittest.TestCase):
         failure = get_watermarks(WorkerRuntime(manager, "v1", list, lambda: None, broken))
         self.assertEqual((failure.status_code, json.loads(failure.body)["error"]["code"]), (503, "KAFKA_UNAVAILABLE"))
 
+
+
+class OffsetApiTests(unittest.TestCase):
+    """Read-point offsets: positions and times are accepted, bad input is 422, Kafka failures are 503."""
+
+    def test_offsets(self) -> None:
+        """Valid targets reach the runtime; invalid ones never do."""
+
+        manager = JobManager({}, "v1")
+        seen = []
+
+        def offsets_at(target: object) -> dict:
+            seen.append(target)
+            return {("raw-news", 0): 7}
+
+        runtime = WorkerRuntime(manager, "v1", list, lambda: None, lambda: {}, offsets_at)
+        body = json.loads(get_offsets(runtime, "2026-11-01T00:00:00+07:00").body)
+        self.assertEqual(body["partitions"], [{"topic": "raw-news", "partition": 0, "offset": 7}])
+        self.assertEqual(json.loads(get_offsets(runtime, "earliest").body)["partitions"][0]["offset"], 7)
+        self.assertEqual(seen[0].utcoffset().total_seconds(), 7 * 3600)
+        self.assertEqual(seen[1], "earliest")
+        self.assertEqual(get_offsets(runtime, "2026-11-01T00:00:00").status_code, 422)
+        self.assertEqual(get_offsets(runtime, "soon").status_code, 422)
+        self.assertEqual(len(seen), 2)
+
+        def broken(target: object) -> dict:
+            raise RuntimeError("broker down")
+
+        failure = get_offsets(WorkerRuntime(manager, "v1", list, lambda: None, lambda: {}, broken), "latest")
+        self.assertEqual(failure.status_code, 503)
+
+    def test_resolve_offsets(self) -> None:
+        """Kafka's -1 (nothing that recent) becomes the high watermark; answers are clamped into [low, high]."""
+
+        marks = {("raw-news", 0): (10, 20), ("raw-news", 1): (0, 5), ("raw-news", 2): (3, 9)}
+        self.assertEqual(resolve_offsets(marks, {("raw-news", 0): -1, ("raw-news", 1): 2, ("raw-news", 2): 1}),
+                         {("raw-news", 0): 20, ("raw-news", 1): 2, ("raw-news", 2): 3})
 
 if __name__ == "__main__":
     unittest.main()

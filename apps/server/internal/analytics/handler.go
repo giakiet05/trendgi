@@ -16,14 +16,15 @@ import (
 
 // Store reads the analytics snapshot and persists human topic review overrides.
 type Store interface {
-	Snapshot(context.Context) (Snapshot, error)
+	Snapshot(context.Context, string) (Snapshot, error)
 	SetTopicCategory(context.Context, string, *TopicCategory) (*TopicCategoryOverride, error)
 }
 
 // Handler serves `/api/v1/analytics`.
 type Handler struct {
-	store  Store
-	logger *slog.Logger
+	store   Store
+	logger  *slog.Logger
+	devMode bool
 }
 
 // NewHandler rejects missing dependencies without I/O.
@@ -35,12 +36,20 @@ func NewHandler(store Store, logger *slog.Logger) (*Handler, error) {
 }
 
 // NewModule wires the repository and handler for a database.
-func NewModule(database *mongo.Database, logger *slog.Logger) (*Handler, error) {
+//
+// Parameters:
+//   - devMode: whether the system mode is dev; only then may clients read a backtest series' namespace (ADR-0020).
+func NewModule(database *mongo.Database, logger *slog.Logger, devMode bool) (*Handler, error) {
 	repository, err := NewRepository(database)
 	if err != nil {
 		return nil, err
 	}
-	return NewHandler(repository, logger)
+	handler, err := NewHandler(repository, logger)
+	if err != nil {
+		return nil, err
+	}
+	handler.devMode = devMode
+	return handler, nil
 }
 
 // RegisterRoutes attaches analytics endpoints to the supplied group.
@@ -54,8 +63,15 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 }
 
 // Snapshot returns topics, trends and evidence items in the dashboard's contract shape.
+//
+// `?namespace=<series>` reads a backtest series instead of live data; it is only allowed in dev mode.
 func (h *Handler) Snapshot(c *gin.Context) {
-	snapshot, err := h.store.Snapshot(c.Request.Context())
+	namespace := strings.TrimSpace(c.Query("namespace"))
+	if namespace != "" && !h.devMode {
+		httpserver.WriteError(c, http.StatusForbidden, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+		return
+	}
+	snapshot, err := h.store.Snapshot(c.Request.Context(), namespace)
 	switch {
 	case err == nil:
 		httpserver.WriteSuccess(c, http.StatusOK, snapshot)

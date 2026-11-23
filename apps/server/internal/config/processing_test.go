@@ -12,10 +12,15 @@ func processingEnv() map[string]string {
 		"PROCESSING_ENABLED": "true", "PROCESSING_MAX_ITEM_AGE": "720h", "PROCESSING_CLUSTER_WINDOW": "168h",
 		"PROCESSING_TREND_WINDOW": "6h", "PROCESSING_BASELINE_WINDOWS": "12", "PROCESSING_MIN_CLUSTER_SIZE": "30",
 		"PROCESSING_MIN_SAMPLES": "2", "PROCESSING_UMAP_NEIGHBORS": "10", "PROCESSING_UMAP_COMPONENTS": "5", "PROCESSING_SEED": "42",
-		"PROCESSING_TOPIC_MATCH_THRESHOLD": "0.75", "PROCESSING_MIN_ITEMS_ENOUGH_DATA": "10", "PROCESSING_MIN_CHANNELS_SPREAD": "3",
+		"PROCESSING_TOPIC_MATCH_THRESHOLD": "0.75", "PROCESSING_TOPIC_MATCH_MODE": "shared_items",
+		"PROCESSING_TOPIC_MATCH_MIN_OVERLAP": "0.3", "PROCESSING_MIN_ITEMS_ENOUGH_DATA": "10", "PROCESSING_MIN_CHANNELS_SPREAD": "3",
 		"PROCESSING_CHANGE_RATIO": "1.5", "PROCESSING_STABLE_OBSERVATIONS": "3", "PROCESSING_FALLING_WINDOWS_TO_END": "2",
+		"PROCESSING_LIFECYCLE_MODE": "v2", "PROCESSING_LIFECYCLE_DIP_RATIO": "0.67", "PROCESSING_LIFECYCLE_RISE_RATIO": "1.5",
+		"PROCESSING_LIFECYCLE_END_FACTOR": "2", "PROCESSING_LIFECYCLE_END_PEAK_FRACTION": "0.15",
+		"PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS": "24", "PROCESSING_LIFECYCLE_REVIVE_DAYS": "7",
 		"PROCESSING_DETECTION_Z_THRESHOLD": "3", "PROCESSING_DETECTION_MIN_ITEMS": "10", "PROCESSING_DETECTION_MIN_CHANNELS": "3",
 		"PROCESSING_DETECTION_BASELINE_DAYS": "3", "PROCESSING_DETECTION_MIN_BASELINE_TOTAL": "50", "PROCESSING_DETECTION_BASELINE_MODE": "share",
+		"PROCESSING_DETECTION_GENERAL_SCOPE": "raise", "PROCESSING_DETECTION_GENERAL_Z_THRESHOLD": "10",
 	}
 }
 
@@ -38,7 +43,8 @@ func TestProcessingLoadsExplicitValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if !cfg.Enabled || cfg.TrendWindow != 6*time.Hour || cfg.BaselineWindows != 12 || cfg.TopicMatchThreshold != 0.75 {
+	if !cfg.Enabled || cfg.TrendWindow != 6*time.Hour || cfg.BaselineWindows != 12 || cfg.TopicMatchThreshold != 0.75 ||
+		cfg.TopicMatchMode != "shared_items" || cfg.TopicMatchMinOverlap != 0.3 {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 	if cfg.CoverageStart == nil || !cfg.CoverageStart.Equal(time.Date(2026, 9, 30, 17, 0, 0, 0, time.UTC)) {
@@ -50,9 +56,15 @@ func TestProcessingLoadsExplicitValues(t *testing.T) {
 	if cfg.QueryRelevanceMin != nil {
 		t.Fatalf("query relevance gate must be off when unset: %v", *cfg.QueryRelevanceMin)
 	}
-	want := DetectionConfig{ZThreshold: 3, MinItems: 10, MinChannels: 3, BaselineDays: 3, MinBaselineTotal: 50, BaselineMode: "share"}
+	want := DetectionConfig{ZThreshold: 3, MinItems: 10, MinChannels: 3, BaselineDays: 3, MinBaselineTotal: 50, BaselineMode: "share",
+		GeneralScope: "raise", GeneralZThreshold: 10}
 	if cfg.Detection != want {
 		t.Fatalf("detection = %+v", cfg.Detection)
+	}
+	wantLifecycle := LifecycleV2Config{Mode: "v2", DipRatio: 0.67, RiseRatio: 1.5, EndFactor: 2, EndPeakFraction: 0.15,
+		CandidateMaxHours: 24, ReviveDays: 7}
+	if cfg.LifecycleV2 != wantLifecycle {
+		t.Fatalf("lifecycle = %+v", cfg.LifecycleV2)
 	}
 }
 
@@ -70,23 +82,38 @@ func TestProcessingLoadsQueryRelevanceGate(t *testing.T) {
 
 func TestProcessingRejectsInvalidValues(t *testing.T) {
 	cases := map[string]map[string]string{
-		"missing":           {"PROCESSING_TREND_WINDOW": ""},
-		"partial hours":     {"PROCESSING_TREND_WINDOW": "90m"},
-		"cluster too long":  {"PROCESSING_CLUSTER_WINDOW": "800h"},
-		"baseline too big":  {"PROCESSING_BASELINE_WINDOWS": "40"},
-		"threshold":         {"PROCESSING_TOPIC_MATCH_THRESHOLD": "1.5"},
-		"change ratio":      {"PROCESSING_CHANGE_RATIO": "1"},
-		"weights":           {"PROCESSING_SCORE_W_B": "0.5", "PROCESSING_SCORE_W_V": "0.5", "PROCESSING_SCORE_W_S": "0.5"},
-		"rho":               {"PROCESSING_SCORE_RHO": "2"},
-		"coverage":          {"PROCESSING_COVERAGE_START": "yesterday"},
-		"relevance range":   {"PROCESSING_QUERY_RELEVANCE_MIN": "1.5"},
-		"relevance text":    {"PROCESSING_QUERY_RELEVANCE_MIN": "high"},
-		"detection z":          {"PROCESSING_DETECTION_Z_THRESHOLD": "0"},
-		"detection mode":       {"PROCESSING_DETECTION_BASELINE_MODE": "hourly"},
-		"detection days":       {"PROCESSING_DETECTION_BASELINE_DAYS": "7"},
-		"detection base total": {"PROCESSING_DETECTION_MIN_BASELINE_TOTAL": "0"},
-		"window not daily":     {"PROCESSING_TREND_WINDOW": "5h", "PROCESSING_BASELINE_WINDOWS": "4"},
-		"missing detection":    {"PROCESSING_DETECTION_MIN_ITEMS": ""},
+		"missing":                {"PROCESSING_TREND_WINDOW": ""},
+		"partial hours":          {"PROCESSING_TREND_WINDOW": "90m"},
+		"cluster too long":       {"PROCESSING_CLUSTER_WINDOW": "800h"},
+		"baseline too big":       {"PROCESSING_BASELINE_WINDOWS": "40"},
+		"threshold":              {"PROCESSING_TOPIC_MATCH_THRESHOLD": "1.5"},
+		"match mode":             {"PROCESSING_TOPIC_MATCH_MODE": "nearest"},
+		"missing match mode":     {"PROCESSING_TOPIC_MATCH_MODE": ""},
+		"min overlap":            {"PROCESSING_TOPIC_MATCH_MIN_OVERLAP": "0"},
+		"change ratio":           {"PROCESSING_CHANGE_RATIO": "1"},
+		"weights":                {"PROCESSING_SCORE_W_B": "0.5", "PROCESSING_SCORE_W_V": "0.5", "PROCESSING_SCORE_W_S": "0.5"},
+		"rho":                    {"PROCESSING_SCORE_RHO": "2"},
+		"coverage":               {"PROCESSING_COVERAGE_START": "yesterday"},
+		"relevance range":        {"PROCESSING_QUERY_RELEVANCE_MIN": "1.5"},
+		"relevance text":         {"PROCESSING_QUERY_RELEVANCE_MIN": "high"},
+		"detection z":            {"PROCESSING_DETECTION_Z_THRESHOLD": "0"},
+		"detection mode":         {"PROCESSING_DETECTION_BASELINE_MODE": "hourly"},
+		"detection days":         {"PROCESSING_DETECTION_BASELINE_DAYS": "7"},
+		"detection base total":   {"PROCESSING_DETECTION_MIN_BASELINE_TOTAL": "0"},
+		"general scope":          {"PROCESSING_DETECTION_GENERAL_SCOPE": "ignore"},
+		"general z":              {"PROCESSING_DETECTION_GENERAL_Z_THRESHOLD": "0"},
+		"missing general scope":  {"PROCESSING_DETECTION_GENERAL_SCOPE": ""},
+		"window not daily":       {"PROCESSING_TREND_WINDOW": "5h", "PROCESSING_BASELINE_WINDOWS": "4"},
+		"missing detection":      {"PROCESSING_DETECTION_MIN_ITEMS": ""},
+		"lifecycle mode":         {"PROCESSING_LIFECYCLE_MODE": "v3"},
+		"missing lifecycle mode": {"PROCESSING_LIFECYCLE_MODE": ""},
+		"dip ratio":              {"PROCESSING_LIFECYCLE_DIP_RATIO": "1.2"},
+		"rise ratio":             {"PROCESSING_LIFECYCLE_RISE_RATIO": "1"},
+		"end factor":             {"PROCESSING_LIFECYCLE_END_FACTOR": "0"},
+		"end peak fraction":      {"PROCESSING_LIFECYCLE_END_PEAK_FRACTION": "0"},
+		"candidate max hours":    {"PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS": "0"},
+		"revive days":            {"PROCESSING_LIFECYCLE_REVIVE_DAYS": "0"},
+		"missing revive days":    {"PROCESSING_LIFECYCLE_REVIVE_DAYS": ""},
 	}
 	for name, changes := range cases {
 		env := processingEnv()

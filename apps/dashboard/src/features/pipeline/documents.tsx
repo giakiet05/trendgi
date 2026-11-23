@@ -23,7 +23,7 @@ export function DocumentsPage() {
     'filter[version]': versionParam === 'all' ? undefined : versionParam, 'filter[run_id]': runId, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': DOCUMENT_PAGE_SIZE };
   const documents = useQuery({ queryKey: ['pipeline', mode, 'documents', options], queryFn: ({ signal }) => api.documents(options, signal) });
   return <>
-    <BackLink to="/admin/pipeline">Pipeline</BackLink>
+    <BackLink to="/admin/processing">Processing runs</BackLink>
     <PageHeading title="Analysis documents" description="Cleaned and composed text sent to embedding and clustering. Raw observations stay unchanged."/>
     <Panel>
       <div className="filters">
@@ -35,8 +35,8 @@ export function DocumentsPage() {
       {runId && <div className="row-actions"><span className="muted">Built by run <code>{runId.slice(-8)}</code></span><Button variant="secondary" onClick={() => filters.set('run_id', '')}><X size={14}/>Clear run filter</Button></div>}
       <QueryState query={documents}>{documents.data && (documents.data.items.length ? <>
         <div className="table-wrap"><table><thead><tr><th>Analysis text</th><th>Source</th><th>Characters</th><th>Flags</th><th>Collected</th></tr></thead><tbody>
-          {documents.data.items.map(doc => <RecordRow key={doc.id} to={`/admin/pipeline/documents/${doc.id}`}>
-            <td><Link className="record-title clamp-3" to={`/admin/pipeline/documents/${doc.id}`}>{doc.analysis_text || '(empty text)'}</Link><small>{doc.text_parts.map(p => partNames[p.part]).join(' + ') || 'No usable parts'} · {doc.preprocessing_version}</small></td>
+          {documents.data.items.map(doc => <RecordRow key={doc.id} to={`/admin/processing/documents/${doc.id}`}>
+            <td><Link className="record-title clamp-3" to={`/admin/processing/documents/${doc.id}`}>{doc.analysis_text || '(empty text)'}</Link><small>{doc.text_parts.map(p => partNames[p.part]).join(' + ') || 'No usable parts'} · {doc.preprocessing_version}</small></td>
             <td><SourceBadge source={doc.source}/></td>
             <td>{number(doc.char_length)}</td>
             <td><Flags document={doc}/></td>
@@ -60,7 +60,7 @@ export function DocumentPage() {
   const { id = '' } = useParams(), { mode } = usePreferences();
   const query = useQuery({ queryKey: ['pipeline', mode, 'document', id], queryFn: ({ signal }) => pipelineApi(mode).document(id, signal) });
   return <>
-    <BackLink to="/admin/pipeline/documents">Analysis documents</BackLink>
+    <BackLink to="/admin/processing/documents">Analysis documents</BackLink>
     <PageHeading title="Analysis document" description="Exactly the text used for embedding, with the raw observation behind each part."/>
     <QueryState query={query}>{query.data && <DocumentDetailView detail={query.data}/>}</QueryState>
   </>;
@@ -94,7 +94,7 @@ function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
       <Panel title="Build">
         <dl className="definition-list">
           <dt>Document ID</dt><dd><code>{doc.id}</code></dd>
-          <dt>Built by run</dt><dd>{doc.built_by_run_id ? <Link className="text-link" to={`/admin/pipeline/runs/${doc.built_by_run_id}`}>{doc.built_by_run_id.slice(-8)}</Link> : 'Unknown'}</dd>
+          <dt>Built by run</dt><dd>{doc.built_by_run_id ? <Link className="text-link" to={`/admin/processing/runs/${doc.built_by_run_id}`}>{doc.built_by_run_id.slice(-8)}</Link> : 'Unknown'}</dd>
           <dt>Built at</dt><dd>{date(doc.built_at)}</dd>
           <dt>Main observation</dt><dd><code>{doc.observation_id}</code></dd>
           <dt>Published</dt><dd>{date(doc.published_at)}</dd>

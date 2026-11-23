@@ -124,13 +124,29 @@ class ScoreParameters(Closed):
 
 
 class LifecycleParameters(Closed):
-    """Thresholds of the three-valued conditions and trend status transitions (docs/trend.md sections 6-9)."""
+    """Thresholds of the three-valued conditions and trend status transitions (docs/trend.md sections 6-9).
+
+    `mode` picks the trend lifecycle: "v1" moves the status on the direction between two 6-hour windows
+    (the v0.2 rules, kept so older run snapshots replay their decisions); "v2" (ADR-0019) moves it on the
+    topic's 24-hour share of collected documents against the share frozen when the trend opened, and keeps
+    one trend across waves. The v2 thresholds below are unused in "v1".
+    """
 
     min_items_enough_data: int = Field(ge=1, strict=True)
     min_channels_spread: int = Field(ge=1, strict=True)
     change_ratio: float = Field(gt=1)
     stable_observations: int = Field(ge=2, strict=True)
     falling_windows_to_end: int = Field(ge=1, strict=True)
+    mode: Literal["v1", "v2"] = "v1"
+    # A wave is falling once the 24h share drops to this fraction of its peak.
+    dip_ratio: float = Field(default=0.67, gt=0, lt=1)
+    # A falling or ended trend heats up again (next wave) at this multiple of its lowest share since the peak.
+    rise_ratio: float = Field(default=1.5, gt=1)
+    # A trend ends under the higher of end_factor x the pre-trend share and end_peak_fraction x the wave peak.
+    end_factor: float = Field(default=2.0, gt=0)
+    end_peak_fraction: float = Field(default=0.15, gt=0, lt=1)
+    candidate_max_hours: int = Field(default=24, ge=1, strict=True)
+    revive_days: int = Field(default=7, ge=1, strict=True)
 
 
 class DetectionParameters(Closed):
@@ -142,6 +158,9 @@ class DetectionParameters(Closed):
     collection-wide changes (crawl recency bias, scraper outages); "count" compares raw counts.
     `min_baseline_total` is the minimum number of collected documents (across all topics) required in
     each historical baseline slot to treat that slot's share as reliable.
+    `general_scope` decides what happens to topics the LLM scoped `GENERAL` (ongoing subjects):
+    "allow" treats them like events, "block" never opens them, "raise" needs `general_z_threshold`
+    (or `z_threshold` when higher) instead of `z_threshold`.
     """
 
     z_threshold: float = Field(default=6.0, gt=0)
@@ -150,6 +169,9 @@ class DetectionParameters(Closed):
     baseline_days: int = Field(default=3, ge=1, strict=True)
     min_baseline_total: int = Field(default=50, ge=1, strict=True)
     baseline_mode: Literal["count", "share"] = "share"
+    # "block" chosen by the 2026-11-23 backtest (experiments/trend-detection/reports/detect-series-v4-scope).
+    general_scope: Literal["allow", "block", "raise"] = "block"
+    general_z_threshold: float = Field(default=10.0, gt=0)
     # Window lengths counted at each evaluation; empty uses the trend window. Several = detect if any detects.
     windows_hours: tuple[int, ...] = ()
 
@@ -181,6 +203,12 @@ class ProcessingParameters(Closed):
     umap_components: int = Field(ge=2, strict=True)
     seed: int = Field(ge=0, strict=True)
     topic_match_threshold: float = Field(gt=0, le=1)
+    # How MATCH_TOPICS links clusters to topics: "centroid" (cosine of centroids, threshold above) or
+    # "shared_items" (share of a cluster's content items that were the topic's members, v0.4 round 0b).
+    topic_match_mode: Literal["centroid", "shared_items"] = "centroid"
+    topic_match_min_overlap: float = Field(default=0.2, gt=0, le=1)
+    # Separates topic spaces sharing one database (lab backtest series); None for production topics.
+    topic_namespace: str | None = Field(default=None, min_length=1)
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
     # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.

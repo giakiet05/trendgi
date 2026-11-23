@@ -69,6 +69,14 @@ func run() (exitCode int) {
 		logger.Error("failed to bootstrap pipeline run indexes", "error", err)
 		return 1
 	}
+	if err := pipelinemongo.EnsureOffsetResetIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap offset reset indexes", "error", err)
+		return 1
+	}
+	if err := pipelinemongo.EnsureBacktestIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap backtest indexes", "error", err)
+		return 1
+	}
 	if os.Getenv("MIGRATE_PIPELINE_STEP_NAMES") == "1" {
 		renamed, err := pipelinemongo.MigrateStepNames(ctx, client.Database())
 		if err != nil {

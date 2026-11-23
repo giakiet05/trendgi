@@ -31,7 +31,7 @@ type Module struct {
 const scheduleCheckInterval = 30 * time.Second
 
 // NewModule wires repositories, the worker client, the service and the handler without I/O.
-func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, processing config.ProcessingConfig, tracker config.ScraperConfig) (*Module, error) {
+func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, processing config.ProcessingConfig, tracker config.ScraperConfig, devMode bool) (*Module, error) {
 	if database == nil || logger == nil {
 		return nil, errors.New("MongoDB database and logger are required")
 	}
@@ -43,12 +43,20 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create document repository: %w", err)
 	}
+	resets, err := pipelinemongo.NewOffsetResetRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create offset reset repository: %w", err)
+	}
+	backtests, err := pipelinemongo.NewBacktestRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create backtest repository: %w", err)
+	}
 	worker, err := remote.NewWorkerClient(processor.URL, processor.RequestTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("create processor worker client: %w", err)
 	}
 	svc, err := service.New(runs, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval,
-		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing)})
+		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing), Resets: resets, Backtests: backtests})
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline service: %w", err)
 	}
@@ -56,7 +64,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline handler: %w", err)
 	}
-	return &Module{handler: handler, service: svc, schedule: processor.IngestSchedule}, nil
+	return &Module{handler: handler.WithDevMode(devMode), service: svc, schedule: processor.IngestSchedule}, nil
 }
 
 // RegisterRoutes attaches the endpoints to the supplied `/pipeline` group.
@@ -93,13 +101,18 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 		MaxItemAgeHours: hours(cfg.MaxItemAge), ClusterWindowHours: hours(cfg.ClusterWindow), TrendWindowHours: hours(cfg.TrendWindow),
 		BaselineWindows: cfg.BaselineWindows, CoverageStart: cfg.CoverageStart, MinClusterSize: cfg.MinClusterSize,
 		MinSamples: cfg.MinSamples, UMAPNeighbors: cfg.UMAPNeighbors, UMAPComponents: cfg.UMAPComponents, Seed: cfg.Seed,
-		TopicMatchThreshold: cfg.TopicMatchThreshold, QueryRelevanceMin: cfg.QueryRelevanceMin,
+		TopicMatchThreshold: cfg.TopicMatchThreshold, TopicMatchMode: cfg.TopicMatchMode,
+		TopicMatchMinOverlap: cfg.TopicMatchMinOverlap, QueryRelevanceMin: cfg.QueryRelevanceMin,
 		Score: model.ScoreParameters{NStar: score("n_star"), KB: score("k_b"), KV: score("k_v"), Rho: score("rho"),
 			WB: score("w_b"), WV: score("w_v"), WS: score("w_s")},
 		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: cfg.MinItemsEnoughData, MinChannelsSpread: cfg.MinChannelsSpread,
-			ChangeRatio: cfg.ChangeRatio, StableObservations: cfg.StableObservations, FallingWindowsToEnd: cfg.FallingWindowsToEnd},
+			ChangeRatio: cfg.ChangeRatio, StableObservations: cfg.StableObservations, FallingWindowsToEnd: cfg.FallingWindowsToEnd,
+			Mode: cfg.LifecycleV2.Mode, DipRatio: cfg.LifecycleV2.DipRatio, RiseRatio: cfg.LifecycleV2.RiseRatio,
+			EndFactor: cfg.LifecycleV2.EndFactor, EndPeakFraction: cfg.LifecycleV2.EndPeakFraction,
+			CandidateMaxHours: cfg.LifecycleV2.CandidateMaxHours, ReviveDays: cfg.LifecycleV2.ReviveDays},
 		Detection: &model.DetectionParameters{ZThreshold: cfg.Detection.ZThreshold, MinItems: cfg.Detection.MinItems,
 			MinChannels: cfg.Detection.MinChannels, BaselineDays: cfg.Detection.BaselineDays,
-			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode},
+			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode,
+			GeneralScope: cfg.Detection.GeneralScope, GeneralZThreshold: cfg.Detection.GeneralZThreshold},
 	}
 }

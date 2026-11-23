@@ -1,0 +1,50 @@
+{
+  "false_alarm_budget_per_day": 2.0,
+  "best_new": {
+    "detector": "new:z_threshold=6.0,min_items=10,min_channels=3,baseline_mode=share,windows_hours=()",
+    "recall": 1.0,
+    "events_found": 2,
+    "events": 2,
+    "median_delay_hours": 3.0,
+    "false_alarms_per_day": 0.29,
+    "unmatched_onsets": 1,
+    "control_onsets": 1,
+    "onsets": 5,
+    "first_detection_hours": {
+      "halloween": 6.0,
+      "olympia": 0.0
+    }
+  },
+  "reference": [
+    {
+      "detector": "old",
+      "recall": 1.0,
+      "events_found": 2,
+      "events": 2,
+      "median_delay_hours": -21.0,
+      "false_alarms_per_day": 10.86,
+      "unmatched_onsets": 59,
+      "control_onsets": 17,
+      "onsets": 97,
+      "first_detection_hours": {
+        "halloween": -24.0,
+        "olympia": -18.0
+      }
+    },
+    {
+      "detector": "bertrend",
+      "recall": 1.0,
+      "events_found": 2,
+      "events": 2,
+      "median_delay_hours": -3.0,
+      "false_alarms_per_day": 10.86,
+      "unmatched_onsets": 60,
+      "control_onsets": 16,
+      "onsets": 85,
+      "first_detection_hours": {
+        "halloween": 0.0,
+        "olympia": -6.0
+      }
+    }
+  ]
+}

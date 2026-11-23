@@ -25,6 +25,11 @@ type ProcessingConfig struct {
 	UMAPComponents      int64
 	Seed                int64
 	TopicMatchThreshold float64
+	// TopicMatchMode is how MATCH_TOPICS links clusters to topics: centroid (cosine of centroids,
+	// TopicMatchThreshold) or shared_items (share of a cluster's items that were the topic's members).
+	TopicMatchMode string
+	// TopicMatchMinOverlap is the minimum share of a cluster's items from a topic in shared_items mode.
+	TopicMatchMinOverlap float64
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
@@ -35,7 +40,30 @@ type ProcessingConfig struct {
 	ChangeRatio         float64
 	StableObservations  int64
 	FallingWindowsToEnd int64
-	Detection           DetectionConfig
+	// LifecycleV2 holds the share-based lifecycle parameters (ADR-0019).
+	LifecycleV2 LifecycleV2Config
+	Detection   DetectionConfig
+}
+
+// LifecycleV2Config holds the lifecycle mode and the share-based (v2) status thresholds (ADR-0019).
+//
+// The v2 thresholds are read in both modes so a switch between v1 and v2 is a single env change.
+type LifecycleV2Config struct {
+	// Mode selects the lifecycle algorithm: v1 (window counts) or v2 (24h rolling share).
+	Mode string
+	// DipRatio is the share drop, relative to the wave peak, that moves a trend from PEAKED to FALLING.
+	DipRatio float64
+	// RiseRatio is the share growth, relative to the frozen pre-trend share, that confirms RISING.
+	RiseRatio float64
+	// EndFactor ends a trend once its share falls below EndFactor times the pre-trend share.
+	EndFactor float64
+	// EndPeakFraction ends a trend once its share falls below this fraction of the wave peak.
+	EndPeakFraction float64
+	// CandidateMaxHours dismisses a CANDIDATE that is not confirmed within this many hours.
+	CandidateMaxHours int64
+	// ReviveDays is how long after ENDED a re-detected topic continues the trend as a new wave; at least 1
+	// because the snapshot omits zero values and the worker would read 0 as "use the default".
+	ReviveDays int64
 }
 
 // DetectionConfig holds the trend detection parameters (seasonal baseline and Poisson z-score).
@@ -46,10 +74,23 @@ type DetectionConfig struct {
 	BaselineDays     int64
 	MinBaselineTotal int64
 	BaselineMode     string
+	// GeneralScope decides what happens to topics scoped GENERAL by the LLM: allow, block or raise.
+	GeneralScope string
+	// GeneralZThreshold is the z threshold of GENERAL topics when GeneralScope is raise.
+	GeneralZThreshold float64
 }
 
 // detectionModes are the accepted PROCESSING_DETECTION_BASELINE_MODE values.
 var detectionModes = map[string]bool{"count": true, "share": true}
+
+// generalScopes are the accepted PROCESSING_DETECTION_GENERAL_SCOPE values.
+var generalScopes = map[string]bool{"allow": true, "block": true, "raise": true}
+
+// topicMatchModes are the accepted PROCESSING_TOPIC_MATCH_MODE values.
+var topicMatchModes = map[string]bool{"centroid": true, "shared_items": true}
+
+// lifecycleModes are the accepted PROCESSING_LIFECYCLE_MODE values.
+var lifecycleModes = map[string]bool{"v1": true, "v2": true}
 
 // ScoreKeys lists the optional TrendScore parameters in docs/trend.md order.
 var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"}
@@ -65,34 +106,56 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 	}
 	p := &parser{lookup: lookup}
 	cfg := ProcessingConfig{
-		Enabled:             true,
-		MaxItemAge:          p.hours("PROCESSING_MAX_ITEM_AGE"),
-		ClusterWindow:       p.hours("PROCESSING_CLUSTER_WINDOW"),
-		TrendWindow:         p.hours("PROCESSING_TREND_WINDOW"),
-		BaselineWindows:     p.integer("PROCESSING_BASELINE_WINDOWS", 1),
-		MinClusterSize:      p.integer("PROCESSING_MIN_CLUSTER_SIZE", 2),
-		MinSamples:          p.integer("PROCESSING_MIN_SAMPLES", 1),
-		UMAPNeighbors:       p.integer("PROCESSING_UMAP_NEIGHBORS", 2),
-		UMAPComponents:      p.integer("PROCESSING_UMAP_COMPONENTS", 2),
-		Seed:                p.integer("PROCESSING_SEED", 0),
-		TopicMatchThreshold: p.number("PROCESSING_TOPIC_MATCH_THRESHOLD", 0, 1),
-		Score:               map[string]float64{},
-		MinItemsEnoughData:  p.integer("PROCESSING_MIN_ITEMS_ENOUGH_DATA", 1),
-		MinChannelsSpread:   p.integer("PROCESSING_MIN_CHANNELS_SPREAD", 1),
-		ChangeRatio:         p.number("PROCESSING_CHANGE_RATIO", 1, math.Inf(1)),
-		StableObservations:  p.integer("PROCESSING_STABLE_OBSERVATIONS", 2),
-		FallingWindowsToEnd: p.integer("PROCESSING_FALLING_WINDOWS_TO_END", 1),
+		Enabled:              true,
+		MaxItemAge:           p.hours("PROCESSING_MAX_ITEM_AGE"),
+		ClusterWindow:        p.hours("PROCESSING_CLUSTER_WINDOW"),
+		TrendWindow:          p.hours("PROCESSING_TREND_WINDOW"),
+		BaselineWindows:      p.integer("PROCESSING_BASELINE_WINDOWS", 1),
+		MinClusterSize:       p.integer("PROCESSING_MIN_CLUSTER_SIZE", 2),
+		MinSamples:           p.integer("PROCESSING_MIN_SAMPLES", 1),
+		UMAPNeighbors:        p.integer("PROCESSING_UMAP_NEIGHBORS", 2),
+		UMAPComponents:       p.integer("PROCESSING_UMAP_COMPONENTS", 2),
+		Seed:                 p.integer("PROCESSING_SEED", 0),
+		TopicMatchThreshold:  p.number("PROCESSING_TOPIC_MATCH_THRESHOLD", 0, 1),
+		TopicMatchMode:       valueOrDefault(lookup, "PROCESSING_TOPIC_MATCH_MODE", ""),
+		TopicMatchMinOverlap: p.number("PROCESSING_TOPIC_MATCH_MIN_OVERLAP", 0, 1),
+		Score:                map[string]float64{},
+		MinItemsEnoughData:   p.integer("PROCESSING_MIN_ITEMS_ENOUGH_DATA", 1),
+		MinChannelsSpread:    p.integer("PROCESSING_MIN_CHANNELS_SPREAD", 1),
+		ChangeRatio:          p.number("PROCESSING_CHANGE_RATIO", 1, math.Inf(1)),
+		StableObservations:   p.integer("PROCESSING_STABLE_OBSERVATIONS", 2),
+		FallingWindowsToEnd:  p.integer("PROCESSING_FALLING_WINDOWS_TO_END", 1),
+		LifecycleV2: LifecycleV2Config{
+			Mode:              valueOrDefault(lookup, "PROCESSING_LIFECYCLE_MODE", ""),
+			DipRatio:          p.number("PROCESSING_LIFECYCLE_DIP_RATIO", 0, 1),
+			RiseRatio:         p.number("PROCESSING_LIFECYCLE_RISE_RATIO", 1, math.Inf(1)),
+			EndFactor:         p.number("PROCESSING_LIFECYCLE_END_FACTOR", 0, math.Inf(1)),
+			EndPeakFraction:   p.number("PROCESSING_LIFECYCLE_END_PEAK_FRACTION", 0, 1),
+			CandidateMaxHours: p.integer("PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS", 1),
+			ReviveDays:        p.integer("PROCESSING_LIFECYCLE_REVIVE_DAYS", 1),
+		},
 		Detection: DetectionConfig{
-			ZThreshold:       p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
-			MinItems:         p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
-			MinChannels:      p.integer("PROCESSING_DETECTION_MIN_CHANNELS", 1),
-			BaselineDays:     p.integer("PROCESSING_DETECTION_BASELINE_DAYS", 1),
-			MinBaselineTotal: p.integer("PROCESSING_DETECTION_MIN_BASELINE_TOTAL", 1),
-			BaselineMode:     valueOrDefault(lookup, "PROCESSING_DETECTION_BASELINE_MODE", ""),
+			ZThreshold:        p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
+			MinItems:          p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
+			MinChannels:       p.integer("PROCESSING_DETECTION_MIN_CHANNELS", 1),
+			BaselineDays:      p.integer("PROCESSING_DETECTION_BASELINE_DAYS", 1),
+			MinBaselineTotal:  p.integer("PROCESSING_DETECTION_MIN_BASELINE_TOTAL", 1),
+			BaselineMode:      valueOrDefault(lookup, "PROCESSING_DETECTION_BASELINE_MODE", ""),
+			GeneralScope:      valueOrDefault(lookup, "PROCESSING_DETECTION_GENERAL_SCOPE", ""),
+			GeneralZThreshold: p.number("PROCESSING_DETECTION_GENERAL_Z_THRESHOLD", 0, math.Inf(1)),
 		},
 	}
 	if !detectionModes[cfg.Detection.BaselineMode] {
 		p.fail(fmt.Errorf("PROCESSING_DETECTION_BASELINE_MODE must be count or share: %q", cfg.Detection.BaselineMode))
+	}
+	if !generalScopes[cfg.Detection.GeneralScope] {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_GENERAL_SCOPE must be allow, block or raise: %q", cfg.Detection.GeneralScope))
+	}
+	if !topicMatchModes[cfg.TopicMatchMode] {
+		p.fail(fmt.Errorf("PROCESSING_TOPIC_MATCH_MODE must be centroid or shared_items: %q", cfg.TopicMatchMode))
+	}
+	if !lifecycleModes[cfg.LifecycleV2.Mode] {
+		p.fail(fmt.Errorf("PROCESSING_LIFECYCLE_MODE must be v1 or v2: %q", cfg.LifecycleV2.Mode))
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_COVERAGE_START", ""); raw != "" {
 		start, parseErr := time.Parse(time.RFC3339, raw)

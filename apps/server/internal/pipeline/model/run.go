@@ -364,6 +364,15 @@ type LifecycleParameters struct {
 	ChangeRatio         float64 `bson:"change_ratio" json:"change_ratio"`
 	StableObservations  int64   `bson:"stable_observations" json:"stable_observations"`
 	FallingWindowsToEnd int64   `bson:"falling_windows_to_end" json:"falling_windows_to_end"`
+	// Mode and the share-based thresholds below are omitted on runs created before lifecycle v2
+	// (ADR-0019); the worker then runs the v1 lifecycle.
+	Mode              string  `bson:"mode,omitempty" json:"mode,omitempty"`
+	DipRatio          float64 `bson:"dip_ratio,omitempty" json:"dip_ratio,omitempty"`
+	RiseRatio         float64 `bson:"rise_ratio,omitempty" json:"rise_ratio,omitempty"`
+	EndFactor         float64 `bson:"end_factor,omitempty" json:"end_factor,omitempty"`
+	EndPeakFraction   float64 `bson:"end_peak_fraction,omitempty" json:"end_peak_fraction,omitempty"`
+	CandidateMaxHours int64   `bson:"candidate_max_hours,omitempty" json:"candidate_max_hours,omitempty"`
+	ReviveDays        int64   `bson:"revive_days,omitempty" json:"revive_days,omitempty"`
 }
 
 // DetectionParameters are the trend detection parameters (seasonal baseline and Poisson z-score).
@@ -374,6 +383,9 @@ type DetectionParameters struct {
 	BaselineDays     int64   `bson:"baseline_days" json:"baseline_days"`
 	MinBaselineTotal int64   `bson:"min_baseline_total" json:"min_baseline_total"`
 	BaselineMode     string  `bson:"baseline_mode" json:"baseline_mode"`
+	// GeneralScope and GeneralZThreshold are empty/zero on runs made before v0.4; the worker then applies its starting values.
+	GeneralScope      string  `bson:"general_scope,omitempty" json:"general_scope,omitempty"`
+	GeneralZThreshold float64 `bson:"general_z_threshold,omitempty" json:"general_z_threshold,omitempty"`
 }
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
@@ -389,6 +401,12 @@ type ProcessingParameters struct {
 	UMAPComponents      int64      `bson:"umap_components" json:"umap_components"`
 	Seed                int64      `bson:"seed" json:"seed"`
 	TopicMatchThreshold float64    `bson:"topic_match_threshold" json:"topic_match_threshold"`
+	// TopicMatchMode and TopicMatchMinOverlap are omitted on runs created before v0.4 round 0b;
+	// the worker then matches by centroid.
+	TopicMatchMode       string  `bson:"topic_match_mode,omitempty" json:"topic_match_mode,omitempty"`
+	TopicMatchMinOverlap float64 `bson:"topic_match_min_overlap,omitempty" json:"topic_match_min_overlap,omitempty"`
+	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
+	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
 	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
 	Score             ScoreParameters     `bson:"score" json:"score"`

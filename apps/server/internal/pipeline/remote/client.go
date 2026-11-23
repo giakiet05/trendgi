@@ -93,6 +93,43 @@ func (c *WorkerClient) Watermarks(ctx context.Context) ([]model.Watermark, error
 	return body.Partitions, nil
 }
 
+// OffsetsAt returns, per raw-topic partition, the offset a Kafka read point set to target would start from.
+//
+// Parameters:
+//   - target: "earliest", "latest" or an RFC 3339 time.
+//
+// Returns the offsets, or an error wrapping ErrWorkerUnavailable when the worker or Kafka cannot answer.
+func (c *WorkerClient) OffsetsAt(ctx context.Context, target string) ([]model.PartitionOffset, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/internal/offsets?at="+url.QueryEscape(target), nil)
+	if err != nil {
+		return nil, fmt.Errorf("build offsets request: %w", err)
+	}
+	response, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("send offsets request: %w", errors.Join(model.ErrWorkerUnavailable, err))
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	if err != nil || len(data) > maxResponseBytes || response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("offsets response status %d: %w", response.StatusCode, model.ErrWorkerUnavailable)
+	}
+	var body struct {
+		Partitions []model.PartitionOffset `json:"partitions"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		return nil, fmt.Errorf("decode offsets: %w", errors.Join(model.ErrWorkerUnavailable, err))
+	}
+	for _, offset := range body.Partitions {
+		if offset.Topic == "" || offset.Partition < 0 || offset.Offset < 0 {
+			return nil, fmt.Errorf("invalid offset: %w", model.ErrWorkerUnavailable)
+		}
+	}
+	return body.Partitions, nil
+}
+
 // request bounds the response and maps stable worker error codes to domain errors.
 // Remote error text is deliberately excluded from returned errors and logs.
 func (c *WorkerClient) request(ctx context.Context, method, path string, body []byte) (model.JobSnapshot, error) {

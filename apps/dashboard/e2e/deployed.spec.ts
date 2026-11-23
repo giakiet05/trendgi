@@ -72,7 +72,7 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
   const preprocessing=await page.request.get('/api/v1/pipeline/runs');
   expect(preprocessing.status()).toBe(200);
   await page.goto('/admin/pipeline');
-  await expect(page.getByRole('heading',{level:1,name:'Pipeline'})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:'Processing runs'})).toBeVisible();
   if((await preprocessing.json()).data.length){
     const processingRow=page.locator('tbody .record-row').first();
     const runHref=await processingRow.locator('.record-title').getAttribute('href');

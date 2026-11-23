@@ -1,0 +1,6 @@
+setting,runs,topics,new_topics,suspect_links,median_overlap,main_topic_changes,changes_after_own_topic,events_broken_after_own_topic
+centroid:threshold=0.75,57,31,26,57,0.897,27,4,1
+shared_items:min_overlap=0.1,57,62,57,0,0.901,22,4,1
+shared_items:min_overlap=0.2,57,65,60,0,0.902,22,4,1
+shared_items:min_overlap=0.3,57,82,77,0,0.907,23,5,1
+shared_items:min_overlap=0.5,57,168,163,0,0.911,49,25,2

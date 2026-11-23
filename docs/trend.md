@@ -234,6 +234,21 @@ flowchart TD
 - Nếu cùng topic bùng lên sau `ENDED`, tạo một `Trend` mới để lưu riêng lịch sử của đợt mới.
 - Điều kiện và threshold cụ thể cho mỗi lần chuyển status vẫn cần được kiểm chứng bằng data.
 
+### Lifecycle v2 (từ v0.4, ADR-0019)
+
+Sơ đồ trên là lifecycle v1. Nó so 6 giờ hiện tại với 6 giờ trước, nên trạng thái chạy theo nhịp ngày đêm. Từ v0.4, run có `lifecycle.mode = v2` dùng cách khác:
+
+- **Tín hiệu:** `share_24h`, tức tỷ lệ bài của topic trên tổng bài thu được trong 24 giờ trước `T`. Lúc mở trend, hệ thống lưu `pre_trend_share`, là tỷ lệ của 3 ngày trước đó, rồi giữ cố định.
+- **Chuyển trạng thái:**
+  - `CANDIDATE → RISING` khi tỷ lệ tăng. Nếu sau 24 giờ vẫn chưa tăng thì `DISMISSED`.
+  - `RISING → PEAKED` khi tỷ lệ không lập đỉnh mới.
+  - `→ FALLING` khi tỷ lệ còn bằng hoặc dưới 0,67 lần đỉnh.
+  - `FALLING → ENDED` khi tỷ lệ xuống dưới mức cao hơn trong hai mức: 2 lần `pre_trend_share`, hoặc 0,15 lần đỉnh.
+- **Sóng:**
+  - Một trend đang `FALLING`, hoặc đã `ENDED` chưa quá 7 ngày, được tính là nóng lại khi tỷ lệ đạt 1,5 lần mức thấp nhất kể từ đỉnh. Trend quay về `RISING` với lý do `REVIVED`, và `wave` tăng thêm 1.
+  - Cùng một sự kiện nóng nhiều lần vẫn là một `Trend`, có lịch sử `waves`. Chỉ khi `ENDED` đã quá 7 ngày thì mới tạo `Trend` mới.
+- Trạng thái vẫn là 7 giá trị ở bảng 7.2. Run cũ không có `mode` thì giữ lifecycle v1.
+
 ## 10. Theo dõi một topic theo thời gian
 
 - Mỗi topic có một ID ổn định, tên đại diện, tập nội dung liên quan và lịch sử quan sát.

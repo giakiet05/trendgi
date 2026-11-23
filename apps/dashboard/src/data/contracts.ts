@@ -48,7 +48,8 @@ export interface TopicDay { date: string; counts: Partial<Record<Source, number>
 /** LLM coherence judgement of a cluster (Decisions API). */
 export type TopicCoherence = 'COHERENT' | 'MIXED' | 'INCOHERENT';
 /** What kind of subject a cluster is about (Decisions API). */
-export type TopicScope = 'EVENT' | 'GENERAL' | 'COMMERCIAL' | 'CHITCHAT';
+/** LLM topic scope; NOISE since topic-analysis-v5, COMMERCIAL and CHITCHAT on older analyses. */
+export type TopicScope = 'EVENT' | 'GENERAL' | 'NOISE' | 'COMMERCIAL' | 'CHITCHAT';
 /** User-facing topic bucket separating events, general subjects, and noise. */
 export type TopicCategory = 'EVENT' | 'GENERAL' | 'NOISE';
 /** Tab key on the Topics screen (`UNANALYZED` appears only when topics lack LLM analysis). */
@@ -59,7 +60,10 @@ export interface TopicCategoryOverride { value: TopicCategory; updated_at: strin
 export interface TopicAnalysis { name: string | null; summary: string | null; key_points?: string[]; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; flagged: boolean | null; model: string; analyzed_at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
 export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null }
-export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[] }
+/** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
+export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null }
+/** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
+export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
 /** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment and risk probabilities. */
 export interface TrendAnalysis {
   title?: string | null;
@@ -73,7 +77,12 @@ export interface TrendAnalysis {
   generated_at: string;
   model: string;
 }
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null }
+/**
+ * An attention episode of a topic. Lifecycle v2 (ADR-0019) keeps one trend when the event heats up again:
+ * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
+ * `share_24h` is the topic's latest 24h rolling share of collected documents.
+ */
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null }
 /** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
@@ -90,7 +99,7 @@ export interface Offset { topic: string; partition: number; start_offset: number
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
 export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
 export interface PipelineStep { name: PipelineStepName; status: StepStatus; attempts: StepAttempt[] }
-export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
+export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
 export interface DocumentFlags { empty_text: boolean; short_text: boolean }
 export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; text_parts: { part: 'title' | 'text' | 'transcript' | 'ocr' | 'tags'; observation_id: string; chars?: number; truncated?: boolean }[]; char_length: number; flags: DocumentFlags; built_by_run_id: string; built_at: string }
 export interface ContentItem { id: string; source: Source; external_id: string; content_type: string; canonical_url: string; published_at: string | null; author_external_id: string | null; first_seen_at: string; last_seen_at: string; observation_count: number; latest_observation_id: string }
@@ -108,3 +117,13 @@ export function isActiveRun(status: RunStatus | undefined): boolean {
   return status !== undefined && ['QUEUED', 'RUNNING', 'PAUSE_REQUESTED', 'PAUSED', 'RESUME_REQUESTED', 'CANCEL_REQUESTED'].includes(status);
 }
 export type RunControlAction = 'pause' | 'resume' | 'cancel';
+/** System mode of the deployment (ADR-0020): `dev` exposes development-only features such as backtest series. */
+export interface SystemInfo { mode: 'dev' | 'production' }
+/** One partition of a Kafka read-point reset: where reading continued before and where it starts after. */
+export interface ResetPartition { topic: string; partition: number; low: number; high: number; before: number; after: number }
+/** A Kafka read-point reset; `at` is when events entered Kafka (close to collection time), not publication time. */
+export interface OffsetReset { id: string; requested_at: string; target: 'time' | 'earliest' | 'latest'; at: string | null; reason: string; partitions: ResetPartition[] }
+/** Status of a backtest series. */
+export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+/** A backtest series: EVALUATE runs at past times in its own topic namespace (`name`). */
+export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
