@@ -151,6 +151,28 @@ export function labelTrendAction(trendId: string, value: TrendLabelValue | null,
 }
 
 /**
+ * Set (or clear with null) the user-written topic name or trend title; generated names stay stored.
+ * @param collection Topics or trends.
+ * @param id Record identifier.
+ * @param value New name, or null to use the generated one again.
+ */
+export function renameAction(collection: 'topics' | 'trends', id: string, value: string | null): ActionPlan {
+  const text = value?.trim() || null;
+  if (collection === 'topics') return { collection, id, path: analyticsPath('topics', id, 'name'), method: 'PUT', body: { name: text }, patch: topic => ({ ...topic, name_override: text }) };
+  return { collection, id, path: analyticsPath('trends', id, 'title'), method: 'PUT', body: { title: text }, patch: trend => ({ ...trend, title_override: text }) };
+}
+
+/**
+ * Ask the next run to analyze the topic or trend again with the LLM, skipping the reuse check.
+ * @param collection Topics or trends.
+ * @param id Record identifier.
+ */
+export function reanalyzeAction(collection: 'topics' | 'trends', id: string): ActionPlan {
+  const at = new Date().toISOString();
+  return { collection, id, path: analyticsPath(collection, id, 'reanalyze'), method: 'POST', patch: (record: Topic & Trend) => ({ ...record, reanalyze_requested_at: at }) } as unknown as ActionPlan;
+}
+
+/**
  * Run a manual action: demo mode changes the demo store, hybrid mode sends the request to the backend.
  * @param mode Active data mode.
  * @param plan Action to perform.

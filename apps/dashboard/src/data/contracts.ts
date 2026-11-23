@@ -63,7 +63,7 @@ export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
 export interface TopicHidden { reason: HideReason; note: string; at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null }
 /** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
 export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
@@ -86,7 +86,7 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */

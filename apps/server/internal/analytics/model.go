@@ -81,6 +81,10 @@ type Topic struct {
 	CategoryOverride *TopicCategoryOverride `json:"category_override"`
 	// Hidden is set when a user hid the topic; hidden topics are still returned and the dashboard filters them.
 	Hidden *TopicHidden `json:"hidden"`
+	// NameOverride is a user-written name shown instead of the generated one; null when none.
+	NameOverride *string `json:"name_override"`
+	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
+	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
 }
 
 // TopicAnalysis is the LLM view of a topic: a Vietnamese name, detailed summary and key points (Responses API)
@@ -184,6 +188,10 @@ type Trend struct {
 	PreTrendShare *float64 `json:"pre_trend_share"`
 	// Dynamics answers the spread questions (v0.5 round 3): windows, channels, platforms, concentration; null on older trends.
 	Dynamics map[string]any `json:"dynamics"`
+	// TitleOverride is a user-written title shown instead of the generated one; null when none.
+	TitleOverride *string `json:"title_override"`
+	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
+	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
 	// DismissedBy is "USER" when a human dismissed the trend; null otherwise.
 	DismissedBy *string `json:"dismissed_by"`
 	// Dismissal describes the user dismissal; null unless DismissedBy is "USER".

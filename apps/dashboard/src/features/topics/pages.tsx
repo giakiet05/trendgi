@@ -11,7 +11,7 @@ import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, type SortOptions } from '../analytics/filters';
 import { coherenceOdds, dailyTotals, DetectionPanel, EvidenceCards, KeywordChips, KeywordWeights, llmTopicCategory, noiseReason, QualityBadge, topicCategory, topicTitle } from '../analytics/parts';
 import { openTrendOf, openTrendStatuses, TrendTable } from '../trends/pages';
-import { ActionHistory, hideReasons, ReasonModal, reasonName } from '../analytics/manual-actions';
+import { ActionHistory, EditControls, hideReasons, ReasonModal, reasonName } from '../analytics/manual-actions';
 
 /** Status filter of the Topics tab: the status of the topic's open trend, or `NONE` for topics that are not trending. */
 const topicTrendOptions: SortOptions = [['', 'All topics'], ...openTrendStatuses.map(status => [status, `Trend: ${statusNames[status]}`] as const), ['NONE', 'Not trending']];
@@ -301,7 +301,7 @@ export function TopicDetailPage() {
   const latest = topic.observations.at(-1);
   return <>
     <BackLink to="/user/topics">Topics</BackLink>
-    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<div className="badge-row"><TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/></div>}/>
+    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<div className="badge-row"><TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/><EditControls collection="topics" id={topic.id} shown={topicTitle(topic)} override={topic.name_override} requestedAt={topic.reanalyze_requested_at}/></div>}/>
     <div className="stats-grid">
       <Stat label="Posts" value={number(topic.size)} detail="Members in the latest clustering run"/>
       <Stat label="Sources" value={`${sourcesWithPosts} / ${sources.length}`} detail="Platforms with at least one post"/>

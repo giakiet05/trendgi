@@ -7,7 +7,7 @@ import type { Item, Topic, TopicAnalysis, TopicDetection, TopicKeyword, TopicSta
 import { date, excerpt, itemTitle, number, percent, safeLink } from '../../lib/format';
 
 /** Readable topic title: the LLM name when the topic has been analyzed, otherwise its top keywords. */
-export function topicTitle(topic: Pick<Topic, 'name' | 'analysis'>): string { return topic.analysis?.name || topic.name; }
+export function topicTitle(topic: Pick<Topic, 'name' | 'analysis'> & { name_override?: string | null }): string { return topic.name_override || topic.analysis?.name || topic.name; }
 
 /**
  * Derive the LLM-only category bucket of a topic (ignoring any human override).
@@ -59,8 +59,9 @@ export function QualityBadge({ analysis }: { analysis?: TopicAnalysis | null }) 
  * @param topic Optional parent topic of the trend.
  * @returns Display title for headings, tables, and filters.
  */
-export function trendTitle(trend: Pick<Trend, 'title' | 'analysis'>, topic?: Pick<Topic, 'name' | 'analysis'>): string {
-  return trend.analysis?.title || topic?.analysis?.name || trend.title;
+export function trendTitle(trend: Pick<Trend, 'title' | 'analysis'> & { title_override?: string | null }, topic?: Pick<Topic, 'name' | 'analysis'>): string {
+  // A user-written title wins over the LLM, which never overwrites it (v0.5 round 4).
+  return trend.title_override || trend.analysis?.title || topic?.analysis?.name || trend.title;
 }
 
 /**
