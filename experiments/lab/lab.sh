@@ -18,6 +18,9 @@
 #       Score trend detectors on the detect-series-v3 backtest into experiments/trend-detection/reports/<report>/
 #       {full,first-half,second-half}. Runs the working tree's processor code mounted over the image's package,
 #       so Python-only changes need no image rebuild. --grid production scores only the production setting.
+#   experiments/lab/lab.sh rematch --name <report> [--runs-file <runs.jsonl>] [--thresholds 0.75] [--min-overlaps 0.1,0.3]
+#       Replay only MATCH_TOPICS over a finished series' stored clusters (seconds, no LLM, nothing written to
+#       MongoDB) into experiments/trend-detection/reports/<report>/: continuity and matching per setting.
 #
 # The pipeline database is only read (snapshot). Results: experiments/lab/runs/<experiment>/.
 set -euo pipefail
@@ -88,8 +91,24 @@ case "${1:-}" in
       -v "$PWD/experiments/trend-detection:/td" processor lab detect --runs-file "/output/$runs" --events /td/events.json \
       --output "/td/reports/$report" --grid "$grid" --split-at 2026-10-28T00:00:00+07:00
     ;;
+  rematch)
+    shift
+    report="" runs="detect-series-v3/runs.jsonl" extra=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --name) report="$2"; shift 2 ;;
+        --runs-file) runs="$2"; shift 2 ;;
+        --thresholds | --min-overlaps) extra+=("$1" "$2"); shift 2 ;;
+        *) echo "unknown rematch option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$report" ]] || { echo "--name is required" >&2; exit 2; }
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      -v "$PWD/experiments/trend-detection:/td" processor lab rematch --runs-file "/output/$runs" --events /td/events.json \
+      --output "/td/reports/$report" "${extra[@]}"
+    ;;
   *)
-    sed -n '2,18p' "$0" >&2
+    sed -n '2,21p' "$0" >&2
     exit 2
     ;;
 esac

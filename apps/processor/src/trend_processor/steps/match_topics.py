@@ -11,7 +11,12 @@ from pymongo.database import Database
 
 from trend_processor.config import Settings
 from trend_processor.processing.embedding import from_binary, identity_of, to_binary
-from trend_processor.processing.matching import CandidateTopic, Match, match_clusters
+from trend_processor.processing.matching import (
+    CandidateTopic,
+    Match,
+    match_by_shared_items,
+    match_clusters,
+)
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
@@ -34,7 +39,9 @@ def candidate_topics(db: Database, *, identity_key: str, evaluated_at: datetime,
     """Return topics of the same embedding space seen within the item-age limit, as they were before this run.
 
     Topics created by this run are excluded and topics already updated by it expose their previous
-    centroid, so a retried step reproduces the same matching.
+    centroid and member run, so a retried step reproduces the same matching. Topics created after T
+    are excluded so a replay of a past T (lab series, backfill) cannot match topics from its future,
+    and only topics of the run's `topic_namespace` take part (None: topics without a namespace).
 
     Args:
         db: Processor database.
@@ -48,13 +55,66 @@ def candidate_topics(db: Database, *, identity_key: str, evaluated_at: datetime,
     """
 
     since = evaluated_at - timedelta(hours=params.max_item_age_hours)
-    cursor = db[TOPICS].find({"identity_key": identity_key, "last_seen_at": {"$gte": since}, "created_by_run_id": {"$ne": run_id}},
-                             projection={"centroid": 1, "centroid_before": 1, "last_run_id": 1}).sort("_id", 1)
+    query = {"identity_key": identity_key, "last_seen_at": {"$gte": since}, "created_at": {"$lte": evaluated_at},
+             "created_by_run_id": {"$ne": run_id}, "namespace": params.topic_namespace}
+    cursor = db[TOPICS].find(query, projection={"centroid": 1, "centroid_before": 1, "last_run_id": 1,
+                                                "previous_run_id": 1}).sort("_id", 1)
     candidates = []
     for row in cursor:
-        stored = row["centroid_before"] if row.get("last_run_id") == run_id else row["centroid"]
-        candidates.append(CandidateTopic(row["_id"], from_binary(bytes(stored))))
+        updated_by_this_run = row.get("last_run_id") == run_id
+        stored = row["centroid_before"] if updated_by_this_run else row["centroid"]
+        member_run_id = row.get("previous_run_id") if updated_by_this_run else row.get("last_run_id")
+        candidates.append(CandidateTopic(row["_id"], from_binary(bytes(stored)), member_run_id))
     return candidates
+
+
+def topic_members(db: Database, candidates: list[CandidateTopic]) -> dict[str, set[str]]:
+    """Return the content item IDs of each candidate topic at its latest appearance before this run.
+
+    Args:
+        db: Processor database.
+        candidates: Candidate topics with their member runs.
+
+    Returns:
+        Content item IDs per topic ID; topics without a member run are absent.
+    """
+
+    run_of = {candidate.id: candidate.member_run_id for candidate in candidates if candidate.member_run_id}
+    members: dict[str, set[str]] = {}
+    if not run_of:
+        return members
+    cursor = db[ASSIGNMENTS].find({"run_id": {"$in": sorted(set(run_of.values()))}, "topic_id": {"$in": sorted(run_of)}},
+                                  projection={"_id": 0, "run_id": 1, "topic_id": 1, "content_item_id": 1})
+    for row in cursor:
+        if run_of.get(row["topic_id"]) == row["run_id"]:
+            members.setdefault(row["topic_id"], set()).add(row["content_item_id"])
+    return members
+
+
+def match_run(db: Database, clusters: list[dict], documents: list[EligibleDocument], candidates: list[CandidateTopic],
+              params: ProcessingParameters, run_id: str) -> list[Match]:
+    """Match this run's clusters to candidate topics with the run's `topic_match_mode`.
+
+    Args:
+        db: Processor database (read for previous members in shared_items mode).
+        clusters: Run clusters with `centroid` and `members` (document IDs).
+        documents: Kept documents of the run, to map documents to content items.
+        candidates: Candidate topics.
+        params: Run parameters.
+        run_id: Current run.
+
+    Returns:
+        One match per cluster, ordered by label.
+    """
+
+    if params.topic_match_mode == "shared_items":
+        item_of = {document.id: document.content_item_id for document in documents}
+        cluster_items = {cluster["label"]: {item_of[document_id] for document_id in cluster["members"] if document_id in item_of}
+                         for cluster in clusters}
+        return match_by_shared_items(cluster_items, topic_members(db, candidates),
+                                     min_overlap=params.topic_match_min_overlap, run_id=run_id)
+    return match_clusters({cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters}, candidates,
+                          threshold=params.topic_match_threshold, run_id=run_id)
 
 
 def topic_fields(cluster: dict, match: Match) -> dict:
@@ -111,35 +171,43 @@ class MatchTopicsStep:
             clusters = run_clusters(db, run_id)
             documents = selected_documents(db, run_id, kept_only=True, with_text=False)
             candidates = candidate_topics(db, identity_key=identity.key, evaluated_at=evaluated_at, run_id=run_id, params=params)
-            matches = match_clusters({cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters}, candidates,
-                                     threshold=params.topic_match_threshold, run_id=run_id)
+            matches = match_run(db, clusters, documents, candidates, params, run_id)
             context.checkpoint()
-            self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id)
+            self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id, params.topic_namespace)
+        scores = sorted(match.similarity for match in matches if match.similarity is not None)
         counts = {"topics_created": sum(match.is_new for match in matches), "topics_matched": sum(not match.is_new for match in matches),
                   "candidate_topics": len(candidates)}
-        logger.info("topics matched", extra={"run_id": run_id, "step": "MATCH_TOPICS", "counts": counts})
+        logger.info("topics matched", extra={"run_id": run_id, "step": "MATCH_TOPICS", "counts": counts,
+                                             "match_mode": params.topic_match_mode,
+                                             "median_match_score": round(scores[len(scores) // 2], 4) if scores else None})
         return StepResult(counts, {})
 
     @staticmethod
     def _write(db: Database, documents: list[EligibleDocument], clusters: list[dict], matches: list[Match],
-               candidates: list[CandidateTopic], identity_key: str, evaluated_at: datetime, run_id: str) -> None:
-        """Upsert topics, replace this run's assignments and point kept items at their topic (None for outliers)."""
+               candidates: list[CandidateTopic], identity_key: str, evaluated_at: datetime, run_id: str,
+               namespace: str | None) -> None:
+        """Upsert topics, replace this run's assignments and point kept items at their topic (None for outliers).
+
+        A matched topic keeps its previous centroid and member run (`centroid_before`, `previous_run_id`)
+        so a retry of this run sees the topic as it was before.
+        """
 
         now = datetime.now(timezone.utc)
-        before = {candidate.id: candidate.centroid for candidate in candidates}
+        before = {candidate.id: candidate for candidate in candidates}
         topic_ops = []
         for cluster, match in zip(clusters, matches, strict=True):
             fields = {**topic_fields(cluster, match), "centroid": Binary(bytes(cluster["centroid"])), "last_run_id": run_id,
                       "last_seen_at": evaluated_at, "updated_at": now}
             if match.is_new:
                 topic_ops.append(UpdateOne({"_id": match.topic_id}, {
-                    "$set": {**fields, "centroid_before": None},
+                    "$set": {**fields, "centroid_before": None, "previous_run_id": None},
                     "$setOnInsert": {"identity_key": identity_key, "created_at": evaluated_at, "created_by_run_id": run_id,
-                                     "analysis": None},
+                                     "namespace": namespace, "analysis": None},
                 }, upsert=True))
             else:
                 topic_ops.append(UpdateOne({"_id": match.topic_id}, {
-                    "$set": {**fields, "centroid_before": Binary(to_binary(before[match.topic_id]))}}))
+                    "$set": {**fields, "centroid_before": Binary(to_binary(before[match.topic_id].centroid)),
+                             "previous_run_id": before[match.topic_id].member_run_id}}))
         if topic_ops:
             db[TOPICS].bulk_write(topic_ops, ordered=False)
         topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}

@@ -1,0 +1,8 @@
+topic_id,topic,event,scope,scope_probabilities,runs_detected,first_detected,review_scope
+7f7740bc-89f0-5eae-945c-126471192466,Tin BIGBANG lưu diễn tại Hà Nội năm 2026,bigbang,EVENT,EVENT=0.83;GENERAL=0.17;NOISE=0.00,9,2026-10-23T17:00:00+00:00,
+233b89b2-da20-53ae-8471-830f94ee40a2,"Tranh luận dự thảo cho trẻ dưới 18 tuổi hiến mô, tạng",organ_donation,EVENT,EVENT=0.99;GENERAL=0.01;NOISE=0.00,6,2026-10-22T05:00:00+00:00,
+aa51b9a8-59ab-5a22-9563-b70dc8b96951,iPhone Duo gây tranh luận về độ bền và giá bán,iphone_duo,EVENT,EVENT=0.74;GENERAL=0.26;NOISE=0.00,3,2026-10-23T05:00:00+00:00,
+b404df8c-0797-5950-9849-5f3bd23e78a4,"Du lịch, di sản và khám phá điểm đến",,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-10-24T17:00:00+00:00,
+08fabd1a-210f-5b8c-8e52-ff1ce38ed4a5,Tai nạn và an toàn giao thông,,GENERAL,GENERAL=0.95;EVENT=0.05;NOISE=0.00,1,2026-10-25T23:00:00+00:00,
+26a650ac-4423-5493-886c-d561d1a49f0a,Bóng đá Việt Nam và các giải đấu châu Á,,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-10-26T11:00:00+00:00,
+cbd81836-a53d-5e08-ab36-65a18d190f18,Kết quả kinh doanh 9 tháng của ngân hàng,,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-10-27T11:00:00+00:00,

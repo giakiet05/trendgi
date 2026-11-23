@@ -60,6 +60,9 @@ x-processing-environment: &processing-environment
   PROCESSING_UMAP_COMPONENTS: "5"
   PROCESSING_SEED: "42"
   PROCESSING_TOPIC_MATCH_THRESHOLD: "0.75"
+  # shared_items chosen by the v0.4 round 0b backtest (reports/detect-series-v4-matching); centroid is the v0.3 matcher.
+  PROCESSING_TOPIC_MATCH_MODE: shared_items
+  PROCESSING_TOPIC_MATCH_MIN_OVERLAP: "0.2"
   # Query relevance gate: keyword-search results whose centered cosine to their query is below this
   # value skip clustering. Chosen on experiments/ground-truth (T = 2026-11-05); empty disables the gate.
   PROCESSING_QUERY_RELEVANCE_MIN: "0.21"

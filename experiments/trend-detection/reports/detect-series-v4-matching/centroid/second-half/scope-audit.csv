@@ -1,0 +1,12 @@
+topic_id,topic,event,scope,scope_probabilities,runs_detected,first_detected,review_scope
+2c15a7b2-35fa-5672-966a-a438d0b44e81,Halloween đông nghịt ở Bùi Viện và Nguyễn Huệ,halloween,EVENT,EVENT=0.98;GENERAL=0.02;NOISE=0.00,7,2026-10-30T17:00:00+00:00,
+0b720768-bff0-5749-b93e-64a163d5c46a,Đoàn Lê Anh Đức vô địch Olympia 2026,olympia,EVENT,EVENT=0.99;GENERAL=0.01;NOISE=0.00,6,2026-10-31T23:00:00+00:00,
+233b89b2-da20-53ae-8471-830f94ee40a2,"Tranh luận dự thảo cho trẻ dưới 18 tuổi hiến mô, tạng",organ_donation,EVENT,EVENT=0.99;GENERAL=0.01;NOISE=0.00,3,2026-11-02T05:00:00+00:00,
+23af0ef8-7d68-5128-a2db-c392ba80eff2,"VN-Index giảm sâu, mất mốc 1.700 điểm",stocks,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,3,2026-11-02T17:00:00+00:00,
+3267175e-10f3-51d8-9164-f9b12ff7b8e6,Chủ tịch Quốc hội Lào thăm chính thức Việt Nam,,EVENT,EVENT=0.98;GENERAL=0.02;NOISE=0.00,2,2026-11-03T11:00:00+00:00,
+18579fb7-5dc4-5348-9836-6af1641963fe,Biểu tình vì chi phí sinh hoạt tại Pháp,france_unrest,EVENT,EVENT=0.69;GENERAL=0.31;NOISE=0.00,1,2026-10-27T23:00:00+00:00,
+33ee409c-7f49-5347-aa38-bb208c669c13,Chính sách giáo dục và sự việc tại trường học,,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-10-28T11:00:00+00:00,
+507602f4-c431-561a-8592-252f30e589a2,"Vụ hack Binance 6,3 tỷ USD và Bitcoin giảm giá",crypto,EVENT,EVENT=0.92;GENERAL=0.08;NOISE=0.00,1,2026-10-30T05:00:00+00:00,
+35a853dc-e00e-527c-9a50-8c56eeed21a7,Các dự án giao thông và tình trạng đường sá,,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-11-03T05:00:00+00:00,
+83812687-1a4f-5f27-b700-29fcff6d1a00,"Ukraine đòi Patriot, chiến sự Nga–Ukraine leo thang",,GENERAL,GENERAL=0.99;EVENT=0.01;NOISE=0.00,1,2026-11-03T05:00:00+00:00,
+3749e87f-a395-5e0e-9c58-508c82d9a615,Giá vàng biến động mạnh đầu tháng 11/2026,gold,GENERAL,GENERAL=1.00;EVENT=0.00;NOISE=0.00,1,2026-11-03T17:00:00+00:00,

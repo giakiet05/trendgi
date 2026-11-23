@@ -111,3 +111,18 @@ and the scope variants, writes `full/`, `first-half/` and `second-half/` from on
 working tree's processor code mounted over the image's package, so Python-only changes need no image rebuild
 (49 seconds instead of about 14 minutes for the 180-setting grid). Use `--grid full` when re-choosing detection
 parameters. Topic re-analysis after a prompt change: `lab evaluate --runs-file <runs.jsonl> --analyze --skip-trend-analysis`.
+
+## Topic matching (v0.4 round 0b)
+
+`MATCH_TOPICS` can match by shared content items (`topic_match_mode=shared_items`) instead of centroid cosine. Two
+clean series (each lab series now has its own `topic_namespace`, and candidates must be created no later than T) were
+replayed and scored: [`reports/detect-series-v4-matching`](reports/detect-series-v4-matching)
+([REPORT.md](reports/detect-series-v4-matching/REPORT.md)). Detection is unchanged (recall 0.83, 0.21 false alarms per
+day with `block`); links of a topic ID to unrelated content drop from 57 to 0. Chosen: `shared_items` with
+`topic_match_min_overlap = 0.2` ([ADR-0018](../../docs/adr/0018-topic-matching-by-shared-items.md)).
+
+Fast loop for matching changes: `experiments/lab/lab.sh rematch --name <report> [--runs-file <series>/runs.jsonl]
+[--thresholds 0.75] [--min-overlaps 0.1,0.2,0.3]` replays only `MATCH_TOPICS` in memory over a finished series'
+stored clusters and writes `continuity.csv` and `matching.csv` per setting plus `summary.csv` (about a minute for
+five settings over 57 runs; no LLM, nothing written to MongoDB). Re-run the full series (`lab run --from/--to`, about
+40 minutes, then `lab evaluate --analyze`) only for the final detection numbers.

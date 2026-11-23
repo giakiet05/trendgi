@@ -62,6 +62,10 @@ ALLOW_VARIANT = "scope:general_scope=allow"
 CONTINUITY_MIN_DOCUMENTS = 5
 # A topic counts as holding an event in a run when it has at least this share of the event's documents.
 CONTINUITY_HOLDER_SHARE = 0.2
+# Share of a topic's members matching the event from which the main topic counts as the event's own topic.
+CONTINUITY_OWN_PURITY = 0.5
+# A continued topic whose current items overlap its previous members below this share is a suspect link.
+SUSPECT_OVERLAP = 0.1
 
 
 @dataclass(frozen=True)
@@ -94,6 +98,7 @@ class TopicSnapshot:
         scope: LLM topic scope (EVENT, GENERAL, NOISE; COMMERCIAL or CHITCHAT before v5), or None when not analyzed.
         scope_probabilities: LLM probability per scope, empty when not analyzed.
         event_counts: Members matching each event or control rule, for topic continuity.
+        items: Content item IDs of the members, for matching quality across runs.
     """
 
     topic_id: str
@@ -104,6 +109,7 @@ class TopicSnapshot:
     scope: str | None = None
     scope_probabilities: Mapping[str, float] = field(default_factory=dict)
     event_counts: Mapping[str, int] = field(default_factory=dict)
+    items: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -417,7 +423,8 @@ def scope_audit(runs: Sequence[RunSnapshot], detail: Sequence[dict]) -> list[dic
 
 
 def topic_continuity(runs: Sequence[RunSnapshot], events: Sequence[Event],
-                     min_documents: int = CONTINUITY_MIN_DOCUMENTS, holder_share: float = CONTINUITY_HOLDER_SHARE) -> list[dict]:
+                     min_documents: int = CONTINUITY_MIN_DOCUMENTS, holder_share: float = CONTINUITY_HOLDER_SHARE,
+                     own_purity: float = CONTINUITY_OWN_PURITY) -> list[dict]:
     """Measure whether MATCH_TOPICS keeps each event in one topic ID across runs.
 
     Per run, the event's clustered documents (members matching its rule) are spread over topics;
@@ -428,10 +435,14 @@ def topic_continuity(runs: Sequence[RunSnapshot], events: Sequence[Event],
         events: Events and controls; only events are measured.
         min_documents: Runs with fewer matching clustered documents are skipped.
         holder_share: Share of the event's documents from which a topic counts as holding it.
+        own_purity: Share of the main topic's members that match the event from which the topic is
+            the event's own (not a general topic holding its first posts); changes after the first such
+            run are what breaks a trend's lifecycle.
 
     Returns:
         One row per event: runs measured, distinct holding topics, distinct main topics, main
-        topic changes between consecutive measured runs, the median share of the main topic, and
+        topic changes between consecutive measured runs, the changes after the event first has its own
+        topic (None if it never has), the median share of the main topic, and
         the run-length encoded sequence of main topics (first 8 characters of the ID, `id*runs`).
     """
 
@@ -442,20 +453,62 @@ def topic_continuity(runs: Sequence[RunSnapshot], events: Sequence[Event],
         holders: set[str] = set()
         mains: list[str] = []
         shares: list[float] = []
+        own_from: int | None = None
         for run in runs:
             counts = Counter({topic.topic_id: topic.event_counts.get(event.id, 0) for topic in run.topics})
+            sizes = {topic.topic_id: len(topic.members) for topic in run.topics}
             total = sum(counts.values())
             if total < min_documents:
                 continue
             main, top = counts.most_common(1)[0]
+            if own_from is None and sizes[main] and top / sizes[main] >= own_purity:
+                own_from = len(mains)
             mains.append(main)
             shares.append(top / total)
             holders.update(topic_id for topic_id, count in counts.items() if count / total >= holder_share)
         changes = sum(1 for previous, current in itertools.pairwise(mains) if previous != current)
+        after_own = None if own_from is None else sum(
+            1 for previous, current in itertools.pairwise(mains[own_from:]) if previous != current)
         sequence = " ".join(f"{topic_id[:8]}*{len(list(group))}" for topic_id, group in itertools.groupby(mains))
         rows.append({"event": event.id, "runs_measured": len(mains), "holding_topics": len(holders), "main_topics": len(set(mains)),
-                     "main_topic_changes": changes, "median_main_share": round(statistics.median(shares), 3) if shares else None,
+                     "main_topic_changes": changes, "changes_after_own_topic": after_own, "median_main_share": round(statistics.median(shares), 3) if shares else None,
                      "main_sequence": sequence})
+    return rows
+
+
+def match_quality(runs: Sequence[RunSnapshot], suspect_overlap: float = SUSPECT_OVERLAP) -> list[dict]:
+    """Measure how MATCH_TOPICS linked topics run by run, independently of the matching mode.
+
+    A topic that appeared before is continued; its overlap is the share of its current items that were
+    its members at its previous appearance. A continued topic with almost no shared items was linked
+    on something other than its content (the centroid failure measured in v0.4 round 0).
+
+    Args:
+        runs: Series in increasing time.
+        suspect_overlap: Overlap below which a continued topic counts as a suspect link.
+
+    Returns:
+        One row per run after the first: topics, continued, new and vanished topics, the median and
+        minimum overlap of continued topics, and the number of suspect links.
+    """
+
+    last_items: dict[str, frozenset[str]] = {}
+    previous: set[str] = set()
+    rows = []
+    for index, run in enumerate(runs):
+        current = {topic.topic_id for topic in run.topics}
+        overlaps = [len(topic.items & last_items[topic.topic_id]) / len(topic.items)
+                    for topic in run.topics if topic.topic_id in last_items and topic.items]
+        if index:
+            rows.append({"evaluated_at": run.evaluated_at.isoformat(), "topics": len(current),
+                         "continued": len(overlaps), "new": sum(topic.topic_id not in last_items for topic in run.topics),
+                         "vanished": len(previous - current),
+                         "median_overlap": round(statistics.median(overlaps), 3) if overlaps else None,
+                         "min_overlap": round(min(overlaps), 3) if overlaps else None,
+                         "suspect_links": sum(overlap < suspect_overlap for overlap in overlaps)})
+        for topic in run.topics:
+            last_items[topic.topic_id] = topic.items
+        previous = current
     return rows
 
 
@@ -469,7 +522,9 @@ def _parse_run_parameters(raw: Mapping[str, object]) -> ProcessingParameters:
     return ProcessingParameters.model_validate(cleaned)
 
 
-def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], share: float) -> list[RunSnapshot]:
+def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], share: float, *,
+                rows_by_run: Mapping[str, list[dict]] | None = None,
+                text_matches: dict[str, frozenset[str]] | None = None) -> list[RunSnapshot]:
     """Read a lab series from MongoDB, in increasing evaluation time, labelling topics with events.
 
     Document texts are matched once and dropped: a series repeats the same documents in many runs,
@@ -480,18 +535,26 @@ def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], s
         run_ids: Runs of the series.
         events: Events and controls.
         share: Minimum share of matching members for a topic to match an event.
+        rows_by_run: Topic assignment rows per run to use instead of `topic_assignments` (a `lab rematch`
+            replay); topics then carry no stored analysis.
+        text_matches: Cache of event matches per document, shared across calls on the same series.
 
     Returns:
         Snapshots ready for the detectors.
     """
 
-    matched: dict[str, frozenset[str]] = {}
+    matched: dict[str, frozenset[str]] = {} if text_matches is None else text_matches
+    # One string object per content item across all runs; a series repeats most items in every run.
+    interned: dict[str, str] = {}
     runs = []
     for run in db[RUNS].find({"_id": {"$in": list(run_ids)}}):
         params = _parse_run_parameters(run["parameters"])
         selected = tuple(_utc(row["published_at"]) for row in db[RUN_DOCUMENTS].find({"run_id": run["_id"]}, projection={"published_at": 1}))
-        rows = list(db[ASSIGNMENTS].find({"run_id": run["_id"]}, projection={"topic_id": 1, "document_id": 1, "content_item_id": 1,
-                                                                               "source": 1, "published_at": 1}))
+        if rows_by_run is not None:
+            rows = rows_by_run.get(run["_id"], [])
+        else:
+            rows = list(db[ASSIGNMENTS].find({"run_id": run["_id"]}, projection={"topic_id": 1, "document_id": 1, "content_item_id": 1,
+                                                                                   "source": 1, "published_at": 1}))
         channels = item_channels(db, sorted({row["content_item_id"] for row in rows}))
         unseen = [row["document_id"] for row in rows if row["document_id"] not in matched]
         for document in db[DOCUMENTS].find({"_id": {"$in": unseen}}, projection={"analysis_text": 1}):
@@ -499,7 +562,8 @@ def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], s
         grouped: dict[str, list[dict]] = defaultdict(list)
         for row in rows:
             grouped[row["topic_id"]].append(row)
-        topic_rows = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": list(grouped)}}, projection={"name": 1, "analysis": 1})}
+        topic_rows = {} if rows_by_run is not None else {
+            row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": list(grouped)}}, projection={"name": 1, "analysis": 1})}
         topics = []
         for topic_id, members in sorted(grouped.items()):
             info = topic_rows.get(topic_id, {})
@@ -513,17 +577,21 @@ def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], s
                 event=majority_event(member_matches, events, share),
                 flagged=analysis.get("flagged") if analysis else None,
                 scope=analysis.get("scope"), scope_probabilities=analysis.get("scope_probabilities") or {},
-                event_counts=Counter(event_id for found in member_matches for event_id in found)))
+                event_counts=Counter(event_id for found in member_matches for event_id in found),
+                items=frozenset(interned.setdefault(row["content_item_id"], row["content_item_id"]) for row in members)))
         seeds = frozenset(channel.channel for channel in channels.values() if channel.seed and channel.channel)
         runs.append(RunSnapshot(run["_id"], _utc(run["evaluated_at"]), params, selected, seeds, tuple(topics)))
     return sorted(runs, key=lambda run: run.evaluated_at)
 
 
 def write_report(output: Path, summary: Sequence[dict], detail: Sequence[dict], best: dict | None, budget: float,
-                 audit: Sequence[dict] = (), continuity: Sequence[dict] = ()) -> None:
-    """Write `summary.csv`, `detections.csv`, `summary.json` and, when given, `scope-audit.csv` and `continuity.csv`."""
+                 audit: Sequence[dict] = (), continuity: Sequence[dict] = (), matching: Sequence[dict] = ()) -> None:
+    """Write `summary.csv`, `detections.csv`, `summary.json` and, when given, `scope-audit.csv`, `continuity.csv`
+    and `matching.csv`."""
 
     output.mkdir(parents=True, exist_ok=True)
+    if matching:
+        write_csv(output / "matching.csv", list(matching))
     if audit:
         write_csv(output / "scope-audit.csv", list(audit))
     if continuity:

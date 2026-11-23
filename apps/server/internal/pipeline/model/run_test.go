@@ -40,6 +40,28 @@ func TestProcessingParametersOmitUnsetQueryGate(t *testing.T) {
 	}
 }
 
+// TestProcessingParametersTopicMatchMode omits the match mode when unset, so a worker that predates
+// it keeps matching by centroid, and sends it once configured.
+func TestProcessingParametersTopicMatchMode(t *testing.T) {
+	params := ProcessingParameters{TopicMatchThreshold: 0.75}
+	encoded, err := json.Marshal(params)
+	if err != nil {
+		t.Fatalf("marshal json: %v", err)
+	}
+	if strings.Contains(string(encoded), "topic_match_mode") || strings.Contains(string(encoded), "topic_match_min_overlap") {
+		t.Fatalf("unset match mode must be omitted: %s", encoded)
+	}
+	params.TopicMatchMode, params.TopicMatchMinOverlap = "shared_items", 0.3
+	encoded, err = json.Marshal(params)
+	if err != nil {
+		t.Fatalf("marshal json: %v", err)
+	}
+	if !strings.Contains(string(encoded), `"topic_match_mode":"shared_items"`) ||
+		!strings.Contains(string(encoded), `"topic_match_min_overlap":0.3`) {
+		t.Fatalf("match mode must be sent: %s", encoded)
+	}
+}
+
 // TestDefinitionStepsAndStages checks every kind's step order and that every
 // Processing-stage step is classified as Processing (it receives evaluated_at, not offsets).
 func TestDefinitionStepsAndStages(t *testing.T) {

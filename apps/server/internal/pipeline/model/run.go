@@ -392,6 +392,10 @@ type ProcessingParameters struct {
 	UMAPComponents      int64      `bson:"umap_components" json:"umap_components"`
 	Seed                int64      `bson:"seed" json:"seed"`
 	TopicMatchThreshold float64    `bson:"topic_match_threshold" json:"topic_match_threshold"`
+	// TopicMatchMode and TopicMatchMinOverlap are omitted on runs created before v0.4 round 0b;
+	// the worker then matches by centroid.
+	TopicMatchMode       string  `bson:"topic_match_mode,omitempty" json:"topic_match_mode,omitempty"`
+	TopicMatchMinOverlap float64 `bson:"topic_match_min_overlap,omitempty" json:"topic_match_min_overlap,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
 	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
 	Score             ScoreParameters     `bson:"score" json:"score"`
