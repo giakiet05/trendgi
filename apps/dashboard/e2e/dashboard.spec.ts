@@ -246,6 +246,6 @@ test.describe('live failure boundaries',()=>{
     await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
     await page.route('**/api/v1/scrapers/news/config',route=>route.fulfill({status:404,json:{success:false,error:{code:'SCRAPER_NOT_FOUND',message:'Missing configuration'}}}));
     await page.goto('/admin/scrapers/news');await expect(page.getByRole('heading',{name:'Not configured'})).toBeVisible();await expect(page.getByRole('button',{name:'Run now'})).toBeDisabled();
-    await page.route('**/api/v1/scrapers',route=>route.fulfill({status:502,contentType:'text/html',body:'<html>Bad gateway</html>'}));await page.goto('/admin/scrapers');await expect(page.getByRole('alert').filter({hasText:'INVALID_RESPONSE'})).toBeVisible();
+    await page.route('**/api/v1/scrapers',route=>route.fulfill({status:502,contentType:'text/html',body:'<html>Bad gateway</html>'}));await page.goto('/admin/scrapers');await expect(page.getByRole('alert').filter({hasText:'INVALID_RESPONSE'}).first()).toBeVisible();
   });
 });

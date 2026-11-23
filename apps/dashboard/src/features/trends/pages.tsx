@@ -10,7 +10,7 @@ import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, trendSortOptions, type SortOptions } from '../analytics/filters';
-import { ActionHistory, dismissReasons, ReasonModal, reasonName } from '../analytics/manual-actions';
+import { ActionHistory, dismissReasons, EditControls, ReasonModal, reasonName } from '../analytics/manual-actions';
 import { DetectionPanel, EvidenceCards, formatDecimal, riskOdds, topicTitle, trendTitle } from '../analytics/parts';
 
 export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
@@ -160,6 +160,7 @@ export function TrendReview({ trend }: { trend: Trend }) {
   const label = useAnalyticsAction(), visibility = useAnalyticsAction(), [dismissing, setDismissing] = useState(false);
   const userDismissed = trend.dismissed_by === 'USER';
   return <Panel title="Review" description="Label the trend for evaluation, or dismiss it if it is not a real trend. Every action is kept in the history and can be undone.">
+    <div className="detail-pair"><span>Title and analysis</span><div className="badge-row"><EditControls collection="trends" id={trend.id} shown={trendTitle(trend)} override={trend.title_override} requestedAt={trend.reanalyze_requested_at}/></div></div>
     <div className="detail-pair"><span>Label</span><div className="badge-row" role="group" aria-label="Trend label">
       {labelChoices.map(({ value, text, icon: Icon }) => {
         const active = trend.label?.value === value;

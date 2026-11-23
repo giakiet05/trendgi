@@ -64,6 +64,12 @@ func (f fakeReader) ListActions(context.Context, string) ([]ManualAction, error)
 }
 
 func (f fakeReader) TrendLabels(context.Context) ([]TrendLabelRow, error) { return f.labels, f.err }
+func (f fakeReader) Rename(_ context.Context, _ ActionSubject, id string, value *string) (NameUpdate, error) {
+	return NameUpdate{ID: id, Override: value}, f.err
+}
+func (f fakeReader) RequestReanalysis(_ context.Context, _ ActionSubject, id string) (ReanalysisUpdate, error) {
+	return ReanalysisUpdate{ID: id, RequestedAt: "2026-11-23T10:00:00Z"}, f.err
+}
 
 func serve(t *testing.T, store Store) *httptest.ResponseRecorder {
 	t.Helper()

@@ -27,6 +27,8 @@ type Store interface {
 	SetTrendLabel(context.Context, string, *TrendLabelValue, string) (*TrendLabel, error)
 	ListActions(context.Context, string) ([]ManualAction, error)
 	TrendLabels(context.Context) ([]TrendLabelRow, error)
+	Rename(context.Context, ActionSubject, string, *string) (NameUpdate, error)
+	RequestReanalysis(context.Context, ActionSubject, string) (ReanalysisUpdate, error)
 }
 
 // Handler serves `/api/v1/analytics`.
@@ -73,6 +75,10 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 	group.POST("/trends/:id/dismiss", h.DismissTrend)
 	group.POST("/trends/:id/restore", h.RestoreTrend)
 	group.PUT("/trends/:id/label", h.LabelTrend)
+	group.PUT("/topics/:id/name", h.rename(ActionSubjectTopic))
+	group.PUT("/trends/:id/title", h.rename(ActionSubjectTrend))
+	group.POST("/topics/:id/reanalyze", h.reanalyze(ActionSubjectTopic))
+	group.POST("/trends/:id/reanalyze", h.reanalyze(ActionSubjectTrend))
 	group.GET("/actions", h.ListActions)
 	group.GET("/trend-labels.csv", h.TrendLabelsCSV)
 	return nil

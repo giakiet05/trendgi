@@ -320,6 +320,17 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(self.topic_of(first, "vàng"), gold)
         self.assertEqual({name: self.db[name].count_documents({}) for name in snapshot}, snapshot)
         self.assertEqual(self.db[TRENDS].find_one({"_id": gold_trend["_id"]})["status"], "RISING")
+
+        # A user asks for a fresh analysis (v0.5 round 4): the next run calls the LLM for exactly that topic and
+        # trend, skipping the reuse check, and clears the request it read.
+        requested_at = datetime.now(timezone.utc)
+        self.db[TOPICS].update_one({"_id": gold}, {"$set": {"reanalyze_requested_at": requested_at}})
+        self.db[TRENDS].update_one({"_id": gold_trend["_id"]}, {"$set": {"reanalyze_requested_at": requested_at}})
+        third = self.run_processing(first, T1)
+        self.assertEqual((third["analyze"]["topics_analyzed"], third["analyze"]["topics_reused"], third["analyze"]["topics_reanalysis_requested"]), (1, 2, 1))
+        self.assertEqual((third["trend_analyze"]["trends_analyzed"], third["trend_analyze"]["trends_reanalysis_requested"]), (1, 1))
+        self.assertNotIn("reanalyze_requested_at", self.db[TOPICS].find_one({"_id": gold}))
+        self.assertNotIn("reanalyze_requested_at", self.db[TRENDS].find_one({"_id": gold_trend["_id"]}))
         # Restore the original text; fake vectors are text-seeded, so the next run re-embeds the same vector.
         self.db[DOCUMENTS].update_one({"_id": rebuilt["_id"]}, {"$set": {"analysis_text": rebuilt["analysis_text"]}})
 
@@ -332,7 +343,8 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(counts["embed"]["embeddings_created"], 3)
         self.assertEqual(counts["topics"]["topics_matched"], 3)
         self.assertEqual(counts["analyze"]["topics_analyzed"] + counts["analyze"]["topics_reused"], 3)
-        self.assertEqual(len(self.analyzer.calls), 3 + counts["analyze"]["topics_analyzed"])
+        # 3 first-run calls, 1 requested reanalysis, then this run's analyses.
+        self.assertEqual(len(self.analyzer.calls), 4 + counts["analyze"]["topics_analyzed"])
         analysis = self.db[TOPICS].find_one({"_id": gold})["analysis"]
         self.assertEqual((analysis["coherence"], analysis["flagged"], analysis["model"]), ("COHERENT", False, "fake-llm"))
         self.assertEqual(analysis["search_queries"], [SHARED_QUERY, CRAWLED_QUERY, f"chủ đề {gold}"])

@@ -66,3 +66,33 @@ def dismissed_by_user(trend: Mapping | None) -> bool:
     """Return whether a user dismissed the trend; runs must leave such trends untouched."""
 
     return bool(trend) and trend.get("dismissed_by") == USER
+
+
+REANALYZE_FIELD = "reanalyze_requested_at"
+"""Set by the server when a user asks for a fresh LLM analysis (v0.5 round 4)."""
+
+
+def reanalysis_requested(document: Mapping | None) -> bool:
+    """Return True when a user asked to analyze this topic or trend again.
+
+    Args:
+        document: Topic or trend document, or None.
+
+    Returns:
+        Whether the request flag is set; the next analysis skips the reuse check.
+    """
+
+    return bool(document and document.get(REANALYZE_FIELD))
+
+
+def clear_reanalysis(collection, document: Mapping) -> None:
+    """Clear the request that was read, leaving a newer request made during the run in place.
+
+    Args:
+        collection: Topics or trends collection.
+        document: The document as read before analysis.
+    """
+
+    requested = document.get(REANALYZE_FIELD)
+    if requested:
+        collection.update_one({"_id": document["_id"], REANALYZE_FIELD: requested}, {"$unset": {REANALYZE_FIELD: ""}})

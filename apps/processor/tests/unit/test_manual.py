@@ -50,3 +50,29 @@ class ManualGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReanalysisTests(unittest.TestCase):
+    """The reanalysis flag forces analysis and is cleared only if unchanged."""
+
+    def test_flag_and_clear(self) -> None:
+        """A newer request made during the run survives the clear."""
+
+        from unittest.mock import MagicMock
+
+        from trend_processor.processing.manual import (
+            clear_reanalysis,
+            reanalysis_requested,
+        )
+
+        self.assertFalse(reanalysis_requested(None))
+        self.assertFalse(reanalysis_requested({"_id": "t"}))
+        document = {"_id": "t", "reanalyze_requested_at": "2026-11-23T10:00:00Z"}
+        self.assertTrue(reanalysis_requested(document))
+        collection = MagicMock()
+        clear_reanalysis(collection, document)
+        collection.update_one.assert_called_once_with({"_id": "t", "reanalyze_requested_at": "2026-11-23T10:00:00Z"},
+                                                      {"$unset": {"reanalyze_requested_at": ""}})
+        collection.reset_mock()
+        clear_reanalysis(collection, {"_id": "t"})
+        collection.update_one.assert_not_called()

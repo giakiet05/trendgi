@@ -77,6 +77,8 @@ type storedTopic struct {
 	Analysis                  *storedAnalysis         `bson:"analysis"`
 	CategoryOverride          *storedCategoryOverride `bson:"category_override"`
 	Hidden                    *storedHidden           `bson:"hidden"`
+	NameOverride              *string                 `bson:"name_override"`
+	ReanalyzeRequestedAt      *time.Time              `bson:"reanalyze_requested_at"`
 }
 
 type storedAnalysis struct {
@@ -139,6 +141,9 @@ type storedTrend struct {
 	// PreTrendShare and Dynamics are written by lifecycle v2 and v0.5 respectively; absent on older trends.
 	PreTrendShare *float64       `bson:"pre_trend_share"`
 	Dynamics      map[string]any `bson:"dynamics"`
+	// TitleOverride and ReanalyzeRequestedAt are written by manual edits (v0.5 round 4).
+	TitleOverride        *string    `bson:"title_override"`
+	ReanalyzeRequestedAt *time.Time `bson:"reanalyze_requested_at"`
 	// DismissedBy, Dismissal and Label are written by manual actions only.
 	DismissedBy *string          `bson:"dismissed_by"`
 	Dismissal   *storedDismissal `bson:"dismissal"`
@@ -250,7 +255,7 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
 			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride),
-			Hidden: topicHidden(topic.Hidden)})
+			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt)})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {
@@ -279,6 +284,7 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
 			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h,
 			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
+			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
 			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label)})
 	}
 	if !latest.IsZero() {

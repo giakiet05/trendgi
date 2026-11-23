@@ -10,7 +10,11 @@ from datetime import datetime, timedelta, timezone
 from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
-from trend_processor.processing.manual import manual_gate
+from trend_processor.processing.manual import (
+    clear_reanalysis,
+    manual_gate,
+    reanalysis_requested,
+)
 from trend_processor.processing.topic_analysis import (
     AnalyzerIdentity,
     AnalyzerResult,
@@ -154,7 +158,7 @@ class AnalyzeTopicsStep:
                 resumes with the topics not analyzed yet.
         """
 
-        counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_skipped_manual": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
+        counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
                   "keyword_proposals_created": 0, "llm_input_tokens": 0, "llm_output_tokens": 0}
         llm = self._settings.llm
         if llm is None:
@@ -165,7 +169,7 @@ class AnalyzeTopicsStep:
             db = client[target.database]
             topics = list(db[TOPICS].find({"last_run_id": run_id}, projection={
                 "keywords": 1, "size": 1, "sources": 1, "representative_document_ids": 1, "sample_document_ids": 1, "analysis": 1,
-                "hidden": 1, "category_override": 1,
+                "hidden": 1, "category_override": 1, "reanalyze_requested_at": 1,
             }).sort("_id", 1))
 
             def members(topic_id: str) -> Callable[[str], set[str]]:
@@ -179,7 +183,9 @@ class AnalyzeTopicsStep:
                     counts["topics_skipped_manual"] += 1
                     continue
                 analysis = topic.get("analysis")
-                if not needs_analysis(analysis, identity, run_id, members(topic["_id"]), llm.reanalyze_jaccard):
+                requested = reanalysis_requested(topic)
+                counts["topics_reanalysis_requested"] += requested
+                if not requested and not needs_analysis(analysis, identity, run_id, members(topic["_id"]), llm.reanalyze_jaccard):
                     counts["topics_reused"] += 1
                     self._count(counts, analysis)
                     if analysis.get("analyzed_run_id") == run_id:
@@ -189,6 +195,7 @@ class AnalyzeTopicsStep:
                 result = self._get_analyzer(llm).analyze(self._input(db, topic, run_id))
                 stored = analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min)
                 db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
+                clear_reanalysis(db[TOPICS], topic)
                 counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id)
                 counts["topics_analyzed"] += 1
                 counts["llm_input_tokens"] += result.usage["input_tokens"]
