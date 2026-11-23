@@ -1,6 +1,8 @@
-"""Read Kafka partition watermarks for sealing ingest input."""
+"""Read Kafka partition watermarks for sealing ingest input, and offsets at a point in time for read-point resets."""
 
 from __future__ import annotations
+
+from datetime import datetime
 
 from confluent_kafka import Consumer, TopicPartition
 
@@ -51,6 +53,42 @@ class KafkaWatermarks:
         finally:
             consumer.close()
 
+    def offsets_at(self, topics: tuple[str, ...], target: datetime | str) -> dict[tuple[str, int], int]:
+        """Return, per partition, the offset a read point set to `target` starts at.
+
+        Args:
+            topics: Topics to inspect.
+            target: "earliest" (low watermark), "latest" (high watermark) or an aware time: the first offset whose
+                Kafka timestamp is at or after it, or the high watermark when no event is that recent.
+
+        Returns:
+            Offset keyed by `(topic, partition)`.
+
+        Raises:
+            ValueError: `target` is a naive time or an unknown position.
+            RuntimeError: A topic is missing or reports a metadata error.
+            confluent_kafka.KafkaException: The broker could not be queried.
+        """
+
+        if isinstance(target, str) and target not in ("earliest", "latest"):
+            raise ValueError(f"unknown read position {target}")
+        if isinstance(target, datetime) and target.tzinfo is None:
+            raise ValueError("read point time must carry a time zone")
+        marks = self.watermarks(topics)
+        if target == "earliest":
+            return {key: low for key, (low, _) in marks.items()}
+        if target == "latest":
+            return {key: high for key, (_, high) in marks.items()}
+        millis = int(target.timestamp() * 1000)
+        consumer = Consumer({"bootstrap.servers": self._bootstrap, "group.id": "trend-processor-watermarks",
+                             "enable.auto.commit": False})
+        try:
+            found = consumer.offsets_for_times([TopicPartition(topic, partition, millis) for topic, partition in sorted(marks)],
+                                               timeout=self._timeout)
+        finally:
+            consumer.close()
+        return resolve_offsets(marks, {(item.topic, item.partition): item.offset for item in found})
+
     def ping(self) -> None:
         """Fetch cluster metadata once to prove the broker is reachable.
 
@@ -64,3 +102,23 @@ class KafkaWatermarks:
             consumer.list_topics(timeout=self._timeout)
         finally:
             consumer.close()
+
+
+def resolve_offsets(marks: dict[tuple[str, int], tuple[int, int]], found: dict[tuple[str, int], int]) -> dict[tuple[str, int], int]:
+    """Clamp `offsets_for_times` answers into each partition's retained range.
+
+    Kafka answers -1 when no event is at or after the time; the read point is then the high watermark.
+
+    Args:
+        marks: `(low, high)` per partition.
+        found: Offset per partition answered by Kafka.
+
+    Returns:
+        Offset per partition within `[low, high]`.
+    """
+
+    result = {}
+    for key, (low, high) in marks.items():
+        offset = found.get(key, -1)
+        result[key] = high if offset < 0 else min(max(offset, low), high)
+    return result

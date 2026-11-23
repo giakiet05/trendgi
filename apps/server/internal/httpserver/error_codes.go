@@ -62,6 +62,16 @@ const (
 	ErrorCodePipelineProcessingNotConfigured ErrorCode = "PIPELINE_PROCESSING_NOT_CONFIGURED"
 	// ErrorCodePipelineEvaluationOutOfOrder rejects an evaluation time earlier than the last completed one.
 	ErrorCodePipelineEvaluationOutOfOrder ErrorCode = "PIPELINE_EVALUATION_OUT_OF_ORDER"
+	// ErrorCodePipelineIngestActive rejects a Kafka read-point reset while an INGEST run is unfinished.
+	ErrorCodePipelineIngestActive ErrorCode = "PIPELINE_INGEST_ACTIVE"
+	// ErrorCodeProcessorUnavailable identifies a Processor worker or Kafka that could not answer.
+	ErrorCodeProcessorUnavailable ErrorCode = "PROCESSOR_UNAVAILABLE"
+	// ErrorCodeBacktestNotFound identifies a missing backtest series.
+	ErrorCodeBacktestNotFound ErrorCode = "BACKTEST_NOT_FOUND"
+	// ErrorCodeBacktestNameTaken rejects a backtest series name already used.
+	ErrorCodeBacktestNameTaken ErrorCode = "BACKTEST_NAME_TAKEN"
+	// ErrorCodeBacktestControlConflict rejects a series control that does not apply to its status.
+	ErrorCodeBacktestControlConflict ErrorCode = "BACKTEST_CONTROL_CONFLICT"
 	// ErrorCodeItemDocumentNotFound identifies a missing preprocessed item document.
 	ErrorCodeItemDocumentNotFound ErrorCode = "ITEM_DOCUMENT_NOT_FOUND"
 )

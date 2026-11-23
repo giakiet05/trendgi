@@ -16,7 +16,7 @@ beforeEach(() => {
 /** Render the real run detail route with isolated demo metadata. */
 function mountRun() {
   const id = demoSnapshot().runs[0].id;
-  return render(<AppProviders><MemoryRouter initialEntries={['/admin/runs/' + id]}><Routes><Route path="/admin/runs/:id" element={<RunDetailPage/>}/></Routes></MemoryRouter></AppProviders>);
+  return render(<AppProviders><MemoryRouter initialEntries={['/admin/scrapers/runs/' + id]}><Routes><Route path="/admin/scrapers/runs/:id" element={<RunDetailPage/>}/></Routes></MemoryRouter></AppProviders>);
 }
 
 it('shows reported image reference counters independently of published items', async () => {

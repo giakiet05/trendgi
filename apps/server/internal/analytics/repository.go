@@ -149,10 +149,17 @@ type storedTrendObservation struct {
 }
 
 // Snapshot reads the most recently seen topics with their observations, trends and evidence items.
-func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
+//
+// Parameters:
+//   - namespace: "" for live data (topics and trends without a namespace), or a backtest series name.
+func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, error) {
 	snapshot := Snapshot{Topics: []Topic{}, Trends: []Trend{}, Items: []Item{}}
+	var scope any
+	if namespace != "" {
+		scope = namespace
+	}
 	var topics []storedTopic
-	if err := r.find(ctx, r.topics, bson.M{}, options.Find().SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics), &topics, "topics"); err != nil {
+	if err := r.find(ctx, r.topics, bson.M{"namespace": scope}, options.Find().SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics), &topics, "topics"); err != nil {
 		return snapshot, err
 	}
 	topicIDs := make([]string, 0, len(topics))
@@ -164,7 +171,7 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 		return snapshot, err
 	}
 	var trends []storedTrend
-	if err := r.find(ctx, r.trends, bson.M{"topic_id": bson.M{"$in": topicIDs}}, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}), &trends, "trends"); err != nil {
+	if err := r.find(ctx, r.trends, bson.M{"topic_id": bson.M{"$in": topicIDs}, "namespace": scope}, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}), &trends, "trends"); err != nil {
 		return snapshot, err
 	}
 	trendIDs := make([]string, 0, len(trends))

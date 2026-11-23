@@ -18,6 +18,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Environment != EnvironmentDevelopment {
 		t.Fatalf("expected development environment, got %q", cfg.Environment)
 	}
+	if cfg.Mode != ModeProduction {
+		t.Fatalf("expected production mode by default, got %q", cfg.Mode)
+	}
 	if cfg.HTTP.Port != 8080 {
 		t.Fatalf("expected port 8080, got %d", cfg.HTTP.Port)
 	}
@@ -53,6 +56,7 @@ func TestLoadOverrides(t *testing.T) {
 
 	values := requiredMongoValues()
 	values[envAppEnvironment] = " Production "
+	values[envAppMode] = " Dev "
 	values[envHTTPPort] = "9090"
 	values[envReadHeaderTimeout] = "3s"
 	values[envIdleTimeout] = "45s"
@@ -67,6 +71,9 @@ func TestLoadOverrides(t *testing.T) {
 		t.Fatalf("load overridden configuration: %v", err)
 	}
 
+	if cfg.Mode != ModeDev {
+		t.Fatalf("expected dev mode, got %q", cfg.Mode)
+	}
 	if cfg.Environment != EnvironmentProduction {
 		t.Fatalf("expected production environment, got %q", cfg.Environment)
 	}
@@ -97,6 +104,11 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 			name:        "environment",
 			values:      map[string]string{envAppEnvironment: "staging"},
 			errorSubstr: envAppEnvironment,
+		},
+		{
+			name:        "mode",
+			values:      map[string]string{envAppMode: "staging"},
+			errorSubstr: envAppMode,
 		},
 		{
 			name:        "port",

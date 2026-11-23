@@ -405,6 +405,8 @@ type ProcessingParameters struct {
 	// the worker then matches by centroid.
 	TopicMatchMode       string  `bson:"topic_match_mode,omitempty" json:"topic_match_mode,omitempty"`
 	TopicMatchMinOverlap float64 `bson:"topic_match_min_overlap,omitempty" json:"topic_match_min_overlap,omitempty"`
+	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
+	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
 	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
 	Score             ScoreParameters     `bson:"score" json:"score"`

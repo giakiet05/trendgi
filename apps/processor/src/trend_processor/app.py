@@ -88,4 +88,5 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
         client.close()
 
     return WorkerRuntime(manager=manager, version=PREPROCESSING_VERSION, check_dependencies=check_dependencies, close=close,
-                         watermarks=lambda: kafka.watermarks(settings.raw_topics))
+                         watermarks=lambda: kafka.watermarks(settings.raw_topics),
+                         offsets_at=lambda target: kafka.offsets_at(settings.raw_topics, target))

@@ -26,7 +26,7 @@ type fakeReader struct {
 	err      error
 }
 
-func (f fakeReader) Snapshot(context.Context) (Snapshot, error) { return f.snapshot, f.err }
+func (f fakeReader) Snapshot(context.Context, string) (Snapshot, error) { return f.snapshot, f.err }
 
 func (f fakeReader) SetTopicCategory(context.Context, string, *TopicCategory) (*TopicCategoryOverride, error) {
 	return nil, f.err
@@ -68,6 +68,25 @@ func TestSnapshotHandler(t *testing.T) {
 	if failed := serve(t, fakeReader{err: errors.New("boom")}); failed.Code != http.StatusInternalServerError {
 		t.Fatalf("failed status = %d", failed.Code)
 	}
+	handler, err := NewHandler(fakeReader{snapshot: Snapshot{Topics: []Topic{}, Trends: []Trend{}, Items: []Item{}}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	for _, tc := range []struct {
+		devMode bool
+		status  int
+	}{{false, http.StatusForbidden}, {true, http.StatusOK}} {
+		handler.devMode = tc.devMode
+		router := gin.New()
+		if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+			t.Fatalf("routes: %v", err)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot?namespace=series-a", nil))
+		if recorder.Code != tc.status {
+			t.Fatalf("dev mode %v: expected %d, got %d", tc.devMode, tc.status, recorder.Code)
+		}
+	}
 }
 
 // TestSnapshotReadsProcessorCollections seeds documents shaped like the Python worker writes them.
@@ -97,7 +116,9 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 			"coherence": "MIXED", "coherence_probabilities": bson.M{"COHERENT": 0.3, "MIXED": 0.6, "INCOHERENT": 0.1}, "scope": "EVENT", "flagged": false,
 			"model": "gpt-6-luna", "analyzed_at": t2, "description_status": "OK"}},
 		bson.M{"_id": "topic-b", "name": "có, mình", "created_at": t1, "last_seen_at": t1, "size": int32(5), "keywords": bson.A{},
-			"last_run_id": "run-2", "analysis": nil})
+			"last_run_id": "run-2", "analysis": nil, "namespace": nil},
+		bson.M{"_id": "topic-series", "name": "series topic", "created_at": t1, "last_seen_at": t2, "size": int32(9), "keywords": bson.A{},
+			"last_run_id": "run-s", "analysis": nil, "namespace": "series-a"})
 	// 23:30 UTC on 03/11 is 04/11 in Asia/Ho_Chi_Minh; run-1 rows are an older membership and must be ignored.
 	insert("topic_assignments",
 		bson.M{"_id": "a1", "run_id": "run-2", "topic_id": "topic-a", "source": "news", "published_at": time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)},
@@ -155,7 +176,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repository: %v", err)
 	}
-	snapshot, err := repository.Snapshot(ctx)
+	snapshot, err := repository.Snapshot(ctx, "")
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
@@ -175,6 +196,10 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if len(snapshot.Topics) != 2 || snapshot.Topics[1].Analysis != nil {
 		t.Fatalf("unanalyzed topic = %+v", snapshot.Topics)
+	}
+	series, err := repository.Snapshot(ctx, "series-a")
+	if err != nil || len(series.Topics) != 1 || series.Topics[0].ID != "topic-series" || len(series.Trends) != 0 {
+		t.Fatalf("series snapshot = %+v (%v)", series.Topics, err)
 	}
 	snapshot.Topics = snapshot.Topics[:1]
 	if len(snapshot.Topics) != 1 || len(snapshot.Topics[0].Observations) != 2 || snapshot.Topics[0].Observations[0].Status != "POTENTIAL_TOPIC" {

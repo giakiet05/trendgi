@@ -58,7 +58,15 @@ func (m *memoryStore) ListActive(context.Context) ([]model.PipelineRun, error) {
 	return active, nil
 }
 func (m *memoryStore) Latest(context.Context) (*model.PipelineRun, error) { return nil, nil }
-func (m *memoryStore) Active(context.Context) (*model.PipelineRun, error) { return nil, nil }
+func (m *memoryStore) Active(context.Context) (*model.PipelineRun, error) {
+	for _, run := range m.runs {
+		if run.Status.IsActive() {
+			copied := cloneRun(run)
+			return &copied, nil
+		}
+	}
+	return nil, nil
+}
 func (m *memoryStore) LatestCompletedIngest(context.Context) (*model.PipelineRun, error) {
 	var latest *model.PipelineRun
 	for _, run := range m.runs {
@@ -69,11 +77,16 @@ func (m *memoryStore) LatestCompletedIngest(context.Context) (*model.PipelineRun
 	}
 	return latest, nil
 }
-func (m *memoryStore) LatestEvaluatedAt(context.Context) (*time.Time, error) {
+func (m *memoryStore) LatestEvaluatedAt(_ context.Context, namespace string) (*time.Time, error) {
 	var latest *time.Time
 	for _, run := range m.runs {
 		if run.Status != model.RunCompleted || run.Sealed == nil || run.Sealed.EvaluatedAt == nil {
 			continue
+		}
+		if run.Parameters == nil || run.Parameters.TopicNamespace != namespace {
+			if namespace != "" || run.Parameters != nil && run.Parameters.TopicNamespace != "" {
+				continue
+			}
 		}
 		if slices.ContainsFunc(run.Steps, func(step model.Step) bool { return step.Name == model.StepEvaluateTrends }) &&
 			(latest == nil || run.Sealed.EvaluatedAt.After(*latest)) {
@@ -123,10 +136,17 @@ type fakeWorker struct {
 	lostJobs  map[string]bool
 	marks     []model.Watermark
 	marksErr  error
+	offsets   []model.PartitionOffset
+	queries   []string
 }
 
 func (w *fakeWorker) Watermarks(context.Context) ([]model.Watermark, error) {
 	return w.marks, w.marksErr
+}
+
+func (w *fakeWorker) OffsetsAt(_ context.Context, target string) ([]model.PartitionOffset, error) {
+	w.queries = append(w.queries, target)
+	return w.offsets, nil
 }
 
 func newWorker() *fakeWorker {

@@ -6,7 +6,7 @@ import { CircleAlert, Copy, Image, ImageOff, RefreshCw, Target, Upload } from 'l
 import type { ReactNode } from 'react';
 import { usePreferences } from '../../app/context';
 import { scraperApi } from '../../data/scraper-api';
-import { isActiveRun, sourceNames, sources, runScopeNames, type ScraperRun } from '../../data/contracts';
+import { isActiveRun, sourceNames, sources, runScopeNames, type ScraperRun, type Source } from '../../data/contracts';
 import { Badge, BackLink, Button, Empty, Field, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time, statusNames } from '../../components/ui';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
@@ -18,8 +18,8 @@ function scopeLabel(run: ScraperRun): string { return run.source === 'news' ? 'S
 export function RunTable({ runs }: { runs: ScraperRun[] }) {
   if (!runs.length) return <Empty title="No matching scraper runs" description="No run matches the filters, or no run has been started yet."/>;
   return <div className="table-wrap"><table><thead><tr><th>Run</th><th>Status</th><th>Health</th><th className="numeric">Posts</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
-    {runs.map(run => <RecordRow key={run.id} to={`/admin/runs/${run.id}`}>
-      <td><Link className="record-title run-title" to={`/admin/runs/${run.id}`}><SourceBadge source={run.source}/></Link><small>{scopeLabel(run)} · {run.trigger.toLowerCase()} · <code>{run.id.slice(-8)}</code></small></td>
+    {runs.map(run => <RecordRow key={run.id} to={`/admin/scrapers/runs/${run.id}`}>
+      <td><Link className="record-title run-title" to={`/admin/scrapers/runs/${run.id}`}><SourceBadge source={run.source}/></Link><small>{scopeLabel(run)} · {run.trigger.toLowerCase()} · <code>{run.id.slice(-8)}</code></small></td>
       <td><Badge value={run.status}/></td>
       <td>{run.health_status ? <Badge value={run.health_status}/> : <span className="muted">—</span>}</td>
       <td className="numeric strong">{number(run.counts.items_published)}</td>
@@ -29,22 +29,30 @@ export function RunTable({ runs }: { runs: ScraperRun[] }) {
   </tbody></table></div>;
 }
 
-/** Browse cross-source runs using only the server's supported closed query fields. */
-export function RunsPage() {
+/**
+ * Run history with the server's closed filters; used on the Scrapers page and in each source's Runs tab.
+ * @param source Fix the history to one source and hide the source filter.
+ */
+export function RunHistory({ source }: { source?: Source }) {
   const { mode } = usePreferences(), filters = useFilters(), visible = useVisible();
-  const options = { 'filter[source]': filters.params.get('source') || undefined, 'filter[status]': filters.params.get('status') || undefined, 'filter[trigger]': filters.params.get('trigger') || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 10, sort: filters.params.get('sort') || '-requested_at' };
+  const options = { 'filter[source]': source ?? (filters.params.get('source') || undefined), 'filter[status]': filters.params.get('status') || undefined, 'filter[trigger]': filters.params.get('trigger') || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 10, sort: filters.params.get('runs_sort') || '-requested_at' };
   const query = useQuery({ queryKey: ['scraper', mode, 'runs', options], queryFn: ({ signal }) => scraperApi(mode).runs(options, signal), refetchInterval: query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? 2000 : false });
+  return <Panel title="Run history" description="Collection runs; posts go to Kafka, runs keep only counters." action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}>
+    <div className="filters">
+      {!source && <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">All sources</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>}
+      <Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status', e.target.value)}><option value="">All statuses</option>{['QUEUED', 'RUNNING', 'PAUSE_REQUESTED', 'PAUSED', 'RESUME_REQUESTED', 'CANCEL_REQUESTED', 'CANCELLED', 'COMPLETED', 'FAILED', 'UNKNOWN'].map(status => <option key={status} value={status}>{statusNames[status]}</option>)}</select></Field>
+      <Field label="Trigger"><select value={filters.params.get('trigger') || ''} onChange={e => filters.set('trigger', e.target.value)}><option value="">All triggers</option><option value="MANUAL">Manual</option><option value="SCHEDULED">Scheduled</option></select></Field>
+      <Field label="Sort by"><select value={options.sort} onChange={e => filters.set('runs_sort', e.target.value)}><option value="-requested_at">Newest request</option><option value="requested_at">Oldest request</option><option value="-finished_at">Latest finish</option><option value="status">Status A–Z</option></select></Field>
+    </div>
+    <QueryState query={query}>{query.data && <><RunTable runs={query.data.items}/><Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/></>}</QueryState>
+  </Panel>;
+}
+
+/** Cross-source run history on its own page (`/admin/scrapers/runs`); the Scrapers page shows the same history. */
+export function RunsPage() {
   return <>
-    <PageHeading title="Scraper runs" description="Collection runs of every source; posts go to Kafka, runs keep only counters." action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
-    <Panel>
-      <div className="filters">
-        <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">All sources</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>
-        <Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status', e.target.value)}><option value="">All statuses</option>{['QUEUED', 'RUNNING', 'PAUSE_REQUESTED', 'PAUSED', 'RESUME_REQUESTED', 'CANCEL_REQUESTED', 'CANCELLED', 'COMPLETED', 'FAILED', 'UNKNOWN'].map(status => <option key={status} value={status}>{statusNames[status]}</option>)}</select></Field>
-        <Field label="Trigger"><select value={filters.params.get('trigger') || ''} onChange={e => filters.set('trigger', e.target.value)}><option value="">All triggers</option><option value="MANUAL">Manual</option><option value="SCHEDULED">Scheduled</option></select></Field>
-        <Field label="Sort by"><select value={options.sort} onChange={e => filters.set('sort', e.target.value)}><option value="-requested_at">Newest request</option><option value="requested_at">Oldest request</option><option value="-finished_at">Latest finish</option><option value="status">Status A–Z</option></select></Field>
-      </div>
-      <QueryState query={query}>{query.data && <><RunTable runs={query.data.items}/><Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/></>}</QueryState>
-    </Panel>
+    <PageHeading title="Scraper runs" description="Collection runs of every source; posts go to Kafka, runs keep only counters."/>
+    <RunHistory/>
   </>;
 }
 
@@ -81,7 +89,7 @@ export function RunDetailPage() {
   const query = useQuery({ queryKey: ['scraper', mode, 'run', id], queryFn: ({ signal }) => scraperApi(mode).run(id, signal), refetchInterval: query => visible && isActiveRun(query.state.data?.status) ? 2000 : false });
   const run = query.data, media = run?.counts;
   return <>
-    <BackLink to="/admin/runs">Scraper runs</BackLink>
+    <BackLink to="/admin/scrapers">Scrapers</BackLink>
     <PageHeading title={run ? `${sourceNames[run.source]} run` : 'Run details'} description={run ? `Run ${run.id.slice(-8)} · ${scopeLabel(run)}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
     <QueryState query={query}>{run && media && <>
       <RunControls run={run}/>
