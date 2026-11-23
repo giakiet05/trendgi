@@ -15,10 +15,12 @@ import logging
 import os
 import statistics
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from trend_processor.logs import configure_logging, log_level_from_env
+
+DISPLAY_ZONE = timezone(timedelta(hours=7))
 
 logger = logging.getLogger("trend_processor.cli")
 
@@ -90,6 +92,17 @@ def _parser() -> argparse.ArgumentParser:
     lab_view.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
     lab_view.add_argument("--output", type=Path, required=True, help="HTML file to write.")
     lab_view.add_argument("--name", default="", help="Title of the page; default: the runs file's folder name.")
+    lab_waves = lab_commands.add_parser("waves", help="Propose lifecycle waves of the benchmark events from daily shares of matching documents.")
+    lab_waves.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series (window grid, data end).")
+    lab_waves.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
+    lab_waves.add_argument("--version", default="v3", help="Preprocessing version of the documents counted.")
+    lab_waves.add_argument("--since", type=datetime.fromisoformat, default=datetime.fromisoformat("2026-10-14T00:00:00+07:00"),
+                           help="Earliest publication time counted.")
+    lab_waves.add_argument("--output", type=Path, required=True, help="Directory for waves.json and window-counts.csv.")
+    lab_lifecycle = lab_commands.add_parser("lifecycle", help="Score a series' stored trend lifecycles against the events' waves.")
+    lab_lifecycle.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a series evaluated with `lab evaluate`.")
+    lab_lifecycle.add_argument("--events", type=Path, required=True, help="Benchmark events JSON with reviewed `waves`.")
+    lab_lifecycle.add_argument("--output", type=Path, required=True, help="Directory for waves.csv, events.csv and summary.json.")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -303,6 +316,10 @@ def _lab(args: argparse.Namespace) -> int:
             return _lab_rematch(args, lab_settings(settings, target))
         if args.lab_command == "view":
             return _lab_view(args, lab_settings(settings, target))
+        if args.lab_command == "waves":
+            return _lab_waves(args, lab_settings(settings, target))
+        if args.lab_command == "lifecycle":
+            return _lab_lifecycle(args, lab_settings(settings, target))
         if args.lab_command == "build":
             _print({"version": args.version, "built": build_documents(lab_settings(settings, target), args.base_run, args.version,
                                                                       since=args.since)})
@@ -341,6 +358,80 @@ def _lab(args: argparse.Namespace) -> int:
             return EXIT_FAILED
     _print({"name": args.name, "runs": [record["run_id"] for record in records], "umap_cache": {"hits": reducer.hits, "misses": reducer.misses},
             "output": str(folder)})
+    return EXIT_OK
+
+
+def _series_times(db: object, runs_file: Path) -> tuple[list[str], list[datetime]]:
+    """Return the run IDs of a runs file and their evaluation times, ascending."""
+
+    run_ids = [json.loads(line)["run_id"] for line in runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    times = sorted(row["evaluated_at"] for row in db["pipeline_runs"].find({"_id": {"$in": run_ids}}, {"evaluated_at": 1}))
+    return run_ids, [time if time.tzinfo else time.replace(tzinfo=timezone.utc) for time in times]
+
+
+def _lab_waves(args: argparse.Namespace, settings: object) -> int:
+    """Propose the waves of every benchmark event and write them with the window counts behind them."""
+
+    from trend_processor.backtest import write_csv
+    from trend_processor.detection_backtest import load_events
+    from trend_processor.lifecycle_backtest import WINDOW, propose_waves, window_counts
+    from trend_processor.storage.mongo import connect
+
+    events, _ = load_events(args.events)
+    with connect(settings.mongo) as client:
+        db = client[settings.mongo.database]
+        _, times = _series_times(db, args.runs_file)
+        if not times:
+            logger.error("no runs found for %s", args.runs_file)
+            return EXIT_INVALID
+        counts, totals = window_counts(db, events, version=args.version, anchor=times[0], since=args.since, until=times[-1])
+    data_end = times[-1] - WINDOW
+    proposals = {event.id: [{"start": wave.start.astimezone(DISPLAY_ZONE).isoformat(), "peak": wave.peak.astimezone(DISPLAY_ZONE).isoformat(),
+                             "end": wave.end.astimezone(DISPLAY_ZONE).isoformat() if wave.end else None}
+                            for wave in propose_waves(counts.get(event.id, {}), totals, onset=event.start, data_end=data_end)]
+                 for event in events if event.start}
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "waves.json").write_text(json.dumps(proposals, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_csv(args.output / "window-counts.csv",
+              [{"window_start": window.astimezone(DISPLAY_ZONE).isoformat(), "total": totals[window],
+                **{event.id: counts.get(event.id, {}).get(window, 0) for event in events}} for window in sorted(totals)])
+    _print({"waves": proposals, "output": str(args.output)})
+    return EXIT_OK
+
+
+def _lab_lifecycle(args: argparse.Namespace, settings: object) -> int:
+    """Score the stored trend lifecycles of a series against the events' reviewed waves."""
+
+    from trend_processor.backtest import write_csv
+    from trend_processor.detection_backtest import load_events, load_series
+    from trend_processor.lifecycle_backtest import (
+        load_trend_paths,
+        load_waves,
+        score_lifecycle,
+    )
+    from trend_processor.storage.mongo import connect
+
+    events, share = load_events(args.events)
+    waves = load_waves(args.events)
+    if not waves:
+        logger.error("no event in %s has waves", args.events)
+        return EXIT_INVALID
+    with connect(settings.mongo) as client:
+        db = client[settings.mongo.database]
+        run_ids, times = _series_times(db, args.runs_file)
+        if not times:
+            logger.error("no runs found for %s", args.runs_file)
+            return EXIT_INVALID
+        paths = load_trend_paths(db, load_series(db, run_ids, events, share))
+    wave_rows, event_rows, summary = score_lifecycle(waves, paths, times[-1])
+    args.output.mkdir(parents=True, exist_ok=True)
+    write_csv(args.output / "waves.csv", wave_rows)
+    write_csv(args.output / "events.csv", event_rows)
+    write_csv(args.output / "trends.csv", [{"trend_id": path.trend_id, "event": path.event,
+                                            "statuses": " ".join(f"{time.astimezone(DISPLAY_ZONE):%d/%m %H}h:{status}"
+                                                                 for time, status in path.statuses)} for path in paths])
+    (args.output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    _print({"summary": summary, "output": str(args.output)})
     return EXIT_OK
 
 

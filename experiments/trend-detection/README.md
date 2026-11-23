@@ -131,3 +131,12 @@ Fast loop for matching changes: `experiments/lab/lab.sh rematch --name <report> 
 stored clusters and writes `continuity.csv` and `matching.csv` per setting plus `summary.csv` (about a minute for
 five settings over 57 runs; no LLM, nothing written to MongoDB). Re-run the full series (`lab run --from/--to`, about
 40 minutes, then `lab evaluate --analyze`) only for the final detection numbers.
+
+## Lifecycle ground truth (v0.4 round 1)
+
+Each event in `events.json` has `waves` (start, peak, end) proposed by `experiments/lab/lab.sh waves --report <report>`
+from the daily share of matching items, and `experiments/lab/lab.sh lifecycle --report <report>` scores a series'
+stored trends against them: detected waves, peak and end delays, false ENDED, rises beyond the waves, status changes
+per day, split events. Baseline of the current lifecycle: [`reports/lifecycle-v4-baseline`](reports/lifecycle-v4-baseline)
+([REPORT.md](reports/lifecycle-v4-baseline/REPORT.md)): the status follows the daily cycle (3.1 changes per day, 19
+rises beyond 8 waves) and one quiet night ends a trend (2 false ENDED).

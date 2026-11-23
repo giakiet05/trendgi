@@ -23,6 +23,10 @@
 #       MongoDB) into experiments/trend-detection/reports/<report>/: continuity and matching per setting.
 #   experiments/lab/lab.sh view --series <name>
 #       Render one series' topics and trends into experiments/lab/runs/<name>/view.html (read-only; open it in a browser).
+#   experiments/lab/lab.sh waves --report <report> [--runs-file <runs.jsonl>]
+#       Propose lifecycle waves of the benchmark events into experiments/trend-detection/reports/<report>/waves.json.
+#   experiments/lab/lab.sh lifecycle --report <report> [--runs-file <runs.jsonl>]
+#       Score a series' stored trend lifecycles against the waves in events.json into reports/<report>/.
 #
 # The pipeline database is only read (snapshot). Results: experiments/lab/runs/<experiment>/.
 set -euo pipefail
@@ -123,8 +127,24 @@ case "${1:-}" in
       processor lab view --runs-file "/output/$series/runs.jsonl" --output "/output/$series/view.html"
     echo "open: $PWD/$OUT/$series/view.html" >&2
     ;;
+  waves | lifecycle)
+    command="$1"
+    shift
+    report="" runs="detect-series-v4-shared-o20/runs.jsonl"
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --report) report="$2"; shift 2 ;;
+        --runs-file) runs="$2"; shift 2 ;;
+        *) echo "unknown $command option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$report" ]] || { echo "--report is required" >&2; exit 2; }
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      -v "$PWD/experiments/trend-detection:/td" processor lab "$command" --runs-file "/output/$runs" --events /td/events.json \
+      --output "/td/reports/$report"
+    ;;
   *)
-    sed -n '2,26p' "$0" >&2
+    sed -n '2,30p' "$0" >&2
     exit 2
     ;;
 esac
