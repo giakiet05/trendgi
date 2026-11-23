@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/giakiet05/thesis/apps/server/internal/analytics"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
 	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
@@ -75,6 +76,10 @@ func run() (exitCode int) {
 	}
 	if err := pipelinemongo.EnsureBacktestIndexes(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap backtest indexes", "error", err)
+		return 1
+	}
+	if err := analytics.EnsureIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap manual action indexes", "error", err)
 		return 1
 	}
 	if os.Getenv("MIGRATE_PIPELINE_STEP_NAMES") == "1" {

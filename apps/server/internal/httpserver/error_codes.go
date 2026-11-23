@@ -83,4 +83,8 @@ const (
 	ErrorCodeKeywordProposalConflict ErrorCode = "KEYWORD_PROPOSAL_CONFLICT"
 	// ErrorCodeTopicNotFound identifies a missing analytical topic.
 	ErrorCodeTopicNotFound ErrorCode = "TOPIC_NOT_FOUND"
+	// ErrorCodeTrendNotFound identifies a missing analytical trend.
+	ErrorCodeTrendNotFound ErrorCode = "TREND_NOT_FOUND"
+	// ErrorCodeAnalyticsActionConflict rejects a manual topic or trend action that does not apply to the current state.
+	ErrorCodeAnalyticsActionConflict ErrorCode = "ANALYTICS_ACTION_CONFLICT"
 )
