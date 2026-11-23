@@ -142,3 +142,11 @@ export interface OffsetReset { id: string; requested_at: string; target: 'time' 
 export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 /** A backtest series: EVALUATE runs at past times in its own topic namespace (`name`). */
 export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
+/** Severity of a stored run log line (INFO and above are stored). */
+export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
+/** One log line of a pipeline or scraper run (ADR-0021). */
+export interface RunLogEntry { id: string; run_id: string; kind: 'PIPELINE' | 'SCRAPER'; step?: string; attempt?: number; target?: string; at: string; level: LogLevel; logger?: string; message: string; fields?: Record<string, unknown>; exception: string | null }
+/** Lines after a cursor; `next` is the cursor for the following read and stays put when nothing new arrived. */
+export interface RunLogPage { items: RunLogEntry[]; next: string }
+/** Filters of the run log endpoints. */
+export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }

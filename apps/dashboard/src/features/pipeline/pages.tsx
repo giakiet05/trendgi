@@ -10,6 +10,8 @@ import { palette } from '../../components/charts';
 import { kindIcons, stepIcons } from './icons';
 import { OffsetResetPanel } from './offset-reset';
 import { pipelineApi } from '../../data/pipeline-api';
+import { runLogsApi } from '../../data/run-logs-api';
+import { RunLogPanel, useRunLog } from '../runs/run-log';
 import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
@@ -232,6 +234,7 @@ function RunView({ run }: { run: PipelineRun }) {
       </section>)}</div>
     </Panel>
     {focus && <StepDetail run={run} step={focus}/>}
+    {focus && <StepLog run={run} step={focus}/>}
     <Panel title={({ INGEST: 'Sealed Kafka input', REPROCESS: 'Reprocess window', EVALUATE: 'Evaluation time' } as const)[run.kind]} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>
       {run.kind === 'EVALUATE' ? <dl className="definition-list"><dt>Evaluated at (T)</dt><dd>{date(run.sealed?.evaluated_at ?? run.evaluated_at)}</dd></dl> : run.kind === 'INGEST' ? (run.sealed?.offsets.length ? <div className="table-wrap"><table><thead><tr><th>Source</th><th>Partition</th><th>Start</th><th>End (exclusive)</th><th className="numeric">Records</th></tr></thead><tbody>
         {run.sealed.offsets.map(o => { const source = sources.find(s => o.topic === `raw-${s}`); return <tr key={`${o.topic}-${o.partition}`}><td>{source ? <SourceBadge source={source}/> : <code>{o.topic}</code>}</td><td>{o.partition}</td><td>{number(o.start_offset)}</td><td>{number(o.end_offset)}</td><td className="numeric strong">{number(o.end_offset - o.start_offset)}</td></tr>; })}
@@ -258,6 +261,14 @@ function StepDetail({ run, step }: { run: PipelineRun; step: PipelineStep }) {
       </tbody></table></div> : <Empty title="Not dispatched yet" description="The step starts after the previous step completes and the run is not paused."/>}
     </Panel>
   </div>;
+}
+
+/** Log lines of one step across its attempts, followed while the step can still write. */
+function StepLog({ run, step }: { run: PipelineRun; step: PipelineStep }) {
+  const { mode } = usePreferences();
+  const active = isActiveRun(run.status) && (step.status === 'RUNNING' || step.status === 'CANCEL_REQUESTED');
+  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit, step: step.name }, signal), active, `${mode}:${run.id}:${step.name}`);
+  return <RunLogPanel title={`${stepLabel(step.name)} · log`} {...log} active={active} showScope={step.attempts.length > 1}/>;
 }
 
 const actionLabels: Record<PipelineAction, string> = { pause: 'Pause after this step', resume: 'Resume', cancel: 'Cancel run', retry: 'Retry failed step' };
