@@ -131,5 +131,45 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(self.db[TRENDS].find_one({"_id": "foreign-trend"})["last_run_id"], "x")
 
 
+    def test_human_decisions(self) -> None:
+        """Hidden topics open nothing and lose their open trend; user dismissals stick; a user's EVENT beats GENERAL."""
+
+        at = T + timedelta(days=30)
+        self.seed_run("m-0", at, {"spam": 30, "kept": 30, "general-llm": 30, "general-user": 30})
+        self.db[TOPICS].update_one({"_id": "spam"}, {"$set": {"hidden": {"reason": "SPAM", "note": "", "at": at}}})
+        for topic in ("general-llm", "general-user"):
+            self.db[TOPICS].update_one({"_id": topic}, {"$set": {"analysis": {"scope": "GENERAL", "flagged": False}}})
+        self.db[TOPICS].update_one({"_id": "general-user"}, {"$set": {"category_override": {"value": "EVENT", "updated_at": at}}})
+        counts = self.evaluate("m-0", at)
+        opened = {row["topic_id"] for row in self.db[TRENDS].find({"created_by_run_id": "m-0"})}
+        self.assertEqual(opened, {"kept", "general-user"})
+        self.assertEqual(counts["topics_suppressed_manual"], 1)
+
+        # Hiding a topic with an open trend dismisses the trend at the next run.
+        self.db[TOPICS].update_one({"_id": "kept"}, {"$set": {"hidden": {"reason": "DUPLICATE", "note": "", "at": at}}})
+        later = at + timedelta(hours=6)
+        self.seed_run("m-1", later, {"kept": 60, "general-user": 60})
+        self.evaluate("m-1", later)
+        kept = self.db[TRENDS].find_one({"topic_id": "kept", "created_by_run_id": "m-0"})
+        self.assertEqual(kept["status"], "DISMISSED")
+        reasons = self.db[TREND_OBSERVATIONS].find_one({"trend_id": kept["_id"], "run_id": "m-1"})["reasons"]
+        self.assertIn("MANUAL_HIDDEN", reasons)
+
+        # A user's dismissal survives runs, and the topic opens no new trend while blocked.
+        user_trend = self.db[TRENDS].find_one({"topic_id": "general-user"})
+        self.db[TRENDS].update_one({"_id": user_trend["_id"]}, {"$set": {"status": "DISMISSED", "dismissed_by": "USER",
+                                                                         "dismissal": {"reason": "FALSE_ALARM", "status_before": user_trend["status"]}}})
+        self.db[TOPICS].update_one({"_id": "general-user"}, {"$set": {"trend_blocked_until": later + timedelta(days=7)}})
+        last = later + timedelta(hours=6)
+        self.seed_run("m-2", last, {"general-user": 120})
+        self.evaluate("m-2", last)
+        self.assertEqual(self.db[TRENDS].find_one({"_id": user_trend["_id"]})["status"], "DISMISSED")
+        self.assertEqual(self.db[TRENDS].count_documents({"topic_id": "general-user"}), 1)
+        # A retry of the run that saw the trend before the dismissal must not reopen it either.
+        self.evaluate("m-1", later)
+        self.assertEqual(self.db[TRENDS].find_one({"_id": user_trend["_id"]})["dismissed_by"], "USER")
+        self.assertEqual(self.db[TRENDS].find_one({"_id": user_trend["_id"]})["status"], "DISMISSED")
+
+
 if __name__ == "__main__":
     unittest.main()
