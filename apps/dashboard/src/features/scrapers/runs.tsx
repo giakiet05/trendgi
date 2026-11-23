@@ -3,10 +3,13 @@ import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, Copy, Image, ImageOff, RefreshCw, Target, Upload } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { usePreferences } from '../../app/context';
 import { scraperApi } from '../../data/scraper-api';
-import { isActiveRun, sourceNames, sources, runScopeNames, type ScraperRun, type Source } from '../../data/contracts';
+import { runLogsApi } from '../../data/run-logs-api';
+import { RunLogPanel, targetProgress, useRunLog } from '../runs/run-log';
+import { explainCode } from '../runs/error-codes';
+import { isActiveRun, sourceNames, sources, runScopeNames, type DataMode, type ScraperRun, type Source } from '../../data/contracts';
 import { Badge, BackLink, Button, Empty, Field, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time, statusNames } from '../../components/ui';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
@@ -101,7 +104,7 @@ export function RunDetailPage() {
       </section>
       {run.status === 'UNKNOWN' && <Notice>The outcome is unconfirmed. UNKNOWN does not mean failed or no items in Kafka.</Notice>}
       {run.status === 'FAILED' && run.counts.items_published > 0 && <Notice>This run stopped early. The confirmed published items remain in Kafka.</Notice>}
-      {run.error && <Notice><strong>{run.error.code}</strong><p>{run.error.message}</p></Notice>}
+      {run.error && <Notice><strong>{run.error.code}</strong><p>{run.error.message}</p>{explainCode(run.error.code) && <p>{explainCode(run.error.code)}</p>}</Notice>}
       {media.media_discovered == null ? <p className="muted media-missing"><ImageOff size={15}/>Image archival was not reported for this run.</p> : <Panel title="Image archival">
         <div className="media-figures">
           <MediaFigure icon={<Image size={16}/>} label="Images discovered" value={number(media.media_discovered)}/>
@@ -111,6 +114,7 @@ export function RunDetailPage() {
           <MediaFigure icon={<ImageOff size={16}/>} label="Items with incomplete media" value={number(media.items_media_incomplete)}/>
         </div>
       </Panel>}
+      <RunLogSection run={run}/>
       <Panel title="Identifiers and configuration">
         <dl className="definition-list">
           <dt>Trigger</dt><dd>{run.trigger === 'MANUAL' ? 'Manual' : 'Scheduled'}</dd>
@@ -126,4 +130,33 @@ export function RunDetailPage() {
       </Panel>
     </>}</QueryState>
   </>;
+}
+
+/** Targets on the left (outcome derived from their log lines), the selected target's or the whole run's log on the right. */
+function RunLogSection({ run }: { run: ScraperRun }) {
+  const { mode } = usePreferences();
+  const active = isActiveRun(run.status);
+  const log = useRunLog((after, limit, signal) => scraperRunLogs(mode, run.id, after, limit, signal), active, `${mode}:${run.id}`);
+  const [target, setTarget] = useState<string | null>(null);
+  const targets = targetProgress(log.lines);
+  const done = targets.filter(t => t.status !== 'RUNNING').length;
+  const selectedCode = targets.find(t => t.target === target)?.code;
+  const lines = target ? log.lines.filter(line => (line.target ?? line.fields?.target_id) === target) : log.lines;
+  return <div className="run-log-layout">
+    <Panel title="Targets" description={targets.length ? `${done} of ${number(run.counts.targets_requested)} reported an outcome in the log.` : 'Targets appear as the scraper logs them.'}>
+      <ul className="target-progress">
+        <li><button type="button" className={target === null ? 'selected' : ''} aria-pressed={target === null} onClick={() => setTarget(null)}>All lines<small>{number(log.lines.length)}</small></button></li>
+        {targets.map(t => <li key={t.target}><button type="button" className={`${t.status.toLowerCase()} ${target === t.target ? 'selected' : ''}`} aria-pressed={target === t.target} onClick={() => setTarget(t.target)}>
+          <span className="target-name" title={t.code ? `${t.target} · ${t.code}` : t.target}><span>{t.target}</span>{t.code && <small>{t.code}</small>}</span><Badge value={t.status === 'DONE' ? 'COMPLETED' : t.status}>{t.status === 'DONE' ? 'Done' : t.status === 'FAILED' ? 'Failed' : 'Running'}</Badge>
+        </button></li>)}
+      </ul>
+      {selectedCode && explainCode(selectedCode) && <p className="muted target-explain">{explainCode(selectedCode)}</p>}
+    </Panel>
+    <RunLogPanel title={target ? `${target} · log` : 'Run log'} lines={lines} error={log.error} loading={log.loading} active={active} showScope={!target}/>
+  </div>;
+}
+
+/** Read one page of a scraper run's log. */
+function scraperRunLogs(mode: DataMode, runId: string, after: string, limit: number, signal: AbortSignal) {
+  return runLogsApi(mode).scraper(runId, { after, limit }, signal);
 }

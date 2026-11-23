@@ -9,6 +9,7 @@ test('pause, resume and cancel display server acknowledgment without optimistic 
   const actions: string[] = [];
   await page.route('**/api/v1/scrapers/runs/**', async route => {
     const request = route.request(), action = request.url().split('/').at(-1)!;
+    if (request.url().includes('/logs')) { await route.fulfill({status:200,json:{success:true,data:{items:[],next:''}}}); return; }
     if (request.method() === 'POST') {
       expect(request.postDataJSON()).toEqual({expected_control_revision:run.control_revision});
       actions.push(action);

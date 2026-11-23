@@ -1,0 +1,161 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
+import { Empty, ErrorBox, Panel } from '../../components/ui';
+import type { RunLogEntry, RunLogPage } from '../../data/contracts';
+import { useVisible } from '../../lib/hooks';
+
+/** How often an active run's log is read again (v0.5 plan: every 2–3 seconds). */
+export const LOG_POLL_MS = 2500;
+/** Lines asked per read; a full page means more are waiting, so the next read follows at once. */
+const PAGE_SIZE = 500;
+/** Lines kept in the browser; older ones are dropped from view (the server keeps them). */
+const MAX_LINES = 5000;
+
+type LevelFilter = 'ALL' | 'WARNING' | 'ERROR';
+
+/**
+ * Read a run's log from the start and keep following it while the run is active.
+ *
+ * @param load Reads one page after a cursor (empty for the start).
+ * @param active Whether the run can still write lines; reading stops once it is false and caught up.
+ * @param resetKey Changing it (another step, target or run) starts over from the first line.
+ * @returns Lines so far, the last read error and whether reading is still in progress.
+ */
+export function useRunLog(load: (after: string, limit: number, signal: AbortSignal) => Promise<RunLogPage>, active: boolean, resetKey: string) {
+  const [lines, setLines] = useState<RunLogEntry[]>([]);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
+  const visible = useVisible();
+  const cursor = useRef('');
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  // Reset synchronously on key change so lines of the previous selection never mix with the new one.
+  const [key, setKey] = useState(resetKey);
+  if (key !== resetKey) { setKey(resetKey); setLines([]); setError(null); setLoading(true); cursor.current = ''; }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async () => {
+      try {
+        const page = await loadRef.current(cursor.current, PAGE_SIZE, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!page || !Array.isArray(page.items)) throw new Error('The log response is not a page of lines.');
+        cursor.current = page.next || cursor.current;
+        if (page.items.length) setLines(current => [...current, ...page.items].slice(-MAX_LINES));
+        setError(null);
+        if (page.items.length >= PAGE_SIZE) { timer = setTimeout(read, 0); return; }
+        setLoading(false);
+        if (active && visible) timer = setTimeout(read, LOG_POLL_MS);
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        setError(failure);
+        setLoading(false);
+        if (active && visible) timer = setTimeout(read, LOG_POLL_MS * 2);
+      }
+    };
+    void read();
+    return () => { controller.abort(); if (timer) clearTimeout(timer); };
+  }, [key, active, visible]);
+  return { lines, error, loading };
+}
+
+/** Short wall-clock time of a line. */
+function clock(at: string): string {
+  const value = new Date(at);
+  return Number.isNaN(value.getTime()) ? at : value.toLocaleTimeString('en-GB', { hour12: false });
+}
+
+/** Compact one-line rendering of the extra fields, without the target already shown. */
+function fieldsText(fields: RunLogEntry['fields']): string {
+  if (!fields) return '';
+  return Object.entries(fields).filter(([key, value]) => key !== 'target_id' && value !== null && value !== undefined)
+    .map(([key, value]) => `${key}=${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' ');
+}
+
+/** True for WARNING and above. */
+function atLeast(line: RunLogEntry, level: LevelFilter): boolean {
+  if (level === 'ALL') return true;
+  if (level === 'WARNING') return line.level !== 'INFO' && line.level !== 'DEBUG';
+  return line.level === 'ERROR' || line.level === 'CRITICAL';
+}
+
+/**
+ * Terminal-style log view: follows the bottom while new lines arrive, unless the reader scrolled up.
+ *
+ * @param lines Lines in write order.
+ * @param showScope Show the step/attempt or target of each line (for a view that mixes several).
+ */
+export function LogLines({ lines, showScope = false }: { lines: RunLogEntry[]; showScope?: boolean }) {
+  const box = useRef<HTMLOListElement>(null);
+  const pinned = useRef(true);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element && pinned.current) element.scrollTop = element.scrollHeight;
+  }, [lines]);
+  return <ol className="log-lines" ref={box} aria-live="polite" onScroll={event => {
+    const element = event.currentTarget;
+    pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
+  }}>
+    {lines.map(line => <li key={line.id} className={`log-line level-${line.level.toLowerCase()}`}>
+      <time dateTime={line.at}>{clock(line.at)}</time>
+      <span className="log-level">{line.level}</span>
+      {showScope && (line.step || line.target) && <span className="log-scope">{line.target ?? `${line.step}${line.attempt && line.attempt > 1 ? ` #${line.attempt}` : ''}`}</span>}
+      <span className="log-message">{line.message}{fieldsText(line.fields) && <span className="log-fields"> {fieldsText(line.fields)}</span>}</span>
+      {line.exception && <details className="log-exception"><summary>Stack trace</summary><pre>{line.exception}</pre></details>}
+    </li>)}
+  </ol>;
+}
+
+/**
+ * Panel with a level filter around `LogLines`.
+ *
+ * @param title Panel title.
+ * @param lines Lines to show.
+ * @param error Last read error, shown above the lines.
+ * @param loading Whether the first read is still running.
+ * @param active Whether the run is still writing lines.
+ * @param showScope Show each line's step or target.
+ */
+export function RunLogPanel({ title, lines, error, loading, active, showScope = false }: { title: string; lines: RunLogEntry[]; error: unknown; loading: boolean; active: boolean; showScope?: boolean }) {
+  const [level, setLevel] = useState<LevelFilter>('ALL');
+  const shown = lines.filter(line => atLeast(line, level));
+  const errors = lines.filter(line => line.level === 'ERROR' || line.level === 'CRITICAL').length;
+  const status = active ? <span className="log-status"><LoaderCircle size={14} className="spin"/>Following</span>
+    : errors ? <span className="log-status error"><CircleAlert size={14}/>{errors} error{errors > 1 ? 's' : ''}</span>
+      : <span className="log-status"><CircleCheck size={14}/>Finished</span>;
+  return <Panel title={title} description="INFO and above, kept for 14 days. Lines older than the 5,000-line limit of a run are dropped except warnings and errors."
+    action={<div className="log-toolbar">{status}<label className="log-filter">Show<select value={level} onChange={event => setLevel(event.target.value as LevelFilter)}>
+      <option value="ALL">All lines</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option>
+    </select></label></div>}>
+    <ErrorBox error={error}/>
+    {shown.length ? <LogLines lines={shown} showScope={showScope}/>
+      : loading ? <p className="muted">Loading log…</p>
+        : <Empty title={lines.length ? 'No lines at this level' : 'No log lines yet'} description={lines.length ? 'Choose “All lines” to see informational lines.' : active ? 'Lines appear as the worker reports them.' : 'This run stored no log lines (runs before v0.5 have none).'}/>}
+  </Panel>;
+}
+
+/** Outcome of one scraper target, derived from its log lines. */
+export interface TargetProgress { target: string; status: 'DONE' | 'FAILED' | 'RUNNING'; code: string | null; lines: number }
+
+/**
+ * Group scraper log lines by target: a target fails on a WARNING/ERROR line with an error code,
+ * completes on `target_completed` or `feed_published`, and is running otherwise.
+ *
+ * @param lines Scraper run lines in write order.
+ * @returns Targets in the order they first appeared.
+ */
+export function targetProgress(lines: RunLogEntry[]): TargetProgress[] {
+  const byTarget = new Map<string, TargetProgress>();
+  for (const line of lines) {
+    const target = line.target ?? (typeof line.fields?.target_id === 'string' ? line.fields.target_id : null);
+    if (!target) continue;
+    const entry = byTarget.get(target) ?? { target, status: 'RUNNING' as const, code: null, lines: 0 };
+    entry.lines += 1;
+    const code = typeof line.fields?.error_code === 'string' ? line.fields.error_code : null;
+    if ((line.level === 'WARNING' || line.level === 'ERROR' || line.level === 'CRITICAL') && code) { entry.status = 'FAILED'; entry.code = code; }
+    else if (entry.status !== 'FAILED' && (line.message === 'target_completed' || line.message === 'feed_published')) entry.status = 'DONE';
+    byTarget.set(target, entry);
+  }
+  return [...byTarget.values()];
+}
