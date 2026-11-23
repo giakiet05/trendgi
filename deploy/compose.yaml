@@ -35,10 +35,10 @@ x-scraper-healthcheck: &scraper-healthcheck
 # Processing stage: parameters, encoder, LLM, OCR and the ingest schedule. Not secret; versioned here
 # so every result can be traced to the values that produced it (Coolify deploys only this file, so an
 # env_file next to it would be ignored). Merged into server, server-bootstrap and processor. The Backend
-# Since v0.5 these values only seed the processing configuration on its first read; afterwards it is
-# edited on the dashboard (Processing > Configuration) and stored in MongoDB.
 # snapshots PROCESSING_* into every pipeline run, so a change applies only to runs created after the
 # server is recreated.
+# Since v0.5 these values only seed the processing configuration on its first read; afterwards it is
+# edited on the dashboard (Processing > Configuration) and stored in MongoDB.
 x-processing-environment: &processing-environment
 
   # false keeps the Processing stage empty and rejects EVALUATE runs.
