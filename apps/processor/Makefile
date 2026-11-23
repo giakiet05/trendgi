@@ -6,9 +6,15 @@ include ../../make/python.mk
 test:
 	cd tests && uv run --frozen --project .. python -m unittest discover -s unit
 
-## test-integration: unit + integration tests against an isolated Kafka and MongoDB
+# CI (GitHub Actions sets CI=true) also imports the registry layer cache; see docker-compose.test.ci.yml.
+TEST_COMPOSE := -f docker-compose.test.yml
+ifeq ($(CI),true)
+TEST_COMPOSE += -f docker-compose.test.ci.yml
+endif
+
+## test-integration: integration tests against an isolated Kafka and MongoDB (unit tests run in `test`)
 test-integration:
-	docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from processor-test processor-test; \
+	docker compose $(TEST_COMPOSE) up --build --abort-on-container-exit --exit-code-from processor-test processor-test; \
 	status=$$?; \
-	docker compose -f docker-compose.test.yml down; \
+	docker compose $(TEST_COMPOSE) down; \
 	exit $$status
