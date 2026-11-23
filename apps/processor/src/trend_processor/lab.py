@@ -382,6 +382,23 @@ def _replay(settings: Settings, options: LabRunOptions, reducer: CachingReducer,
     return record
 
 
+def series_overrides(overrides: Mapping[str, object], name: str) -> dict[str, object]:
+    """Give a backtest series its own topic namespace unless the overrides already set one.
+
+    Lab experiments share one `topics` collection; without a namespace a series replaying past times
+    would match topics that other experiments created (often at later times).
+
+    Args:
+        overrides: Parsed `--set` overrides.
+        name: Series name.
+
+    Returns:
+        Overrides with `topic_namespace` set.
+    """
+
+    return {"topic_namespace": name, **overrides}
+
+
 def evaluation_series(start: datetime, end: datetime, step: timedelta) -> list[datetime]:
     """Return the evaluation times of a backtest series, `start` to `end` inclusive.
 

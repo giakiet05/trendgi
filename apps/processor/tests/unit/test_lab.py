@@ -18,6 +18,7 @@ from trend_processor.lab import (
     lab_run_document,
     lab_target,
     parse_overrides,
+    series_overrides,
     transcript_observation_doc,
 )
 
@@ -77,6 +78,17 @@ class OverrideTests(unittest.TestCase):
         for bad in ({"unknown_parameter": 1}, {"nope.n_star": 1}, {"min_cluster_size": -1}):
             with self.assertRaises(ValueError):
                 apply_overrides(BASE_PARAMETERS, bad)
+
+
+class SeriesOverrideTests(unittest.TestCase):
+    """A backtest series gets its own topic namespace."""
+
+    def test_series_namespace(self) -> None:
+        """The series name becomes the namespace unless `--set` already chose one."""
+
+        self.assertEqual(series_overrides({"seed": 1}, "detect-series-v4"), {"topic_namespace": "detect-series-v4", "seed": 1})
+        self.assertEqual(series_overrides({"topic_namespace": "shared"}, "x")["topic_namespace"], "shared")
+        self.assertEqual(apply_overrides(BASE_PARAMETERS, series_overrides({}, "s")).topic_namespace, "s")
 
 
 class CachingReducerTests(unittest.TestCase):

@@ -66,6 +66,11 @@ resale is a separate story, one afterwards), and the single remaining cluster ta
 highest. Retuning the threshold would not help, so plan step 7 was skipped; matching on shared member documents
 (with a mean-centred cosine as the comparison) moved to v0.4 round 0b (Q16 in the plan).
 
+Second correction (round 0b, same day): this series matched topics created by earlier lab experiments at a later
+time (topic leak across experiments), so the topic IDs and the continuity table above are not what a live run would
+produce. Detection numbers are unaffected (a clean re-run gives the same figures). Clean continuity and matching
+numbers: [`../detect-series-v4-matching/REPORT.md`](../detect-series-v4-matching/REPORT.md).
+
 ## 4. Limitations
 
 - Same series as the v0.3 calibration: this measures the gate on the data used to choose the detection parameters, not on held-out data. Validation is round 5 (live data).

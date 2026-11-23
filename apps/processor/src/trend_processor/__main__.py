@@ -13,6 +13,7 @@ import argparse
 import json
 import logging
 import os
+import statistics
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -78,6 +79,13 @@ def _parser() -> argparse.ArgumentParser:
     lab_detect.add_argument("--split-at", type=datetime.fromisoformat, default=None,
                             help="Also score the runs up to and from this time (both inclusive) into first-half/ and second-half/; "
                                  "the whole series goes to full/.")
+    lab_rematch = lab_commands.add_parser("rematch", help="Replay only MATCH_TOPICS over a finished series' clusters (seconds, no LLM).")
+    lab_rematch.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
+    lab_rematch.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
+    lab_rematch.add_argument("--output", type=Path, required=True, help="Report directory; one folder per setting plus summary.csv.")
+    lab_rematch.add_argument("--thresholds", default="0.75", help="Comma-separated cosine thresholds for centroid mode; empty skips it.")
+    lab_rematch.add_argument("--min-overlaps", default="0.1,0.2,0.3,0.5",
+                             help="Comma-separated minimum overlaps for shared_items mode; empty skips it.")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -255,6 +263,7 @@ def _lab(args: argparse.Namespace) -> int:
         ocr_items,
         parse_overrides,
         run_experiment,
+        series_overrides,
         snapshot,
     )
     from trend_processor.steps.base import StepError
@@ -286,17 +295,21 @@ def _lab(args: argparse.Namespace) -> int:
             return EXIT_OK
         if args.lab_command == "detect":
             return _lab_detect(args, lab_settings(settings, target))
+        if args.lab_command == "rematch":
+            return _lab_rematch(args, lab_settings(settings, target))
         if args.lab_command == "build":
             _print({"version": args.version, "built": build_documents(lab_settings(settings, target), args.base_run, args.version,
                                                                       since=args.since)})
             return EXIT_OK
         seeds = tuple(int(seed) for seed in args.seeds.split(",") if seed.strip())
         times: list[datetime | None] = [None]
+        overrides = parse_overrides(args.overrides)
         if args.series_from or args.series_to:
             if not (args.series_from and args.series_to):
                 raise ValueError("--from and --to go together")
             times = list(evaluation_series(args.series_from, args.series_to, timedelta(hours=args.step_hours)))
-        options = [LabRunOptions(base_run=args.base_run, name=args.name, seeds=seeds, overrides=parse_overrides(args.overrides),
+            overrides = series_overrides(overrides, args.name)
+        options = [LabRunOptions(base_run=args.base_run, name=args.name, seeds=seeds, overrides=overrides,
                                  version=args.version, allow_embed=args.allow_embed, analyze=args.analyze, evaluated_at=moment)
                    for moment in times]
         folder = args.output / args.name
@@ -325,6 +338,67 @@ def _lab(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
+    """Replay MATCH_TOPICS with each matching setting over a finished series and write continuity and matching reports."""
+
+    from trend_processor.backtest import write_csv
+    from trend_processor.detection_backtest import (
+        load_events,
+        load_series,
+        match_quality,
+        topic_continuity,
+    )
+    from trend_processor.rematch import (
+        RematchSetting,
+        assignment_rows,
+        load_clusters,
+        rematch,
+    )
+    from trend_processor.storage.mongo import connect
+
+    def numbers(raw: str) -> list[float]:
+        """Parse a comma-separated list of numbers."""
+
+        return [float(part) for part in raw.split(",") if part.strip()]
+
+    settings_to_try = ([RematchSetting("centroid", threshold=value) for value in numbers(args.thresholds)]
+                       + [RematchSetting("shared_items", min_overlap=value) for value in numbers(args.min_overlaps)])
+    if not settings_to_try:
+        logger.error("give at least one threshold or min overlap")
+        return EXIT_INVALID
+    run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    events, share = load_events(args.events)
+    summary, text_matches = [], {}
+    with connect(settings.mongo) as client:
+        db = client[settings.mongo.database]
+        stored = load_clusters(db, run_ids)
+        if not stored:
+            logger.error("no clusters found for %s", args.runs_file)
+            return EXIT_INVALID
+        for setting in settings_to_try:
+            series = load_series(db, run_ids, events, share, rows_by_run=assignment_rows(stored, rematch(stored, setting)),
+                                 text_matches=text_matches)
+            continuity, matching = topic_continuity(series, events), match_quality(series)
+            folder = args.output / setting.name.replace(":", "_").replace("=", "-")
+            folder.mkdir(parents=True, exist_ok=True)
+            write_csv(folder / "continuity.csv", continuity)
+            write_csv(folder / "matching.csv", matching)
+            after_own = [row["changes_after_own_topic"] for row in continuity if row["changes_after_own_topic"] is not None]
+            overlaps = [row["median_overlap"] for row in matching if row["median_overlap"] is not None]
+            summary.append({"setting": setting.name, "runs": len(series),
+                            "topics": len({topic.topic_id for run in series for topic in run.topics}),
+                            "new_topics": sum(row["new"] for row in matching),
+                            "suspect_links": sum(row["suspect_links"] for row in matching),
+                            "median_overlap": round(statistics.median(overlaps), 3) if overlaps else None,
+                            "main_topic_changes": sum(row["main_topic_changes"] for row in continuity),
+                            "changes_after_own_topic": sum(after_own),
+                            "events_broken_after_own_topic": sum(1 for value in after_own if value)})
+    args.output.mkdir(parents=True, exist_ok=True)
+    write_csv(args.output / "summary.csv", summary)
+    _print({"settings": summary, "output": str(args.output)})
+    return EXIT_OK
+
+
 def _lab_detect(args: argparse.Namespace, settings: object) -> int:
     """Score the old rule, BERTrend and the new detector grid on a lab series and write the report."""
 
@@ -333,6 +407,7 @@ def _lab_detect(args: argparse.Namespace, settings: object) -> int:
         evaluate_series,
         load_events,
         load_series,
+        match_quality,
         pick_best,
         scope_audit,
         topic_continuity,
@@ -359,13 +434,18 @@ def _lab_detect(args: argparse.Namespace, settings: object) -> int:
         summary, detail = evaluate_series(series, events, GRIDS[args.grid])
         best = pick_best(summary, args.budget)
         continuity = topic_continuity(series, events)
+        matching = match_quality(series)
         output = args.output / part if part else args.output
-        write_report(output, summary, detail, best, args.budget, audit=scope_audit(series, detail), continuity=continuity)
+        write_report(output, summary, detail, best, args.budget, audit=scope_audit(series, detail), continuity=continuity,
+                     matching=matching)
         report[part or "series"] = {"runs": len(series), "from": series[0].evaluated_at.isoformat() if series else None,
                                     "to": series[-1].evaluated_at.isoformat() if series else None, "best_new": best,
                                     "reference": [row for row in summary if row["detector"] in ("old", "bertrend")],
                                     "scope": [row for row in summary if row["detector"].startswith("scope:")],
-                                    "continuity": continuity, "output": str(output)}
+                                    "continuity": continuity,
+                                    "matching": {"suspect_links": sum(row["suspect_links"] for row in matching),
+                                                 "new_topics": sum(row["new"] for row in matching)},
+                                    "output": str(output)}
     _print(report)
     return EXIT_OK
 

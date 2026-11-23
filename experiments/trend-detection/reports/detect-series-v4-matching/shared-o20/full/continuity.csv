@@ -1,0 +1,7 @@
+event,runs_measured,holding_topics,main_topics,main_topic_changes,changes_after_own_topic,median_main_share,main_sequence
+organ_donation,52,2,2,1,0,0.993,02481b15*1 d81fee80*51
+iphone_duo,57,3,3,3,0,0.967,0cbca090*1 29cea6c5*5 85f8eea8*1 29cea6c5*50
+bigbang,57,5,3,3,3,0.986,1458d52b*4 0cbca090*3 5db8bff1*1 0cbca090*49
+california_fitness,47,2,2,1,0,0.989,368508ba*6 81282f83*41
+halloween,42,8,4,4,0,0.933,368508ba*3 0cbca090*6 02481b15*1 0cbca090*2 feb86946*30
+olympia,49,3,3,6,0,0.984,368508ba*22 81282f83*1 368508ba*1 81282f83*2 368508ba*4 81282f83*1 f398ea31*18

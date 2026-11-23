@@ -187,6 +187,12 @@ class ProcessingParameters(Closed):
     umap_components: int = Field(ge=2, strict=True)
     seed: int = Field(ge=0, strict=True)
     topic_match_threshold: float = Field(gt=0, le=1)
+    # How MATCH_TOPICS links clusters to topics: "centroid" (cosine of centroids, threshold above) or
+    # "shared_items" (share of a cluster's content items that were the topic's members, v0.4 round 0b).
+    topic_match_mode: Literal["centroid", "shared_items"] = "centroid"
+    topic_match_min_overlap: float = Field(default=0.2, gt=0, le=1)
+    # Separates topic spaces sharing one database (lab backtest series); None for production topics.
+    topic_namespace: str | None = Field(default=None, min_length=1)
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
     # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.

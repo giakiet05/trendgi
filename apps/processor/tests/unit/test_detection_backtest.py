@@ -17,6 +17,7 @@ from trend_processor.detection_backtest import (
     evaluate_series,
     load_events,
     match_event,
+    match_quality,
     matching_events,
     pick_best,
     scope_audit,
@@ -197,19 +198,43 @@ class ScopeTests(unittest.TestCase):
         self.assertFalse(any(row["detector"] == "scope:general_scope=block" for row in detail), "only the allow variant is kept")
 
     def test_topic_continuity(self) -> None:
-        """An event that moves to a new topic ID counts one change; runs with few matching documents are skipped."""
+        """An event that moves to a new topic ID counts one change; runs with few matching documents are skipped.
 
-        def run(index: int, counts: dict[str, int]) -> RunSnapshot:
-            topics = tuple(TopicSnapshot(topic_id, topic_id, (), None, None, event_counts={"concert": count})
+        Topic "a" is a general topic (20 members) holding the event's first posts, then becomes mostly the
+        event (10 members); only changes from then on count as breaking the event's own topic.
+        """
+
+        def run(index: int, counts: dict[str, int], sizes: dict[str, int]) -> RunSnapshot:
+            topics = tuple(TopicSnapshot(topic_id, topic_id, tuple(Member(START, "news", None) for _ in range(sizes[topic_id])), None,
+                                         None, event_counts={"concert": count})
                            for topic_id, count in counts.items())
             return RunSnapshot(f"run-{index}", START + 6 * HOUR * index, PARAMS, (), frozenset(), topics)
 
-        runs = [run(0, {"a": 2}), run(1, {"a": 8, "b": 2}), run(2, {"a": 9, "b": 1}), run(3, {"b": 6, "a": 4})]
+        runs = [run(0, {"a": 2}, {"a": 20}), run(1, {"a": 8, "b": 2}, {"a": 20, "b": 5}), run(2, {"a": 9, "b": 1}, {"a": 10, "b": 5}),
+                run(3, {"b": 6, "a": 4}, {"a": 10, "b": 8})]
         (row,) = topic_continuity(runs, [EVENT, CONTROL])
         self.assertEqual((row["event"], row["runs_measured"], row["main_topics"], row["main_topic_changes"], row["holding_topics"]),
                          ("concert", 3, 2, 1, 2))
         self.assertEqual(row["median_main_share"], 0.8)
         self.assertEqual(row["main_sequence"], "a*2 b*1")
+        self.assertEqual(row["changes_after_own_topic"], 1, "a is the event's own topic from run 2 (9 of 10), then b takes over")
+        general_only = [run(0, {"a": 8}, {"a": 100}), run(1, {"b": 8}, {"b": 100})]
+        self.assertIsNone(topic_continuity(general_only, [EVENT, CONTROL])[0]["changes_after_own_topic"])
+
+    def test_match_quality(self) -> None:
+        """Continued topics report their overlap; a link with almost no shared items is a suspect."""
+
+        def run(index: int, topics: dict[str, set[str]]) -> RunSnapshot:
+            snapshots = tuple(TopicSnapshot(topic_id, topic_id, (), None, None, items=frozenset(members))
+                              for topic_id, members in topics.items())
+            return RunSnapshot(f"run-{index}", START + 6 * HOUR * index, PARAMS, (), frozenset(), snapshots)
+
+        a, b = {f"a{n}" for n in range(10)}, {f"b{n}" for n in range(10)}
+        runs = [run(0, {"t1": a, "t2": b}), run(1, {"t1": a | {"a10"}, "t3": {"c1"}}), run(2, {"t1": b, "t2": b})]
+        first, second = match_quality(runs)
+        self.assertEqual((first["continued"], first["new"], first["vanished"], first["suspect_links"]), (1, 1, 1, 0))
+        self.assertEqual(first["median_overlap"], round(10 / 11, 3))
+        self.assertEqual((second["continued"], second["new"], second["suspect_links"], second["min_overlap"]), (2, 0, 1, 0.0))
 
 
 class GridTests(unittest.TestCase):

@@ -25,6 +25,11 @@ type ProcessingConfig struct {
 	UMAPComponents      int64
 	Seed                int64
 	TopicMatchThreshold float64
+	// TopicMatchMode is how MATCH_TOPICS links clusters to topics: centroid (cosine of centroids,
+	// TopicMatchThreshold) or shared_items (share of a cluster's items that were the topic's members).
+	TopicMatchMode string
+	// TopicMatchMinOverlap is the minimum share of a cluster's items from a topic in shared_items mode.
+	TopicMatchMinOverlap float64
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
@@ -58,6 +63,9 @@ var detectionModes = map[string]bool{"count": true, "share": true}
 // generalScopes are the accepted PROCESSING_DETECTION_GENERAL_SCOPE values.
 var generalScopes = map[string]bool{"allow": true, "block": true, "raise": true}
 
+// topicMatchModes are the accepted PROCESSING_TOPIC_MATCH_MODE values.
+var topicMatchModes = map[string]bool{"centroid": true, "shared_items": true}
+
 // ScoreKeys lists the optional TrendScore parameters in docs/trend.md order.
 var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"}
 
@@ -72,23 +80,25 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 	}
 	p := &parser{lookup: lookup}
 	cfg := ProcessingConfig{
-		Enabled:             true,
-		MaxItemAge:          p.hours("PROCESSING_MAX_ITEM_AGE"),
-		ClusterWindow:       p.hours("PROCESSING_CLUSTER_WINDOW"),
-		TrendWindow:         p.hours("PROCESSING_TREND_WINDOW"),
-		BaselineWindows:     p.integer("PROCESSING_BASELINE_WINDOWS", 1),
-		MinClusterSize:      p.integer("PROCESSING_MIN_CLUSTER_SIZE", 2),
-		MinSamples:          p.integer("PROCESSING_MIN_SAMPLES", 1),
-		UMAPNeighbors:       p.integer("PROCESSING_UMAP_NEIGHBORS", 2),
-		UMAPComponents:      p.integer("PROCESSING_UMAP_COMPONENTS", 2),
-		Seed:                p.integer("PROCESSING_SEED", 0),
-		TopicMatchThreshold: p.number("PROCESSING_TOPIC_MATCH_THRESHOLD", 0, 1),
-		Score:               map[string]float64{},
-		MinItemsEnoughData:  p.integer("PROCESSING_MIN_ITEMS_ENOUGH_DATA", 1),
-		MinChannelsSpread:   p.integer("PROCESSING_MIN_CHANNELS_SPREAD", 1),
-		ChangeRatio:         p.number("PROCESSING_CHANGE_RATIO", 1, math.Inf(1)),
-		StableObservations:  p.integer("PROCESSING_STABLE_OBSERVATIONS", 2),
-		FallingWindowsToEnd: p.integer("PROCESSING_FALLING_WINDOWS_TO_END", 1),
+		Enabled:              true,
+		MaxItemAge:           p.hours("PROCESSING_MAX_ITEM_AGE"),
+		ClusterWindow:        p.hours("PROCESSING_CLUSTER_WINDOW"),
+		TrendWindow:          p.hours("PROCESSING_TREND_WINDOW"),
+		BaselineWindows:      p.integer("PROCESSING_BASELINE_WINDOWS", 1),
+		MinClusterSize:       p.integer("PROCESSING_MIN_CLUSTER_SIZE", 2),
+		MinSamples:           p.integer("PROCESSING_MIN_SAMPLES", 1),
+		UMAPNeighbors:        p.integer("PROCESSING_UMAP_NEIGHBORS", 2),
+		UMAPComponents:       p.integer("PROCESSING_UMAP_COMPONENTS", 2),
+		Seed:                 p.integer("PROCESSING_SEED", 0),
+		TopicMatchThreshold:  p.number("PROCESSING_TOPIC_MATCH_THRESHOLD", 0, 1),
+		TopicMatchMode:       valueOrDefault(lookup, "PROCESSING_TOPIC_MATCH_MODE", ""),
+		TopicMatchMinOverlap: p.number("PROCESSING_TOPIC_MATCH_MIN_OVERLAP", 0, 1),
+		Score:                map[string]float64{},
+		MinItemsEnoughData:   p.integer("PROCESSING_MIN_ITEMS_ENOUGH_DATA", 1),
+		MinChannelsSpread:    p.integer("PROCESSING_MIN_CHANNELS_SPREAD", 1),
+		ChangeRatio:          p.number("PROCESSING_CHANGE_RATIO", 1, math.Inf(1)),
+		StableObservations:   p.integer("PROCESSING_STABLE_OBSERVATIONS", 2),
+		FallingWindowsToEnd:  p.integer("PROCESSING_FALLING_WINDOWS_TO_END", 1),
 		Detection: DetectionConfig{
 			ZThreshold:        p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
 			MinItems:          p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
@@ -105,6 +115,9 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 	}
 	if !generalScopes[cfg.Detection.GeneralScope] {
 		p.fail(fmt.Errorf("PROCESSING_DETECTION_GENERAL_SCOPE must be allow, block or raise: %q", cfg.Detection.GeneralScope))
+	}
+	if !topicMatchModes[cfg.TopicMatchMode] {
+		p.fail(fmt.Errorf("PROCESSING_TOPIC_MATCH_MODE must be centroid or shared_items: %q", cfg.TopicMatchMode))
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_COVERAGE_START", ""); raw != "" {
 		start, parseErr := time.Parse(time.RFC3339, raw)
