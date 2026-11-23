@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import { useActions } from '../../data/analytics-api';
+import type { DismissReason, HideReason, ManualAction } from '../../data/contracts';
+import { Button, Empty, ErrorBox, Field, Modal, Panel, QueryState } from '../../components/ui';
+import { date } from '../../lib/format';
+import { usePreferences } from '../../app/context';
+
+/** Choices of the topic Hide dialog as `[value, label]`. */
+export const hideReasons: readonly (readonly [HideReason, string])[] = [['SPAM', 'Spam'], ['DUPLICATE', 'Duplicate'], ['OUT_OF_SCOPE', 'Out of scope'], ['OTHER', 'Other']];
+/** Choices of the trend Dismiss dialog as `[value, label]`. */
+export const dismissReasons: readonly (readonly [DismissReason, string])[] = [['FALSE_ALARM', 'False alarm'], ['NOT_AN_EVENT', 'Not an event'], ['DUPLICATE', 'Duplicate'], ['OTHER', 'Other']];
+
+const reasonNames: Record<string, string> = Object.fromEntries([...hideReasons, ...dismissReasons]);
+const actionNames: Record<string, string> = { HIDE: 'Hidden', UNHIDE: 'Unhidden', DISMISS: 'Dismissed', RESTORE: 'Restored', LABEL: 'Labelled' };
+
+/**
+ * Human-readable name of a manual action reason.
+ * @param reason Reason code such as `OUT_OF_SCOPE`.
+ * @returns Its label, or the code itself when unknown.
+ */
+export function reasonName(reason: string | null | undefined): string {
+  return reason ? reasonNames[reason] ?? reason : '—';
+}
+
+/**
+ * Dialog asking why a manual action is taken: a reason select plus an optional note.
+ * @param title Dialog title.
+ * @param description Subject of the action.
+ * @param reasons Reason choices; the first one is preselected.
+ * @param confirmLabel Text of the confirm button.
+ * @param busy Whether the action is being sent.
+ * @param error Error of the last attempt, shown above the buttons.
+ * @param onConfirm Called with the chosen reason and the note.
+ * @param onClose Called when the dialog is dismissed or cancelled.
+ */
+export function ReasonModal<R extends string>({ title, description, reasons, confirmLabel, busy, error, onConfirm, onClose }: {
+  title: string; description: string; reasons: readonly (readonly [R, string])[]; confirmLabel: string; busy: boolean; error: unknown;
+  onConfirm: (reason: R, note: string) => void; onClose: () => void;
+}) {
+  const [reason, setReason] = useState<R>(reasons[0][0]), [note, setNote] = useState('');
+  return <Modal open onOpenChange={open => { if (!open) onClose(); }} title={title} description={description}>
+    <div className="form-grid">
+      <Field label="Reason"><select value={reason} onChange={event => setReason(event.target.value as R)}>{reasons.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+      <Field label="Note" hint="Optional. Kept in the action history."><textarea rows={3} maxLength={500} value={note} onChange={event => setNote(event.target.value)}/></Field>
+    </div>
+    {Boolean(error) && <ErrorBox error={error}/>}
+    <div className="form-actions">
+      <Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
+      <Button variant="danger" busy={busy} onClick={() => onConfirm(reason, note)}>{confirmLabel}</Button>
+    </div>
+  </Modal>;
+}
+
+/**
+ * Short text of a state stored before or after an action: primitive fields of an object, or the value itself.
+ * @param value State snapshot from the action log.
+ * @returns Text such as "status: RISING", or an em dash when empty.
+ */
+export function stateText(value: unknown): string {
+  if (value == null || value === '') return '—';
+  if (typeof value !== 'object') return String(value);
+  const parts = Object.entries(value as Record<string, unknown>).filter(([, field]) => field != null && field !== '' && typeof field !== 'object').map(([key, field]) => `${key}: ${String(field)}`);
+  return parts.length ? parts.join(', ') : '—';
+}
+
+/** Rows of the action history table, newest first as returned by the backend. */
+function ActionRows({ actions }: { actions: ManualAction[] }) {
+  if (!actions.length) return <Empty title="No manual actions" description="Hide, dismiss and label actions on this record appear here."/>;
+  return <div className="table-wrap"><table><thead><tr><th>When</th><th>Action</th><th>Reason</th><th>Note</th><th>Before</th><th>After</th></tr></thead><tbody>
+    {actions.map(action => <tr key={action.id}>
+      <td className="nowrap">{date(action.at)}</td>
+      <td>{actionNames[action.action.toUpperCase()] ?? action.action}</td>
+      <td>{reasonName(action.reason)}</td>
+      <td>{action.note || <span className="muted">—</span>}</td>
+      <td className="muted">{stateText(action.before)}</td>
+      <td>{stateText(action.after)}</td>
+    </tr>)}
+  </tbody></table></div>;
+}
+
+/** History panel of manual actions on a topic or trend; live mode only because demo actions are not logged. @param subjectId Topic or trend identifier. */
+export function ActionHistory({ subjectId }: { subjectId: string }) {
+  const { mode } = usePreferences(), query = useActions(subjectId);
+  if (mode !== 'hybrid') return null;
+  return <Panel title="History" description="Manual actions on this record, newest first. Nothing is deleted; every action can be undone.">
+    <QueryState query={query}>{query.data && <ActionRows actions={query.data}/>}</QueryState>
+  </Panel>;
+}

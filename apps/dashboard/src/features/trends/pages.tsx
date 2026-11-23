@@ -1,13 +1,15 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Ban, Check, Download, RotateCcw, X } from 'lucide-react';
+import { useState } from 'react';
 import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
-import { useAnalytics } from '../../data/analytics-api';
-import { sources, type Item, type Topic, type Trend, type TrendStatus } from '../../data/contracts';
-import { Badge, BackLink, Empty, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState, statusNames } from '../../components/ui';
+import { dismissTrendAction, labelTrendAction, restoreTrendAction, trendLabelsCsvUrl, useAnalytics, useAnalyticsAction } from '../../data/analytics-api';
+import { sources, type Item, type Topic, type Trend, type TrendLabelValue, type TrendStatus } from '../../data/contracts';
+import { Badge, BackLink, Button, Empty, ErrorBox, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState, statusNames } from '../../components/ui';
 import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, trendSortOptions, type SortOptions } from '../analytics/filters';
+import { ActionHistory, dismissReasons, ReasonModal, reasonName } from '../analytics/manual-actions';
 import { DetectionPanel, EvidenceCards, formatDecimal, riskOdds, topicTitle, trendTitle } from '../analytics/parts';
 
 export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
@@ -15,8 +17,11 @@ export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'F
 /** Statuses of an episode that is still going on; the others are closed and only shown on request. */
 export const openTrendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING'];
 
-/** Status filter of the Trends tab: open episodes by default (CANDIDATE included, to see early signals), `ALL`, or one status. */
-const trendStatusOptions: SortOptions = [['', 'Open trends'], ['ALL', 'All statuses'], ...trendStatuses.map(status => [status, statusNames[status]] as const)];
+/** Status filter value selecting trends a human dismissed (status DISMISSED with `dismissed_by: USER`). */
+export const userDismissedFilter = 'USER_DISMISSED';
+
+/** Status filter of the Trends tab: open episodes by default (CANDIDATE included, to see early signals), `ALL`, one status, or dismissed by a user. */
+const trendStatusOptions: SortOptions = [['', 'Open trends'], ['ALL', 'All statuses'], ...trendStatuses.map(status => [status, statusNames[status]] as const), [userDismissedFilter, 'Dismissed by user']];
 
 /**
  * Pick the open trend episode of a topic, the most recently updated one if several are open.
@@ -73,16 +78,20 @@ export const noTrendsYet = 'A trend needs several evaluations over consecutive 6
 
 /**
  * Filter only observed records; missing surprise values sort after real values (including negative z).
- * Without a `status` param only open episodes are kept; `status=ALL` keeps every lifecycle state.
+ * Without a `status` param only open episodes are kept; `status=ALL` keeps every lifecycle state and `status=USER_DISMISSED`
+ * the trends a human dismissed. `label` keeps trends with that label (`NONE`: unlabelled).
  */
 export function filterTrends(trends: Trend[], items: Item[], params: URLSearchParams, topics?: Topic[]): Trend[] {
-  const query = searchKey(params.get('q') || ''), status = params.get('status') || '';
+  const query = searchKey(params.get('q') || ''), status = params.get('status') || '', label = params.get('label') || '';
+  const matchesStatus = (trend: Trend) => status === 'ALL' || (status === userDismissedFilter ? trend.dismissed_by === 'USER'
+    : status ? trend.status === status : openTrendStatuses.includes(trend.status));
+  const matchesLabel = (trend: Trend) => !label || (label === 'NONE' ? !trend.label : trend.label?.value === label);
   const topicById = topics ? new Map(topics.map(t => [t.id, t])) : undefined;
   const displayTitle = (trend: Trend) => trendTitle(trend, topicById?.get(trend.topic_id));
   const selected = trends.filter(trend => {
     const latest = trend.observations.at(-1);
     const haystack = [displayTitle(trend), trend.title, trend.analysis?.summary ?? ''].join(' ');
-    return searchKey(haystack).includes(query) && (status === 'ALL' || (status ? trend.status === status : openTrendStatuses.includes(trend.status))) &&
+    return searchKey(haystack).includes(query) && matchesStatus(trend) && matchesLabel(trend) &&
       (!params.get('source') || items.some(item => trend.evidence_ids.includes(item.id) && item.source === params.get('source'))) &&
       (!params.get('risk') || (params.get('risk') === 'NONE' ? !trend.analysis : trend.analysis?.risk === params.get('risk'))) &&
       inPeriod(latest?.at || trend.updated_at, params.get('from') || undefined, params.get('to') || undefined);
@@ -91,6 +100,11 @@ export function filterTrends(trends: Trend[], items: Item[], params: URLSearchPa
   return selected.sort((a, b) => params.get('sort') === 'name' ? displayTitle(a).localeCompare(displayTitle(b), 'vi')
     : params.get('sort') === 'surprise' ? surpriseOf(b) - surpriseOf(a) || a.id.localeCompare(b.id)
     : b.updated_at.localeCompare(a.updated_at));
+}
+
+/** Badge of a trend's human label; nothing when unlabelled. @param trend Trend to read. */
+export function LabelBadge({ trend }: { trend: Pick<Trend, 'label'> }) {
+  return trend.label ? <span title={trend.label.note || undefined}><Badge value={trend.label.value}/></span> : null;
 }
 
 /**
@@ -107,7 +121,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
         <td><Link className="record-title" to={`/user/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
         {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
-        <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/></div></td>
+        <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><span className="score">{formatDecimal(detection?.z)}</span></td>
         {!compact && <td><div className="source-stack">{Object.entries(latest?.sources || {}).filter(([, value]) => value > 0).map(([source]) => <SourceBadge key={source} source={source as Item['source']}/>)}</div></td>}
         <td className="numeric">{number(latest?.items)}{detection?.expected != null && <small className="muted"> vs {formatDecimal(detection.expected)}</small>}</td>
@@ -119,18 +133,53 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
 
 /** Browse all lifecycle episodes with URL-backed search, filters, and pagination. */
 export function TrendsPage() {
-  const { data, query } = useAnalytics(), filters = useFilters();
+  const { data, query, live } = useAnalytics(), filters = useFilters();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const results = filterTrends(data.trends, data.items, filters.params, data.topics), page = pageNumber(filters.params.get('page'));
   const empty = data.trends.length ? undefined : { title: 'No trends yet', description: noTrendsYet };
   return <>
-    <PageHeading title="Trends" description="Which topics are drawing attention right now, and at which stage. Ended, dismissed and archived episodes are under the Status filter."/>
+    <PageHeading title="Trends" description="Which topics are drawing attention right now, and at which stage. Ended, dismissed and archived episodes are under the Status filter."
+      action={live ? <a className="button secondary" href={trendLabelsCsvUrl} download><Download size={15}/>Export labels</a> : undefined}/>
     <Panel>
-      <AnalyticsFilters {...filters} statusOptions={trendStatusOptions} risk sortOptions={trendSortOptions}/>
+      <AnalyticsFilters {...filters} statusOptions={trendStatusOptions} risk labels sortOptions={trendSortOptions}/>
       <TrendTable trends={results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)} topics={data.topics} empty={empty}/>
       <Pagination page={pageMeta(results.length, page)} onPage={value => filters.set('page', String(value))}/>
     </Panel>
   </>;
+}
+
+const labelChoices: { value: TrendLabelValue; text: string; icon: typeof Check }[] = [{ value: 'CONFIRMED', text: 'Confirm', icon: Check }, { value: 'FALSE_ALARM', text: 'False alarm', icon: X }];
+
+/**
+ * Human review of a trend: Confirm / False alarm label toggles (clicking the active one clears it), and Dismiss or,
+ * for a trend a user dismissed, Restore with the dismissal reason.
+ * @param trend Trend shown on the detail page.
+ */
+export function TrendReview({ trend }: { trend: Trend }) {
+  const label = useAnalyticsAction(), visibility = useAnalyticsAction(), [dismissing, setDismissing] = useState(false);
+  const userDismissed = trend.dismissed_by === 'USER';
+  return <Panel title="Review" description="Label the trend for evaluation, or dismiss it if it is not a real trend. Every action is kept in the history and can be undone.">
+    <div className="detail-pair"><span>Label</span><div className="badge-row" role="group" aria-label="Trend label">
+      {labelChoices.map(({ value, text, icon: Icon }) => {
+        const active = trend.label?.value === value;
+        return <Button key={value} variant={active ? 'primary' : 'secondary'} aria-pressed={active} disabled={label.isPending}
+          onClick={() => label.mutate(labelTrendAction(trend.id, active ? null : value))}><Icon size={14}/>{text}</Button>;
+      })}
+      {trend.label && <small className="muted">Labelled {date(trend.label.at)}</small>}
+    </div></div>
+    <div className="detail-pair"><span>Dismissal</span><div className="badge-row">
+      {userDismissed ? <>
+        <Badge value="DISMISSED">Dismissed by user · {reasonName(trend.dismissal?.reason)}</Badge>
+        {trend.dismissal?.note && <small className="muted">{trend.dismissal.note}</small>}
+        <Button variant="secondary" busy={visibility.isPending} onClick={() => visibility.mutate(restoreTrendAction(trend.id))}><RotateCcw size={14}/>Restore</Button>
+      </> : trend.status === 'DISMISSED' ? <small className="muted">Dismissed by the pipeline</small>
+        : <Button variant="danger" onClick={() => setDismissing(true)}><Ban size={14}/>Dismiss</Button>}
+    </div></div>
+    {!dismissing && Boolean(label.error || visibility.error) && <ErrorBox error={label.error || visibility.error}/>}
+    {dismissing && <ReasonModal title="Dismiss trend" description="The trend moves to Dismissed and keeps its current status for Restore." reasons={dismissReasons}
+      confirmLabel="Dismiss trend" busy={visibility.isPending} error={visibility.error} onClose={() => setDismissing(false)}
+      onConfirm={(reason, note) => visibility.mutate(dismissTrendAction(trend.id, { reason, note }), { onSuccess: () => setDismissing(false) })}/>}
+  </Panel>;
 }
 
 /** Inspect a complete episode using the real v0.3 detection signals (z, posts vs usual, channels/sources). */
@@ -145,7 +194,8 @@ export function TrendDetailPage() {
   const analysis = trend.analysis, odds = analysis ? riskOdds(analysis) : '';
   return <>
     <BackLink to="/user/trends">Trends</BackLink>
-    <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/></div>}/>
+    <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><LabelBadge trend={trend}/></div>}/>
+    <TrendReview trend={trend}/>
     <div className="stats-grid">
       <Stat label="Surprise (z-score)" value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'Poisson z-score vs same hour on earlier days'}/>
       <Stat label={`Posts in the last ${detection?.window_hours ?? 6}h`} value={number(latest?.items)} note={detection?.expected != null ? `Usual for this time: ${formatDecimal(detection.expected)}` : undefined} detail={detection?.expected == null ? 'Not a total over the full history' : undefined}/>
@@ -176,6 +226,7 @@ export function TrendDetailPage() {
     </div>
     {(trend.waves?.length ?? 0) > 0 && <Panel title="Waves" description={`Each time the topic heated up again within this trend. Current 24h share: ${shareText(trend.share_24h)}`}><WaveList trend={trend}/></Panel>}
     <Panel title="Evidence" description="Posts selected as evidence for this episode."><EvidenceCards items={data.items.filter(item => trend.evidence_ids.includes(item.id))}/></Panel>
+    <ActionHistory subjectId={trend.id}/>
     <Panel title="Other episodes of this topic"><TrendTable trends={data.trends.filter(t => t.topic_id === trend.topic_id && t.id !== trend.id)} topics={topic ? [topic] : undefined} compact empty={{ title: 'No other episodes' }}/></Panel>
   </>;
 }
