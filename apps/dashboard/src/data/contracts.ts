@@ -58,8 +58,12 @@ export type TopicTab = TopicCategory | 'UNANALYZED';
 export interface TopicCategoryOverride { value: TopicCategory; updated_at: string }
 /** ANALYZE_TOPICS result: Vietnamese name, detailed summary, key points, coherence and scope with probabilities; `flagged` marks a likely junk cluster. */
 export interface TopicAnalysis { name: string | null; summary: string | null; key_points?: string[]; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; flagged: boolean | null; model: string; analyzed_at: string }
+/** Why a human hid a topic from the topic lists. */
+export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
+/** A manual hide of a topic; reversible with unhide, recorded in the action history. */
+export interface TopicHidden { reason: HideReason; note: string; at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null }
 /** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
 export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
@@ -82,7 +86,18 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null }
+/** Why a human dismissed a trend. */
+export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
+/** A manual dismissal of a trend; `status_before` is restored by the restore action. */
+export interface TrendDismissal { reason: DismissReason; note: string; at: string; status_before: TrendStatus }
+/** Ground-truth label a human gave a trend, exported for evaluation. */
+export type TrendLabelValue = 'CONFIRMED' | 'FALSE_ALARM';
+export interface TrendLabel { value: TrendLabelValue; note: string; at: string }
+/** Subject kind of a manual action. */
+export type ActionSubject = 'TOPIC' | 'TREND';
+/** One manual action with the state before and after it (`GET /api/v1/analytics/actions`), newest first. */
+export interface ManualAction { id: string; subject: ActionSubject; subject_id: string; action: string; reason: string | null; note: string | null; before: unknown; after: unknown; at: string }
 /** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
