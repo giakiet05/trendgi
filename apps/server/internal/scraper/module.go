@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/config"
+	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/http/handler"
 	scraperrouter "github.com/giakiet05/thesis/apps/server/internal/scraper/http/router"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
@@ -97,7 +98,11 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create runtime config handler: %w", err)
 	}
-	runService, err := service.NewRunService(service.RunDependencies{Runs: runRepository, Configs: configRepository, Seeds: seedRepository, Keywords: keywordRepository, Client: client, Logger: logger}, service.RunOptions{PollInterval: cfg.PollInterval, UnavailableTimeout: cfg.UnavailableTimeout})
+	runLogs, err := runlogs.NewRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create run log repository: %w", err)
+	}
+	runService, err := service.NewRunService(service.RunDependencies{Runs: runRepository, Configs: configRepository, Seeds: seedRepository, Keywords: keywordRepository, Client: client, Logger: logger, Logs: runLogs}, service.RunOptions{PollInterval: cfg.PollInterval, UnavailableTimeout: cfg.UnavailableTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("create run service: %w", err)
 	}

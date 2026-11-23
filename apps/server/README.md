@@ -156,6 +156,7 @@ for reading order.
   of idempotency identity; legacy records without it read as `ALL`.
 - GET `/api/v1/scrapers/runs`: filtered, sorted, paginated history.
 - GET `/api/v1/scrapers/runs/:run_id`: execution detail with aggregate counters.
+- GET `/api/v1/scrapers/runs/:run_id/logs`: captured log lines of the run, pulled from the scraper poll on each tracker pass (ADR-0021). Same query as the pipeline logs endpoint, filter by `target`.
 
 `internal/scraper/service/run_service.go` owns dispatch and reconciliation;
 `remote/client.go` implements the private HTTP client. `Application.Run` starts the
@@ -292,6 +293,7 @@ of server/bootstrap are part of this verification. Evidence is under
 | `POST /api/v1/pipeline/runs` | `Idempotency-Key` (UUIDv7) and closed body `{kind: INGEST\|REPROCESS, criteria?: {sources, last_seen_from, last_seen_until}}`. `202` new, `200` replay, `409 PIPELINE_RUN_ALREADY_ACTIVE`, `409 IDEMPOTENCY_KEY_REUSED` |
 | `GET /api/v1/pipeline/runs`, `/runs/{id}` | History (`filter[kind]`, `filter[status]`, paging) and one run with stages → steps → attempts, sealed input and control revision |
 | `POST /api/v1/pipeline/runs/{id}/pause\|resume\|cancel\|retry` | `{expected_control_revision}` compare-and-set; `409 PIPELINE_CONTROL_CONFLICT` on stale revisions or invalid transitions |
+| `GET /api/v1/pipeline/runs/{id}/logs` | Log lines the Processor stored for the run (ADR-0021): `after` (line id cursor), `step`, `level` (minimum: INFO, WARNING, ERROR), `limit` (1–1000, default 500); returns `{items, next}`. Lines expire after 14 days; a run keeps at most 5,000 INFO lines |
 | `GET /api/v1/pipeline/summary` | Observation/item counts, documents per version, latest and active run, and the Kafka ingest `backlog` |
 | `GET /api/v1/pipeline/documents`, `/documents/{id}` | Document list (`filter[source\|version\|flag\|run_id\|q]`) and detail with item and observation history |
 

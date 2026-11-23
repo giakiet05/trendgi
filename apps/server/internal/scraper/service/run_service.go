@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 	"github.com/google/uuid"
 )
@@ -47,6 +48,17 @@ type PollController interface {
 	Control(context.Context, model.Source, string, string, int64) (model.PollSnapshot, error)
 }
 
+// PollLogReader reads a poll's captured log lines after a sequence number (ADR-0021).
+type PollLogReader interface {
+	Logs(context.Context, model.Source, string, int64) ([]runlogs.ScraperLine, error)
+}
+
+// RunLogStore keeps pulled scraper log lines under the server run ID.
+type RunLogStore interface {
+	LastScraperSeq(context.Context, string) (int64, error)
+	AppendScraper(context.Context, string, []runlogs.ScraperLine) error
+}
+
 // RunControlRepository persists control intent atomically before any network write.
 type RunControlRepository interface {
 	RequestControl(context.Context, string, int64, string, time.Time) (model.ScraperRun, error)
@@ -60,6 +72,8 @@ type RunDependencies struct {
 	Keywords RunKeywordRepository
 	Client   PollClient
 	Logger   *slog.Logger
+	// Logs stores scraper log lines; nil (or a client without PollLogReader) disables pulling.
+	Logs RunLogStore
 }
 
 // RunOptions controls reconciliation frequency and loss-of-contact tolerance.
@@ -327,6 +341,7 @@ func (s *RunService) reconcile(ctx context.Context, run model.ScraperRun) (model
 		err = model.ErrScraperUnavailable
 	}
 	if err == nil {
+		s.pullLogs(ctx, run)
 		return s.apply(ctx, run, snapshot)
 	}
 	if ctx.Err() != nil {
@@ -411,4 +426,34 @@ func snapshotMatchesRun(run model.ScraperRun, snapshot model.PollSnapshot) bool 
 func isCanonicalV7(value string) bool {
 	id, err := uuid.Parse(value)
 	return err == nil && id.Version() == 7 && id.Variant() == uuid.RFC4122 && id.String() == value
+}
+
+// maxLogPagesPerReconcile bounds how much one reconcile pass copies, so a noisy poll cannot stall the tracker.
+const maxLogPagesPerReconcile = 5
+
+// pullLogs copies new log lines of the run's poll into the run log store.
+//
+// It runs before the snapshot is applied, so the final pass of a finished poll still
+// copies its last lines. Failures are logged and retried on the next pass; they never
+// change the run outcome.
+func (s *RunService) pullLogs(ctx context.Context, run model.ScraperRun) {
+	reader, ok := s.deps.Client.(PollLogReader)
+	if !ok || s.deps.Logs == nil || run.ScraperPollID == nil {
+		return
+	}
+	after, err := s.deps.Logs.LastScraperSeq(ctx, run.ID)
+	for page := 0; err == nil && page < maxLogPagesPerReconcile; page++ {
+		var lines []runlogs.ScraperLine
+		lines, err = reader.Logs(ctx, run.Source, *run.ScraperPollID, after)
+		if err != nil || len(lines) == 0 {
+			break
+		}
+		if err = s.deps.Logs.AppendScraper(ctx, run.ID, lines); err != nil {
+			break
+		}
+		after = lines[len(lines)-1].Seq
+	}
+	if err != nil && ctx.Err() == nil {
+		s.deps.Logger.WarnContext(ctx, "pull scraper run logs failed", "run_id", run.ID, "source", run.Source, "error", err)
+	}
 }

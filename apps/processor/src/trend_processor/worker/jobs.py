@@ -92,6 +92,7 @@ class JobManager:
         idle_interval: float = 5.0,
         history_limit: int = 100,
         clock: Callable[[], str] = utc_now,
+        run_log: Callable[[JobCommand], logging.Handler | None] = lambda _command: None,
     ) -> None:
         """Configure the manager without starting its thread.
 
@@ -103,6 +104,8 @@ class JobManager:
             idle_interval: Seconds between idle callbacks.
             history_limit: Finished jobs kept for status queries.
             clock: ISO UTC time source.
+            run_log: Builds the handler that stores the job's log lines for the dashboard;
+                None (or a failure to build it) leaves logs on stdout only.
 
         Raises:
             ValueError: history_limit or idle_interval is not positive.
@@ -117,6 +120,7 @@ class JobManager:
         self._idle_interval = idle_interval
         self._history_limit = history_limit
         self._clock = clock
+        self._run_log = run_log
         self._condition = threading.Condition()
         self._records: dict[str, JobRecord] = {}
         self._pending: JobRecord | None = None
@@ -264,14 +268,48 @@ class JobManager:
             self._execute(record)
 
     def _execute(self, record: JobRecord) -> None:
-        """Run one job and record its terminal outcome."""
+        """Run one job with its run log attached and record its terminal outcome."""
 
-        command = record.command
         with self._condition:
             if record.state != JobState.QUEUED:
                 return
             record.state, record.started_at = JobState.RUNNING, self._clock()
             record.revision += 1
+        handler = self._attach_run_log(record.command)
+        try:
+            self._run_handler(record)
+        finally:
+            if handler is not None:
+                logging.getLogger("trend_processor").removeHandler(handler)
+                handler.close()
+
+    def _attach_run_log(self, command: JobCommand) -> logging.Handler | None:
+        """Attach the job's run log handler to the processor logger tree.
+
+        Only one job runs at a time, so every processor record logged while the
+        handler is attached belongs to this job, whichever thread logged it.
+
+        Args:
+            command: Job about to run.
+
+        Returns:
+            The attached handler, or None when run logs are off or failed to start.
+        """
+
+        try:
+            handler = self._run_log(command)
+        except Exception:
+            logger.warning("run log unavailable; logging to stdout only",
+                           extra={"run_id": command.run_id, "step": command.step.value}, exc_info=True)
+            return None
+        if handler is not None:
+            logging.getLogger("trend_processor").addHandler(handler)
+        return handler
+
+    def _run_handler(self, record: JobRecord) -> None:
+        """Call the step handler and record the outcome; the job is already RUNNING."""
+
+        command = record.command
         context = StepContext(
             job_id=command.job_id, run_id=command.run_id,
             is_cancelled=lambda: record.state == JobState.CANCEL_REQUESTED or self._stopping,

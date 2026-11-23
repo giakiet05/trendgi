@@ -12,6 +12,7 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
 	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
+	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	scrapermongo "github.com/giakiet05/thesis/apps/server/internal/scraper/mongo"
 )
 
@@ -80,6 +81,10 @@ func run() (exitCode int) {
 	}
 	if err := analytics.EnsureIndexes(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap manual action indexes", "error", err)
+		return 1
+	}
+	if err := runlogs.EnsureIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap run log indexes", "error", err)
 		return 1
 	}
 	if os.Getenv("MIGRATE_PIPELINE_STEP_NAMES") == "1" {

@@ -11,6 +11,7 @@ from typing import Callable, Protocol
 from uuid import uuid7
 
 from trend_contracts import Source
+from trend_contracts.run_logs import MemoryRunLogSink, RunLogHandler
 
 from scraper_shared.api.schemas import (
     PollCommand,
@@ -55,6 +56,7 @@ class PollRecord:
     result: PollResultPayload | None = None
     error: PollErrorPayload | None = None
     progress: PollProgressPayload | None = None
+    logs: MemoryRunLogSink = field(default_factory=MemoryRunLogSink)
 
     def snapshot(self) -> PollSnapshot:
         """Return a detached response model for the current poll state."""
@@ -216,6 +218,7 @@ class PollManager:
                 if record is None:
                     return
                 record.state = PollState.RUNNING
+                run_log = self._attach_run_log(record)
 
                 def update_progress(values: dict[str, int], current: PollRecord = record) -> None:
                     """Copy confirmed counters under the same lock used by HTTP snapshots."""
@@ -250,8 +253,37 @@ class PollManager:
                     self._fail(record, "INTERNAL_ERROR", "Unexpected poll failure", error)
                 else:
                     self._complete(record, result)
+                self._detach_run_log(run_log)
             finally:
                 self._queue.task_done()
+
+    def _attach_run_log(self, record: PollRecord) -> RunLogHandler:
+        """Capture the poll's INFO+ log lines in its record for the server to pull (ADR-0021).
+
+        Polls run one at a time, but other polls may log while queued, so lines
+        tagged with another poll ID are filtered out.
+
+        Args:
+            record: Poll about to run.
+
+        Returns:
+            The attached handler.
+        """
+
+        handler = RunLogHandler(record.logs, {"poll_id": record.poll_id}, batch_size=1)
+        handler.addFilter(lambda item: getattr(item, "poll_id", None) in (None, record.poll_id))
+        self._logger.addHandler(handler)
+        return handler
+
+    def _detach_run_log(self, handler: RunLogHandler) -> None:
+        """Remove and close a poll's run log handler after its final line.
+
+        Args:
+            handler: Handler from `_attach_run_log`.
+        """
+
+        self._logger.removeHandler(handler)
+        handler.close()
 
     def _complete(self, record: PollRecord, result: PollOutcome) -> None:
         """Store a successful command completion separately from source health."""
