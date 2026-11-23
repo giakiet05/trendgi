@@ -57,6 +57,11 @@ an uncapped first attempt kept every document text in memory and pushed the host
 3. `lab detect --runs-file <runs> --events events.json --output reports/detect-series-v3/<part>`
    for `full`, `first-half` and `second-half` (about 13 minutes for the full series).
 
+To read the topics and trends of a series rather than its scores, run
+`experiments/lab/lab.sh view --series <series>`: it writes `experiments/lab/runs/<series>/view.html` (git-ignored, a
+few seconds, read-only), a static page to open in a browser. The dashboard cannot show a lab series because it reads
+a whole database, while every lab experiment shares the `lab` database.
+
 ## Results (2026-11-19)
 
 Reports: [`reports/detect-series-v3`](reports/detect-series-v3)`/{full,first-half,second-half}` (`summary.csv` for every setting,

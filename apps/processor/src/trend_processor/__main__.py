@@ -86,6 +86,10 @@ def _parser() -> argparse.ArgumentParser:
     lab_rematch.add_argument("--thresholds", default="0.75", help="Comma-separated cosine thresholds for centroid mode; empty skips it.")
     lab_rematch.add_argument("--min-overlaps", default="0.1,0.2,0.3,0.5",
                              help="Comma-separated minimum overlaps for shared_items mode; empty skips it.")
+    lab_view = lab_commands.add_parser("view", help="Render a lab series' topics and trends into one static HTML page.")
+    lab_view.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
+    lab_view.add_argument("--output", type=Path, required=True, help="HTML file to write.")
+    lab_view.add_argument("--name", default="", help="Title of the page; default: the runs file's folder name.")
     lab_run = lab_commands.add_parser("run", help="Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab with overrides and seeds.")
     lab_run.add_argument("--base-run", required=True, help="Pipeline run whose evaluation time and parameters are replayed.")
     lab_run.add_argument("--name", required=True, help="Experiment name; results go to <output>/<name>/.")
@@ -297,6 +301,8 @@ def _lab(args: argparse.Namespace) -> int:
             return _lab_detect(args, lab_settings(settings, target))
         if args.lab_command == "rematch":
             return _lab_rematch(args, lab_settings(settings, target))
+        if args.lab_command == "view":
+            return _lab_view(args, lab_settings(settings, target))
         if args.lab_command == "build":
             _print({"version": args.version, "built": build_documents(lab_settings(settings, target), args.base_run, args.version,
                                                                       since=args.since)})
@@ -335,6 +341,27 @@ def _lab(args: argparse.Namespace) -> int:
             return EXIT_FAILED
     _print({"name": args.name, "runs": [record["run_id"] for record in records], "umap_cache": {"hits": reducer.hits, "misses": reducer.misses},
             "output": str(folder)})
+    return EXIT_OK
+
+
+def _lab_view(args: argparse.Namespace, settings: object) -> int:
+    """Write the static HTML page of a lab series' topics and trends."""
+
+    from trend_processor.lab_view import load_view, render_view
+    from trend_processor.storage.mongo import connect
+
+    run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    name = args.name or args.runs_file.parent.name
+    with connect(settings.mongo) as client:
+        try:
+            view = load_view(client[settings.mongo.database], name, run_ids)
+        except ValueError as error:
+            logger.error("cannot render %s: %s", args.runs_file, error)
+            return EXIT_INVALID
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(render_view(view), encoding="utf-8")
+    _print({"series": name, "runs": len(view.run_times), "topics": len(view.topics), "trends": len(view.trends),
+            "output": str(args.output)})
     return EXIT_OK
 
 
