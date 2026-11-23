@@ -126,7 +126,8 @@ class AnalyzeTrendsStep:
             db = client[target.database]
             trends = list(db[TRENDS].find(
                 {"last_run_id": run_id, "status": {"$in": sorted(OPEN_TREND_STATUSES)}},
-                projection={"topic_id": 1, "title": 1, "status": 1, "created_at": 1, "evidence_document_ids": 1, "analysis": 1},
+                projection={"topic_id": 1, "title": 1, "status": 1, "created_at": 1, "evidence_document_ids": 1, "analysis": 1,
+                            "wave": 1, "waves": 1, "dynamics": 1},
             ).sort("_id", 1))
             topic_ids = sorted({trend["topic_id"] for trend in trends})
             topics = {row["_id"]: row for row in db[TOPICS].find(
@@ -200,6 +201,9 @@ class AnalyzeTrendsStep:
             detection=observation.get("detection"),
             sources=observation.get("sources") or {},
             posts=posts,
+            wave=trend.get("wave"),
+            waves=trend.get("waves") or (),
+            dynamics=trend.get("dynamics"),
         )
 
     def _get_analyzer(self, settings: LLMSettings) -> TrendAnalyzer:

@@ -86,7 +86,7 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */
@@ -156,3 +156,7 @@ export interface ConfigField { key: string; group: 'clustering' | 'matching' | '
 export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
 /** One configuration revision with what changed. */
 export interface ConfigRevision { id: string; revision: number; changes: { key: string; before: unknown; after: unknown }[]; note: string; at: string }
+/** Spread numbers of a trend from EVALUATE_TRENDS (v0.5 round 3); shares are 0–1, null when unknown. */
+export interface TrendDynamics { evaluated_at: string; window_hours: number; first_post_at: string; first_source: Source; posts: number; channels: number;
+  windows: { start: string; posts: number; channels: number; new_channels: number }[]; outside_seed_share: number | null;
+  source_shares: Partial<Record<Source, number>>; top_channels: { channel: string; posts: number }[]; top_channels_share: number | null; engagement_change: null }

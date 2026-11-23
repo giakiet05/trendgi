@@ -118,6 +118,9 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(statuses, ["CANDIDATE", "RISING", "FALLING", "ENDED", "RISING"])
         self.assertEqual((gold[0]["status"], gold[0]["wave"], len(gold[0]["waves"])), ("RISING", 2, 2))
         self.assertIsNone(gold[0]["ended_at"])
+        # Spread numbers are stored with every trend update (v0.5 round 3).
+        self.assertGreater(gold[0]["dynamics"]["posts"], 0)
+        self.assertEqual(len(gold[0]["dynamics"]["windows"]), 8)
 
         # A retry of the last run repeats it instead of starting wave 3.
         self.evaluate("run-24", T + timedelta(hours=24))

@@ -170,7 +170,8 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 				"gates":   bson.M{"coverage": "TRUE", "volume": "TRUE", "channels": "TRUE", "coherent": "TRUE"},
 				"reasons": bson.A{"ABOVE_THRESHOLD"}, "window_hours": int32(6)}})
 	insert("trends", bson.M{"_id": "trend-a", "topic_id": "topic-a", "title": "vàng, giá", "status": "FALLING", "created_at": t1,
-		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"},
+		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"}, "pre_trend_share": 0.01,
+		"dynamics": bson.M{"posts": int32(26), "first_post_at": t1, "windows": bson.A{bson.M{"start": t1, "posts": int32(4)}}, "engagement_change": nil},
 		"analysis": bson.M{"title": "Giá vàng biến động mạnh", "summary": "Tóm tắt biến động giá vàng.",
 			"key_events": bson.A{"Giá vàng tăng đầu phiên."}, "entities": bson.A{"SJC"},
 			"sentiment": bson.M{"positive": 0.2, "neutral": 0.5, "negative": 0.3}, "risk": "MEDIUM",
@@ -254,6 +255,12 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		t.Fatalf("representative = %v, sample = %v", topic.RepresentativeIDs, topic.SampleIDs)
 	}
 	trend := snapshot.Trends[0]
+	if trend.PreTrendShare == nil || *trend.PreTrendShare != 0.01 || trend.Dynamics["posts"] != int32(26) || trend.Dynamics["first_post_at"] != format(t1) {
+		t.Fatalf("dynamics not passed through: %+v %+v", trend.PreTrendShare, trend.Dynamics)
+	}
+	if window := trend.Dynamics["windows"].([]any)[0].(map[string]any); window["start"] != format(t1) {
+		t.Fatalf("nested datetimes must be formatted: %+v", window)
+	}
 	if len(trend.Observations) != 2 || trend.Observations[0].Detection == nil || *trend.Observations[0].Detection.Z != 9.2 ||
 		trend.Observations[1].Detection != nil || trend.EvidenceIDs[0] != "item-1" || len(trend.EvidenceIDs) != 1 {
 		t.Fatalf("trend = %+v", trend)

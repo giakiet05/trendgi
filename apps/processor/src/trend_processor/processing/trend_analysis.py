@@ -23,7 +23,7 @@ from trend_processor.processing.topic_analysis import (
     sum_usage,
 )
 
-PROMPT_VERSION = "trend-analysis-v1"
+PROMPT_VERSION = "trend-analysis-v2"
 SCHEMA_VERSION = 1
 SENTIMENT_LEVELS = ("POSITIVE", "NEUTRAL", "NEGATIVE")
 RISK_LEVELS = ("LOW", "MEDIUM", "HIGH")
@@ -116,6 +116,9 @@ class TrendInput:
         detection: Latest `detection` document (z, items, expected, channels, window_hours), or None.
         sources: Post count per platform in the latest trend observation.
         posts: Representative and sampled posts ordered chronologically.
+        wave: Current wave number (lifecycle v2), or None.
+        waves: Earlier and current waves with start, peak time and peak share (lifecycle v2).
+        dynamics: Spread numbers from EVALUATE_TRENDS (`processing.dynamics`), or None.
     """
 
     trend_id: str
@@ -128,6 +131,9 @@ class TrendInput:
     detection: Mapping[str, object] | None
     sources: Mapping[str, int]
     posts: Sequence[TrendEvidencePost]
+    wave: int | None = None
+    waves: Sequence[Mapping[str, object]] = ()
+    dynamics: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +190,7 @@ def render_trend_evidence(trend: TrendInput) -> str:
         lines.append("Keywords: " + ", ".join(term for term, _ in trend.keywords[:KEYWORDS_SHOWN]))
     opened = trend.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if trend.created_at else "unknown"
     lines.append(f"Trend episode: status={trend.status}, opened_at={opened}")
+    lines.extend(lifecycle_lines(trend))
     if trend.detection:
         z = trend.detection.get("z")
         expected = trend.detection.get("expected")
@@ -319,3 +326,37 @@ def build_trend_analyzer(settings: LLMSettings) -> TrendAnalyzer:
     if settings.provider == "openai":
         return OpenAITrendAnalyzer(settings)
     raise ValueError(f"unknown LLM provider {settings.provider}")
+
+
+def _when(value: object) -> str:
+    """Format a stored datetime for the prompt, or `unknown`."""
+
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if isinstance(value, datetime) else "unknown"
+
+
+def lifecycle_lines(trend: TrendInput) -> list[str]:
+    """Describe waves and spread so the model knows where the trend is in its lifecycle (prompt v2).
+
+    Args:
+        trend: Trend input with optional wave, waves and dynamics.
+
+    Returns:
+        Prompt lines; empty when the trend has no lifecycle data (v1 lifecycle or older trends).
+    """
+
+    lines: list[str] = []
+    if trend.waves:
+        parts = [f"wave {w.get('wave')}: started {_when(w.get('started_at'))}, peaked {_when(w.get('peak_at'))}" for w in trend.waves]
+        lines.append(f"Waves (current wave {trend.wave}): " + "; ".join(parts))
+    dynamics = trend.dynamics or {}
+    if dynamics:
+        windows = dynamics.get("windows") or []
+        counts = ", ".join(str(window.get("posts", 0)) for window in windows)
+        lines.append(f"Posts per {dynamics.get('window_hours')}h window, oldest to newest: {counts}")
+        shares = dynamics.get("source_shares") or {}
+        lines.append(f"First post: {_when(dynamics.get('first_post_at'))} on {dynamics.get('first_source')}; platforms: "
+                     + ", ".join(f"{source} {share:.0%}" for source, share in shares.items()))
+        top = dynamics.get("top_channels_share")
+        if isinstance(top, (int, float)):
+            lines.append(f"Top 3 channels hold {top:.0%} of posts across {dynamics.get('channels')} channels")
+    return lines

@@ -94,9 +94,15 @@ export function createDemoState(clock = new Date()): DemoState {
   prior.observations = prior.observations.map((o, i) => ({ ...o, at: at(300 - i * 6), status: 'ENDED' }));
   trends.push(prior);
   // Lifecycle v2 demo: the third trend cooled down after a first wave and heated up again, so it keeps its id with wave 2.
-  const revived = trends[2] as typeof trends[number] & Pick<Trend, 'wave' | 'waves' | 'share_24h'>;
+  const revived = trends[2] as typeof trends[number] & Pick<Trend, 'wave' | 'waves' | 'share_24h' | 'pre_trend_share' | 'dynamics'>;
   revived.wave = 2;
   revived.share_24h = .034;
+  revived.pre_trend_share = .008;
+  // Spread numbers as EVALUATE_TRENDS stores them (v0.5 round 3); 8 windows of 6 hours ending now.
+  revived.dynamics = { evaluated_at: at(0), window_hours: 6, first_post_at: at(152), first_source: 'news', posts: 186, channels: 41,
+    windows: Array.from({ length: 8 }, (_, j) => ({ start: at((8 - j) * 6), posts: [4, 6, 5, 9, 18, 31, 44, 38][j], channels: [3, 4, 4, 6, 10, 15, 19, 17][j], new_channels: [1, 1, 0, 2, 5, 7, 6, 3][j] })),
+    outside_seed_share: .62, source_shares: { tiktok: .48, threads: .22, youtube: .18, news: .12 },
+    top_channels: [{ channel: 'tiktok:vtv24news', posts: 21 }, { channel: 'news:vnexpress', posts: 14 }, { channel: 'youtube:thanhnien', posts: 9 }], top_channels_share: .24, engagement_change: null };
   revived.waves = [{ wave: 1, started_at: at(150), peak_at: at(132), peak_share: .052 }, { wave: 2, started_at: at(36), peak_at: at(6), peak_share: .041 }];
   revived.observations = revived.observations.map((o, j) => ({ ...o, wave: 2, share_24h: .012 + j * .004 }));
   // Manual review demo: one topic hidden as out of scope, one trend dismissed by a user, one trend confirmed.
