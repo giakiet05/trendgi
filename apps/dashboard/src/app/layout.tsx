@@ -28,6 +28,7 @@ const adminSections: NavSection[] = [
   { title: 'Processing', items: [
     { path: '/admin/processing', label: 'Runs', icon: Workflow, end: true },
     { path: '/admin/processing/documents', label: 'Documents', icon: FileText },
+    { path: '/admin/processing/configuration', label: 'Configuration', icon: Wrench },
     { path: '/admin/processing/backtests', label: 'Backtests', icon: History, dev: true },
   ] },
   { items: [{ path: '/admin/system', label: 'System', icon: Settings2 }] },

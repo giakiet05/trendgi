@@ -83,6 +83,10 @@ func run() (exitCode int) {
 		logger.Error("failed to bootstrap manual action indexes", "error", err)
 		return 1
 	}
+	if err := pipelinemongo.EnsureConfigIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap processing config indexes", "error", err)
+		return 1
+	}
 	if err := runlogs.EnsureIndexes(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap run log indexes", "error", err)
 		return 1

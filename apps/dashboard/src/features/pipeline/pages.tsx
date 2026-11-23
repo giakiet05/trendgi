@@ -9,6 +9,8 @@ import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Not
 import { palette } from '../../components/charts';
 import { kindIcons, stepIcons } from './icons';
 import { OffsetResetPanel } from './offset-reset';
+import { overrideValues, RunOverrides } from './config';
+import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runLogsApi } from '../../data/run-logs-api';
 import { RunLogPanel, useRunLog } from '../runs/run-log';
@@ -157,23 +159,28 @@ function StartActions({ disabled }: { disabled: boolean }) {
   const { mode } = usePreferences(), client = useQueryClient(), navigate = useNavigate();
   const [open, setOpen] = useState(false), [evaluateOpen, setEvaluateOpen] = useState(false), [at, setAt] = useState('');
   const [from, setFrom] = useState(''), [until, setUntil] = useState(''), [selected, setSelected] = useState<Source[]>([]);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null), [overrides, setOverrides] = useState<{ key: string; value: string }[]>([]);
+  const config = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal), enabled: mode !== 'demo' && (open || evaluateOpen) });
   const create = useMutation({
-    mutationFn: ({ kind, criteria, evaluatedAt = null }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1]; evaluatedAt?: string | null }) =>
-      pipelineApi(mode).create(kind, criteria, uuid(), evaluatedAt),
+    mutationFn: ({ kind, criteria, evaluatedAt = null, parameters }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1]; evaluatedAt?: string | null; parameters?: Record<string, number | string> }) =>
+      pipelineApi(mode).create(kind, criteria, uuid(), evaluatedAt, parameters),
     onSuccess: run => { setOpen(false); setEvaluateOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/processing/runs/${run.id}`); },
   });
   /** Evaluate trends at a past time T (backtest); T must not be earlier than the last completed evaluation. */
   function evaluate() {
     if (!at || Date.parse(at) > Date.now()) { create.reset(); setFormError('Choose an evaluation time that is not in the future.'); return; }
+    const { parameters, invalid } = overrideValues(overrides, config.data?.fields ?? []);
+    if (invalid) { create.reset(); setFormError(`${invalid} must be a number.`); return; }
     setFormError(null);
-    create.mutate({ kind: 'EVALUATE', criteria: null, evaluatedAt: new Date(at).toISOString() });
+    create.mutate({ kind: 'EVALUATE', criteria: null, evaluatedAt: new Date(at).toISOString(), parameters });
   }
   /** Validate the window locally before sending; the server validates again. */
   function reprocess() {
     if (!from || !until || Date.parse(from) >= Date.parse(until)) { create.reset(); setFormError('Choose a start earlier than the end.'); return; }
+    const { parameters, invalid } = overrideValues(overrides, config.data?.fields ?? []);
+    if (invalid) { create.reset(); setFormError(`${invalid} must be a number.`); return; }
     setFormError(null);
-    create.mutate({ kind: 'REPROCESS', criteria: { sources: selected.length ? selected : null, last_seen_from: new Date(from).toISOString(), last_seen_until: new Date(until).toISOString() } });
+    create.mutate({ kind: 'REPROCESS', criteria: { sources: selected.length ? selected : null, last_seen_from: new Date(from).toISOString(), last_seen_until: new Date(until).toISOString() }, parameters });
   }
   return <div className="row-actions">
     <Button busy={create.isPending && !open} disabled={disabled || create.isPending} onClick={() => create.mutate({ kind: 'INGEST', criteria: null })}><Play size={15}/>Run ingest</Button>
@@ -182,6 +189,7 @@ function StartActions({ disabled }: { disabled: boolean }) {
     {!open && !evaluateOpen && <ErrorBox error={create.error}/>}
     <Modal open={evaluateOpen} onOpenChange={value => { if (!create.isPending) setEvaluateOpen(value); }} title="Evaluate trends at a time" description="Run only the Processing stage at time T on stored documents. Times must increase from one evaluation to the next.">
       <Field label="Evaluation time T"><input type="datetime-local" value={at} onChange={e => setAt(e.target.value)}/></Field>
+      <RunOverrides rows={overrides} onChange={setOverrides}/>
       {formError && <Notice>{formError}</Notice>}
       <ErrorBox error={create.error}/>
       <div className="form-actions"><Button variant="secondary" disabled={create.isPending} onClick={() => setEvaluateOpen(false)}>Close</Button><Button busy={create.isPending} onClick={evaluate}>Start evaluation</Button></div>
@@ -192,6 +200,7 @@ function StartActions({ disabled }: { disabled: boolean }) {
         <Field label="Last seen until"><input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)}/></Field>
       </div>
       <fieldset className="check-group"><legend>Sources (none selected = all)</legend>{sources.map(source => <CheckField key={source} label={sourceNames[source]} value={selected.includes(source)} onChange={value => setSelected(value ? [...selected, source] : selected.filter(s => s !== source))}/>)}</fieldset>
+      <RunOverrides rows={overrides} onChange={setOverrides}/>
       {formError && <Notice>{formError}</Notice>}
       <ErrorBox error={create.error}/>
       <div className="form-actions"><Button variant="secondary" disabled={create.isPending} onClick={() => setOpen(false)}>Close</Button><Button busy={create.isPending} onClick={reprocess}>Start reprocess</Button></div>

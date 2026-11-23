@@ -137,6 +137,8 @@ type CreateRunRequest struct {
 		LastSeenFrom  *time.Time `json:"last_seen_from"`
 		LastSeenUntil *time.Time `json:"last_seen_until"`
 	} `json:"criteria"`
+	// Parameters overrides processing parameters for this run only (keys of GET /pipeline/config fields).
+	Parameters map[string]any `json:"parameters"`
 }
 
 // Domain converts the request into kind, criteria and the optional evaluation time.
