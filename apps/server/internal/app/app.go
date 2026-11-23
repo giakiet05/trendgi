@@ -17,6 +17,7 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline"
 	"github.com/giakiet05/thesis/apps/server/internal/proposal"
+	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper"
 )
 
@@ -99,6 +100,17 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("register pipeline module routes: %w", err),
 		)
+	}
+	runLogRepository, err := runlogs.NewRepository(mongoClient.Database())
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("build run log repository: %w", err))
+	}
+	runLogHandler, err := runlogs.NewHandler(runLogRepository, logger)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("build run log handler: %w", err))
+	}
+	if err := runlogs.RegisterRoutes(api.Group("/pipeline"), api.Group("/scrapers"), runLogHandler); err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("register run log routes: %w", err))
 	}
 	if err := analyticsHandler.RegisterRoutes(api.Group("/analytics")); err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,

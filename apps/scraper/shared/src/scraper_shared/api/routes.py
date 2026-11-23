@@ -97,6 +97,38 @@ async def get_poll(poll_id: str, request: Request) -> PollSnapshot:
     return record.snapshot()
 
 
+@router.get("/internal/polls/{poll_id}/logs")
+async def get_poll_logs(poll_id: str, request: Request, after: int = 0, limit: int = 500) -> dict[str, object]:
+    """Return the poll's captured log lines after sequence number `after` (ADR-0021).
+
+    Args:
+        poll_id: Retained poll identity.
+        request: Current request.
+        after: Last sequence number the caller already stored.
+        limit: Maximum lines returned, 1 to 1000.
+
+    Returns:
+        `{"poll_id", "entries"}`, entries ordered by `seq` with ISO UTC `at`.
+
+    Raises:
+        HTTPException: 404 when the poll is unknown, 422 for an invalid range.
+    """
+
+    if after < 0 or not 1 <= limit <= 1000:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_LOG_RANGE", "message": "after must be >= 0 and limit between 1 and 1000"},
+        )
+    record = _runtime(request).manager.get(poll_id)
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "POLL_NOT_FOUND", "message": "Poll is unknown or no longer retained"},
+        )
+    entries = [{**entry, "at": entry["at"].isoformat().replace("+00:00", "Z")} for entry in record.logs.read(after, limit)]
+    return {"poll_id": poll_id, "entries": entries}
+
+
 @router.put("/internal/polls/{poll_id}/control", response_model=PollSnapshot)
 async def control_poll(poll_id: str, command: ControlCommand, request: Request) -> PollSnapshot:
     """Accept an ordered control request; only the collector can acknowledge pause/cancel."""
