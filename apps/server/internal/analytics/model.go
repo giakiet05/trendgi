@@ -3,7 +3,10 @@
 // The Processor writes topics, observations and trends; the Backend only reads them here.
 package analytics
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // ErrDatabaseUnavailable marks transient MongoDB failures.
 var ErrDatabaseUnavailable = errors.New("database unavailable")
@@ -76,6 +79,12 @@ type Topic struct {
 	Analysis *TopicAnalysis `json:"analysis"`
 	// CategoryOverride is a human review override (EVENT, GENERAL, NOISE); null when following the LLM.
 	CategoryOverride *TopicCategoryOverride `json:"category_override"`
+	// Hidden is set when a user hid the topic; hidden topics are still returned and the dashboard filters them.
+	Hidden *TopicHidden `json:"hidden"`
+	// NameOverride is a user-written name shown instead of the generated one; null when none.
+	NameOverride *string `json:"name_override"`
+	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
+	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
 }
 
 // TopicAnalysis is the LLM view of a topic: a Vietnamese name, detailed summary and key points (Responses API)
@@ -175,6 +184,20 @@ type Trend struct {
 	// Share24h is the topic's 24h rolling share of collected documents at the latest evaluation;
 	// null before v2 or when the share could not be computed.
 	Share24h *float64 `json:"share_24h"`
+	// PreTrendShare is the 24h share frozen when the trend opened (lifecycle v2); null on older trends.
+	PreTrendShare *float64 `json:"pre_trend_share"`
+	// Dynamics answers the spread questions (v0.5 round 3): windows, channels, platforms, concentration; null on older trends.
+	Dynamics map[string]any `json:"dynamics"`
+	// TitleOverride is a user-written title shown instead of the generated one; null when none.
+	TitleOverride *string `json:"title_override"`
+	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
+	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
+	// DismissedBy is "USER" when a human dismissed the trend; null otherwise.
+	DismissedBy *string `json:"dismissed_by"`
+	// Dismissal describes the user dismissal; null unless DismissedBy is "USER".
+	Dismissal *TrendDismissal `json:"dismissal"`
+	// Label is the human evaluation label; null when unlabelled.
+	Label *TrendLabel `json:"label"`
 }
 
 // TrendWave is one heating-up episode of a trend: when it started, when and how high it peaked.
@@ -234,4 +257,183 @@ type Item struct {
 	Observations []MetricPoint `json:"observations"`
 	Discovery    Discovery     `json:"discovery"`
 	Language     *string       `json:"language"`
+}
+
+// ErrTrendNotFound marks a missing trend record.
+var ErrTrendNotFound = errors.New("trend not found")
+
+// ErrActionConflict marks a manual action that does not apply to the subject's current state
+// (dismissing an ended trend, restoring a trend the user did not dismiss, unhiding a visible topic).
+var ErrActionConflict = errors.New("manual action conflicts with current state")
+
+// ErrInvalidActionValue marks an unsupported reason, label value or an over-long note.
+var ErrInvalidActionValue = errors.New("invalid manual action value")
+
+// MaxActionNoteRunes bounds the free-text note attached to a manual action.
+const MaxActionNoteRunes = 500
+
+// TrendBlockDuration is how long the Processor must not open a new trend for a topic after a user dismissal.
+const TrendBlockDuration = 7 * 24 * time.Hour
+
+// HideReason explains why a user hid a topic.
+type HideReason string
+
+const (
+	// HideReasonSpam marks commercial or spam clusters.
+	HideReasonSpam HideReason = "SPAM"
+	// HideReasonDuplicate marks a topic that repeats another one.
+	HideReasonDuplicate HideReason = "DUPLICATE"
+	// HideReasonOutOfScope marks a topic outside the monitored domain.
+	HideReasonOutOfScope HideReason = "OUT_OF_SCOPE"
+	// HideReasonOther marks any other reason, usually explained in the note.
+	HideReasonOther HideReason = "OTHER"
+)
+
+// IsValid reports whether r is one of the allowed hide reasons.
+func (r HideReason) IsValid() bool {
+	return r == HideReasonSpam || r == HideReasonDuplicate || r == HideReasonOutOfScope || r == HideReasonOther
+}
+
+// DismissReason explains why a user dismissed a trend.
+type DismissReason string
+
+const (
+	// DismissReasonFalseAlarm marks a detection that did not reflect real attention.
+	DismissReasonFalseAlarm DismissReason = "FALSE_ALARM"
+	// DismissReasonNotAnEvent marks attention that is real but not an event worth following.
+	DismissReasonNotAnEvent DismissReason = "NOT_AN_EVENT"
+	// DismissReasonDuplicate marks a trend that repeats another one.
+	DismissReasonDuplicate DismissReason = "DUPLICATE"
+	// DismissReasonOther marks any other reason, usually explained in the note.
+	DismissReasonOther DismissReason = "OTHER"
+)
+
+// IsValid reports whether r is one of the allowed dismiss reasons.
+func (r DismissReason) IsValid() bool {
+	return r == DismissReasonFalseAlarm || r == DismissReasonNotAnEvent || r == DismissReasonDuplicate || r == DismissReasonOther
+}
+
+// TrendLabelValue is the human evaluation label of a trend, used as ground truth for detection quality.
+type TrendLabelValue string
+
+const (
+	// TrendLabelConfirmed marks a trend the reviewer agrees is a real trend.
+	TrendLabelConfirmed TrendLabelValue = "CONFIRMED"
+	// TrendLabelFalseAlarm marks a trend the reviewer considers a false detection.
+	TrendLabelFalseAlarm TrendLabelValue = "FALSE_ALARM"
+)
+
+// IsValid reports whether v is one of the allowed trend labels.
+func (v TrendLabelValue) IsValid() bool {
+	return v == TrendLabelConfirmed || v == TrendLabelFalseAlarm
+}
+
+// Trend status values the manual actions depend on.
+const (
+	// TrendStatusDismissed is the status a dismissed trend carries.
+	TrendStatusDismissed = "DISMISSED"
+	// TrendStatusEnded is a terminal status; ended trends cannot be dismissed.
+	TrendStatusEnded = "ENDED"
+	// TrendStatusArchived is a terminal status; archived trends cannot be dismissed.
+	TrendStatusArchived = "ARCHIVED"
+	// DismissedByUser marks a trend dismissed by a human; the Processor never overwrites such trends.
+	DismissedByUser = "USER"
+)
+
+// ActionSubject is the kind of record a manual action applies to.
+type ActionSubject string
+
+const (
+	// ActionSubjectTopic marks an action on a topic.
+	ActionSubjectTopic ActionSubject = "topic"
+	// ActionSubjectTrend marks an action on a trend.
+	ActionSubjectTrend ActionSubject = "trend"
+)
+
+// ActionKind names a manual action; every kind has an inverse (hide/unhide, dismiss/restore, set again).
+type ActionKind string
+
+const (
+	// ActionHide hides a topic.
+	ActionHide ActionKind = "hide"
+	// ActionUnhide reverses ActionHide.
+	ActionUnhide ActionKind = "unhide"
+	// ActionSetCategory sets or clears a topic category override.
+	ActionSetCategory ActionKind = "set_category"
+	// ActionDismiss dismisses a trend.
+	ActionDismiss ActionKind = "dismiss"
+	// ActionRestore reverses ActionDismiss.
+	ActionRestore ActionKind = "restore"
+	// ActionLabel sets or clears a trend label.
+	ActionLabel ActionKind = "label"
+)
+
+// TopicHidden records that a user hid a topic; the Processor and dashboard skip hidden topics.
+type TopicHidden struct {
+	Reason HideReason `json:"reason"`
+	Note   string     `json:"note"`
+	At     string     `json:"at"`
+}
+
+// TopicHiddenUpdate is returned by `POST /topics/:id/hide` and `POST /topics/:id/unhide`.
+type TopicHiddenUpdate struct {
+	TopicID string       `json:"topic_id"`
+	Hidden  *TopicHidden `json:"hidden"`
+}
+
+// TrendDismissal records why and when a user dismissed a trend and the status it had before.
+type TrendDismissal struct {
+	Reason       DismissReason `json:"reason"`
+	Note         string        `json:"note"`
+	At           string        `json:"at"`
+	StatusBefore string        `json:"status_before"`
+}
+
+// TrendDismissalUpdate is returned by `POST /trends/:id/dismiss` and `POST /trends/:id/restore`.
+type TrendDismissalUpdate struct {
+	TrendID     string          `json:"trend_id"`
+	TopicID     string          `json:"topic_id"`
+	Status      string          `json:"status"`
+	DismissedBy *string         `json:"dismissed_by"`
+	Dismissal   *TrendDismissal `json:"dismissal"`
+	// TrendBlockedUntil is the topic's new trend block; null after a restore.
+	TrendBlockedUntil *string `json:"trend_blocked_until"`
+}
+
+// TrendLabel is a human evaluation label on a trend.
+type TrendLabel struct {
+	Value TrendLabelValue `json:"value"`
+	Note  string          `json:"note"`
+	At    string          `json:"at"`
+}
+
+// TrendLabelUpdate is returned by `PUT /trends/:id/label`.
+type TrendLabelUpdate struct {
+	TrendID string      `json:"trend_id"`
+	Label   *TrendLabel `json:"label"`
+}
+
+// ManualAction is one entry of the `manual_actions` history; Before and After hold the changed fields.
+type ManualAction struct {
+	ID        string         `json:"id"`
+	Subject   ActionSubject  `json:"subject"`
+	SubjectID string         `json:"subject_id"`
+	Action    ActionKind     `json:"action"`
+	Reason    *string        `json:"reason"`
+	Note      string         `json:"note"`
+	Before    map[string]any `json:"before"`
+	After     map[string]any `json:"after"`
+	At        string         `json:"at"`
+}
+
+// TrendLabelRow is one row of `GET /trend-labels.csv`.
+type TrendLabelRow struct {
+	TrendID    string
+	TopicID    string
+	Title      string
+	Status     string
+	Label      TrendLabelValue
+	Note       string
+	LabelledAt string
+	Namespace  string
 }

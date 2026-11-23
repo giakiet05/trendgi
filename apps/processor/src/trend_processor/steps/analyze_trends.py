@@ -10,6 +10,11 @@ from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
 from trend_processor.processing.lifecycle import OPEN_TREND_STATUSES
+from trend_processor.processing.manual import (
+    clear_reanalysis,
+    manual_gate,
+    reanalysis_requested,
+)
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
 from trend_processor.processing.trend_analysis import (
     TrendAnalyzer,
@@ -114,7 +119,7 @@ class AnalyzeTrendsStep:
             output `skipped_reason: LLM_NOT_CONFIGURED` when no LLM is configured.
         """
 
-        counts = {"trends_analyzed": 0, "trends_reused": 0, "trends_refused": 0, "trends_incomplete": 0,
+        counts = {"trends_analyzed": 0, "trends_reused": 0, "trends_reanalysis_requested": 0, "trends_skipped_manual": 0, "trends_refused": 0, "trends_incomplete": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0}
         llm = self._settings.llm
         if llm is None:
@@ -125,11 +130,12 @@ class AnalyzeTrendsStep:
             db = client[target.database]
             trends = list(db[TRENDS].find(
                 {"last_run_id": run_id, "status": {"$in": sorted(OPEN_TREND_STATUSES)}},
-                projection={"topic_id": 1, "title": 1, "status": 1, "created_at": 1, "evidence_document_ids": 1, "analysis": 1},
+                projection={"topic_id": 1, "title": 1, "status": 1, "created_at": 1, "evidence_document_ids": 1, "analysis": 1,
+                            "wave": 1, "waves": 1, "dynamics": 1, "reanalyze_requested_at": 1},
             ).sort("_id", 1))
             topic_ids = sorted({trend["topic_id"] for trend in trends})
             topics = {row["_id"]: row for row in db[TOPICS].find(
-                {"_id": {"$in": topic_ids}}, projection={"name": 1, "keywords": 1, "analysis": 1})}
+                {"_id": {"$in": topic_ids}}, projection={"name": 1, "keywords": 1, "analysis": 1, "hidden": 1, "category_override": 1})}
             obs_ids = [observation_id(run_id, trend["_id"]) for trend in trends]
             observations = {row["trend_id"]: row for row in db[TREND_OBSERVATIONS].find(
                 {"_id": {"$in": obs_ids}}, projection={"trend_id": 1, "detection": 1, "sources": 1})}
@@ -140,8 +146,13 @@ class AnalyzeTrendsStep:
 
             for trend in trends:
                 context.checkpoint()
+                if manual_gate(topics.get(trend["topic_id"]), datetime.now(timezone.utc)).suppressed:
+                    counts["trends_skipped_manual"] += 1
+                    continue
                 analysis = trend.get("analysis")
-                if not needs_analysis(analysis, identity, run_id, members(trend["topic_id"]), llm.reanalyze_jaccard):
+                requested = reanalysis_requested(trend)
+                counts["trends_reanalysis_requested"] += requested
+                if not requested and not needs_analysis(analysis, identity, run_id, members(trend["topic_id"]), llm.reanalyze_jaccard):
                     counts["trends_reused"] += 1
                     self._count(counts, analysis)
                     continue
@@ -149,6 +160,7 @@ class AnalyzeTrendsStep:
                 result = self._get_analyzer(llm).analyze(payload)
                 stored = trend_analysis_document(result, identity, run_id=run_id)
                 db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": {"analysis": stored}})
+                clear_reanalysis(db[TRENDS], trend)
                 counts["trends_analyzed"] += 1
                 counts["llm_input_tokens"] += result.usage["input_tokens"]
                 counts["llm_output_tokens"] += result.usage["output_tokens"]
@@ -196,6 +208,9 @@ class AnalyzeTrendsStep:
             detection=observation.get("detection"),
             sources=observation.get("sources") or {},
             posts=posts,
+            wave=trend.get("wave"),
+            waves=trend.get("waves") or (),
+            dynamics=trend.get("dynamics"),
         )
 
     def _get_analyzer(self, settings: LLMSettings) -> TrendAnalyzer:

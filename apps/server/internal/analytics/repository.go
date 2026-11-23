@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"slices"
 	"time"
+	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -34,6 +36,11 @@ type Repository struct {
 	documents         *mongo.Collection
 	items             *mongo.Collection
 	observations      *mongo.Collection
+	actions           *mongo.Collection
+	// now is the clock for manual actions; tests replace it.
+	now func() time.Time
+	// newID generates manual action IDs (UUID v7).
+	newID func() (string, error)
 }
 
 // NewRepository binds the repository to a database without I/O.
@@ -46,7 +53,9 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 		assignments: database.Collection("topic_assignments"),
 		trends:      database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
 		documents: database.Collection("item_documents"), items: database.Collection("content_items"),
-		observations: database.Collection("item_observations"),
+		observations: database.Collection("item_observations"), actions: database.Collection(ManualActionsCollection),
+		now:   func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
+		newID: newActionID,
 	}, nil
 }
 
@@ -67,6 +76,9 @@ type storedTopic struct {
 	SampleDocumentIDs         []string                `bson:"sample_document_ids"`
 	Analysis                  *storedAnalysis         `bson:"analysis"`
 	CategoryOverride          *storedCategoryOverride `bson:"category_override"`
+	Hidden                    *storedHidden           `bson:"hidden"`
+	NameOverride              *string                 `bson:"name_override"`
+	ReanalyzeRequestedAt      *time.Time              `bson:"reanalyze_requested_at"`
 }
 
 type storedAnalysis struct {
@@ -126,6 +138,16 @@ type storedTrend struct {
 	Wave     *int64            `bson:"wave"`
 	Waves    []storedTrendWave `bson:"waves"`
 	Share24h *float64          `bson:"share_24h"`
+	// PreTrendShare and Dynamics are written by lifecycle v2 and v0.5 respectively; absent on older trends.
+	PreTrendShare *float64       `bson:"pre_trend_share"`
+	Dynamics      map[string]any `bson:"dynamics"`
+	// TitleOverride and ReanalyzeRequestedAt are written by manual edits (v0.5 round 4).
+	TitleOverride        *string    `bson:"title_override"`
+	ReanalyzeRequestedAt *time.Time `bson:"reanalyze_requested_at"`
+	// DismissedBy, Dismissal and Label are written by manual actions only.
+	DismissedBy *string          `bson:"dismissed_by"`
+	Dismissal   *storedDismissal `bson:"dismissal"`
+	Label       *storedLabel     `bson:"label"`
 }
 
 // storedTrendWave is one element of a trend's `waves` array as the Processor writes it.
@@ -232,7 +254,8 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			Keywords: keywords, Size: topic.Size, Sources: sources, Daily: days,
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
-			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride)})
+			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride),
+			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt)})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {
@@ -259,7 +282,10 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 		}
 		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: trend.Status,
 			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
-			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h})
+			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h,
+			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
+			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
+			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label)})
 	}
 	if !latest.IsZero() {
 		value := format(latest)
@@ -549,7 +575,10 @@ func classify(ctx context.Context, operation string, err error) error {
 	}
 }
 
-// SetTopicCategory persists or clears a human review category override on one topic without modifying `analysis`.
+// SetTopicCategory persists or clears a human review category override on one topic without modifying `analysis`,
+// and records a `set_category` manual action with the previous and new override values.
+//
+// @returns the new override (nil when cleared); ErrTopicNotFound, ErrInvalidTopicCategory or a storage error.
 func (r *Repository) SetTopicCategory(ctx context.Context, topicID string, category *TopicCategory) (*TopicCategoryOverride, error) {
 	if topicID == "" {
 		return nil, ErrTopicNotFound
@@ -557,26 +586,33 @@ func (r *Repository) SetTopicCategory(ctx context.Context, topicID string, categ
 	if category != nil && !category.IsValid() {
 		return nil, ErrInvalidTopicCategory
 	}
-	if category == nil {
-		result, err := r.topics.UpdateOne(ctx, bson.M{"_id": topicID}, bson.M{"$unset": bson.M{"category_override": ""}})
-		if err != nil {
-			return nil, classify(ctx, "clear topic category override", err)
-		}
-		if result.MatchedCount == 0 {
-			return nil, ErrTopicNotFound
-		}
-		return nil, nil
+	now := r.now()
+	update := bson.M{"$unset": bson.M{"category_override": ""}}
+	var override *TopicCategoryOverride
+	var after any
+	if category != nil {
+		update = bson.M{"$set": bson.M{"category_override": storedCategoryOverride{Value: string(*category), UpdatedAt: now}}}
+		override = &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}
+		after = string(*category)
 	}
-	now := time.Now().UTC()
-	stored := storedCategoryOverride{Value: string(*category), UpdatedAt: now}
-	result, err := r.topics.UpdateOne(ctx, bson.M{"_id": topicID}, bson.M{"$set": bson.M{"category_override": stored}})
+	var previous storedTopic
+	err := r.topics.FindOneAndUpdate(ctx, bson.M{"_id": topicID}, update,
+		options.FindOneAndUpdate().SetProjection(bson.M{"category_override": 1}).SetReturnDocument(options.Before)).Decode(&previous)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, ErrTopicNotFound
+	}
 	if err != nil {
 		return nil, classify(ctx, "set topic category override", err)
 	}
-	if result.MatchedCount == 0 {
-		return nil, ErrTopicNotFound
+	var before any
+	if previous.CategoryOverride != nil {
+		before = previous.CategoryOverride.Value
 	}
-	return &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}, nil
+	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: ActionSetCategory,
+		Before: bson.M{"category_override": before}, After: bson.M{"category_override": after}, At: now}); err != nil {
+		return nil, err
+	}
+	return override, nil
 }
 
 // topicCategoryOverride converts a stored human category override for the API; nil stays nil.
@@ -635,4 +671,429 @@ func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 		Sentiment: stored.Sentiment, Risk: stored.Risk, RiskProbabilities: riskProbs,
 		Recommendations: recommendations, Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
 	}
+}
+
+// ManualActionsCollection stores the history of human topic and trend actions.
+const ManualActionsCollection = "manual_actions"
+
+// maxActions bounds `GET /actions`.
+const maxActions = 50
+
+// storedHidden is `topics.hidden` as the Backend writes it and the Processor reads it.
+type storedHidden struct {
+	Reason string    `bson:"reason"`
+	Note   string    `bson:"note"`
+	At     time.Time `bson:"at"`
+}
+
+// storedDismissal is `trends.dismissal`.
+type storedDismissal struct {
+	Reason       string    `bson:"reason"`
+	Note         string    `bson:"note"`
+	At           time.Time `bson:"at"`
+	StatusBefore string    `bson:"status_before"`
+}
+
+// storedLabel is `trends.label`.
+type storedLabel struct {
+	Value string    `bson:"value"`
+	Note  string    `bson:"note"`
+	At    time.Time `bson:"at"`
+}
+
+// storedAction is one `manual_actions` document; Before and After hold only the fields the action changed.
+type storedAction struct {
+	ID        string        `bson:"_id"`
+	Subject   ActionSubject `bson:"subject"`
+	SubjectID string        `bson:"subject_id"`
+	Action    ActionKind    `bson:"action"`
+	Reason    *string       `bson:"reason"`
+	Note      string        `bson:"note"`
+	Before    bson.M        `bson:"before"`
+	After     bson.M        `bson:"after"`
+	At        time.Time     `bson:"at"`
+}
+
+// EnsureIndexes creates the `manual_actions (subject_id, at)` index used by the action history.
+//
+// @param database the application database.
+// @returns a wrapped ErrDatabaseUnavailable when the index could not be created.
+func EnsureIndexes(ctx context.Context, database *mongo.Database) error {
+	_, err := database.Collection(ManualActionsCollection).Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "subject_id", Value: 1}, {Key: "at", Value: -1}}, Options: options.Index().SetName("manual_action_subject_at"),
+	})
+	if err != nil {
+		return fmt.Errorf("create manual action indexes: %w", errors.Join(ErrDatabaseUnavailable, err))
+	}
+	return nil
+}
+
+// newActionID returns a time-ordered UUID v7 string.
+func newActionID() (string, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return "", fmt.Errorf("generate manual action id: %w", err)
+	}
+	return id.String(), nil
+}
+
+// recordAction assigns an ID and inserts one history entry.
+//
+// The subject's state change is written first; without a replica set there is no transaction, so a failed
+// insert leaves the change in place and is reported to the caller as an error.
+func (r *Repository) recordAction(ctx context.Context, action storedAction) error {
+	id, err := r.newID()
+	if err != nil {
+		return err
+	}
+	action.ID = id
+	if _, err := r.actions.InsertOne(ctx, action); err != nil {
+		return classify(ctx, "insert manual action", err)
+	}
+	return nil
+}
+
+// validNote reports whether a note fits MaxActionNoteRunes.
+func validNote(note string) bool { return utf8.RuneCountInString(note) <= MaxActionNoteRunes }
+
+// HideTopic marks a topic hidden (replacing an earlier hide) and records a `hide` action.
+//
+// @param reason one of SPAM, DUPLICATE, OUT_OF_SCOPE, OTHER.
+// @param note optional free text, at most MaxActionNoteRunes.
+// @returns the stored hide state; ErrTopicNotFound, ErrInvalidActionValue or a storage error.
+func (r *Repository) HideTopic(ctx context.Context, topicID string, reason HideReason, note string) (*TopicHidden, error) {
+	if !reason.IsValid() || !validNote(note) {
+		return nil, ErrInvalidActionValue
+	}
+	now := r.now()
+	hidden := storedHidden{Reason: string(reason), Note: note, At: now}
+	var previous storedTopic
+	err := r.topics.FindOneAndUpdate(ctx, bson.M{"_id": topicID}, bson.M{"$set": bson.M{"hidden": hidden}},
+		options.FindOneAndUpdate().SetProjection(bson.M{"hidden": 1}).SetReturnDocument(options.Before)).Decode(&previous)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, ErrTopicNotFound
+	}
+	if err != nil {
+		return nil, classify(ctx, "hide topic", err)
+	}
+	reasonText := string(reason)
+	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: ActionHide, Reason: &reasonText,
+		Note: note, Before: bson.M{"hidden": optional(previous.Hidden)}, After: bson.M{"hidden": hidden}, At: now}); err != nil {
+		return nil, err
+	}
+	return topicHidden(&hidden), nil
+}
+
+// UnhideTopic removes a topic's hide state and records an `unhide` action.
+//
+// @returns ErrTopicNotFound, ErrActionConflict when the topic is not hidden, or a storage error.
+func (r *Repository) UnhideTopic(ctx context.Context, topicID string) error {
+	var previous storedTopic
+	err := r.topics.FindOneAndUpdate(ctx, bson.M{"_id": topicID, "hidden": bson.M{"$type": "object"}}, bson.M{"$unset": bson.M{"hidden": ""}},
+		options.FindOneAndUpdate().SetProjection(bson.M{"hidden": 1}).SetReturnDocument(options.Before)).Decode(&previous)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		if exists, existsErr := r.exists(ctx, r.topics, topicID); existsErr != nil {
+			return existsErr
+		} else if !exists {
+			return ErrTopicNotFound
+		}
+		return ErrActionConflict
+	}
+	if err != nil {
+		return classify(ctx, "unhide topic", err)
+	}
+	return r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: ActionUnhide,
+		Before: bson.M{"hidden": optional(previous.Hidden)}, After: bson.M{"hidden": nil}, At: r.now()})
+}
+
+// DismissTrend sets a trend to DISMISSED by the user, blocks new trends of its topic for TrendBlockDuration,
+// and records a `dismiss` action.
+//
+// @param reason one of FALSE_ALARM, NOT_AN_EVENT, DUPLICATE, OTHER.
+// @returns the new trend state; ErrTrendNotFound, ErrInvalidActionValue, ErrActionConflict when the trend is
+// ENDED, ARCHIVED or already DISMISSED (or changed concurrently), or a storage error.
+func (r *Repository) DismissTrend(ctx context.Context, trendID string, reason DismissReason, note string) (TrendDismissalUpdate, error) {
+	if !reason.IsValid() || !validNote(note) {
+		return TrendDismissalUpdate{}, ErrInvalidActionValue
+	}
+	trend, err := r.findTrend(ctx, trendID)
+	if err != nil {
+		return TrendDismissalUpdate{}, err
+	}
+	if trend.Status == TrendStatusEnded || trend.Status == TrendStatusArchived || trend.Status == TrendStatusDismissed ||
+		(trend.DismissedBy != nil && *trend.DismissedBy == DismissedByUser) {
+		return TrendDismissalUpdate{}, ErrActionConflict
+	}
+	now := r.now()
+	dismissal := storedDismissal{Reason: string(reason), Note: note, At: now, StatusBefore: trend.Status}
+	// Matching the read status keeps the dismissal atomic against a concurrent Processor status change.
+	result, err := r.trends.UpdateOne(ctx, bson.M{"_id": trendID, "status": trend.Status, "dismissed_by": bson.M{"$ne": DismissedByUser}},
+		bson.M{"$set": bson.M{"status": TrendStatusDismissed, "dismissed_by": DismissedByUser, "dismissal": dismissal}})
+	if err != nil {
+		return TrendDismissalUpdate{}, classify(ctx, "dismiss trend", err)
+	}
+	if result.MatchedCount == 0 {
+		return TrendDismissalUpdate{}, ErrActionConflict
+	}
+	blockedUntil := now.Add(TrendBlockDuration)
+	previousBlock, err := r.setTrendBlock(ctx, trend.TopicID, &blockedUntil)
+	if err != nil {
+		return TrendDismissalUpdate{}, err
+	}
+	reasonText := string(reason)
+	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTrend, SubjectID: trendID, Action: ActionDismiss, Reason: &reasonText, Note: note,
+		Before: bson.M{"status": trend.Status, "dismissed_by": trend.DismissedBy, "dismissal": nil, "trend_blocked_until": previousBlock},
+		After:  bson.M{"status": TrendStatusDismissed, "dismissed_by": DismissedByUser, "dismissal": dismissal, "trend_blocked_until": blockedUntil},
+		At:     now}); err != nil {
+		return TrendDismissalUpdate{}, err
+	}
+	by, until := DismissedByUser, format(blockedUntil)
+	return TrendDismissalUpdate{TrendID: trendID, TopicID: trend.TopicID, Status: TrendStatusDismissed, DismissedBy: &by,
+		Dismissal: trendDismissal(&dismissal), TrendBlockedUntil: &until}, nil
+}
+
+// RestoreTrend reverses a user dismissal: the trend gets its status_before back, the dismissal is cleared and the
+// topic's trend_blocked_until is removed; records a `restore` action.
+//
+// @returns the restored trend state; ErrTrendNotFound, ErrActionConflict unless the user dismissed the trend, or a storage error.
+func (r *Repository) RestoreTrend(ctx context.Context, trendID string) (TrendDismissalUpdate, error) {
+	trend, err := r.findTrend(ctx, trendID)
+	if err != nil {
+		return TrendDismissalUpdate{}, err
+	}
+	if trend.DismissedBy == nil || *trend.DismissedBy != DismissedByUser || trend.Dismissal == nil || trend.Dismissal.StatusBefore == "" {
+		return TrendDismissalUpdate{}, ErrActionConflict
+	}
+	now := r.now()
+	result, err := r.trends.UpdateOne(ctx, bson.M{"_id": trendID, "dismissed_by": DismissedByUser},
+		bson.M{"$set": bson.M{"status": trend.Dismissal.StatusBefore}, "$unset": bson.M{"dismissed_by": "", "dismissal": ""}})
+	if err != nil {
+		return TrendDismissalUpdate{}, classify(ctx, "restore trend", err)
+	}
+	if result.MatchedCount == 0 {
+		return TrendDismissalUpdate{}, ErrActionConflict
+	}
+	previousBlock, err := r.setTrendBlock(ctx, trend.TopicID, nil)
+	if err != nil {
+		return TrendDismissalUpdate{}, err
+	}
+	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTrend, SubjectID: trendID, Action: ActionRestore,
+		Before: bson.M{"status": trend.Status, "dismissed_by": DismissedByUser, "dismissal": trend.Dismissal, "trend_blocked_until": previousBlock},
+		After:  bson.M{"status": trend.Dismissal.StatusBefore, "dismissed_by": nil, "dismissal": nil, "trend_blocked_until": nil},
+		At:     now}); err != nil {
+		return TrendDismissalUpdate{}, err
+	}
+	return TrendDismissalUpdate{TrendID: trendID, TopicID: trend.TopicID, Status: trend.Dismissal.StatusBefore}, nil
+}
+
+// SetTrendLabel sets (or clears with nil) a trend's evaluation label and records a `label` action.
+//
+// @param value CONFIRMED, FALSE_ALARM, or nil to clear.
+// @returns the new label (nil when cleared); ErrTrendNotFound, ErrInvalidActionValue or a storage error.
+func (r *Repository) SetTrendLabel(ctx context.Context, trendID string, value *TrendLabelValue, note string) (*TrendLabel, error) {
+	if (value != nil && !value.IsValid()) || !validNote(note) {
+		return nil, ErrInvalidActionValue
+	}
+	now := r.now()
+	var label *storedLabel
+	if value != nil {
+		label = &storedLabel{Value: string(*value), Note: note, At: now}
+	}
+	var previous storedTrend
+	err := r.trends.FindOneAndUpdate(ctx, bson.M{"_id": trendID}, bson.M{"$set": bson.M{"label": label}},
+		options.FindOneAndUpdate().SetProjection(bson.M{"label": 1}).SetReturnDocument(options.Before)).Decode(&previous)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, ErrTrendNotFound
+	}
+	if err != nil {
+		return nil, classify(ctx, "set trend label", err)
+	}
+	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTrend, SubjectID: trendID, Action: ActionLabel, Note: note,
+		Before: bson.M{"label": optional(previous.Label)}, After: bson.M{"label": optional(label)}, At: now}); err != nil {
+		return nil, err
+	}
+	return trendLabel(label), nil
+}
+
+// ListActions returns the newest manual actions first, at most maxActions.
+//
+// @param subjectID a topic or trend ID; "" lists actions on every subject.
+func (r *Repository) ListActions(ctx context.Context, subjectID string) ([]ManualAction, error) {
+	filter := bson.M{}
+	if subjectID != "" {
+		filter["subject_id"] = subjectID
+	}
+	cursor, err := r.actions.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "at", Value: -1}, {Key: "_id", Value: -1}}).SetLimit(maxActions))
+	if err != nil {
+		return nil, classify(ctx, "find manual actions", err)
+	}
+	defer func() { _ = cursor.Close(ctx) }()
+	actions := []ManualAction{}
+	for cursor.Next(ctx) {
+		var stored storedAction
+		if err := cursor.Decode(&stored); err != nil {
+			return nil, classify(ctx, "decode manual action", err)
+		}
+		actions = append(actions, ManualAction{ID: stored.ID, Subject: stored.Subject, SubjectID: stored.SubjectID, Action: stored.Action,
+			Reason: stored.Reason, Note: stored.Note, Before: actionFields(stored.Before), After: actionFields(stored.After), At: format(stored.At)})
+	}
+	if err := cursor.Err(); err != nil {
+		return nil, classify(ctx, "iterate manual actions", err)
+	}
+	return actions, nil
+}
+
+// TrendLabels returns every labelled trend of every namespace, oldest label first.
+func (r *Repository) TrendLabels(ctx context.Context) ([]TrendLabelRow, error) {
+	var rows []struct {
+		ID        string       `bson:"_id"`
+		TopicID   string       `bson:"topic_id"`
+		Title     string       `bson:"title"`
+		Status    string       `bson:"status"`
+		Label     *storedLabel `bson:"label"`
+		Namespace *string      `bson:"namespace"`
+	}
+	projection := bson.M{"topic_id": 1, "title": 1, "status": 1, "label": 1, "namespace": 1}
+	if err := r.find(ctx, r.trends, bson.M{"label.value": bson.M{"$in": bson.A{string(TrendLabelConfirmed), string(TrendLabelFalseAlarm)}}},
+		options.Find().SetProjection(projection).SetSort(bson.D{{Key: "label.at", Value: 1}, {Key: "_id", Value: 1}}), &rows, "labelled trends"); err != nil {
+		return nil, err
+	}
+	result := make([]TrendLabelRow, 0, len(rows))
+	for _, row := range rows {
+		if row.Label == nil {
+			continue
+		}
+		namespace := ""
+		if row.Namespace != nil {
+			namespace = *row.Namespace
+		}
+		result = append(result, TrendLabelRow{TrendID: row.ID, TopicID: row.TopicID, Title: row.Title, Status: row.Status,
+			Label: TrendLabelValue(row.Label.Value), Note: row.Label.Note, LabelledAt: format(row.Label.At), Namespace: namespace})
+	}
+	return result, nil
+}
+
+// findTrend reads the fields manual trend actions need; ErrTrendNotFound when the trend is missing.
+func (r *Repository) findTrend(ctx context.Context, trendID string) (storedTrend, error) {
+	var trend storedTrend
+	err := r.trends.FindOne(ctx, bson.M{"_id": trendID},
+		options.FindOne().SetProjection(bson.M{"topic_id": 1, "status": 1, "dismissed_by": 1, "dismissal": 1})).Decode(&trend)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return trend, ErrTrendNotFound
+	}
+	if err != nil {
+		return trend, classify(ctx, "find trend", err)
+	}
+	return trend, nil
+}
+
+// setTrendBlock sets (or removes with nil) a topic's trend_blocked_until and returns the previous value.
+//
+// A missing topic is not an error: the trend action already applied and there is nothing to block.
+func (r *Repository) setTrendBlock(ctx context.Context, topicID string, until *time.Time) (*time.Time, error) {
+	update := bson.M{"$unset": bson.M{"trend_blocked_until": ""}}
+	if until != nil {
+		update = bson.M{"$set": bson.M{"trend_blocked_until": *until}}
+	}
+	var previous struct {
+		BlockedUntil *time.Time `bson:"trend_blocked_until"`
+	}
+	err := r.topics.FindOneAndUpdate(ctx, bson.M{"_id": topicID}, update,
+		options.FindOneAndUpdate().SetProjection(bson.M{"trend_blocked_until": 1}).SetReturnDocument(options.Before)).Decode(&previous)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classify(ctx, "set topic trend block", err)
+	}
+	return previous.BlockedUntil, nil
+}
+
+// exists reports whether a document with the ID exists.
+func (r *Repository) exists(ctx context.Context, collection *mongo.Collection, id string) (bool, error) {
+	count, err := collection.CountDocuments(ctx, bson.M{"_id": id}, options.Count().SetLimit(1))
+	if err != nil {
+		return false, classify(ctx, "count "+collection.Name(), err)
+	}
+	return count > 0, nil
+}
+
+// optional turns a typed nil pointer into an untyped nil so it is stored as BSON null.
+func optional[T any](value *T) any {
+	if value == nil {
+		return nil
+	}
+	return value
+}
+
+// actionFields converts a stored before/after document for JSON: dates become RFC 3339 strings and embedded
+// documents become maps.
+//
+// @returns an empty map when stored is nil.
+func actionFields(stored bson.M) map[string]any {
+	fields := make(map[string]any, len(stored))
+	for key, value := range stored {
+		fields[key] = jsonValue(value)
+	}
+	return fields
+}
+
+// jsonValue converts one decoded BSON value to a JSON-friendly value.
+func jsonValue(value any) any {
+	switch v := value.(type) {
+	case bson.DateTime:
+		return format(v.Time())
+	case bson.M:
+		return actionFields(v)
+	case bson.D:
+		fields := make(map[string]any, len(v))
+		for _, element := range v {
+			fields[element.Key] = jsonValue(element.Value)
+		}
+		return fields
+	case bson.A:
+		values := make([]any, 0, len(v))
+		for _, element := range v {
+			values = append(values, jsonValue(element))
+		}
+		return values
+	default:
+		return v
+	}
+}
+
+// topicHidden converts a stored hide state for the API; nil stays nil.
+func topicHidden(stored *storedHidden) *TopicHidden {
+	if stored == nil {
+		return nil
+	}
+	return &TopicHidden{Reason: HideReason(stored.Reason), Note: stored.Note, At: format(stored.At)}
+}
+
+// trendDismissal converts a stored dismissal for the API; nil stays nil.
+func trendDismissal(stored *storedDismissal) *TrendDismissal {
+	if stored == nil {
+		return nil
+	}
+	return &TrendDismissal{Reason: DismissReason(stored.Reason), Note: stored.Note, At: format(stored.At), StatusBefore: stored.StatusBefore}
+}
+
+// trendLabel converts a stored label for the API; nil and unknown values become nil.
+func trendLabel(stored *storedLabel) *TrendLabel {
+	if stored == nil || !TrendLabelValue(stored.Value).IsValid() {
+		return nil
+	}
+	return &TrendLabel{Value: TrendLabelValue(stored.Value), Note: stored.Note, At: format(stored.At)}
+}
+
+// trendDynamics converts stored dynamics to JSON-friendly values: BSON datetimes become RFC 3339 strings.
+func trendDynamics(stored map[string]any) map[string]any {
+	if stored == nil {
+		return nil
+	}
+	converted := make(map[string]any, len(stored))
+	for key, value := range stored {
+		converted[key] = jsonValue(value)
+	}
+	return converted
 }

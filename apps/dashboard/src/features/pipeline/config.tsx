@@ -1,0 +1,136 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RotateCcw, Save } from 'lucide-react';
+import { usePreferences } from '../../app/context';
+import { Button, Empty, ErrorBox, Field, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
+import { changedValues, configApi } from '../../data/config-api';
+import type { ConfigField, ProcessingConfig } from '../../data/contracts';
+import { date } from '../../lib/format';
+
+/** Form groups in the order of the v0.5 plan (Q3). */
+export const configGroups: { id: ConfigField['group']; title: string; description: string }[] = [
+  { id: 'clustering', title: 'Clustering', description: 'Which documents are clustered and how HDBSCAN/UMAP group them.' },
+  { id: 'matching', title: 'Topic matching', description: 'How new clusters continue existing topics (ADR-0018).' },
+  { id: 'detection', title: 'Trend detection', description: 'When a topic opens a trend (seasonal z-score and scope gate).' },
+  { id: 'lifecycle', title: 'Trend lifecycle', description: 'How an open trend moves between states and waves (ADR-0019).' },
+];
+
+/** Text shown in an input for a stored value. */
+function asText(value: number | string | null | undefined): string { return value === null || value === undefined ? '' : String(value); }
+
+/** One input bound to a field's kind and range. */
+export function ConfigInput({ field, value, onChange }: { field: ConfigField; value: string; onChange: (value: string) => void }) {
+  const label = field.min !== undefined ? `${field.label} (${field.min}–${field.max})` : field.label;
+  return <Field label={label} hint={field.description}>
+    {field.kind === 'enum'
+      ? <select value={value} onChange={e => onChange(e.target.value)}>{field.options?.map(option => <option key={option} value={option}>{option}</option>)}</select>
+      : <input type="number" inputMode="decimal" value={value} min={field.min} max={field.max} step={field.kind === 'integer' ? 1 : 'any'} onChange={e => onChange(e.target.value)}/>}
+  </Field>;
+}
+
+/** Processing configuration: grouped form with revision check, change note and history. */
+export function ProcessingConfigPage() {
+  const { mode } = usePreferences();
+  const query = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal) });
+  return <>
+    <PageHeading title="Processing configuration" description="New runs copy these values into their parameters. Runs already created keep the values they started with."/>
+    <QueryState query={query}>{query.data && <ConfigForm key={query.data.revision} config={query.data}/>}</QueryState>
+    {query.data && <ConfigHistory/>}
+  </>;
+}
+
+/** The editable form of one configuration revision. */
+function ConfigForm({ config }: { config: ProcessingConfig }) {
+  const { mode } = usePreferences(), client = useQueryClient();
+  const initial = useMemo(() => Object.fromEntries(config.fields.map(f => [f.key, asText(config.values[f.key])])), [config]);
+  const [draft, setDraft] = useState(initial), [note, setNote] = useState(''), [error, setError] = useState<string | null>(null);
+  const kinds = Object.fromEntries(config.fields.map(f => [f.key, f.kind]));
+  const { changes, invalid } = changedValues(config.values, draft, kinds);
+  const changed = Object.keys(changes);
+  const save = useMutation({
+    mutationFn: () => configApi(mode).update(config.revision, changes, note.trim()),
+    onSuccess: saved => { client.setQueryData(['pipeline', mode, 'config'], saved); void client.invalidateQueries({ queryKey: ['pipeline', mode, 'config-history'] }); },
+  });
+  function submit() {
+    if (invalid) { setError(`${config.fields.find(f => f.key === invalid)?.label ?? invalid} must be a number.`); return; }
+    setError(null);
+    save.mutate();
+  }
+  return <>
+    <Panel title={`Revision ${config.revision}`} description={`Last changed ${date(config.updated_at)}${config.note ? ` · “${config.note}”` : ''}. The server checks the revision, so a change made elsewhere meanwhile is not overwritten.`}>
+      <p className="muted">Embedding and LLM settings stay in the Processor environment: changing the embedding model would make cached embeddings and existing topics incomparable.</p>
+    </Panel>
+    {configGroups.map(group => <Panel key={group.id} title={group.title} description={group.description}>
+      <div className="form-grid">{config.fields.filter(f => f.group === group.id).map(f => <ConfigInput key={f.key} field={f} value={draft[f.key] ?? ''} onChange={value => setDraft({ ...draft, [f.key]: value })}/>)}</div>
+    </Panel>)}
+    <Panel title="Save changes" description={changed.length ? `${changed.length} changed: ${changed.map(key => config.fields.find(f => f.key === key)?.label ?? key).join(', ')}.` : 'No changes yet.'}>
+      <Field label="Why (kept in the history)"><input value={note} maxLength={500} onChange={e => setNote(e.target.value)} placeholder="For example: fewer tiny topics after the 66k backtest"/></Field>
+      {error && <Notice>{error}</Notice>}
+      <ErrorBox error={save.error}/>
+      <div className="form-actions">
+        <Button variant="secondary" disabled={!changed.length || save.isPending} onClick={() => { setDraft(initial); setError(null); save.reset(); }}><RotateCcw size={15}/>Discard</Button>
+        <Button busy={save.isPending} disabled={!changed.length && !invalid} onClick={submit}><Save size={15}/>Save as revision {config.revision + 1}</Button>
+      </div>
+    </Panel>
+  </>;
+}
+
+/** Configuration history, newest first. */
+function ConfigHistory() {
+  const { mode } = usePreferences();
+  const query = useQuery({ queryKey: ['pipeline', mode, 'config-history'], queryFn: ({ signal }) => configApi(mode).history(signal) });
+  return <Panel title="History" description="Every saved change with its values before and after.">
+    <QueryState query={query}>{query.data && (query.data.length ? <div className="table-wrap"><table><thead><tr><th>Revision</th><th>When</th><th>Changes</th><th>Why</th></tr></thead><tbody>
+      {query.data.map(entry => <tr key={entry.id}><td>{entry.revision}</td><td className="nowrap">{date(entry.at)}</td>
+        <td><ul className="plain-list">{entry.changes.map(change => <li key={change.key}><code>{change.key}</code> {String(change.before ?? '—')} → <strong>{String(change.after)}</strong></li>)}</ul></td>
+        <td>{entry.note || '—'}</td></tr>)}
+    </tbody></table></div> : <Empty title="No changes yet" description="Revision 1 holds the values the server started with."/>)}</QueryState>
+  </Panel>;
+}
+
+/** One override row as typed. */
+interface OverrideRow { key: string; value: string }
+
+/**
+ * Optional per-run parameter overrides for manual runs; the stored configuration is not changed.
+ *
+ * @param rows Current rows.
+ * @param onChange Receives the new rows.
+ */
+export function RunOverrides({ rows, onChange }: { rows: OverrideRow[]; onChange: (rows: OverrideRow[]) => void }) {
+  const { mode } = usePreferences();
+  const query = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal), enabled: mode !== 'demo' });
+  if (mode === 'demo' || !query.data) return null;
+  const config = query.data, used = new Set(rows.map(row => row.key));
+  const free = config.fields.filter(f => !used.has(f.key));
+  return <details className="run-overrides" open={rows.length > 0}>
+    <summary>Override parameters for this run only ({rows.length})</summary>
+    {rows.map((row, index) => { const f = config.fields.find(item => item.key === row.key)!; return <div key={row.key} className="override-row">
+      <ConfigInput field={f} value={row.value} onChange={value => onChange(rows.map((r, i) => i === index ? { ...r, value } : r))}/>
+      <Button variant="ghost" onClick={() => onChange(rows.filter((_, i) => i !== index))}>Remove</Button>
+    </div>; })}
+    {free.length > 0 && <Field label="Add a parameter"><select value="" onChange={e => { const f = config.fields.find(item => item.key === e.target.value); if (f) onChange([...rows, { key: f.key, value: asText(config.values[f.key]) }]); }}>
+      <option value="">Choose…</option>{configGroups.map(group => <optgroup key={group.id} label={group.title}>{free.filter(f => f.group === group.id).map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</optgroup>)}
+    </select></Field>}
+  </details>;
+}
+
+/**
+ * Turn override rows into the request map, or name the first row whose number is invalid.
+ *
+ * @param rows Override rows.
+ * @param fields Field descriptions from the configuration.
+ * @returns Typed overrides or the label of an invalid row.
+ */
+export function overrideValues(rows: OverrideRow[], fields: ConfigField[]): { parameters: Record<string, number | string>; invalid: string | null } {
+  const parameters: Record<string, number | string> = {};
+  for (const row of rows) {
+    const f = fields.find(item => item.key === row.key);
+    if (!f) continue;
+    if (f.kind === 'enum') { parameters[row.key] = row.value; continue; }
+    const value = Number(row.value);
+    if (row.value.trim() === '' || !Number.isFinite(value)) return { parameters: {}, invalid: f.label };
+    parameters[row.key] = value;
+  }
+  return { parameters, invalid: null };
+}

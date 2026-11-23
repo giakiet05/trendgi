@@ -9,7 +9,11 @@ import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Not
 import { palette } from '../../components/charts';
 import { kindIcons, stepIcons } from './icons';
 import { OffsetResetPanel } from './offset-reset';
+import { overrideValues, RunOverrides } from './config';
+import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
+import { runLogsApi } from '../../data/run-logs-api';
+import { RunLogPanel, useRunLog } from '../runs/run-log';
 import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
@@ -155,23 +159,28 @@ function StartActions({ disabled }: { disabled: boolean }) {
   const { mode } = usePreferences(), client = useQueryClient(), navigate = useNavigate();
   const [open, setOpen] = useState(false), [evaluateOpen, setEvaluateOpen] = useState(false), [at, setAt] = useState('');
   const [from, setFrom] = useState(''), [until, setUntil] = useState(''), [selected, setSelected] = useState<Source[]>([]);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null), [overrides, setOverrides] = useState<{ key: string; value: string }[]>([]);
+  const config = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal), enabled: mode !== 'demo' && (open || evaluateOpen) });
   const create = useMutation({
-    mutationFn: ({ kind, criteria, evaluatedAt = null }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1]; evaluatedAt?: string | null }) =>
-      pipelineApi(mode).create(kind, criteria, uuid(), evaluatedAt),
+    mutationFn: ({ kind, criteria, evaluatedAt = null, parameters }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1]; evaluatedAt?: string | null; parameters?: Record<string, number | string> }) =>
+      pipelineApi(mode).create(kind, criteria, uuid(), evaluatedAt, parameters),
     onSuccess: run => { setOpen(false); setEvaluateOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/processing/runs/${run.id}`); },
   });
   /** Evaluate trends at a past time T (backtest); T must not be earlier than the last completed evaluation. */
   function evaluate() {
     if (!at || Date.parse(at) > Date.now()) { create.reset(); setFormError('Choose an evaluation time that is not in the future.'); return; }
+    const { parameters, invalid } = overrideValues(overrides, config.data?.fields ?? []);
+    if (invalid) { create.reset(); setFormError(`${invalid} must be a number.`); return; }
     setFormError(null);
-    create.mutate({ kind: 'EVALUATE', criteria: null, evaluatedAt: new Date(at).toISOString() });
+    create.mutate({ kind: 'EVALUATE', criteria: null, evaluatedAt: new Date(at).toISOString(), parameters });
   }
   /** Validate the window locally before sending; the server validates again. */
   function reprocess() {
     if (!from || !until || Date.parse(from) >= Date.parse(until)) { create.reset(); setFormError('Choose a start earlier than the end.'); return; }
+    const { parameters, invalid } = overrideValues(overrides, config.data?.fields ?? []);
+    if (invalid) { create.reset(); setFormError(`${invalid} must be a number.`); return; }
     setFormError(null);
-    create.mutate({ kind: 'REPROCESS', criteria: { sources: selected.length ? selected : null, last_seen_from: new Date(from).toISOString(), last_seen_until: new Date(until).toISOString() } });
+    create.mutate({ kind: 'REPROCESS', criteria: { sources: selected.length ? selected : null, last_seen_from: new Date(from).toISOString(), last_seen_until: new Date(until).toISOString() }, parameters });
   }
   return <div className="row-actions">
     <Button busy={create.isPending && !open} disabled={disabled || create.isPending} onClick={() => create.mutate({ kind: 'INGEST', criteria: null })}><Play size={15}/>Run ingest</Button>
@@ -180,6 +189,7 @@ function StartActions({ disabled }: { disabled: boolean }) {
     {!open && !evaluateOpen && <ErrorBox error={create.error}/>}
     <Modal open={evaluateOpen} onOpenChange={value => { if (!create.isPending) setEvaluateOpen(value); }} title="Evaluate trends at a time" description="Run only the Processing stage at time T on stored documents. Times must increase from one evaluation to the next.">
       <Field label="Evaluation time T"><input type="datetime-local" value={at} onChange={e => setAt(e.target.value)}/></Field>
+      <RunOverrides rows={overrides} onChange={setOverrides}/>
       {formError && <Notice>{formError}</Notice>}
       <ErrorBox error={create.error}/>
       <div className="form-actions"><Button variant="secondary" disabled={create.isPending} onClick={() => setEvaluateOpen(false)}>Close</Button><Button busy={create.isPending} onClick={evaluate}>Start evaluation</Button></div>
@@ -190,6 +200,7 @@ function StartActions({ disabled }: { disabled: boolean }) {
         <Field label="Last seen until"><input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)}/></Field>
       </div>
       <fieldset className="check-group"><legend>Sources (none selected = all)</legend>{sources.map(source => <CheckField key={source} label={sourceNames[source]} value={selected.includes(source)} onChange={value => setSelected(value ? [...selected, source] : selected.filter(s => s !== source))}/>)}</fieldset>
+      <RunOverrides rows={overrides} onChange={setOverrides}/>
       {formError && <Notice>{formError}</Notice>}
       <ErrorBox error={create.error}/>
       <div className="form-actions"><Button variant="secondary" disabled={create.isPending} onClick={() => setOpen(false)}>Close</Button><Button busy={create.isPending} onClick={reprocess}>Start reprocess</Button></div>
@@ -232,6 +243,7 @@ function RunView({ run }: { run: PipelineRun }) {
       </section>)}</div>
     </Panel>
     {focus && <StepDetail run={run} step={focus}/>}
+    {focus && <StepLog run={run} step={focus}/>}
     <Panel title={({ INGEST: 'Sealed Kafka input', REPROCESS: 'Reprocess window', EVALUATE: 'Evaluation time' } as const)[run.kind]} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>
       {run.kind === 'EVALUATE' ? <dl className="definition-list"><dt>Evaluated at (T)</dt><dd>{date(run.sealed?.evaluated_at ?? run.evaluated_at)}</dd></dl> : run.kind === 'INGEST' ? (run.sealed?.offsets.length ? <div className="table-wrap"><table><thead><tr><th>Source</th><th>Partition</th><th>Start</th><th>End (exclusive)</th><th className="numeric">Records</th></tr></thead><tbody>
         {run.sealed.offsets.map(o => { const source = sources.find(s => o.topic === `raw-${s}`); return <tr key={`${o.topic}-${o.partition}`}><td>{source ? <SourceBadge source={source}/> : <code>{o.topic}</code>}</td><td>{o.partition}</td><td>{number(o.start_offset)}</td><td>{number(o.end_offset)}</td><td className="numeric strong">{number(o.end_offset - o.start_offset)}</td></tr>; })}
@@ -258,6 +270,14 @@ function StepDetail({ run, step }: { run: PipelineRun; step: PipelineStep }) {
       </tbody></table></div> : <Empty title="Not dispatched yet" description="The step starts after the previous step completes and the run is not paused."/>}
     </Panel>
   </div>;
+}
+
+/** Log lines of one step across its attempts, followed while the step can still write. */
+function StepLog({ run, step }: { run: PipelineRun; step: PipelineStep }) {
+  const { mode } = usePreferences();
+  const active = isActiveRun(run.status) && (step.status === 'RUNNING' || step.status === 'CANCEL_REQUESTED');
+  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit, step: step.name }, signal), active, `${mode}:${run.id}:${step.name}`);
+  return <RunLogPanel title={`${stepLabel(step.name)} · log`} {...log} active={active} showScope={step.attempts.length > 1}/>;
 }
 
 const actionLabels: Record<PipelineAction, string> = { pause: 'Pause after this step', resume: 'Resume', cancel: 'Cancel run', retry: 'Retry failed step' };

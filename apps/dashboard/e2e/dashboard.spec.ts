@@ -6,7 +6,7 @@ import { itemTitle } from '../src/lib/format';
 async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
 
 /** Read only synthetic browser fixtures, never real service credentials. */
-async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v9'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v9')!));}
+async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v10'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v10')!));}
 
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});
@@ -20,7 +20,7 @@ test.describe('complete demo workspace',()=>{
       await page.getByLabel('Collect targets').selectOption(scope);
       if(scope==='KEYWORDS') await page.screenshot({path:'test-results/run-scope-selector.png',fullPage:true});
       await page.getByRole('button',{name:'Simulate run',exact:true}).click();
-      await expect(page).toHaveURL(/\/admin\/runs\//);
+      await expect(page).toHaveURL(/\/admin\/scrapers\/runs\//);
       const run=(await demoData(page)).runs.find(r=>r.id===page.url().split('/').at(-1))!;
       expect(run.target_scope).toBe(scope);expect(run.counts.targets_requested).toBe(count);
       await expect(page.locator('dt').filter({hasText:'Target scope'})).toBeVisible();
@@ -107,8 +107,8 @@ test.describe('complete demo workspace',()=>{
     await page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Seed channels',exact:true})}).screenshot({path:'test-results/seed-action-colors.png'});
     await page.goto('/admin/scrapers/threads?section=keywords');await page.getByRole('button',{name:'Add keyword',exact:true}).click();await page.getByLabel('Keyword',{exact:true}).fill('  BROWSER   QUERY ');await page.getByRole('button',{name:'Add keyword',exact:true}).last().click();await expect(page.getByText('browser query',{exact:true})).toBeVisible();
     await page.goto('/admin/scrapers/news?section=keywords');await expect(page.getByRole('heading',{name:'News does not support keywords'})).toBeVisible();
-    await page.getByRole('button',{name:'Run now'}).click();await page.getByRole('button',{name:'Simulate run',exact:true}).click();await expect(page).toHaveURL(/\/admin\/runs\//);await expect(page.getByText('Completed',{exact:true}).first()).toBeVisible({timeout:12000});
-    await page.goto('/admin/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(4);
+    await page.getByRole('button',{name:'Run now'}).click();await page.getByRole('button',{name:'Simulate run',exact:true}).click();await expect(page).toHaveURL(/\/admin\/scrapers\/runs\//);await expect(page.getByText('Completed',{exact:true}).first()).toBeVisible({timeout:12000});
+    await page.goto('/admin/scrapers/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(4);
   });
 
   test('separates topics into Events, General, and Noise tabs with human category review',async({page})=>{
@@ -240,12 +240,12 @@ test.describe('live failure boundaries',()=>{
   test('keeps backend failure visible without substituting demo summaries',async({page})=>{
     await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
     await page.route('**/api/v1/scrapers',route=>route.fulfill({status:503,json:{success:false,error:{code:'DATABASE_UNAVAILABLE',message:'Database unavailable',request_id:'browser-failure'}}}));
-    await page.goto('/admin/scrapers');await expect(page.getByRole('alert')).toContainText('DATABASE_UNAVAILABLE');await expect(page.getByRole('alert')).toContainText('browser-failure');await expect(page.locator('.scraper-card')).toHaveCount(0);
+    await page.goto('/admin/scrapers');const failure=page.getByRole('alert').filter({hasText:'DATABASE_UNAVAILABLE'});await expect(failure).toBeVisible();await expect(failure).toContainText('browser-failure');await expect(page.locator('.scraper-card')).toHaveCount(0);
   });
   test('shows an unconfigured source and handles non-JSON backend responses',async({page})=>{
     await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
     await page.route('**/api/v1/scrapers/news/config',route=>route.fulfill({status:404,json:{success:false,error:{code:'SCRAPER_NOT_FOUND',message:'Missing configuration'}}}));
     await page.goto('/admin/scrapers/news');await expect(page.getByRole('heading',{name:'Not configured'})).toBeVisible();await expect(page.getByRole('button',{name:'Run now'})).toBeDisabled();
-    await page.route('**/api/v1/scrapers',route=>route.fulfill({status:502,contentType:'text/html',body:'<html>Bad gateway</html>'}));await page.goto('/admin/scrapers');await expect(page.getByRole('alert')).toContainText('INVALID_RESPONSE');
+    await page.route('**/api/v1/scrapers',route=>route.fulfill({status:502,contentType:'text/html',body:'<html>Bad gateway</html>'}));await page.goto('/admin/scrapers');await expect(page.getByRole('alert').filter({hasText:'INVALID_RESPONSE'}).first()).toBeVisible();
   });
 });

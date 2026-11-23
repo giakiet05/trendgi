@@ -22,6 +22,7 @@ from trend_processor.steps.store_observations import StoreObservationsStep
 from trend_processor.storage.kafka_offsets import KafkaWatermarks
 from trend_processor.storage.mongo import connect, ensure_indexes
 from trend_processor.storage.processing import ensure_processing_indexes
+from trend_processor.storage.run_logs import ensure_run_log_indexes, pipeline_run_log
 from trend_processor.worker.api import WorkerRuntime
 from trend_processor.worker.jobs import JobManager
 from trend_processor.worker.schemas import JobStep
@@ -45,6 +46,7 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
     client = connect(settings.mongo)
     ensure_indexes(client[settings.mongo.database])
     ensure_processing_indexes(client[settings.mongo.database])
+    ensure_run_log_indexes(client[settings.mongo.database])
     kafka = KafkaWatermarks(settings.kafka_bootstrap_servers, settings.kafka_timeout_seconds)
     spark = SparkProvider(settings, settings.spark_idle_seconds)
     manager = JobManager({
@@ -60,7 +62,8 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
         JobStep.ANALYZE_TOPICS: AnalyzeTopicsStep(settings),
         JobStep.EVALUATE_TRENDS: EvaluateTrendsStep(settings),
         JobStep.ANALYZE_TRENDS: AnalyzeTrendsStep(settings),
-    }, PREPROCESSING_VERSION, on_cancel=spark.cancel, on_idle=spark.stop_if_idle)
+    }, PREPROCESSING_VERSION, on_cancel=spark.cancel, on_idle=spark.stop_if_idle,
+       run_log=pipeline_run_log(client[settings.mongo.database]))
 
     def check_dependencies() -> list[str]:
         """Return names of unreachable dependencies."""

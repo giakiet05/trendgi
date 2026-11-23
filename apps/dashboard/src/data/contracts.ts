@@ -58,8 +58,12 @@ export type TopicTab = TopicCategory | 'UNANALYZED';
 export interface TopicCategoryOverride { value: TopicCategory; updated_at: string }
 /** ANALYZE_TOPICS result: Vietnamese name, detailed summary, key points, coherence and scope with probabilities; `flagged` marks a likely junk cluster. */
 export interface TopicAnalysis { name: string | null; summary: string | null; key_points?: string[]; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; flagged: boolean | null; model: string; analyzed_at: string }
+/** Why a human hid a topic from the topic lists. */
+export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
+/** A manual hide of a topic; reversible with unhide, recorded in the action history. */
+export interface TopicHidden { reason: HideReason; note: string; at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null }
 /** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
 export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
@@ -82,7 +86,18 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null }
+/** Why a human dismissed a trend. */
+export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
+/** A manual dismissal of a trend; `status_before` is restored by the restore action. */
+export interface TrendDismissal { reason: DismissReason; note: string; at: string; status_before: TrendStatus }
+/** Ground-truth label a human gave a trend, exported for evaluation. */
+export type TrendLabelValue = 'CONFIRMED' | 'FALSE_ALARM';
+export interface TrendLabel { value: TrendLabelValue; note: string; at: string }
+/** Subject kind of a manual action. */
+export type ActionSubject = 'TOPIC' | 'TREND';
+/** One manual action with the state before and after it (`GET /api/v1/analytics/actions`), newest first. */
+export interface ManualAction { id: string; subject: ActionSubject; subject_id: string; action: string; reason: string | null; note: string | null; before: unknown; after: unknown; at: string }
 /** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
@@ -127,3 +142,21 @@ export interface OffsetReset { id: string; requested_at: string; target: 'time' 
 export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 /** A backtest series: EVALUATE runs at past times in its own topic namespace (`name`). */
 export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
+/** Severity of a stored run log line (INFO and above are stored). */
+export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
+/** One log line of a pipeline or scraper run (ADR-0021). */
+export interface RunLogEntry { id: string; run_id: string; kind: 'PIPELINE' | 'SCRAPER'; step?: string; attempt?: number; target?: string; at: string; level: LogLevel; logger?: string; message: string; fields?: Record<string, unknown>; exception: string | null }
+/** Lines after a cursor; `next` is the cursor for the following read and stays put when nothing new arrived. */
+export interface RunLogPage { items: RunLogEntry[]; next: string }
+/** Filters of the run log endpoints. */
+export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }
+/** One editable processing parameter with its accepted range (v0.5 round 2). */
+export interface ConfigField { key: string; group: 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
+/** Processing configuration new runs snapshot, with its editable fields and their current values. */
+export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
+/** One configuration revision with what changed. */
+export interface ConfigRevision { id: string; revision: number; changes: { key: string; before: unknown; after: unknown }[]; note: string; at: string }
+/** Spread numbers of a trend from EVALUATE_TRENDS (v0.5 round 3); shares are 0–1, null when unknown. */
+export interface TrendDynamics { evaluated_at: string; window_hours: number; first_post_at: string; first_source: Source; posts: number; channels: number;
+  windows: { start: string; posts: number; channels: number; new_channels: number }[]; outside_seed_share: number | null;
+  source_shares: Partial<Record<Source, number>>; top_channels: { channel: string; posts: number }[]; top_channels_share: number | null; engagement_change: null }

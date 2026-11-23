@@ -1,5 +1,5 @@
 import { v7 as uuid } from 'uuid';
-import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type Source, type TopicAnalysis, type TopicCoherence, type TopicDetection, type Trend, type TrendStatus } from './contracts';
+import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type Source, type TopicAnalysis, type TopicCoherence, type TopicDetection, type Topic, type Trend, type TrendStatus } from './contracts';
 import { demoPipelineRuns } from './demo-pipeline';
 
 const names = ['Metro và nhịp sống đô thị', 'Du lịch xanh cuối năm', 'Cà phê Việt và câu chuyện bản địa', 'Thanh toán không tiền mặt', 'Giáo dục kỹ năng số', 'An toàn thông tin cá nhân', 'Chợ phiên của người trẻ', 'Không gian đọc trong thành phố', 'Âm nhạc độc lập', 'Thói quen sống khỏe', 'Giao thông giờ cao điểm', 'Sản phẩm tái chế'];
@@ -54,7 +54,7 @@ export function createDemoState(clock = new Date()): DemoState {
     reasons: index === 4 || index === 11 ? ['Not enough comparable observation windows.', 'Coverage is unknown for one source.'] : ['Activity observed across multiple windows.', 'Discussion includes independent authors.'],
     coverage: index === 4 || index === 11 ? 'Insufficient coverage for cross-source comparison.' : 'Three platforms have completed collection in the observation window.',
     detection: demoDetection(index, j),
-  })), analysis: demoTopicAnalysis(name, index, at(index * .2)) }));
+  })), analysis: demoTopicAnalysis(name, index, at(index * .2)), hidden: null as Topic['hidden'] }));
   const items = names.flatMap((name, index) => Array.from({ length: 6 }, (_, i) => {
     const source: Source = sources[(index + i) % 4];
     return { id: uuid(), source, title: i % 3 === 0 ? null : `${name}: góc nhìn ${i + 1}`, text: `Nội dung minh họa về ${name.toLocaleLowerCase('vi')}. Một góc nhìn từ cộng đồng với các câu chuyện, trải nghiệm và thảo luận liên quan. Đây là data tổng hợp dành cho bản demo, không phải bài đăng đã được thu thập.`,
@@ -72,6 +72,7 @@ export function createDemoState(clock = new Date()): DemoState {
     topic.sample_ids = members.slice(3);
   }
   const trends = names.map((name, index) => ({ id: uuid(), topic_id: topicIds[index], title: name, status: trendStates[index], created_at: at(180 + index * 2), updated_at: at(index * .2),
+    dismissed_by: null as Trend['dismissed_by'], dismissal: null as Trend['dismissal'], label: null as Trend['label'],
     observations: Array.from({ length: 8 }, (_, j) => ({ at: at((7 - j) * 6 + index * .2), status: j < 2 ? 'CANDIDATE' as const : trendStates[index], detection: demoDetection(index, j), items: 22 + index * 3 + j * 9, sources: { threads: 10 + j * 3, tiktok: 8 + j * 2, youtube: 4 + j, news: j * 3 }, reasons: index === 4 || index === 11 ? ['WAITING_FOR_DATA'] : ['TREND_DETECTED'] })),
     evidence_ids: items.filter(item => item.topic_id === topicIds[index]).slice(0, 4).map(item => item.id),
     analysis: index === 4 || index === 11 ? null : {
@@ -93,11 +94,22 @@ export function createDemoState(clock = new Date()): DemoState {
   prior.observations = prior.observations.map((o, i) => ({ ...o, at: at(300 - i * 6), status: 'ENDED' }));
   trends.push(prior);
   // Lifecycle v2 demo: the third trend cooled down after a first wave and heated up again, so it keeps its id with wave 2.
-  const revived = trends[2] as typeof trends[number] & Pick<Trend, 'wave' | 'waves' | 'share_24h'>;
+  const revived = trends[2] as typeof trends[number] & Pick<Trend, 'wave' | 'waves' | 'share_24h' | 'pre_trend_share' | 'dynamics'>;
   revived.wave = 2;
   revived.share_24h = .034;
+  revived.pre_trend_share = .008;
+  // Spread numbers as EVALUATE_TRENDS stores them (v0.5 round 3); 8 windows of 6 hours ending now.
+  revived.dynamics = { evaluated_at: at(0), window_hours: 6, first_post_at: at(152), first_source: 'news', posts: 186, channels: 41,
+    windows: Array.from({ length: 8 }, (_, j) => ({ start: at((8 - j) * 6), posts: [4, 6, 5, 9, 18, 31, 44, 38][j], channels: [3, 4, 4, 6, 10, 15, 19, 17][j], new_channels: [1, 1, 0, 2, 5, 7, 6, 3][j] })),
+    outside_seed_share: .62, source_shares: { tiktok: .48, threads: .22, youtube: .18, news: .12 },
+    top_channels: [{ channel: 'tiktok:vtv24news', posts: 21 }, { channel: 'news:vnexpress', posts: 14 }, { channel: 'youtube:thanhnien', posts: 9 }], top_channels_share: .24, engagement_change: null };
   revived.waves = [{ wave: 1, started_at: at(150), peak_at: at(132), peak_share: .052 }, { wave: 2, started_at: at(36), peak_at: at(6), peak_share: .041 }];
   revived.observations = revived.observations.map((o, j) => ({ ...o, wave: 2, share_24h: .012 + j * .004 }));
+  // Manual review demo: one topic hidden as out of scope, one trend dismissed by a user, one trend confirmed.
+  topics[7].hidden = { reason: 'OUT_OF_SCOPE', note: 'Not relevant to the monitored domain.', at: at(3) };
+  trends[8].dismissed_by = 'USER';
+  trends[8].dismissal = { reason: 'NOT_AN_EVENT', note: '', at: at(2), status_before: 'RISING' };
+  trends[0].label = { value: 'CONFIRMED', note: 'Matches news coverage.', at: at(1) };
   const runs = sources.flatMap((source, index) => ['COMPLETED', 'COMPLETED', 'UNKNOWN'].map((state, j) => ({ id: uuid(), command_id: uuid(), scraper_poll_id: j === 2 ? null : uuid(), source, trigger: 'MANUAL' as const, status: state as 'COMPLETED' | 'UNKNOWN', health_status: j === 2 ? null : index === 1 ? 'DEGRADED' as const : 'HEALTHY' as const, config_revision: 1, requested_at: at(j * 12 + index), started_at: at(j * 12 + index), finished_at: at(j * 12 + index - .05), counts: { targets_requested: 3, targets_failed: index === 1 ? 1 : 0, items_published: j === 2 ? 0 : 74 + index * 29 }, error: j === 2 ? { code: 'POLL_UNAVAILABLE', message: 'The outcome could not be confirmed after the scraper restarted.' } : null })));
   return { version: 6, configs, seeds, proposals: demoProposals(topics, at), keywords: sources.filter(s => s !== 'news').flatMap(source => names.slice(0, 5).map((query, index) => ({ id: uuid(), source, query: query.toLocaleLowerCase('vi'), is_active: index !== 4, origin: { type: index === 1 ? 'TOPIC' as const : 'USER' as const, topic_id: index === 1 ? topicIds[1] : null }, created_at: at(120), updated_at: at(1) }))), runs, topics, trends, items, pipelineRuns: demoPipelineRuns(at), updated_at: at(0) };
 }

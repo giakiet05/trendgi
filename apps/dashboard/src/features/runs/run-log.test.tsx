@@ -1,0 +1,88 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PipelineRun, RunLogEntry, RunLogPage } from '../../data/contracts';
+import { demoPipelineLines, pageOf } from '../../data/run-logs-api';
+import { LOG_POLL_MS, RunLogPanel, targetProgress, useRunLog } from './run-log';
+
+/** Build a log line with sensible defaults. */
+function line(n: number, patch: Partial<RunLogEntry> = {}): RunLogEntry {
+  return { id: `l${String(n).padStart(4, '0')}`, run_id: 'r', kind: 'PIPELINE', step: 'EMBED_DOCUMENTS', attempt: 1, at: '2026-11-23T10:00:00Z', level: 'INFO', message: `line ${n}`, exception: null, ...patch };
+}
+
+/** Render the hook behind a minimal panel. */
+function Harness({ load, active }: { load: (after: string, limit: number, signal: AbortSignal) => Promise<RunLogPage>; active: boolean }) {
+  const log = useRunLog(load, active, 'key');
+  return <RunLogPanel title="Log" {...log} active={active}/>;
+}
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe('run log paging', () => {
+  it('applies cursor, step, target, level and limit like the server', () => {
+    const lines = [line(1), line(2, { level: 'WARNING' }), line(3, { step: 'ANALYZE_TOPICS', level: 'ERROR' }), line(4, { kind: 'SCRAPER', step: undefined, target: 'user' })];
+    expect(pageOf(lines, {}).items.map(l => l.id)).toEqual(['l0001', 'l0002', 'l0003', 'l0004']);
+    expect(pageOf(lines, { after: 'l0002' }).items.map(l => l.id)).toEqual(['l0003', 'l0004']);
+    expect(pageOf(lines, { step: 'EMBED_DOCUMENTS', level: 'WARNING' }).items.map(l => l.id)).toEqual(['l0002']);
+    expect(pageOf(lines, { target: 'user' }).items.map(l => l.id)).toEqual(['l0004']);
+    expect(pageOf(lines, { limit: 1 })).toEqual({ items: [lines[0]], next: 'l0001' });
+    expect(pageOf(lines, { after: 'l0004' })).toEqual({ items: [], next: 'l0004' });
+  });
+
+  it('synthesizes demo pipeline lines with a trace for failed attempts', () => {
+    const run = { id: 'run', stages: [{ name: 'PROCESSING', steps: [{ name: 'EMBED_DOCUMENTS', status: 'FAILED', attempts: [
+      { number: 1, job_id: 'j', status: 'FAILED', accepted_at: null, started_at: '2026-11-23T10:00:00Z', finished_at: '2026-11-23T10:01:00Z', progress: null, counts: null, error: { code: 'MODAL_UNAVAILABLE', message: 'encoder unreachable' } },
+    ] }] }] } as unknown as PipelineRun;
+    const lines = demoPipelineLines(run);
+    expect(lines.map(l => [l.level, l.message])).toEqual([['INFO', 'job started'], ['ERROR', 'job failed']]);
+    expect(lines[1].exception).toContain('encoder unreachable');
+  });
+});
+
+describe('target progress', () => {
+  it('marks targets done, failed with their code, or running', () => {
+    const progress = targetProgress([
+      line(1, { kind: 'SCRAPER', target: 'a', message: 'target_completed' }),
+      line(2, { kind: 'SCRAPER', target: 'b', level: 'WARNING', message: 'target_failed', fields: { error_code: 'CHALLENGE_REQUIRED' } }),
+      line(3, { kind: 'SCRAPER', target: undefined, fields: { target_id: 'c' }, message: 'feed_started' }),
+      line(4, { kind: 'SCRAPER', target: 'b', message: 'target_completed' }),
+      line(5, { kind: 'SCRAPER', target: undefined, message: 'poll_state_changed' }),
+    ]);
+    expect(progress).toEqual([
+      { target: 'a', status: 'DONE', code: null, lines: 1 },
+      { target: 'b', status: 'FAILED', code: 'CHALLENGE_REQUIRED', lines: 2 },
+      { target: 'c', status: 'RUNNING', code: null, lines: 1 },
+    ]);
+  });
+});
+
+describe('run log panel', () => {
+  it('reads all pages, follows an active run with the cursor and stops once finished', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const full = Array.from({ length: 500 }, (_, i) => line(i + 1));
+    const load = vi.fn(async (after: string): Promise<RunLogPage> => {
+      if (after === '') return { items: full, next: 'l0500' };
+      if (after === 'l0500' && load.mock.calls.length === 2) return { items: [], next: 'l0500' };
+      if (after === 'l0500') return { items: [line(501, { level: 'ERROR', message: 'job failed', exception: 'Traceback: boom' })], next: 'l0501' };
+      return { items: [], next: after };
+    });
+    const { rerender } = render(<Harness load={load} active/>);
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    expect(load.mock.calls.map(call => call[0])).toEqual(['', 'l0500']);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LOG_POLL_MS + 10); });
+    await waitFor(() => expect(screen.getByText('job failed')).toBeTruthy());
+    expect(screen.getByText('Stack trace')).toBeTruthy();
+    rerender(<Harness load={load} active={false}/>);
+    await waitFor(() => expect(screen.getByText('1 error')).toBeTruthy());
+    const calls = load.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(LOG_POLL_MS * 3); });
+    expect(load.mock.calls.length).toBe(calls);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ERROR' } });
+    expect(screen.queryByText('line 1')).toBeNull();
+    expect(screen.getByText('job failed')).toBeTruthy();
+  });
+
+  it('says when a finished run stored no lines', async () => {
+    render(<Harness load={async () => ({ items: [], next: '' })} active={false}/>);
+    await waitFor(() => expect(screen.getByText('No log lines yet')).toBeTruthy());
+  });
+});

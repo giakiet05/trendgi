@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
 
@@ -426,4 +427,75 @@ func TestRunFailedProgressPreservesPublication(t *testing.T) {
 	if err != nil || found.Status != model.RunFailed || found.HealthStatus == nil || *found.HealthStatus != "DEGRADED" || found.Counts.ItemsPublished != 4 || found.Error == nil {
 		t.Fatalf("failed run lost progress: %#v %v", found, err)
 	}
+}
+
+// loggingPollClient adds poll log pages to the fake poll client.
+type loggingPollClient struct {
+	*fakePollClient
+	pages  [][]runlogs.ScraperLine
+	afters []int64
+	err    error
+}
+
+// Logs returns the next configured page and records the requested cursor.
+func (c *loggingPollClient) Logs(_ context.Context, _ model.Source, _ string, after int64) ([]runlogs.ScraperLine, error) {
+	c.afters = append(c.afters, after)
+	if c.err != nil {
+		return nil, c.err
+	}
+	if len(c.pages) == 0 {
+		return nil, nil
+	}
+	page := c.pages[0]
+	c.pages = c.pages[1:]
+	return page, nil
+}
+
+// memoryLogStore keeps appended lines per run.
+type memoryLogStore struct {
+	lines map[string][]runlogs.ScraperLine
+	err   error
+}
+
+// LastScraperSeq returns the sequence of the last stored line.
+func (s *memoryLogStore) LastScraperSeq(_ context.Context, runID string) (int64, error) {
+	if lines := s.lines[runID]; len(lines) > 0 {
+		return lines[len(lines)-1].Seq, nil
+	}
+	return 0, nil
+}
+
+// AppendScraper stores lines or returns the configured failure.
+func (s *memoryLogStore) AppendScraper(_ context.Context, runID string, lines []runlogs.ScraperLine) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.lines[runID] = append(s.lines[runID], lines...)
+	return nil
+}
+
+// TestPullLogsCopiesPagesFromTheLastStoredLine resumes from the stored cursor and tolerates failures.
+func TestPullLogsCopiesPagesFromTheLastStoredLine(t *testing.T) {
+	service, _, base, _, _, _ := runHarness(t)
+	store := &memoryLogStore{lines: map[string][]runlogs.ScraperLine{"run-1": {{Seq: 4}}}}
+	client := &loggingPollClient{fakePollClient: base, pages: [][]runlogs.ScraperLine{{{Seq: 5}, {Seq: 6}}, {{Seq: 7}}}}
+	service.deps.Client, service.deps.Logs = client, store
+	run := model.ScraperRun{ID: "run-1", Source: model.SourceTikTok, ScraperPollID: new(runPollID)}
+	service.pullLogs(context.Background(), run)
+	if got := store.lines["run-1"]; len(got) != 4 || got[3].Seq != 7 {
+		t.Fatalf("expected lines up to seq 7, got %+v", got)
+	}
+	if len(client.afters) != 3 || client.afters[0] != 4 || client.afters[1] != 6 || client.afters[2] != 7 {
+		t.Fatalf("unexpected cursors %v", client.afters)
+	}
+	client.err = model.ErrScraperUnavailable
+	service.pullLogs(context.Background(), run)
+	client.err, store.err = nil, errors.New("mongo down")
+	client.pages = [][]runlogs.ScraperLine{{{Seq: 8}}}
+	service.pullLogs(context.Background(), run)
+	if got := store.lines["run-1"]; len(got) != 4 {
+		t.Fatalf("failed pulls must not store lines, got %d", len(got))
+	}
+	service.deps.Logs = nil
+	service.pullLogs(context.Background(), run)
 }
