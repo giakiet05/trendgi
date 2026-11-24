@@ -42,7 +42,7 @@ class BackendClient(Protocol):
 
 
 class HttpBackend:
-    """Minimal JSON client of `/api/v1/pipeline` (standard library only)."""
+    """Minimal JSON client of `/api/v1/admin/pipeline` (standard library only)."""
 
     def __init__(self, base_url: str, timeout: float = 30.0) -> None:
         """Store the Backend base URL, e.g. `http://server:8080`.
@@ -81,12 +81,12 @@ class HttpBackend:
         """Create an EVALUATE run with an idempotency key."""
 
         at = evaluated_at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-        return self._request("POST", "/api/v1/pipeline/runs", {"kind": "EVALUATE", "evaluated_at": at}, {"Idempotency-Key": key})
+        return self._request("POST", "/api/v1/admin/pipeline/runs", {"kind": "EVALUATE", "evaluated_at": at}, {"Idempotency-Key": key})
 
     def get_run(self, run_id: str) -> dict:
         """Fetch one run."""
 
-        return self._request("GET", f"/api/v1/pipeline/runs/{run_id}")
+        return self._request("GET", f"/api/v1/admin/pipeline/runs/{run_id}")
 
 
 def evaluation_times(start: datetime, end: datetime, step: timedelta) -> list[datetime]:

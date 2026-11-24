@@ -58,7 +58,7 @@ func TestGetConfigReturnsPublicEnvelope(t *testing.T) {
 	repository := &fakeConfigRepository{config: testConfig()}
 	router := newConfigTestRouter(t, repository)
 
-	recorder := performConfigRequest(t, router, http.MethodGet, "/api/v1/scrapers/threads/config", "", "")
+	recorder := performConfigRequest(t, router, http.MethodGet, "/api/v1/admin/scrapers/threads/config", "", "")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d: %s", recorder.Code, recorder.Body.String())
@@ -99,7 +99,7 @@ func TestReplaceConfigPreservesFalseAndNull(t *testing.T) {
 		"runtime_overrides":null
 	}`
 
-	recorder := performConfigRequest(t, router, http.MethodPut, "/api/v1/scrapers/threads/config", body, "application/json")
+	recorder := performConfigRequest(t, router, http.MethodPut, "/api/v1/admin/scrapers/threads/config", body, "application/json")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d: %s", recorder.Code, recorder.Body.String())
@@ -137,7 +137,7 @@ func TestReplaceConfigMapsRuntimeOverrides(t *testing.T) {
 		"runtime_overrides":{"seed_item_limit":100,"target_delay_seconds":0,"download_images":false}
 	}`
 
-	recorder := performConfigRequest(t, router, http.MethodPut, "/api/v1/scrapers/threads/config", body, "application/json")
+	recorder := performConfigRequest(t, router, http.MethodPut, "/api/v1/admin/scrapers/threads/config", body, "application/json")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d: %s", recorder.Code, recorder.Body.String())
@@ -183,7 +183,7 @@ func TestReplaceConfigRejectsInvalidJSONInputs(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			repository := &fakeConfigRepository{config: testConfig()}
 			router := newConfigTestRouter(t, repository)
-			recorder := performConfigRequest(t, router, http.MethodPut, "/api/v1/scrapers/threads/config", test.body, test.contentType)
+			recorder := performConfigRequest(t, router, http.MethodPut, "/api/v1/admin/scrapers/threads/config", test.body, test.contentType)
 
 			if recorder.Code != test.status {
 				t.Fatalf("expected status %d, got %d: %s", test.status, recorder.Code, recorder.Body.String())
@@ -217,10 +217,10 @@ func TestConfigHandlerMapsServiceErrors(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"unsupported source", http.MethodGet, "/api/v1/scrapers/facebook/config", nil, 404, "SCRAPER_NOT_FOUND"},
-		{"revision conflict", http.MethodPut, "/api/v1/scrapers/threads/config", model.ErrConfigRevisionConflict, 409, "CONFIG_REVISION_CONFLICT"},
-		{"database unavailable", http.MethodGet, "/api/v1/scrapers/threads/config", model.ErrDatabaseUnavailable, 503, "DATABASE_UNAVAILABLE"},
-		{"unexpected failure", http.MethodGet, "/api/v1/scrapers/threads/config", errors.New("sensitive storage detail"), 500, "INTERNAL_SERVER_ERROR"},
+		{"unsupported source", http.MethodGet, "/api/v1/admin/scrapers/facebook/config", nil, 404, "SCRAPER_NOT_FOUND"},
+		{"revision conflict", http.MethodPut, "/api/v1/admin/scrapers/threads/config", model.ErrConfigRevisionConflict, 409, "CONFIG_REVISION_CONFLICT"},
+		{"database unavailable", http.MethodGet, "/api/v1/admin/scrapers/threads/config", model.ErrDatabaseUnavailable, 503, "DATABASE_UNAVAILABLE"},
+		{"unexpected failure", http.MethodGet, "/api/v1/admin/scrapers/threads/config", errors.New("sensitive storage detail"), 500, "INTERNAL_SERVER_ERROR"},
 	}
 
 	for _, test := range tests {
@@ -275,7 +275,7 @@ func TestHTTPConstructorsRejectNilDependencies(t *testing.T) {
 
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
-	if err := scraperrouter.RegisterConfigRoutes(router.Group("/api/v1/scrapers/:source"), nil); err == nil {
+	if err := scraperrouter.RegisterConfigRoutes(router.Group("/api/v1/admin/scrapers/:source"), nil); err == nil {
 		t.Fatal("expected nil handler to be rejected")
 	}
 }
@@ -296,7 +296,7 @@ func newConfigTestRouter(t *testing.T, repository scraperservice.ConfigRepositor
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	router.Use(httpserver.RequestID())
-	if err := scraperrouter.RegisterConfigRoutes(router.Group("/api/v1/scrapers/:source"), handler); err != nil {
+	if err := scraperrouter.RegisterConfigRoutes(router.Group("/api/v1/admin/scrapers/:source"), handler); err != nil {
 		t.Fatalf("register config routes: %v", err)
 	}
 	return router

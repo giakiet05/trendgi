@@ -114,7 +114,7 @@ func (h *SeedChannelHandler) writeSeed(c *gin.Context, replace bool) {
 	status := http.StatusOK
 	if !replace {
 		status = http.StatusCreated
-		c.Header("Location", "/api/v1/scrapers/"+string(source)+"/seed-channels/"+seed.ID)
+		c.Header("Location", "/api/v1/admin/scrapers/"+string(source)+"/seed-channels/"+seed.ID)
 	}
 	httpserver.WriteSuccess(c, status, dto.NewSeedChannelResponse(seed))
 }

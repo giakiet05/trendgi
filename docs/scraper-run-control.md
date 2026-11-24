@@ -26,7 +26,7 @@ QUEUED / RUNNING / PAUSE_REQUESTED / PAUSED / RESUME_REQUESTED
 
 Các trạng thái chưa kết thúc đều giữ khóa source và được tracker theo dõi. Kết quả hoàn tất thực tế thắng lệnh đến muộn. `COMPLETED`, `FAILED`, `CANCELLED`, `UNKNOWN` không nhận ý định mới; retry chính xác một lệnh đã nhận vẫn trả snapshot hiện tại.
 
-Public API gồm `POST /api/v1/scrapers/runs/{run_id}/pause`, `/resume`, `/cancel`. Body đóng:
+Public API gồm `POST /api/v1/admin/scrapers/runs/{run_id}/pause`, `/resume`, `/cancel`. Body đóng:
 
 ```json
 {"expected_control_revision": 0}

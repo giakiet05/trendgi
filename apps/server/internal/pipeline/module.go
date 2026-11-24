@@ -15,16 +15,14 @@ import (
 	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/remote"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/service"
-	"github.com/giakiet05/thesis/apps/server/internal/schedule"
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // Module owns the wired handler and run tracker; the application owns the database client.
 type Module struct {
-	handler  *pipelinehttp.Handler
-	service  *service.Service
-	schedule *schedule.Plan
+	handler *pipelinehttp.Handler
+	service *service.Service
 }
 
 // scheduleCheckInterval is how often the INGEST schedule is checked for a due slot.
@@ -55,12 +53,17 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create processing config repository: %w", err)
 	}
+	schedules, err := pipelinemongo.NewScheduleRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create ingest schedule repository: %w", err)
+	}
 	worker, err := remote.NewWorkerClient(processor.URL, processor.RequestTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("create processor worker client: %w", err)
 	}
 	svc, err := service.New(runs, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval,
-		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing), Resets: resets, Backtests: backtests, Config: configs})
+		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing), Resets: resets, Backtests: backtests, Config: configs,
+		Schedule: schedules, IngestDefaults: IngestDefaults(processor.IngestSchedule)})
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline service: %w", err)
 	}
@@ -68,7 +71,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline handler: %w", err)
 	}
-	return &Module{handler: handler.WithDevMode(devMode), service: svc, schedule: processor.IngestSchedule}, nil
+	return &Module{handler: handler.WithDevMode(devMode), service: svc}, nil
 }
 
 // RegisterRoutes attaches the endpoints to the supplied `/pipeline` group.
@@ -79,14 +82,17 @@ func (m *Module) RegisterRoutes(group *gin.RouterGroup) error {
 	return pipelinehttp.RegisterRoutes(group, m.handler)
 }
 
-// Run reconciles active pipeline runs, and starts scheduled INGEST runs when configured, until ctx is cancelled.
+// Run reconciles active pipeline runs and starts scheduled INGEST runs while the stored schedule is enabled, until ctx is cancelled.
 func (m *Module) Run(ctx context.Context) {
 	var loops sync.WaitGroup
 	loops.Go(func() { m.service.Run(ctx) })
-	if m.schedule != nil {
-		loops.Go(func() { m.service.RunIngestSchedule(ctx, *m.schedule, scheduleCheckInterval) })
-	}
+	loops.Go(func() { m.service.RunIngestSchedule(ctx, scheduleCheckInterval) })
 	loops.Wait()
+}
+
+// IngestDefaults converts the PIPELINE_INGEST_* seed into the schedule stored on first read.
+func IngestDefaults(seed config.IngestScheduleSeed) model.IngestSchedule {
+	return model.IngestSchedule{Enabled: seed.Enabled, AnchorTime: seed.AnchorTime, IntervalMinutes: seed.IntervalMinutes, Timezone: seed.Timezone}
 }
 
 // ProcessingParameters converts configuration into the worker parameter snapshot; nil when Processing is disabled.

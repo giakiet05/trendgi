@@ -59,16 +59,16 @@ func TestAppKeywordProposalFlow(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	// TikTok already crawls the storm query; approval links it instead of failing.
-	existing, _ := appSeedRequest(t, server, "POST", "/api/v1/scrapers/tiktok/keywords", `{"query":"bão yagi","is_active":false}`, 201)
+	existing, _ := appSeedRequest(t, server, "POST", "/api/v1/admin/scrapers/tiktok/keywords", `{"query":"bão yagi","is_active":false}`, 201)
 	existingID := existing["data"].(map[string]any)["id"].(string)
 
-	listed, _ := appSeedRequest(t, server, "GET", "/api/v1/keyword-proposals?filter[status]=PENDING&page[size]=1", "", 200)
+	listed, _ := appSeedRequest(t, server, "GET", "/api/v1/admin/keyword-proposals?filter[status]=PENDING&page[size]=1", "", 200)
 	items := listed["data"].([]any)
 	if len(items) != 1 || items[0].(map[string]any)["query"] != "giá vàng hôm nay" || listed["meta"].(map[string]any)["page"].(map[string]any)["total_items"] != float64(2) {
 		t.Fatalf("pending list: %#v", listed)
 	}
 
-	base := "/api/v1/keyword-proposals/6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a10"
+	base := "/api/v1/admin/keyword-proposals/6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a10"
 	approved, _ := appSeedRequest(t, server, "POST", base+"/approve", `{"sources":["threads","tiktok"],"expected_revision":0}`, 200)
 	data := approved["data"].(map[string]any)
 	keywords := data["keywords"].([]any)
@@ -79,7 +79,7 @@ func TestAppKeywordProposalFlow(t *testing.T) {
 	if threads["created"] != true || tiktok["created"] != false || tiktok["keyword_id"] != existingID {
 		t.Fatalf("linked keywords: %#v", keywords)
 	}
-	threadKeywords, _ := appSeedRequest(t, server, "GET", "/api/v1/scrapers/threads/keywords?filter[origin]=TOPIC&filter[is_active]=true", "", 200)
+	threadKeywords, _ := appSeedRequest(t, server, "GET", "/api/v1/admin/scrapers/threads/keywords?filter[origin]=TOPIC&filter[is_active]=true", "", 200)
 	keyword := threadKeywords["data"].([]any)[0].(map[string]any)
 	if keyword["id"] != threads["keyword_id"] || keyword["query"] != "bão yagi" || keyword["origin"].(map[string]any)["topic_id"] != "topic-storm" {
 		t.Fatalf("topic keyword: %#v", keyword)
@@ -92,18 +92,18 @@ func TestAppKeywordProposalFlow(t *testing.T) {
 		t.Fatalf("conflict code: %#v", conflict)
 	}
 
-	gold := "/api/v1/keyword-proposals/6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a11"
+	gold := "/api/v1/admin/keyword-proposals/6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a11"
 	appSeedRequest(t, server, "POST", gold+"/reject", `{"expected_revision":3}`, 409)
 	rejected, _ := appSeedRequest(t, server, "POST", gold+"/reject", `{"expected_revision":0}`, 200)
 	if rejected["data"].(map[string]any)["status"] != "REJECTED" {
 		t.Fatalf("rejection: %#v", rejected)
 	}
-	appSeedRequest(t, server, "POST", "/api/v1/keyword-proposals/6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a12/reject", `{"expected_revision":0}`, 404)
-	appSeedRequest(t, server, "POST", "/api/v1/keyword-proposals/nope/approve", `{"sources":["threads"],"expected_revision":0}`, 400)
+	appSeedRequest(t, server, "POST", "/api/v1/admin/keyword-proposals/6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a12/reject", `{"expected_revision":0}`, 404)
+	appSeedRequest(t, server, "POST", "/api/v1/admin/keyword-proposals/nope/approve", `{"sources":["threads"],"expected_revision":0}`, 400)
 	appSeedRequest(t, server, "POST", gold+"/approve", `{"sources":["news"],"expected_revision":1}`, 422)
 
 	for status, total := range map[string]float64{"PENDING": 0, "APPROVED": 1, "REJECTED": 1} {
-		page, _ := appSeedRequest(t, server, "GET", "/api/v1/keyword-proposals?filter[status]="+status, "", 200)
+		page, _ := appSeedRequest(t, server, "GET", "/api/v1/admin/keyword-proposals?filter[status]="+status, "", 200)
 		if page["meta"].(map[string]any)["page"].(map[string]any)["total_items"] != total {
 			t.Errorf("%s total: %#v", status, page["meta"])
 		}

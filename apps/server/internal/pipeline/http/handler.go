@@ -19,6 +19,8 @@ type Service interface {
 	GetConfig(context.Context) (model.ProcessingConfig, error)
 	UpdateConfig(context.Context, int64, map[string]any, string) (model.ProcessingConfig, error)
 	ConfigHistory(context.Context) ([]model.ConfigRevision, error)
+	GetSchedule(context.Context) (model.IngestScheduleView, error)
+	UpdateSchedule(context.Context, int64, model.IngestSchedule) (model.IngestScheduleView, error)
 	GetRun(context.Context, string) (model.PipelineRun, error)
 	ListRuns(context.Context, model.RunListOptions) (model.Page[model.PipelineRun], error)
 	Control(context.Context, string, string, int64) (model.PipelineRun, error)
@@ -34,7 +36,7 @@ type Service interface {
 	ControlBacktest(context.Context, string, string) (model.BacktestSeries, error)
 }
 
-// Handler serves `/api/v1/pipeline`.
+// Handler serves `/api/v1/admin/pipeline`.
 type Handler struct {
 	service Service
 	logger  *slog.Logger
@@ -70,6 +72,8 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	group.GET("/config", h.GetConfig)
 	group.PUT("/config", h.UpdateConfig)
 	group.GET("/config/history", h.ConfigHistory)
+	group.GET("/schedule", h.GetSchedule)
+	group.PUT("/schedule", h.UpdateSchedule)
 	group.GET("/offset-resets", h.ListOffsetResets)
 	group.POST("/offset-resets/preview", h.PreviewOffsetReset)
 	group.POST("/offset-resets", h.CreateOffsetReset)
@@ -110,7 +114,7 @@ func (h *Handler) CreateRun(c *gin.Context) {
 	status := http.StatusOK
 	if created {
 		status = http.StatusAccepted
-		c.Header("Location", "/api/v1/pipeline/runs/"+run.ID)
+		c.Header("Location", "/api/v1/admin/pipeline/runs/"+run.ID)
 	}
 	httpserver.WriteSuccess(c, status, NewRunResponse(run))
 }
@@ -244,6 +248,46 @@ func (h *Handler) UpdateConfig(c *gin.Context) {
 	h.writeConfig(c, config)
 }
 
+// GetSchedule returns the automatic INGEST schedule with its next due time.
+func (h *Handler) GetSchedule(c *gin.Context) {
+	view, err := h.service.GetSchedule(c.Request.Context())
+	if err != nil {
+		h.writeError(c, "get ingest schedule failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, view)
+}
+
+// UpdateSchedule replaces the schedule from `{expected_revision, enabled, anchor_time, interval_minutes, timezone}`.
+func (h *Handler) UpdateSchedule(c *gin.Context) {
+	var input struct {
+		ExpectedRevision *int64 `json:"expected_revision"`
+		Enabled          *bool  `json:"enabled"`
+		AnchorTime       string `json:"anchor_time"`
+		IntervalMinutes  int    `json:"interval_minutes"`
+		Timezone         string `json:"timezone"`
+	}
+	if err := httpserver.DecodeJSONBody(c.Request, &input); err != nil {
+		h.writeError(c, "decode ingest schedule failed", err)
+		return
+	}
+	if input.ExpectedRevision == nil || *input.ExpectedRevision < 1 {
+		h.writeError(c, "invalid ingest schedule", model.NewValidationError("expected_revision", "is required and must be positive"))
+		return
+	}
+	if input.Enabled == nil {
+		h.writeError(c, "invalid ingest schedule", model.NewValidationError("enabled", "is required"))
+		return
+	}
+	view, err := h.service.UpdateSchedule(c.Request.Context(), *input.ExpectedRevision, model.IngestSchedule{
+		Enabled: *input.Enabled, AnchorTime: input.AnchorTime, IntervalMinutes: input.IntervalMinutes, Timezone: input.Timezone})
+	if err != nil {
+		h.writeError(c, "update ingest schedule failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, view)
+}
+
 // ConfigHistory lists configuration revisions, newest first.
 func (h *Handler) ConfigHistory(c *gin.Context) {
 	history, err := h.service.ConfigHistory(c.Request.Context())
@@ -287,6 +331,8 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineControlConflict, "The run state or control revision has changed.", nil)
 	case errors.Is(err, model.ErrStepRetired):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineStepRetired, "The run stopped at a step that is no longer part of the pipeline and cannot be retried.", nil)
+	case errors.Is(err, model.ErrScheduleRevisionConflict):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeConfigRevisionConflict, "The ingest schedule changed since it was loaded.", nil)
 	case errors.Is(err, model.ErrConfigRevisionConflict):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeConfigRevisionConflict, "The processing configuration changed since it was loaded.", nil)
 	case errors.Is(err, model.ErrProcessingNotConfigured):

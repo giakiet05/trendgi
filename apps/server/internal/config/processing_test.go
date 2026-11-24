@@ -126,17 +126,17 @@ func TestProcessingRejectsInvalidValues(t *testing.T) {
 	}
 }
 
-// TestIngestScheduleIsOptionalAndValidated keeps the automatic INGEST off unless an interval is set.
+// TestIngestScheduleIsOptionalAndValidated seeds a disabled schedule unless an interval is set.
 func TestIngestScheduleIsOptionalAndValidated(t *testing.T) {
 	lookup := func(values map[string]string) lookupFunc {
 		return func(key string) (string, bool) { value, ok := values[key]; return value, ok }
 	}
 	cfg, err := loadProcessor(lookup(map[string]string{}))
-	if err != nil || cfg.IngestSchedule != nil {
+	if err != nil || cfg.IngestSchedule.Enabled || cfg.IngestSchedule.AnchorTime != "01:00" || cfg.IngestSchedule.IntervalMinutes != 360 {
 		t.Fatalf("default schedule = %+v %v", cfg.IngestSchedule, err)
 	}
 	cfg, err = loadProcessor(lookup(map[string]string{"PIPELINE_INGEST_INTERVAL": "6h", "PIPELINE_INGEST_ANCHOR": "01:00"}))
-	if err != nil || cfg.IngestSchedule == nil {
+	if err != nil || !cfg.IngestSchedule.Enabled || cfg.IngestSchedule.IntervalMinutes != 360 {
 		t.Fatalf("enabled schedule = %+v %v", cfg.IngestSchedule, err)
 	}
 	for _, bad := range []map[string]string{{"PIPELINE_INGEST_INTERVAL": "often"}, {"PIPELINE_INGEST_INTERVAL": "6h", "PIPELINE_INGEST_ANCHOR": "1am"}} {

@@ -23,7 +23,7 @@ func TestModuleRejectsMissingDependencies(t *testing.T) {
 	}
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
-	api := engine.Group("/api/v1/scrapers")
+	api := engine.Group("/api/v1/admin/scrapers")
 	var missing *Module
 	if err := missing.RegisterRoutes(api); err == nil {
 		t.Fatal("expected nil module to be rejected")
@@ -62,28 +62,28 @@ func TestModuleWiresRoutes(t *testing.T) {
 	}
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
-	if err := module.RegisterRoutes(engine.Group("/api/v1").Group("/scrapers")); err != nil {
+	if err := module.RegisterRoutes(engine.Group("/api/v1/admin").Group("/scrapers")); err != nil {
 		t.Fatalf("register scraper module: %v", err)
 	}
 	want := map[string]bool{
-		"POST /api/v1/scrapers/runs/:run_id/pause":                    true,
-		"POST /api/v1/scrapers/runs/:run_id/resume":                   true,
-		"POST /api/v1/scrapers/runs/:run_id/cancel":                   true,
-		"GET /api/v1/scrapers/:source/runtime-config":                 true,
-		"GET /api/v1/scrapers":                                        true,
-		"POST /api/v1/scrapers/:source/runs/seeds":                    true,
-		"POST /api/v1/scrapers/:source/runs/keywords":                 true,
-		"POST /api/v1/scrapers/:source/runs":                          true,
-		"GET /api/v1/scrapers/runs":                                   true,
-		"GET /api/v1/scrapers/runs/:run_id":                           true,
-		"GET /api/v1/scrapers/:source/config":                         true,
-		"PUT /api/v1/scrapers/:source/config":                         true,
-		"GET /api/v1/scrapers/:source/seed-channels":                  true,
-		"POST /api/v1/scrapers/:source/seed-channels":                 true,
-		"PUT /api/v1/scrapers/:source/seed-channels/:seed_channel_id": true,
-		"GET /api/v1/scrapers/:source/keywords":                       true,
-		"POST /api/v1/scrapers/:source/keywords":                      true,
-		"PUT /api/v1/scrapers/:source/keywords/:keyword_id":           true,
+		"POST /api/v1/admin/scrapers/runs/:run_id/pause":                    true,
+		"POST /api/v1/admin/scrapers/runs/:run_id/resume":                   true,
+		"POST /api/v1/admin/scrapers/runs/:run_id/cancel":                   true,
+		"GET /api/v1/admin/scrapers/:source/runtime-config":                 true,
+		"GET /api/v1/admin/scrapers":                                        true,
+		"POST /api/v1/admin/scrapers/:source/runs/seeds":                    true,
+		"POST /api/v1/admin/scrapers/:source/runs/keywords":                 true,
+		"POST /api/v1/admin/scrapers/:source/runs":                          true,
+		"GET /api/v1/admin/scrapers/runs":                                   true,
+		"GET /api/v1/admin/scrapers/runs/:run_id":                           true,
+		"GET /api/v1/admin/scrapers/:source/config":                         true,
+		"PUT /api/v1/admin/scrapers/:source/config":                         true,
+		"GET /api/v1/admin/scrapers/:source/seed-channels":                  true,
+		"POST /api/v1/admin/scrapers/:source/seed-channels":                 true,
+		"PUT /api/v1/admin/scrapers/:source/seed-channels/:seed_channel_id": true,
+		"GET /api/v1/admin/scrapers/:source/keywords":                       true,
+		"POST /api/v1/admin/scrapers/:source/keywords":                      true,
+		"PUT /api/v1/admin/scrapers/:source/keywords/:keyword_id":           true,
 	}
 	for _, route := range engine.Routes() {
 		key := route.Method + " " + route.Path
@@ -95,7 +95,7 @@ func TestModuleWiresRoutes(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatalf("routes missing after module wiring: %#v", want)
 	}
-	for _, path := range []string{"/api/v1/scrapers/unknown/config", "/api/v1/scrapers/unknown/seed-channels", "/api/v1/scrapers/unknown/keywords"} {
+	for _, path := range []string{"/api/v1/admin/scrapers/unknown/config", "/api/v1/admin/scrapers/unknown/seed-channels", "/api/v1/admin/scrapers/unknown/keywords"} {
 		recorder := httptest.NewRecorder()
 		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 		if recorder.Code != http.StatusNotFound {

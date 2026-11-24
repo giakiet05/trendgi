@@ -95,12 +95,12 @@ func TestAppControlFlow(t *testing.T) {
 	}
 	server := httptest.NewServer(application.server.Handler)
 	defer server.Close()
-	appSeedRequest(t, server, "POST", "/api/v1/scrapers/threads/seed-channels", `{"target_key":"example","display_name":"Example","is_active":true,"channel_config":null}`, 201)
-	response, _ := appRunRequest(t, server, "POST", "/api/v1/scrapers/threads/runs", commandID, "", 202)
+	appSeedRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/seed-channels", `{"target_key":"example","display_name":"Example","is_active":true,"channel_config":null}`, 201)
+	response, _ := appRunRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/runs", commandID, "", 202)
 	id := response["data"].(map[string]any)["id"].(string)
 	control := func(action, body string, status int) map[string]any {
 		t.Helper()
-		request, err := http.NewRequest("POST", server.URL+"/api/v1/scrapers/runs/"+id+"/"+action, strings.NewReader(body))
+		request, err := http.NewRequest("POST", server.URL+"/api/v1/admin/scrapers/runs/"+id+"/"+action, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +127,7 @@ func TestAppControlFlow(t *testing.T) {
 	if result["status"] != "PAUSED" || result["control_revision"] != float64(1) {
 		t.Fatal(result)
 	}
-	appRunRequest(t, server, "POST", "/api/v1/scrapers/threads/runs", "019a0000-0000-7000-8000-000000000003", "", 409)
+	appRunRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/runs", "019a0000-0000-7000-8000-000000000003", "", 409)
 	if _, err := db.Collection("scraper_configs").UpdateByID(context.Background(), model.SourceThreads, bson.M{"$set": bson.M{"is_enabled": false}}); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestAppControlFlow(t *testing.T) {
 	lock.Lock()
 	missing = true
 	lock.Unlock()
-	result, _ = appRunRequest(t, server, "GET", "/api/v1/scrapers/runs/"+id, "", "", 200)
+	result, _ = appRunRequest(t, server, "GET", "/api/v1/admin/scrapers/runs/"+id, "", "", 200)
 	if result["data"].(map[string]any)["status"] != "UNKNOWN" {
 		t.Fatal(result)
 	}

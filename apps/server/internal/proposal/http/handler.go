@@ -1,4 +1,4 @@
-// Package proposalhttp serves `/api/v1/keyword-proposals`.
+// Package proposalhttp serves `/api/v1/admin/keyword-proposals`.
 package proposalhttp
 
 import (

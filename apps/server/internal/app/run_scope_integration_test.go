@@ -81,8 +81,8 @@ func TestAppScopedRunFlow(t *testing.T) {
 	}
 	server := httptest.NewServer(application.server.Handler)
 	defer server.Close()
-	appSeedRequest(t, server, "POST", "/api/v1/scrapers/threads/seed-channels", `{"target_key":"example","display_name":"Example","is_active":true,"channel_config":null}`, 201)
-	appSeedRequest(t, server, "POST", "/api/v1/scrapers/threads/keywords", `{"query":"trend","is_active":true}`, 201)
+	appSeedRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/seed-channels", `{"target_key":"example","display_name":"Example","is_active":true,"channel_config":null}`, 201)
+	appSeedRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/keywords", `{"query":"trend","is_active":true}`, 201)
 	for i, test := range []struct {
 		path  string
 		scope model.RunTargetScope
@@ -94,7 +94,7 @@ func TestAppScopedRunFlow(t *testing.T) {
 	} {
 		expectedKinds.Store(test.kinds)
 		key := fmt.Sprintf("019a0000-0000-7000-8000-%012d", i+100)
-		path := "/api/v1/scrapers/threads/runs" + test.path
+		path := "/api/v1/admin/scrapers/threads/runs" + test.path
 		data, location := appRunRequest(t, server, "POST", path, key, "", 202)
 		run := data["data"].(map[string]any)
 		if run["target_scope"] != string(test.scope) || run["status"] != "FAILED" || run["health_status"] != "DEGRADED" || run["counts"].(map[string]any)["items_published"] != float64(4) {
@@ -105,7 +105,7 @@ func TestAppScopedRunFlow(t *testing.T) {
 		if detail["data"].(map[string]any)["target_scope"] != string(test.scope) {
 			t.Fatal("scope not persisted")
 		}
-		other := "/api/v1/scrapers/threads/runs"
+		other := "/api/v1/admin/scrapers/threads/runs"
 		if test.scope == model.RunTargetsAll {
 			other += "/seeds"
 		}
@@ -113,5 +113,5 @@ func TestAppScopedRunFlow(t *testing.T) {
 		appRunRequest(t, server, "POST", path, key, "{}", 400)
 		appRunRequest(t, server, "POST", path, "", "", 400)
 	}
-	appRunRequest(t, server, "POST", "/api/v1/scrapers/news/runs/keywords", "019a0000-0000-7000-8000-000000000200", "", 422)
+	appRunRequest(t, server, "POST", "/api/v1/admin/scrapers/news/runs/keywords", "019a0000-0000-7000-8000-000000000200", "", 422)
 }

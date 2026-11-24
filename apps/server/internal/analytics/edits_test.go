@@ -27,7 +27,7 @@ func TestEditRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := gin.New()
-	if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+	if err := handler.RegisterRoutes(router.Group("/api/v1/admin/analytics")); err != nil {
 		t.Fatal(err)
 	}
 	call := func(method, path, body string) (int, string) {
@@ -42,13 +42,13 @@ func TestEditRoutes(t *testing.T) {
 		status             int
 		contains           string
 	}{
-		{http.MethodPut, "/api/v1/analytics/topics/topic-1/name", `{"name":" Giá vàng "}`, 200, `"override":" Giá vàng "`},
-		{http.MethodPut, "/api/v1/analytics/topics/topic-1/name", `{"name":null}`, 200, `"override":null`},
-		{http.MethodPut, "/api/v1/analytics/topics/topic-1/name", `{"name":"  "}`, 422, "name"},
-		{http.MethodPut, "/api/v1/analytics/trends/trend-1/title", `{"title":"` + strings.Repeat("a", 161) + `"}`, 422, "title"},
-		{http.MethodPut, "/api/v1/analytics/trends/trend-1/title", `{"title":"Olympia chung kết"}`, 200, "Olympia"},
-		{http.MethodPost, "/api/v1/analytics/topics/topic-1/reanalyze", ``, 200, "requested_at"},
-		{http.MethodPost, "/api/v1/analytics/trends/trend-1/reanalyze", ``, 200, "trend-1"},
+		{http.MethodPut, "/api/v1/admin/analytics/topics/topic-1/name", `{"name":" Giá vàng "}`, 200, `"override":" Giá vàng "`},
+		{http.MethodPut, "/api/v1/admin/analytics/topics/topic-1/name", `{"name":null}`, 200, `"override":null`},
+		{http.MethodPut, "/api/v1/admin/analytics/topics/topic-1/name", `{"name":"  "}`, 422, "name"},
+		{http.MethodPut, "/api/v1/admin/analytics/trends/trend-1/title", `{"title":"` + strings.Repeat("a", 161) + `"}`, 422, "title"},
+		{http.MethodPut, "/api/v1/admin/analytics/trends/trend-1/title", `{"title":"Olympia chung kết"}`, 200, "Olympia"},
+		{http.MethodPost, "/api/v1/admin/analytics/topics/topic-1/reanalyze", ``, 200, "requested_at"},
+		{http.MethodPost, "/api/v1/admin/analytics/trends/trend-1/reanalyze", ``, 200, "trend-1"},
 	} {
 		if status, body := call(tc.method, tc.path, tc.body); status != tc.status || !strings.Contains(body, tc.contains) {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, status, body)

@@ -53,7 +53,7 @@ func TestAppSummaryFlow(t *testing.T) {
 	}
 	server := httptest.NewServer(application.server.Handler)
 	defer server.Close()
-	data, _ := appRunRequest(t, server, "GET", "/api/v1/scrapers", "", "", 200)
+	data, _ := appRunRequest(t, server, "GET", "/api/v1/admin/scrapers", "", "", 200)
 	items := data["data"].([]any)
 	if len(items) != 4 {
 		t.Fatalf("missing source entries: %#v", items)
@@ -66,6 +66,6 @@ func TestAppSummaryFlow(t *testing.T) {
 	if last["is_configured"] != true || last["is_enabled"] != true || last["revision"] != float64(2) {
 		t.Fatalf("config projection: %#v", last)
 	}
-	appRunRequest(t, server, "GET", "/api/v1/scrapers?unknown=x", "", "", 400)
-	appRunRequest(t, server, "GET", "/api/v1/scrapers", "", "{}", 400)
+	appRunRequest(t, server, "GET", "/api/v1/admin/scrapers?unknown=x", "", "", 400)
+	appRunRequest(t, server, "GET", "/api/v1/admin/scrapers", "", "{}", 400)
 }

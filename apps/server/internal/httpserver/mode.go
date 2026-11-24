@@ -35,7 +35,7 @@ type SystemInfo struct {
 // RegisterSystemRoutes registers `GET /info`, which tells clients the system mode.
 //
 // Parameters:
-//   - group: router group, mounted at /api/v1/system.
+//   - group: router group, mounted at /api/v1/admin/system.
 //   - info: the deployment description to serve.
 func RegisterSystemRoutes(group *gin.RouterGroup, info SystemInfo) {
 	group.GET("/info", func(c *gin.Context) {

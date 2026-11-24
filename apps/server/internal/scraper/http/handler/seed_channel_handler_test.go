@@ -68,7 +68,7 @@ func TestSeedHTTPCreateSourcePayloads(t *testing.T) {
 			repository := &fakeSeedRepository{}
 			router := newSeedHTTPRouter(t, repository)
 			body := `{"target_key":"` + test.target + `","display_name":" Name ","channel_config":` + test.config + `,"is_active":false}`
-			recorder := performConfigRequest(t, router, http.MethodPost, "/api/v1/scrapers/"+test.source+"/seed-channels", body, "application/json")
+			recorder := performConfigRequest(t, router, http.MethodPost, "/api/v1/admin/scrapers/"+test.source+"/seed-channels", body, "application/json")
 			if recorder.Code != http.StatusCreated {
 				t.Fatalf("expected 201, got %d: %s", recorder.Code, recorder.Body.String())
 			}
@@ -76,7 +76,7 @@ func TestSeedHTTPCreateSourcePayloads(t *testing.T) {
 			if data["target_key"] != test.want || data["display_name"] != "Name" || data["is_active"] != false {
 				t.Fatalf("unexpected normalized response: %#v", data)
 			}
-			if recorder.Header().Get("Location") != "/api/v1/scrapers/"+test.source+"/seed-channels/"+data["id"].(string) {
+			if recorder.Header().Get("Location") != "/api/v1/admin/scrapers/"+test.source+"/seed-channels/"+data["id"].(string) {
 				t.Fatal("missing or invalid Location header")
 			}
 			if (test.source == "threads" || test.source == "tiktok") && data["channel_config"] != nil {
@@ -121,7 +121,7 @@ func TestSeedHTTPStrictBodies(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			repository := &fakeSeedRepository{}
 			recorder := performConfigRequest(t, newSeedHTTPRouter(t, repository), http.MethodPost,
-				"/api/v1/scrapers/"+test.source+"/seed-channels", test.body, "application/json")
+				"/api/v1/admin/scrapers/"+test.source+"/seed-channels", test.body, "application/json")
 			if recorder.Code != test.status || repository.calls != 0 {
 				t.Fatalf("expected %d/no storage calls, got %d/%d: %s", test.status, recorder.Code, repository.calls, recorder.Body.String())
 			}
@@ -142,7 +142,7 @@ func TestSeedHTTPListPagination(t *testing.T) {
 	}}
 	router := newSeedHTTPRouter(t, repository)
 	recorder := performConfigRequest(t, router, http.MethodGet,
-		"/api/v1/scrapers/threads/seed-channels?filter[is_active]=false&page[number]=2&page[size]=20&sort=-updated_at", "", "")
+		"/api/v1/admin/scrapers/threads/seed-channels?filter[is_active]=false&page[number]=2&page[size]=20&sort=-updated_at", "", "")
 	if recorder.Code != 200 {
 		t.Fatalf("unexpected list response: %s", recorder.Body.String())
 	}
@@ -155,7 +155,7 @@ func TestSeedHTTPListPagination(t *testing.T) {
 		t.Fatalf("unexpected list metadata: %#v", meta)
 	}
 	repository.page = model.SeedChannelPage{}
-	recorder = performConfigRequest(t, router, http.MethodGet, "/api/v1/scrapers/threads/seed-channels", "", "")
+	recorder = performConfigRequest(t, router, http.MethodGet, "/api/v1/admin/scrapers/threads/seed-channels", "", "")
 	if !strings.Contains(recorder.Body.String(), `"data":[]`) || !strings.Contains(recorder.Body.String(), `"total_pages":0`) {
 		t.Fatalf("empty page must be an array: %s", recorder.Body.String())
 	}
@@ -167,7 +167,7 @@ func TestSeedHTTPRejectsInvalidQueries(t *testing.T) {
 		t.Run(query, func(t *testing.T) {
 			repository := &fakeSeedRepository{}
 			recorder := performConfigRequest(t, newSeedHTTPRouter(t, repository), http.MethodGet,
-				"/api/v1/scrapers/threads/seed-channels?"+query, "", "")
+				"/api/v1/admin/scrapers/threads/seed-channels?"+query, "", "")
 			if recorder.Code != 400 || repository.calls != 0 || !strings.Contains(recorder.Body.String(), `"code":"INVALID_QUERY_PARAMETER"`) {
 				t.Fatalf("invalid query was not rejected: %d %s", recorder.Code, recorder.Body.String())
 			}
@@ -175,7 +175,7 @@ func TestSeedHTTPRejectsInvalidQueries(t *testing.T) {
 	}
 	repository := &fakeSeedRepository{}
 	recorder := performConfigRequest(t, newSeedHTTPRouter(t, repository), http.MethodGet,
-		"/api/v1/scrapers/threads/seed-channels", `{}`, "application/json")
+		"/api/v1/admin/scrapers/threads/seed-channels", `{}`, "application/json")
 	if recorder.Code != 400 || repository.calls != 0 {
 		t.Fatal("GET body was accepted")
 	}
@@ -204,7 +204,7 @@ func TestSeedHTTPReplaceAndErrors(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			repository := &fakeSeedRepository{seed: seed, err: test.err}
 			recorder := performConfigRequest(t, newSeedHTTPRouter(t, repository), http.MethodPut,
-				"/api/v1/scrapers/"+test.source+"/seed-channels/"+test.id, body, "application/json")
+				"/api/v1/admin/scrapers/"+test.source+"/seed-channels/"+test.id, body, "application/json")
 			if recorder.Code != test.status {
 				t.Fatalf("expected %d, got %d: %s", test.status, recorder.Code, recorder.Body.String())
 			}
@@ -241,7 +241,7 @@ func TestSeedHTTPConstructors(t *testing.T) {
 		t.Fatal("accepted nil group")
 	}
 	gin.SetMode(gin.ReleaseMode)
-	if err := scraperrouter.RegisterSeedChannelRoutes(gin.New().Group("/api/v1/scrapers/:source"), nil); err == nil {
+	if err := scraperrouter.RegisterSeedChannelRoutes(gin.New().Group("/api/v1/admin/scrapers/:source"), nil); err == nil {
 		t.Fatal("accepted nil handler")
 	}
 }
@@ -260,7 +260,7 @@ func newSeedHTTPRouter(t *testing.T, repository scraperservice.SeedChannelReposi
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	router.Use(httpserver.RequestID())
-	if err := scraperrouter.RegisterSeedChannelRoutes(router.Group("/api/v1/scrapers/:source"), handler); err != nil {
+	if err := scraperrouter.RegisterSeedChannelRoutes(router.Group("/api/v1/admin/scrapers/:source"), handler); err != nil {
 		t.Fatal(err)
 	}
 	return router
@@ -279,7 +279,7 @@ func seedHTTPFixture() model.SeedChannel {
 // TestSeedHTTPRejectsNonJSONContent verifies the shared decoder is used by seeds.
 func TestSeedHTTPRejectsNonJSONContent(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/scrapers/threads/seed-channels", strings.NewReader(`{}`))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/admin/scrapers/threads/seed-channels", strings.NewReader(`{}`))
 	request.Header.Set("Content-Type", "text/plain")
 	newSeedHTTPRouter(t, &fakeSeedRepository{}).ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusBadRequest {

@@ -51,17 +51,17 @@ func TestAppSeedChannelFlow(t *testing.T) {
 	server := httptest.NewServer(application.server.Handler)
 	t.Cleanup(server.Close)
 	body := `{"target_key":" @Creator ","display_name":"Creator","is_active":true,"channel_config":null}`
-	created, location := appSeedRequest(t, server, http.MethodPost, "/api/v1/scrapers/threads/seed-channels", body, 201)
+	created, location := appSeedRequest(t, server, http.MethodPost, "/api/v1/admin/scrapers/threads/seed-channels", body, 201)
 	seed := created["data"].(map[string]any)
 	id := seed["id"].(string)
-	if seed["target_key"] != "creator" || location != "/api/v1/scrapers/threads/seed-channels/"+id {
+	if seed["target_key"] != "creator" || location != "/api/v1/admin/scrapers/threads/seed-channels/"+id {
 		t.Fatalf("unexpected create response: %#v %s", seed, location)
 	}
-	duplicate, _ := appSeedRequest(t, server, http.MethodPost, "/api/v1/scrapers/threads/seed-channels", body, 409)
+	duplicate, _ := appSeedRequest(t, server, http.MethodPost, "/api/v1/admin/scrapers/threads/seed-channels", body, 409)
 	if duplicate["error"].(map[string]any)["code"] != "DUPLICATE_SEED_CHANNEL" {
 		t.Fatalf("duplicate index not enforced: %#v", duplicate)
 	}
-	listed, _ := appSeedRequest(t, server, http.MethodGet, "/api/v1/scrapers/threads/seed-channels?filter[is_active]=true&page[size]=1", "", 200)
+	listed, _ := appSeedRequest(t, server, http.MethodGet, "/api/v1/admin/scrapers/threads/seed-channels?filter[is_active]=true&page[size]=1", "", 200)
 	if len(listed["data"].([]any)) != 1 || listed["meta"].(map[string]any)["page"].(map[string]any)["total_items"] != float64(1) {
 		t.Fatalf("unexpected persisted list: %#v", listed)
 	}
@@ -71,8 +71,8 @@ func TestAppSeedChannelFlow(t *testing.T) {
 	if data["id"] != id || data["source"] != "threads" || data["created_at"] != seed["created_at"] || data["is_active"] != false || data["display_name"] != "Updated" {
 		t.Fatalf("bad persisted replacement: %#v", data)
 	}
-	appSeedRequest(t, server, http.MethodPut, "/api/v1/scrapers/tiktok/seed-channels/"+id, updatedBody, 404)
-	listed, _ = appSeedRequest(t, server, http.MethodGet, "/api/v1/scrapers/threads/seed-channels?filter[is_active]=true", "", 200)
+	appSeedRequest(t, server, http.MethodPut, "/api/v1/admin/scrapers/tiktok/seed-channels/"+id, updatedBody, 404)
+	listed, _ = appSeedRequest(t, server, http.MethodGet, "/api/v1/admin/scrapers/threads/seed-channels?filter[is_active]=true", "", 200)
 	if len(listed["data"].([]any)) != 0 {
 		t.Fatalf("inactive seed included in active list: %#v", listed)
 	}
