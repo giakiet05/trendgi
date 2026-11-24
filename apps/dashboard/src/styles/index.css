@@ -4834,3 +4834,54 @@ td small {
 .live-pill.live > span { background:#2e8b57; box-shadow:0 0 0 3px color-mix(in srgb,#2e8b57 20%,transparent); }
 .live-pill.connecting > span, .live-pill.reconnecting > span { background:#d69e2e; animation:log-spin 1.4s linear infinite; border-radius:2px; }
 @media (prefers-reduced-motion: reduce) { .live-pill > span { animation:none !important; } }
+
+/* Operations overview (plan v0.6 round 3, mockup approved 24/11). */
+.overview-kpis { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+.overview-kpis .kpi { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; min-width:0; }
+.overview-kpis .kpi > span { display:block; color:var(--muted); font-size:12.5px; }
+.overview-kpis .kpi > strong { display:block; font-size:26px; margin:4px 0 2px; font-variant-numeric:tabular-nums; }
+.overview-kpis .kpi > small { display:block; color:var(--muted); font-size:12px; }
+.overview-kpis .up { color:var(--ok); font-weight:600; }
+.overview-kpis .down, .overview-kpis small .down { color:var(--fail); font-weight:600; }
+.kpi-chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.kpi-chips .badge { font-size:11px; padding:1px 7px; }
+.health-strip { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; }
+.health-cell { display:flex; flex-direction:column; gap:4px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-alt); color:var(--text); text-decoration:none; min-width:0; }
+.health-cell:hover { border-color:var(--primary); }
+.health-title { display:flex; align-items:center; gap:7px; font-weight:600; }
+.health-body { display:flex; flex-direction:column; color:var(--muted); font-size:12px; line-height:1.5; }
+.issues { list-style:none; margin:0; padding:0; }
+.issues li { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:10px; padding:10px 0; border-top:1px solid var(--border-subtle); align-items:start; }
+.issues li:first-child { border-top:0; padding-top:0; }
+.issues strong { display:block; font-size:13.5px; }
+.issues span { color:var(--muted); font-size:12.5px; }
+.issue-icon { display:grid; place-items:center; }
+.issue-icon.red { color:var(--fail); }
+.issue-icon.amber { color:#b7791f; }
+.all-good { margin:0; }
+.chart-legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--muted); margin-bottom:8px; }
+.chart-legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+.day-bars { display:flex; align-items:flex-end; gap:6px; height:180px; border-bottom:1px solid var(--border); }
+.day-bar { flex:1; height:100%; display:flex; align-items:flex-end; }
+.day-stack { width:100%; display:flex; flex-direction:column-reverse; border-radius:3px 3px 0 0; overflow:hidden; min-height:0; }
+.day-stack span { display:block; flex-basis:0; min-height:1px; }
+.day-axis { display:flex; gap:6px; font-size:10.5px; color:var(--muted); margin-top:4px; }
+.day-axis span { flex:1; text-align:center; }
+.timeline { display:flex; flex-direction:column; gap:8px; font-size:12.5px; }
+.timeline-lane { display:grid; grid-template-columns:110px minmax(0,1fr); align-items:center; gap:10px; }
+.timeline-track { position:relative; height:20px; background:var(--surface-alt); border:1px solid var(--border); border-radius:5px; }
+.timeline-bar { position:absolute; top:3px; bottom:3px; border-radius:3px; }
+.timeline-bar.ok { background:#7cc79a; }
+.timeline-bar.warn { background:#e8c070; }
+.timeline-bar.fail { background:#ee8e8e; }
+.timeline-bar.stop { background:#c6ccd6; }
+.timeline-bar.running { background:#8db3f5; }
+.timeline-axis { display:flex; justify-content:space-between; margin-left:120px; font-size:10.5px; color:var(--muted); }
+.scraper-card .tile-rows { display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 10px; margin:10px 0 0; padding-top:10px; border-top:1px solid var(--border-subtle); font-size:12.5px; }
+.scraper-card .tile-rows dt { color:var(--muted); }
+.scraper-card .tile-rows dd { margin:0; display:flex; align-items:center; flex-wrap:wrap; gap:5px; font-weight:600; min-width:0; }
+.scraper-card .tile-rows dd small { font-weight:400; color:var(--muted); }
+.scraper-card .tile-rows dd a { color:inherit; }
+@media (max-width:1200px) { .overview-kpis, .health-strip { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:700px) { .overview-kpis, .health-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } .timeline-lane { grid-template-columns:72px minmax(0,1fr); } .timeline-axis { margin-left:82px; } }
+.health-dot.neutral { background:#cbd2dc; }

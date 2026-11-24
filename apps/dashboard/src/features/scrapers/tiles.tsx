@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { HeartPulse, Server, Settings2 } from 'lucide-react';
 import { RecordCard } from '../../components/records';
 import { Badge, SourceBadge, Time, toneOf, type Tone } from '../../components/ui';
 import { isActiveRun, sourceNames, type ScraperRun, type ScraperSummary } from '../../data/contracts';
@@ -27,32 +26,37 @@ export function sourceHealth(item: ScraperSummary): SourceHealth {
   return { tone: 'green', label: run ? 'Ready' : 'Ready · no runs yet' };
 }
 
-/** Small icon whose color carries one signal; the label is the tooltip and the accessible name. */
-function Signal({ icon, tone, label }: { icon: ReactNode; tone: Tone; label: string }) {
-  return <span className={`signal ${tone}`} title={label} aria-label={label} role="img">{icon}</span>;
+/** One labelled line of a source tile: a coloured dot, the value and a muted detail. */
+function TileRow({ label, tone, value, detail }: { label: string; tone?: Tone; value: ReactNode; detail?: ReactNode }) {
+  return <><dt>{label}</dt><dd>{tone && <span className={`health-dot ${tone}`} aria-hidden="true"/>}{value}{detail && <small> · {detail}</small>}</dd></>;
 }
 
-/** Source tiles: logo, one verdict, posts of the latest run and three signal icons (service, configuration, collection). */
+/**
+ * Source tiles (plan v0.6, U3): logo, one verdict, posts of the latest run, then every signal written out
+ * (service, configuration, last run, targets, next run) instead of icons that need a tooltip.
+ */
 export function ScraperCards({ items }: { items: ScraperSummary[] }) {
   return <div className="scraper-cards">{items.map(item => {
-    const health = sourceHealth(item), run = item.last_run;
+    const health = sourceHealth(item), run = item.last_run, active = run ? isActiveRun(run.status) : false;
+    const service = { READY: 'Online', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable' }[item.service_status];
     const config = !item.is_configured ? 'Not configured' : item.is_enabled ? 'Enabled' : 'Disabled';
+    const ok = run ? run.counts.targets_requested - run.counts.targets_failed : 0;
     return <RecordCard className={`scraper-card tone-${health.tone}`} key={item.source} to={`/admin/scrapers/${item.source}`}>
       <div className="scraper-card-head">
         <Link className="record-title" to={`/admin/scrapers/${item.source}`}><SourceBadge source={item.source}/></Link>
-        <span className="tile-signals">
-          <Signal icon={<Server size={14}/>} tone={toneOf(item.service_status)} label={`Service: ${item.service_status.replace('_', ' ').toLowerCase()}`}/>
-          <Signal icon={<Settings2 size={14}/>} tone={!item.is_configured ? 'amber' : item.is_enabled ? 'green' : 'neutral'} label={`Configuration: ${config.toLowerCase()}`}/>
-          <Signal icon={<HeartPulse size={14}/>} tone={run?.health_status ? toneOf(run.health_status) : 'neutral'} label={`Collection health: ${run?.health_status?.toLowerCase() ?? 'no run yet'}`}/>
-        </span>
+        <span className={`tile-verdict ${health.tone}`}><span className={`health-dot ${health.tone}`}/>{health.label}</span>
       </div>
-      <div className="scraper-service">
-        {run ? <div className="tile-figure"><strong>{number(run.counts.items_published)}</strong><span>posts in the latest run</span></div> : <div className="tile-figure tile-empty"><span>No collection run yet</span></div>}
-        <div className={`tile-verdict ${health.tone}`}><span className={`health-dot ${health.tone}`}/>{health.label}</div>
-      </div>
-      {run && <div className="scraper-card-footer">
-        <Link className="tile-run" to={`/admin/scrapers/runs/${run.id}`}><Badge value={run.status}/><Time value={run.finished_at ?? run.started_at ?? run.requested_at}/></Link>
-      </div>}
+      {run ? <div className="tile-figure"><strong>{number(run.counts.items_published)}</strong><span>{active ? 'posts so far' : 'posts in the latest run'}</span></div>
+        : <div className="tile-figure tile-empty"><span>No collection run yet</span></div>}
+      <dl className="tile-rows">
+        <TileRow label="Service" tone={toneOf(item.service_status)} value={service}/>
+        <TileRow label="Configuration" tone={!item.is_configured ? 'amber' : item.is_enabled ? 'green' : 'neutral'} value={config} detail={item.revision != null ? `rev ${item.revision}` : undefined}/>
+        {run && <TileRow label={active ? 'Current run' : 'Last run'} tone={active ? 'blue' : run.health_status ? toneOf(run.health_status) : toneOf(run.status)}
+          value={<Link to={`/admin/scrapers/runs/${run.id}`}>{active ? 'Running' : (run.health_status ?? run.status).replace('_', ' ').toLowerCase()}</Link>}
+          detail={<><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <> · {elapsed(run.started_at, run.finished_at)}</>}</>}/>}
+        {run && <TileRow label="Targets" value={`${number(ok)} ok`} detail={`${number(run.counts.targets_failed)} failed`}/>}
+        <TileRow label="Next run" value={item.next_run_at ? <Time value={item.next_run_at}/> : '—'} detail={item.next_run_at && item.schedule ? `every ${item.schedule.interval_minutes % 60 === 0 ? `${item.schedule.interval_minutes / 60} h` : `${item.schedule.interval_minutes} min`}` : 'schedule off'}/>
+      </dl>
     </RecordCard>;
   })}</div>;
 }
