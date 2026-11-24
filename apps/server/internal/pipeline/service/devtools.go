@@ -86,3 +86,16 @@ func (s *Service) Recluster(ctx context.Context, commandID string, at *time.Time
 	evaluatedAt := preview.EvaluatedAt
 	return s.CreateRunWithOverrides(ctx, commandID, model.KindEvaluate, nil, &evaluatedAt, overrides)
 }
+
+// analyticsResetLimit bounds how many analytics resets the run list marks.
+const analyticsResetLimit = 50
+
+// ListResets returns recent analytics resets, newest first, so the run list can mark when analytics restarted.
+//
+// Errors: ErrDevToolsUnavailable; database errors.
+func (s *Service) ListResets(ctx context.Context) ([]model.AnalyticsReset, error) {
+	if s.options.DevTools == nil {
+		return nil, ErrDevToolsUnavailable
+	}
+	return s.options.DevTools.ListResets(ctx, analyticsResetLimit)
+}

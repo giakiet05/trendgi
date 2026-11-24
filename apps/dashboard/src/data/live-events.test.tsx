@@ -30,12 +30,12 @@ describe('event mapping', () => {
     const client = new QueryClient();
     const spy = vi.spyOn(client, 'invalidateQueries');
     const keys = (event: LiveEvent) => { spy.mockClear(); applyEvent(client, event); return spy.mock.calls.map(call => call[0]?.queryKey); };
-    expect(keys({ type: 'pipeline.run', id: 'r', status: 'RUNNING' })).toEqual([['pipeline']]);
-    expect(keys({ type: 'pipeline.run', id: 'r', status: 'COMPLETED' })).toEqual([['pipeline'], ['analytics']]);
-    expect(keys({ type: 'scraper.run', id: 's', source: 'news' })).toEqual([['scraper']]);
+    expect(keys({ type: 'pipeline.run', id: 'r', status: 'RUNNING' })).toEqual([['pipeline'], ['overview']]);
+    expect(keys({ type: 'pipeline.run', id: 'r', status: 'COMPLETED' })).toEqual([['pipeline'], ['overview'], ['analytics']]);
+    expect(keys({ type: 'scraper.run', id: 's', source: 'news' })).toEqual([['scraper'], ['overview']]);
     expect(keys({ type: 'pipeline.schedule' })).toEqual([['pipeline']]);
     expect(keys({ type: 'analytics' })).toEqual([['analytics']]);
-    expect(keys({ type: 'resync' })).toEqual([['pipeline'], ['scraper'], ['analytics'], ['backend']]);
+    expect(keys({ type: 'resync' })).toEqual([['pipeline'], ['scraper'], ['analytics'], ['backend'], ['overview']]);
     expect(keys({ type: 'unknown' })).toEqual([]);
   });
 
@@ -70,7 +70,7 @@ describe('event stream', () => {
     spy.mockClear();
     source.emit({ type: 'ready' });
     expect(screen.getByText('live')).toBeTruthy();
-    expect(spy.mock.calls.map(call => call[0]?.queryKey)).toEqual([['pipeline'], ['scraper'], ['analytics'], ['backend']]);
+    expect(spy.mock.calls.map(call => call[0]?.queryKey)).toEqual([['pipeline'], ['scraper'], ['analytics'], ['backend'], ['overview']]);
     expect(reader).toHaveBeenCalledTimes(1);
     unmount();
     expect(source.closed).toBe(true);

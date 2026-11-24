@@ -130,3 +130,21 @@ func TestSummaryDependencyErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestNextScheduledRun reports the next slot only for an enabled source with an enabled schedule.
+func TestNextScheduledRun(t *testing.T) {
+	now := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC) // 17:00 in Asia/Ho_Chi_Minh
+	cfg := model.ScraperConfig{IsEnabled: true, Schedule: model.Schedule{IsEnabled: true, Timezone: "Asia/Ho_Chi_Minh", AnchorTime: "00:00", IntervalMinutes: 360}}
+	next := nextScheduledRun(cfg, now)
+	if next == nil || !next.Equal(time.Date(2026, 11, 24, 11, 0, 0, 0, time.UTC)) {
+		t.Fatalf("next = %v, want 18:00 local", next)
+	}
+	cfg.Schedule.IsEnabled = false
+	if nextScheduledRun(cfg, now) != nil {
+		t.Fatal("a disabled schedule has no next run")
+	}
+	cfg.Schedule.IsEnabled, cfg.IsEnabled = true, false
+	if nextScheduledRun(cfg, now) != nil {
+		t.Fatal("a disabled source has no next run")
+	}
+}

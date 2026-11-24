@@ -83,6 +83,7 @@ func (s *Service) publish(event events.Event) {
 type DevToolsStore interface {
 	ResetAnalytics(ctx context.Context, id string, includeBacktests bool, at time.Time) (model.AnalyticsReset, error)
 	LatestResetAt(ctx context.Context) (*time.Time, error)
+	ListResets(ctx context.Context, limit int64) ([]model.AnalyticsReset, error)
 	ReclusterWindow(ctx context.Context, at *time.Time, now time.Time) (model.ReclusterPreview, error)
 }
 

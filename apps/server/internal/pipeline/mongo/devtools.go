@@ -104,6 +104,22 @@ func (r *DevToolsRepository) LatestResetAt(ctx context.Context) (*time.Time, err
 	return &at, nil
 }
 
+// ListResets returns the newest analytics resets first, at most limit.
+func (r *DevToolsRepository) ListResets(ctx context.Context, limit int64) ([]model.AnalyticsReset, error) {
+	cursor, err := r.database.Collection(ResetCollection).Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "at", Value: -1}}).SetLimit(limit))
+	if err != nil {
+		return nil, classify(ctx, "list analytics resets", err)
+	}
+	resets := []model.AnalyticsReset{}
+	if err := cursor.All(ctx, &resets); err != nil {
+		return nil, classify(ctx, "decode analytics resets", err)
+	}
+	for i := range resets {
+		resets[i].At = resets[i].At.UTC()
+	}
+	return resets, nil
+}
+
 // ReclusterWindow measures the documents a re-cluster at T would see: those of the version the Processor
 // selects (recorded by the latest pipeline run; the newest stored version before any run recorded one).
 //

@@ -22,6 +22,14 @@ func (f *fakeDevTools) ResetAnalytics(_ context.Context, id string, includeBackt
 	return reset, nil
 }
 
+func (f *fakeDevTools) ListResets(_ context.Context, limit int64) ([]model.AnalyticsReset, error) {
+	resets := []model.AnalyticsReset{}
+	for i := len(f.resets) - 1; i >= 0 && int64(len(resets)) < limit; i-- {
+		resets = append(resets, f.resets[i])
+	}
+	return resets, nil
+}
+
 func (f *fakeDevTools) LatestResetAt(context.Context) (*time.Time, error) {
 	if len(f.resets) == 0 {
 		return nil, nil
@@ -77,6 +85,9 @@ func TestResetAnalyticsWaitsForIdleAndLiftsTheTimeRule(t *testing.T) {
 	}
 	if _, created, err := h.service.CreateRunWithOverrides(ctx, key(), model.KindEvaluate, nil, &earlier, nil); err != nil || !created {
 		t.Fatalf("after reset an earlier T is allowed: created=%v err=%v", created, err)
+	}
+	if listed, err := h.service.ListResets(ctx); err != nil || len(listed) != 1 || listed[0].ID != reset.ID {
+		t.Fatalf("reset history = %+v %v", listed, err)
 	}
 }
 

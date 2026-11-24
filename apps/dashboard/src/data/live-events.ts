@@ -54,6 +54,7 @@ export function applyEvent(client: QueryClient, event: LiveEvent): void {
   switch (event.type) {
     case 'pipeline.run':
       void client.invalidateQueries({ queryKey: ['pipeline'] });
+      void client.invalidateQueries({ queryKey: ['overview'] });
       if (event.status && TERMINAL.has(event.status)) void client.invalidateQueries({ queryKey: ['analytics'] });
       return;
     case 'pipeline.schedule': case 'pipeline.config': case 'pipeline.backtest':
@@ -64,6 +65,7 @@ export function applyEvent(client: QueryClient, event: LiveEvent): void {
       return;
     case 'scraper.run': case 'scraper.config':
       void client.invalidateQueries({ queryKey: ['scraper'] });
+      void client.invalidateQueries({ queryKey: ['overview'] });
       return;
     case 'run.log':
       if (event.id) logListeners.get(event.id)?.forEach(listener => listener());
@@ -76,7 +78,7 @@ export function applyEvent(client: QueryClient, event: LiveEvent): void {
 
 /** Reload everything shown: events may have been missed. */
 function resync(client: QueryClient) {
-  for (const key of ['pipeline', 'scraper', 'analytics', 'backend']) void client.invalidateQueries({ queryKey: [key] });
+  for (const key of ['pipeline', 'scraper', 'analytics', 'backend', 'overview']) void client.invalidateQueries({ queryKey: [key] });
   resyncListeners.forEach(listener => listener());
 }
 

@@ -18,7 +18,7 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
   await expect(page.getByRole('link', { name: 'Manage', exact: true })).toHaveCount(0);
   await page.locator('.scraper-card').first().hover();
   await page.screenshot({path:testInfo.outputPath('clickable-scraper-card.png'),fullPage:true});
-  await page.locator('.scraper-card').first().locator('.scraper-service').click();
+  await page.locator('.scraper-card').first().locator('.tile-figure').click();
   await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   for (const source of ['threads', 'tiktok', 'youtube', 'news']) {
     const config = await page.request.get(`/api/v1/admin/scrapers/${source}/config`);

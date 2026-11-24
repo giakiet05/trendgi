@@ -14,7 +14,7 @@ test('opens scraper cards and keeps their latest-run links independent', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   await page.goBack();
-  await card.locator('.scraper-service').click();
+  await card.locator('.tile-figure').click();
   await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   await page.goto('/admin/scrapers');
   const run = page.locator('.scraper-card').first().locator('a[href^="/admin/scrapers/runs/"]');
@@ -96,14 +96,16 @@ test('opens the overview spotlight and Processor summary cards', async ({ page }
   await spotlight.locator(':scope > div > p').click();
   await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
   await page.goto('/admin');
-  const processor = page.locator('.processor-summary');
-  await expect(processor.locator('a')).toHaveCount(1);
-  const title = processor.getByRole('heading', { level: 3 }).getByRole('link');
-  const runHref = await title.getAttribute('href');
-  await title.focus();
+  // Overview (plan v0.6 round 3): the Processor cell of the health strip opens the latest run, by keyboard too.
+  const processor = page.locator('.health-cell').filter({ hasText: 'Processor' });
+  const runHref = await processor.getAttribute('href');
+  expect(runHref).toMatch(/\/admin\/processing\/runs\//);
+  await processor.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`${runHref}$`));
   await page.goBack();
-  await processor.locator('.strip-step').first().click();
-  await expect(page).toHaveURL(new RegExp(`${runHref}$`));
+  const recent = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Recent runs' }) }).locator('tbody a.record-title').first();
+  const recentHref = await recent.getAttribute('href');
+  await recent.click();
+  await expect(page).toHaveURL(new RegExp(`${recentHref}$`));
 });
