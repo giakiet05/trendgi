@@ -106,6 +106,27 @@ Việc cần làm:
   - Phụ đề tự sinh của livestream có thể là lời bài hát nghe sai (ví dụ `DdeGAPIxS2Y` ra chuỗi lời tiếng Anh vô nghĩa). Cần cân nhắc giới hạn độ dài transcript (p90 của YouTube là khoảng 34k ký tự, vượt xa giới hạn token của encoder) hoặc chỉ lấy đoạn đầu.
 - **Đo lại:** so cụm có và không có transcript trên bộ nhãn ở mục 1, nhất là với TikTok, nơi caption thường chỉ có hashtag.
 
+## 5. Giảm thời gian gom cụm khi cửa sổ lớn (chưa làm)
+
+> Ghi ngày 24/11/2026 sau series `bt-66k-v06`. **Chưa làm:** Kiệt chưa thấy lý do đủ mạnh để làm (24/11). Mở lại khi CLUSTER trở thành nút thắt thật trên homeserver.
+
+**Số liệu:**
+- Cửa sổ gom cụm 7 ngày (`cluster_window_hours=168`) nên số bài mỗi run tăng theo mật độ đăng bài: 3.195 bài (T = 20/10) lên 17.723 bài (T = 02/11), và khoảng 22.000 ở các run cuối.
+- CLUSTER (UMAP + HDBSCAN) tăng từ khoảng 40 giây lên 94 giây.
+- Trên homeserver mỗi 6 giờ chỉ có một run INGEST, nên 1–2 phút là chấp nhận được; chỉ backtest nhiều run liên tiếp mới thấy chậm.
+- Phần tốn thời gian hơn là gọi LLM lần lượt; việc đó đã đưa vào [v0.7.0-plan.md](v0.7.0-plan.md) (gọi song song, kết quả không đổi).
+
+**Các cách đã cân nhắc** (đều **làm đổi kết quả gom cụm**, nên phải thử trong lab và đo lại số liệu luận văn trước khi dùng):
+
+| Cách | Làm gì | Được | Mất |
+| --- | --- | --- | --- |
+| Thu hẹp cửa sổ | `cluster_window_hours` 168 → ví dụ 72 | Ít bài hơn nhiều mỗi run | Topic chỉ "nhớ" 3 ngày; sự kiện kéo dài (BIGBANG) dễ bị tách hơn |
+| Fit UMAP trên mẫu | Fit trên khoảng 5.000 bài ngẫu nhiên, `transform` các bài còn lại | UMAP nhanh hơn rõ khi cửa sổ lớn | Cụm hơi khác so với fit trên toàn bộ |
+| Giảm tham số UMAP | Ít `umap_neighbors` hoặc ít vòng lặp hơn | Nhanh hơn một chút | Cấu trúc cụm thay đổi |
+| Giới hạn số bài mỗi run | Lấy mẫu khi cửa sổ quá đông | Thời gian chạy ổn định | Mất bài; sự kiện nhỏ có thể không đủ thành cụm |
+
+**Muốn làm thì cần:** đo trên lab (`trend-processor lab run` với `CachingReducer`) các chỉ số đã dùng ở v0.4 (recall sự kiện mẫu, báo nhầm mỗi ngày, số sự kiện bị tách), so với cấu hình hiện tại, và chỉ đổi khi số liệu không xấu đi.
+
 ## Thứ tự đề xuất
 
 Nên làm bộ nhãn (mục 1) trước, để mục 2 và mục 3 có thước đo khi hiệu chỉnh. Bộ lọc relevance (mục 2) đánh vào nguồn rác lớn nhất còn lại. Bước LLM (mục 3) xử lý phần còn sót và làm cùng đợt LLM phân tích cụm. Nạp transcript (mục 4) làm thay đổi analysis text của mọi document video, nên làm trước khi hiệu chỉnh ngưỡng ở mục 2. Nếu làm sau thì phải hiệu chỉnh lại.
