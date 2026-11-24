@@ -71,7 +71,7 @@ func (h *RunHandler) create(c *gin.Context, scope model.RunTargetScope) {
 	status := http.StatusOK
 	if created {
 		status = http.StatusAccepted
-		c.Header("Location", "/api/v1/scrapers/runs/"+run.ID)
+		c.Header("Location", "/api/v1/admin/scrapers/runs/"+run.ID)
 	}
 	httpserver.WriteSuccess(c, status, dto.NewRunResponse(run))
 }

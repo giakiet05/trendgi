@@ -31,7 +31,7 @@ type Store interface {
 	RequestReanalysis(context.Context, ActionSubject, string) (ReanalysisUpdate, error)
 }
 
-// Handler serves `/api/v1/analytics`.
+// Handler serves `/api/v1/admin/analytics`.
 type Handler struct {
 	store   Store
 	logger  *slog.Logger

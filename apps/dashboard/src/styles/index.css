@@ -4788,3 +4788,21 @@ td small {
   .log-row time, .log-row .log-level { display:none; }
   .log-search input { width:140px; }
 }
+
+/* Automatic ingest bar on Processing > Runs (plan v0.6, U6). */
+.schedule-bar { display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; margin:0 0 16px; padding:12px 16px; background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--border); border-radius:var(--radius); color:var(--muted); }
+.schedule-bar.on { border-left-color:var(--ok); }
+.schedule-bar > svg { flex:none; }
+.schedule-text { flex:1; min-width:240px; display:flex; flex-direction:column; gap:2px; font-size:13px; }
+.schedule-text > strong { color:var(--text); font-size:14px; }
+.schedule-text span strong { color:var(--text); }
+.schedule-error { width:100%; }
+.switch { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--text); cursor:pointer; user-select:none; }
+.switch input { position:absolute; opacity:0; width:1px; height:1px; }
+.switch span { position:relative; width:36px; height:20px; border-radius:999px; background:var(--border); transition:background .15s; }
+.switch span::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / 25%); transition:transform .15s; }
+.switch input:checked + span { background:var(--ok); }
+.switch input:checked + span::after { transform:translateX(16px); }
+.switch input:focus-visible + span { outline:2px solid var(--primary); outline-offset:2px; }
+.switch input:disabled + span { opacity:.5; }
+.mono { font-family:ui-monospace,"JetBrains Mono",SFMono-Regular,Menlo,monospace; }

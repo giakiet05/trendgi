@@ -52,7 +52,7 @@ func newRouter(t *testing.T, service Service) *gin.Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := RegisterRoutes(router.Group("/api/v1/keyword-proposals"), handler); err != nil {
+	if err := RegisterRoutes(router.Group("/api/v1/admin/keyword-proposals"), handler); err != nil {
 		t.Fatal(err)
 	}
 	return router
@@ -80,7 +80,7 @@ func errorCode(payload map[string]any) string {
 func TestListParsesFiltersAndRendersPage(t *testing.T) {
 	service := &fakeService{}
 	router := newRouter(t, service)
-	status, payload := do(t, router, "GET", "/api/v1/keyword-proposals?filter[status]=PENDING&page[number]=2&page[size]=10", "")
+	status, payload := do(t, router, "GET", "/api/v1/admin/keyword-proposals?filter[status]=PENDING&page[number]=2&page[size]=10", "")
 	if status != 200 || service.listed != (model.ListOptions{Status: model.StatusPending, PageNumber: 2, PageSize: 10}) {
 		t.Fatalf("list: %d %+v", status, service.listed)
 	}
@@ -92,7 +92,7 @@ func TestListParsesFiltersAndRendersPage(t *testing.T) {
 		t.Fatalf("total pages: %v", pages)
 	}
 	for _, query := range []string{"filter[status]=DONE", "filter[topic]=x", "page[size]=0", "page[number]=a", "filter[status]=PENDING&filter[status]=APPROVED"} {
-		if status, payload := do(t, router, "GET", "/api/v1/keyword-proposals?"+query, ""); status != 400 || errorCode(payload) != "INVALID_QUERY_PARAMETER" {
+		if status, payload := do(t, router, "GET", "/api/v1/admin/keyword-proposals?"+query, ""); status != 400 || errorCode(payload) != "INVALID_QUERY_PARAMETER" {
 			t.Errorf("%s: %d %v", query, status, payload)
 		}
 	}
@@ -101,7 +101,7 @@ func TestListParsesFiltersAndRendersPage(t *testing.T) {
 func TestApproveAndRejectRequests(t *testing.T) {
 	service := &fakeService{}
 	router := newRouter(t, service)
-	path := "/api/v1/keyword-proposals/" + proposalID
+	path := "/api/v1/admin/keyword-proposals/" + proposalID
 	status, payload := do(t, router, "POST", path+"/approve", `{"sources":["threads","youtube"],"expected_revision":0}`)
 	if status != 200 || payload["data"].(map[string]any)["status"] != "APPROVED" || len(service.sources) != 2 || service.sources[1] != scrapermodel.SourceYouTube {
 		t.Fatalf("approve: %d %v %v", status, payload, service.sources)
@@ -141,7 +141,7 @@ func TestDomainErrorsMapToStableCodes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		router := newRouter(t, &fakeService{err: tc.err})
-		status, payload := do(t, router, "POST", "/api/v1/keyword-proposals/"+proposalID+"/reject", `{"expected_revision":0}`)
+		status, payload := do(t, router, "POST", "/api/v1/admin/keyword-proposals/"+proposalID+"/reject", `{"expected_revision":0}`)
 		if status != tc.status || errorCode(payload) != tc.code {
 			t.Errorf("%v: %d %v", tc.err, status, payload)
 		}

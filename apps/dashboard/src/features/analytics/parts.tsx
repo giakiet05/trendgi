@@ -122,9 +122,9 @@ export function EvidenceCards({ items, empty = 'No posts available' }: { items: 
   if (!items.length) return <Empty title={empty} description="The snapshot contains no posts for this selection."/>;
   return <div className="evidence-grid">{items.map(item => {
     const metrics = observedMetrics(item), link = safeLink(item.url);
-    return <RecordCard className="evidence-card" key={item.id} to={`/user/items/${item.id}`}>
+    return <RecordCard className="evidence-card" key={item.id} to={`/admin/items/${item.id}`}>
       <div className="flex-between"><SourceBadge source={item.source}/><span className="muted text-xs">{date(item.published_at ?? item.collected_at)}</span></div>
-      <Link className="evidence-title" to={`/user/items/${item.id}`}>{item.title?.trim() ? itemTitle(item) : excerpt(item.text, 180) || itemTitle(item)}</Link>
+      <Link className="evidence-title" to={`/admin/items/${item.id}`}>{item.title?.trim() ? itemTitle(item) : excerpt(item.text, 180) || itemTitle(item)}</Link>
       {item.title && item.text && <p className="clamp-3">{item.text}</p>}
       <div className="evidence-author">{item.author}</div>
       {metrics.length > 0 && <div className="evidence-metrics">{metrics.map(([label, value]) => <span key={label}>{label} <strong>{number(value)}</strong></span>)}</div>}

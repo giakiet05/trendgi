@@ -40,7 +40,7 @@ type TopicCategoryOverride struct {
 	UpdatedAt string        `json:"updated_at"`
 }
 
-// TopicCategoryUpdate is returned by `PATCH /api/v1/analytics/topics/:id/category`.
+// TopicCategoryUpdate is returned by `PATCH /api/v1/admin/analytics/topics/:id/category`.
 type TopicCategoryUpdate struct {
 	TopicID          string                 `json:"topic_id"`
 	CategoryOverride *TopicCategoryOverride `json:"category_override"`

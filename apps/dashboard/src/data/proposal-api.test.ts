@@ -41,10 +41,10 @@ describe('demo keyword proposal provider', () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ success: true, data: { id: 'p1' }, meta: {} }), { status: 200 }));
     await proposalApi('hybrid').approve('p1', ['youtube'], 3);
     const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('/api/v1/keyword-proposals/p1/approve');
+    expect(url).toBe('/api/v1/admin/keyword-proposals/p1/approve');
     expect(JSON.parse(String(init?.body))).toEqual({ sources: ['youtube'], expected_revision: 3 });
     fetch.mockResolvedValue(new Response(JSON.stringify({ success: true, data: [], meta: { page: { number: 1, size: 20, total_items: 0, total_pages: 0 } } }), { status: 200 }));
     await proposalApi('hybrid').list({ 'filter[status]': 'PENDING', 'page[number]': 1 });
-    expect(fetch.mock.calls[1][0]).toBe('/api/v1/keyword-proposals?filter%5Bstatus%5D=PENDING&page%5Bnumber%5D=1');
+    expect(fetch.mock.calls[1][0]).toBe('/api/v1/admin/keyword-proposals?filter%5Bstatus%5D=PENDING&page%5Bnumber%5D=1');
   });
 });

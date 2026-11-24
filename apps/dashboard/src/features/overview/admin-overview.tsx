@@ -46,7 +46,7 @@ export function AdminOverview() {
   const runs = useQuery({ queryKey: ['scraper', mode, 'runs', 'overview'], queryFn: ({ signal }) => scraperApi(mode).runs({ 'page[size]': 6, sort: '-requested_at' }, signal), refetchInterval: visible ? 10000 : false });
   const pipeline = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => pipelineApi(mode).summary(signal), refetchInterval: visible ? 10000 : false });
   return <>
-    <PageHeading title="Operations overview" description="Health of collection and processing."/>
+    <PageHeading title="Overview" description="Health of collection and processing."/>
     <Panel title="Sources" action={<Link className="text-link" to="/admin/scrapers">Manage sources <ArrowRight size={14}/></Link>}>
       <QueryState query={summaries}>{summaries.data && <ScraperCards items={summaries.data}/>}</QueryState>
     </Panel>

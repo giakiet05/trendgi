@@ -79,11 +79,11 @@ func serve(t *testing.T, store Store) *httptest.ResponseRecorder {
 		t.Fatalf("handler: %v", err)
 	}
 	router := gin.New()
-	if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+	if err := handler.RegisterRoutes(router.Group("/api/v1/admin/analytics")); err != nil {
 		t.Fatalf("routes: %v", err)
 	}
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot", nil))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/admin/analytics/snapshot", nil))
 	return recorder
 }
 
@@ -117,11 +117,11 @@ func TestSnapshotHandler(t *testing.T) {
 	}{{false, http.StatusForbidden}, {true, http.StatusOK}} {
 		handler.devMode = tc.devMode
 		router := gin.New()
-		if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+		if err := handler.RegisterRoutes(router.Group("/api/v1/admin/analytics")); err != nil {
 			t.Fatalf("routes: %v", err)
 		}
 		recorder := httptest.NewRecorder()
-		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot?namespace=series-a", nil))
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/admin/analytics/snapshot?namespace=series-a", nil))
 		if recorder.Code != tc.status {
 			t.Fatalf("dev mode %v: expected %d, got %d", tc.devMode, tc.status, recorder.Code)
 		}
@@ -304,10 +304,10 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		t.Fatalf("handler: %v", err)
 	}
 	router := gin.New()
-	if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+	if err := handler.RegisterRoutes(router.Group("/api/v1/admin/analytics")); err != nil {
 		t.Fatalf("routes: %v", err)
 	}
-	req, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":"GENERAL"}`))
+	req, _ := http.NewRequest(http.MethodPatch, "/api/v1/admin/analytics/topics/topic-a/category", strings.NewReader(`{"category":"GENERAL"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -327,33 +327,33 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		Data Snapshot `json:"data"`
 	}
 	rec = httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot", nil))
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/analytics/snapshot", nil))
 	if err := json.Unmarshal(rec.Body.Bytes(), &snapBody); err != nil {
 		t.Fatalf("decode refreshed snapshot: %v", err)
 	}
 	if snapBody.Data.Topics[0].CategoryOverride == nil || snapBody.Data.Topics[0].CategoryOverride.Value != TopicCategoryGeneral {
 		t.Fatalf("snapshot category_override = %+v", snapBody.Data.Topics[0].CategoryOverride)
 	}
-	badReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":"UNKNOWN"}`))
+	badReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/admin/analytics/topics/topic-a/category", strings.NewReader(`{"category":"UNKNOWN"}`))
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, badReq)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid category status = %d", rec.Code)
 	}
-	missingReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/does-not-exist/category", strings.NewReader(`{"category":"NOISE"}`))
+	missingReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/admin/analytics/topics/does-not-exist/category", strings.NewReader(`{"category":"NOISE"}`))
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, missingReq)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("missing topic status = %d", rec.Code)
 	}
-	clearReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/analytics/topics/topic-a/category", strings.NewReader(`{"category":null}`))
+	clearReq, _ := http.NewRequest(http.MethodPatch, "/api/v1/admin/analytics/topics/topic-a/category", strings.NewReader(`{"category":null}`))
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, clearReq)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("clear category status = %d body = %s", rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/analytics/snapshot", nil))
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/analytics/snapshot", nil))
 	if err := json.Unmarshal(rec.Body.Bytes(), &snapBody); err != nil {
 		t.Fatalf("decode cleared snapshot: %v", err)
 	}
@@ -397,7 +397,7 @@ func request(t *testing.T, store Store, method, path, body string) *httptest.Res
 		t.Fatalf("handler: %v", err)
 	}
 	router := gin.New()
-	if err := handler.RegisterRoutes(router.Group("/api/v1/analytics")); err != nil {
+	if err := handler.RegisterRoutes(router.Group("/api/v1/admin/analytics")); err != nil {
 		t.Fatalf("routes: %v", err)
 	}
 	var reader io.Reader
@@ -465,7 +465,7 @@ func TestManualActionHandlers(t *testing.T) {
 		{"labels csv failure", fakeReader{err: errors.New("boom")}, http.MethodGet, "/trend-labels.csv", "", http.StatusInternalServerError, "INTERNAL_SERVER_ERROR"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			recorder := request(t, tc.store, tc.method, "/api/v1/analytics"+tc.path, tc.body)
+			recorder := request(t, tc.store, tc.method, "/api/v1/admin/analytics"+tc.path, tc.body)
 			if recorder.Code != tc.status {
 				t.Fatalf("status = %d, want %d, body = %s", recorder.Code, tc.status, recorder.Body.String())
 			}
@@ -475,7 +475,7 @@ func TestManualActionHandlers(t *testing.T) {
 		})
 	}
 
-	hidden := request(t, fakeReader{}, http.MethodPost, "/api/v1/analytics/topics/t/hide", `{"reason":" out_of_scope ","note":"  off topic  "}`)
+	hidden := request(t, fakeReader{}, http.MethodPost, "/api/v1/admin/analytics/topics/t/hide", `{"reason":" out_of_scope ","note":"  off topic  "}`)
 	var hideBody struct {
 		Data TopicHiddenUpdate `json:"data"`
 	}
@@ -483,19 +483,19 @@ func TestManualActionHandlers(t *testing.T) {
 		hideBody.Data.Hidden.Reason != HideReasonOutOfScope || hideBody.Data.Hidden.Note != "off topic" {
 		t.Fatalf("hide body = %s", hidden.Body.String())
 	}
-	if unhidden := request(t, fakeReader{}, http.MethodPost, "/api/v1/analytics/topics/t/unhide", ""); !strings.Contains(unhidden.Body.String(), `"hidden":null`) {
+	if unhidden := request(t, fakeReader{}, http.MethodPost, "/api/v1/admin/analytics/topics/t/unhide", ""); !strings.Contains(unhidden.Body.String(), `"hidden":null`) {
 		t.Fatalf("unhide body = %s", unhidden.Body.String())
 	}
-	if cleared := request(t, fakeReader{}, http.MethodPut, "/api/v1/analytics/trends/r/label", `{"value":null}`); !strings.Contains(cleared.Body.String(), `"label":null`) {
+	if cleared := request(t, fakeReader{}, http.MethodPut, "/api/v1/admin/analytics/trends/r/label", `{"value":null}`); !strings.Contains(cleared.Body.String(), `"label":null`) {
 		t.Fatalf("clear label body = %s", cleared.Body.String())
 	}
-	if actions := request(t, fakeReader{}, http.MethodGet, "/api/v1/analytics/actions", ""); !strings.Contains(actions.Body.String(), `"data":[]`) {
+	if actions := request(t, fakeReader{}, http.MethodGet, "/api/v1/admin/analytics/actions", ""); !strings.Contains(actions.Body.String(), `"data":[]`) {
 		t.Fatalf("actions body = %s", actions.Body.String())
 	}
 
 	labels := fakeReader{labels: []TrendLabelRow{{TrendID: "r", TopicID: "t", Title: "giá vàng, \"SJC\"", Status: "RISING", Label: TrendLabelConfirmed,
 		Note: "real, big", LabelledAt: "2026-11-23T00:00:00Z", Namespace: ""}}}
-	exported := request(t, labels, http.MethodGet, "/api/v1/analytics/trend-labels.csv", "")
+	exported := request(t, labels, http.MethodGet, "/api/v1/admin/analytics/trend-labels.csv", "")
 	if exported.Code != http.StatusOK || !strings.HasPrefix(exported.Header().Get("Content-Type"), "text/csv") {
 		t.Fatalf("csv status = %d, content type = %s", exported.Code, exported.Header().Get("Content-Type"))
 	}
@@ -721,19 +721,19 @@ func TestManualActionsPersistState(t *testing.T) {
 	}
 
 	// The HTTP layer over the real repository: CSV export and the history route.
-	exported := request(t, repository, http.MethodGet, "/api/v1/analytics/trend-labels.csv", "")
+	exported := request(t, repository, http.MethodGet, "/api/v1/admin/analytics/trend-labels.csv", "")
 	if exported.Code != http.StatusOK || !strings.Contains(exported.Body.String(), "trend-series,topic-s,series,PEAKING,FALSE_ALARM,,") ||
 		!strings.HasSuffix(exported.Body.String(), ",series-a\n") {
 		t.Fatalf("csv = %d %q", exported.Code, exported.Body.String())
 	}
-	history := request(t, repository, http.MethodGet, "/api/v1/analytics/actions?subject_id=trend-series", "")
+	history := request(t, repository, http.MethodGet, "/api/v1/admin/analytics/actions?subject_id=trend-series", "")
 	var historyBody struct {
 		Data []ManualAction `json:"data"`
 	}
 	if err := json.Unmarshal(history.Body.Bytes(), &historyBody); err != nil || len(historyBody.Data) != 1 || historyBody.Data[0].Action != ActionLabel {
 		t.Fatalf("history = %s", history.Body.String())
 	}
-	if conflict := request(t, repository, http.MethodPost, "/api/v1/analytics/trends/trend-ended/dismiss", `{"reason":"OTHER"}`); conflict.Code != http.StatusConflict {
+	if conflict := request(t, repository, http.MethodPost, "/api/v1/admin/analytics/trends/trend-ended/dismiss", `{"reason":"OTHER"}`); conflict.Code != http.StatusConflict {
 		t.Fatalf("dismiss ended over HTTP = %d", conflict.Code)
 	}
 }

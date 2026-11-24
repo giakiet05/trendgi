@@ -71,3 +71,19 @@ func (p Plan) Latest(now time.Time) time.Time {
 	// Unreachable for valid plans: yesterday's anchor is always in the past.
 	return time.Time{}
 }
+
+// Next returns the first due time strictly after now, in UTC.
+//
+// Parameters:
+//   - now: current time.
+//
+// Returns the slot after the latest one on the same local day, or the next day's anchor when the
+// latest slot was the last of its day.
+func (p Plan) Next(now time.Time) time.Time {
+	latest := p.Latest(now).In(p.location)
+	dayEnd := time.Date(latest.Year(), latest.Month(), latest.Day()+1, 0, 0, 0, 0, p.location)
+	if candidate := latest.Add(p.interval); candidate.Before(dayEnd) {
+		return candidate.UTC()
+	}
+	return time.Date(dayEnd.Year(), dayEnd.Month(), dayEnd.Day(), p.anchorHour, p.anchorMinute, 0, 0, p.location).UTC()
+}

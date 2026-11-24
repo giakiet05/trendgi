@@ -80,7 +80,7 @@ describe('manual command idempotency',()=>{
     await user.selectOptions(screen.getByLabelText('Collect targets'),'ALL');
     await user.click(screen.getByRole('button',{name:'Confirm run'}));await screen.findByRole('alert');
     await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(3));
-    expect(fetchMock.mock.calls.map(call=>call[0])).toEqual(['/api/v1/scrapers/threads/runs','/api/v1/scrapers/threads/runs/keywords','/api/v1/scrapers/threads/runs']);
+    expect(fetchMock.mock.calls.map(call=>call[0])).toEqual(['/api/v1/admin/scrapers/threads/runs','/api/v1/admin/scrapers/threads/runs/keywords','/api/v1/admin/scrapers/threads/runs']);
     const keys=fetchMock.mock.calls.map(call=>call[1].headers['Idempotency-Key']);
     expect(keys[0]).toBe(keys[2]);expect(keys[0]).not.toBe(keys[1]);
   });

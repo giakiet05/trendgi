@@ -2,7 +2,7 @@
 
 The Go server implements scraper config, seed-channel, keyword, and manual-run APIs
 in one modular monolith. Run dispatch and background tracking are implemented;
-scheduling and admin authentication are pending. GET `/api/v1/scrapers` returns
+scheduling and admin authentication are pending. GET `/api/v1/admin/scrapers` returns
 all four source summaries with concurrent private readiness probes, nullable
 configuration, and last-run metadata. `is_configured=false` keeps missing configs
 distinct from disabled sources; the endpoint never seeds default documents.
@@ -53,8 +53,8 @@ unavailable.
 
 ## Seed channels
 
-The implemented routes are GET/POST `/api/v1/scrapers/:source/seed-channels`
-and PUT `/api/v1/scrapers/:source/seed-channels/:seed_channel_id`. Requests and
+The implemented routes are GET/POST `/api/v1/admin/scrapers/:source/seed-channels`
+and PUT `/api/v1/admin/scrapers/:source/seed-channels/:seed_channel_id`. Requests and
 responses follow `docs/04-api.md`. List queries support active filtering,
 pagination, and stable sorting. PUT preserves ID, source, and creation time;
 `is_active=false` disables a seed without deleting it.
@@ -92,8 +92,8 @@ new routes.
 
 ## Keywords
 
-GET/POST `/api/v1/scrapers/:source/keywords` and PUT
-`/api/v1/scrapers/:source/keywords/:keyword_id` implement the keyword contract.
+GET/POST `/api/v1/admin/scrapers/:source/keywords` and PUT
+`/api/v1/admin/scrapers/:source/keywords/:keyword_id` implement the keyword contract.
 Queries are trimmed, whitespace-collapsed, lowercased, and limited to 1–200 Unicode
 characters. Each source owns its keywords; News returns
 `422 SOURCE_CAPABILITY_UNSUPPORTED`. Inactive keywords still reserve their query.
@@ -117,7 +117,7 @@ and the production HTTP-to-MongoDB flow. Temporary test containers were stopped.
 ## Module structure
 
 `internal/app` owns the shared MongoDB client and HTTP lifecycle. It calls
-`scraper.NewModule()` and mounts the module once at `/api/v1/scrapers`. Scraper
+`scraper.NewModule()` and mounts the module once at `/api/v1/admin/scrapers`. Scraper
 repository/service/handler construction lives in `internal/scraper/module.go`.
 `Module.RegisterRoutes()` creates the `/:source` subgroup and aggregates resource
 registration from the config, seed-channel, and keyword files in `http/router`.
@@ -145,17 +145,17 @@ for reading order.
 
 ### Manual scraper runs
 
-- POST `/api/v1/scrapers/:source/runs`: empty body and canonical UUIDv7
+- POST `/api/v1/admin/scrapers/:source/runs`: empty body and canonical UUIDv7
   `Idempotency-Key`; selects every active target, persists a frozen command, then
   submits to the scraper. New acceptance returns `202`; replay returns `200`.
-- POST `/api/v1/scrapers/:source/runs/seeds` and `/runs/keywords`: same headers
+- POST `/api/v1/admin/scrapers/:source/runs/seeds` and `/runs/keywords`: same headers
   and response, restricted to the selected active group. News rejects keyword
   dispatch with `422 SOURCE_CAPABILITY_UNSUPPORTED`. Empty selected groups never
   fall back to another group. `target_scope` is immutable run metadata and part
   of idempotency identity; legacy records without it read as `ALL`.
-- GET `/api/v1/scrapers/runs`: filtered, sorted, paginated history.
-- GET `/api/v1/scrapers/runs/:run_id`: execution detail with aggregate counters.
-- GET `/api/v1/scrapers/runs/:run_id/logs`: captured log lines of the run, pulled from the scraper poll on each tracker pass (ADR-0021). Same query as the pipeline logs endpoint, filter by `target`.
+- GET `/api/v1/admin/scrapers/runs`: filtered, sorted, paginated history.
+- GET `/api/v1/admin/scrapers/runs/:run_id`: execution detail with aggregate counters.
+- GET `/api/v1/admin/scrapers/runs/:run_id/logs`: captured log lines of the run, pulled from the scraper poll on each tracker pass (ADR-0021). Same query as the pipeline logs endpoint, filter by `target`.
 
 `internal/scraper/service/run_service.go` owns dispatch and reconciliation;
 `remote/client.go` implements the private HTTP client. `Application.Run` starts the
@@ -224,7 +224,7 @@ is unchanged. Backend and four scraper readiness checks passed after rollout.
 
 ## Runtime configuration and unchanged writes
 
-GET `/api/v1/scrapers/:source/runtime-config` reads safe numeric/boolean startup defaults
+GET `/api/v1/admin/scrapers/:source/runtime-config` reads safe numeric/boolean startup defaults
 from the corresponding scraper through a bounded private request. It needs no
 configuration document and does not write MongoDB. An unavailable/older scraper
 returns `503 SCRAPER_UNAVAILABLE`; credentials and process settings are never
@@ -250,7 +250,7 @@ with 409. This check did not start a scrape or write Kafka events.
 
 ## Dashboard summary verification
 
-GET `/api/v1/scrapers` has bounded parallel readiness checks. A missing config
+GET `/api/v1/admin/scrapers` has bounded parallel readiness checks. A missing config
 stays in the four-source response with `is_configured=false` and null config
 fields; one unavailable scraper does not fail the response. Database and caller
 context failures remain explicit errors. Tests cover these cases through both the
@@ -265,7 +265,7 @@ Kafka evidence and frontend checks are recorded in `../dashboard/README.md`.
 ## Cooperative run control (2026-11-09)
 
 Existing runs accept revision-checked pause/resume/cancel through
-`POST /api/v1/scrapers/runs/{run_id}/{pause|resume|cancel}` with
+`POST /api/v1/admin/scrapers/runs/{run_id}/{pause|resume|cancel}` with
 `{"expected_control_revision":0}`. Durable intent precedes private delivery;
 acknowledgment and ordered snapshots protect retries and concurrent tracker reads.
 Paused and pending runs retain the source slot. Disabled sources can resume an
@@ -291,13 +291,14 @@ of server/bootstrap are part of this verification. Evidence is under
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /api/v1/pipeline/runs` | `Idempotency-Key` (UUIDv7) and closed body `{kind: INGEST\|REPROCESS, criteria?: {sources, last_seen_from, last_seen_until}}`. `202` new, `200` replay, `409 PIPELINE_RUN_ALREADY_ACTIVE`, `409 IDEMPOTENCY_KEY_REUSED` |
-| `GET /api/v1/pipeline/runs`, `/runs/{id}` | History (`filter[kind]`, `filter[status]`, paging) and one run with stages → steps → attempts, sealed input and control revision |
-| `POST /api/v1/pipeline/runs/{id}/pause\|resume\|cancel\|retry` | `{expected_control_revision}` compare-and-set; `409 PIPELINE_CONTROL_CONFLICT` on stale revisions or invalid transitions |
-| `GET /api/v1/pipeline/runs/{id}/logs` | Log lines the Processor stored for the run (ADR-0021): `after` (line id cursor), `step`, `level` (minimum: INFO, WARNING, ERROR), `limit` (1–1000, default 500); returns `{items, next}`. Lines expire after 14 days; a run keeps at most 5,000 INFO lines |
-| `GET/PUT /api/v1/pipeline/config`, `GET /api/v1/pipeline/config/history` | Processing configuration new runs snapshot (v0.5 round 2): `fields` (editable keys, ranges), `values`, `revision`. `PUT {expected_revision, changes, note}` is compare-and-set (`409 CONFIG_REVISION_CONFLICT`); out-of-range values are `422`. **The first read seeds revision 1 from `PROCESSING_*`; after that the stored configuration wins and editing `PROCESSING_*` no longer changes new runs** (`PROCESSING_ENABLED` still switches the stage off). `POST /runs` accepts `parameters` to override keys for that run only |
-| `GET /api/v1/pipeline/summary` | Observation/item counts, documents per version, latest and active run, and the Kafka ingest `backlog` |
-| `GET /api/v1/pipeline/documents`, `/documents/{id}` | Document list (`filter[source\|version\|flag\|run_id\|q]`) and detail with item and observation history |
+| `POST /api/v1/admin/pipeline/runs` | `Idempotency-Key` (UUIDv7) and closed body `{kind: INGEST\|REPROCESS, criteria?: {sources, last_seen_from, last_seen_until}}`. `202` new, `200` replay, `409 PIPELINE_RUN_ALREADY_ACTIVE`, `409 IDEMPOTENCY_KEY_REUSED` |
+| `GET /api/v1/admin/pipeline/runs`, `/runs/{id}` | History (`filter[kind]`, `filter[status]`, paging) and one run with stages → steps → attempts, sealed input and control revision |
+| `POST /api/v1/admin/pipeline/runs/{id}/pause\|resume\|cancel\|retry` | `{expected_control_revision}` compare-and-set; `409 PIPELINE_CONTROL_CONFLICT` on stale revisions or invalid transitions |
+| `GET /api/v1/admin/pipeline/runs/{id}/logs` | Log lines the Processor stored for the run (ADR-0021): `after` (line id cursor), `step`, `level` (minimum: INFO, WARNING, ERROR), `limit` (1–1000, default 500); returns `{items, next}`. Lines expire after 14 days; a run keeps at most 5,000 INFO lines |
+| `GET/PUT /api/v1/admin/pipeline/config`, `GET /api/v1/admin/pipeline/config/history` | Processing configuration new runs snapshot (v0.5 round 2): `fields` (editable keys, ranges), `values`, `revision`. `PUT {expected_revision, changes, note}` is compare-and-set (`409 CONFIG_REVISION_CONFLICT`); out-of-range values are `422`. **The first read seeds revision 1 from `PROCESSING_*`; after that the stored configuration wins and editing `PROCESSING_*` no longer changes new runs** (`PROCESSING_ENABLED` still switches the stage off). `POST /runs` accepts `parameters` to override keys for that run only |
+| `GET/PUT /api/v1/admin/pipeline/schedule` | Automatic INGEST schedule (v0.6 round 0): `enabled`, `anchor_time`, `interval_minutes`, `timezone`, `revision`, `next_run_at` (null while disabled). `PUT {expected_revision, enabled, anchor_time, interval_minutes, timezone}` is compare-and-set (`409`); invalid values are `422`. The first read seeds revision 1 from `PIPELINE_INGEST_*` (empty interval seeds a disabled schedule). The scheduler reads it every 30 s, so changes apply without a restart; a slot due before the last change is skipped |
+| `GET /api/v1/admin/pipeline/summary` | Observation/item counts, documents per version, latest and active run, and the Kafka ingest `backlog` |
+| `GET /api/v1/admin/pipeline/documents`, `/documents/{id}` | Document list (`filter[source\|version\|flag\|run_id\|q]`) and detail with item and observation history |
 
 Kafka offsets are not committed to a consumer group: each INGEST run seals its own half-open ranges and the next run continues from the last COMPLETED ingest run. The summary's `backlog` compares the worker's `GET /internal/watermarks` with those end offsets (same rules as SEAL_INPUT): `pending` events wait for the next run, `expired` events left retention before any run ingested them; `available: false` when the worker or Kafka cannot be read.
 
@@ -307,10 +308,10 @@ Verified on 2026-11-12 in Docker with MongoDB 7: `go vet` and `go test -race -co
 
 ## Processing stage and analytics (2026-11-12, ADR-0012)
 
-- `PROCESSING_ENABLED=true` adds the Processing steps to INGEST and REPROCESS runs (see "Step split" below) and enables `kind: EVALUATE` (`POST /api/v1/pipeline/runs {kind:"EVALUATE", evaluated_at}`). Every other `PROCESSING_*` value is then required (no implicit defaults; trial values in `.env.example`); TrendScore values are optional and missing ones make scores null.
+- `PROCESSING_ENABLED=true` adds the Processing steps to INGEST and REPROCESS runs (see "Step split" below) and enables `kind: EVALUATE` (`POST /api/v1/admin/pipeline/runs {kind:"EVALUATE", evaluated_at}`). Every other `PROCESSING_*` value is then required (no implicit defaults; trial values in `.env.example`); TrendScore values are optional and missing ones make scores null.
 - Parameters are copied into each run (`parameters`) and sent with every Processing job; retries reuse the snapshot.
 - EVALUATE rejects a future `evaluated_at` (`422`), a time earlier than the last completed evaluation (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`) and runs while Processing is disabled (`409 PIPELINE_PROCESSING_NOT_CONFIGURED`).
-- `GET /api/v1/analytics/snapshot` returns `{topics, trends, items, updated_at}` in the dashboard contract shape: the 300 most recently seen topics with their latest 24 observations, their trends, and evidence items built from observations. Each topic also carries `sources` (members per source), `daily` (members per publication day in Asia/Ho_Chi_Minh, counted from `topic_assignments` of the topic's `last_run_id`) and `representative_ids`/`sample_ids` (items nearest the centre and random members, up to 3 and 10). The Backend never writes these collections.
+- `GET /api/v1/admin/analytics/snapshot` returns `{topics, trends, items, updated_at}` in the dashboard contract shape: the 300 most recently seen topics with their latest 24 observations, their trends, and evidence items built from observations. Each topic also carries `sources` (members per source), `daily` (members per publication day in Asia/Ho_Chi_Minh, counted from `topic_assignments` of the topic's `last_run_id`) and `representative_ids`/`sample_ids` (items nearest the centre and random members, up to 3 and 10). The Backend never writes these collections.
 
 Verified on 2026-11-12: `go vet` and `go test -count=1 ./...` pass in Docker with MongoDB 7 (including analytics and pipeline repository integration tests); `go test -race ./internal/...` passes on the host.
 
@@ -323,14 +324,14 @@ Verified on 2026-11-12: `go vet` and `go test -count=1 ./...` pass in Docker wit
 
 ## System mode, Kafka read-point resets and backtest series (2026-11-23, ADR-0020)
 
-- `APP_MODE` (`dev` or `production`, default `production`) is the system mode, separate from `APP_ENV`. `GET /api/v1/system/info` returns `{mode}`. Development-only routes answer `403 DEV_MODE_REQUIRED` in production mode.
-- Kafka read-point resets (both modes): `POST /api/v1/pipeline/offset-resets/preview` and `POST /api/v1/pipeline/offset-resets` take `{target: time|earliest|latest, at?, reason?}` and return the offset per partition before and after; `GET /api/v1/pipeline/offset-resets` lists the last 20. The worker resolves `at` with Kafka `offsets_for_times` (`GET /internal/offsets?at=`); `at` is when events entered Kafka, not when posts were published. The next INGEST run reads from the newest reset made after the last completed INGEST run finished, and the summary backlog uses the same read point. Creating a reset during an INGEST run is `409 PIPELINE_INGEST_ACTIVE`.
-- Backtest series (dev mode only): `POST /api/v1/pipeline/backtests {name, from, to, step_hours?}` (`step_hours` divides 24, default 6, at most 200 runs), `GET /backtests`, `GET /backtests/{id}`, `POST /backtests/{id}/pause|resume|cancel`. The tracker creates the series' EVALUATE runs one at a time (`trigger: BACKTEST`, `parameters.topic_namespace` = series name); the evaluation-order rule applies per namespace. `GET /api/v1/analytics/snapshot?namespace=<series>` reads a series (dev mode only); without it the snapshot reads live data only.
+- `APP_MODE` (`dev` or `production`, default `production`) is the system mode, separate from `APP_ENV`. `GET /api/v1/admin/system/info` returns `{mode}`. Development-only routes answer `403 DEV_MODE_REQUIRED` in production mode.
+- Kafka read-point resets (both modes): `POST /api/v1/admin/pipeline/offset-resets/preview` and `POST /api/v1/admin/pipeline/offset-resets` take `{target: time|earliest|latest, at?, reason?}` and return the offset per partition before and after; `GET /api/v1/admin/pipeline/offset-resets` lists the last 20. The worker resolves `at` with Kafka `offsets_for_times` (`GET /internal/offsets?at=`); `at` is when events entered Kafka, not when posts were published. The next INGEST run reads from the newest reset made after the last completed INGEST run finished, and the summary backlog uses the same read point. Creating a reset during an INGEST run is `409 PIPELINE_INGEST_ACTIVE`.
+- Backtest series (dev mode only): `POST /api/v1/admin/pipeline/backtests {name, from, to, step_hours?}` (`step_hours` divides 24, default 6, at most 200 runs), `GET /backtests`, `GET /backtests/{id}`, `POST /backtests/{id}/pause|resume|cancel`. The tracker creates the series' EVALUATE runs one at a time (`trigger: BACKTEST`, `parameters.topic_namespace` = series name); the evaluation-order rule applies per namespace. `GET /api/v1/admin/analytics/snapshot?namespace=<series>` reads a series (dev mode only); without it the snapshot reads live data only.
 - `cmd/bootstrap` also creates the `kafka_offset_resets` and `backtest_series` indexes.
 
 ## Manual topic and trend actions (2026-11-23, v0.4 round 3)
 
-Humans can hide topics, dismiss trends and label trends. Nothing is hard-deleted: every action changes a stored state that has an inverse, and every action (including `PATCH /topics/{id}/category`, recorded as `set_category`) is appended to `manual_actions` with the changed fields before and after. Routes under `/api/v1/analytics`, closed JSON bodies, `note` optional and at most 500 characters:
+Humans can hide topics, dismiss trends and label trends. Nothing is hard-deleted: every action changes a stored state that has an inverse, and every action (including `PATCH /topics/{id}/category`, recorded as `set_category`) is appended to `manual_actions` with the changed fields before and after. Routes under `/api/v1/admin/analytics`, closed JSON bodies, `note` optional and at most 500 characters:
 
 | Route | Body | Effect |
 | --- | --- | --- |

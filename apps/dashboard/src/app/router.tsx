@@ -28,18 +28,24 @@ const ProcessingConfig=lazy(()=>import('../features/pipeline/config').then(m=>({
 
 
 /** Render a recoverable error screen without showing stack traces or raw payloads. */
-function RouteError() { const error=useRouteError();return <div className="fatal-error"><h1>Unable to open this page</h1><ErrorBox error={error instanceof Error?new Error('The displayed data is invalid or a resource could not be loaded.'):null}/><p>Reload this page. If the demo store is invalid, reset it before continuing.</p><div className="row-actions"><Button onClick={()=>window.location.reload()}>Reload</Button><Button variant="secondary" onClick={()=>{resetDemo();window.location.assign('/user/overview');}}>Reset demo data</Button><Link className="text-link" to="/user/overview">Back to overview</Link></div></div>; }
+function RouteError() { const error=useRouteError();return <div className="fatal-error"><h1>Unable to open this page</h1><ErrorBox error={error instanceof Error?new Error('The displayed data is invalid or a resource could not be loaded.'):null}/><p>Reload this page. If the demo store is invalid, reset it before continuing.</p><div className="row-actions"><Button onClick={()=>window.location.reload()}>Reload</Button><Button variant="secondary" onClick={()=>{resetDemo();window.location.assign('/admin');}}>Reset demo data</Button><Link className="text-link" to="/admin">Back to overview</Link></div></div>; }
 
 /** Split route modules while retaining a coherent accessible loading boundary. */
 function AppFrame() { return <Suspense fallback={<div className="loading" role="status">Loading workspace…</div>}><AppLayout/></Suspense>; }
 
+/**
+ * Every operator page lives under `/admin` (plan v0.6, U7); the end-user dashboard will get its own area later.
+ * Old `/user/...` links and renamed admin paths redirect, keeping the rest of the path and the query.
+ */
 export const router=createBrowserRouter([{path:'/',element:<AppFrame/>,errorElement:<RouteError/>,children:[
-  {index:true,element:<Navigate replace to="/user/overview"/>},
-  {path:'user',element:<Navigate replace to="/user/overview"/>},{path:'admin',element:<Navigate replace to="/admin/overview"/>},
-  {path:'user/overview',element:<UserOverview/>},{path:'user/trends',element:<Trends/>},{path:'user/trends/:id',element:<Trend/>},{path:'user/topics',element:<Topics/>},{path:'user/topics/:id',element:<Topic/>},{path:'user/items',element:<Items/>},{path:'user/items/:id',element:<Item/>},
-  {path:'admin/overview',element:<AdminOverview/>},{path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/runs',element:<Runs/>},{path:'admin/scrapers/runs/:id',element:<Run/>},{path:'admin/scrapers/:source',element:<Scraper/>},
+  {index:true,element:<Navigate replace to="/admin"/>},
+  {path:'admin',element:<AdminOverview/>},
+  {path:'admin/insights',element:<UserOverview/>},{path:'admin/trends',element:<Trends/>},{path:'admin/trends/:id',element:<Trend/>},{path:'admin/topics',element:<Topics/>},{path:'admin/topics/:id',element:<Topic/>},{path:'admin/items',element:<Items/>},{path:'admin/items/:id',element:<Item/>},
+  {path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/runs',element:<Runs/>},{path:'admin/scrapers/runs/:id',element:<Run/>},{path:'admin/scrapers/:source',element:<Scraper/>},
   {path:'admin/processing',element:<Pipeline/>},{path:'admin/processing/runs/:id',element:<PipelineRun/>},{path:'admin/processing/documents',element:<PipelineDocuments/>},{path:'admin/processing/documents/:id',element:<PipelineDocument/>},{path:'admin/processing/backtests',element:<Backtests/>},{path:'admin/processing/configuration',element:<ProcessingConfig/>},
-  {path:'admin/runs/*',element:<MovedTo from="/admin/runs" to="/admin/scrapers/runs"/>},{path:'admin/pipeline/*',element:<MovedTo from="/admin/pipeline" to="/admin/processing"/>},{path:'admin/processor/*',element:<Navigate replace to="/admin/processing"/>},
   {path:'admin/keyword-proposals',element:<KeywordProposals/>},{path:'admin/system',element:<System/>},
-  {path:'*',element:<Empty title="Page not found" action={<Link className="button primary" to="/user/overview">Back to overview</Link>}/>},
+  {path:'admin/overview',element:<Navigate replace to="/admin"/>},
+  {path:'user',element:<Navigate replace to="/admin/insights"/>},{path:'user/overview',element:<Navigate replace to="/admin/insights"/>},{path:'user/*',element:<MovedTo from="/user" to="/admin"/>},
+  {path:'admin/runs/*',element:<MovedTo from="/admin/runs" to="/admin/scrapers/runs"/>},{path:'admin/pipeline/*',element:<MovedTo from="/admin/pipeline" to="/admin/processing"/>},{path:'admin/processor/*',element:<Navigate replace to="/admin/processing"/>},
+  {path:'*',element:<Empty title="Page not found" action={<Link className="button primary" to="/admin">Back to overview</Link>}/>},
 ]}]);

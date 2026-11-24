@@ -84,7 +84,7 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build HTTP router: %w", err),
 		)
 	}
-	api := router.Group("/api/v1")
+	api := router.Group("/api/v1/admin")
 	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode)})
 	if err := scraperModule.RegisterRoutes(api.Group("/scrapers")); err != nil {
 		return nil, closeMongoAfterBuildFailure(

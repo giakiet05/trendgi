@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
-	"github.com/giakiet05/thesis/apps/server/internal/schedule"
 	"github.com/google/uuid"
 )
 
@@ -61,6 +60,16 @@ type Options struct {
 	Backtests BacktestStore
 	// Config stores the editable processing configuration (v0.5 round 2); nil snapshots Processing as is.
 	Config ConfigStore
+	// Schedule stores the automatic INGEST schedule (v0.6 round 0); nil uses IngestDefaults as is.
+	Schedule ScheduleStore
+	// IngestDefaults seeds the stored schedule on its first read.
+	IngestDefaults model.IngestSchedule
+}
+
+// ScheduleStore keeps the automatic INGEST schedule, seeded from the environment.
+type ScheduleStore interface {
+	Current(ctx context.Context, defaults model.IngestSchedule, now time.Time) (model.IngestSchedule, error)
+	Update(ctx context.Context, expectedRevision int64, next model.IngestSchedule) error
 }
 
 // ConfigStore keeps the current processing configuration, seeded from the environment, and its history.
@@ -185,33 +194,59 @@ func (s *Service) CreateScheduledIngest(ctx context.Context, slot time.Time) (mo
 	return s.advanceBestEffort(ctx, run), true, nil
 }
 
-// RunIngestSchedule starts the latest INGEST slot of a plan, checking every interval until ctx is cancelled.
+// RunIngestSchedule starts the latest INGEST slot of the stored schedule, checking every interval until ctx is cancelled.
 //
-// Only the latest slot is considered, so slots missed while the server was down are not replayed;
-// a slot blocked by an unfinished run is retried on later checks.
-func (s *Service) RunIngestSchedule(ctx context.Context, plan schedule.Plan, interval time.Duration) {
+// The schedule is read on every check, so enabling, disabling or moving it applies without a restart.
+// Only the latest slot is considered, so slots missed while the server was down are not replayed; a slot
+// due before the schedule's last change is skipped, so enabling or moving it never starts a run at once.
+// A slot blocked by an unfinished run is retried on later checks.
+func (s *Service) RunIngestSchedule(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	var waiting time.Time
 	for {
-		slot := plan.Latest(s.now())
-		_, created, err := s.CreateScheduledIngest(ctx, slot)
-		switch {
-		case errors.Is(err, model.ErrRunAlreadyActive):
-			if !waiting.Equal(slot) {
-				waiting = slot
-				s.logger.InfoContext(ctx, "scheduled ingest waits for the active pipeline run", "slot", slot)
-			}
-		case err != nil && ctx.Err() == nil:
-			s.logger.ErrorContext(ctx, "scheduled ingest failed", "slot", slot, "error", err)
-		case created:
-			waiting = time.Time{}
-		}
+		s.checkIngestSchedule(ctx, &waiting)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+// checkIngestSchedule creates the due INGEST run of one check; waiting remembers the slot already
+// reported as blocked so the log is written once per slot.
+func (s *Service) checkIngestSchedule(ctx context.Context, waiting *time.Time) {
+	current, err := s.currentSchedule(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.logger.ErrorContext(ctx, "read ingest schedule failed", "error", err)
+		}
+		return
+	}
+	if !current.Enabled {
+		return
+	}
+	plan, err := current.Plan()
+	if err != nil {
+		s.logger.ErrorContext(ctx, "stored ingest schedule is invalid", "revision", current.Revision, "error", err)
+		return
+	}
+	slot := plan.Latest(s.now())
+	if slot.Before(current.UpdatedAt) {
+		return
+	}
+	_, created, err := s.CreateScheduledIngest(ctx, slot)
+	switch {
+	case errors.Is(err, model.ErrRunAlreadyActive):
+		if !waiting.Equal(slot) {
+			*waiting = slot
+			s.logger.InfoContext(ctx, "scheduled ingest waits for the active pipeline run", "slot", slot)
+		}
+	case err != nil && ctx.Err() == nil:
+		s.logger.ErrorContext(ctx, "scheduled ingest failed", "slot", slot, "error", err)
+	case created:
+		*waiting = time.Time{}
 	}
 }
 

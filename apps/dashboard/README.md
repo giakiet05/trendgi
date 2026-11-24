@@ -162,7 +162,7 @@ Public runtime settings:
 | `APP_DATA_MODE` | `hybrid` | Default mode before a browser preference is stored. |
 | `API_UPSTREAM` | `http://server:8080` | Nginx proxy destination; no credentials or arbitrary config text. |
 
-The browser always uses same-origin `/api/v1` and `/backend/readyz`; it never sees
+The browser always uses same-origin `/api/v1/admin` and `/backend/readyz`; it never sees
 MongoDB/Kafka addresses or service credentials. `/healthz` is the dashboard's own
 liveness probe. Backend readiness does not prove Kafka or Processor health.
 
@@ -264,7 +264,7 @@ Verified in Docker: typecheck, lint and 72 unit/component tests; 24 demo-mode br
 ## Processing and live analytics (2026-11-12)
 
 - The Pipeline tab shows the Processing steps (Embed documents, Discover topics, Evaluate trends) and adds **Evaluate at…** to run only Processing at a chosen time T (backtests). Runs created while the server has Processing disabled keep an empty "Not configured" stage.
-- In hybrid mode the user pages (Overview, Trends, Topics, Items) read `GET /api/v1/analytics/snapshot` through `useAnalytics()` (`src/data/analytics-api.ts`); demo mode keeps the synthetic store. Trend analysis stays empty until an LLM step exists.
+- In hybrid mode the user pages (Overview, Trends, Topics, Items) read `GET /api/v1/admin/analytics/snapshot` through `useAnalytics()` (`src/data/analytics-api.ts`); demo mode keeps the synthetic store. Trend analysis stays empty until an LLM step exists.
 
 Verified on 2026-11-12 in Docker: typecheck, lint, 74 unit/component tests, and 26 browser tests (1 skipped) including the new evaluate scenario.
 

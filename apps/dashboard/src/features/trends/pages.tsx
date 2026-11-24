@@ -118,10 +118,10 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
   return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>Trend</th>{showTopic && <th>Topic</th>}<th>Status</th><th className="numeric">Surprise (z)</th>{!compact && <th>Sources</th>}<th className="numeric">Posts / window</th><th>Updated</th></tr></thead><tbody>
     {trends.map((trend, index) => {
       const latest = trend.observations.at(-1), detection = latest?.detection, topic = topics?.find(t => t.id === trend.topic_id);
-      return <RecordRow key={trend.id} to={`/user/trends/${trend.id}`}>
+      return <RecordRow key={trend.id} to={`/admin/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
-        <td><Link className="record-title" to={`/user/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
-        {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
+        <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
+        {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
         <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><span className="score">{formatDecimal(detection?.z)}</span></td>
         {!compact && <td><div className="source-stack">{Object.entries(latest?.sources || {}).filter(([, value]) => value > 0).map(([source]) => <SourceBadge key={source} source={source as Item['source']}/>)}</div></td>}
@@ -189,13 +189,13 @@ export function TrendDetailPage() {
   const { id } = useParams(), { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const trend = data.trends.find(t => t.id === id);
-  if (!trend) return <><BackLink to="/user/trends">Trends</BackLink><Empty title="Trend not found" description="The trend may have been archived, or it belonged to a demo dataset that was reset."/></>;
+  if (!trend) return <><BackLink to="/admin/trends">Trends</BackLink><Empty title="Trend not found" description="The trend may have been archived, or it belonged to a demo dataset that was reset."/></>;
   const latest = trend.observations.at(-1), detection = latest?.detection, topic = data.topics.find(t => t.id === trend.topic_id);
   const activeSources = Object.values(latest?.sources || {}).filter(v => v > 0).length;
   const surpriseSeries = trend.observations.map(o => ({ at: o.at, z: o.detection?.z ?? null }));
   const analysis = trend.analysis, odds = analysis ? riskOdds(analysis) : '';
   return <>
-    <BackLink to="/user/trends">Trends</BackLink>
+    <BackLink to="/admin/trends">Trends</BackLink>
     <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><LabelBadge trend={trend}/></div>}/>
     <TrendReview trend={trend}/>
     <div className="stats-grid">
@@ -224,7 +224,7 @@ export function TrendDetailPage() {
         {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">Entities</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
         {analysis.recommendations.length > 0 && <><h3 className="section-label">Suggested actions</h3><ul className="clean-list action-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>}
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
-      <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<div className="related-topic"><small>RELATED TOPIC</small><Link to={`/user/topics/${trend.topic_id}`}><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={16}/></Link></div>}/>
+      <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<div className="related-topic"><small>RELATED TOPIC</small><Link to={`/admin/topics/${trend.topic_id}`}><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={16}/></Link></div>}/>
     </div>
     <LifecycleTimeline trend={trend}/>
     <SpreadPanel dynamics={trend.dynamics}/>

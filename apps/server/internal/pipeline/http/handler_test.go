@@ -37,6 +37,7 @@ type fakeService struct {
 	overrides     map[string]any
 	changes       map[string]any
 	note          string
+	schedule      model.IngestSchedule
 }
 
 func sampleRun() model.PipelineRun {
@@ -60,6 +61,14 @@ func (f *fakeService) GetConfig(context.Context) (model.ProcessingConfig, error)
 func (f *fakeService) UpdateConfig(_ context.Context, expected int64, changes map[string]any, note string) (model.ProcessingConfig, error) {
 	f.expected, f.changes, f.note = expected, changes, note
 	return model.ProcessingConfig{Revision: expected + 1, Parameters: model.ProcessingParameters{MinClusterSize: 120}}, f.err
+}
+func (f *fakeService) GetSchedule(context.Context) (model.IngestScheduleView, error) {
+	return model.IngestScheduleView{IngestSchedule: model.IngestSchedule{Revision: 2, Enabled: true, AnchorTime: "01:00", IntervalMinutes: 360, Timezone: "Asia/Ho_Chi_Minh"}}, f.err
+}
+func (f *fakeService) UpdateSchedule(_ context.Context, expected int64, next model.IngestSchedule) (model.IngestScheduleView, error) {
+	f.expected, f.schedule = expected, next
+	next.Revision = expected + 1
+	return model.IngestScheduleView{IngestSchedule: next}, f.err
 }
 func (f *fakeService) ConfigHistory(context.Context) ([]model.ConfigRevision, error) {
 	return []model.ConfigRevision{{ID: "h", Revision: 2, Changes: []model.ConfigChange{{Key: "min_cluster_size", Before: 100.0, After: 120.0}}}}, f.err
@@ -123,7 +132,7 @@ func serve(t *testing.T, service Service, method, target, body string, headers m
 		t.Fatalf("create handler: %v", err)
 	}
 	handler.WithDevMode(headers["X-Test-Dev-Mode"] == "1")
-	if err := RegisterRoutes(router.Group("/api/v1/pipeline"), handler); err != nil {
+	if err := RegisterRoutes(router.Group("/api/v1/admin/pipeline"), handler); err != nil {
 		t.Fatalf("register routes: %v", err)
 	}
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
@@ -144,7 +153,7 @@ func serve(t *testing.T, service Service, method, target, body string, headers m
 
 func TestCreateRunRequiresKeyAndMapsBody(t *testing.T) {
 	service := &fakeService{created: true}
-	code, body := serve(t, service, http.MethodPost, "/api/v1/pipeline/runs", `{"kind":"REPROCESS","criteria":{"sources":["news"],"last_seen_from":"2026-11-01T00:00:00Z","last_seen_until":"2026-11-02T00:00:00Z"}}`,
+	code, body := serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/runs", `{"kind":"REPROCESS","criteria":{"sources":["news"],"last_seen_from":"2026-11-01T00:00:00Z","last_seen_until":"2026-11-02T00:00:00Z"}}`,
 		map[string]string{"Idempotency-Key": commandID})
 	if code != http.StatusAccepted || service.kind != model.KindReprocess || service.criteria == nil || service.criteria.Sources[0] != "news" || service.commandID != commandID {
 		t.Fatalf("status=%d body=%v service=%+v", code, body, service)
@@ -170,13 +179,13 @@ func TestCreateRunRequiresKeyAndMapsBody(t *testing.T) {
 		{"partial criteria", `{"kind":"REPROCESS","criteria":{"sources":null}}`, map[string]string{"Idempotency-Key": commandID}, 422, "VALIDATION_FAILED"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			status, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/runs", tc.body, tc.headers)
+			status, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/runs", tc.body, tc.headers)
 			if status != tc.status || (tc.code != "" && body["error"].(map[string]any)["code"] != tc.code) {
 				t.Fatalf("status=%d body=%v", status, body)
 			}
 		})
 	}
-	if status, _ := serve(t, &fakeService{created: false}, http.MethodPost, "/api/v1/pipeline/runs", `{"kind":"INGEST"}`, map[string]string{"Idempotency-Key": commandID}); status != http.StatusOK {
+	if status, _ := serve(t, &fakeService{created: false}, http.MethodPost, "/api/v1/admin/pipeline/runs", `{"kind":"INGEST"}`, map[string]string{"Idempotency-Key": commandID}); status != http.StatusOK {
 		t.Fatalf("replay status = %d", status)
 	}
 }
@@ -184,12 +193,12 @@ func TestCreateRunRequiresKeyAndMapsBody(t *testing.T) {
 func TestControlRoutesAndErrors(t *testing.T) {
 	for _, action := range []string{"pause", "resume", "cancel", "retry"} {
 		service := &fakeService{}
-		code, _ := serve(t, service, http.MethodPost, "/api/v1/pipeline/runs/"+runID+"/"+action, `{"expected_control_revision":2}`, nil)
+		code, _ := serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/runs/"+runID+"/"+action, `{"expected_control_revision":2}`, nil)
 		if code != http.StatusAccepted || service.action != action || service.expected != 2 {
 			t.Fatalf("%s: status=%d service=%+v", action, code, service)
 		}
 	}
-	if code, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/runs/"+runID+"/pause", `{}`, nil); code != 422 || body["error"].(map[string]any)["code"] != "VALIDATION_FAILED" {
+	if code, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/runs/"+runID+"/pause", `{}`, nil); code != 422 || body["error"].(map[string]any)["code"] != "VALIDATION_FAILED" {
 		t.Fatalf("missing revision: %d %v", code, body)
 	}
 	cases := []struct {
@@ -207,7 +216,7 @@ func TestControlRoutesAndErrors(t *testing.T) {
 		{errors.New("boom"), 500, "INTERNAL_SERVER_ERROR"},
 	}
 	for _, tc := range cases {
-		code, body := serve(t, &fakeService{err: tc.err}, http.MethodPost, "/api/v1/pipeline/runs/"+runID+"/cancel", `{"expected_control_revision":0}`, nil)
+		code, body := serve(t, &fakeService{err: tc.err}, http.MethodPost, "/api/v1/admin/pipeline/runs/"+runID+"/cancel", `{"expected_control_revision":0}`, nil)
 		if code != tc.status || body["error"].(map[string]any)["code"] != tc.code {
 			t.Fatalf("%v: status=%d body=%v", tc.err, code, body)
 		}
@@ -216,19 +225,19 @@ func TestControlRoutesAndErrors(t *testing.T) {
 
 func TestReadEndpoints(t *testing.T) {
 	service := &fakeService{}
-	code, body := serve(t, service, http.MethodGet, "/api/v1/pipeline/runs?filter[kind]=INGEST&filter[status]=PAUSED&page[number]=2&page[size]=10", "", nil)
+	code, body := serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/runs?filter[kind]=INGEST&filter[status]=PAUSED&page[number]=2&page[size]=10", "", nil)
 	if code != 200 || service.runQuery != (model.RunListOptions{Kind: model.KindIngest, Status: model.RunPaused, PageNumber: 2, PageSize: 10}) {
 		t.Fatalf("runs: %d %v %+v", code, body, service.runQuery)
 	}
 	if body["meta"].(map[string]any)["page"].(map[string]any)["total_pages"].(float64) != 3 {
 		t.Fatalf("page meta = %v", body["meta"])
 	}
-	for _, target := range []string{"/api/v1/pipeline/runs?filter[kind]=BATCH", "/api/v1/pipeline/runs?filter[status]=DONE", "/api/v1/pipeline/documents?filter[flag]=spam", "/api/v1/pipeline/documents?filter[run_id]=x"} {
+	for _, target := range []string{"/api/v1/admin/pipeline/runs?filter[kind]=BATCH", "/api/v1/admin/pipeline/runs?filter[status]=DONE", "/api/v1/admin/pipeline/documents?filter[flag]=spam", "/api/v1/admin/pipeline/documents?filter[run_id]=x"} {
 		if code, _ := serve(t, &fakeService{}, http.MethodGet, target, "", nil); code != 400 {
 			t.Fatalf("%s: status %d", target, code)
 		}
 	}
-	code, body = serve(t, service, http.MethodGet, "/api/v1/pipeline/summary", "", nil)
+	code, body = serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/summary", "", nil)
 	data := body["data"].(map[string]any)
 	if backlog := data["backlog"].(map[string]any); backlog["available"] != true || backlog["pending"].(float64) != 9 || len(backlog["partitions"].([]any)) != 1 {
 		t.Fatalf("backlog = %v", backlog)
@@ -236,14 +245,14 @@ func TestReadEndpoints(t *testing.T) {
 	if code != 200 || data["items"].(float64) != 3 || data["active_run"].(map[string]any)["id"] != runID {
 		t.Fatalf("summary: %d %v", code, body)
 	}
-	code, body = serve(t, service, http.MethodGet, "/api/v1/pipeline/documents?filter[q]=b%C3%A3o&filter[source]=news", "", nil)
+	code, body = serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/documents?filter[q]=b%C3%A3o&filter[source]=news", "", nil)
 	if code != 200 || service.documentQuery.Search != "bão" || body["data"].([]any)[0].(map[string]any)["flags"].(map[string]any)["short_text"] != true {
 		t.Fatalf("documents: %d %v", code, body)
 	}
-	if code, _ := serve(t, service, http.MethodGet, "/api/v1/pipeline/documents/"+documentID, "", nil); code != 200 {
+	if code, _ := serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/documents/"+documentID, "", nil); code != 200 {
 		t.Fatalf("document status %d", code)
 	}
-	if code, body := serve(t, &fakeService{err: model.ErrDocumentNotFound}, http.MethodGet, "/api/v1/pipeline/documents/"+documentID, "", nil); code != 404 || body["error"].(map[string]any)["code"] != "ITEM_DOCUMENT_NOT_FOUND" {
+	if code, body := serve(t, &fakeService{err: model.ErrDocumentNotFound}, http.MethodGet, "/api/v1/admin/pipeline/documents/"+documentID, "", nil); code != 404 || body["error"].(map[string]any)["code"] != "ITEM_DOCUMENT_NOT_FOUND" {
 		t.Fatalf("missing document: %d %v", code, body)
 	}
 }
@@ -261,16 +270,16 @@ func TestConstructorRejectsNil(t *testing.T) {
 func TestOffsetResetRoutes(t *testing.T) {
 	t.Parallel()
 
-	status, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/offset-resets/preview",
+	status, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/offset-resets/preview",
 		`{"target":"time","at":"2026-11-01T00:00:00+07:00"}`, nil)
 	if status != http.StatusOK || body["data"].(map[string]any)["target"] != "time" {
 		t.Fatalf("unexpected preview %d %v", status, body)
 	}
-	status, body = serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/offset-resets", `{"target":"latest","reason":"skip"}`, nil)
+	status, body = serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/offset-resets", `{"target":"latest","reason":"skip"}`, nil)
 	if status != http.StatusCreated || body["data"].(map[string]any)["reason"] != "skip" {
 		t.Fatalf("unexpected create %d %v", status, body)
 	}
-	status, _ = serve(t, &fakeService{}, http.MethodGet, "/api/v1/pipeline/offset-resets", "", nil)
+	status, _ = serve(t, &fakeService{}, http.MethodGet, "/api/v1/admin/pipeline/offset-resets", "", nil)
 	if status != http.StatusOK {
 		t.Fatalf("unexpected list status %d", status)
 	}
@@ -283,12 +292,12 @@ func TestOffsetResetRoutes(t *testing.T) {
 		{model.ErrWorkerUnavailable, http.StatusServiceUnavailable, "PROCESSOR_UNAVAILABLE"},
 		{model.NewValidationError("target", "must be time, earliest or latest"), http.StatusUnprocessableEntity, "VALIDATION_FAILED"},
 	} {
-		status, body = serve(t, &fakeService{err: tc.err}, http.MethodPost, "/api/v1/pipeline/offset-resets", `{"target":"latest"}`, nil)
+		status, body = serve(t, &fakeService{err: tc.err}, http.MethodPost, "/api/v1/admin/pipeline/offset-resets", `{"target":"latest"}`, nil)
 		if status != tc.status || body["error"].(map[string]any)["code"] != tc.code {
 			t.Fatalf("expected %d %s, got %d %v", tc.status, tc.code, status, body)
 		}
 	}
-	status, _ = serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/offset-resets", `{"target":"latest","extra":1}`, nil)
+	status, _ = serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/offset-resets", `{"target":"latest","extra":1}`, nil)
 	if status != http.StatusUnprocessableEntity {
 		t.Fatalf("expected unknown fields to be rejected, got %d", status)
 	}
@@ -299,26 +308,26 @@ func TestBacktestRoutes(t *testing.T) {
 	t.Parallel()
 	dev := map[string]string{"X-Test-Dev-Mode": "1"}
 
-	status, body := serve(t, &fakeService{}, http.MethodGet, "/api/v1/pipeline/backtests", "", nil)
+	status, body := serve(t, &fakeService{}, http.MethodGet, "/api/v1/admin/pipeline/backtests", "", nil)
 	if status != http.StatusForbidden || body["error"].(map[string]any)["code"] != "DEV_MODE_REQUIRED" {
 		t.Fatalf("production mode must reject backtests, got %d %v", status, body)
 	}
-	status, body = serve(t, &fakeService{}, http.MethodGet, "/api/v1/pipeline/backtests", "", dev)
+	status, body = serve(t, &fakeService{}, http.MethodGet, "/api/v1/admin/pipeline/backtests", "", dev)
 	item := body["data"].([]any)[0].(map[string]any)
 	if status != http.StatusOK || item["total"] != float64(3) || item["completed"] != float64(1) {
 		t.Fatalf("unexpected list %d %v", status, body)
 	}
-	status, body = serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/backtests",
+	status, body = serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/backtests",
 		`{"name":"live-week","from":"2026-11-20T00:00:00Z","to":"2026-11-21T00:00:00Z"}`, dev)
 	if status != http.StatusCreated || body["data"].(map[string]any)["step_hours"] != float64(6) {
 		t.Fatalf("unexpected create %d %v", status, body)
 	}
-	status, _ = serve(t, &fakeService{}, http.MethodPost, "/api/v1/pipeline/backtests", `{"name":"x"}`, dev)
+	status, _ = serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/backtests", `{"name":"x"}`, dev)
 	if status != http.StatusUnprocessableEntity {
 		t.Fatalf("missing times must be rejected, got %d", status)
 	}
 	service := &fakeService{}
-	if status, _ = serve(t, service, http.MethodPost, "/api/v1/pipeline/backtests/series-1/pause", "", dev); status != http.StatusAccepted || service.action != "pause" {
+	if status, _ = serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/backtests/series-1/pause", "", dev); status != http.StatusAccepted || service.action != "pause" {
 		t.Fatalf("pause: %d %q", status, service.action)
 	}
 	for _, tc := range []struct {
@@ -330,7 +339,7 @@ func TestBacktestRoutes(t *testing.T) {
 		{model.ErrBacktestNameTaken, http.StatusConflict, "BACKTEST_NAME_TAKEN"},
 		{model.ErrBacktestControlConflict, http.StatusConflict, "BACKTEST_CONTROL_CONFLICT"},
 	} {
-		status, body = serve(t, &fakeService{err: tc.err}, http.MethodGet, "/api/v1/pipeline/backtests/series-1", "", dev)
+		status, body = serve(t, &fakeService{err: tc.err}, http.MethodGet, "/api/v1/admin/pipeline/backtests/series-1", "", dev)
 		if status != tc.status || body["error"].(map[string]any)["code"] != tc.code {
 			t.Fatalf("expected %d %s, got %d %v", tc.status, tc.code, status, body)
 		}
@@ -340,28 +349,52 @@ func TestBacktestRoutes(t *testing.T) {
 // TestConfigRoutes checks the config read, update validation and history, and run overrides.
 func TestConfigRoutes(t *testing.T) {
 	service := &fakeService{created: true}
-	code, body := serve(t, service, http.MethodGet, "/api/v1/pipeline/config", "", nil)
+	code, body := serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/config", "", nil)
 	data, _ := body["data"].(map[string]any)
 	if code != http.StatusOK || data["revision"] != 3.0 || len(data["fields"].([]any)) != len(model.ConfigFields) || data["values"].(map[string]any)["min_cluster_size"] != 100.0 {
 		t.Fatalf("get config: %d %v", code, body)
 	}
-	code, body = serve(t, service, http.MethodPut, "/api/v1/pipeline/config", `{"expected_revision":3,"changes":{"min_cluster_size":120},"note":"tune"}`, nil)
+	code, body = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/config", `{"expected_revision":3,"changes":{"min_cluster_size":120},"note":"tune"}`, nil)
 	if code != http.StatusOK || service.expected != 3 || service.changes["min_cluster_size"] != 120.0 || service.note != "tune" {
 		t.Fatalf("put config: %d %v %+v", code, body, service)
 	}
-	if code, _ = serve(t, service, http.MethodPut, "/api/v1/pipeline/config", `{"changes":{}}`, nil); code != http.StatusUnprocessableEntity {
+	if code, _ = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/config", `{"changes":{}}`, nil); code != http.StatusUnprocessableEntity {
 		t.Fatalf("missing revision: %d", code)
 	}
 	service.err = model.ErrConfigRevisionConflict
-	if code, body = serve(t, service, http.MethodPut, "/api/v1/pipeline/config", `{"expected_revision":1,"changes":{}}`, nil); code != http.StatusConflict {
+	if code, body = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/config", `{"expected_revision":1,"changes":{}}`, nil); code != http.StatusConflict {
 		t.Fatalf("conflict: %d %v", code, body)
 	}
 	service.err = nil
-	if code, body = serve(t, service, http.MethodGet, "/api/v1/pipeline/config/history", "", nil); code != http.StatusOK || len(body["data"].([]any)) != 1 {
+	if code, body = serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/config/history", "", nil); code != http.StatusOK || len(body["data"].([]any)) != 1 {
 		t.Fatalf("history: %d %v", code, body)
 	}
-	code, _ = serve(t, service, http.MethodPost, "/api/v1/pipeline/runs", `{"kind":"INGEST","parameters":{"seed":7}}`, map[string]string{"Idempotency-Key": commandID})
+	code, _ = serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/runs", `{"kind":"INGEST","parameters":{"seed":7}}`, map[string]string{"Idempotency-Key": commandID})
 	if code != http.StatusAccepted || service.overrides["seed"] != 7.0 {
 		t.Fatalf("run overrides: %d %+v", code, service.overrides)
+	}
+}
+
+// TestScheduleRoutes reads and replaces the ingest schedule, requiring the revision and the enabled flag.
+func TestScheduleRoutes(t *testing.T) {
+	service := &fakeService{}
+	code, body := serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/schedule", "", nil)
+	data, _ := body["data"].(map[string]any)
+	if code != http.StatusOK || data["revision"] != 2.0 || data["enabled"] != true || data["interval_minutes"] != 360.0 {
+		t.Fatalf("get schedule: %d %v", code, body)
+	}
+	code, body = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/schedule",
+		`{"expected_revision":2,"enabled":false,"anchor_time":"02:30","interval_minutes":180,"timezone":"Asia/Ho_Chi_Minh"}`, nil)
+	if code != http.StatusOK || service.expected != 2 || service.schedule.Enabled || service.schedule.AnchorTime != "02:30" || service.schedule.IntervalMinutes != 180 {
+		t.Fatalf("put schedule: %d %v %+v", code, body, service.schedule)
+	}
+	for _, payload := range []string{`{"enabled":true}`, `{"expected_revision":2}`} {
+		if code, _ = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/schedule", payload, nil); code != http.StatusUnprocessableEntity {
+			t.Fatalf("payload %s: %d", payload, code)
+		}
+	}
+	service.err = model.ErrScheduleRevisionConflict
+	if code, _ = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/schedule", `{"expected_revision":1,"enabled":true}`, nil); code != http.StatusConflict {
+		t.Fatalf("conflict: %d", code)
 	}
 }
