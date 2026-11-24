@@ -76,6 +76,9 @@ func (f *fakeService) ResetAnalytics(_ context.Context, includeBacktests bool) (
 	f.includeAll = includeBacktests
 	return model.AnalyticsReset{ID: "reset-1", IncludeBacktests: includeBacktests, Deleted: map[string]int64{"topics": 31}}, f.err
 }
+func (f *fakeService) ListResets(context.Context) ([]model.AnalyticsReset, error) {
+	return []model.AnalyticsReset{{ID: "reset-1", IncludeBacktests: true}}, f.err
+}
 func (f *fakeService) ReclusterPreview(_ context.Context, at *time.Time) (model.ReclusterPreview, error) {
 	f.reclusterAt = at
 	return model.ReclusterPreview{WindowHours: 2160, Documents: 66000, MissingVectors: 12}, f.err
@@ -432,6 +435,9 @@ func TestDevToolRoutes(t *testing.T) {
 		t.Fatalf("active run: %d", status)
 	}
 
+	if status, body = serve(t, &fakeService{}, http.MethodGet, "/api/v1/admin/pipeline/dev/resets", "", dev); status != http.StatusOK || len(body["data"].([]any)) != 1 {
+		t.Fatalf("reset history: %d %v", status, body)
+	}
 	service = &fakeService{created: true}
 	status, body = serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/dev/recluster?evaluated_at=2026-11-10T04:17:00Z", "", dev)
 	if status != http.StatusOK || service.reclusterAt == nil || !service.reclusterAt.Equal(time.Date(2026, 11, 10, 4, 17, 0, 0, time.UTC)) || body["data"].(map[string]any)["missing_vectors"] != 12.0 {

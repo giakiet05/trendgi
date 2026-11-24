@@ -15,9 +15,11 @@ import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runLogsApi } from '../../data/run-logs-api';
 import { LogViewer, useRunLog } from '../runs/run-log';
+import { devToolsApi } from '../../data/devtools-api';
+import { useDevMode } from '../../data/system-api';
 import { useNow } from '../../data/live-events';
 import { runSteps } from '../../data/demo-pipeline';
-import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus } from '../../data/contracts';
+import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 
@@ -91,6 +93,8 @@ export function PipelinePage() {
   const options = { 'filter[kind]': filters.params.get('kind') || undefined, 'filter[status]': filters.params.get('status') || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 10 };
   const summary = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => api.summary(signal) });
   const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal) });
+  const dev = useDevMode();
+  const resets = useQuery({ queryKey: ['pipeline', mode, 'resets'], queryFn: ({ signal }) => devToolsApi(mode).resets(signal), enabled: dev });
   const data = summary.data, latest = data?.documents.at(-1), active = data?.active_run;
   useNow(Boolean(active) || Boolean(runs.data?.items.some(run => isActiveRun(run.status))));
   return <>
@@ -116,7 +120,9 @@ export function PipelinePage() {
       </div>
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
         <div className="table-wrap"><table><thead><tr><th>Kind</th><th>Run</th><th>Status</th><th>Steps</th><th>Output</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
-          {runs.data.items.map(run => { const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/processing/runs/${run.id}`}>
+          {withResets(runs.data.items, resets.data ?? [], runs.data.page.number === 1).map(row => { if ('reset' in row) return <tr key={`reset-${row.reset.id}`} className="reset-row">
+            <td colSpan={7}><RotateCcw size={14}/>Analytics reset <Time value={row.reset.at}/> · {row.reset.include_backtests ? 'live data and every backtest series' : 'live data'} · earlier evaluations no longer bound the evaluation time</td>
+          </tr>; const run = row.run; const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/processing/runs/${run.id}`}>
             <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{pipelineKindNames[run.kind]}</strong><small>{run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual'}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">{run.parameters.topic_namespace}</span></>}{run.overrides?.length ? <> · <span className="override-tag" title={run.overrides.map(change => change.key).join(', ')}>{run.overrides.length} override{run.overrides.length > 1 ? 's' : ''}</span></> : null}</small></div></div></td>
             <td><Link className="record-title mono" to={`/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link><small>{run.preprocessing_version ? `Preprocessing ${run.preprocessing_version}` : 'Version pending'}</small></td>
             <td><Badge value={run.status}/></td>
@@ -130,6 +136,33 @@ export function PipelinePage() {
       </> : <Empty title="No pipeline runs" description="Start an ingest run to process new Kafka events."/>)}</QueryState>
     </Panel>
   </>;
+}
+
+/** One row of the run history: a run, or the moment analytics were reset. */
+type HistoryRow = { run: PipelineRun } | { reset: AnalyticsReset };
+
+/**
+ * Place analytics resets among runs listed newest first (plan v0.6, Q2): a reset goes right above the first
+ * run requested before it. Resets newer than every run appear on the first page only; resets older than
+ * every run of a page are left for a later page.
+ *
+ * @param runs Runs of one page, newest first.
+ * @param resets Resets, any order.
+ * @param firstPage Whether this is the first page.
+ * @returns Rows in display order.
+ */
+export function withResets(runs: PipelineRun[], resets: AnalyticsReset[], firstPage: boolean): HistoryRow[] {
+  const pending = [...resets].sort((a, b) => b.at.localeCompare(a.at));
+  const rows: HistoryRow[] = [];
+  const newest = runs[0]?.requested_at;
+  for (const run of runs) {
+    while (pending.length && pending[0].at > run.requested_at) {
+      const reset = pending.shift()!;
+      if (firstPage || (newest !== undefined && reset.at <= newest)) rows.push({ reset });
+    }
+    rows.push({ run });
+  }
+  return rows;
 }
 
 /** Kafka events waiting for the next ingest run; replaces consumer-group lag, which this pipeline does not use. */

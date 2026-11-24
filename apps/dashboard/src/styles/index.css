@@ -4885,3 +4885,7 @@ td small {
 @media (max-width:1200px) { .overview-kpis, .health-strip { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:700px) { .overview-kpis, .health-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } .timeline-lane { grid-template-columns:72px minmax(0,1fr); } .timeline-axis { margin-left:82px; } }
 .health-dot.neutral { background:#cbd2dc; }
+
+/* Analytics reset marker in the run history (plan v0.6, Q2). */
+.reset-row td { background:color-mix(in srgb,#b7791f 10%,var(--surface)); color:#8a5a12; font-size:12.5px; font-weight:600; border-top:2px dashed color-mix(in srgb,#b7791f 45%,var(--border)); }
+.reset-row td svg { vertical-align:-2px; margin-right:6px; }

@@ -99,6 +99,9 @@ func TestResetAnalyticsScopesAgainstMongo(t *testing.T) {
 	if at, err := repo.LatestResetAt(ctx); err != nil || at == nil || !at.Equal(second) {
 		t.Fatalf("latest reset = %v %v", at, err)
 	}
+	if resets, err := repo.ListResets(ctx, 10); err != nil || len(resets) != 2 || resets[0].ID != "r2" || !resets[0].IncludeBacktests || resets[1].ID != "r1" {
+		t.Fatalf("reset history = %+v %v", resets, err)
+	}
 }
 
 // TestReclusterWindowAgainstMongo measures the window, documents and missing vectors of the newest version.

@@ -24,6 +24,7 @@ type Service interface {
 	ResetAnalytics(context.Context, bool) (model.AnalyticsReset, error)
 	ReclusterPreview(context.Context, *time.Time) (model.ReclusterPreview, error)
 	Recluster(context.Context, string, *time.Time) (model.PipelineRun, bool, error)
+	ListResets(context.Context) ([]model.AnalyticsReset, error)
 	GetRun(context.Context, string) (model.PipelineRun, error)
 	ListRuns(context.Context, model.RunListOptions) (model.Page[model.PipelineRun], error)
 	Control(context.Context, string, string, int64) (model.PipelineRun, error)
@@ -89,6 +90,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	}
 	dev := group.Group("/dev", httpserver.DevOnly(h.devMode))
 	dev.POST("/reset-analytics", h.ResetAnalytics)
+	dev.GET("/resets", h.ListResets)
 	dev.GET("/recluster", h.ReclusterPreview)
 	dev.POST("/recluster", h.Recluster)
 	group.GET("/documents", h.ListDocuments)
@@ -146,6 +148,16 @@ func (h *Handler) ResetAnalytics(c *gin.Context) {
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusOK, reset)
+}
+
+// ListResets returns recent analytics resets, newest first (dev mode only).
+func (h *Handler) ListResets(c *gin.Context) {
+	resets, err := h.service.ListResets(c.Request.Context())
+	if err != nil {
+		h.writeError(c, "list analytics resets failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, resets)
 }
 
 // reclusterTime parses an optional RFC 3339 `evaluated_at`; empty means the newest document.
