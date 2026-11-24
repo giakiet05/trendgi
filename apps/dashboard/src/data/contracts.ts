@@ -156,6 +156,10 @@ export interface ConfigField { key: string; group: 'clustering' | 'matching' | '
 export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
 /** Automatic INGEST schedule owned by the server (v0.6 round 0); `next_run_at` is null while disabled. */
 export interface IngestSchedule { revision: number; enabled: boolean; anchor_time: string; interval_minutes: number; timezone: string; updated_at: string; next_run_at: string | null }
+/** One analytics reset (v0.6 round 1, dev mode): its scope and the documents each collection lost. */
+export interface AnalyticsReset { id: string; at: string; include_backtests: boolean; deleted: Record<string, number> }
+/** The window an EVALUATE run at T needs to cluster every stored document. */
+export interface ReclusterPreview { evaluated_at: string; earliest: string | null; window_hours: number; documents: number; missing_vectors: number; preprocessing_version: string; stored_versions: Record<string, number> }
 /** One configuration revision with what changed. */
 export interface ConfigRevision { id: string; revision: number; changes: { key: string; before: unknown; after: unknown }[]; note: string; at: string }
 /** Spread numbers of a trend from EVALUATE_TRENDS (v0.5 round 3); shares are 0–1, null when unknown. */

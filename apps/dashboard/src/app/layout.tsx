@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, History, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Shield, Sun, Workflow, Wrench, type LucideIcon } from 'lucide-react';
+import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Shield, Sun, Workflow, Wrench, type LucideIcon } from 'lucide-react';
 import { usePreferences } from './context';
 import { Modal } from '../components/ui';
 import { useDevMode } from '../data/system-api';
@@ -32,7 +32,10 @@ const sections: NavSection[] = [
     { path: '/admin/processing/configuration', label: 'Configuration', icon: Wrench },
     { path: '/admin/processing/backtests', label: 'Backtests', icon: History, dev: true },
   ] },
-  { title: 'System', items: [{ path: '/admin/system', label: 'Settings', icon: Settings2 }] },
+  { title: 'System', items: [
+    { path: '/admin/system', label: 'Settings', icon: Settings2, end: true },
+    { path: '/admin/system/dev', label: 'Dev tools', icon: FlaskRound, dev: true },
+  ] },
 ];
 /** Pages whose data comes from the selected namespace (live or one backtest series). */
 const analysisPaths = ['/admin/insights', '/admin/topics', '/admin/trends', '/admin/items'];

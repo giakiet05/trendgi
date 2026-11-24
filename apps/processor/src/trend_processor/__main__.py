@@ -54,6 +54,8 @@ def _parser() -> argparse.ArgumentParser:
     lab = commands.add_parser("lab", help="Experiments in a disposable MongoDB (LAB_MONGODB_URI, database 'lab').")
     lab_commands = lab.add_subparsers(dest="lab_command", required=True)
     lab_commands.add_parser("snapshot", help="Copy the collections Processing reads from the pipeline database into the lab.")
+    lab_commands.add_parser("import-embeddings",
+                            help="Copy lab vectors of the current encoder into the pipeline database for documents without one, matched by analysis text.")
     lab_build = lab_commands.add_parser("build", help="Build documents of one version in the lab for the window of a base run.")
     lab_build.add_argument("--base-run", required=True, help="Pipeline run whose window defines the items.")
     lab_build.add_argument("--version", required=True, help="Document version, e.g. v3 or an experiment variant.")
@@ -284,6 +286,7 @@ def _lab(args: argparse.Namespace) -> int:
         build_documents,
         evaluate_runs,
         evaluation_series,
+        import_embeddings,
         import_transcripts,
         lab_settings,
         lab_target,
@@ -300,6 +303,13 @@ def _lab(args: argparse.Namespace) -> int:
         target = lab_target(settings.mongo, os.environ)
         if args.lab_command == "snapshot":
             _print({"copied": snapshot(settings.mongo, target)})
+            return EXIT_OK
+        if args.lab_command == "import-embeddings":
+            from trend_processor.processing.embedding import identity_of
+
+            if settings.embedding is None:
+                raise ValueError("EMBEDDING_* settings are required to know which vectors to import")
+            _print({"embeddings": import_embeddings(target, settings.mongo, identity_of(settings.embedding).key)})
             return EXIT_OK
         if args.lab_command == "ocr":
             preferred = [json.loads(line)["content_item_id"] for line in args.items_file.read_text(encoding="utf-8").splitlines()

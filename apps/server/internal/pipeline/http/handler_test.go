@@ -38,6 +38,8 @@ type fakeService struct {
 	changes       map[string]any
 	note          string
 	schedule      model.IngestSchedule
+	includeAll    bool
+	reclusterAt   *time.Time
 }
 
 func sampleRun() model.PipelineRun {
@@ -69,6 +71,18 @@ func (f *fakeService) UpdateSchedule(_ context.Context, expected int64, next mod
 	f.expected, f.schedule = expected, next
 	next.Revision = expected + 1
 	return model.IngestScheduleView{IngestSchedule: next}, f.err
+}
+func (f *fakeService) ResetAnalytics(_ context.Context, includeBacktests bool) (model.AnalyticsReset, error) {
+	f.includeAll = includeBacktests
+	return model.AnalyticsReset{ID: "reset-1", IncludeBacktests: includeBacktests, Deleted: map[string]int64{"topics": 31}}, f.err
+}
+func (f *fakeService) ReclusterPreview(_ context.Context, at *time.Time) (model.ReclusterPreview, error) {
+	f.reclusterAt = at
+	return model.ReclusterPreview{WindowHours: 2160, Documents: 66000, MissingVectors: 12}, f.err
+}
+func (f *fakeService) Recluster(_ context.Context, key string, at *time.Time) (model.PipelineRun, bool, error) {
+	f.commandID, f.reclusterAt = key, at
+	return sampleRun(), f.created, f.err
 }
 func (f *fakeService) ConfigHistory(context.Context) ([]model.ConfigRevision, error) {
 	return []model.ConfigRevision{{ID: "h", Revision: 2, Changes: []model.ConfigChange{{Key: "min_cluster_size", Before: 100.0, After: 120.0}}}}, f.err
@@ -396,5 +410,41 @@ func TestScheduleRoutes(t *testing.T) {
 	service.err = model.ErrScheduleRevisionConflict
 	if code, _ = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/schedule", `{"expected_revision":1,"enabled":true}`, nil); code != http.StatusConflict {
 		t.Fatalf("conflict: %d", code)
+	}
+}
+
+// TestDevToolRoutes requires dev mode, the RESET confirmation and an Idempotency-Key, and passes T through.
+func TestDevToolRoutes(t *testing.T) {
+	dev := map[string]string{"X-Test-Dev-Mode": "1"}
+	if status, _ := serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/dev/reset-analytics", `{"confirm":"RESET"}`, nil); status != http.StatusForbidden {
+		t.Fatalf("production mode must reject the reset, got %d", status)
+	}
+	service := &fakeService{}
+	if status, _ := serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/dev/reset-analytics", `{"confirm":"reset"}`, dev); status != http.StatusUnprocessableEntity {
+		t.Fatalf("wrong confirmation: %d", status)
+	}
+	status, body := serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/dev/reset-analytics", `{"confirm":"RESET","include_backtests":true}`, dev)
+	if status != http.StatusOK || !service.includeAll || body["data"].(map[string]any)["deleted"].(map[string]any)["topics"] != 31.0 {
+		t.Fatalf("reset: %d %v", status, body)
+	}
+	service.err = model.ErrRunAlreadyActive
+	if status, _ = serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/dev/reset-analytics", `{"confirm":"RESET"}`, dev); status != http.StatusConflict {
+		t.Fatalf("active run: %d", status)
+	}
+
+	service = &fakeService{created: true}
+	status, body = serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/dev/recluster?evaluated_at=2026-11-10T04:17:00Z", "", dev)
+	if status != http.StatusOK || service.reclusterAt == nil || !service.reclusterAt.Equal(time.Date(2026, 11, 10, 4, 17, 0, 0, time.UTC)) || body["data"].(map[string]any)["missing_vectors"] != 12.0 {
+		t.Fatalf("preview: %d %v", status, body)
+	}
+	if status, _ = serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/dev/recluster?evaluated_at=yesterday", "", dev); status != http.StatusUnprocessableEntity {
+		t.Fatalf("bad time: %d", status)
+	}
+	if status, _ = serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/dev/recluster", `{}`, dev); status != http.StatusBadRequest {
+		t.Fatalf("missing key: %d", status)
+	}
+	headers := map[string]string{"X-Test-Dev-Mode": "1", "Idempotency-Key": commandID}
+	if status, _ = serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/dev/recluster", `{}`, headers); status != http.StatusAccepted || service.reclusterAt != nil || service.commandID != commandID {
+		t.Fatalf("recluster: %d %+v", status, service)
 	}
 }

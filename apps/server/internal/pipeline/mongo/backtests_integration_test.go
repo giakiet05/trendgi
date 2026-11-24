@@ -67,11 +67,11 @@ func TestLatestEvaluatedAtByNamespace(t *testing.T) {
 			t.Fatalf("create %q: %v", namespace, err)
 		}
 	}
-	live, err := runs.LatestEvaluatedAt(ctx, "")
+	live, err := runs.LatestEvaluatedAt(ctx, "", nil)
 	if err != nil || live == nil || !live.Equal(at) {
 		t.Fatalf("live latest = %v %v", live, err)
 	}
-	series, err := runs.LatestEvaluatedAt(ctx, "series-a")
+	series, err := runs.LatestEvaluatedAt(ctx, "series-a", nil)
 	if err != nil || series == nil || !series.Equal(at.Add(time.Hour)) {
 		t.Fatalf("series latest = %v %v", series, err)
 	}

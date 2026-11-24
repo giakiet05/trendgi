@@ -116,7 +116,7 @@ func TestBacktestSeriesRunsInOrder(t *testing.T) {
 		t.Fatalf("unexpected evaluation times %v", times)
 	}
 	// Live evaluation order ignores series runs.
-	if latest, err := h.store.LatestEvaluatedAt(ctx, ""); err != nil || latest != nil {
+	if latest, err := h.store.LatestEvaluatedAt(ctx, "", nil); err != nil || latest != nil {
 		t.Fatalf("series runs must not count for live order, got %v %v", latest, err)
 	}
 }

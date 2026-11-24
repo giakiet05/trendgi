@@ -4806,3 +4806,9 @@ td small {
 .switch input:focus-visible + span { outline:2px solid var(--primary); outline-offset:2px; }
 .switch input:disabled + span { opacity:.5; }
 .mono { font-family:ui-monospace,"JetBrains Mono",SFMono-Regular,Menlo,monospace; }
+
+/* Dev tools (plan v0.6 round 1). */
+.dev-list { margin:0 0 12px; padding-left:18px; color:var(--muted); font-size:13px; line-height:1.6; }
+.dev-result { margin-top:14px; padding:12px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface-alt); font-size:13px; }
+.dev-result p { margin:0 0 8px; }
+.dev-result td { padding:3px 0; }

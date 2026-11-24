@@ -162,14 +162,19 @@ func (r *RunRepository) LatestCompletedIngest(ctx context.Context) (*model.Pipel
 }
 
 // LatestEvaluatedAt returns the newest evaluation time of a COMPLETED run that evaluated trends in a topic
-// namespace ("" for live runs, or a backtest series name).
-func (r *RunRepository) LatestEvaluatedAt(ctx context.Context, namespace string) (*time.Time, error) {
+// namespace ("" for live runs, or a backtest series name). since, when set, ignores runs that finished at or
+// before it (an analytics reset, v0.6 round 1).
+func (r *RunRepository) LatestEvaluatedAt(ctx context.Context, namespace string, since *time.Time) (*time.Time, error) {
 	var scope any
 	if namespace != "" {
 		scope = namespace
 	}
-	run, err := r.findOptional(ctx, bson.M{"status": model.RunCompleted, "steps.name": model.StepEvaluateTrends,
-		"sealed.evaluated_at": bson.M{"$ne": nil}, "parameters.topic_namespace": scope}, bson.D{{Key: "sealed.evaluated_at", Value: -1}})
+	filter := bson.M{"status": model.RunCompleted, "steps.name": model.StepEvaluateTrends,
+		"sealed.evaluated_at": bson.M{"$ne": nil}, "parameters.topic_namespace": scope}
+	if since != nil {
+		filter["finished_at"] = bson.M{"$gt": *since}
+	}
+	run, err := r.findOptional(ctx, filter, bson.D{{Key: "sealed.evaluated_at", Value: -1}})
 	if err != nil || run == nil {
 		return nil, err
 	}
