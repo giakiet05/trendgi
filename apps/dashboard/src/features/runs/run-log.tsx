@@ -2,10 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { ChevronDown, CircleAlert, CircleCheck, Copy, Download, LoaderCircle, Search } from 'lucide-react';
 import { Empty, ErrorBox, Panel } from '../../components/ui';
 import type { RunLogEntry, RunLogPage } from '../../data/contracts';
-import { useVisible } from '../../lib/hooks';
+import { onRunLog } from '../../data/live-events';
 
-/** How often an active run's log is read again (v0.5 plan: every 2–3 seconds). */
-export const LOG_POLL_MS = 2500;
 /** Lines asked per read; a full page means more are waiting, so the next read follows at once. */
 const PAGE_SIZE = 500;
 /** Lines kept in the browser; older ones are dropped from view (the server keeps them). */
@@ -14,18 +12,21 @@ const MAX_LINES = 5000;
 type LevelFilter = 'ALL' | 'WARNING' | 'ERROR';
 
 /**
- * Read a run's log from the start and keep following it while the run is active.
+ * Read a run's log from the start, then read on whenever the server announces new lines (SSE `run.log`).
+ *
+ * There is no timer: while the run is active, each announcement (and each reconnect of the event stream)
+ * reads the lines after the cursor. A failed read is retried on the next announcement.
  *
  * @param load Reads one page after a cursor (empty for the start).
- * @param active Whether the run can still write lines; reading stops once it is false and caught up.
+ * @param active Whether the run can still write lines; announcements are ignored once it is false.
  * @param resetKey Changing it (another step, target or run) starts over from the first line.
- * @returns Lines so far, the last read error and whether reading is still in progress.
+ * @param runId Run whose announcements trigger reads.
+ * @returns Lines so far, the last read error and whether the first read is still in progress.
  */
-export function useRunLog(load: (after: string, limit: number, signal: AbortSignal) => Promise<RunLogPage>, active: boolean, resetKey: string) {
+export function useRunLog(load: (after: string, limit: number, signal: AbortSignal) => Promise<RunLogPage>, active: boolean, resetKey: string, runId: string) {
   const [lines, setLines] = useState<RunLogEntry[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
-  const visible = useVisible();
   const cursor = useRef('');
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -35,28 +36,33 @@ export function useRunLog(load: (after: string, limit: number, signal: AbortSign
 
   useEffect(() => {
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let reading = false, again = false;
+    /** Read every page after the cursor; an announcement during a read schedules one more pass. */
     const read = async () => {
+      if (reading) { again = true; return; }
+      reading = true;
       try {
-        const page = await loadRef.current(cursor.current, PAGE_SIZE, controller.signal);
-        if (controller.signal.aborted) return;
-        if (!page || !Array.isArray(page.items)) throw new Error('The log response is not a page of lines.');
-        cursor.current = page.next || cursor.current;
-        if (page.items.length) setLines(current => [...current, ...page.items].slice(-MAX_LINES));
-        setError(null);
-        if (page.items.length >= PAGE_SIZE) { timer = setTimeout(read, 0); return; }
-        setLoading(false);
-        if (active && visible) timer = setTimeout(read, LOG_POLL_MS);
+        for (;;) {
+          const page = await loadRef.current(cursor.current, PAGE_SIZE, controller.signal);
+          if (controller.signal.aborted) return;
+          if (!page || !Array.isArray(page.items)) throw new Error('The log response is not a page of lines.');
+          cursor.current = page.next || cursor.current;
+          if (page.items.length) setLines(current => [...current, ...page.items].slice(-MAX_LINES));
+          setError(null);
+          if (page.items.length < PAGE_SIZE) break;
+        }
       } catch (failure) {
-        if (controller.signal.aborted) return;
-        setError(failure);
-        setLoading(false);
-        if (active && visible) timer = setTimeout(read, LOG_POLL_MS * 2);
+        if (!controller.signal.aborted) setError(failure);
+      } finally {
+        reading = false;
+        if (!controller.signal.aborted) setLoading(false);
       }
+      if (again && !controller.signal.aborted) { again = false; void read(); }
     };
     void read();
-    return () => { controller.abort(); if (timer) clearTimeout(timer); };
-  }, [key, active, visible]);
+    const unsubscribe = active ? onRunLog(runId, () => { void read(); }) : () => {};
+    return () => { controller.abort(); unsubscribe(); };
+  }, [key, active, runId]);
   return { lines, error, loading };
 }
 

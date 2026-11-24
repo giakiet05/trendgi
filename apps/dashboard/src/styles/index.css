@@ -4826,3 +4826,11 @@ td small {
 .override-tag { font-size:11px; font-weight:600; color:#8a5a12; background:color-mix(in srgb,#b7791f 14%,transparent); border-radius:6px; padding:0 6px; }
 .run-settings { margin:14px 0 10px; }
 .run-settings h3 { margin:0 0 6px; font-size:14px; }
+
+/* Live event stream indicator (plan v0.6 round 2, SSE). */
+.live-pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--muted); padding:3px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); }
+.live-pill > span { width:8px; height:8px; border-radius:50%; background:#9ca3af; }
+.live-pill.live { color:#1f7a49; border-color:color-mix(in srgb,#2e8b57 35%,var(--border)); }
+.live-pill.live > span { background:#2e8b57; box-shadow:0 0 0 3px color-mix(in srgb,#2e8b57 20%,transparent); }
+.live-pill.connecting > span, .live-pill.reconnecting > span { background:#d69e2e; animation:log-spin 1.4s linear infinite; border-radius:2px; }
+@media (prefers-reduced-motion: reduce) { .live-pill > span { animation:none !important; } }

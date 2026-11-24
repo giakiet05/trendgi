@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Shield, Sun, Workflow, Wrench, type LucideIcon } from 'lucide-react';
 import { usePreferences } from './context';
 import { Modal } from '../components/ui';
 import { useDevMode } from '../data/system-api';
 import { setAnalyticsNamespace, useAnalyticsNamespace } from '../data/namespace';
 import { opsApi } from '../data/ops-api';
+import { useLiveEvents, useLiveState } from '../data/live-events';
 
 /** One sidebar link; `dev` links exist only in dev mode, `end` matches the path exactly. */
 interface NavItem { path: string; label: string; icon: LucideIcon; dev?: boolean; end?: boolean }
@@ -77,6 +78,13 @@ function NamespaceBar() {
   </div>;
 }
 
+/** State of the server event stream: data on screen updates by itself only while it is live. */
+function LiveIndicator() {
+  const state = useLiveState();
+  const label = { off: 'Offline', connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…' }[state];
+  return <span className={`live-pill ${state}`} role="status" title={state === 'live' ? 'The server pushes changes; pages update without refreshing.' : 'Changes are not pushed right now; the stream reconnects by itself.'}><span aria-hidden="true"/>{label}</span>;
+}
+
 /**
  * Provide the responsive application shell and theme switch.
  *
@@ -86,6 +94,8 @@ function NamespaceBar() {
 export function AppLayout() {
   const { pathname } = useLocation(), { mode, theme, setTheme } = usePreferences(), [mobile, setMobile] = useState(false), dev = useDevMode();
   const analysis = analysisPaths.some(path => pathname === path || pathname.startsWith(`${path}/`));
+  const client = useQueryClient();
+  useLiveEvents(client, mode === 'hybrid');
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Skip to content</a>
     <header className="topbar">
@@ -94,6 +104,7 @@ export function AppLayout() {
         <Link className="brand" to="/admin"><span className="brand-mark" aria-hidden="true"/>Socitrend</Link>
       </div>
       <div className="topbar-right">
+        {mode === 'hybrid' && <LiveIndicator/>}
         {dev && <Link className="dev-pill" to="/admin/system" title="Dev mode: development-only features are enabled"><Wrench size={13}/>DEV</Link>}
         {mode === 'demo' && <Link className="demo-pill" to="/admin/system" title="Synthetic data; change the data mode in System"><FlaskConical size={13}/>Demo data</Link>}
         <button className="theme-toggle" aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={17}/> : <Sun size={17}/>}</button>

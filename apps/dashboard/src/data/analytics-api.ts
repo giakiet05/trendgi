@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { usePreferences, useDemo } from '../app/context';
-import { useVisible } from '../lib/hooks';
 import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
 import { useDevMode } from './system-api';
@@ -49,16 +48,13 @@ export async function setTopicCategory(mode: DataMode, topicId: string, category
   return response.data.category_override;
 }
 
-const REFRESH_MS = 60_000;
-
 /**
  * Analytics data for the user pages: synthetic demo data in demo mode, the live snapshot in hybrid mode.
  * `data` is undefined while the live snapshot loads or failed; render `query` with QueryState then.
  */
 export function useAnalytics(): { data: AnalyticsData | undefined; query: Pick<UseQueryResult<unknown>, 'isPending' | 'error' | 'refetch'>; live: boolean } {
-  const { mode } = usePreferences(), demo = useDemo(), visible = useVisible(), namespace = useActiveNamespace();
-  const query = useQuery({ queryKey: ['analytics', 'snapshot', namespace], queryFn: ({ signal }) => fetchAnalytics(signal, namespace), enabled: mode === 'hybrid',
-    refetchInterval: mode === 'hybrid' && visible ? REFRESH_MS : false });
+  const { mode } = usePreferences(), demo = useDemo(), namespace = useActiveNamespace();
+  const query = useQuery({ queryKey: ['analytics', 'snapshot', namespace], queryFn: ({ signal }) => fetchAnalytics(signal, namespace), enabled: mode === 'hybrid' });
   if (mode === 'demo') {
     return { data: { topics: demo.topics, trends: demo.trends, items: demo.items, updated_at: demo.updated_at }, query, live: false };
   }

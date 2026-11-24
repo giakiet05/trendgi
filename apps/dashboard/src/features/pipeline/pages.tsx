@@ -15,10 +15,11 @@ import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runLogsApi } from '../../data/run-logs-api';
 import { LogViewer, useRunLog } from '../runs/run-log';
+import { useNow } from '../../data/live-events';
 import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
-import { useFilters, useVisible } from '../../lib/hooks';
+import { useFilters } from '../../lib/hooks';
 
 export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', STORE_OBSERVATIONS: 'Store observations', EXTRACT_OCR: 'Read text in images', BUILD_DOCUMENTS: 'Build documents',
   SELECT_DOCUMENTS: 'Select documents', EMBED_DOCUMENTS: 'Embed documents', FILTER_OFF_QUERY: 'Filter off-query posts', CLUSTER_DOCUMENTS: 'Cluster documents',
@@ -56,8 +57,6 @@ const counterNames: Record<string, string> = {
   topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
   trends_analyzed: 'Trends analyzed', trends_reused: 'Trend analyses reused',
 };
-const POLL_MS = 2000;
-
 /** Human label for a counter, including per-reason rejection counters. */
 function counterName(key: string): string {
   if (counterNames[key]) return counterNames[key];
@@ -88,11 +87,12 @@ function stepCounts(run: PipelineRun, name: PipelineStepName): Record<string, nu
 
 /** Run list with start actions; runs are created and controlled through the Backend. */
 export function PipelinePage() {
-  const { mode } = usePreferences(), filters = useFilters(), visible = useVisible(), api = pipelineApi(mode);
+  const { mode } = usePreferences(), filters = useFilters(), api = pipelineApi(mode);
   const options = { 'filter[kind]': filters.params.get('kind') || undefined, 'filter[status]': filters.params.get('status') || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 10 };
-  const summary = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => api.summary(signal), refetchInterval: query => visible && query.state.data?.active_run ? POLL_MS : false });
-  const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal), refetchInterval: query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? POLL_MS : false });
+  const summary = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => api.summary(signal) });
+  const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal) });
   const data = summary.data, latest = data?.documents.at(-1), active = data?.active_run;
+  useNow(Boolean(active) || Boolean(runs.data?.items.some(run => isActiveRun(run.status))));
   return <>
     <PageHeading title="Processing runs" description="Each step is one Processor job; runs can be paused between steps, cancelled or retried."
       action={<StartActions disabled={Boolean(active)}/>}/>
@@ -213,8 +213,8 @@ function StartActions({ disabled }: { disabled: boolean }) {
 
 /** CI-style view of one run with controls and step details. */
 export function PipelineRunPage() {
-  const { id = '' } = useParams(), { mode } = usePreferences(), visible = useVisible();
-  const query = useQuery({ queryKey: ['pipeline', mode, 'run', id], queryFn: ({ signal }) => pipelineApi(mode).run(id, signal), refetchInterval: q => visible && isActiveRun(q.state.data?.status) ? POLL_MS : false });
+  const { id = '' } = useParams(), { mode } = usePreferences();
+  const query = useQuery({ queryKey: ['pipeline', mode, 'run', id], queryFn: ({ signal }) => pipelineApi(mode).run(id, signal) });
   const run = query.data;
   return <>
     <BackLink to="/admin/processing">Processing runs</BackLink>
@@ -271,6 +271,8 @@ type RunSelection = { view: 'summary' } | { view: 'log' } | { view: 'step'; step
 
 /** Render the loaded run: a step sidebar beside the summary, the full log or one step (GitHub Actions layout). */
 function RunView({ run }: { run: PipelineRun }) {
+  // Re-render every second while the run is active so running durations count up without a request.
+  useNow(isActiveRun(run.status));
   const steps = runSteps(run);
   const [params, setParams] = useSearchParams();
   const wanted = params.get('step');
@@ -454,7 +456,7 @@ function StepView({ run, step, index, total, onMove }: { run: PipelineRun; step:
 function StepLog({ run, step }: { run: PipelineRun; step: PipelineStep }) {
   const { mode } = usePreferences();
   const active = isActiveRun(run.status) && (step.status === 'RUNNING' || step.status === 'CANCEL_REQUESTED');
-  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit, step: step.name }, signal), active, `${mode}:${run.id}:${step.name}`);
+  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit, step: step.name }, signal), active, `${mode}:${run.id}:${step.name}`, run.id);
   return <LogViewer {...log} active={active} fileName={`${run.id}-${step.name.toLowerCase()}`}
     groupOf={step.attempts.length > 1 ? line => ({ key: String(line.attempt ?? 1), title: `Attempt ${line.attempt ?? 1}` }) : undefined}
     emptyText={step.status === 'PENDING' ? 'Not started yet.' : undefined}/>;
@@ -464,7 +466,7 @@ function StepLog({ run, step }: { run: PipelineRun; step: PipelineStep }) {
 function FullRunLog({ run }: { run: PipelineRun }) {
   const { mode } = usePreferences();
   const active = isActiveRun(run.status);
-  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit }, signal), active, `${mode}:${run.id}:all`);
+  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit }, signal), active, `${mode}:${run.id}:all`, run.id);
   return <section className="step-view" aria-label="Full run log">
     <header className="step-view-head"><span className="step-view-icon"><ScrollText size={16}/></span>
       <div className="step-view-title"><h2>Full run log</h2><p>Every step in order; select a step header to collapse it.</p></div></header>

@@ -13,7 +13,6 @@ import { runLabel, stepLabel } from '../pipeline/pages';
 import { kindIcons, stepIcons } from '../pipeline/icons';
 import { useSummaries } from '../scrapers/hooks';
 import { date, number } from '../../lib/format';
-import { useVisible } from '../../lib/hooks';
 
 /** The latest pipeline run as a strip of step icons, with the Kafka backlog and current document count beside it. */
 function PipelineStrip({ summary }: { summary: PipelineSummary }) {
@@ -42,9 +41,9 @@ function PipelineStrip({ summary }: { summary: PipelineSummary }) {
 
 /** Operations at a glance: one tile per source, the pipeline as a strip of steps, and the latest scraper runs. */
 export function AdminOverview() {
-  const { mode } = usePreferences(), summaries = useSummaries(), visible = useVisible();
-  const runs = useQuery({ queryKey: ['scraper', mode, 'runs', 'overview'], queryFn: ({ signal }) => scraperApi(mode).runs({ 'page[size]': 6, sort: '-requested_at' }, signal), refetchInterval: visible ? 10000 : false });
-  const pipeline = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => pipelineApi(mode).summary(signal), refetchInterval: visible ? 10000 : false });
+  const { mode } = usePreferences(), summaries = useSummaries();
+  const runs = useQuery({ queryKey: ['scraper', mode, 'runs', 'overview'], queryFn: ({ signal }) => scraperApi(mode).runs({ 'page[size]': 6, sort: '-requested_at' }, signal) });
+  const pipeline = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => pipelineApi(mode).summary(signal) });
   return <>
     <PageHeading title="Overview" description="Health of collection and processing."/>
     <Panel title="Sources" action={<Link className="text-link" to="/admin/scrapers">Manage sources <ArrowRight size={14}/></Link>}>
