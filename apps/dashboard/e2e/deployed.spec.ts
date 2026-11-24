@@ -78,7 +78,7 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
     const runHref=await processingRow.locator('.record-title').getAttribute('href');
     await processingRow.locator('td').nth(1).click();
     await expect(page).toHaveURL(new RegExp(`${runHref}$`));
-    await expect(page.getByRole('heading',{name:'Run controls'}).or(page.locator('.ci-pipeline'))).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Run controls'}).or(page.locator('.run-graph'))).toBeVisible();
   }
   await page.goto('/user/overview');
   await expect(page.getByText('Posts in topics', { exact: true })).toBeVisible();

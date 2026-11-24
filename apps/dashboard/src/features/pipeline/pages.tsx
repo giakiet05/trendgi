@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { v7 as uuid } from 'uuid';
-import { ArrowRight, Boxes, CalendarClock, Database, FileText, Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
+import { ArrowRight, Boxes, CalendarClock, Check, ChevronLeft, ChevronRight, Database, FileText, House, Minus, Pause, Play, RefreshCw, RotateCcw, ScrollText, Square, X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
 import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
@@ -13,9 +13,9 @@ import { overrideValues, RunOverrides } from './config';
 import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runLogsApi } from '../../data/run-logs-api';
-import { RunLogPanel, useRunLog } from '../runs/run-log';
+import { LogViewer, useRunLog } from '../runs/run-log';
 import { runSteps } from '../../data/demo-pipeline';
-import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source } from '../../data/contracts';
+import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
 
@@ -220,30 +220,116 @@ export function PipelineRunPage() {
   </>;
 }
 
-/** Render the loaded run. */
+/** Short subtitle of a graph lane, keyed by the lane's first step. */
+const laneSubtitles: Partial<Record<PipelineStepName, string>> = { SEAL_INPUT: 'Kafka → documents', SELECT_DOCUMENTS: 'Documents → clusters', MATCH_TOPICS: 'Topics & trends' };
+/** Steps per graph lane: wide enough for full names, short enough to need no horizontal scroll. */
+const LANE_SIZE = 4;
+
+type StepTone = 'completed' | 'running' | 'failed' | 'cancelled' | 'pending';
+
+/** Visual tone of a step status. */
+function toneOf(status: StepStatus): StepTone {
+  if (status === 'COMPLETED') return 'completed';
+  if (status === 'RUNNING' || status === 'QUEUED' || status === 'CANCEL_REQUESTED') return 'running';
+  if (status === 'FAILED' || status === 'UNKNOWN') return 'failed';
+  if (status === 'CANCELLED') return 'cancelled';
+  return 'pending';
+}
+
+/** Round status marker; the status itself is spoken by screen readers and read by tests. */
+function StepStatusIcon({ status }: { status: StepStatus }) {
+  const tone = toneOf(status);
+  return <span className={`step-status ${tone}`}>
+    {tone === 'completed' ? <Check size={11} strokeWidth={3}/> : tone === 'failed' ? <X size={11} strokeWidth={3}/> : tone === 'cancelled' ? <Minus size={11} strokeWidth={3}/> : null}
+    <span className="sr-only">{statusLabel(status)}</span>
+  </span>;
+}
+
+/** Human status of a step. */
+function statusLabel(status: StepStatus): string {
+  return ({ PENDING: 'Pending', QUEUED: 'Queued', RUNNING: 'Running', CANCEL_REQUESTED: 'Cancelling', COMPLETED: 'Completed', FAILED: 'Failed', CANCELLED: 'Cancelled', UNKNOWN: 'Unknown' } as const)[status];
+}
+
+/** Duration of the latest attempt, empty before the step starts. */
+function stepDuration(step: PipelineStep): string {
+  const last = step.attempts.at(-1);
+  return last?.started_at ? elapsed(last.started_at, last.finished_at) : '';
+}
+
+/** Split a list into consecutive chunks. */
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/** Which part of a run is open: the summary, the whole log, or one step. */
+type RunSelection = { view: 'summary' } | { view: 'log' } | { view: 'step'; step: PipelineStep };
+
+/** Render the loaded run: a step sidebar beside the summary, the full log or one step (GitHub Actions layout). */
 function RunView({ run }: { run: PipelineRun }) {
   const steps = runSteps(run);
-  const [selected, setSelected] = useState<PipelineStepName | null>(null);
-  // Default focus: the step that is running, failed or next to run; the last step once everything completed.
-  const focus = steps.find(step => step.name === (selected ?? steps.find(s => s.status !== 'COMPLETED')?.name ?? steps.at(-1)?.name));
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get('step');
+  const current = steps.find(step => step.name === wanted);
+  const selection: RunSelection = wanted === 'log' ? { view: 'log' } : current ? { view: 'step', step: current } : { view: 'summary' };
+  /** Open a step, the full log (`log`) or the summary (null); kept in the URL so it survives reloads and can be shared. */
+  const open = (value: string | null) => setParams(current => { const next = new URLSearchParams(current); if (value) next.set('step', value); else next.delete('step'); return next; });
+  const index = selection.view === 'step' ? steps.indexOf(selection.step) : -1;
+  useEffect(() => {
+    if (index < 0) return;
+    /** Arrow keys move between steps unless the reader is typing. */
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (event.altKey || event.ctrlKey || event.metaKey || target?.closest('input, select, textarea, [contenteditable=true]')) return;
+      const next = event.key === 'ArrowRight' ? steps[index + 1] : event.key === 'ArrowLeft' ? steps[index - 1] : undefined;
+      if (next) { event.preventDefault(); open(next.name); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   return <>
     <Controls run={run}/>
-    {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
     {(stepCounts(run, 'SEAL_INPUT')?.expired_records ?? 0) > 0 && <Notice>{number(stepCounts(run, 'SEAL_INPUT')!.expired_records)} events had already left Kafka retention when this run sealed its input; they were skipped and cannot be recovered.</Notice>}
-    <Panel title="Steps" description={run.status === 'PAUSE_REQUESTED' ? 'Pausing: the running step finishes first, then no new step starts.' : 'Select a step to see its counters and attempts.'}>
-      <div className="ci-pipeline">{run.stages.map(stage => <section key={stage.name} className={`ci-stage ${stage.steps.length ? '' : 'empty'}`} aria-label={stageNames[stage.name]}>
-        <h3>{stageNames[stage.name]}</h3>
-        {stage.steps.length ? <ol className="ci-steps">{stage.steps.map(step => { const last = step.attempts.at(-1); return <li key={step.name}>
-          <button type="button" title={stepDescriptions[step.name]} className={`ci-step ${step.status.toLowerCase()} ${focus?.name === step.name ? 'selected' : ''}`} aria-pressed={focus?.name === step.name} onClick={() => setSelected(step.name)}>
-            <span className="ci-step-title"><span className="step-icon">{stepIcons[step.name] ?? null}</span>{stepLabel(step.name)}</span>
-            <Badge value={step.status === 'PENDING' ? 'NOT_STARTED' : step.status}>{step.status === 'PENDING' ? 'Pending' : undefined}</Badge>
-            <small>{last ? `${last.number > 1 ? `Attempt ${last.number} · ` : ''}${elapsed(last.started_at, last.finished_at)}` : 'Not started'}</small>
-          </button>
-        </li>; })}</ol> : <p className="muted">Not configured on the server (PROCESSING_ENABLED is false when this run was created).</p>}
-      </section>)}</div>
+    <div className="run-layout">
+      <nav className="run-nav" aria-label="Run steps">
+        <button type="button" className={`run-nav-item ${selection.view === 'summary' ? 'selected' : ''}`} aria-current={selection.view === 'summary' ? 'page' : undefined} onClick={() => open(null)}><House size={15}/>Summary</button>
+        {run.stages.map(stage => <div key={stage.name} className="run-nav-group">
+          <h3>{stageNames[stage.name]}</h3>
+          {stage.steps.length ? stage.steps.map(step => <button key={step.name} type="button" title={stepDescriptions[step.name]}
+            className={`run-nav-item run-nav-step ${toneOf(step.status)} ${selection.view === 'step' && selection.step.name === step.name ? 'selected' : ''}`}
+            aria-current={selection.view === 'step' && selection.step.name === step.name ? 'page' : undefined} onClick={() => open(step.name)}>
+            <StepStatusIcon status={step.status}/><span className="run-nav-name">{stepLabel(step.name)}</span><span className="run-nav-time">{stepDuration(step)}</span>
+          </button>) : <p className="run-nav-note">Not configured</p>}
+        </div>)}
+        <button type="button" className={`run-nav-item run-nav-log ${selection.view === 'log' ? 'selected' : ''}`} aria-current={selection.view === 'log' ? 'page' : undefined} onClick={() => open('log')}><ScrollText size={15}/>Full run log</button>
+      </nav>
+      <div className="run-main">
+        {selection.view === 'summary' && <RunSummary run={run} onOpen={open}/>}
+        {selection.view === 'log' && <FullRunLog run={run}/>}
+        {selection.view === 'step' && <StepView key={selection.step.name} run={run} step={selection.step} index={index} total={steps.length}
+          onMove={offset => { const next = steps[index + offset]; if (next) open(next.name); }}/>}
+      </div>
+    </div>
+  </>;
+}
+
+/** The run at a glance: the step graph, headline counters, why it stopped and its input. */
+function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string | null) => void }) {
+  const steps = runSteps(run);
+  const stopped = steps.find(step => ['FAILED', 'UNKNOWN', 'CANCELLED', 'RUNNING', 'QUEUED', 'CANCEL_REQUESTED'].includes(step.status));
+  const highlights = ([['SEAL_INPUT', 'records_sealed', 'Kafka records sealed'], ['STORE_OBSERVATIONS', 'accepted', 'Events accepted'], ['BUILD_DOCUMENTS', 'documents_written', 'Documents built'],
+    ['CLUSTER_DOCUMENTS', 'documents_clustered', 'Documents clustered'], ['CLUSTER_DOCUMENTS', 'clusters', 'Clusters'], ['EVALUATE_TRENDS', 'trends_created', 'Trends created']] as const)
+    .map(([step, key, label]) => ({ label, value: stepCounts(run, step)?.[key] })).filter(item => item.value != null);
+  // Cards of zeros say nothing a reader needs; the counters stay on each step.
+  const showHighlights = highlights.some(item => item.value! > 0);
+  return <>
+    <Panel title="Pipeline" description="Each box is one Processor job. Select a step to open its log."
+      action={stopped && <Button variant="secondary" onClick={() => onOpen(stopped.name)}><ScrollText size={15}/>{statusLabel(stopped.status)} at {stepLabel(stopped.name)}</Button>}>
+      <RunGraph run={run} onOpen={onOpen}/>
     </Panel>
-    {focus && <StepDetail run={run} step={focus}/>}
-    {focus && <StepLog run={run} step={focus}/>}
+    {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
+    {showHighlights && <div className="run-highlights">{highlights.map(item => <div key={item.label}><strong>{number(item.value!)}</strong><span>{item.label}</span></div>)}</div>}
     <Panel title={({ INGEST: 'Sealed Kafka input', REPROCESS: 'Reprocess window', EVALUATE: 'Evaluation time' } as const)[run.kind]} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>
       {run.kind === 'EVALUATE' ? <dl className="definition-list"><dt>Evaluated at (T)</dt><dd>{date(run.sealed?.evaluated_at ?? run.evaluated_at)}</dd></dl> : run.kind === 'INGEST' ? (run.sealed?.offsets.length ? <div className="table-wrap"><table><thead><tr><th>Source</th><th>Partition</th><th>Start</th><th>End (exclusive)</th><th className="numeric">Records</th></tr></thead><tbody>
         {run.sealed.offsets.map(o => { const source = sources.find(s => o.topic === `raw-${s}`); return <tr key={`${o.topic}-${o.partition}`}><td>{source ? <SourceBadge source={source}/> : <code>{o.topic}</code>}</td><td>{o.partition}</td><td>{number(o.start_offset)}</td><td>{number(o.end_offset)}</td><td className="numeric strong">{number(o.end_offset - o.start_offset)}</td></tr>; })}
@@ -257,19 +343,74 @@ function RunView({ run }: { run: PipelineRun }) {
   </>;
 }
 
-/** Attempts and counters of one step. */
-function StepDetail({ run, step }: { run: PipelineRun; step: PipelineStep }) {
+/** Steps as lanes of arrows, top to bottom; an elbow leads from the end of a lane to the start of the next. */
+function RunGraph({ run, onOpen }: { run: PipelineRun; onOpen: (step: string) => void }) {
+  const lanes = run.stages.flatMap(stage => stage.steps.length
+    ? chunks(stage.steps, LANE_SIZE).map((steps, part) => ({ stage: stage.name, part, steps }))
+    : [{ stage: stage.name, part: 0, steps: [] as PipelineStep[] }]);
+  return <div className="run-graph">{run.stages.map(stage => <section key={stage.name} aria-label={stageNames[stage.name]}>
+    {lanes.filter(lane => lane.stage === stage.name).map(lane => { const position = lanes.indexOf(lane), before = lanes[position - 1]?.steps.at(-1);
+      return <div key={`${lane.stage}-${lane.part}`}>
+        {position > 0 && <div className="graph-turn" aria-hidden="true"><span className={before?.status === 'COMPLETED' ? 'done' : ''}><i/></span></div>}
+        <div className="graph-lane">
+          <div className="graph-lane-label">{stageNames[lane.stage]}{lane.steps[0] && laneSubtitles[lane.steps[0].name] && <span>{laneSubtitles[lane.steps[0].name]}</span>}
+            {lane.steps.length > 0 && <span>{lane.steps.filter(s => s.status === 'COMPLETED').length}/{lane.steps.length} done</span>}</div>
+          {lane.steps.length ? <div className="graph-row">{lane.steps.map((step, i) => <Fragment key={step.name}>
+            {i > 0 && <GraphArrow done={lane.steps[i - 1].status === 'COMPLETED'}/>}
+            <button type="button" title={stepDescriptions[step.name]} className={`ci-step ${toneOf(step.status)}`} onClick={() => onOpen(step.name)}>
+              <StepStatusIcon status={step.status}/><span className="ci-step-title">{stepLabel(step.name)}</span>
+              <small>{step.attempts.length > 1 ? `Attempt ${step.attempts.length} · ` : ''}{stepDuration(step) || statusLabel(step.status)}</small>
+            </button>
+          </Fragment>)}</div> : <p className="muted">Not configured on the server (PROCESSING_ENABLED is false when this run was created).</p>}
+        </div>
+      </div>; })}
+  </section>)}</div>;
+}
+
+/** Arrow between two steps; green once the step before it completed. */
+function GraphArrow({ done }: { done: boolean }) {
+  return <svg className={`graph-arrow ${done ? 'done' : ''}`} viewBox="0 0 38 18" aria-hidden="true"><path d="M2 9H28" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/><path d="M25 3.5L35 9L25 14.5Z" fill="currentColor"/></svg>;
+}
+
+/** One step in a fixed frame: header, counters, then the log or the attempts. */
+function StepView({ run, step, index, total, onMove }: { run: PipelineRun; step: PipelineStep; index: number; total: number; onMove: (offset: number) => void }) {
+  const [tab, setTab] = useState<'log' | 'attempts'>('log');
   const last = step.attempts.at(-1), counts = last?.counts ?? last?.progress;
-  return <div className="two-col">
-    <Panel title={`${stepLabel(step.name)} · counters`} description={last?.counts ? 'From the latest attempt.' : last?.progress ? 'Live progress of the running attempt.' : 'Counters appear when the step reports them.'}>
-      {counts ? <div className="counter-grid">{Object.entries(counts).map(([key, value]) => <div key={key}><strong>{number(value)}</strong><span>{counterName(key)}</span></div>)}</div> : <Empty title="No counters yet" description="Counters appear once the step reports progress or completes."/>}
-    </Panel>
-    <Panel title={`${stepLabel(step.name)} · attempts`} description={run.status === 'FAILED' || run.status === 'UNKNOWN' ? 'Retry adds a new attempt to the step that did not complete.' : 'Every attempt is kept.'}>
+  const stage = run.stages.find(s => s.steps.some(candidate => candidate.name === step.name))?.name;
+  return <section className="step-view" aria-label={stepLabel(step.name)}>
+    <header className="step-view-head">
+      <span className="step-view-icon">{stepIcons[step.name] ?? null}</span>
+      <div className="step-view-title">
+        <h2>{stepLabel(step.name)} <Badge value={step.status === 'PENDING' ? 'NOT_STARTED' : step.status}>{step.status === 'PENDING' ? 'Pending' : undefined}</Badge></h2>
+        <p>{stepDescriptions[step.name]}</p>
+        <dl className="step-facts">
+          {stage && <div><dt>Stage</dt><dd>{stageNames[stage]}</dd></div>}
+          <div><dt>Step</dt><dd>{index + 1} / {total}</dd></div>
+          <div><dt>Duration</dt><dd>{stepDuration(step) || '—'}</dd></div>
+          <div><dt>Attempts</dt><dd>{step.attempts.length}</dd></div>
+        </dl>
+      </div>
+      <div className="step-view-move">
+        <Button variant="secondary" disabled={index === 0} onClick={() => onMove(-1)} title="Previous step (←)"><ChevronLeft size={15}/>Previous</Button>
+        <Button variant="secondary" disabled={index === total - 1} onClick={() => onMove(1)} title="Next step (→)">Next<ChevronRight size={15}/></Button>
+      </div>
+    </header>
+    <div className="step-counters" aria-label="Counters">
+      {counts ? Object.entries(counts).map(([key, value]) => <span key={key} className="step-counter"><strong>{number(value)}</strong>{counterName(key)}</span>)
+        : <span className="muted">{last ? 'Counters appear when the step reports progress.' : 'Not started: the step runs after the previous step completes and the run is not paused.'}</span>}
+      {last?.progress && !last.counts && <span className="muted">Live progress</span>}
+    </div>
+    <div className="step-tabs" role="tablist">
+      <button type="button" role="tab" aria-selected={tab === 'log'} className={tab === 'log' ? 'selected' : ''} onClick={() => setTab('log')}>Log</button>
+      <button type="button" role="tab" aria-selected={tab === 'attempts'} className={tab === 'attempts' ? 'selected' : ''} onClick={() => setTab('attempts')}>Attempts<span className="step-tab-count">{step.attempts.length}</span></button>
+    </div>
+    {tab === 'log' ? <StepLog run={run} step={step}/> : <div className="step-attempts">
       {step.attempts.length ? <div className="table-wrap"><table><thead><tr><th>Attempt</th><th>Status</th><th>Started</th><th>Duration</th><th>Error</th></tr></thead><tbody>
         {step.attempts.map(a => <tr key={a.job_id}><td>#{a.number}<small><code>{a.job_id.slice(-8)}</code></small></td><td><Badge value={a.status}/></td><td className="nowrap">{date(a.started_at)}</td><td>{elapsed(a.started_at, a.finished_at)}</td><td>{a.error ? <><strong>{a.error.code}</strong><small>{a.error.message}</small></> : 'None'}</td></tr>)}
       </tbody></table></div> : <Empty title="Not dispatched yet" description="The step starts after the previous step completes and the run is not paused."/>}
-    </Panel>
-  </div>;
+      {(run.status === 'FAILED' || run.status === 'UNKNOWN') && <p className="muted text-sm">Retry adds a new attempt to the step that did not complete.</p>}
+    </div>}
+  </section>;
 }
 
 /** Log lines of one step across its attempts, followed while the step can still write. */
@@ -277,7 +418,22 @@ function StepLog({ run, step }: { run: PipelineRun; step: PipelineStep }) {
   const { mode } = usePreferences();
   const active = isActiveRun(run.status) && (step.status === 'RUNNING' || step.status === 'CANCEL_REQUESTED');
   const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit, step: step.name }, signal), active, `${mode}:${run.id}:${step.name}`);
-  return <RunLogPanel title={`${stepLabel(step.name)} · log`} {...log} active={active} showScope={step.attempts.length > 1}/>;
+  return <LogViewer {...log} active={active} fileName={`${run.id}-${step.name.toLowerCase()}`}
+    groupOf={step.attempts.length > 1 ? line => ({ key: String(line.attempt ?? 1), title: `Attempt ${line.attempt ?? 1}` }) : undefined}
+    emptyText={step.status === 'PENDING' ? 'Not started yet.' : undefined}/>;
+}
+
+/** Every line of the run, one collapsible group per step and attempt. */
+function FullRunLog({ run }: { run: PipelineRun }) {
+  const { mode } = usePreferences();
+  const active = isActiveRun(run.status);
+  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit }, signal), active, `${mode}:${run.id}:all`);
+  return <section className="step-view" aria-label="Full run log">
+    <header className="step-view-head"><span className="step-view-icon"><ScrollText size={16}/></span>
+      <div className="step-view-title"><h2>Full run log</h2><p>Every step in order; select a step header to collapse it.</p></div></header>
+    <LogViewer {...log} active={active} fileName={run.id}
+      groupOf={line => line.step ? { key: `${line.step}#${line.attempt ?? 1}`, title: `${stepLabel(line.step)}${line.attempt && line.attempt > 1 ? ` · attempt ${line.attempt}` : ''}` } : null}/>
+  </section>;
 }
 
 const actionLabels: Record<PipelineAction, string> = { pause: 'Pause after this step', resume: 'Resume', cancel: 'Cancel run', retry: 'Retry failed step' };
@@ -298,18 +454,21 @@ function Controls({ run }: { run: PipelineRun }) {
   const canCancel = isActiveRun(status) && status !== 'CANCEL_REQUESTED';
   if (!actions.length && !canCancel && !status.endsWith('_REQUESTED')) return null;
   const icons = { pause: <Pause size={15}/>, resume: <Play size={15}/>, retry: <RotateCcw size={15}/>, cancel: <Square size={15}/> };
-  return <Panel title="Run controls">
-    {status === 'PAUSED' && <Notice>Paused between steps. The sealed input is kept; resume continues with the next step.</Notice>}
-    {status.endsWith('_REQUESTED') && <Notice>The request is pending. A running step finishes (or stops, for cancel) before the change takes effect.</Notice>}
-    {status === 'UNKNOWN' && <Notice>The worker could not confirm the last job (for example after a restart). Retrying is safe: every step is idempotent.</Notice>}
-    <div className="form-actions">
+  const hint = status === 'PAUSED' ? 'Paused between steps. The sealed input is kept; resume continues with the next step.'
+    : status.endsWith('_REQUESTED') ? 'The request is pending. A running step finishes (or stops, for cancel) before the change takes effect.'
+      : status === 'UNKNOWN' ? 'The worker could not confirm the last job (for example after a restart). Retrying is safe: every step is idempotent.'
+        : status === 'FAILED' ? 'Retry adds a new attempt to the step that did not complete; finished steps are kept.'
+          : 'Pause stops between steps; cancel stops the running step.';
+  return <section className="run-controls" aria-label="Run controls">
+    <p>{hint}</p>
+    <div className="run-controls-actions">
       {actions.map(action => <Button key={action} variant={action === 'pause' ? 'secondary' : 'primary'} disabled={mutation.isPending} onClick={() => mutation.mutate(action)}>{icons[action]}{actionLabels[action]}</Button>)}
       {canCancel && <Button variant="danger" disabled={mutation.isPending} onClick={() => setConfirmCancel(true)}>{icons.cancel}{actionLabels.cancel}</Button>}
     </div>
-    <ErrorBox error={mutation.error}/>
+    {mutation.error ? <div className="run-controls-error"><ErrorBox error={mutation.error}/></div> : null}
     <Modal open={confirmCancel} onOpenChange={value => { if (!mutation.isPending) setConfirmCancel(value); }} title="Cancel this run?" description="The running step is stopped and no further step starts. Data already written stays consistent. A cancelled run cannot be resumed or retried.">
       <ErrorBox error={mutation.error}/>
       <div className="form-actions"><Button variant="secondary" disabled={mutation.isPending} onClick={() => setConfirmCancel(false)}>Keep running</Button><Button variant="danger" busy={mutation.isPending} onClick={() => mutation.mutate('cancel')}>Confirm cancellation</Button></div>
     </Modal>
-  </Panel>;
+  </section>;
 }

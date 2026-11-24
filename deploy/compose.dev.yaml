@@ -10,6 +10,9 @@ services:
   # host folders instead of named volumes so sessions and poll reports stay visible in the repo.
   server:
     profiles: ["dashboard"]
+    environment:
+      # The local stack is the development system: dev mode exposes backtest series (ADR-0020).
+      APP_MODE: ${APP_MODE:-dev}
 
   server-bootstrap:
     profiles: ["dashboard"]

@@ -65,8 +65,7 @@ the hostname configured in `MONGODB_URI`; the Compose network is normally
 `deploy_backend`, where MongoDB is reachable as `mongodb:27017`:
 
 ```sh
-docker run --rm --env-file .env --network deploy_backend \
-  --entrypoint /app/bootstrap thesis-server
+cd deploy && docker compose run --rm server-bootstrap
 ```
 
 This creates the seed, keyword, and run indexes idempotently, including unique
@@ -198,8 +197,10 @@ repeated. Test containers were stopped after verification.
 ### Start server
 
 ```sh
-docker run --rm --env-file .env --network deploy_backend -p 8080:8080 thesis-server
+cd deploy && docker compose up -d server
 ```
+
+Configuration comes from `deploy/.env` through `deploy/compose.yaml`; the server never reads a dotenv file.
 
 The deployment probes are available at `/healthz` and `/readyz`.
 

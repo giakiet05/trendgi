@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, CircleAlert, CircleCheck, Copy, Download, LoaderCircle, Search } from 'lucide-react';
 import { Empty, ErrorBox, Panel } from '../../components/ui';
 import type { RunLogEntry, RunLogPage } from '../../data/contracts';
 import { useVisible } from '../../lib/hooks';
@@ -133,6 +133,122 @@ export function RunLogPanel({ title, lines, error, loading, active, showScope = 
       : loading ? <p className="muted">Loading log…</p>
         : <Empty title={lines.length ? 'No lines at this level' : 'No log lines yet'} description={lines.length ? 'Choose “All lines” to see informational lines.' : active ? 'Lines appear as the worker reports them.' : 'This run stored no log lines (runs before v0.5 have none).'}/>}
   </Panel>;
+}
+
+/** A collapsible section of a log view, such as one attempt or one step. */
+export interface LogGroup { key: string; title: string }
+
+/** Plain-text form of one line, for copy, download and search. */
+export function lineText(line: RunLogEntry): string {
+  const fields = fieldsText(line.fields);
+  return `${line.at} ${line.level} ${line.message}${fields ? ` ${fields}` : ''}`;
+}
+
+/** Wrap case-insensitive matches of `query` in <mark>; returns the text unchanged without a query. */
+function highlight(text: string, query: string): ReactNode {
+  if (!query) return text;
+  const lower = text.toLowerCase(), needle = query.toLowerCase(), parts: ReactNode[] = [];
+  let from = 0;
+  for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, from)) {
+    if (at > from) parts.push(text.slice(from, at));
+    parts.push(<mark key={at}>{text.slice(at, at + needle.length)}</mark>);
+    from = at + needle.length;
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
+
+/**
+ * Full-height terminal log of a run, step or attempt, in the style of a CI job log.
+ *
+ * Lines keep their number in the whole log while filtered, so a number can be quoted; groups
+ * (attempts or steps) collapse independently. The view follows the bottom unless the reader scrolled up.
+ *
+ * @param lines Lines in write order.
+ * @param error Last read error, shown above the lines.
+ * @param loading Whether the first read is still running.
+ * @param active Whether the run is still writing lines.
+ * @param groupOf Section a line belongs to; omit for one flat list.
+ * @param fileName Name of the downloaded `.log` file, without extension.
+ * @param emptyText What to say when nothing was logged.
+ */
+export function LogViewer({ lines, error, loading, active, groupOf, fileName, emptyText }: {
+  lines: RunLogEntry[]; error: unknown; loading: boolean; active: boolean; groupOf?: (line: RunLogEntry) => LogGroup | null; fileName: string; emptyText?: string;
+}) {
+  const [level, setLevel] = useState<LevelFilter>('ALL');
+  const [query, setQuery] = useState('');
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const [copied, setCopied] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const needle = query.trim();
+  const matches = (line: RunLogEntry) => atLeast(line, level) && (!needle || lineText(line).toLowerCase().includes(needle.toLowerCase()));
+  const shown = lines.filter(matches);
+  const errors = lines.filter(line => line.level === 'ERROR' || line.level === 'CRITICAL').length;
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element && pinned.current) element.scrollTop = element.scrollHeight;
+  }, [lines, level, needle, closed]);
+
+  const rows: ReactNode[] = [];
+  let group: LogGroup | null = null;
+  lines.forEach((line, index) => {
+    const next = groupOf?.(line) ?? null;
+    if (next && next.key !== group?.key) {
+      group = next;
+      const key = next.key, isClosed = closed.has(key), count = lines.filter(l => groupOf?.(l)?.key === key && matches(l)).length;
+      rows.push(<button type="button" key={`group-${key}`} className={`log-group ${isClosed ? 'closed' : ''}`} aria-expanded={!isClosed}
+        onClick={() => setClosed(current => { const copy = new Set(current); if (copy.has(key)) copy.delete(key); else copy.add(key); return copy; })}>
+        <ChevronDown size={14}/>{next.title}<span>{count} line{count === 1 ? '' : 's'}</span></button>);
+    }
+    if ((group && closed.has(group.key)) || !matches(line)) return;
+    const fields = fieldsText(line.fields);
+    rows.push(<div key={line.id} className={`log-row level-${line.level.toLowerCase()}`}>
+      <span className="log-no">{index + 1}</span>
+      <time dateTime={line.at}>{clock(line.at)}</time>
+      <span className="log-level">{line.level}</span>
+      <span className="log-message">{highlight(line.message, needle)}{fields && <span className="log-fields"> {highlight(fields, needle)}</span>}
+        {line.exception && <details className="log-exception"><summary>Stack trace</summary><pre>{line.exception}</pre></details>}</span>
+    </div>);
+  });
+
+  /** Copy the visible lines as plain text. */
+  async function copy() {
+    try { await navigator.clipboard.writeText(shown.map(lineText).join('\n')); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    catch (failure) { console.warn('copy log failed', failure); }
+  }
+  /** Download every loaded line, unfiltered, as a text file. */
+  function download() {
+    const url = URL.createObjectURL(new Blob([lines.map(line => `${lineText(line)}${line.exception ? `\n${line.exception}` : ''}`).join('\n')], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = `${fileName}.log`; link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const status = active ? <span className="log-status"><LoaderCircle size={14} className="spin"/>Following</span>
+    : errors ? <span className="log-status error"><CircleAlert size={14}/>{errors} error{errors > 1 ? 's' : ''}</span>
+      : lines.length ? <span className="log-status"><CircleCheck size={14}/>Finished</span> : null;
+  return <div className="log-viewer">
+    <div className="log-bar">
+      <label className="log-search"><Search size={14}/><input type="search" aria-label="Search log" placeholder="Search log" value={query} onChange={event => setQuery(event.target.value)}/></label>
+      <label className="log-filter">Show<select value={level} onChange={event => setLevel(event.target.value as LevelFilter)}>
+        <option value="ALL">All lines</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option>
+      </select></label>
+      {needle && <span className="log-count">{shown.length} match{shown.length === 1 ? '' : 'es'}</span>}
+      <span className="log-spacer"/>
+      {status}
+      <button type="button" className="log-tool" onClick={() => { void copy(); }} disabled={!shown.length}><Copy size={14}/>{copied ? 'Copied' : 'Copy'}</button>
+      <button type="button" className="log-tool" onClick={download} disabled={!lines.length}><Download size={14}/>Download</button>
+    </div>
+    {Boolean(error) && <div className="log-error"><ErrorBox error={error}/></div>}
+    <div className="log-body" ref={box} aria-live="polite" onScroll={event => {
+      const element = event.currentTarget;
+      pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
+    }}>
+      {shown.length || (lines.length && rows.length) ? rows
+        : <p className="log-empty">{loading ? 'Loading log…' : lines.length ? 'No lines match the filter.' : emptyText ?? (active ? 'Lines appear as the worker reports them.' : 'No log lines were stored (runs before v0.5 have none).')}</p>}
+    </div>
+  </div>;
 }
 
 /** Outcome of one scraper target, derived from its log lines. */
