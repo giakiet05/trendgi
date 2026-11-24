@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"log/slog"
 	"slices"
 	"time"
@@ -66,6 +67,15 @@ type Options struct {
 	IngestDefaults model.IngestSchedule
 	// DevTools resets analytics and measures the re-cluster window (v0.6 round 1); nil disables both.
 	DevTools DevToolsStore
+	// Events announces schedule, configuration and analytics changes to dashboards (v0.6 round 2); nil sends nothing.
+	Events events.Publisher
+}
+
+// publish sends a change notice when an event publisher is configured.
+func (s *Service) publish(event events.Event) {
+	if s.options.Events != nil {
+		s.options.Events.Publish(event)
+	}
 }
 
 // DevToolsStore resets Processing-derived analytics and measures the documents a re-cluster would see.

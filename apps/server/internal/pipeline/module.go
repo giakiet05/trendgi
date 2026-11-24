@@ -10,11 +10,13 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/config"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 	pipelinehttp "github.com/giakiet05/thesis/apps/server/internal/pipeline/http"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/remote"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/service"
+	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -23,15 +25,25 @@ import (
 type Module struct {
 	handler *pipelinehttp.Handler
 	service *service.Service
+	runs    *pipelinemongo.RunRepository
+	logs    *runlogs.Repository
+	events  events.Publisher
+	logger  *slog.Logger
 }
 
 // scheduleCheckInterval is how often the INGEST schedule is checked for a due slot.
 const scheduleCheckInterval = 30 * time.Second
 
+// logWatchInterval is how often active runs are checked for new log lines (the Processor batches lines every 2 s).
+const logWatchInterval = 2 * time.Second
+
 // NewModule wires repositories, the worker client, the service and the handler without I/O.
-func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, processing config.ProcessingConfig, tracker config.ScraperConfig, devMode bool) (*Module, error) {
+func NewModule(database *mongo.Database, logger *slog.Logger, processor config.ProcessorConfig, processing config.ProcessingConfig, tracker config.ScraperConfig, devMode bool, publisher events.Publisher) (*Module, error) {
 	if database == nil || logger == nil {
 		return nil, errors.New("MongoDB database and logger are required")
+	}
+	if publisher == nil {
+		publisher = events.Nop{}
 	}
 	runs, err := pipelinemongo.NewRunRepository(database)
 	if err != nil {
@@ -61,13 +73,17 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create dev tools repository: %w", err)
 	}
+	logs, err := runlogs.NewRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create run log repository: %w", err)
+	}
 	worker, err := remote.NewWorkerClient(processor.URL, processor.RequestTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("create processor worker client: %w", err)
 	}
-	svc, err := service.New(runs, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval,
-		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing), Resets: resets, Backtests: backtests, Config: configs,
-		Schedule: schedules, IngestDefaults: IngestDefaults(processor.IngestSchedule), DevTools: devTools})
+	svc, err := service.New(publishingRuns{RunRepository: runs, events: publisher}, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval,
+		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing), Resets: resets, Backtests: publishingBacktests{BacktestRepository: backtests, events: publisher}, Config: configs,
+		Schedule: schedules, IngestDefaults: IngestDefaults(processor.IngestSchedule), DevTools: devTools, Events: publisher})
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline service: %w", err)
 	}
@@ -75,7 +91,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline handler: %w", err)
 	}
-	return &Module{handler: handler.WithDevMode(devMode), service: svc}, nil
+	return &Module{handler: handler.WithDevMode(devMode), service: svc, runs: runs, logs: logs, events: publisher, logger: logger}, nil
 }
 
 // RegisterRoutes attaches the endpoints to the supplied `/pipeline` group.
@@ -91,6 +107,7 @@ func (m *Module) Run(ctx context.Context) {
 	var loops sync.WaitGroup
 	loops.Go(func() { m.service.Run(ctx) })
 	loops.Go(func() { m.service.RunIngestSchedule(ctx, scheduleCheckInterval) })
+	loops.Go(func() { watchRunLogs(ctx, m.runs, m.logs, m.events, m.logger, logWatchInterval) })
 	loops.Wait()
 }
 

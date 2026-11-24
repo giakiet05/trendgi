@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 	"github.com/google/uuid"
@@ -71,6 +72,7 @@ func (s *Service) UpdateConfig(ctx context.Context, expectedRevision int64, chan
 	if err := s.options.Config.Update(ctx, expectedRevision, next, entry); err != nil {
 		return model.ProcessingConfig{}, err
 	}
+	s.publish(events.Event{Type: events.TypePipelineConfig})
 	s.logger.InfoContext(ctx, "processing config updated", "revision", next.Revision, "changes", len(applied))
 	return next, nil
 }

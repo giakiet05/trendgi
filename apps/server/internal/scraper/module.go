@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"log/slog"
 	"sync"
 	"time"
@@ -39,17 +40,21 @@ const scheduleCheckInterval = 30 * time.Second
 // NewModule wires scraper repositories, services, and handlers from shared dependencies.
 // Nil database/logger or constructor failures return an error. It performs no
 // MongoDB operations and does not own or close the supplied database client.
-func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.ScraperConfig) (*Module, error) {
+func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.ScraperConfig, publisher events.Publisher) (*Module, error) {
+	if publisher == nil {
+		publisher = events.Nop{}
+	}
 	if database == nil {
 		return nil, errors.New("MongoDB database is required")
 	}
 	if logger == nil {
 		return nil, errors.New("logger is required")
 	}
-	configRepository, err := scrapermongo.NewConfigRepository(database)
+	plainConfigs, err := scrapermongo.NewConfigRepository(database)
 	if err != nil {
 		return nil, fmt.Errorf("create scraper config repository: %w", err)
 	}
+	configRepository := publishingConfigs{ConfigRepository: plainConfigs, events: publisher}
 	configService, err := service.NewConfigService(configRepository)
 	if err != nil {
 		return nil, fmt.Errorf("create scraper config service: %w", err)
@@ -82,10 +87,11 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create keyword handler: %w", err)
 	}
-	runRepository, err := scrapermongo.NewRunRepository(database)
+	plainRuns, err := scrapermongo.NewRunRepository(database)
 	if err != nil {
 		return nil, fmt.Errorf("create run repository: %w", err)
 	}
+	runRepository := publishingRuns{RunRepository: plainRuns, events: publisher}
 	client, err := remote.NewClient(map[model.Source]string{model.SourceThreads: cfg.ThreadsURL, model.SourceTikTok: cfg.TikTokURL, model.SourceYouTube: cfg.YouTubeURL, model.SourceNews: cfg.NewsURL}, cfg.RequestTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("create scraper client: %w", err)
@@ -98,10 +104,11 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create runtime config handler: %w", err)
 	}
-	runLogs, err := runlogs.NewRepository(database)
+	plainLogs, err := runlogs.NewRepository(database)
 	if err != nil {
 		return nil, fmt.Errorf("create run log repository: %w", err)
 	}
+	runLogs := publishingLogs{Repository: plainLogs, events: publisher}
 	runService, err := service.NewRunService(service.RunDependencies{Runs: runRepository, Configs: configRepository, Seeds: seedRepository, Keywords: keywordRepository, Client: client, Logger: logger, Logs: runLogs}, service.RunOptions{PollInterval: cfg.PollInterval, UnavailableTimeout: cfg.UnavailableTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("create run service: %w", err)
