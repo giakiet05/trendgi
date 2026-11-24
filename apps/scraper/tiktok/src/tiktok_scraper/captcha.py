@@ -2,9 +2,10 @@
 
 The API receives the challenge images and returns a geometric answer: a rotation angle, a horizontal
 slide proportion or two points to click. This module reads the images from the page, asks the API,
-and performs the drag or clicks with a pointer trajectory shaped like a hand movement. Two providers
-are supported, each with its own protocol: SadCaptcha (JSON with base64 images, key in the query
-string) and Euler Stream (multipart image upload, key in the ``x-api-key`` header).
+and performs the drag or clicks with a pointer trajectory shaped like a hand movement. Three solvers
+are supported: ``local`` answers rotate challenges inside the browser with a canvas edge match (no key,
+no image leaves the machine); SadCaptcha (JSON with base64 images, key in the query string) and Euler
+Stream (multipart image upload, key in the ``x-api-key`` header) are paid or rate-limited services.
 
 Nothing here logs images, the API key or the request URL.
 """
@@ -88,6 +89,8 @@ class CaptchaLayout:
     moving_piece: str = ""
     submit: str = ""
     refresh: str = ""
+    # True when both rotate layers expose their CSS rotation, so the drag can stop on the real angle.
+    rotation_tracked: bool = False
 
 
 # Selectors of TikTok's secsdk challenge, v1 (.captcha-disable-scroll) and v2 (.captcha-verify-container).
@@ -104,6 +107,7 @@ LAYOUTS: dict[CaptchaKind, CaptchaLayout] = {
         slider=".captcha-verify-container div[draggable=true]",
         slide_bar=".captcha-verify-container > div > div > div.cap-w-full > div.cap-rounded-full",
         refresh="#captcha_refresh_button",
+        rotation_tracked=True,
     ),
     CaptchaKind.PUZZLE_V1: CaptchaLayout(
         identifier=".captcha-disable-scroll img.captcha_verify_img_slide",
@@ -237,6 +241,39 @@ def require_https(base_url: str) -> str:
     return base_url.rstrip("/")
 
 
+def decode_image(b64: str) -> bytes:
+    """Decode one base64 image read from the page, rejecting malformed input.
+
+    @param b64: Base64 body without a data-URL prefix.
+    @returns: The image bytes.
+    @raises CaptchaSolverError: CAPTCHA_IMAGE_UNREADABLE when the text is not base64.
+    """
+
+    try:
+        return base64.b64decode(b64, validate=True)
+    except ValueError:
+        raise CaptchaSolverError("Captcha image could not be decoded", code="CAPTCHA_IMAGE_UNREADABLE") from None
+
+
+def image_type(data: bytes) -> tuple[str, str]:
+    """Return the content type and file extension for an image's magic bytes.
+
+    @param data: Image bytes.
+    @returns: ``(content type, extension)`` for PNG, JPEG, WebP or GIF.
+    @raises CaptchaSolverError: CAPTCHA_IMAGE_UNREADABLE for any other format.
+    """
+
+    if data.startswith(b"\x89PNG"):
+        return "image/png", "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg", "jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp", "webp"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif", "gif"
+    raise CaptchaSolverError("Captcha image has an unsupported format", code="CAPTCHA_IMAGE_UNREADABLE")
+
+
 class SadCaptchaClient:
     """Call the SadCaptcha v1 protocol over HTTPS."""
 
@@ -309,31 +346,6 @@ class EulerStreamClient:
         self._timeout = timeout_seconds
         self._transport = transport
 
-    @staticmethod
-    def _image_type(data: bytes) -> tuple[str, str]:
-        """Return the content type and file extension for the image's magic bytes.
-
-        The provider validates uploads as images, so a generic octet-stream part is refused.
-        """
-
-        if data.startswith(b"\x89PNG"):
-            return "image/png", "png"
-        if data.startswith(b"\xff\xd8\xff"):
-            return "image/jpeg", "jpg"
-        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-            return "image/webp", "webp"
-        if data.startswith((b"GIF87a", b"GIF89a")):
-            return "image/gif", "gif"
-        raise CaptchaSolverError("Captcha image has an unsupported format", code="CAPTCHA_IMAGE_UNREADABLE")
-
-    @staticmethod
-    def _image(b64: str) -> bytes:
-        """Decode one base64 image read from the page, rejecting malformed input."""
-
-        try:
-            return base64.b64decode(b64, validate=True)
-        except ValueError:
-            raise CaptchaSolverError("Captcha image could not be decoded", code="CAPTCHA_IMAGE_UNREADABLE") from None
 
     def _post(self, route: str, files: dict[str, str]) -> object:
         """Upload the named images to one route and return the ``response`` object of the answer.
@@ -347,8 +359,8 @@ class EulerStreamClient:
         boundary = f"captcha-{secrets.token_hex(12)}"
         body = bytearray()
         for field_name, b64 in files.items():
-            data = self._image(b64)
-            content_type, extension = self._image_type(data)
+            data = decode_image(b64)
+            content_type, extension = image_type(data)
             body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field_name}\"; "
                      f"filename=\"{field_name}.{extension}\"\r\nContent-Type: {content_type}\r\n\r\n").encode()
             body += data + b"\r\n"
@@ -385,6 +397,107 @@ class EulerStreamClient:
             (answer_number(first, "x", 0, 1), answer_number(first, "y", 0, 1)),
             (answer_number(second, "x", 0, 1), answer_number(second, "y", 0, 1)),
         )
+
+
+# Match the inner disc's edge band against the ring's hole edge band at every whole degree, inside the
+# page (canvas only, no dependency). Rotating the disc clockwise by A moves its sample at degree d to
+# d + A; the best A is the relative clockwise turn that makes the picture continuous across the seam.
+WHIRL_ESTIMATE_JS = """async ({outer, inner, ringPx, discPx}) => {
+  const load = source => new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('captcha image load failed'));
+    image.src = source;
+  });
+  const band = (image, size, radii) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, size, size);
+    const pixels = context.getImageData(0, 0, size, size).data;
+    const centre = (size - 1) / 2;
+    const values = new Float64Array(360 * 3);
+    for (let degree = 0; degree < 360; degree++) {
+      const radians = degree * Math.PI / 180;
+      for (const radius of radii) {
+        const x = Math.round(centre + radius * Math.sin(radians));
+        const y = Math.round(centre - radius * Math.cos(radians));
+        const index = (y * size + x) * 4;
+        for (let channel = 0; channel < 3; channel++) values[degree * 3 + channel] += pixels[index + channel] / radii.length;
+      }
+    }
+    return values;
+  };
+  const [outerImage, innerImage] = await Promise.all([load(outer), load(inner)]);
+  const hole = discPx / 2;
+  const ring = band(outerImage, ringPx, [hole + 2, hole + 3, hole + 4]);
+  const disc = band(innerImage, discPx, [hole - 2, hole - 3, hole - 4]);
+  const scores = [];
+  for (let angle = 0; angle < 360; angle++) {
+    let total = 0;
+    for (let degree = 0; degree < 360; degree++) {
+      const source = ((degree - angle) % 360 + 360) % 360;
+      for (let channel = 0; channel < 3; channel++) total += Math.abs(disc[source * 3 + channel] - ring[degree * 3 + channel]);
+    }
+    scores.push(total / 1080);
+  }
+  const best = scores.indexOf(Math.min(...scores));
+  const sorted = [...scores].sort((left, right) => left - right);
+  return {angle: best, score: scores[best], median: sorted[180]};
+}"""
+# A best match this close to a typical misaligned score means the edge carries no usable signal.
+LOCAL_CONFIDENCE_RATIO = 0.8
+
+
+class InPageSolver:
+    """Answer rotate challenges in the browser itself; other kinds are left to a human.
+
+    Measured on TikTok's rotate v2 (24-25/11/2026): Euler Stream answered 7, 0 and 0 degrees where the
+    edge match found clear optima, and only the edge-matched answers were accepted.
+    """
+
+    def __init__(self, page: Page, layout_sizes: Callable[[], tuple[float, float]]) -> None:
+        """Bind the page that renders the challenge.
+
+        @param page: Page whose canvas runs the estimate.
+        @param layout_sizes: Returns the rendered (ring, disc) widths of the visible challenge.
+        """
+
+        self._page = page
+        self._layout_sizes = layout_sizes
+
+    @staticmethod
+    def _data_url(b64: str) -> str:
+        """Wrap a base64 image read from the page as a data URL of its real type."""
+
+        content_type, _ = image_type(decode_image(b64))
+        return f"data:{content_type};base64,{b64}"
+
+    def rotate(self, outer_b64: str, inner_b64: str) -> float:
+        """Return the relative clockwise angle that aligns the disc with the ring.
+
+        @raises CaptchaSolverError: CAPTCHA_LOCAL_LOW_CONFIDENCE when no angle stands out.
+        """
+
+        ring_px, disc_px = self._layout_sizes()
+        estimate = self._page.evaluate(WHIRL_ESTIMATE_JS, {
+            "outer": self._data_url(outer_b64), "inner": self._data_url(inner_b64),
+            "ringPx": round(ring_px), "discPx": round(disc_px),
+        })
+        if not estimate["median"] or estimate["score"] >= LOCAL_CONFIDENCE_RATIO * estimate["median"]:
+            raise CaptchaSolverError("Local rotate estimate has no clear optimum", code="CAPTCHA_LOCAL_LOW_CONFIDENCE")
+        return float(estimate["angle"])
+
+    def puzzle(self, puzzle_b64: str, piece_b64: str) -> float:
+        """Puzzle challenges are not solved locally."""
+
+        raise CaptchaSolverError("Local solver does not handle puzzle challenges", code="CAPTCHA_KIND_UNSUPPORTED")
+
+    def shapes(self, image_b64: str) -> tuple[tuple[float, float], tuple[float, float]]:
+        """Shapes challenges are not solved locally."""
+
+        raise CaptchaSolverError("Local solver does not handle shapes challenges", code="CAPTCHA_KIND_UNSUPPORTED")
 
 
 def visible(page: Page, selector: str, timeout_seconds: float = 0.25) -> bool:
@@ -488,6 +601,38 @@ def drag_horizontal(page: Page, slider: str, distance: float, sampler: DelaySamp
     page.mouse.up()
 
 
+ROTATION_JS = """element => {
+  const matrix = new DOMMatrix(getComputedStyle(element).transform);
+  return (Math.atan2(matrix.b, matrix.a) * 180 / Math.PI + 360) % 360;
+}"""
+# Extra drag allowance past the computed offset: TikTok's handle ignores the first few pixels, and the
+# rotation feedback stops the drag on the real angle anyway.
+ROTATION_SLACK_PX = 12
+
+
+def relative_rotation(page: Page, layout: CaptchaLayout) -> float:
+    """Return how far the disc has turned clockwise relative to the ring, 0 to 360 degrees.
+
+    Rotate v2 turns both layers in opposite directions, so the slider's angle is inner minus outer.
+    """
+
+    inner = page.locator(layout.second_image).first.evaluate(ROTATION_JS)
+    outer = page.locator(layout.first_image).first.evaluate(ROTATION_JS)
+    return (inner - outer) % 360
+
+
+def rotation_reached(page: Page, layout: CaptchaLayout, angle: float) -> Callable[[], bool]:
+    """Build the drag's stop check: the relative rotation has moved and reached ``angle``."""
+
+    def reached() -> bool:
+        """Report whether the visible rotation sits within 30 degrees past the answer."""
+
+        relative = relative_rotation(page, layout)
+        return relative >= 1 and (relative - angle) % 360 < 30
+
+    return reached
+
+
 def translate_x(page: Page, selector: str) -> float:
     """Return the CSS translateX of an element's inline style, 0 when absent."""
 
@@ -516,7 +661,11 @@ def answer_challenge(page: Page, kind: CaptchaKind, api: CaptchaApi, sampler: De
     if kind in (CaptchaKind.ROTATE_V1, CaptchaKind.ROTATE_V2):
         angle = api.rotate(image_base64(page, layout.first_image), image_base64(page, layout.second_image))
         travel = element_box(page, layout.slide_bar)["width"] - element_box(page, layout.slider)["width"]
-        drag_horizontal(page, layout.slider, travel * angle / 360, sampler)
+        if layout.rotation_tracked:
+            drag_horizontal(page, layout.slider, travel * angle / 360 + ROTATION_SLACK_PX, sampler,
+                            rotation_reached(page, layout, angle))
+        else:
+            drag_horizontal(page, layout.slider, travel * angle / 360, sampler)
     elif kind in (CaptchaKind.PUZZLE_V1, CaptchaKind.PUZZLE_V2):
         proportion = api.puzzle(image_base64(page, layout.first_image), image_base64(page, layout.second_image))
         target = proportion * element_box(page, layout.first_image)["width"]
@@ -574,11 +723,27 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
     return not challenge_present()
 
 
-def api_from_settings(settings: ScraperSettings) -> CaptchaApi | None:
-    """Return the configured solver API client, or None when automated solving is off."""
+def rotate_sizes(page: Page) -> tuple[float, float]:
+    """Return the rendered widths of the visible rotate challenge's ring and disc."""
+
+    kind = identify_captcha(page)
+    if kind is None or kind not in (CaptchaKind.ROTATE_V1, CaptchaKind.ROTATE_V2):
+        raise CaptchaSolverError("No rotate challenge is visible", code="CAPTCHA_KIND_UNSUPPORTED")
+    layout = LAYOUTS[kind]
+    return element_box(page, layout.first_image)["width"], element_box(page, layout.second_image)["width"]
+
+
+def api_from_settings(settings: ScraperSettings, page: Page) -> CaptchaApi | None:
+    """Return the configured solver for ``page``, or None when automated solving is off.
+
+    @param settings: Solver choice, provider URL, key and timeout.
+    @param page: Page showing the challenge; the local solver computes inside it.
+    """
 
     if settings.captcha_solver == "none":
         return None
+    if settings.captcha_solver == "local":
+        return InPageSolver(page, lambda: rotate_sizes(page))
     base_url = settings.captcha_api_url or DEFAULT_CAPTCHA_API_URLS[settings.captcha_solver]
     client = EulerStreamClient if settings.captcha_solver == "eulerstream" else SadCaptchaClient
     return client(base_url, settings.captcha_api_key, settings.captcha_api_timeout_seconds)

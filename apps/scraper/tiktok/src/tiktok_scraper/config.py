@@ -14,7 +14,7 @@ from trend_contracts import Source
 from tiktok_scraper.engine import BROWSER_ENGINES, BrowserEngine
 
 BROWSER_CHANNELS = ("", "chrome")
-CAPTCHA_SOLVERS = ("none", "sadcaptcha", "eulerstream")
+CAPTCHA_SOLVERS = ("none", "local", "sadcaptcha", "eulerstream")
 # Each provider speaks its own protocol; TIKTOK_CAPTCHA_API_URL only overrides the host it is served on.
 DEFAULT_CAPTCHA_API_URLS = {"sadcaptcha": "https://www.sadcaptcha.com/api/v1", "eulerstream": "https://tiktok.eulerstream.com"}
 
@@ -53,7 +53,7 @@ class ScraperSettings:
     browser_engine: BrowserEngine = "patchright"
     browser_channel: str = "chrome"
     timezone_id: str = "Asia/Ho_Chi_Minh"
-    captcha_solver: Literal["none", "sadcaptcha", "eulerstream"] = "none"
+    captcha_solver: Literal["none", "local", "sadcaptcha", "eulerstream"] = "local"
     captcha_api_url: str = ""
     captcha_api_key: str = field(default="", repr=False)
     captcha_max_attempts: int = 3
@@ -181,12 +181,12 @@ def load_settings() -> ScraperSettings:
     # An IANA name only; Chromium rejects unknown zones at launch, this guards against free text.
     if not re.fullmatch(r"[A-Za-z_]+(?:/[A-Za-z0-9_+-]+){0,2}", timezone_id):
         raise ValueError("TIKTOK_TIMEZONE_ID must be an IANA time zone name")
-    captcha_solver = os.getenv("TIKTOK_CAPTCHA_SOLVER", "none").strip().lower()
+    captcha_solver = os.getenv("TIKTOK_CAPTCHA_SOLVER", "local").strip().lower()
     if captcha_solver not in CAPTCHA_SOLVERS:
-        raise ValueError("TIKTOK_CAPTCHA_SOLVER must be none, sadcaptcha or eulerstream")
+        raise ValueError("TIKTOK_CAPTCHA_SOLVER must be none, local, sadcaptcha or eulerstream")
     captcha_api_url = os.getenv("TIKTOK_CAPTCHA_API_URL", "").strip() or DEFAULT_CAPTCHA_API_URLS.get(captcha_solver, "")
     captcha_api_key = os.getenv("TIKTOK_CAPTCHA_API_KEY", "").strip()
-    if captcha_solver != "none":
+    if captcha_solver not in ("none", "local"):
         if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?", captcha_api_url):
             raise ValueError("TIKTOK_CAPTCHA_API_URL must be an https URL without query or credentials")
         if not captcha_api_key:

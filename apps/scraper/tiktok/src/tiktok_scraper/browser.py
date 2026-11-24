@@ -111,9 +111,9 @@ def page_has_challenge(page: Page, timeout: float) -> bool:
 
 
 def solve_automatically(page: Page, settings: ScraperSettings, budget: Deadline) -> bool:
-    """Let the configured solver API clear the visible challenge; False when it is off or fails."""
+    """Let the configured solver clear the visible challenge; False when it is off or fails."""
 
-    api = api_from_settings(settings)
+    api = api_from_settings(settings, page)
     if api is None:
         return False
     return solve_challenge(

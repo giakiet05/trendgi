@@ -20,6 +20,7 @@ from tiktok_scraper.captcha import (
     CaptchaKind,
     CaptchaSolverError,
     EulerStreamClient,
+    InPageSolver,
     SadCaptchaClient,
     api_from_settings,
     drag_path,
@@ -164,11 +165,13 @@ class SadCaptchaClientTests(unittest.TestCase):
     def test_settings_build_the_client_only_when_enabled(self) -> None:
         """Keep the solver off by default and hide the key from the settings repr."""
 
-        self.assertIsNone(api_from_settings(ScraperSettings()))
+        page = MagicMock()
+        self.assertIsNone(api_from_settings(ScraperSettings(captcha_solver="none"), page))
+        self.assertIsInstance(api_from_settings(ScraperSettings(), page), InPageSolver)
         settings = ScraperSettings(captcha_solver="sadcaptcha", captcha_api_key="secret-key")
-        self.assertIsInstance(api_from_settings(settings), SadCaptchaClient)
+        self.assertIsInstance(api_from_settings(settings, page), SadCaptchaClient)
         self.assertNotIn("secret-key", repr(settings))
-        self.assertIsInstance(api_from_settings(ScraperSettings(captcha_solver="eulerstream", captcha_api_key="k")),
+        self.assertIsInstance(api_from_settings(ScraperSettings(captcha_solver="eulerstream", captcha_api_key="k"), page),
                               EulerStreamClient)
 
 
@@ -292,8 +295,8 @@ class DragPathTests(unittest.TestCase):
 
 ROTATE_V2 = """
 <div class="captcha-verify-container"><div><div>
-  <div style="position:relative;width:200px;height:200px"><img src="__IMAGE__" width="200" height="200">
-    <img class="cap-absolute" src="__IMAGE__" width="120" height="120" style="position:absolute;left:40px;top:40px"></div>
+  <div style="position:relative;width:200px;height:200px"><img id="outer" src="__IMAGE__" width="200" height="200">
+    <img id="inner" class="cap-absolute" src="__IMAGE__" width="120" height="120" style="position:absolute;left:40px;top:40px"></div>
   <div class="cap-w-full"><div class="cap-rounded-full" style="position:relative;width:340px;height:40px;background:#ddd">
     <div draggable="true" id="handle" style="position:absolute;left:0;top:0;width:40px;height:40px;background:#333"></div>
   </div></div>
@@ -301,14 +304,22 @@ ROTATE_V2 = """
 </div></div></div>
 <script>
   const handle = document.getElementById('handle'); let start = null; window.releases = [];
+  const turn = angle => {
+    document.getElementById('inner').style.transform = `rotate(${angle / 2}deg)`;
+    document.getElementById('outer').style.transform = `rotate(${-angle / 2}deg)`;
+  };
   handle.addEventListener('dragstart', event => event.preventDefault());
   handle.addEventListener('mousedown', event => { start = event.clientX; });
-  document.addEventListener('mousemove', event => { if (start !== null) handle.style.left = Math.max(0, Math.min(300, event.clientX - start)) + 'px'; });
+  document.addEventListener('mousemove', event => {
+    if (start === null) return;
+    const left = Math.max(0, Math.min(300, event.clientX - start));
+    handle.style.left = left + 'px'; turn(left / 300 * 360);
+  });
   document.addEventListener('mouseup', () => {
     if (start === null) return; start = null;
-    const angle = parseFloat(handle.style.left) / 300 * 360; window.releases.push(angle);
-    if (Math.abs(angle - window.expected) < 6) document.querySelector('.captcha-verify-container').remove();
-    else handle.style.left = '0px';
+    const angle = parseFloat(handle.style.left) / 300 * 360; window.releases.push(angle); document.body.dataset.release = angle;
+    if (Math.abs(angle - window.expected) < 10) document.querySelector('.captcha-verify-container').remove();
+    else { handle.style.left = '0px'; turn(0); }
   });
 </script>""".replace("__IMAGE__", IMAGE)
 
@@ -344,6 +355,36 @@ SHAPES_V2 = """
     if (ok) document.querySelector('.captcha-verify-container').remove();
   });
 </script>""".replace("__IMAGE__", IMAGE)
+
+
+# Build a ring and a disc cut from one picture, the disc turned back by `angle` degrees, as PNG base64.
+# A negative angle returns a featureless (uniform grey) pair.
+SYNTHETIC_WHIRL_JS = """angle => {
+  const size = 210, disc = 128, hole = disc / 2;
+  const picture = document.createElement('canvas'); picture.width = picture.height = size;
+  const draw = picture.getContext('2d');
+  if (angle < 0) { draw.fillStyle = '#888'; draw.fillRect(0, 0, size, size); }
+  else {
+    const gradient = draw.createConicGradient(0.7, size / 2, size / 2);
+    ['#d33', '#3a3', '#33d', '#dd3', '#3dd', '#d3d', '#d33'].forEach((color, index) => gradient.addColorStop(index / 6, color));
+    draw.fillStyle = gradient; draw.fillRect(0, 0, size, size);
+    let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let index = 0; index < 40; index++) {
+      draw.fillStyle = `rgb(${255 * random()},${255 * random()},${255 * random()})`;
+      draw.fillRect(size * random(), size * random(), 6 + 30 * random(), 6 + 30 * random());
+    }
+  }
+  const outer = document.createElement('canvas'); outer.width = outer.height = size;
+  const ring = outer.getContext('2d'); ring.drawImage(picture, 0, 0);
+  ring.fillStyle = '#fff'; ring.beginPath(); ring.arc(size / 2, size / 2, hole, 0, 2 * Math.PI); ring.fill();
+  const inner = document.createElement('canvas'); inner.width = inner.height = disc;
+  const centre = inner.getContext('2d');
+  centre.beginPath(); centre.arc(hole, hole, hole, 0, 2 * Math.PI); centre.clip();
+  centre.translate(hole, hole); centre.rotate(-Math.max(angle, 0) * Math.PI / 180);
+  centre.drawImage(picture, -size / 2, -size / 2);
+  const body = canvas => canvas.toDataURL('image/png').split(',')[1];
+  return {outer: body(outer), inner: body(inner)};
+}"""
 
 
 class SolverBrowserTests(unittest.TestCase):
@@ -393,6 +434,35 @@ class SolverBrowserTests(unittest.TestCase):
         api = FakeApi(angle=90)
         self.assertTrue(self.solve(page, api))
         self.assertEqual(api.calls, [("rotate", (PIXEL, PIXEL))])
+
+    def test_rotate_drag_stops_on_the_rendered_relative_rotation(self) -> None:
+        """Stop the drag once inner minus outer rotation reaches the answer, for angles past 180 too."""
+
+        for angle in (40, 250):
+            with self.subTest(angle=angle):
+                page = self.load(ROTATE_V2, angle)
+                self.assertTrue(self.solve(page, FakeApi(angle=angle), attempts=1))
+                release = float(page.locator("body").get_attribute("data-release"))
+                self.assertGreaterEqual(release, angle)
+                self.assertLess(release, angle + 10)
+
+    def test_in_page_solver_finds_a_known_rotation(self) -> None:
+        """Estimate the turn that realigns a synthetic disc with its ring, and refuse a featureless pair."""
+
+        page = self.load("<p>blank</p>", 0)
+        for expected in (37, 191, 318):
+            images = page.evaluate(SYNTHETIC_WHIRL_JS, expected)
+            solver = InPageSolver(page, lambda: (210, 128))
+            with self.subTest(expected=expected):
+                found = solver.rotate(images["outer"], images["inner"])
+                self.assertLessEqual(min(abs(found - expected), 360 - abs(found - expected)), 3)
+        blank = page.evaluate(SYNTHETIC_WHIRL_JS, -1)
+        with self.assertRaises(CaptchaSolverError) as raised:
+            InPageSolver(page, lambda: (210, 128)).rotate(blank["outer"], blank["inner"])
+        self.assertEqual(raised.exception.code, "CAPTCHA_LOCAL_LOW_CONFIDENCE")
+        with self.assertRaises(CaptchaSolverError) as raised:
+            InPageSolver(page, lambda: (210, 128)).puzzle(PIXEL, PIXEL)
+        self.assertEqual(raised.exception.code, "CAPTCHA_KIND_UNSUPPORTED")
 
     def test_rejected_rotate_answer_refreshes_and_reports_failure(self) -> None:
         """Retry after a wrong answer, click refresh, and return False when attempts run out."""
@@ -488,7 +558,7 @@ class CheckPageAccessSolverTests(unittest.TestCase):
         with patch("tiktok_scraper.browser.page_has_challenge", return_value=True), \
                 patch("tiktok_scraper.browser.solve_challenge") as solver, \
                 self.assertRaises(ChallengeRequiredError):
-            check_page_access(self.page(), ScraperSettings(pacing_enabled=False), Deadline.after(30))
+            check_page_access(self.page(), ScraperSettings(captcha_solver="none", pacing_enabled=False), Deadline.after(30))
         solver.assert_not_called()
 
 

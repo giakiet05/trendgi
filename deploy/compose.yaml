@@ -277,7 +277,7 @@ services:
       # clears any challenge left, and the noVNC viewer stays the last resort.
       TIKTOK_BROWSER_ENGINE: ${TIKTOK_BROWSER_ENGINE:-patchright}
       TIKTOK_BROWSER_CHANNEL: ${TIKTOK_BROWSER_CHANNEL-chrome}
-      TIKTOK_CAPTCHA_SOLVER: ${TIKTOK_CAPTCHA_SOLVER:-none}
+      TIKTOK_CAPTCHA_SOLVER: ${TIKTOK_CAPTCHA_SOLVER:-local}
       TIKTOK_CAPTCHA_API_URL: ${TIKTOK_CAPTCHA_API_URL:-}
       TIKTOK_CAPTCHA_API_KEY: ${TIKTOK_CAPTCHA_API_KEY:-}
     shm_size: "1gb"

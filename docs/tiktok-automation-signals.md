@@ -241,4 +241,27 @@ Key gói free của Euler Stream: 10 lượt giải mỗi ngày, tối đa 1 lư
 
 Kafka `raw-tiktok` giữ 14428 (không có item nào được publish); `source-health` tăng từ 81 lên 85, mỗi lượt poll lỗi một bản ghi. Sau các lần trên còn 7/10 credit trong ngày.
 
-Kết luận tạm: phần cơ học (nhận diện, đọc ảnh, gọi API, kéo, TikTok nhận lượt kéo để xác minh) đã chạy thật. Điểm nghẽn là độ chính xác của đáp án với rotate v2: mẫu duy nhất có ảnh lệch khoảng 50° so với đánh giá bằng mắt. Cần thêm mẫu trước khi kết luận Euler sai, hay quy ước góc của rotate v2 khác với tài liệu (Euler mô tả công thức `px = (rãnh - nút) × góc / 360` theo selector v1).
+### Bộ giải tại máy cho rotate v2, 25/11/2026
+
+**Euler sai với rotate v2.** Một script nháp trên host (numpy, Pillow) so dải màu ở mép đĩa trong với mép lỗ của vòng ngoài ở từng độ. Kết quả so với Euler:
+
+| Mẫu | Euler | So mép (điểm lệch tốt nhất / trung vị) |
+| --- | --- | --- |
+| Probe 24/11 | 7° | 101° (29,6 / 55,3) |
+| s0 | 0° | 236° (19,5 / 57,4) |
+| s1 | 0° | 154° (46,2 / 85,9) |
+
+**Cơ chế thanh trượt** (đo bằng CSS transform khi giữ chuột): kéo 100px thì đĩa trong `rotate(+60,2°)`, vòng ngoài `rotate(−60,2°)`. Góc cần là góc tương đối giữa hai lớp, nên quãng kéo `= (rãnh − nút) × góc / 360`. Có vùng chết khoảng 5px lúc bắt đầu kéo.
+
+**Kết quả giải tại máy:**
+- Probe kéo vòng kín theo góc ước lượng: 257° → thả khi đĩa trong ở 129,9°, vòng ngoài ở 230,1°. **TikTok chấp nhận**, trang profile tải đầy đủ.
+- Probe qua 10 target: 1 captcha (191°, thả ở 193,9°), được chấp nhận; 9 target sau không bị hỏi lại.
+- 4 lần bị từ chối trước đó đều nằm trong probe có gọi Euler, 3 lần phải chờ hơn 60s vì rate limit. Nhiều khả năng challenge hết hạn trong lúc chờ.
+
+**Đưa vào code:** `InPageSolver` (solver `local`, mặc định) chạy cùng thuật toán bằng canvas ngay trong trang, nên không cần dependency mới. Rotate v2 kéo vòng kín theo CSS transform của hai lớp.
+
+**Poll thật đầu-cuối** (`01a20e92-7c92-74f6-8047-f3459ab7d2ab`; Docker local; Patchright + Chrome; profile mới; target `linhbarbie`, `vtv24news`, `dangthuhaf` và từ khóa "giá vàng"):
+- Captcha `rotate_v2` ở `vtv24news`: lần 1 `captcha_answer_rejected`, lần 2 `captcha_solved`, sau đó `automatic_verification_completed`.
+- Cả 4 target `target_completed`, tổng 14 item, `poll_exit=0`.
+
+Kết luận tạm (24/11, trước khi có bộ giải tại máy): phần cơ học (nhận diện, đọc ảnh, gọi API, kéo, TikTok nhận lượt kéo để xác minh) đã chạy thật. Điểm nghẽn là độ chính xác của đáp án với rotate v2: mẫu duy nhất có ảnh lệch khoảng 50° so với đánh giá bằng mắt. Cần thêm mẫu trước khi kết luận Euler sai, hay quy ước góc của rotate v2 khác với tài liệu (Euler mô tả công thức `px = (rãnh - nút) × góc / 360` theo selector v1).

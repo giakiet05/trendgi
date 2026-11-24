@@ -128,7 +128,7 @@ class BrowserTests(unittest.TestCase):
         """Resume only after the externally cleared challenge is no longer visible."""
 
         page = fake_page()
-        check_page_access(page, ScraperSettings(pacing_enabled=False, headless=False, challenge_wait_seconds=1), Deadline.after(10))
+        check_page_access(page, ScraperSettings(captcha_solver="none", pacing_enabled=False, headless=False, challenge_wait_seconds=1), Deadline.after(10))
         page.bring_to_front.assert_called_once()
         page.wait_for_timeout.assert_called_once()
 
