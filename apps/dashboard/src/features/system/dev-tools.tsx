@@ -11,7 +11,7 @@ import type { ReclusterPreview } from '../../data/contracts';
 
 /** Collections in the order the reset reports them, with what each holds. */
 const resetLabels: Record<string, string> = {
-  topics: 'Topics', topic_assignments: 'Topic memberships', topic_observations: 'Topic observations', trends: 'Trends',
+  topics: 'Topics', topic_assignments: 'Topic memberships', topic_observations: 'Topic observations', topic_analyses: 'Topic analysis history', trends: 'Trends',
   trend_observations: 'Trend observations', run_clusters: 'Run clusters', run_documents: 'Run document lists',
   keyword_proposals: 'Keyword proposals', manual_actions: 'Manual action history',
 };

@@ -86,7 +86,11 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null }
+/** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */
+export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
+/** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
+export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; scope: string | null; coherence: string | null; flagged: boolean | null; model: string | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */

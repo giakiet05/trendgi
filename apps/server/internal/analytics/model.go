@@ -198,6 +198,19 @@ type Trend struct {
 	Dismissal *TrendDismissal `json:"dismissal"`
 	// Label is the human evaluation label; null when unlabelled.
 	Label *TrendLabel `json:"label"`
+	// TopicAtOpen is the topic as it was when the trend opened (plan v0.7 T3); null on older trends.
+	TopicAtOpen *TopicAtOpen `json:"topic_at_open"`
+}
+
+// TopicAtOpen is the snapshot of a trend's topic at opening: topics keep changing name and scope as
+// their members change, so the version that trended is kept with the trend.
+type TopicAtOpen struct {
+	// Name is the LLM name of the topic, or its keyword name when it was not analyzed yet.
+	Name *string `json:"name" bson:"name"`
+	// Summary is the LLM summary; null when the topic was not analyzed yet.
+	Summary *string `json:"summary" bson:"summary"`
+	// Scope is the scope detection used (a user's category wins); null when not analyzed.
+	Scope *string `json:"scope" bson:"scope"`
 }
 
 // TrendWave is one heating-up episode of a trend: when it started, when and how high it peaked.
@@ -436,4 +449,20 @@ type TrendLabelRow struct {
 	Note       string
 	LabelledAt string
 	Namespace  string
+}
+
+// TopicAnalysisRecord is one LLM analysis of a topic, kept in `topic_analyses` after `topics.analysis` is
+// overwritten (plan v0.7 T4), so the dashboard can show how a topic's name and scope changed.
+type TopicAnalysisRecord struct {
+	RunID       string `json:"run_id" bson:"run_id"`
+	EvaluatedAt string `json:"evaluated_at" bson:"-"`
+	// Reason is why the topic was analyzed: "new", "members changed" or "requested".
+	Reason      string  `json:"reason" bson:"reason"`
+	MemberCount int64   `json:"member_count" bson:"member_count"`
+	Name        *string `json:"name" bson:"name"`
+	Summary     *string `json:"summary" bson:"summary"`
+	Scope       *string `json:"scope" bson:"scope"`
+	Coherence   *string `json:"coherence" bson:"coherence"`
+	Flagged     *bool   `json:"flagged" bson:"flagged"`
+	Model       *string `json:"model" bson:"model"`
 }

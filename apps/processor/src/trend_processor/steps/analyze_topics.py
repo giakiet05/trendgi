@@ -15,6 +15,7 @@ from trend_processor.processing.manual import (
     manual_gate,
     reanalysis_requested,
 )
+from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import (
     AnalyzerIdentity,
     AnalyzerResult,
@@ -28,6 +29,7 @@ from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import DOCUMENTS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
+    TOPIC_ANALYSES,
     TOPICS,
     item_channels,
     propose_keywords,
@@ -113,6 +115,30 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
     }
 
 
+def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: datetime, namespace: str | None, reason: str) -> dict:
+    """Build the `topic_analyses` record of one analysis, kept after `topics.analysis` is overwritten.
+
+    The history shows how a topic's name and scope change while its members change (topic drift, plan
+    v0.7 T4), which the latest analysis alone cannot.
+
+    Args:
+        topic: Topic document as read by the step (`size` is its member count in this run).
+        stored: The `topics.analysis` record just written.
+        run_id: Run that analyzed the topic.
+        evaluated_at: Evaluation time T of that run.
+        namespace: Topic namespace of the run (backtest series); None for live data.
+        reason: Why the topic was analyzed: `new`, `members changed` or `requested`.
+
+    Returns:
+        The record, without `_id`.
+    """
+
+    keep = ("name", "summary", "scope", "scope_probabilities", "coherence", "coherence_probabilities", "flagged",
+            "description_status", "identity_key", "model", "prompt_version", "analyzed_at", "usage")
+    return {"topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace,
+            "reason": reason, "member_count": int(topic.get("size", 0)), **{key: stored.get(key) for key in keep}}
+
+
 def proposes_keywords(analysis: dict) -> bool:
     """Decide whether an analysis may turn its search queries into keyword proposals.
 
@@ -128,7 +154,7 @@ def proposes_keywords(analysis: dict) -> bool:
 
 
 class AnalyzeTopicsStep:
-    """Analyze new or changed topics of this run one by one, so a retry only analyzes what is left."""
+    """Analyze new or changed topics of this run, several LLM requests at once, writing each result in topic order so a retry only analyzes what is left."""
 
     def __init__(self, settings: Settings, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer) -> None:
         """Wire dependencies.
@@ -176,6 +202,9 @@ class AnalyzeTopicsStep:
                 return lambda run: {row["document_id"] for row in db[ASSIGNMENTS].find(
                     {"run_id": run, "topic_id": topic_id}, projection={"document_id": 1})}
 
+            analyzer = self._get_analyzer(llm)
+            # Decide on the caller's thread which topics need the LLM; only the requests run in parallel.
+            work: list[tuple[dict, str]] = []
             for topic in topics:
                 context.checkpoint()
                 if manual_gate(topic, datetime.now(timezone.utc)).suppressed:
@@ -192,15 +221,22 @@ class AnalyzeTopicsStep:
                         # A retry after a crash between storing the analysis and proposing; proposals are idempotent.
                         counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id)
                     continue
-                result = self._get_analyzer(llm).analyze(self._input(db, topic, run_id))
+                work.append((topic, "requested" if requested else "new" if not analysis else "members changed"))
+
+            results = ordered_map(work, lambda entry: analyzer.analyze(self._input(db, entry[0], run_id)),
+                                  concurrency=llm.concurrency, before_submit=context.checkpoint)
+            # Results arrive in topic order, so every write happens in the same order as a sequential run.
+            for (topic, reason), result in results:
                 stored = analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min)
                 db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
+                db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, history_record(
+                    topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
+                    namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
                 clear_reanalysis(db[TOPICS], topic)
                 counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id)
                 counts["topics_analyzed"] += 1
                 logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
-                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"),
-                                                     "reason": "requested" if requested else "new" if not analysis else "members changed",
+                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"), "reason": reason,
                                                      "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
                 if stored.get("description_status") == "REFUSED" or "REFUSED" in (stored.get("judgement_status") or {}).values():
                     logger.warning("model refused part of a topic analysis", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})

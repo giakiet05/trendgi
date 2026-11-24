@@ -126,6 +126,8 @@ x-processing-environment: &processing-environment
   LLM_REANALYZE_JACCARD: "0.7"
   # Flag a topic as incoherent from this P(INCOHERENT); 0.3 from experiments/llm-calibration (2026-11-16).
   LLM_INCOHERENT_FLAG_MIN: "0.3"
+  # LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS; results are still written in order.
+  LLM_CONCURRENCY: "4"
 
   # OCR (EXTRACT_OCR): Modal GPU app packages/modal-apps/ocr.py (Paddle detection + VietOCR). Off on deploy:
   # empty OCR_PROVIDER makes the step skip. Turning it on reads every archived image once (about 38k today).

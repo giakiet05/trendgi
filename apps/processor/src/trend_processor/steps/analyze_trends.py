@@ -15,6 +15,7 @@ from trend_processor.processing.manual import (
     manual_gate,
     reanalysis_requested,
 )
+from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
 from trend_processor.processing.trend_analysis import (
     TrendAnalyzer,
@@ -92,7 +93,7 @@ def _aware(value: datetime | None) -> datetime | None:
 
 
 class AnalyzeTrendsStep:
-    """Analyze open trends touched by this run one by one, so retries only cover what is left."""
+    """Analyze open trends touched by this run, several LLM requests at once, writing each result in trend order so retries only cover what is left."""
 
     def __init__(self, settings: Settings,
                  analyzer_factory: Callable[[LLMSettings], TrendAnalyzer] = build_trend_analyzer) -> None:
@@ -144,6 +145,9 @@ class AnalyzeTrendsStep:
                 return lambda run: {row["document_id"] for row in db[ASSIGNMENTS].find(
                     {"run_id": run, "topic_id": topic_id}, projection={"document_id": 1})}
 
+            analyzer = self._get_analyzer(llm)
+            # Decide on the caller's thread which trends need the LLM; only the requests run in parallel.
+            work: list[tuple[dict, str]] = []
             for trend in trends:
                 context.checkpoint()
                 if manual_gate(topics.get(trend["topic_id"]), datetime.now(timezone.utc)).suppressed:
@@ -156,14 +160,20 @@ class AnalyzeTrendsStep:
                     counts["trends_reused"] += 1
                     self._count(counts, analysis)
                     continue
-                payload = self._input(db, trend, topics.get(trend["topic_id"], {}), observations.get(trend["_id"], {}))
-                result = self._get_analyzer(llm).analyze(payload)
+                work.append((trend, "requested" if requested else "new or changed"))
+
+            def analyze(entry: tuple[dict, str]) -> TrendAnalyzerResult:
+                trend = entry[0]
+                return analyzer.analyze(self._input(db, trend, topics.get(trend["topic_id"], {}), observations.get(trend["_id"], {})))
+
+            # Results arrive in trend order, so every write happens in the same order as a sequential run.
+            for (trend, reason), result in ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint):
                 stored = trend_analysis_document(result, identity, run_id=run_id)
                 db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": {"analysis": stored}})
                 clear_reanalysis(db[TRENDS], trend)
                 counts["trends_analyzed"] += 1
                 logger.info("trend analyzed", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "trend_id": trend["_id"], "title": stored.get("title"),
-                                                     "risk": stored.get("risk"), "reason": "requested" if requested else "new or changed",
+                                                     "risk": stored.get("risk"), "reason": reason,
                                                      "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
                 counts["llm_input_tokens"] += result.usage["input_tokens"]
                 counts["llm_output_tokens"] += result.usage["output_tokens"]

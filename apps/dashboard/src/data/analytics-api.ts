@@ -4,7 +4,7 @@ import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
 import { useDevMode } from './system-api';
 import { updateDemo } from './demo-store';
-import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicCategory, TopicCategoryOverride, Trend, TrendLabelValue } from './contracts';
+import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCategory, TopicCategoryOverride, Trend, TrendLabelValue } from './contracts';
 
 /** Topics, trend episodes and their evidence items in the UI contract shape. */
 export interface AnalyticsData { topics: Topic[]; trends: Trend[]; items: Item[]; updated_at: string | null }
@@ -205,6 +205,21 @@ export function useAnalyticsAction() {
  */
 export async function fetchActions(subjectId: string, signal?: AbortSignal): Promise<ManualAction[]> {
   return (await request<ManualAction[]>(`/api/v1/admin/analytics/actions?subject_id=${encodeURIComponent(subjectId)}`, { signal })).data;
+}
+
+/**
+ * LLM analysis history of one topic, oldest first (`GET /api/v1/admin/analytics/topics/:id/analyses`).
+ * @param topicId Topic identifier.
+ * @param signal Cancellation signal.
+ */
+export async function fetchTopicAnalyses(topicId: string, signal?: AbortSignal): Promise<TopicAnalysisRecord[]> {
+  return (await request<TopicAnalysisRecord[]>(`/api/v1/admin/analytics/topics/${encodeURIComponent(topicId)}/analyses`, { signal })).data;
+}
+
+/** Analysis history of a topic; hybrid mode only because demo data has no history. @param topicId Topic identifier. */
+export function useTopicAnalyses(topicId: string) {
+  const { mode } = usePreferences();
+  return useQuery({ queryKey: ['analytics', 'topic-analyses', topicId], queryFn: ({ signal }) => fetchTopicAnalyses(topicId, signal), enabled: mode === 'hybrid' });
 }
 
 /** Action history of a subject; only queried in hybrid mode because demo actions are not logged. @param subjectId Topic or trend identifier. */
