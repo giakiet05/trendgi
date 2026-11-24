@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/giakiet05/thesis/apps/server/internal/events"
+	"github.com/giakiet05/thesis/apps/server/internal/overview"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -93,6 +94,15 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode)})
 	// Change notices for dashboards (v0.6 round 2, ADR-0022); the heartbeat keeps proxies from closing idle streams.
 	api.GET("/events", hub.Handler(eventHeartbeat))
+	overviewRepository, err := overview.NewRepository(mongoClient.Database())
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("build overview repository: %w", err))
+	}
+	overviewHandler, err := overview.NewHandler(overviewRepository, logger)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("build overview handler: %w", err))
+	}
+	api.GET("/overview", overviewHandler.Get)
 	if err := scraperModule.RegisterRoutes(api.Group("/scrapers")); err != nil {
 		return nil, closeMongoAfterBuildFailure(
 			mongoClient,
