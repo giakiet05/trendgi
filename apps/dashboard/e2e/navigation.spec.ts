@@ -14,7 +14,7 @@ test('opens scraper cards and keeps their latest-run links independent', async (
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   await page.goBack();
-  await card.locator('.scraper-service').click();
+  await card.locator('.tile-figure').click();
   await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   await page.goto('/admin/scrapers');
   const run = page.locator('.scraper-card').first().locator('a[href^="/admin/scrapers/runs/"]');
