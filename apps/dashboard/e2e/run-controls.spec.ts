@@ -7,7 +7,7 @@ test('pause, resume and cancel display server acknowledgment without optimistic 
   const id = '019a0000-0000-7000-8000-000000000001';
   let run: ScraperRun = {id,command_id:id,scraper_poll_id:id,source:'threads',trigger:'MANUAL',target_scope:'ALL',status:'RUNNING',health_status:null,config_revision:1,control_revision:0,acknowledged_control_revision:0,requested_at:new Date().toISOString(),started_at:new Date().toISOString(),finished_at:null,counts:{targets_requested:2,targets_failed:0,items_published:7},error:null};
   const actions: string[] = [];
-  await page.route('**/api/v1/scrapers/runs/**', async route => {
+  await page.route('**/api/v1/admin/scrapers/runs/**', async route => {
     const request = route.request(), action = request.url().split('/').at(-1)!;
     if (request.url().includes('/logs')) { await route.fulfill({status:200,json:{success:true,data:{items:[],next:''}}}); return; }
     if (request.method() === 'POST') {

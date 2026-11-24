@@ -50,7 +50,7 @@ test('opens pipeline runs and documents from their rows', async ({ page }) => {
 
 for (const [path, cell] of [['trends', 3], ['topics', 1], ['items', 1]] as const) {
   test(`opens ${path} by clicking non-link cells`, async ({ page }) => {
-    await page.goto(`/user/${path}`);
+    await page.goto(`/admin/${path}`);
     await expect(page.getByRole('columnheader', { name: 'Actions', exact: true })).toHaveCount(0);
     const row = page.locator('tbody .record-row').first();
     const href = await row.locator('.record-title').getAttribute('href');
@@ -60,8 +60,8 @@ for (const [path, cell] of [['trends', 3], ['topics', 1], ['items', 1]] as const
 }
 
 test('opens evidence cards while preserving the item list related-topic link', async ({ page }) => {
-  await page.goto('/user/items');
-  const topic = page.locator('tbody a[href^="/user/topics/"]').first();
+  await page.goto('/admin/items');
+  const topic = page.locator('tbody a[href^="/admin/topics/"]').first();
   const href = await topic.getAttribute('href');
   await topic.click();
   await expect(page).toHaveURL(new RegExp(`${href}$`));
@@ -89,13 +89,13 @@ test('opens seed and keyword editors from rows without activating them through t
 });
 
 test('opens the overview spotlight and Processor summary cards', async ({ page }) => {
-  await page.goto('/user/overview');
+  await page.goto('/admin/insights');
   const spotlight = page.locator('.spotlight');
   await expect(spotlight.locator('a')).toHaveCount(1);
   const trendHref = await spotlight.locator('a').getAttribute('href');
   await spotlight.locator(':scope > div > p').click();
   await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
-  await page.goto('/admin/overview');
+  await page.goto('/admin');
   const processor = page.locator('.processor-summary');
   await expect(processor.locator('a')).toHaveCount(1);
   const title = processor.getByRole('heading', { level: 3 }).getByRole('link');

@@ -6,7 +6,7 @@ test('browser controls real Go server and News scraper',async({page},testInfo)=>
   test.setTimeout(90000);
   await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
   const keys:string[]=[];
-  page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/v1/scrapers/news/runs/seeds'))keys.push(request.headers()['idempotency-key']);});
+  page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/v1/admin/scrapers/news/runs/seeds'))keys.push(request.headers()['idempotency-key']);});
   await page.goto('/admin/scrapers/news');
   await expect(page.getByRole('heading',{level:2,name:'Scraper configuration'})).toBeVisible();
   await page.getByLabel('Items per RSS feed').fill('2');
@@ -33,7 +33,7 @@ test('browser controls real Go server and News scraper',async({page},testInfo)=>
   await expect(page).toHaveURL(/\/admin\/runs\//);
   await expect(page.getByText('Completed',{exact:true}).first()).toBeVisible({timeout:30000});
   const runId=page.url().split('/').at(-1)!;
-  const response=await page.request.get(`/api/v1/scrapers/runs/${runId}`),body=await response.json();
+  const response=await page.request.get(`/api/v1/admin/scrapers/runs/${runId}`),body=await response.json();
   expect(response.status()).toBe(200);expect(body.data.status).toBe('COMPLETED');expect(body.data.health_status).toBe('HEALTHY');expect(body.data.counts.items_published).toBe(2);expect(keys).toHaveLength(1);expect(keys[0]).toMatch(/-7[0-9a-f]{3}-/);
   await page.screenshot({path:testInfo.outputPath('live-news-run.png'),fullPage:true});
   await writeFile(testInfo.outputPath('live-run.json'),JSON.stringify(body.data,null,2));

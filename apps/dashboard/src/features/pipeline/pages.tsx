@@ -10,6 +10,7 @@ import { palette } from '../../components/charts';
 import { kindIcons, stepIcons } from './icons';
 import { OffsetResetPanel } from './offset-reset';
 import { overrideValues, RunOverrides } from './config';
+import { IngestScheduleBar } from './schedule';
 import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runLogsApi } from '../../data/run-logs-api';
@@ -95,6 +96,7 @@ export function PipelinePage() {
   return <>
     <PageHeading title="Processing runs" description="Each step is one Processor job; runs can be paused between steps, cancelled or retried."
       action={<StartActions disabled={Boolean(active)}/>}/>
+    <IngestScheduleBar/>
     <QueryState query={summary}>{data && <>
       {active && <Notice>Run <Link className="text-link" to={`/admin/processing/runs/${active.id}`}>{runLabel(active)}</Link> is {active.status.toLowerCase().replaceAll('_', ' ')}. Only one pipeline runs at a time.</Notice>}
       <ol className="data-flow" aria-label="Stored data, from raw events to analysis documents">
@@ -113,9 +115,10 @@ export function PipelinePage() {
         <Field label="Status"><select value={filters.params.get('status') || ''} onChange={e => filters.set('status', e.target.value)}><option value="">All statuses</option>{['RUNNING', 'PAUSED', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN'].map(s => <option key={s} value={s}>{s}</option>)}</select></Field>
       </div>
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
-        <div className="table-wrap"><table><thead><tr><th>Run</th><th>Status</th><th>Steps</th><th>Output</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>Kind</th><th>Run</th><th>Status</th><th>Steps</th><th>Output</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
           {runs.data.items.map(run => { const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/processing/runs/${run.id}`}>
-            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><Link className="record-title" to={`/admin/processing/runs/${run.id}`}>{runLabel(run)}</Link><small>{run.preprocessing_version ? `Preprocessing ${run.preprocessing_version}` : 'Version pending'}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">backtest {run.parameters.topic_namespace}</span></>}</small></div></div></td>
+            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{pipelineKindNames[run.kind]}</strong><small>{run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual'}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">{run.parameters.topic_namespace}</span></>}</small></div></div></td>
+            <td><Link className="record-title mono" to={`/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link><small>{run.preprocessing_version ? `Preprocessing ${run.preprocessing_version}` : 'Version pending'}</small></td>
             <td><Badge value={run.status}/></td>
             <td><StepDots steps={steps}/></td>
             <td className="muted">{runOutput(run)}</td>

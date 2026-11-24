@@ -12,9 +12,9 @@ test('saves a changed threshold as a new revision and reports a stale revision',
   let config = { revision: 1, updated_at: '2026-11-23T10:00:00Z', note: '', parameters: {}, fields, values: { min_cluster_size: 100, 'detection.z_threshold': 6, 'lifecycle.mode': 'v2' } };
   const history: unknown[] = [];
   const puts: unknown[] = [];
-  await page.route('**/api/v1/system/info', route => route.fulfill({ json: { success: true, data: { mode: 'dev' }, meta: {} } }));
-  await page.route('**/api/v1/pipeline/config/history', route => route.fulfill({ json: { success: true, data: history, meta: {} } }));
-  await page.route('**/api/v1/pipeline/config', async route => {
+  await page.route('**/api/v1/admin/system/info', route => route.fulfill({ json: { success: true, data: { mode: 'dev' }, meta: {} } }));
+  await page.route('**/api/v1/admin/pipeline/config/history', route => route.fulfill({ json: { success: true, data: history, meta: {} } }));
+  await page.route('**/api/v1/admin/pipeline/config', async route => {
     if (route.request().method() === 'PUT') {
       const body = route.request().postDataJSON();
       puts.push(body);

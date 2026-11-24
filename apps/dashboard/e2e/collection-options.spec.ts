@@ -5,7 +5,7 @@ test('live collection flags preserve inheritance and match each source capabilit
   test.skip(process.env.DASHBOARD_DEPLOYED !== '1', 'Requires the running local backend.');
   await page.addInitScript(() => localStorage.setItem('thesis.dashboard.mode', 'hybrid'));
   for (const source of ['threads', 'youtube', 'news']) {
-    const response = await page.request.get(`/api/v1/scrapers/${source}/runtime-config`);
+    const response = await page.request.get(`/api/v1/admin/scrapers/${source}/runtime-config`);
     expect(response.status()).toBe(200);
     const defaults = (await response.json()).data.defaults;
     await page.goto(`/admin/scrapers/${source}`);

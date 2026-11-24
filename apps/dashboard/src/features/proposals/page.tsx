@@ -55,7 +55,7 @@ function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDec
   const busy = approve.isPending || reject.isPending, pending = proposal.status === 'PENDING';
   return <tr>
     <td><strong className="record-title">{proposal.query}</strong><small>Coherence: {proposal.coherence.toLowerCase()}</small></td>
-    <td><Link className="text-link" to={`/user/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link></td>
+    <td><Link className="text-link" to={`/admin/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link></td>
     <td className="muted nowrap"><Time value={proposal.created_at}/></td>
     <td>{pending
       ? <fieldset className="source-choices" aria-label={`Sources for ${proposal.query}`}>{keywordSources.map(source => <label className="check-field" key={source}>

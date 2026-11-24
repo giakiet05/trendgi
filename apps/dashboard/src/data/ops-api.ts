@@ -1,7 +1,7 @@
 import { request } from './client';
 import type { BacktestSeries, OffsetReset } from './contracts';
 
-const root = '/api/v1/pipeline';
+const root = '/api/v1/admin/pipeline';
 
 /** Body of an offset reset: a time (when events entered Kafka) or a position. */
 export interface ResetRequest { target: OffsetReset['target']; at?: string | null; reason?: string }

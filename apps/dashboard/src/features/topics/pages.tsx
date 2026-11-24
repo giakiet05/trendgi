@@ -59,7 +59,7 @@ export function filterTopics(topics: Topic[], trends: Trend[], params: URLSearch
 /** Badge of a topic's open trend that links to the episode; nothing when the topic is not trending. */
 export function TrendBadgeLink({ trend }: { trend?: Trend }) {
   if (!trend) return null;
-  return <Link className="badge-link" to={`/user/trends/${trend.id}`} aria-label={`Trend ${statusNames[trend.status]}: ${trend.title}`}><Badge value={trend.status}/></Link>;
+  return <Link className="badge-link" to={`/admin/trends/${trend.id}`} aria-label={`Trend ${statusNames[trend.status]}: ${trend.title}`}><Badge value={trend.status}/></Link>;
 }
 
 /**
@@ -147,9 +147,9 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
   </tr></thead><tbody>
     {topics.map(topic => {
       const openTrend = openTrendOf(topic.id, trends);
-      return <RecordRow key={topic.id} to={`/user/topics/${topic.id}`}>
+      return <RecordRow key={topic.id} to={`/admin/topics/${topic.id}`}>
         <td className="topic-cell">
-          <Link className="record-title" to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link>
+          <Link className="record-title" to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link>
           {topic.analysis?.summary && <p className="topic-summary-line">{topic.analysis.summary}</p>}
           <KeywordChips keywords={topic.analysis?.name ? topic.keywords : topic.keywords.slice(3)} limit={4}/>
         </td>
@@ -294,13 +294,13 @@ export function TopicDetailPage() {
   const { id } = useParams(), { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const topic = data.topics.find(t => t.id === id);
-  if (!topic) return <><BackLink to="/user/topics">Topics</BackLink><Empty title="Topic not found" description="It may have disappeared in a later clustering run."/></>;
+  if (!topic) return <><BackLink to="/admin/topics">Topics</BackLink><Empty title="Topic not found" description="It may have disappeared in a later clustering run."/></>;
   const totals = dailyTotals(topic), peak = totals.length ? totals.indexOf(Math.max(...totals)) : -1;
   const itemsOf = (ids: string[]) => ids.map(itemId => data.items.find(item => item.id === itemId)).filter((item): item is Item => Boolean(item));
   const sourcesWithPosts = sources.filter(source => (topic.sources[source] ?? 0) > 0).length, openTrend = openTrendOf(topic.id, data.trends);
   const latest = topic.observations.at(-1);
   return <>
-    <BackLink to="/user/topics">Topics</BackLink>
+    <BackLink to="/admin/topics">Topics</BackLink>
     <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<div className="badge-row"><TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/><EditControls collection="topics" id={topic.id} shown={topicTitle(topic)} override={topic.name_override} requestedAt={topic.reanalyze_requested_at}/></div>}/>
     <div className="stats-grid">
       <Stat label="Posts" value={number(topic.size)} detail="Members in the latest clustering run"/>

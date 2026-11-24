@@ -4,11 +4,11 @@ import type { DemoState } from '../src/data/contracts';
 /** Rename a trend, request a reanalysis, then go back to the generated title (v0.5 round 4). */
 test('renames a trend, requests a reanalysis and restores the generated title', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('thesis.dashboard.mode', 'demo'));
-  await page.goto('/user/trends');
+  await page.goto('/admin/trends');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('thesis.dashboard.demo.v10'))).not.toBeNull();
   const state: DemoState = await page.evaluate(() => JSON.parse(localStorage.getItem('thesis.dashboard.demo.v10')!));
   const trend = state.trends[0];
-  await page.goto(`/user/trends/${trend.id}`);
+  await page.goto(`/admin/trends/${trend.id}`);
   const original = await page.getByRole('heading', { level: 1 }).innerText();
   await page.getByRole('button', { name: 'Rename' }).click();
   await page.getByLabel('New title').fill('Olympia chung kết');

@@ -54,7 +54,7 @@ function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: 
     <td className="muted nowrap"><Time value={series.from}/> → <Time value={series.to}/></td>
     <td className="muted nowrap"><Time value={series.created_at}/></td>
     <td><div className="row-actions">
-      <Link className="button secondary" to={`/user/trends?namespace=${encodeURIComponent(series.name)}`}>View results</Link>
+      <Link className="button secondary" to={`/admin/trends?namespace=${encodeURIComponent(series.name)}`}>View results</Link>
       {series.status === 'RUNNING' && <Button variant="secondary" disabled={busy} onClick={() => onControl('pause')}><Pause size={15}/>Pause</Button>}
       {series.status === 'PAUSED' && <Button variant="secondary" disabled={busy} onClick={() => onControl('resume')}><Play size={15}/>Resume</Button>}
       {open && <Button variant="secondary" disabled={busy} onClick={() => onControl('cancel')}><Square size={15}/>Cancel</Button>}

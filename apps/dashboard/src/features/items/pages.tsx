@@ -27,10 +27,10 @@ export function ItemsPage() {
     <Panel>
       <AnalyticsFilters {...filters} topics={data.topics}/>
       {rows.length ? <div className="table-wrap"><table><thead><tr><th>Post</th><th>Source</th><th>Topic</th><th>Published</th><th className="numeric">Views</th></tr></thead><tbody>
-        {rows.map(item => <RecordRow key={item.id} to={`/user/items/${item.id}`}>
-          <td className="post-cell"><Link className="record-title" to={`/user/items/${item.id}`}>{itemTitle(item)}</Link><small>{item.author}</small></td>
+        {rows.map(item => <RecordRow key={item.id} to={`/admin/items/${item.id}`}>
+          <td className="post-cell"><Link className="record-title" to={`/admin/items/${item.id}`}>{itemTitle(item)}</Link><small>{item.author}</small></td>
           <td><SourceBadge source={item.source}/></td>
-          <td>{item.topic_id ? <Link className="chip chip-link" to={`/user/topics/${item.topic_id}`}>{topicName.get(item.topic_id) || item.topic_id}</Link> : <span className="muted">Unassigned</span>}</td>
+          <td>{item.topic_id ? <Link className="chip chip-link" to={`/admin/topics/${item.topic_id}`}>{topicName.get(item.topic_id) || item.topic_id}</Link> : <span className="muted">Unassigned</span>}</td>
           <td className="nowrap muted">{date(item.published_at)}</td>
           <td className="numeric">{item.observations.at(-1)?.metrics.views == null ? <span className="muted">—</span> : number(item.observations.at(-1)?.metrics.views)}</td>
         </RecordRow>)}
@@ -45,13 +45,13 @@ export function ItemDetailPage() {
   const { id } = useParams(), { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const item = data.items.find(i => i.id === id);
-  if (!item) return <><BackLink to="/user/items">Explore items</BackLink><Empty title="Item not found"/></>;
+  if (!item) return <><BackLink to="/admin/items">Explore items</BackLink><Empty title="Item not found"/></>;
   const metrics = item.observations.at(-1)?.metrics, link = safeLink(item.url);
   const series = [{ key: 'views', label: 'Views' }, { key: 'likes', label: 'Likes' }, { key: 'comments', label: 'Comments' }, { key: 'shares', label: 'Shares' }] as const;
   const available = series.filter(s => item.observations.some(o => o.metrics[s.key] != null));
   const topic = data.topics.find(t => t.id === item.topic_id);
   return <>
-    <BackLink to="/user/items">Explore items</BackLink>
+    <BackLink to="/admin/items">Explore items</BackLink>
     <PageHeading title={itemTitle(item)} description={item.author} action={<SourceBadge source={item.source}/>}/>
     {available.length > 0 && <div className="stats-grid">{available.map(s => <Stat key={s.key} label={s.label} value={number(metrics?.[s.key])} detail="Latest observed snapshot"/>)}</div>}
     <div className="two-col wide-left">
@@ -65,7 +65,7 @@ export function ItemDetailPage() {
         <dt>Discovery</dt><dd>{item.discovery.method}</dd>
         <dt>Seed target</dt><dd>{item.discovery.target || '—'}</dd>
         <dt>Keyword</dt><dd>{item.discovery.query || '—'}</dd>
-        <dt>Topic</dt><dd>{item.topic_id ? <Link className="chip chip-link" to={`/user/topics/${item.topic_id}`}>{topic?.name || item.topic_id}</Link> : 'Unassigned'}</dd>
+        <dt>Topic</dt><dd>{item.topic_id ? <Link className="chip chip-link" to={`/admin/topics/${item.topic_id}`}>{topic?.name || item.topic_id}</Link> : 'Unassigned'}</dd>
       </dl></Panel>
     </div>
     <Panel title="Metric history" description="Only observed metrics are plotted. Missing values are not treated as zero.">

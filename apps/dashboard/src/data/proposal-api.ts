@@ -11,7 +11,7 @@ export interface ProposalApi {
   reject(id: string, revision: number): Promise<KeywordProposal>;
 }
 
-const root = '/api/v1/keyword-proposals';
+const root = '/api/v1/admin/keyword-proposals';
 
 /** Read one success envelope's data. */
 async function resource<T>(path: string, init?: RequestInit): Promise<T> { return (await request<T>(path, init)).data; }

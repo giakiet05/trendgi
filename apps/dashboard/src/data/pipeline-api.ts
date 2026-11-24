@@ -15,7 +15,7 @@ export interface PipelineApi {
   document(id: string, signal?: AbortSignal): Promise<DocumentDetail>;
 }
 
-const root = '/api/v1/pipeline';
+const root = '/api/v1/admin/pipeline';
 
 /** Read one success envelope's data. */
 async function resource<T>(path: string, init?: RequestInit): Promise<T> { return (await request<T>(path, init)).data; }

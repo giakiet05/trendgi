@@ -23,7 +23,7 @@ function backend() {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const data = url.endsWith('/config/history') ? [{ id: 'h', revision: 3, changes: [{ key: 'min_cluster_size', before: 80, after: 100 }], note: 'tune', at: '2026-11-23T10:00:00Z' }]
       : url.endsWith('/config') && init?.method === 'PUT' ? { ...config, revision: 4, values: { ...config.values, 'detection.z_threshold': 7.5 } }
-        : url.endsWith('/config') ? config : url.startsWith('/api/v1/system/info') ? { mode: 'production' } : {};
+        : url.endsWith('/config') ? config : url.startsWith('/api/v1/admin/system/info') ? { mode: 'production' } : {};
     return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
   }));
   return calls;

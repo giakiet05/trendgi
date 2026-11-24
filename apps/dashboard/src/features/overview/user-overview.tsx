@@ -36,7 +36,7 @@ export function UserOverview() {
   const posts = data.topics.reduce((sum, topic) => sum + topic.size, 0);
   const days = mergedDays(data.topics);
   return <>
-    <PageHeading title="Overview" description="What is being discussed across the monitored sources, and which topics are trending." action={<span className="updated">Last evaluation · {data.updated_at ? date(data.updated_at) : 'not evaluated yet'}</span>}/>
+    <PageHeading title="Insights" description="What is being discussed across the monitored sources, and which topics are trending." action={<span className="updated">Last evaluation · {data.updated_at ? date(data.updated_at) : 'not evaluated yet'}</span>}/>
     <div className="stats-grid">
       <Stat label="Topics" value={number(data.topics.length)} detail="Found in the latest clustering run"/>
       <Stat label="Posts in topics" value={number(posts)} detail="Posts that belong to a topic"/>
@@ -44,9 +44,9 @@ export function UserOverview() {
       <Stat label="Rising trends" value={number(rising.length)} detail="Currently in the RISING state"/>
     </div>
     <div className="two-col wide-left">
-      <Panel title="Largest topics" description="Topics with the most posts." action={<Link className="text-link" to="/user/topics">All topics <ArrowRight size={14}/></Link>}>
+      <Panel title="Largest topics" description="Topics with the most posts." action={<Link className="text-link" to="/admin/topics">All topics <ArrowRight size={14}/></Link>}>
         {largest.length ? <ol className="topic-ranking">{largest.map(topic => <li key={topic.id}>
-          <Link className="record-title" to={`/user/topics/${topic.id}`}>{topicTitle(topic)}</Link>
+          <Link className="record-title" to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link>
           <SourceMix counts={topic.sources}/>
           <strong className="numeric">{number(topic.size)}</strong>
         </li>)}</ol> : <Empty title="No topics yet" description="Topics appear after the first pipeline run with the Processing stage."/>}
@@ -55,13 +55,13 @@ export function UserOverview() {
     </div>
     <Panel title="Posts per day" description="Publication day (UTC+7) of posts in all topics, by source.">{days.length ? <DailySourceBars days={days} height={260}/> : <Empty title="No dated posts"/>}</Panel>
     {trends.length ? <div className="two-col wide-left">
-      <Panel title="Rising trend" action={<Link className="text-link" to="/user/trends?status=RISING">All rising <ArrowRight size={14}/></Link>}>
-        {highlight ? <RecordCard as="div" className="spotlight" to={`/user/trends/${highlight.id}`}>
-          <div><Badge value={highlight.status}/><Link to={`/user/trends/${highlight.id}`}><h2>{trendTitle(highlight, highlightTopic)}</h2></Link><p>{highlight.analysis?.summary || 'Not analyzed yet.'}</p></div>
+      <Panel title="Rising trend" action={<Link className="text-link" to="/admin/trends?status=RISING">All rising <ArrowRight size={14}/></Link>}>
+        {highlight ? <RecordCard as="div" className="spotlight" to={`/admin/trends/${highlight.id}`}>
+          <div><Badge value={highlight.status}/><Link to={`/admin/trends/${highlight.id}`}><h2>{trendTitle(highlight, highlightTopic)}</h2></Link><p>{highlight.analysis?.summary || 'Not analyzed yet.'}</p></div>
           <div className="spotlight-score"><span>{formatDecimal(highlight.observations.at(-1)?.detection?.z)}</span><small>Surprise (z)</small><ActivityBars data={highlight.observations.map(o => ({ at: o.at, items: o.items }))}/></div>
         </RecordCard> : <Empty title="No rising trend" description="No trend is currently in the RISING state."/>}
       </Panel>
-      <Panel title="Recently updated trends" action={<Link className="text-link" to="/user/trends">All trends <ArrowRight size={14}/></Link>}><TrendTable trends={trends.slice(0, 5)} topics={data.topics} compact/></Panel>
+      <Panel title="Recently updated trends" action={<Link className="text-link" to="/admin/trends">All trends <ArrowRight size={14}/></Link>}><TrendTable trends={trends.slice(0, 5)} topics={data.topics} compact/></Panel>
     </div> : <Panel title="Trends"><Empty title="No trends yet" description={noTrendsYet}/></Panel>}
   </>;
 }

@@ -14,8 +14,8 @@ function logQuery(query: RunLogQuery): string {
 }
 
 const live: RunLogsApi = {
-  pipeline: async (runId, query, signal) => (await request<RunLogPage>(`/api/v1/pipeline/runs/${encodeURIComponent(runId)}/logs?${logQuery(query)}`, { signal })).data,
-  scraper: async (runId, query, signal) => (await request<RunLogPage>(`/api/v1/scrapers/runs/${encodeURIComponent(runId)}/logs?${logQuery(query)}`, { signal })).data,
+  pipeline: async (runId, query, signal) => (await request<RunLogPage>(`/api/v1/admin/pipeline/runs/${encodeURIComponent(runId)}/logs?${logQuery(query)}`, { signal })).data,
+  scraper: async (runId, query, signal) => (await request<RunLogPage>(`/api/v1/admin/scrapers/runs/${encodeURIComponent(runId)}/logs?${logQuery(query)}`, { signal })).data,
 };
 
 const levelRank: Record<LogLevel, number> = { DEBUG: 10, INFO: 20, WARNING: 30, ERROR: 40, CRITICAL: 50 };

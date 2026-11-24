@@ -1,7 +1,7 @@
 /** The four canonical ingestion sources shared with the server contract. */
 export type Source = 'threads' | 'tiktok' | 'youtube' | 'news';
 export const sources: Source[] = ['threads', 'tiktok', 'youtube', 'news'];
-export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', news: 'News / RSS' };
+export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', news: 'News' };
 export type DataMode = 'hybrid' | 'demo';
 export type RunTargetScope = 'ALL' | 'SEEDS' | 'KEYWORDS';
 export const runScopeNames: Record<RunTargetScope, string> = { ALL: 'Seeds + keywords', SEEDS: 'Seeds only', KEYWORDS: 'Keywords only' };
@@ -28,7 +28,7 @@ export type KeywordInput = Pick<Keyword, 'query' | 'is_active'>;
 export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
-/** A search query the Processor proposed from a coherent event topic (`/api/v1/keyword-proposals`); admins approve or reject it. */
+/** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
 export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[] }
 export interface PageMeta { number: number; size: number; total_items: number; total_pages: number }
 export interface Page<T> { items: T[]; page: PageMeta }
@@ -96,9 +96,9 @@ export type TrendLabelValue = 'CONFIRMED' | 'FALSE_ALARM';
 export interface TrendLabel { value: TrendLabelValue; note: string; at: string }
 /** Subject kind of a manual action. */
 export type ActionSubject = 'TOPIC' | 'TREND';
-/** One manual action with the state before and after it (`GET /api/v1/analytics/actions`), newest first. */
+/** One manual action with the state before and after it (`GET /api/v1/admin/analytics/actions`), newest first. */
 export interface ManualAction { id: string; subject: ActionSubject; subject_id: string; action: string; reason: string | null; note: string | null; before: unknown; after: unknown; at: string }
-/** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
+/** Pipeline runs mirror `/api/v1/admin/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
 export type PipelineStage = 'PREPROCESSING' | 'PROCESSING';
@@ -154,6 +154,8 @@ export interface RunLogQuery { after?: string; step?: string; target?: string; l
 export interface ConfigField { key: string; group: 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
 export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
+/** Automatic INGEST schedule owned by the server (v0.6 round 0); `next_run_at` is null while disabled. */
+export interface IngestSchedule { revision: number; enabled: boolean; anchor_time: string; interval_minutes: number; timezone: string; updated_at: string; next_run_at: string | null }
 /** One configuration revision with what changed. */
 export interface ConfigRevision { id: string; revision: number; changes: { key: string; before: unknown; after: unknown }[]; note: string; at: string }
 /** Spread numbers of a trend from EVALUATE_TRENDS (v0.5 round 3); shares are 0–1, null when unknown. */
