@@ -1,6 +1,6 @@
 # ADR-0017: Xác minh CAPTCHA TikTok từ xa qua màn hình ảo và noVNC
 
-> Status: Accepted<br>
+> Status: Accepted, partly superseded by [ADR-0023](0023-tiktok-automated-captcha-handling.md) (the scraper may now solve CAPTCHA itself; this viewer stays as the fallback)<br>
 > Date: 2026-11-22<br>
 > Liên quan: [ADR-0015](0015-ci-shared-template.md) (deploy lên Coolify), [apps/scraper/tiktok/README.md](../../apps/scraper/tiktok/README.md)
 

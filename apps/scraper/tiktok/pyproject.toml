@@ -14,6 +14,7 @@ dependencies = [
     "scraper-shared[api]",
     "trend-contracts",
     "uvicorn>=0.34,<1",
+    "patchright>=1.64,<2",
 ]
 
 [project.scripts]

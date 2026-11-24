@@ -1,0 +1,496 @@
+"""Exercise the CAPTCHA solver client and page interaction without contacting TikTok or a provider."""
+
+import base64
+import io
+import json
+import logging
+import os
+import subprocess
+import sys
+import unittest
+import urllib.error
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from patchright.sync_api import sync_playwright as patchright_sync_playwright
+from playwright.sync_api import sync_playwright
+from tiktok_scraper.browser import check_page_access
+from tiktok_scraper.captcha import (
+    CaptchaKind,
+    CaptchaSolverError,
+    EulerStreamClient,
+    SadCaptchaClient,
+    api_from_settings,
+    drag_path,
+    identify_captcha,
+    provider_error_message,
+    solve_challenge,
+    urllib_transport,
+    visible,
+)
+from tiktok_scraper.config import ScraperSettings, load_settings
+from tiktok_scraper.errors import ChallengeRequiredError
+from tiktok_scraper.timeouts import Deadline
+
+PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+IMAGE = f"data:image/png;base64,{PIXEL}"
+GOOGLE_CHROME = "/opt/google/chrome/chrome"
+
+
+def low(minimum: float, maximum: float) -> float:
+    """Deterministic sampler: always the interval's lower bound, keeping fixture waits short."""
+
+    return minimum
+
+
+class FakeApi:
+    """Return fixed answers and record which images each endpoint received."""
+
+    def __init__(self, angle: float = 90, proportion: float = 0.5,
+                 points: tuple[tuple[float, float], tuple[float, float]] = ((0.25, 0.25), (0.75, 0.75)),
+                 error: CaptchaSolverError | None = None) -> None:
+        """Bind the answers, or an error every call raises."""
+
+        self.angle, self.proportion, self.points, self.error = angle, proportion, points, error
+        self.calls: list[tuple[str, tuple[str, ...]]] = []
+
+    def _record(self, name: str, *images: str) -> None:
+        """Remember one call and raise the configured error, if any."""
+
+        self.calls.append((name, images))
+        if self.error is not None:
+            raise self.error
+
+    def rotate(self, outer_b64: str, inner_b64: str) -> float:
+        """Answer a whirl challenge."""
+
+        self._record("rotate", outer_b64, inner_b64)
+        return self.angle
+
+    def puzzle(self, puzzle_b64: str, piece_b64: str) -> float:
+        """Answer a jigsaw challenge."""
+
+        self._record("puzzle", puzzle_b64, piece_b64)
+        return self.proportion
+
+    def shapes(self, image_b64: str) -> tuple[tuple[float, float], tuple[float, float]]:
+        """Answer a 3D-shapes challenge."""
+
+        self._record("shapes", image_b64)
+        return self.points
+
+
+class SadCaptchaClientTests(unittest.TestCase):
+    """Check the wire protocol, answer validation and error sanitizing."""
+
+    def client(self, body: Any, captured: list[Any] | None = None) -> SadCaptchaClient:
+        """Build a client whose transport records the request and returns ``body``."""
+
+        def transport(request, timeout):
+            """Record the outgoing request and reply with the fixed body."""
+
+            if captured is not None:
+                captured.append((request, timeout))
+            return body if isinstance(body, bytes) else json.dumps(body).encode()
+
+        return SadCaptchaClient("https://www.sadcaptcha.com/api/v1/", "secret-key", 7, transport)
+
+    def test_each_endpoint_sends_protocol_fields_and_parses_answers(self) -> None:
+        """Use SadCaptcha v1 paths, licenseKey and field names."""
+
+        captured: list[Any] = []
+        self.assertEqual(self.client({"angle": 123}, captured).rotate("O", "I"), 123)
+        self.assertEqual(self.client({"slideXProportion": 0.42}, captured).puzzle("P", "Q"), 0.42)
+        points = {"pointOneProportionX": 0.1, "pointOneProportionY": 0.2, "pointTwoProportionX": 0.3, "pointTwoProportionY": 0.4}
+        self.assertEqual(self.client(points, captured).shapes("S"), ((0.1, 0.2), (0.3, 0.4)))
+        urls = [request.full_url for request, _ in captured]
+        self.assertEqual(urls, [f"https://www.sadcaptcha.com/api/v1/{name}?licenseKey=secret-key" for name in ("rotate", "puzzle", "shapes")])
+        bodies = [json.loads(request.data) for request, _ in captured]
+        self.assertEqual(bodies, [{"outerImageB64": "O", "innerImageB64": "I"},
+                                  {"puzzleImageB64": "P", "pieceImageB64": "Q"}, {"imageB64": "S"}])
+        self.assertTrue(all(request.get_method() == "POST" and timeout == 7 for request, timeout in captured))
+        self.assertTrue(all(request.get_header("User-agent") == "tiktok-scraper/1.0" for request, _ in captured))
+
+    def test_invalid_answers_are_rejected(self) -> None:
+        """Refuse missing, boolean, out-of-range, non-object and non-JSON answers."""
+
+        for body, call in (({}, "rotate"), ({"angle": 400}, "rotate"), ({"angle": True}, "rotate"),
+                           ({"slideXProportion": 1.5}, "puzzle"), ([1], "rotate"), (b"<html>", "puzzle")):
+            with self.subTest(body=body):
+                client = self.client(body)
+                with self.assertRaises(CaptchaSolverError) as raised:
+                    client.rotate("a", "b") if call == "rotate" else client.puzzle("a", "b")
+                self.assertEqual(raised.exception.code, "CAPTCHA_API_INVALID_RESPONSE")
+
+    def test_https_is_required(self) -> None:
+        """Never send the license key over plain HTTP."""
+
+        with self.assertRaises(ValueError):
+            SadCaptchaClient("http://www.sadcaptcha.com/api/v1", "k", 5)
+
+    def test_transport_errors_hide_the_url_and_key(self) -> None:
+        """Map HTTP and network failures to stable codes without echoing the key-bearing URL."""
+
+        request = MagicMock()
+        http_error = urllib.error.HTTPError("https://x/?licenseKey=secret-key", 402, "Payment Required", None, None)
+        for failure, code in ((http_error, "CAPTCHA_API_HTTP_402"), (urllib.error.URLError("down"), "CAPTCHA_API_UNREACHABLE"),
+                              (TimeoutError(), "CAPTCHA_API_UNREACHABLE")):
+            with self.subTest(code=code), patch("urllib.request.urlopen", side_effect=failure):
+                with self.assertRaises(CaptchaSolverError) as raised:
+                    urllib_transport(request, 5)
+                self.assertEqual(raised.exception.code, code)
+                self.assertNotIn("secret-key", str(raised.exception))
+                self.assertIsNone(raised.exception.__cause__)
+
+    def test_rejections_keep_a_bounded_provider_message(self) -> None:
+        """Surface the provider's message and validation detail, or Cloudflare's plain text, capped at 200."""
+
+        def http_error(body: bytes) -> urllib.error.HTTPError:
+            """Build an HTTP 400 whose body is ``body``."""
+
+            return urllib.error.HTTPError("https://x/", 400, "Bad Request", None, io.BytesIO(body))
+
+        detail = json.dumps({"code": 400, "message": "Invalid image", "detail": {"outerImage": {"message": "bad"}}}).encode()
+        self.assertEqual(provider_error_message(http_error(detail)), 'Invalid image {"outerImage": {"message": "bad"}}')
+        self.assertEqual(provider_error_message(http_error(b"error code: 1010\n")), "error code: 1010")
+        self.assertEqual(len(provider_error_message(http_error(b"x" * 5000))), 200)
+        self.assertIsNone(provider_error_message(http_error(b"")))
+        with patch("urllib.request.urlopen", side_effect=http_error(detail)), self.assertRaises(CaptchaSolverError) as raised:
+            urllib_transport(MagicMock(), 5)
+        self.assertEqual((raised.exception.code, raised.exception.provider_message),
+                         ("CAPTCHA_API_HTTP_400", 'Invalid image {"outerImage": {"message": "bad"}}'))
+
+    def test_settings_build_the_client_only_when_enabled(self) -> None:
+        """Keep the solver off by default and hide the key from the settings repr."""
+
+        self.assertIsNone(api_from_settings(ScraperSettings()))
+        settings = ScraperSettings(captcha_solver="sadcaptcha", captcha_api_key="secret-key")
+        self.assertIsInstance(api_from_settings(settings), SadCaptchaClient)
+        self.assertNotIn("secret-key", repr(settings))
+        self.assertIsInstance(api_from_settings(ScraperSettings(captcha_solver="eulerstream", captcha_api_key="k")),
+                              EulerStreamClient)
+
+
+def multipart_fields(request: Any) -> dict[str, bytes]:
+    """Split a recorded multipart body into field name to file bytes."""
+
+    boundary = request.get_header("Content-type").split("boundary=", 1)[1].encode()
+    fields: dict[str, bytes] = {}
+    for part in request.data.split(b"--" + boundary)[1:-1]:
+        head, _, content = part.strip(b"\r\n").partition(b"\r\n\r\n")
+        name = head.split(b'name="', 1)[1].split(b'"', 1)[0].decode()
+        content_type = head.split(b"Content-Type: ", 1)[1].decode()
+        filename = head.split(b'filename="', 1)[1].split(b'"', 1)[0].decode()
+        assert (content_type, filename) == ("image/png", f"{name}.png"), (content_type, filename)
+        fields[name] = content
+    return fields
+
+
+class EulerStreamClientTests(unittest.TestCase):
+    """Check Euler Stream's multipart protocol, header auth and wrapped answers."""
+
+    def client(self, body: Any, captured: list[Any] | None = None) -> EulerStreamClient:
+        """Build a client whose transport records the request and returns ``body``."""
+
+        def transport(request, timeout):
+            """Record the outgoing request and reply with the fixed body."""
+
+            if captured is not None:
+                captured.append((request, timeout))
+            return body if isinstance(body, bytes) else json.dumps(body).encode()
+
+        return EulerStreamClient("https://tiktok.eulerstream.com/", "secret-key", 7, transport)
+
+    def test_each_route_uploads_images_and_parses_answers(self) -> None:
+        """Upload decoded images to /tiktok/captchas/* with x-api-key and read the response member."""
+
+        captured: list[Any] = []
+        image = base64.b64decode(PIXEL)
+        self.assertEqual(self.client({"code": 200, "response": {"angle": 123, "time_ms": 9}}, captured).rotate(PIXEL, PIXEL), 123)
+        self.assertEqual(self.client({"code": 200, "response": {"x": 0.42}}, captured).puzzle(PIXEL, PIXEL), 0.42)
+        points = {"code": 200, "response": {"point_1": {"x": 0.1, "y": 0.2}, "point_2": {"x": 0.3, "y": 0.4}}}
+        self.assertEqual(self.client(points, captured).shapes(PIXEL), ((0.1, 0.2), (0.3, 0.4)))
+        self.assertEqual([request.full_url for request, _ in captured],
+                         [f"https://tiktok.eulerstream.com/tiktok/captchas/{name}" for name in ("whirl", "puzzle", "shapes")])
+        self.assertEqual([multipart_fields(request) for request, _ in captured],
+                         [{"outerImage": image, "innerImage": image}, {"backgroundImage": image, "pieceImage": image},
+                          {"shapesCaptchaImage": image}])
+        for request, timeout in captured:
+            self.assertEqual((request.get_method(), request.get_header("X-api-key"), timeout), ("POST", "secret-key", 7))
+            self.assertEqual(request.get_header("User-agent"), "tiktok-scraper/1.0")
+            self.assertNotIn("secret-key", request.full_url)
+
+    def test_missing_or_invalid_answers_are_rejected(self) -> None:
+        """Map a null response to NO_ANSWER and malformed or out-of-range values to INVALID_RESPONSE."""
+
+        cases = (({"code": 500, "response": None, "message": "x"}, "CAPTCHA_API_NO_ANSWER"),
+                 ({"code": 200}, "CAPTCHA_API_NO_ANSWER"), ({"code": 200, "response": {"angle": 361}}, "CAPTCHA_API_INVALID_RESPONSE"),
+                 ({"code": 200, "response": [1]}, "CAPTCHA_API_INVALID_RESPONSE"), (b"<html>", "CAPTCHA_API_INVALID_RESPONSE"))
+        for body, code in cases:
+            with self.subTest(body=body), self.assertRaises(CaptchaSolverError) as raised:
+                self.client(body).rotate(PIXEL, PIXEL)
+            self.assertEqual(raised.exception.code, code)
+        with self.assertRaises(CaptchaSolverError) as raised:
+            self.client({"code": 200, "response": {"point_1": {"x": 0.1, "y": 0.2}}}).shapes(PIXEL)
+        self.assertEqual(raised.exception.code, "CAPTCHA_API_INVALID_RESPONSE")
+
+    def test_undecodable_image_and_plain_http_are_refused(self) -> None:
+        """Fail before sending on non-base64 or non-image bytes, and never send the key over http."""
+
+        for image in ("not base64!", base64.b64encode(b"plain text, not an image").decode()):
+            with self.subTest(image=image), self.assertRaises(CaptchaSolverError) as raised:
+                self.client({"code": 200, "response": {"angle": 1}}).rotate(image, PIXEL)
+            self.assertEqual(raised.exception.code, "CAPTCHA_IMAGE_UNREADABLE")
+        with self.assertRaises(ValueError):
+            EulerStreamClient("http://tiktok.eulerstream.com", "k", 5)
+
+
+class SolverConfigTests(unittest.TestCase):
+    """Validate solver environment variables before any browser launch."""
+
+    def test_solver_requires_key_and_https_url(self) -> None:
+        """Accept an Euler Stream URL with a key; reject a missing key, http or a query string."""
+
+        with patch.dict(os.environ, {"TIKTOK_CAPTCHA_SOLVER": "sadcaptcha", "TIKTOK_CAPTCHA_API_KEY": "k",
+                                     "TIKTOK_CAPTCHA_API_URL": "https://tiktok.eulerstream.com/api/v1"}, clear=True):
+            settings = load_settings()
+        self.assertEqual((settings.captcha_solver, settings.captcha_api_url, settings.captcha_max_attempts),
+                         ("sadcaptcha", "https://tiktok.eulerstream.com/api/v1", 3))
+        for solver, url in (("sadcaptcha", "https://www.sadcaptcha.com/api/v1"), ("eulerstream", "https://tiktok.eulerstream.com")):
+            with self.subTest(solver=solver), patch.dict(os.environ, {"TIKTOK_CAPTCHA_SOLVER": solver, "TIKTOK_CAPTCHA_API_KEY": "k",
+                                                                      "TIKTOK_CAPTCHA_API_URL": ""}, clear=True):
+                self.assertEqual(load_settings().captcha_api_url, url)
+        for overrides in ({"TIKTOK_CAPTCHA_SOLVER": "sadcaptcha"},
+                          {"TIKTOK_CAPTCHA_SOLVER": "sadcaptcha", "TIKTOK_CAPTCHA_API_KEY": "k", "TIKTOK_CAPTCHA_API_URL": "http://x/api"},
+                          {"TIKTOK_CAPTCHA_SOLVER": "sadcaptcha", "TIKTOK_CAPTCHA_API_KEY": "k", "TIKTOK_CAPTCHA_API_URL": "https://x/api?licenseKey=a"},
+                          {"TIKTOK_CAPTCHA_SOLVER": "2captcha"}, {"TIKTOK_CAPTCHA_MAX_ATTEMPTS": "0"}):
+            with self.subTest(overrides=overrides), patch.dict(os.environ, overrides, clear=True), self.assertRaises(ValueError):
+                load_settings()
+
+
+class DragPathTests(unittest.TestCase):
+    """Plan pointer paths that end exactly on target but are not straight constant-speed lines."""
+
+    def test_path_decelerates_overshoots_and_settles_on_target(self) -> None:
+        """Finish at the requested offset after passing it slightly."""
+
+        path = drag_path(150, lambda low_value, high_value: (low_value + high_value) / 2)
+        offsets = [dx for dx, _, _ in path]
+        self.assertEqual(offsets[-1], 150)
+        self.assertGreater(max(offsets), 150)
+        first_steps = offsets[1] - offsets[0]
+        late_steps = offsets[-5] - offsets[-6]
+        self.assertGreater(first_steps, late_steps)
+        self.assertTrue(all(pause > 0 for _, _, pause in path))
+
+    def test_short_drag_has_no_overshoot(self) -> None:
+        """Never move past a target too close to the start to carry one."""
+
+        self.assertLessEqual(max(dx for dx, _, _ in drag_path(5, low)), 5)
+
+
+ROTATE_V2 = """
+<div class="captcha-verify-container"><div><div>
+  <div style="position:relative;width:200px;height:200px"><img src="__IMAGE__" width="200" height="200">
+    <img class="cap-absolute" src="__IMAGE__" width="120" height="120" style="position:absolute;left:40px;top:40px"></div>
+  <div class="cap-w-full"><div class="cap-rounded-full" style="position:relative;width:340px;height:40px;background:#ddd">
+    <div draggable="true" id="handle" style="position:absolute;left:0;top:0;width:40px;height:40px;background:#333"></div>
+  </div></div>
+  <button id="captcha_refresh_button" onclick="this.dataset.count=(+this.dataset.count||0)+1">refresh</button>
+</div></div></div>
+<script>
+  const handle = document.getElementById('handle'); let start = null; window.releases = [];
+  handle.addEventListener('dragstart', event => event.preventDefault());
+  handle.addEventListener('mousedown', event => { start = event.clientX; });
+  document.addEventListener('mousemove', event => { if (start !== null) handle.style.left = Math.max(0, Math.min(300, event.clientX - start)) + 'px'; });
+  document.addEventListener('mouseup', () => {
+    if (start === null) return; start = null;
+    const angle = parseFloat(handle.style.left) / 300 * 360; window.releases.push(angle);
+    if (Math.abs(angle - window.expected) < 6) document.querySelector('.captcha-verify-container').remove();
+    else handle.style.left = '0px';
+  });
+</script>""".replace("__IMAGE__", IMAGE)
+
+PUZZLE_V1 = """
+<div class="captcha-disable-scroll">
+  <img id="captcha-verify-image" src="__IMAGE__" width="340" height="212">
+  <img class="captcha_verify_img_slide" src="__IMAGE__" width="68" height="68">
+  <div style="position:relative;width:340px;height:40px"><div class="secsdk-captcha-drag-icon" id="handle"
+    style="position:absolute;left:0;top:0;width:40px;height:40px;background:#333"></div></div>
+</div>
+<script>
+  const handle = document.getElementById('handle'); let start = null; window.releases = [];
+  handle.addEventListener('mousedown', event => { start = event.clientX; });
+  document.addEventListener('mouseup', event => {
+    if (start === null) return; const moved = event.clientX - start; start = null; window.releases.push(moved);
+    if (Math.abs(moved - window.expected) < 4) document.querySelector('.captcha-disable-scroll').remove();
+  });
+</script>""".replace("__IMAGE__", IMAGE)
+
+SHAPES_V2 = """
+<div class="captcha-verify-container"><div class="cap-relative">
+  <img src="__IMAGE__" width="400" height="200" id="image">
+  <button class="cap-w-full" id="submit">Confirm</button>
+</div></div>
+<script>
+  window.clicks = [];
+  document.getElementById('image').addEventListener('click', event => {
+    const box = event.target.getBoundingClientRect();
+    window.clicks.push([(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height]);
+  });
+  document.getElementById('submit').addEventListener('click', () => {
+    const ok = window.clicks.length === 2 && Math.abs(window.clicks[0][0] - 0.25) < 0.02 && Math.abs(window.clicks[1][1] - 0.75) < 0.02;
+    if (ok) document.querySelector('.captcha-verify-container').remove();
+  });
+</script>""".replace("__IMAGE__", IMAGE)
+
+
+class SolverBrowserTests(unittest.TestCase):
+    """Drive real Chromium against controlled challenge fixtures modelled on TikTok's selectors."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Launch one headless Chromium for every fixture, through the driver the env selects."""
+
+        if os.environ.get("TIKTOK_TEST_DRIVER") == "patchright":
+            cls.playwright = patchright_sync_playwright().start()
+            cls.browser = cls.playwright.chromium.launch(headless=True, channel="chrome")
+        else:
+            cls.playwright = sync_playwright().start()
+            cls.browser = cls.playwright.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        """Close the fixture browser and its driver."""
+
+        cls.browser.close()
+        cls.playwright.stop()
+
+    def load(self, document: str, expected: float) -> Any:
+        """Serve ``document`` as a TikTok page and set the answer the fixture accepts."""
+
+        context = self.browser.new_context(viewport={"width": 1000, "height": 800})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        # The answer lives in the document: Patchright evaluates in an isolated world the page cannot see.
+        body = f"<html><body><script>window.expected = {expected};</script>{document}</body></html>"
+        page.route("**/*", lambda route: route.fulfill(status=200, content_type="text/html", body=body))
+        page.goto("https://www.tiktok.com/@fixture")
+        return page
+
+    def solve(self, page: Any, api: FakeApi, attempts: int = 2) -> bool:
+        """Run the solver with a short budget and a container-visibility challenge probe."""
+
+        present = lambda: visible(page, ".captcha-verify-container, .captcha-disable-scroll")
+        return solve_challenge(page, api, Deadline.after(60), attempts, present, low)
+
+    def test_rotate_challenge_is_dragged_to_the_answered_angle(self) -> None:
+        """Convert 90 degrees into a slider offset over the bar's free travel and clear the challenge."""
+
+        page = self.load(ROTATE_V2, 90)
+        self.assertEqual(identify_captcha(page), CaptchaKind.ROTATE_V2)
+        api = FakeApi(angle=90)
+        self.assertTrue(self.solve(page, api))
+        self.assertEqual(api.calls, [("rotate", (PIXEL, PIXEL))])
+
+    def test_rejected_rotate_answer_refreshes_and_reports_failure(self) -> None:
+        """Retry after a wrong answer, click refresh, and return False when attempts run out."""
+
+        page = self.load(ROTATE_V2, 270)
+        api = FakeApi(angle=90)
+        self.assertFalse(self.solve(page, api, attempts=2))
+        self.assertEqual(len(api.calls), 2)
+        self.assertEqual(page.locator("#captcha_refresh_button").get_attribute("data-count"), "2")
+
+    def test_puzzle_challenge_slides_to_the_answered_proportion(self) -> None:
+        """Move the handle by proportion times the puzzle width (0.5 x 340 = 170 px)."""
+
+        page = self.load(PUZZLE_V1, 170)
+        self.assertEqual(identify_captcha(page), CaptchaKind.PUZZLE_V1)
+        self.assertTrue(self.solve(page, FakeApi(proportion=0.5)))
+
+    def test_shapes_challenge_clicks_both_points_and_submits(self) -> None:
+        """Click the two answered points relative to the image box, then confirm."""
+
+        page = self.load(SHAPES_V2, 0)
+        self.assertEqual(identify_captcha(page), CaptchaKind.SHAPES_V2)
+        self.assertTrue(self.solve(page, FakeApi()))
+
+    def test_rejected_key_stops_without_retrying(self) -> None:
+        """A 4xx from the provider (bad key, no quota) ends solving after one call."""
+
+        page = self.load(ROTATE_V2, 90)
+        api = FakeApi(error=CaptchaSolverError("rejected", code="CAPTCHA_API_HTTP_402"))
+        with self.assertLogs("scraper.tiktok", logging.WARNING):
+            self.assertFalse(self.solve(page, api, attempts=3))
+        self.assertEqual(len(api.calls), 1)
+
+    def test_unknown_layout_is_reported_not_guessed(self) -> None:
+        """Leave an unrecognised challenge to the human fallback."""
+
+        page = self.load('<div class="captcha-verify-container"><p>new layout</p></div>', 0)
+        with self.assertLogs("scraper.tiktok", logging.WARNING):
+            self.assertFalse(self.solve(page, FakeApi()))
+
+
+class PatchrightSolverBrowserTests(unittest.TestCase):
+    """Repeat the fixtures under Patchright, the production engine, whose evaluate runs isolated.
+
+    Two sync drivers in one process leave a running event loop behind for later asyncio tests, so
+    the Patchright run happens in its own interpreter.
+    """
+
+    @unittest.skipUnless(Path(GOOGLE_CHROME).exists(), "Google Chrome is installed only in the scraper image")
+    def test_fixtures_pass_under_patchright(self) -> None:
+        """Run SolverBrowserTests in a child process with Patchright and Google Chrome."""
+
+        result = subprocess.run(  # noqa: S603 - fixed interpreter and module arguments
+            [sys.executable, "-m", "unittest", "test_captcha.SolverBrowserTests"],
+            cwd=Path(__file__).parent, env={**os.environ, "TIKTOK_TEST_DRIVER": "patchright"},
+            capture_output=True, text=True, timeout=300, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+
+
+class CheckPageAccessSolverTests(unittest.TestCase):
+    """Route a detected challenge to the solver before the manual wait."""
+
+    def page(self) -> MagicMock:
+        """Return a trusted page mock without a login form."""
+
+        page = MagicMock()
+        page.url = "https://www.tiktok.com/@fixture"
+        return page
+
+    def test_solved_challenge_continues_even_headless(self) -> None:
+        """A headless poll proceeds once the solver clears the challenge."""
+
+        settings = ScraperSettings(captcha_solver="sadcaptcha", captcha_api_key="k", pacing_enabled=False)
+        with patch("tiktok_scraper.browser.page_has_challenge", return_value=True), \
+                patch("tiktok_scraper.browser.solve_challenge", return_value=True) as solver, \
+                patch("tiktok_scraper.browser.visible_element", return_value=False):
+            check_page_access(self.page(), settings, Deadline.after(30))
+        solver.assert_called_once()
+
+    def test_failed_solver_without_human_wait_raises(self) -> None:
+        """Without a visible session to fall back on, an unsolved challenge fails the target."""
+
+        settings = ScraperSettings(captcha_solver="sadcaptcha", captcha_api_key="k", pacing_enabled=False)
+        with patch("tiktok_scraper.browser.page_has_challenge", return_value=True), \
+                patch("tiktok_scraper.browser.solve_challenge", return_value=False), \
+                self.assertRaises(ChallengeRequiredError):
+            check_page_access(self.page(), settings, Deadline.after(30))
+
+    def test_disabled_solver_keeps_the_manual_path(self) -> None:
+        """With the solver off, behaviour stays the manual-only flow of ADR-0017."""
+
+        with patch("tiktok_scraper.browser.page_has_challenge", return_value=True), \
+                patch("tiktok_scraper.browser.solve_challenge") as solver, \
+                self.assertRaises(ChallengeRequiredError):
+            check_page_access(self.page(), ScraperSettings(pacing_enabled=False), Deadline.after(30))
+        solver.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

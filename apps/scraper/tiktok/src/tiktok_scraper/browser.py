@@ -1,4 +1,4 @@
-"""Manage persistent browsers and bounded human recovery without solving CAPTCHA."""
+"""Manage persistent browsers, automated CAPTCHA solving and bounded human recovery."""
 
 import fcntl
 import logging
@@ -8,16 +8,20 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import copy_context
-from typing import Callable, Iterator, TypeVar
+from typing import Any, Callable, Iterator, TypeVar
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Page, sync_playwright
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import Page
 from scraper_shared.logging import log_event
 from trend_contracts import Source
 
+from tiktok_scraper.captcha import api_from_settings, solve_challenge
 from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.engine import (
+    PlaywrightError,
+    PlaywrightTimeoutError,
+    sync_playwright,
+)
 from tiktok_scraper.errors import (
     AccessDeniedError,
     AuthRequiredError,
@@ -31,6 +35,12 @@ from tiktok_scraper.pacing import wait_with_jitter
 from tiktok_scraper.responses import retry_after_seconds
 from tiktok_scraper.timeouts import Deadline
 
+# Window size of a Patchright browser: it shows the real window instead of an emulated viewport, so
+# the page keeps about the 1280x900 area the scroll and pointer coordinates were written for.
+PATCHRIGHT_WINDOW_SIZE = "--window-size=1280,1000"
+# Google Chrome no longer falls back to software WebGL on a GPU-less display (Xvfb), so the page sees
+# no WebGL at all, a stronger bot signal than the SwiftShader renderer Playwright's Chromium reports.
+PATCHRIGHT_SOFTWARE_WEBGL = "--enable-unsafe-swiftshader"
 CHALLENGE_MARKERS = ("drag the slider", "slide to verify", "verify to continue", "complete the puzzle", "kéo thanh trượt", "trượt để xác minh", "verify that you are human")
 ResultT = TypeVar("ResultT")
 
@@ -100,28 +110,73 @@ def page_has_challenge(page: Page, timeout: float) -> bool:
     return visible_element(page, selectors, min(timeout, 0.25))
 
 
+def solve_automatically(page: Page, settings: ScraperSettings, budget: Deadline) -> bool:
+    """Let the configured solver API clear the visible challenge; False when it is off or fails."""
+
+    api = api_from_settings(settings)
+    if api is None:
+        return False
+    return solve_challenge(
+        page, api, budget, settings.captcha_max_attempts,
+        lambda: page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)),
+    )
+
+
 def check_page_access(page: Page, settings: ScraperSettings, budget: Deadline) -> None:
-    """Wait only for human verification when configured, otherwise raise an access failure."""
+    """Clear a challenge with the solver API, then a human when configured, else raise."""
 
     if not trusted_url(page.url):
         raise BrowserError("TikTok page origin is not trusted", code="UNEXPECTED_ORIGIN")
     if page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
+        # Event name kept from the manual-only era so challenge counts stay comparable across releases.
         log_event(logging.getLogger("scraper.tiktok"), logging.WARNING, "manual_verification_required", source=Source.TIKTOK, error_code="CHALLENGE_REQUIRED")
-        if settings.headless or not settings.challenge_wait_seconds:
-            raise ChallengeRequiredError("TikTok requires manual verification in a visible session")
-        page.bring_to_front()
-        until = time.monotonic() + settings.challenge_wait_seconds
-        while page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
-            if time.monotonic() >= until:
-                raise ChallengeRequiredError("TikTok verification was not completed within its wait budget")
-            budget.wait(page, min(0.5, max(0.001, until - time.monotonic())))
-        log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "manual_verification_completed", source=Source.TIKTOK)
+        if solve_automatically(page, settings, budget):
+            log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "automatic_verification_completed", source=Source.TIKTOK)
+        else:
+            if settings.headless or not settings.challenge_wait_seconds:
+                raise ChallengeRequiredError("TikTok requires verification and the solver could not clear it")
+            page.bring_to_front()
+            until = time.monotonic() + settings.challenge_wait_seconds
+            while page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
+                if time.monotonic() >= until:
+                    raise ChallengeRequiredError("TikTok verification was not completed within its wait budget")
+                budget.wait(page, min(0.5, max(0.001, until - time.monotonic())))
+            log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "manual_verification_completed", source=Source.TIKTOK)
         if settings.pacing_enabled:
+            # Rest after any cleared challenge: an immediate burst re-triggers it.
             wait_with_jitter(page, budget, settings.challenge_pause_min_seconds, settings.challenge_pause_max_seconds)
-            if page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
+            if page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)) and not solve_automatically(page, settings, budget):
                 raise ChallengeRequiredError("TikTok verification is still required after recovery")
     if "/login" in urlsplit(page.url).path.lower() or visible_element(page, 'input[type="password"]:visible', budget.timeout(0.25)):
         raise AuthRequiredError("TikTok requires manual login in the persistent session")
+
+
+def launch_options(settings: ScraperSettings, timeout_seconds: float) -> dict[str, Any]:
+    """Build the persistent-context launch keywords of the configured engine.
+
+    The upstream engine keeps its historical emulated 1280x900 viewport. Patchright follows its own
+    guidance for an undetected session: no emulated viewport (a real window whose inner and outer
+    sizes agree), plus software WebGL so Google Chrome on a GPU-less display still exposes WebGL.
+
+    @param settings: Browser engine, channel, locale, time zone and GPU workaround to apply.
+    @param timeout_seconds: Launch timeout already bounded by the caller's deadline.
+    @returns: Keyword arguments for ``chromium.launch_persistent_context``.
+    """
+
+    args = ["--disable-gpu"] if settings.disable_gpu else []
+    options: dict[str, Any] = {
+        "headless": settings.headless, "locale": "vi-VN", "timezone_id": settings.timezone_id,
+        "timeout": timeout_seconds * 1000,
+    }
+    if settings.browser_channel:
+        options["channel"] = settings.browser_channel
+    if settings.browser_engine == "patchright":
+        options["no_viewport"] = True
+        args = [*args, PATCHRIGHT_WINDOW_SIZE, PATCHRIGHT_SOFTWARE_WEBGL]
+    else:
+        options["viewport"] = {"width": 1280, "height": 900}
+    options["args"] = args
+    return options
 
 
 @contextmanager
@@ -135,11 +190,9 @@ def open_browser(settings: ScraperSettings, budget: Deadline) -> Iterator[Page]:
         except BlockingIOError:
             raise BrowserError("TikTok session is already in use", code="SESSION_IN_USE") from None
         try:
-            with sync_playwright() as playwright:
+            with sync_playwright(settings.browser_engine) as playwright:
                 context = playwright.chromium.launch_persistent_context(
-                    str(settings.session_dir), headless=settings.headless, locale="vi-VN",
-                    viewport={"width": 1280, "height": 900}, timeout=budget.timeout(settings.browser_timeout_seconds) * 1000,
-                    args=["--disable-gpu"] if settings.disable_gpu else [],
+                    str(settings.session_dir), **launch_options(settings, budget.timeout(settings.browser_timeout_seconds)),
                 )
                 try:
                     context.set_default_timeout(settings.browser_timeout_seconds * 1000)
@@ -230,12 +283,10 @@ class PersistentBrowserRuntime:
             raise BrowserError("TikTok session is already in use", code="SESSION_IN_USE") from None
         self._lock_file = lock_file
         try:
-            playwright = sync_playwright().start()
+            playwright = sync_playwright(self._settings.browser_engine).start()
             context = playwright.chromium.launch_persistent_context(
-                str(self._settings.session_dir), headless=self._settings.headless, locale="vi-VN",
-                viewport={"width": 1280, "height": 900},
-                timeout=budget.timeout(self._settings.browser_timeout_seconds) * 1000,
-                args=["--disable-gpu"] if self._settings.disable_gpu else [],
+                str(self._settings.session_dir),
+                **launch_options(self._settings, budget.timeout(self._settings.browser_timeout_seconds)),
             )
             context.set_default_timeout(self._settings.browser_timeout_seconds * 1000)
             self._playwright = playwright

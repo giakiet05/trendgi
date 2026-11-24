@@ -19,9 +19,14 @@ RUN apt-get update \
         > /usr/share/novnc/index.html \
     && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 COPY apps/scraper/tiktok/pyproject.toml /tmp/tiktok-pyproject.toml
-RUN PLAYWRIGHT_SPEC="$(python -c 'import tomllib; dependencies = tomllib.load(open("/tmp/tiktok-pyproject.toml", "rb"))["project"]["dependencies"]; print(next(item for item in dependencies if item.startswith("playwright")))')" \
-    && uv pip install --system "$PLAYWRIGHT_SPEC" \
-    && python -m playwright install --with-deps chromium
+# Both drivers (TIKTOK_BROWSER_ENGINE): Playwright's bundled Chromium is the default browser, and
+# Google Chrome stable (TIKTOK_BROWSER_CHANNEL=chrome) is installed through Patchright, which places
+# it at the system path both drivers resolve for that channel.
+RUN DRIVER_SPECS="$(python -c 'import tomllib; dependencies = tomllib.load(open("/tmp/tiktok-pyproject.toml", "rb"))["project"]["dependencies"]; print(" ".join(item for item in dependencies if item.startswith(("playwright", "patchright"))))')" \
+    && uv pip install --system $DRIVER_SPECS \
+    && python -m playwright install --with-deps chromium \
+    && python -m patchright install --with-deps chrome \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY packages/contracts /workspace/packages/contracts
 COPY apps/scraper/shared /workspace/apps/scraper/shared

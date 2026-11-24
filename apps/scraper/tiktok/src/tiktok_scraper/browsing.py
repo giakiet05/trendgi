@@ -6,13 +6,13 @@ from typing import Callable, Protocol
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Page
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from scraper_shared.control import controlled_sleep
 from scraper_shared.logging import log_event
 from trend_contracts import Source
 
 from tiktok_scraper.browser import check_page_access, navigate, trusted_url
 from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.engine import PlaywrightTimeoutError
 from tiktok_scraper.errors import BrowserError, CrawlTimeoutError
 from tiktok_scraper.pacing import (
     DelaySampler,

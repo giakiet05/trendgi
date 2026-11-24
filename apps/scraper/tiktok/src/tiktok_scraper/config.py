@@ -4,12 +4,19 @@ import json
 import math
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 from scraper_shared.api.enrichment import collection_defaults
 from trend_contracts import Source
+
+from tiktok_scraper.engine import BROWSER_ENGINES, BrowserEngine
+
+BROWSER_CHANNELS = ("", "chrome")
+CAPTCHA_SOLVERS = ("none", "sadcaptcha", "eulerstream")
+# Each provider speaks its own protocol; TIKTOK_CAPTCHA_API_URL only overrides the host it is served on.
+DEFAULT_CAPTCHA_API_URLS = {"sadcaptcha": "https://www.sadcaptcha.com/api/v1", "eulerstream": "https://tiktok.eulerstream.com"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +50,14 @@ class ScraperSettings:
     session_setup_timeout_seconds: float = 300
     headless: bool = True
     disable_gpu: bool = False
+    browser_engine: BrowserEngine = "patchright"
+    browser_channel: str = "chrome"
+    timezone_id: str = "Asia/Ho_Chi_Minh"
+    captcha_solver: Literal["none", "sadcaptcha", "eulerstream"] = "none"
+    captcha_api_url: str = ""
+    captcha_api_key: str = field(default="", repr=False)
+    captcha_max_attempts: int = 3
+    captcha_api_timeout_seconds: float = 20
     pacing_enabled: bool = True
     pause_min_seconds: float = 30
     pause_max_seconds: float = 60
@@ -156,6 +171,26 @@ def load_settings() -> ScraperSettings:
     disable_gpu = os.getenv("TIKTOK_DISABLE_GPU", "false").strip().lower()
     if disable_gpu not in {"true", "false"}:
         raise ValueError("TIKTOK_DISABLE_GPU must be true or false")
+    browser_engine = os.getenv("TIKTOK_BROWSER_ENGINE", "patchright").strip().lower()
+    if browser_engine not in BROWSER_ENGINES:
+        raise ValueError("TIKTOK_BROWSER_ENGINE must be playwright or patchright")
+    browser_channel = os.getenv("TIKTOK_BROWSER_CHANNEL", "chrome").strip().lower()
+    if browser_channel not in BROWSER_CHANNELS:
+        raise ValueError("TIKTOK_BROWSER_CHANNEL must be empty (bundled Chromium) or chrome")
+    timezone_id = os.getenv("TIKTOK_TIMEZONE_ID", "Asia/Ho_Chi_Minh").strip()
+    # An IANA name only; Chromium rejects unknown zones at launch, this guards against free text.
+    if not re.fullmatch(r"[A-Za-z_]+(?:/[A-Za-z0-9_+-]+){0,2}", timezone_id):
+        raise ValueError("TIKTOK_TIMEZONE_ID must be an IANA time zone name")
+    captcha_solver = os.getenv("TIKTOK_CAPTCHA_SOLVER", "none").strip().lower()
+    if captcha_solver not in CAPTCHA_SOLVERS:
+        raise ValueError("TIKTOK_CAPTCHA_SOLVER must be none, sadcaptcha or eulerstream")
+    captcha_api_url = os.getenv("TIKTOK_CAPTCHA_API_URL", "").strip() or DEFAULT_CAPTCHA_API_URLS.get(captcha_solver, "")
+    captcha_api_key = os.getenv("TIKTOK_CAPTCHA_API_KEY", "").strip()
+    if captcha_solver != "none":
+        if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?", captcha_api_url):
+            raise ValueError("TIKTOK_CAPTCHA_API_URL must be an https URL without query or credentials")
+        if not captcha_api_key:
+            raise ValueError("TIKTOK_CAPTCHA_SOLVER requires TIKTOK_CAPTCHA_API_KEY")
     bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092").strip()
     search_surface = os.getenv("TIKTOK_KEYWORD_SEARCH_SURFACE", "top").strip().lower()
     if search_surface not in {"top", "video"}:
@@ -185,6 +220,7 @@ def load_settings() -> ScraperSettings:
         ("challenge_pause_min_seconds", "60", 0, False), ("challenge_pause_max_seconds", "120", 0, False),
         ("recovery_pause_min_seconds", "300", 0, False), ("recovery_pause_max_seconds", "600", 0, False),
         ("empty_target_threshold", "3", 1, True), ("empty_confirm_seconds", "1", 0.1, False),
+        ("captcha_max_attempts", "3", 1, True), ("captcha_api_timeout_seconds", "20", 0.1, False),
     ):
         numeric[name] = _number(f"TIKTOK_{name.upper()}", default, minimum, integer=integer)
     for minimum_name, maximum_name in (
@@ -209,6 +245,8 @@ def load_settings() -> ScraperSettings:
         keywords_path=Path(os.getenv("TIKTOK_KEYWORDS_PATH", "/app/config/keywords.json")),
         keyword_search_surface=search_surface,
         headless=headless == "true", disable_gpu=disable_gpu == "true", **numeric,
+        browser_engine=browser_engine, browser_channel=browser_channel, timezone_id=timezone_id,
+        captcha_solver=captcha_solver, captcha_api_url=captcha_api_url, captcha_api_key=captcha_api_key,
         pacing_enabled=_boolean("TIKTOK_PACING_ENABLED", True),
         recycle_tabs=_boolean("TIKTOK_RECYCLE_TABS", True),
         browsing_enabled=_boolean("TIKTOK_BROWSING_ENABLED", True),

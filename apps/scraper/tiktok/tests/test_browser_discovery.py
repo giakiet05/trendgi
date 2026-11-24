@@ -9,11 +9,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
+from patchright.sync_api import Error as PatchrightError
+from patchright.sync_api import TimeoutError as PatchrightTimeoutError
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from tiktok_scraper.browser import (
     PersistentBrowserRuntime,
     check_page_access,
+    launch_options,
     navigate,
     open_browser,
     page_has_challenge,
@@ -22,6 +25,7 @@ from tiktok_scraper.browser import (
 )
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.discovery import discover_links, read_video_links
+from tiktok_scraper.engine import sync_playwright
 from tiktok_scraper.errors import (
     AccessDeniedError,
     AuthRequiredError,
@@ -164,11 +168,78 @@ class BrowserTests(unittest.TestCase):
         context.pages = [fake_page()]
         with TemporaryDirectory() as directory:
             for enabled in (False, True):
-                settings = ScraperSettings(session_dir=Path(directory), disable_gpu=enabled)
+                settings = ScraperSettings(session_dir=Path(directory), disable_gpu=enabled,
+                                           browser_engine="playwright", browser_channel="")
                 with open_browser(settings, Deadline.after(5)) as page:
                     self.assertIs(page, context.pages[0])
                 self.assertEqual(launch.call_args.kwargs["args"], ["--disable-gpu"] if enabled else [])
         self.assertEqual(context.close.call_count, 2)
+
+    def test_launch_options_keep_upstream_viewport_and_use_real_window_for_patchright(self) -> None:
+        """Keep the historical launch for Playwright and drop viewport emulation for Patchright."""
+
+        upstream = launch_options(ScraperSettings(browser_engine="playwright", browser_channel=""), 30)
+        self.assertEqual(upstream, {
+            "headless": True, "locale": "vi-VN", "timezone_id": "Asia/Ho_Chi_Minh", "timeout": 30000,
+            "viewport": {"width": 1280, "height": 900}, "args": [],
+        })
+        patched = launch_options(ScraperSettings(browser_engine="patchright", browser_channel="chrome",
+                                                 disable_gpu=True, headless=False), 12.5)
+        self.assertEqual(patched, {
+            "headless": False, "locale": "vi-VN", "timezone_id": "Asia/Ho_Chi_Minh", "timeout": 12500,
+            "channel": "chrome", "no_viewport": True,
+            "args": ["--disable-gpu", "--window-size=1280,1000", "--enable-unsafe-swiftshader"],
+        })
+
+    def test_engine_selects_the_driver_and_rejects_unknown_names(self) -> None:
+        """Return each driver's own entry point; an unknown name never falls back silently."""
+
+        with patch("playwright.sync_api.sync_playwright") as upstream, \
+                patch("patchright.sync_api.sync_playwright") as patched:
+            self.assertIs(sync_playwright("playwright"), upstream.return_value)
+            self.assertIs(sync_playwright("patchright"), patched.return_value)
+        with self.assertRaises(ValueError):
+            sync_playwright("selenium")  # type: ignore[arg-type]
+
+    @patch("tiktok_scraper.browser.sync_playwright")
+    def test_runtime_launches_the_configured_engine(self, playwright: MagicMock) -> None:
+        """Pass the engine to the driver factory and its options to the persistent context."""
+
+        owner = playwright.return_value.start.return_value
+        page = fake_page()
+        page.is_closed.return_value = False
+        owner.chromium.launch_persistent_context.return_value.pages = [page]
+        with TemporaryDirectory() as directory:
+            runtime = PersistentBrowserRuntime(
+                ScraperSettings(session_dir=Path(directory), browser_engine="patchright", browser_channel="chrome"),
+                logging.getLogger("test.browser.engine"),
+            )
+            runtime.start()
+            runtime.close()
+        playwright.assert_called_once_with("patchright")
+        kwargs = owner.chromium.launch_persistent_context.call_args.kwargs
+        self.assertEqual((kwargs["channel"], kwargs["no_viewport"]), ("chrome", True))
+        self.assertNotIn("viewport", kwargs)
+
+    @patch("tiktok_scraper.browser.sync_playwright")
+    def test_patchright_disconnect_is_handled_like_playwright(self, playwright: MagicMock) -> None:
+        """Treat the patched driver's own error classes as browser failures, not crashes."""
+
+        owner = playwright.return_value.start.return_value
+        page = fake_page()
+        page.is_closed.return_value = False
+        owner.chromium.launch_persistent_context.return_value.pages = [page]
+        with TemporaryDirectory() as directory:
+            runtime = PersistentBrowserRuntime(
+                ScraperSettings(session_dir=Path(directory), browser_engine="patchright"), logging.getLogger("test.browser.engine"),
+            )
+            runtime.start()
+            with self.assertRaises(BrowserError):
+                runtime.run(Deadline.after(5), lambda observed: (_ for _ in ()).throw(PatchrightError("Disconnected")))
+            runtime.close()
+        page.locator.return_value.first.wait_for.side_effect = PatchrightTimeoutError("Hidden")
+        page.locator.return_value.inner_text.return_value = "public page"
+        self.assertFalse(page_has_challenge(page, 1))
 
     def test_manual_session_can_close_without_asserting_login(self) -> None:
         """Allow the owner to close a setup window without writing authentication markers."""

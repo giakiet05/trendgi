@@ -138,6 +138,23 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_settings()
 
+    def test_browser_engine_channel_and_time_zone(self) -> None:
+        """Default to Patchright with Chrome, allow the upstream driver, and reject free text."""
+
+        with patch.dict(os.environ, {}, clear=True):
+            settings = load_settings()
+        self.assertEqual((settings.browser_engine, settings.browser_channel, settings.timezone_id),
+                         ("patchright", "chrome", "Asia/Ho_Chi_Minh"))
+        with patch.dict(os.environ, {"TIKTOK_BROWSER_ENGINE": "Playwright", "TIKTOK_BROWSER_CHANNEL": "",
+                                     "TIKTOK_TIMEZONE_ID": "Etc/GMT+7"}, clear=True):
+            settings = load_settings()
+        self.assertEqual((settings.browser_engine, settings.browser_channel, settings.timezone_id),
+                         ("playwright", "", "Etc/GMT+7"))
+        for key, value in (("TIKTOK_BROWSER_ENGINE", "selenium"), ("TIKTOK_BROWSER_CHANNEL", "msedge"),
+                           ("TIKTOK_TIMEZONE_ID", "UTC; rm"), ("TIKTOK_TIMEZONE_ID", "")):
+            with self.subTest(key=key, value=value), patch.dict(os.environ, {key: value}, clear=True), self.assertRaises(ValueError):
+                load_settings()
+
     def test_browsing_policy_defaults_and_invalid_ranges(self) -> None:
         """Validate source-local policy controls without extending backend runtime options."""
 

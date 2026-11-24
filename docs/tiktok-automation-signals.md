@@ -19,7 +19,9 @@ Module TikTok hiện có thể vượt bước xác minh thủ công và tìm th
 
 Random thời gian chờ và khoảng cuộn chỉ làm giảm nhịp lặp máy móc. TikTok còn có thể đánh giá tốc độ request, chuỗi điều hướng, trạng thái cookie và session, uy tín địa chỉ IP, dấu vết TLS hoặc dấu vết trình duyệt. Vì vậy không được coi random con trỏ hay delay là bằng chứng đã xử lý được cơ chế chống bot.
 
-Hướng triển khai ưu tiên là controlled jitter có giới hạn, giảm số detail trong mỗi poll, dừng ngay khi nhận HTTP 403 hoặc 429 và ghi telemetry an toàn. Không tự động giải CAPTCHA, không retry dồn dập, không random fingerprint và không xoay proxy hàng loạt.
+Hướng triển khai ưu tiên là controlled jitter có giới hạn, giảm số detail trong mỗi poll, dừng ngay khi nhận HTTP 403 hoặc 429 và ghi telemetry an toàn. Không retry dồn dập và không xoay proxy hàng loạt.
+
+> Cập nhật 24/11/2026: [ADR-0023](adr/0023-tiktok-automated-captcha-handling.md) bỏ hai nguyên tắc cũ "không tự động giải CAPTCHA" và "không random fingerprint". Bộ cào có thể chạy bằng Patchright với Chrome thật (`TIKTOK_BROWSER_ENGINE`, `TIKTOK_BROWSER_CHANNEL`) và được phép tự giải CAPTCHA ở bước sau.
 
 ## Kết quả kiểm chứng ngày 26/10/2026
 
@@ -182,3 +184,61 @@ Bằng chứng trước/sau đăng nhập: trước đó Video cùng keyword tr�
 So sánh 97 Top trước đăng nhập và 342 Video sau đăng nhập: 83 video chung ID; cả 83 có caption, ngày đăng, ID tác giả và thời lượng giống nhau. Tất cả 342 record Video đều có các trường chính và năm bộ đếm tương tác; hashtag có ở 318 record. Video có 259 ID ngoài tập Top và Top có 14 ID ngoài tập Video. Đây không phải so sánh chỉ thay surface vì trạng thái đăng nhập và thời điểm cũng thay đổi; chưa đo Top sau đăng nhập và không kết luận Video là tập bao trùm Top.
 
 Đã kết thúc thử nghiệm và khôi phục cấu hình Top ban đầu, giữ profile đăng nhập; chưa đổi mặc định lâu dài hay chạy toàn bộ keywords. Bằng chứng: `apps/scraper/tiktok/tmp/01a1a565-6815-750b-8613-981dac95d921/verification.json` và `target-outcomes.jsonl`.
+
+
+## Patchright và Google Chrome ngày 24/11/2026
+
+Theo [ADR-0023](adr/0023-tiktok-automated-captcha-handling.md), scraper có thêm `TIKTOK_BROWSER_ENGINE=playwright|patchright`, `TIKTOK_BROWSER_CHANNEL=|chrome` và `TIKTOK_TIMEZONE_ID` (mặc định `Asia/Ho_Chi_Minh`). Mặc định vẫn là `playwright` và Chromium đi kèm. Khi chạy Patchright, scraper bỏ viewport mô phỏng, dùng cửa sổ thật 1280x1000 và bật WebGL phần mềm (`--enable-unsafe-swiftshader`), vì Google Chrome trên Xvfb không có GPU sẽ tắt hẳn WebGL.
+
+Probe trong image mới, trên Xvfb, mỗi lượt dùng profile mới:
+
+| Thuộc tính | playwright + Chromium | patchright + Chrome |
+|---|---|---|
+| `navigator.webdriver` | `true` | `false` |
+| Client Hints brands | Chromium | Chromium, Google Chrome |
+| Time zone | Asia/Saigon | Asia/Saigon |
+| WebGL renderer | SwiftShader | SwiftShader (không có cờ thì `null`) |
+
+Live smoke: 4 vòng, mỗi vòng mở `@vtv24news` rồi search `giá vàng` bằng cả hai engine, cùng IP của laptop.
+
+- playwright: trang profile hiện puzzle "Drag the slider" ở cả 4/4 vòng, 0 link video. Trang search không bị chặn, có 12 link.
+- patchright + Chrome: 0/4 vòng có thanh trượt. Trang profile có 27 link video, trang search có 12 link.
+
+Kết quả cho thấy dấu hiệu automation của Playwright đủ để kích hoạt thanh trượt ngay ở lượt truy cập đầu với profile mới. Bằng chứng mới ở mức một lượt truy cập trên một IP: chưa đo tần suất qua một poll dài, qua profile đã dùng lâu hay trên homeserver. Unit test Docker: 129 pass.
+
+### Poll thật bằng Patchright trên Docker local, 24/11/2026
+
+Chạy CLI một lần trong container riêng (`compose run --rm`), dùng image `patchright-local`, Xvfb trong container, profile `.session` mới của worktree và cùng IP laptop. Service TikTok đang chạy không bị thay; không tranh lock profile.
+
+- Poll `01a20d0b-27b7-739b-a3ed-f7c0fb4dbd37`, limit 3: `vtv24news` nhận response HTTP 200/code 0 với 27 item, nhưng 3 link đầu đều là video ghim cũ hơn 7 ngày nên target ra 0 item (`TARGET_UNAVAILABLE`). Lỗi này do limit nhỏ gặp video ghim, không liên quan engine. Sau khoảng nghỉ 58 giây, `linhbarbie` gặp thanh trượt, kết quả `CHALLENGE_REQUIRED`.
+- Poll `01a20d0c-b353-7078-9f19-1332ce8897d2`, cùng profile, limit 5: `linhbarbie` gặp thanh trượt ngay khi mở, kết quả `CHALLENGE_REQUIRED`.
+- Kafka `raw-tiktok` giữ offset 14428; `source-health` tăng 79 → 81, tương ứng hai poll lỗi.
+
+Kết luận: Patchright với Chrome loại được thanh trượt ở lượt truy cập đầu với profile mới, nhưng chưa ngăn được thanh trượt trong poll thật. Một khi thanh trượt đã xuất hiện và chưa được giải, các lượt mở sau trên cùng profile tiếp tục bị chặn. Lượt đo có yếu tố gây nhiễu: IP laptop vừa có khoảng 20 lượt mở TikTok trong 25 phút, và profile hoàn toàn mới. Theo ADR-0023, để chạy không cần người trực thì cần lớp 2 (bot tự giải CAPTCHA).
+
+### Bộ giải CAPTCHA tự động, 24/11/2026
+
+`captcha.py` (ADR-0023 lớp 2) giải được ba dạng challenge: rotate, puzzle và 3D shapes, mỗi dạng có layout v1 và v2. Module gọi API của Euler Stream hoặc SadCaptcha (mỗi bên một giao thức) và kéo thanh trượt theo quỹ đạo có giảm tốc, rung nhẹ, vượt quá rồi chỉnh lại. Kiểm thử:
+
+- Docker: 147 test pass. Bộ fixture Chromium mô phỏng rotate v2, puzzle v1 và shapes v2, chạy bằng cả Playwright lẫn Patchright với Google Chrome. Cách kiểm tra:
+  - Rotate: kéo đúng góc API trả về (90° trên quãng kéo 300px).
+  - Puzzle: kéo đúng tỉ lệ API trả về (0,5 × 340px).
+  - Shapes: click đúng hai điểm rồi bấm xác nhận.
+  - Trả lời sai thì bấm refresh và thử lại. Provider trả lỗi 4xx thì dừng sau một lần gọi. Layout lạ thì không đoán mà chuyển sang người xử lý.
+- Probe chỉ đọc trên TikTok thật: dùng engine playwright với profile mới để cố tình kích hoạt challenge. Module nhận diện `rotate_v2`, đọc được hai ảnh (base64 dài 3.440 và 2.020 ký tự), thấy thanh kéo 64px trên rãnh 348px (quãng kéo 284px) và nút refresh. Probe không kéo và không gọi API.
+
+### Giải thật với Euler Stream, tối 24/11/2026
+
+Key gói free của Euler Stream: 10 lượt giải mỗi ngày, tối đa 1 lượt mỗi phút. Poll CLI chạy trong container riêng bằng Docker local, profile `.session` của worktree, target `linhbarbie`.
+
+| Lần chạy | Kết quả | Nguyên nhân / cách sửa |
+| --- | --- | --- |
+| 1 | `CAPTCHA_API_HTTP_403` | Gọi `/api/v1/rotate` theo giao thức SadCaptcha. Euler không có giao thức này; giao thức thật lấy từ SDK `@eulerstream/euler-api-sdk` 0.3.1: `/tiktok/captchas/{whirl,puzzle,shapes}`, header `x-api-key`, ảnh multipart. Viết `EulerStreamClient`. |
+| 2 | `CAPTCHA_API_HTTP_403` | Cloudflare trước Euler chặn User-Agent `Python-urllib` (body `error code: 1010`). Đổi UA thì `/tiktok/captchas/credits` trả 200. Thêm `User-Agent: tiktok-scraper/1.0`. |
+| 3 | `CAPTCHA_API_HTTP_400` | Part multipart gửi `application/octet-stream`, không có đuôi file. Nhận dạng định dạng qua magic bytes, gửi `image/webp` + `outerImage.webp`. |
+| 4 | `captcha_answer_rejected`, rồi `CAPTCHA_API_HTTP_429` | API trả đáp án, bot kéo, TikTok từ chối. Lần thử thứ hai dính giới hạn 1 lượt/phút. |
+| Probe | Bị từ chối | Euler trả 7°, quãng kéo 5,5px trên 284px (thanh 348px, nút 64px). Ảnh: ngoài 347px, lõi 211px, đều webp khoảng 3,5KB và 1,7KB. Nhìn ảnh, lõi cần xoay khoảng 60° theo chiều kim đồng hồ để khớp viền ngoài. TikTok hiện "Verifying…" rồi đổi sang challenge mới. |
+
+Kafka `raw-tiktok` giữ 14428 (không có item nào được publish); `source-health` tăng từ 81 lên 85, mỗi lượt poll lỗi một bản ghi. Sau các lần trên còn 7/10 credit trong ngày.
+
+Kết luận tạm: phần cơ học (nhận diện, đọc ảnh, gọi API, kéo, TikTok nhận lượt kéo để xác minh) đã chạy thật. Điểm nghẽn là độ chính xác của đáp án với rotate v2: mẫu duy nhất có ảnh lệch khoảng 50° so với đánh giá bằng mắt. Cần thêm mẫu trước khi kết luận Euler sai, hay quy ước góc của rotate v2 khác với tài liệu (Euler mô tả công thức `px = (rãnh - nút) × góc / 360` theo selector v1).
