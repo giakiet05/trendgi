@@ -57,13 +57,17 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create ingest schedule repository: %w", err)
 	}
+	devTools, err := pipelinemongo.NewDevToolsRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create dev tools repository: %w", err)
+	}
 	worker, err := remote.NewWorkerClient(processor.URL, processor.RequestTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("create processor worker client: %w", err)
 	}
 	svc, err := service.New(runs, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval,
 		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing), Resets: resets, Backtests: backtests, Config: configs,
-		Schedule: schedules, IngestDefaults: IngestDefaults(processor.IngestSchedule)})
+		Schedule: schedules, IngestDefaults: IngestDefaults(processor.IngestSchedule), DevTools: devTools})
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline service: %w", err)
 	}

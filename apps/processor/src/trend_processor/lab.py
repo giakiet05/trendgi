@@ -21,6 +21,7 @@ from pathlib import Path
 from uuid import uuid7
 
 import numpy as np
+from pymongo import ReplaceOne
 
 from trend_processor.config import EmbeddingSettings, LLMSettings, MongoTarget, Settings
 from trend_processor.processing.clustering import reduce
@@ -43,7 +44,9 @@ from trend_processor.storage.mongo import (
 from trend_processor.storage.processing import (
     EMBEDDINGS,
     QUERY_EMBEDDINGS,
+    embedding_id,
     ensure_processing_indexes,
+    text_hash,
 )
 
 # Re-exported: the lab import and its tests use the shared backfill format.
@@ -85,6 +88,66 @@ def lab_target(source: MongoTarget, env: Mapping[str, str]) -> MongoTarget:
     if uri == source.uri:
         raise ValueError(f"{LAB_URI_ENV} must point to a separate MongoDB, not the pipeline database")
     return MongoTarget(uri=uri, database=LAB_DATABASE, batch_size=source.batch_size, timeout_ms=source.timeout_ms)
+
+
+def import_embeddings(lab: MongoTarget, pipeline: MongoTarget, identity_key: str) -> dict[str, int]:
+    """Copy stored vectors of the current encoder from the lab into the pipeline database (plan v0.6, D2).
+
+    This is the one lab command that writes the pipeline database, and it only adds vectors. A vector depends
+    only on the encoder and the analysis text, so a pipeline document without a vector of `identity_key` takes
+    the lab vector computed from the same text (`text_sha256`), whatever lab document it belongs to (lab
+    documents often have another preprocessing version, so their IDs differ). The copy gets the pipeline
+    document's ID, exactly the row EMBED_DOCUMENTS would have written.
+
+    Args:
+        lab: Lab database, only read.
+        pipeline: Pipeline database; only `document_embeddings` is written.
+        identity_key: Encoder identity key of the current embedding settings.
+
+    Returns:
+        Counts: `documents`, `already_present`, `imported`, `no_lab_vector` (no lab vector of the same text),
+        and `missing_after` (documents EMBED_DOCUMENTS still has to encode).
+
+    Raises:
+        ValueError: Both targets are the same database.
+        pymongo.errors.PyMongoError: Reading or writing failed.
+    """
+
+    if lab.uri == pipeline.uri and lab.database == pipeline.database:
+        raise ValueError("the lab and the pipeline database must differ")
+    counts = {"documents": 0, "already_present": 0, "imported": 0, "no_lab_vector": 0}
+    with connect(pipeline) as pipeline_client, connect(lab) as lab_client:
+        pipeline_db, lab_db = pipeline_client[pipeline.database], lab_client[lab.database]
+        present = {row["document_id"] for row in pipeline_db[EMBEDDINGS].find({"identity_key": identity_key}, {"document_id": 1}, batch_size=COPY_BATCH)}
+        by_text: dict[str, list[str]] = {}
+        for row in pipeline_db[DOCUMENTS].find({}, {"analysis_text": 1}, batch_size=COPY_BATCH):
+            counts["documents"] += 1
+            if row["_id"] in present:
+                counts["already_present"] += 1
+            else:
+                by_text.setdefault(text_hash(row.get("analysis_text") or ""), []).append(row["_id"])
+        hashes = sorted(by_text)
+        for start in range(0, len(hashes), COPY_BATCH):
+            chunk = hashes[start:start + COPY_BATCH]
+            vectors: dict[str, dict] = {}
+            for row in lab_db[EMBEDDINGS].find({"identity_key": identity_key, "text_sha256": {"$in": chunk}}):
+                vectors.setdefault(row["text_sha256"], row)
+            operations = []
+            for digest in chunk:
+                source = vectors.get(digest)
+                if source is None:
+                    counts["no_lab_vector"] += len(by_text[digest])
+                    continue
+                for document_id in by_text[digest]:
+                    row = {key: value for key, value in source.items() if key not in ("_id", "document_id")}
+                    row.update({"document_id": document_id, "imported_from": "lab"})
+                    operations.append(ReplaceOne({"_id": embedding_id(document_id, identity_key)}, row, upsert=True))
+            if operations:
+                pipeline_db[EMBEDDINGS].bulk_write(operations, ordered=False)
+                counts["imported"] += len(operations)
+        logger.info("embeddings imported", extra={"imported": counts["imported"], "no_lab_vector": counts["no_lab_vector"]})
+    counts["missing_after"] = counts["no_lab_vector"]
+    return counts
 
 
 def check_lab_target(target: MongoTarget, source: MongoTarget) -> None:

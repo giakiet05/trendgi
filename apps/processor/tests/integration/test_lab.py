@@ -181,3 +181,47 @@ class LabIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
+class ImportEmbeddingsIntegrationTests(unittest.TestCase):
+    """`lab import-embeddings` adds lab vectors of the same encoder and text, never replacing pipeline vectors."""
+
+    def test_imports_vectors_of_the_same_text(self) -> None:
+        """Copy by text across document IDs; skip other encoders, unknown texts and documents that have a vector."""
+
+        from trend_processor.lab import import_embeddings
+        from trend_processor.storage.processing import embedding_id, text_hash
+
+        settings = Settings.from_env()
+        pipeline = replace(settings.mongo, database="processor_import_pipeline")
+        lab = MongoTarget(uri=settings.mongo.uri.rstrip("/") + "/?appName=lab", database="processor_import_lab", batch_size=settings.mongo.batch_size)
+        client = connect(pipeline)
+        self.addCleanup(client.close)
+        for name in (pipeline.database, lab.database):
+            client.drop_database(name)
+            self.addCleanup(client.drop_database, name)
+        key = "k1"
+        texts = {"same": "bão số 13", "twin": "bão số 13", "renamed": "lũ miền Trung", "unknown": "no vector", "other": "other encoder",
+                 "present": "kept"}
+        client[pipeline.database][DOCUMENTS].insert_many([{"_id": d, "analysis_text": t} for d, t in texts.items()])
+
+        def vector(document_id: str, text: str, value: float, identity_key: str = key) -> dict:
+            return {"_id": embedding_id(document_id, identity_key), "document_id": document_id, "identity_key": identity_key,
+                    "text_sha256": text_hash(text), "vector": [value, value], "dimension": 2}
+
+        client[pipeline.database][EMBEDDINGS].insert_one(vector("present", "kept", 1.0))
+        client[lab.database][EMBEDDINGS].insert_many([
+            vector("same", "bão số 13", 2.0), vector("lab-v3-doc", "lũ miền Trung", 3.0),
+            vector("present", "kept", 9.0), vector("other", "other encoder", 4.0, identity_key="other-encoder"),
+        ])
+
+        counts = import_embeddings(lab, pipeline, key)
+
+        self.assertEqual(counts, {"documents": 6, "already_present": 1, "imported": 3, "no_lab_vector": 2, "missing_after": 2})
+        rows = {row["document_id"]: row for row in client[pipeline.database][EMBEDDINGS].find()}
+        self.assertEqual({d: row["vector"] for d, row in rows.items()}, {"present": [1.0, 1.0], "same": [2.0, 2.0], "twin": [2.0, 2.0], "renamed": [3.0, 3.0]})
+        self.assertEqual(rows["renamed"]["_id"], embedding_id("renamed", key))
+        self.assertEqual(rows["renamed"]["imported_from"], "lab")
+        with self.assertRaises(ValueError):
+            import_embeddings(pipeline, pipeline, key)

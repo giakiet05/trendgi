@@ -77,10 +77,13 @@ func (m *memoryStore) LatestCompletedIngest(context.Context) (*model.PipelineRun
 	}
 	return latest, nil
 }
-func (m *memoryStore) LatestEvaluatedAt(_ context.Context, namespace string) (*time.Time, error) {
+func (m *memoryStore) LatestEvaluatedAt(_ context.Context, namespace string, since *time.Time) (*time.Time, error) {
 	var latest *time.Time
 	for _, run := range m.runs {
 		if run.Status != model.RunCompleted || run.Sealed == nil || run.Sealed.EvaluatedAt == nil {
+			continue
+		}
+		if since != nil && (run.FinishedAt == nil || !run.FinishedAt.After(*since)) {
 			continue
 		}
 		if run.Parameters == nil || run.Parameters.TopicNamespace != namespace {

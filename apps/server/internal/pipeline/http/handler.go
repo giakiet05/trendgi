@@ -21,6 +21,9 @@ type Service interface {
 	ConfigHistory(context.Context) ([]model.ConfigRevision, error)
 	GetSchedule(context.Context) (model.IngestScheduleView, error)
 	UpdateSchedule(context.Context, int64, model.IngestSchedule) (model.IngestScheduleView, error)
+	ResetAnalytics(context.Context, bool) (model.AnalyticsReset, error)
+	ReclusterPreview(context.Context, *time.Time) (model.ReclusterPreview, error)
+	Recluster(context.Context, string, *time.Time) (model.PipelineRun, bool, error)
 	GetRun(context.Context, string) (model.PipelineRun, error)
 	ListRuns(context.Context, model.RunListOptions) (model.Page[model.PipelineRun], error)
 	Control(context.Context, string, string, int64) (model.PipelineRun, error)
@@ -84,6 +87,10 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	for _, action := range []string{"pause", "resume", "cancel"} {
 		backtests.POST("/:series_id/"+action, func(c *gin.Context) { h.controlBacktest(c, action) })
 	}
+	dev := group.Group("/dev", httpserver.DevOnly(h.devMode))
+	dev.POST("/reset-analytics", h.ResetAnalytics)
+	dev.GET("/recluster", h.ReclusterPreview)
+	dev.POST("/recluster", h.Recluster)
 	group.GET("/documents", h.ListDocuments)
 	group.GET("/documents/:document_id", h.GetDocument)
 	return nil
@@ -109,6 +116,87 @@ func (h *Handler) CreateRun(c *gin.Context) {
 	run, created, err := h.service.CreateRunWithOverrides(c.Request.Context(), keys[0], kind, criteria, evaluatedAt, request.Parameters)
 	if err != nil {
 		h.writeError(c, "create pipeline run failed", err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusAccepted
+		c.Header("Location", "/api/v1/admin/pipeline/runs/"+run.ID)
+	}
+	httpserver.WriteSuccess(c, status, NewRunResponse(run))
+}
+
+// ResetAnalytics deletes analytics from `{include_backtests, confirm: "RESET"}` (dev mode only).
+func (h *Handler) ResetAnalytics(c *gin.Context) {
+	var input struct {
+		IncludeBacktests bool   `json:"include_backtests"`
+		Confirm          string `json:"confirm"`
+	}
+	if err := httpserver.DecodeJSONBody(c.Request, &input); err != nil {
+		h.writeError(c, "decode analytics reset failed", err)
+		return
+	}
+	if input.Confirm != "RESET" {
+		h.writeError(c, "invalid analytics reset", model.NewValidationError("confirm", `must be "RESET"`))
+		return
+	}
+	reset, err := h.service.ResetAnalytics(c.Request.Context(), input.IncludeBacktests)
+	if err != nil {
+		h.writeError(c, "analytics reset failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, reset)
+}
+
+// reclusterTime parses an optional RFC 3339 `evaluated_at`; empty means the newest document.
+func reclusterTime(raw string) (*time.Time, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	at, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return nil, model.NewValidationError("evaluated_at", "must be an RFC 3339 time")
+	}
+	return &at, nil
+}
+
+// ReclusterPreview reports the window and document counts of a re-cluster at `?evaluated_at=` (dev mode only).
+func (h *Handler) ReclusterPreview(c *gin.Context) {
+	at, err := reclusterTime(c.Query("evaluated_at"))
+	if err != nil {
+		h.writeError(c, "invalid re-cluster preview", err)
+		return
+	}
+	preview, err := h.service.ReclusterPreview(c.Request.Context(), at)
+	if err != nil {
+		h.writeError(c, "re-cluster preview failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, preview)
+}
+
+// Recluster starts the EVALUATE run of `{evaluated_at?}` with an Idempotency-Key, like run creation (dev mode only).
+func (h *Handler) Recluster(c *gin.Context) {
+	keys := c.Request.Header.Values("Idempotency-Key")
+	if len(keys) != 1 {
+		h.writeError(c, "re-cluster failed", model.ErrInvalidCommandID)
+		return
+	}
+	var input struct {
+		EvaluatedAt string `json:"evaluated_at"`
+	}
+	if err := httpserver.DecodeJSONBody(c.Request, &input); err != nil {
+		h.writeError(c, "decode re-cluster failed", err)
+		return
+	}
+	at, err := reclusterTime(input.EvaluatedAt)
+	if err != nil {
+		h.writeError(c, "invalid re-cluster", err)
+		return
+	}
+	run, created, err := h.service.Recluster(c.Request.Context(), keys[0], at)
+	if err != nil {
+		h.writeError(c, "re-cluster failed", err)
 		return
 	}
 	status := http.StatusOK

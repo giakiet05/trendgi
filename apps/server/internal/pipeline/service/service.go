@@ -24,7 +24,7 @@ type RunStore interface {
 	Latest(context.Context) (*model.PipelineRun, error)
 	Active(context.Context) (*model.PipelineRun, error)
 	LatestCompletedIngest(context.Context) (*model.PipelineRun, error)
-	LatestEvaluatedAt(context.Context, string) (*time.Time, error)
+	LatestEvaluatedAt(context.Context, string, *time.Time) (*time.Time, error)
 	Save(context.Context, model.PipelineRun) (model.PipelineRun, error)
 	RequestControl(context.Context, string, int64, string, time.Time) (model.PipelineRun, error)
 	FindScheduled(context.Context, model.Kind, time.Time) (*model.PipelineRun, error)
@@ -64,6 +64,15 @@ type Options struct {
 	Schedule ScheduleStore
 	// IngestDefaults seeds the stored schedule on its first read.
 	IngestDefaults model.IngestSchedule
+	// DevTools resets analytics and measures the re-cluster window (v0.6 round 1); nil disables both.
+	DevTools DevToolsStore
+}
+
+// DevToolsStore resets Processing-derived analytics and measures the documents a re-cluster would see.
+type DevToolsStore interface {
+	ResetAnalytics(ctx context.Context, id string, includeBacktests bool, at time.Time) (model.AnalyticsReset, error)
+	LatestResetAt(ctx context.Context) (*time.Time, error)
+	ReclusterWindow(ctx context.Context, at *time.Time, now time.Time) (model.ReclusterPreview, error)
 }
 
 // ScheduleStore keeps the automatic INGEST schedule, seeded from the environment.
@@ -128,7 +137,11 @@ func (s *Service) CreateRunWithOverrides(ctx context.Context, commandID string, 
 		if s.options.Processing == nil {
 			return model.PipelineRun{}, false, model.ErrProcessingNotConfigured
 		}
-		latest, err := s.runs.LatestEvaluatedAt(ctx, "")
+		since, err := s.latestResetAt(ctx)
+		if err != nil {
+			return model.PipelineRun{}, false, err
+		}
+		latest, err := s.runs.LatestEvaluatedAt(ctx, "", since)
 		if err != nil {
 			return model.PipelineRun{}, false, err
 		}
