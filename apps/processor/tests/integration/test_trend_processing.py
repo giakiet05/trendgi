@@ -49,6 +49,7 @@ from trend_processor.storage.processing import (
     RUN_CLUSTERS,
     RUN_DOCUMENTS,
     SCRAPER_KEYWORDS,
+    TOPIC_ANALYSES,
     TOPIC_OBSERVATIONS,
     TOPICS,
     TREND_OBSERVATIONS,
@@ -277,6 +278,14 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(gold_trend["analysis"]["risk"], "MEDIUM")
         self.assertEqual(gold_trend["analysis"]["sentiment"], {"positive": 0.6, "neutral": 0.3, "negative": 0.1})
         self.assertEqual(gold_trend["analysis"]["entities"], ["Việt Nam"])
+        # The trend remembers its topic at opening, and every topic analysis is kept in the history (plan v0.7).
+        self.assertEqual((gold_trend["topic_at_open"]["summary"], gold_trend["topic_at_open"]["scope"]), ("Tóm tắt.", "EVENT"))
+        self.assertTrue(gold_trend["topic_at_open"]["name"].startswith("Chủ đề "))
+        history = list(self.db[TOPIC_ANALYSES].find({"run_id": first}))
+        self.assertEqual(len(history), 3)
+        self.assertEqual({(row["reason"], row["scope"]) for row in history}, {("new", "EVENT")})
+        self.assertEqual(self.db[TOPIC_ANALYSES].find_one({"topic_id": gold})["member_count"],
+                         self.db[ASSIGNMENTS].count_documents({"run_id": first, "topic_id": gold}))
         storm_observation = self.db[TOPIC_OBSERVATIONS].find_one({"topic_id": storm, "run_id": first})
         self.assertEqual(storm_observation["status"], "LOW_POTENTIAL")
         self.assertIsNone(self.db[TRENDS].find_one({"topic_id": storm}))
@@ -328,6 +337,9 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.db[TRENDS].update_one({"_id": gold_trend["_id"]}, {"$set": {"reanalyze_requested_at": requested_at}})
         third = self.run_processing(first, T1)
         self.assertEqual((third["analyze"]["topics_analyzed"], third["analyze"]["topics_reused"], third["analyze"]["topics_reanalysis_requested"]), (1, 2, 1))
+        # Re-analyzing within the same run replaces that run's history record instead of adding one.
+        self.assertEqual(self.db[TOPIC_ANALYSES].count_documents({"topic_id": gold}), 1)
+        self.assertEqual(self.db[TOPIC_ANALYSES].find_one({"topic_id": gold})["reason"], "requested")
         self.assertEqual((third["trend_analyze"]["trends_analyzed"], third["trend_analyze"]["trends_reanalysis_requested"]), (1, 1))
         self.assertNotIn("reanalyze_requested_at", self.db[TOPICS].find_one({"_id": gold}))
         self.assertNotIn("reanalyze_requested_at", self.db[TRENDS].find_one({"_id": gold_trend["_id"]}))

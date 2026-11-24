@@ -173,6 +173,40 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(self.db[TRENDS].find_one({"_id": user_trend["_id"]})["dismissed_by"], "USER")
         self.assertEqual(self.db[TRENDS].find_one({"_id": user_trend["_id"]})["status"], "DISMISSED")
 
+    def test_trend_ends_when_its_topic_turns_general(self) -> None:
+        """A trend whose topic is re-analyzed as GENERAL ends with SCOPE_GENERAL and is not revived; a user's EVENT keeps it."""
+
+        at = T + timedelta(days=60)
+        self.seed_run("g-0", at, {"drift": 30, "drift-kept": 30})
+        self.db[TOPICS].update_one({"_id": "drift"}, {"$set": {"analysis": {"scope": "EVENT", "flagged": False, "name": "Ra mắt iPhone Duo",
+                                                                            "summary": "Apple ra mắt."}}})
+        self.evaluate("g-0", at)
+        trend = self.db[TRENDS].find_one({"topic_id": "drift"})
+        self.assertEqual(trend["topic_at_open"], {"name": "Ra mắt iPhone Duo", "summary": "Apple ra mắt.", "scope": "EVENT"})
+        kept = self.db[TRENDS].find_one({"topic_id": "drift-kept"})
+        self.assertEqual(kept["topic_at_open"], {"name": "drift-kept", "summary": None, "scope": None})
+
+        # Both topics drift into GENERAL; the user keeps drift-kept as an event.
+        for topic in ("drift", "drift-kept"):
+            self.db[TOPICS].update_one({"_id": topic}, {"$set": {"analysis.scope": "GENERAL", "analysis.name": "Tin iPhone"}})
+        self.db[TOPICS].update_one({"_id": "drift-kept"}, {"$set": {"category_override": {"value": "EVENT", "updated_at": at}}})
+        later = at + timedelta(hours=6)
+        self.seed_run("g-1", later, {"drift": 60, "drift-kept": 60})
+        counts = self.evaluate("g-1", later)
+        ended = self.db[TRENDS].find_one({"_id": trend["_id"]})
+        self.assertEqual((ended["status"], ended["ended_at"].replace(tzinfo=timezone.utc)), ("ENDED", later))
+        self.assertEqual(ended["topic_at_open"]["scope"], "EVENT")
+        self.assertIn("SCOPE_GENERAL", self.db[TREND_OBSERVATIONS].find_one({"trend_id": trend["_id"], "run_id": "g-1"})["reasons"])
+        self.assertEqual(counts["trends_ended_scope_general"], 1)
+        self.assertNotEqual(self.db[TRENDS].find_one({"_id": kept["_id"]})["status"], "ENDED")
+
+        # Still GENERAL and rising again: no revival and no new trend.
+        last = later + timedelta(hours=6)
+        self.seed_run("g-2", last, {"drift": 120})
+        self.evaluate("g-2", last)
+        self.assertEqual(self.db[TRENDS].find_one({"_id": trend["_id"]})["status"], "ENDED")
+        self.assertEqual(self.db[TRENDS].count_documents({"topic_id": "drift"}), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

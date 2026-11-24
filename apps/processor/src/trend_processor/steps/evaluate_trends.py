@@ -20,7 +20,12 @@ from pymongo.database import Database
 
 from trend_processor.config import Settings
 from trend_processor.processing.baseline_bertrend import classify_signals
-from trend_processor.processing.detection import TRUE, detect_windows, window_totals
+from trend_processor.processing.detection import (
+    GENERAL_SCOPE,
+    TRUE,
+    detect_windows,
+    window_totals,
+)
 from trend_processor.processing.dynamics import trend_dynamics
 from trend_processor.processing.lifecycle import (
     CLOSED_TREND_STATUSES,
@@ -225,6 +230,7 @@ class EvaluateTrendsStep:
             names = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}},
                                                                 projection={"name": 1, "representative_document_ids": 1,
                                                                             "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1,
+                                                                            "analysis.name": 1, "analysis.summary": 1,
                                                                             "hidden": 1, "category_override": 1, "trend_blocked_until": 1})}
             published = self._published(db, run_id)
             totals = {hours: window_totals(published, evaluated_at, hours, params.detection.baseline_days)
@@ -243,9 +249,12 @@ class EvaluateTrendsStep:
                 counts[f"topics_{evaluation.status.lower()}"] += 1
                 analysis = names.get(topic_id, {}).get("analysis") or {}
                 gate = manual_gate(names.get(topic_id), evaluated_at)
+                scope = gate.scope_override or analysis.get("scope")
+                # Under `block` a GENERAL topic never trends, also when it became GENERAL after its trend opened.
+                scope_blocked = params.detection.general_scope == "block" and scope == GENERAL_SCOPE
                 detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
-                                           totals=totals, flagged=analysis.get("flagged"), scope=gate.scope_override or analysis.get("scope"))
+                                           totals=totals, flagged=analysis.get("flagged"), scope=scope)
                 counts[f"detections_{detection.decision.lower()}"] += 1
                 # Human decisions win: a hidden, NOISE or recently dismissed topic opens no trend (plan v0.4 section 3.7).
                 opens = detection.decision == TRUE and gate.may_open
@@ -259,7 +268,7 @@ class EvaluateTrendsStep:
                 if v2:
                     member_times = [_aware(member.published_at) for member in members.get(topic_id, [])]
                     share, pre_trend = lifecycle_shares(member_times, published, evaluated_at)
-                    ended = ended_trends.get(topic_id) if state is None and topic_id in members and gate.may_open else None
+                    ended = ended_trends.get(topic_id) if state is None and topic_id in members and gate.may_open and not scope_blocked else None
                     previous = state or ended
                     if previous is not None:
                         before = previous.lifecycle or _from_v1(previous, member_times, published, evaluated_at, share)
@@ -282,6 +291,12 @@ class EvaluateTrendsStep:
                     status, reasons = "DISMISSED", ["MANUAL_HIDDEN"]
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="DISMISSED")
+                elif scope_blocked and state is not None and status in OPEN_TREND_STATUSES:
+                    # The topic was re-analyzed as GENERAL while its trend was open (topic drift, plan v0.7 T3).
+                    status, reasons = "ENDED", ["SCOPE_GENERAL"]
+                    counts["trends_ended_scope_general"] += 1
+                    if lifecycle is not None:
+                        lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
                 trend_id = None
                 if status is not None:
                     created = state is None
@@ -312,7 +327,8 @@ class EvaluateTrendsStep:
                         trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": None, "inactive_streak_before": 0},
                                                                         "$setOnInsert": {"topic_id": topic_id, "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
-                                                                                         "namespace": namespace}}, upsert=True))
+                                                                                         "namespace": namespace,
+                                                                                         "topic_at_open": topic_at_open(topic, scope)}}, upsert=True))
                     else:
                         # Never overwrite a trend a user dismissed while this run was evaluating.
                         trend_ops.append(UpdateOne({"_id": trend_id, "dismissed_by": {"$ne": USER}},
@@ -360,6 +376,24 @@ class EvaluateTrendsStep:
             channel = channels.get(row["content_item_id"])
             members[row["topic_id"]].append(Member(row["published_at"], row["source"], channel.channel if channel else None))
         return dict(members), channels
+
+
+def topic_at_open(topic: dict, scope: str | None) -> dict:
+    """Snapshot what the topic was when its trend opened.
+
+    The topic keeps changing (members, LLM name and scope), so the trend page needs the version that
+    actually trended to explain the trend (plan v0.7 T3).
+
+    Args:
+        topic: Topic document as read by the step.
+        scope: Scope the detection used (the user's category wins over the LLM's).
+
+    Returns:
+        `name`, `summary` and `scope` of the topic at opening; None where it was not analyzed yet.
+    """
+
+    analysis = topic.get("analysis") or {}
+    return {"name": analysis.get("name") or topic.get("name"), "summary": analysis.get("summary"), "scope": scope}
 
 
 def _from_v1(trend: TrendState, member_times: list[datetime], published: list[datetime], evaluated_at: datetime,

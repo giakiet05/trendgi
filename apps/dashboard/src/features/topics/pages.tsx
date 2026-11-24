@@ -12,6 +12,7 @@ import { AnalyticsFilters, type SortOptions } from '../analytics/filters';
 import { coherenceOdds, dailyTotals, DetectionPanel, EvidenceCards, KeywordChips, KeywordWeights, llmTopicCategory, noiseReason, QualityBadge, topicCategory, topicTitle } from '../analytics/parts';
 import { openTrendOf, openTrendStatuses, TrendTable } from '../trends/pages';
 import { ActionHistory, EditControls, hideReasons, ReasonModal, reasonName } from '../analytics/manual-actions';
+import { AnalysisHistory } from './analysis-history';
 
 /** Status filter of the Topics tab: the status of the topic's open trend, or `NONE` for topics that are not trending. */
 const topicTrendOptions: SortOptions = [['', 'All topics'], ...openTrendStatuses.map(status => [status, `Trend: ${statusNames[status]}`] as const), ['NONE', 'Not trending']];
@@ -320,6 +321,7 @@ export function TopicDetailPage() {
     <Panel title="Trend episodes"><TrendTable trends={data.trends.filter(t => t.topic_id === topic.id)} topics={[topic]} compact empty={{ title: 'No trend episodes', description: 'This topic has not been detected as trending.' }}/></Panel>
     <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(topic.representative_ids)}/></Panel>
     <Panel title="Random sample" description="Random members of the topic. Read them to judge whether the topic is coherent."><EvidenceCards items={itemsOf(topic.sample_ids)}/></Panel>
+    <AnalysisHistory topicId={topic.id}/>
     <ActionHistory subjectId={topic.id}/>
   </>;
 }
