@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PipelineRun, RunLogEntry, RunLogPage } from '../../data/contracts';
 import { demoPipelineLines, pageOf } from '../../data/run-logs-api';
-import { LOG_POLL_MS, RunLogPanel, targetProgress, useRunLog } from './run-log';
+import type { QueryClient } from '@tanstack/react-query';
+import { applyEvent } from '../../data/live-events';
+import { LogViewer, RunLogPanel, targetProgress, useRunLog } from './run-log';
 
 /** Build a log line with sensible defaults. */
 function line(n: number, patch: Partial<RunLogEntry> = {}): RunLogEntry {
@@ -11,7 +13,7 @@ function line(n: number, patch: Partial<RunLogEntry> = {}): RunLogEntry {
 
 /** Render the hook behind a minimal panel. */
 function Harness({ load, active }: { load: (after: string, limit: number, signal: AbortSignal) => Promise<RunLogPage>; active: boolean }) {
-  const log = useRunLog(load, active, 'key');
+  const log = useRunLog(load, active, 'key', 'r');
   return <RunLogPanel title="Log" {...log} active={active}/>;
 }
 
@@ -56,8 +58,9 @@ describe('target progress', () => {
 });
 
 describe('run log panel', () => {
-  it('reads all pages, follows an active run with the cursor and stops once finished', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  it('reads all pages, reads on when the server announces lines and stops once finished', async () => {
+    const client = { invalidateQueries: vi.fn() } as unknown as QueryClient;
+    const announce = () => act(async () => { applyEvent(client, { type: 'run.log', id: 'r' }); });
     const full = Array.from({ length: 500 }, (_, i) => line(i + 1));
     const load = vi.fn(async (after: string): Promise<RunLogPage> => {
       if (after === '') return { items: full, next: 'l0500' };
@@ -68,21 +71,53 @@ describe('run log panel', () => {
     const { rerender } = render(<Harness load={load} active/>);
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
     expect(load.mock.calls.map(call => call[0])).toEqual(['', 'l0500']);
-    await act(async () => { await vi.advanceTimersByTimeAsync(LOG_POLL_MS + 10); });
+    await announce();
     await waitFor(() => expect(screen.getByText('job failed')).toBeTruthy());
     expect(screen.getByText('Stack trace')).toBeTruthy();
+    applyEvent(client, { type: 'run.log', id: 'another-run' });
     rerender(<Harness load={load} active={false}/>);
     await waitFor(() => expect(screen.getByText('1 error')).toBeTruthy());
     const calls = load.mock.calls.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(LOG_POLL_MS * 3); });
+    await announce();
     expect(load.mock.calls.length).toBe(calls);
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ERROR' } });
     expect(screen.queryByText('line 1')).toBeNull();
     expect(screen.getByText('job failed')).toBeTruthy();
-  });
+  }, 20_000);
 
   it('says when a finished run stored no lines', async () => {
     render(<Harness load={async () => ({ items: [], next: '' })} active={false}/>);
     await waitFor(() => expect(screen.getByText('No log lines yet')).toBeTruthy());
+  });
+});
+
+describe('log viewer', () => {
+  const lines = [line(1, { message: 'job started' }), line(2, { message: 'umap fit', fields: { epochs: 200 } }), line(3, { attempt: 2, message: 'job started' }),
+    line(4, { attempt: 2, level: 'ERROR', message: 'job failed', fields: { reason: 'STEP_FAILED' } })];
+  const byAttempt = (entry: RunLogEntry) => ({ key: String(entry.attempt), title: `Attempt ${entry.attempt}` });
+
+  it('keeps line numbers while searching and highlights the match', () => {
+    const { container } = render(<LogViewer lines={lines} error={null} loading={false} active={false} fileName="run"/>);
+    fireEvent.change(screen.getByLabelText('Search log'), { target: { value: 'EPOCHS' } });
+    const rows = container.querySelectorAll('.log-row');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].querySelector('.log-no')?.textContent).toBe('2');
+    expect(rows[0].querySelector('mark')?.textContent).toBe('epochs');
+    expect(screen.getByText('1 match')).toBeTruthy();
+  });
+
+  it('groups lines by attempt, collapses a group and filters by level', () => {
+    const { container } = render(<LogViewer lines={lines} error={null} loading={false} active={false} fileName="run" groupOf={byAttempt}/>);
+    expect(screen.getByText('1 error')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Attempt 1/ }));
+    expect(screen.getByRole('button', { name: /Attempt 1/ }).getAttribute('aria-expanded')).toBe('false');
+    expect([...container.querySelectorAll('.log-message')].map(el => el.textContent)).toEqual(['job started', 'job failed reason=STEP_FAILED']);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'ERROR' } });
+    expect([...container.querySelectorAll('.log-no')].map(el => el.textContent)).toEqual(['4']);
+  });
+
+  it('says why the log is empty', () => {
+    render(<LogViewer lines={[]} error={null} loading={false} active={false} fileName="run" emptyText="Not started yet."/>);
+    expect(screen.getByText('Not started yet.')).toBeTruthy();
   });
 });

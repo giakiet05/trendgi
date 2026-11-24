@@ -198,6 +198,12 @@ class AnalyzeTopicsStep:
                 clear_reanalysis(db[TOPICS], topic)
                 counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id)
                 counts["topics_analyzed"] += 1
+                logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
+                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"),
+                                                     "reason": "requested" if requested else "new" if not analysis else "members changed",
+                                                     "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
+                if stored.get("description_status") == "REFUSED" or "REFUSED" in (stored.get("judgement_status") or {}).values():
+                    logger.warning("model refused part of a topic analysis", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
                 counts["llm_input_tokens"] += result.usage["input_tokens"]
                 counts["llm_output_tokens"] += result.usage["output_tokens"]
                 self._count(counts, stored)

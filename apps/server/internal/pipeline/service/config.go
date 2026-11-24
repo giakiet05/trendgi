@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 	"github.com/google/uuid"
@@ -13,18 +14,24 @@ const configHistoryLimit = 100
 // currentParameters returns a copy of the parameters new runs snapshot: the stored configuration when a
 // config store is set, else the environment values. Nil means the Processing stage is disabled.
 func (s *Service) currentParameters(ctx context.Context) (*model.ProcessingParameters, error) {
+	parameters, _, err := s.currentSnapshot(ctx)
+	return parameters, err
+}
+
+// currentSnapshot is currentParameters plus the configuration revision they come from (0 without a config store).
+func (s *Service) currentSnapshot(ctx context.Context) (*model.ProcessingParameters, int64, error) {
 	if s.options.Processing == nil {
-		return nil, nil
+		return nil, 0, nil
 	}
 	if s.options.Config == nil {
 		snapshot := *s.options.Processing
-		return &snapshot, nil
+		return &snapshot, 0, nil
 	}
 	config, err := s.options.Config.Current(ctx, *s.options.Processing, s.now())
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return &config.Parameters, nil
+	return &config.Parameters, config.Revision, nil
 }
 
 // GetConfig returns the current processing configuration (seeded from the environment on first read).
@@ -65,6 +72,7 @@ func (s *Service) UpdateConfig(ctx context.Context, expectedRevision int64, chan
 	if err := s.options.Config.Update(ctx, expectedRevision, next, entry); err != nil {
 		return model.ProcessingConfig{}, err
 	}
+	s.publish(events.Event{Type: events.TypePipelineConfig})
 	s.logger.InfoContext(ctx, "processing config updated", "revision", next.Revision, "changes", len(applied))
 	return next, nil
 }

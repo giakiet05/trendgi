@@ -3,9 +3,9 @@ import { usePreferences } from '../app/context';
 import { request } from './client';
 import type { SystemInfo } from './contracts';
 
-/** Read the deployment's system mode (`GET /api/v1/system/info`). */
+/** Read the deployment's system mode (`GET /api/v1/admin/system/info`). */
 export async function fetchSystemInfo(signal?: AbortSignal): Promise<SystemInfo> {
-  return (await request<SystemInfo>('/api/v1/system/info', { signal })).data;
+  return (await request<SystemInfo>('/api/v1/admin/system/info', { signal })).data;
 }
 
 /**

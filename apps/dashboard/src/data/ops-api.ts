@@ -1,7 +1,7 @@
 import { request } from './client';
 import type { BacktestSeries, OffsetReset } from './contracts';
 
-const root = '/api/v1/pipeline';
+const root = '/api/v1/admin/pipeline';
 
 /** Body of an offset reset: a time (when events entered Kafka) or a position. */
 export interface ResetRequest { target: OffsetReset['target']; at?: string | null; reason?: string }
@@ -22,5 +22,5 @@ export const opsApi = {
   /** Create a backtest series (dev mode). */
   createBacktest: (body: { name: string; from: string; to: string; step_hours: number }) => resource<BacktestSeries>(`${root}/backtests`, { method: 'POST', body: JSON.stringify(body) }),
   /** Pause, resume or cancel a backtest series (dev mode). */
-  controlBacktest: (id: string, action: 'pause' | 'resume' | 'cancel') => resource<BacktestSeries>(`${root}/backtests/${encodeURIComponent(id)}/${action}`, { method: 'POST' }),
+  controlBacktest: (id: string, action: 'pause' | 'resume' | 'cancel' | 'retry') => resource<BacktestSeries>(`${root}/backtests/${encodeURIComponent(id)}/${action}`, { method: 'POST' }),
 };

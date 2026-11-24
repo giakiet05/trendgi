@@ -1,5 +1,7 @@
 package model
 
+import "time"
+
 // ServiceStatus describes private readiness independently from collection health.
 type ServiceStatus string
 
@@ -18,4 +20,6 @@ type ScraperSummary struct {
 	Config        *ScraperConfig
 	ServiceStatus ServiceStatus
 	LastRun       *ScraperRun
+	// NextRunAt is the next scheduled slot while the source and its schedule are enabled.
+	NextRunAt *time.Time
 }

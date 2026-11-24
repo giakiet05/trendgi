@@ -8,7 +8,7 @@ export interface ConfigApi {
   history(signal?: AbortSignal): Promise<ConfigRevision[]>;
 }
 
-const root = '/api/v1/pipeline/config';
+const root = '/api/v1/admin/pipeline/config';
 
 const live: ConfigApi = {
   get: async signal => (await request<ProcessingConfig>(root, { signal })).data,

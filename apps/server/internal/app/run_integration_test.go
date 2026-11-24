@@ -89,21 +89,21 @@ func TestAppRunFlow(t *testing.T) {
 	}
 	server := httptest.NewServer(application.server.Handler)
 	defer server.Close()
-	appSeedRequest(t, server, "POST", "/api/v1/scrapers/threads/seed-channels", `{"target_key":"example","display_name":"Example","is_active":true,"channel_config":null}`, 201)
-	appSeedRequest(t, server, "POST", "/api/v1/scrapers/threads/keywords", `{"query":"BIGBANG","is_active":true}`, 201)
-	data, location := appRunRequest(t, server, "POST", "/api/v1/scrapers/threads/runs", commandID, "", 202)
+	appSeedRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/seed-channels", `{"target_key":"example","display_name":"Example","is_active":true,"channel_config":null}`, 201)
+	appSeedRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/keywords", `{"query":"BIGBANG","is_active":true}`, 201)
+	data, location := appRunRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/runs", commandID, "", 202)
 	run := data["data"].(map[string]any)
 	id := run["id"].(string)
-	if run["status"] != "RUNNING" || location != "/api/v1/scrapers/runs/"+id || run["input"] != nil {
+	if run["status"] != "RUNNING" || location != "/api/v1/admin/scrapers/runs/"+id || run["input"] != nil {
 		t.Fatalf("unexpected run: %#v %s", run, location)
 	}
-	appRunRequest(t, server, "POST", "/api/v1/scrapers/threads/runs", "019a0000-0000-7000-8000-000000000003", "", 409)
-	appRunRequest(t, server, "POST", "/api/v1/scrapers/tiktok/runs", commandID, "", 409)
+	appRunRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/runs", "019a0000-0000-7000-8000-000000000003", "", 409)
+	appRunRequest(t, server, "POST", "/api/v1/admin/scrapers/tiktok/runs", commandID, "", 409)
 	// Replay must succeed even after disabling config and changing active targets.
 	if _, err := db.Collection("scraper_configs").UpdateByID(ctx, model.SourceThreads, bson.M{"$set": bson.M{"is_enabled": false}}); err != nil {
 		t.Fatal(err)
 	}
-	appRunRequest(t, server, "POST", "/api/v1/scrapers/threads/runs", commandID, "", 200)
+	appRunRequest(t, server, "POST", "/api/v1/admin/scrapers/threads/runs", commandID, "", 200)
 	if submissions.Load() != 1 {
 		t.Fatal("replay dispatched a second command")
 	}
@@ -132,7 +132,7 @@ func TestAppRunFlow(t *testing.T) {
 	if final["status"] != "COMPLETED" || final["health_status"] != "DEGRADED" || final["counts"].(map[string]any)["items_published"] != float64(4) {
 		t.Fatalf("final metadata: %#v", final)
 	}
-	listed, _ := appRunRequest(t, server, "GET", "/api/v1/scrapers/runs?filter[source]=threads&filter[status]=COMPLETED&page[size]=1", "", "", 200)
+	listed, _ := appRunRequest(t, server, "GET", "/api/v1/admin/scrapers/runs?filter[source]=threads&filter[status]=COMPLETED&page[size]=1", "", "", 200)
 	if len(listed["data"].([]any)) != 1 {
 		t.Fatal("run list missing completed record")
 	}
@@ -140,13 +140,13 @@ func TestAppRunFlow(t *testing.T) {
 		method, path, key, body string
 		status                  int
 	}{
-		{"POST", "/api/v1/scrapers/threads/runs", "", "", 400},
-		{"POST", "/api/v1/scrapers/threads/runs", "bad", "", 400},
-		{"POST", "/api/v1/scrapers/threads/runs", commandID, "{}", 400},
-		{"POST", "/api/v1/scrapers/unknown/runs", commandID, "", 404},
-		{"GET", "/api/v1/scrapers/runs/bad", "", "", 400},
-		{"GET", "/api/v1/scrapers/runs/019a0000-0000-7000-8000-000000000099", "", "", 404},
-		{"GET", "/api/v1/scrapers/runs?unknown=x", "", "", 400},
+		{"POST", "/api/v1/admin/scrapers/threads/runs", "", "", 400},
+		{"POST", "/api/v1/admin/scrapers/threads/runs", "bad", "", 400},
+		{"POST", "/api/v1/admin/scrapers/threads/runs", commandID, "{}", 400},
+		{"POST", "/api/v1/admin/scrapers/unknown/runs", commandID, "", 404},
+		{"GET", "/api/v1/admin/scrapers/runs/bad", "", "", 400},
+		{"GET", "/api/v1/admin/scrapers/runs/019a0000-0000-7000-8000-000000000099", "", "", 404},
+		{"GET", "/api/v1/admin/scrapers/runs?unknown=x", "", "", 400},
 		{"GET", location, "", "{}", 400},
 	} {
 		appRunRequest(t, server, test.method, test.path, test.key, test.body, test.status)

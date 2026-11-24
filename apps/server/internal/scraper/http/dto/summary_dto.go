@@ -11,6 +11,7 @@ type SummaryResponse struct {
 	Revision      *int64              `json:"revision"`
 	ServiceStatus model.ServiceStatus `json:"service_status"`
 	LastRun       *RunResponse        `json:"last_run"`
+	NextRunAt     *string             `json:"next_run_at"`
 }
 
 // NewSummaryResponse maps bounded configuration and run projections to JSON.
@@ -27,5 +28,6 @@ func NewSummaryResponse(item model.ScraperSummary) SummaryResponse {
 		run := NewRunResponse(*item.LastRun)
 		result.LastRun = &run
 	}
+	result.NextRunAt = optionalRunTime(item.NextRunAt)
 	return result
 }

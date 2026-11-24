@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
+	"github.com/giakiet05/thesis/apps/server/internal/overview"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -31,6 +33,9 @@ type Application struct {
 	pipeline        *pipeline.Module
 }
 
+// eventHeartbeat is how often an idle event stream sends a comment line.
+const eventHeartbeat = 15 * time.Second
+
 // New builds an Application from validated configuration and shared dependencies.
 func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	if logger == nil {
@@ -48,13 +53,14 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		return nil, fmt.Errorf("connect MongoDB: %w", err)
 	}
 
-	scraperModule, err := scraper.NewModule(mongoClient.Database(), logger, cfg.Scrapers)
+	hub := events.NewHub(logger)
+	scraperModule, err := scraper.NewModule(mongoClient.Database(), logger, cfg.Scrapers, hub)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build scraper module: %w", err))
 	}
 
-	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Processing, cfg.Scrapers, cfg.Mode == config.ModeDev)
+	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Processing, cfg.Scrapers, cfg.Mode == config.ModeDev, hub)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build pipeline module: %w", err))
@@ -84,8 +90,19 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build HTTP router: %w", err),
 		)
 	}
-	api := router.Group("/api/v1")
+	api := router.Group("/api/v1/admin")
 	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode)})
+	// Change notices for dashboards (v0.6 round 2, ADR-0022); the heartbeat keeps proxies from closing idle streams.
+	api.GET("/events", hub.Handler(eventHeartbeat))
+	overviewRepository, err := overview.NewRepository(mongoClient.Database())
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("build overview repository: %w", err))
+	}
+	overviewHandler, err := overview.NewHandler(overviewRepository, logger)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("build overview handler: %w", err))
+	}
+	api.GET("/overview", overviewHandler.Get)
 	if err := scraperModule.RegisterRoutes(api.Group("/scrapers")); err != nil {
 		return nil, closeMongoAfterBuildFailure(
 			mongoClient,

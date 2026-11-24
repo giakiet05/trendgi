@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Pause, Play, Plus, Square } from 'lucide-react';
+import { Pause, Play, Plus, RotateCcw, Square } from 'lucide-react';
 import { opsApi } from '../../data/ops-api';
 import { useDevMode } from '../../data/system-api';
 import type { BacktestSeries } from '../../data/contracts';
@@ -26,7 +26,7 @@ export function BacktestsPage() {
   const [open, setOpen] = useState(false);
   const series = useQuery({ queryKey: ['pipeline', 'backtests'], queryFn: ({ signal }) => opsApi.backtests(signal), enabled: dev,
     refetchInterval: query => visible && query.state.data?.some(item => item.status === 'RUNNING') ? POLL_MS : false });
-  const control = useMutation({ mutationFn: ({ id, action }: { id: string; action: 'pause' | 'resume' | 'cancel' }) => opsApi.controlBacktest(id, action),
+  const control = useMutation({ mutationFn: ({ id, action }: { id: string; action: 'pause' | 'resume' | 'cancel' | 'retry' }) => opsApi.controlBacktest(id, action),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ['pipeline'] }); } });
   if (!dev) return <><PageHeading title="Backtests" description="Development-only feature."/><Notice>Backtests are available only when the backend runs in dev mode (APP_MODE=dev).</Notice></>;
   return <>
@@ -45,7 +45,7 @@ export function BacktestsPage() {
 }
 
 /** One series with its progress, controls and a link to its results on the user pages. */
-function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: boolean; onControl: (action: 'pause' | 'resume' | 'cancel') => void }) {
+function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: boolean; onControl: (action: 'pause' | 'resume' | 'cancel' | 'retry') => void }) {
   const open = series.status === 'RUNNING' || series.status === 'PAUSED';
   return <tr>
     <td><strong>{series.name}</strong><small className="block muted">every {series.step_hours}h{series.error ? ` · ${series.error}` : ''}</small></td>
@@ -54,9 +54,10 @@ function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: 
     <td className="muted nowrap"><Time value={series.from}/> → <Time value={series.to}/></td>
     <td className="muted nowrap"><Time value={series.created_at}/></td>
     <td><div className="row-actions">
-      <Link className="button secondary" to={`/user/trends?namespace=${encodeURIComponent(series.name)}`}>View results</Link>
+      <Link className="button secondary" to={`/admin/trends?namespace=${encodeURIComponent(series.name)}`}>View results</Link>
       {series.status === 'RUNNING' && <Button variant="secondary" disabled={busy} onClick={() => onControl('pause')}><Pause size={15}/>Pause</Button>}
       {series.status === 'PAUSED' && <Button variant="secondary" disabled={busy} onClick={() => onControl('resume')}><Play size={15}/>Resume</Button>}
+      {series.status === 'FAILED' && <Button variant="secondary" disabled={busy} onClick={() => onControl('retry')} title="Retry the run the series stopped at, then continue the series"><RotateCcw size={15}/>Retry</Button>}
       {open && <Button variant="secondary" disabled={busy} onClick={() => onControl('cancel')}><Square size={15}/>Cancel</Button>}
     </div></td>
   </tr>;

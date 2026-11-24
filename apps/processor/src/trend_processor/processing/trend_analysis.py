@@ -23,6 +23,8 @@ from trend_processor.processing.topic_analysis import (
     sum_usage,
 )
 
+# Retries of one LLM call on connection errors, timeouts, 429 and 5xx; a backtest series once stopped on one drop.
+LLM_MAX_RETRIES = 6
 PROMPT_VERSION = "trend-analysis-v2"
 SCHEMA_VERSION = 1
 SENTIMENT_LEVELS = ("POSITIVE", "NEUTRAL", "NEGATIVE")
@@ -316,7 +318,8 @@ class OpenAITrendAnalyzer:
         if self._client is None:
             from openai import OpenAI
 
-            self._client = OpenAI(timeout=float(self._settings.timeout_seconds))
+            # A dropped connection must not fail the whole step: the SDK retries with backoff (default only 2).
+            self._client = OpenAI(timeout=float(self._settings.timeout_seconds), max_retries=LLM_MAX_RETRIES)
         return self._client
 
 

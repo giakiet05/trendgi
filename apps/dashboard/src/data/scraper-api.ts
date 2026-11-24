@@ -25,7 +25,7 @@ export interface ScraperApi {
 
 /** Read one canonical success envelope without exposing transport data to pages. */
 async function resource<T>(path: string, init?: RequestInit): Promise<T> { return (await request<T>(path, init)).data; }
-const root = '/api/v1/scrapers';
+const root = '/api/v1/admin/scrapers';
 const live: ScraperApi = {
   summaries: signal => resource(root, { signal }),
   config: (source, signal) => resource(`${root}/${source}/config`, { signal }),

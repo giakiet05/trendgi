@@ -1,7 +1,7 @@
 /** The four canonical ingestion sources shared with the server contract. */
 export type Source = 'threads' | 'tiktok' | 'youtube' | 'news';
 export const sources: Source[] = ['threads', 'tiktok', 'youtube', 'news'];
-export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', news: 'News / RSS' };
+export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', news: 'News' };
 export type DataMode = 'hybrid' | 'demo';
 export type RunTargetScope = 'ALL' | 'SEEDS' | 'KEYWORDS';
 export const runScopeNames: Record<RunTargetScope, string> = { ALL: 'Seeds + keywords', SEEDS: 'Seeds only', KEYWORDS: 'Keywords only' };
@@ -17,8 +17,8 @@ export interface ScraperConfig { source: Source; is_enabled: boolean; schedule: 
 /** Safe startup defaults observed through the backend, not an active run snapshot. */
 export interface RuntimeConfig { source: Source; defaults: RuntimeValues; observed_at: string }
 export interface RunCounts { media_discovered?: number | null; media_stored?: number | null; media_failed?: number | null; media_bytes_stored?: number | null; items_media_incomplete?: number | null; targets_requested: number; targets_failed: number; items_published: number }
-export interface ScraperRun { control_revision?: number; control_action?: string; acknowledged_control_revision?: number; control_requested_at?: string | null; target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: 'MANUAL' | 'SCHEDULED'; scheduled_for?: string | null; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; counts: RunCounts; error: { code: string; message: string } | null }
-export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null }
+export interface ScraperRun { control_revision?: number; control_action?: string; acknowledged_control_revision?: number; control_requested_at?: string | null; target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: 'MANUAL' | 'SCHEDULED'; scheduled_for?: string | null; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; counts: RunCounts; error: { code: string; message: string } | null; options?: RuntimeValues | null; targets?: { seeds: number; keywords: number } }
+export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
 export interface Seed { id: string; source: Source; target_key: string; display_name: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
 export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: { type: 'USER' | 'TOPIC'; topic_id: string | null }; created_at: string; updated_at: string }
@@ -28,7 +28,7 @@ export type KeywordInput = Pick<Keyword, 'query' | 'is_active'>;
 export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
-/** A search query the Processor proposed from a coherent event topic (`/api/v1/keyword-proposals`); admins approve or reject it. */
+/** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
 export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[] }
 export interface PageMeta { number: number; size: number; total_items: number; total_pages: number }
 export interface Page<T> { items: T[]; page: PageMeta }
@@ -96,9 +96,9 @@ export type TrendLabelValue = 'CONFIRMED' | 'FALSE_ALARM';
 export interface TrendLabel { value: TrendLabelValue; note: string; at: string }
 /** Subject kind of a manual action. */
 export type ActionSubject = 'TOPIC' | 'TREND';
-/** One manual action with the state before and after it (`GET /api/v1/analytics/actions`), newest first. */
+/** One manual action with the state before and after it (`GET /api/v1/admin/analytics/actions`), newest first. */
 export interface ManualAction { id: string; subject: ActionSubject; subject_id: string; action: string; reason: string | null; note: string | null; before: unknown; after: unknown; at: string }
-/** Pipeline runs mirror `/api/v1/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
+/** Pipeline runs mirror `/api/v1/admin/pipeline`: the Backend orchestrates, the Processor worker runs one step at a time. */
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
 export type PipelineStage = 'PREPROCESSING' | 'PROCESSING';
@@ -114,7 +114,7 @@ export interface Offset { topic: string; partition: number; start_offset: number
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
 export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
 export interface PipelineStep { name: PipelineStepName; status: StepStatus; attempts: StepAttempt[] }
-export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
+export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
 export interface DocumentFlags { empty_text: boolean; short_text: boolean }
 export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; text_parts: { part: 'title' | 'text' | 'transcript' | 'ocr' | 'tags'; observation_id: string; chars?: number; truncated?: boolean }[]; char_length: number; flags: DocumentFlags; built_by_run_id: string; built_at: string }
 export interface ContentItem { id: string; source: Source; external_id: string; content_type: string; canonical_url: string; published_at: string | null; author_external_id: string | null; first_seen_at: string; last_seen_at: string; observation_count: number; latest_observation_id: string }
@@ -154,6 +154,12 @@ export interface RunLogQuery { after?: string; step?: string; target?: string; l
 export interface ConfigField { key: string; group: 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
 export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
+/** Automatic INGEST schedule owned by the server (v0.6 round 0); `next_run_at` is null while disabled. */
+export interface IngestSchedule { revision: number; enabled: boolean; anchor_time: string; interval_minutes: number; timezone: string; updated_at: string; next_run_at: string | null }
+/** One analytics reset (v0.6 round 1, dev mode): its scope and the documents each collection lost. */
+export interface AnalyticsReset { id: string; at: string; include_backtests: boolean; deleted: Record<string, number> }
+/** The window an EVALUATE run at T needs to cluster every stored document. */
+export interface ReclusterPreview { evaluated_at: string; earliest: string | null; window_hours: number; documents: number; missing_vectors: number; preprocessing_version: string; stored_versions: Record<string, number> }
 /** One configuration revision with what changed. */
 export interface ConfigRevision { id: string; revision: number; changes: { key: string; before: unknown; after: unknown }[]; note: string; at: string }
 /** Spread numbers of a trend from EVALUATE_TRENDS (v0.5 round 3); shares are 0–1, null when unknown. */

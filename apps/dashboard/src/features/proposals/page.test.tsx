@@ -19,7 +19,7 @@ describe('keyword proposals page', () => {
     const user = userEvent.setup(), proposal = demoSnapshot().proposals.find(p => p.status === 'PENDING')!, approve = vi.spyOn(proposalApi('demo'), 'approve');
     mount();
     const row = (await screen.findByText(proposal.query)).closest('tr')!;
-    expect(within(row).getByRole('link', { name: proposal.topic_name })).toHaveAttribute('href', `/user/topics/${proposal.topic_id}`);
+    expect(within(row).getByRole('link', { name: proposal.topic_name })).toHaveAttribute('href', `/admin/topics/${proposal.topic_id}`);
     await user.click(within(row).getByLabelText(`TikTok for ${proposal.query}`));
     await user.click(within(row).getByRole('button', { name: `Approve ${proposal.query}` }));
     await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'youtube'], 0));

@@ -48,18 +48,18 @@ func TestRuntimeConfigHTTP(t *testing.T) {
 	}
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
-	if err := router.RegisterRuntimeConfigRoutes(engine.Group("/api/v1/scrapers/:source"), h); err != nil {
+	if err := router.RegisterRuntimeConfigRoutes(engine.Group("/api/v1/admin/scrapers/:source"), h); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
 		path, body string
 		status     int
 	}{
-		{"/api/v1/scrapers/news/runtime-config", "", 200},
-		{"/api/v1/scrapers/news/runtime-config?unknown=1", "", 400},
-		{"/api/v1/scrapers/news/runtime-config", "{}", 400},
-		{"/api/v1/scrapers/invalid/runtime-config", "", 404},
-		{"/api/v1/scrapers/threads/runtime-config", "", 503},
+		{"/api/v1/admin/scrapers/news/runtime-config", "", 200},
+		{"/api/v1/admin/scrapers/news/runtime-config?unknown=1", "", 400},
+		{"/api/v1/admin/scrapers/news/runtime-config", "{}", 400},
+		{"/api/v1/admin/scrapers/invalid/runtime-config", "", 404},
+		{"/api/v1/admin/scrapers/threads/runtime-config", "", 503},
 	} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", test.path, strings.NewReader(test.body)).WithContext(context.Background())

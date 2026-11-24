@@ -52,7 +52,7 @@ func (r *fakeKeywordRepository) Replace(_ context.Context, source model.Source, 
 func TestKeywordHTTPCreate(t *testing.T) {
 	for _, source := range []string{"threads", "tiktok", "youtube"} {
 		t.Run(source, func(t *testing.T) {
-			recorder := performConfigRequest(t, newKeywordHTTPRouter(t, &fakeKeywordRepository{}), http.MethodPost, "/api/v1/scrapers/"+source+"/keywords", `{"query":"  ĐẾN   VIỆT NAM ","is_active":false}`, "application/json")
+			recorder := performConfigRequest(t, newKeywordHTTPRouter(t, &fakeKeywordRepository{}), http.MethodPost, "/api/v1/admin/scrapers/"+source+"/keywords", `{"query":"  ĐẾN   VIỆT NAM ","is_active":false}`, "application/json")
 			if recorder.Code != 201 {
 				t.Fatalf("bad creation: %d %s", recorder.Code, recorder.Body.String())
 			}
@@ -62,7 +62,7 @@ func TestKeywordHTTPCreate(t *testing.T) {
 			if data["query"] != "đến việt nam" || data["source"] != source || data["is_active"] != false || origin["type"] != "USER" || origin["topic_id"] != nil || data["created_at"] != data["updated_at"] || body["success"] != true {
 				t.Fatalf("unexpected payload: %#v", body)
 			}
-			if recorder.Header().Get("Location") != "/api/v1/scrapers/"+source+"/keywords/"+data["id"].(string) || recorder.Header().Get("X-Request-ID") == "" {
+			if recorder.Header().Get("Location") != "/api/v1/admin/scrapers/"+source+"/keywords/"+data["id"].(string) || recorder.Header().Get("X-Request-ID") == "" {
 				t.Fatal("missing location or request ID")
 			}
 			if _, exists := data["_id"]; exists {
@@ -101,7 +101,7 @@ func TestKeywordHTTPRejectsInput(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			repository := &fakeKeywordRepository{}
-			recorder := performConfigRequest(t, newKeywordHTTPRouter(t, repository), test.method, "/api/v1/scrapers/"+test.source+"/keywords"+test.suffix, test.body, test.media)
+			recorder := performConfigRequest(t, newKeywordHTTPRouter(t, repository), test.method, "/api/v1/admin/scrapers/"+test.source+"/keywords"+test.suffix, test.body, test.media)
 			if recorder.Code != test.status || repository.calls != 0 {
 				t.Fatalf("expected %d/no calls, got %d/%d: %s", test.status, recorder.Code, repository.calls, recorder.Body.String())
 			}
@@ -119,7 +119,7 @@ func TestKeywordHTTPListAndReplace(t *testing.T) {
 	keyword := model.ScraperKeyword{ID: "019a0000-0000-7000-8000-000000000001", Source: model.SourceThreads, Query: "saved", Origin: model.KeywordOrigin{Type: model.KeywordOriginTopic, TopicID: &topicID}, CreatedAt: when, UpdatedAt: when}
 	repository := &fakeKeywordRepository{keyword: keyword, page: model.KeywordPage{Items: []model.ScraperKeyword{keyword}, TotalItems: 21}}
 	router := newKeywordHTTPRouter(t, repository)
-	recorder := performConfigRequest(t, router, "GET", "/api/v1/scrapers/threads/keywords?filter[is_active]=false&filter[origin]=TOPIC&page[number]=2&sort=-created_at", "", "")
+	recorder := performConfigRequest(t, router, "GET", "/api/v1/admin/scrapers/threads/keywords?filter[is_active]=false&filter[origin]=TOPIC&page[number]=2&sort=-created_at", "", "")
 	if recorder.Code != 200 || repository.options.Origin == nil || *repository.options.Origin != model.KeywordOriginTopic || !repository.options.Descending || repository.source != model.SourceThreads {
 		t.Fatalf("bad list: %s", recorder.Body.String())
 	}
@@ -127,7 +127,7 @@ func TestKeywordHTTPListAndReplace(t *testing.T) {
 	if page["number"] != float64(2) || page["total_pages"] != float64(2) {
 		t.Fatalf("bad page metadata: %#v", page)
 	}
-	recorder = performConfigRequest(t, router, "PUT", "/api/v1/scrapers/threads/keywords/"+keyword.ID, `{"query":" SAVED ","is_active":false}`, "application/json")
+	recorder = performConfigRequest(t, router, "PUT", "/api/v1/admin/scrapers/threads/keywords/"+keyword.ID, `{"query":" SAVED ","is_active":false}`, "application/json")
 	if recorder.Code != 200 || repository.id != keyword.ID || repository.replacement.Query != "saved" || repository.replacement.IsActive || recorder.Header().Get("Location") != "" {
 		t.Fatalf("bad replacement: %s", recorder.Body.String())
 	}
@@ -136,7 +136,7 @@ func TestKeywordHTTPListAndReplace(t *testing.T) {
 		t.Fatal("lost Topic provenance")
 	}
 	repository.page = model.KeywordPage{}
-	recorder = performConfigRequest(t, router, "GET", "/api/v1/scrapers/threads/keywords", "", "")
+	recorder = performConfigRequest(t, router, "GET", "/api/v1/admin/scrapers/threads/keywords", "", "")
 	if recorder.Code != 200 || len(decodeResponseBody(t, recorder)["data"].([]any)) != 0 {
 		t.Fatalf("empty page must be an array: %s", recorder.Body.String())
 	}
@@ -154,7 +154,7 @@ func TestKeywordHTTPPersistenceErrors(t *testing.T) {
 		{model.ErrDatabaseUnavailable, 503, "DATABASE_UNAVAILABLE"},
 		{errors.New("private database detail"), 500, "INTERNAL_SERVER_ERROR"},
 	} {
-		recorder := performConfigRequest(t, newKeywordHTTPRouter(t, &fakeKeywordRepository{err: test.err}), "PUT", "/api/v1/scrapers/threads/keywords/019a0000-0000-7000-8000-000000000001", `{"query":"x","is_active":true}`, "application/json")
+		recorder := performConfigRequest(t, newKeywordHTTPRouter(t, &fakeKeywordRepository{err: test.err}), "PUT", "/api/v1/admin/scrapers/threads/keywords/019a0000-0000-7000-8000-000000000001", `{"query":"x","is_active":true}`, "application/json")
 		if recorder.Code != test.status || decodeResponseBody(t, recorder)["error"].(map[string]any)["code"] != test.code {
 			t.Fatalf("bad mapping: %s", recorder.Body.String())
 		}
@@ -195,7 +195,7 @@ func newKeywordHTTPRouter(t *testing.T, repository scraperservice.KeywordReposit
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	router.Use(httpserver.RequestID())
-	if err := scraperrouter.RegisterKeywordRoutes(router.Group("/api/v1/scrapers/:source"), handler); err != nil {
+	if err := scraperrouter.RegisterKeywordRoutes(router.Group("/api/v1/admin/scrapers/:source"), handler); err != nil {
 		t.Fatal(err)
 	}
 	return router

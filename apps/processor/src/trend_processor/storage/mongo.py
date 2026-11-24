@@ -39,6 +39,10 @@ def ensure_indexes(db: Database) -> None:
         IndexModel([("kafka.topic", ASCENDING), ("kafka.partition", ASCENDING), ("kafka.offset", ASCENDING)],
                    unique=True, name="uq_kafka_coordinates"),
         IndexModel([("content_item_id", ASCENDING), ("collected_at", ASCENDING)], name="item_history"),
+        # Channel lookups of BUILD_DOCUMENTS (channel_signatures): without them every batch of channels scanned
+        # the whole collection, which took about 4 minutes on 67k observations (plan v0.6, S5).
+        IndexModel([("source", ASCENDING), ("author.external_id", ASCENDING)], name="channel_external_id"),
+        IndexModel([("source", ASCENDING), ("author.username", ASCENDING)], name="channel_username"),
     ])
     db[ITEMS].create_indexes([
         IndexModel([("source", ASCENDING), ("external_id", ASCENDING)], unique=True, name="uq_source_external_id"),

@@ -14,7 +14,8 @@ test.describe('run logs (v0.5 round 1)', () => {
     await page.goto('/admin/processing');
     const run = (await demoData(page)).pipelineRuns.find(r => r.status === 'FAILED')!;
     await page.goto(`/admin/processing/runs/${run.id}`);
-    const log = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: /· log$/ }) });
+    await page.locator('.run-nav-step').filter({ hasText: 'Failed' }).first().click();
+    const log = page.locator('.log-viewer');
     await expect(log.getByText('job failed')).toBeVisible();
     await log.getByText('Stack trace').click();
     await expect(log.locator('pre')).toContainText('StepError');

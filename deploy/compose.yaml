@@ -137,7 +137,9 @@ x-processing-environment: &processing-environment
 
   # Automatic INGEST (server): one INGEST run per slot, anchor + interval within each local day, the same
   # rules as scraper schedules. 01:00 + 6h runs at 01:00, 07:00, 13:00 and 19:00, one hour after scraper
-  # schedules anchored at 00:00 every 360 minutes. Empty PIPELINE_INGEST_INTERVAL turns it off.
+  # schedules anchored at 00:00 every 360 minutes. Empty PIPELINE_INGEST_INTERVAL seeds it switched off.
+  # Since v0.6 these values only seed the stored schedule on its first read; afterwards it is edited on the
+  # dashboard (Processing > Runs, "Automatic ingest") and changing them here has no effect.
   PIPELINE_INGEST_INTERVAL: "6h"
   PIPELINE_INGEST_ANCHOR: "01:00"
   PIPELINE_INGEST_TIMEZONE: "Asia/Ho_Chi_Minh"
@@ -150,7 +152,8 @@ services:
     environment: &server-environment
       <<: *processing-environment
       APP_ENV: production
-      # System mode (ADR-0020): "dev" exposes development-only features (backtest series); set APP_MODE=dev in deploy/.env.
+      # System mode (ADR-0020): "dev" exposes development-only features (backtest series). Deploy runs
+      # production; compose.dev.yaml makes the local stack dev.
       APP_MODE: ${APP_MODE:-production}
       MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user (deploy/scripts/provision-server.js) and set SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}

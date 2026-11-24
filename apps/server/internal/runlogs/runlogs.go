@@ -232,3 +232,20 @@ func (r *Repository) AppendScraper(ctx context.Context, runID string, lines []Sc
 	}
 	return nil
 }
+
+// LatestLineID returns the ID of the newest stored line of a run, or "" when it has none.
+//
+// The event watcher compares it between checks to announce new lines of active runs.
+func (r *Repository) LatestLineID(ctx context.Context, runID string) (string, error) {
+	var line struct {
+		ID bson.ObjectID `bson:"_id"`
+	}
+	err := r.collection.FindOne(ctx, bson.M{"run_id": runID}, options.FindOne().SetSort(bson.D{{Key: "_id", Value: -1}}).SetProjection(bson.M{"_id": 1})).Decode(&line)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("find latest run log line: %w", errors.Join(ErrDatabaseUnavailable, err))
+	}
+	return line.ID.Hex(), nil
+}

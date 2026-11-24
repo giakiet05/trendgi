@@ -7,12 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
-	"github.com/giakiet05/thesis/apps/server/internal/schedule"
 	"github.com/google/uuid"
 )
 
@@ -25,7 +26,7 @@ type RunStore interface {
 	Latest(context.Context) (*model.PipelineRun, error)
 	Active(context.Context) (*model.PipelineRun, error)
 	LatestCompletedIngest(context.Context) (*model.PipelineRun, error)
-	LatestEvaluatedAt(context.Context, string) (*time.Time, error)
+	LatestEvaluatedAt(context.Context, string, *time.Time) (*time.Time, error)
 	Save(context.Context, model.PipelineRun) (model.PipelineRun, error)
 	RequestControl(context.Context, string, int64, string, time.Time) (model.PipelineRun, error)
 	FindScheduled(context.Context, model.Kind, time.Time) (*model.PipelineRun, error)
@@ -61,6 +62,35 @@ type Options struct {
 	Backtests BacktestStore
 	// Config stores the editable processing configuration (v0.5 round 2); nil snapshots Processing as is.
 	Config ConfigStore
+	// Schedule stores the automatic INGEST schedule (v0.6 round 0); nil uses IngestDefaults as is.
+	Schedule ScheduleStore
+	// IngestDefaults seeds the stored schedule on its first read.
+	IngestDefaults model.IngestSchedule
+	// DevTools resets analytics and measures the re-cluster window (v0.6 round 1); nil disables both.
+	DevTools DevToolsStore
+	// Events announces schedule, configuration and analytics changes to dashboards (v0.6 round 2); nil sends nothing.
+	Events events.Publisher
+}
+
+// publish sends a change notice when an event publisher is configured.
+func (s *Service) publish(event events.Event) {
+	if s.options.Events != nil {
+		s.options.Events.Publish(event)
+	}
+}
+
+// DevToolsStore resets Processing-derived analytics and measures the documents a re-cluster would see.
+type DevToolsStore interface {
+	ResetAnalytics(ctx context.Context, id string, includeBacktests bool, at time.Time) (model.AnalyticsReset, error)
+	LatestResetAt(ctx context.Context) (*time.Time, error)
+	ListResets(ctx context.Context, limit int64) ([]model.AnalyticsReset, error)
+	ReclusterWindow(ctx context.Context, at *time.Time, now time.Time) (model.ReclusterPreview, error)
+}
+
+// ScheduleStore keeps the automatic INGEST schedule, seeded from the environment.
+type ScheduleStore interface {
+	Current(ctx context.Context, defaults model.IngestSchedule, now time.Time) (model.IngestSchedule, error)
+	Update(ctx context.Context, expectedRevision int64, next model.IngestSchedule) error
 }
 
 // ConfigStore keeps the current processing configuration, seeded from the environment, and its history.
@@ -79,6 +109,7 @@ type Service struct {
 	options Options
 	now     func() time.Time
 	newID   func() string
+	summary summaryCache
 }
 
 // New validates dependencies without performing I/O.
@@ -119,7 +150,11 @@ func (s *Service) CreateRunWithOverrides(ctx context.Context, commandID string, 
 		if s.options.Processing == nil {
 			return model.PipelineRun{}, false, model.ErrProcessingNotConfigured
 		}
-		latest, err := s.runs.LatestEvaluatedAt(ctx, "")
+		since, err := s.latestResetAt(ctx)
+		if err != nil {
+			return model.PipelineRun{}, false, err
+		}
+		latest, err := s.runs.LatestEvaluatedAt(ctx, "", since)
 		if err != nil {
 			return model.PipelineRun{}, false, err
 		}
@@ -127,21 +162,26 @@ func (s *Service) CreateRunWithOverrides(ctx context.Context, commandID string, 
 			return model.PipelineRun{}, false, model.ErrEvaluationOutOfOrder
 		}
 	}
-	parameters, err := s.currentParameters(ctx)
+	parameters, revision, err := s.currentSnapshot(ctx)
 	if err != nil {
 		return model.PipelineRun{}, false, err
 	}
+	var applied []model.ConfigChange
 	if len(overrides) > 0 {
 		if parameters == nil {
 			return model.PipelineRun{}, false, model.ErrProcessingNotConfigured
 		}
-		overridden, _, err := model.ApplyConfigChanges(*parameters, overrides)
+		overridden, changes, err := model.ApplyConfigChanges(*parameters, overrides)
 		if err != nil {
 			return model.PipelineRun{}, false, err
 		}
-		parameters = &overridden
+		parameters, applied = &overridden, changes
 	}
-	run, created, err := s.runs.Create(ctx, model.NewRun(s.newID(), commandID, kind, criteria, evaluatedAt, parameters, s.now()))
+	candidate := model.NewRun(s.newID(), commandID, kind, criteria, evaluatedAt, parameters, s.now())
+	if parameters != nil {
+		candidate.ConfigRevision, candidate.Overrides = revision, applied
+	}
+	run, created, err := s.runs.Create(ctx, candidate)
 	if err != nil {
 		return run, false, err
 	}
@@ -185,33 +225,59 @@ func (s *Service) CreateScheduledIngest(ctx context.Context, slot time.Time) (mo
 	return s.advanceBestEffort(ctx, run), true, nil
 }
 
-// RunIngestSchedule starts the latest INGEST slot of a plan, checking every interval until ctx is cancelled.
+// RunIngestSchedule starts the latest INGEST slot of the stored schedule, checking every interval until ctx is cancelled.
 //
-// Only the latest slot is considered, so slots missed while the server was down are not replayed;
-// a slot blocked by an unfinished run is retried on later checks.
-func (s *Service) RunIngestSchedule(ctx context.Context, plan schedule.Plan, interval time.Duration) {
+// The schedule is read on every check, so enabling, disabling or moving it applies without a restart.
+// Only the latest slot is considered, so slots missed while the server was down are not replayed; a slot
+// due before the schedule's last change is skipped, so enabling or moving it never starts a run at once.
+// A slot blocked by an unfinished run is retried on later checks.
+func (s *Service) RunIngestSchedule(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	var waiting time.Time
 	for {
-		slot := plan.Latest(s.now())
-		_, created, err := s.CreateScheduledIngest(ctx, slot)
-		switch {
-		case errors.Is(err, model.ErrRunAlreadyActive):
-			if !waiting.Equal(slot) {
-				waiting = slot
-				s.logger.InfoContext(ctx, "scheduled ingest waits for the active pipeline run", "slot", slot)
-			}
-		case err != nil && ctx.Err() == nil:
-			s.logger.ErrorContext(ctx, "scheduled ingest failed", "slot", slot, "error", err)
-		case created:
-			waiting = time.Time{}
-		}
+		s.checkIngestSchedule(ctx, &waiting)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+// checkIngestSchedule creates the due INGEST run of one check; waiting remembers the slot already
+// reported as blocked so the log is written once per slot.
+func (s *Service) checkIngestSchedule(ctx context.Context, waiting *time.Time) {
+	current, err := s.currentSchedule(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.logger.ErrorContext(ctx, "read ingest schedule failed", "error", err)
+		}
+		return
+	}
+	if !current.Enabled {
+		return
+	}
+	plan, err := current.Plan()
+	if err != nil {
+		s.logger.ErrorContext(ctx, "stored ingest schedule is invalid", "revision", current.Revision, "error", err)
+		return
+	}
+	slot := plan.Latest(s.now())
+	if slot.Before(current.UpdatedAt) {
+		return
+	}
+	_, created, err := s.CreateScheduledIngest(ctx, slot)
+	switch {
+	case errors.Is(err, model.ErrRunAlreadyActive):
+		if !waiting.Equal(slot) {
+			*waiting = slot
+			s.logger.InfoContext(ctx, "scheduled ingest waits for the active pipeline run", "slot", slot)
+		}
+	case err != nil && ctx.Err() == nil:
+		s.logger.ErrorContext(ctx, "scheduled ingest failed", "slot", slot, "error", err)
+	case created:
+		*waiting = time.Time{}
 	}
 }
 
@@ -279,15 +345,15 @@ func (s *Service) checkRetryable(ctx context.Context, id string) error {
 // Summary joins data volumes with the latest and active runs and the Kafka ingest backlog.
 // An unreachable worker or broker only marks the backlog unavailable.
 func (s *Service) Summary(ctx context.Context) (model.RunSummary, error) {
-	data, err := s.docs.Summary(ctx)
-	if err != nil {
-		return model.RunSummary{}, err
-	}
 	latest, err := s.runs.Latest(ctx)
 	if err != nil {
 		return model.RunSummary{}, err
 	}
 	active, err := s.runs.Active(ctx)
+	if err != nil {
+		return model.RunSummary{}, err
+	}
+	data, err := s.documentSummary(ctx, latest)
 	if err != nil {
 		return model.RunSummary{}, err
 	}
@@ -303,6 +369,38 @@ func (s *Service) Summary(ctx context.Context) (model.RunSummary, error) {
 	}
 	summary.Backlog = model.ComputeBacklog(marks, offsets)
 	return summary, nil
+}
+
+// summaryCacheTTL bounds how long the document counts of the summary are reused.
+const summaryCacheTTL = 30 * time.Second
+
+// summaryCache keeps the expensive part of the summary: the aggregation over every stored document.
+type summaryCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	key  string
+	data model.Summary
+}
+
+// documentSummary returns the document counts, aggregated at most every summaryCacheTTL or when the latest
+// run changed (a finished INGEST or REPROCESS changes them), so dashboards that reload the summary on every
+// event do not repeat the aggregation (plan v0.6, S4). Kafka watermarks stay live: they are cheap.
+func (s *Service) documentSummary(ctx context.Context, latest *model.PipelineRun) (model.Summary, error) {
+	key := ""
+	if latest != nil {
+		key = latest.ID + ":" + string(latest.Status)
+	}
+	s.summary.mu.Lock()
+	defer s.summary.mu.Unlock()
+	if !s.summary.at.IsZero() && s.summary.key == key && s.now().Sub(s.summary.at) < summaryCacheTTL {
+		return s.summary.data, nil
+	}
+	data, err := s.docs.Summary(ctx)
+	if err != nil {
+		return model.Summary{}, err
+	}
+	s.summary.at, s.summary.key, s.summary.data = s.now(), key, data
+	return data, nil
 }
 
 // ListDocuments passes through to the document reader.

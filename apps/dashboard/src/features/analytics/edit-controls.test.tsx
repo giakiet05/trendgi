@@ -7,7 +7,7 @@ describe('rename and reanalyze (v0.5 round 4)', () => {
   it('builds the requests and shows the user name over the generated one', () => {
     const state = createDemoState(), topic = state.topics[0], trend = state.trends[0];
     const rename = renameAction('topics', topic.id, '  Giá vàng  ');
-    expect([rename.method, rename.path, rename.body]).toEqual(['PUT', `/api/v1/analytics/topics/${encodeURIComponent(topic.id)}/name`, { name: 'Giá vàng' }]);
+    expect([rename.method, rename.path, rename.body]).toEqual(['PUT', `/api/v1/admin/analytics/topics/${encodeURIComponent(topic.id)}/name`, { name: 'Giá vàng' }]);
     const renamed = applyActionPlan(state, rename);
     expect(topicTitle(renamed.topics[0])).toBe('Giá vàng');
     const cleared = applyActionPlan(renamed, renameAction('topics', topic.id, null));
@@ -16,6 +16,6 @@ describe('rename and reanalyze (v0.5 round 4)', () => {
     expect(trendTitle(title.trends[0])).toBe('Olympia chung kết');
     const requested = applyActionPlan(state, reanalyzeAction('trends', trend.id));
     expect(requested.trends[0].reanalyze_requested_at).toBeTruthy();
-    expect(reanalyzeAction('topics', topic.id).path).toBe(`/api/v1/analytics/topics/${encodeURIComponent(topic.id)}/reanalyze`);
+    expect(reanalyzeAction('topics', topic.id).path).toBe(`/api/v1/admin/analytics/topics/${encodeURIComponent(topic.id)}/reanalyze`);
   });
 });

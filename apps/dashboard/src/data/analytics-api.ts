@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { usePreferences, useDemo } from '../app/context';
-import { useVisible } from '../lib/hooks';
 import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
 import { useDevMode } from './system-api';
@@ -11,13 +10,13 @@ import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, To
 export interface AnalyticsData { topics: Topic[]; trends: Trend[]; items: Item[]; updated_at: string | null }
 
 /**
- * Read the Backend snapshot written by the Processing stage (`GET /api/v1/analytics/snapshot`).
+ * Read the Backend snapshot written by the Processing stage (`GET /api/v1/admin/analytics/snapshot`).
  * @param signal Cancellation signal.
  * @param namespace Backtest series to read instead of live data (dev mode only).
  */
 export async function fetchAnalytics(signal?: AbortSignal, namespace?: string | null): Promise<AnalyticsData> {
   const query = namespace ? `?namespace=${encodeURIComponent(namespace)}` : '';
-  return (await request<AnalyticsData>(`/api/v1/analytics/snapshot${query}`, { signal })).data;
+  return (await request<AnalyticsData>(`/api/v1/admin/analytics/snapshot${query}`, { signal })).data;
 }
 
 /** The namespace the user pages read: the selected backtest series in dev mode, else null (live data). */
@@ -43,22 +42,19 @@ export async function setTopicCategory(mode: DataMode, topicId: string, category
     return override;
   }
   const response = await request<{ topic_id: string; category_override: TopicCategoryOverride | null }>(
-    `/api/v1/analytics/topics/${encodeURIComponent(topicId)}/category`,
+    `/api/v1/admin/analytics/topics/${encodeURIComponent(topicId)}/category`,
     { method: 'PATCH', body: JSON.stringify({ category }) },
   );
   return response.data.category_override;
 }
-
-const REFRESH_MS = 60_000;
 
 /**
  * Analytics data for the user pages: synthetic demo data in demo mode, the live snapshot in hybrid mode.
  * `data` is undefined while the live snapshot loads or failed; render `query` with QueryState then.
  */
 export function useAnalytics(): { data: AnalyticsData | undefined; query: Pick<UseQueryResult<unknown>, 'isPending' | 'error' | 'refetch'>; live: boolean } {
-  const { mode } = usePreferences(), demo = useDemo(), visible = useVisible(), namespace = useActiveNamespace();
-  const query = useQuery({ queryKey: ['analytics', 'snapshot', namespace], queryFn: ({ signal }) => fetchAnalytics(signal, namespace), enabled: mode === 'hybrid',
-    refetchInterval: mode === 'hybrid' && visible ? REFRESH_MS : false });
+  const { mode } = usePreferences(), demo = useDemo(), namespace = useActiveNamespace();
+  const query = useQuery({ queryKey: ['analytics', 'snapshot', namespace], queryFn: ({ signal }) => fetchAnalytics(signal, namespace), enabled: mode === 'hybrid' });
   if (mode === 'demo') {
     return { data: { topics: demo.topics, trends: demo.trends, items: demo.items, updated_at: demo.updated_at }, query, live: false };
   }
@@ -83,7 +79,7 @@ export function useUpdateTopicCategory() {
 }
 
 /** Link that downloads every trend label as CSV (live mode only). */
-export const trendLabelsCsvUrl = '/api/v1/analytics/trend-labels.csv';
+export const trendLabelsCsvUrl = '/api/v1/admin/analytics/trend-labels.csv';
 
 /**
  * One manual action on a topic or trend: the backend request to send in live mode, and the same change applied locally
@@ -103,7 +99,7 @@ export function applyActionPlan<T extends { topics: Topic[]; trends: Trend[] }>(
   return { ...data, trends: data.trends.map(trend => trend.id === plan.id ? plan.patch(trend) : trend) };
 }
 
-const analyticsPath = (collection: 'topics' | 'trends', id: string, action: string) => `/api/v1/analytics/${collection}/${encodeURIComponent(id)}/${action}`;
+const analyticsPath = (collection: 'topics' | 'trends', id: string, action: string) => `/api/v1/admin/analytics/${collection}/${encodeURIComponent(id)}/${action}`;
 
 /**
  * Hide a topic from the Event/General/Noise lists.
@@ -203,12 +199,12 @@ export function useAnalyticsAction() {
 }
 
 /**
- * Manual action history of one topic or trend, newest first (`GET /api/v1/analytics/actions`).
+ * Manual action history of one topic or trend, newest first (`GET /api/v1/admin/analytics/actions`).
  * @param signal Cancellation signal.
  * @param subjectId Topic or trend identifier.
  */
 export async function fetchActions(subjectId: string, signal?: AbortSignal): Promise<ManualAction[]> {
-  return (await request<ManualAction[]>(`/api/v1/analytics/actions?subject_id=${encodeURIComponent(subjectId)}`, { signal })).data;
+  return (await request<ManualAction[]>(`/api/v1/admin/analytics/actions?subject_id=${encodeURIComponent(subjectId)}`, { signal })).data;
 }
 
 /** Action history of a subject; only queried in hybrid mode because demo actions are not logged. @param subjectId Topic or trend identifier. */

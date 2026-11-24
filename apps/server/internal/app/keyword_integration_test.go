@@ -44,7 +44,7 @@ func TestAppKeywordFlow(t *testing.T) {
 	}
 	server := httptest.NewServer(application.server.Handler)
 	t.Cleanup(server.Close)
-	path := "/api/v1/scrapers/threads/keywords"
+	path := "/api/v1/admin/scrapers/threads/keywords"
 	created, location := appSeedRequest(t, server, "POST", path, `{"query":"  BIGBANG   TOUR ","is_active":true}`, 201)
 	keyword := created["data"].(map[string]any)
 	id := keyword["id"].(string)
@@ -55,7 +55,7 @@ func TestAppKeywordFlow(t *testing.T) {
 	if duplicate["error"].(map[string]any)["code"] != "DUPLICATE_KEYWORD" {
 		t.Fatalf("duplicate not enforced: %#v", duplicate)
 	}
-	appSeedRequest(t, server, "POST", "/api/v1/scrapers/tiktok/keywords", `{"query":"BIGBANG TOUR","is_active":true}`, 201)
+	appSeedRequest(t, server, "POST", "/api/v1/admin/scrapers/tiktok/keywords", `{"query":"BIGBANG TOUR","is_active":true}`, 201)
 	listed, _ := appSeedRequest(t, server, "GET", path+"?filter[origin]=USER&filter[is_active]=true&page[size]=1", "", 200)
 	items := listed["data"].([]any)
 	if len(items) != 1 || items[0].(map[string]any)["created_at"] != keyword["created_at"] || listed["meta"].(map[string]any)["page"].(map[string]any)["total_items"] != float64(1) {
@@ -66,13 +66,13 @@ func TestAppKeywordFlow(t *testing.T) {
 	if data["id"] != id || data["source"] != "threads" || data["created_at"] != keyword["created_at"] || data["query"] != "new query" || data["is_active"] != false || data["origin"].(map[string]any)["type"] != "USER" {
 		t.Fatalf("immutable data changed: %#v", data)
 	}
-	appSeedRequest(t, server, "PUT", "/api/v1/scrapers/tiktok/keywords/"+id, `{"query":"x","is_active":true}`, 404)
+	appSeedRequest(t, server, "PUT", "/api/v1/admin/scrapers/tiktok/keywords/"+id, `{"query":"x","is_active":true}`, 404)
 	listed, _ = appSeedRequest(t, server, "GET", path+"?filter[is_active]=true", "", 200)
 	if len(listed["data"].([]any)) != 0 {
 		t.Fatal("inactive keyword included")
 	}
 	for _, method := range []string{"GET", "POST", "PUT"} {
-		newsPath := "/api/v1/scrapers/news/keywords"
+		newsPath := "/api/v1/admin/scrapers/news/keywords"
 		if method == "PUT" {
 			newsPath += "/" + id
 		}

@@ -116,7 +116,7 @@ func TestBacktestSeriesRunsInOrder(t *testing.T) {
 		t.Fatalf("unexpected evaluation times %v", times)
 	}
 	// Live evaluation order ignores series runs.
-	if latest, err := h.store.LatestEvaluatedAt(ctx, ""); err != nil || latest != nil {
+	if latest, err := h.store.LatestEvaluatedAt(ctx, "", nil); err != nil || latest != nil {
 		t.Fatalf("series runs must not count for live order, got %v %v", latest, err)
 	}
 }
@@ -145,6 +145,24 @@ func TestBacktestSeriesWaitsFailsAndCancels(t *testing.T) {
 	if failed := store.series[series.ID]; failed.Status != model.BacktestFailed || failed.Error == "" {
 		t.Fatalf("expected a failed series, got %+v", failed)
 	}
+	failedRun := store.series[series.ID].RunIDs[0]
+	if _, err := h.service.ControlBacktest(ctx, series.ID, BacktestResume); !errors.Is(err, model.ErrBacktestControlConflict) {
+		t.Fatalf("resume of a failed series must conflict, got %v", err)
+	}
+	retried, err := h.service.ControlBacktest(ctx, series.ID, BacktestRetry)
+	if err != nil || retried.Status != model.BacktestRunning || retried.ActiveRunID != failedRun || retried.Error != "" || retried.NextAt == nil {
+		t.Fatalf("retry must resume the series at its failed run: %+v %v", retried, err)
+	}
+	if run := h.store.runs[failedRun]; run.ControlAction != model.ActionRetry {
+		t.Fatalf("retrying the series must retry its failed run, got %q", run.ControlAction)
+	}
+	if _, err := h.service.ControlBacktest(ctx, series.ID, BacktestRetry); !errors.Is(err, model.ErrBacktestControlConflict) {
+		t.Fatalf("retry of a running series must conflict, got %v", err)
+	}
+	if _, err := h.service.ControlBacktest(ctx, series.ID, BacktestCancel); err != nil {
+		t.Fatalf("cancel the retried series: %v", err)
+	}
+	h.finish(failedRun, model.RunCancelled)
 
 	other, err := h.service.CreateBacktest(ctx, "cancelled", h.now.Add(-6*time.Hour), h.now, 6)
 	if err != nil {

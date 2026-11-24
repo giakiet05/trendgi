@@ -249,6 +249,9 @@ class EvaluateTrendsStep:
                 counts[f"detections_{detection.decision.lower()}"] += 1
                 # Human decisions win: a hidden, NOISE or recently dismissed topic opens no trend (plan v0.4 section 3.7).
                 opens = detection.decision == TRUE and gate.may_open
+                if detection.decision == TRUE and not gate.may_open:
+                    logger.info("detection held back by a manual decision", extra={"run_id": run_id, "step": "EVALUATE_TRENDS", "topic_id": topic_id,
+                                                                                    "topic": names.get(topic_id, {}).get("name"), "suppressed": gate.suppressed})
                 counts["topics_suppressed_manual"] += gate.suppressed
                 state = open_trends.get(topic_id)
                 streak = inactive_streak_after(state.inactive_streak if state else 0, signals)
@@ -289,6 +292,13 @@ class EvaluateTrendsStep:
                         reasons = [*reasons, "REVIVED"]
                     counts["trends_created"] += created
                     counts[f"trends_{status.lower()}"] += 1
+                    before_status = None if created else state.status
+                    if created or before_status != status:
+                        logger.info("trend opened" if created else "trend changed state",
+                                    extra={"run_id": run_id, "step": "EVALUATE_TRENDS", "trend_id": trend_id, "topic_id": topic_id,
+                                           "topic": names.get(topic_id, {}).get("name"), "status_before": before_status, "status": status,
+                                           "reasons": reasons, "z": None if detection.z is None else round(detection.z, 2),
+                                           "share_24h": round(lifecycle.share, 5) if lifecycle and lifecycle.share is not None else None})
                     topic = names.get(topic_id, {})
                     evidence = list(dict.fromkeys(topic.get("representative_document_ids", []) + topic.get("sample_document_ids", [])))
                     trend_set = {"title": topic.get("name", topic_id), "status": status, "inactive_streak": streak,

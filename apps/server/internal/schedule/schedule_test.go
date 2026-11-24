@@ -56,3 +56,29 @@ func TestNewRejectsInvalidPlans(t *testing.T) {
 		}
 	}
 }
+
+// TestNextIsTheFollowingSlot moves within a day and rolls over to the next day's anchor.
+func TestNextIsTheFollowingSlot(t *testing.T) {
+	location, err := time.LoadLocation("Asia/Ho_Chi_Minh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(day, hour, minute int) time.Time { return time.Date(2026, 11, day, hour, minute, 0, 0, location) }
+	plan, err := New("Asia/Ho_Chi_Minh", "01:00", 6*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		now, want time.Time
+	}{
+		{"between slots", at(16, 8, 0), at(16, 13, 0)},
+		{"exactly on a slot", at(16, 13, 0), at(16, 19, 0)},
+		{"after the last slot of the day", at(16, 20, 0), at(17, 1, 0)},
+		{"before the anchor", at(16, 0, 30), at(16, 1, 0)},
+	} {
+		if got := plan.Next(tc.now); !got.Equal(tc.want) {
+			t.Errorf("%s: Next(%v) = %v, want %v", tc.name, tc.now, got.In(location), tc.want)
+		}
+	}
+}

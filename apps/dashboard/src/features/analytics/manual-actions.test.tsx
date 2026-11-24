@@ -19,9 +19,9 @@ function backend(state: DemoState, history: ManualAction[] = []) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    const data = url.startsWith('/api/v1/system/info') ? { mode: 'production' }
-      : url.startsWith('/api/v1/analytics/snapshot') ? { topics: state.topics, trends: state.trends, items: state.items, updated_at: state.updated_at }
-        : url.startsWith('/api/v1/analytics/actions') ? history
+    const data = url.startsWith('/api/v1/admin/system/info') ? { mode: 'production' }
+      : url.startsWith('/api/v1/admin/analytics/snapshot') ? { topics: state.topics, trends: state.trends, items: state.items, updated_at: state.updated_at }
+        : url.startsWith('/api/v1/admin/analytics/actions') ? history
           : {};
     return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
   }));
@@ -45,19 +45,19 @@ describe('topic hide', () => {
   it('sends the reason and note, moves the topic to Hidden, and unhides it', async () => {
     const state = createDemoState(), topic = state.topics[0], title = topic.analysis!.name!;
     const calls = backend(state);
-    renderAt('/user/topics', '/user/topics', <TopicsPage/>);
+    renderAt('/admin/topics', '/admin/topics', <TopicsPage/>);
     fireEvent.click(await screen.findByRole('button', { name: `Hide ${title}` }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'DUPLICATE' } });
     fireEvent.change(within(dialog).getByLabelText('Note'), { target: { value: '  same as metro topic ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hide topic' }));
-    await waitFor(() => expect(calls.find(call => call.url === `/api/v1/analytics/topics/${topic.id}/hide`)).toMatchObject({ method: 'POST', body: { reason: 'DUPLICATE', note: 'same as metro topic' } }));
+    await waitFor(() => expect(calls.find(call => call.url === `/api/v1/admin/analytics/topics/${topic.id}/hide`)).toMatchObject({ method: 'POST', body: { reason: 'DUPLICATE', note: 'same as metro topic' } }));
     await waitFor(() => expect(screen.queryByRole('link', { name: title })).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('tab', { name: /Hidden/ }));
     expect(await screen.findByRole('link', { name: title })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: `Unhide ${title}` }));
-    await waitFor(() => expect(calls.some(call => call.url === `/api/v1/analytics/topics/${topic.id}/unhide` && call.method === 'POST')).toBe(true));
+    await waitFor(() => expect(calls.some(call => call.url === `/api/v1/admin/analytics/topics/${topic.id}/unhide` && call.method === 'POST')).toBe(true));
     await waitFor(() => expect(screen.queryByRole('link', { name: title })).not.toBeInTheDocument());
   });
 
@@ -75,7 +75,7 @@ describe('trend review', () => {
     const state = createDemoState(), trend = state.trends[1];
     const history: ManualAction[] = [{ id: 'a1', subject: 'TREND', subject_id: trend.id, action: 'LABEL', reason: null, note: 'checked against news', before: null, after: { value: 'CONFIRMED' }, at: '2026-11-23T00:00:00Z' }];
     const calls = backend(state, history);
-    renderAt(`/user/trends/${trend.id}`, '/user/trends/:id', <TrendDetailPage/>);
+    renderAt(`/admin/trends/${trend.id}`, '/admin/trends/:id', <TrendDetailPage/>);
     expect(await screen.findByText('checked against news')).toBeInTheDocument();
     expect(screen.getByText('value: CONFIRMED')).toBeInTheDocument();
 
@@ -83,12 +83,12 @@ describe('trend review', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'NOT_AN_EVENT' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Dismiss trend' }));
-    await waitFor(() => expect(calls.find(call => call.url === `/api/v1/analytics/trends/${trend.id}/dismiss`)).toMatchObject({ method: 'POST', body: { reason: 'NOT_AN_EVENT' } }));
+    await waitFor(() => expect(calls.find(call => call.url === `/api/v1/admin/analytics/trends/${trend.id}/dismiss`)).toMatchObject({ method: 'POST', body: { reason: 'NOT_AN_EVENT' } }));
     expect(await screen.findByText(/Dismissed by user · Not an event/)).toBeInTheDocument();
-    expect(calls.filter(call => call.url.startsWith('/api/v1/analytics/actions')).length).toBeGreaterThan(1);
+    expect(calls.filter(call => call.url.startsWith('/api/v1/admin/analytics/actions')).length).toBeGreaterThan(1);
 
     fireEvent.click(screen.getByRole('button', { name: /Restore/ }));
-    await waitFor(() => expect(calls.some(call => call.url === `/api/v1/analytics/trends/${trend.id}/restore` && call.method === 'POST')).toBe(true));
+    await waitFor(() => expect(calls.some(call => call.url === `/api/v1/admin/analytics/trends/${trend.id}/restore` && call.method === 'POST')).toBe(true));
     expect(await screen.findByRole('button', { name: /^Dismiss$/ })).toBeInTheDocument();
     expect(screen.getAllByText('Rising').length).toBeGreaterThan(0);
   });
@@ -96,14 +96,14 @@ describe('trend review', () => {
   it('toggles the label on and off', async () => {
     const state = createDemoState(), trend = state.trends[1];
     const calls = backend(state);
-    renderAt(`/user/trends/${trend.id}`, '/user/trends/:id', <TrendDetailPage/>);
+    renderAt(`/admin/trends/${trend.id}`, '/admin/trends/:id', <TrendDetailPage/>);
     const confirm = await screen.findByRole('button', { name: /^Confirm$/ });
     expect(confirm).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(confirm);
     await waitFor(() => expect(screen.getByRole('button', { name: /^Confirm$/ })).toHaveAttribute('aria-pressed', 'true'));
     fireEvent.click(screen.getByRole('button', { name: /^Confirm$/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: /^Confirm$/ })).toHaveAttribute('aria-pressed', 'false'));
-    const labels = calls.filter(call => call.url === `/api/v1/analytics/trends/${trend.id}/label`);
+    const labels = calls.filter(call => call.url === `/api/v1/admin/analytics/trends/${trend.id}/label`);
     expect(labels.map(call => [call.method, call.body])).toEqual([['PUT', { value: 'CONFIRMED' }], ['PUT', { value: null }]]);
   });
 });
@@ -111,11 +111,11 @@ describe('trend review', () => {
 describe('trend list', () => {
   it('links the label export in live mode only', async () => {
     backend(createDemoState());
-    const { unmount } = renderAt('/user/trends', '/user/trends', <TrendsPage/>);
+    const { unmount } = renderAt('/admin/trends', '/admin/trends', <TrendsPage/>);
     expect(await screen.findByRole('link', { name: /Export labels/ })).toHaveAttribute('href', trendLabelsCsvUrl);
     unmount();
     localStorage.setItem('thesis.dashboard.mode', 'demo');
-    renderAt('/user/trends', '/user/trends', <TrendsPage/>);
+    renderAt('/admin/trends', '/admin/trends', <TrendsPage/>);
     expect(await screen.findByRole('heading', { name: 'Trends' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Export labels/ })).not.toBeInTheDocument();
   });

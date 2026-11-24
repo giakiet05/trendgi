@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/giakiet05/thesis/apps/server/internal/schedule"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
@@ -48,6 +50,7 @@ func (s *SummaryService) List(ctx context.Context) ([]model.ScraperSummary, erro
 			cfg, err := s.configs.FindBySource(ctx, source)
 			if err == nil {
 				item.Config = &cfg
+				item.NextRunAt = nextScheduledRun(cfg, time.Now())
 			} else if !errors.Is(err, model.ErrScraperNotFound) {
 				errorsBySource[index] = err
 				return
@@ -79,4 +82,17 @@ func (s *SummaryService) List(ctx context.Context) ([]model.ScraperSummary, erro
 		}
 	}
 	return items, nil
+}
+
+// nextScheduledRun returns the next slot of an enabled source with an enabled, valid schedule; nil otherwise.
+func nextScheduledRun(cfg model.ScraperConfig, now time.Time) *time.Time {
+	if !cfg.IsEnabled || !cfg.Schedule.IsEnabled {
+		return nil
+	}
+	plan, err := schedule.New(cfg.Schedule.Timezone, cfg.Schedule.AnchorTime, time.Duration(cfg.Schedule.IntervalMinutes)*time.Minute)
+	if err != nil {
+		return nil
+	}
+	next := plan.Next(now)
+	return &next
 }

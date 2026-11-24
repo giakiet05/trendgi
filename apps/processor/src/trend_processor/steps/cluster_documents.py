@@ -23,6 +23,13 @@ from trend_processor.worker.schemas import JobInput
 logger = logging.getLogger("trend_processor.steps.cluster_documents")
 
 
+# Display names of the clustering phases reported by `cluster_documents`.
+PHASE_NAMES = {"umap": "UMAP reduction", "hdbscan": "HDBSCAN clustering", "merge": "cluster merge", "keywords": "c-TF-IDF keywords"}
+# Warning thresholds: share of documents left as outliers, and share held by the largest cluster.
+OUTLIER_WARN_SHARE = 0.3
+LARGEST_WARN_SHARE = 0.25
+
+
 def cluster_row(cluster: Cluster, documents: list[EligibleDocument]) -> dict:
     """Describe one cluster for `run_clusters`.
 
@@ -89,12 +96,33 @@ class ClusterDocumentsStep:
             embeddings = load_matrix(db, documents, identity.key)
             context.checkpoint()
             started = time.perf_counter()
-            result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer)
+            log = {"run_id": run_id, "step": "CLUSTER_DOCUMENTS"}
+            logger.info("clustering started", extra={**log, "documents": len(documents), "umap_neighbors": params.umap_neighbors,
+                                                     "umap_components": params.umap_components, "min_cluster_size": params.min_cluster_size,
+                                                     "min_samples": params.min_samples, "seed": params.seed})
+            done: list[str] = []
+
+            def on_phase(phase: str, seconds: float) -> None:
+                done.append(phase)
+                logger.info(f"{PHASE_NAMES[phase]} done", extra={**log, "phase": phase, "seconds": round(seconds, 1)})
+                context.report_progress({"documents_clustered": len(documents), "phases_done": len(done)})
+
+            result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer, on_phase)
             context.checkpoint()
             labels = {document.id: label for document, label in zip(documents, result.labels, strict=True)}
             write_run_clusters(db, run_id, [cluster_row(cluster, documents) for cluster in result.clusters], labels)
         counts = {"documents_clustered": len(documents), "clusters": len(result.clusters),
                   "outliers": sum(1 for label in result.labels if label < 0)}
+        sizes = sorted((len(cluster.members) for cluster in result.clusters), reverse=True)
+        outlier_share = counts["outliers"] / len(documents) if documents else 0.0
+        largest_share = sizes[0] / len(documents) if sizes and documents else 0.0
         logger.info("documents clustered", extra={"run_id": run_id, "step": "CLUSTER_DOCUMENTS", "counts": counts,
-                                                  "seconds": round(time.perf_counter() - started, 1)})
+                                                  "largest_cluster": sizes[0] if sizes else 0, "smallest_cluster": sizes[-1] if sizes else 0,
+                                                  "outlier_share": round(outlier_share, 3), "seconds": round(time.perf_counter() - started, 1)})
+        if outlier_share > OUTLIER_WARN_SHARE:
+            logger.warning("many outliers", extra={"run_id": run_id, "step": "CLUSTER_DOCUMENTS", "outlier_share": round(outlier_share, 3),
+                                                   "hint": "lower min_cluster_size or min_samples to keep more documents in clusters"})
+        if largest_share > LARGEST_WARN_SHARE:
+            logger.warning("one cluster holds a large share of the documents", extra={"run_id": run_id, "step": "CLUSTER_DOCUMENTS",
+                                                                                      "largest_share": round(largest_share, 3)})
         return StepResult(counts, {"skipped_reason": result.skipped_reason} if result.skipped_reason else {})

@@ -18,6 +18,8 @@ const (
 	BacktestResume = "resume"
 	// BacktestCancel stops the series and cancels its active run.
 	BacktestCancel = "cancel"
+	// BacktestRetry retries the run a FAILED series stopped at and then continues the series (v0.6).
+	BacktestRetry = "retry"
 )
 
 // BacktestStore persists backtest series (ADR-0020).
@@ -93,6 +95,22 @@ func (s *Service) ControlBacktest(ctx context.Context, id, action string) (model
 		series.Status = model.BacktestPaused
 	case action == BacktestResume && series.Status == model.BacktestPaused:
 		series.Status = model.BacktestRunning
+	case action == BacktestRetry && series.Status == model.BacktestFailed && len(series.RunIDs) > 0:
+		// The series stopped at its newest run; retrying it keeps the namespace, so trend lifecycles go on unbroken.
+		runID := series.RunIDs[len(series.RunIDs)-1]
+		run, err := s.runs.FindByID(ctx, runID)
+		if err != nil {
+			return series, err
+		}
+		retried, err := s.Control(ctx, runID, model.ActionRetry, run.ControlRevision)
+		if err != nil {
+			return series, err
+		}
+		at := retried.EvaluatedAt
+		if at == nil && retried.Sealed != nil {
+			at = retried.Sealed.EvaluatedAt
+		}
+		series.Status, series.ActiveRunID, series.NextAt, series.FinishedAt, series.Error = model.BacktestRunning, runID, at, nil, ""
 	case action == BacktestCancel && series.IsOpen():
 		if series.ActiveRunID != "" {
 			if err := s.cancelRun(ctx, series.ActiveRunID); err != nil {
@@ -100,8 +118,8 @@ func (s *Service) ControlBacktest(ctx context.Context, id, action string) (model
 			}
 		}
 		series.Status, series.ActiveRunID, series.NextAt, series.FinishedAt = model.BacktestCancelled, "", nil, &now
-	case action != BacktestPause && action != BacktestResume && action != BacktestCancel:
-		return series, model.NewValidationError("action", "must be pause, resume or cancel")
+	case action != BacktestPause && action != BacktestResume && action != BacktestCancel && action != BacktestRetry:
+		return series, model.NewValidationError("action", "must be pause, resume, cancel or retry")
 	default:
 		return series, model.ErrBacktestControlConflict
 	}

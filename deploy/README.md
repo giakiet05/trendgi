@@ -33,12 +33,21 @@ service's `environment:` in `compose.yaml` so the change is reviewed and version
 ```bash
 cp deploy/.env.example deploy/.env   # then fill in the values
 cd deploy
-docker compose --profile dashboard --profile processor --profile scrapers up -d --build
+docker compose up -d --build
 ```
 
 `COMPOSE_FILE` in `deploy/.env` layers `compose.yaml`, `compose.override.yaml` and `compose.dev.yaml`,
-so commands run from `deploy/` need no `-f`. Profiles: `dashboard` (server, bootstrap, dashboard),
-`processor`, `scrapers` (scrapers and MinIO), `tools` (kafbat-ui, mongo-express), `lab` (lab-mongo).
+so commands run from `deploy/` need no `-f`, and `COMPOSE_PROFILES` makes a plain `up` start the whole
+toolkit. Profiles: `dashboard` (server, bootstrap, dashboard), `processor`, `scrapers` (scrapers and
+MinIO), `tools` (kafbat-ui, mongo-express), `lab` (lab-mongo). Narrow one command with `--profile`
+or `COMPOSE_PROFILES=dashboard docker compose up -d`.
+
+| URL (127.0.0.1 only) | Service |
+| --- | --- |
+| http://localhost:3090 | Dashboard (`DASHBOARD_PORT`) |
+| http://localhost:8081 | kafbat-ui (Kafka) |
+| http://localhost:9001 | MinIO console |
+| http://localhost:8082 | mongo-express, read-only (`MONGO_EXPRESS_PORT`) |
 The project name stays `deploy`, so existing volumes and the `deploy_backend` network are reused;
 Compose also creates `deploy_infra`, where Kafka, MongoDB and MinIO answer as on the deploy target.
 

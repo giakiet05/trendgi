@@ -64,7 +64,7 @@ func TestHandlerRoutesAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := gin.New()
-	api := router.Group("/api/v1")
+	api := router.Group("/api/v1/admin")
 	if err := RegisterRoutes(api.Group("/pipeline"), api.Group("/scrapers"), handler); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestHandlerRoutesAndErrors(t *testing.T) {
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 		return recorder
 	}
-	recorder := get("/api/v1/pipeline/runs/run-1/logs?step=EMBED_DOCUMENTS&level=warning&limit=20")
+	recorder := get("/api/v1/admin/pipeline/runs/run-1/logs?step=EMBED_DOCUMENTS&level=warning&limit=20")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body)
 	}
@@ -86,16 +86,16 @@ func TestHandlerRoutesAndErrors(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || len(body.Data.Items) != 1 || body.Data.Next != "a" {
 		t.Fatalf("unexpected body %s", recorder.Body)
 	}
-	if get("/api/v1/scrapers/runs/run-2/logs?target=user"); reader.query.Kind != KindScraper || reader.query.Target != "user" {
+	if get("/api/v1/admin/scrapers/runs/run-2/logs?target=user"); reader.query.Kind != KindScraper || reader.query.Target != "user" {
 		t.Fatalf("scraper route used %+v", reader.query)
 	}
-	for _, path := range []string{"/api/v1/pipeline/runs/run-1/logs?limit=x", "/api/v1/pipeline/runs/run-1/logs?after=zz"} {
+	for _, path := range []string{"/api/v1/admin/pipeline/runs/run-1/logs?limit=x", "/api/v1/admin/pipeline/runs/run-1/logs?after=zz"} {
 		if code := get(path).Code; code != http.StatusBadRequest {
 			t.Errorf("%s: expected 400, got %d", path, code)
 		}
 	}
 	reader.err = ErrDatabaseUnavailable
-	if code := get("/api/v1/pipeline/runs/run-1/logs").Code; code != http.StatusServiceUnavailable {
+	if code := get("/api/v1/admin/pipeline/runs/run-1/logs").Code; code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d", code)
 	}
 }
