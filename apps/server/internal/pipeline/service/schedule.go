@@ -69,4 +69,3 @@ func (s *Service) scheduleView(current model.IngestSchedule) model.IngestSchedul
 	view.NextRunAt = &next
 	return view
 }
-

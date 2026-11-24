@@ -149,21 +149,26 @@ func (s *Service) CreateRunWithOverrides(ctx context.Context, commandID string, 
 			return model.PipelineRun{}, false, model.ErrEvaluationOutOfOrder
 		}
 	}
-	parameters, err := s.currentParameters(ctx)
+	parameters, revision, err := s.currentSnapshot(ctx)
 	if err != nil {
 		return model.PipelineRun{}, false, err
 	}
+	var applied []model.ConfigChange
 	if len(overrides) > 0 {
 		if parameters == nil {
 			return model.PipelineRun{}, false, model.ErrProcessingNotConfigured
 		}
-		overridden, _, err := model.ApplyConfigChanges(*parameters, overrides)
+		overridden, changes, err := model.ApplyConfigChanges(*parameters, overrides)
 		if err != nil {
 			return model.PipelineRun{}, false, err
 		}
-		parameters = &overridden
+		parameters, applied = &overridden, changes
 	}
-	run, created, err := s.runs.Create(ctx, model.NewRun(s.newID(), commandID, kind, criteria, evaluatedAt, parameters, s.now()))
+	candidate := model.NewRun(s.newID(), commandID, kind, criteria, evaluatedAt, parameters, s.now())
+	if parameters != nil {
+		candidate.ConfigRevision, candidate.Overrides = revision, applied
+	}
+	run, created, err := s.runs.Create(ctx, candidate)
 	if err != nil {
 		return run, false, err
 	}

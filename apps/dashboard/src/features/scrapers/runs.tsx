@@ -3,7 +3,7 @@ import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, Copy, Image, ImageOff, RefreshCw, Target, Upload } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../app/context';
 import { scraperApi } from '../../data/scraper-api';
 import { runLogsApi } from '../../data/run-logs-api';
@@ -13,6 +13,7 @@ import { isActiveRun, sourceNames, sources, runScopeNames, type DataMode, type S
 import { Badge, BackLink, Button, Empty, Field, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time, statusNames } from '../../components/ui';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters, useVisible } from '../../lib/hooks';
+import { fieldLabels } from '../../lib/validation';
 
 /** Scope label of a run; News only has seeds. */
 function scopeLabel(run: ScraperRun): string { return run.source === 'news' ? 'Seeds only' : runScopeNames[run.target_scope || 'ALL']; }
@@ -120,7 +121,9 @@ export function RunDetailPage() {
           <dt>Trigger</dt><dd>{run.trigger === 'MANUAL' ? 'Manual' : 'Scheduled'}</dd>
           <dt>Target scope</dt><dd>{scopeLabel(run)}</dd>
           <dt>Config revision</dt><dd>{run.config_revision}</dd>
+          {run.targets && <><dt>Targets</dt><dd>{number(run.targets.seeds)} seed channels · {number(run.targets.keywords)} keywords</dd></>}
         </dl>
+        <RunSettings options={run.options}/>
         <details className="tech-details"><summary>Technical identifiers</summary><dl className="definition-list">
           <dt>Run ID</dt><dd><code>{run.id}</code><CopyId value={run.id}/></dd>
           <dt>Command ID</dt><dd><code>{run.command_id}</code><CopyId value={run.command_id}/></dd>
@@ -130,6 +133,18 @@ export function RunDetailPage() {
       </Panel>
     </>}</QueryState>
   </>;
+}
+
+/** Runtime settings frozen into the run at dispatch; settings left unset used the scraper's defaults. */
+export function RunSettings({ options }: { options: ScraperRun['options'] }) {
+  if (options === undefined) return null;
+  const entries = Object.entries(options ?? {}).filter(([, value]) => value !== null && value !== undefined);
+  return <div className="run-settings">
+    <h3>Run settings</h3>
+    {entries.length ? <dl className="definition-list">{entries.map(([key, value]) => <Fragment key={key}><dt>{fieldLabels[key] ?? key.replaceAll('_', ' ')}</dt><dd>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}</dd></Fragment>)}</dl>
+      : <p className="muted text-sm">No overrides at dispatch: the scraper used its own defaults.</p>}
+    <p className="muted text-sm">Frozen when the run started; later configuration changes do not affect it.</p>
+  </div>;
 }
 
 /** Targets on the left (outcome derived from their log lines), the selected target's or the whole run's log on the right. */

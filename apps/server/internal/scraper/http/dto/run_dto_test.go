@@ -49,3 +49,27 @@ func TestRunResponseHidesCommand(t *testing.T) {
 		t.Fatalf("legacy run lost its all-target scope: %s", data)
 	}
 }
+
+// TestRunResponseShowsFrozenOptions exposes the runtime options and target counts the run was dispatched with,
+// without the targets themselves.
+func TestRunResponseShowsFrozenOptions(t *testing.T) {
+	limit := 30
+	run := model.ScraperRun{Input: model.PollInput{
+		Options: &model.RuntimeOverrides{SeedItemLimit: &limit},
+		Targets: []model.PollTarget{{Kind: "SEED", TargetKey: "vnexpress"}, {Kind: "SEED", TargetKey: "tuoitre"}, {Kind: "KEYWORD", Query: "bão"}},
+	}}
+	data, err := json.Marshal(NewRunResponse(run))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"options":{"seed_item_limit":30}`) || !strings.Contains(string(data), `"targets":{"seeds":2,"keywords":1}`) {
+		t.Fatalf("options or target counts missing: %s", data)
+	}
+	if strings.Contains(string(data), "vnexpress") || strings.Contains(string(data), "bão") {
+		t.Fatal("frozen targets leaked")
+	}
+	data, err = json.Marshal(NewRunResponse(model.ScraperRun{}))
+	if err != nil || !strings.Contains(string(data), `"options":null`) {
+		t.Fatalf("runs without options must say null: %s %v", data, err)
+	}
+}

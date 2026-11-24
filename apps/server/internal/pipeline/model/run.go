@@ -208,19 +208,23 @@ type PipelineRun struct {
 	// EvaluatedAt is the requested evaluation time of an EVALUATE run.
 	EvaluatedAt *time.Time `bson:"evaluated_at"`
 	// Parameters is the Processing snapshot taken at creation; retries reuse it unchanged.
-	Parameters           *ProcessingParameters `bson:"parameters"`
-	Sealed               *Sealed               `bson:"sealed"`
-	PreprocessingVersion string                `bson:"preprocessing_version"`
-	Steps                []Step                `bson:"steps"`
-	ControlRevision      int64                 `bson:"control_revision"`
-	ControlAction        string                `bson:"control_action"`
-	ControlRequestedAt   *time.Time            `bson:"control_requested_at"`
-	Error                *RunError             `bson:"error"`
-	RequestedAt          time.Time             `bson:"requested_at"`
-	StartedAt            *time.Time            `bson:"started_at"`
-	FinishedAt           *time.Time            `bson:"finished_at"`
-	UpdatedAt            time.Time             `bson:"updated_at"`
-	Revision             int64                 `bson:"revision"`
+	Parameters *ProcessingParameters `bson:"parameters"`
+	// ConfigRevision is the stored processing configuration the snapshot came from (0: environment values, or a run before v0.6).
+	ConfigRevision int64 `bson:"config_revision,omitempty"`
+	// Overrides are the parameters this run replaced on top of that configuration, with both values.
+	Overrides            []ConfigChange `bson:"overrides,omitempty"`
+	Sealed               *Sealed        `bson:"sealed"`
+	PreprocessingVersion string         `bson:"preprocessing_version"`
+	Steps                []Step         `bson:"steps"`
+	ControlRevision      int64          `bson:"control_revision"`
+	ControlAction        string         `bson:"control_action"`
+	ControlRequestedAt   *time.Time     `bson:"control_requested_at"`
+	Error                *RunError      `bson:"error"`
+	RequestedAt          time.Time      `bson:"requested_at"`
+	StartedAt            *time.Time     `bson:"started_at"`
+	FinishedAt           *time.Time     `bson:"finished_at"`
+	UpdatedAt            time.Time      `bson:"updated_at"`
+	Revision             int64          `bson:"revision"`
 }
 
 // LockValue is the constant every run stores so a partial unique index admits one active run.

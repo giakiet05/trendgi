@@ -117,7 +117,7 @@ export function PipelinePage() {
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
         <div className="table-wrap"><table><thead><tr><th>Kind</th><th>Run</th><th>Status</th><th>Steps</th><th>Output</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
           {runs.data.items.map(run => { const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/processing/runs/${run.id}`}>
-            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{pipelineKindNames[run.kind]}</strong><small>{run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual'}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">{run.parameters.topic_namespace}</span></>}</small></div></div></td>
+            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{pipelineKindNames[run.kind]}</strong><small>{run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual'}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">{run.parameters.topic_namespace}</span></>}{run.overrides?.length ? <> · <span className="override-tag" title={run.overrides.map(change => change.key).join(', ')}>{run.overrides.length} override{run.overrides.length > 1 ? 's' : ''}</span></> : null}</small></div></div></td>
             <td><Link className="record-title mono" to={`/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link><small>{run.preprocessing_version ? `Preprocessing ${run.preprocessing_version}` : 'Version pending'}</small></td>
             <td><Badge value={run.status}/></td>
             <td><StepDots steps={steps}/></td>
@@ -333,6 +333,7 @@ function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string |
     </Panel>
     {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
     {showHighlights && <div className="run-highlights">{highlights.map(item => <div key={item.label}><strong>{number(item.value!)}</strong><span>{item.label}</span></div>)}</div>}
+    {run.parameters && <RunParameters run={run}/>}
     <Panel title={({ INGEST: 'Sealed Kafka input', REPROCESS: 'Reprocess window', EVALUATE: 'Evaluation time' } as const)[run.kind]} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>
       {run.kind === 'EVALUATE' ? <dl className="definition-list"><dt>Evaluated at (T)</dt><dd>{date(run.sealed?.evaluated_at ?? run.evaluated_at)}</dd></dl> : run.kind === 'INGEST' ? (run.sealed?.offsets.length ? <div className="table-wrap"><table><thead><tr><th>Source</th><th>Partition</th><th>Start</th><th>End (exclusive)</th><th className="numeric">Records</th></tr></thead><tbody>
         {run.sealed.offsets.map(o => { const source = sources.find(s => o.topic === `raw-${s}`); return <tr key={`${o.topic}-${o.partition}`}><td>{source ? <SourceBadge source={source}/> : <code>{o.topic}</code>}</td><td>{o.partition}</td><td>{number(o.start_offset)}</td><td>{number(o.end_offset)}</td><td className="numeric strong">{number(o.end_offset - o.start_offset)}</td></tr>; })}
@@ -344,6 +345,39 @@ function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string |
       {stepCounts(run, 'BUILD_DOCUMENTS') && <Link className="button secondary" to={`/admin/processing/documents?run_id=${run.id}`}><FileText size={15}/>Documents built by this run</Link>}
     </Panel>
   </>;
+}
+
+/** Read a dotted key (`detection.z_threshold`) from the nested parameter snapshot. */
+export function parameterValue(parameters: Record<string, unknown>, key: string): unknown {
+  return key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), parameters);
+}
+
+/** Display a parameter value; a missing value is the code default. */
+function showValue(value: unknown): string {
+  if (value === null || value === undefined) return 'default';
+  return typeof value === 'number' ? number(value) : String(value);
+}
+
+/**
+ * The processing parameters this run snapshotted, grouped like the Configuration page; values overridden for
+ * this run only are highlighted with the configuration value they replaced.
+ */
+export function RunParameters({ run }: { run: PipelineRun }) {
+  const { mode } = usePreferences();
+  const config = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal), enabled: mode !== 'demo' });
+  const parameters = run.parameters ?? {}, overrides = new Map((run.overrides ?? []).map(change => [change.key, change]));
+  const fields = config.data?.fields ?? [];
+  const groups = [...new Set(fields.map(field => field.group))];
+  const source = run.config_revision ? `Snapshot of configuration revision ${run.config_revision}` : 'Snapshot of the environment values (no stored revision)';
+  return <Panel title="Parameters" description={`${source}${overrides.size ? ` · ${overrides.size} overridden for this run` : ''}. Retries reuse exactly these values.`}>
+    {fields.length ? <div className="parameter-groups">{groups.map(group => <section key={group}>
+      <h3>{group}</h3>
+      <dl>{fields.filter(field => field.group === group).map(field => { const change = overrides.get(field.key); return <div key={field.key} className={change ? 'overridden' : ''}>
+        <dt title={field.description}>{field.label}</dt>
+        <dd>{showValue(parameterValue(parameters, field.key))}{change && <small>override · config {showValue(change.before)}</small>}</dd>
+      </div>; })}</dl>
+    </section>)}</div> : <pre className="parameter-json">{JSON.stringify(parameters, null, 2)}</pre>}
+  </Panel>;
 }
 
 /** Steps as lanes of arrows, top to bottom; an elbow leads from the end of a lane to the start of the next. */
