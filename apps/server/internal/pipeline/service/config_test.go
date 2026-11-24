@@ -96,6 +96,13 @@ func TestRunOverridesApplyToOneRunOnly(t *testing.T) {
 	if err != nil || run.Parameters.Seed != 7 {
 		t.Fatalf("override: %v %+v", err, run.Parameters)
 	}
+	if run.ConfigRevision != 1 || len(run.Overrides) != 1 || run.Overrides[0].Key != "seed" || run.Overrides[0].Before != 42.0 || run.Overrides[0].After != 7.0 {
+		t.Fatalf("the run must record the config revision and its overrides: rev=%d %+v", run.ConfigRevision, run.Overrides)
+	}
+	plain, _, err := h.service.CreateRunWithOverrides(ctx, "01900000-0000-7000-8000-0000000000b3", model.KindIngest, nil, nil, nil)
+	if err == nil && (plain.ConfigRevision != 1 || len(plain.Overrides) != 0) {
+		t.Fatalf("a run without overrides records only the revision: %+v", plain)
+	}
 	if store.config.Parameters.Seed != 42 || store.config.Revision != 1 {
 		t.Fatalf("overrides must not change the stored config: %+v", store.config)
 	}

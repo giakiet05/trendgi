@@ -5,6 +5,7 @@ The configuration mirrors experiments/bertopic/bertopic.ipynb so experiment resu
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -184,7 +185,7 @@ Reducer = Callable[[np.ndarray, ProcessingParameters], np.ndarray]
 
 
 def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: ProcessingParameters,
-                      reducer: Reducer | None = None) -> ClusteringResult:
+                      reducer: Reducer | None = None, on_phase: Callable[[str, float], None] | None = None) -> ClusteringResult:
     """Cluster documents and describe every cluster: reduce, cluster, merge, then describe.
 
     Args:
@@ -192,6 +193,8 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         embeddings: L2-normalized float32 matrix `(n, d)`.
         params: Run parameters (UMAP, HDBSCAN and seed).
         reducer: Replaces `reduce`, e.g. with a cached version in experiments; must return the same result.
+        on_phase: Called after each phase (`umap`, `hdbscan`, `merge`, `keywords`) with its duration in seconds,
+            so the caller can log and report progress during a long run.
 
     Returns:
         Clusters with keywords, representative and sampled members.
@@ -204,8 +207,23 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         raise ValueError("texts and embeddings must have the same length")
     if too_few_documents(len(texts), params):
         return ClusteringResult([], [-1] * len(texts), skipped_reason="TOO_FEW_DOCUMENTS")
-    labels = merge(cluster((reducer or reduce)(embeddings, params), params), embeddings, params)
-    return describe(texts, embeddings, labels, params)
+    report = on_phase or (lambda _phase, _seconds: None)
+    started = time.perf_counter()
+
+    def phase_done(name: str) -> None:
+        nonlocal started
+        report(name, time.perf_counter() - started)
+        started = time.perf_counter()
+
+    reduced = (reducer or reduce)(embeddings, params)
+    phase_done("umap")
+    raw = cluster(reduced, params)
+    phase_done("hdbscan")
+    labels = merge(raw, embeddings, params)
+    phase_done("merge")
+    result = describe(texts, embeddings, labels, params)
+    phase_done("keywords")
+    return result
 
 
 def _clusters(model: object, labels: list[int], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:

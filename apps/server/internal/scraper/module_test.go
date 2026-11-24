@@ -18,7 +18,7 @@ import (
 // TestModuleRejectsMissingDependencies verifies invalid modules cannot register routes.
 func TestModuleRejectsMissingDependencies(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if _, err := NewModule(nil, logger, config.DefaultScraperConfig()); err == nil {
+	if _, err := NewModule(nil, logger, config.DefaultScraperConfig(), nil); err == nil {
 		t.Fatal("expected nil database to be rejected")
 	}
 	gin.SetMode(gin.ReleaseMode)
@@ -50,10 +50,10 @@ func TestModuleWiresRoutes(t *testing.T) {
 			t.Errorf("disconnect test client: %v", err)
 		}
 	})
-	if _, err := NewModule(client.Database("module_test"), nil, config.DefaultScraperConfig()); err == nil {
+	if _, err := NewModule(client.Database("module_test"), nil, config.DefaultScraperConfig(), nil); err == nil {
 		t.Fatal("expected nil logger to be rejected")
 	}
-	module, err := NewModule(client.Database("module_test"), slog.New(slog.NewTextHandler(io.Discard, nil)), config.DefaultScraperConfig())
+	module, err := NewModule(client.Database("module_test"), slog.New(slog.NewTextHandler(io.Discard, nil)), config.DefaultScraperConfig(), nil)
 	if err != nil {
 		t.Fatalf("build scraper module: %v", err)
 	}

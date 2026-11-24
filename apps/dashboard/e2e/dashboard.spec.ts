@@ -238,16 +238,20 @@ test.describe('live failure boundaries',()=>{
     await page.getByLabel('Worker count').fill('10');await page.getByRole('button',{name:'Save configuration'}).click();
     await expect(page.getByRole('button',{name:'Save configuration'})).toBeDisabled();expect(writes).toBe(1);
   });
-  test('polls active runs only while the page is visible and mounted',async({page})=>{
+  test('updates an active run from server events and never polls',async({page})=>{
     await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));
-    let calls=0;
+    let calls=0,announce=false;
     const id='019a0000-0000-7000-8000-000000000001';
-    await page.route(`**/api/v1/admin/scrapers/runs/${id}`,route=>{calls++;return route.fulfill({json:{success:true,data:{id,command_id:id,scraper_poll_id:id,source:'news',trigger:'MANUAL',status:'RUNNING',health_status:null,config_revision:1,requested_at:'2026-11-01T01:00:00Z',started_at:'2026-11-01T01:00:00Z',finished_at:null,counts:{targets_requested:1,targets_failed:0,items_published:0},error:null},meta:{}}});});
-    await page.goto(`/admin/runs/${id}`);await expect(page.getByText('Running',{exact:true})).toBeVisible();await expect.poll(()=>calls,{timeout:6000}).toBeGreaterThan(1);
-    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
-    await page.waitForTimeout(250);const hidden=calls;await page.waitForTimeout(2300);expect(calls).toBe(hidden);
-    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});await expect.poll(()=>calls,{timeout:6000}).toBeGreaterThan(hidden);
-    await page.goto('/admin/insights');const unmounted=calls;await page.waitForTimeout(2300);expect(calls).toBe(unmounted);
+    await page.route(`**/api/v1/admin/scrapers/runs/${id}`,route=>{calls++;return route.fulfill({json:{success:true,data:{id,command_id:id,scraper_poll_id:id,source:'news',trigger:'MANUAL',status:'RUNNING',health_status:null,config_revision:1,requested_at:'2026-11-01T01:00:00Z',started_at:'2026-11-01T01:00:00Z',finished_at:null,counts:{targets_requested:1,targets_failed:0,items_published:calls},error:null},meta:{}}});});
+    // A long retry keeps EventSource from reconnecting during the test; the delay lets the first read finish first.
+    await page.route('**/api/v1/admin/events',async route=>{await new Promise(resolve=>setTimeout(resolve,1500));
+      const events=['data: {"type":"ready"}',...(announce?[`data: {"type":"scraper.run","id":"${id}","source":"news","status":"RUNNING"}`]:[])];
+      return route.fulfill({status:200,headers:{'Content-Type':'text/event-stream','Cache-Control':'no-cache'},body:`retry: 600000\n\n${events.join('\n\n')}\n\n`});});
+    await page.goto(`/admin/scrapers/runs/${id}`);await expect(page.getByText('Running',{exact:true})).toBeVisible();
+    await page.waitForTimeout(2000);
+    const quiet=calls;await page.waitForTimeout(3000);expect(calls).toBe(quiet);
+    announce=true;await page.reload();await expect(page.getByText('Running',{exact:true})).toBeVisible();
+    const before=calls;await expect.poll(()=>calls,{timeout:6000}).toBeGreaterThan(before);
   });
   test('keeps backend failure visible without substituting demo summaries',async({page})=>{
     await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));

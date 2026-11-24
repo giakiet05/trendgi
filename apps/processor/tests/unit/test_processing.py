@@ -233,6 +233,10 @@ class ClusteringTests(unittest.TestCase):
         self.assertEqual(len(result.clusters), 3)
         keywords = {term for cluster in result.clusters for term, _ in cluster.keywords}
         self.assertTrue({"vàng", "bão", "tạng"} & keywords)
+        phases: list[tuple[str, float]] = []
+        cluster_documents(texts, np.stack(vectors), params, on_phase=lambda name, seconds: phases.append((name, seconds)))
+        self.assertEqual([name for name, _ in phases], ["umap", "hdbscan", "merge", "keywords"])
+        self.assertTrue(all(seconds >= 0 for _, seconds in phases))
         again = cluster_documents(texts, np.stack(vectors), params)
         self.assertEqual([c.sample for c in again.clusters], [c.sample for c in result.clusters])
 

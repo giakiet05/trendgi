@@ -15,10 +15,11 @@ import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runLogsApi } from '../../data/run-logs-api';
 import { LogViewer, useRunLog } from '../runs/run-log';
+import { useNow } from '../../data/live-events';
 import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
-import { useFilters, useVisible } from '../../lib/hooks';
+import { useFilters } from '../../lib/hooks';
 
 export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', STORE_OBSERVATIONS: 'Store observations', EXTRACT_OCR: 'Read text in images', BUILD_DOCUMENTS: 'Build documents',
   SELECT_DOCUMENTS: 'Select documents', EMBED_DOCUMENTS: 'Embed documents', FILTER_OFF_QUERY: 'Filter off-query posts', CLUSTER_DOCUMENTS: 'Cluster documents',
@@ -56,8 +57,6 @@ const counterNames: Record<string, string> = {
   topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
   trends_analyzed: 'Trends analyzed', trends_reused: 'Trend analyses reused',
 };
-const POLL_MS = 2000;
-
 /** Human label for a counter, including per-reason rejection counters. */
 function counterName(key: string): string {
   if (counterNames[key]) return counterNames[key];
@@ -88,11 +87,12 @@ function stepCounts(run: PipelineRun, name: PipelineStepName): Record<string, nu
 
 /** Run list with start actions; runs are created and controlled through the Backend. */
 export function PipelinePage() {
-  const { mode } = usePreferences(), filters = useFilters(), visible = useVisible(), api = pipelineApi(mode);
+  const { mode } = usePreferences(), filters = useFilters(), api = pipelineApi(mode);
   const options = { 'filter[kind]': filters.params.get('kind') || undefined, 'filter[status]': filters.params.get('status') || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 10 };
-  const summary = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => api.summary(signal), refetchInterval: query => visible && query.state.data?.active_run ? POLL_MS : false });
-  const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal), refetchInterval: query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? POLL_MS : false });
+  const summary = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => api.summary(signal) });
+  const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal) });
   const data = summary.data, latest = data?.documents.at(-1), active = data?.active_run;
+  useNow(Boolean(active) || Boolean(runs.data?.items.some(run => isActiveRun(run.status))));
   return <>
     <PageHeading title="Processing runs" description="Each step is one Processor job; runs can be paused between steps, cancelled or retried."
       action={<StartActions disabled={Boolean(active)}/>}/>
@@ -117,7 +117,7 @@ export function PipelinePage() {
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
         <div className="table-wrap"><table><thead><tr><th>Kind</th><th>Run</th><th>Status</th><th>Steps</th><th>Output</th><th>Duration</th><th>Requested</th></tr></thead><tbody>
           {runs.data.items.map(run => { const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/processing/runs/${run.id}`}>
-            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{pipelineKindNames[run.kind]}</strong><small>{run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual'}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">{run.parameters.topic_namespace}</span></>}</small></div></div></td>
+            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{pipelineKindNames[run.kind]}</strong><small>{run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual'}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">{run.parameters.topic_namespace}</span></>}{run.overrides?.length ? <> · <span className="override-tag" title={run.overrides.map(change => change.key).join(', ')}>{run.overrides.length} override{run.overrides.length > 1 ? 's' : ''}</span></> : null}</small></div></div></td>
             <td><Link className="record-title mono" to={`/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link><small>{run.preprocessing_version ? `Preprocessing ${run.preprocessing_version}` : 'Version pending'}</small></td>
             <td><Badge value={run.status}/></td>
             <td><StepDots steps={steps}/></td>
@@ -213,8 +213,8 @@ function StartActions({ disabled }: { disabled: boolean }) {
 
 /** CI-style view of one run with controls and step details. */
 export function PipelineRunPage() {
-  const { id = '' } = useParams(), { mode } = usePreferences(), visible = useVisible();
-  const query = useQuery({ queryKey: ['pipeline', mode, 'run', id], queryFn: ({ signal }) => pipelineApi(mode).run(id, signal), refetchInterval: q => visible && isActiveRun(q.state.data?.status) ? POLL_MS : false });
+  const { id = '' } = useParams(), { mode } = usePreferences();
+  const query = useQuery({ queryKey: ['pipeline', mode, 'run', id], queryFn: ({ signal }) => pipelineApi(mode).run(id, signal) });
   const run = query.data;
   return <>
     <BackLink to="/admin/processing">Processing runs</BackLink>
@@ -271,6 +271,8 @@ type RunSelection = { view: 'summary' } | { view: 'log' } | { view: 'step'; step
 
 /** Render the loaded run: a step sidebar beside the summary, the full log or one step (GitHub Actions layout). */
 function RunView({ run }: { run: PipelineRun }) {
+  // Re-render every second while the run is active so running durations count up without a request.
+  useNow(isActiveRun(run.status));
   const steps = runSteps(run);
   const [params, setParams] = useSearchParams();
   const wanted = params.get('step');
@@ -333,6 +335,7 @@ function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string |
     </Panel>
     {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
     {showHighlights && <div className="run-highlights">{highlights.map(item => <div key={item.label}><strong>{number(item.value!)}</strong><span>{item.label}</span></div>)}</div>}
+    {run.parameters && <RunParameters run={run}/>}
     <Panel title={({ INGEST: 'Sealed Kafka input', REPROCESS: 'Reprocess window', EVALUATE: 'Evaluation time' } as const)[run.kind]} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>
       {run.kind === 'EVALUATE' ? <dl className="definition-list"><dt>Evaluated at (T)</dt><dd>{date(run.sealed?.evaluated_at ?? run.evaluated_at)}</dd></dl> : run.kind === 'INGEST' ? (run.sealed?.offsets.length ? <div className="table-wrap"><table><thead><tr><th>Source</th><th>Partition</th><th>Start</th><th>End (exclusive)</th><th className="numeric">Records</th></tr></thead><tbody>
         {run.sealed.offsets.map(o => { const source = sources.find(s => o.topic === `raw-${s}`); return <tr key={`${o.topic}-${o.partition}`}><td>{source ? <SourceBadge source={source}/> : <code>{o.topic}</code>}</td><td>{o.partition}</td><td>{number(o.start_offset)}</td><td>{number(o.end_offset)}</td><td className="numeric strong">{number(o.end_offset - o.start_offset)}</td></tr>; })}
@@ -344,6 +347,39 @@ function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string |
       {stepCounts(run, 'BUILD_DOCUMENTS') && <Link className="button secondary" to={`/admin/processing/documents?run_id=${run.id}`}><FileText size={15}/>Documents built by this run</Link>}
     </Panel>
   </>;
+}
+
+/** Read a dotted key (`detection.z_threshold`) from the nested parameter snapshot. */
+export function parameterValue(parameters: Record<string, unknown>, key: string): unknown {
+  return key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), parameters);
+}
+
+/** Display a parameter value; a missing value is the code default. */
+function showValue(value: unknown): string {
+  if (value === null || value === undefined) return 'default';
+  return typeof value === 'number' ? number(value) : String(value);
+}
+
+/**
+ * The processing parameters this run snapshotted, grouped like the Configuration page; values overridden for
+ * this run only are highlighted with the configuration value they replaced.
+ */
+export function RunParameters({ run }: { run: PipelineRun }) {
+  const { mode } = usePreferences();
+  const config = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal), enabled: mode !== 'demo' });
+  const parameters = run.parameters ?? {}, overrides = new Map((run.overrides ?? []).map(change => [change.key, change]));
+  const fields = config.data?.fields ?? [];
+  const groups = [...new Set(fields.map(field => field.group))];
+  const source = run.config_revision ? `Snapshot of configuration revision ${run.config_revision}` : 'Snapshot of the environment values (no stored revision)';
+  return <Panel title="Parameters" description={`${source}${overrides.size ? ` · ${overrides.size} overridden for this run` : ''}. Retries reuse exactly these values.`}>
+    {fields.length ? <div className="parameter-groups">{groups.map(group => <section key={group}>
+      <h3>{group}</h3>
+      <dl>{fields.filter(field => field.group === group).map(field => { const change = overrides.get(field.key); return <div key={field.key} className={change ? 'overridden' : ''}>
+        <dt title={field.description}>{field.label}</dt>
+        <dd>{showValue(parameterValue(parameters, field.key))}{change && <small>override · config {showValue(change.before)}</small>}</dd>
+      </div>; })}</dl>
+    </section>)}</div> : <pre className="parameter-json">{JSON.stringify(parameters, null, 2)}</pre>}
+  </Panel>;
 }
 
 /** Steps as lanes of arrows, top to bottom; an elbow leads from the end of a lane to the start of the next. */
@@ -420,7 +456,7 @@ function StepView({ run, step, index, total, onMove }: { run: PipelineRun; step:
 function StepLog({ run, step }: { run: PipelineRun; step: PipelineStep }) {
   const { mode } = usePreferences();
   const active = isActiveRun(run.status) && (step.status === 'RUNNING' || step.status === 'CANCEL_REQUESTED');
-  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit, step: step.name }, signal), active, `${mode}:${run.id}:${step.name}`);
+  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit, step: step.name }, signal), active, `${mode}:${run.id}:${step.name}`, run.id);
   return <LogViewer {...log} active={active} fileName={`${run.id}-${step.name.toLowerCase()}`}
     groupOf={step.attempts.length > 1 ? line => ({ key: String(line.attempt ?? 1), title: `Attempt ${line.attempt ?? 1}` }) : undefined}
     emptyText={step.status === 'PENDING' ? 'Not started yet.' : undefined}/>;
@@ -430,7 +466,7 @@ function StepLog({ run, step }: { run: PipelineRun; step: PipelineStep }) {
 function FullRunLog({ run }: { run: PipelineRun }) {
   const { mode } = usePreferences();
   const active = isActiveRun(run.status);
-  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit }, signal), active, `${mode}:${run.id}:all`);
+  const log = useRunLog((after, limit, signal) => runLogsApi(mode).pipeline(run.id, { after, limit }, signal), active, `${mode}:${run.id}:all`, run.id);
   return <section className="step-view" aria-label="Full run log">
     <header className="step-view-head"><span className="step-view-icon"><ScrollText size={16}/></span>
       <div className="step-view-title"><h2>Full run log</h2><p>Every step in order; select a step header to collapse it.</p></div></header>

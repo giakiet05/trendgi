@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
@@ -41,6 +42,7 @@ func (s *Service) ResetAnalytics(ctx context.Context, includeBacktests bool) (mo
 	if err != nil {
 		return model.AnalyticsReset{}, err
 	}
+	s.publish(events.Event{Type: events.TypeAnalytics})
 	s.logger.WarnContext(ctx, "analytics reset", "reset_id", reset.ID, "include_backtests", includeBacktests, "deleted", reset.Deleted)
 	return reset, nil
 }

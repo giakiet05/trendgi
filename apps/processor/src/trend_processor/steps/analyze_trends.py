@@ -162,6 +162,9 @@ class AnalyzeTrendsStep:
                 db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": {"analysis": stored}})
                 clear_reanalysis(db[TRENDS], trend)
                 counts["trends_analyzed"] += 1
+                logger.info("trend analyzed", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "trend_id": trend["_id"], "title": stored.get("title"),
+                                                     "risk": stored.get("risk"), "reason": "requested" if requested else "new or changed",
+                                                     "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
                 counts["llm_input_tokens"] += result.usage["input_tokens"]
                 counts["llm_output_tokens"] += result.usage["output_tokens"]
                 self._count(counts, stored)

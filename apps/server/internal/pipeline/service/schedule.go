@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 )
@@ -46,6 +47,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, expectedRevision int64, ne
 	if err := s.options.Schedule.Update(ctx, expectedRevision, next); err != nil {
 		return model.IngestScheduleView{}, err
 	}
+	s.publish(events.Event{Type: events.TypePipelineSchedule})
 	s.logger.InfoContext(ctx, "ingest schedule updated", "revision", next.Revision, "enabled", next.Enabled,
 		"anchor_time", next.AnchorTime, "interval_minutes", next.IntervalMinutes, "timezone", next.Timezone)
 	return s.scheduleView(next), nil
@@ -69,4 +71,3 @@ func (s *Service) scheduleView(current model.IngestSchedule) model.IngestSchedul
 	view.NextRunAt = &next
 	return view
 }
-

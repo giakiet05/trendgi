@@ -3,16 +3,18 @@ import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, Copy, Image, ImageOff, RefreshCw, Target, Upload } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../app/context';
 import { scraperApi } from '../../data/scraper-api';
 import { runLogsApi } from '../../data/run-logs-api';
 import { RunLogPanel, targetProgress, useRunLog } from '../runs/run-log';
+import { useNow } from '../../data/live-events';
 import { explainCode } from '../runs/error-codes';
 import { isActiveRun, sourceNames, sources, runScopeNames, type DataMode, type ScraperRun, type Source } from '../../data/contracts';
 import { Badge, BackLink, Button, Empty, Field, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time, statusNames } from '../../components/ui';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
-import { useFilters, useVisible } from '../../lib/hooks';
+import { useFilters } from '../../lib/hooks';
+import { fieldLabels } from '../../lib/validation';
 
 /** Scope label of a run; News only has seeds. */
 function scopeLabel(run: ScraperRun): string { return run.source === 'news' ? 'Seeds only' : runScopeNames[run.target_scope || 'ALL']; }
@@ -37,9 +39,9 @@ export function RunTable({ runs }: { runs: ScraperRun[] }) {
  * @param source Fix the history to one source and hide the source filter.
  */
 export function RunHistory({ source }: { source?: Source }) {
-  const { mode } = usePreferences(), filters = useFilters(), visible = useVisible();
+  const { mode } = usePreferences(), filters = useFilters();
   const options = { 'filter[source]': source ?? (filters.params.get('source') || undefined), 'filter[status]': filters.params.get('status') || undefined, 'filter[trigger]': filters.params.get('trigger') || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 10, sort: filters.params.get('runs_sort') || '-requested_at' };
-  const query = useQuery({ queryKey: ['scraper', mode, 'runs', options], queryFn: ({ signal }) => scraperApi(mode).runs(options, signal), refetchInterval: query => visible && query.state.data?.items.some(run => isActiveRun(run.status)) ? 2000 : false });
+  const query = useQuery({ queryKey: ['scraper', mode, 'runs', options], queryFn: ({ signal }) => scraperApi(mode).runs(options, signal) });
   return <Panel title="Run history" description="Collection runs; posts go to Kafka, runs keep only counters." action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}>
     <div className="filters">
       {!source && <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">All sources</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>}
@@ -88,9 +90,10 @@ function CopyId({ value }: { value: string }) {
 
 /** Poll a specific run only while active and visible, preserving UNKNOWN outcomes. */
 export function RunDetailPage() {
-  const { id = '' } = useParams(), { mode } = usePreferences(), visible = useVisible();
-  const query = useQuery({ queryKey: ['scraper', mode, 'run', id], queryFn: ({ signal }) => scraperApi(mode).run(id, signal), refetchInterval: query => visible && isActiveRun(query.state.data?.status) ? 2000 : false });
+  const { id = '' } = useParams(), { mode } = usePreferences();
+  const query = useQuery({ queryKey: ['scraper', mode, 'run', id], queryFn: ({ signal }) => scraperApi(mode).run(id, signal) });
   const run = query.data, media = run?.counts;
+  useNow(isActiveRun(run?.status));
   return <>
     <BackLink to="/admin/scrapers">Scrapers</BackLink>
     <PageHeading title={run ? `${sourceNames[run.source]} run` : 'Run details'} description={run ? `Run ${run.id.slice(-8)} · ${scopeLabel(run)}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
@@ -120,7 +123,9 @@ export function RunDetailPage() {
           <dt>Trigger</dt><dd>{run.trigger === 'MANUAL' ? 'Manual' : 'Scheduled'}</dd>
           <dt>Target scope</dt><dd>{scopeLabel(run)}</dd>
           <dt>Config revision</dt><dd>{run.config_revision}</dd>
+          {run.targets && <><dt>Targets</dt><dd>{number(run.targets.seeds)} seed channels · {number(run.targets.keywords)} keywords</dd></>}
         </dl>
+        <RunSettings options={run.options}/>
         <details className="tech-details"><summary>Technical identifiers</summary><dl className="definition-list">
           <dt>Run ID</dt><dd><code>{run.id}</code><CopyId value={run.id}/></dd>
           <dt>Command ID</dt><dd><code>{run.command_id}</code><CopyId value={run.command_id}/></dd>
@@ -132,11 +137,23 @@ export function RunDetailPage() {
   </>;
 }
 
+/** Runtime settings frozen into the run at dispatch; settings left unset used the scraper's defaults. */
+export function RunSettings({ options }: { options: ScraperRun['options'] }) {
+  if (options === undefined) return null;
+  const entries = Object.entries(options ?? {}).filter(([, value]) => value !== null && value !== undefined);
+  return <div className="run-settings">
+    <h3>Run settings</h3>
+    {entries.length ? <dl className="definition-list">{entries.map(([key, value]) => <Fragment key={key}><dt>{fieldLabels[key] ?? key.replaceAll('_', ' ')}</dt><dd>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}</dd></Fragment>)}</dl>
+      : <p className="muted text-sm">No overrides at dispatch: the scraper used its own defaults.</p>}
+    <p className="muted text-sm">Frozen when the run started; later configuration changes do not affect it.</p>
+  </div>;
+}
+
 /** Targets on the left (outcome derived from their log lines), the selected target's or the whole run's log on the right. */
 function RunLogSection({ run }: { run: ScraperRun }) {
   const { mode } = usePreferences();
   const active = isActiveRun(run.status);
-  const log = useRunLog((after, limit, signal) => scraperRunLogs(mode, run.id, after, limit, signal), active, `${mode}:${run.id}`);
+  const log = useRunLog((after, limit, signal) => scraperRunLogs(mode, run.id, after, limit, signal), active, `${mode}:${run.id}`, run.id);
   const [target, setTarget] = useState<string | null>(null);
   const targets = targetProgress(log.lines);
   const done = targets.filter(t => t.status !== 'RUNNING').length;

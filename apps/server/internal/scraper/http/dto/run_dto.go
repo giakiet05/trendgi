@@ -31,11 +31,36 @@ type RunResponse struct {
 	FinishedAt     *string              `json:"finished_at"`
 	Counts         model.RunCounts      `json:"counts"`
 	Error          *model.RunError      `json:"error"`
+	// Options are the runtime settings frozen into the run at dispatch (null: the scraper defaults).
+	Options *runtimeOverridesPayload `json:"options"`
+	// Targets counts the frozen targets by kind.
+	Targets RunTargetsResponse `json:"targets"`
+}
+
+// RunTargetsResponse counts the seed channels and keywords a run was dispatched with.
+type RunTargetsResponse struct {
+	Seeds    int `json:"seeds"`
+	Keywords int `json:"keywords"`
 }
 
 // NewRunResponse maps timestamps and deliberately excludes frozen target input.
 func NewRunResponse(run model.ScraperRun) RunResponse {
-	return RunResponse{ControlRevision: run.ControlRevision, ControlAction: run.ControlAction, AcknowledgedControlRevision: run.AcknowledgedControlRevision, ControlRequestedAt: optionalRunTime(run.ControlRequestedAt), ID: run.ID, CommandID: run.CommandID, ScraperPollID: run.ScraperPollID, Source: run.Source, Trigger: run.Trigger, ScheduledFor: optionalRunTime(run.ScheduledFor), TargetScope: run.TargetScope.Effective(), Status: run.Status, HealthStatus: run.HealthStatus, ConfigRevision: run.ConfigRevision, RequestedAt: formatAPITime(run.RequestedAt), StartedAt: optionalRunTime(run.StartedAt), FinishedAt: optionalRunTime(run.FinishedAt), Counts: run.Counts, Error: run.Error}
+	return RunResponse{ControlRevision: run.ControlRevision, ControlAction: run.ControlAction, AcknowledgedControlRevision: run.AcknowledgedControlRevision, ControlRequestedAt: optionalRunTime(run.ControlRequestedAt), ID: run.ID, CommandID: run.CommandID, ScraperPollID: run.ScraperPollID, Source: run.Source, Trigger: run.Trigger, ScheduledFor: optionalRunTime(run.ScheduledFor), TargetScope: run.TargetScope.Effective(), Status: run.Status, HealthStatus: run.HealthStatus, ConfigRevision: run.ConfigRevision, RequestedAt: formatAPITime(run.RequestedAt), StartedAt: optionalRunTime(run.StartedAt), FinishedAt: optionalRunTime(run.FinishedAt), Counts: run.Counts, Error: run.Error,
+		Options: newRuntimeOverridesPayload(run.Input.Options), Targets: runTargets(run.Input.Targets)}
+}
+
+// runTargets counts frozen targets by kind; kinds other than SEED and KEYWORD are not counted.
+func runTargets(targets []model.PollTarget) RunTargetsResponse {
+	var counts RunTargetsResponse
+	for _, target := range targets {
+		switch target.Kind {
+		case "SEED":
+			counts.Seeds++
+		case "KEYWORD":
+			counts.Keywords++
+		}
+	}
+	return counts
 }
 
 // optionalRunTime preserves null when a lifecycle timestamp has not been observed.

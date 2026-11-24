@@ -65,6 +65,8 @@ type RunResponse struct {
 	Criteria             *CriteriaResponse           `json:"criteria"`
 	EvaluatedAt          *string                     `json:"evaluated_at"`
 	Parameters           *model.ProcessingParameters `json:"parameters"`
+	ConfigRevision       int64                       `json:"config_revision"`
+	Overrides            []model.ConfigChange        `json:"overrides"`
 	Sealed               *SealedResponse             `json:"sealed"`
 	PreprocessingVersion *string                     `json:"preprocessing_version"`
 	Stages               []StageResponse             `json:"stages"`
@@ -93,7 +95,7 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 		stages[index].Steps = append(stages[index].Steps, newStepResponse(step))
 	}
 	response := RunResponse{ID: run.ID, CommandID: run.CommandID, Kind: run.Kind, Trigger: run.Trigger, ScheduledFor: optionalTime(run.ScheduledFor), Status: run.Status,
-		Criteria: criteriaResponse(run.Criteria), EvaluatedAt: optionalTime(run.EvaluatedAt), Parameters: run.Parameters, Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
+		Criteria: criteriaResponse(run.Criteria), EvaluatedAt: optionalTime(run.EvaluatedAt), Parameters: run.Parameters, ConfigRevision: run.ConfigRevision, Overrides: overridesOrEmpty(run.Overrides), Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
 		ControlRequestedAt: optionalTime(run.ControlRequestedAt), Error: run.Error, RequestedAt: formatTime(run.RequestedAt),
 		StartedAt: optionalTime(run.StartedAt), FinishedAt: optionalTime(run.FinishedAt)}
 	if run.PreprocessingVersion != "" {
@@ -104,6 +106,14 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 		response.Sealed = &SealedResponse{Offsets: append([]OffsetResponse{}, run.Sealed.Offsets...), Criteria: criteriaResponse(run.Sealed.Criteria), EvaluatedAt: optionalTime(run.Sealed.EvaluatedAt)}
 	}
 	return response
+}
+
+// overridesOrEmpty keeps `overrides` a JSON array for runs without any.
+func overridesOrEmpty(changes []model.ConfigChange) []model.ConfigChange {
+	if changes == nil {
+		return []model.ConfigChange{}
+	}
+	return changes
 }
 
 // newStepResponse maps one stored step and its attempts; an unset status reads as PENDING.
