@@ -84,7 +84,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	backtests.GET("", h.ListBacktests)
 	backtests.POST("", h.CreateBacktest)
 	backtests.GET("/:series_id", h.GetBacktest)
-	for _, action := range []string{"pause", "resume", "cancel"} {
+	for _, action := range []string{"pause", "resume", "cancel", "retry"} {
 		backtests.POST("/:series_id/"+action, func(c *gin.Context) { h.controlBacktest(c, action) })
 	}
 	dev := group.Group("/dev", httpserver.DevOnly(h.devMode))

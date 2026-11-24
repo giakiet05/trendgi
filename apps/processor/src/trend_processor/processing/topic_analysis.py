@@ -17,6 +17,8 @@ from pydantic import BaseModel, ConfigDict
 
 from trend_processor.config import LLMSettings
 
+# Retries of one LLM call on connection errors, timeouts, 429 and 5xx; a backtest series once stopped on one drop.
+LLM_MAX_RETRIES = 6
 PROMPT_VERSION = "topic-analysis-v5"
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
@@ -452,7 +454,8 @@ class OpenAITopicAnalyzer:
         if self._client is None:
             from openai import OpenAI
 
-            self._client = OpenAI(timeout=float(self._settings.timeout_seconds))
+            # A dropped connection must not fail the whole step: the SDK retries with backoff (default only 2).
+            self._client = OpenAI(timeout=float(self._settings.timeout_seconds), max_retries=LLM_MAX_RETRIES)
         return self._client
 
 
