@@ -10,6 +10,7 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
@@ -107,6 +108,7 @@ type Service struct {
 	options Options
 	now     func() time.Time
 	newID   func() string
+	summary summaryCache
 }
 
 // New validates dependencies without performing I/O.
@@ -342,15 +344,15 @@ func (s *Service) checkRetryable(ctx context.Context, id string) error {
 // Summary joins data volumes with the latest and active runs and the Kafka ingest backlog.
 // An unreachable worker or broker only marks the backlog unavailable.
 func (s *Service) Summary(ctx context.Context) (model.RunSummary, error) {
-	data, err := s.docs.Summary(ctx)
-	if err != nil {
-		return model.RunSummary{}, err
-	}
 	latest, err := s.runs.Latest(ctx)
 	if err != nil {
 		return model.RunSummary{}, err
 	}
 	active, err := s.runs.Active(ctx)
+	if err != nil {
+		return model.RunSummary{}, err
+	}
+	data, err := s.documentSummary(ctx, latest)
 	if err != nil {
 		return model.RunSummary{}, err
 	}
@@ -366,6 +368,38 @@ func (s *Service) Summary(ctx context.Context) (model.RunSummary, error) {
 	}
 	summary.Backlog = model.ComputeBacklog(marks, offsets)
 	return summary, nil
+}
+
+// summaryCacheTTL bounds how long the document counts of the summary are reused.
+const summaryCacheTTL = 30 * time.Second
+
+// summaryCache keeps the expensive part of the summary: the aggregation over every stored document.
+type summaryCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	key  string
+	data model.Summary
+}
+
+// documentSummary returns the document counts, aggregated at most every summaryCacheTTL or when the latest
+// run changed (a finished INGEST or REPROCESS changes them), so dashboards that reload the summary on every
+// event do not repeat the aggregation (plan v0.6, S4). Kafka watermarks stay live: they are cheap.
+func (s *Service) documentSummary(ctx context.Context, latest *model.PipelineRun) (model.Summary, error) {
+	key := ""
+	if latest != nil {
+		key = latest.ID + ":" + string(latest.Status)
+	}
+	s.summary.mu.Lock()
+	defer s.summary.mu.Unlock()
+	if !s.summary.at.IsZero() && s.summary.key == key && s.now().Sub(s.summary.at) < summaryCacheTTL {
+		return s.summary.data, nil
+	}
+	data, err := s.docs.Summary(ctx)
+	if err != nil {
+		return model.Summary{}, err
+	}
+	s.summary.at, s.summary.key, s.summary.data = s.now(), key, data
+	return data, nil
 }
 
 // ListDocuments passes through to the document reader.

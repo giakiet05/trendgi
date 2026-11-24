@@ -174,6 +174,11 @@ class MatchTopicsStep:
             matches = match_run(db, clusters, documents, candidates, params, run_id)
             context.checkpoint()
             self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id, params.topic_namespace)
+        for cluster, match in zip(clusters, matches, strict=True):
+            name = ", ".join(entry["term"] for entry in cluster["keywords"][:TOPIC_NAME_KEYWORDS]) or f"cluster {cluster['label']}"
+            logger.info("cluster became a new topic" if match.is_new else "cluster joined a topic",
+                        extra={"run_id": run_id, "step": "MATCH_TOPICS", "cluster": cluster["label"], "size": len(cluster["members"]),
+                               "topic_id": match.topic_id, "score": None if match.similarity is None else round(match.similarity, 3), "keywords": name})
         scores = sorted(match.similarity for match in matches if match.similarity is not None)
         counts = {"topics_created": sum(match.is_new for match in matches), "topics_matched": sum(not match.is_new for match in matches),
                   "candidate_topics": len(candidates)}
