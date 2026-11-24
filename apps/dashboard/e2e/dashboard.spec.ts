@@ -173,10 +173,10 @@ test.describe('complete demo workspace',()=>{
     await expect(page.getByRole('heading',{level:1})).toBeVisible();await expect(page.locator('.page-heading,.stats-grid,main').first()).toBeVisible();
     await expect(page.locator('.ci-step').filter({hasText:'Store observations'})).toContainText('Cancelled',{timeout:10000});
     await page.goto('/admin/pipeline?status=FAILED');await page.locator('tbody .record-row .record-title').first().click();
-    await page.locator('.ci-step').filter({hasText:'Build documents'}).click();await expect(page.locator('tbody').last()).toContainText('STEP_FAILED');
+    await page.locator('.ci-step').filter({hasText:'Build documents'}).click();await expect(page).toHaveURL(/step=BUILD_DOCUMENTS/);await expect(page.locator('.log-viewer')).toBeVisible();await page.getByRole('tab',{name:/Attempts/}).click();await expect(page.locator('tbody').last()).toContainText('STEP_FAILED');
     await page.getByRole('button',{name:'Retry failed step'}).click();
-    await expect(page.locator('.ci-step').filter({hasText:'Build documents'})).toContainText('Completed',{timeout:10000});
-    await expect(page.getByRole('link',{name:'Documents built by this run'})).toBeVisible();
+    await expect(page.locator('.run-nav-step').filter({hasText:'Build documents'})).toContainText('Completed',{timeout:10000});
+    await page.getByRole('button',{name:'Summary'}).click();await expect(page.getByRole('link',{name:'Documents built by this run'})).toBeVisible();
     await page.goto('/admin/pipeline/documents');const first=page.locator('tbody .record-row').first();await first.locator('.record-title').click();
     await expect(page.getByRole('heading',{name:'Text provenance'})).toBeVisible();
     await page.goto('/admin/processor');await expect(page).toHaveURL(/\/admin\/processing$/);
