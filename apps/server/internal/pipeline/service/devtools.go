@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
@@ -68,7 +69,8 @@ func (s *Service) Recluster(ctx context.Context, commandID string, at *time.Time
 		return model.PipelineRun{}, false, err
 	}
 	if preview.WindowHours == 0 {
-		return model.PipelineRun{}, false, model.NewValidationError("evaluated_at", "has no document published in the 90 days before it")
+		return model.PipelineRun{}, false, model.NewValidationError("evaluated_at",
+			fmt.Sprintf("has no %s document published in the 90 days before it; run Reprocess to build documents of that version", preview.PreprocessingVersion))
 	}
 	parameters, err := s.currentParameters(ctx)
 	if err != nil {

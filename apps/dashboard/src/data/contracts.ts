@@ -159,7 +159,7 @@ export interface IngestSchedule { revision: number; enabled: boolean; anchor_tim
 /** One analytics reset (v0.6 round 1, dev mode): its scope and the documents each collection lost. */
 export interface AnalyticsReset { id: string; at: string; include_backtests: boolean; deleted: Record<string, number> }
 /** The window an EVALUATE run at T needs to cluster every stored document. */
-export interface ReclusterPreview { evaluated_at: string; earliest: string | null; window_hours: number; documents: number; missing_vectors: number; preprocessing_version: string }
+export interface ReclusterPreview { evaluated_at: string; earliest: string | null; window_hours: number; documents: number; missing_vectors: number; preprocessing_version: string; stored_versions: Record<string, number> }
 /** One configuration revision with what changed. */
 export interface ConfigRevision { id: string; revision: number; changes: { key: string; before: unknown; after: unknown }[]; note: string; at: string }
 /** Spread numbers of a trend from EVALUATE_TRENDS (v0.5 round 3); shares are 0–1, null when unknown. */

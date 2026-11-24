@@ -127,4 +127,16 @@ func TestReclusterWindowAgainstMongo(t *testing.T) {
 	if err != nil || preview.WindowHours != 61 || preview.Documents != 2 || preview.MissingVectors != 1 {
 		t.Fatalf("preview at T = %+v %v", preview, err)
 	}
+	if preview.StoredVersions["v2"] != 5 || preview.StoredVersions["v1"] != 1 {
+		t.Fatalf("stored versions = %v", preview.StoredVersions)
+	}
+
+	// Once a run records the version the Processor selects, the preview counts that version only: before a
+	// REPROCESS builds it, nothing is in the window even though v2 documents exist.
+	insert(t, database, "pipeline_runs", bson.M{"_id": "r-old", "requested_at": newest.Add(-time.Hour), "preprocessing_version": "v2"},
+		bson.M{"_id": "r-new", "requested_at": newest, "preprocessing_version": "v3"}, bson.M{"_id": "r-none", "requested_at": newest.Add(time.Hour)})
+	preview, err = repo.ReclusterWindow(ctx, nil, newest.Add(24*time.Hour))
+	if err != nil || preview.PreprocessingVersion != "v3" || preview.WindowHours != 0 || preview.Documents != 0 || preview.StoredVersions["v2"] != 5 {
+		t.Fatalf("preview with a v3 processor = %+v %v", preview, err)
+	}
 }

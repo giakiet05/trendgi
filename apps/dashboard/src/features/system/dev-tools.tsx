@@ -7,6 +7,7 @@ import { Button, CheckField, ErrorBox, Field, Notice, PageHeading, Panel, QueryS
 import { devToolsApi } from '../../data/devtools-api';
 import { useDevMode } from '../../data/system-api';
 import { date, number } from '../../lib/format';
+import type { ReclusterPreview } from '../../data/contracts';
 
 /** Collections in the order the reset reports them, with what each holds. */
 const resetLabels: Record<string, string> = {
@@ -59,6 +60,12 @@ function ResetPanel() {
   </Panel>;
 }
 
+/** True when documents exist, but none of the version the Processor selects falls in the window. */
+export function missingVersion(preview: ReclusterPreview): boolean {
+  const others = Object.entries(preview.stored_versions ?? {}).some(([version, count]) => version !== preview.preprocessing_version && count > 0);
+  return preview.documents === 0 && others;
+}
+
 /** Preview and start one EVALUATE run at T whose window covers every stored document. */
 function ReclusterPanel() {
   const { mode } = usePreferences(), navigate = useNavigate(), client = useQueryClient();
@@ -76,9 +83,11 @@ function ReclusterPanel() {
       <dl className="definition-list">
         <dt>T</dt><dd>{date(data.evaluated_at)}</dd>
         <dt>Window</dt><dd>{data.window_hours ? `${number(data.window_hours)} hours (${Math.round(data.window_hours / 24)} days), from ${date(data.earliest)}` : 'No document in the 90 days before T'}</dd>
-        <dt>Documents</dt><dd>{number(data.documents)} ({data.preprocessing_version || 'no version'})</dd>
+        <dt>Documents</dt><dd>{number(data.documents)} of version {data.preprocessing_version || '—'}</dd>
         <dt>Without a vector</dt><dd>{number(data.missing_vectors)}</dd>
+        <dt>Stored versions</dt><dd>{Object.entries(data.stored_versions ?? {}).sort().map(([version, count]) => `${version}: ${number(count)}`).join(' · ') || 'None'}</dd>
       </dl>
+      {missingVersion(data) && <Notice>The Processor selects {data.preprocessing_version} documents, but none is stored in this window. Run <strong>Processing → Reprocess…</strong> over the items' last-seen dates first to build {data.preprocessing_version} documents from the stored items.</Notice>}
       {data.missing_vectors > 0 && <Notice>Embed documents will encode {number(data.missing_vectors)} documents on Modal. To reuse vectors from the lab first, run <code>trend-processor lab import-embeddings</code> in the processor container.</Notice>}
     </>}</QueryState>
     <ErrorBox error={start.error}/>

@@ -30,8 +30,11 @@ type ReclusterPreview struct {
 	Documents int64 `json:"documents"`
 	// MissingVectors counts those documents without any stored embedding; EMBED_DOCUMENTS encodes them.
 	MissingVectors int64 `json:"missing_vectors"`
-	// PreprocessingVersion is the newest document version, the one the window counts.
+	// PreprocessingVersion is the document version the Processor selects: the one the latest pipeline run
+	// recorded, or the newest stored version before any run recorded one.
 	PreprocessingVersion string `json:"preprocessing_version"`
+	// StoredVersions counts stored documents per version, so a missing REPROCESS is visible.
+	StoredVersions map[string]int64 `json:"stored_versions"`
 }
 
 // MaxReclusterWindowHours is the largest cluster window the configuration accepts (90 days).

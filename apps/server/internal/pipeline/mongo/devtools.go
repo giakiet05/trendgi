@@ -104,46 +104,47 @@ func (r *DevToolsRepository) LatestResetAt(ctx context.Context) (*time.Time, err
 	return &at, nil
 }
 
-// ReclusterWindow measures the documents of the newest preprocessing version that a re-cluster at T would see.
+// ReclusterWindow measures the documents a re-cluster at T would see: those of the version the Processor
+// selects (recorded by the latest pipeline run; the newest stored version before any run recorded one).
 //
 // Parameters:
-//   - at: T, or nil for the newest publication time not after now.
+//   - at: T, or nil for the newest publication time of that version not after now.
 //   - now: current time, the upper bound when at is nil.
 //
-// Returns the preview; WindowHours is 0 when no document is published in the 90 days before T.
+// Returns the preview; WindowHours is 0 when no document of the version is published in the 90 days before T.
 func (r *DevToolsRepository) ReclusterWindow(ctx context.Context, at *time.Time, now time.Time) (model.ReclusterPreview, error) {
 	documents := r.database.Collection(documentsCollection)
-	var newest struct {
-		Version string `bson:"preprocessing_version"`
-	}
-	err := documents.FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.D{{Key: "preprocessing_version", Value: -1}}).SetProjection(bson.M{"preprocessing_version": 1})).Decode(&newest)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return model.ReclusterPreview{EvaluatedAt: now}, nil
-	}
+	stored, err := r.storedVersions(ctx)
 	if err != nil {
-		return model.ReclusterPreview{}, classify(ctx, "find newest document version", err)
+		return model.ReclusterPreview{}, err
 	}
-	preview := model.ReclusterPreview{PreprocessingVersion: newest.Version}
+	version, err := r.processorVersion(ctx, stored)
+	if err != nil {
+		return model.ReclusterPreview{}, err
+	}
+	preview := model.ReclusterPreview{PreprocessingVersion: version, StoredVersions: stored, EvaluatedAt: now}
+	if version == "" {
+		return preview, nil
+	}
 	if at != nil {
 		preview.EvaluatedAt = at.UTC()
 	} else {
-		latest, err := r.publishedEdge(ctx, bson.M{"preprocessing_version": newest.Version, "published_at": bson.M{"$lte": now}}, -1)
+		latest, err := r.publishedEdge(ctx, bson.M{"preprocessing_version": version, "published_at": bson.M{"$lte": now}}, -1)
 		if err != nil {
 			return model.ReclusterPreview{}, err
 		}
-		preview.EvaluatedAt = now
 		if latest != nil {
 			preview.EvaluatedAt = *latest
 		}
 	}
-	earliest, err := r.publishedEdge(ctx, bson.M{"preprocessing_version": newest.Version, "published_at": bson.M{
+	earliest, err := r.publishedEdge(ctx, bson.M{"preprocessing_version": version, "published_at": bson.M{
 		"$gte": preview.EvaluatedAt.Add(-model.MaxReclusterWindowHours * time.Hour), "$lte": preview.EvaluatedAt}}, 1)
 	if err != nil || earliest == nil {
 		return preview, err
 	}
 	preview.Earliest = earliest
 	preview.WindowHours = min(model.MaxReclusterWindowHours, int(preview.EvaluatedAt.Sub(*earliest).Hours())+1)
-	window := bson.M{"preprocessing_version": newest.Version, "published_at": bson.M{"$gte": preview.EvaluatedAt.Add(-time.Duration(preview.WindowHours) * time.Hour), "$lte": preview.EvaluatedAt}}
+	window := bson.M{"preprocessing_version": version, "published_at": bson.M{"$gte": preview.EvaluatedAt.Add(-time.Duration(preview.WindowHours) * time.Hour), "$lte": preview.EvaluatedAt}}
 	if preview.Documents, err = documents.CountDocuments(ctx, window); err != nil {
 		return model.ReclusterPreview{}, classify(ctx, "count re-cluster documents", err)
 	}
@@ -178,6 +179,48 @@ func (r *DevToolsRepository) ReclusterWindow(ctx context.Context, at *time.Time,
 		return model.ReclusterPreview{}, classify(ctx, "read re-cluster documents", err)
 	}
 	return preview, nil
+}
+
+// storedVersions counts stored documents per preprocessing version.
+func (r *DevToolsRepository) storedVersions(ctx context.Context) (map[string]int64, error) {
+	cursor, err := r.database.Collection(documentsCollection).Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$group", Value: bson.M{"_id": "$preprocessing_version", "documents": bson.M{"$sum": 1}}}}})
+	if err != nil {
+		return nil, classify(ctx, "count documents per version", err)
+	}
+	var rows []struct {
+		Version   string `bson:"_id"`
+		Documents int64  `bson:"documents"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, classify(ctx, "decode documents per version", err)
+	}
+	versions := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		versions[row.Version] = row.Documents
+	}
+	return versions, nil
+}
+
+// processorVersion returns the preprocessing version of the newest run that recorded one, or the newest
+// stored version when no run did; empty when there is neither.
+func (r *DevToolsRepository) processorVersion(ctx context.Context, stored map[string]int64) (string, error) {
+	var run struct {
+		Version string `bson:"preprocessing_version"`
+	}
+	err := r.database.Collection(runsCollection).FindOne(ctx, bson.M{"preprocessing_version": bson.M{"$nin": bson.A{nil, ""}}},
+		options.FindOne().SetSort(bson.D{{Key: "requested_at", Value: -1}}).SetProjection(bson.M{"preprocessing_version": 1})).Decode(&run)
+	if err == nil {
+		return run.Version, nil
+	}
+	if !errors.Is(err, mongo.ErrNoDocuments) {
+		return "", classify(ctx, "find the processor preprocessing version", err)
+	}
+	newest := ""
+	for version := range stored {
+		newest = max(newest, version)
+	}
+	return newest, nil
 }
 
 // publishedEdge returns the oldest (direction 1) or newest (-1) publication time matching filter.

@@ -2,10 +2,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
-import { DevToolsPage } from './dev-tools';
+import { DevToolsPage, missingVersion } from './dev-tools';
 
 type Call = { url: string; method: string; body: Record<string, unknown> | undefined; key: string | null };
-const preview = { evaluated_at: '2026-11-10T04:17:00Z', earliest: '2026-08-12T05:00:00Z', window_hours: 2160, documents: 66000, missing_vectors: 120, preprocessing_version: 'v2' };
+const preview = { evaluated_at: '2026-11-10T04:17:00Z', earliest: '2026-08-12T05:00:00Z', window_hours: 2160, documents: 66000, missing_vectors: 120, preprocessing_version: 'v3', stored_versions: { v2: 66711, v3: 66000 } };
 
 /** Answer dev tool calls like the server in the given system mode. */
 function backend(mode: 'dev' | 'production' = 'dev') {
@@ -31,6 +31,14 @@ function renderPage() {
 }
 
 beforeEach(() => { queryClient.clear(); localStorage.clear(); localStorage.setItem('thesis.dashboard.mode', 'hybrid'); vi.unstubAllGlobals(); });
+
+describe('version check', () => {
+  it('warns only when another version is stored but none of the selected one is in the window', () => {
+    expect(missingVersion({ ...preview, documents: 0, stored_versions: { v2: 66711 } })).toBe(true);
+    expect(missingVersion({ ...preview, documents: 0, stored_versions: {} })).toBe(false);
+    expect(missingVersion(preview)).toBe(false);
+  });
+});
 
 describe('dev tools', () => {
   it('needs dev mode', async () => {
