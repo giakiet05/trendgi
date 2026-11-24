@@ -18,9 +18,12 @@
 #       Score trend detectors on the detect-series-v3 backtest into experiments/trend-detection/reports/<report>/
 #       {full,first-half,second-half}. Runs the working tree's processor code mounted over the image's package,
 #       so Python-only changes need no image rebuild. --grid production scores only the production setting.
-#   experiments/lab/lab.sh rematch --name <report> [--runs-file <runs.jsonl>] [--thresholds 0.75] [--min-overlaps 0.1,0.3]
+#   experiments/lab/lab.sh rematch --name <report> [--runs-file <runs.jsonl> | --pipeline-series <name>] [--thresholds 0.75]
+#       [--min-overlaps 0.1,0.3] [--join-overlaps none,0.5] [--supersede-shares none,0.5] [--anchors none,0.3]
+#       [--join-cos none,0.5] [--join-union yes,no]
 #       Replay only MATCH_TOPICS over a finished series' stored clusters (seconds, no LLM, nothing written to
-#       MongoDB) into experiments/trend-detection/reports/<report>/: continuity and matching per setting.
+#       MongoDB) into experiments/trend-detection/reports/<report>/: continuity, matching, topic count, drift and
+#       detected topics per setting. --pipeline-series reads a pipeline backtest series (read only).
 #   experiments/lab/lab.sh view --series <name> [--trend-namespace <namespace>]
 #       Render one series' topics and trends into experiments/lab/runs/<name>/view.html (view-<namespace>.html for
 #       the trends of a `lab evaluate --set topic_namespace=...`); read-only, open it in a browser.
@@ -102,18 +105,19 @@ case "${1:-}" in
     ;;
   rematch)
     shift
-    report="" runs="detect-series-v3/runs.jsonl" extra=()
+    report="" source=(--runs-file "/output/detect-series-v3/runs.jsonl") extra=()
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --name) report="$2"; shift 2 ;;
-        --runs-file) runs="$2"; shift 2 ;;
-        --thresholds | --min-overlaps) extra+=("$1" "$2"); shift 2 ;;
+        --runs-file) source=(--runs-file "/output/$2"); shift 2 ;;
+        --pipeline-series) source=(--pipeline-series "$2"); shift 2 ;;
+        --thresholds | --min-overlaps | --join-overlaps | --supersede-shares | --anchors | --join-cos | --join-union) extra+=("$1" "$2"); shift 2 ;;
         *) echo "unknown rematch option: $1" >&2; exit 2 ;;
       esac
     done
     [[ -n "$report" ]] || { echo "--name is required" >&2; exit 2; }
     "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
-      -v "$PWD/experiments/trend-detection:/td" processor lab rematch --runs-file "/output/$runs" --events /td/events.json \
+      -v "$PWD/experiments/trend-detection:/td" processor lab rematch "${source[@]}" --events /td/events.json \
       --output "/td/reports/$report" "${extra[@]}"
     ;;
   view)
