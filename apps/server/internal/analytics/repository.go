@@ -81,6 +81,9 @@ type storedTopic struct {
 	Hidden                    *storedHidden           `bson:"hidden"`
 	NameOverride              *string                 `bson:"name_override"`
 	ReanalyzeRequestedAt      *time.Time              `bson:"reanalyze_requested_at"`
+	LastSeenAt                time.Time               `bson:"last_seen_at"`
+	LifecycleStatus           *string                 `bson:"lifecycle_status"`
+	JoinedClusters            int64                   `bson:"joined_clusters"`
 }
 
 type storedAnalysis struct {
@@ -259,7 +262,8 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
 			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride),
-			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt)})
+			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt),
+			LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus, JoinedClusters: topic.JoinedClusters})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {

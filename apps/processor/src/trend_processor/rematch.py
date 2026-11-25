@@ -29,6 +29,8 @@ from trend_processor.processing.detection import TRUE
 from trend_processor.processing.embedding import from_binary
 from trend_processor.processing.matching import (
     CandidateTopic,
+    centred,
+    join_split_clusters,
     match_by_shared_items,
     match_clusters,
     new_topic_id,
@@ -199,14 +201,6 @@ def series_mean(runs: Sequence[StoredRun]) -> np.ndarray:
     return np.mean(np.stack(vectors), axis=0) if vectors else np.zeros(1, dtype=np.float32)
 
 
-def centred(vector: np.ndarray, mean: np.ndarray) -> np.ndarray:
-    """Return `vector - mean`, L2-normalized (unchanged direction when the norm is zero)."""
-
-    shifted = vector - mean
-    norm = float(np.linalg.norm(shifted))
-    return shifted / norm if norm else shifted
-
-
 def rematch(runs: Sequence[StoredRun], setting: RematchSetting) -> dict[str, dict[int, str]]:
     """Replay MATCH_TOPICS over a series with one matching setting.
 
@@ -246,7 +240,7 @@ def rematch_detail(runs: Sequence[StoredRun], setting: RematchSetting) -> Rematc
         raise ValueError(f"unknown matching mode {setting.mode!r}")
     if setting.mode == "centroid" and setting.extended:
         raise ValueError("join, supersede and anchor need shared_items mode")
-    mean = series_mean(runs) if setting.anchor_min is not None or setting.join_min_cos is not None else None
+    mean = series_mean(runs) if setting.anchor_min is not None else None
     topics: dict[str, _TopicState] = {}
     result = RematchResult()
     for run in runs:
@@ -293,16 +287,11 @@ def _extended_match(run: StoredRun, items: Mapping[int, frozenset[str]], centroi
             used.add(topic_id)
             primary[topic_id] = label
     if setting.join_overlap is not None:
-        joined = 0
-        for _count, overlap, label, topic_id in pairs:
-            # Pairs are best first, so a split part joins the topic it shares the most items with.
-            if label not in chosen and topic_id in used and overlap >= setting.join_overlap:
-                if setting.join_min_cos is not None and mean is not None and float(
-                        centred(centroids[label], mean) @ centred(centroids[primary[topic_id]], mean)) < setting.join_min_cos:
-                    continue
-                chosen[label] = topic_id
-                joined += 1
-        result.joined[run.run_id] = joined
+        # Same join as MATCH_TOPICS: the cosine guard centres on the mean centroid of the run.
+        joins = join_split_clusters(pairs, chosen, primary, centroids, join_min_overlap=setting.join_overlap,
+                                    join_min_cos=setting.join_min_cos)
+        chosen.update(joins)
+        result.joined[run.run_id] = len(joins)
     return {label: chosen.get(label, new_topic_id(run.run_id, label)) for label in sorted(items)}
 
 

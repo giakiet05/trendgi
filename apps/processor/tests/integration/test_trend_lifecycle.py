@@ -16,6 +16,7 @@ from trend_processor.storage.mongo import OBSERVATIONS, connect, ensure_indexes
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
     RUN_DOCUMENTS,
+    TOPIC_ANALYSES,
     TOPICS,
     TREND_OBSERVATIONS,
     TRENDS,
@@ -90,10 +91,11 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
             self.db[ASSIGNMENTS].insert_many(assignments)
             self.db[OBSERVATIONS].insert_many(observations)
 
-    def evaluate(self, run_id: str, evaluated_at: datetime) -> dict:
+    def evaluate(self, run_id: str, evaluated_at: datetime, general_end_analyses: int = 1) -> dict:
         """Run EVALUATE_TRENDS once and return its counters."""
 
-        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(), "parameters": PARAMETERS})
+        parameters = {**PARAMETERS, "detection": {**PARAMETERS["detection"], "general_end_analyses": general_end_analyses}}
+        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(), "parameters": parameters})
         return EvaluateTrendsStep(self.settings)(job_input, StepContext(job_id=str(uuid.uuid4()), run_id=run_id)).counts
 
     def test_waves_retry_migration_and_namespace(self) -> None:
@@ -206,6 +208,37 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         self.evaluate("g-2", last)
         self.assertEqual(self.db[TRENDS].find_one({"_id": trend["_id"]})["status"], "ENDED")
         self.assertEqual(self.db[TRENDS].count_documents({"topic_id": "drift"}), 1)
+
+    def test_general_must_repeat_before_the_trend_ends(self) -> None:
+        """With general_end_analyses 2, one GENERAL analysis keeps the trend; the second in a row ends it."""
+
+        at = T + timedelta(days=90)
+        self.seed_run("h-0", at, {"flip": 30})
+        self.db[TOPICS].update_one({"_id": "flip"}, {"$set": {"analysis": {"scope": "EVENT", "flagged": False, "name": "Sự kiện"}}})
+        self.evaluate("h-0", at, general_end_analyses=2)
+        trend = self.db[TRENDS].find_one({"topic_id": "flip"})
+
+        def analysed(run_id: str, when: datetime, scope: str) -> None:
+            """Record an analysis of the topic as ANALYZE_TOPICS would."""
+
+            self.db[TOPICS].update_one({"_id": "flip"}, {"$set": {"analysis.scope": scope}})
+            self.db[TOPIC_ANALYSES].insert_one({"_id": f"flip:{run_id}", "topic_id": "flip", "run_id": run_id, "evaluated_at": when,
+                                                "scope": scope})
+
+        analysed("h-0", at, "EVENT")
+        first = at + timedelta(hours=6)
+        analysed("h-1", first, "GENERAL")
+        self.seed_run("h-1", first, {"flip": 60})
+        counts = self.evaluate("h-1", first, general_end_analyses=2)
+        self.assertEqual((counts.get("trends_kept_scope_general"), counts.get("trends_ended_scope_general", 0)), (1, 0))
+        self.assertNotEqual(self.db[TRENDS].find_one({"_id": trend["_id"]})["status"], "ENDED")
+
+        second = first + timedelta(hours=6)
+        analysed("h-2", second, "GENERAL")
+        self.seed_run("h-2", second, {"flip": 90})
+        counts = self.evaluate("h-2", second, general_end_analyses=2)
+        self.assertEqual(counts["trends_ended_scope_general"], 1)
+        self.assertEqual(self.db[TRENDS].find_one({"_id": trend["_id"]})["status"], "ENDED")
 
 
 if __name__ == "__main__":

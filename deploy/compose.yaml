@@ -65,6 +65,10 @@ x-processing-environment: &processing-environment
   # shared_items chosen by the v0.4 round 0b backtest (reports/detect-series-v4-matching); centroid is the v0.3 matcher.
   PROCESSING_TOPIC_MATCH_MODE: shared_items
   PROCESSING_TOPIC_MATCH_MIN_OVERLAP: "0.2"
+  # v0.7 round 3: split parts holding this share of their topic's posts join it when their centred cosine with
+  # the part that kept it reaches the second value (lab: join 0.5 + cos 0.5). 0 keeps matching one-to-one.
+  PROCESSING_TOPIC_JOIN_MIN_OVERLAP: "0"
+  PROCESSING_TOPIC_JOIN_MIN_COS: "0.5"
   # Query relevance gate: keyword-search results whose centered cosine to their query is below this
   # value skip clustering. Chosen on experiments/ground-truth (T = 2026-11-05); empty disables the gate.
   PROCESSING_QUERY_RELEVANCE_MIN: "0.21"
@@ -99,6 +103,8 @@ x-processing-environment: &processing-environment
   # Topics the LLM scoped GENERAL (ongoing subjects): allow, block, or raise (needs the GENERAL z threshold).
   PROCESSING_DETECTION_GENERAL_SCOPE: "block"
   PROCESSING_DETECTION_GENERAL_Z_THRESHOLD: "10"
+  # GENERAL analyses in a row that end an open trend under block (v0.7 round 3); 1 ends it at the first.
+  PROCESSING_DETECTION_GENERAL_END_ANALYSES: "1"
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.

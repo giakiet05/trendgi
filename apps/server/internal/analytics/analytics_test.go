@@ -155,6 +155,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	insert("topics", bson.M{"_id": "topic-a", "name": "vàng, giá", "created_at": t1, "last_seen_at": t2, "size": int32(26),
 		"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "representative_document_ids": bson.A{"doc-1"},
 		"sample_document_ids": bson.A{"doc-2", "doc-missing"}, "sources": bson.M{"news": int32(20), "tiktok": int32(6)}, "last_run_id": "run-2",
+		"lifecycle_status": "ACTIVE", "joined_clusters": int32(1),
 		"analysis": bson.M{"name": "Giá vàng tăng", "summary": "Bài viết về giá vàng.", "key_points": bson.A{"Giá SJC tăng mạnh."},
 			"coherence": "MIXED", "coherence_probabilities": bson.M{"COHERENT": 0.3, "MIXED": 0.6, "INCOHERENT": 0.1}, "scope": "EVENT", "flagged": false,
 			"model": "gpt-6-luna", "analyzed_at": t2, "description_status": "OK"}},
@@ -224,6 +225,9 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	snapshot, err := repository.Snapshot(ctx, "")
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
+	}
+	if topic := snapshot.Topics[0]; topic.LifecycleStatus == nil || *topic.LifecycleStatus != "ACTIVE" || topic.JoinedClusters != 1 || topic.LastSeenAt == "" {
+		t.Fatalf("lifecycle = %v %d %q", topic.LifecycleStatus, topic.JoinedClusters, topic.LastSeenAt)
 	}
 	observations := snapshot.Topics[0].Observations
 	if len(observations) != 2 || observations[0].Detection != nil {

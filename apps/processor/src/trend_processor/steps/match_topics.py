@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 from bson.binary import Binary
 from pymongo import InsertOne, UpdateOne
 from pymongo.database import Database
@@ -17,6 +19,7 @@ from trend_processor.processing.matching import (
     match_by_shared_items,
     match_clusters,
 )
+from trend_processor.processing.topic_status import status_filters
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
@@ -112,36 +115,72 @@ def match_run(db: Database, clusters: list[dict], documents: list[EligibleDocume
         cluster_items = {cluster["label"]: {item_of[document_id] for document_id in cluster["members"] if document_id in item_of}
                          for cluster in clusters}
         return match_by_shared_items(cluster_items, topic_members(db, candidates),
-                                     min_overlap=params.topic_match_min_overlap, run_id=run_id)
+                                     min_overlap=params.topic_match_min_overlap, run_id=run_id,
+                                     join_min_overlap=params.topic_join_min_overlap or None,
+                                     join_min_cos=params.topic_join_min_cos,
+                                     centroids={cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters})
     return match_clusters({cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters}, candidates,
                           threshold=params.topic_match_threshold, run_id=run_id)
 
 
-def topic_fields(cluster: dict, match: Match) -> dict:
-    """Describe a stored run cluster for its topic record.
+def topic_fields(cluster: dict, match: Match, joined: list[dict] | None = None) -> dict:
+    """Describe the run clusters of one topic for its topic record.
+
+    The cluster that kept the topic gives the name, keywords and evidence; clusters that joined it
+    (v0.7 round 3) add their size, sources and evidence after the kept cluster's.
 
     Args:
-        cluster: `run_clusters` document with `members`.
-        match: Matching decision of the cluster.
+        cluster: `run_clusters` document of the cluster that kept or created the topic.
+        match: Matching decision of that cluster.
+        joined: Other clusters of the run that joined the topic.
 
     Returns:
-        Topic fields shared by new and matched topics.
+        Topic fields shared by new and matched topics, with `joined_clusters` (0 without joins).
     """
 
+    joined = joined or []
     keywords = [{"term": entry["term"], "weight": round(entry["weight"], 6)} for entry in cluster["keywords"]]
+    sources: dict[str, int] = defaultdict(int)
+    for part in (cluster, *joined):
+        for source, count in part["sources"].items():
+            sources[source] += count
     return {
         "name": ", ".join(entry["term"] for entry in keywords[:TOPIC_NAME_KEYWORDS]) or f"topic {cluster['label']}",
         "keywords": keywords,
-        "size": cluster["size"],
-        "sources": cluster["sources"],
-        "representative_document_ids": cluster["representative_document_ids"],
-        "sample_document_ids": cluster["sample_document_ids"],
+        "size": sum(part["size"] for part in (cluster, *joined)),
+        "sources": dict(sorted(sources.items())),
+        "representative_document_ids": [doc for part in (cluster, *joined) for doc in part["representative_document_ids"]],
+        "sample_document_ids": [doc for part in (cluster, *joined) for doc in part["sample_document_ids"]],
         "last_similarity": None if match.similarity is None else round(match.similarity, 6),
+        "joined_clusters": len(joined),
     }
 
 
+def topic_centroid(clusters: list[dict]) -> bytes:
+    """Return the stored centroid of a topic made of one or several clusters of a run.
+
+    One cluster keeps its centroid bytes unchanged; several give their size-weighted mean, L2-normalized.
+
+    Args:
+        clusters: `run_clusters` documents of the topic.
+
+    Returns:
+        Centroid as float32 bytes.
+    """
+
+    if len(clusters) == 1:
+        return bytes(clusters[0]["centroid"])
+    vectors = np.stack([from_binary(bytes(cluster["centroid"])) for cluster in clusters])
+    mean = np.average(vectors, axis=0, weights=[max(cluster["size"], 1) for cluster in clusters])
+    norm = float(np.linalg.norm(mean))
+    return to_binary(mean / norm if norm else mean)
+
+
 class MatchTopicsStep:
-    """Match run clusters to existing topics one-to-one and record which topic every document joined."""
+    """Match run clusters to existing topics and record which topic every document joined.
+
+    Matching is one-to-one unless `topic_join_min_overlap` lets split parts join their topic.
+    """
 
     def __init__(self, settings: Settings) -> None:
         """Wire dependencies.
@@ -160,7 +199,8 @@ class MatchTopicsStep:
             context: Job context.
 
         Returns:
-            Counters `topics_created`, `topics_matched`, `candidate_topics`.
+            Counters `topics_created`, `topics_matched`, `topics_joined` (clusters that joined a topic
+            another cluster continued), `candidate_topics`.
         """
 
         identity = identity_of(require_embedding(self._settings))
@@ -176,12 +216,15 @@ class MatchTopicsStep:
             self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id, params.topic_namespace)
         for cluster, match in zip(clusters, matches, strict=True):
             name = ", ".join(entry["term"] for entry in cluster["keywords"][:TOPIC_NAME_KEYWORDS]) or f"cluster {cluster['label']}"
-            logger.info("cluster became a new topic" if match.is_new else "cluster joined a topic",
+            message = "cluster became a new topic" if match.is_new else (
+                "split cluster joined a continued topic" if match.joined else "cluster joined a topic")
+            logger.info(message,
                         extra={"run_id": run_id, "step": "MATCH_TOPICS", "cluster": cluster["label"], "size": len(cluster["members"]),
                                "topic_id": match.topic_id, "score": None if match.similarity is None else round(match.similarity, 3), "keywords": name})
         scores = sorted(match.similarity for match in matches if match.similarity is not None)
-        counts = {"topics_created": sum(match.is_new for match in matches), "topics_matched": sum(not match.is_new for match in matches),
-                  "candidate_topics": len(candidates)}
+        counts = {"topics_created": sum(match.is_new for match in matches),
+                  "topics_matched": sum(not match.is_new and not match.joined for match in matches),
+                  "topics_joined": sum(match.joined for match in matches), "candidate_topics": len(candidates)}
         logger.info("topics matched", extra={"run_id": run_id, "step": "MATCH_TOPICS", "counts": counts,
                                              "match_mode": params.topic_match_mode,
                                              "median_match_score": round(scores[len(scores) // 2], 4) if scores else None})
@@ -194,15 +237,23 @@ class MatchTopicsStep:
         """Upsert topics, replace this run's assignments and point kept items at their topic (None for outliers).
 
         A matched topic keeps its previous centroid and member run (`centroid_before`, `previous_run_id`)
-        so a retry of this run sees the topic as it was before.
+        so a retry of this run sees the topic as it was before. A topic several clusters joined is written
+        once, from all of them.
         """
 
         now = datetime.now(timezone.utc)
         before = {candidate.id: candidate for candidate in candidates}
+        joined: dict[str, list[dict]] = defaultdict(list)
+        for cluster, match in zip(clusters, matches, strict=True):
+            if match.joined:
+                joined[match.topic_id].append(cluster)
         topic_ops = []
         for cluster, match in zip(clusters, matches, strict=True):
-            fields = {**topic_fields(cluster, match), "centroid": Binary(bytes(cluster["centroid"])), "last_run_id": run_id,
-                      "last_seen_at": evaluated_at, "updated_at": now}
+            if match.joined:
+                continue
+            parts = joined.get(match.topic_id, [])
+            fields = {**topic_fields(cluster, match, parts), "centroid": Binary(topic_centroid([cluster, *parts])),
+                      "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now}
             if match.is_new:
                 topic_ops.append(UpdateOne({"_id": match.topic_id}, {
                     "$set": {**fields, "centroid_before": None, "previous_run_id": None},
@@ -215,6 +266,9 @@ class MatchTopicsStep:
                              "previous_run_id": before[match.topic_id].member_run_id}}))
         if topic_ops:
             db[TOPICS].bulk_write(topic_ops, ordered=False)
+        for status, seen in status_filters(evaluated_at).items():
+            db[TOPICS].update_many({"namespace": namespace, "last_seen_at": seen, "lifecycle_status": {"$ne": status}},
+                                   {"$set": {"lifecycle_status": status}})
         topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}
         assigned = {document_id: topic_of[cluster["label"]] for cluster in clusters for document_id in cluster["members"]}
         db[ASSIGNMENTS].delete_many({"run_id": run_id})

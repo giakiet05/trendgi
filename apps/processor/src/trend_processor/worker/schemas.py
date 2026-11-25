@@ -172,6 +172,9 @@ class DetectionParameters(Closed):
     # "block" chosen by the 2026-11-23 backtest (experiments/trend-detection/reports/detect-series-v4-scope).
     general_scope: Literal["allow", "block", "raise"] = "block"
     general_z_threshold: float = Field(default=10.0, gt=0)
+    # Under "block", an open trend ends once its topic's latest analyses were GENERAL this many times in a
+    # row; 1 ends it at the first one. The LLM scope flips back and forth (v0.7 round 1), so 2 waits for one confirmation.
+    general_end_analyses: int = Field(default=1, ge=1, strict=True)
     # Window lengths counted at each evaluation; empty uses the trend window. Several = detect if any detects.
     windows_hours: tuple[int, ...] = ()
 
@@ -207,6 +210,11 @@ class ProcessingParameters(Closed):
     # "shared_items" (share of a cluster's content items that were the topic's members, v0.4 round 0b).
     topic_match_mode: Literal["centroid", "shared_items"] = "centroid"
     topic_match_min_overlap: float = Field(default=0.2, gt=0, le=1)
+    # shared_items only (v0.7 round 3): a cluster left over by the one-to-one pass joins the topic it split
+    # from when at least this share of its items were the topic's members; 0 keeps matching one-to-one.
+    topic_join_min_overlap: float = Field(default=0.0, ge=0, le=1)
+    # Minimum centred cosine between a joining cluster and the cluster that kept the topic; None disables it.
+    topic_join_min_cos: float | None = Field(default=0.5, ge=-1, le=1)
     # Separates topic spaces sharing one database (lab backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.

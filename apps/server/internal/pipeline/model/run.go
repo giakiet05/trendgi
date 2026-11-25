@@ -390,6 +390,8 @@ type DetectionParameters struct {
 	// GeneralScope and GeneralZThreshold are empty/zero on runs made before v0.4; the worker then applies its starting values.
 	GeneralScope      string  `bson:"general_scope,omitempty" json:"general_scope,omitempty"`
 	GeneralZThreshold float64 `bson:"general_z_threshold,omitempty" json:"general_z_threshold,omitempty"`
+	// GeneralEndAnalyses is how many GENERAL analyses in a row end an open trend under block; 0 leaves the worker default (1).
+	GeneralEndAnalyses int64 `bson:"general_end_analyses,omitempty" json:"general_end_analyses,omitempty"`
 }
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
@@ -409,6 +411,10 @@ type ProcessingParameters struct {
 	// the worker then matches by centroid.
 	TopicMatchMode       string  `bson:"topic_match_mode,omitempty" json:"topic_match_mode,omitempty"`
 	TopicMatchMinOverlap float64 `bson:"topic_match_min_overlap,omitempty" json:"topic_match_min_overlap,omitempty"`
+	// TopicJoinMinOverlap lets split parts of a topic join it (shared_items, v0.7 round 3); 0 or nil keeps
+	// matching one-to-one. TopicJoinMinCos is the join's cosine guard; nil leaves the worker default (0.5).
+	TopicJoinMinOverlap *float64 `bson:"topic_join_min_overlap,omitempty" json:"topic_join_min_overlap,omitempty"`
+	TopicJoinMinCos     *float64 `bson:"topic_join_min_cos,omitempty" json:"topic_join_min_cos,omitempty"`
 	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.

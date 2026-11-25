@@ -84,10 +84,11 @@ class TopicMatchingIntegrationTests(unittest.TestCase):
         self.db[RUN_DOCUMENTS].insert_many(documents)
         self.db[RUN_CLUSTERS].insert_many(records)
 
-    def match(self, run_id: str, evaluated_at: datetime) -> dict:
+    def match(self, run_id: str, evaluated_at: datetime, **overrides: object) -> dict:
         """Run MATCH_TOPICS once and return its counters."""
 
-        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(), "parameters": PARAMETERS})
+        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(),
+                                             "parameters": {**PARAMETERS, **overrides}})
         return MatchTopicsStep(self.settings)(job_input, StepContext(job_id=str(uuid.uuid4()), run_id=run_id)).counts
 
     def topic_of(self, run_id: str, item_id: str) -> str:
@@ -126,6 +127,35 @@ class TopicMatchingIntegrationTests(unittest.TestCase):
         self.assertEqual((retry["topics_created"], retry["topics_matched"]), (0, 2))
         self.assertEqual(self.topic_of("run-2", "gold-0"), gold_topic)
         self.assertEqual(self.db[TOPICS].find_one({"_id": gold_topic})["previous_run_id"], "run-1")
+
+    def test_split_part_joins_and_status_follows_last_seen(self) -> None:
+        """With joins on, a split part continues its topic; topics no cluster continues turn DORMANT then ARCHIVED."""
+
+        join = {"topic_namespace": "series-join", "topic_join_min_overlap": 0.5, "topic_join_min_cos": 0.5}
+        alike, other, third = (np.array(vector, dtype=np.float32) for vector in ([1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]))
+        concert, film, lone = item_ids("concert", 30), item_ids("film", 10), item_ids("lone", 10)
+        self.seed_run("join-1", T, {0: (concert, alike), 1: (film, other), 2: (lone, third)})
+        self.match("join-1", T, **join)
+        concert_topic, lone_topic = self.topic_of("join-1", "concert-0"), self.topic_of("join-1", "lone-0")
+
+        later = T + timedelta(hours=6)
+        part = np.array([1, 0.2, 0, 0], dtype=np.float32) / np.linalg.norm([1, 0.2])
+        self.seed_run("join-2", later, {0: (concert[:18], alike), 1: (concert[18:], part), 2: (film, other)})
+        counts = self.match("join-2", later, **join)
+        self.assertEqual((counts["topics_created"], counts["topics_matched"], counts["topics_joined"]), (0, 2, 1))
+        self.assertEqual({self.topic_of("join-2", "concert-0"), self.topic_of("join-2", "concert-29")}, {concert_topic})
+        stored = self.db[TOPICS].find_one({"_id": concert_topic})
+        self.assertEqual((stored["size"], stored["joined_clusters"], stored["sources"]), (30, 1, {"news": 30}))
+        self.assertEqual(stored["lifecycle_status"], "ACTIVE")
+
+        # The lone topic is not continued: DORMANT after a day, ARCHIVED after eight.
+        self.seed_run("join-3", T + timedelta(days=2), {0: (concert, alike)})
+        self.match("join-3", T + timedelta(days=2), **join)
+        self.assertEqual(self.db[TOPICS].find_one({"_id": lone_topic})["lifecycle_status"], "DORMANT")
+        self.seed_run("join-4", T + timedelta(days=9), {0: (concert, alike)})
+        self.match("join-4", T + timedelta(days=9), **join)
+        self.assertEqual(self.db[TOPICS].find_one({"_id": lone_topic})["lifecycle_status"], "ARCHIVED")
+        self.assertEqual(self.db[TOPICS].find_one({"_id": concert_topic})["lifecycle_status"], "ACTIVE")
 
 
 if __name__ == "__main__":
