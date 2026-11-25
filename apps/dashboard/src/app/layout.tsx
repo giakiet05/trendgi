@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Shield, Sun, Workflow, Wrench, type LucideIcon } from 'lucide-react';
+import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Shield, Sun, Workflow, Wrench, type LucideIcon } from 'lucide-react';
 import { usePreferences } from './context';
 import { Modal } from '../components/ui';
 import { useDevMode } from '../data/system-api';
@@ -29,6 +29,7 @@ const sections: NavSection[] = [
   ] },
   { title: 'Processing', items: [
     { path: '/admin/processing', label: 'Runs', icon: Workflow, end: true },
+    { path: '/admin/processing/kafka', label: 'Kafka input', icon: Inbox },
     { path: '/admin/processing/documents', label: 'Documents', icon: FileText },
     { path: '/admin/processing/configuration', label: 'Configuration', icon: Wrench },
     { path: '/admin/processing/backtests', label: 'Backtests', icon: History, dev: true },
