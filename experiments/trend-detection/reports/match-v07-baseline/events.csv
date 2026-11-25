@@ -1,0 +1,7 @@
+setting,event,topics,main_purity_median,main_topics,detected_topics
+shared_items:min_overlap=0.2,organ_donation,1,0.855,2,1
+shared_items:min_overlap=0.2,iphone_duo,1,0.633,1,1
+shared_items:min_overlap=0.2,bigbang,20,0.907,5,3
+shared_items:min_overlap=0.2,california_fitness,1,0.365,4,0
+shared_items:min_overlap=0.2,halloween,1,0.848,2,1
+shared_items:min_overlap=0.2,olympia,1,0.66,2,1
