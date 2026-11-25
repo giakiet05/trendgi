@@ -107,7 +107,7 @@ export function issuesOf(overview: Overview, summaries: ScraperSummary[] = [], p
         detail: 'Some targets failed; the run log names each one and why (CAPTCHA, timeouts, unavailable channels).', to, action: 'Open run' });
     }
   }
-  if (pipeline && pipeline.backlog.expired > 0) issues.push({ key: 'expired', tone: 'red', title: `${number(pipeline.backlog.expired)} events left Kafka before any ingest`, detail: 'They cannot be recovered. Run ingest more often than the topic retention.', to: '/admin/processing', action: 'Open processing' });
+  if (pipeline && pipeline.backlog.expired > 0) issues.push({ key: 'expired', tone: 'red', title: `${number(pipeline.backlog.expired)} events left Kafka before any ingest`, detail: 'They cannot be recovered. Run ingest more often than the topic retention.', to: '/admin/processing/kafka', action: 'Open Kafka input' });
   return issues;
 }
 

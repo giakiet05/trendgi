@@ -3326,6 +3326,20 @@ td.strong {
   color:var(--muted);
 }
 
+.backlog-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+
+.backlog-line .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .backlog-bars {
   list-style:none;
   margin:14px 0 6px;
