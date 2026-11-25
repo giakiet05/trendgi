@@ -68,4 +68,4 @@ Backtest `bt-66k-v07r3` (join 0,5 / cos 0,5 / k = 2) so với `bt-66k-v07r0`, c�
   - "lao động, lào, chủ tịch" (topic trôi nghĩa ở đợt 1) vẫn RISING ở cuối series: v07r0 đóng nó ở đúng run cuối, v07r3 mới thấy GENERAL một lần. Độ trễ đổi được dao động lấy độ chậm đúng một lần phân tích.
 - Ít topic hơn nên ít lượt LLM hơn và run nhanh hơn ~17%.
 - **Rủi ro:** nhập sai hai câu chuyện khác nhau vào một topic. Cosine 0,5 chặn trường hợp rõ ràng; BIGBANG vẫn 3 topic chính vì concert, vé và Taeyang không đủ giống nhau. Chỉ đo trên một series 15 ngày.
-- Deploy để **tắt** cả hai (join 0, k = 1) cho tới khi Kiệt chốt bật; bật chỉ cần đổi config trên dashboard, áp dụng từ run kế tiếp.
+- Deploy **bật** cả hai (`deploy/compose.yaml`: join 0,5, cos 0,5, k = 2; Kiệt chốt 25/11). Mặc định trong code vẫn là tắt, nên snapshot run cũ chạy lại cho kết quả cũ. Env chỉ seed config store lần đầu: server đã có config (homeserver) phải đổi ba giá trị này trên dashboard, áp dụng từ run kế tiếp.
