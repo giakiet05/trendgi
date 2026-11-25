@@ -19,7 +19,7 @@ class BrowserError(PollExecutionError):
 
 
 class ChallengeRequiredError(BrowserError):
-    """Require human verification without attempting to solve the challenge."""
+    """Report a challenge that neither the solver API nor a human cleared in time."""
 
     code = "CHALLENGE_REQUIRED"
 
