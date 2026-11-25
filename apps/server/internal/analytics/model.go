@@ -85,6 +85,13 @@ type Topic struct {
 	NameOverride *string `json:"name_override"`
 	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
 	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
+	// LastSeenAt is the evaluation time of the last run that continued the topic.
+	LastSeenAt string `json:"last_seen_at"`
+	// LifecycleStatus is ACTIVE, DORMANT or ARCHIVED (plan v0.7 section 3.1); null until a run with
+	// topic lifecycles has matched the topic's namespace.
+	LifecycleStatus *string `json:"lifecycle_status"`
+	// JoinedClusters counts the extra clusters of the latest run that joined the topic (split parts, v0.7 round 3).
+	JoinedClusters int64 `json:"joined_clusters"`
 }
 
 // TopicAnalysis is the LLM view of a topic: a Vietnamese name, detailed summary and key points (Responses API)

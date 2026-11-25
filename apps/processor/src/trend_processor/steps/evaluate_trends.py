@@ -52,6 +52,7 @@ from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
     RUN_DOCUMENTS,
+    TOPIC_ANALYSES,
     TOPIC_OBSERVATIONS,
     TOPICS,
     TREND_OBSERVATIONS,
@@ -166,6 +167,51 @@ def previous_directions(db: Database, topic_ids: list[str], evaluated_at: dateti
     return {row["_id"]: row["directions"] for row in db[TOPIC_OBSERVATIONS].aggregate(pipeline)} if topic_ids else {}
 
 
+def general_streak(scopes: list[str | None]) -> int:
+    """Count the GENERAL scopes at the start of a newest-first list of analysis scopes.
+
+    Args:
+        scopes: Scopes of a topic's latest analyses, newest first.
+
+    Returns:
+        Number of consecutive latest analyses scoped GENERAL.
+    """
+
+    streak = 0
+    for scope in scopes:
+        if scope != GENERAL_SCOPE:
+            break
+        streak += 1
+    return streak
+
+
+def general_streaks(db: Database, topic_ids: list[str], evaluated_at: datetime, limit: int) -> dict[str, int]:
+    """Return how many of each topic's latest analyses up to T were GENERAL in a row, at most `limit`.
+
+    Analyses come from the `topic_analyses` history (one per topic and run that analyzed it), so a topic
+    whose members did not change adds no analysis and keeps its streak.
+
+    Args:
+        db: Processor database.
+        topic_ids: Topics.
+        evaluated_at: Evaluation time T; analyses of this run (written by ANALYZE_TOPICS) count.
+        limit: Maximum analyses read per topic.
+
+    Returns:
+        GENERAL streak per topic ID; topics without analyses are absent.
+    """
+
+    if not topic_ids:
+        return {}
+    pipeline = [
+        {"$match": {"topic_id": {"$in": topic_ids}, "evaluated_at": {"$lte": evaluated_at}}},
+        {"$sort": {"evaluated_at": -1}},
+        {"$group": {"_id": "$topic_id", "scopes": {"$push": "$scope"}}},
+        {"$project": {"scopes": {"$slice": ["$scopes", limit]}}},
+    ]
+    return {row["_id"]: general_streak(row["scopes"]) for row in db[TOPIC_ANALYSES].aggregate(pipeline)}
+
+
 def window_series(members: list[Member], evaluated_at: datetime, params: ProcessingParameters) -> list[int]:
     """Count members per window over the whole cluster window, oldest first (BERTrend baseline input)."""
 
@@ -236,6 +282,10 @@ class EvaluateTrendsStep:
             totals = {hours: window_totals(published, evaluated_at, hours, params.detection.baseline_days)
                       for hours in params.detection.windows_hours or (params.trend_window_hours,)}
             history = previous_directions(db, topic_ids, evaluated_at, params.lifecycle.stable_observations - 1)
+            general_end = params.detection.general_end_analyses
+            streaks = general_streaks(db, sorted(topic_id for topic_id in open_trends
+                                                 if (names.get(topic_id, {}).get("analysis") or {}).get("scope") == GENERAL_SCOPE),
+                                      evaluated_at, general_end) if general_end > 1 else {}
             context.checkpoint()
             baseline = classify_signals({topic_id: window_series(members.get(topic_id, []), evaluated_at, params)
                                          for topic_id in topic_ids})
@@ -252,6 +302,10 @@ class EvaluateTrendsStep:
                 scope = gate.scope_override or analysis.get("scope")
                 # Under `block` a GENERAL topic never trends, also when it became GENERAL after its trend opened.
                 scope_blocked = params.detection.general_scope == "block" and scope == GENERAL_SCOPE
+                # An open trend ends once the LLM said GENERAL `general_end_analyses` times in a row (one flip is
+                # often noise, plan v0.7 round 1); a user's GENERAL category ends it at once.
+                scope_ends = scope_blocked and (general_end <= 1 or gate.scope_override == GENERAL_SCOPE
+                                                or streaks.get(topic_id, 0) >= general_end)
                 detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
                                            totals=totals, flagged=analysis.get("flagged"), scope=scope)
@@ -291,12 +345,15 @@ class EvaluateTrendsStep:
                     status, reasons = "DISMISSED", ["MANUAL_HIDDEN"]
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="DISMISSED")
-                elif scope_blocked and state is not None and status in OPEN_TREND_STATUSES:
+                elif scope_ends and state is not None and status in OPEN_TREND_STATUSES:
                     # The topic was re-analyzed as GENERAL while its trend was open (topic drift, plan v0.7 T3).
                     status, reasons = "ENDED", ["SCOPE_GENERAL"]
                     counts["trends_ended_scope_general"] += 1
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
+                elif scope_blocked and state is not None and status in OPEN_TREND_STATUSES:
+                    # GENERAL not confirmed yet: the trend stays open until the next analysis.
+                    counts["trends_kept_scope_general"] += 1
                 trend_id = None
                 if status is not None:
                     created = state is None

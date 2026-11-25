@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Topic, TopicAnalysisRecord, Trend } from '../../data/contracts';
 import { scopeChanges } from './analysis-history';
 import { TopicAtOpenNote } from '../trends/pages';
+import { filterTopics, topicLifecycle } from './pages';
 
 /** A history record with only the fields that matter here. */
 function record(scope: string | null, run: string): TopicAnalysisRecord {
@@ -32,5 +33,23 @@ describe('topic drift (plan v0.7)', () => {
     expect(container.textContent).not.toContain('now');
     rerender(<TopicAtOpenNote trend={{ ...trend, topic_at_open: null }} topic={same}/>);
     expect(container.textContent).toBe('');
+  });
+});
+
+/** A topic with only the fields the list filter reads. */
+function listed(id: string, lifecycle: Topic['lifecycle_status']): Topic {
+  return { id, name: id, keywords: [], sources: { news: 1 }, size: 1, observations: [], lifecycle_status: lifecycle } as unknown as Topic;
+}
+
+describe('topic lifecycle (plan v0.7 section 3.1)', () => {
+  const topics = [listed('a', 'ACTIVE'), listed('d', 'DORMANT'), listed('x', 'ARCHIVED'), listed('old', null)];
+  const ids = (activity: string | null) => filterTopics(topics, [], new URLSearchParams(activity ? { activity } : {})).map(topic => topic.id).sort();
+
+  it('keeps one lifecycle status, counting topics without one as active', () => {
+    expect(ids('ACTIVE')).toEqual(['a', 'old']);
+    expect(ids('DORMANT')).toEqual(['d']);
+    expect(ids('ALL')).toHaveLength(4);
+    expect(ids(null)).toHaveLength(4);
+    expect(topicLifecycle(listed('n', undefined))).toBe('ACTIVE');
   });
 });

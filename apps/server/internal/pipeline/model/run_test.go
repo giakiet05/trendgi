@@ -159,3 +159,30 @@ func TestRetiredStep(t *testing.T) {
 		t.Fatal("a completed run has no current step")
 	}
 }
+
+// TestProcessingParametersSplitJoin omits the v0.7 round 3 settings when unset, so a worker that predates them
+// accepts the snapshot, and sends them once configured.
+func TestProcessingParametersSplitJoin(t *testing.T) {
+	params := ProcessingParameters{TopicMatchThreshold: 0.75, Detection: &DetectionParameters{ZThreshold: 6}}
+	encoded, err := json.Marshal(params)
+	if err != nil {
+		t.Fatalf("marshal json: %v", err)
+	}
+	for _, key := range []string{"topic_join_min_overlap", "topic_join_min_cos", "general_end_analyses"} {
+		if strings.Contains(string(encoded), key) {
+			t.Fatalf("unset %s must be omitted: %s", key, encoded)
+		}
+	}
+	cos := 0.5
+	overlap := 0.5
+	params.TopicJoinMinOverlap, params.TopicJoinMinCos, params.Detection.GeneralEndAnalyses = &overlap, &cos, 2
+	encoded, err = json.Marshal(params)
+	if err != nil {
+		t.Fatalf("marshal json: %v", err)
+	}
+	for _, want := range []string{`"topic_join_min_overlap":0.5`, `"topic_join_min_cos":0.5`, `"general_end_analyses":2`} {
+		if !strings.Contains(string(encoded), want) {
+			t.Fatalf("missing %s: %s", want, encoded)
+		}
+	}
+}

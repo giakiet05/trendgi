@@ -133,7 +133,8 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 		BaselineWindows: cfg.BaselineWindows, CoverageStart: cfg.CoverageStart, MinClusterSize: cfg.MinClusterSize,
 		MinSamples: cfg.MinSamples, UMAPNeighbors: cfg.UMAPNeighbors, UMAPComponents: cfg.UMAPComponents, Seed: cfg.Seed,
 		TopicMatchThreshold: cfg.TopicMatchThreshold, TopicMatchMode: cfg.TopicMatchMode,
-		TopicMatchMinOverlap: cfg.TopicMatchMinOverlap, QueryRelevanceMin: cfg.QueryRelevanceMin,
+		TopicMatchMinOverlap: cfg.TopicMatchMinOverlap, TopicJoinMinOverlap: cfg.TopicJoinMinOverlap,
+		TopicJoinMinCos: cfg.TopicJoinMinCos, QueryRelevanceMin: cfg.QueryRelevanceMin,
 		Score: model.ScoreParameters{NStar: score("n_star"), KB: score("k_b"), KV: score("k_v"), Rho: score("rho"),
 			WB: score("w_b"), WV: score("w_v"), WS: score("w_s")},
 		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: cfg.MinItemsEnoughData, MinChannelsSpread: cfg.MinChannelsSpread,
@@ -144,6 +145,7 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 		Detection: &model.DetectionParameters{ZThreshold: cfg.Detection.ZThreshold, MinItems: cfg.Detection.MinItems,
 			MinChannels: cfg.Detection.MinChannels, BaselineDays: cfg.Detection.BaselineDays,
 			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode,
-			GeneralScope: cfg.Detection.GeneralScope, GeneralZThreshold: cfg.Detection.GeneralZThreshold},
+			GeneralScope: cfg.Detection.GeneralScope, GeneralZThreshold: cfg.Detection.GeneralZThreshold,
+			GeneralEndAnalyses: cfg.Detection.GeneralEndAnalyses},
 	}
 }

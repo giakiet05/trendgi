@@ -7,12 +7,13 @@ import (
 
 // deployDefaults mirrors deploy/compose.yaml so the form ranges are known to accept today's values.
 func deployDefaults() ProcessingParameters {
-	return ProcessingParameters{MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12, MinClusterSize: 100,
+	joinOverlap, joinCos := 0.5, 0.5
+	return ProcessingParameters{TopicJoinMinOverlap: &joinOverlap, TopicJoinMinCos: &joinCos, MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12, MinClusterSize: 100,
 		MinSamples: 5, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42, TopicMatchThreshold: 0.75, TopicMatchMode: "shared_items", TopicMatchMinOverlap: 0.2,
 		Lifecycle: LifecycleParameters{MinItemsEnoughData: 10, MinChannelsSpread: 3, ChangeRatio: 1.5, StableObservations: 3, FallingWindowsToEnd: 2,
 			Mode: "v2", DipRatio: 0.67, RiseRatio: 1.5, EndFactor: 2, EndPeakFraction: 0.15, CandidateMaxHours: 24, ReviveDays: 7},
 		Detection: &DetectionParameters{ZThreshold: 6, MinItems: 10, MinChannels: 3, BaselineDays: 3, MinBaselineTotal: 50, BaselineMode: "share",
-			GeneralScope: "block", GeneralZThreshold: 10}}
+			GeneralScope: "block", GeneralZThreshold: 10, GeneralEndAnalyses: 2}}
 }
 
 // TestDeployDefaultsAreValid re-applies every current value, which must pass validation and change nothing.
