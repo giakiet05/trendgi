@@ -10,7 +10,7 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
   const summaries = await page.request.get('/api/v1/admin/scrapers');
   expect(summaries.status()).toBe(200);
   const body = await summaries.json();
-  expect(body.data.map((item: { source: string }) => item.source).sort()).toEqual(['news', 'threads', 'tiktok', 'youtube']);
+  expect(body.data.map((item: { source: string }) => item.source).sort()).toEqual(['facebook', 'news', 'threads', 'tiktok', 'youtube']);
   await page.goto('/admin/scrapers');
   await expect(page.getByLabel('Scraper data source')).toHaveValue('hybrid');
   await expect(page.locator('.scraper-card')).toHaveCount(4);

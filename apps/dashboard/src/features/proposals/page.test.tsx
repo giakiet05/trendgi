@@ -27,6 +27,17 @@ describe('keyword proposals page', () => {
     await waitFor(() => expect(screen.queryByText(proposal.query)).not.toBeInTheDocument());
   });
 
+  it('offers Facebook as an opt-in source', async () => {
+    const user = userEvent.setup(), proposal = demoSnapshot().proposals.find(p => p.status === 'PENDING')!, approve = vi.spyOn(proposalApi('demo'), 'approve');
+    mount();
+    const row = (await screen.findByText(proposal.query)).closest('tr')!;
+    const facebook = within(row).getByLabelText(`Facebook for ${proposal.query}`);
+    expect(facebook).not.toBeChecked();
+    await user.click(facebook);
+    await user.click(within(row).getByRole('button', { name: `Approve ${proposal.query}` }));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'tiktok', 'youtube', 'facebook'], 0));
+  });
+
   it('disables approval without a source and rejects a proposal', async () => {
     const user = userEvent.setup(), proposal = demoSnapshot().proposals.find(p => p.status === 'PENDING')!;
     mount();

@@ -177,6 +177,7 @@ services:
       SCRAPER_TIKTOK_URL: http://tiktok-scraper:8000
       SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
       SCRAPER_NEWS_URL: http://news-scraper:8000
+      SCRAPER_FACEBOOK_URL: http://facebook-scraper:8000
       PROCESSOR_URL: http://processor:8000
     depends_on:
       server-bootstrap:
@@ -300,6 +301,26 @@ services:
     healthcheck: *scraper-healthcheck
     networks: [backend, infra]
 
+  # Logged-out public Facebook (docs/facebook-feasibility.md): one persistent Chrome profile on a
+  # virtual display, never signed in. Keyword discovery goes through DuckDuckGo's HTML results.
+  facebook-scraper:
+    image: ghcr.io/giakiet05/thesis-facebook-scraper:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      <<: *media-environment
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_CLIENT_ID: facebook-scraper
+      FACEBOOK_HEADLESS: "false"
+      FACEBOOK_SEARCH_FRESHNESS: ${FACEBOOK_SEARCH_FRESHNESS:-d}
+      FACEBOOK_AUTHOR_HASH_SALT: ${FACEBOOK_AUTHOR_HASH_SALT:-socitrend-facebook}
+    shm_size: "1gb"
+    volumes:
+      - facebook-session:/app/session
+      - facebook-tmp:/app/tmp
+    expose: ["8000"]
+    healthcheck: *scraper-healthcheck
+    networks: [backend, infra]
+
   youtube-scraper:
     image: ghcr.io/giakiet05/thesis-youtube-scraper:${TAG:-main}
     restart: unless-stopped
@@ -321,6 +342,8 @@ volumes:
   tiktok-session:
   tiktok-tmp:
   youtube-tmp:
+  facebook-session:
+  facebook-tmp:
 
 networks:
   # App-to-app traffic (server -> processor and scrapers, dashboard -> server).

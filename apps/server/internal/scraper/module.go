@@ -92,7 +92,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 		return nil, fmt.Errorf("create run repository: %w", err)
 	}
 	runRepository := publishingRuns{RunRepository: plainRuns, events: publisher}
-	client, err := remote.NewClient(map[model.Source]string{model.SourceThreads: cfg.ThreadsURL, model.SourceTikTok: cfg.TikTokURL, model.SourceYouTube: cfg.YouTubeURL, model.SourceNews: cfg.NewsURL}, cfg.RequestTimeout)
+	client, err := remote.NewClient(map[model.Source]string{model.SourceThreads: cfg.ThreadsURL, model.SourceTikTok: cfg.TikTokURL, model.SourceYouTube: cfg.YouTubeURL, model.SourceNews: cfg.NewsURL, model.SourceFacebook: cfg.FacebookURL}, cfg.RequestTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("create scraper client: %w", err)
 	}

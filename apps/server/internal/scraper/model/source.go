@@ -13,12 +13,14 @@ const (
 	SourceYouTube Source = "youtube"
 	// SourceNews identifies the News scraper.
 	SourceNews Source = "news"
+	// SourceFacebook identifies the logged-out Facebook scraper.
+	SourceFacebook Source = "facebook"
 )
 
 // IsValid reports whether the source is supported by the server.
 func (s Source) IsValid() bool {
 	switch s {
-	case SourceThreads, SourceTikTok, SourceYouTube, SourceNews:
+	case SourceThreads, SourceTikTok, SourceYouTube, SourceNews, SourceFacebook:
 		return true
 	default:
 		return false

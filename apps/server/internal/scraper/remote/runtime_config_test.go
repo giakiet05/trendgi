@@ -14,7 +14,7 @@ import (
 
 // TestRuntimeDefaults checks all sources and rejects invalid or overbroad responses.
 func TestRuntimeDefaults(t *testing.T) {
-	for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube, model.SourceNews} {
+	for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube, model.SourceNews, model.SourceFacebook} {
 		t.Run(string(source), func(t *testing.T) {
 			defaults := map[string]any{}
 			for _, field := range runtimeFields(source) {

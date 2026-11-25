@@ -188,6 +188,14 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 			overridePresence{"worker_count", overrides.WorkerCount != nil},
 			overridePresence{"item_limit_per_feed", overrides.ItemLimitPerFeed != nil},
 		)
+	case model.SourceFacebook:
+		return rejectConfiguredOverrides(source,
+			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
+			overridePresence{"request_timeout_seconds", overrides.RequestTimeoutSeconds != nil},
+			overridePresence{"target_delay_seconds", overrides.TargetDelaySeconds != nil},
+			overridePresence{"worker_count", overrides.WorkerCount != nil},
+			overridePresence{"item_limit_per_feed", overrides.ItemLimitPerFeed != nil},
+		)
 	case model.SourceYouTube:
 		return rejectConfiguredOverrides(source,
 			overridePresence{"target_delay_min_seconds", overrides.TargetDelayMinSeconds != nil},

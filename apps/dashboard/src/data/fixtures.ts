@@ -41,7 +41,7 @@ export function createDemoState(clock = new Date()): DemoState {
   const topicIds = names.map(() => uuid());
   // Seven local (UTC+7) publication days ending today; shares give each topic a stable source mix.
   const days = Array.from({ length: 7 }, (_, d) => new Date(now + 7 * 3600000 - (6 - d) * 86400000).toISOString().slice(0, 10));
-  const shares: Record<Source, number> = { threads: 1, tiktok: .8, youtube: .35, news: .6 };
+  const shares: Record<Source, number> = { threads: 1, tiktok: .8, youtube: .35, news: .6, facebook: .5 };
   const dailyOf = (index: number) => days.map((date, d) => ({ date, counts: Object.fromEntries(sources.map(source => [source,
     source === 'news' && index % 4 === 1 ? 0 : Math.round((6 + index * 2) * (1 + d * (index % 3 === 0 ? .35 : .08)) * shares[source])])) as Record<Source, number> }));
   const topics = names.map((name, index) => ({ id: topicIds[index], name, created_at: at(200 + index * 3),

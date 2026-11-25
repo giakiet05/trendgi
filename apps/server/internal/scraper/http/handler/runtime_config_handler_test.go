@@ -28,7 +28,7 @@ func TestRuntimeConfigHTTP(t *testing.T) {
 	}))
 	defer private.Close()
 	urls := map[model.Source]string{}
-	for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube, model.SourceNews} {
+	for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube, model.SourceNews, model.SourceFacebook} {
 		urls[source] = private.URL
 	}
 	client, err := remote.NewClient(urls, 1000000000)

@@ -75,7 +75,7 @@ func decodeSeedChannelConfig(source model.Source, raw json.RawMessage) (*model.S
 		return nil, nil
 	}
 	switch source {
-	case model.SourceThreads, model.SourceTikTok:
+	case model.SourceThreads, model.SourceTikTok, model.SourceFacebook:
 		return nil, newRequestValidationError("channel_config", "must be null for this source")
 	case model.SourceYouTube:
 		var payload youTubeChannelPayload

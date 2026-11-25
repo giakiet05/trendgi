@@ -56,6 +56,7 @@ func TestSeedChannelCreateNormalizesSourceTargets(t *testing.T) {
 		{model.SourceTikTok, " @Creator.Name_1 ", nil, "creator.name_1"},
 		{model.SourceYouTube, " UCabsTV34JwALXKGMqHpvUiA ", &model.SeedChannelConfig{Group: seedPointer(" news ")}, "UCabsTV34JwALXKGMqHpvUiA"},
 		{model.SourceNews, " VnExpress ", &model.SeedChannelConfig{PublisherID: " vnexpress.net ", RSSIndexURL: seedPointer(" https://vnexpress.net/rss ")}, "vnexpress"},
+		{model.SourceFacebook, " @Kenh14.VN ", nil, "kenh14.vn"},
 	}
 	for _, test := range tests {
 		t.Run(string(test.source), func(t *testing.T) {
@@ -98,6 +99,9 @@ func TestSeedChannelRejectsInvalidInput(t *testing.T) {
 		{"handle whitespace", model.SourceTikTok, "two users", nil, "target_key"},
 		{"handle config", model.SourceThreads, "user", &model.SeedChannelConfig{}, "channel_config"},
 		{"YouTube handle", model.SourceYouTube, "@channel", nil, "target_key"},
+		{"Facebook page URL", model.SourceFacebook, "https://facebook.com/thanhnien", nil, "target_key"},
+		{"Facebook underscore", model.SourceFacebook, "page_name", nil, "target_key"},
+		{"Facebook config", model.SourceFacebook, "thanhnien", &model.SeedChannelConfig{}, "channel_config"},
 		{"YouTube lower ID", model.SourceYouTube, "ucabsTV34JwALXKGMqHpvUiA", nil, "target_key"},
 		{"YouTube News fields", model.SourceYouTube, "UCabsTV34JwALXKGMqHpvUiA", &model.SeedChannelConfig{PublisherID: "publisher"}, "channel_config"},
 		{"News null", model.SourceNews, "news", nil, "channel_config"},

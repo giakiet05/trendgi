@@ -10,7 +10,7 @@ import (
 
 // Filter vocabularies of the read endpoints.
 var (
-	Sources = []string{"threads", "tiktok", "youtube", "news"}
+	Sources = []string{"threads", "tiktok", "youtube", "news", "facebook"}
 	// DocumentFlags are the boolean flags a document list can filter on.
 	DocumentFlags = []string{"empty_text", "short_text"}
 )

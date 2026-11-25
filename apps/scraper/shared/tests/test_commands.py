@@ -124,6 +124,25 @@ class CommandTests(unittest.TestCase):
             with self.subTest(query=query), self.assertRaises(ValidationError):
                 PollCommand(command_id=str(uuid7()), targets=[{"kind": "KEYWORD", "query": query}])
 
+    def test_facebook_pages_and_delay_bounds(self) -> None:
+        """Facebook seeds are lowercase Page names; keywords are allowed; delay bounds stay ordered."""
+
+        page = {**seed(Source.FACEBOOK), "target_key": " @Kenh14.VN "}
+        command = prepare_command(PollCommand(command_id=str(uuid7()), targets=[page, {"kind": "KEYWORD", "query": "Giá Vàng"}]),
+                                  Source.FACEBOOK, Settings())
+        self.assertEqual(profile_targets(command), ({"kenh14.vn": "Example"}, {"keyword:giá vàng": "giá vàng"}))
+        self.assertEqual(command.options.target_delay_min_seconds, 1)
+        for target in ({**page, "target_key": "under_score"}, {**page, "target_key": "https://facebook.com/x"},
+                       {**page, "channel_config": {}}):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                prepare_command(PollCommand(command_id=str(uuid7()), targets=[target]), Source.FACEBOOK, Settings())
+        with self.assertRaises(ValueError):
+            prepare_command(PollCommand(command_id=str(uuid7()), targets=[page], options={"target_delay_min_seconds": 9}),
+                            Source.FACEBOOK, Settings())
+        with self.assertRaises(ValueError):
+            prepare_command(PollCommand(command_id=str(uuid7()), targets=[page], options={"fetch_transcript": True}),
+                            Source.FACEBOOK, Settings())
+
     def test_source_seed_validation(self) -> None:
         """Reject unsupported channel fields, malformed identities, and unsafe RSS shapes."""
 

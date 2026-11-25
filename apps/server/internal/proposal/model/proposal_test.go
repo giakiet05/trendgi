@@ -57,7 +57,7 @@ func TestValidateSources(t *testing.T) {
 	for _, sources := range [][]scrapermodel.Source{
 		nil,
 		{scrapermodel.SourceNews},
-		{"facebook"},
+		{"instagram"},
 		{scrapermodel.SourceThreads, scrapermodel.SourceThreads},
 	} {
 		var validation *ValidationError
