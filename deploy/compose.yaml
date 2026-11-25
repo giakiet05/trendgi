@@ -134,6 +134,9 @@ x-processing-environment: &processing-environment
   LLM_INCOHERENT_FLAG_MIN: "0.3"
   # LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS; results are still written in order.
   LLM_CONCURRENCY: "4"
+  # Reuse a stored answer when the analyzer identity and evidence text are identical (collection llm_analysis_cache).
+  # Set "false" only to measure LLM noise between backtest series.
+  LLM_CACHE: "true"
 
   # OCR (EXTRACT_OCR): Modal GPU app packages/modal-apps/ocr.py (Paddle detection + VietOCR). Off on deploy:
   # empty OCR_PROVIDER makes the step skip. Turning it on reads every archived image once (about 38k today).

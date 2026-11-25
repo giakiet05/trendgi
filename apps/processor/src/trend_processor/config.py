@@ -99,6 +99,7 @@ class LLMSettings:
             analyzed run drops below this value.
         incoherent_flag_min: Flag a topic as incoherent when P(INCOHERENT) reaches this value.
         concurrency: LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS (`LLM_CONCURRENCY`).
+        cache: Reuse stored answers for identical evidence (`LLM_CACHE`, default true); false measures LLM noise.
     """
 
     provider: str
@@ -109,6 +110,7 @@ class LLMSettings:
     reanalyze_jaccard: float
     incoherent_flag_min: float
     concurrency: int = 4
+    cache: bool = True
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> LLMSettings | None:
@@ -141,6 +143,7 @@ class LLMSettings:
             reanalyze_jaccard=_fraction(_required(env, "LLM_REANALYZE_JACCARD"), "LLM_REANALYZE_JACCARD"),
             incoherent_flag_min=_fraction(_required(env, "LLM_INCOHERENT_FLAG_MIN"), "LLM_INCOHERENT_FLAG_MIN"),
             concurrency=_positive_int(env.get("LLM_CONCURRENCY", "4"), "LLM_CONCURRENCY"),
+            cache=_flag(env.get("LLM_CACHE", "true"), "LLM_CACHE"),
         )
 
 
@@ -355,6 +358,17 @@ def _positive_int(value: str, name: str) -> int:
     if number < 1:
         raise ValueError(f"{name} must be a positive integer")
     return number
+
+
+def _flag(value: str, name: str) -> bool:
+    """Parse `true`/`false` (also `1`/`0`, `yes`/`no`, any case) or raise ValueError naming the variable."""
+
+    text = value.strip().lower()
+    if text in ("true", "1", "yes"):
+        return True
+    if text in ("false", "0", "no"):
+        return False
+    raise ValueError(f"{name} must be true or false")
 
 
 def _fraction(value: str, name: str) -> float:
