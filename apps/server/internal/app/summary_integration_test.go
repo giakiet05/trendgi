@@ -34,6 +34,7 @@ func TestAppSummaryFlow(t *testing.T) {
 	scrapers.TikTokURL = private.URL
 	scrapers.YouTubeURL = private.URL
 	scrapers.NewsURL = private.URL
+	scrapers.FacebookURL = private.URL
 	application, err := New(config.Config{Environment: config.EnvironmentTest, HTTP: config.HTTPConfig{ReadinessTimeout: time.Second, ShutdownTimeout: time.Second}, MongoDB: config.MongoDBConfig{URI: uri, Database: fmt.Sprintf("trend_summary_test_%d", time.Now().UnixNano()), ConnectTimeout: time.Second, OperationTimeout: 5 * time.Second, MaxPoolSize: 5}, Scrapers: scrapers, Processor: config.DefaultProcessorConfig()}, testLogger())
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +56,7 @@ func TestAppSummaryFlow(t *testing.T) {
 	defer server.Close()
 	data, _ := appRunRequest(t, server, "GET", "/api/v1/admin/scrapers", "", "", 200)
 	items := data["data"].([]any)
-	if len(items) != 4 {
+	if len(items) != 5 {
 		t.Fatalf("missing source entries: %#v", items)
 	}
 	first := items[0].(map[string]any)

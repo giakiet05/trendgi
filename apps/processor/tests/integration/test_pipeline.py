@@ -19,7 +19,7 @@ from pymongo import MongoClient  # noqa: E402
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION  # noqa: E402
 from trend_processor.preprocessing.identity import content_item_id  # noqa: E402
 
-PARTITIONS = {"raw-threads": 1, "raw-tiktok": 1, "raw-youtube": 1, "raw-news": 2}
+PARTITIONS = {"raw-threads": 1, "raw-tiktok": 1, "raw-youtube": 1, "raw-news": 2, "raw-facebook": 1}
 
 
 @unittest.skipUnless(os.getenv("PROCESSOR_INTEGRATION"), "Run via apps/processor/docker-compose.test.yml")
