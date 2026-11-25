@@ -118,6 +118,43 @@ def match_clusters(
             for label in labels]
 
 
+def shared_item_pairs(
+    cluster_items: Mapping[int, Set[str]],
+    topic_items: Mapping[str, Set[str]],
+    *,
+    min_overlap: float,
+) -> list[tuple[int, float, int, str]]:
+    """List every (cluster, topic) pair whose shared items reach `min_overlap`, best first.
+
+    Args:
+        cluster_items: Content item IDs per cluster label of this run.
+        topic_items: Content item IDs per candidate topic at its latest appearance before this run.
+        min_overlap: Minimum share of a cluster's items that must come from the topic.
+
+    Returns:
+        `(shared, overlap, label, topic_id)` tuples sorted by descending shared count, then overlap,
+        then label and topic ID.
+    """
+
+    owner: dict[str, str] = {}
+    for topic_id in sorted(topic_items):
+        for item_id in topic_items[topic_id]:
+            # An item belongs to one topic per run; across different member runs keep the first topic ID.
+            owner.setdefault(item_id, topic_id)
+    pairs: list[tuple[int, float, int, str]] = []
+    for label in sorted(cluster_items):
+        items = cluster_items[label]
+        if not items:
+            continue
+        shared = Counter(owner[item_id] for item_id in items if item_id in owner)
+        for topic_id, count in shared.items():
+            overlap = count / len(items)
+            if overlap >= min_overlap:
+                pairs.append((count, overlap, label, topic_id))
+    pairs.sort(key=lambda pair: (-pair[0], -pair[1], pair[2], pair[3]))
+    return pairs
+
+
 def match_by_shared_items(
     cluster_items: Mapping[int, Set[str]],
     topic_items: Mapping[str, Set[str]],
@@ -143,23 +180,8 @@ def match_by_shared_items(
         One match per cluster, ordered by label; `similarity` holds the overlap.
     """
 
-    owner: dict[str, str] = {}
-    for topic_id in sorted(topic_items):
-        for item_id in topic_items[topic_id]:
-            # An item belongs to one topic per run; across different member runs keep the first topic ID.
-            owner.setdefault(item_id, topic_id)
     labels = sorted(cluster_items)
-    pairs: list[tuple[int, float, int, str]] = []
-    for label in labels:
-        items = cluster_items[label]
-        if not items:
-            continue
-        shared = Counter(owner[item_id] for item_id in items if item_id in owner)
-        for topic_id, count in shared.items():
-            overlap = count / len(items)
-            if overlap >= min_overlap:
-                pairs.append((count, overlap, label, topic_id))
-    pairs.sort(key=lambda pair: (-pair[0], -pair[1], pair[2], pair[3]))
+    pairs = shared_item_pairs(cluster_items, topic_items, min_overlap=min_overlap)
     chosen: dict[int, tuple[str, float]] = {}
     used: set[str] = set()
     for _count, overlap, label, topic_id in pairs:
