@@ -264,4 +264,18 @@ Kafka `raw-tiktok` giữ 14428 (không có item nào được publish); `source-
 - Captcha `rotate_v2` ở `vtv24news`: lần 1 `captcha_answer_rejected`, lần 2 `captcha_solved`, sau đó `automatic_verification_completed`.
 - Cả 4 target `target_completed`, tổng 14 item, `poll_exit=0`.
 
+**Loạt 4 poll liên tiếp** (25/11, 06:51–07:29; Docker local; mỗi poll dùng một profile mới, cách nhau 5 phút; mỗi poll 4 tài khoản và 1 từ khóa, giới hạn 5 video mỗi target):
+
+| Poll | Captcha | Lần giải | Target xong | Item | Ghi chú |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 `rotate_v2` | lần 1 được chấp nhận | 5/5 | 17 | |
+| 2 | 1 `rotate_v2` | lần 1 được chấp nhận | 4/5 | 10 | `anhvien0911` mọi video đều cũ hơn cửa sổ nên 0 item, bị tính `TARGET_UNAVAILABLE`, không liên quan captcha |
+| 3 | 1 `rotate_v2` | lần 1 được chấp nhận | 5/5 | 16 | |
+| 4 | 1 `rotate_v2` | lần 1 bị từ chối, lần 2 được chấp nhận | 5/5 | 13 | |
+
+- Mỗi poll gặp đúng 1 captcha, xuất hiện ngay lúc profile mới mở trang đầu tiên (trước khi có `poll_id`); sau đó không target nào bị hỏi lại.
+- Tính cả poll 01a20e92 ở trên: 5/5 captcha được giải mà không cần người. Trong 7 lượt trả lời có 5 lượt được chấp nhận ngay. Từ lúc phát hiện đến khi giải xong mất khoảng 5–12 giây.
+- Chỉ gặp dạng `rotate_v2`, chưa thấy puzzle hay shapes.
+- Lỗi phụ `transcript_observed CHALLENGE` gặp ở 3/4 poll, không làm poll dừng.
+
 Kết luận tạm (24/11, trước khi có bộ giải tại máy): phần cơ học (nhận diện, đọc ảnh, gọi API, kéo, TikTok nhận lượt kéo để xác minh) đã chạy thật. Điểm nghẽn là độ chính xác của đáp án với rotate v2: mẫu duy nhất có ảnh lệch khoảng 50° so với đánh giá bằng mắt. Cần thêm mẫu trước khi kết luận Euler sai, hay quy ước góc của rotate v2 khác với tài liệu (Euler mô tả công thức `px = (rãnh - nút) × góc / 360` theo selector v1).
