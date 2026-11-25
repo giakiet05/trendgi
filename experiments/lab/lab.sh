@@ -20,7 +20,7 @@
 #       so Python-only changes need no image rebuild. --grid production scores only the production setting.
 #   experiments/lab/lab.sh rematch --name <report> [--runs-file <runs.jsonl> | --pipeline-series <name>] [--thresholds 0.75]
 #       [--min-overlaps 0.1,0.3] [--join-overlaps none,0.5] [--supersede-shares none,0.5] [--anchors none,0.3]
-#       [--join-cos none,0.5] [--join-union yes,no] [--sticky none,0.5] [--sticky-outliers yes,no] [--guards none,20:0.2]
+#       [--join-cos none,0.5] [--join-union yes,no] [--sticky none,0.5] [--sticky-outliers yes,no] [--guards none,20:0.2] [--stored]
 #       Replay only MATCH_TOPICS over a finished series' stored clusters (seconds, no LLM, nothing written to
 #       MongoDB) into experiments/trend-detection/reports/<report>/: continuity, matching, topic count, drift and
 #       detected topics per setting. --pipeline-series reads a pipeline backtest series (read only). --sticky replays
@@ -113,6 +113,7 @@ case "${1:-}" in
         --runs-file) source=(--runs-file "/output/$2"); shift 2 ;;
         --pipeline-series) source=(--pipeline-series "$2"); shift 2 ;;
         --thresholds | --min-overlaps | --join-overlaps | --supersede-shares | --anchors | --join-cos | --join-union | --sticky | --sticky-outliers | --guards) extra+=("$1" "$2"); shift 2 ;;
+        --stored) extra+=("$1"); shift ;;
         *) echo "unknown rematch option: $1" >&2; exit 2 ;;
       esac
     done

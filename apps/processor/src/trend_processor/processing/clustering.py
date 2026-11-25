@@ -11,7 +11,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from trend_processor.processing.keywords import display_term, keyword_models
+from trend_processor.processing.keywords import (
+    analyze_tokens,
+    display_term,
+    keyword_documents,
+    keyword_models,
+)
 from trend_processor.worker.schemas import ProcessingParameters
 
 TOP_N_WORDS = 10
@@ -142,19 +147,22 @@ def merge(labels: np.ndarray, embeddings: np.ndarray, params: ProcessingParamete
 
 
 def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
-             params: ProcessingParameters) -> ClusteringResult:
+             params: ProcessingParameters, tokens: Sequence[str | None] | None = None) -> ClusteringResult:
     """Describe given clusters with c-TF-IDF keywords, representative and sampled members.
 
     BERTopic runs in manual mode: dimensionality reduction and clustering are replaced by pass-through
     models and the labels are supplied as `y`, so BERTopic only renumbers clusters by size and
     computes keywords. `y` must never reach a real UMAP model, which would turn it into supervised UMAP.
     Keywords come from `keyword_models`: segmented Vietnamese words without stop words, with frequent-word damping.
+    Each document is segmented on its own (stored tokens from BUILD_DOCUMENTS when given, plan v0.7
+    section 3.12), so a bigram never spans two documents of a cluster.
 
     Args:
         texts: Analysis texts in the same order as `embeddings`.
         embeddings: L2-normalized float32 matrix `(n, d)`.
         labels: Final cluster label per document; -1 marks an outlier.
         params: Run parameters (seed for the member sample).
+        tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
 
     Returns:
         Clusters renumbered by descending size, with keywords, representative and sampled members.
@@ -164,7 +172,7 @@ def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
     from bertopic.cluster import BaseCluster
     from bertopic.dimensionality import BaseDimensionalityReduction
 
-    vectorizer, ctfidf = keyword_models()
+    vectorizer, ctfidf = keyword_models(analyze_tokens)
     model = BERTopic(
         embedding_model=None,
         umap_model=BaseDimensionalityReduction(),
@@ -177,7 +185,8 @@ def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
         calculate_probabilities=False,
         verbose=False,
     )
-    final = [int(label) for label in model.fit_transform(list(texts), embeddings=embeddings, y=np.asarray(labels))[0]]
+    documents = keyword_documents(list(texts), None if tokens is None else list(tokens))
+    final = [int(label) for label in model.fit_transform(documents, embeddings=embeddings, y=np.asarray(labels))[0]]
     return _clusters(model, final, embeddings, params)
 
 
@@ -185,7 +194,8 @@ Reducer = Callable[[np.ndarray, ProcessingParameters], np.ndarray]
 
 
 def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: ProcessingParameters,
-                      reducer: Reducer | None = None, on_phase: Callable[[str, float], None] | None = None) -> ClusteringResult:
+                      reducer: Reducer | None = None, on_phase: Callable[[str, float], None] | None = None,
+                      tokens: Sequence[str | None] | None = None) -> ClusteringResult:
     """Cluster documents and describe every cluster: reduce, cluster, merge, then describe.
 
     Args:
@@ -195,6 +205,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         reducer: Replaces `reduce`, e.g. with a cached version in experiments; must return the same result.
         on_phase: Called after each phase (`umap`, `hdbscan`, `merge`, `keywords`) with its duration in seconds,
             so the caller can log and report progress during a long run.
+        tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
 
     Returns:
         Clusters with keywords, representative and sampled members.
@@ -221,7 +232,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
     phase_done("hdbscan")
     labels = merge(raw, embeddings, params)
     phase_done("merge")
-    result = describe(texts, embeddings, labels, params)
+    result = describe(texts, embeddings, labels, params, tokens)
     phase_done("keywords")
     return result
 
@@ -244,6 +255,49 @@ def _clusters(model: object, labels: list[int], embeddings: np.ndarray, params: 
         keywords = _readable_keywords(model.get_topic(label) or [])
         clusters.append(Cluster(label, indices, centroid, keywords, closest, sample))
     return ClusteringResult(clusters, labels)
+
+
+def group_keywords(texts: Sequence[str], groups: Sequence[str], *, top_n: int = TOP_N_WORDS,
+                   tokens: Sequence[str | None] | None = None) -> dict[str, list[tuple[str, float]]]:
+    """Compute c-TF-IDF keywords for arbitrary groups of documents, as `describe` does for clusters.
+
+    Used when the merge guard splits a cluster between topics after clustering (ADR-0026): every
+    document of the run takes part, so weights stay comparable to the run's cluster keywords.
+
+    Args:
+        texts: Analysis texts.
+        groups: Group key of each text, in the same order (e.g. a cluster, a topic or the outliers).
+        top_n: Keywords kept per group.
+        tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
+
+    Returns:
+        `(readable term, weight)` pairs per group key, best first; groups without any term map to [].
+
+    Raises:
+        ValueError: `texts` and `groups` (or `tokens`) differ in length.
+    """
+
+    if len(texts) != len(groups):
+        raise ValueError("texts and groups must have the same length")
+    keys = sorted(set(groups))
+    if not keys:
+        return {}
+    joined: dict[str, list[str]] = {key: [] for key in keys}
+    for encoded, group in zip(keyword_documents(list(texts), None if tokens is None else list(tokens)), groups, strict=True):
+        joined[group].append(encoded)
+    vectorizer, ctfidf = keyword_models(analyze_tokens)
+    try:
+        counts = vectorizer.fit_transform([" ".join(joined[key]) for key in keys])
+    except ValueError:
+        # Every text was empty or only stop words: the vectorizer has no vocabulary.
+        return {key: [] for key in keys}
+    weights = ctfidf.fit_transform(counts).toarray()
+    terms = vectorizer.get_feature_names_out()
+    result: dict[str, list[tuple[str, float]]] = {}
+    for row, key in enumerate(keys):
+        best = [index for index in np.argsort(-weights[row], kind="stable") if weights[row][index] > 0][:top_n]
+        result[key] = _readable_keywords([(str(terms[index]), float(weights[row][index])) for index in best])
+    return result
 
 
 def _readable_keywords(topic: Sequence[tuple[str, float]]) -> list[tuple[str, float]]:

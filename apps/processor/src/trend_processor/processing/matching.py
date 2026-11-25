@@ -210,6 +210,9 @@ def join_split_clusters(
         ValueError: `join_min_cos` set without centroids.
     """
 
+    if not pairs:
+        # A run without clusters (REPROCESS, too few documents) has nothing to join and no centroids.
+        return {}
     if join_min_cos is not None and not centroids:
         raise ValueError("join_min_cos needs cluster centroids")
     mean = np.mean(np.stack(list(centroids.values())), axis=0) if join_min_cos is not None and centroids else None
@@ -278,3 +281,55 @@ def match_by_shared_items(
         else:
             matches.append(Match(label, topic_id, overlap_of[(label, topic_id)], joined=label in joins))
     return matches
+
+
+def guard_merged_clusters(
+    cluster_items: Mapping[int, Set[str]],
+    topic_items: Mapping[str, Set[str]],
+    chosen: Mapping[int, str],
+    *,
+    recency: Mapping[str, str],
+    min_items: int,
+    min_share: float,
+) -> dict[int, dict[str, str]]:
+    """Find clusters that merge two or more live topics and hand their old items back (v0.7 T5, ADR-0026).
+
+    HDBSCAN sometimes puts two topics into one cluster; the one-to-one match then gives the whole cluster
+    to one topic and the other topic loses its items. Each item belongs to its owner: the most recent
+    topic that held it. A topic last seen days ago still lists items that moved on since, and counting
+    those would let stale topics claim clusters and come back to life. A cluster counts as a merge when
+    at least two topics each own `min_items` of its items and `min_share` of the cluster. Their items go
+    back to them; every other item of the cluster follows `chosen`.
+
+    Args:
+        cluster_items: Content item IDs per cluster label of this run.
+        topic_items: Content item IDs per candidate topic at its latest appearance before this run.
+        chosen: Topic per cluster label from matching (existing or new topic ID).
+        recency: Sortable key of each topic's latest appearance (later sorts higher; ties: topic ID).
+        min_items: Minimum items of a topic in the cluster; 0 disables the guard.
+        min_share: Minimum share of the cluster's items from that topic, in (0, 1].
+
+    Returns:
+        For each guarded cluster label, the topic of each item that goes back to a merged topic other
+        than the chosen one; clusters not guarded are absent.
+    """
+
+    if min_items <= 0:
+        return {}
+    owner: dict[str, str] = {}
+    for topic_id in sorted(topic_items, key=lambda key: (recency.get(key, ""), key)):
+        owner.update(dict.fromkeys(topic_items[topic_id], topic_id))
+    guarded: dict[int, dict[str, str]] = {}
+    for label in sorted(cluster_items):
+        items = cluster_items[label]
+        if not items:
+            continue
+        counts = Counter(owner[item] for item in items if item in owner)
+        merged = {topic_id for topic_id, count in counts.items() if count >= min_items and count / len(items) >= min_share}
+        if len(merged) < 2:
+            continue
+        target = chosen[label]
+        moved = {item: owner[item] for item in sorted(items) if owner.get(item) in merged and owner[item] != target}
+        if moved:
+            guarded[label] = moved
+    return guarded

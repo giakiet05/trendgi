@@ -27,7 +27,11 @@ from trend_processor.processing.embedding import (
     identity_of,
     to_binary,
 )
-from trend_processor.processing.keywords import keyword_models
+from trend_processor.processing.keywords import (
+    analyze_tokens,
+    encode_tokens,
+    keyword_models,
+)
 from trend_processor.processing.lifecycle import (
     evaluate_topic,
     inactive_streak_after,
@@ -306,14 +310,15 @@ class ClusteringTests(unittest.TestCase):
 def _single_fit_reference(texts: list[str], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
     """Run the former single BERTopic fit (UMAP + HDBSCAN inside BERTopic) as the parity reference.
 
-    The reference uses the same keyword models as `describe`, so keywords are compared too.
+    The reference uses the same keyword models and per-document tokens as `describe` (plan v0.7 section
+    3.12), so keywords are compared too.
     """
 
     from bertopic import BERTopic
     from hdbscan import HDBSCAN
     from umap import UMAP
 
-    vectorizer, ctfidf = keyword_models()
+    vectorizer, ctfidf = keyword_models(analyze_tokens)
     model = BERTopic(
         embedding_model=None,
         umap_model=UMAP(n_neighbors=params.umap_neighbors, n_components=params.umap_components, min_dist=0.0,
@@ -322,7 +327,7 @@ def _single_fit_reference(texts: list[str], embeddings: np.ndarray, params: Proc
                               metric="euclidean", cluster_selection_method="eom", prediction_data=True),
         vectorizer_model=vectorizer, ctfidf_model=ctfidf, language="multilingual", top_n_words=TOP_N_WORDS, calculate_probabilities=False, verbose=False,
     )
-    labels = [int(label) for label in model.fit_transform(list(texts), embeddings=embeddings)[0]]
+    labels = [int(label) for label in model.fit_transform([encode_tokens(text) for text in texts], embeddings=embeddings)[0]]
     return _clusters(model, labels, embeddings, params)
 
 
@@ -444,6 +449,12 @@ class SplitJoinTests(unittest.TestCase):
         self.assertTrue(matches[0].is_new)
         with self.assertRaises(ValueError):
             match_by_shared_items(self.CLUSTERS, self.TOPICS, min_overlap=0.3, run_id=RUN_ID, join_min_overlap=0.5, join_min_cos=0.5)
+
+    def test_run_without_clusters_matches_nothing_with_the_join_on(self) -> None:
+        """A REPROCESS run has no clusters and no centroids; the join must not fail on it."""
+
+        self.assertEqual(match_by_shared_items({}, self.TOPICS, min_overlap=0.3, run_id=RUN_ID, join_min_overlap=0.5,
+                                               join_min_cos=0.5, centroids={}), [])
 
 
 class TopicStatusTests(unittest.TestCase):

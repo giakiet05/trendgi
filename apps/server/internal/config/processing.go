@@ -34,6 +34,11 @@ type ProcessingConfig struct {
 	TopicJoinMinOverlap *float64
 	// TopicJoinMinCos is the optional cosine guard of the join; nil leaves the worker default.
 	TopicJoinMinCos *float64
+	// TopicGuardMinItems turns on the merge guard (v0.7 T5, ADR-0026): a cluster holding at least this many
+	// items, and TopicGuardMinShare of the cluster, from each of two or more topics hands their items back.
+	// nil or 0 leaves the guard off; nil TopicGuardMinShare leaves the worker default (0.3).
+	TopicGuardMinItems *int64
+	TopicGuardMinShare *float64
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
@@ -186,6 +191,22 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			p.fail(fmt.Errorf("PROCESSING_TOPIC_JOIN_MIN_COS must be a number in [-1, 1]: %q", raw))
 		} else {
 			cfg.TopicJoinMinCos = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_MIN_ITEMS", ""); raw != "" {
+		value, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || value < 0 || value > 5000 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_GUARD_MIN_ITEMS must be a whole number in [0, 5000]: %q", raw))
+		} else {
+			cfg.TopicGuardMinItems = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_MIN_SHARE", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value <= 0 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_GUARD_MIN_SHARE must be a number in (0, 1]: %q", raw))
+		} else {
+			cfg.TopicGuardMinShare = &value
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_DETECTION_GENERAL_END_ANALYSES", ""); raw != "" {

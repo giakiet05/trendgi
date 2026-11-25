@@ -82,6 +82,8 @@ var ConfigFields = []ConfigField{
 	field("topic_match_min_overlap", "matching", "Minimum shared posts", "number", "Share of a cluster's posts that must have been the topic's members (shared_items).", 0.01, 1),
 	field("topic_join_min_overlap", "matching", "Split join overlap", "number", "A split part joins its topic when this share of its posts were the topic's members; 0 keeps matching one-to-one (v0.7 round 3).", 0, 1),
 	field("topic_join_min_cos", "matching", "Split join cosine", "number", "Minimum centred cosine between a joining part and the part that kept the topic.", -1, 1),
+	field("topic_guard_min_items", "matching", "Merge guard posts", "integer", "A cluster holding at least this many posts of each of two or more topics hands them back instead of merging the topics; 0 turns the guard off (v0.7 T5).", 0, 5000),
+	field("topic_guard_min_share", "matching", "Merge guard share", "number", "Each merged topic must also hold this share of the cluster.", 0.01, 1),
 	field("topic_match_threshold", "matching", "Centroid threshold", "number", "Minimum cosine between centres (centroid mode).", 0, 1),
 	field("trend_window_hours", "detection", "Observation window (hours)", "integer", "Width of each counted window.", 1, 168),
 	field("baseline_windows", "detection", "Baseline windows", "integer", "Earlier windows kept for comparison.", 1, 120),

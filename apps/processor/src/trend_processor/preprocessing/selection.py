@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from trend_processor.preprocessing.cleaning import (
+    EXCLUDING_FLAGS,
     GENERIC_HASHTAGS,
     channel_key,
     junk_flags,
@@ -17,6 +18,7 @@ from trend_processor.preprocessing.compose import (
     options_for,
 )
 from trend_processor.preprocessing.identity import document_id
+from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version
 
 
 def parse_utc(value: str) -> datetime:
@@ -219,6 +221,11 @@ def build_document(
         "built_by_run_id": run_id,
         "built_at": built_at,
     }
+    # Segmented once here (Spark, per document) instead of at every run's keyword step (plan v0.7 section 3.12).
+    # Documents Processing skips are not segmented.
+    excluded = any(document["flags"][flag] for flag in EXCLUDING_FLAGS)
+    document["keyword_tokens"] = None if excluded else encode_tokens(composed.text)
+    document["keyword_version"] = None if excluded else keyword_tokens_version()
     borrowed = transcript_source is not None and transcript_source is not latest and any(
         part.part == "transcript" for part in composed.parts
     )
