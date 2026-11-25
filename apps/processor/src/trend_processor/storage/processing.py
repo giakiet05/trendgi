@@ -29,6 +29,8 @@ ASSIGNMENTS = "topic_assignments"
 TOPIC_OBSERVATIONS = "topic_observations"
 # One record per LLM analysis of a topic; `topics.analysis` keeps only the latest (plan v0.7, T4).
 TOPIC_ANALYSES = "topic_analyses"
+# LLM answers keyed by analyzer identity + evidence hash; survives analytics resets (plan v0.7, S2).
+LLM_ANALYSIS_CACHE = "llm_analysis_cache"
 TRENDS = "trends"
 TREND_OBSERVATIONS = "trend_observations"
 RUN_DOCUMENTS = "run_documents"

@@ -10,6 +10,12 @@ from datetime import datetime, timedelta, timezone
 from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
+from trend_processor.processing.llm_cache import (
+    TOPIC_KIND,
+    AnalysisCache,
+    decode_topic,
+    encode_topic,
+)
 from trend_processor.processing.manual import (
     clear_reanalysis,
     manual_gate,
@@ -24,11 +30,13 @@ from trend_processor.processing.topic_analysis import (
     TopicInput,
     build_analyzer,
     identity_of,
+    render_evidence,
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import DOCUMENTS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
+    LLM_ANALYSIS_CACHE,
     TOPIC_ANALYSES,
     TOPICS,
     item_channels,
@@ -177,7 +185,7 @@ class AnalyzeTopicsStep:
 
         Returns:
             Counters of analyzed, reused, flagged, refused and incomplete topics, coherence levels, keyword
-            proposals created and token usage; output `skipped_reason: LLM_NOT_CONFIGURED` without an LLM.
+            proposals created, token usage and cache hits; output `skipped_reason: LLM_NOT_CONFIGURED` without an LLM.
 
         Raises:
             openai.APIError: The provider failed after the SDK's own retries; the job fails and a retry
@@ -185,7 +193,7 @@ class AnalyzeTopicsStep:
         """
 
         counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
-                  "keyword_proposals_created": 0, "llm_input_tokens": 0, "llm_output_tokens": 0}
+                  "keyword_proposals_created": 0, "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
         llm = self._settings.llm
         if llm is None:
             return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
@@ -223,10 +231,16 @@ class AnalyzeTopicsStep:
                     continue
                 work.append((topic, "requested" if requested else "new" if not analysis else "members changed"))
 
-            results = ordered_map(work, lambda entry: analyzer.analyze(self._input(db, entry[0], run_id)),
-                                  concurrency=llm.concurrency, before_submit=context.checkpoint)
+            cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
+
+            def analyze(entry: tuple[dict, str]) -> tuple[AnalyzerResult, bool]:
+                topic_input = self._input(db, entry[0], run_id)
+                return cache.analyze(TOPIC_KIND, identity.key, render_evidence(topic_input), lambda: analyzer.analyze(topic_input),
+                                     encode_topic, decode_topic, fresh=entry[1] == "requested")
+
+            results = ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint)
             # Results arrive in topic order, so every write happens in the same order as a sequential run.
-            for (topic, reason), result in results:
+            for (topic, reason), (result, cache_hit) in results:
                 stored = analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min)
                 db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
                 db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, history_record(
@@ -236,12 +250,13 @@ class AnalyzeTopicsStep:
                 counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id)
                 counts["topics_analyzed"] += 1
                 logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
-                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"), "reason": reason,
+                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"), "reason": reason, "cache_hit": cache_hit,
                                                      "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
                 if stored.get("description_status") == "REFUSED" or "REFUSED" in (stored.get("judgement_status") or {}).values():
                     logger.warning("model refused part of a topic analysis", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
                 counts["llm_input_tokens"] += result.usage["input_tokens"]
                 counts["llm_output_tokens"] += result.usage["output_tokens"]
+                counts["llm_cache_hits"] += cache_hit
                 self._count(counts, stored)
                 context.report_progress(counts)
         logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": counts})
