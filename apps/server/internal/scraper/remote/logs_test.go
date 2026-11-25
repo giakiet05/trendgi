@@ -21,7 +21,7 @@ func TestLogsReadsAndValidatesPollLines(t *testing.T) {
 		_, _ = w.Write([]byte(body))
 	}))
 	defer server.Close()
-	urls := map[model.Source]string{model.SourceThreads: server.URL, model.SourceTikTok: server.URL, model.SourceYouTube: server.URL, model.SourceNews: server.URL}
+	urls := map[model.Source]string{model.SourceThreads: server.URL, model.SourceTikTok: server.URL, model.SourceYouTube: server.URL, model.SourceNews: server.URL, model.SourceFacebook: server.URL}
 	client, err := NewClient(urls, time.Second)
 	if err != nil {
 		t.Fatal(err)

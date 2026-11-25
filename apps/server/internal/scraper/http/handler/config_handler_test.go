@@ -217,7 +217,7 @@ func TestConfigHandlerMapsServiceErrors(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"unsupported source", http.MethodGet, "/api/v1/admin/scrapers/facebook/config", nil, 404, "SCRAPER_NOT_FOUND"},
+		{"unsupported source", http.MethodGet, "/api/v1/admin/scrapers/instagram/config", nil, 404, "SCRAPER_NOT_FOUND"},
 		{"revision conflict", http.MethodPut, "/api/v1/admin/scrapers/threads/config", model.ErrConfigRevisionConflict, 409, "CONFIG_REVISION_CONFLICT"},
 		{"database unavailable", http.MethodGet, "/api/v1/admin/scrapers/threads/config", model.ErrDatabaseUnavailable, 503, "DATABASE_UNAVAILABLE"},
 		{"unexpected failure", http.MethodGet, "/api/v1/admin/scrapers/threads/config", errors.New("sensitive storage detail"), 500, "INTERNAL_SERVER_ERROR"},

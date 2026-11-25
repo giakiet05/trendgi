@@ -1,0 +1,401 @@
+"""Drive the seed and keyword collectors against a scripted fake page built from real fixtures."""
+
+import logging
+import re
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+
+from facebook_scraper.browser import PlaywrightError
+from facebook_scraper.collector import (
+    TimelineCapture,
+    collect_keyword,
+    collect_page,
+    select_story,
+)
+from facebook_scraper.config import ScraperSettings
+from facebook_scraper.errors import (
+    AuthRequiredError,
+    RateLimitedError,
+    TargetUnavailableError,
+)
+from facebook_scraper.search import Permalink
+from facebook_scraper.timeouts import Deadline
+
+FIXTURES = Path(__file__).parent / "fixtures"
+# Expected per-permalink warnings would otherwise reach stderr through logging's last-resort handler.
+logging.getLogger("scraper.facebook").addHandler(logging.NullHandler())
+FAST = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0, scroll_wait_min_seconds=0,
+                       scroll_wait_max_seconds=0, permalink_delay_min_seconds=0, permalink_delay_max_seconds=0,
+                       target_delay_min_seconds=0, target_delay_max_seconds=0, max_age_hours=0, max_scrolls=6,
+                       no_progress_checks=2, search_pages=1)
+EMPTY_HTML = "<html><body></body></html>"
+OPEN = {"text": "", "dialogs": []}
+PROMPT = {"text": "", "dialogs": [True]}
+WALL = {"text": "", "dialogs": [False]}
+THROTTLED = {"text": "Trang này hiện không hiển thị", "dialogs": []}
+
+
+def fixture(name: str) -> str:
+    """Read one fixture file."""
+
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def first_only(minimum: float, maximum: float) -> float:
+    """Deterministic sampler returning the lower bound."""
+
+    return minimum
+
+
+class FakeResponse:
+    """Mimic a browser response event."""
+
+    def __init__(self, url: str, body: str, *, name: str = "ProfileCometTimelineFeedRefetchQuery", status: int = 200) -> None:
+        """Store response attributes."""
+
+        self.url, self.status, self._body = url, status, body
+        self.request = type("Request", (), {"headers": {"x-fb-friendly-name": name}})()
+
+    def body(self) -> bytes:
+        """Return the encoded body."""
+
+        return self._body.encode()
+
+
+class FakeLocator:
+    """Mimic a locator over the scripted dialog state."""
+
+    def __init__(self, page: "FakePage", selector: str) -> None:
+        """Bind the page and selector."""
+
+        self.page, self.selector = page, selector
+
+    def count(self) -> int:
+        """Count matching elements."""
+
+        if "Next" in self.selector:
+            return int(self.page.has_next)
+        return int(any(self.page.current_state()["dialogs"]))
+
+    @property
+    def first(self) -> "FakeLocator":
+        """Return the first match."""
+
+        return self
+
+    def click(self, **_: object) -> None:
+        """Dismiss the prompt or follow pagination."""
+
+        if "Next" in self.selector:
+            self.page.navigations.append("next")
+            return
+        if self.page.fail_dismiss:
+            raise PlaywrightError("element is not visible")
+        self.page.dismissed += 1
+
+
+class FakeMouse:
+    """Fire one scripted timeline response per wheel tick."""
+
+    def __init__(self, page: "FakePage") -> None:
+        """Bind the page."""
+
+        self.page = page
+
+    def move(self, x: float, y: float) -> None:
+        """Ignore pointer moves."""
+
+    def wheel(self, dx: float, dy: float) -> None:
+        """Deliver the next queued response and advance the scripted state."""
+
+        self.page.scrolls += 1
+        if self.page.scroll_bodies:
+            response = FakeResponse("https://www.facebook.com/api/graphql/", self.page.scroll_bodies.pop(0))
+            for handler in list(self.page.handlers):
+                handler(response)
+        if self.page.scroll_states:
+            self.page.state = self.page.scroll_states.pop(0)
+
+
+class FakePage:
+    """Serve scripted documents, states and responses by URL."""
+
+    def __init__(self, documents: dict[str, tuple[int, str]], *, state: dict | None = None,
+                 states_by_url: dict[str, dict] | None = None, scroll_bodies: list[str] | None = None,
+                 scroll_states: list[dict] | None = None) -> None:
+        """Script the page."""
+
+        self.documents = documents
+        self.state = state or OPEN
+        self.states_by_url = states_by_url or {}
+        self.scroll_bodies = scroll_bodies or []
+        self.scroll_states = scroll_states or []
+        self.handlers: list = []
+        self.url = "about:blank"
+        self.visited: list[str] = []
+        self.navigations: list[str] = []
+        self.dismissed = 0
+        self.scrolls = 0
+        self.has_next = False
+        self.fail_dismiss = False
+        self.mouse = FakeMouse(self)
+
+    def current_state(self) -> dict:
+        """Return the state for the current URL."""
+
+        for prefix, state in self.states_by_url.items():
+            if self.url.startswith(prefix):
+                return state
+        return self.state
+
+    def goto(self, url: str, **_: object):
+        """Load a scripted document."""
+
+        self.url = url
+        self.visited.append(url)
+        status = self.documents.get(url, (200, EMPTY_HTML))[0]
+        return type("Response", (), {"status": status})()
+
+    def content(self) -> str:
+        """Return the current document."""
+
+        return self.documents.get(self.url, (200, EMPTY_HTML))[1]
+
+    def evaluate(self, script: str) -> dict:
+        """Return the scripted classification signals."""
+
+        return self.current_state()
+
+    def eval_on_selector_all(self, selector: str, script: str) -> list[str]:
+        """Return result anchor hrefs of the current document."""
+
+        return [href.replace("&amp;", "&") for href in re.findall(r'class="result__a" href="([^"]+)"', self.content())]
+
+    def locator(self, selector: str) -> FakeLocator:
+        """Return a scripted locator."""
+
+        return FakeLocator(self, selector)
+
+    def wait_for_timeout(self, milliseconds: float) -> None:
+        """Do not actually wait."""
+
+    def on(self, event: str, handler) -> None:
+        """Register a response handler."""
+
+        self.handlers.append(handler)
+
+    def remove_listener(self, event: str, handler) -> None:
+        """Unregister a response handler."""
+
+        self.handlers.remove(handler)
+
+    @contextmanager
+    def expect_navigation(self, **_: object):
+        """Accept pagination."""
+
+        yield
+
+
+def page_documents() -> dict[str, tuple[int, str]]:
+    """Return the Page document of the Thanh Niên fixture."""
+
+    return {"https://www.facebook.com/thanhnien": (200, fixture("page.html"))}
+
+
+class SeedCollectorTests(unittest.TestCase):
+    """Collect a Page timeline until a stop condition."""
+
+    def collect(self, page: FakePage, settings: ScraperSettings = FAST) -> list:
+        """Run the seed collector with streaming capture."""
+
+        self.streamed: list = []
+        return collect_page(page, "thanhnien", settings, poll_deadline=Deadline.after(60), sampler=first_only,
+                            on_event=lambda event, _: self.streamed.append(event))
+
+    def test_ssr_then_timeline_until_the_login_wall(self) -> None:
+        """The first post comes from SSR, more from scroll responses; the hard wall stops scrolling."""
+
+        body = fixture("timeline_graphql.txt")
+        page = FakePage(page_documents(), state=PROMPT, scroll_bodies=[body], scroll_states=[OPEN, WALL])
+        events = self.collect(page)
+        self.assertEqual(page.dismissed, 1)
+        self.assertEqual(page.scrolls, 2)
+        self.assertGreaterEqual(len(events), 3)
+        self.assertEqual(len({event["external_id"] for event in events}), len(events))
+        self.assertEqual([event["source_specific"]["facebook"]["result_rank"] for event in events], list(range(1, len(events) + 1)))
+        self.assertEqual(self.streamed, events)
+        self.assertEqual(page.handlers, [])
+
+    def test_failed_prompt_dismissal_does_not_stop_the_target(self) -> None:
+        """A close button that cannot be clicked is ignored; posts already seen are kept."""
+
+        page = FakePage(page_documents(), state=PROMPT)
+        page.fail_dismiss = True
+        events = self.collect(page)
+        self.assertEqual(len(events), 1)
+
+    def test_seed_limit_stops_early(self) -> None:
+        """No more posts than the seed limit are kept."""
+
+        page = FakePage(page_documents(), scroll_bodies=[fixture("timeline_graphql.txt")])
+        events = self.collect(page, _replace(FAST, seed_limit=2))
+        self.assertEqual(len(events), 2)
+
+    def test_no_progress_stops_scrolling(self) -> None:
+        """Scrolling stops after the configured number of scrolls without a new post."""
+
+        page = FakePage(page_documents())
+        events = self.collect(page)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(page.scrolls, FAST.no_progress_checks)
+
+    def test_old_posts_are_dropped(self) -> None:
+        """Posts older than the age cutoff are skipped; the target still succeeds when some were seen."""
+
+        page = FakePage(page_documents())
+        events = self.collect(page, _replace(FAST, max_age_hours=1))
+        self.assertEqual(events, [])
+
+    def test_throttle_and_checkpoint_stop_the_target(self) -> None:
+        """Facebook's throttle page and a checkpoint redirect raise stop errors."""
+
+        with self.assertRaises(RateLimitedError):
+            self.collect(FakePage(page_documents(), state=THROTTLED))
+        page = FakePage(page_documents())
+        page.goto = lambda url, **_: (setattr(page, "url", "https://www.facebook.com/checkpoint/1"),
+                                      type("R", (), {"status": 200})())[1]
+        with self.assertRaises(AuthRequiredError):
+            self.collect(page)
+
+    def test_partial_events_survive_a_mid_scroll_throttle(self) -> None:
+        """Posts seen before throttling are attached to the error."""
+
+        page = FakePage(page_documents(), scroll_states=[THROTTLED])
+        with self.assertRaises(RateLimitedError) as caught:
+            self.collect(page)
+        self.assertEqual(len(caught.exception.events), 1)
+
+    def test_empty_or_missing_page_fails(self) -> None:
+        """A Page without posts, or an HTTP 404, is unavailable rather than empty success."""
+
+        with self.assertRaises(TargetUnavailableError) as empty:
+            self.collect(FakePage({"https://www.facebook.com/thanhnien": (200, EMPTY_HTML)}))
+        self.assertEqual(empty.exception.code, "NO_POSTS_OBSERVED")
+        with self.assertRaises(TargetUnavailableError) as missing:
+            self.collect(FakePage({"https://www.facebook.com/thanhnien": (404, EMPTY_HTML)}))
+        self.assertEqual(missing.exception.code, "HTTP_404")
+
+
+class KeywordCollectorTests(unittest.TestCase):
+    """Discover permalinks on DuckDuckGo and read them logged out."""
+
+    SEARCH = "https://html.duckduckgo.com/html/?q=site%3Afacebook.com%20gi%C3%A1%20v%C3%A0ng&df=d&kl=vn-vi"
+    GROUP = "https://www.facebook.com/groups/1179298712550391/posts/2606503123163269/"
+    POST = "https://www.facebook.com/baodientu/posts/2132050164207828/"
+
+    def documents(self) -> dict[str, tuple[int, str]]:
+        """Return the search page and two readable permalinks."""
+
+        return {self.SEARCH: (200, fixture("ddg_results.html")), self.GROUP: (200, fixture("group_permalink.html")),
+                self.POST: (200, fixture("post_permalink.html"))}
+
+    def collect(self, page: FakePage, settings: ScraperSettings = FAST) -> list:
+        """Run the keyword collector."""
+
+        return collect_keyword(page, "giá vàng", settings, poll_deadline=Deadline.after(60), sampler=first_only)
+
+    def test_readable_permalinks_become_events_and_unreadable_ones_are_skipped(self) -> None:
+        """Two fixtures parse; the other eight discovered links expose no post and are skipped."""
+
+        page = FakePage(self.documents())
+        events = self.collect(page)
+        self.assertEqual([event["external_id"] for event in events], ["2606503123163269", "2132050164207828"])
+        self.assertEqual(page.visited[0], self.SEARCH)
+        self.assertEqual(len(page.visited), 11)
+        self.assertTrue(all(event["discovery"]["query"] == "giá vàng" for event in events))
+
+    def test_video_permalinks_use_the_watch_page_adapter(self) -> None:
+        """A discovered /videos/ link is read through its creation_story."""
+
+        video = "https://www.facebook.com/examplevideopage/videos/29355097480776547/"
+        href = "//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.facebook.com%2Fexamplevideopage%2Fvideos%2Fslug%2F29355097480776547%2F&amp;rut=x"
+        documents = {self.SEARCH: (200, f'<a rel="nofollow" class="result__a" href="{href}">r</a>'),
+                     video: (200, fixture("video_permalink.html"))}
+        events = self.collect(FakePage(documents))
+        self.assertEqual([event["external_id"] for event in events], ["122178916280638868"])
+        self.assertEqual(events[0]["url"], video)
+
+    def test_keyword_limit_caps_opened_permalinks(self) -> None:
+        """Only the first ``keyword_limit`` discovered permalinks are opened."""
+
+        page = FakePage(self.documents())
+        events = self.collect(page, _replace(FAST, keyword_limit=1))
+        self.assertEqual(len(page.visited), 2)
+        self.assertEqual(len(events), 1)
+
+    def test_search_block_and_unknown_layout(self) -> None:
+        """A DuckDuckGo challenge or HTTP 202 stops; an unrecognized page is unavailable; no results is empty."""
+
+        blocked = {self.SEARCH: (200, '<div class="anomaly-modal__title">Unfortunately, bots use DuckDuckGo too.</div>')}
+        with self.assertRaises(RateLimitedError) as caught:
+            self.collect(FakePage(blocked))
+        self.assertEqual(caught.exception.code, "SEARCH_BLOCKED")
+        with self.assertRaises(RateLimitedError):
+            self.collect(FakePage({self.SEARCH: (202, EMPTY_HTML)}))
+        with self.assertRaises(TargetUnavailableError) as unknown:
+            self.collect(FakePage({self.SEARCH: (200, EMPTY_HTML)}))
+        self.assertEqual(unknown.exception.code, "SEARCH_RESULTS_UNRECOGNIZED")
+        self.assertEqual(self.collect(FakePage({self.SEARCH: (200, '<div class="no-results">No results.</div>')})), [])
+
+    def test_facebook_throttle_on_a_permalink_stops_with_partial_events(self) -> None:
+        """Throttling after the first readable permalink keeps that post and stops."""
+
+        page = FakePage(self.documents(), states_by_url={self.POST: THROTTLED})
+        with self.assertRaises(RateLimitedError) as caught:
+            self.collect(page)
+        self.assertEqual([event["external_id"] for event in caught.exception.events], ["2606503123163269"])
+
+    def test_all_permalinks_unreadable_is_a_failure(self) -> None:
+        """Discovered results that never yield a post are not an empty success."""
+
+        documents = {self.SEARCH: (200, fixture("ddg_results.html"))}
+        with self.assertRaises(TargetUnavailableError) as caught:
+            self.collect(FakePage(documents))
+        self.assertEqual(caught.exception.code, "DETAILS_UNAVAILABLE")
+
+
+class HelperTests(unittest.TestCase):
+    """Small collector helpers."""
+
+    def test_select_story_prefers_the_url_post_id(self) -> None:
+        """A matching post ID wins over size; pfbid links fall back to the richest story."""
+
+        small = {"post_id": "1"}
+        large = {"post_id": "2", "padding": "x" * 50}
+        self.assertIs(select_story([large, small], Permalink("u", "k", "1")), small)
+        self.assertIs(select_story([small, large], Permalink("u", "k", None)), large)
+        self.assertIsNone(select_story([], Permalink("u", "k", None)))
+
+    def test_capture_keeps_only_successful_timeline_responses(self) -> None:
+        """Other GraphQL operations, failed responses and non-GraphQL URLs are ignored."""
+
+        capture = TimelineCapture()
+        capture.observe(FakeResponse("https://www.facebook.com/api/graphql/", '{"a": 1}'))
+        capture.observe(FakeResponse("https://www.facebook.com/api/graphql/", '{"b": 1}', name="CometLoggedOutQrCodeLoginComponentMutation"))
+        capture.observe(FakeResponse("https://www.facebook.com/api/graphql/", '{"c": 1}', status=500))
+        capture.observe(FakeResponse("https://www.facebook.com/ajax/x", '{"d": 1}'))
+        self.assertEqual(capture.drain(), [{"a": 1}])
+        self.assertEqual(capture.drain(), [])
+
+
+def _replace(settings: ScraperSettings, **changes: object) -> ScraperSettings:
+    """Return a copy of frozen settings with changes."""
+
+    from dataclasses import replace
+
+    return replace(settings, **changes)
+
+
+if __name__ == "__main__":
+    unittest.main()

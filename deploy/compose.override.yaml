@@ -61,3 +61,9 @@ services:
       context: ..
       dockerfile: apps/scraper/youtube/Dockerfile
     x-ci: *scraper-ci
+
+  facebook-scraper:
+    build:
+      context: ..
+      dockerfile: apps/scraper/facebook/Dockerfile
+    x-ci: *scraper-ci

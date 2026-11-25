@@ -1,0 +1,263 @@
+"""Orchestrate one logged-out Facebook poll and publish its observed outcome."""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Iterable, Protocol
+from uuid import uuid7
+
+from patchright.sync_api import Page
+from scraper_shared.api.commands import (
+    PollCommand,
+    command_settings,
+    prepare_command,
+    profile_targets,
+)
+from scraper_shared.api.enrichment import validate_image_storage
+from scraper_shared.batches import PollBatches
+from scraper_shared.control import PollCancelled, controlled_sleep
+from scraper_shared.logging import log_event
+from scraper_shared.media import MediaArchiver
+from scraper_shared.validation import validate_source_health
+from trend_contracts import (
+    SOURCE_HEALTH_SCHEMA_VERSION,
+    HealthStatus,
+    RawPostEvent,
+    Source,
+    SourceHealthEvent,
+)
+
+from facebook_scraper.browser import BrowserRuntime, PersistentBrowserRuntime
+from facebook_scraper.collector import (
+    DelaySampler,
+    collect_keyword,
+    collect_page,
+    random_between,
+)
+from facebook_scraper.config import ScraperSettings
+from facebook_scraper.errors import (
+    BrowserError,
+    CrawlTimeoutError,
+    TargetUnavailableError,
+)
+from facebook_scraper.parser import utc_now
+from facebook_scraper.timeouts import Deadline
+
+
+class EventPublisher(Protocol):
+    """Describe acknowledged Kafka writes required by the Facebook service."""
+
+    def publish_raw_posts(self, events: Iterable[RawPostEvent]) -> int:
+        """Publish raw observations or raise a delivery failure."""
+
+    def publish_source_health(self, event: SourceHealthEvent) -> None:
+        """Publish the observed health outcome or raise a delivery failure."""
+
+
+@dataclass(frozen=True, slots=True)
+class PollResult:
+    """Return poll identity, source health, acknowledged item count and target counts."""
+
+    poll_id: str
+    status: HealthStatus
+    targets_requested: int
+    targets_failed: int
+    items_published: int
+    output_dir: Path | None
+    media_counts: dict[str, int] | None = None
+
+
+def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
+    """Atomically mirror diagnostic records without exposing browser session data."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid7()}.tmp")
+    try:
+        with temporary.open("x", encoding="utf-8") as output:
+            for record in records:
+                output.write(json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n")
+        temporary.replace(path)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+class FacebookScraperService:
+    """Run seed Page and keyword collection through injectable browser and publisher boundaries."""
+
+    def __init__(
+        self, settings: ScraperSettings, seeds: dict[str, str], publisher: EventPublisher,
+        logger: logging.Logger, *,
+        browser_runtime: BrowserRuntime | None = None,
+        sampler: DelaySampler = random_between,
+        keywords: dict[str, str] | None = None,
+        archiver: MediaArchiver | None = None,
+    ) -> None:
+        """Bind runtime dependencies; the browser lives for the whole service.
+
+        @param settings: Startup settings (per-command overrides are applied per poll).
+        @param seeds: CLI seed Pages (empty for the API, which receives targets per command).
+        @param publisher: Kafka publisher.
+        @param logger: Structured logger.
+        @param browser_runtime: Injectable runtime; defaults to a persistent Chrome profile.
+        @param sampler: Injectable jitter source.
+        @param keywords: CLI keyword targets.
+        @param archiver: Optional image archiver (Facebook events carry no media yet).
+        """
+
+        self._settings = settings
+        self._seeds = seeds
+        self._keywords = keywords or {}
+        self._publisher = publisher
+        self._logger = logger
+        self._runtime = browser_runtime or PersistentBrowserRuntime(settings, logger)
+        self._sampler = sampler
+        self._archiver = archiver
+
+    @property
+    def target_names(self) -> set[str]:
+        """Expose local Page and keyword IDs for standalone CLI selection."""
+
+        return self._seeds.keys() | self._keywords.keys()
+
+    def start(self) -> None:
+        """Start and retain the browser runtime for the service lifetime."""
+
+        self._runtime.start()
+
+    def close(self) -> None:
+        """Close the browser runtime during service shutdown."""
+
+        self._runtime.close()
+
+    def prepare_command(self, command: PollCommand) -> PollCommand:
+        """Validate backend targets and freeze effective defaults before queueing.
+
+        @param command: Backend command.
+        @returns: Normalized command.
+        @raises ValueError: On invalid targets or options.
+        """
+
+        prepared = prepare_command(command, Source.FACEBOOK, self._settings)
+        validate_image_storage(prepared, self._archiver)
+        return prepared
+
+    def run_poll(
+        self, selected_targets: list[str] | None = None, output_root: Path | None = None,
+        *, poll_id: str | None = None, command: PollCommand | None = None,
+        progress: Callable[[dict[str, int]], None] | None = None,
+    ) -> PollResult:
+        """Collect the selected targets, publish events and health, and return counters.
+
+        Seeds run before keywords. A target that is unavailable or times out fails alone; throttling,
+        a login redirect or a browser failure stops the poll and is re-raised after health is published.
+
+        @param selected_targets: Target IDs (Page names or ``keyword:<query>``); None selects all.
+        @param output_root: Optional directory for diagnostic JSONL mirrors.
+        @param poll_id: Identity assigned by the API worker; generated for the CLI.
+        @param command: Backend command carrying targets and overrides.
+        @param progress: Live progress callback.
+        @returns: The poll result.
+        @raises ValueError: On unknown or empty targets.
+        @raises BrowserError: On a poll-stopping failure, with ``outcome`` attached.
+        """
+
+        settings, seeds, keywords = self._settings, self._seeds, self._keywords
+        if command is not None:
+            command = self.prepare_command(command)
+            settings = command_settings(settings, command, Source.FACEBOOK)
+            seeds, keywords = profile_targets(command)
+        names = list(dict.fromkeys(selected_targets if selected_targets is not None else [*seeds, *keywords]))
+        if not names or set(names) - (seeds.keys() | keywords.keys()):
+            raise ValueError("Facebook poll requires known nonempty targets")
+        names.sort(key=lambda name: name in keywords)
+        poll_id = poll_id or str(uuid7())
+        if Path(poll_id).name != poll_id or poll_id in {".", ".."}:
+            raise ValueError("Facebook poll identity must be a safe path component")
+        deadline = Deadline.after(settings.poll_timeout_seconds)
+        log_event(self._logger, logging.INFO, "poll_started", source=Source.FACEBOOK, poll_id=poll_id)
+        events: dict[str, RawPostEvent | None] = {}
+        failed = 0
+        completed = 0
+        fatal: BrowserError | None = None
+        archiver = self._archiver if command is None or settings.download_images else None
+        batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
+                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
+
+        def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:
+            """Deduplicate across targets, stream bounded batches and keep optional diagnostics."""
+
+            if event["external_id"] in events:
+                return
+            if target_deadline is not None:
+                batches.target_deadline = target_deadline
+            events[event["external_id"]] = event if output_root is not None else None
+            batches.add(event)
+
+        def collect(page: Page) -> None:
+            """Collect every selected target on the runtime-owned page."""
+
+            nonlocal failed, completed
+            for index, name in enumerate(names):
+                deadline.remaining()
+                if index:
+                    pause = self._sampler(settings.target_delay_min_seconds, settings.target_delay_max_seconds)
+                    controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
+                    deadline.remaining()
+                try:
+                    found = (collect_keyword(page, keywords[name], settings, poll_deadline=deadline, sampler=self._sampler,
+                                             on_event=remember, on_batch=batches.flush, poll_id=poll_id)
+                             if name in keywords else
+                             collect_page(page, name, settings, poll_deadline=deadline, sampler=self._sampler,
+                                          on_event=remember, on_batch=batches.flush, poll_id=poll_id))
+                except (TargetUnavailableError, CrawlTimeoutError) as error:
+                    for event in error.events:
+                        remember(event)
+                    if error.code == "POLL_TIMEOUT":
+                        raise
+                    failed += 1
+                    log_event(self._logger, logging.WARNING, "target_failed", source=Source.FACEBOOK, poll_id=poll_id,
+                              target_id=name, error_code=error.code, item_count=len(error.events))
+                    continue
+                except BrowserError as error:
+                    for event in error.events:
+                        remember(event)
+                    raise
+                completed += 1
+                log_event(self._logger, logging.INFO, "target_completed", source=Source.FACEBOOK, poll_id=poll_id,
+                          target_id=name, item_count=len(found))
+
+        try:
+            self._runtime.run(deadline, collect)
+        except PollCancelled:
+            batches.flush()
+            raise
+        except BrowserError as error:
+            fatal = error
+            failed = len(names) - completed
+            log_event(self._logger, logging.ERROR, "poll_stopped", source=Source.FACEBOOK, poll_id=poll_id, error_code=error.code)
+
+        batches.flush()
+        health_status = HealthStatus.DOWN if completed == 0 and not events else (
+            HealthStatus.DEGRADED if failed or fatal is not None or batches.degraded else HealthStatus.HEALTHY)
+        observed_at = utc_now()
+        health = SourceHealthEvent(schema_version=SOURCE_HEALTH_SCHEMA_VERSION, event_id=str(uuid7()), source=Source.FACEBOOK,
+                                   observed_at=observed_at, status=health_status)
+        if health_status is HealthStatus.HEALTHY:
+            health["last_success_at"] = observed_at
+        validate_source_health(health)
+        output_dir = output_root / poll_id if output_root is not None else None
+        if output_dir is not None:
+            _write_jsonl(output_dir / "raw-facebook.jsonl", [event for event in events.values() if event is not None])
+            _write_jsonl(output_dir / "source-health.jsonl", [health])
+        result = batches.finish(health, lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
+        log_event(self._logger, logging.INFO if health_status is HealthStatus.HEALTHY else logging.WARNING,
+                  "poll_completed", source=Source.FACEBOOK, poll_id=poll_id, item_count=result.items_published,
+                  error_code=fatal.code if fatal else None)
+        if fatal is not None:
+            fatal.outcome = result
+            raise fatal
+        return result

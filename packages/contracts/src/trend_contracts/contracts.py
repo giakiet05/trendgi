@@ -14,6 +14,7 @@ class Source(StrEnum):
     TIKTOK = "tiktok"
     YOUTUBE = "youtube"
     NEWS = "news"
+    FACEBOOK = "facebook"
 
 
 class ContentType(StrEnum):

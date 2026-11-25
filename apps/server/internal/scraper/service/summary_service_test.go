@@ -69,7 +69,7 @@ func (p summaryProbes) Readiness(ctx context.Context, source model.Source) (mode
 
 // TestSummaryParallelAndMissingConfig covers partial probe failure and stable ordering.
 func TestSummaryParallelAndMissingConfig(t *testing.T) {
-	started, release := make(chan model.Source, 4), make(chan struct{})
+	started, release := make(chan model.Source, 5), make(chan struct{})
 	s, err := NewSummaryService(summaryConfigs{}, summaryRuns{}, summaryProbes{started: started, release: release}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestSummaryParallelAndMissingConfig(t *testing.T) {
 	}
 	result := make(chan outcome, 1)
 	go func() { items, err := s.List(ctx); result <- outcome{items, err} }()
-	for range 4 {
+	for range 5 {
 		select {
 		case <-started:
 		case <-ctx.Done():
@@ -91,7 +91,7 @@ func TestSummaryParallelAndMissingConfig(t *testing.T) {
 	}
 	close(release)
 	got := <-result
-	if got.err != nil || len(got.items) != 4 {
+	if got.err != nil || len(got.items) != 5 {
 		t.Fatalf("summary failed: %#v %v", got.items, got.err)
 	}
 	if got.items[0].Source != model.SourceThreads || got.items[0].ServiceStatus != model.ServiceReady || got.items[1].ServiceStatus != model.ServiceNotReady || got.items[2].ServiceStatus != model.ServiceUnreachable {

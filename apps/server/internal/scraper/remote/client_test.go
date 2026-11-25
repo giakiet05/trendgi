@@ -165,7 +165,7 @@ func TestSnapshotValidation(t *testing.T) {
 // testClient uses the supplied test endpoint for all four fixed sources.
 func testClient(t *testing.T, endpoint string) *Client {
 	t.Helper()
-	client, err := NewClient(map[model.Source]string{model.SourceThreads: endpoint, model.SourceTikTok: endpoint, model.SourceYouTube: endpoint, model.SourceNews: endpoint}, time.Second)
+	client, err := NewClient(map[model.Source]string{model.SourceThreads: endpoint, model.SourceTikTok: endpoint, model.SourceYouTube: endpoint, model.SourceNews: endpoint, model.SourceFacebook: endpoint}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

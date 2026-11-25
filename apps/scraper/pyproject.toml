@@ -5,7 +5,7 @@ requires-python = ">=3.14"
 dependencies = []
 
 [tool.uv.workspace]
-members = ["shared", "news", "threads", "youtube", "tiktok"]
+members = ["shared", "news", "threads", "youtube", "tiktok", "facebook"]
 
 [tool.uv.sources]
 scraper-shared = { workspace = true }

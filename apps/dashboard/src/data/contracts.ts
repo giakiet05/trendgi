@@ -1,7 +1,7 @@
-/** The four canonical ingestion sources shared with the server contract. */
-export type Source = 'threads' | 'tiktok' | 'youtube' | 'news';
-export const sources: Source[] = ['threads', 'tiktok', 'youtube', 'news'];
-export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', news: 'News' };
+/** The canonical ingestion sources shared with the server contract. */
+export type Source = 'threads' | 'tiktok' | 'youtube' | 'news' | 'facebook';
+export const sources: Source[] = ['threads', 'tiktok', 'youtube', 'news', 'facebook'];
+export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', news: 'News', facebook: 'Facebook' };
 export type DataMode = 'hybrid' | 'demo';
 export type RunTargetScope = 'ALL' | 'SEEDS' | 'KEYWORDS';
 export const runScopeNames: Record<RunTargetScope, string> = { ALL: 'Seeds + keywords', SEEDS: 'Seeds only', KEYWORDS: 'Keywords only' };
@@ -26,7 +26,7 @@ export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'is_active' |
 export type KeywordInput = Pick<Keyword, 'query' | 'is_active'>;
 /** Sources that accept keyword searches (News crawls feeds only). */
 export type KeywordSource = Exclude<Source, 'news'>;
-export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube'];
+export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 /** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
 export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[] }
