@@ -25,11 +25,12 @@ from pymongo.database import Database
 
 from trend_processor.processing.matching import (
     centred,
+    guard_merged_clusters,
     match_by_shared_items,
     new_topic_id,
 )
 from trend_processor.rematch import StoredRun, series_mean
-from trend_processor.storage.processing import RUN_DOCUMENTS
+from trend_processor.storage.processing import ASSIGNMENTS, RUN_DOCUMENTS
 
 OUTLIER_LABEL = -1
 
@@ -233,30 +234,19 @@ def guarded_replay(runs: Sequence[StoredRun], setting: GuardSetting) -> GuardRes
     for run in runs:
         since = run.evaluated_at - timedelta(hours=run.max_item_age_hours)
         live = sorted(topic_id for topic_id, topic in state.items() if topic.last_seen >= since)
-        owner: dict[str, str] = {}
-        for topic_id in sorted(live, key=lambda key: (state[key].last_seen, key)):
-            owner.update(dict.fromkeys(items_of[topic_id], topic_id))
         cluster_items = {cluster.label: frozenset(row["content_item_id"] for row in cluster.rows) for cluster in run.clusters}
-        matches = match_by_shared_items(cluster_items, {topic_id: items_of[topic_id] for topic_id in live},
-                                        min_overlap=setting.min_overlap, run_id=run.run_id,
+        topic_items = {topic_id: items_of[topic_id] for topic_id in live}
+        matches = match_by_shared_items(cluster_items, topic_items, min_overlap=setting.min_overlap, run_id=run.run_id,
                                         join_min_overlap=setting.join_overlap, join_min_cos=setting.join_cos,
                                         centroids={cluster.label: cluster.centroid for cluster in run.clusters})
         chosen = {match.label: match.topic_id for match in matches}
-        rows: list[dict] = []
-        guarded, kept = 0, set()
-        for cluster in run.clusters:
-            items = cluster_items[cluster.label]
-            counts = Counter(owner[item] for item in items if item in owner)
-            merged = {topic_id for topic_id, count in counts.items()
-                      if count >= setting.guard_items and count / len(items) >= setting.guard_share}
-            if len(merged) < 2:
-                merged = set()
-            else:
-                guarded += 1
-                kept |= merged - {chosen[cluster.label]}
-            for row in cluster.rows:
-                previous = owner.get(row["content_item_id"])
-                rows.append({**row, "topic_id": previous if previous in merged else chosen[cluster.label]})
+        moved = guard_merged_clusters(cluster_items, topic_items, chosen,
+                                      recency={topic_id: state[topic_id].last_seen.isoformat() for topic_id in live},
+                                      min_items=setting.guard_items, min_share=setting.guard_share)
+        rows = [{**row, "topic_id": moved.get(cluster.label, {}).get(row["content_item_id"], chosen[cluster.label])}
+                for cluster in run.clusters for row in cluster.rows]
+        kept = {topic_id for label, items in moved.items() for topic_id in items.values() if topic_id != chosen[label]}
+        guarded = len(moved)
         members: dict[str, set[str]] = defaultdict(set)
         for row in rows:
             members[row["topic_id"]].add(row["content_item_id"])
@@ -274,11 +264,13 @@ def guarded_replay(runs: Sequence[StoredRun], setting: GuardSetting) -> GuardRes
 
 def merge_events(runs: Sequence[StoredRun], rows_by_run: Mapping[str, Sequence[dict]], *,
                  min_items: int = 20, min_share: float = 0.2) -> list[dict]:
-    """List clusters that hold a large part of two or more topics of the previous run.
+    """List clusters that hold a large part of two or more topics of the previous run, and what it cost.
 
     A topic counts in a cluster when at least `min_items` of the cluster's items, and `min_share` of the
     cluster, were its members at the previous run. Clustering is the same for every matching setting,
-    so measuring this on the pipeline's own assignments tells how often HDBSCAN merges topics.
+    so measuring this on the pipeline's own assignments tells how often HDBSCAN merges topics. A merged
+    topic is swallowed when, after the run, less than half of the items it brought into the cluster are
+    still its members: the cluster went to another topic and it lost them.
 
     Args:
         runs: Stored runs in increasing time.
@@ -287,23 +279,46 @@ def merge_events(runs: Sequence[StoredRun], rows_by_run: Mapping[str, Sequence[d
         min_share: Minimum share of the cluster's items from that topic.
 
     Returns:
-        One row per merging cluster: run, evaluation time, label, size and the topics with their counts.
+        One row per merging cluster: run, evaluation time, label, size, the topics with their counts and
+        how many of them were swallowed.
     """
 
     events = []
     previous: dict[str, str] = {}
     for run in runs:
+        current = {row["content_item_id"]: row["topic_id"] for row in rows_by_run.get(run.run_id, ())}
         for cluster in run.clusters:
             items = {row["content_item_id"] for row in cluster.rows}
             counts = Counter(previous[item] for item in items if item in previous)
             parts = sorted(((topic_id, count) for topic_id, count in counts.items()
                             if count >= min_items and count / len(items) >= min_share), key=lambda pair: (-pair[1], pair[0]))
             if len(parts) >= 2:
+                swallowed = sum(1 for topic_id, count in parts
+                                if sum(1 for item in items if previous.get(item) == topic_id and current.get(item) == topic_id) * 2 < count)
                 events.append({"run_id": run.run_id, "evaluated_at": run.evaluated_at.isoformat(), "label": cluster.label,
-                               "size": len(items), "topics": len(parts),
+                               "size": len(items), "topics": len(parts), "swallowed": swallowed,
                                "parts": ";".join(f"{topic_id}:{count}" for topic_id, count in parts)})
-        previous = {row["content_item_id"]: row["topic_id"] for row in rows_by_run.get(run.run_id, ())}
+        previous = current
     return events
+
+
+def stored_rows(db: Database, run_ids: Iterable[str]) -> dict[str, list[dict]]:
+    """Read a series' own `topic_assignments`, to measure what the pipeline did without replaying it.
+
+    Args:
+        db: Database holding the series (read only).
+        run_ids: Runs of the series.
+
+    Returns:
+        `topic_assignments`-shaped rows per run ID.
+    """
+
+    rows: dict[str, list[dict]] = defaultdict(list)
+    for row in db[ASSIGNMENTS].find({"run_id": {"$in": list(run_ids)}},
+                                    projection={"_id": 0, "run_id": 1, "topic_id": 1, "document_id": 1, "content_item_id": 1,
+                                                "source": 1, "published_at": 1}).sort("document_id", 1):
+        rows[row.pop("run_id")].append(row)
+    return dict(rows)
 
 
 def row_topic_metrics(runs: Sequence[StoredRun], rows_by_run: Mapping[str, Sequence[dict]], *,

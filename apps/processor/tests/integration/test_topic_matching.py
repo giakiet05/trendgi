@@ -11,16 +11,20 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 from bson.binary import Binary
 from trend_processor.config import EmbeddingSettings, Settings
-from trend_processor.processing.embedding import identity_of, to_binary
+from trend_processor.processing.embedding import from_binary, identity_of, to_binary
+from trend_processor.processing.keywords import keyword_tokens_version
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.match_topics import MatchTopicsStep
-from trend_processor.storage.mongo import connect, ensure_indexes
+from trend_processor.storage.mongo import DOCUMENTS, connect, ensure_indexes
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
+    EMBEDDINGS,
     RUN_CLUSTERS,
     RUN_DOCUMENTS,
     TOPICS,
+    embedding_id,
     ensure_processing_indexes,
+    selected_documents,
 )
 from trend_processor.worker.schemas import JobInput
 
@@ -83,6 +87,14 @@ class TopicMatchingIntegrationTests(unittest.TestCase):
                             "representative_document_ids": [], "sample_document_ids": []})
         self.db[RUN_DOCUMENTS].insert_many(documents)
         self.db[RUN_CLUSTERS].insert_many(records)
+
+    def seed_texts(self, items: list[str], text: str, vector: np.ndarray) -> None:
+        """Store the analysis text and vector of each item's document, as EMBED_DOCUMENTS would."""
+
+        self.db[DOCUMENTS].insert_many([{"_id": f"doc-{item_id}", "content_item_id": item_id, "preprocessing_version": "v1",
+                                         "analysis_text": text} for item_id in items])
+        self.db[EMBEDDINGS].insert_many([{"_id": embedding_id(f"doc-{item_id}", self.identity_key), "document_id": f"doc-{item_id}",
+                                          "vector": Binary(to_binary(vector))} for item_id in items])
 
     def match(self, run_id: str, evaluated_at: datetime, **overrides: object) -> dict:
         """Run MATCH_TOPICS once and return its counters."""
@@ -156,6 +168,65 @@ class TopicMatchingIntegrationTests(unittest.TestCase):
         self.match("join-4", T + timedelta(days=9), **join)
         self.assertEqual(self.db[TOPICS].find_one({"_id": lone_topic})["lifecycle_status"], "ARCHIVED")
         self.assertEqual(self.db[TOPICS].find_one({"_id": concert_topic})["lifecycle_status"], "ACTIVE")
+
+    def test_merge_guard_hands_items_back_to_both_topics(self) -> None:
+        """A cluster merging two topics keeps both alive; a retry repeats the same split (v0.7 T5)."""
+
+        guard = {"topic_namespace": "series-guard", "topic_guard_min_items": 10, "topic_guard_min_share": 0.3}
+        labour_vec, laos_vec = (np.array(vector, dtype=np.float32) for vector in ([1, 0, 0, 0], [0, 1, 0, 0]))
+        labour, laos, fresh = item_ids("labour", 30), item_ids("laos", 20), item_ids("fresh", 5)
+        self.seed_run("guard-1", T, {0: (labour, labour_vec), 1: (laos, laos_vec)})
+        self.match("guard-1", T, **guard)
+        labour_topic, laos_topic = self.topic_of("guard-1", "labour-0"), self.topic_of("guard-1", "laos-0")
+
+        later = T + timedelta(hours=6)
+        # The merged cluster's keywords and centroid describe both topics; the guard recomputes them per topic.
+        mixed = (labour_vec + laos_vec) / np.linalg.norm(labour_vec + laos_vec)
+        self.seed_run("guard-2", later, {0: (labour + laos + fresh, mixed)})
+        self.seed_texts(labour + fresh, "công nhân nhà máy giày lương thưởng tết", labour_vec)
+        self.seed_texts(laos, "chủ tịch quốc hội lào thăm hữu nghị", laos_vec)
+        for attempt in range(2):
+            counts = self.match("guard-2", later, **guard)
+            self.assertEqual((counts["clusters_guarded"], counts["topics_kept_by_guard"]), (1, 1), attempt)
+            self.assertEqual({self.topic_of("guard-2", item) for item in laos}, {laos_topic})
+            self.assertEqual({self.topic_of("guard-2", item) for item in labour + fresh}, {labour_topic})
+            kept = self.db[TOPICS].find_one({"_id": laos_topic})
+            self.assertEqual((kept["size"], kept["last_run_id"], kept["previous_run_id"]), (20, "guard-2", "guard-1"))
+            continued = self.db[TOPICS].find_one({"_id": labour_topic})
+            self.assertEqual(continued["size"], 35)
+            labour_terms = [entry["term"] for entry in continued["keywords"]]
+            laos_terms = [entry["term"] for entry in kept["keywords"]]
+            self.assertTrue(labour_terms and laos_terms, attempt)
+            self.assertFalse([term for term in labour_terms if "lào" in term], labour_terms)
+            self.assertTrue([term for term in laos_terms if "lào" in term], laos_terms)
+            self.assertNotIn("term0", continued["name"])
+            np.testing.assert_allclose(from_binary(bytes(continued["centroid"])), labour_vec, atol=1e-6)
+            np.testing.assert_allclose(from_binary(bytes(kept["centroid"])), laos_vec, atol=1e-6)
+
+        # Without the guard the larger topic takes the whole cluster.
+        self.seed_run("plain-1", T, {0: (labour, labour_vec), 1: (laos, laos_vec)})
+        self.match("plain-1", T, topic_namespace="series-plain")
+        self.seed_run("plain-2", later, {0: (labour + laos + fresh, labour_vec)})
+        self.match("plain-2", later, topic_namespace="series-plain")
+        self.assertEqual(len({self.topic_of("plain-2", item) for item in labour + laos}), 1)
+
+    def test_selected_documents_load_only_current_keyword_tokens(self) -> None:
+        """Tokens of the current version are loaded; stale or missing ones come back None (plan v0.7 3.12)."""
+
+        self.seed_run("tokens-1", T, {0: (["tok-a", "tok-b", "tok-c"], GOLD)})
+        self.db[DOCUMENTS].insert_many([
+            {"_id": "doc-tok-a", "content_item_id": "tok-a", "preprocessing_version": "v1", "analysis_text": "giá vàng",
+             "keyword_tokens": "| giá_vàng |", "keyword_version": keyword_tokens_version()},
+            {"_id": "doc-tok-b", "content_item_id": "tok-b", "preprocessing_version": "v1", "analysis_text": "bão",
+             "keyword_tokens": "| bão |", "keyword_version": "old"},
+            {"_id": "doc-tok-c", "content_item_id": "tok-c", "preprocessing_version": "v1", "analysis_text": "tạng"},
+        ])
+        documents = {document.content_item_id: document for document in selected_documents(self.db, "tokens-1", kept_only=True)}
+        self.assertEqual({item: document.keyword_tokens for item, document in documents.items()},
+                         {"tok-a": "| giá_vàng |", "tok-b": None, "tok-c": None})
+        self.assertEqual(documents["tok-b"].text, "bão")
+        without_text = selected_documents(self.db, "tokens-1", kept_only=True, with_text=False)
+        self.assertEqual({document.keyword_tokens for document in without_text}, {None})
 
 
 if __name__ == "__main__":

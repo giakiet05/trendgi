@@ -215,6 +215,11 @@ class ProcessingParameters(Closed):
     topic_join_min_overlap: float = Field(default=0.0, ge=0, le=1)
     # Minimum centred cosine between a joining cluster and the cluster that kept the topic; None disables it.
     topic_join_min_cos: float | None = Field(default=0.5, ge=-1, le=1)
+    # shared_items only (v0.7 T5, ADR-0026): a cluster holding at least this many items, and
+    # `topic_guard_min_share` of the cluster, from each of two or more topics hands their items back
+    # instead of giving the whole cluster to one topic; 0 disables the merge guard.
+    topic_guard_min_items: int = Field(default=0, ge=0, strict=True)
+    topic_guard_min_share: float = Field(default=0.3, gt=0, le=1)
     # Separates topic spaces sharing one database (lab backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -12,10 +12,12 @@ from pymongo import InsertOne, UpdateOne
 from pymongo.database import Database
 
 from trend_processor.config import Settings
+from trend_processor.processing.clustering import group_keywords, normalize
 from trend_processor.processing.embedding import from_binary, identity_of, to_binary
 from trend_processor.processing.matching import (
     CandidateTopic,
     Match,
+    guard_merged_clusters,
     match_by_shared_items,
     match_clusters,
 )
@@ -26,8 +28,10 @@ from trend_processor.steps.embed_documents import require_embedding
 from trend_processor.storage.mongo import ITEMS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
+    EMBEDDINGS,
     TOPICS,
     EligibleDocument,
+    load_embeddings,
     run_clusters,
     selected_documents,
 )
@@ -35,6 +39,9 @@ from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.match_topics")
 TOPIC_NAME_KEYWORDS = 3
+# Evidence kept on a topic that only holds items handed back by the merge guard this run.
+GUARD_REPRESENTATIVES = 3
+GUARD_SAMPLES = 20
 
 
 def candidate_topics(db: Database, *, identity_key: str, evaluated_at: datetime, run_id: str,
@@ -121,6 +128,115 @@ def match_run(db: Database, clusters: list[dict], documents: list[EligibleDocume
                                      centroids={cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters})
     return match_clusters({cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters}, candidates,
                           threshold=params.topic_match_threshold, run_id=run_id)
+
+
+def guard_run(db: Database, clusters: list[dict], documents: list[EligibleDocument], candidates: list[CandidateTopic],
+              matches: list[Match], params: ProcessingParameters) -> dict[int, dict[str, str]]:
+    """Apply the merge guard (`topic_guard_min_items`, shared_items mode only) to this run's matches.
+
+    Args:
+        db: Processor database (read for previous members).
+        clusters: Run clusters with `members` (document IDs).
+        documents: Kept documents of the run.
+        candidates: Candidate topics.
+        matches: Matching decisions, one per cluster.
+        params: Run parameters.
+
+    Returns:
+        Topic per handed-back content item, per guarded cluster label; empty when the guard is off.
+    """
+
+    if params.topic_match_mode != "shared_items" or params.topic_guard_min_items <= 0:
+        return {}
+    item_of = {document.id: document.content_item_id for document in documents}
+    cluster_items = {cluster["label"]: {item_of[document_id] for document_id in cluster["members"] if document_id in item_of}
+                     for cluster in clusters}
+    # Run IDs are UUIDv7, so the member run ID orders topics by their latest appearance.
+    recency = {candidate.id: candidate.member_run_id for candidate in candidates if candidate.member_run_id}
+    return guard_merged_clusters(cluster_items, topic_members(db, candidates), {match.label: match.topic_id for match in matches},
+                                 recency=recency, min_items=params.topic_guard_min_items,
+                                 min_share=params.topic_guard_min_share)
+
+
+def guard_evidence(clusters: list[dict], documents: list[EligibleDocument], assigned: dict[str, str]) -> dict[str, dict]:
+    """Recount size, sources and evidence of every topic of a run from its final members.
+
+    Used only when the merge guard moved items: a cluster's counts and evidence then no longer belong to
+    one topic. Evidence keeps the clusters' order and falls back to the first members by document ID.
+
+    Args:
+        clusters: Run clusters.
+        documents: Kept documents of the run.
+        assigned: Final topic per document ID.
+
+    Returns:
+        Topic fields `size`, `sources`, `representative_document_ids` and `sample_document_ids` per topic ID.
+    """
+
+    source_of = {document.id: document.source for document in documents}
+    members: dict[str, list[str]] = defaultdict(list)
+    for document_id in sorted(assigned):
+        members[assigned[document_id]].append(document_id)
+    evidence = [doc for cluster in clusters for doc in cluster["representative_document_ids"]]
+    samples = [doc for cluster in clusters for doc in cluster["sample_document_ids"]]
+    fields = {}
+    for topic_id, own in members.items():
+        sources: dict[str, int] = defaultdict(int)
+        for document_id in own:
+            sources[source_of.get(document_id, "unknown")] += 1
+        fields[topic_id] = {
+            "size": len(own), "sources": dict(sorted(sources.items())),
+            "representative_document_ids": [doc for doc in evidence if assigned.get(doc) == topic_id] or own[:GUARD_REPRESENTATIVES],
+            "sample_document_ids": [doc for doc in samples if assigned.get(doc) == topic_id] or own[:GUARD_SAMPLES],
+        }
+    return fields
+
+
+def guard_descriptions(clusters: list[dict], documents: list[EligibleDocument], assigned: dict[str, str],
+                       guarded: dict[int, dict[str, str]], embeddings: dict[str, np.ndarray]) -> dict[str, dict]:
+    """Recompute name, keywords and centroid of every topic that holds items of a guarded cluster.
+
+    A guarded cluster's keywords and centroid describe the merged topics together (ADR-0026: the
+    labour topic carried "lào, quốc hội lào" with no Laos item left). Keywords are c-TF-IDF over the
+    whole run with each guarded cluster split by final topic, and other clusters and the outliers as
+    their own groups; the centroid is the mean of the topic's final members in this run.
+
+    Args:
+        clusters: Run clusters with `members` (document IDs).
+        documents: Kept documents of the run, with text.
+        assigned: Final topic per clustered document ID.
+        guarded: Handed-back items per guarded cluster label (`guard_run`).
+        embeddings: Vector per document ID of the topics' members.
+
+    Returns:
+        Fields `name`, `keywords` and `centroid` per topic ID; `centroid` is absent when no member
+        vector was found.
+    """
+
+    cluster_of = {document_id: cluster["label"] for cluster in clusters for document_id in cluster["members"]}
+    guarded_docs = {document_id for document_id, label in cluster_of.items() if label in guarded}
+
+    def group(document_id: str) -> str:
+        """Return the c-TF-IDF group of a document."""
+
+        if document_id in guarded_docs:
+            return f"topic:{assigned[document_id]}"
+        return f"cluster:{cluster_of[document_id]}" if document_id in cluster_of else "outliers"
+
+    keywords = group_keywords([document.text for document in documents], [group(document.id) for document in documents],
+                              tokens=[document.keyword_tokens for document in documents])
+    touched = sorted({assigned[document_id] for document_id in guarded_docs})
+    fields = {}
+    for topic_id in touched:
+        terms = [{"term": term, "weight": round(weight, 6)} for term, weight in keywords.get(f"topic:{topic_id}", [])]
+        described: dict = {"keywords": terms,
+                           "name": ", ".join(entry["term"] for entry in terms[:TOPIC_NAME_KEYWORDS]) or f"topic {topic_id[:8]}"}
+        vectors = [embeddings[document_id] for document_id in sorted(assigned)
+                   if assigned[document_id] == topic_id and document_id in embeddings]
+        if vectors:
+            described["centroid"] = Binary(to_binary(normalize(np.mean(np.stack(vectors), axis=0))))
+        fields[topic_id] = described
+    return fields
 
 
 def topic_fields(cluster: dict, match: Match, joined: list[dict] | None = None) -> dict:
@@ -212,8 +328,11 @@ class MatchTopicsStep:
             documents = selected_documents(db, run_id, kept_only=True, with_text=False)
             candidates = candidate_topics(db, identity_key=identity.key, evaluated_at=evaluated_at, run_id=run_id, params=params)
             matches = match_run(db, clusters, documents, candidates, params, run_id)
+            guarded = guard_run(db, clusters, documents, candidates, matches, params)
             context.checkpoint()
-            self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id, params.topic_namespace)
+            described = self._describe_guarded(db, run_id, identity.key, clusters, documents, matches, guarded)
+            kept = self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id,
+                               params.topic_namespace, guarded, described)
         for cluster, match in zip(clusters, matches, strict=True):
             name = ", ".join(entry["term"] for entry in cluster["keywords"][:TOPIC_NAME_KEYWORDS]) or f"cluster {cluster['label']}"
             message = "cluster became a new topic" if match.is_new else (
@@ -224,22 +343,66 @@ class MatchTopicsStep:
         scores = sorted(match.similarity for match in matches if match.similarity is not None)
         counts = {"topics_created": sum(match.is_new for match in matches),
                   "topics_matched": sum(not match.is_new and not match.joined for match in matches),
-                  "topics_joined": sum(match.joined for match in matches), "candidate_topics": len(candidates)}
+                  "topics_joined": sum(match.joined for match in matches), "candidate_topics": len(candidates),
+                  "clusters_guarded": len(guarded), "topics_kept_by_guard": kept}
+        for label, moved in guarded.items():
+            logger.info("merged cluster handed items back to their topics",
+                        extra={"run_id": run_id, "step": "MATCH_TOPICS", "cluster": label,
+                               "topics": dict(sorted(Counter(moved.values()).items()))})
         logger.info("topics matched", extra={"run_id": run_id, "step": "MATCH_TOPICS", "counts": counts,
                                              "match_mode": params.topic_match_mode,
                                              "median_match_score": round(scores[len(scores) // 2], 4) if scores else None})
         return StepResult(counts, {})
 
     @staticmethod
+    def _describe_guarded(db: Database, run_id: str, identity_key: str, clusters: list[dict], documents: list[EligibleDocument],
+                          matches: list[Match], guarded: dict[int, dict[str, str]]) -> dict[str, dict]:
+        """Load texts and vectors only when the merge guard moved items, then describe the touched topics.
+
+        Args:
+            db: Processor database.
+            run_id: Current run.
+            identity_key: Encoder identity key of the stored vectors.
+            clusters: Run clusters.
+            documents: Kept documents of the run (without text).
+            matches: Matching decisions, one per cluster.
+            guarded: Handed-back items per guarded cluster label.
+
+        Returns:
+            `guard_descriptions` per topic ID; empty when nothing was guarded.
+        """
+
+        if not guarded:
+            return {}
+        item_of = {document.id: document.content_item_id for document in documents}
+        topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}
+        assigned = {document_id: guarded.get(cluster["label"], {}).get(item_of.get(document_id), topic_of[cluster["label"]])
+                    for cluster in clusters for document_id in cluster["members"]}
+        touched = {assigned[document_id] for cluster in clusters if cluster["label"] in guarded for document_id in cluster["members"]}
+        members = sorted(document_id for document_id, topic_id in assigned.items() if topic_id in touched)
+        embeddings = load_embeddings(db[EMBEDDINGS], members, identity_key)
+        with_text = selected_documents(db, run_id, kept_only=True, with_text=True)
+        return guard_descriptions(clusters, with_text, assigned, guarded, embeddings)
+
+    @staticmethod
     def _write(db: Database, documents: list[EligibleDocument], clusters: list[dict], matches: list[Match],
                candidates: list[CandidateTopic], identity_key: str, evaluated_at: datetime, run_id: str,
-               namespace: str | None) -> None:
+               namespace: str | None, guarded: dict[int, dict[str, str]] | None = None,
+               described: dict[str, dict] | None = None) -> int:
         """Upsert topics, replace this run's assignments and point kept items at their topic (None for outliers).
 
         A matched topic keeps its previous centroid and member run (`centroid_before`, `previous_run_id`)
         so a retry of this run sees the topic as it was before. A topic several clusters joined is written
-        once, from all of them.
+        once, from all of them. With the merge guard, items handed back go to their own topic; topics then
+        take size, sources and evidence from their final members, and every topic holding items of a
+        guarded cluster takes name, keywords and centroid from them too (`described`).
+
+        Returns:
+            Topics written only because the merge guard handed items back to them.
         """
+
+        guarded = guarded or {}
+        described = described or {}
 
         now = datetime.now(timezone.utc)
         before = {candidate.id: candidate for candidate in candidates}
@@ -247,13 +410,19 @@ class MatchTopicsStep:
         for cluster, match in zip(clusters, matches, strict=True):
             if match.joined:
                 joined[match.topic_id].append(cluster)
+        item_of = {document.id: document.content_item_id for document in documents}
+        topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}
+        assigned = {document_id: guarded.get(cluster["label"], {}).get(item_of.get(document_id), topic_of[cluster["label"]])
+                    for cluster in clusters for document_id in cluster["members"]}
+        final = guard_evidence(clusters, documents, assigned) if guarded else {}
         topic_ops = []
         for cluster, match in zip(clusters, matches, strict=True):
             if match.joined:
                 continue
             parts = joined.get(match.topic_id, [])
             fields = {**topic_fields(cluster, match, parts), "centroid": Binary(topic_centroid([cluster, *parts])),
-                      "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now}
+                      "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now, **final.get(match.topic_id, {}),
+                      **described.get(match.topic_id, {})}
             if match.is_new:
                 topic_ops.append(UpdateOne({"_id": match.topic_id}, {
                     "$set": {**fields, "centroid_before": None, "previous_run_id": None},
@@ -264,13 +433,19 @@ class MatchTopicsStep:
                 topic_ops.append(UpdateOne({"_id": match.topic_id}, {
                     "$set": {**fields, "centroid_before": Binary(to_binary(before[match.topic_id].centroid)),
                              "previous_run_id": before[match.topic_id].member_run_id}}))
+        written = {match.topic_id for match in matches}
+        kept_only = sorted(topic_id for topic_id in final if topic_id not in written and topic_id in before)
+        for topic_id in kept_only:
+            topic_ops.append(UpdateOne({"_id": topic_id}, {"$set": {
+                **final[topic_id], **described.get(topic_id, {}), "last_similarity": None, "joined_clusters": 0,
+                "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now,
+                "centroid_before": Binary(to_binary(before[topic_id].centroid)), "previous_run_id": before[topic_id].member_run_id,
+            }}))
         if topic_ops:
             db[TOPICS].bulk_write(topic_ops, ordered=False)
         for status, seen in status_filters(evaluated_at).items():
             db[TOPICS].update_many({"namespace": namespace, "last_seen_at": seen, "lifecycle_status": {"$ne": status}},
                                    {"$set": {"lifecycle_status": status}})
-        topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}
-        assigned = {document_id: topic_of[cluster["label"]] for cluster in clusters for document_id in cluster["members"]}
         db[ASSIGNMENTS].delete_many({"run_id": run_id})
         rows = [InsertOne({"_id": f"{run_id}:{document.id}", "run_id": run_id, "topic_id": assigned[document.id],
                            "document_id": document.id, "content_item_id": document.content_item_id,
@@ -282,3 +457,4 @@ class MatchTopicsStep:
             "topic_id": assigned.get(document.id), "run_id": run_id, "evaluated_at": evaluated_at}}}) for document in documents]
         for chunk in chunked(membership, 1000):
             db[ITEMS].bulk_write(chunk, ordered=False)
+        return len(kept_only)

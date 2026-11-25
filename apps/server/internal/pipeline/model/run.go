@@ -415,6 +415,10 @@ type ProcessingParameters struct {
 	// matching one-to-one. TopicJoinMinCos is the join's cosine guard; nil leaves the worker default (0.5).
 	TopicJoinMinOverlap *float64 `bson:"topic_join_min_overlap,omitempty" json:"topic_join_min_overlap,omitempty"`
 	TopicJoinMinCos     *float64 `bson:"topic_join_min_cos,omitempty" json:"topic_join_min_cos,omitempty"`
+	// TopicGuardMinItems and TopicGuardMinShare configure the merge guard (shared_items, v0.7 T5, ADR-0026);
+	// nil or 0 items leaves it off, nil share leaves the worker default (0.3).
+	TopicGuardMinItems *int64   `bson:"topic_guard_min_items,omitempty" json:"topic_guard_min_items,omitempty"`
+	TopicGuardMinShare *float64 `bson:"topic_guard_min_share,omitempty" json:"topic_guard_min_share,omitempty"`
 	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.

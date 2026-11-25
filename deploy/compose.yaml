@@ -69,6 +69,9 @@ x-processing-environment: &processing-environment
   # the part that kept it reaches the second value (lab: join 0.5 + cos 0.5). 0 keeps matching one-to-one.
   PROCESSING_TOPIC_JOIN_MIN_OVERLAP: "0.5"
   PROCESSING_TOPIC_JOIN_MIN_COS: "0.5"
+  # Merge guard (v0.7 T5, ADR-0026): backtests bt-66k-v07r5/r6 cut swallowed topics by ~30% at 30 posts / 0.3.
+  PROCESSING_TOPIC_GUARD_MIN_ITEMS: "30"
+  PROCESSING_TOPIC_GUARD_MIN_SHARE: "0.3"
   # Query relevance gate: keyword-search results whose centered cosine to their query is below this
   # value skip clustering. Chosen on experiments/ground-truth (T = 2026-11-05); empty disables the gate.
   PROCESSING_QUERY_RELEVANCE_MIN: "0.21"

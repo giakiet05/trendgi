@@ -6,10 +6,12 @@ are joined with `_` while counting (`việt_nam`) and turned back into spaces fo
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
+from collections.abc import Callable
 from functools import cache
-from importlib import resources
+from importlib import metadata, resources
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -23,6 +25,12 @@ WORD_JOINER = "_"
 # letter: punctuation, emoji, URLs and bare numbers carry no topic name.
 _TOKEN = re.compile(r"[\w-]+", re.UNICODE)
 _LETTER = re.compile(r"[^\W\d_]", re.UNICODE)
+# Marks a dropped word (stop word, number, punctuation) in stored tokens; a bigram never spans it. Kept tokens
+# match `_TOKEN`, so they never contain it, and it also separates documents joined by BERTopic.
+BREAK = "|"
+# Bump when the stored token format or `_segments` changes; with the segmenter version and the stop words it
+# forms `keyword_tokens_version`.
+SEGMENT_FORMAT = "segments-v1"
 
 
 @cache
@@ -79,6 +87,94 @@ def analyze(text: str) -> list[str]:
     return unigrams + bigrams
 
 
+@cache
+def keyword_tokens_version() -> str:
+    """Return the version of stored keyword tokens: segmenter release, stop words and token format.
+
+    Tokens stored with another version are segmented again, so a new underthesea or stop word list never
+    mixes with old tokens.
+
+    Returns:
+        A 16-character hex digest.
+
+    Raises:
+        FileNotFoundError: The stop words resource is missing.
+    """
+
+    try:
+        segmenter = metadata.version("underthesea")
+    except metadata.PackageNotFoundError:
+        segmenter = "missing"
+    stop_words = resources.files("trend_processor.processing").joinpath(STOP_WORDS_RESOURCE).read_text(encoding="utf-8")
+    return hashlib.sha256(f"{SEGMENT_FORMAT}|{segmenter}|{stop_words}".encode()).hexdigest()[:16]
+
+
+def encode_tokens(text: str) -> str:
+    """Segment a text once into the stored keyword token form (plan v0.7 section 3.12).
+
+    Kept tokens are separated by spaces, every run of dropped words becomes one `BREAK`, and the result
+    starts and ends with `BREAK` so documents joined with a space never form a bigram across them.
+
+    Args:
+        text: One analysis text.
+
+    Returns:
+        Encoded tokens, e.g. `| chủ_tịch quốc_hội lào | việt_nam |`.
+    """
+
+    parts = [BREAK]
+    for token in _segments(text):
+        if token is not None:
+            parts.append(token)
+        elif parts[-1] != BREAK:
+            parts.append(BREAK)
+    if parts[-1] != BREAK:
+        parts.append(BREAK)
+    return " ".join(parts)
+
+
+def analyze_tokens(encoded: str) -> list[str]:
+    """Return the keyword features of encoded tokens, as `analyze` does for raw text.
+
+    Used as the `CountVectorizer` analyzer over stored tokens; also accepts several encoded documents
+    joined with spaces, which is how BERTopic hands a cluster to the vectorizer.
+
+    Args:
+        encoded: Output of `encode_tokens`, alone or several joined.
+
+    Returns:
+        Unigrams in order followed by space-separated bigrams that do not span a `BREAK`.
+    """
+
+    segments: list[str | None] = [None if part == BREAK else part for part in encoded.split()]
+    unigrams = [token for token in segments if token is not None]
+    # Pairs each segment with its successor, so the shorter second list is intended.
+    pairs = zip(segments, segments[1:], strict=False)
+    return unigrams + [f"{left} {right}" for left, right in pairs if left is not None and right is not None]
+
+
+def keyword_documents(texts: list[str] | tuple[str, ...], tokens: list[str | None] | tuple[str | None, ...] | None = None) -> list[str]:
+    """Return encoded tokens per document, segmenting only those without stored tokens.
+
+    Args:
+        texts: Analysis texts.
+        tokens: Stored tokens of the current `keyword_tokens_version` per text, None where missing; None
+            for none at all.
+
+    Returns:
+        Encoded tokens in the same order as `texts`.
+
+    Raises:
+        ValueError: `tokens` and `texts` differ in length.
+    """
+
+    if tokens is None:
+        return [encode_tokens(text) for text in texts]
+    if len(tokens) != len(texts):
+        raise ValueError("tokens and texts must have the same length")
+    return [stored if stored is not None else encode_tokens(text) for text, stored in zip(texts, tokens, strict=True)]
+
+
 def display_term(term: str) -> str:
     """Turn a counted token or n-gram back into readable text (`việt_nam giá_vàng` -> `việt nam giá vàng`).
 
@@ -92,18 +188,22 @@ def display_term(term: str) -> str:
     return term.replace(WORD_JOINER, " ")
 
 
-def keyword_models() -> tuple[CountVectorizer, ClassTfidfTransformer]:
+def keyword_models(analyzer: Callable[[str], list[str]] = analyze) -> tuple[CountVectorizer, ClassTfidfTransformer]:
     """Build the vectorizer and c-TF-IDF models used for cluster keywords.
 
+    Args:
+        analyzer: Feature extractor of one (joined) document: `analyze` for raw text, `analyze_tokens`
+            for encoded tokens.
+
     Returns:
-        A `CountVectorizer` over `analyze` (unigrams and bigrams of segmented words) and a
+        A `CountVectorizer` over `analyzer` (unigrams and bigrams of segmented words) and a
         `ClassTfidfTransformer` that dampens words frequent in every cluster (`reduce_frequent_words`).
     """
 
     from bertopic.vectorizers import ClassTfidfTransformer
     from sklearn.feature_extraction.text import CountVectorizer
 
-    return CountVectorizer(analyzer=analyze, min_df=1), ClassTfidfTransformer(reduce_frequent_words=True)
+    return CountVectorizer(analyzer=analyzer, min_df=1), ClassTfidfTransformer(reduce_frequent_words=True)
 
 
 def _segments(text: str) -> list[str | None]:

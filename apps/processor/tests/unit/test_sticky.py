@@ -156,7 +156,9 @@ class StickyMetricsTests(unittest.TestCase):
                   run(1, cluster(0, LABOUR, rows("w", 0, 30), rows("l", 0, 25)))]
         events = merge_events(series, assignment_rows(series, rematch(series, RematchSetting("shared_items", min_overlap=0.2))))
         self.assertEqual(len(events), 1)
-        self.assertEqual(events[0]["topics"], 2)
+        self.assertEqual((events[0]["topics"], events[0]["swallowed"]), (2, 1))
+        guarded = merge_events(series, guarded_replay(series, GuardSetting(guard_items=20, guard_share=0.2)).rows)
+        self.assertEqual((guarded[0]["topics"], guarded[0]["swallowed"]), (2, 0))
 
     def test_row_metrics_equal_cluster_metrics_without_splits(self) -> None:
         """When whole clusters go to one topic, per-document metrics equal the cluster-based ones."""

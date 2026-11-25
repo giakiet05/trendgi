@@ -18,6 +18,7 @@ from harness import WorkerHarness  # noqa: E402
 from pymongo import MongoClient  # noqa: E402
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION  # noqa: E402
 from trend_processor.preprocessing.identity import content_item_id  # noqa: E402
+from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version  # noqa: E402
 
 PARTITIONS = {"raw-threads": 1, "raw-tiktok": 1, "raw-youtube": 1, "raw-news": 2}
 
@@ -114,6 +115,9 @@ class PipelineIntegrationTests(unittest.TestCase):
         document = self.db.item_documents.find_one({"content_item_id": video_id})
         self.assertIn("Giá vàng hôm nay giảm mạnh.", document["analysis_text"])
         self.assertIn(("transcript", video_old["event_id"]), [(part["part"], part["observation_id"]) for part in document["text_parts"]])
+        # BUILD_DOCUMENTS (Spark) segments kept documents once for the keyword step (plan v0.7 section 3.12).
+        self.assertEqual(document["keyword_tokens"], encode_tokens(document["analysis_text"]))
+        self.assertEqual(document["keyword_version"], keyword_tokens_version())
         sealed = {(r["topic"], r["partition"]): (r["start_offset"], r["end_offset"]) for r in sealed1}
         self.assertEqual(sealed[("raw-news", 0)], (0, 2))
         self.assertEqual(sealed[("raw-youtube", 0)], (0, 3))

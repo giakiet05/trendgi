@@ -80,7 +80,8 @@ class ClusterDocumentsStep:
             context: Job context.
 
         Returns:
-            Counters `documents_clustered`, `clusters`, `outliers`; output `skipped_reason` when the
+            Counters `documents_clustered`, `clusters`, `outliers`, `keyword_tokens_segmented` (documents
+            without stored tokens, segmented in this step); output `skipped_reason` when the
             window is too small to cluster.
 
         Raises:
@@ -93,13 +94,15 @@ class ClusterDocumentsStep:
         with connect(target) as client:
             db = client[target.database]
             documents = selected_documents(db, run_id, kept_only=True)
+            stored_tokens = sum(document.keyword_tokens is not None for document in documents)
             embeddings = load_matrix(db, documents, identity.key)
             context.checkpoint()
             started = time.perf_counter()
             log = {"run_id": run_id, "step": "CLUSTER_DOCUMENTS"}
             logger.info("clustering started", extra={**log, "documents": len(documents), "umap_neighbors": params.umap_neighbors,
                                                      "umap_components": params.umap_components, "min_cluster_size": params.min_cluster_size,
-                                                     "min_samples": params.min_samples, "seed": params.seed})
+                                                     "min_samples": params.min_samples, "seed": params.seed,
+                                                     "keyword_tokens_stored": stored_tokens})
             done: list[str] = []
 
             def on_phase(phase: str, seconds: float) -> None:
@@ -107,12 +110,14 @@ class ClusterDocumentsStep:
                 logger.info(f"{PHASE_NAMES[phase]} done", extra={**log, "phase": phase, "seconds": round(seconds, 1)})
                 context.report_progress({"documents_clustered": len(documents), "phases_done": len(done)})
 
-            result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer, on_phase)
+            result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer, on_phase,
+                                       tokens=[document.keyword_tokens for document in documents])
             context.checkpoint()
             labels = {document.id: label for document, label in zip(documents, result.labels, strict=True)}
             write_run_clusters(db, run_id, [cluster_row(cluster, documents) for cluster in result.clusters], labels)
         counts = {"documents_clustered": len(documents), "clusters": len(result.clusters),
-                  "outliers": sum(1 for label in result.labels if label < 0)}
+                  "outliers": sum(1 for label in result.labels if label < 0),
+                  "keyword_tokens_segmented": len(documents) - stored_tokens}
         sizes = sorted((len(cluster.members) for cluster in result.clusters), reverse=True)
         outlier_share = counts["outliers"] / len(documents) if documents else 0.0
         largest_share = sizes[0] / len(documents) if sizes and documents else 0.0

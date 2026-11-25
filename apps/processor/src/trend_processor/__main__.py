@@ -108,6 +108,8 @@ def _parser() -> argparse.ArgumentParser:
     lab_rematch.add_argument("--sticky", default="none",
                              help="Sticky membership (plan v0.7 section 3.9): comma-separated join shares for items without a topic, "
                                   "`none` skips it.")
+    lab_rematch.add_argument("--stored", action="store_true",
+                             help="Also measure the series' own stored assignments (no replay), e.g. a series run with the merge guard.")
     lab_rematch.add_argument("--guards", default="none",
                              help="Merge guard over the deploy matcher (min overlap 0.2, join 0.5, join cos 0.5): comma-separated "
                                   "items:share pairs such as 20:0.2, `none` skips it.")
@@ -561,6 +563,7 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
         merge_events,
         row_topic_metrics,
         sticky_replay,
+        stored_rows,
     )
     from trend_processor.storage.mongo import connect
 
@@ -585,7 +588,8 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
     sticky = [StickySetting(share, keep_outliers=outliers) for share in optional(args.sticky) if share is not None for outliers in keep]
     guards = [GuardSetting(guard_items=int(part.split(":")[0]), guard_share=float(part.split(":")[1]))
               for part in args.guards.split(",") if part.strip() and part.strip().lower() != "none"]
-    settings_to_try = [RematchSetting("centroid", threshold=value) for value in numbers(args.thresholds)] + shared + sticky + guards
+    settings_to_try = ([RematchSetting("centroid", threshold=value) for value in numbers(args.thresholds)] + shared + sticky + guards
+                       + (["stored"] if args.stored else []))
     if not settings_to_try:
         logger.error("give at least one threshold or min overlap")
         return EXIT_INVALID
@@ -608,7 +612,11 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
         scopes = borrowed_scopes(db, run_ids) if args.pipeline_series else None
         outliers = load_outliers(db, run_ids) if sticky else {}
         for setting in settings_to_try:
-            if isinstance(setting, GuardSetting):
+            if setting == "stored":
+                rows = stored_rows(db, run_ids)
+                metrics = row_topic_metrics(stored, rows)
+                joined, superseded, new_items, contested = None, 0, None, None
+            elif isinstance(setting, GuardSetting):
                 guard_result = guarded_replay(stored, setting)
                 rows, metrics = guard_result.rows, row_topic_metrics(stored, guard_result.rows)
                 joined, superseded, new_items = None, 0, None
@@ -630,7 +638,8 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
             continuity, matching = topic_continuity(series, events), match_quality(series)
             per_event = event_metrics(series, events)
             detected = detected_topics(series, events)
-            folder = args.output / setting.name.replace(":", "_").replace("=", "-").replace(",", "_")
+            name = setting if isinstance(setting, str) else setting.name
+            folder = args.output / name.replace(":", "_").replace("=", "-").replace(",", "_")
             folder.mkdir(parents=True, exist_ok=True)
             write_csv(folder / "continuity.csv", continuity)
             write_csv(folder / "matching.csv", matching)
@@ -640,14 +649,15 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
             overlaps = [row["median_overlap"] for row in matching if row["median_overlap"] is not None]
             main_topics = {row["event"]: row["main_topics"] for row in continuity}
             for row in per_event:
-                event_rows.append({"setting": setting.name, **row, "main_topics": main_topics.get(row["event"]),
+                event_rows.append({"setting": name, **row, "main_topics": main_topics.get(row["event"]),
                                    "detected_topics": detected["per_event"].get(row["event"], 0),
                                    "first_detection_hours": detected["first_detection_hours"].get(row["event"])})
-            summary.append({"setting": setting.name, "runs": len(series),
+            summary.append({"setting": name, "runs": len(series),
                             **metrics,
                             "new_topics": sum(row["new"] for row in matching),
                             "joined_clusters": joined, "superseded": superseded,
-                            "merge_clusters": len(merges), "contested_clusters": contested, "new_items_joined": new_items,
+                            "merge_clusters": len(merges), "swallowed_topics": sum(event["swallowed"] for event in merges),
+                            "contested_clusters": contested, "new_items_joined": new_items,
                             "suspect_links": sum(row["suspect_links"] for row in matching),
                             "median_overlap": round(statistics.median(overlaps), 3) if overlaps else None,
                             "main_topic_changes": sum(row["main_topic_changes"] for row in continuity),

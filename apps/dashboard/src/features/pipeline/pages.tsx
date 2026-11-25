@@ -56,6 +56,7 @@ const counterNames: Record<string, string> = {
   topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_flagged: 'Topics flagged incoherent', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens',
   llm_cache_hits: 'LLM answers from cache',
   documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', topics_created: 'New topics', topics_matched: 'Matched topics', candidate_topics: 'Candidate topics',
+  keyword_tokens_segmented: 'Documents segmented for keywords', clusters_guarded: 'Merged clusters split back', topics_kept_by_guard: 'Topics kept by the merge guard',
   topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
   trends_analyzed: 'Trends analyzed', trends_reused: 'Trend analyses reused',
 };
