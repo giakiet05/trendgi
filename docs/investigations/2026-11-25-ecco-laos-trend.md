@@ -66,3 +66,4 @@
 ## Lab tiếp theo
 
 - 25/11: [match-v07-sticky](../../experiments/trend-detection/reports/match-v07-sticky/REPORT.md). Giữ cố định thành viên thô hỏng; merge guard xử lý được ca này mà không đổi chỉ số sự kiện.
+- 25/11 tối: merge guard vào pipeline ([ADR-0026](../adr/0026-topic-merge-guard.md)). Backtest `bt-66k-v07r5` tách đúng ca này: topic lao động 309 bài, topic Lào sống với 178 bài, trend ECCO PEAKED ([report](../../experiments/trend-detection/reports/match-v07-guard/REPORT.md)).
