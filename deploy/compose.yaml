@@ -68,7 +68,7 @@ x-processing-environment: &processing-environment
   # v0.7 round 3: split parts holding this share of their topic's posts join it when their centred cosine with
   # the part that kept it reaches the second value (lab: join 0.5 + cos 0.5). 0 keeps matching one-to-one.
   PROCESSING_TOPIC_JOIN_MIN_OVERLAP: "0.5"
-  PROCESSING_TOPIC_JOIN_MIN_COS: "0.5"
+  PROCESSING_TOPIC_JOIN_MIN_COS: "0.4"
   # Merge guard (v0.7 T5, ADR-0026): backtests bt-66k-v07r5/r6 cut swallowed topics by ~30% at 30 posts / 0.3.
   PROCESSING_TOPIC_GUARD_MIN_ITEMS: "30"
   PROCESSING_TOPIC_GUARD_MIN_SHARE: "0.3"

@@ -121,7 +121,10 @@ def match_run(db: Database, clusters: list[dict], documents: list[EligibleDocume
         item_of = {document.id: document.content_item_id for document in documents}
         cluster_items = {cluster["label"]: {item_of[document_id] for document_id in cluster["members"] if document_id in item_of}
                          for cluster in clusters}
-        return match_by_shared_items(cluster_items, topic_members(db, candidates),
+        # An item listed by several topics counts for the one that held it most recently (run IDs are UUIDv7), so
+        # matching no longer depends on random topic IDs (plan v0.7 section 3.11, lab match-v07-owner).
+        recency = {candidate.id: candidate.member_run_id for candidate in candidates if candidate.member_run_id}
+        return match_by_shared_items(cluster_items, topic_members(db, candidates), recency=recency,
                                      min_overlap=params.topic_match_min_overlap, run_id=run_id,
                                      join_min_overlap=params.topic_join_min_overlap or None,
                                      join_min_cos=params.topic_join_min_cos,
