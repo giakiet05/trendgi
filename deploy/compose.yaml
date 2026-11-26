@@ -316,11 +316,16 @@ services:
       # ADR-0028: "session" uses the account an operator signed into once with --login; default stays logged out.
       FACEBOOK_AUTH_MODE: ${FACEBOOK_AUTH_MODE:-logged_out}
       FACEBOOK_KEYWORD_SEARCH: ${FACEBOOK_KEYWORD_SEARCH:-auto}
+      # noVNC viewer of the Chrome window on port 6080 (domain facebook-view): an operator signs the
+      # headless server in through it after POST /internal/session/login. Off by default because the
+      # window holds a signed-in account; turn it on to sign in, then off again.
+      FACEBOOK_REMOTE_DISPLAY: ${FACEBOOK_REMOTE_DISPLAY:-false}
+      FACEBOOK_VNC_PASSWORD: ${FACEBOOK_VNC_PASSWORD:-}
     shm_size: "1gb"
     volumes:
       - facebook-session:/app/session
       - facebook-tmp:/app/tmp
-    expose: ["8000"]
+    expose: ["8000", "6080"]
     healthcheck: *scraper-healthcheck
     networks: [backend, infra]
 
