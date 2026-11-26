@@ -25,7 +25,8 @@ from trend_processor.processing.topic_analysis import (
 
 # Retries of one LLM call on connection errors, timeouts, 429 and 5xx; a backtest series once stopped on one drop.
 LLM_MAX_RETRIES = 6
-PROMPT_VERSION = "trend-analysis-v2"
+# v3: a trend keeps the story it was named after when it opened (ADR-0027).
+PROMPT_VERSION = "trend-analysis-v3"
 SCHEMA_VERSION = 1
 SENTIMENT_LEVELS = ("POSITIVE", "NEUTRAL", "NEGATIVE")
 RISK_LEVELS = ("LOW", "MEDIUM", "HIGH")
@@ -76,6 +77,10 @@ TREND_INSTRUCTIONS = (
     "`key_events`, three to five concise chronological developments supported strictly by the posts; "
     "`entities`, up to eight key people, organizations, brands, or places named in the posts; "
     "and `recommendations`, two to four practical monitoring or communication actions for analysts. "
+    "When a locked trend story is given, the trend is that story: return the locked title unchanged as `title`, "
+    "and write `summary` and `key_events` about how that story has developed since the trend opened. "
+    "If the evidence posts no longer concern the locked story, say so plainly in `summary` instead of describing "
+    "the new subject as the trend. "
     "Rely strictly on the provided evidence; do not invent facts, dates, or names."
 )
 
@@ -121,6 +126,8 @@ class TrendInput:
         wave: Current wave number (lifecycle v2), or None.
         waves: Earlier and current waves with start, peak time and peak share (lifecycle v2).
         dynamics: Spread numbers from EVALUATE_TRENDS (`processing.dynamics`), or None.
+        identity: Story locked at the analysis that opened the trend (`title`, `summary`), or None while the
+            trend is still being named (ADR-0027).
     """
 
     trend_id: str
@@ -136,6 +143,7 @@ class TrendInput:
     wave: int | None = None
     waves: Sequence[Mapping[str, object]] = ()
     dynamics: Mapping[str, object] | None = None
+    identity: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -192,6 +200,10 @@ def render_trend_evidence(trend: TrendInput) -> str:
         lines.append("Keywords: " + ", ".join(term for term, _ in trend.keywords[:KEYWORDS_SHOWN]))
     opened = trend.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if trend.created_at else "unknown"
     lines.append(f"Trend episode: status={trend.status}, opened_at={opened}")
+    if trend.identity:
+        lines.append(f"Locked trend story (named when the trend opened): {trend.identity.get('title')}")
+        if trend.identity.get("summary"):
+            lines.append(f"Locked story summary: {clip_text(str(trend.identity['summary']), SUMMARY_MAX_CHARS)}")
     lines.extend(lifecycle_lines(trend))
     if trend.detection:
         z = trend.detection.get("z")

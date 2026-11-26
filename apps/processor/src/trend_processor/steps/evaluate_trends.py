@@ -373,7 +373,9 @@ class EvaluateTrendsStep:
                                            "share_24h": round(lifecycle.share, 5) if lifecycle and lifecycle.share is not None else None})
                     topic = names.get(topic_id, {})
                     evidence = list(dict.fromkeys(topic.get("representative_document_ids", []) + topic.get("sample_document_ids", [])))
-                    trend_set = {"title": topic.get("name", topic_id), "status": status, "inactive_streak": streak,
+                    # `title` is set once at open; ANALYZE_TRENDS replaces it with the locked story name (ADR-0027),
+                    # so a drifting topic no longer renames its trend every run.
+                    trend_set = {"status": status, "inactive_streak": streak,
                                  "updated_at": evaluated_at, "last_run_id": run_id, "last_observed_at": evaluated_at,
                                  "z": detection.z, "evidence_document_ids": evidence[:EVIDENCE_DOCUMENTS], "written_at": now,
                                  "dynamics": trend_dynamics(members.get(topic_id, []), seed_channels, evaluated_at, params.trend_window_hours)}
@@ -382,7 +384,8 @@ class EvaluateTrendsStep:
                         trend_set |= {**lifecycle.to_document(), "lifecycle_before": prior.to_document() if prior else None}
                     if created:
                         trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": None, "inactive_streak_before": 0},
-                                                                        "$setOnInsert": {"topic_id": topic_id, "created_at": evaluated_at,
+                                                                        "$setOnInsert": {"topic_id": topic_id, "title": topic.get("name", topic_id),
+                                                                                         "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace,
                                                                                          "topic_at_open": topic_at_open(topic, scope)}}, upsert=True))

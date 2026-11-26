@@ -6,7 +6,7 @@ import "time"
 // for live data, and for every backtest series when asked (v0.6 round 1, D1). Documents, embeddings, run
 // history and run logs are never touched.
 var AnalyticsResetCollections = []string{"topics", "topic_assignments", "topic_observations", "topic_analyses", "trends", "trend_observations",
-	"run_clusters", "run_documents", "keyword_proposals", "manual_actions"}
+	"trend_analyses", "run_clusters", "run_documents", "keyword_proposals", "manual_actions"}
 
 // AnalyticsReset records one reset: when, its scope and how many documents each collection lost.
 //
