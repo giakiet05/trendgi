@@ -30,11 +30,6 @@ func TestBootstrapIndexRerun(t *testing.T) {
 	t.Setenv("APP_ENV", "test")
 	t.Setenv("MONGODB_URI", uri)
 	t.Setenv("MONGODB_DATABASE", databaseName)
-	for index := 0; index < 2; index++ {
-		if run() != 0 {
-			t.Fatal("bootstrap failed")
-		}
-	}
 	client, err := mongo.Connect(options.Client().ApplyURI(uri).SetTimeout(5 * time.Second))
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +45,17 @@ func TestBootstrapIndexRerun(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	// An operator-edited configuration must survive bootstrap untouched.
+	configs := database.Collection("scraper_configs")
+	if _, err := configs.InsertOne(context.Background(), bson.M{"_id": "threads", "is_enabled": false, "revision": int64(7)}); err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < 2; index++ {
+		if run() != 0 {
+			t.Fatal("bootstrap failed")
+		}
+	}
+	assertDefaultConfigs(t, configs)
 	collection := database.Collection("scraper_seed_channels")
 	count, err := collection.CountDocuments(context.Background(), bson.M{})
 	if err != nil || count != 0 {
@@ -77,5 +83,39 @@ func TestBootstrapIndexRerun(t *testing.T) {
 		if index == 1 && !mongo.IsDuplicateKeyError(err) {
 			t.Fatalf("keyword unique index missing: %v", err)
 		}
+	}
+}
+
+// assertDefaultConfigs checks that bootstrap created every missing source configuration once and kept the
+// pre-existing threads configuration as it was.
+func assertDefaultConfigs(t *testing.T, configs *mongo.Collection) {
+	t.Helper()
+	count, err := configs.CountDocuments(context.Background(), bson.M{})
+	if err != nil || count != 5 {
+		t.Fatalf("expected one configuration per source: %d %v", count, err)
+	}
+	var threads bson.M
+	if err := configs.FindOne(context.Background(), bson.M{"_id": "threads"}).Decode(&threads); err != nil {
+		t.Fatal(err)
+	}
+	if threads["revision"] != int64(7) || threads["is_enabled"] != false || threads["schedule"] != nil {
+		t.Fatalf("existing configuration was modified: %v", threads)
+	}
+	var facebook struct {
+		IsEnabled bool  `bson:"is_enabled"`
+		Revision  int64 `bson:"revision"`
+		Schedule  struct {
+			IsEnabled       bool   `bson:"is_enabled"`
+			Timezone        string `bson:"timezone"`
+			IntervalMinutes int    `bson:"interval_minutes"`
+		} `bson:"schedule"`
+		RuntimeOverrides bson.M `bson:"runtime_overrides"`
+	}
+	if err := configs.FindOne(context.Background(), bson.M{"_id": "facebook"}).Decode(&facebook); err != nil {
+		t.Fatal(err)
+	}
+	if !facebook.IsEnabled || facebook.Revision != 1 || facebook.Schedule.IsEnabled || facebook.Schedule.Timezone != "Asia/Ho_Chi_Minh" ||
+		facebook.Schedule.IntervalMinutes != 360 || len(facebook.RuntimeOverrides) != 0 {
+		t.Fatalf("unexpected default facebook configuration: %+v", facebook)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/analytics"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
@@ -21,7 +22,8 @@ func main() {
 	os.Exit(run())
 }
 
-// run loads server environment and ensures scraper indexes without seeding records.
+// run loads server environment, ensures indexes and creates missing scraper configurations; it never
+// seeds seeds, keywords or runs, and never modifies an existing configuration.
 // Opt-in offline migrations: MIGRATE_RUN_CONTROL_INDEX=1 and MIGRATE_PIPELINE_STEP_NAMES=1.
 func run() (exitCode int) {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -66,6 +68,14 @@ func run() (exitCode int) {
 	if err := ensureRuns(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap run indexes", "error", err)
 		return 1
+	}
+	created, err := scrapermongo.EnsureDefaultConfigs(ctx, client.Database(), time.Now().UTC())
+	if err != nil {
+		logger.Error("failed to bootstrap default scraper configurations", "error", err)
+		return 1
+	}
+	if len(created) > 0 {
+		logger.Info("default scraper configurations created", "sources", created)
 	}
 	if err := pipelinemongo.EnsureRunIndexes(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap pipeline run indexes", "error", err)

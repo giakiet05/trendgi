@@ -17,6 +17,11 @@ const (
 	SourceFacebook Source = "facebook"
 )
 
+// Sources returns every supported source in display order.
+func Sources() []Source {
+	return []Source{SourceThreads, SourceTikTok, SourceYouTube, SourceNews, SourceFacebook}
+}
+
 // IsValid reports whether the source is supported by the server.
 func (s Source) IsValid() bool {
 	switch s {

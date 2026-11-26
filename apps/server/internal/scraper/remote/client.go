@@ -30,7 +30,7 @@ func NewClient(urls map[model.Source]string, timeout time.Duration) (*Client, er
 		return nil, errors.New("scraper request timeout must be positive")
 	}
 	baseURLs := make(map[model.Source]string, 5)
-	for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube, model.SourceNews, model.SourceFacebook} {
+	for _, source := range model.Sources() {
 		raw := urls[source]
 		u, err := url.Parse(raw)
 		if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
