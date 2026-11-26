@@ -197,7 +197,9 @@ def load_settings() -> ScraperSettings:
         if numeric[minimum_name] > numeric[maximum_name]:
             raise ValueError(f"FACEBOOK_{minimum_name.upper()} must not exceed FACEBOOK_{maximum_name.upper()}")
     return ScraperSettings(
-        **collection_defaults(Source.FACEBOOK),
+        # The parser emits no media yet, so image archiving stays off whatever MEDIA_ARCHIVE_ENABLED says; otherwise
+        # every post would count as media-incomplete and every poll would report DEGRADED.
+        **{**collection_defaults(Source.FACEBOOK), "download_images": False},
         session_dir=Path(os.getenv("FACEBOOK_SESSION_DIR", "/app/session")),
         seeds_path=Path(os.getenv("FACEBOOK_SEEDS_PATH", "/app/config/seeds.json")),
         keywords_path=Path(os.getenv("FACEBOOK_KEYWORDS_PATH", "/app/config/keywords.json")),
