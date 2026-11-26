@@ -11,9 +11,13 @@ from pymongo.errors import BulkWriteError
 from trend_processor.offsets import OffsetRange
 from trend_processor.preprocessing.cleaning import (
     channel_key,
+    ocr_lines,
+    signature_hashtags,
     signatures_from_observations,
 )
+from trend_processor.preprocessing.selection import latest_observation
 from trend_processor.steps.batching import chunked
+from trend_processor.storage.ocr import item_images, ocr_text, stored_ocr
 
 _LOOKUP_BATCH = 1000
 
@@ -86,18 +90,16 @@ def observations_by_item(collection: Collection, item_ids: Sequence[str]) -> dic
     return dict(grouped)
 
 
-def channel_signatures(collection: Collection, item_ids: Sequence[str]) -> dict[str, frozenset[str]]:
-    """Compute signature hashtags of every channel that published one of the given items.
-
-    A channel's signature is derived from all of its stored items, not only the selected ones,
-    so a small ingest batch still recognises the channel's habitual hashtags.
+def _channel_observations(collection: Collection, item_ids: Sequence[str], projection: dict) -> dict[str, list[dict]]:
+    """Load every stored observation of the channels that published one of the given items.
 
     Args:
         collection: `item_observations`.
         item_ids: Items about to be built.
+        projection: Fields to load besides `source`, `author` and `content_item_id`.
 
     Returns:
-        Signature hashtags per channel key; channels without a signature are omitted.
+        Observations grouped by content item ID, across all items of those channels.
     """
 
     channels: set[tuple[str, str, str]] = set()
@@ -112,7 +114,54 @@ def channel_signatures(collection: Collection, item_ids: Sequence[str]) -> dict[
     grouped: dict[str, list[dict]] = defaultdict(list)
     for chunk in chunked(sorted(channels), _LOOKUP_BATCH):
         clauses = [{"source": source, field: value} for source, field, value in chunk]
-        projection = {"source": 1, "author": 1, "content_item_id": 1, "content.text": 1, "content.tags": 1}
-        for row in collection.find({"$or": clauses}, projection=projection):
+        for row in collection.find({"$or": clauses}, projection={"source": 1, "author": 1, "content_item_id": 1, **projection}):
             grouped[row["content_item_id"]].append(row)
-    return signatures_from_observations(grouped)
+    return grouped
+
+
+def channel_ocr_signatures(collection: Collection, media_ocr: Collection, item_ids: Sequence[str],
+                           identity_key: str) -> dict[str, frozenset[str]]:
+    """Compute the OCR lines each channel prints on most of its images (watermarks, hotlines, page names).
+
+    Like hashtag signatures, a line counts when it appears in at least `CHANNEL_HASHTAG_SHARE` of the channel's
+    items with OCR text, and only channels with `CHANNEL_HASHTAG_MIN_ITEMS` such items get a signature.
+
+    Args:
+        collection: `item_observations`.
+        media_ocr: `media_ocr`.
+        item_ids: Items about to be built.
+        identity_key: OCR identity whose stored results are read.
+
+    Returns:
+        Signature lines (case folded) per channel key; channels without a signature are omitted.
+    """
+
+    grouped = _channel_observations(collection, item_ids, {"collected_at": 1, "kafka": 1, "content.media": 1})
+    latest = {item_id: latest_observation(history) for item_id, history in grouped.items()}
+    images = {item_id: item_images(observation) for item_id, observation in latest.items()}
+    texts = stored_ocr(media_ocr, [image.sha256 for found in images.values() for image in found], identity_key)
+    lines_by_channel: dict[str, list[set[str]]] = defaultdict(list)
+    for item_id, observation in latest.items():
+        key = channel_key(observation["source"], observation.get("author"))
+        lines = ocr_lines(ocr_text(images[item_id], texts))
+        if key is not None and lines:
+            lines_by_channel[key].append(lines)
+    signatures = {key: signature_hashtags(sets) for key, sets in lines_by_channel.items()}
+    return {key: lines for key, lines in signatures.items() if lines}
+
+
+def channel_signatures(collection: Collection, item_ids: Sequence[str]) -> dict[str, frozenset[str]]:
+    """Compute signature hashtags of every channel that published one of the given items.
+
+    A channel's signature is derived from all of its stored items, not only the selected ones,
+    so a small ingest batch still recognises the channel's habitual hashtags.
+
+    Args:
+        collection: `item_observations`.
+        item_ids: Items about to be built.
+
+    Returns:
+        Signature hashtags per channel key; channels without a signature are omitted.
+    """
+
+    return signatures_from_observations(_channel_observations(collection, item_ids, {"content.text": 1, "content.tags": 1}))

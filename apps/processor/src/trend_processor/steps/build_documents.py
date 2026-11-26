@@ -11,6 +11,7 @@ from pymongo.database import Database
 
 from trend_processor.config import MongoTarget, Settings
 from trend_processor.offsets import OffsetRange
+from trend_processor.preprocessing.cleaning import channel_key, strip_signature_lines
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.preprocessing.selection import build_document, latest_observation
 from trend_processor.processing.ocr import identity_of as ocr_identity
@@ -21,6 +22,7 @@ from trend_processor.storage.documents import upsert_documents
 from trend_processor.storage.items import item_ids_in_window
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect
 from trend_processor.storage.observations import (
+    channel_ocr_signatures,
     channel_signatures,
     item_ids_in_ranges,
     observations_by_item,
@@ -48,7 +50,8 @@ def selected_item_ids(db: Database, job_input: JobInput) -> list[str]:
 
 
 def build_partition(item_ids: Iterable[str], *, target: MongoTarget, version: str, run_id: str,
-                    signatures: dict[str, frozenset[str]], ocr_identity_key: str | None = None) -> Iterator[dict[str, int]]:
+                    signatures: dict[str, frozenset[str]], ocr_identity_key: str | None = None,
+                    ocr_signatures: dict[str, frozenset[str]] | None = None) -> Iterator[dict[str, int]]:
     """Build and upsert documents for a slice of item IDs.
 
     Args:
@@ -58,6 +61,7 @@ def build_partition(item_ids: Iterable[str], *, target: MongoTarget, version: st
         run_id: Building run.
         signatures: Signature hashtags per channel, computed once on the driver.
         ocr_identity_key: OCR identity whose stored results feed the `ocr` part; None skips OCR text.
+        ocr_signatures: Lines each channel prints on most of its images, removed from the `ocr` part.
 
     Returns:
         Iterator yielding one counter dictionary for the partition.
@@ -72,9 +76,14 @@ def build_partition(item_ids: Iterable[str], *, target: MongoTarget, version: st
             images = {item_id: item_images(latest_observation(observations)) for item_id, observations in grouped.items()}
             texts = (stored_ocr(db[MEDIA_OCR], [image.sha256 for found in images.values() for image in found], ocr_identity_key)
                      if ocr_identity_key else {})
-            results = [build_document(item_id, observations, version=version, run_id=run_id, built_at=built_at,
-                                      signatures=signatures, ocr=ocr_text(images[item_id], texts))
-                       for item_id, observations in grouped.items()]
+            results = []
+            for item_id, observations in grouped.items():
+                latest = latest_observation(observations)
+                signature = (ocr_signatures or {}).get(channel_key(latest["source"], latest.get("author")) or "", frozenset())
+                ocr, removed = strip_signature_lines(ocr_text(images[item_id], texts), signature)
+                counts["ocr_lines_removed"] += removed
+                results.append(build_document(item_id, observations, version=version, run_id=run_id, built_at=built_at,
+                                              signatures=signatures, ocr=ocr))
             counts["documents_written"] += upsert_documents(db[DOCUMENTS], [result.document for result in results])
             for result in results:
                 flags = result.document["flags"]
@@ -124,7 +133,8 @@ class BuildDocumentsStep:
 
         Returns:
             Counters: items_selected, documents_written, empty_text, short_text, bot_author, reply, low_content,
-            hashtags_removed (documents that lost boilerplate hashtags), channel_signatures and transcript_borrowed.
+            hashtags_removed (documents that lost boilerplate hashtags), channel_signatures, transcript_borrowed,
+            channel_ocr_signatures and ocr_lines_removed (channel watermark lines dropped from OCR text).
         """
 
         target = self._settings.mongo
@@ -132,8 +142,11 @@ class BuildDocumentsStep:
             db = client[target.database]
             item_ids = selected_item_ids(db, job_input)
             signatures = channel_signatures(db[OBSERVATIONS], item_ids)
+            ocr_key = ocr_identity_key(self._settings)
+            ocr_signatures = channel_ocr_signatures(db[OBSERVATIONS], db[MEDIA_OCR], item_ids, ocr_key) if ocr_key else {}
         totals = {"items_selected": len(item_ids), "documents_written": 0, "empty_text": 0, "short_text": 0, "bot_author": 0,
-                  "reply": 0, "low_content": 0, "hashtags_removed": 0, "channel_signatures": len(signatures), "transcript_borrowed": 0}
+                  "reply": 0, "low_content": 0, "hashtags_removed": 0, "channel_signatures": len(signatures), "transcript_borrowed": 0,
+                  "channel_ocr_signatures": len(ocr_signatures)}
         context.report_progress(totals)
         context.checkpoint()
         if not item_ids:
@@ -142,5 +155,5 @@ class BuildDocumentsStep:
             slices = slice_count(len(item_ids), spark.sparkContext.defaultParallelism)
             parts = spark.sparkContext.parallelize(sorted(item_ids), slices).mapPartitions(
                 partial(build_partition, target=target, version=PREPROCESSING_VERSION, run_id=context.run_id,
-                        signatures=signatures, ocr_identity_key=ocr_identity_key(self._settings))).collect()
+                        signatures=signatures, ocr_identity_key=ocr_key, ocr_signatures=ocr_signatures)).collect()
         return StepResult({**totals, **merge_counts(parts)})

@@ -13,9 +13,11 @@ from trend_processor.preprocessing.cleaning import (
     content_words,
     drop_boilerplate_lines,
     is_reply,
+    ocr_lines,
     signature_hashtags,
     signatures_from_observations,
     strip_hashtags,
+    strip_signature_lines,
 )
 from trend_processor.preprocessing.compose import (
     V3_TOTAL_CHARS,
@@ -360,6 +362,17 @@ class CleaningTests(unittest.TestCase):
         self.assertTrue(flags["hollow"]["low_content"])
         skipped = build_document(bot["content_item_id"], [bot], version="v2", run_id="r", built_at=BUILT_AT).document
         self.assertEqual((skipped["keyword_tokens"], skipped["keyword_version"]), (None, None))
+
+    def test_ocr_signature_lines_are_removed(self) -> None:
+        """OCR lines compare case-insensitively; a channel's signature lines leave the text, other lines stay."""
+
+        self.assertEqual(ocr_lines("Hotline  0983 663 092\nAB\nTin NÓNG"), {"hotline 0983 663 092", "tin nóng"})
+        items = [ocr_lines(f"HOTLINE 0983 663 092\nsự kiện {n}") for n in range(5)]
+        signature = signature_hashtags(items)
+        self.assertEqual(signature, frozenset({"hotline 0983 663 092"}))
+        self.assertEqual(strip_signature_lines("Hotline 0983  663 092\nCầu Vàng đông khách", signature), ("Cầu Vàng đông khách", 1))
+        self.assertEqual(strip_signature_lines("hotline 0983 663 092", signature), (None, 1))
+        self.assertEqual(strip_signature_lines(None, signature), (None, 0))
 
     def test_signatures_from_observations_use_username_for_threads(self) -> None:
         """Threads channels are keyed by username because the external ID is absent."""

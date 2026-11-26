@@ -21,7 +21,8 @@ from trend_processor.storage.mongo import (
     connect,
     ensure_indexes,
 )
-from trend_processor.storage.ocr import MEDIA_OCR
+from trend_processor.storage.observations import channel_ocr_signatures
+from trend_processor.storage.ocr import MEDIA_OCR, ocr_id
 from trend_processor.worker.schemas import JobInput
 
 TAG = "ppocrv6-tiny-det+vietocr-vgg_seq2seq@fe8c3a7"
@@ -136,6 +137,38 @@ class OcrIntegrationTests(unittest.TestCase):
         self.assertIn("GIẢM GIÁ 50%", v3["analysis_text"])
         missing = self.db[DOCUMENTS].find_one({"content_item_id": self.items["v3"], "preprocessing_version": "v3"})
         self.assertNotIn("ocr", [part["part"] for part in missing["text_parts"]])
+
+    def test_channel_watermark_lines_leave_the_ocr_part(self) -> None:
+        """A line a Page prints on most of its images (hotline, watermark) is dropped; the rest of the OCR stays."""
+
+        key = identity_of(self.settings.ocr).key
+        page_items = []
+        # The class shares one database; leave it as the other tests expect.
+        self.addCleanup(lambda: [self.db[name].delete_many({"source": "facebook"}) for name in (OBSERVATIONS, ITEMS, DOCUMENTS)])
+        self.addCleanup(lambda: self.db[MEDIA_OCR].delete_many({"sha256": {"$regex": "^fb"}}))
+        for index in range(6):
+            external, digest = f"fb-{index}", f"fb{index:03d}"
+            item = content_item_id("facebook", external)
+            page_items.append(item)
+            self.db[OBSERVATIONS].insert_one({
+                "_id": f"obs-{external}", "event_id": f"obs-{external}", "content_item_id": item, "source": "facebook",
+                "external_id": external, "collected_at": "2026-11-10T10:00:00Z", "published_at": "2026-11-10T09:00:00Z",
+                "author": {"external_id": "page-x"}, "kafka": {"topic": "raw-facebook", "partition": 0, "offset": index},
+                "content": {"title": None, "text": f"bài đăng số {index} của trang về tin nóng trong ngày", "tags": [], "media": [
+                    {"role": "attachment", "position": 0, "status": "STORED",
+                     "storage": {"bucket": "thesis-media", "object_key": f"images/sha256/{digest}", "sha256": digest}}]},
+            })
+            self.db[ITEMS].insert_one({"_id": item, "source": "facebook", "external_id": external, "last_seen_at": NOW})
+            self.db[MEDIA_OCR].insert_one({"_id": ocr_id(digest, key), "sha256": digest, "status": "success",
+                                           "text": f"Hotline 0983 663 092\nCẦU VÀNG ĐÓN {index} NGÀN KHÁCH"})
+        signatures = channel_ocr_signatures(self.db[OBSERVATIONS], self.db[MEDIA_OCR], page_items[:1], key)
+        self.assertEqual(signatures, {"facebook:page-x": frozenset({"hotline 0983 663 092"})})
+        counts = next(build_partition(page_items, target=self.settings.mongo, version="v3", run_id="build-fb",
+                                      signatures={}, ocr_identity_key=key, ocr_signatures=signatures))
+        self.assertEqual(counts["ocr_lines_removed"], 6)
+        document = self.db[DOCUMENTS].find_one({"content_item_id": page_items[2], "preprocessing_version": "v3"})
+        self.assertIn("CẦU VÀNG ĐÓN 2 NGÀN KHÁCH", document["analysis_text"])
+        self.assertNotIn("0983", document["analysis_text"])
 
     def test_skips_without_ocr(self) -> None:
         """Without OCR settings the step does nothing and says why."""

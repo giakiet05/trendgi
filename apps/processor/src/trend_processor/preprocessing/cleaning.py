@@ -281,3 +281,36 @@ def clean_ocr(text: str) -> str:
     cleaned = "\n".join(kept)
     return cleaned if len(cleaned) >= OCR_MIN_CHARS else ""
 
+
+
+def ocr_lines(text: str | None) -> set[str]:
+    """Return the comparable lines of an item's OCR text (whitespace collapsed, case folded).
+
+    Args:
+        text: Joined OCR text of an item's images, or None.
+
+    Returns:
+        Lines with at least `OCR_MIN_LINE_CHARS` letters or digits.
+    """
+
+    lines = (" ".join(line.split()).casefold() for line in normalize_text(text or "").split("\n"))
+    return {line for line in lines if sum(char.isalnum() for char in line) >= OCR_MIN_LINE_CHARS}
+
+
+def strip_signature_lines(text: str | None, signature: frozenset[str]) -> tuple[str | None, int]:
+    """Remove a channel's signature OCR lines (watermarks, hotlines, page names) from an item's OCR text.
+
+    Args:
+        text: Joined OCR text of the item, or None.
+        signature: Case-folded lines the channel prints on most of its images (`signature_hashtags` over
+            `ocr_lines` sets uses the same share and minimum item count as hashtags).
+
+    Returns:
+        The remaining text (None when nothing is left) and the number of removed lines.
+    """
+
+    if not text or not signature:
+        return text, 0
+    kept = [line for line in text.split("\n") if " ".join(normalize_text(line).split()).casefold() not in signature]
+    removed = len(text.split("\n")) - len(kept)
+    return ("\n".join(kept) or None), removed
