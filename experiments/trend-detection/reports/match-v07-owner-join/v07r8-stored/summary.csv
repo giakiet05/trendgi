@@ -1,0 +1,3 @@
+setting,runs,topics,born_after_first_run,one_run_topics,topics_per_run_median,duplicate_pairs_per_run_median,long_lived_topics,drift_cos_median,drifted_share,new_topics,joined_clusters,superseded,merge_clusters,swallowed_topics,contested_clusters,new_items_joined,suspect_links,median_overlap,main_topic_changes,changes_after_own_topic,events_broken_after_own_topic,detected_topics,detected_unmatched
+shared_items:min_overlap=0.2,59,113,99,36,25,0,54,0.946,0.148,99,0,0,86,100,,,0,0.893,17,9,1,15,8
+stored,59,80,66,10,24,0,56,0.93,0.107,66,,0,71,43,,,0,0.901,13,5,1,14,6
