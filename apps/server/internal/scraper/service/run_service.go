@@ -155,7 +155,7 @@ func (s *RunService) create(ctx context.Context, source model.Source, commandID 
 	if !cfg.IsEnabled {
 		return model.ScraperRun{}, false, model.ErrScraperDisabled
 	}
-	input := model.PollInput{Options: cfg.RuntimeOverrides, Targets: make([]model.PollTarget, 0)}
+	input := model.PollInput{Options: effectiveOptions(ctx, s.deps.Client, source, cfg.RuntimeOverrides), Targets: make([]model.PollTarget, 0)}
 	if scope != model.RunTargetsKeywords {
 		seeds, err := s.deps.Seeds.FindActive(ctx, source)
 		if err != nil {

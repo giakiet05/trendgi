@@ -90,6 +90,20 @@ def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
         raise
 
 
+def media_failed(batches: PollBatches) -> bool:
+    """Tell whether image archiving failed, ignoring albums Facebook itself truncated.
+
+    The shared rule also degrades a poll for every item whose media is not COMPLETE. On Facebook a
+    PARTIAL item is an album the feed renders only partly ("+N"); the stored data says PARTIAL, but it
+    is how the source shows the post, not a collection failure, so it does not degrade health.
+
+    @param batches: Poll batch accumulator.
+    @returns: True when archiving was on and at least one image failed.
+    """
+
+    return batches.archiver is not None and bool(batches.counts.media_failed)
+
+
 class FacebookScraperService:
     """Run seed Page and keyword collection through injectable browser and publisher boundaries."""
 
@@ -250,7 +264,7 @@ class FacebookScraperService:
 
         batches.flush()
         health_status = HealthStatus.DOWN if completed == 0 and not events else (
-            HealthStatus.DEGRADED if failed or fatal is not None or batches.degraded else HealthStatus.HEALTHY)
+            HealthStatus.DEGRADED if failed or fatal is not None or media_failed(batches) else HealthStatus.HEALTHY)
         observed_at = utc_now()
         health = SourceHealthEvent(schema_version=SOURCE_HEALTH_SCHEMA_VERSION, event_id=str(uuid7()), source=Source.FACEBOOK,
                                    observed_at=observed_at, status=health_status)
