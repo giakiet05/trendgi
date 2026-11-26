@@ -40,7 +40,7 @@ func NewSummaryService(configs RunConfigRepository, runs SummaryRunRepository, c
 // List returns one stable entry per source; private failures degrade one entry,
 // while persistence/cancellation errors fail the response without partial data.
 func (s *SummaryService) List(ctx context.Context) ([]model.ScraperSummary, error) {
-	sources := []model.Source{model.SourceThreads, model.SourceTikTok, model.SourceYouTube, model.SourceNews, model.SourceFacebook}
+	sources := model.Sources()
 	items := make([]model.ScraperSummary, len(sources))
 	errorsBySource := make([]error, len(sources))
 	var workers sync.WaitGroup

@@ -183,7 +183,9 @@ class FacebookScraperService:
         failed = 0
         completed = 0
         fatal: BrowserError | None = None
-        archiver = self._archiver if command is None or settings.download_images else None
+        # Facebook events carry no media yet: archiving would only mark every post media-incomplete and turn a
+        # clean poll DEGRADED, so polls never archive until the parser extracts images.
+        archiver = None
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
                               make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
 
