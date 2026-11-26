@@ -34,6 +34,8 @@ TOPIC_ANALYSES = "topic_analyses"
 LLM_ANALYSIS_CACHE = "llm_analysis_cache"
 TRENDS = "trends"
 TREND_OBSERVATIONS = "trend_observations"
+# One record per LLM analysis of a trend; `trends.analysis` keeps only the latest (ADR-0027).
+TREND_ANALYSES = "trend_analyses"
 RUN_DOCUMENTS = "run_documents"
 RUN_CLUSTERS = "run_clusters"
 KEYWORD_PROPOSALS = "keyword_proposals"
@@ -77,6 +79,10 @@ def ensure_processing_indexes(db: Database) -> None:
     ])
     db[TREND_OBSERVATIONS].create_indexes([
         IndexModel([("trend_id", ASCENDING), ("observed_at", ASCENDING)], name="trend_time"),
+    ])
+    db[TREND_ANALYSES].create_indexes([
+        IndexModel([("trend_id", ASCENDING), ("evaluated_at", ASCENDING)], name="trend_time"),
+        IndexModel([("run_id", ASCENDING)], name="run"),
     ])
     db[RUN_DOCUMENTS].create_indexes([
         IndexModel([("run_id", ASCENDING), ("excluded_reason", ASCENDING)], name="run_excluded"),

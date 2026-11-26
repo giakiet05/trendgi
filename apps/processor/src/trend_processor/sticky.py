@@ -196,7 +196,30 @@ class GuardSetting:
     def name(self) -> str:
         """Return a short label such as `guard:items=20,share=0.2`."""
 
-        return f"guard:items={self.guard_items},share={self.guard_share:g}" + (f",owner={self.owner}" if self.owner != "id" else "")
+        join = "" if (self.join_overlap, self.join_cos) == (0.5, 0.5) else f",join={self.join_overlap:g},join_cos={self.join_cos:g}"
+        return (f"guard:items={self.guard_items},share={self.guard_share:g}{join}"
+                + (f",owner={self.owner}" if self.owner != "id" else ""))
+
+
+def guard_setting(spec: str, owner: str = "id") -> GuardSetting:
+    """Parse one `--guards` entry: `items:share`, or `items:share:join:join_cos` to guard over another join.
+
+    Args:
+        spec: Entry such as `30:0.3` or `30:0.3:0.5:0.4`.
+        owner: Owner rule of matching.
+
+    Returns:
+        The guard setting; the join stays at the deploy 0.5 / 0.5 when the entry has two parts.
+
+    Raises:
+        ValueError: The entry has neither two nor four parts, or a part is not a number.
+    """
+
+    parts = [part.strip() for part in spec.split(":")]
+    if len(parts) not in (2, 4):
+        raise ValueError(f"guard entry {spec!r} must be items:share or items:share:join:join_cos")
+    join = {"join_overlap": float(parts[2]), "join_cos": float(parts[3])} if len(parts) == 4 else {}
+    return GuardSetting(guard_items=int(parts[0]), guard_share=float(parts[1]), owner=owner, **join)
 
 
 @dataclass

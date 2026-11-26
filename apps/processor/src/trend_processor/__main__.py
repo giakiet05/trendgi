@@ -115,7 +115,8 @@ def _parser() -> argparse.ArgumentParser:
                              help="Also measure the series' own stored assignments (no replay), e.g. a series run with the merge guard.")
     lab_rematch.add_argument("--guards", default="none",
                              help="Merge guard over the deploy matcher (min overlap 0.2, join 0.5, join cos 0.5): comma-separated "
-                                  "items:share pairs such as 20:0.2, `none` skips it.")
+                                  "items:share pairs such as 20:0.2, optionally items:share:join:join_cos (30:0.3:0.5:0.4) "
+                                  "to guard over another join, `none` skips it.")
     lab_rematch.add_argument("--sticky-outliers", default="yes",
                              help="Comma-separated yes/no: whether sticky items stay in their topic while HDBSCAN marks them as outliers.")
     lab_view = lab_commands.add_parser("view", help="Render a lab series' topics and trends into one static HTML page.")
@@ -561,6 +562,7 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
     from trend_processor.sticky import (
         GuardSetting,
         StickySetting,
+        guard_setting,
         guarded_replay,
         load_outliers,
         merge_events,
@@ -594,8 +596,8 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
               if join is not None or (join_cos is None and union)]
     keep = [part.strip().lower() != "no" for part in args.sticky_outliers.split(",") if part.strip()] or [True]
     sticky = [StickySetting(share, keep_outliers=outliers) for share in optional(args.sticky) if share is not None for outliers in keep]
-    guards = [GuardSetting(guard_items=int(part.split(":")[0]), guard_share=float(part.split(":")[1]), owner=owner)
-              for owner in owners for part in args.guards.split(",") if part.strip() and part.strip().lower() != "none"]
+    guards = [guard_setting(part, owner) for owner in owners
+              for part in args.guards.split(",") if part.strip() and part.strip().lower() != "none"]
     settings_to_try = ([RematchSetting("centroid", threshold=value) for value in numbers(args.thresholds)] + shared + sticky + guards
                        + (["stored"] if args.stored else []))
     if not settings_to_try:

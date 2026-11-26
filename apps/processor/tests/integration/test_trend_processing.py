@@ -53,6 +53,7 @@ from trend_processor.storage.processing import (
     TOPIC_ANALYSES,
     TOPIC_OBSERVATIONS,
     TOPICS,
+    TREND_ANALYSES,
     TREND_OBSERVATIONS,
     TRENDS,
     ensure_processing_indexes,
@@ -137,16 +138,18 @@ class FakeTrendAnalyzer:
         """Start with no calls."""
 
         self.calls: list[str] = []
+        self.stories: list[object] = []
 
     def analyze(self, trend: TrendInput) -> TrendAnalyzerResult:
-        """Return a synthetic briefing without contacting any provider."""
+        """Return a synthetic briefing whose title changes with every call, without contacting any provider."""
 
         self.calls.append(trend.trend_id)
+        self.stories.append(trend.identity)
         sentiment = Judgement("OK", "POSITIVE", 0.6, {"POSITIVE": 0.6, "NEUTRAL": 0.3, "NEGATIVE": 0.1})
         risk = Judgement("OK", "MEDIUM", 0.7, {"LOW": 0.2, "MEDIUM": 0.7, "HIGH": 0.1})
         return TrendAnalyzerResult(
             description_status="OK",
-            title=f"Xu hướng {trend.topic_name}",
+            title=f"Xu hướng {trend.topic_name} #{len(self.calls)}",
             summary="Tóm tắt diễn biến trend.",
             key_events=("Diễn biến đầu tiên.",),
             entities=("Việt Nam",),
@@ -279,6 +282,15 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(gold_trend["analysis"]["risk"], "MEDIUM")
         self.assertEqual(gold_trend["analysis"]["sentiment"], {"positive": 0.6, "neutral": 0.3, "negative": 0.1})
         self.assertEqual(gold_trend["analysis"]["entities"], ["Việt Nam"])
+        # The first complete analysis names the trend's story for good (ADR-0027) and is kept in the history.
+        story = gold_trend["identity"]
+        self.assertEqual((story["title"], story["run_id"], counts["trend_analyze"]["trends_identity_locked"]),
+                         (gold_trend["analysis"]["title"], first, 1))
+        self.assertEqual(gold_trend["title"], story["title"])
+        self.assertEqual(self.trend_analyzer.stories, [None])
+        trend_history = self.db[TREND_ANALYSES].find_one({"trend_id": gold_trend["_id"]})
+        self.assertEqual((trend_history["run_id"], trend_history["title"], trend_history["identity_locked_run_id"]),
+                         (first, story["title"], first))
         # The trend remembers its topic at opening, and every topic analysis is kept in the history (plan v0.7).
         self.assertEqual((gold_trend["topic_at_open"]["summary"], gold_trend["topic_at_open"]["scope"]), ("Tóm tắt.", "EVENT"))
         self.assertTrue(gold_trend["topic_at_open"]["name"].startswith("Chủ đề "))
@@ -361,6 +373,10 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual((third["trend_analyze"]["trends_analyzed"], third["trend_analyze"]["trends_reanalysis_requested"]), (1, 1))
         self.assertNotIn("reanalyze_requested_at", self.db[TOPICS].find_one({"_id": gold}))
         self.assertNotIn("reanalyze_requested_at", self.db[TRENDS].find_one({"_id": gold_trend["_id"]}))
+        # Retrying the run that named the trend sends no locked story and keeps the name it gave.
+        self.assertEqual(self.trend_analyzer.stories[-1], None)
+        self.assertEqual(self.db[TRENDS].find_one({"_id": gold_trend["_id"]})["identity"], story)
+        self.assertEqual(self.db[TREND_ANALYSES].count_documents({"trend_id": gold_trend["_id"]}), 1)
         # Restore the original text; fake vectors are text-seeded, so the next run re-embeds the same vector.
         self.db[DOCUMENTS].update_one({"_id": rebuilt["_id"]}, {"$set": {"analysis_text": rebuilt["analysis_text"]}})
 
@@ -369,6 +385,9 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.db[KEYWORD_PROPOSALS].update_one({"query": SHARED_QUERY}, {"$set": {"status": "REJECTED", "revision": 1}})
         second = "00000000-0000-4000-8000-000000000002"
         self.seed_docs("vàng", [T1 + timedelta(hours=3)] * 2, channels=2, seed_channels=1)
+        # The topic is renamed and the trend analyzed again: the trend keeps its story (ADR-0027).
+        self.db[TRENDS].update_one({"_id": gold_trend["_id"]}, {"$set": {"reanalyze_requested_at": datetime.now(timezone.utc)}})
+        self.db[TOPICS].update_one({"_id": gold}, {"$set": {"name": "Tên chủ đề mới"}})
         counts = self.run_processing(second, T1 + timedelta(hours=6))
         self.assertEqual(counts["embed"]["embeddings_created"], 3)
         self.assertEqual(counts["topics"]["topics_matched"], 3)
@@ -384,6 +403,11 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual((self.topic_of(second, "vàng"), self.topic_of(second, "bão")), (gold, storm))
         trend = self.db[TRENDS].find_one({"_id": gold_trend["_id"]})
         self.assertEqual((trend["status"], trend["status_before"]), ("FALLING", "RISING"))
+        self.assertEqual(self.trend_analyzer.stories[-1], {"title": story["title"], "summary": story["summary"]})
+        self.assertEqual((trend["title"], trend["analysis"]["title"], trend["identity"]), (story["title"], story["title"], story))
+        latest = self.db[TREND_ANALYSES].find_one({"trend_id": trend["_id"], "run_id": second})
+        self.assertEqual((latest["title"], latest["identity_locked_run_id"]), (story["title"], first))
+        self.assertNotEqual(latest["model_title"], story["title"])
         self.assertEqual(self.db[TREND_OBSERVATIONS].count_documents({"trend_id": trend["_id"]}), 2)
         stored = self.db[EMBEDDINGS].find_one()
         self.assertEqual((stored["identity"]["model"], stored["dimension"]), ("fake-model", 8))
