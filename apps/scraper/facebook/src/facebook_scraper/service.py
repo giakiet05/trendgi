@@ -34,6 +34,7 @@ from facebook_scraper.browser import (
     BrowserRuntime,
     PersistentBrowserRuntime,
     has_session,
+    wait_for_session,
 )
 from facebook_scraper.collector import (
     DelaySampler,
@@ -151,6 +152,35 @@ class FacebookScraperService:
         """Close the browser runtime during service shutdown."""
 
         self._runtime.close()
+
+    def session_signed_in(self) -> bool:
+        """Report whether the persistent profile holds a signed-in Facebook session.
+
+        Runs on the browser thread, so it waits for a poll in progress to finish.
+
+        @returns: True when the ``c_user`` cookie is present.
+        @raises BrowserError: When Chrome cannot be reached.
+        """
+
+        return self._runtime.run(Deadline.after(self._settings.browser_timeout_seconds), has_session)
+
+    def open_login(self) -> bool:
+        """Show Facebook's login page in the service's own Chrome window and wait for an operator.
+
+        The window is the one on the virtual display, reachable through the noVNC viewer
+        (``FACEBOOK_REMOTE_DISPLAY``); on a headless server this is the only way to sign in, because the
+        CLI ``--login`` cannot open the profile while the service holds it. Polls queue behind the wait.
+
+        @returns: True when a signed-in session was observed before ``login_timeout_seconds``.
+        @raises BrowserError: When Chrome cannot be reached.
+        """
+
+        budget = Deadline.after(self._settings.login_timeout_seconds)
+        signed_in = self._runtime.run(budget, lambda page: wait_for_session(
+            page, budget, self._logger, navigation_seconds=self._settings.browser_timeout_seconds))
+        log_event(self._logger, logging.INFO if signed_in else logging.WARNING, "login_finished", source=Source.FACEBOOK,
+                  error_code=None if signed_in else "SESSION_NOT_ESTABLISHED")
+        return signed_in
 
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing.

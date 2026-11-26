@@ -85,4 +85,13 @@ xhost -si:localuser:$USER
 
 The command exits once the `c_user` cookie appears (`login_finished`) or after `FACEBOOK_LOGIN_TIMEOUT_SECONDS`. Then set `FACEBOOK_AUTH_MODE=session` and start the scraper again. When a poll reports `SESSION_EXPIRED`, repeat the sign-in. One account = one profile volume; more accounts would mean more profiles and scraper instances.
 
+### Sign in on a headless server (noVNC)
+
+A server without a desktop cannot run the `--login` window, and `--login` cannot open the profile while the service holds it. Instead the service opens the login page in its own Chrome window and an operator signs in through a noVNC viewer of that window, as TikTok does:
+
+1. Set `FACEBOOK_REMOTE_DISPLAY=true` and `FACEBOOK_VNC_PASSWORD` (VNC checks only the first 8 characters), map a domain to the service's port 6080, and redeploy.
+2. `POST /internal/session/login` (internal API, port 8000): the window shows `facebook.com/login/` and the service waits up to `FACEBOOK_LOGIN_TIMEOUT_SECONDS`. Polls queue behind the wait.
+3. Open the viewer, enter the VNC password, sign in and clear any checkpoint in the window.
+4. `GET /internal/session` returns `{"signed_in": true, "login": "signed_in"}`. Set `FACEBOOK_AUTH_MODE=session`, set `FACEBOOK_REMOTE_DISPLAY=false` (the window holds a signed-in account) and redeploy.
+
 Test fixtures are trimmed captures of logged-out and signed-in responses; the signed-in account ID, personal names, profile URLs and image URLs were replaced and comments removed.

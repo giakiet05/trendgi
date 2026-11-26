@@ -233,45 +233,52 @@ def launch_options(settings: ScraperSettings, timeout_seconds: float) -> dict[st
     return options
 
 
+def wait_for_session(page: Page, budget: Deadline, logger: logging.Logger, *, navigation_seconds: float, poll_seconds: float = 2) -> bool:
+    """Show the login page in the given window and wait until an operator has signed in.
+
+    The scraper only navigates and polls the cookie jar; the operator types the credentials and clears
+    any checkpoint in the window. Nothing typed is read, logged or stored.
+
+    @param page: Page of the persistent profile, visible to the operator (local display or noVNC).
+    @param budget: Deadline of the wait.
+    @param logger: Structured logger.
+    @param navigation_seconds: Timeout of the navigation to the login page.
+    @param poll_seconds: Interval between session checks.
+    @returns: True when a signed-in session was observed before the page closed or the deadline.
+    """
+
+    if not has_session(page):
+        page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=budget.timeout(navigation_seconds) * 1000)
+    log_event(logger, logging.INFO, "login_window_opened", source=Source.FACEBOOK)
+    while True:
+        if page.is_closed():
+            return False
+        if has_session(page) and classify(PageSnapshot(page.url, "", ())) is not PageState.AUTH_REQUIRED:
+            return True
+        try:
+            budget.wait(page, poll_seconds)
+        except CrawlTimeoutError:
+            return False
+
+
 def login(settings: ScraperSettings, logger: logging.Logger, poll_seconds: float = 2) -> bool:
     """Open the persistent profile in a visible window so an operator can sign in once.
-
-    The scraper only navigates to the login page and waits; the operator types the credentials and
-    clears any checkpoint in the window. Nothing typed is read, logged or stored by the scraper;
-    the session cookies stay in the profile directory like any browser profile.
 
     @param settings: Session directory, browser channel and login timeout.
     @param logger: Structured logger.
     @param poll_seconds: Interval between session checks.
     @returns: True when a signed-in session was observed before the window closed or the timeout.
     @raises ValueError: When run headless (a person cannot use the window).
-    @raises BrowserError: When the profile is in use or Chrome cannot start.
     """
 
     if settings.headless:
         raise ValueError("Login needs a visible browser: set FACEBOOK_HEADLESS=false and a DISPLAY")
     runtime = PersistentBrowserRuntime(settings, logger)
     budget = Deadline.after(settings.login_timeout_seconds)
-
-    def wait_for_session(page: Page) -> bool:
-        """Show the login page and poll the cookie jar until signed in, closed or timed out."""
-
-        if not has_session(page):
-            page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=budget.timeout(settings.browser_timeout_seconds) * 1000)
-        log_event(logger, logging.INFO, "login_window_opened", source=Source.FACEBOOK)
-        while True:
-            if page.is_closed():
-                return False
-            if has_session(page) and classify(PageSnapshot(page.url, "", ())) is not PageState.AUTH_REQUIRED:
-                return True
-            try:
-                budget.wait(page, poll_seconds)
-            except CrawlTimeoutError:
-                return False
-
     try:
         runtime.start()
-        signed_in = runtime.run(budget, wait_for_session)
+        signed_in = runtime.run(budget, lambda page: wait_for_session(page, budget, logger, navigation_seconds=settings.browser_timeout_seconds,
+                                                                      poll_seconds=poll_seconds))
     except BrowserError:
         signed_in = False
     finally:
