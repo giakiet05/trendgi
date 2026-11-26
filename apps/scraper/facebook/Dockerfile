@@ -7,9 +7,13 @@ WORKDIR /app
 
 # Patchright's bundled Node driver links libatomic, which the slim base image lacks. Xvfb gives the
 # visible (non-headless) Chrome a display: probes saw no challenge with a real window on Xvfb.
+# x11vnc + noVNC (FACEBOOK_REMOTE_DISPLAY=true) let an operator sign the headless server's Chrome in
+# from a browser, as TikTok's viewer does (ADR-0017, ADR-0028).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libatomic1 xvfb \
+    && apt-get install -y --no-install-recommends libatomic1 xvfb x11vnc novnc python3-websockify \
     && rm -rf /var/lib/apt/lists/* \
+    && printf '%s\n' '<!doctype html><meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true&resize=scale">' \
+        > /usr/share/novnc/index.html \
     && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 COPY apps/scraper/facebook/pyproject.toml /tmp/facebook-pyproject.toml
 # Google Chrome stable is installed through Patchright at the system path its `chrome` channel uses.
@@ -30,7 +34,7 @@ COPY apps/scraper/facebook/seeds.json /app/config/seeds.json
 COPY apps/scraper/facebook/keywords.json /app/config/keywords.json
 COPY apps/scraper/facebook/docker/entrypoint.sh /app/entrypoint.sh
 USER scraper
-EXPOSE 8000
+EXPOSE 8000 6080
 
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["uvicorn", "facebook_scraper.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

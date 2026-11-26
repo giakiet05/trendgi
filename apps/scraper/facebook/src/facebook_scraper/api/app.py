@@ -15,6 +15,7 @@ from scraper_shared.media import archive_from_environment
 from trend_contracts import Source
 
 from facebook_scraper.api.routes import ApiRuntime, router
+from facebook_scraper.api.session import LoginState, session_router
 from facebook_scraper.api.worker import PollManager
 from facebook_scraper.config import load_settings
 from facebook_scraper.service import FacebookScraperService
@@ -37,6 +38,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
         await manager.start()
         application.state.runtime = ApiRuntime(manager, publisher, Source.FACEBOOK,
                                                runtime_defaults=runtime_defaults(Source.FACEBOOK, settings))
+        application.state.facebook_login = LoginState(service, logger)
         yield
     finally:
         if manager is not None:
@@ -50,3 +52,4 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Facebook Scraper Internal API", lifespan=_lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(router)
+app.include_router(session_router)
