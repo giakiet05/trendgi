@@ -1,0 +1,9 @@
+setting,runs,topics,born_after_first_run,one_run_topics,topics_per_run_median,duplicate_pairs_per_run_median,long_lived_topics,drift_cos_median,drifted_share,new_topics,joined_clusters,superseded,merge_clusters,swallowed_topics,contested_clusters,new_items_joined,suspect_links,median_overlap,main_topic_changes,changes_after_own_topic,events_broken_after_own_topic,detected_topics,detected_unmatched
+shared_items:min_overlap=0.2,59,116,102,34,25,0,61,0.947,0.098,102,0,0,86,98,,,0,0.892,16,8,1,15,8
+"shared_items:min_overlap=0.2,owner=recent",59,153,139,47,25,0,68,0.958,0.103,139,0,0,86,97,,,0,0.9,17,9,1,15,8
+"guard:items=30,share=0.3",59,74,60,12,25,1,51,0.938,0.118,60,,0,95,52,54,,0,0.897,15,7,1,15,7
+"guard:items=30,share=0.3,join=0.5,join_cos=0.4",59,64,50,8,24,0,46,0.934,0.13,50,,0,74,44,41,,0,0.893,8,0,0,15,8
+"guard:items=30,share=0.3,join=0.4,join_cos=0.4",59,60,46,8,24,1,44,0.911,0.136,46,,0,76,44,41,,0,0.899,8,1,1,14,8
+"guard:items=30,share=0.3,owner=recent",59,89,75,13,24,0,60,0.943,0.083,75,,0,78,47,41,,0,0.9,14,6,1,15,7
+"guard:items=30,share=0.3,join=0.5,join_cos=0.4,owner=recent",59,80,66,10,24,0,56,0.93,0.107,66,,0,71,43,38,,0,0.901,13,5,1,15,7
+"guard:items=30,share=0.3,join=0.4,join_cos=0.4,owner=recent",59,76,62,10,24,0,54,0.918,0.13,62,,0,72,43,37,,0,0.901,9,2,1,15,7

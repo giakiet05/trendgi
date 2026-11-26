@@ -20,11 +20,14 @@
 #       so Python-only changes need no image rebuild. --grid production scores only the production setting.
 #   experiments/lab/lab.sh rematch --name <report> [--runs-file <runs.jsonl> | --pipeline-series <name>] [--thresholds 0.75]
 #       [--min-overlaps 0.1,0.3] [--join-overlaps none,0.5] [--supersede-shares none,0.5] [--anchors none,0.3]
-#       [--join-cos none,0.5] [--join-union yes,no] [--sticky none,0.5] [--sticky-outliers yes,no] [--guards none,20:0.2] [--stored]
+#       [--join-cos none,0.5] [--join-union yes,no] [--sticky none,0.5] [--sticky-outliers yes,no] [--guards none,20:0.2] [--owners id,recent] [--stored]
 #       Replay only MATCH_TOPICS over a finished series' stored clusters (seconds, no LLM, nothing written to
 #       MongoDB) into experiments/trend-detection/reports/<report>/: continuity, matching, topic count, drift and
 #       detected topics per setting. --pipeline-series reads a pipeline backtest series (read only). --sticky replays
 #       sticky topic membership (plan v0.7 section 3.9) instead of cluster matching.
+#   experiments/lab/lab.sh drift --name <report> --pipeline-series <name> [--min-cos 0.5,0.6] [--confirm 1,2]
+#       Measure a backtest series' stored trends against the story they opened on and replay TOPIC_DRIFTED closing
+#       rules (plan v0.7 section 3.11 step 3) into experiments/trend-detection/reports/<report>/; read only.
 #   experiments/lab/lab.sh view --series <name> [--trend-namespace <namespace>]
 #       Render one series' topics and trends into experiments/lab/runs/<name>/view.html (view-<namespace>.html for
 #       the trends of a `lab evaluate --set topic_namespace=...`); read-only, open it in a browser.
@@ -112,7 +115,7 @@ case "${1:-}" in
         --name) report="$2"; shift 2 ;;
         --runs-file) source=(--runs-file "/output/$2"); shift 2 ;;
         --pipeline-series) source=(--pipeline-series "$2"); shift 2 ;;
-        --thresholds | --min-overlaps | --join-overlaps | --supersede-shares | --anchors | --join-cos | --join-union | --sticky | --sticky-outliers | --guards) extra+=("$1" "$2"); shift 2 ;;
+        --thresholds | --min-overlaps | --join-overlaps | --supersede-shares | --anchors | --join-cos | --join-union | --sticky | --sticky-outliers | --guards | --owners) extra+=("$1" "$2"); shift 2 ;;
         --stored) extra+=("$1"); shift ;;
         *) echo "unknown rematch option: $1" >&2; exit 2 ;;
       esac
@@ -120,6 +123,22 @@ case "${1:-}" in
     [[ -n "$report" ]] || { echo "--name is required" >&2; exit 2; }
     "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
       -v "$PWD/experiments/trend-detection:/td" processor lab rematch "${source[@]}" --events /td/events.json \
+      --output "/td/reports/$report" "${extra[@]}"
+    ;;
+  drift)
+    shift
+    report="" series="" extra=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --name) report="$2"; shift 2 ;;
+        --pipeline-series) series="$2"; shift 2 ;;
+        --min-cos | --confirm) extra+=("$1" "$2"); shift 2 ;;
+        *) echo "unknown drift option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$report" && -n "$series" ]] || { echo "--name and --pipeline-series are required" >&2; exit 2; }
+    "${processor[@]}" -v "$PWD/apps/processor/src/trend_processor:/usr/local/lib/python3.14/site-packages/trend_processor:ro" \
+      -v "$PWD/experiments/trend-detection:/td" processor lab drift --pipeline-series "$series" --labels /td/drift-labels.json \
       --output "/td/reports/$report" "${extra[@]}"
     ;;
   view)

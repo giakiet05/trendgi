@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -23,7 +24,10 @@ from trend_processor.processing.trend_analysis import (
     trend_identity_of,
 )
 from trend_processor.steps.analyze_topics import needs_analysis
-from trend_processor.steps.analyze_trends import trend_analysis_document
+from trend_processor.steps.analyze_trends import (
+    locked_identity,
+    trend_analysis_document,
+)
 
 ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "4000",
        "LLM_TIMEOUT_SECONDS": "120", "LLM_REANALYZE_JACCARD": "0.7", "LLM_INCOHERENT_FLAG_MIN": "0.3"}
@@ -109,6 +113,25 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertIn("Latest 6h surge: 120 posts (usual 10.0, z=33.17), 38 independent channels", rendered)
         self.assertIn("[1] (news, 2026-11-01 02:00 UTC)", rendered)
         self.assertIn("Đoàn Lê Anh Đức giành vòng nguyệt quế.", rendered)
+        self.assertNotIn("Locked trend story", rendered)
+
+    def test_locked_identity_needs_a_complete_titled_analysis(self) -> None:
+        """Only a complete analysis with a title names the trend; refused or incomplete ones leave it unnamed."""
+
+        at = datetime(2026, 11, 1, 6, 0, tzinfo=timezone.utc)
+        ok = {"description_status": "OK", "title": "Chung kết Olympia", "summary": "Tóm tắt."}
+        self.assertEqual(locked_identity(ok, run_id="r1", evaluated_at=at),
+                         {"title": "Chung kết Olympia", "summary": "Tóm tắt.", "run_id": "r1", "locked_at": at})
+        self.assertIsNone(locked_identity({**ok, "description_status": "REFUSED"}, run_id="r1", evaluated_at=at))
+        self.assertIsNone(locked_identity({**ok, "title": None}, run_id="r1", evaluated_at=at))
+
+    def test_render_evidence_with_locked_story(self) -> None:
+        """A trend named at opening sends its story, so the model keeps the name and writes developments (ADR-0027)."""
+
+        rendered = render_trend_evidence(replace(TREND, identity={"title": "Chung kết Olympia 2026", "summary": "Bốn thí sinh tranh tài."}))
+        self.assertIn("Locked trend story (named when the trend opened): Chung kết Olympia 2026", rendered)
+        self.assertIn("Locked story summary: Bốn thí sinh tranh tài.", rendered)
+        self.assertNotEqual(rendered, render_trend_evidence(TREND))
 
     def test_requests_and_successful_result(self) -> None:
         """Decisions gets sentiment and risk; Responses gets strict schema, effort, store=False, no temperature."""

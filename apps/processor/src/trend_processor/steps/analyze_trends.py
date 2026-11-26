@@ -40,6 +40,7 @@ from trend_processor.storage.processing import (
     ASSIGNMENTS,
     LLM_ANALYSIS_CACHE,
     TOPICS,
+    TREND_ANALYSES,
     TREND_OBSERVATIONS,
     TRENDS,
 )
@@ -92,6 +93,48 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
     }
 
 
+def locked_identity(stored: dict, *, run_id: str, evaluated_at: datetime) -> dict | None:
+    """Return the story a trend keeps from its first complete analysis (ADR-0027).
+
+    Args:
+        stored: The `trends.analysis` document just built.
+        run_id: Run that produced the analysis.
+        evaluated_at: Evaluation time T of that run.
+
+    Returns:
+        `trends.identity` (`title`, `summary`, `run_id`, `locked_at`), or None when the analysis has no usable
+        title (refused or incomplete), so a later analysis names the trend instead.
+    """
+
+    if stored.get("description_status") != "OK" or not stored.get("title"):
+        return None
+    return {"title": stored["title"], "summary": stored.get("summary"), "run_id": run_id, "locked_at": evaluated_at}
+
+
+def trend_history_record(trend: dict, stored: dict, *, model_title: str | None, run_id: str, evaluated_at: datetime,
+                         namespace: str | None, reason: str) -> dict:
+    """Build the `trend_analyses` record of one analysis, kept after `trends.analysis` is overwritten.
+
+    Args:
+        trend: Trend document as read by the step.
+        stored: The `trends.analysis` document just written (its title is the locked one when the trend has a story).
+        model_title: Title the model wrote, which differs from `stored["title"]` when the story was already locked.
+        run_id: Run that analyzed the trend.
+        evaluated_at: Evaluation time T of that run.
+        namespace: Topic namespace of the run (backtest series); None for live data.
+        reason: Why the trend was analyzed: `new or changed` or `requested`.
+
+    Returns:
+        The record, without `_id`.
+    """
+
+    keep = ("title", "summary", "key_events", "entities", "description_status", "sentiment_choice", "risk",
+            "identity_key", "model", "prompt_version", "identity_locked_run_id", "generated_at", "usage")
+    return {"trend_id": trend["_id"], "topic_id": trend.get("topic_id"), "run_id": run_id, "evaluated_at": evaluated_at,
+            "namespace": namespace, "reason": reason, "status": trend.get("status"), "model_title": model_title,
+            **{key: stored.get(key) for key in keep}}
+
+
 def _aware(value: datetime | None) -> datetime | None:
     """Normalize stored naive timestamps to UTC."""
 
@@ -124,11 +167,11 @@ class AnalyzeTrendsStep:
             context: Job context.
 
         Returns:
-            Counters of analyzed, reused, refused, incomplete trends, risk levels, token usage and cache hits;
+            Counters of analyzed, newly named (`trends_identity_locked`), reused, refused, incomplete trends, risk levels, token usage and cache hits;
             output `skipped_reason: LLM_NOT_CONFIGURED` when no LLM is configured.
         """
 
-        counts = {"trends_analyzed": 0, "trends_reused": 0, "trends_reanalysis_requested": 0, "trends_skipped_manual": 0, "trends_refused": 0, "trends_incomplete": 0,
+        counts = {"trends_analyzed": 0, "trends_identity_locked": 0, "trends_reused": 0, "trends_reanalysis_requested": 0, "trends_skipped_manual": 0, "trends_refused": 0, "trends_incomplete": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
         llm = self._settings.llm
         if llm is None:
@@ -140,7 +183,7 @@ class AnalyzeTrendsStep:
             trends = list(db[TRENDS].find(
                 {"last_run_id": run_id, "status": {"$in": sorted(OPEN_TREND_STATUSES)}},
                 projection={"topic_id": 1, "title": 1, "status": 1, "created_at": 1, "evidence_document_ids": 1, "analysis": 1,
-                            "wave": 1, "waves": 1, "dynamics": 1, "reanalyze_requested_at": 1},
+                            "wave": 1, "waves": 1, "dynamics": 1, "reanalyze_requested_at": 1, "identity": 1},
             ).sort("_id", 1))
             topic_ids = sorted({trend["topic_id"] for trend in trends})
             topics = {row["_id"]: row for row in db[TOPICS].find(
@@ -174,14 +217,27 @@ class AnalyzeTrendsStep:
 
             def analyze(entry: tuple[dict, str]) -> tuple[TrendAnalyzerResult, bool]:
                 trend = entry[0]
-                trend_input = self._input(db, trend, topics.get(trend["topic_id"], {}), observations.get(trend["_id"], {}))
+                trend_input = self._input(db, trend, topics.get(trend["topic_id"], {}), observations.get(trend["_id"], {}), run_id)
                 return cache.analyze(TREND_KIND, identity.key, render_trend_evidence(trend_input), lambda: analyzer.analyze(trend_input),
                                      encode_trend, decode_trend, fresh=entry[1] == "requested")
 
             # Results arrive in trend order, so every write happens in the same order as a sequential run.
             for (trend, reason), (result, cache_hit) in ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint):
                 stored = trend_analysis_document(result, identity, run_id=run_id)
-                db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": {"analysis": stored}})
+                story, trend_set = trend.get("identity"), {"analysis": stored}
+                if story:
+                    # The story is fixed at the analysis that opened the trend; later analyses only add developments.
+                    stored["title"] = story["title"]
+                else:
+                    story = locked_identity(stored, run_id=run_id, evaluated_at=job_input.evaluated_at)
+                    if story:
+                        trend_set |= {"identity": story, "title": story["title"]}
+                        counts["trends_identity_locked"] += 1
+                stored["identity_locked_run_id"] = story["run_id"] if story else None
+                db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": trend_set})
+                db[TREND_ANALYSES].replace_one({"_id": f"{trend['_id']}:{run_id}"}, trend_history_record(
+                    trend, stored, model_title=result.title, run_id=run_id, evaluated_at=job_input.evaluated_at,
+                    namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
                 clear_reanalysis(db[TRENDS], trend)
                 counts["trends_analyzed"] += 1
                 logger.info("trend analyzed", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "trend_id": trend["_id"], "title": stored.get("title"),
@@ -209,8 +265,16 @@ class AnalyzeTrendsStep:
             counts[key] = counts.get(key, 0) + 1
 
     @staticmethod
-    def _input(db: Database, trend: dict, topic: dict, observation: dict) -> TrendInput:
-        """Assemble topic context, detection snapshot and chronological evidence posts for one trend."""
+    def _input(db: Database, trend: dict, topic: dict, observation: dict, run_id: str) -> TrendInput:
+        """Assemble topic context, detection snapshot, locked story and chronological evidence posts for one trend.
+
+        The story locked by this same run is left out, so retrying the run that named the trend sends the same
+        evidence as the first attempt (and hits the analysis cache).
+        """
+
+        story = trend.get("identity")
+        if story and story.get("run_id") == run_id:
+            story = None
 
         topic_analysis = topic.get("analysis") or {}
         topic_name = topic_analysis.get("name") or topic.get("name") or trend.get("title") or trend["_id"]
@@ -237,6 +301,7 @@ class AnalyzeTrendsStep:
             wave=trend.get("wave"),
             waves=trend.get("waves") or (),
             dynamics=trend.get("dynamics"),
+            identity={"title": story.get("title"), "summary": story.get("summary")} if story else None,
         )
 
     def _get_analyzer(self, settings: LLMSettings) -> TrendAnalyzer:

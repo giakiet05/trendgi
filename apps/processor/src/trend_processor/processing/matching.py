@@ -122,11 +122,39 @@ def match_clusters(
             for label in labels]
 
 
+def item_owners(topic_items: Mapping[str, Set[str]], recency: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Give every item one owner among the topics that list it.
+
+    A topic last seen days ago still lists items that moved on since, so an item can appear in several
+    candidates. With ``recency`` the owner is the topic that held it last (plan v0.7 section 3.11); without
+    it the smallest topic ID wins, the original rule, which depends on run IDs and so differs between
+    backtest series built from identical clusters.
+
+    Args:
+        topic_items: Content item IDs per candidate topic at its latest appearance.
+        recency: Sortable key of each topic's latest appearance (later sorts higher; ties: topic ID).
+
+    Returns:
+        Owner topic ID per content item ID.
+    """
+
+    owner: dict[str, str] = {}
+    if recency is None:
+        for topic_id in sorted(topic_items):
+            for item_id in topic_items[topic_id]:
+                owner.setdefault(item_id, topic_id)
+        return owner
+    for topic_id in sorted(topic_items, key=lambda key: (recency.get(key, ""), key)):
+        owner.update(dict.fromkeys(topic_items[topic_id], topic_id))
+    return owner
+
+
 def shared_item_pairs(
     cluster_items: Mapping[int, Set[str]],
     topic_items: Mapping[str, Set[str]],
     *,
     min_overlap: float,
+    recency: Mapping[str, str] | None = None,
 ) -> list[tuple[int, float, int, str]]:
     """List every (cluster, topic) pair whose shared items reach `min_overlap`, best first.
 
@@ -134,17 +162,14 @@ def shared_item_pairs(
         cluster_items: Content item IDs per cluster label of this run.
         topic_items: Content item IDs per candidate topic at its latest appearance before this run.
         min_overlap: Minimum share of a cluster's items that must come from the topic.
+        recency: Topic recency for `item_owners`; None keeps the smallest-topic-ID rule.
 
     Returns:
         `(shared, overlap, label, topic_id)` tuples sorted by descending shared count, then overlap,
         then label and topic ID.
     """
 
-    owner: dict[str, str] = {}
-    for topic_id in sorted(topic_items):
-        for item_id in topic_items[topic_id]:
-            # An item belongs to one topic per run; across different member runs keep the first topic ID.
-            owner.setdefault(item_id, topic_id)
+    owner = item_owners(topic_items, recency)
     pairs: list[tuple[int, float, int, str]] = []
     for label in sorted(cluster_items):
         items = cluster_items[label]
@@ -237,6 +262,7 @@ def match_by_shared_items(
     join_min_overlap: float | None = None,
     join_min_cos: float | None = None,
     centroids: Mapping[int, np.ndarray] | None = None,
+    recency: Mapping[str, str] | None = None,
 ) -> list[Match]:
     """Greedily pair clusters and topics by the content items they share.
 
@@ -254,6 +280,7 @@ def match_by_shared_items(
         join_min_overlap: When set, clusters left over may join a continued topic (`join_split_clusters`).
         join_min_cos: Cosine guard of the join; None disables it.
         centroids: Cluster centroids, required when `join_min_cos` is set.
+        recency: Topic recency for `item_owners`; None keeps the smallest-topic-ID rule.
 
     Returns:
         One match per cluster, ordered by label; `similarity` holds the overlap.
@@ -263,7 +290,7 @@ def match_by_shared_items(
     """
 
     labels = sorted(cluster_items)
-    pairs = shared_item_pairs(cluster_items, topic_items, min_overlap=min_overlap)
+    pairs = shared_item_pairs(cluster_items, topic_items, min_overlap=min_overlap, recency=recency)
     chosen: dict[int, str] = {}
     primary: dict[str, int] = {}
     overlap_of = {(label, topic_id): overlap for _count, overlap, label, topic_id in pairs}
@@ -316,9 +343,7 @@ def guard_merged_clusters(
 
     if min_items <= 0:
         return {}
-    owner: dict[str, str] = {}
-    for topic_id in sorted(topic_items, key=lambda key: (recency.get(key, ""), key)):
-        owner.update(dict.fromkeys(topic_items[topic_id], topic_id))
+    owner = item_owners(topic_items, recency)
     guarded: dict[int, dict[str, str]] = {}
     for label in sorted(cluster_items):
         items = cluster_items[label]

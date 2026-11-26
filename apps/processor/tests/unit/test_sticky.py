@@ -18,6 +18,7 @@ from trend_processor.rematch import (
 from trend_processor.sticky import (
     GuardSetting,
     StickySetting,
+    guard_setting,
     guarded_replay,
     item_fates,
     merge_events,
@@ -135,6 +136,17 @@ class GuardReplayTests(unittest.TestCase):
         self.assertEqual({owner[f"l{n}"] for n in range(25)}, {laos})
         self.assertEqual({owner[f"w{n}"] for n in range(30)} | {owner[f"n{n}"] for n in range(5)}, {labour})
         self.assertEqual((result.guarded_clusters["run-1"], result.kept_topics["run-1"]), (1, 1))
+
+    def test_guard_entries_parse_with_optional_join(self) -> None:
+        """`--guards` accepts items:share over the deploy join, or items:share:join:join_cos over another one."""
+
+        self.assertEqual(guard_setting("30:0.3", "recent"), GuardSetting(guard_items=30, guard_share=0.3, owner="recent"))
+        custom = guard_setting("30:0.3:0.5:0.4", "recent")
+        self.assertEqual((custom.join_overlap, custom.join_cos), (0.5, 0.4))
+        self.assertEqual(custom.name, "guard:items=30,share=0.3,join=0.5,join_cos=0.4,owner=recent")
+        self.assertEqual(guard_setting("30:0.3").name, "guard:items=30,share=0.3")
+        with self.assertRaises(ValueError):
+            guard_setting("30:0.3:0.5")
 
     def test_small_share_is_not_a_merge(self) -> None:
         """Below the guard thresholds the cluster follows the matcher, as in the pipeline."""
