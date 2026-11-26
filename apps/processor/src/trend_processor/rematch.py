@@ -70,6 +70,8 @@ class RematchSetting:
             this run (a split half looks like its sibling); None skips the check.
         join_union: True stores the items and centroid of every cluster of the topic; False keeps only
             the cluster that kept the topic, so joined clusters cannot grow the topic for later runs.
+        owner: Which candidate owns an item several candidates list (plan v0.7 section 3.11): ``id``
+            (smallest topic ID, the pipeline rule), ``recent`` (seen last) or ``oldest`` (created first).
     """
 
     mode: str
@@ -80,6 +82,7 @@ class RematchSetting:
     anchor_min: float | None = None
     join_min_cos: float | None = None
     join_union: bool = True
+    owner: str = "id"
 
     @property
     def name(self) -> str:
@@ -92,6 +95,8 @@ class RematchSetting:
                   if value is not None]
         if not self.join_union:
             extras.append("no_union")
+        if self.owner != "id":
+            extras.append(f"owner={self.owner}")
         return ",".join([f"shared_items:min_overlap={self.min_overlap:g}", *extras])
 
     @property
@@ -99,7 +104,31 @@ class RematchSetting:
         """Return True when a round 2 knob is set."""
 
         return (any(value is not None for value in (self.join_overlap, self.supersede_share, self.anchor_min, self.join_min_cos))
-                or not self.join_union)
+                or not self.join_union or self.owner != "id")
+
+
+def owner_recency(times: Mapping[str, tuple[datetime, datetime]], rule: str) -> dict[str, str] | None:
+    """Build the `item_owners` ordering key of a replay's candidates for one owner rule.
+
+    Args:
+        times: ``(created_at, last_seen)`` per candidate topic ID.
+        rule: ``id`` (None: smallest topic ID), ``recent`` (seen last wins) or ``oldest`` (created first wins).
+
+    Returns:
+        Sortable key per topic ID, where the higher key owns the item; None for ``id``.
+
+    Raises:
+        ValueError: Unknown rule.
+    """
+
+    if rule == "id":
+        return None
+    if rule == "recent":
+        return {topic_id: last_seen.isoformat() for topic_id, (_created, last_seen) in times.items()}
+    if rule == "oldest":
+        # Earlier creation must sort higher: invert the timestamp into a fixed-width, non-negative number.
+        return {topic_id: f"{1e11 - created.timestamp():016.3f}" for topic_id, (created, _seen) in times.items()}
+    raise ValueError(f"unknown owner rule: {rule}")
 
 
 @dataclass(frozen=True)
@@ -275,7 +304,9 @@ def _extended_match(run: StoredRun, items: Mapping[int, frozenset[str]], centroi
     `primary` receives, per continued topic, the cluster that kept it in the one-to-one pass.
     """
 
-    pairs = shared_item_pairs(items, {topic_id: topics[topic_id].items for topic_id in candidates}, min_overlap=setting.min_overlap)
+    recency = owner_recency({topic_id: (topics[topic_id].created_at, topics[topic_id].last_seen) for topic_id in candidates}, setting.owner)
+    pairs = shared_item_pairs(items, {topic_id: topics[topic_id].items for topic_id in candidates}, min_overlap=setting.min_overlap,
+                              recency=recency)
     if setting.anchor_min is not None and mean is not None:
         pairs = [pair for pair in pairs
                  if float(centred(centroids[pair[2]], mean) @ topics[pair[3]].anchor) >= setting.anchor_min]

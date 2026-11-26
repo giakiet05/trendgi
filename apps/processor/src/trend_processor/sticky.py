@@ -29,7 +29,7 @@ from trend_processor.processing.matching import (
     match_by_shared_items,
     new_topic_id,
 )
-from trend_processor.rematch import StoredRun, series_mean
+from trend_processor.rematch import StoredRun, owner_recency, series_mean
 from trend_processor.storage.processing import ASSIGNMENTS, RUN_DOCUMENTS
 
 OUTLIER_LABEL = -1
@@ -182,6 +182,7 @@ class GuardSetting:
         join_cos: `topic_join_min_cos`; None skips the cosine guard of the join.
         guard_items: Minimum items of a topic in a cluster for the topic to count as merged.
         guard_share: Minimum share of the cluster from that topic for it to count as merged.
+        owner: Owner rule of matching, as `RematchSetting.owner` (plan v0.7 section 3.11).
     """
 
     min_overlap: float = 0.2
@@ -189,12 +190,13 @@ class GuardSetting:
     join_cos: float | None = 0.5
     guard_items: int = 20
     guard_share: float = 0.2
+    owner: str = "id"
 
     @property
     def name(self) -> str:
         """Return a short label such as `guard:items=20,share=0.2`."""
 
-        return f"guard:items={self.guard_items},share={self.guard_share:g}"
+        return f"guard:items={self.guard_items},share={self.guard_share:g}" + (f",owner={self.owner}" if self.owner != "id" else "")
 
 
 @dataclass
@@ -236,12 +238,15 @@ def guarded_replay(runs: Sequence[StoredRun], setting: GuardSetting) -> GuardRes
         live = sorted(topic_id for topic_id, topic in state.items() if topic.last_seen >= since)
         cluster_items = {cluster.label: frozenset(row["content_item_id"] for row in cluster.rows) for cluster in run.clusters}
         topic_items = {topic_id: items_of[topic_id] for topic_id in live}
+        recency = {topic_id: state[topic_id].last_seen.isoformat() for topic_id in live}
         matches = match_by_shared_items(cluster_items, topic_items, min_overlap=setting.min_overlap, run_id=run.run_id,
                                         join_min_overlap=setting.join_overlap, join_min_cos=setting.join_cos,
-                                        centroids={cluster.label: cluster.centroid for cluster in run.clusters})
+                                        centroids={cluster.label: cluster.centroid for cluster in run.clusters},
+                                        recency=owner_recency({topic_id: (state[topic_id].created_at, state[topic_id].last_seen)
+                                                               for topic_id in live}, setting.owner))
         chosen = {match.label: match.topic_id for match in matches}
         moved = guard_merged_clusters(cluster_items, topic_items, chosen,
-                                      recency={topic_id: state[topic_id].last_seen.isoformat() for topic_id in live},
+                                      recency=recency,
                                       min_items=setting.guard_items, min_share=setting.guard_share)
         rows = [{**row, "topic_id": moved.get(cluster.label, {}).get(row["content_item_id"], chosen[cluster.label])}
                 for cluster in run.clusters for row in cluster.rows]
