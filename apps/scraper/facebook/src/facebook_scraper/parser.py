@@ -15,6 +15,7 @@ from typing import Iterator
 from urllib.parse import urlsplit
 from uuid import uuid7
 
+from scraper_shared.media import image_reference
 from trend_contracts import (
     RAW_POST_SCHEMA_VERSION,
     ContentType,
@@ -151,6 +152,9 @@ def video_page_story(objects: list[object], video_id: str) -> dict | None:
     if not isinstance(post_id, str) or not post_id.isdecimal():
         return None
     owner = media.get("owner") if isinstance(media.get("owner"), dict) else {}
+    # The player copy of the same Video node carries the poster frame; the metadata copy does not.
+    poster = next((node["preferred_thumbnail"] for value in objects for node in _walk(value)
+                   if node.get("__typename") == "Video" and node.get("id") == video_id and isinstance(node.get("preferred_thumbnail"), dict)), None)
     message = _first(_get(creation, "comet_sections", "message"), "message")
     feedback = next((node for value in objects for node in _walk(value) if "video_view_count_renderer" in node), {})
     plays = _get(feedback, "video_view_count_renderer", "feedback", "play_count")
@@ -160,7 +164,7 @@ def video_page_story(objects: list[object], video_id: str) -> dict | None:
     return {
         "__typename": "Story", "post_id": post_id, "creation_time": created,
         "actors": [{"__typename": owner.get("__typename"), "id": owner.get("id"), "name": owner.get("name")}],
-        "attachments": [{"media": {"__typename": "Video"}}],
+        "attachments": [{"media": {"__typename": "Video", "id": video_id, "preferred_thumbnail": poster}}],
         "comet_sections": {
             "content": {"story": {"message": message if isinstance(message, dict) else None}},
             # The header carries delegate_page / verified badge data used to classify the author.
@@ -171,14 +175,15 @@ def video_page_story(objects: list[object], video_id: str) -> dict | None:
 
 
 def _walk(value: object) -> Iterator[dict]:
-    """Yield every dictionary below a JSON value, depth first."""
+    """Yield every dictionary below a JSON value, depth first in document order."""
 
     stack = [value]
     while stack:
         current = stack.pop()
         if isinstance(current, dict):
             yield current
-        stack.extend(_children(current))
+        # Reversed so the stack pops children in document order (album photos keep their order).
+        stack.extend(reversed(list(_children(current))))
 
 
 def _get(value: object, *path: str | int) -> object:
@@ -219,11 +224,18 @@ def _metrics(story: dict) -> dict[str, int | None]:
     """Return the observed counters of a post; unobserved counters stay None."""
 
     feedback = _summary_feedback(story)
-    return {"views": _count(_get(feedback, "video_view_count")),
-            "likes": _count(_get(feedback, "reaction_count", "count")),
-            "comments": _count(_get(feedback, "comment_rendering_instance", "comments", "total_count")),
-            "shares": _count(_get(feedback, "share_count", "count")),
-            "reposts": None, "quotes": None, "saves": None}
+    # Logged out the counters sit on the summary feedback; signed in (the "modern" renderer) each action
+    # button (react, comment, share) carries its own feedback with the counter, so both are searched.
+    sources = [feedback, *(_get(renderer, "feedback") for renderer in (_get(feedback, "adaptive_ufi_action_renderers") or []))]
+
+    def first(*path: str) -> int | None:
+        """Return the first observed counter along ``path`` among the feedback sources."""
+
+        return next((value for source in sources if (value := _count(_get(source, *path))) is not None), None)
+
+    return {"views": first("video_view_count"), "likes": first("reaction_count", "count"),
+            "comments": first("comment_rendering_instance", "comments", "total_count"),
+            "shares": first("share_count", "count"), "reposts": None, "quotes": None, "saves": None}
 
 
 def _message(story: dict) -> str | None:
@@ -253,6 +265,68 @@ def _is_video(story: dict) -> bool:
 
     return any(node.get("__typename") == "Video" for attachment in _get(story, "attachments") or []
                for node in _walk(attachment))
+
+
+# Preferred image fields of one media node, largest first. Photos expose viewer_image (full size) and
+# image (feed size); videos expose image as their poster frame; link previews use large_share_image.
+_PHOTO_KEYS = ("viewer_image", "photo_image", "image")
+_VIDEO_KEYS = ("preferred_thumbnail", "image")
+_SHARE_KEYS = ("large_share_image", "image")
+
+
+def _uri(node: object, keys: tuple[str, ...]) -> str | None:
+    """Return the first HTTPS image URI stored under ``key.uri`` (or ``key.image.uri``)."""
+
+    for key in keys:
+        value = _get(node, key)
+        uri = _get(value, "uri") or _get(value, "image", "uri")
+        if isinstance(uri, str) and uri.startswith("https://"):
+            return uri
+    return None
+
+
+def media_of(story: dict) -> tuple[list[dict], str | None, str]:
+    """Collect the images a post shows, in display order.
+
+    Photos (single or album) become ``attachment`` references; a video's poster frame and a link
+    preview become ``thumbnail`` references. A text-only post has no media (``[]``, COMPLETE): its
+    coloured background is decoration, not content, and is ignored. An album whose declared size
+    exceeds the photos Facebook rendered is PARTIAL.
+
+    @param story: Story node.
+    @returns: ``(references, thumbnail_url, completeness)``.
+    """
+
+    seen: dict[str, tuple[str, str]] = {}
+    expected = 0
+    for attachment in _get(story, "attachments") or []:
+        declared = _count(_get(attachment, "styles", "attachment", "all_subattachments", "count"))
+        found_here = 0
+        for node in _walk(attachment):
+            media = node.get("media") if isinstance(node.get("media"), dict) else None
+            if media is None:
+                continue
+            kind = media.get("__typename")
+            if kind == "Photo":
+                uri, role = _uri(media, _PHOTO_KEYS), "attachment"
+            elif kind == "Video":
+                uri, role = _uri(media, _VIDEO_KEYS), "thumbnail"
+            else:
+                uri, role = _uri(media, _SHARE_KEYS), "thumbnail"
+            if uri is None:
+                continue
+            identity = media.get("id") if isinstance(media.get("id"), str) else uri
+            if identity not in seen:
+                seen[identity] = (uri, role)
+                found_here += 1
+        expected += max(declared or 0, found_here)
+    positions = {"attachment": 0, "thumbnail": 0}
+    references = []
+    for uri, role in seen.values():
+        references.append(image_reference(uri, role=role, position=positions[role]))
+        positions[role] += 1
+    thumbnail = next((reference["original_url"] for reference in references if reference["role"] == "thumbnail"), None)
+    return references, thumbnail, "PARTIAL" if expected > len(references) else "COMPLETE"
 
 
 def _post_url(story: dict, fallback: str | None) -> str | None:
@@ -350,7 +424,7 @@ def published_at(story: dict) -> str | None:
 
 
 def story_event(story: dict, observed_at: str, rank: int, *, salt: str, seed: str | None = None,
-                query: str | None = None, fallback_url: str | None = None) -> RawPostEvent:
+                query: str | None = None, fallback_url: str | None = None, surface: str | None = None) -> RawPostEvent:
     """Map one Story node to a raw post observation.
 
     @param story: Top-level Story node.
@@ -360,6 +434,7 @@ def story_event(story: dict, observed_at: str, rank: int, *, salt: str, seed: st
     @param seed: Seed Page name when collected from a Page timeline; its actor is kept as a Page.
     @param query: Search phrase when discovered by keyword.
     @param fallback_url: Visited permalink used when the story exposes no URL.
+    @param surface: Collection surface; defaults to ``page_timeline`` for seeds and ``permalink`` for queries.
     @returns: A raw event; callers validate it against the contract.
     @raises ValueError: When the story has no usable identity or URL.
     """
@@ -375,20 +450,22 @@ def story_event(story: dict, observed_at: str, rank: int, *, salt: str, seed: st
     title = _attachment_title(story)
     tags = list(dict.fromkeys(_HASHTAG.findall(text))) if text else []
     counts = _metrics(story)
+    media, thumbnail, completeness = media_of(story)
     metrics = ({"observed_at": observed_at, "method": MetricMethod.PUBLIC_WEB, **counts}
                if any(value is not None for value in counts.values()) else None)
     group = _group(story)
-    specific: dict[str, object] = {"surface": "page_timeline" if seed is not None else "permalink", "result_rank": rank}
+    surface = surface or ("page_timeline" if seed is not None else "permalink")
+    specific: dict[str, object] = {"surface": surface, "result_rank": rank}
     if query is not None:
-        specific["discovered_via"] = "duckduckgo"
+        specific["discovered_via"] = "facebook_search" if surface == "facebook_search" else "duckduckgo"
     if group is not None:
         specific["group"] = group
     return RawPostEvent(
         schema_version=RAW_POST_SCHEMA_VERSION, event_id=str(uuid7()), source=Source.FACEBOOK,
         external_id=story["post_id"], content_type=ContentType.VIDEO if _is_video(story) else ContentType.POST,
         url=url, published_at=published_at(story), collected_at=observed_at,
-        content={"title": title, "text": text, "tags": tags or None, "language": None, "thumbnail_url": None,
-                 "duration_seconds": None, "media": None, "media_completeness": "UNKNOWN"},
+        content={"title": title, "text": text, "tags": tags or None, "language": None, "thumbnail_url": thumbnail,
+                 "duration_seconds": None, "media": media, "media_completeness": completeness},
         author=_author(story, public=seed is not None, salt=salt),
         metrics=metrics,
         discovery={"method": DiscoveryMethod.TARGET_ACCOUNT if seed is not None else DiscoveryMethod.KEYWORD_SEARCH,

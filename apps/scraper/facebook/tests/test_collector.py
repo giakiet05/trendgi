@@ -111,7 +111,8 @@ class FakeMouse:
 
         self.page.scrolls += 1
         if self.page.scroll_bodies:
-            response = FakeResponse("https://www.facebook.com/api/graphql/", self.page.scroll_bodies.pop(0))
+            response = FakeResponse("https://www.facebook.com/api/graphql/", self.page.scroll_bodies.pop(0),
+                                    name=self.page.scroll_operation)
             for handler in list(self.page.handlers):
                 handler(response)
         if self.page.scroll_states:
@@ -139,6 +140,7 @@ class FakePage:
         self.scrolls = 0
         self.has_next = False
         self.fail_dismiss = False
+        self.scroll_operation = "ProfileCometTimelineFeedRefetchQuery"
         self.mouse = FakeMouse(self)
 
     def current_state(self) -> dict:

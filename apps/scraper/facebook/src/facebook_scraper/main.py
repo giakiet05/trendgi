@@ -11,6 +11,7 @@ from scraper_shared.logging import configure_logging, log_event
 from scraper_shared.outcomes import PollExecutionError
 from trend_contracts import HealthStatus, Source
 
+from facebook_scraper.browser import login
 from facebook_scraper.config import (
     keyword_target,
     load_keywords,
@@ -33,12 +34,18 @@ def main() -> int:
     parser.add_argument("--page", action="append", help="Collect an extra Page by name; combine freely")
     parser.add_argument("--keyword", action="append", help="Search an extra query; combine freely")
     parser.add_argument("--output-dir", type=Path, help="Optional diagnostic JSONL output root")
+    parser.add_argument("--login", action="store_true",
+                        help="Open the persistent profile in a visible window so an operator signs in once (nothing is collected)")
     args = parser.parse_args()
     logger = configure_logging(Source.FACEBOOK)
     publisher = None
     service = None
     try:
         settings = load_settings()
+        if args.login:
+            if args.target or args.page or args.keyword:
+                parser.error("--login cannot be combined with collection targets")
+            return 0 if login(settings, logger) else 1
         seeds = load_seeds(settings.seeds_path)
         keywords = load_keywords(settings.keywords_path)
         selected = list(args.target or [])

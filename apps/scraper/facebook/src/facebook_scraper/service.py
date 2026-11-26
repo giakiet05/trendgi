@@ -30,7 +30,11 @@ from trend_contracts import (
     SourceHealthEvent,
 )
 
-from facebook_scraper.browser import BrowserRuntime, PersistentBrowserRuntime
+from facebook_scraper.browser import (
+    BrowserRuntime,
+    PersistentBrowserRuntime,
+    has_session,
+)
 from facebook_scraper.collector import (
     DelaySampler,
     collect_keyword,
@@ -39,6 +43,7 @@ from facebook_scraper.collector import (
 )
 from facebook_scraper.config import ScraperSettings
 from facebook_scraper.errors import (
+    AuthRequiredError,
     BrowserError,
     CrawlTimeoutError,
     TargetUnavailableError,
@@ -183,9 +188,7 @@ class FacebookScraperService:
         failed = 0
         completed = 0
         fatal: BrowserError | None = None
-        # Facebook events carry no media yet: archiving would only mark every post media-incomplete and turn a
-        # clean poll DEGRADED, so polls never archive until the parser extracts images.
-        archiver = None
+        archiver = self._archiver if command is None or settings.download_images else None
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
                               make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
 
@@ -203,6 +206,9 @@ class FacebookScraperService:
             """Collect every selected target on the runtime-owned page."""
 
             nonlocal failed, completed
+            if settings.auth_mode == "session" and not has_session(page):
+                # Session mode never falls back to logged-out collection and never signs in again by itself.
+                raise AuthRequiredError("The Facebook profile holds no signed-in session; run --login", code="SESSION_MISSING")
             for index, name in enumerate(names):
                 deadline.remaining()
                 if index:
