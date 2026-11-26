@@ -43,6 +43,10 @@ Ca gốc ở run cuối của `bt-66k-v07r3`: cụm 487 bài gồm 257 bài củ
   - Counter `clusters_guarded`, `topics_kept_by_guard`.
   - Tham số snapshot: `topic_guard_min_items` (mặc định **0 = tắt**) và `topic_guard_min_share` (mặc định 0,3). Env `PROCESSING_TOPIC_GUARD_MIN_ITEMS`, `PROCESSING_TOPIC_GUARD_MIN_SHARE`; form Configuration có hai field "Merge guard posts" và "Merge guard share". Snapshot cũ không có field thì hành vi như cũ.
   - `lab rematch --guards` gọi chung `guard_merged_clusters`, nên lab và pipeline không lệch logic.
+- **Ghép cũng dùng chủ gần nhất (Kiệt chốt 26/11, [lab owner](../../experiments/trend-detection/reports/match-v07-owner/REPORT.md), [lab owner + join](../../experiments/trend-detection/reports/match-v07-owner-join/REPORT.md)):** `match_run` truyền cùng `recency` cho `match_by_shared_items`.
+  - Trước đó, bài nằm trong thành viên lần cuối của nhiều topic được tính cho topic có ID nhỏ nhất. ID sinh từ run ID, nên cùng bộ cụm cho 70, 76 hoặc 80 topic tuỳ series.
+  - Với chủ gần nhất, ba series 66k cho kết quả giống hệt nhau.
+  - Kèm theo, `PROCESSING_TOPIC_JOIN_MIN_COS` hạ từ 0,5 xuống 0,4 để bù số topic tăng. Phát lại `bt-66k-v07r6` với guard 30/0,3: 80 topic (so với 74 của luật `id` + cos 0,5); topic bị nuốt 43 (52); đổi topic chính 13 (15); drift share 0,107 (0,118); phát hiện giữ nguyên.
 - **Đo gộp trong lab:** `lab rematch` ghi `merges.csv` và các cột `merge_clusters`, `swallowed_topics` (topic bị mất quá nửa số bài nó mang vào cụm gộp) cho mọi cấu hình. `--stored` đo chính assignment của một series backtest, không phát lại.
 
 ## Hệ quả
