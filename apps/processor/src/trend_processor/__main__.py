@@ -108,6 +108,9 @@ def _parser() -> argparse.ArgumentParser:
     lab_rematch.add_argument("--sticky", default="none",
                              help="Sticky membership (plan v0.7 section 3.9): comma-separated join shares for items without a topic, "
                                   "`none` skips it.")
+    lab_rematch.add_argument("--owners", default="id",
+                             help="Comma list of item owner rules for shared_items and guard settings: id (smallest topic ID, "
+                                  "current pipeline), recent (topic seen last), oldest (topic created first); plan v0.7 3.11.")
     lab_rematch.add_argument("--stored", action="store_true",
                              help="Also measure the series' own stored assignments (no replay), e.g. a series run with the merge guard.")
     lab_rematch.add_argument("--guards", default="none",
@@ -578,16 +581,21 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
         return [None if part.strip().lower() == "none" else float(part) for part in raw.split(",") if part.strip()] or [None]
 
     unions = [part.strip().lower() != "no" for part in args.join_union.split(",") if part.strip()] or [True]
+    owners = [part.strip().lower() for part in args.owners.split(",") if part.strip()] or ["id"]
+    if any(owner not in {"id", "recent", "oldest"} for owner in owners):
+        logger.error("--owners takes id, recent and/or oldest")
+        return EXIT_INVALID
     shared = [RematchSetting("shared_items", min_overlap=overlap, join_overlap=join, supersede_share=supersede, anchor_min=anchor,
-                             join_min_cos=join_cos, join_union=union)
+                             join_min_cos=join_cos, join_union=union, owner=owner)
+              for owner in owners
               for overlap in numbers(args.min_overlaps) for join in optional(args.join_overlaps)
               for supersede in optional(args.supersede_shares) for anchor in optional(args.anchors)
               for join_cos in optional(args.join_cos) for union in unions
               if join is not None or (join_cos is None and union)]
     keep = [part.strip().lower() != "no" for part in args.sticky_outliers.split(",") if part.strip()] or [True]
     sticky = [StickySetting(share, keep_outliers=outliers) for share in optional(args.sticky) if share is not None for outliers in keep]
-    guards = [GuardSetting(guard_items=int(part.split(":")[0]), guard_share=float(part.split(":")[1]))
-              for part in args.guards.split(",") if part.strip() and part.strip().lower() != "none"]
+    guards = [GuardSetting(guard_items=int(part.split(":")[0]), guard_share=float(part.split(":")[1]), owner=owner)
+              for owner in owners for part in args.guards.split(",") if part.strip() and part.strip().lower() != "none"]
     settings_to_try = ([RematchSetting("centroid", threshold=value) for value in numbers(args.thresholds)] + shared + sticky + guards
                        + (["stored"] if args.stored else []))
     if not settings_to_try:
