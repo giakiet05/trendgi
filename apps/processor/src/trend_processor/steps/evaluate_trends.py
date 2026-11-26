@@ -84,6 +84,8 @@ class TrendState:
         inactive_streak: Inactive streak before this run.
         created_at: Evaluation time the trend was created at.
         lifecycle: Lifecycle v2 state before this run; None for a trend that never ran v2.
+        scope_before_open: Topic scope analyzed before the trend opened (`GENERAL` marks a container topic,
+            ADR-0027); None when the topic was new or the trend predates the field.
     """
 
     id: str
@@ -92,6 +94,7 @@ class TrendState:
     inactive_streak: int
     created_at: datetime | None = None
     lifecycle: LifecycleState | None = None
+    scope_before_open: str | None = None
 
 
 def trends_before_run(db: Database, run_id: str, namespace: str | None = None
@@ -127,7 +130,8 @@ def trends_before_run(db: Database, run_id: str, namespace: str | None = None
         status = row["status_before"] if mine else row["status"]
         streak = row["inactive_streak_before"] if mine else row.get("inactive_streak", 0)
         lifecycle = LifecycleState.from_document((row.get("lifecycle_before") or {}) if mine else row)
-        state = TrendState(row["_id"], row["topic_id"], status, streak, _aware(row.get("created_at")), lifecycle)
+        state = TrendState(row["_id"], row["topic_id"], status, streak, _aware(row.get("created_at")), lifecycle,
+                           row.get("scope_before_open"))
         if status in OPEN_TREND_STATUSES:
             open_by_topic[row["topic_id"]] = state
         elif status in CLOSED_TREND_STATUSES:
@@ -183,6 +187,23 @@ def general_streak(scopes: list[str | None]) -> int:
             break
         streak += 1
     return streak
+
+
+def scope_before(db: Database, topic_id: str, evaluated_at: datetime) -> str | None:
+    """Return the topic's latest analyzed scope before T, ignoring analyses written by this run.
+
+    Args:
+        db: Processor database.
+        topic_id: Topic.
+        evaluated_at: Evaluation time T of the run opening a trend.
+
+    Returns:
+        The scope, or None when the topic had no analysis before this run (a new topic).
+    """
+
+    row = db[TOPIC_ANALYSES].find_one({"topic_id": topic_id, "evaluated_at": {"$lt": evaluated_at}},
+                                      projection={"scope": 1}, sort=[("evaluated_at", -1)])
+    return row.get("scope") if row else None
 
 
 def general_streaks(db: Database, topic_ids: list[str], evaluated_at: datetime, limit: int) -> dict[str, int]:
@@ -306,6 +327,11 @@ class EvaluateTrendsStep:
                 # often noise, plan v0.7 round 1); a user's GENERAL category ends it at once.
                 scope_ends = scope_blocked and (general_end <= 1 or gate.scope_override == GENERAL_SCOPE
                                                 or streaks.get(topic_id, 0) >= general_end)
+                # A trend opened on an event inside a topic that was already GENERAL (a container) ends at the first
+                # GENERAL again: the event left and the container is no trend (ADR-0027, lab drift-v07).
+                state_before = open_trends.get(topic_id)
+                drifted = (scope_blocked and not scope_ends and state_before is not None
+                           and state_before.scope_before_open == GENERAL_SCOPE)
                 detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
                                            totals=totals, flagged=analysis.get("flagged"), scope=scope)
@@ -345,10 +371,10 @@ class EvaluateTrendsStep:
                     status, reasons = "DISMISSED", ["MANUAL_HIDDEN"]
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="DISMISSED")
-                elif scope_ends and state is not None and status in OPEN_TREND_STATUSES:
+                elif (scope_ends or drifted) and state is not None and status in OPEN_TREND_STATUSES:
                     # The topic was re-analyzed as GENERAL while its trend was open (topic drift, plan v0.7 T3).
-                    status, reasons = "ENDED", ["SCOPE_GENERAL"]
-                    counts["trends_ended_scope_general"] += 1
+                    status, reasons = "ENDED", ["SCOPE_GENERAL" if scope_ends else "TOPIC_DRIFTED"]
+                    counts["trends_ended_scope_general" if scope_ends else "trends_ended_topic_drifted"] += 1
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
                 elif scope_blocked and state is not None and status in OPEN_TREND_STATUSES:
@@ -388,6 +414,7 @@ class EvaluateTrendsStep:
                                                                                          "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace,
+                                                                                         "scope_before_open": scope_before(db, topic_id, evaluated_at),
                                                                                          "topic_at_open": topic_at_open(topic, scope)}}, upsert=True))
                     else:
                         # Never overwrite a trend a user dismissed while this run was evaluating.

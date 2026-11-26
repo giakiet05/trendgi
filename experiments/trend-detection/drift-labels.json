@@ -1,0 +1,8 @@
+[
+  {"match": "ECCO", "expect": "close"},
+  {"match": "Quán Nhà Haha", "expect": "close"},
+  {"match": "BIGBANG", "expect": "live"},
+  {"match": "Halloween", "expect": "live"},
+  {"match": "Olympia", "expect": "live"},
+  {"match": "iPhone Duo", "expect": "live"}
+]

@@ -240,6 +240,41 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(counts["trends_ended_scope_general"], 1)
         self.assertEqual(self.db[TRENDS].find_one({"_id": trend["_id"]})["status"], "ENDED")
 
+    def test_container_trend_ends_at_first_general(self) -> None:
+        """A trend opened on an event inside an already GENERAL topic ends at the first GENERAL again (TOPIC_DRIFTED, ADR-0027).
+
+        A trend on a topic that was not GENERAL before opening still waits for `general_end_analyses` analyses.
+        """
+
+        at = T + timedelta(days=120)
+
+        def analysed(topic: str, run_id: str, when: datetime, scope: str) -> None:
+            """Record an analysis of the topic as ANALYZE_TOPICS would."""
+
+            self.db[TOPICS].update_one({"_id": topic}, {"$set": {"analysis": {"scope": scope, "flagged": False, "name": topic}}}, upsert=True)
+            self.db[TOPIC_ANALYSES].insert_one({"_id": f"{topic}:{run_id}", "topic_id": topic, "run_id": run_id, "evaluated_at": when,
+                                                "scope": scope})
+
+        # The container was GENERAL before; an event inside it is analyzed as EVENT when the trend opens.
+        analysed("container", "c-prev", at - timedelta(hours=6), "GENERAL")
+        self.seed_run("c-0", at, {"container": 30, "plain": 30})
+        analysed("container", "c-0", at, "EVENT")
+        analysed("plain", "c-0", at, "EVENT")
+        self.evaluate("c-0", at, general_end_analyses=2)
+        container = self.db[TRENDS].find_one({"topic_id": "container"})
+        plain = self.db[TRENDS].find_one({"topic_id": "plain"})
+        self.assertEqual((container["scope_before_open"], plain["scope_before_open"]), ("GENERAL", None))
+
+        later = at + timedelta(hours=6)
+        analysed("container", "c-1", later, "GENERAL")
+        analysed("plain", "c-1", later, "GENERAL")
+        self.seed_run("c-1", later, {"container": 60, "plain": 60})
+        counts = self.evaluate("c-1", later, general_end_analyses=2)
+        self.assertEqual(self.db[TRENDS].find_one({"_id": container["_id"]})["status"], "ENDED")
+        self.assertIn("TOPIC_DRIFTED", self.db[TREND_OBSERVATIONS].find_one({"trend_id": container["_id"], "run_id": "c-1"})["reasons"])
+        self.assertEqual((counts["trends_ended_topic_drifted"], counts.get("trends_ended_scope_general", 0)), (1, 0))
+        self.assertNotEqual(self.db[TRENDS].find_one({"_id": plain["_id"]})["status"], "ENDED")
+
 
 if __name__ == "__main__":
     unittest.main()

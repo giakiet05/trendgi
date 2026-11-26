@@ -1,6 +1,6 @@
 # ADR-0027: Trend giữ câu chuyện lúc mở, topic được phép trôi
 
-> Status: Accepted (phần 1), Proposed (phần 2)<br>
+> Status: Accepted<br>
 > Date: 2026-11-26<br>
 > Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (vòng đời, `SCOPE_GENERAL`), [ADR-0026](0026-topic-merge-guard.md) (merge guard), [v0.7.0-plan.md](../v0.7.0-plan.md) mục 3.11
 
@@ -38,13 +38,13 @@ Trước ADR này, trend không có danh tính riêng:
 - **Collection `trend_analyses`:** mỗi lần phân tích trend là một record (`{trend_id}:{run_id}`), gồm title, summary, key events, risk, sentiment, `model_title`, `identity_locked_run_id` và lý do phân tích. Chạy lại cùng run thì thay record, không thêm. Reset analytics của server xoá collection này theo run, giống `topic_analyses`.
 - Thành viên lúc mở không cần lưu riêng: đọc từ `topic_assignments` của `created_by_run_id`.
 
-### Phần 2: đóng trend khi câu chuyện rời topic (chưa làm)
+### Phần 2: đóng trend khi câu chuyện rời topic thùng chứa (đã làm)
 
-- Lý do đóng mới: `TOPIC_DRIFTED`, dựa trên hai tín hiệu:
-  - Phần thành viên hiện tại của topic còn thuộc câu chuyện lúc mở.
-  - Topic quay về GENERAL; nếu ngay trước lúc mở topic đã là GENERAL thì đóng ngay, không chờ k = 2.
-- Ngưỡng chốt bằng lab trên trend đã lưu: ECCO và Quán Nhà Haha phải đóng; BIGBANG, Halloween, Olympia, iPhone Duo phải sống nguyên.
-- Phải đo trên kết quả MATCH tái lập được, nên chờ Kiệt chốt luật chủ của bài (`id` hay `recent`, xem [report owner](../../experiments/trend-detection/reports/match-v07-owner/REPORT.md)).
+- Lab `lab drift` ([report](../../experiments/trend-detection/reports/drift-v07/REPORT.md)) đo trên trend đã lưu ba tín hiệu: phần thành viên còn từ lúc mở, cosine centred giữa centroid hiện tại và centroid lúc mở, và scope.
+  - Hai tín hiệu đầu không tách được nhãn. Ca thùng chứa có centroid lúc mở chính là cái thùng (cosine 0,98), trong khi BIGBANG thấp nhất 0,83. Phần thành viên thì giảm theo cửa sổ ở mọi trend.
+  - Luật scope tách đúng toàn bộ nhãn: ECCO đóng sau 18 giờ, Quán Nhà Haha sau 12 giờ; BIGBANG, Halloween, Olympia và iPhone Duo không bị đóng.
+- **Quyết định:** `EVALUATE_TRENDS` lưu `trends.scope_before_open` (scope phân tích gần nhất trước run mở). Trend đang mở có `scope_before_open = GENERAL` kết thúc với lý do **`TOPIC_DRIFTED`** ở run đầu tiên topic bị chặn vì GENERAL, không chờ `general_end_analyses`. Trend khác vẫn theo `SCOPE_GENERAL` như cũ.
+- Không dùng ngưỡng cosine hay thành viên. Nếu sau này có sự kiện thật bị mất vì không có topic riêng thì mới xét tách cụm con (plan mục 3.11, "Không làm lúc này").
 
 ## Hệ quả
 

@@ -119,6 +119,14 @@ def _parser() -> argparse.ArgumentParser:
                                   "to guard over another join, `none` skips it.")
     lab_rematch.add_argument("--sticky-outliers", default="yes",
                              help="Comma-separated yes/no: whether sticky items stay in their topic while HDBSCAN marks them as outliers.")
+    lab_drift = lab_commands.add_parser("drift", help="Measure stored trends against the story they opened on and replay "
+                                                      "TOPIC_DRIFTED closing rules (plan v0.7 3.11 step 3, read only).")
+    lab_drift.add_argument("--pipeline-series", required=True, help="Backtest series of the pipeline database, read only.")
+    lab_drift.add_argument("--labels", type=Path, default=None,
+                           help='JSON list of {"match": substring of the opening topic name, "expect": "close"|"live"}.')
+    lab_drift.add_argument("--min-cos", default="0.5,0.6,0.7,0.8", help="Comma-separated story cosine thresholds to replay.")
+    lab_drift.add_argument("--confirm", default="1,2", help="Comma-separated consecutive runs below the threshold needed to close.")
+    lab_drift.add_argument("--output", type=Path, required=True, help="Report directory (points.csv, rules.csv).")
     lab_view = lab_commands.add_parser("view", help="Render a lab series' topics and trends into one static HTML page.")
     lab_view.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
     lab_view.add_argument("--output", type=Path, required=True, help="HTML file to write.")
@@ -366,6 +374,9 @@ def _lab(args: argparse.Namespace) -> int:
             return _lab_rematch(args, settings if args.pipeline_series else lab_settings(settings, target))
         if args.lab_command == "view":
             return _lab_view(args, lab_settings(settings, target))
+        if args.lab_command == "drift":
+            # Reads the pipeline database only.
+            return _lab_drift(args, settings)
         if args.lab_command == "waves":
             return _lab_waves(args, lab_settings(settings, target))
         if args.lab_command == "lifecycle":
@@ -535,6 +546,42 @@ def _lab_view(args: argparse.Namespace, settings: object) -> int:
     args.output.write_text(render_view(view), encoding="utf-8")
     _print({"series": name, "runs": len(view.run_times), "topics": len(view.topics), "trends": len(view.trends),
             "output": str(args.output)})
+    return EXIT_OK
+
+
+def _lab_drift(args: argparse.Namespace, settings: object) -> int:
+    """Write per-run story signals of a series' trends and, per closing rule, when each trend would close."""
+
+    from trend_processor.backtest import write_csv
+    from trend_processor.drift_lab import drift_close_hours, load_trend_stories
+    from trend_processor.storage.mongo import connect
+
+    labels = json.loads(args.labels.read_text(encoding="utf-8")) if args.labels else []
+    with connect(settings.mongo) as client:
+        stories = load_trend_stories(client[settings.mongo.database], args.pipeline_series, labels)
+    args.output.mkdir(parents=True, exist_ok=True)
+    write_csv(args.output / "points.csv", [
+        {"trend_id": story.trend_id, "title": story.title, "expect": story.expect, "evaluated_at": point.evaluated_at.isoformat(),
+         "hours": round(point.hours, 1), "members": point.members, "item_share": round(point.item_share, 3),
+         "story_cos": None if point.story_cos is None else round(point.story_cos, 3), "scope": point.scope}
+        for story in stories for point in story.points])
+    rules = [(None, 1, True)] + [(float(cos), int(confirm), general) for cos in args.min_cos.split(",") if cos.strip()
+                                 for confirm in args.confirm.split(",") if confirm.strip() for general in (False, True)]
+    rows = []
+    for story in stories:
+        stored_hours = None if story.closed_at is None else round((story.closed_at - story.opened_at).total_seconds() / 3600, 1)
+        row = {"trend_id": story.trend_id, "title": story.title, "expect": story.expect, "status": story.status,
+               "scope_before_open": story.scope_before_open, "stored_close_hours": stored_hours,
+               "min_story_cos": min((p.story_cos for p in story.points if p.story_cos is not None and p.hours > 0), default=None)}
+        for cos, confirm, general in rules:
+            name = ("general" if cos is None else f"cos<{cos:g}x{confirm}" + ("+general" if general else ""))
+            hours = drift_close_hours(story, min_cos=cos, general_container=general, confirm=confirm)
+            row[name] = None if hours is None else round(hours, 1)
+        rows.append(row)
+    write_csv(args.output / "rules.csv", rows)
+    _print({"trends": len(stories), "labelled": sum(story.expect is not None for story in stories), "output": str(args.output),
+            "trends_detail": [{key: row[key] for key in ("title", "expect", "status", "scope_before_open", "min_story_cos")}
+                              for row in rows]})
     return EXIT_OK
 
 

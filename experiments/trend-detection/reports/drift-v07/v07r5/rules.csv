@@ -1,0 +1,13 @@
+trend_id,title,expect,status,scope_before_open,stored_close_hours,min_story_cos,general,cos<0.3x1,cos<0.3x1+general,cos<0.3x2,cos<0.3x2+general,cos<0.4x1,cos<0.4x1+general,cos<0.4x2,cos<0.4x2+general,cos<0.5x1,cos<0.5x1+general,cos<0.5x2,cos<0.5x2+general,cos<0.6x1,cos<0.6x1+general,cos<0.6x2,cos<0.6x2+general
+9fdbd674-0471-5497-a1b4-23eca7bf1bca,Tranh luận về đề xuất hiến tạng ở người dưới 18 tuổi,,FALLING,NEW,,0.9589434862136841,,,,,,,,,,,,,,,,,
+9cad71e6-152a-5ed9-82c4-7300eacb7c1c,iPhone Duo mở bán và gây tranh luận,live,ENDED,EVENT,42.0,0.9963378310203552,,,,,,,,,,,,,,,,,
+f81cbc01-bd7c-52de-946c-1a3e48c60e12,Vé concert BIGBANG tại Mỹ Đình,live,ENDED,EVENT,60.0,0.9455803632736206,,,,,,,,,,,,,,,,,
+2023f857-c5ad-58ca-b7c6-dcd180740b94,Concert BIGBANG tại sân Mỹ Đình,live,FALLING,NEW,,0.8289348483085632,,,,,,,,,,,,,,,,,
+5e8967f5-4ef2-5b80-a7a7-f4d9cc9d020e,BIGBANG World Tour tại Mỹ Đình,live,DISMISSED,NEW,24.0,0.976345419883728,,,,,,,,,,,,,,,,,
+7d2c32f6-961f-5f83-b00c-9112936ef3e5,Show thực tế Quán Nhà Haha,close,ENDED,GENERAL,30.0,0.9611223936080933,12.0,,12.0,,12.0,,12.0,,12.0,,12.0,,12.0,,12.0,,12.0
+bccbcfe3-e716-5302-9591-5318f504c2da,Không khí Halloween tại phố Bùi Viện và các điểm vui chơi,live,ENDED,GENERAL,60.0,0.9913374781608582,,,,,,,,,,,,,,,,,
+cd96de93-5785-5fa6-a452-e21b83b9eb03,Chung kết Đường lên đỉnh Olympia 2026,live,ENDED,EVENT,54.0,0.965010404586792,,,,,,,,,,,,,,,,,
+b513e4ea-eeef-5303-aad2-7cf17213b5c0,Bầu cử giữa nhiệm kỳ Mỹ và thế cân bằng Quốc hội,,PEAKED,NEW,,0.9892666935920715,,,,,,,,,,,,,,,,,
+10164d0a-8d18-594d-a176-2285d050794e,Truy bắt phạm nhân trốn Trại giam A2,,PEAKED,EVENT,,0.9944844245910645,,,,,,,,,,,,,,,,,
+f74168ef-d624-5f6c-a3d9-7667e5c9cc78,"Báo cáo lương, thưởng Tết và việc làm tại ECCO",close,PEAKED,GENERAL,,0.983635425567627,18.0,,18.0,,18.0,,18.0,,18.0,,18.0,,18.0,,18.0,,18.0
+b7830844-e818-501a-be3c-a108d0ad14e6,Chuyến thăm Việt Nam của Chủ tịch Quốc hội Lào,,PEAKED,EVENT,,0.9869078993797302,,,,,,,,,,,,,,,,,
