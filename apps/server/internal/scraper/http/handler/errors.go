@@ -15,6 +15,11 @@ import (
 func writeScraperError(c *gin.Context, logger *slog.Logger, operation string, source model.Source, err error) {
 	var unknownField *httpserver.UnknownJSONFieldError
 	var typeError *httpserver.JSONTypeError
+	if errors.Is(err, httpserver.ErrUnsupportedMediaType) {
+		// A missing or non-JSON Content-Type is the client's mistake, not a server failure (it used to fall through to 500).
+		httpserver.WriteError(c, http.StatusUnsupportedMediaType, httpserver.ErrorCodeMalformedRequest, "The request body must be JSON.", nil)
+		return
+	}
 	if errors.As(err, &unknownField) || errors.As(err, &typeError) || errors.Is(err, httpserver.ErrMalformedJSON) {
 		httpserver.WriteJSONDecodeError(c, err)
 		return

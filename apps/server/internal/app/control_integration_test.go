@@ -119,6 +119,19 @@ func TestAppControlFlow(t *testing.T) {
 		}
 		return result
 	}
+	// No body and no Content-Type (a bare curl -X POST) is a client error, not a 500.
+	bare, err := http.NewRequest("POST", server.URL+"/api/v1/admin/scrapers/runs/"+id+"/cancel", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bareResponse, err := server.Client().Do(bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bareResponse.Body.Close()
+	if bareResponse.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("bare control request: %d", bareResponse.StatusCode)
+	}
 	control("pause", `{}`, 422)
 	control("pause", `{"expected_control_revision":null}`, 422)
 	control("pause", `{"expected_control_revision":-1}`, 422)
