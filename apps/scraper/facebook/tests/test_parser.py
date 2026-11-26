@@ -7,6 +7,7 @@ from facebook_scraper.parser import (
     extract_ssr_json,
     find_stories,
     is_facebook_url,
+    media_of,
     parse_graphql_body,
     pseudonym,
     published_at,
@@ -152,8 +153,45 @@ class EventMappingTests(unittest.TestCase):
         self.assertEqual(event["published_at"], "2026-11-25T09:17:57Z")
         self.assertEqual((event["metrics"]["views"], event["metrics"]["likes"], event["metrics"]["comments"]), (1267, 2, 0))
         self.assertEqual(event["author"]["display_name"], "Example Video Page")
+        self.assertEqual(event["content"]["thumbnail_url"], "https://scontent.example.fbcdn.net/poster.jpg")
+        self.assertEqual(event["content"]["media_completeness"], "COMPLETE")
         self.assertEqual(video_page_story(objects, "999")["post_id"], "111")
         self.assertIsNone(video_page_story(objects, "123"))
+
+    def test_album_photos_become_ordered_attachments(self) -> None:
+        """A logged-out group album declares three photos but renders two: two attachments, PARTIAL."""
+
+        found = find_stories(extract_ssr_json(fixture("group_permalink.html")))
+        event = story_event(found[0], OBSERVED, 1, salt="s", query="giá vàng")
+        validate_raw_post(event)
+        media = event["content"]["media"]
+        self.assertEqual([(item["role"], item["position"]) for item in media], [("attachment", 0), ("attachment", 1)])
+        self.assertEqual(len({item["original_url"] for item in media}), 2)
+        self.assertTrue(all(item["status"] == "NOT_REQUESTED" for item in media))
+        self.assertEqual(event["content"]["media_completeness"], "PARTIAL")
+        self.assertIsNone(event["content"]["thumbnail_url"])
+
+    def test_link_share_and_text_posts(self) -> None:
+        """A shared link keeps its preview as thumbnail; a text post has no media and is COMPLETE."""
+
+        stories = find_stories(parse_graphql_body(fixture("timeline_graphql.txt")))
+        shared = story_event(stories[0], OBSERVED, 1, salt="s", seed="thanhnien")
+        self.assertEqual([item["role"] for item in shared["content"]["media"]], ["thumbnail"])
+        self.assertEqual(shared["content"]["thumbnail_url"], shared["content"]["media"][0]["original_url"])
+        text_only = story_event(story(), OBSERVED, 1, salt="s", seed="examplepage")
+        self.assertEqual((text_only["content"]["media"], text_only["content"]["media_completeness"]), ([], "COMPLETE"))
+
+    def test_album_larger_than_rendered_is_partial(self) -> None:
+        """A declared album size above the rendered photos is reported as PARTIAL."""
+
+        album = {"attachments": [{"styles": {"attachment": {"all_subattachments": {"count": 5, "nodes": [
+            {"media": {"__typename": "Photo", "id": "1", "image": {"uri": "https://scontent.example.fbcdn.net/1.jpg"}}},
+            {"media": {"__typename": "Photo", "id": "2", "viewer_image": {"uri": "https://scontent.example.fbcdn.net/2.jpg"},
+                       "image": {"uri": "https://scontent.example.fbcdn.net/2-small.jpg"}}}]}}}}]}
+        references, thumbnail, completeness = media_of(album)
+        self.assertEqual([item["original_url"] for item in references],
+                         ["https://scontent.example.fbcdn.net/1.jpg", "https://scontent.example.fbcdn.net/2.jpg"])
+        self.assertEqual((thumbnail, completeness), (None, "PARTIAL"))
 
     def test_counts_come_from_the_post_summary_not_from_comments(self) -> None:
         """A comment's reaction count deeper in the tree never replaces the post's."""

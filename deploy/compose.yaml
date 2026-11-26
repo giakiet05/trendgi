@@ -313,6 +313,9 @@ services:
       FACEBOOK_HEADLESS: "false"
       FACEBOOK_SEARCH_FRESHNESS: ${FACEBOOK_SEARCH_FRESHNESS:-d}
       FACEBOOK_AUTHOR_HASH_SALT: ${FACEBOOK_AUTHOR_HASH_SALT:-socitrend-facebook}
+      # ADR-0028: "session" uses the account an operator signed into once with --login; default stays logged out.
+      FACEBOOK_AUTH_MODE: ${FACEBOOK_AUTH_MODE:-logged_out}
+      FACEBOOK_KEYWORD_SEARCH: ${FACEBOOK_KEYWORD_SEARCH:-auto}
     shm_size: "1gb"
     volumes:
       - facebook-session:/app/session

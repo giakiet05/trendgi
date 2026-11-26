@@ -137,10 +137,11 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.HEALTHY)
         self.assertIn("last_success_at", self.publisher.health[-1])
 
-    def test_image_download_request_does_not_degrade_a_clean_poll(self) -> None:
-        """Posts carry no media yet, so even with an archiver and download_images on, a clean poll stays HEALTHY."""
+    def test_image_download_request_archives_and_text_posts_stay_healthy(self) -> None:
+        """With download_images on, the archiver receives the batch; a post without images is COMPLETE, not degraded."""
 
         archiver = mock.Mock()
+        archiver.archive.return_value = 0
         self.publisher = FakePublisher()
         service = FacebookScraperService(SETTINGS, {}, self.publisher, LOGGER, browser_runtime=FakeRuntime(),
                                          sampler=lambda low, high: low, keywords={}, archiver=archiver)
@@ -154,7 +155,40 @@ class ServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, mock.patch("facebook_scraper.service.collect_page", page):
             result = service.run_poll(None, Path(directory), command=command)
         self.assertEqual(result.status, HealthStatus.HEALTHY)
-        archiver.archive.assert_not_called()
+        archiver.archive.assert_called()
+
+    def test_truncated_albums_stay_healthy_but_failed_images_degrade(self) -> None:
+        """PARTIAL albums keep a poll HEALTHY (counted as incomplete); an image that failed to archive degrades it."""
+
+        def run(status: str) -> HealthStatus:
+            archiver = mock.Mock()
+
+            def archive(records, deadline):
+                for record in records:
+                    record["content"]["media"][0]["status"] = status
+                    if status == "FAILED":
+                        record["content"]["media"][0]["error_code"] = "MEDIA_HTTP_403"
+                return 0
+
+            archiver.archive.side_effect = archive
+            album = event("album")
+            album["content"]["media"] = [{"role": "attachment", "position": 0, "original_url": "https://scontent.example.fbcdn.net/a.jpg",
+                                          "status": "NOT_REQUESTED", "storage": None, "error_code": None}]
+            album["content"]["media_completeness"] = "PARTIAL"
+            service = FacebookScraperService(SETTINGS, {"thanhnien": "thanhnien"}, FakePublisher(), LOGGER, browser_runtime=FakeRuntime(),
+                                             sampler=lambda low, high: low, keywords={}, archiver=archiver)
+
+            def page(page, seed, settings, **kwargs):
+                kwargs["on_event"](album, 0)
+                return [album]
+
+            with mock.patch("facebook_scraper.service.collect_page", page):
+                result = service.run_poll()
+            self.assertEqual(result.media_counts["items_media_incomplete"], 1)
+            return result.status
+
+        self.assertEqual(run("NOT_REQUESTED"), HealthStatus.HEALTHY)
+        self.assertEqual(run("FAILED"), HealthStatus.DEGRADED)
 
     def test_unavailable_or_timed_out_target_fails_alone(self) -> None:
         """One failed target degrades health while the others still publish."""

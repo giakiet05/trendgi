@@ -25,6 +25,12 @@ func TestAppScopedRunFlow(t *testing.T) {
 	var expectedKinds atomic.Value
 	expectedKinds.Store([]string{})
 	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Run creation first asks for the scraper's runtime defaults; without them the server records the
+		// config overrides alone, which is all this test needs.
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
 		kinds := expectedKinds.Load().([]string)
 		var command struct {
 			CommandID string `json:"command_id"`

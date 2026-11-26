@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Container entrypoint of the Facebook scraper.
 #
-# Clears Chrome profile locks left by a killed container, then, unless FACEBOOK_HEADLESS=true,
-# starts a virtual display (Xvfb) for the visible Chrome window and runs the given command with
-# DISPLAY set. There is no VNC viewer: Facebook asks logged-out visitors for no challenge, and the
-# scraper never logs in, so nothing needs a human.
+# Clears Chrome profile locks left by a killed container, then, unless FACEBOOK_HEADLESS=true or a
+# DISPLAY is already given, starts a virtual display (Xvfb) for the visible Chrome window and runs
+# the given command with DISPLAY set. The one-time `--login` runs with the operator's own display.
 set -euo pipefail
 
 # log LEVEL MESSAGE: one JSON line on stderr, matching the scraper's structured logs.
@@ -32,7 +31,8 @@ clear_stale_profile_locks() {
 
 clear_stale_profile_locks
 
-if [[ "${FACEBOOK_HEADLESS:-false}" == "true" ]]; then
+# Headless, or a display handed in by the host (the --login window on an operator's desktop): no Xvfb.
+if [[ "${FACEBOOK_HEADLESS:-false}" == "true" || -n "${DISPLAY:-}" ]]; then
   exec "$@"
 fi
 

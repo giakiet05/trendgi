@@ -94,9 +94,9 @@ class ConfigTests(unittest.TestCase):
         self.assertFalse(settings.headless)
         self.assertEqual(settings.kafka_client_id, "facebook-scraper")
         self.assertFalse(settings.download_images)
-        # The parser has no media yet, so an enabled media archive must not turn image downloads on.
+        # Posts now carry image references, so the shared media switch enables archiving as for other sources.
         with mock.patch.dict(os.environ, {"MEDIA_ARCHIVE_ENABLED": "true"}, clear=True):
-            self.assertFalse(load_settings().download_images)
+            self.assertTrue(load_settings().download_images)
 
     def test_overrides_and_invalid_values(self) -> None:
         """Numbers, booleans and enums are validated and named in errors without their values."""

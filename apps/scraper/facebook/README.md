@@ -1,11 +1,13 @@
 # Facebook scraper
 
-Collects public Facebook posts **without ever logging in** ([ADR-0025](../../../docs/adr/0025-facebook-logged-out-scraper.md), evidence in [docs/facebook-feasibility.md](../../../docs/facebook-feasibility.md)). It follows the same seed + keyword model, private HTTP API, Kafka output and health events as the other scrapers.
+Collects public Facebook posts either **logged out** (default, [ADR-0025](../../../docs/adr/0025-facebook-logged-out-scraper.md)) or with **one account signed into its persistent profile** (`FACEBOOK_AUTH_MODE=session`, [ADR-0028](../../../docs/adr/0028-facebook-signed-in-session-and-images.md)). Evidence in [docs/facebook-feasibility.md](../../../docs/facebook-feasibility.md). It follows the same seed + keyword model, private HTTP API, Kafka output and health events as the other scrapers.
 
 ## How it collects
 
 - **Seed (Page):** opens `https://www.facebook.com/<page>` in one persistent Chrome profile, reads the first post from the server-rendered JSON, closes the dismissable login dialog and scrolls. Further posts arrive in `ProfileCometTimelineFeedRefetchQuery` GraphQL responses. Facebook shows a logged-out visitor roughly 6–11 newest posts per visit, then a login wall without a close button; that wall is the normal stop (`LOGIN_WALL`). Posts older than `FACEBOOK_MAX_AGE_HOURS` (pinned posts) are dropped.
 - **Keyword:** Facebook search is unavailable logged out (HTTP 404) or throttled per IP, so the scraper searches `site:facebook.com <query>` on DuckDuckGo's HTML endpoint with a recency filter, keeps single-post permalinks (Page posts, public group posts, `permalink.php`, videos; reels are skipped), and opens each one logged out to read its server-rendered Story.
+- **Signed in (`session`):** Pages scroll past the logged-out wall up to `FACEBOOK_SEED_LIMIT`, and keywords use Facebook's posts search (`SearchCometResultsPaginatedResultsQuery`, relevance-ranked, so posts older than `FACEBOOK_MAX_AGE_HOURS` are dropped; `auto` falls back to DuckDuckGo when Facebook shows nothing). A missing `c_user` cookie, a login prompt, a login wall or a checkpoint stops the poll with `AUTH_REQUIRED` (`SESSION_MISSING` / `SESSION_EXPIRED`); the scraper never signs in by itself.
+- **Images:** photos and albums become `attachment` media (largest rendition), video posters and link previews `thumbnail` media; text-only posts have `media=[]` (COMPLETE); an album declaring more photos than rendered is PARTIAL. With `MEDIA_ARCHIVE_ENABLED=true` the shared archiver stores them for OCR.
 - **Parsing:** one parser maps `Story` nodes (`post_id`, `creation_time`, message, attachment title, `actors`, group, reaction/comment/share/view counts from the post's own summary) to `RawPostEvent`. Unobserved values stay null.
 - **Personal data:** authors with a `delegate_page` (Pages) and seed Pages keep their name, vanity and ID. Personal accounts keep only a salted one-way pseudonym (`anon:<hash>`) so the processor can still count distinct authors; no name is stored. Group name and ID are kept.
 - **Stops:** Facebook's throttle page (`FACEBOOK_THROTTLED`), HTTP 429, a login/checkpoint redirect (`AUTH_REQUIRED`) and a DuckDuckGo challenge or HTTP 202/403/429 (`SEARCH_BLOCKED`) stop the poll without retry. A removed or mistyped Page (`CONTENT_UNAVAILABLE`), a Page with no readable post, or a keyword whose permalinks never yield a post fail only that target.
@@ -34,9 +36,10 @@ All variables are optional; defaults in parentheses.
 - `FACEBOOK_MAX_AGE_HOURS` (168): seed posts older than this are dropped; `0` disables. Keyword results rely on the search recency filter.
 - `FACEBOOK_SEARCH_FRESHNESS` (`d`): DuckDuckGo date filter `d`, `w`, `m` or empty. `FACEBOOK_SEARCH_PAGES` (2) result pages per keyword. `FACEBOOK_SEARCH_REGION` (`vn-vi`).
 - Pacing ranges (min must not exceed max): `FACEBOOK_INITIAL_WAIT_*` (4–7 s), `FACEBOOK_SCROLL_WAIT_*` (2–4 s), `FACEBOOK_SCROLL_DELTA_*` (900–1500 px), `FACEBOOK_TARGET_DELAY_*` (10–25 s), `FACEBOOK_PERMALINK_DELAY_*` (5–10 s).
-- `FACEBOOK_MAX_SCROLLS` (15), `FACEBOOK_NO_PROGRESS_CHECKS` (3).
+- `FACEBOOK_MAX_SCROLLS` (25), `FACEBOOK_NO_PROGRESS_CHECKS` (3).
 - Budgets: `FACEBOOK_SEED_TIMEOUT_SECONDS` (180), `FACEBOOK_KEYWORD_TIMEOUT_SECONDS` (600), `FACEBOOK_POLL_TIMEOUT_SECONDS` (3600), `FACEBOOK_BROWSER_TIMEOUT_SECONDS` (30).
 - Browser: `FACEBOOK_HEADLESS` (`false`; the entrypoint starts Xvfb), `FACEBOOK_BROWSER_CHANNEL` (`chrome`), `FACEBOOK_TIMEZONE_ID` (`Asia/Ho_Chi_Minh`), `FACEBOOK_SESSION_DIR` (`/app/session`, keep it on a volume so the profile persists).
+- `FACEBOOK_AUTH_MODE` (`logged_out`) or `session`; `FACEBOOK_KEYWORD_SEARCH` (`auto`), `facebook` (session only) or `duckduckgo`; `FACEBOOK_LOGIN_TIMEOUT_SECONDS` (900); `FACEBOOK_DISABLE_GPU` (`false`; set `true` when the login window renders black on a host display).
 - `FACEBOOK_AUTHOR_HASH_SALT`: salt of personal-author pseudonyms; set a deployment-specific value.
 - Kafka: `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_CLIENT_ID`, `KAFKA_DELIVERY_TIMEOUT_SECONDS`.
 
@@ -60,4 +63,26 @@ One CLI poll (needs a reachable Kafka with `raw-facebook` and `source-health`):
 docker run --rm --shm-size=1g -e KAFKA_BOOTSTRAP_SERVERS=kafka:9092 thesis-facebook-scraper:dev python -m facebook_scraper --page thanhnien --keyword "giá vàng" --output-dir /app/tmp
 ```
 
-Test fixtures are trimmed captures of logged-out responses; personal names and IDs were replaced and comments removed.
+## Signing in once (session mode)
+
+The operator signs in by hand in the scraper's own Chrome; credentials never pass through the scraper, the repository or environment files. On a Linux desktop with the local stack (volume `deploy_facebook-session`):
+
+```bash
+docker stop deploy-facebook-scraper-1
+```
+
+```bash
+xhost +si:localuser:$USER
+```
+
+```bash
+docker run --rm -it --ipc=host --shm-size=1g -e DISPLAY=$DISPLAY -e FACEBOOK_HEADLESS=false -e FACEBOOK_DISABLE_GPU=true -v /tmp/.X11-unix:/tmp/.X11-unix -v deploy_facebook-session:/app/session thesis-facebook-scraper:dev python -m facebook_scraper --login
+```
+
+```bash
+xhost -si:localuser:$USER
+```
+
+The command exits once the `c_user` cookie appears (`login_finished`) or after `FACEBOOK_LOGIN_TIMEOUT_SECONDS`. Then set `FACEBOOK_AUTH_MODE=session` and start the scraper again. When a poll reports `SESSION_EXPIRED`, repeat the sign-in. One account = one profile volume; more accounts would mean more profiles and scraper instances.
+
+Test fixtures are trimmed captures of logged-out and signed-in responses; the signed-in account ID, personal names, profile URLs and image URLs were replaced and comments removed.

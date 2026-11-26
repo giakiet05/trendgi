@@ -129,6 +129,44 @@ def raise_for_state(state: PageState) -> None:
         raise TargetUnavailableError("Facebook reports the content as unavailable", code="CONTENT_UNAVAILABLE")
 
 
+# Facebook sets c_user (the account ID) only for a signed-in browser.
+SESSION_COOKIE = "c_user"
+LOGIN_URL = "https://www.facebook.com/login/"
+
+
+def has_session(page: Page) -> bool:
+    """Tell whether the persistent profile currently holds a signed-in Facebook session.
+
+    @param page: Any page of the persistent context.
+    @returns: True when the ``c_user`` cookie is present for facebook.com.
+    """
+
+    return any(cookie.get("name") == SESSION_COOKIE and cookie.get("value")
+               for cookie in page.context.cookies("https://www.facebook.com"))
+
+
+def check_access(page: Page, settings: ScraperSettings) -> PageState:
+    """Classify the current page and stop on anything the configured auth mode cannot handle.
+
+    In session mode a login prompt, a login wall or a missing session cookie means the account was
+    signed out or its session expired; the scraper never signs in again by itself.
+
+    @param page: Browser page after navigation.
+    @param settings: Auth mode.
+    @returns: The page state when collection may continue.
+    @raises AuthRequiredError: For checkpoints, login redirects, or a lost session in session mode.
+    @raises RateLimitedError: For Facebook's throttle page.
+    @raises TargetUnavailableError: For removed, private or mistyped targets.
+    """
+
+    state = classify(snapshot(page))
+    if settings.auth_mode == "session" and state is not PageState.AUTH_REQUIRED and (
+            state in {PageState.LOGIN_PROMPT, PageState.WALLED} or not has_session(page)):
+        raise AuthRequiredError("The Facebook account session is no longer signed in", code="SESSION_EXPIRED")
+    raise_for_state(state)
+    return state
+
+
 def dismiss_login_prompt(page: Page, budget: Deadline) -> bool:
     """Close the dismissable login dialog Facebook shows logged-out visitors.
 
@@ -187,9 +225,60 @@ def launch_options(settings: ScraperSettings, timeout_seconds: float) -> dict[st
         "headless": settings.headless, "locale": "vi-VN", "timezone_id": settings.timezone_id,
         "timeout": timeout_seconds * 1000, "no_viewport": True, "args": [WINDOW_SIZE, SOFTWARE_WEBGL],
     }
+    if settings.disable_gpu:
+        # A host display reached from a container (the --login window) can render black with GPU compositing.
+        options["args"] = ["--disable-gpu", *options["args"]]
     if settings.browser_channel:
         options["channel"] = settings.browser_channel
     return options
+
+
+def login(settings: ScraperSettings, logger: logging.Logger, poll_seconds: float = 2) -> bool:
+    """Open the persistent profile in a visible window so an operator can sign in once.
+
+    The scraper only navigates to the login page and waits; the operator types the credentials and
+    clears any checkpoint in the window. Nothing typed is read, logged or stored by the scraper;
+    the session cookies stay in the profile directory like any browser profile.
+
+    @param settings: Session directory, browser channel and login timeout.
+    @param logger: Structured logger.
+    @param poll_seconds: Interval between session checks.
+    @returns: True when a signed-in session was observed before the window closed or the timeout.
+    @raises ValueError: When run headless (a person cannot use the window).
+    @raises BrowserError: When the profile is in use or Chrome cannot start.
+    """
+
+    if settings.headless:
+        raise ValueError("Login needs a visible browser: set FACEBOOK_HEADLESS=false and a DISPLAY")
+    runtime = PersistentBrowserRuntime(settings, logger)
+    budget = Deadline.after(settings.login_timeout_seconds)
+
+    def wait_for_session(page: Page) -> bool:
+        """Show the login page and poll the cookie jar until signed in, closed or timed out."""
+
+        if not has_session(page):
+            page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=budget.timeout(settings.browser_timeout_seconds) * 1000)
+        log_event(logger, logging.INFO, "login_window_opened", source=Source.FACEBOOK)
+        while True:
+            if page.is_closed():
+                return False
+            if has_session(page) and classify(PageSnapshot(page.url, "", ())) is not PageState.AUTH_REQUIRED:
+                return True
+            try:
+                budget.wait(page, poll_seconds)
+            except CrawlTimeoutError:
+                return False
+
+    try:
+        runtime.start()
+        signed_in = runtime.run(budget, wait_for_session)
+    except BrowserError:
+        signed_in = False
+    finally:
+        runtime.close()
+    log_event(logger, logging.INFO if signed_in else logging.WARNING, "login_finished", source=Source.FACEBOOK,
+              error_code=None if signed_in else "SESSION_NOT_ESTABLISHED")
+    return signed_in
 
 
 class BrowserRuntime(Protocol):

@@ -14,6 +14,13 @@ from trend_contracts import Source
 BROWSER_CHANNELS = ("", "chrome")
 SEARCH_FRESHNESS = ("d", "w", "m", "")
 SearchFreshness = Literal["d", "w", "m", ""]
+# logged_out: never signed in (ADR-0025). session: the persistent profile holds an account an operator
+# signed into once with --login (ADR-0028); the scraper never types credentials.
+AUTH_MODES = ("logged_out", "session")
+AuthMode = Literal["logged_out", "session"]
+# auto: Facebook search when signed in, DuckDuckGo otherwise.
+KEYWORD_SEARCHES = ("auto", "facebook", "duckduckgo")
+KeywordSearch = Literal["auto", "facebook", "duckduckgo"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,16 +44,20 @@ class ScraperSettings:
     scroll_wait_max_seconds: float = 4
     scroll_delta_min: int = 900
     scroll_delta_max: int = 1500
-    max_scrolls: int = 15
+    max_scrolls: int = 25
     no_progress_checks: int = 3
     target_delay_min_seconds: float = 10
     target_delay_max_seconds: float = 25
     permalink_delay_min_seconds: float = 5
     permalink_delay_max_seconds: float = 10
+    auth_mode: AuthMode = "logged_out"
+    keyword_search: KeywordSearch = "auto"
+    login_timeout_seconds: float = 900
     search_freshness: SearchFreshness = "d"
     search_pages: int = 2
     search_region: str = "vn-vi"
     headless: bool = False
+    disable_gpu: bool = False
     browser_channel: str = "chrome"
     timezone_id: str = "Asia/Ho_Chi_Minh"
     author_hash_salt: str = "socitrend-facebook"
@@ -150,10 +161,10 @@ _NUMERIC = (
     ("initial_wait_min_seconds", "4", 0, False), ("initial_wait_max_seconds", "7", 0, False),
     ("scroll_wait_min_seconds", "2", 0.01, False), ("scroll_wait_max_seconds", "4", 0.01, False),
     ("scroll_delta_min", "900", 1, True), ("scroll_delta_max", "1500", 1, True),
-    ("max_scrolls", "15", 0, True), ("no_progress_checks", "3", 1, True),
+    ("max_scrolls", "25", 0, True), ("no_progress_checks", "3", 1, True),
     ("target_delay_min_seconds", "10", 0, False), ("target_delay_max_seconds", "25", 0, False),
     ("permalink_delay_min_seconds", "5", 0, False), ("permalink_delay_max_seconds", "10", 0, False),
-    ("search_pages", "2", 1, True),
+    ("search_pages", "2", 1, True), ("login_timeout_seconds", "900", 1, False),
 )
 _RANGES = (
     ("initial_wait_min_seconds", "initial_wait_max_seconds"),
@@ -178,6 +189,14 @@ def load_settings() -> ScraperSettings:
     # An IANA name only; Chrome rejects unknown zones at launch, this guards against free text.
     if not re.fullmatch(r"[A-Za-z_]+(?:/[A-Za-z0-9_+-]+){0,2}", timezone_id):
         raise ValueError("FACEBOOK_TIMEZONE_ID must be an IANA time zone name")
+    auth_mode = os.getenv("FACEBOOK_AUTH_MODE", "logged_out").strip().lower()
+    if auth_mode not in AUTH_MODES:
+        raise ValueError("FACEBOOK_AUTH_MODE must be logged_out or session")
+    keyword_search = os.getenv("FACEBOOK_KEYWORD_SEARCH", "auto").strip().lower()
+    if keyword_search not in KEYWORD_SEARCHES:
+        raise ValueError("FACEBOOK_KEYWORD_SEARCH must be auto, facebook or duckduckgo")
+    if keyword_search == "facebook" and auth_mode != "session":
+        raise ValueError("FACEBOOK_KEYWORD_SEARCH=facebook requires FACEBOOK_AUTH_MODE=session")
     freshness = os.getenv("FACEBOOK_SEARCH_FRESHNESS", "d").strip().lower()
     if freshness not in SEARCH_FRESHNESS:
         raise ValueError("FACEBOOK_SEARCH_FRESHNESS must be d, w, m or empty")
@@ -197,14 +216,14 @@ def load_settings() -> ScraperSettings:
         if numeric[minimum_name] > numeric[maximum_name]:
             raise ValueError(f"FACEBOOK_{minimum_name.upper()} must not exceed FACEBOOK_{maximum_name.upper()}")
     return ScraperSettings(
-        # The parser emits no media yet, so image archiving stays off whatever MEDIA_ARCHIVE_ENABLED says; otherwise
-        # every post would count as media-incomplete and every poll would report DEGRADED.
-        **{**collection_defaults(Source.FACEBOOK), "download_images": False},
+        **collection_defaults(Source.FACEBOOK),
         session_dir=Path(os.getenv("FACEBOOK_SESSION_DIR", "/app/session")),
         seeds_path=Path(os.getenv("FACEBOOK_SEEDS_PATH", "/app/config/seeds.json")),
         keywords_path=Path(os.getenv("FACEBOOK_KEYWORDS_PATH", "/app/config/keywords.json")),
         headless=_boolean("FACEBOOK_HEADLESS", False),
+        disable_gpu=_boolean("FACEBOOK_DISABLE_GPU", False),
         browser_channel=browser_channel, timezone_id=timezone_id,
+        auth_mode=auth_mode, keyword_search=keyword_search,
         search_freshness=freshness, search_region=region, author_hash_salt=salt,
         report_root=Path(os.getenv("FACEBOOK_REPORT_ROOT", "/app/tmp")),
         kafka_bootstrap_servers=bootstrap, kafka_client_id=client_id,

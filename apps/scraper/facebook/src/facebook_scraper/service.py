@@ -30,7 +30,11 @@ from trend_contracts import (
     SourceHealthEvent,
 )
 
-from facebook_scraper.browser import BrowserRuntime, PersistentBrowserRuntime
+from facebook_scraper.browser import (
+    BrowserRuntime,
+    PersistentBrowserRuntime,
+    has_session,
+)
 from facebook_scraper.collector import (
     DelaySampler,
     collect_keyword,
@@ -39,6 +43,7 @@ from facebook_scraper.collector import (
 )
 from facebook_scraper.config import ScraperSettings
 from facebook_scraper.errors import (
+    AuthRequiredError,
     BrowserError,
     CrawlTimeoutError,
     TargetUnavailableError,
@@ -83,6 +88,20 @@ def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
     except OSError:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def media_failed(batches: PollBatches) -> bool:
+    """Tell whether image archiving failed, ignoring albums Facebook itself truncated.
+
+    The shared rule also degrades a poll for every item whose media is not COMPLETE. On Facebook a
+    PARTIAL item is an album the feed renders only partly ("+N"); the stored data says PARTIAL, but it
+    is how the source shows the post, not a collection failure, so it does not degrade health.
+
+    @param batches: Poll batch accumulator.
+    @returns: True when archiving was on and at least one image failed.
+    """
+
+    return batches.archiver is not None and bool(batches.counts.media_failed)
 
 
 class FacebookScraperService:
@@ -183,9 +202,7 @@ class FacebookScraperService:
         failed = 0
         completed = 0
         fatal: BrowserError | None = None
-        # Facebook events carry no media yet: archiving would only mark every post media-incomplete and turn a
-        # clean poll DEGRADED, so polls never archive until the parser extracts images.
-        archiver = None
+        archiver = self._archiver if command is None or settings.download_images else None
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
                               make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
 
@@ -203,6 +220,9 @@ class FacebookScraperService:
             """Collect every selected target on the runtime-owned page."""
 
             nonlocal failed, completed
+            if settings.auth_mode == "session" and not has_session(page):
+                # Session mode never falls back to logged-out collection and never signs in again by itself.
+                raise AuthRequiredError("The Facebook profile holds no signed-in session; run --login", code="SESSION_MISSING")
             for index, name in enumerate(names):
                 deadline.remaining()
                 if index:
@@ -244,7 +264,7 @@ class FacebookScraperService:
 
         batches.flush()
         health_status = HealthStatus.DOWN if completed == 0 and not events else (
-            HealthStatus.DEGRADED if failed or fatal is not None or batches.degraded else HealthStatus.HEALTHY)
+            HealthStatus.DEGRADED if failed or fatal is not None or media_failed(batches) else HealthStatus.HEALTHY)
         observed_at = utc_now()
         health = SourceHealthEvent(schema_version=SOURCE_HEALTH_SCHEMA_VERSION, event_id=str(uuid7()), source=Source.FACEBOOK,
                                    observed_at=observed_at, status=health_status)
