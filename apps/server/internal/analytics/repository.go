@@ -37,6 +37,7 @@ type Repository struct {
 	items             *mongo.Collection
 	observations      *mongo.Collection
 	actions           *mongo.Collection
+	analyses          *mongo.Collection
 	// now is the clock for manual actions; tests replace it.
 	now func() time.Time
 	// newID generates manual action IDs (UUID v7).
@@ -54,8 +55,9 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 		trends:      database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
 		documents: database.Collection("item_documents"), items: database.Collection("content_items"),
 		observations: database.Collection("item_observations"), actions: database.Collection(ManualActionsCollection),
-		now:   func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
-		newID: newActionID,
+		analyses: database.Collection(TopicAnalysesCollection),
+		now:      func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
+		newID:    newActionID,
 	}, nil
 }
 
@@ -79,6 +81,9 @@ type storedTopic struct {
 	Hidden                    *storedHidden           `bson:"hidden"`
 	NameOverride              *string                 `bson:"name_override"`
 	ReanalyzeRequestedAt      *time.Time              `bson:"reanalyze_requested_at"`
+	LastSeenAt                time.Time               `bson:"last_seen_at"`
+	LifecycleStatus           *string                 `bson:"lifecycle_status"`
+	JoinedClusters            int64                   `bson:"joined_clusters"`
 }
 
 type storedAnalysis struct {
@@ -148,6 +153,8 @@ type storedTrend struct {
 	DismissedBy *string          `bson:"dismissed_by"`
 	Dismissal   *storedDismissal `bson:"dismissal"`
 	Label       *storedLabel     `bson:"label"`
+	// TopicAtOpen is written when the trend opens (plan v0.7 T3); absent on older trends.
+	TopicAtOpen *TopicAtOpen `bson:"topic_at_open"`
 }
 
 // storedTrendWave is one element of a trend's `waves` array as the Processor writes it.
@@ -255,7 +262,8 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
 			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride),
-			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt)})
+			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt),
+			LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus, JoinedClusters: topic.JoinedClusters})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {
@@ -285,7 +293,8 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h,
 			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
 			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
-			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label)})
+			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label),
+			TopicAtOpen: trend.TopicAtOpen})
 	}
 	if !latest.IsZero() {
 		value := format(latest)
@@ -941,6 +950,42 @@ func (r *Repository) ListActions(ctx context.Context, subjectID string) ([]Manua
 		return nil, classify(ctx, "iterate manual actions", err)
 	}
 	return actions, nil
+}
+
+// TopicAnalysesCollection holds one record per LLM analysis of a topic; the Processor writes it.
+const TopicAnalysesCollection = "topic_analyses"
+
+// maxTopicAnalyses bounds `GET /topics/:id/analyses`; a topic analyzed every 6-hour run for 30 days has 120.
+const maxTopicAnalyses = 200
+
+// ListTopicAnalyses returns the analysis history of one topic, oldest first.
+//
+// @param topicID the topic.
+// @returns the analyses (empty when the topic has none or does not exist), or a classified database error.
+func (r *Repository) ListTopicAnalyses(ctx context.Context, topicID string) ([]TopicAnalysisRecord, error) {
+	cursor, err := r.analyses.Find(ctx, bson.M{"topic_id": topicID},
+		options.Find().SetSort(bson.D{{Key: "evaluated_at", Value: 1}, {Key: "_id", Value: 1}}).SetLimit(maxTopicAnalyses))
+	if err != nil {
+		return nil, classify(ctx, "find topic analyses", err)
+	}
+	defer func() { _ = cursor.Close(ctx) }()
+	analyses := []TopicAnalysisRecord{}
+	for cursor.Next(ctx) {
+		var stored struct {
+			TopicAnalysisRecord `bson:",inline"`
+			EvaluatedAt         time.Time `bson:"evaluated_at"`
+		}
+		if err := cursor.Decode(&stored); err != nil {
+			return nil, classify(ctx, "decode topic analysis", err)
+		}
+		analysis := stored.TopicAnalysisRecord
+		analysis.EvaluatedAt = format(stored.EvaluatedAt)
+		analyses = append(analyses, analysis)
+	}
+	if err := cursor.Err(); err != nil {
+		return nil, classify(ctx, "iterate topic analyses", err)
+	}
+	return analyses, nil
 }
 
 // TrendLabels returns every labelled trend of every namespace, oldest label first.

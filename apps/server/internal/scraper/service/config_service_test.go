@@ -47,7 +47,7 @@ func TestNewConfigServiceRejectsNilRepository(t *testing.T) {
 
 // TestConfigServiceRejectsUnsupportedSource verifies that invalid sources never reach storage.
 func TestConfigServiceRejectsUnsupportedSource(t *testing.T) {
-	for _, source := range []model.Source{"", "facebook", "Threads"} {
+	for _, source := range []model.Source{"", "instagram", "Threads"} {
 		t.Run(string(source), func(t *testing.T) {
 			repository := &fakeConfigRepository{}
 			service := newTestConfigService(t, repository)

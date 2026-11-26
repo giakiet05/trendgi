@@ -10,11 +10,18 @@ from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
 from trend_processor.processing.lifecycle import OPEN_TREND_STATUSES
+from trend_processor.processing.llm_cache import (
+    TREND_KIND,
+    AnalysisCache,
+    decode_trend,
+    encode_trend,
+)
 from trend_processor.processing.manual import (
     clear_reanalysis,
     manual_gate,
     reanalysis_requested,
 )
+from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
 from trend_processor.processing.trend_analysis import (
     TrendAnalyzer,
@@ -22,6 +29,7 @@ from trend_processor.processing.trend_analysis import (
     TrendEvidencePost,
     TrendInput,
     build_trend_analyzer,
+    render_trend_evidence,
     trend_identity_of,
 )
 from trend_processor.steps.analyze_topics import needs_analysis
@@ -30,6 +38,7 @@ from trend_processor.steps.evaluate_trends import observation_id
 from trend_processor.storage.mongo import DOCUMENTS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
+    LLM_ANALYSIS_CACHE,
     TOPICS,
     TREND_OBSERVATIONS,
     TRENDS,
@@ -92,7 +101,7 @@ def _aware(value: datetime | None) -> datetime | None:
 
 
 class AnalyzeTrendsStep:
-    """Analyze open trends touched by this run one by one, so retries only cover what is left."""
+    """Analyze open trends touched by this run, several LLM requests at once, writing each result in trend order so retries only cover what is left."""
 
     def __init__(self, settings: Settings,
                  analyzer_factory: Callable[[LLMSettings], TrendAnalyzer] = build_trend_analyzer) -> None:
@@ -115,12 +124,12 @@ class AnalyzeTrendsStep:
             context: Job context.
 
         Returns:
-            Counters of analyzed, reused, refused, incomplete trends, risk levels and token usage;
+            Counters of analyzed, reused, refused, incomplete trends, risk levels, token usage and cache hits;
             output `skipped_reason: LLM_NOT_CONFIGURED` when no LLM is configured.
         """
 
         counts = {"trends_analyzed": 0, "trends_reused": 0, "trends_reanalysis_requested": 0, "trends_skipped_manual": 0, "trends_refused": 0, "trends_incomplete": 0,
-                  "llm_input_tokens": 0, "llm_output_tokens": 0}
+                  "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
         llm = self._settings.llm
         if llm is None:
             return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
@@ -144,6 +153,9 @@ class AnalyzeTrendsStep:
                 return lambda run: {row["document_id"] for row in db[ASSIGNMENTS].find(
                     {"run_id": run, "topic_id": topic_id}, projection={"document_id": 1})}
 
+            analyzer = self._get_analyzer(llm)
+            # Decide on the caller's thread which trends need the LLM; only the requests run in parallel.
+            work: list[tuple[dict, str]] = []
             for trend in trends:
                 context.checkpoint()
                 if manual_gate(topics.get(trend["topic_id"]), datetime.now(timezone.utc)).suppressed:
@@ -156,17 +168,28 @@ class AnalyzeTrendsStep:
                     counts["trends_reused"] += 1
                     self._count(counts, analysis)
                     continue
-                payload = self._input(db, trend, topics.get(trend["topic_id"], {}), observations.get(trend["_id"], {}))
-                result = self._get_analyzer(llm).analyze(payload)
+                work.append((trend, "requested" if requested else "new or changed"))
+
+            cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
+
+            def analyze(entry: tuple[dict, str]) -> tuple[TrendAnalyzerResult, bool]:
+                trend = entry[0]
+                trend_input = self._input(db, trend, topics.get(trend["topic_id"], {}), observations.get(trend["_id"], {}))
+                return cache.analyze(TREND_KIND, identity.key, render_trend_evidence(trend_input), lambda: analyzer.analyze(trend_input),
+                                     encode_trend, decode_trend, fresh=entry[1] == "requested")
+
+            # Results arrive in trend order, so every write happens in the same order as a sequential run.
+            for (trend, reason), (result, cache_hit) in ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint):
                 stored = trend_analysis_document(result, identity, run_id=run_id)
                 db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": {"analysis": stored}})
                 clear_reanalysis(db[TRENDS], trend)
                 counts["trends_analyzed"] += 1
                 logger.info("trend analyzed", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "trend_id": trend["_id"], "title": stored.get("title"),
-                                                     "risk": stored.get("risk"), "reason": "requested" if requested else "new or changed",
+                                                     "risk": stored.get("risk"), "reason": reason, "cache_hit": cache_hit,
                                                      "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
                 counts["llm_input_tokens"] += result.usage["input_tokens"]
                 counts["llm_output_tokens"] += result.usage["output_tokens"]
+                counts["llm_cache_hits"] += cache_hit
                 self._count(counts, stored)
                 context.report_progress(counts)
         logger.info("trends analyzed", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "counts": counts})

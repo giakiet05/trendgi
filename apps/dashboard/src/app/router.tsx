@@ -18,6 +18,7 @@ const Scraper=lazy(()=>import('../features/scrapers/pages').then(m=>({default:m.
 const Runs=lazy(()=>import('../features/scrapers/runs').then(m=>({default:m.RunsPage})));
 const Run=lazy(()=>import('../features/scrapers/runs').then(m=>({default:m.RunDetailPage})));
 const Pipeline=lazy(()=>import('../features/pipeline/pages').then(m=>({default:m.PipelinePage})));
+const KafkaInput=lazy(()=>import('../features/pipeline/kafka').then(m=>({default:m.KafkaInputPage})));
 const PipelineDocuments=lazy(()=>import('../features/pipeline/documents').then(m=>({default:m.DocumentsPage})));
 const PipelineDocument=lazy(()=>import('../features/pipeline/documents').then(m=>({default:m.DocumentPage})));
 const PipelineRun=lazy(()=>import('../features/pipeline/pages').then(m=>({default:m.PipelineRunPage})));
@@ -43,7 +44,7 @@ export const router=createBrowserRouter([{path:'/',element:<AppFrame/>,errorElem
   {path:'admin',element:<AdminOverview/>},
   {path:'admin/insights',element:<UserOverview/>},{path:'admin/trends',element:<Trends/>},{path:'admin/trends/:id',element:<Trend/>},{path:'admin/topics',element:<Topics/>},{path:'admin/topics/:id',element:<Topic/>},{path:'admin/items',element:<Items/>},{path:'admin/items/:id',element:<Item/>},
   {path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/runs',element:<Runs/>},{path:'admin/scrapers/runs/:id',element:<Run/>},{path:'admin/scrapers/:source',element:<Scraper/>},
-  {path:'admin/processing',element:<Pipeline/>},{path:'admin/processing/runs/:id',element:<PipelineRun/>},{path:'admin/processing/documents',element:<PipelineDocuments/>},{path:'admin/processing/documents/:id',element:<PipelineDocument/>},{path:'admin/processing/backtests',element:<Backtests/>},{path:'admin/processing/configuration',element:<ProcessingConfig/>},
+  {path:'admin/processing',element:<Pipeline/>},{path:'admin/processing/runs/:id',element:<PipelineRun/>},{path:'admin/processing/kafka',element:<KafkaInput/>},{path:'admin/processing/documents',element:<PipelineDocuments/>},{path:'admin/processing/documents/:id',element:<PipelineDocument/>},{path:'admin/processing/backtests',element:<Backtests/>},{path:'admin/processing/configuration',element:<ProcessingConfig/>},
   {path:'admin/keyword-proposals',element:<KeywordProposals/>},{path:'admin/system',element:<System/>},{path:'admin/system/dev',element:<DevTools/>},
   {path:'admin/overview',element:<Navigate replace to="/admin"/>},
   {path:'user',element:<Navigate replace to="/admin/insights"/>},{path:'user/overview',element:<Navigate replace to="/admin/insights"/>},{path:'user/*',element:<MovedTo from="/user" to="/admin"/>},

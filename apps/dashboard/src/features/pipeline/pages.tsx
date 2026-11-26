@@ -2,13 +2,12 @@ import { Fragment, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { v7 as uuid } from 'uuid';
-import { ArrowRight, Boxes, CalendarClock, Check, ChevronLeft, ChevronRight, Database, FileText, House, Minus, Pause, Play, RefreshCw, RotateCcw, ScrollText, Square, X } from 'lucide-react';
+import { ArrowRight, CalendarClock, Check, ChevronLeft, ChevronRight, Database, FileText, House, Minus, Pause, Play, RefreshCw, RotateCcw, ScrollText, Square, X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
 import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
-import { palette } from '../../components/charts';
 import { kindIcons, stepIcons } from './icons';
-import { OffsetResetPanel } from './offset-reset';
+import { backlogSummary } from './kafka';
 import { overrideValues, RunOverrides } from './config';
 import { IngestScheduleBar } from './schedule';
 import { configApi } from '../../data/config-api';
@@ -19,7 +18,7 @@ import { devToolsApi } from '../../data/devtools-api';
 import { useDevMode } from '../../data/system-api';
 import { useNow } from '../../data/live-events';
 import { runSteps } from '../../data/demo-pipeline';
-import { isActiveRun, pipelineKindNames, sourceNames, sources, type KafkaBacklog, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
+import { isActiveRun, pipelineKindNames, sourceNames, sources, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 
@@ -55,7 +54,9 @@ const counterNames: Record<string, string> = {
   queries: 'Search queries', query_embeddings_created: 'Query vectors created',
   documents_scored: 'Posts scored against their query', documents_off_query: 'Off-query posts excluded', documents_kept: 'Documents kept',
   topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_flagged: 'Topics flagged incoherent', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens',
+  llm_cache_hits: 'LLM answers from cache',
   documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', topics_created: 'New topics', topics_matched: 'Matched topics', candidate_topics: 'Candidate topics',
+  keyword_tokens_segmented: 'Documents segmented for keywords', clusters_guarded: 'Merged clusters split back', topics_kept_by_guard: 'Topics kept by the merge guard',
   topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
   trends_analyzed: 'Trends analyzed', trends_reused: 'Trend analyses reused',
 };
@@ -95,7 +96,7 @@ export function PipelinePage() {
   const runs = useQuery({ queryKey: ['pipeline', mode, 'runs', options], queryFn: ({ signal }) => api.runs(options, signal) });
   const dev = useDevMode();
   const resets = useQuery({ queryKey: ['pipeline', mode, 'resets'], queryFn: ({ signal }) => devToolsApi(mode).resets(signal), enabled: dev });
-  const data = summary.data, latest = data?.documents.at(-1), active = data?.active_run;
+  const data = summary.data, active = data?.active_run;
   useNow(Boolean(active) || Boolean(runs.data?.items.some(run => isActiveRun(run.status))));
   return <>
     <PageHeading title="Processing runs" description="Each step is one Processor job; runs can be paused between steps, cancelled or retried."
@@ -103,15 +104,7 @@ export function PipelinePage() {
     <IngestScheduleBar/>
     <QueryState query={summary}>{data && <>
       {active && <Notice>Run <Link className="text-link" to={`/admin/processing/runs/${active.id}`}>{runLabel(active)}</Link> is {active.status.toLowerCase().replaceAll('_', ' ')}. Only one pipeline runs at a time.</Notice>}
-      <ol className="data-flow" aria-label="Stored data, from raw events to analysis documents">
-        <li><Database size={18}/><strong>{number(data.observations)}</strong><span>raw observations</span><small>one per accepted Kafka event</small></li>
-        <li aria-hidden="true" className="flow-arrow"><ArrowRight size={18}/></li>
-        <li><Boxes size={18}/><strong>{number(data.items)}</strong><span>content items</span><small>unique source + external ID</small></li>
-        <li aria-hidden="true" className="flow-arrow"><ArrowRight size={18}/></li>
-        <li><FileText size={18}/><strong>{latest ? number(latest.documents) : '0'}</strong><span>analysis documents{latest ? ` (${latest.version})` : ''}</span><small>{latest ? `${number(latest.empty_text)} empty · ${number(latest.short_text)} short, kept and flagged` : 'no documents built yet'}</small></li>
-      </ol>
-      <BacklogPanel backlog={data.backlog}/>
-      <OffsetResetPanel disabled={active?.kind === 'INGEST'}/>
+      <p className="backlog-line muted"><Database size={15}/>{backlogSummary(data.backlog)} · <Link className="text-link" to="/admin/processing/kafka">Kafka input <ArrowRight size={13}/></Link></p>
     </>}</QueryState>
     <Panel title="Run history" action={<Link className="button secondary" to="/admin/processing/documents"><FileText size={15}/>Browse documents</Link>}>
       <div className="filters">
@@ -163,26 +156,6 @@ export function withResets(runs: PipelineRun[], resets: AnalyticsReset[], firstP
     rows.push({ run });
   }
   return rows;
-}
-
-/** Kafka events waiting for the next ingest run; replaces consumer-group lag, which this pipeline does not use. */
-function BacklogPanel({ backlog }: { backlog: KafkaBacklog }) {
-  const max = Math.max(1, ...backlog.partitions.map(p => p.pending));
-  return <Panel title="Kafka backlog" description="Events waiting for the next ingest run, per source.">
-    {!backlog.available ? <Notice>Backlog unavailable: the Processor worker could not read Kafka watermarks.</Notice> : <>
-      {backlog.expired > 0 && <Notice>{number(backlog.expired)} events left Kafka retention before any run ingested them. They cannot be recovered; run ingest more often than the topic retention.</Notice>}
-      <div className="detail-pair"><span>Pending events</span><strong>{number(backlog.pending)}</strong></div>
-      {backlog.partitions.length > 0 && <ul className="backlog-bars">{backlog.partitions.map(p => { const source = sources.find(s => p.topic === `raw-${s}`); return <li key={`${p.topic}-${p.partition}`}>
-        {source ? <SourceBadge source={source}/> : <code>{p.topic}</code>}
-        <div className="bar-track"><span style={{ width: `${(p.pending / max) * 100}%`, background: source ? palette[source] : 'var(--primary)' }}/></div>
-        <strong className="numeric">{number(p.pending)}</strong>
-        {p.expired > 0 && <Badge value="FAILED">{number(p.expired)} expired</Badge>}
-      </li>; })}</ul>}
-      {backlog.partitions.length ? <details className="tech-details"><summary>Kafka offsets</summary><p className="muted text-sm">Kafka watermarks compared with the end offsets of the last completed ingest run; the pipeline stores offsets per run instead of using a consumer group.</p><div className="table-wrap"><table><thead><tr><th>Topic</th><th>Partition</th><th>Next offset</th><th>Latest offset</th><th>Pending</th><th>Expired</th></tr></thead><tbody>
-        {backlog.partitions.map(p => <tr key={`${p.topic}-${p.partition}`}><td><code>{p.topic}</code></td><td>{p.partition}</td><td>{number(p.next)}</td><td>{number(p.high)}</td><td>{number(p.pending)}</td><td>{p.expired ? <Badge value="FAILED">{number(p.expired)}</Badge> : '0'}</td></tr>)}
-      </tbody></table></div></details> : <Empty title="No raw topics found" description="Kafka reported no partitions for the raw topics."/>}
-    </>}
-  </Panel>;
 }
 
 /** Compact per-step status markers for tables. */

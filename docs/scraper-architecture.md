@@ -58,12 +58,12 @@ Cả bốn scraper đã có service tương ứng trong Compose. Địa chỉ se
 Dashboard ──REST cấu hình/quản lý──> Go backend
 Dashboard ──GET REST polling───────> Go backend
 Dashboard <──run snapshot─────────── Go backend
-Go backend ──private REST command/status──> Threads | TikTok | YouTube | News
+Go backend ──private REST command/status──> Threads | TikTok | YouTube | News | Facebook
 Mỗi scraper ──Kafka native protocol──> raw-{source}
 Mỗi scraper ──Kafka native protocol──> source-health
 ```
 
-Mỗi scraper thu thập, parse và tạo event theo contract trong [trend-data.md](trend-data.md), sau đó publish bằng Kafka client trong `scraper_shared`. Bốn raw topic là `raw-threads`, `raw-tiktok`, `raw-youtube`, `raw-news`. Scraped items không đi qua private REST API hoặc Go backend.
+Mỗi scraper thu thập, parse và tạo event theo contract trong [trend-data.md](trend-data.md), sau đó publish bằng Kafka client trong `scraper_shared`. Năm raw topic là `raw-threads`, `raw-tiktok`, `raw-youtube`, `raw-news`, `raw-facebook` (Facebook từ 26/11, xem ADR-0025). Scraped items không đi qua private REST API hoặc Go backend.
 
 `source-health` là topic chung để ghi kết quả kỹ thuật của một lượt crawl, kể cả lượt không có item hoặc thất bại. Nó dùng cho lịch sử quan sát nguồn, không dùng để stream tiến độ đang chạy. Backend theo dõi tiến độ đang chạy bằng poll status REST. Không suy ra nguồn khỏe chỉ vì có post, và không suy ra nguồn lỗi chỉ vì một lượt crawl rỗng.
 

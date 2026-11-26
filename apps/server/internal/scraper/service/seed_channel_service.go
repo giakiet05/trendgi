@@ -15,7 +15,9 @@ import (
 
 var (
 	seedHandlePattern = regexp.MustCompile(`^[a-z0-9._]+$`)
-	youTubeIDPattern  = regexp.MustCompile(`^UC[A-Za-z0-9_-]{22}$`)
+	// facebookPagePattern matches a Page vanity name (letters, digits, dots) or a numeric Page ID.
+	facebookPagePattern = regexp.MustCompile(`^[a-z0-9.]{2,100}$`)
+	youTubeIDPattern    = regexp.MustCompile(`^UC[A-Za-z0-9_-]{22}$`)
 )
 
 // SeedChannelRepository persists source-owned seeds independently of the service.
@@ -121,6 +123,14 @@ func normalizeSeedChannel(source model.Source, input model.SeedChannelReplacemen
 		input.TargetKey = strings.ToLower(strings.TrimPrefix(input.TargetKey, "@"))
 		if !seedHandlePattern.MatchString(input.TargetKey) {
 			return input, model.NewValidationError("target_key", "must be a profile handle containing letters, digits, dots, or underscores")
+		}
+		if input.ChannelConfig != nil {
+			return input, model.NewValidationError("channel_config", "must be null for this source")
+		}
+	case model.SourceFacebook:
+		input.TargetKey = strings.ToLower(strings.TrimPrefix(input.TargetKey, "@"))
+		if !facebookPagePattern.MatchString(input.TargetKey) {
+			return input, model.NewValidationError("target_key", "must be a Facebook Page name containing letters, digits, or dots")
 		}
 		if input.ChannelConfig != nil {
 			return input, model.NewValidationError("channel_config", "must be null for this source")

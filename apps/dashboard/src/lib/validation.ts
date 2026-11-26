@@ -6,13 +6,14 @@ export const overrideFields: Record<Source, string[]> = {
   tiktok: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_min_seconds', 'target_delay_max_seconds'],
   youtube: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'request_timeout_seconds', 'target_delay_seconds'],
   news: ['request_timeout_seconds', 'worker_count', 'item_limit_per_feed'],
+  facebook: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_min_seconds', 'target_delay_max_seconds'],
 };
 export const fieldLabels: Record<string, string> = {
   seed_item_limit: 'Items per seed', keyword_item_limit: 'Items per keyword', seed_timeout_seconds: 'Seed timeout (seconds)', keyword_timeout_seconds: 'Keyword timeout (seconds)', poll_timeout_seconds: 'Run timeout (seconds)', request_timeout_seconds: 'Request timeout (seconds)', target_delay_seconds: 'Target delay (seconds)', target_delay_min_seconds: 'Minimum delay (seconds)', target_delay_max_seconds: 'Maximum delay (seconds)', worker_count: 'Worker count', item_limit_per_feed: 'Items per RSS feed',
 };
 export const collectionOptionFields: Record<Source, string[]> = {
   threads: ['download_images'], tiktok: ['download_images', 'fetch_transcript'],
-  youtube: ['download_images', 'fetch_transcript'], news: [],
+  youtube: ['download_images', 'fetch_transcript'], news: [], facebook: ['download_images'],
 };
 
 /** Return a stable field-level error compatible with real backend errors. */
@@ -59,6 +60,10 @@ export function validateSeed(source: Source, value: SeedInput): SeedInput {
   if (source === 'threads' || source === 'tiktok') {
     input.target_key = input.target_key.replace(/^@/, '').toLowerCase();
     if (!/^[a-z0-9._]+$/.test(input.target_key)) invalid('target_key', 'A handle can only contain letters, digits, periods, and underscores.');
+    input.channel_config = null;
+  } else if (source === 'facebook') {
+    input.target_key = input.target_key.replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9.]{2,100}$/.test(input.target_key)) invalid('target_key', 'A Page name can only contain letters, digits, and periods.');
     input.channel_config = null;
   } else if (source === 'youtube') {
     if (!/^UC[a-zA-Z0-9_-]{22}$/.test(input.target_key)) invalid('target_key', 'A channel ID starts with UC followed by 22 characters.');

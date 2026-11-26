@@ -25,7 +25,8 @@ class JsonFormatter(logging.Formatter):
         }
         for field in ("target_id", "error_code", "item_count", "response_count", "http_status",
                       "application_code", "invalid_response_count", "empty_response_count", "response_item_count",
-                      "response_candidate_count", "browsing_action_count", "browsing_scroll_count"):
+                      "response_candidate_count", "browsing_action_count", "browsing_scroll_count", "captcha_kind",
+                      "attempt", "provider_message"):
             value = getattr(record, field, None)
             if value is not None:
                 payload[field] = value

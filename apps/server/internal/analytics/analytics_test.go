@@ -63,6 +63,10 @@ func (f fakeReader) ListActions(context.Context, string) ([]ManualAction, error)
 	return []ManualAction{}, f.err
 }
 
+func (f fakeReader) ListTopicAnalyses(context.Context, string) ([]TopicAnalysisRecord, error) {
+	return []TopicAnalysisRecord{}, f.err
+}
+
 func (f fakeReader) TrendLabels(context.Context) ([]TrendLabelRow, error) { return f.labels, f.err }
 func (f fakeReader) Rename(_ context.Context, _ ActionSubject, id string, value *string) (NameUpdate, error) {
 	return NameUpdate{ID: id, Override: value}, f.err
@@ -151,6 +155,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	insert("topics", bson.M{"_id": "topic-a", "name": "vàng, giá", "created_at": t1, "last_seen_at": t2, "size": int32(26),
 		"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "representative_document_ids": bson.A{"doc-1"},
 		"sample_document_ids": bson.A{"doc-2", "doc-missing"}, "sources": bson.M{"news": int32(20), "tiktok": int32(6)}, "last_run_id": "run-2",
+		"lifecycle_status": "ACTIVE", "joined_clusters": int32(1),
 		"analysis": bson.M{"name": "Giá vàng tăng", "summary": "Bài viết về giá vàng.", "key_points": bson.A{"Giá SJC tăng mạnh."},
 			"coherence": "MIXED", "coherence_probabilities": bson.M{"COHERENT": 0.3, "MIXED": 0.6, "INCOHERENT": 0.1}, "scope": "EVENT", "flagged": false,
 			"model": "gpt-6-luna", "analyzed_at": t2, "description_status": "OK"}},
@@ -182,7 +187,8 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 			"key_events": bson.A{"Giá vàng tăng đầu phiên."}, "entities": bson.A{"SJC"},
 			"sentiment": bson.M{"positive": 0.2, "neutral": 0.5, "negative": 0.3}, "risk": "MEDIUM",
 			"risk_probabilities": bson.M{"LOW": 0.2, "MEDIUM": 0.65, "HIGH": 0.15},
-			"recommendations":    bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2}},
+			"recommendations":    bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2},
+		"topic_at_open": bson.M{"name": "Giá vàng tăng", "summary": nil, "scope": "EVENT"}},
 		// trend-b is a lifecycle v2 trend in its second wave; trend-a predates v2 and has no wave fields.
 		bson.M{"_id": "trend-b", "topic_id": "topic-b", "title": "có, mình", "status": "RISING", "created_at": t1, "updated_at": t1,
 			"evidence_document_ids": bson.A{}, "analysis": nil, "wave": int32(2), "share_24h": 0.031,
@@ -219,6 +225,9 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	snapshot, err := repository.Snapshot(ctx, "")
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
+	}
+	if topic := snapshot.Topics[0]; topic.LifecycleStatus == nil || *topic.LifecycleStatus != "ACTIVE" || topic.JoinedClusters != 1 || topic.LastSeenAt == "" {
+		t.Fatalf("lifecycle = %v %d %q", topic.LifecycleStatus, topic.JoinedClusters, topic.LastSeenAt)
 	}
 	observations := snapshot.Topics[0].Observations
 	if len(observations) != 2 || observations[0].Detection != nil {
@@ -275,7 +284,31 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		trend.Observations[0].Wave != 1 || trend.Observations[0].Share24h != nil {
 		t.Fatalf("legacy trend must read as wave 1 without waves: %+v", trend)
 	}
+	if open := trend.TopicAtOpen; open == nil || *open.Name != "Giá vàng tăng" || open.Summary != nil || *open.Scope != "EVENT" {
+		t.Fatalf("topic_at_open = %+v", trend.TopicAtOpen)
+	}
 	v2 := snapshot.Trends[1]
+	if v2.TopicAtOpen != nil {
+		t.Fatalf("a trend opened before v0.7 has no topic_at_open: %+v", v2.TopicAtOpen)
+	}
+	// The analysis history lists one topic's analyses oldest first, with the time formatted.
+	insert("topic_analyses",
+		bson.M{"_id": "topic-a:run-2", "topic_id": "topic-a", "run_id": "run-2", "evaluated_at": t2, "reason": "members changed",
+			"member_count": int32(26), "name": "Tin vàng", "scope": "GENERAL", "coherence": "MIXED", "flagged": false, "model": "gpt-6-luna"},
+		bson.M{"_id": "topic-a:run-1", "topic_id": "topic-a", "run_id": "run-1", "evaluated_at": t1, "reason": "new",
+			"member_count": int32(20), "name": "Giá vàng tăng", "scope": "EVENT", "coherence": "COHERENT", "flagged": false, "model": "gpt-6-luna"},
+		bson.M{"_id": "topic-b:run-2", "topic_id": "topic-b", "run_id": "run-2", "evaluated_at": t2, "reason": "new", "member_count": int32(5)})
+	history, err := repository.ListTopicAnalyses(ctx, "topic-a")
+	if err != nil {
+		t.Fatalf("list topic analyses: %v", err)
+	}
+	if len(history) != 2 || history[0].RunID != "run-1" || *history[0].Scope != "EVENT" || history[0].EvaluatedAt != "2026-11-04T12:00:00Z" ||
+		history[1].Reason != "members changed" || *history[1].Scope != "GENERAL" || history[1].MemberCount != 26 {
+		t.Fatalf("topic analyses = %+v", history)
+	}
+	if none, err := repository.ListTopicAnalyses(ctx, "missing"); err != nil || none == nil || len(none) != 0 {
+		t.Fatalf("missing topic analyses = %v, %v", none, err)
+	}
 	if v2.ID != "trend-b" || v2.Wave != 2 || v2.Share24h == nil || *v2.Share24h != 0.031 || len(v2.Waves) != 2 ||
 		v2.Waves[0].StartedAt != "2026-10-31T12:00:00Z" || v2.Waves[0].PeakAt == nil || *v2.Waves[0].PeakAt != "2026-11-01T00:00:00Z" ||
 		v2.Waves[0].PeakShare != 0.05 || v2.Waves[1].Wave != 2 || v2.Waves[1].PeakAt != nil {
@@ -462,6 +495,8 @@ func TestManualActionHandlers(t *testing.T) {
 		{"label missing trend", fakeReader{err: ErrTrendNotFound}, http.MethodPut, "/trends/r/label", `{"value":"FALSE_ALARM"}`, http.StatusNotFound, "TREND_NOT_FOUND"},
 		{"actions", fakeReader{}, http.MethodGet, "/actions?subject_id=t", "", http.StatusOK, ""},
 		{"actions database down", fakeReader{err: fmt.Errorf("x: %w", ErrDatabaseUnavailable)}, http.MethodGet, "/actions", "", http.StatusServiceUnavailable, "DATABASE_UNAVAILABLE"},
+		{"topic analyses", fakeReader{}, http.MethodGet, "/topics/t/analyses", "", http.StatusOK, ""},
+		{"topic analyses database down", fakeReader{err: fmt.Errorf("x: %w", ErrDatabaseUnavailable)}, http.MethodGet, "/topics/t/analyses", "", http.StatusServiceUnavailable, "DATABASE_UNAVAILABLE"},
 		{"labels csv failure", fakeReader{err: errors.New("boom")}, http.MethodGet, "/trend-labels.csv", "", http.StatusInternalServerError, "INTERNAL_SERVER_ERROR"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -12,6 +12,7 @@ type ScraperConfig struct {
 	TikTokURL          string
 	YouTubeURL         string
 	NewsURL            string
+	FacebookURL        string
 	RequestTimeout     time.Duration
 	PollInterval       time.Duration
 	UnavailableTimeout time.Duration
@@ -19,7 +20,7 @@ type ScraperConfig struct {
 
 // DefaultScraperConfig supplies Docker service URLs and bounded control timings.
 func DefaultScraperConfig() ScraperConfig {
-	return ScraperConfig{ThreadsURL: "http://threads-scraper:8000", TikTokURL: "http://tiktok-scraper:8000", YouTubeURL: "http://youtube-scraper:8000", NewsURL: "http://news-scraper:8000", RequestTimeout: 5 * time.Second, PollInterval: 2 * time.Second, UnavailableTimeout: 2 * time.Minute}
+	return ScraperConfig{ThreadsURL: "http://threads-scraper:8000", TikTokURL: "http://tiktok-scraper:8000", YouTubeURL: "http://youtube-scraper:8000", NewsURL: "http://news-scraper:8000", FacebookURL: "http://facebook-scraper:8000", RequestTimeout: 5 * time.Second, PollInterval: 2 * time.Second, UnavailableTimeout: 2 * time.Minute}
 }
 
 // loadScrapers reads optional control settings and rejects invalid endpoints.
@@ -29,7 +30,7 @@ func loadScrapers(lookup lookupFunc) (ScraperConfig, error) {
 		key   string
 		value *string
 	}{
-		{"SCRAPER_THREADS_URL", &cfg.ThreadsURL}, {"SCRAPER_TIKTOK_URL", &cfg.TikTokURL}, {"SCRAPER_YOUTUBE_URL", &cfg.YouTubeURL}, {"SCRAPER_NEWS_URL", &cfg.NewsURL},
+		{"SCRAPER_THREADS_URL", &cfg.ThreadsURL}, {"SCRAPER_TIKTOK_URL", &cfg.TikTokURL}, {"SCRAPER_YOUTUBE_URL", &cfg.YouTubeURL}, {"SCRAPER_NEWS_URL", &cfg.NewsURL}, {"SCRAPER_FACEBOOK_URL", &cfg.FacebookURL},
 	} {
 		*entry.value = valueOrDefault(lookup, entry.key, *entry.value)
 		u, err := url.Parse(*entry.value)

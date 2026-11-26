@@ -65,6 +65,13 @@ x-processing-environment: &processing-environment
   # shared_items chosen by the v0.4 round 0b backtest (reports/detect-series-v4-matching); centroid is the v0.3 matcher.
   PROCESSING_TOPIC_MATCH_MODE: shared_items
   PROCESSING_TOPIC_MATCH_MIN_OVERLAP: "0.2"
+  # v0.7 round 3: split parts holding this share of their topic's posts join it when their centred cosine with
+  # the part that kept it reaches the second value (lab: join 0.5 + cos 0.5). 0 keeps matching one-to-one.
+  PROCESSING_TOPIC_JOIN_MIN_OVERLAP: "0.5"
+  PROCESSING_TOPIC_JOIN_MIN_COS: "0.5"
+  # Merge guard (v0.7 T5, ADR-0026): backtests bt-66k-v07r5/r6 cut swallowed topics by ~30% at 30 posts / 0.3.
+  PROCESSING_TOPIC_GUARD_MIN_ITEMS: "30"
+  PROCESSING_TOPIC_GUARD_MIN_SHARE: "0.3"
   # Query relevance gate: keyword-search results whose centered cosine to their query is below this
   # value skip clustering. Chosen on experiments/ground-truth (T = 2026-11-05); empty disables the gate.
   PROCESSING_QUERY_RELEVANCE_MIN: "0.21"
@@ -99,6 +106,8 @@ x-processing-environment: &processing-environment
   # Topics the LLM scoped GENERAL (ongoing subjects): allow, block, or raise (needs the GENERAL z threshold).
   PROCESSING_DETECTION_GENERAL_SCOPE: "block"
   PROCESSING_DETECTION_GENERAL_Z_THRESHOLD: "10"
+  # GENERAL analyses in a row that end an open trend under block (v0.7 round 3); 1 ends it at the first.
+  PROCESSING_DETECTION_GENERAL_END_ANALYSES: "2"
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.
@@ -126,6 +135,11 @@ x-processing-environment: &processing-environment
   LLM_REANALYZE_JACCARD: "0.7"
   # Flag a topic as incoherent from this P(INCOHERENT); 0.3 from experiments/llm-calibration (2026-11-16).
   LLM_INCOHERENT_FLAG_MIN: "0.3"
+  # LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS; results are still written in order.
+  LLM_CONCURRENCY: "4"
+  # Reuse a stored answer when the analyzer identity and evidence text are identical (collection llm_analysis_cache).
+  # Set "false" only to measure LLM noise between backtest series.
+  LLM_CACHE: "true"
 
   # OCR (EXTRACT_OCR): Modal GPU app packages/modal-apps/ocr.py (Paddle detection + VietOCR). Off on deploy:
   # empty OCR_PROVIDER makes the step skip. Turning it on reads every archived image once (about 38k today).
@@ -163,6 +177,7 @@ services:
       SCRAPER_TIKTOK_URL: http://tiktok-scraper:8000
       SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
       SCRAPER_NEWS_URL: http://news-scraper:8000
+      SCRAPER_FACEBOOK_URL: http://facebook-scraper:8000
       PROCESSOR_URL: http://processor:8000
     depends_on:
       server-bootstrap:
@@ -271,11 +286,41 @@ services:
       TIKTOK_VNC_PASSWORD: ${TIKTOK_VNC_PASSWORD:-}
       TIKTOK_HEADLESS: "false"
       TIKTOK_CHALLENGE_WAIT_SECONDS: ${TIKTOK_CHALLENGE_WAIT_SECONDS:-600}
+      # ADR-0023: Patchright with Google Chrome hides Playwright's automation signals; the solver API
+      # clears any challenge left, and the noVNC viewer stays the last resort.
+      TIKTOK_BROWSER_ENGINE: ${TIKTOK_BROWSER_ENGINE:-patchright}
+      TIKTOK_BROWSER_CHANNEL: ${TIKTOK_BROWSER_CHANNEL-chrome}
+      TIKTOK_CAPTCHA_SOLVER: ${TIKTOK_CAPTCHA_SOLVER:-local}
+      TIKTOK_CAPTCHA_API_URL: ${TIKTOK_CAPTCHA_API_URL:-}
+      TIKTOK_CAPTCHA_API_KEY: ${TIKTOK_CAPTCHA_API_KEY:-}
     shm_size: "1gb"
     volumes:
       - tiktok-session:/app/session
       - tiktok-tmp:/app/tmp
     expose: ["8000", "6080"]
+    healthcheck: *scraper-healthcheck
+    networks: [backend, infra]
+
+  # Logged-out public Facebook (docs/facebook-feasibility.md): one persistent Chrome profile on a
+  # virtual display, never signed in. Keyword discovery goes through DuckDuckGo's HTML results.
+  facebook-scraper:
+    image: ghcr.io/giakiet05/thesis-facebook-scraper:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      <<: *media-environment
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_CLIENT_ID: facebook-scraper
+      FACEBOOK_HEADLESS: "false"
+      FACEBOOK_SEARCH_FRESHNESS: ${FACEBOOK_SEARCH_FRESHNESS:-d}
+      FACEBOOK_AUTHOR_HASH_SALT: ${FACEBOOK_AUTHOR_HASH_SALT:-socitrend-facebook}
+      # ADR-0028: "session" uses the account an operator signed into once with --login; default stays logged out.
+      FACEBOOK_AUTH_MODE: ${FACEBOOK_AUTH_MODE:-logged_out}
+      FACEBOOK_KEYWORD_SEARCH: ${FACEBOOK_KEYWORD_SEARCH:-auto}
+    shm_size: "1gb"
+    volumes:
+      - facebook-session:/app/session
+      - facebook-tmp:/app/tmp
+    expose: ["8000"]
     healthcheck: *scraper-healthcheck
     networks: [backend, infra]
 
@@ -300,6 +345,8 @@ volumes:
   tiktok-session:
   tiktok-tmp:
   youtube-tmp:
+  facebook-session:
+  facebook-tmp:
 
 networks:
   # App-to-app traffic (server -> processor and scrapers, dashboard -> server).

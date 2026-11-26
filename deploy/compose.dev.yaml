@@ -122,7 +122,7 @@ services:
             --replication-factor 1 \
             --config "retention.ms=$$2"
         }
-        for topic in raw-threads raw-tiktok raw-youtube raw-news; do
+        for topic in raw-threads raw-tiktok raw-youtube raw-news raw-facebook; do
           create_topic "$${topic}" -1
         done
         create_topic source-health 2592000000

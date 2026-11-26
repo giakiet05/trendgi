@@ -59,7 +59,7 @@ func (r *DevToolsRepository) ResetAnalytics(ctx context.Context, id string, incl
 		byRun := bson.M{"run_id": bson.M{"$in": runIDs}}
 		filters = map[string]bson.M{
 			"topics": {"namespace": liveScope}, "trends": {"namespace": liveScope},
-			"topic_assignments": byRun, "topic_observations": byRun, "trend_observations": byRun, "run_clusters": byRun, "run_documents": byRun,
+			"topic_assignments": byRun, "topic_observations": byRun, "topic_analyses": byRun, "trend_observations": byRun, "run_clusters": byRun, "run_documents": byRun,
 			"keyword_proposals": {"topic_id": bson.M{"$in": topicIDs}},
 			"manual_actions":    {"subject_id": bson.M{"$in": append(topicIDs, trendIDs...)}},
 		}

@@ -3,7 +3,6 @@
 import logging
 from typing import Callable
 
-from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 from scraper_shared.logging import log_event
 from scraper_shared.recency import is_older, published_cutoff
@@ -13,6 +12,7 @@ from trend_contracts import RawPostEvent, Source
 
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.discovery import discover_links
+from tiktok_scraper.engine import PlaywrightError
 from tiktok_scraper.errors import BrowserError, TargetUnavailableError
 from tiktok_scraper.pacing import DelaySampler, random_between
 from tiktok_scraper.parser import utc_now, video_event

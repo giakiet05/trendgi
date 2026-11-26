@@ -9,6 +9,7 @@ const reasonText: Record<string, string> = {
   TREND_DETECTED: 'Detection threshold crossed.',
   REVIVED: 'Detected again after ending: continues as a new wave.',
   MANUAL_HIDDEN: 'Dismissed because a user hid the topic.',
+  SCOPE_GENERAL: 'Ended: the topic was re-analyzed as a general subject, which never trends.',
   WAITING_FOR_DATA: 'Not enough data in this window yet.',
 };
 

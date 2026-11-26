@@ -3,7 +3,7 @@ import { Eye, EyeOff, Pencil } from 'lucide-react';
 import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { hideTopicAction, unhideTopicAction, useAnalytics, useAnalyticsAction, useUpdateTopicCategory } from '../../data/analytics-api';
-import { sources, type Item, type Topic, type TopicCategory, type TopicTab, type Trend } from '../../data/contracts';
+import { sources, type Item, type Topic, type TopicCategory, type TopicLifecycle, type TopicTab, type Trend } from '../../data/contracts';
 import { Badge, BackLink, Button, Empty, ErrorBox, Modal, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, pageMeta, QueryState, statusNames } from '../../components/ui';
 import { DailySourceBars, SourceChart, SourceMix, Sparkline } from '../../components/charts';
 import { date, day, number, pageNumber, searchKey } from '../../lib/format';
@@ -12,6 +12,7 @@ import { AnalyticsFilters, type SortOptions } from '../analytics/filters';
 import { coherenceOdds, dailyTotals, DetectionPanel, EvidenceCards, KeywordChips, KeywordWeights, llmTopicCategory, noiseReason, QualityBadge, topicCategory, topicTitle } from '../analytics/parts';
 import { openTrendOf, openTrendStatuses, TrendTable } from '../trends/pages';
 import { ActionHistory, EditControls, hideReasons, ReasonModal, reasonName } from '../analytics/manual-actions';
+import { AnalysisHistory } from './analysis-history';
 
 /** Status filter of the Topics tab: the status of the topic's open trend, or `NONE` for topics that are not trending. */
 const topicTrendOptions: SortOptions = [['', 'All topics'], ...openTrendStatuses.map(status => [status, `Trend: ${statusNames[status]}`] as const), ['NONE', 'Not trending']];
@@ -36,11 +37,13 @@ const tabHints: Record<TopicListTab, string> = {
  * Filter topics by search (name, LLM name and summary, keywords), source, open trend status and optional tab bucket,
  * then sort (largest first by default).
  * @param trends Trend episodes, used by the `status` param: an open trend status, or `NONE` for topics without an open trend.
- * @param params URL search params (`q`, `source`, `status`, `sort`, `tab`). `tab=HIDDEN` keeps only hidden topics,
- * a category tab keeps only visible topics of that category, and no tab keeps every topic.
+ * @param params URL search params (`q`, `source`, `status`, `sort`, `tab`, `activity`). `tab=HIDDEN` keeps only hidden topics,
+ * a category tab keeps only visible topics of that category, and no tab keeps every topic. `activity` keeps one lifecycle
+ * status (`ALL` or missing keeps every status).
  */
 export function filterTopics(topics: Topic[], trends: Trend[], params: URLSearchParams): Topic[] {
   const query = searchKey(params.get('q') || ''), source = params.get('source') as Item['source'] | null, status = params.get('status');
+  const activity = params.get('activity');
   const tab = params.get('tab') as TopicListTab | null;
   const matchesTab = (topic: Topic) => !tab || (tab === 'HIDDEN' ? Boolean(topic.hidden) : !topic.hidden && topicCategory(topic) === tab);
   const matchesTrend = (topic: Topic) => {
@@ -49,11 +52,17 @@ export function filterTopics(topics: Topic[], trends: Trend[], params: URLSearch
     return status === 'NONE' ? !open : open?.status === status;
   };
   const selected = topics.filter(topic => searchKey(`${topic.name} ${topic.analysis?.name ?? ''} ${topic.analysis?.summary ?? ''} ${topic.keywords.map(k => k.term).join(' ')}`).includes(query)
-    && (!source || (topic.sources[source] ?? 0) > 0) && matchesTrend(topic) && matchesTab(topic));
+    && (!source || (topic.sources[source] ?? 0) > 0) && matchesTrend(topic) && matchesTab(topic)
+    && (!activity || activity === 'ALL' || topicLifecycle(topic) === activity));
   const sort = params.get('sort') || 'size';
   return selected.sort((a, b) => sort === 'name' ? topicTitle(a).localeCompare(topicTitle(b), 'vi')
     : sort === 'recent' ? (b.observations.at(-1)?.at || '').localeCompare(a.observations.at(-1)?.at || '') || b.size - a.size
     : b.size - a.size || topicTitle(a).localeCompare(topicTitle(b), 'vi'));
+}
+
+/** Lifecycle status of a topic; topics written before lifecycles existed count as ACTIVE. */
+export function topicLifecycle(topic: Topic): TopicLifecycle {
+  return topic.lifecycle_status ?? 'ACTIVE';
 }
 
 /** Badge of a topic's open trend that links to the episode; nothing when the topic is not trending. */
@@ -186,6 +195,8 @@ export function TopicsPage() {
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const baseParams = new URLSearchParams(filters.params);
   baseParams.delete('tab');
+  // Topics no run continues any more stay stored; the list shows active ones unless another activity is chosen.
+  if (!baseParams.get('activity')) baseParams.set('activity', 'ACTIVE');
   const baseFiltered = filterTopics(data.topics, data.trends, baseParams);
   const counts: Record<TopicListTab, number> = { EVENT: 0, GENERAL: 0, NOISE: 0, UNANALYZED: 0, HIDDEN: 0 };
   for (const topic of baseFiltered) counts[topic.hidden ? 'HIDDEN' : topicCategory(topic)]++;
@@ -216,7 +227,7 @@ export function TopicsPage() {
         ))}
       </div>
       <p className="tab-hint">{tabHints[activeTab]}</p>
-      <AnalyticsFilters {...filters} statusOptions={topicTrendOptions} sortOptions={topicSortOptions} dates={false}/>
+      <AnalyticsFilters {...filters} statusOptions={topicTrendOptions} sortOptions={topicSortOptions} dates={false} activity/>
       {data.topics.length ? (
         <TopicTable
           topics={filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
@@ -301,7 +312,7 @@ export function TopicDetailPage() {
   const latest = topic.observations.at(-1);
   return <>
     <BackLink to="/admin/topics">Topics</BackLink>
-    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<div className="badge-row"><TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/><EditControls collection="topics" id={topic.id} shown={topicTitle(topic)} override={topic.name_override} requestedAt={topic.reanalyze_requested_at}/></div>}/>
+    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.last_seen_at ? ` · last seen ${date(topic.last_seen_at)}` : ''}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}`} action={<div className="badge-row">{topicLifecycle(topic) !== 'ACTIVE' && <span title="No run has continued this topic for over a day (dormant) or eight days (archived)."><Badge value={topicLifecycle(topic)}>{topicLifecycle(topic) === 'DORMANT' ? 'Dormant' : 'Archived'}</Badge></span>}<TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/><EditControls collection="topics" id={topic.id} shown={topicTitle(topic)} override={topic.name_override} requestedAt={topic.reanalyze_requested_at}/></div>}/>
     <div className="stats-grid">
       <Stat label="Posts" value={number(topic.size)} detail="Members in the latest clustering run"/>
       <Stat label="Sources" value={`${sourcesWithPosts} / ${sources.length}`} detail="Platforms with at least one post"/>
@@ -320,6 +331,7 @@ export function TopicDetailPage() {
     <Panel title="Trend episodes"><TrendTable trends={data.trends.filter(t => t.topic_id === topic.id)} topics={[topic]} compact empty={{ title: 'No trend episodes', description: 'This topic has not been detected as trending.' }}/></Panel>
     <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(topic.representative_ids)}/></Panel>
     <Panel title="Random sample" description="Random members of the topic. Read them to judge whether the topic is coherent."><EvidenceCards items={itemsOf(topic.sample_ids)}/></Panel>
+    <AnalysisHistory topicId={topic.id}/>
     <ActionHistory subjectId={topic.id}/>
   </>;
 }

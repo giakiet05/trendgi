@@ -71,7 +71,7 @@ func (c *Client) RuntimeDefaults(ctx context.Context, source model.Source) (map[
 		}
 		result[field] = value
 	}
-	if source == model.SourceTikTok && result["target_delay_min_seconds"].(float64) > result["target_delay_max_seconds"].(float64) {
+	if (source == model.SourceTikTok || source == model.SourceFacebook) && result["target_delay_min_seconds"].(float64) > result["target_delay_max_seconds"].(float64) {
 		return nil, model.ErrScraperUnavailable
 	}
 	return result, nil
@@ -89,6 +89,8 @@ func runtimeFields(source model.Source) []string {
 		return append(common, "request_timeout_seconds", "target_delay_seconds", "download_images", "fetch_transcript")
 	case model.SourceNews:
 		return []string{"request_timeout_seconds", "worker_count", "item_limit_per_feed"}
+	case model.SourceFacebook:
+		return append(common, "target_delay_min_seconds", "target_delay_max_seconds", "download_images")
 	default:
 		return nil
 	}

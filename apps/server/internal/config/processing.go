@@ -30,6 +30,15 @@ type ProcessingConfig struct {
 	TopicMatchMode string
 	// TopicMatchMinOverlap is the minimum share of a cluster's items from a topic in shared_items mode.
 	TopicMatchMinOverlap float64
+	// TopicJoinMinOverlap lets split parts join their topic (optional; nil or 0 = one-to-one matching).
+	TopicJoinMinOverlap *float64
+	// TopicJoinMinCos is the optional cosine guard of the join; nil leaves the worker default.
+	TopicJoinMinCos *float64
+	// TopicGuardMinItems turns on the merge guard (v0.7 T5, ADR-0026): a cluster holding at least this many
+	// items, and TopicGuardMinShare of the cluster, from each of two or more topics hands their items back.
+	// nil or 0 leaves the guard off; nil TopicGuardMinShare leaves the worker default (0.3).
+	TopicGuardMinItems *int64
+	TopicGuardMinShare *float64
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
@@ -78,6 +87,8 @@ type DetectionConfig struct {
 	GeneralScope string
 	// GeneralZThreshold is the z threshold of GENERAL topics when GeneralScope is raise.
 	GeneralZThreshold float64
+	// GeneralEndAnalyses is the optional number of GENERAL analyses in a row that end an open trend; 0 = worker default.
+	GeneralEndAnalyses int64
 }
 
 // detectionModes are the accepted PROCESSING_DETECTION_BASELINE_MODE values.
@@ -164,6 +175,46 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 		} else {
 			start = start.UTC()
 			cfg.CoverageStart = &start
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_JOIN_MIN_OVERLAP", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value < 0 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_JOIN_MIN_OVERLAP must be a number in [0, 1]: %q", raw))
+		} else {
+			cfg.TopicJoinMinOverlap = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_JOIN_MIN_COS", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value < -1 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_JOIN_MIN_COS must be a number in [-1, 1]: %q", raw))
+		} else {
+			cfg.TopicJoinMinCos = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_MIN_ITEMS", ""); raw != "" {
+		value, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || value < 0 || value > 5000 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_GUARD_MIN_ITEMS must be a whole number in [0, 5000]: %q", raw))
+		} else {
+			cfg.TopicGuardMinItems = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_MIN_SHARE", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value <= 0 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_GUARD_MIN_SHARE must be a number in (0, 1]: %q", raw))
+		} else {
+			cfg.TopicGuardMinShare = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_DETECTION_GENERAL_END_ANALYSES", ""); raw != "" {
+		value, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || value < 1 || value > 10 {
+			p.fail(fmt.Errorf("PROCESSING_DETECTION_GENERAL_END_ANALYSES must be a whole number in [1, 10]: %q", raw))
+		} else {
+			cfg.Detection.GeneralEndAnalyses = value
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_QUERY_RELEVANCE_MIN", ""); raw != "" {

@@ -57,7 +57,7 @@ src/trend_processor/
 | `PROCESSOR_MONGODB_URI` | yes | | MongoDB connection string |
 | `PROCESSOR_MONGODB_DATABASE` | no | `trend_detection` | Database name |
 | `KAFKA_BOOTSTRAP_SERVERS` | yes | | Kafka bootstrap list |
-| `PROCESSOR_RAW_TOPICS` | no | four `raw-*` topics | Comma-separated topics to ingest |
+| `PROCESSOR_RAW_TOPICS` | no | every `raw-*` topic in `trend_contracts` (five) | Comma-separated topics to ingest |
 | `SPARK_MASTER` | no | `local[*]` | Spark master URL |
 | `PROCESSOR_WRITE_BATCH_SIZE` | no | `500` | Bulk write / lookup batch size |
 | `PROCESSOR_SPARK_CONF` | no | empty | Extra Spark properties, `;`-separated, e.g. `spark.driver.memory=4g; spark.executor.memory=2g; spark.executor.cores=2` |

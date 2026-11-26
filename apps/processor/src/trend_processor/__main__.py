@@ -84,12 +84,37 @@ def _parser() -> argparse.ArgumentParser:
                             help="Also score the runs up to and from this time (both inclusive) into first-half/ and second-half/; "
                                  "the whole series goes to full/.")
     lab_rematch = lab_commands.add_parser("rematch", help="Replay only MATCH_TOPICS over a finished series' clusters (seconds, no LLM).")
-    lab_rematch.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
+    rematch_source = lab_rematch.add_mutually_exclusive_group(required=True)
+    rematch_source.add_argument("--runs-file", type=Path, help="runs.jsonl of a `lab run --from/--to` series.")
+    rematch_source.add_argument("--pipeline-series", default=None,
+                                help="Name of a backtest series of the pipeline database, read only (`POST /pipeline/backtests`); "
+                                     "detections then borrow the scope of the original topics.")
     lab_rematch.add_argument("--events", type=Path, required=True, help="Benchmark events JSON (experiments/trend-detection/events.json).")
     lab_rematch.add_argument("--output", type=Path, required=True, help="Report directory; one folder per setting plus summary.csv.")
     lab_rematch.add_argument("--thresholds", default="0.75", help="Comma-separated cosine thresholds for centroid mode; empty skips it.")
     lab_rematch.add_argument("--min-overlaps", default="0.1,0.2,0.3,0.5",
                              help="Comma-separated minimum overlaps for shared_items mode; empty skips it.")
+    lab_rematch.add_argument("--join-overlaps", default="none",
+                             help="Many-to-one: comma-separated join overlaps for shared_items mode, `none` keeps one-to-one.")
+    lab_rematch.add_argument("--supersede-shares", default="none",
+                             help="Comma-separated shares from which an untaken topic is retired (SUPERSEDED), `none` never.")
+    lab_rematch.add_argument("--join-cos", default="none",
+                             help="Comma-separated minimum centred cosine between a joining cluster and the cluster that kept the "
+                                  "topic, `none` skips it.")
+    lab_rematch.add_argument("--join-union", default="yes",
+                             help="Comma-separated yes/no: whether joined clusters add their items to the topic for later runs.")
+    lab_rematch.add_argument("--anchors", default="none",
+                             help="Comma-separated minimum centred cosine to the topic's birth centroid, `none` disables the anchor.")
+    lab_rematch.add_argument("--sticky", default="none",
+                             help="Sticky membership (plan v0.7 section 3.9): comma-separated join shares for items without a topic, "
+                                  "`none` skips it.")
+    lab_rematch.add_argument("--stored", action="store_true",
+                             help="Also measure the series' own stored assignments (no replay), e.g. a series run with the merge guard.")
+    lab_rematch.add_argument("--guards", default="none",
+                             help="Merge guard over the deploy matcher (min overlap 0.2, join 0.5, join cos 0.5): comma-separated "
+                                  "items:share pairs such as 20:0.2, `none` skips it.")
+    lab_rematch.add_argument("--sticky-outliers", default="yes",
+                             help="Comma-separated yes/no: whether sticky items stay in their topic while HDBSCAN marks them as outliers.")
     lab_view = lab_commands.add_parser("view", help="Render a lab series' topics and trends into one static HTML page.")
     lab_view.add_argument("--runs-file", type=Path, required=True, help="runs.jsonl of a `lab run --from/--to` series.")
     lab_view.add_argument("--output", type=Path, required=True, help="HTML file to write.")
@@ -333,7 +358,8 @@ def _lab(args: argparse.Namespace) -> int:
         if args.lab_command == "detect":
             return _lab_detect(args, lab_settings(settings, target))
         if args.lab_command == "rematch":
-            return _lab_rematch(args, lab_settings(settings, target))
+            # A pipeline series is only read: the replay writes nothing to MongoDB.
+            return _lab_rematch(args, settings if args.pipeline_series else lab_settings(settings, target))
         if args.lab_command == "view":
             return _lab_view(args, lab_settings(settings, target))
         if args.lab_command == "waves":
@@ -521,8 +547,23 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
     from trend_processor.rematch import (
         RematchSetting,
         assignment_rows,
+        borrowed_scopes,
+        detected_topics,
+        event_metrics,
         load_clusters,
-        rematch,
+        rematch_detail,
+        topic_metrics,
+        with_scopes,
+    )
+    from trend_processor.sticky import (
+        GuardSetting,
+        StickySetting,
+        guarded_replay,
+        load_outliers,
+        merge_events,
+        row_topic_metrics,
+        sticky_replay,
+        stored_rows,
     )
     from trend_processor.storage.mongo import connect
 
@@ -531,40 +572,101 @@ def _lab_rematch(args: argparse.Namespace, settings: object) -> int:
 
         return [float(part) for part in raw.split(",") if part.strip()]
 
-    settings_to_try = ([RematchSetting("centroid", threshold=value) for value in numbers(args.thresholds)]
-                       + [RematchSetting("shared_items", min_overlap=value) for value in numbers(args.min_overlaps)])
+    def optional(raw: str) -> list[float | None]:
+        """Parse a comma-separated list of numbers where `none` means the knob is off."""
+
+        return [None if part.strip().lower() == "none" else float(part) for part in raw.split(",") if part.strip()] or [None]
+
+    unions = [part.strip().lower() != "no" for part in args.join_union.split(",") if part.strip()] or [True]
+    shared = [RematchSetting("shared_items", min_overlap=overlap, join_overlap=join, supersede_share=supersede, anchor_min=anchor,
+                             join_min_cos=join_cos, join_union=union)
+              for overlap in numbers(args.min_overlaps) for join in optional(args.join_overlaps)
+              for supersede in optional(args.supersede_shares) for anchor in optional(args.anchors)
+              for join_cos in optional(args.join_cos) for union in unions
+              if join is not None or (join_cos is None and union)]
+    keep = [part.strip().lower() != "no" for part in args.sticky_outliers.split(",") if part.strip()] or [True]
+    sticky = [StickySetting(share, keep_outliers=outliers) for share in optional(args.sticky) if share is not None for outliers in keep]
+    guards = [GuardSetting(guard_items=int(part.split(":")[0]), guard_share=float(part.split(":")[1]))
+              for part in args.guards.split(",") if part.strip() and part.strip().lower() != "none"]
+    settings_to_try = ([RematchSetting("centroid", threshold=value) for value in numbers(args.thresholds)] + shared + sticky + guards
+                       + (["stored"] if args.stored else []))
     if not settings_to_try:
         logger.error("give at least one threshold or min overlap")
         return EXIT_INVALID
-    run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     events, share = load_events(args.events)
-    summary, text_matches = [], {}
+    summary, event_rows, text_matches = [], [], {}
     with connect(settings.mongo) as client:
         db = client[settings.mongo.database]
+        if args.pipeline_series:
+            series_doc = db["backtest_series"].find_one({"name": args.pipeline_series}, projection={"run_ids": 1})
+            if series_doc is None:
+                logger.error("no backtest series named %s", args.pipeline_series)
+                return EXIT_INVALID
+            run_ids = list(series_doc["run_ids"])
+        else:
+            run_ids = [json.loads(line)["run_id"] for line in args.runs_file.read_text(encoding="utf-8").splitlines() if line.strip()]
         stored = load_clusters(db, run_ids)
         if not stored:
-            logger.error("no clusters found for %s", args.runs_file)
+            logger.error("no clusters found for %s", args.pipeline_series or args.runs_file)
             return EXIT_INVALID
+        scopes = borrowed_scopes(db, run_ids) if args.pipeline_series else None
+        outliers = load_outliers(db, run_ids) if sticky else {}
         for setting in settings_to_try:
-            series = load_series(db, run_ids, events, share, rows_by_run=assignment_rows(stored, rematch(stored, setting)),
-                                 text_matches=text_matches)
+            if setting == "stored":
+                rows = stored_rows(db, run_ids)
+                metrics = row_topic_metrics(stored, rows)
+                joined, superseded, new_items, contested = None, 0, None, None
+            elif isinstance(setting, GuardSetting):
+                guard_result = guarded_replay(stored, setting)
+                rows, metrics = guard_result.rows, row_topic_metrics(stored, guard_result.rows)
+                joined, superseded, new_items = None, 0, None
+                contested = sum(guard_result.guarded_clusters.values())
+            elif isinstance(setting, StickySetting):
+                sticky_result = sticky_replay(stored, setting, outliers)
+                rows, metrics = sticky_result.rows, row_topic_metrics(stored, sticky_result.rows)
+                joined, superseded = None, 0
+                new_items = sum(sticky_result.new_items_joined.values())
+                contested = sum(sticky_result.contested_clusters.values())
+            else:
+                replay = rematch_detail(stored, setting)
+                rows, metrics = assignment_rows(stored, replay.assigned), topic_metrics(stored, replay.assigned)
+                joined, superseded, contested, new_items = sum(replay.joined.values()), len(replay.superseded), None, None
+            merges = merge_events(stored, rows)
+            series = load_series(db, run_ids, events, share, rows_by_run=rows, text_matches=text_matches)
+            if scopes is not None:
+                series = with_scopes(series, rows, scopes)
             continuity, matching = topic_continuity(series, events), match_quality(series)
-            folder = args.output / setting.name.replace(":", "_").replace("=", "-")
+            per_event = event_metrics(series, events)
+            detected = detected_topics(series, events)
+            name = setting if isinstance(setting, str) else setting.name
+            folder = args.output / name.replace(":", "_").replace("=", "-").replace(",", "_")
             folder.mkdir(parents=True, exist_ok=True)
             write_csv(folder / "continuity.csv", continuity)
             write_csv(folder / "matching.csv", matching)
+            write_csv(folder / "events.csv", per_event)
+            write_csv(folder / "merges.csv", merges)
             after_own = [row["changes_after_own_topic"] for row in continuity if row["changes_after_own_topic"] is not None]
             overlaps = [row["median_overlap"] for row in matching if row["median_overlap"] is not None]
-            summary.append({"setting": setting.name, "runs": len(series),
-                            "topics": len({topic.topic_id for run in series for topic in run.topics}),
+            main_topics = {row["event"]: row["main_topics"] for row in continuity}
+            for row in per_event:
+                event_rows.append({"setting": name, **row, "main_topics": main_topics.get(row["event"]),
+                                   "detected_topics": detected["per_event"].get(row["event"], 0),
+                                   "first_detection_hours": detected["first_detection_hours"].get(row["event"])})
+            summary.append({"setting": name, "runs": len(series),
+                            **metrics,
                             "new_topics": sum(row["new"] for row in matching),
+                            "joined_clusters": joined, "superseded": superseded,
+                            "merge_clusters": len(merges), "swallowed_topics": sum(event["swallowed"] for event in merges),
+                            "contested_clusters": contested, "new_items_joined": new_items,
                             "suspect_links": sum(row["suspect_links"] for row in matching),
                             "median_overlap": round(statistics.median(overlaps), 3) if overlaps else None,
                             "main_topic_changes": sum(row["main_topic_changes"] for row in continuity),
                             "changes_after_own_topic": sum(after_own),
-                            "events_broken_after_own_topic": sum(1 for value in after_own if value)})
+                            "events_broken_after_own_topic": sum(1 for value in after_own if value),
+                            "detected_topics": detected["detected_topics"], "detected_unmatched": detected["unmatched"]})
     args.output.mkdir(parents=True, exist_ok=True)
     write_csv(args.output / "summary.csv", summary)
+    write_csv(args.output / "events.csv", event_rows)
     _print({"settings": summary, "output": str(args.output)})
     return EXIT_OK
 

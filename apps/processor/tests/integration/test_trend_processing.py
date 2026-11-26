@@ -46,9 +46,11 @@ from trend_processor.storage.processing import (
     ASSIGNMENTS,
     EMBEDDINGS,
     KEYWORD_PROPOSALS,
+    LLM_ANALYSIS_CACHE,
     RUN_CLUSTERS,
     RUN_DOCUMENTS,
     SCRAPER_KEYWORDS,
+    TOPIC_ANALYSES,
     TOPIC_OBSERVATIONS,
     TOPICS,
     TREND_OBSERVATIONS,
@@ -277,6 +279,14 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(gold_trend["analysis"]["risk"], "MEDIUM")
         self.assertEqual(gold_trend["analysis"]["sentiment"], {"positive": 0.6, "neutral": 0.3, "negative": 0.1})
         self.assertEqual(gold_trend["analysis"]["entities"], ["Việt Nam"])
+        # The trend remembers its topic at opening, and every topic analysis is kept in the history (plan v0.7).
+        self.assertEqual((gold_trend["topic_at_open"]["summary"], gold_trend["topic_at_open"]["scope"]), ("Tóm tắt.", "EVENT"))
+        self.assertTrue(gold_trend["topic_at_open"]["name"].startswith("Chủ đề "))
+        history = list(self.db[TOPIC_ANALYSES].find({"run_id": first}))
+        self.assertEqual(len(history), 3)
+        self.assertEqual({(row["reason"], row["scope"]) for row in history}, {("new", "EVENT")})
+        self.assertEqual(self.db[TOPIC_ANALYSES].find_one({"topic_id": gold})["member_count"],
+                         self.db[ASSIGNMENTS].count_documents({"run_id": first, "topic_id": gold}))
         storm_observation = self.db[TOPIC_OBSERVATIONS].find_one({"topic_id": storm, "run_id": first})
         self.assertEqual(storm_observation["status"], "LOW_POTENTIAL")
         self.assertIsNone(self.db[TRENDS].find_one({"topic_id": storm}))
@@ -300,6 +310,23 @@ class ProcessingIntegrationTests(unittest.TestCase):
                           "created_by_run_id": first, "revision": 0})
         self.assertTrue(own["topic_name"].startswith("Chủ đề "))
         self.assertTrue(self.db[KEYWORD_PROPOSALS].index_information()["query_unique"]["unique"])
+        self.assertEqual((counts["analyze"]["llm_cache_hits"], counts["trend_analyze"]["llm_cache_hits"]), (0, 0))
+        self.assertEqual(self.db[LLM_ANALYSIS_CACHE].count_documents({}), 4)
+
+        # Forgetting the stored analyses (what a new backtest series with fresh topic IDs looks like) rebuilds the
+        # same evidence, so every answer comes from the cache: no analyzer call and no tokens (plan v0.7, S2).
+        calls_before = (len(self.analyzer.calls), len(self.trend_analyzer.calls))
+        self.db[TOPICS].update_many({"last_run_id": first}, {"$unset": {"analysis": ""}})
+        self.db[TRENDS].update_many({"last_run_id": first}, {"$unset": {"analysis": ""}})
+        job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": T1.isoformat(), "parameters": PARAMETERS})
+        context = StepContext(job_id=str(uuid.uuid4()), run_id=first)
+        cached = AnalyzeTopicsStep(self.settings, lambda _: self.analyzer)(job_input, context).counts
+        cached_trends = AnalyzeTrendsStep(self.settings, lambda _: self.trend_analyzer)(job_input, context).counts
+        self.assertEqual((cached["topics_analyzed"], cached["llm_cache_hits"], cached["llm_input_tokens"], cached["llm_output_tokens"]), (3, 3, 0, 0))
+        self.assertEqual((cached_trends["trends_analyzed"], cached_trends["llm_cache_hits"], cached_trends["llm_input_tokens"]), (1, 1, 0))
+        self.assertEqual((len(self.analyzer.calls), len(self.trend_analyzer.calls)), calls_before)
+        self.assertEqual(self.db[TOPICS].find_one({"_id": gold})["analysis"]["scope"], "EVENT")
+        self.assertEqual(self.db[TRENDS].find_one({"_id": gold_trend["_id"]})["analysis"]["risk"], "MEDIUM")
 
         # Retrying the same run reuses vectors and reproduces topics, assignments and observations. A junk-flagged
         # document never becomes eligible, and a document rebuilt with new text is embedded again.
@@ -328,6 +355,9 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.db[TRENDS].update_one({"_id": gold_trend["_id"]}, {"$set": {"reanalyze_requested_at": requested_at}})
         third = self.run_processing(first, T1)
         self.assertEqual((third["analyze"]["topics_analyzed"], third["analyze"]["topics_reused"], third["analyze"]["topics_reanalysis_requested"]), (1, 2, 1))
+        # Re-analyzing within the same run replaces that run's history record instead of adding one.
+        self.assertEqual(self.db[TOPIC_ANALYSES].count_documents({"topic_id": gold}), 1)
+        self.assertEqual(self.db[TOPIC_ANALYSES].find_one({"topic_id": gold})["reason"], "requested")
         self.assertEqual((third["trend_analyze"]["trends_analyzed"], third["trend_analyze"]["trends_reanalysis_requested"]), (1, 1))
         self.assertNotIn("reanalyze_requested_at", self.db[TOPICS].find_one({"_id": gold}))
         self.assertNotIn("reanalyze_requested_at", self.db[TRENDS].find_one({"_id": gold_trend["_id"]}))

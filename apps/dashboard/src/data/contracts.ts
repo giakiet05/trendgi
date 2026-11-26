@@ -1,7 +1,7 @@
-/** The four canonical ingestion sources shared with the server contract. */
-export type Source = 'threads' | 'tiktok' | 'youtube' | 'news';
-export const sources: Source[] = ['threads', 'tiktok', 'youtube', 'news'];
-export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', news: 'News' };
+/** The canonical ingestion sources shared with the server contract. */
+export type Source = 'threads' | 'tiktok' | 'youtube' | 'news' | 'facebook';
+export const sources: Source[] = ['threads', 'tiktok', 'youtube', 'news', 'facebook'];
+export const sourceNames: Record<Source, string> = { threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', news: 'News', facebook: 'Facebook' };
 export type DataMode = 'hybrid' | 'demo';
 export type RunTargetScope = 'ALL' | 'SEEDS' | 'KEYWORDS';
 export const runScopeNames: Record<RunTargetScope, string> = { ALL: 'Seeds + keywords', SEEDS: 'Seeds only', KEYWORDS: 'Keywords only' };
@@ -26,7 +26,7 @@ export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'is_active' |
 export type KeywordInput = Pick<Keyword, 'query' | 'is_active'>;
 /** Sources that accept keyword searches (News crawls feeds only). */
 export type KeywordSource = Exclude<Source, 'news'>;
-export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube'];
+export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 /** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
 export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[] }
@@ -63,7 +63,9 @@ export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
 export interface TopicHidden { reason: HideReason; note: string; at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; joined_clusters?: number }
+/** Topic lifecycle (plan v0.7 section 3.1): ACTIVE seen in the last day, DORMANT up to eight days, ARCHIVED older. */
+export type TopicLifecycle = 'ACTIVE' | 'DORMANT' | 'ARCHIVED';
 /** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
 export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
@@ -86,7 +88,11 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null }
+/** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */
+export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
+/** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
+export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; scope: string | null; coherence: string | null; flagged: boolean | null; model: string | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */

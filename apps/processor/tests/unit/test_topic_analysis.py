@@ -90,8 +90,12 @@ class SettingsTests(unittest.TestCase):
 
         settings = LLMSettings.from_env(ENV)
         self.assertEqual((settings.model, settings.reasoning_effort, settings.incoherent_flag_min), ("gpt-6-luna", "low", 0.5))
+        self.assertEqual(settings.concurrency, 4)
+        self.assertEqual(LLMSettings.from_env({**ENV, "LLM_CONCURRENCY": "8"}).concurrency, 8)
+        self.assertTrue(settings.cache)
+        self.assertFalse(LLMSettings.from_env({**ENV, "LLM_CACHE": "False"}).cache)
         for key, value in (("LLM_PROVIDER", "anthropic"), ("LLM_REASONING_EFFORT", "fast"), ("LLM_REANALYZE_JACCARD", "1.5"),
-                           ("LLM_MAX_OUTPUT_TOKENS", "0")):
+                           ("LLM_MAX_OUTPUT_TOKENS", "0"), ("LLM_CONCURRENCY", "0"), ("LLM_CACHE", "maybe")):
             with self.assertRaises(ValueError):
                 LLMSettings.from_env({**ENV, key: value})
 

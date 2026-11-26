@@ -1,0 +1,168 @@
+{
+ "series": "bt-66k-v07r3",
+ "runs": 59,
+ "topics": 70,
+ "topic_scopes_now": {
+  "GENERAL": 47,
+  "EVENT": 18,
+  "NOISE": 5
+ },
+ "trends": 12,
+ "trend_status": {
+  "FALLING": 3,
+  "ENDED": 5,
+  "DISMISSED": 1,
+  "PEAKED": 2,
+  "RISING": 1
+ },
+ "per_event": [
+  {
+   "event": "organ_donation",
+   "topics": 1,
+   "main_topics": 2,
+   "trends": 1,
+   "first_trend_delay_h": 18
+  },
+  {
+   "event": "iphone_duo",
+   "topics": 1,
+   "main_topics": 1,
+   "trends": 1,
+   "first_trend_delay_h": 42
+  },
+  {
+   "event": "bigbang",
+   "topics": 5,
+   "main_topics": 3,
+   "trends": 3,
+   "first_trend_delay_h": 6
+  },
+  {
+   "event": "california_fitness",
+   "topics": 1,
+   "main_topics": 4,
+   "trends": 0,
+   "first_trend_delay_h": null
+  },
+  {
+   "event": "halloween",
+   "topics": 1,
+   "main_topics": 2,
+   "trends": 1,
+   "first_trend_delay_h": 6
+  },
+  {
+   "event": "olympia",
+   "topics": 1,
+   "main_topics": 2,
+   "trends": 1,
+   "first_trend_delay_h": 0
+  }
+ ],
+ "drift": {
+  "topics_with_history": 70,
+  "analyses": 622,
+  "topics_scope_changed": 23,
+  "transitions": {
+   "GENERAL->EVENT": 28,
+   "EVENT->GENERAL": 28,
+   "GENERAL->NOISE": 6,
+   "NOISE->GENERAL": 3,
+   "NOISE->EVENT": 3,
+   "EVENT->NOISE": 1
+  },
+  "trends_ended_scope_general": 1
+ },
+ "speed_s": {
+  "run_median": 78,
+  "run_total": 4752,
+  "analyze_topics_s_per_call_median": 1.6,
+  "analyze_trends_s_per_call_median": 2.1
+ },
+ "trend_list": [
+  {
+   "title": "hiến, tạng, trẻ em",
+   "opened": "22/10 12:00",
+   "status": "FALLING",
+   "event": "organ_donation",
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "iphone, duo, iphone duo",
+   "opened": "23/10 12:00",
+   "status": "ENDED",
+   "event": "iphone_duo",
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "hát, việt nam, bigbang",
+   "opened": "24/10 18:00",
+   "status": "ENDED",
+   "event": "bigbang",
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "bigbang, concert, world tour",
+   "opened": "25/10 00:00",
+   "status": "FALLING",
+   "event": "bigbang",
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "hát, việt nam, taeyang",
+   "opened": "25/10 00:00",
+   "status": "DISMISSED",
+   "event": "bigbang",
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "anh trai, phim, chông gai",
+   "opened": "26/10 18:00",
+   "status": "ENDED",
+   "event": null,
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "halloween, bùi viện, phố",
+   "opened": "31/10 00:00",
+   "status": "ENDED",
+   "event": "halloween",
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "olympia, chung kết, đỉnh olympia",
+   "opened": "01/11 06:00",
+   "status": "ENDED",
+   "event": "olympia",
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "phạm nhân, trốn, a2",
+   "opened": "03/11 12:00",
+   "status": "PEAKED",
+   "event": null,
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "bầu cử, bầu cử giữa, nhiệm kỳ",
+   "opened": "03/11 12:00",
+   "status": "PEAKED",
+   "event": null,
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "lào, chủ tịch quốc hội, chủ tịch",
+   "opened": "03/11 18:00",
+   "status": "FALLING",
+   "event": null,
+   "scope_at_open": "EVENT"
+  },
+  {
+   "title": "lao động, lào, chủ tịch",
+   "opened": "03/11 18:00",
+   "status": "RISING",
+   "event": null,
+   "scope_at_open": "EVENT"
+  }
+ ]
+}

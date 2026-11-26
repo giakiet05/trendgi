@@ -1,0 +1,49 @@
+"""Topic analysis history and the trend's snapshot of its topic at opening (plan v0.7, T3 and T4)."""
+
+from __future__ import annotations
+
+import unittest
+from datetime import datetime, timezone
+
+from trend_processor.steps.analyze_topics import history_record
+from trend_processor.steps.evaluate_trends import topic_at_open
+
+T = datetime(2026, 11, 3, 11, tzinfo=timezone.utc)
+
+
+class HistoryRecordTests(unittest.TestCase):
+    """One `topic_analyses` record per analysis."""
+
+    def test_keeps_scope_name_and_context(self) -> None:
+        """The record carries what changes over time plus the run, time, namespace and member count."""
+
+        stored = {"name": "Ra mắt iPhone Duo", "summary": "Tóm tắt.", "scope": "EVENT", "scope_probabilities": {"EVENT": 0.8},
+                  "coherence": "COHERENT", "flagged": False, "identity_key": "k", "model": "m", "prompt_version": "v5",
+                  "analyzed_at": T, "usage": {"input_tokens": 1}, "search_queries": ["iphone duo"], "key_points": ["a"]}
+        record = history_record({"_id": "topic-1", "size": 46}, stored, run_id="run-1", evaluated_at=T,
+                                namespace="bt-66k", reason="members changed")
+        self.assertEqual({key: record[key] for key in ("topic_id", "run_id", "evaluated_at", "namespace", "reason", "member_count",
+                                                       "name", "scope", "coherence")},
+                         {"topic_id": "topic-1", "run_id": "run-1", "evaluated_at": T, "namespace": "bt-66k", "reason": "members changed",
+                          "member_count": 46, "name": "Ra mắt iPhone Duo", "scope": "EVENT", "coherence": "COHERENT"})
+        self.assertNotIn("search_queries", record)
+        self.assertNotIn("_id", record)
+
+
+class TopicAtOpenTests(unittest.TestCase):
+    """What the trend remembers of its topic."""
+
+    def test_prefers_llm_name_and_keeps_detection_scope(self) -> None:
+        """The LLM name wins over the keyword name; the scope is the one detection used."""
+
+        topic = {"name": "iphone, duo, apple", "analysis": {"name": "Ra mắt iPhone Duo", "summary": "Tóm tắt.", "scope": "GENERAL"}}
+        self.assertEqual(topic_at_open(topic, "EVENT"), {"name": "Ra mắt iPhone Duo", "summary": "Tóm tắt.", "scope": "EVENT"})
+
+    def test_unanalyzed_topic(self) -> None:
+        """A topic without analysis keeps its keyword name and no scope."""
+
+        self.assertEqual(topic_at_open({"name": "lao động, lương"}, None), {"name": "lao động, lương", "summary": None, "scope": None})
+
+
+if __name__ == "__main__":
+    unittest.main()

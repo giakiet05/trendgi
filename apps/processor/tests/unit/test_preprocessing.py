@@ -30,6 +30,7 @@ from trend_processor.preprocessing.selection import (
     latest_observation,
     summarize_item,
 )
+from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version
 
 BUILT_AT = datetime(2026, 11, 11, 8, tzinfo=timezone.utc)
 
@@ -344,6 +345,9 @@ class CleaningTests(unittest.TestCase):
         self.assertEqual(document["removed_hashtags"], ["theanh28", "xuhuong"])
         self.assertEqual(document["channel"], channel)
         self.assertFalse(any(document["flags"][name] for name in EXCLUDING_FLAGS))
+        # Kept documents carry their keyword tokens, segmented once here (plan v0.7 section 3.12).
+        self.assertEqual(document["keyword_tokens"], encode_tokens(document["analysis_text"]))
+        self.assertEqual(document["keyword_version"], keyword_tokens_version())
 
         bot = observation(threads_event("Người trong ảnh là Đoàn Lê Anh Đức, tân vô địch Olympia năm thứ 26", "meta.ai"))
         reply = observation(threads_event("@zi_kakaka\nai đúng ai sai thì tự biết thôi nha mọi người"))
@@ -354,6 +358,8 @@ class CleaningTests(unittest.TestCase):
         self.assertTrue(flags["bot"]["bot_author"])
         self.assertTrue(flags["reply"]["reply"])
         self.assertTrue(flags["hollow"]["low_content"])
+        skipped = build_document(bot["content_item_id"], [bot], version="v2", run_id="r", built_at=BUILT_AT).document
+        self.assertEqual((skipped["keyword_tokens"], skipped["keyword_version"]), (None, None))
 
     def test_signatures_from_observations_use_username_for_threads(self) -> None:
         """Threads channels are keyed by username because the external ID is absent."""

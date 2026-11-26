@@ -147,7 +147,7 @@ class HelperTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PROCESSOR_MONGODB_URI"):
             Settings.from_env({"KAFKA_BOOTSTRAP_SERVERS": "kafka:9092"})
         settings = Settings.from_env({"PROCESSOR_MONGODB_URI": "mongodb://m", "KAFKA_BOOTSTRAP_SERVERS": "kafka:9092"})
-        self.assertEqual(settings.raw_topics, ("raw-threads", "raw-tiktok", "raw-youtube", "raw-news"))
+        self.assertEqual(settings.raw_topics, ("raw-threads", "raw-tiktok", "raw-youtube", "raw-news", "raw-facebook"))
         self.assertEqual((settings.spark_master, settings.mongo.batch_size), ("local[*]", 500))
         with self.assertRaisesRegex(ValueError, "PROCESSOR_WRITE_BATCH_SIZE"):
             Settings.from_env({"PROCESSOR_MONGODB_URI": "m", "KAFKA_BOOTSTRAP_SERVERS": "k", "PROCESSOR_WRITE_BATCH_SIZE": "0"})

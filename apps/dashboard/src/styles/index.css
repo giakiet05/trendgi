@@ -2148,6 +2148,15 @@ td small {
   filter:invert(16%) sepia(94%) saturate(6536%) hue-rotate(358deg) brightness(95%) contrast(116%);
 }
 
+.source-mark.facebook {
+  background:#eff6ff;
+  border-color:#bfdbfe;
+}
+
+.source-mark.facebook img {
+  filter:invert(32%) sepia(93%) saturate(2190%) hue-rotate(211deg) brightness(95%) contrast(92%);
+}
+
 .source-mark.news {
   background:#fff7ed;
   color:#c2410c;
@@ -3324,6 +3333,20 @@ td.strong {
   display:grid;
   place-items:center;
   color:var(--muted);
+}
+
+.backlog-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+
+.backlog-line .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .backlog-bars {
@@ -4889,3 +4912,16 @@ td small {
 /* Analytics reset marker in the run history (plan v0.6, Q2). */
 .reset-row td { background:color-mix(in srgb,#b7791f 10%,var(--surface)); color:#8a5a12; font-size:12.5px; font-weight:600; border-top:2px dashed color-mix(in srgb,#b7791f 45%,var(--border)); }
 .reset-row td svg { vertical-align:-2px; margin-right:6px; }
+
+/* Topic snapshot at trend opening (plan v0.7 T3). */
+.topic-at-open {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.topic-at-open small { color: var(--muted); font-size: 11px; letter-spacing: .04em; }
+.topic-at-open .panel-note { margin: 0; }
+
+/* Analysis history row where the scope changed (plan v0.7 T4). */
+tr.scope-changed td { background: var(--primary-tint); }

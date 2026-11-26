@@ -7,9 +7,14 @@ import unittest
 import numpy as np
 from trend_processor.processing.clustering import _readable_keywords, describe
 from trend_processor.processing.keywords import (
+    BREAK,
     analyze,
+    analyze_tokens,
     display_term,
+    encode_tokens,
+    keyword_documents,
     keyword_models,
+    keyword_tokens_version,
     load_stop_words,
     tokenize,
 )
@@ -115,6 +120,62 @@ class KeywordModelTests(unittest.TestCase):
         self.assertFalse(any("_" in term for term in terms))
         self.assertIn("hà nội", terms)
         self.assertFalse({"hôm nay", "trong", "theo"} & set(terms))
+
+
+
+class StoredTokenTests(unittest.TestCase):
+    """Tokens segmented once at BUILD_DOCUMENTS give the same features as segmenting at clustering (plan v0.7 3.12)."""
+
+    TEXTS = [
+        "Chủ tịch Quốc hội Lào thăm chính thức Việt Nam từ ngày 3/11, gặp Tổng Bí thư.",
+        "Đường lên đỉnh Olympia 2026: Anh Đức vô địch!!! #olympia https://vtv.vn/x",
+        "Công nhân nhà máy ECCO lo lắng về lương thưởng Tết, u-23 Việt Nam thắng 2-0.",
+        "",
+        "và của là thì 123 ...",
+    ]
+
+    def test_encoded_tokens_give_the_same_features_as_raw_text(self) -> None:
+        """For every text, features of the stored form equal `analyze` of the text."""
+
+        for text in self.TEXTS:
+            encoded = encode_tokens(text)
+            self.assertEqual(analyze_tokens(encoded), analyze(text), text)
+            self.assertTrue(encoded.startswith(BREAK) and encoded.endswith(BREAK), encoded)
+            self.assertNotIn(f"{BREAK} {BREAK}", encoded)
+
+    def test_joined_documents_never_form_a_bigram_across_them(self) -> None:
+        """BERTopic joins a cluster's documents with spaces; the boundary breaks bigrams."""
+
+        first, second = encode_tokens("giá vàng tăng"), encode_tokens("bão đổ bộ")
+        self.assertEqual(sorted(analyze_tokens(f"{first} {second}")), sorted(analyze_tokens(first) + analyze_tokens(second)))
+
+    def test_keyword_documents_segment_only_missing_tokens(self) -> None:
+        """Stored tokens are used as they are; None is segmented; lengths must match."""
+
+        texts = ["giá vàng tăng", "bão đổ bộ"]
+        self.assertEqual(keyword_documents(texts, ["| sẵn_có |", None]), ["| sẵn_có |", encode_tokens("bão đổ bộ")])
+        self.assertEqual(keyword_documents(texts), [encode_tokens(text) for text in texts])
+        with self.assertRaises(ValueError):
+            keyword_documents(texts, [None])
+
+    def test_version_is_stable(self) -> None:
+        """The version is a 16-character hex digest, the same on every call."""
+
+        version = keyword_tokens_version()
+        self.assertRegex(version, r"^[0-9a-f]{16}$")
+        self.assertEqual(version, keyword_tokens_version())
+
+    def test_describe_with_stored_tokens_matches_raw_texts(self) -> None:
+        """Clustering keywords are the same whether tokens were stored or segmented on the spot."""
+
+        texts = [f"Người dân Hà Nội chuẩn bị đón bão số năm, tin {i}" for i in range(6)]
+        texts += [f"Giá vàng trong nước hôm nay tăng mạnh theo thế giới, tin {i}" for i in range(6)]
+        labels = np.asarray([0] * 6 + [1] * 6)
+        embeddings = np.eye(12, dtype=np.float32)
+        raw = describe(texts, embeddings, labels, make_params())
+        tokens = [encode_tokens(text) if i % 2 else None for i, text in enumerate(texts)]
+        stored = describe(texts, embeddings, labels, make_params(), tokens)
+        self.assertEqual([cluster.keywords for cluster in stored.clusters], [cluster.keywords for cluster in raw.clusters])
 
 
 if __name__ == "__main__":

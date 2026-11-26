@@ -27,7 +27,11 @@ from trend_processor.processing.embedding import (
     identity_of,
     to_binary,
 )
-from trend_processor.processing.keywords import keyword_models
+from trend_processor.processing.keywords import (
+    analyze_tokens,
+    encode_tokens,
+    keyword_models,
+)
 from trend_processor.processing.lifecycle import (
     evaluate_topic,
     inactive_streak_after,
@@ -51,9 +55,22 @@ from trend_processor.processing.signals import (
     direction_of,
     window_index,
 )
+from trend_processor.processing.topic_status import (
+    ACTIVE,
+    ARCHIVED,
+    DORMANT,
+    status_filters,
+    topic_status,
+)
 from trend_processor.steps.base import StepContext
+from trend_processor.steps.evaluate_trends import general_streak
 from trend_processor.steps.seal_input import SealInputStep
-from trend_processor.worker.schemas import JobCommand, JobInput, ProcessingParameters
+from trend_processor.worker.schemas import (
+    DetectionParameters,
+    JobCommand,
+    JobInput,
+    ProcessingParameters,
+)
 
 T = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
 RUN_ID = "11111111-1111-4111-8111-111111111111"
@@ -293,14 +310,15 @@ class ClusteringTests(unittest.TestCase):
 def _single_fit_reference(texts: list[str], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
     """Run the former single BERTopic fit (UMAP + HDBSCAN inside BERTopic) as the parity reference.
 
-    The reference uses the same keyword models as `describe`, so keywords are compared too.
+    The reference uses the same keyword models and per-document tokens as `describe` (plan v0.7 section
+    3.12), so keywords are compared too.
     """
 
     from bertopic import BERTopic
     from hdbscan import HDBSCAN
     from umap import UMAP
 
-    vectorizer, ctfidf = keyword_models()
+    vectorizer, ctfidf = keyword_models(analyze_tokens)
     model = BERTopic(
         embedding_model=None,
         umap_model=UMAP(n_neighbors=params.umap_neighbors, n_components=params.umap_components, min_dist=0.0,
@@ -309,7 +327,7 @@ def _single_fit_reference(texts: list[str], embeddings: np.ndarray, params: Proc
                               metric="euclidean", cluster_selection_method="eom", prediction_data=True),
         vectorizer_model=vectorizer, ctfidf_model=ctfidf, language="multilingual", top_n_words=TOP_N_WORDS, calculate_probabilities=False, verbose=False,
     )
-    labels = [int(label) for label in model.fit_transform(list(texts), embeddings=embeddings)[0]]
+    labels = [int(label) for label in model.fit_transform([encode_tokens(text) for text in texts], embeddings=embeddings)[0]]
     return _clusters(model, labels, embeddings, params)
 
 
@@ -388,6 +406,89 @@ class SharedItemMatchingTests(unittest.TestCase):
         self.assertTrue(all(match.is_new for match in match_by_shared_items({0: set(), 1: items("s", 3)}, {}, min_overlap=0.3,
                                                                               run_id=RUN_ID)))
 
+
+class SplitJoinTests(unittest.TestCase):
+    """A split part joins the topic it came from when it looks like the kept part (v0.7 round 3)."""
+
+    TOPICS = {"bigbang": items("b", 400), "film": items("f", 100)}
+    CLUSTERS = {0: items("b", 120), 1: items("b", 280, start=120), 2: items("f", 100)}
+    CENTROIDS = {0: unit([1, 0.1, 0]), 1: unit([1, 0, 0]), 2: unit([0, 0, 1])}
+
+    def test_off_by_default(self) -> None:
+        """Without a join overlap the smaller part still becomes a new topic."""
+
+        matches = match_by_shared_items(self.CLUSTERS, self.TOPICS, min_overlap=0.3, run_id=RUN_ID)
+        self.assertTrue(matches[0].is_new)
+
+    def test_split_part_joins_when_alike(self) -> None:
+        """Both parts continue the topic; only the smaller one is marked joined."""
+
+        matches = match_by_shared_items(self.CLUSTERS, self.TOPICS, min_overlap=0.3, run_id=RUN_ID, join_min_overlap=0.5,
+                                        join_min_cos=0.5, centroids=self.CENTROIDS)
+        self.assertEqual([match.topic_id for match in matches], ["bigbang", "bigbang", "film"])
+        self.assertEqual([match.joined for match in matches], [True, False, False])
+        self.assertAlmostEqual(matches[0].similarity, 1.0)
+
+    def test_cosine_guard_rejects_an_unlike_part(self) -> None:
+        """A part pointing elsewhere than the kept part stays a new topic; without the guard it joins."""
+
+        centroids = {**self.CENTROIDS, 0: unit([0, 1, 0])}
+        guarded = match_by_shared_items(self.CLUSTERS, self.TOPICS, min_overlap=0.3, run_id=RUN_ID, join_min_overlap=0.5,
+                                        join_min_cos=0.5, centroids=centroids)
+        self.assertTrue(guarded[0].is_new)
+        open_join = match_by_shared_items(self.CLUSTERS, self.TOPICS, min_overlap=0.3, run_id=RUN_ID, join_min_overlap=0.5,
+                                          join_min_cos=None)
+        self.assertEqual(open_join[0].topic_id, "bigbang")
+
+    def test_join_needs_the_overlap_and_centroids(self) -> None:
+        """A part with too few of the topic's items does not join; the guard needs centroids."""
+
+        clusters = {0: items("b", 30) | items("n", 40), 1: items("b", 300, start=100)}
+        matches = match_by_shared_items(clusters, self.TOPICS, min_overlap=0.3, run_id=RUN_ID, join_min_overlap=0.5,
+                                        join_min_cos=None)
+        self.assertTrue(matches[0].is_new)
+        with self.assertRaises(ValueError):
+            match_by_shared_items(self.CLUSTERS, self.TOPICS, min_overlap=0.3, run_id=RUN_ID, join_min_overlap=0.5, join_min_cos=0.5)
+
+    def test_run_without_clusters_matches_nothing_with_the_join_on(self) -> None:
+        """A REPROCESS run has no clusters and no centroids; the join must not fail on it."""
+
+        self.assertEqual(match_by_shared_items({}, self.TOPICS, min_overlap=0.3, run_id=RUN_ID, join_min_overlap=0.5,
+                                               join_min_cos=0.5, centroids={}), [])
+
+
+class TopicStatusTests(unittest.TestCase):
+    """ACTIVE, DORMANT and ARCHIVED from the last run that continued a topic (plan v0.7 section 3.1)."""
+
+    def test_status_by_idle_time(self) -> None:
+        """Under a day idle is ACTIVE, under eight days DORMANT, older ARCHIVED; filters exclude later topics."""
+
+        now = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
+        self.assertEqual(topic_status(now - timedelta(hours=18), now), ACTIVE)
+        self.assertEqual(topic_status(now - timedelta(hours=24), now), DORMANT)
+        self.assertEqual(topic_status(now - timedelta(days=8) + timedelta(hours=1), now), DORMANT)
+        self.assertEqual(topic_status(now - timedelta(days=8), now), ARCHIVED)
+        filters = status_filters(now)
+        self.assertEqual(filters[ACTIVE]["$lte"], now)
+        self.assertEqual(filters[DORMANT], {"$gt": now - timedelta(days=8), "$lte": now - timedelta(hours=24)})
+
+
+class GeneralStreakTests(unittest.TestCase):
+    """Consecutive GENERAL analyses decide when a trend ends under `general_end_analyses`."""
+
+    def test_counts_leading_general_scopes(self) -> None:
+        """Only the newest run of GENERAL counts; an EVENT breaks it."""
+
+        self.assertEqual(general_streak(["GENERAL", "GENERAL", "EVENT", "GENERAL"]), 2)
+        self.assertEqual(general_streak(["EVENT", "GENERAL"]), 0)
+        self.assertEqual(general_streak([]), 0)
+
+    def test_parameter_defaults_to_one(self) -> None:
+        """Runs without the parameter end trends at the first GENERAL, as before."""
+
+        self.assertEqual(DetectionParameters().general_end_analyses, 1)
+        with self.assertRaises(ValidationError):
+            DetectionParameters(general_end_analyses=0)
 
 class SignalTests(unittest.TestCase):
     """Window counting and the provisional TrendScore."""

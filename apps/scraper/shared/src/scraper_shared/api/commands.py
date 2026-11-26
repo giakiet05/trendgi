@@ -125,6 +125,7 @@ OPTION_FIELDS: dict[Source, dict[str, str]] = {
     Source.TIKTOK: {**_COMMON, "fetch_transcript": "fetch_transcript", "target_delay_min_seconds": "target_delay_min_seconds", "target_delay_max_seconds": "target_delay_max_seconds"},
     Source.YOUTUBE: {**_COMMON, "fetch_transcript": "fetch_transcript", "request_timeout_seconds": "request_timeout_seconds", "target_delay_seconds": "delay_seconds"},
     Source.NEWS: {"request_timeout_seconds": "http_timeout_seconds", "worker_count": "workers", "item_limit_per_feed": "limit_per_feed"},
+    Source.FACEBOOK: {**_COMMON, "target_delay_min_seconds": "target_delay_min_seconds", "target_delay_max_seconds": "target_delay_max_seconds"},
 }
 
 
@@ -176,6 +177,11 @@ def _normalize_seed(target: SeedTarget, source: Source) -> SeedTarget:
         key = key.removeprefix("@").lower()
         if not re.fullmatch(r"[a-z0-9._]+", key) or config is not None:
             raise ValueError("profile seeds require an exact handle and null channel_config")
+    elif source == Source.FACEBOOK:
+        # Page vanity names are case-insensitive letters, digits and dots; numeric Page IDs also match.
+        key = key.removeprefix("@").lower()
+        if not re.fullmatch(r"[a-z0-9.]{2,100}", key) or config is not None:
+            raise ValueError("Facebook seeds require an exact Page name and null channel_config")
     elif source == Source.YOUTUBE:
         if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", key):
             raise ValueError("YouTube requires an exact UC channel ID")
@@ -209,7 +215,7 @@ def prepare_command(command: PollCommand, source: Source, settings: object) -> P
     effective.update(explicit)
     # News environment uses zero to mean unlimited; explicit API limits stay positive.
     options = RuntimeOptions.model_construct(**effective)
-    if source == Source.TIKTOK and options.target_delay_min_seconds > options.target_delay_max_seconds:
+    if source in {Source.TIKTOK, Source.FACEBOOK} and options.target_delay_min_seconds > options.target_delay_max_seconds:
         raise ValueError("target_delay_min_seconds must not exceed target_delay_max_seconds")
     return command.model_copy(update={"targets": targets, "options": options})
 

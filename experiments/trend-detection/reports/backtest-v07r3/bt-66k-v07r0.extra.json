@@ -1,0 +1,18 @@
+{
+ "series": "bt-66k-v07r0",
+ "step_totals": {
+  "topics_created": 115,
+  "topics_matched": 1321,
+  "topics_joined": 0,
+  "trends_ended_scope_general": 2,
+  "trends_kept_scope_general": 0,
+  "topics_analyzed": 690
+ },
+ "lifecycle_status": {
+  "null": 115
+ },
+ "scope_general_trends": [
+  "385ca394-ff5d-5852-9408-c726012e260c",
+  "d5dfd97a-ac8b-5e6c-878c-b16581059534"
+ ]
+}

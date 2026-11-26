@@ -19,6 +19,7 @@ from pymongo.errors import DuplicateKeyError
 
 from trend_processor.preprocessing.cleaning import EXCLUDING_FLAGS
 from trend_processor.processing.embedding import from_binary, to_binary
+from trend_processor.processing.keywords import keyword_tokens_version
 from trend_processor.steps.batching import chunked
 from trend_processor.storage.mongo import DOCUMENTS, OBSERVATIONS
 
@@ -27,6 +28,10 @@ QUERY_EMBEDDINGS = "query_embeddings"
 TOPICS = "topics"
 ASSIGNMENTS = "topic_assignments"
 TOPIC_OBSERVATIONS = "topic_observations"
+# One record per LLM analysis of a topic; `topics.analysis` keeps only the latest (plan v0.7, T4).
+TOPIC_ANALYSES = "topic_analyses"
+# LLM answers keyed by analyzer identity + evidence hash; survives analytics resets (plan v0.7, S2).
+LLM_ANALYSIS_CACHE = "llm_analysis_cache"
 TRENDS = "trends"
 TREND_OBSERVATIONS = "trend_observations"
 RUN_DOCUMENTS = "run_documents"
@@ -60,6 +65,10 @@ def ensure_processing_indexes(db: Database) -> None:
     ])
     db[TOPIC_OBSERVATIONS].create_indexes([
         IndexModel([("topic_id", ASCENDING), ("observed_at", ASCENDING)], name="topic_time"),
+        IndexModel([("run_id", ASCENDING)], name="run"),
+    ])
+    db[TOPIC_ANALYSES].create_indexes([
+        IndexModel([("topic_id", ASCENDING), ("evaluated_at", ASCENDING)], name="topic_time"),
         IndexModel([("run_id", ASCENDING)], name="run"),
     ])
     db[TRENDS].create_indexes([
@@ -141,6 +150,8 @@ class EligibleDocument:
         source: Platform.
         published_at: Publication time.
         text: Analysis text.
+        keyword_tokens: Keyword tokens stored by BUILD_DOCUMENTS in the current `keyword_tokens_version`,
+            None when missing or stale (they are then segmented again).
     """
 
     id: str
@@ -148,6 +159,7 @@ class EligibleDocument:
     source: str
     published_at: datetime
     text: str
+    keyword_tokens: str | None = None
 
 
 def eligible_documents(db: Database, *, version: str, start: datetime, end: datetime) -> list[EligibleDocument]:
@@ -225,7 +237,8 @@ def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, wi
         db: Processor database.
         run_id: Run.
         kept_only: Only documents no filter excluded.
-        with_text: Load the current analysis text from `item_documents` (empty string otherwise).
+        with_text: Load the current analysis text from `item_documents` (empty string otherwise), with its
+            keyword tokens when they match `keyword_tokens_version`.
 
     Returns:
         Selected documents.
@@ -237,12 +250,17 @@ def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, wi
     rows = list(db[RUN_DOCUMENTS].find(query, projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1})
                 .sort("document_id", ASCENDING))
     texts: dict[str, str] = {}
+    tokens: dict[str, str] = {}
     if with_text:
+        version = keyword_tokens_version()
         for chunk in chunked([row["document_id"] for row in rows], LOOKUP_BATCH):
-            for row in db[DOCUMENTS].find({"_id": {"$in": chunk}}, projection={"analysis_text": 1}):
+            for row in db[DOCUMENTS].find({"_id": {"$in": chunk}},
+                                          projection={"analysis_text": 1, "keyword_tokens": 1, "keyword_version": 1}):
                 texts[row["_id"]] = row["analysis_text"]
+                if row.get("keyword_version") == version and row.get("keyword_tokens") is not None:
+                    tokens[row["_id"]] = row["keyword_tokens"]
     return [EligibleDocument(row["document_id"], row["content_item_id"], row["source"], row["published_at"],
-                             texts.get(row["document_id"], "")) for row in rows]
+                             texts.get(row["document_id"], ""), tokens.get(row["document_id"])) for row in rows]
 
 
 def mark_query_relevance(collection: Collection, run_id: str, scores: Mapping[str, float], off: Iterable[str]) -> None:

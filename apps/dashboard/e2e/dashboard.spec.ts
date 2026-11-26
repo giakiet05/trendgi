@@ -160,7 +160,10 @@ test.describe('complete demo workspace',()=>{
 
   test('runs a pipeline: pause at the step boundary, resume, cancel, retry and open documents',async({page})=>{
     await page.goto('/admin/pipeline');await expect(page.getByRole('heading',{level:1,name:'Processing runs'})).toBeVisible();
+    await expect(page.locator('.backlog-line')).toContainText(/[1-9][\d,.]* events? waiting in Kafka/);
+    await page.getByRole('link',{name:'Kafka input'}).first().click();await expect(page).toHaveURL(/\/admin\/processing\/kafka$/);
     await expect(page.getByRole('heading',{name:'Kafka backlog'})).toBeVisible();await expect(page.locator('.detail-pair').filter({hasText:'Pending events'})).toContainText(/[1-9]/);
+    await expect(page.getByRole('heading',{name:'Kafka read point'})).toBeVisible();await page.goto('/admin/processing');
     await page.getByRole('button',{name:'Run ingest'}).click();await expect(page).toHaveURL(/\/admin\/processing\/runs\//);
     await expect(page.getByRole('region',{name:'Processing',exact:true})).toContainText('Cluster documents');
     await page.getByRole('button',{name:'Pause after this step'}).click();

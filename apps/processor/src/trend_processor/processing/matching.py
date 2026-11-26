@@ -8,6 +8,8 @@ Two matchers, chosen per run by `topic_match_mode`:
   0.91-0.96 alike, so its threshold rejects almost nothing.
 - `match_by_shared_items` (shared_items): consecutive runs re-cluster an overlapping item window, so a
   cluster continues the topic whose previous members it contains (exact content item IDs, no vectors).
+  Optionally (v0.7 round 3) a split part also joins the topic when it holds enough of the topic's items
+  and looks like the cluster that kept the topic, so one topic may take several clusters of a run.
 """
 
 from __future__ import annotations
@@ -48,11 +50,13 @@ class Match:
         topic_id: Existing or new topic ID.
         similarity: Match score: cosine similarity (centroid mode) or the share of the cluster's items
             that belonged to the topic (shared_items mode); None for a new topic.
+        joined: True when the cluster joined a topic another cluster of the run already continued.
     """
 
     label: int
     topic_id: str
     similarity: float | None
+    joined: bool = False
 
     @property
     def is_new(self) -> bool:
@@ -118,12 +122,121 @@ def match_clusters(
             for label in labels]
 
 
+def shared_item_pairs(
+    cluster_items: Mapping[int, Set[str]],
+    topic_items: Mapping[str, Set[str]],
+    *,
+    min_overlap: float,
+) -> list[tuple[int, float, int, str]]:
+    """List every (cluster, topic) pair whose shared items reach `min_overlap`, best first.
+
+    Args:
+        cluster_items: Content item IDs per cluster label of this run.
+        topic_items: Content item IDs per candidate topic at its latest appearance before this run.
+        min_overlap: Minimum share of a cluster's items that must come from the topic.
+
+    Returns:
+        `(shared, overlap, label, topic_id)` tuples sorted by descending shared count, then overlap,
+        then label and topic ID.
+    """
+
+    owner: dict[str, str] = {}
+    for topic_id in sorted(topic_items):
+        for item_id in topic_items[topic_id]:
+            # An item belongs to one topic per run; across different member runs keep the first topic ID.
+            owner.setdefault(item_id, topic_id)
+    pairs: list[tuple[int, float, int, str]] = []
+    for label in sorted(cluster_items):
+        items = cluster_items[label]
+        if not items:
+            continue
+        shared = Counter(owner[item_id] for item_id in items if item_id in owner)
+        for topic_id, count in shared.items():
+            overlap = count / len(items)
+            if overlap >= min_overlap:
+                pairs.append((count, overlap, label, topic_id))
+    pairs.sort(key=lambda pair: (-pair[0], -pair[1], pair[2], pair[3]))
+    return pairs
+
+
+def centred(vector: np.ndarray, mean: np.ndarray) -> np.ndarray:
+    """Return `vector - mean`, L2-normalized (unchanged direction when the norm is zero).
+
+    Raw centroids of unrelated topics are 0.91-0.96 alike (v0.4 round 0); subtracting a mean centroid
+    removes the shared direction so cosine separates subjects.
+
+    Args:
+        vector: Vector to centre.
+        mean: Mean vector to subtract.
+
+    Returns:
+        Centred, normalized vector.
+    """
+
+    shifted = vector - mean
+    norm = float(np.linalg.norm(shifted))
+    return shifted / norm if norm else shifted
+
+
+def join_split_clusters(
+    pairs: Sequence[tuple[int, float, int, str]],
+    chosen: Mapping[int, str],
+    primary: Mapping[str, int],
+    centroids: Mapping[int, np.ndarray] | None,
+    *,
+    join_min_overlap: float,
+    join_min_cos: float | None,
+) -> dict[int, str]:
+    """Let clusters left unmatched by the one-to-one pass join the topic they split from.
+
+    A cluster joins a topic another cluster already continued when at least `join_min_overlap` of its
+    items were the topic's members and, with `join_min_cos`, its centroid has at least that cosine with
+    the centroid of the cluster that kept the topic, both centred on the mean centroid of the run. The
+    cosine guard stops a topic from snowballing over loosely related clusters (v0.7 round 2: without it
+    BIGBANG swallowed film news and Olympia a football topic).
+
+    Args:
+        pairs: `shared_item_pairs` output, best first.
+        chosen: Topic per cluster label from the one-to-one pass.
+        primary: Cluster label that kept each continued topic.
+        centroids: L2-normalized centroid per cluster label; required with `join_min_cos`.
+        join_min_overlap: Minimum share of the cluster's items from the topic, in (0, 1].
+        join_min_cos: Minimum centred cosine with the kept cluster; None disables the guard.
+
+    Returns:
+        Topic ID per joining cluster label.
+
+    Raises:
+        ValueError: `join_min_cos` set without centroids.
+    """
+
+    if not pairs:
+        # A run without clusters (REPROCESS, too few documents) has nothing to join and no centroids.
+        return {}
+    if join_min_cos is not None and not centroids:
+        raise ValueError("join_min_cos needs cluster centroids")
+    mean = np.mean(np.stack(list(centroids.values())), axis=0) if join_min_cos is not None and centroids else None
+    joins: dict[int, str] = {}
+    for _count, overlap, label, topic_id in pairs:
+        # Pairs are best first, so a split part joins the topic it shares the most items with.
+        if label in chosen or label in joins or topic_id not in primary or overlap < join_min_overlap:
+            continue
+        if mean is not None and centroids is not None and float(
+                centred(centroids[label], mean) @ centred(centroids[primary[topic_id]], mean)) < join_min_cos:
+            continue
+        joins[label] = topic_id
+    return joins
+
+
 def match_by_shared_items(
     cluster_items: Mapping[int, Set[str]],
     topic_items: Mapping[str, Set[str]],
     *,
     min_overlap: float,
     run_id: str,
+    join_min_overlap: float | None = None,
+    join_min_cos: float | None = None,
+    centroids: Mapping[int, np.ndarray] | None = None,
 ) -> list[Match]:
     """Greedily pair clusters and topics by the content items they share.
 
@@ -138,33 +251,85 @@ def match_by_shared_items(
         topic_items: Content item IDs per candidate topic at its latest appearance before this run.
         min_overlap: Minimum share of a cluster's items that must come from the topic, in (0, 1].
         run_id: Pipeline run ID used for new topic IDs.
+        join_min_overlap: When set, clusters left over may join a continued topic (`join_split_clusters`).
+        join_min_cos: Cosine guard of the join; None disables it.
+        centroids: Cluster centroids, required when `join_min_cos` is set.
 
     Returns:
         One match per cluster, ordered by label; `similarity` holds the overlap.
+
+    Raises:
+        ValueError: `join_min_cos` set without centroids.
     """
 
-    owner: dict[str, str] = {}
-    for topic_id in sorted(topic_items):
-        for item_id in topic_items[topic_id]:
-            # An item belongs to one topic per run; across different member runs keep the first topic ID.
-            owner.setdefault(item_id, topic_id)
     labels = sorted(cluster_items)
-    pairs: list[tuple[int, float, int, str]] = []
+    pairs = shared_item_pairs(cluster_items, topic_items, min_overlap=min_overlap)
+    chosen: dict[int, str] = {}
+    primary: dict[str, int] = {}
+    overlap_of = {(label, topic_id): overlap for _count, overlap, label, topic_id in pairs}
+    for _count, _overlap, label, topic_id in pairs:
+        if label not in chosen and topic_id not in primary:
+            chosen[label] = topic_id
+            primary[topic_id] = label
+    joins = join_split_clusters(pairs, chosen, primary, centroids, join_min_overlap=join_min_overlap,
+                                join_min_cos=join_min_cos) if join_min_overlap else {}
+    matches = []
     for label in labels:
+        topic_id = chosen.get(label) or joins.get(label)
+        if topic_id is None:
+            matches.append(Match(label, new_topic_id(run_id, label), None))
+        else:
+            matches.append(Match(label, topic_id, overlap_of[(label, topic_id)], joined=label in joins))
+    return matches
+
+
+def guard_merged_clusters(
+    cluster_items: Mapping[int, Set[str]],
+    topic_items: Mapping[str, Set[str]],
+    chosen: Mapping[int, str],
+    *,
+    recency: Mapping[str, str],
+    min_items: int,
+    min_share: float,
+) -> dict[int, dict[str, str]]:
+    """Find clusters that merge two or more live topics and hand their old items back (v0.7 T5, ADR-0026).
+
+    HDBSCAN sometimes puts two topics into one cluster; the one-to-one match then gives the whole cluster
+    to one topic and the other topic loses its items. Each item belongs to its owner: the most recent
+    topic that held it. A topic last seen days ago still lists items that moved on since, and counting
+    those would let stale topics claim clusters and come back to life. A cluster counts as a merge when
+    at least two topics each own `min_items` of its items and `min_share` of the cluster. Their items go
+    back to them; every other item of the cluster follows `chosen`.
+
+    Args:
+        cluster_items: Content item IDs per cluster label of this run.
+        topic_items: Content item IDs per candidate topic at its latest appearance before this run.
+        chosen: Topic per cluster label from matching (existing or new topic ID).
+        recency: Sortable key of each topic's latest appearance (later sorts higher; ties: topic ID).
+        min_items: Minimum items of a topic in the cluster; 0 disables the guard.
+        min_share: Minimum share of the cluster's items from that topic, in (0, 1].
+
+    Returns:
+        For each guarded cluster label, the topic of each item that goes back to a merged topic other
+        than the chosen one; clusters not guarded are absent.
+    """
+
+    if min_items <= 0:
+        return {}
+    owner: dict[str, str] = {}
+    for topic_id in sorted(topic_items, key=lambda key: (recency.get(key, ""), key)):
+        owner.update(dict.fromkeys(topic_items[topic_id], topic_id))
+    guarded: dict[int, dict[str, str]] = {}
+    for label in sorted(cluster_items):
         items = cluster_items[label]
         if not items:
             continue
-        shared = Counter(owner[item_id] for item_id in items if item_id in owner)
-        for topic_id, count in shared.items():
-            overlap = count / len(items)
-            if overlap >= min_overlap:
-                pairs.append((count, overlap, label, topic_id))
-    pairs.sort(key=lambda pair: (-pair[0], -pair[1], pair[2], pair[3]))
-    chosen: dict[int, tuple[str, float]] = {}
-    used: set[str] = set()
-    for _count, overlap, label, topic_id in pairs:
-        if label not in chosen and topic_id not in used:
-            chosen[label] = (topic_id, overlap)
-            used.add(topic_id)
-    return [Match(label, *chosen[label]) if label in chosen else Match(label, new_topic_id(run_id, label), None)
-            for label in labels]
+        counts = Counter(owner[item] for item in items if item in owner)
+        merged = {topic_id for topic_id, count in counts.items() if count >= min_items and count / len(items) >= min_share}
+        if len(merged) < 2:
+            continue
+        target = chosen[label]
+        moved = {item: owner[item] for item in sorted(items) if owner.get(item) in merged and owner[item] != target}
+        if moved:
+            guarded[label] = moved
+    return guarded

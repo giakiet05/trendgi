@@ -56,6 +56,9 @@ func TestProcessingLoadsExplicitValues(t *testing.T) {
 	if cfg.QueryRelevanceMin != nil {
 		t.Fatalf("query relevance gate must be off when unset: %v", *cfg.QueryRelevanceMin)
 	}
+	if cfg.TopicJoinMinOverlap != nil || cfg.TopicJoinMinCos != nil || cfg.Detection.GeneralEndAnalyses != 0 || cfg.TopicGuardMinItems != nil || cfg.TopicGuardMinShare != nil {
+		t.Fatalf("split join and GENERAL streak must be unset by default: %+v", cfg)
+	}
 	want := DetectionConfig{ZThreshold: 3, MinItems: 10, MinChannels: 3, BaselineDays: 3, MinBaselineTotal: 50, BaselineMode: "share",
 		GeneralScope: "raise", GeneralZThreshold: 10}
 	if cfg.Detection != want {
@@ -142,6 +145,32 @@ func TestIngestScheduleIsOptionalAndValidated(t *testing.T) {
 	for _, bad := range []map[string]string{{"PIPELINE_INGEST_INTERVAL": "often"}, {"PIPELINE_INGEST_INTERVAL": "6h", "PIPELINE_INGEST_ANCHOR": "1am"}} {
 		if _, err := loadProcessor(lookup(bad)); err == nil {
 			t.Fatalf("expected an error for %v", bad)
+		}
+	}
+}
+
+// TestProcessingLoadsSplitJoinAndGeneralStreak reads the optional v0.7 round 3 settings and rejects bad values.
+func TestProcessingLoadsSplitJoinAndGeneralStreak(t *testing.T) {
+	env := processingEnv()
+	env["PROCESSING_TOPIC_JOIN_MIN_OVERLAP"], env["PROCESSING_TOPIC_JOIN_MIN_COS"] = "0.5", "0.5"
+	env["PROCESSING_DETECTION_GENERAL_END_ANALYSES"] = "2"
+	env["PROCESSING_TOPIC_GUARD_MIN_ITEMS"], env["PROCESSING_TOPIC_GUARD_MIN_SHARE"] = "30", "0.3"
+	cfg, err := loadProcessing(lookupFrom(env))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.TopicJoinMinOverlap == nil || *cfg.TopicJoinMinOverlap != 0.5 || cfg.TopicJoinMinCos == nil || *cfg.TopicJoinMinCos != 0.5 || cfg.Detection.GeneralEndAnalyses != 2 {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	if cfg.TopicGuardMinItems == nil || *cfg.TopicGuardMinItems != 30 || cfg.TopicGuardMinShare == nil || *cfg.TopicGuardMinShare != 0.3 {
+		t.Fatalf("guard = %v %v", cfg.TopicGuardMinItems, cfg.TopicGuardMinShare)
+	}
+	for key, value := range map[string]string{"PROCESSING_TOPIC_JOIN_MIN_OVERLAP": "1.5", "PROCESSING_TOPIC_JOIN_MIN_COS": "x",
+		"PROCESSING_DETECTION_GENERAL_END_ANALYSES": "0", "PROCESSING_TOPIC_GUARD_MIN_ITEMS": "-1", "PROCESSING_TOPIC_GUARD_MIN_SHARE": "0"} {
+		bad := processingEnv()
+		bad[key] = value
+		if _, err := loadProcessing(lookupFrom(bad)); err == nil || !strings.Contains(err.Error(), key) {
+			t.Fatalf("%s=%s: err = %v", key, value, err)
 		}
 	}
 }

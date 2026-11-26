@@ -185,6 +185,26 @@ export function TrendReview({ trend }: { trend: Trend }) {
 }
 
 /** Inspect a complete episode using the real v0.3 detection signals (z, posts vs usual, channels/sources). */
+/**
+ * What the topic was when the trend opened, next to what it is now (plan v0.7 T3). Topics change name and
+ * scope as their posts change, so a trend can sit on a topic that no longer describes it.
+ *
+ * @param trend Trend shown.
+ * @param topic Its topic now, if loaded.
+ */
+export function TopicAtOpenNote({ trend, topic }: { trend: Trend; topic?: Topic }) {
+  const opened = trend.topic_at_open;
+  if (!opened) return null;
+  const now = topic?.category_override?.value ?? topic?.analysis?.scope ?? null;
+  const drifted = Boolean(opened.scope && now && opened.scope !== now);
+  return <div className="topic-at-open">
+    <small>TOPIC WHEN THE TREND OPENED</small>
+    <span>{opened.name ?? '—'}</span>
+    <div className="badge-row">{opened.scope ? <Badge value={opened.scope}/> : <span className="muted">Not analyzed yet</span>}{drifted && <><span className="muted">now</span><Badge value={now ?? undefined}/></>}</div>
+    {drifted && <p className="panel-note">The topic changed after this trend opened, so its current name and summary may describe something else.</p>}
+  </div>;
+}
+
 export function TrendDetailPage() {
   const { id } = useParams(), { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
@@ -224,7 +244,7 @@ export function TrendDetailPage() {
         {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">Entities</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
         {analysis.recommendations.length > 0 && <><h3 className="section-label">Suggested actions</h3><ul className="clean-list action-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>}
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
-      <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<div className="related-topic"><small>RELATED TOPIC</small><Link to={`/admin/topics/${trend.topic_id}`}><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={16}/></Link></div>}/>
+      <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<><TopicAtOpenNote trend={trend} topic={topic}/><div className="related-topic"><small>RELATED TOPIC</small><Link to={`/admin/topics/${trend.topic_id}`}><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={16}/></Link></div></>}/>
     </div>
     <LifecycleTimeline trend={trend}/>
     <SpreadPanel dynamics={trend.dynamics}/>
