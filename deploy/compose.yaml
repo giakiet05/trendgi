@@ -181,6 +181,16 @@ services:
       SCRAPER_NEWS_URL: http://news-scraper:8000
       SCRAPER_FACEBOOK_URL: http://facebook-scraper:8000
       PROCESSOR_URL: http://processor:8000
+      # Dashboard sign-in (plan v0.8 3.15, ADR-0030): OIDC with Google by default. The callback is
+      # AUTH_PUBLIC_URL + /api/v1/auth/callback and must be registered on the OAuth client.
+      AUTH_MODE: ${AUTH_MODE:-oidc}
+      AUTH_OIDC_ISSUER: ${AUTH_OIDC_ISSUER:-https://accounts.google.com}
+      AUTH_OIDC_CLIENT_ID: ${AUTH_OIDC_CLIENT_ID:-}
+      AUTH_OIDC_CLIENT_SECRET: ${AUTH_OIDC_CLIENT_SECRET:-}
+      AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-}
+      AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
+      # Bearer token of non-human clients (the processor backtest CLI); at least 32 characters, empty disables it.
+      SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
     depends_on:
       server-bootstrap:
         condition: service_completed_successfully
@@ -230,6 +240,8 @@ services:
       # Modal (EMBEDDING_PROVIDER=modal): the token pair from `modal token new` / ~/.modal.toml.
       MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:?Set MODAL_TOKEN_ID (Modal token for the embedding and OCR apps)}
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}
+      # Sent by `trend-processor backtest`, which calls the server's admin API.
+      SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
       # ANALYZE_TOPICS / ANALYZE_TRENDS; empty makes those steps fail when LLM_PROVIDER=openai.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # EXTRACT_OCR reads archived images with a read-only key; empty is fine while OCR_PROVIDER is empty.

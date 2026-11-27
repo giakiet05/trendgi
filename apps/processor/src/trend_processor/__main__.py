@@ -337,7 +337,7 @@ def _backtest(args: argparse.Namespace) -> int:
         logger.error("invalid backtest input: %s", error)
         return EXIT_INVALID
     try:
-        rows = run_backtest(HttpBackend(args.server), times)
+        rows = run_backtest(HttpBackend(args.server, token=os.environ.get("SERVER_SERVICE_TOKEN", "").strip()), times)
         write_csv(args.output / "runs.csv", rows)
         with connect(settings.mongo) as client:
             exported = export_observations(client[settings.mongo.database], [row["run_id"] for row in rows], args.output)

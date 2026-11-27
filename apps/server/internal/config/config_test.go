@@ -175,11 +175,15 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 	}
 }
 
-// requiredMongoValues returns the minimum persistence configuration for tests.
+// requiredMongoValues returns the minimum configuration for tests: persistence plus OIDC sign-in.
 func requiredMongoValues() map[string]string {
 	return map[string]string{
-		envMongoDBURI:      "mongodb://mongodb:27017",
-		envMongoDBDatabase: "trend_detection",
+		envMongoDBURI:                "mongodb://mongodb:27017",
+		envMongoDBDatabase:           "trend_detection",
+		"AUTH_OIDC_CLIENT_ID":        "client",
+		"AUTH_OIDC_CLIENT_SECRET":    "secret",
+		"AUTH_PUBLIC_URL":            "https://trends.example.org",
+		"AUTH_BOOTSTRAP_ADMIN_EMAIL": "admin@example.org",
 	}
 }
 

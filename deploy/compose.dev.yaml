@@ -13,9 +13,14 @@ services:
     environment:
       # The local stack is the development system: dev mode exposes backtest series (ADR-0020).
       APP_MODE: ${APP_MODE:-dev}
+      # No sign-in locally unless deploy/.env sets AUTH_MODE=oidc with a localhost OAuth client.
+      AUTH_MODE: ${AUTH_MODE:-off}
 
   server-bootstrap:
     profiles: ["dashboard"]
+    environment:
+      APP_MODE: ${APP_MODE:-dev}
+      AUTH_MODE: ${AUTH_MODE:-off}
     depends_on:
       mongodb:
         condition: service_healthy

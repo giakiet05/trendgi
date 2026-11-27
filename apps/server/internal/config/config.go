@@ -67,6 +67,7 @@ type Config struct {
 	Scrapers   ScraperConfig
 	Processor  ProcessorConfig
 	Processing ProcessingConfig
+	Auth       AuthConfig
 }
 
 // HTTPConfig contains listener and lifecycle timeout settings.
@@ -173,7 +174,12 @@ func load(lookup lookupFunc) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	auth, err := loadAuth(lookup, mode)
+	if err != nil {
+		return Config{}, err
+	}
 	return Config{
+		Auth:        auth,
 		Scrapers:    scrapers,
 		Processor:   processor,
 		Processing:  processing,
