@@ -63,7 +63,7 @@ export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
 export interface TopicHidden { reason: HideReason; note: string; at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; joined_clusters?: number }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; joined_clusters?: number; embedding_model?: string | null }
 /** Topic lifecycle (plan v0.7 section 3.1): ACTIVE seen in the last day, DORMANT up to eight days, ARCHIVED older. */
 export type TopicLifecycle = 'ACTIVE' | 'DORMANT' | 'ARCHIVED';
 /** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
@@ -147,7 +147,7 @@ export interface OffsetReset { id: string; requested_at: string; target: 'time' 
 /** Status of a backtest series. */
 export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 /** A backtest series: EVALUATE runs at past times in its own topic namespace (`name`). */
-export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
+export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, number | string>; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
 /** Severity of a stored run log line (INFO and above are stored). */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
 /** One log line of a pipeline or scraper run (ADR-0021). */
@@ -157,7 +157,7 @@ export interface RunLogPage { items: RunLogEntry[]; next: string }
 /** Filters of the run log endpoints. */
 export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }
 /** One editable processing parameter with its accepted range (v0.5 round 2). */
-export interface ConfigField { key: string; group: 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
+export interface ConfigField { key: string; group: 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
 export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
 /** Automatic INGEST schedule owned by the server (v0.6 round 0); `next_run_at` is null while disabled. */

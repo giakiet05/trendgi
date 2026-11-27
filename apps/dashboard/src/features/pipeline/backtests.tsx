@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Pause, Play, Plus, RotateCcw, Square } from 'lucide-react';
+import { configApi } from '../../data/config-api';
 import { opsApi } from '../../data/ops-api';
 import { useDevMode } from '../../data/system-api';
 import type { BacktestSeries } from '../../data/contracts';
 import { Badge, Button, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, Time } from '../../components/ui';
 import { useVisible } from '../../lib/hooks';
+import { usePreferences } from '../../app/context';
 
 const POLL_MS = 3000;
 const STEPS = [1, 2, 3, 4, 6, 8, 12, 24];
@@ -48,7 +50,7 @@ export function BacktestsPage() {
 function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: boolean; onControl: (action: 'pause' | 'resume' | 'cancel' | 'retry') => void }) {
   const open = series.status === 'RUNNING' || series.status === 'PAUSED';
   return <tr>
-    <td><strong>{series.name}</strong><small className="block muted">every {series.step_hours}h{series.error ? ` · ${series.error}` : ''}</small></td>
+    <td><strong>{series.name}</strong><small className="block muted">every {series.step_hours}h{series.parameter_overrides?.embedding_profile ? ` · ${series.parameter_overrides.embedding_profile}` : ''}{series.error ? ` · ${series.error}` : ''}</small></td>
     <td><Badge value={series.status}/></td>
     <td><div className="progress-track" aria-label={`${series.completed} of ${series.total} runs`}><span style={{ width: `${(series.completed / Math.max(1, series.total)) * 100}%` }}/></div><small className="muted">{series.completed}/{series.total} runs{series.active_run_id && <> · <Link className="text-link" to={`/admin/processing/runs/${series.active_run_id}`}>current run</Link></>}</small></td>
     <td className="muted nowrap"><Time value={series.from}/> → <Time value={series.to}/></td>
@@ -66,8 +68,14 @@ function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: 
 /** Form for a new series; the server validates again. */
 function CreateSeriesForm({ done }: { done: () => void }) {
   const client = useQueryClient();
+  const { mode } = usePreferences();
   const [name, setName] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [step, setStep] = useState(6), [formError, setFormError] = useState<string | null>(null);
-  const create = useMutation({ mutationFn: () => opsApi.createBacktest({ name, from: new Date(from).toISOString(), to: new Date(to).toISOString(), step_hours: step }),
+  const [profile, setProfile] = useState('');
+  const config = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal) });
+  const profiles = config.data?.fields?.find(field => field.key === 'embedding_profile')?.options ?? [];
+  const current = config.data?.values?.embedding_profile;
+  const create = useMutation({ mutationFn: () => opsApi.createBacktest({ name, from: new Date(from).toISOString(), to: new Date(to).toISOString(), step_hours: step,
+    ...(profile ? { parameters: { embedding_profile: profile } } : {}) }),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ['pipeline', 'backtests'] }); done(); } });
   const count = runCount(from, to, step);
   /** Validate locally before sending. */
@@ -86,6 +94,12 @@ function CreateSeriesForm({ done }: { done: () => void }) {
       <Field label="To"><input id="backtest-to" type="datetime-local" value={to} onChange={e => setTo(e.target.value)}/></Field>
     </div>
     <Field label="Step"><select id="backtest-step" value={step} onChange={e => setStep(Number(e.target.value))}>{STEPS.map(value => <option key={value} value={value}>every {value} h</option>)}</select></Field>
+    {profiles.length > 0 && <Field label="Embedding profile" hint="Fixed for every run of the series. Encode the window first with embed-corpus so runs do not call the encoder.">
+      <select id="backtest-profile" value={profile} onChange={e => setProfile(e.target.value)}>
+        <option value="">Live configuration ({typeof current === 'string' && current ? current : 'worker default'})</option>
+        {profiles.map(option => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </Field>}
     {count > 0 && <Notice>{count} runs. Each run also analyzes topics and trends with the LLM (about 6k tokens per run on the thesis dataset).</Notice>}
     {formError && <Notice>{formError}</Notice>}
     <ErrorBox error={create.error}/>
