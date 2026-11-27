@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 import numpy as np
 from pymongo.database import Database
 
-from trend_processor.config import EmbeddingSettings, Settings
+from trend_processor.config import EmbeddingSettings, Settings, embedding_for
 from trend_processor.processing.embedding import Embedder, build_embedder, identity_of
 from trend_processor.processing.relevance import gated_queries
 from trend_processor.steps.base import StepContext, StepError, StepResult
@@ -29,27 +29,33 @@ from trend_processor.storage.processing import (
     write_embeddings,
     write_query_embeddings,
 )
-from trend_processor.worker.schemas import JobInput
+from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.embed_documents")
 
 
-def require_embedding(settings: Settings) -> EmbeddingSettings:
-    """Return the embedding settings or fail the job with a stable code.
+def require_embedding(settings: Settings, parameters: ProcessingParameters | None = None) -> EmbeddingSettings:
+    """Return the encoder of a run or fail the job with a stable code.
 
     Args:
         settings: Processor settings.
+        parameters: Run parameters; their `embedding_profile` selects the encoder, None keeps the worker default.
 
     Returns:
-        Embedding settings.
+        Embedding settings of the run's profile.
 
     Raises:
-        StepError: `EMBEDDING_NOT_CONFIGURED` when `EMBEDDING_PROVIDER` is unset.
+        StepError: `EMBEDDING_NOT_CONFIGURED` when `EMBEDDING_PROVIDER` is unset, `EMBEDDING_PROFILE_UNKNOWN`
+            when the selected profile is not in the shipped catalogue.
     """
 
     if settings.embedding is None:
         raise StepError("EMBEDDING_NOT_CONFIGURED", "Set EMBEDDING_PROVIDER and related EMBEDDING_* variables on the worker.")
-    return settings.embedding
+    profile = parameters.embedding_profile if parameters is not None else None
+    try:
+        return embedding_for(settings.embedding, profile)
+    except KeyError as exc:
+        raise StepError("EMBEDDING_PROFILE_UNKNOWN", str(exc)) from exc
 
 
 def load_matrix(db: Database, documents: list[EligibleDocument], identity_key: str) -> np.ndarray:
@@ -86,7 +92,8 @@ class EmbedDocumentsStep:
 
         self._settings = settings
         self._factory = embedder_factory
-        self._embedder: Embedder | None = None
+        # One encoder per profile: the worker serves runs of different profiles for its whole lifetime.
+        self._embedders: dict[EmbeddingSettings, Embedder] = {}
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Encode the documents SELECT_DOCUMENTS froze for this run.
@@ -103,9 +110,9 @@ class EmbedDocumentsStep:
             StepError: The encoder is not configured.
         """
 
-        embedding = require_embedding(self._settings)
-        identity = identity_of(embedding)
         params = job_input.parameters
+        embedding = require_embedding(self._settings, params)
+        identity = identity_of(embedding)
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -117,9 +124,7 @@ class EmbedDocumentsStep:
             started = time.perf_counter()
             for chunk in chunked(missing, embedding.chunk_size):
                 context.checkpoint()
-                if self._embedder is None:
-                    self._embedder = self._factory(embedding)
-                vectors = self._embedder.encode([document.text for document in chunk])
+                vectors = self._embedder_for(embedding).encode([document.text for document in chunk])
                 counts["embeddings_created"] += write_embeddings(
                     # strict: an encoder returning fewer vectors than texts must fail, not drop documents.
                     db[EMBEDDINGS],
@@ -132,7 +137,22 @@ class EmbedDocumentsStep:
         if missing:
             logger.info("documents embedded", extra={"run_id": context.run_id, "step": "EMBED_DOCUMENTS",
                                                      "counts": counts, "seconds": round(time.perf_counter() - started, 1)})
-        return StepResult(counts, {"identity_key": identity.key, "identity": asdict(identity), "provider": embedding.provider})
+        return StepResult(counts, {"identity_key": identity.key, "identity": asdict(identity), "provider": embedding.provider,
+                                   "profile": embedding.profile})
+
+    def _embedder_for(self, embedding: EmbeddingSettings) -> Embedder:
+        """Return the cached encoder of these settings, building it on first use.
+
+        Args:
+            embedding: Settings of the run's profile.
+
+        Returns:
+            The encoder.
+        """
+
+        if embedding not in self._embedders:
+            self._embedders[embedding] = self._factory(embedding)
+        return self._embedders[embedding]
 
     def _embed_queries(self, db: Database, documents: list[EligibleDocument], embedding: EmbeddingSettings,
                        context: StepContext) -> dict[str, int]:
@@ -159,9 +179,7 @@ class EmbedDocumentsStep:
         created = 0
         for chunk in chunked(missing, embedding.chunk_size):
             context.checkpoint()
-            if self._embedder is None:
-                self._embedder = self._factory(embedding)
-            created += write_query_embeddings(db[QUERY_EMBEDDINGS], zip(chunk, self._embedder.encode(chunk), strict=True),
+            created += write_query_embeddings(db[QUERY_EMBEDDINGS], zip(chunk, self._embedder_for(embedding).encode(chunk), strict=True),
                                               identity=asdict(identity), identity_key=identity.key,
                                               run_id=context.run_id, created_at=datetime.now(timezone.utc))
         if created:

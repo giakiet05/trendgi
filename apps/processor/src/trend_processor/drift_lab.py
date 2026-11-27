@@ -21,6 +21,7 @@ from trend_processor.storage.processing import (
     ASSIGNMENTS,
     EMBEDDINGS,
     TOPIC_ANALYSES,
+    TOPICS,
     TRENDS,
 )
 
@@ -173,8 +174,9 @@ def load_trend_stories(db: Database, series: str, labels: Sequence[dict] = ()) -
         closed_at = trend.get("ended_at") if trend.get("status") in ("ENDED", "ARCHIVED") else (
             trend.get("updated_at") if trend.get("status") == "DISMISSED" else None)
         members_open = _members(db, trend["created_by_run_id"], topic_id)
-        sample = db[EMBEDDINGS].find_one({"document_id": next(iter(members_open), None)}, projection={"identity_key": 1})
-        identity_key = sample["identity_key"] if sample else None
+        # The topic's own encoder: a document may hold vectors of several embedding profiles.
+        topic = db[TOPICS].find_one({"_id": topic_id}, projection={"identity_key": 1})
+        identity_key = topic.get("identity_key") if topic else None
         if identity_key is not None and identity_key not in centres:
             sample = [from_binary(bytes(row["vector"])) for row in db[EMBEDDINGS].find(
                 {"identity_key": identity_key}, projection={"vector": 1}).limit(CENTRE_SAMPLE)]

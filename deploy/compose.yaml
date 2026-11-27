@@ -111,13 +111,9 @@ x-processing-environment: &processing-environment
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.
+  # The model itself is an embedding profile (trend_contracts/embedding_profiles.json) chosen per run in the
+  # processing configuration; the processor rejects the retired EMBEDDING_MODEL/REVISION/PROMPT/MAX_SEQ_LENGTH.
   EMBEDDING_PROVIDER: "modal"
-  EMBEDDING_MODEL: "intfloat/multilingual-e5-large-instruct"
-  # Pinned model commit; vectors of different revisions are never mixed.
-  EMBEDDING_REVISION: "274baa43b0e13e37fafa6428dbc7938e62e5c439"
-  # Single quotes keep the literal \n, which the processor decodes to a newline.
-  EMBEDDING_PROMPT: 'Instruct: Identify the main topic or event of the given Vietnamese text\nQuery: '
-  EMBEDDING_MAX_SEQ_LENGTH: "512"
   EMBEDDING_BATCH_SIZE: "32"
   EMBEDDING_CHUNK_SIZE: "1024"
   EMBEDDING_MODAL_APP: "trend-embed"

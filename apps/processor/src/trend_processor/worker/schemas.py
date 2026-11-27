@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from trend_contracts import Source
+from trend_contracts.embedding_profiles import load_profiles
 
 
 class JobStep(StrEnum):
@@ -222,6 +223,8 @@ class ProcessingParameters(Closed):
     topic_guard_min_share: float = Field(default=0.3, gt=0, le=1)
     # Separates topic spaces sharing one database (lab backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)
+    # Named encoder from trend_contracts/embedding_profiles.json (plan v0.8 3.18); None keeps the worker default.
+    embedding_profile: str | None = Field(default=None, min_length=1)
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
     # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.
@@ -230,6 +233,15 @@ class ProcessingParameters(Closed):
     lifecycle: LifecycleParameters
     # Runs created before v0.3 carry no detection block; they get the plan's starting values.
     detection: DetectionParameters = Field(default_factory=DetectionParameters)
+
+    @field_validator("embedding_profile")
+    @classmethod
+    def _known_profile(cls, value: str | None) -> str | None:
+        """Reject a profile the shipped catalogue does not define, before any step runs."""
+
+        if value is not None and value not in load_profiles().profiles:
+            raise ValueError(f"unknown embedding profile {value!r}")
+        return value
 
     @model_validator(mode="after")
     def _windows(self) -> ProcessingParameters:
