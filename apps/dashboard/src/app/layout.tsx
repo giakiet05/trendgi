@@ -93,11 +93,12 @@ function GuardedOutlet() {
  * `?namespace=<series>` in the URL (the Backtests page links this way) selects a series.
  */
 function NamespaceBar() {
-  const dev = useDevMode(), namespace = useAnalyticsNamespace(), [params] = useSearchParams();
+  const dev = useDevMode(), namespace = useAnalyticsNamespace(), [params] = useSearchParams(), { principal } = useAuth();
   const requested = params.get('namespace');
   useEffect(() => { if (dev && requested !== null) setAnalyticsNamespace(requested); }, [dev, requested]);
-  const series = useQuery({ queryKey: ['pipeline', 'backtests'], queryFn: ({ signal }) => opsApi.backtests(signal), enabled: dev });
-  if (!dev) return null;
+  // Listing backtest series needs a signed-in role; visitors always see live data.
+  const series = useQuery({ queryKey: ['pipeline', 'backtests'], queryFn: ({ signal }) => opsApi.backtests(signal), enabled: dev && !!principal });
+  if (!dev || !principal) return null;
   return <div className={`namespace-bar ${namespace ? 'series' : ''}`} role="region" aria-label="Data source">
     <label htmlFor="namespace-select">Data</label>
     <select id="namespace-select" value={namespace ?? ''} onChange={event => setAnalyticsNamespace(event.target.value || null)}>
