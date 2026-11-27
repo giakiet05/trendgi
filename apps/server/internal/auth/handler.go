@@ -94,7 +94,7 @@ func (h *Handler) Logout(c *gin.Context) {
 		return
 	}
 	h.setSessionCookie(c, "", -1)
-	c.Status(http.StatusNoContent)
+	httpserver.WriteSuccess(c, http.StatusOK, meResponse{Principal: nil})
 }
 
 // meResponse tells the dashboard who is signed in; `principal` is null for a visitor.
@@ -150,7 +150,7 @@ func (h *Handler) DeleteUser(c *gin.Context) {
 		h.writeError(c, "delete access failed", err)
 		return
 	}
-	c.Status(http.StatusNoContent)
+	httpserver.WriteSuccess(c, http.StatusOK, gin.H{"email": c.Param("email"), "removed": true})
 }
 
 // writeError maps service errors to HTTP responses.

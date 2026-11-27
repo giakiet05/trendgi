@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Sun, Tag, TriangleAlert, Workflow, Wrench, type LucideIcon } from 'lucide-react';
+import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, LogIn, LogOut, Menu, Moon, Radio, Settings2, Sun, Tag, TriangleAlert, UserCog, Workflow, Wrench, type LucideIcon } from 'lucide-react';
 import { usePreferences } from './context';
 import { Modal } from '../components/ui';
 import { useDevMode, useVersions } from '../data/system-api';
 import { setAnalyticsNamespace, useAnalyticsNamespace } from '../data/namespace';
 import { opsApi } from '../data/ops-api';
 import { useLiveEvents, useLiveState } from '../data/live-events';
+import { allowed, pageAccess, signInHref, useAuth } from '../data/auth-api';
+import { AccessRequired } from '../features/system/access';
 
 /** One sidebar link; `dev` links exist only in dev mode, `end` matches the path exactly. */
 interface NavItem { path: string; label: string; icon: LucideIcon; dev?: boolean; end?: boolean }
@@ -36,6 +38,7 @@ const sections: NavSection[] = [
   ] },
   { title: 'System', items: [
     { path: '/admin/system', label: 'Settings', icon: Settings2, end: true },
+    { path: '/admin/system/access', label: 'Access', icon: UserCog },
     { path: '/admin/system/dev', label: 'Dev tools', icon: FlaskRound, dev: true },
   ] },
 ];
@@ -44,12 +47,14 @@ const analysisPaths = ['/admin/insights', '/admin/topics', '/admin/trends', '/ad
 
 /** Render route-based navigation; dev-only links are hidden in production mode. */
 function Sidebar({ close }: { close?: () => void }) {
-  const dev = useDevMode(), versions = useVersions();
+  const dev = useDevMode(), versions = useVersions(), { principal } = useAuth();
+  // Links the visitor may not open stay hidden; the server still checks every request.
+  const visible = (item: NavItem) => (!item.dev || dev) && allowed(pageAccess(item.path), principal ?? null);
   return <>
     <nav className="side-nav" aria-label="Navigation">
-      {sections.map((section, index) => <div className="side-section" key={section.title ?? index}>
+      {sections.filter(section => section.items.some(visible)).map((section, index) => <div className="side-section" key={section.title ?? index}>
         {section.title && <span className="side-section-title">{section.title}</span>}
-        {section.items.filter(item => !item.dev || dev).map(item => <NavLink onClick={close} key={item.path} to={item.path} end={item.end}>
+        {section.items.filter(visible).map(item => <NavLink onClick={close} key={item.path} to={item.path} end={item.end}>
           <item.icon size={17}/><span>{item.label}</span>{item.dev && <span className="dev-tag">dev</span>}<ChevronRight size={13} className="nav-chevron"/>
         </NavLink>)}
       </div>)}
@@ -59,7 +64,28 @@ function Sidebar({ close }: { close?: () => void }) {
       {versions.mismatch ? <TriangleAlert size={14}/> : <Tag size={14}/>}
       <span>Version {versions.dashboard}{versions.mismatch && <small> · server {versions.server}</small>}</span>
     </div>
+    <AccountFooter/>
   </>;
+}
+
+/** Who is signed in, with sign-in or sign-out; hidden in demo mode, where there is no server. */
+function AccountFooter() {
+  const { mode } = usePreferences(), { principal, signOut } = useAuth(), { pathname, search } = useLocation();
+  if (mode === 'demo' || principal === undefined) return null;
+  if (!principal) return <a className="sidebar-footer account" href={signInHref(pathname + search)}><LogIn size={14}/><span>Sign in</span></a>;
+  return <div className="sidebar-footer account" title={principal.kind === 'dev' ? 'AUTH_MODE=off: every request acts as an admin' : principal.email}>
+    <UserCog size={14}/><span>{principal.kind === 'dev' ? 'Sign-in off (dev)' : principal.email}<small> · {principal.role === 'ADMIN' ? 'Admin' : 'Viewer'}</small></span>
+    {principal.kind === 'user' && <button className="link-button" onClick={() => { void signOut(); }} aria-label="Sign out"><LogOut size={14}/></button>}
+  </div>;
+}
+
+/** Render the page, or explain why the visitor may not open it. */
+function GuardedOutlet() {
+  const { pathname, search } = useLocation(), { principal } = useAuth();
+  if (principal === undefined) return <div className="loading" role="status">Checking sign-in…</div>;
+  const access = pageAccess(pathname);
+  if (!allowed(access, principal)) return <AccessRequired signedIn={principal !== null} path={pathname + search}/>;
+  return <Outlet/>;
 }
 
 /**
@@ -99,8 +125,9 @@ function LiveIndicator() {
 export function AppLayout() {
   const { pathname } = useLocation(), { mode, theme, setTheme } = usePreferences(), [mobile, setMobile] = useState(false), dev = useDevMode();
   const analysis = analysisPaths.some(path => pathname === path || pathname.startsWith(`${path}/`));
-  const client = useQueryClient();
-  useLiveEvents(client, mode === 'hybrid');
+  const client = useQueryClient(), { principal } = useAuth();
+  // The event stream needs a signed-in role; visitors see public pages without live updates.
+  useLiveEvents(client, mode === 'hybrid' && !!principal);
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Skip to content</a>
     <header className="topbar">
@@ -109,7 +136,7 @@ export function AppLayout() {
         <Link className="brand" to="/admin"><span className="brand-mark" aria-hidden="true"/>Socitrend</Link>
       </div>
       <div className="topbar-right">
-        {mode === 'hybrid' && <LiveIndicator/>}
+        {mode === 'hybrid' && principal && <LiveIndicator/>}
         {dev && <Link className="dev-pill" to="/admin/system" title="Dev mode: development-only features are enabled"><Wrench size={13}/>DEV</Link>}
         {mode === 'demo' && <Link className="demo-pill" to="/admin/system" title="Synthetic data; change the data mode in System"><FlaskConical size={13}/>Demo data</Link>}
         <button className="theme-toggle" aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={17}/> : <Sun size={17}/>}</button>
@@ -117,7 +144,7 @@ export function AppLayout() {
     </header>
     <div className="workspace">
       <aside className="sidebar"><Sidebar/></aside>
-      <div className="content-column"><main className="app-main" id="main-content">{analysis && <NamespaceBar/>}<Outlet/></main></div>
+      <div className="content-column"><main className="app-main" id="main-content">{analysis && <NamespaceBar/>}<GuardedOutlet/></main></div>
     </div>
     <Modal open={mobile} onOpenChange={setMobile} title="Navigation" description="Operator pages"><Sidebar close={() => setMobile(false)}/></Modal>
   </div>;
