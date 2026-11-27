@@ -1,0 +1,191 @@
+"""Unit tests for the trend label scorer on synthetic data."""
+
+from __future__ import annotations
+
+import copy
+import json
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from trend_scoring import (
+    RunResult,
+    StoredTrend,
+    check_expectations,
+    compare,
+    detection,
+    format_table,
+    load_expectations,
+    onset_from_labels,
+    parse_labels,
+    score_series,
+)
+from trend_taxonomy import TREND_LABELS
+
+T0 = datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc)
+EXPECTATIONS_PATH = Path(__file__).parent / "sets" / "trend-labels-20261127" / "expectations.json"
+
+
+def expectation_table() -> dict:
+    """Return an expectation table: every label 0.6/0.6/2, 24 h delay, onset T0; ecco tighter."""
+
+    trends = {name: {"coverage_min": 0.6, "purity_min": 0.6, "fragments_max": 2,
+                     "detection": {"max_delay_hours": 24}, "onset": "2026-10-25T00:00:00Z"} for name in TREND_LABELS}
+    trends["france_unrest"]["detection"] = None
+    return {"x_points": 5, "y_false_positives": 2, "trends": trends}
+
+
+def label_rows(spec: dict[str, str], unsure: tuple[str, ...] = ()) -> list[dict]:
+    """Build labels.jsonl rows from {content_item_id: label}."""
+
+    return [{"content_item_id": item_id, "label": label, "unsure": item_id in unsure, "source": "news",
+             "published_at": "2026-10-24T12:00:00Z", "reason": "test", "annotator": "test", "corrected": False}
+            for item_id, label in spec.items()]
+
+
+class ParseTests(unittest.TestCase):
+    """Label parsing and expectation validation."""
+
+    def test_rejects_unknown_label(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_labels(label_rows({"a": "finance"}))
+
+    def test_rejects_duplicate_id(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_labels(label_rows({"a": "ecco"}) + label_rows({"a": "noise"}))
+
+    def test_committed_expectations_cover_all_labels(self) -> None:
+        table = load_expectations(EXPECTATIONS_PATH)
+        self.assertEqual(set(table["trends"]), set(TREND_LABELS))
+        self.assertEqual((table["x_points"], table["y_false_positives"]), (5, 2))
+        self.assertIsNone(table["trends"]["france_unrest"]["detection"])
+
+    def test_rejects_missing_label(self) -> None:
+        table = expectation_table()
+        del table["trends"]["ecco"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "expectations.json"
+            path.write_text(json.dumps(table), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_expectations(path)
+
+
+class OnsetTests(unittest.TestCase):
+    """Onset derived from the daily curve."""
+
+    def test_first_day_reaching_quarter_of_peak(self) -> None:
+        rows = []
+        # 1 stray post on 20/10, 3 on 22/10, 20 on 24/10 (VN dates; 05:00 UTC is 12:00 VN).
+        for day, count in ((20, 1), (22, 3), (24, 20)):
+            rows += [{"content_item_id": f"{day}-{index}", "label": "laos_na_visit", "unsure": False, "source": "news",
+                      "published_at": f"2026-10-{day}T05:00:00Z"} for index in range(count)]
+        onset = onset_from_labels(parse_labels(rows), "laos_na_visit")
+        # Threshold max(3, ceil(0.25 * 20)) = 5, first reached on 24/10 -> 00:00 VN = 23/10 17:00 UTC.
+        self.assertEqual(onset, datetime(2026, 10, 23, 17, tzinfo=timezone.utc))
+
+    def test_no_documents(self) -> None:
+        self.assertIsNone(onset_from_labels({}, "laos_na_visit"))
+
+
+class SeriesTests(unittest.TestCase):
+    """Per-label metrics, detection, false positives and the global share."""
+
+    def setUp(self) -> None:
+        # ecco: 8 docs; 6 in topic A, 2 in topic B (25% -> fragment). Topic A also holds 2 noise docs.
+        # bigbang: 4 docs all unclustered. 1 unsure ecco doc in topic B must be ignored.
+        spec = {f"e{i}": "ecco" for i in range(8)} | {f"b{i}": "bigbang" for i in range(4)}
+        spec |= {"n0": "noise", "n1": "noise", "n2": "noise", "n3": "noise", "u0": "ecco"}
+        self.labels = parse_labels(label_rows(spec, unsure=("u0",)))
+        topic_of = {f"e{i}": "A" for i in range(6)} | {"e6": "B", "e7": "B", "n0": "A", "n1": "A", "n2": "C", "n3": "C", "u0": "B"}
+        self.run = RunResult("r1", T0, frozenset(spec), topic_of)
+        # Run r2 holds nothing of the labels except one noise doc outside the population.
+        self.run2 = RunResult("r2", T0 + timedelta(hours=6), frozenset({"n0"}), {})
+        self.trends = [StoredTrend("t-ecco", "A", T0 + timedelta(hours=10), "r1"),
+                       StoredTrend("t-noise", "C", T0 + timedelta(hours=2), "r1")]
+
+    def test_label_metrics(self) -> None:
+        report = score_series(self.labels, [self.run2, self.run], self.trends, expectation_table())
+        ecco = report["trends_by_label"]["ecco"]
+        self.assertEqual(ecco["pairs"], 8)
+        self.assertEqual(ecco["main_topic"], "A")
+        self.assertEqual(ecco["coverage"], 0.75)
+        self.assertEqual(ecco["purity"], 0.75)  # 6 ecco of 8 labeled pairs in A
+        self.assertEqual(ecco["fragments"], 2)
+        self.assertEqual(ecco["detection"]["delay_hours"], 10.0)
+        self.assertTrue(ecco["all_met"])
+        bigbang = report["trends_by_label"]["bigbang"]
+        self.assertEqual((bigbang["main_topic"], bigbang["coverage"]), (None, 0.0))
+        self.assertFalse(bigbang["detection"]["detected"])
+        self.assertEqual(bigbang["met"], 0)
+        # Labels without documents still appear and fail their checks.
+        self.assertEqual(report["trends_by_label"]["olympia"]["pairs"], 0)
+        self.assertEqual(len(report["trends_by_label"]), len(TREND_LABELS))
+
+    def test_global_share_and_false_positives(self) -> None:
+        report = score_series(self.labels, [self.run, self.run2], self.trends, expectation_table())
+        # 13 labels x 4 checks + france_unrest x 3 checks; only ecco meets its 4.
+        self.assertEqual(report["expectations_met"]["checked"], 13 * 4 + 3)
+        self.assertEqual(report["expectations_met"]["met"], 4)
+        self.assertEqual(report["false_positives"]["count"], 1)
+        profiles = {profile["trend_id"]: profile for profile in report["stored_trends"]}
+        self.assertEqual(profiles["t-noise"]["noise_share"], 1.0)
+        self.assertFalse(profiles["t-ecco"]["false_positive"])
+        self.assertEqual(report["labels"]["unsure_dropped"], 1)
+        self.assertEqual(report["per_run"][0]["population"], 16)
+        self.assertEqual(report["per_run"][0]["unclustered"], 4)
+        self.assertEqual(report["per_run"][1]["population"], 1)
+        self.assertIn("ecco", format_table(report))
+
+    def test_without_trends_detection_is_not_counted(self) -> None:
+        report = score_series(self.labels, [self.run], None, expectation_table())
+        self.assertEqual(report["expectations_met"]["checked"], 14 * 3)
+        self.assertIsNone(report["false_positives"]["count"])
+        self.assertIsNone(report["trends_by_label"]["ecco"]["checks"][3]["met"])
+
+    def test_partition_is_perfect_when_topics_match_labels(self) -> None:
+        labels = parse_labels(label_rows({"e0": "ecco", "e1": "ecco", "b0": "bigbang", "b1": "bigbang", "n0": "noise"}))
+        run = RunResult("r", T0, frozenset(labels), {"e0": "X", "e1": "X", "b0": "Y", "b1": "Y", "n0": "X"})
+        report = score_series(labels, [run], [], expectation_table())
+        self.assertEqual((report["partition"]["ari"], report["partition"]["nmi"]), (1.0, 1.0))
+        self.assertEqual(report["partition"]["pairs"], 4)
+
+    def test_compare_applies_decision_rule(self) -> None:
+        baseline = score_series(self.labels, [self.run], self.trends, expectation_table())
+        better = copy.deepcopy(baseline)
+        better["expectations_met"]["percent"] += 6
+        self.assertTrue(compare(baseline, better)["accept"])
+        worse = copy.deepcopy(better)
+        worse["trends_by_label"]["ecco"]["all_met"] = False
+        verdict = compare(baseline, worse)
+        self.assertEqual(verdict["regressed_labels"], ["ecco"])
+        self.assertFalse(verdict["accept"])
+        noisy = copy.deepcopy(better)
+        noisy["false_positives"]["count"] += 3
+        self.assertFalse(compare(baseline, noisy)["accept"])
+
+
+class CheckTests(unittest.TestCase):
+    """Detection rules of one expectation row."""
+
+    def entry(self, opened_at: datetime | None) -> dict:
+        trends = [StoredTrend("t", "A", opened_at, "r")] if opened_at else []
+        return {"pairs": 10, "main_topic": "A", "coverage": 0.9, "purity": 0.9, "fragments": 1,
+                "detection": detection(trends, "A", T0)}
+
+    def test_delay_limit(self) -> None:
+        rule = {"coverage_min": 0.6, "purity_min": 0.6, "fragments_max": 1, "detection": {"max_delay_hours": 12}}
+        self.assertTrue(check_expectations(self.entry(T0 + timedelta(hours=12)), rule, detection_measured=True)[3]["met"])
+        self.assertFalse(check_expectations(self.entry(T0 + timedelta(hours=13)), rule, detection_measured=True)[3]["met"])
+        self.assertFalse(check_expectations(self.entry(None), rule, detection_measured=True)[3]["met"])
+        # Opening before the onset counts as on time.
+        self.assertTrue(check_expectations(self.entry(T0 - timedelta(hours=3)), rule, detection_measured=True)[3]["met"])
+
+    def test_before_deadline(self) -> None:
+        rule = {"coverage_min": 0.5, "purity_min": 0.6, "fragments_max": 2, "detection": {"before": "2026-11-03T17:00:00Z"}}
+        self.assertTrue(check_expectations(self.entry(T0 + timedelta(days=5)), rule, detection_measured=True)[3]["met"])
+        self.assertFalse(check_expectations(self.entry(T0 + timedelta(days=10)), rule, detection_measured=True)[3]["met"])
+
+
+if __name__ == "__main__":
+    unittest.main()

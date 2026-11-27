@@ -342,6 +342,24 @@ Document v3 with transcripts, five seeds per configuration, UMAP cached (`experi
 - Leaf selection isolates bigbang best and lets the least junk in, but splits target topics: recall falls
   to 0.78 / 0.62 and a fifth to a third of target documents end unclustered. Not usable as is.
 
+## Trend label scorer (v0.8 section 3.17)
+
+`sets/trend-labels-20261127` (14 trend labels + `noise`, whole v3 corpus) is scored by
+`evaluate_trends.py` / `trend_scoring.py`; `evaluate.py` keeps scoring the old set. A whole backtest
+series is scored at once: each run's population is the labeled documents in its `run_documents` (a
+present document without a topic assignment is unclustered), `unsure` documents are dropped, and
+(run, document) pairs are pooled over the series.
+
+- Per label, against its **main topic** (the topic with most of its pairs, chosen like `topic_scores`):
+  coverage (gom về), purity (độ thuần), fragments (topics holding ≥ 10%), and detection: the first
+  stored trend of the namespace opened on the main topic, delay from the onset in `expectations.json`.
+- Global: % of expectation checks met (`expectations.json`, draft of the brief's section 6), false
+  positives (stored trends whose topic in the opening run is > 50% `noise`), ARI/NMI on trend pairs.
+- `trend_scoring.compare(baseline, candidate)` applies the decision rule: + X points, no label that met
+  all checks loses one, false positives up by at most Y (`x_points`, `y_false_positives`).
+- Lab runs (`--runs-file`) have no stored trends unless `--trend-namespace` is given; detection checks
+  then count as not measured and leave the denominator, so compare lab numbers with lab numbers only.
+
 ## Commands
 
 Run from the repository root. Database commands need the deploy stack (`deploy/`, see `deploy/README.md`,
@@ -365,7 +383,7 @@ gt() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 -
 gtdb() { docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 --network deploy_backend --env-file deploy/.env -v "$PWD/experiments/ground-truth:/work" -w /work --entrypoint sh deploy-processor -c "$1"; }
 
 # Unit tests (sampler, scorer, annotation parser)
-gt -m unittest test_sampling test_scoring test_summarize
+gt -m unittest test_sampling test_scoring test_summarize test_trend_scoring
 
 # New sample from a reference run (never overwrites an existing set)
 gtdb 'python export_sample.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --run-id <run-id> --output sets/<set>'
@@ -373,6 +391,9 @@ gtdb 'python export_sample.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database 
 # Blind view for annotation, then merge annotations into labels.jsonl and review.csv
 python3 experiments/ground-truth/view.py experiments/ground-truth/sets/<set>/texts.jsonl 1 60
 gt build_labels.py sets/<set> --annotator <name>
+
+# Score a backtest series against the trend label set (or: experiments/lab/lab.sh trends --series <name>)
+gtdb 'python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --labels sets/trend-labels-20261127 --series bt-66k-v07r8'
 
 # Score a run that evaluates the same T as the set
 gtdb 'python evaluate.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --run-id <run-id> --labels sets/<set>'
