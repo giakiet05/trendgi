@@ -11,6 +11,7 @@ import (
 
 	"github.com/giakiet05/thesis/apps/server/internal/analytics"
 	"github.com/giakiet05/thesis/apps/server/internal/auth"
+	"github.com/giakiet05/thesis/apps/server/internal/archive"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
 	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
@@ -96,6 +97,10 @@ func run() (exitCode int) {
 	}
 	if err := pipelinemongo.EnsureConfigIndexes(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap processing config indexes", "error", err)
+		return 1
+	}
+	if err := archive.EnsureIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to create archive indexes", "error", err)
 		return 1
 	}
 	if err := runlogs.EnsureIndexes(ctx, client.Database()); err != nil {

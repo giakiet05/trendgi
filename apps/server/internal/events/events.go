@@ -27,6 +27,9 @@ const (
 	TypeScraperRun       = "scraper.run"
 	TypeScraperConfig    = "scraper.config"
 	TypeRunLog           = "run.log"
+	// TypeArchiveRun and TypeArchiveSettings announce archive runs and settings (plan v0.8 section 3.14).
+	TypeArchiveRun      = "archive.run"
+	TypeArchiveSettings = "archive.settings"
 	// TypeResync tells a client that it missed events and should reload everything it shows.
 	TypeResync = "resync"
 )

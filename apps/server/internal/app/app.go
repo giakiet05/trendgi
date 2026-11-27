@@ -15,6 +15,7 @@ import (
 
 	"github.com/giakiet05/thesis/apps/server/internal/analytics"
 	"github.com/giakiet05/thesis/apps/server/internal/auth"
+	"github.com/giakiet05/thesis/apps/server/internal/archive"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
@@ -32,6 +33,7 @@ type Application struct {
 	shutdownTimeout time.Duration
 	scrapers        *scraper.Module
 	pipeline        *pipeline.Module
+	archive         *archive.Module
 }
 
 // eventHeartbeat is how often an idle event stream sends a comment line.
@@ -77,6 +79,15 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build keyword proposal module: %w", err))
+	}
+
+	if cfg.Archiver.URL == "" {
+		cfg.Archiver = config.DefaultArchiverConfig()
+	}
+	archiveModule, err := archive.NewModule(mongoClient.Database(), logger, cfg.Archiver.URL, cfg.Archiver.RequestTimeout, hub)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build archive module: %w", err))
 	}
 
 	router, err := httpserver.NewRouter(httpserver.Dependencies{
@@ -145,7 +156,14 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("register keyword proposal routes: %w", err))
 	}
 
+	// Archive and backup (plan v0.8 section 3.14): GET routes are for viewers, changes for admins (section 3.15).
+	if err := archiveModule.RegisterRoutes(api.Group("/archive")); err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("register archive routes: %w", err))
+	}
+
 	return &Application{
+		archive:  archiveModule,
 		logger:   logger,
 		mongoDB:  mongoClient,
 		scrapers: scraperModule,
@@ -182,6 +200,9 @@ func (a *Application) Run(ctx context.Context) (runErr error) {
 		}
 		if a.pipeline != nil {
 			trackers.Go(func() { a.pipeline.Run(trackerCtx) })
+		}
+		if a.archive != nil {
+			trackers.Go(func() { a.archive.Run(trackerCtx) })
 		}
 		trackers.Wait()
 	}()
