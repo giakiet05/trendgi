@@ -169,6 +169,9 @@ services:
       # System mode (ADR-0020): "dev" exposes development-only features (backtest series). Deploy runs
       # production; compose.dev.yaml makes the local stack dev.
       APP_MODE: ${APP_MODE:-production}
+      # Release shown in the dashboard footer: CI only retags images on v* tags, so the version comes from
+      # Coolify's TAG at runtime rather than being baked into the build.
+      APP_VERSION: ${TAG:-main}
       MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user (deploy/scripts/provision-server.js) and set SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
       MONGODB_CONNECT_TIMEOUT: 10s
@@ -205,6 +208,7 @@ services:
     restart: unless-stopped
     environment:
       APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
+      APP_VERSION: ${TAG:-main}
       API_UPSTREAM: http://server:8080
     ports: ["127.0.0.1:${DASHBOARD_PORT:-3090}:3000"]
     depends_on:

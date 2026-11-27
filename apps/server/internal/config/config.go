@@ -12,6 +12,7 @@ import (
 const (
 	envAppEnvironment     = "APP_ENV"
 	envAppMode            = "APP_MODE"
+	envAppVersion         = "APP_VERSION"
 	envHTTPPort           = "HTTP_PORT"
 	envReadHeaderTimeout  = "HTTP_READ_HEADER_TIMEOUT"
 	envIdleTimeout        = "HTTP_IDLE_TIMEOUT"
@@ -22,6 +23,7 @@ const (
 	envMongoDBConnect     = "MONGODB_CONNECT_TIMEOUT"
 	envMongoDBOperation   = "MONGODB_OPERATION_TIMEOUT"
 	envMongoDBMaxPoolSize = "MONGODB_MAX_POOL_SIZE"
+	defaultAppVersion     = "dev"
 	defaultHTTPPort       = 8080
 	defaultReadHeader     = 5 * time.Second
 	defaultIdle           = 60 * time.Second
@@ -58,11 +60,13 @@ const (
 type Config struct {
 	Environment Environment
 	Mode        Mode
-	HTTP        HTTPConfig
-	MongoDB     MongoDBConfig
-	Scrapers    ScraperConfig
-	Processor   ProcessorConfig
-	Processing  ProcessingConfig
+	// Version is the release tag the deployment runs (APP_VERSION, set from Coolify's TAG); "dev" when unset.
+	Version    string
+	HTTP       HTTPConfig
+	MongoDB    MongoDBConfig
+	Scrapers   ScraperConfig
+	Processor  ProcessorConfig
+	Processing ProcessingConfig
 }
 
 // HTTPConfig contains listener and lifecycle timeout settings.
@@ -175,6 +179,7 @@ func load(lookup lookupFunc) (Config, error) {
 		Processing:  processing,
 		Environment: environment,
 		Mode:        mode,
+		Version:     valueOrDefault(lookup, envAppVersion, defaultAppVersion),
 		HTTP: HTTPConfig{
 			Port:              port,
 			ReadHeaderTimeout: readHeaderTimeout,

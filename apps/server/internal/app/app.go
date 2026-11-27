@@ -91,7 +91,7 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		)
 	}
 	api := router.Group("/api/v1/admin")
-	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode)})
+	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode), Version: cfg.Version})
 	// Change notices for dashboards (v0.6 round 2, ADR-0022); the heartbeat keeps proxies from closing idle streams.
 	api.GET("/events", hub.Handler(eventHeartbeat))
 	overviewRepository, err := overview.NewRepository(mongoClient.Database())

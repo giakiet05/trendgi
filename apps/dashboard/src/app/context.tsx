@@ -4,7 +4,7 @@ import type { DataMode } from '../data/contracts';
 import { advanceDemo, demoSnapshot, subscribeDemo } from '../data/demo-store';
 import { ApiError } from '../data/client';
 
-declare global { interface Window { __DASHBOARD_CONFIG__?: { dataMode?: DataMode } } }
+declare global { interface Window { __DASHBOARD_CONFIG__?: { dataMode?: DataMode; version?: string } } }
 type Preferences = { mode: DataMode; setMode: (value: DataMode) => void; theme: 'light' | 'dark'; setTheme: (value: 'light' | 'dark') => void; storageError: string | null };
 const PreferencesContext = createContext<Preferences | null>(null);
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15000, retry: (count, error) => count < 1 && (!(error instanceof ApiError) || error.status >= 500 || error.code === 'NETWORK_ERROR'), refetchOnWindowFocus: false }, mutations: { retry: false } } });

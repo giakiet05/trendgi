@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { applyEvent, onRunLog, useLiveEvents, useLiveState, type LiveEvent } from './live-events';
+import { applyEvent, fallbackPollInterval, FALLBACK_POLL_MS, onRunLog, useLiveEvents, useLiveState, type LiveEvent } from './live-events';
 
 /** Minimal EventSource the tests drive by hand. */
 class FakeEventSource {
@@ -82,5 +82,13 @@ describe('event stream', () => {
     render(<Harness client={new QueryClient()} enabled={false}/>);
     expect(FakeEventSource.last).toBeNull();
     expect(screen.getByText('off')).toBeTruthy();
+  });
+});
+
+describe('fallbackPollInterval', () => {
+  it('polls an active run only while the stream is not live', () => {
+    expect(fallbackPollInterval(true, 'live')).toBe(false);
+    expect(fallbackPollInterval(false, 'reconnecting')).toBe(false);
+    for (const state of ['off', 'connecting', 'reconnecting'] as const) expect(fallbackPollInterval(true, state)).toBe(FALLBACK_POLL_MS);
   });
 });
