@@ -5,9 +5,10 @@ The configuration mirrors experiments/bertopic/bertopic.ipynb so experiment resu
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -19,7 +20,13 @@ from trend_processor.processing.keywords import (
 )
 from trend_processor.worker.schemas import ProcessingParameters
 
+logger = logging.getLogger("trend_processor.processing.clustering")
+
 TOP_N_WORDS = 10
+# DBCV and silhouette are quadratic in the number of points; a fixed-seed sample keeps them to seconds.
+VALIDITY_SAMPLE = 5000
+# Scores are reported as integer counters (the Backend stores counts as int64), scaled by this factor.
+VALIDITY_SCALE = 1000
 REPRESENTATIVE_DOCUMENTS = 3
 # Random members let a later LLM step spot incoherent clusters; centroid-near documents always look coherent.
 SAMPLE_DOCUMENTS = 10
@@ -54,11 +61,13 @@ class ClusteringResult:
         clusters: Clusters ordered by label.
         labels: Label per input document; -1 marks an outlier.
         skipped_reason: Set when too few documents made clustering impossible.
+        validity: Cluster quality counters from `cluster_validity` (scores times 1000); empty when not computable.
     """
 
     clusters: list[Cluster]
     labels: list[int]
     skipped_reason: str | None = None
+    validity: dict[str, int] = field(default_factory=dict)
 
 
 def normalize(vector: np.ndarray) -> np.ndarray:
@@ -203,7 +212,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         embeddings: L2-normalized float32 matrix `(n, d)`.
         params: Run parameters (UMAP, HDBSCAN and seed).
         reducer: Replaces `reduce`, e.g. with a cached version in experiments; must return the same result.
-        on_phase: Called after each phase (`umap`, `hdbscan`, `merge`, `keywords`) with its duration in seconds,
+        on_phase: Called after each phase (`umap`, `hdbscan`, `merge`, `keywords`, `validity`) with its duration in seconds,
             so the caller can log and report progress during a long run.
         tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
 
@@ -234,7 +243,61 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
     phase_done("merge")
     result = describe(texts, embeddings, labels, params, tokens)
     phase_done("keywords")
-    return result
+    validity = cluster_validity(reduced, embeddings, result.labels, params.seed)
+    phase_done("validity")
+    return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity)
+
+
+def cluster_validity(reduced: np.ndarray, embeddings: np.ndarray, labels: Sequence[int], seed: int,
+                     max_points: int = VALIDITY_SAMPLE) -> dict[str, int]:
+    """Score the partition without labels: silhouette and DBCV (thesis proposal, plan v0.8 section 3.3).
+
+    - `silhouette_milli`: cosine silhouette of clustered documents in the embedding space. It ignores the UMAP
+      setting, so runs that reduce differently stay comparable.
+    - `silhouette_reduced_milli`: euclidean silhouette in the reduced space HDBSCAN clustered.
+    - `dbcv_milli`: density-based clustering validation (Moulavi et al. 2014) in the reduced space; outliers stay
+      in the sample, so many outliers lower the score as DBCV intends.
+
+    Args:
+        reduced: UMAP output the clusters were found in.
+        embeddings: L2-normalized document vectors, same order.
+        labels: Final label per document; -1 marks an outlier.
+        seed: Run seed, so the sample and the scores are reproducible.
+        max_points: Sample size cap.
+
+    Returns:
+        Scores times `VALIDITY_SCALE` as integers plus `validity_points`; empty with fewer than two clusters.
+    """
+
+    labels = np.asarray(labels, dtype=int)
+    if len(set(labels[labels >= 0].tolist())) < 2:
+        return {}
+    indices = np.arange(len(labels))
+    if len(indices) > max_points:
+        indices = np.sort(np.random.default_rng(seed).choice(indices, size=max_points, replace=False))
+    sample = labels[indices]
+    clustered = indices[sample >= 0]
+    counts: dict[str, int] = {"validity_points": int(len(indices))}
+    if len(set(labels[clustered].tolist())) < 2:
+        return counts
+    from hdbscan.validity import validity_index
+    from sklearn.metrics import silhouette_score
+
+    scores = {
+        "silhouette_milli": lambda: silhouette_score(embeddings[clustered], labels[clustered], metric="cosine"),
+        "silhouette_reduced_milli": lambda: silhouette_score(reduced[clustered], labels[clustered], metric="euclidean"),
+        "dbcv_milli": lambda: validity_index(np.asarray(reduced[indices], dtype=np.float64), sample),
+    }
+    for name, compute in scores.items():
+        try:
+            value = float(compute())
+        except (ValueError, FloatingPointError, ZeroDivisionError) as error:
+            # A degenerate sample (e.g. a cluster of identical points) leaves this score out; clustering stands.
+            logger.warning("cluster validity score not computable", extra={"score": name, "error": str(error)})
+            continue
+        if np.isfinite(value):
+            counts[name] = round(value * VALIDITY_SCALE)
+    return counts
 
 
 def _clusters(model: object, labels: list[int], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:

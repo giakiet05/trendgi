@@ -267,11 +267,14 @@ class ClusteringTests(unittest.TestCase):
         params = make_params(min_cluster_size=10, umap_neighbors=10)
         result = cluster_documents(texts, np.stack(vectors), params)
         self.assertEqual(len(result.clusters), 3)
+        self.assertGreater(result.validity["silhouette_milli"], 800)
+        self.assertEqual(again_validity := cluster_documents(texts, np.stack(vectors), params).validity, result.validity)
+        self.assertIn("dbcv_milli", again_validity)
         keywords = {term for cluster in result.clusters for term, _ in cluster.keywords}
         self.assertTrue({"vàng", "bão", "tạng"} & keywords)
         phases: list[tuple[str, float]] = []
         cluster_documents(texts, np.stack(vectors), params, on_phase=lambda name, seconds: phases.append((name, seconds)))
-        self.assertEqual([name for name, _ in phases], ["umap", "hdbscan", "merge", "keywords"])
+        self.assertEqual([name for name, _ in phases], ["umap", "hdbscan", "merge", "keywords", "validity"])
         self.assertTrue(all(seconds >= 0 for _, seconds in phases))
         again = cluster_documents(texts, np.stack(vectors), params)
         self.assertEqual([c.sample for c in again.clusters], [c.sample for c in result.clusters])
