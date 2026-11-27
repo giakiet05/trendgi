@@ -57,9 +57,15 @@ const counterNames: Record<string, string> = {
   llm_cache_hits: 'LLM answers from cache',
   documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', topics_created: 'New topics', topics_matched: 'Matched topics', candidate_topics: 'Candidate topics',
   keyword_tokens_segmented: 'Documents segmented for keywords', clusters_guarded: 'Merged clusters split back', topics_kept_by_guard: 'Topics kept by the merge guard',
+  validity_points: 'Points scored for validity', silhouette_milli: 'Silhouette (cosine, embeddings)', silhouette_reduced_milli: 'Silhouette (reduced space)', dbcv_milli: 'DBCV (reduced space)',
   topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
   trends_analyzed: 'Trends analyzed', trends_reused: 'Trend analyses reused',
 };
+/** Display a counter; `*_milli` counters are scores sent as integers times 1000. */
+function counterValue(key: string, value: number): string {
+  return key.endsWith('_milli') ? (value / 1000).toFixed(3) : number(value);
+}
+
 /** Human label for a counter, including per-reason rejection counters. */
 function counterName(key: string): string {
   if (counterNames[key]) return counterNames[key];
@@ -436,7 +442,7 @@ function StepView({ run, step, index, total, onMove }: { run: PipelineRun; step:
       </div>
     </header>
     <div className="step-counters" aria-label="Counters">
-      {counts ? Object.entries(counts).map(([key, value]) => <span key={key} className="step-counter"><strong>{number(value)}</strong>{counterName(key)}</span>)
+      {counts ? Object.entries(counts).map(([key, value]) => <span key={key} className="step-counter"><strong>{counterValue(key, value)}</strong>{counterName(key)}</span>)
         : <span className="muted">{last ? 'Counters appear when the step reports progress.' : 'Not started: the step runs after the previous step completes and the run is not paused.'}</span>}
       {last?.progress && !last.counts && <span className="muted">Live progress</span>}
     </div>
