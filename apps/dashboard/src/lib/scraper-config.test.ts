@@ -13,4 +13,9 @@ describe('configuration changes',()=>{
     expect(configFingerprint(config)).not.toBe(configFingerprint({...config,runtime_overrides:{seed_item_limit:100}}));
     expect(configFingerprint(config)).not.toBe(configFingerprint({...config,schedule:{...config.schedule,interval_minutes:45}}));
   });
+  it('treats a missing schedule scope as ALL and detects a scope change',()=>{
+    const config=createDemoState().configs[0];
+    expect(configFingerprint({...config,schedule:{...config.schedule,target_scope:undefined}})).toBe(configFingerprint({...config,schedule:{...config.schedule,target_scope:'ALL'}}));
+    expect(configFingerprint(config)).not.toBe(configFingerprint({...config,schedule:{...config.schedule,target_scope:'SEEDS'}}));
+  });
 });

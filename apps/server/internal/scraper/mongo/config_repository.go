@@ -87,7 +87,10 @@ func (r *ConfigRepository) Replace(
 	if replacement.RuntimeOverrides != nil {
 		requestedOverrides = *replacement.RuntimeOverrides
 	}
-	if current.IsEnabled == replacement.IsEnabled && current.Schedule == replacement.Schedule && reflect.DeepEqual(storedOverrides, requestedOverrides) {
+	// A schedule stored before target_scope existed means ALL, so saving ALL over it is not a change.
+	storedSchedule, requestedSchedule := current.Schedule, replacement.Schedule
+	storedSchedule.TargetScope, requestedSchedule.TargetScope = storedSchedule.TargetScope.Effective(), requestedSchedule.TargetScope.Effective()
+	if current.IsEnabled == replacement.IsEnabled && storedSchedule == requestedSchedule && reflect.DeepEqual(storedOverrides, requestedOverrides) {
 		return current, nil
 	}
 	filter := bson.M{

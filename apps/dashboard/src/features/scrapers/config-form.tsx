@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, Gauge, Hourglass, Power, RefreshCw, RotateCcw, Save, SlidersHorizontal, Timer } from 'lucide-react';
 import { usePreferences } from '../../app/context';
-import type { RuntimeValues, Schedule, ScraperConfig } from '../../data/contracts';
+import { runScopeNames, type RunTargetScope, type RuntimeValues, type Schedule, type ScraperConfig, type Source } from '../../data/contracts';
 import { scraperApi } from '../../data/scraper-api';
 import { ApiError } from '../../data/client';
 import { configFingerprint, overrideInputs } from '../../lib/scraper-config';
@@ -31,14 +31,21 @@ function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode
 }
 
 /** Edit local wall-clock schedules without claiming automatic execution exists. */
-export function ScheduleFields({ value, onChange }: { value: Schedule; onChange: (value: Schedule) => void }) {
+export function ScheduleFields({ source, value, onChange }: { source: Source; value: Schedule; onChange: (value: Schedule) => void }) {
   return <>
     <CheckField label="Enable schedule" value={value.is_enabled} onChange={is_enabled => onChange({ ...value, is_enabled })}/>
     <div className="form-grid">
       <Field label="Timezone"><input value={value.timezone} onChange={e => onChange({ ...value, timezone: e.target.value })} required placeholder="Asia/Ho_Chi_Minh"/></Field>
       <Field label="Daily anchor time"><input type="time" value={value.anchor_time} onChange={e => onChange({ ...value, anchor_time: e.target.value })} required/></Field>
       <Field label="Interval (minutes)"><input type="number" min="1" step="1" value={value.interval_minutes} onChange={e => onChange({ ...value, interval_minutes: Number(e.target.value) })} required/></Field>
+      {/* News has no keyword search, so every scope it accepts polls the same seeds; like Run now, it gets no choice. */}
+      {source !== 'news' && <Field label="Collect targets">
+        <select value={value.target_scope ?? 'ALL'} onChange={e => onChange({ ...value, target_scope: e.target.value as RunTargetScope })}>
+          {(['ALL', 'SEEDS', 'KEYWORDS'] as const).map(scope => <option key={scope} value={scope}>{runScopeNames[scope]}</option>)}
+        </select>
+      </Field>}
     </div>
+    {source === 'news' && <p className="body-copy">Scheduled News runs collect seed publishers and RSS feeds. Keyword collection is unavailable.</p>}
   </>;
 }
 
@@ -78,8 +85,8 @@ export function ConfigForm({ config }: { config: ScraperConfig }) {
         <CheckField label="Enable scraper" value={draft.is_enabled} onChange={is_enabled => setDraft({ ...draft, is_enabled })}/>
         <div className="divider"/>
         <SectionTitle icon={<CalendarClock size={15}/>}>Collection schedule</SectionTitle>
-        <ScheduleFields value={draft.schedule} onChange={schedule => setDraft({ ...draft, schedule })}/>
-        <Notice>When the schedule is on, the server starts a run of all active targets at the anchor time and then every interval within the same local day; the sequence restarts at the next day's anchor. Anchor 00:00 with 360 minutes runs at 00:00, 06:00, 12:00 and 18:00.</Notice>
+        <ScheduleFields source={config.source} value={draft.schedule} onChange={schedule => setDraft({ ...draft, schedule })}/>
+        <Notice>When the schedule is on, the server starts a run of the active targets in the selected scope at the anchor time and then every interval within the same local day; the sequence restarts at the next day's anchor. Anchor 00:00 with 360 minutes runs at 00:00, 06:00, 12:00 and 18:00.</Notice>
         <p className="muted text-sm">Updated <Time value={baseline.updated_at}/></p>
       </Panel>
       <Panel title="Runtime overrides" description="Leave blank to use the scraper default. Applies from the next run." action={<Button variant="secondary" busy={runtime.isFetching} onClick={() => { void runtime.refetch(); }}><RefreshCw size={14}/>Refresh defaults</Button>}>

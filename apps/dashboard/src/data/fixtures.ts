@@ -1,5 +1,5 @@
 import { v7 as uuid } from 'uuid';
-import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type Source, type TopicAnalysis, type TopicCoherence, type TopicDetection, type Topic, type Trend, type TrendStatus } from './contracts';
+import { sources, type DemoState, type KeywordProposal, type ProposalStatus, type RunTargetScope, type Source, type TopicAnalysis, type TopicCoherence, type TopicDetection, type Topic, type Trend, type TrendStatus } from './contracts';
 import { demoPipelineRuns } from './demo-pipeline';
 
 const names = ['Metro và nhịp sống đô thị', 'Du lịch xanh cuối năm', 'Cà phê Việt và câu chuyện bản địa', 'Thanh toán không tiền mặt', 'Giáo dục kỹ năng số', 'An toàn thông tin cá nhân', 'Chợ phiên của người trẻ', 'Không gian đọc trong thành phố', 'Âm nhạc độc lập', 'Thói quen sống khỏe', 'Giao thông giờ cao điểm', 'Sản phẩm tái chế'];
@@ -31,7 +31,7 @@ export function createDemoState(clock = new Date()): DemoState {
   const now = clock.getTime();
   const at = (hours: number) => new Date(now - hours * 3600000).toISOString();
   const schedule = { is_enabled: false, timezone: 'Asia/Ho_Chi_Minh', anchor_time: '06:00', interval_minutes: 30 };
-  const configs = sources.map(source => ({ source, is_enabled: source !== 'youtube', schedule: { ...schedule }, runtime_overrides: null, revision: 1, created_at: at(336), updated_at: at(2) }));
+  const configs = sources.map(source => ({ source, is_enabled: source !== 'youtube', schedule: { ...schedule, target_scope: (source === 'news' ? 'SEEDS' : 'ALL') as RunTargetScope }, runtime_overrides: null, revision: 1, created_at: at(336), updated_at: at(2) }));
   const seeds = sources.flatMap((source, s) => Array.from({ length: source === 'news' ? 3 : 4 }, (_, i) => ({
     id: uuid(), source, target_key: source === 'youtube' ? `UC${String(i + 1).padStart(22, '0')}` : source === 'news' ? ['vnexpress', 'tuoitre', 'thanhnien'][i] : `channel_demo_${s}_${i + 1}`,
     display_name: source === 'news' ? ['VnExpress', 'Tuổi Trẻ', 'Thanh Niên'][i] : `Community channel ${i + 1}`,

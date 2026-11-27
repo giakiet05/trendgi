@@ -11,7 +11,8 @@ export type TrendStatus = 'CANDIDATE' | 'RISING' | 'PEAKED' | 'FALLING' | 'ENDED
 export type TopicStatus = 'INSUFFICIENT_DATA' | 'LOW_POTENTIAL' | 'STABLE_TOPIC' | 'POTENTIAL_TOPIC';
 
 /** Public schedule uses local wall-clock time; timestamps elsewhere remain UTC. */
-export interface Schedule { is_enabled: boolean; timezone: string; anchor_time: string; interval_minutes: number }
+/** Scraper schedule; `target_scope` picks the target groups each scheduled run polls (missing = ALL, as older servers send). */
+export interface Schedule { is_enabled: boolean; timezone: string; anchor_time: string; interval_minutes: number; target_scope?: RunTargetScope }
 export type RuntimeValues = Record<string, number | boolean>;
 export interface ScraperConfig { source: Source; is_enabled: boolean; schedule: Schedule; runtime_overrides: RuntimeValues | null; revision: number; created_at: string; updated_at: string }
 /** Safe startup defaults observed through the backend, not an active run snapshot. */
@@ -138,8 +139,11 @@ export function isActiveRun(status: RunStatus | undefined): boolean {
   return status !== undefined && ['QUEUED', 'RUNNING', 'PAUSE_REQUESTED', 'PAUSED', 'RESUME_REQUESTED', 'CANCEL_REQUESTED'].includes(status);
 }
 export type RunControlAction = 'pause' | 'resume' | 'cancel';
-/** System mode of the deployment (ADR-0020): `dev` exposes development-only features such as backtest series. */
-export interface SystemInfo { mode: 'dev' | 'production' }
+/**
+ * The running deployment: system mode (ADR-0020; `dev` exposes development-only features such as backtest series)
+ * and the release tag the server runs (`main` or `dev` outside a tagged release).
+ */
+export interface SystemInfo { mode: 'dev' | 'production'; version?: string }
 /** One partition of a Kafka read-point reset: where reading continued before and where it starts after. */
 export interface ResetPartition { topic: string; partition: number; low: number; high: number; before: number; after: number }
 /** A Kafka read-point reset; `at` is when events entered Kafka (close to collection time), not publication time. */

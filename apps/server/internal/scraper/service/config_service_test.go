@@ -153,6 +153,31 @@ func TestReplaceConfigRejectsInvalidSchedule(t *testing.T) {
 	}
 }
 
+// TestReplaceConfigScheduleScope accepts every scope a source supports, including the empty legacy
+// value, and rejects unknown scopes and News keywords.
+func TestReplaceConfigScheduleScope(t *testing.T) {
+	for _, scope := range []model.RunTargetScope{"", model.RunTargetsAll, model.RunTargetsSeeds, model.RunTargetsKeywords} {
+		t.Run("threads/"+string(scope), func(t *testing.T) {
+			repository := &fakeConfigRepository{}
+			replacement := validTestReplacement()
+			replacement.Schedule.TargetScope = scope
+			if _, err := newTestConfigService(t, repository).ReplaceConfig(context.Background(), model.SourceThreads, 1, replacement); err != nil {
+				t.Fatalf("valid scope rejected: %v", err)
+			}
+		})
+	}
+	for _, test := range []struct {
+		source model.Source
+		scope  model.RunTargetScope
+	}{{model.SourceThreads, "BAD"}, {model.SourceNews, model.RunTargetsKeywords}} {
+		t.Run(string(test.source)+"/"+string(test.scope), func(t *testing.T) {
+			replacement := validTestReplacement()
+			replacement.Schedule.TargetScope = test.scope
+			requireInvalidReplacement(t, test.source, 1, replacement, "schedule.target_scope")
+		})
+	}
+}
+
 // TestReplaceConfigAcceptsOptionalOverrides verifies null, empty, and explicitly zero delays.
 func TestReplaceConfigAcceptsOptionalOverrides(t *testing.T) {
 	for _, overrides := range []*model.RuntimeOverrides{nil, {}, {TargetDelaySeconds: testPointer(0.0)}} {
