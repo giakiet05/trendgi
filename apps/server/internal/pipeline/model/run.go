@@ -421,6 +421,8 @@ type ProcessingParameters struct {
 	TopicGuardMinShare *float64 `bson:"topic_guard_min_share,omitempty" json:"topic_guard_min_share,omitempty"`
 	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
+	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
+	EmbeddingProfile string `bson:"embedding_profile,omitempty" json:"embedding_profile,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
 	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
 	Score             ScoreParameters     `bson:"score" json:"score"`

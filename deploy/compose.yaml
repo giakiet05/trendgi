@@ -72,6 +72,9 @@ x-processing-environment: &processing-environment
   # Merge guard (v0.7 T5, ADR-0026): backtests bt-66k-v07r5/r6 cut swallowed topics by ~30% at 30 posts / 0.3.
   PROCESSING_TOPIC_GUARD_MIN_ITEMS: "30"
   PROCESSING_TOPIC_GUARD_MIN_SHARE: "0.3"
+  # Encoder profile seeded into the processing configuration (trend_contracts/embedding_profiles.json);
+  # change it later in the dashboard form. Empty leaves the worker default.
+  PROCESSING_EMBEDDING_PROFILE: "e5-large"
   # Query relevance gate: keyword-search results whose centered cosine to their query is below this
   # value skip clustering. Chosen on experiments/ground-truth (T = 2026-11-05); empty disables the gate.
   PROCESSING_QUERY_RELEVANCE_MIN: "0.21"
