@@ -88,7 +88,7 @@ class ClusterDocumentsStep:
             StepError: `EMBEDDINGS_MISSING` when a kept document has no vector.
         """
 
-        identity = identity_of(require_embedding(self._settings))
+        identity = identity_of(require_embedding(self._settings, job_input.parameters))
         params, run_id = job_input.parameters, context.run_id
         target = self._settings.mongo
         with connect(target) as client:
@@ -114,7 +114,9 @@ class ClusterDocumentsStep:
                                        tokens=[document.keyword_tokens for document in documents])
             context.checkpoint()
             labels = {document.id: label for document, label in zip(documents, result.labels, strict=True)}
-            write_run_clusters(db, run_id, [cluster_row(cluster, documents) for cluster in result.clusters], labels)
+            # The encoder travels with each centroid, so lab replays never compare centroids of different models.
+            encoder = {"identity_key": identity.key, "embedding_model": identity.label}
+            write_run_clusters(db, run_id, [{**cluster_row(cluster, documents), **encoder} for cluster in result.clusters], labels)
         counts = {"documents_clustered": len(documents), "clusters": len(result.clusters),
                   "outliers": sum(1 for label in result.labels if label < 0),
                   "keyword_tokens_segmented": len(documents) - stored_tokens}

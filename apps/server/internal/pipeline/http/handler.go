@@ -34,7 +34,7 @@ type Service interface {
 	PreviewOffsetReset(context.Context, string, *time.Time) (model.OffsetReset, error)
 	CreateOffsetReset(context.Context, string, *time.Time, string) (model.OffsetReset, error)
 	ListOffsetResets(context.Context) ([]model.OffsetReset, error)
-	CreateBacktest(context.Context, string, time.Time, time.Time, int64) (model.BacktestSeries, error)
+	CreateBacktest(context.Context, string, time.Time, time.Time, int64, map[string]any) (model.BacktestSeries, error)
 	ListBacktests(context.Context) ([]model.BacktestSeries, error)
 	GetBacktest(context.Context, string) (model.BacktestSeries, error)
 	ControlBacktest(context.Context, string, string) (model.BacktestSeries, error)
@@ -540,6 +540,8 @@ type backtestRequest struct {
 	From      *time.Time `json:"from"`
 	To        *time.Time `json:"to"`
 	StepHours *int64     `json:"step_hours"`
+	// Parameters are flat config overrides for every run of the series, e.g. {"embedding_profile": "bge-m3"}.
+	Parameters map[string]any `json:"parameters"`
 }
 
 // BacktestResponse is a series with its progress.
@@ -554,7 +556,7 @@ func newBacktestResponse(series model.BacktestSeries) BacktestResponse {
 	return BacktestResponse{BacktestSeries: series, Total: series.Total(), Completed: series.Completed()}
 }
 
-// CreateBacktest accepts `{name, from, to, step_hours?}`; step_hours defaults to 6.
+// CreateBacktest accepts `{name, from, to, step_hours?, parameters?}`; step_hours defaults to 6.
 func (h *Handler) CreateBacktest(c *gin.Context) {
 	var request backtestRequest
 	if err := httpserver.DecodeJSONBody(c.Request, &request); err != nil {
@@ -569,7 +571,7 @@ func (h *Handler) CreateBacktest(c *gin.Context) {
 	if request.StepHours != nil {
 		step = *request.StepHours
 	}
-	series, err := h.service.CreateBacktest(c.Request.Context(), request.Name, *request.From, *request.To, step)
+	series, err := h.service.CreateBacktest(c.Request.Context(), request.Name, *request.From, *request.To, step, request.Parameters)
 	if err != nil {
 		h.writeError(c, "create backtest failed", err)
 		return

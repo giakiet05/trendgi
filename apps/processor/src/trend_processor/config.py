@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from trend_contracts import RAW_TOPICS
+from trend_contracts.embedding_profiles import load_profiles
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ class EmbeddingSettings:
         batch_size: Encoder batch size.
         chunk_size: Documents per encode call and per bulk write.
         modal_app: Deployed Modal app name.
+        trust_remote_code: Let the model run custom code from its repository; does not change vectors.
+        profile: Embedding profile the model fields come from; empty when built by hand (tests).
     """
 
     provider: str
@@ -50,10 +53,15 @@ class EmbeddingSettings:
     batch_size: int
     chunk_size: int
     modal_app: str = "trend-embed"
+    trust_remote_code: bool = False
+    profile: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> EmbeddingSettings | None:
-        """Read `EMBEDDING_*`; return None when no provider is configured.
+        """Read `EMBEDDING_*` infrastructure settings and take the model from the default embedding profile.
+
+        Model, revision, prompt and token limit are no longer environment variables: they come from
+        `trend_contracts/embedding_profiles.json`, so the server form and the worker agree on every profile.
 
         Args:
             env: Variable mapping.
@@ -62,7 +70,7 @@ class EmbeddingSettings:
             Settings, or None so the worker can still run Preprocessing without an encoder.
 
         Raises:
-            ValueError: The provider is unknown or a required variable is missing or invalid.
+            ValueError: The provider is unknown, a variable is invalid, or a retired model variable is set.
         """
 
         provider = env.get("EMBEDDING_PROVIDER", "").strip()
@@ -70,17 +78,59 @@ class EmbeddingSettings:
             return None
         if provider not in ("modal", "local"):
             raise ValueError("EMBEDDING_PROVIDER must be modal or local")
-        return cls(
-            provider=provider,
-            model=_required(env, "EMBEDDING_MODEL"),
-            revision=_required(env, "EMBEDDING_REVISION"),
-            # .env files cannot hold raw newlines; instruction prompts end with one.
-            prompt=env.get("EMBEDDING_PROMPT", "").replace("\\n", "\n"),
-            max_seq_length=_positive_int(env.get("EMBEDDING_MAX_SEQ_LENGTH", "512"), "EMBEDDING_MAX_SEQ_LENGTH"),
+        retired = [name for name in RETIRED_EMBEDDING_VARIABLES if env.get(name, "").strip()]
+        if retired:
+            # A stale variable would look like it selects the model while the profile file decides it.
+            raise ValueError(f"{', '.join(retired)} moved to embedding profiles; select a profile in the "
+                             "processing configuration and remove these variables")
+        base = cls(
+            provider=provider, model="", revision="", prompt="", max_seq_length=1,
             batch_size=_positive_int(env.get("EMBEDDING_BATCH_SIZE", "32"), "EMBEDDING_BATCH_SIZE"),
             chunk_size=_positive_int(env.get("EMBEDDING_CHUNK_SIZE", "1024"), "EMBEDDING_CHUNK_SIZE"),
             modal_app=env.get("EMBEDDING_MODAL_APP", "trend-embed").strip() or "trend-embed",
         )
+        return with_profile(base, load_profiles().default)
+
+
+# Model variables replaced by embedding profiles in v0.8 (plan section 3.18).
+RETIRED_EMBEDDING_VARIABLES = ("EMBEDDING_MODEL", "EMBEDDING_REVISION", "EMBEDDING_PROMPT", "EMBEDDING_MAX_SEQ_LENGTH")
+
+
+def with_profile(settings: EmbeddingSettings, name: str) -> EmbeddingSettings:
+    """Return the settings with model fields taken from a named embedding profile.
+
+    Args:
+        settings: Base settings; provider, batch sizes and Modal app are kept.
+        name: Profile name.
+
+    Returns:
+        Settings of that profile.
+
+    Raises:
+        KeyError: The profile is not defined.
+    """
+
+    profile = load_profiles().get(name)
+    return replace(settings, model=profile.model, revision=profile.revision, prompt=profile.prompt,
+                   max_seq_length=profile.max_seq_length, trust_remote_code=profile.trust_remote_code,
+                   profile=profile.name)
+
+
+def embedding_for(settings: EmbeddingSettings, profile: str | None) -> EmbeddingSettings:
+    """Resolve the encoder of one run.
+
+    Args:
+        settings: Worker settings built from the environment (default profile).
+        profile: `ProcessingParameters.embedding_profile`; None keeps the worker settings.
+
+    Returns:
+        Settings of the selected profile.
+
+    Raises:
+        KeyError: The profile is not defined.
+    """
+
+    return settings if not profile else with_profile(settings, profile)
 
 
 @dataclass(frozen=True)

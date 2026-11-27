@@ -41,9 +41,11 @@ var errBacktestsNotConfigured = errors.New("backtest store is not configured")
 //   - name: series name and topic namespace (see model.ValidateBacktest).
 //   - from, to: first and last evaluation time.
 //   - stepHours: hours between evaluations.
+//   - overrides: flat config keys applied to every run of the series (e.g. `embedding_profile`); nil for none.
 //
-// Returns the stored series; ErrProcessingNotConfigured, a ValidationError, ErrBacktestNameTaken or database errors.
-func (s *Service) CreateBacktest(ctx context.Context, name string, from, to time.Time, stepHours int64) (model.BacktestSeries, error) {
+// Returns the stored series; ErrProcessingNotConfigured, a ValidationError (including an invalid override),
+// ErrBacktestNameTaken or database errors.
+func (s *Service) CreateBacktest(ctx context.Context, name string, from, to time.Time, stepHours int64, overrides map[string]any) (model.BacktestSeries, error) {
 	if s.options.Backtests == nil {
 		return model.BacktestSeries{}, errBacktestsNotConfigured
 	}
@@ -56,12 +58,24 @@ func (s *Service) CreateBacktest(ctx context.Context, name string, from, to time
 	if err := model.ValidateBacktest(name, from, to, stepHours, now); err != nil {
 		return model.BacktestSeries{}, err
 	}
+	if len(overrides) > 0 {
+		overrides = model.NormalizeConfigValues(overrides)
+		current, err := s.currentParameters(ctx)
+		if err != nil {
+			return model.BacktestSeries{}, err
+		}
+		// Validate now so a bad key fails the request instead of the series' first run.
+		if _, _, err := model.ApplyConfigChanges(*current, overrides); err != nil {
+			return model.BacktestSeries{}, err
+		}
+	}
 	series := model.BacktestSeries{ID: s.newID(), Name: name, From: from, To: to, StepHours: stepHours, Status: model.BacktestRunning,
-		NextAt: &from, RunIDs: []string{}, CreatedAt: now, UpdatedAt: now, Revision: 1}
+		NextAt: &from, RunIDs: []string{}, ParameterOverrides: overrides, CreatedAt: now, UpdatedAt: now, Revision: 1}
 	if err := s.options.Backtests.Create(ctx, series); err != nil {
 		return model.BacktestSeries{}, err
 	}
-	s.logger.InfoContext(ctx, "backtest series created", "series_id", series.ID, "name", name, "runs", series.Total())
+	s.logger.InfoContext(ctx, "backtest series created", "series_id", series.ID, "name", name, "runs", series.Total(),
+		"overrides", overrides)
 	return series, nil
 }
 
@@ -216,6 +230,12 @@ func (s *Service) startBacktestRun(ctx context.Context, series model.BacktestSer
 		return err
 	}
 	parameters := *current
+	if len(series.ParameterOverrides) > 0 {
+		parameters, _, err = model.ApplyConfigChanges(*current, model.NormalizeConfigValues(series.ParameterOverrides))
+		if err != nil {
+			return fmt.Errorf("apply backtest overrides of series %s: %w", series.Name, err)
+		}
+	}
 	parameters.TopicNamespace = series.Name
 	at := *series.NextAt
 	run := model.NewRun(s.newID(), s.newID(), model.KindEvaluate, nil, &at, &parameters, s.now())

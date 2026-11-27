@@ -20,6 +20,7 @@ function backend(mode: 'dev' | 'production', version = 'v0.8.0') {
     calls.push({ url, init });
     const data = url.startsWith('/api/v1/admin/system/info') ? { mode, version }
       : url.includes('/backtests') ? (init?.method === 'POST' ? series : [series])
+        : url.endsWith('/pipeline/config') ? { revision: 3, fields: [{ key: 'embedding_profile', group: 'embedding', label: 'Embedding profile', description: '', kind: 'enum', options: ['bge-m3', 'e5-large'] }], values: { embedding_profile: 'e5-large' } }
         : url.includes('/offset-resets') ? (init?.method === 'POST' ? preview : [])
           : {};
     return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
@@ -155,6 +156,22 @@ describe('backtests page', () => {
     expect(screen.getByText(/^5 runs/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
     await waitFor(() => expect(calls.some(call => call.url === '/api/v1/admin/pipeline/backtests' && call.init?.method === 'POST')).toBe(true));
+  });
+
+  it('fixes an embedding profile for a new series', async () => {
+    const calls = backend('dev');
+    render(<AppProviders><MemoryRouter><BacktestsPage/></MemoryRouter></AppProviders>);
+    fireEvent.click(await screen.findByRole('button', { name: /New series/ }));
+    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'bge-week' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01T00:00' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-02T00:00' } });
+    expect(await screen.findByRole('option', { name: 'Live configuration (e5-large)' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Embedding profile/), { target: { value: 'bge-m3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
+    await waitFor(() => {
+      const post = calls.find(call => call.url === '/api/v1/admin/pipeline/backtests' && call.init?.method === 'POST');
+      expect(JSON.parse(String(post?.init?.body)).parameters).toEqual({ embedding_profile: 'bge-m3' });
+    });
   });
 
   it('explains that backtests need dev mode', async () => {

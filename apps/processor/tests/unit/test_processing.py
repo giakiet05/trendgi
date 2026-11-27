@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from pydantic import ValidationError
-from trend_processor.config import EmbeddingSettings, Settings
+from trend_processor.config import EmbeddingSettings, Settings, embedding_for
 from trend_processor.processing.baseline_bertrend import (
     classify_signals,
     popularity_series,
@@ -175,18 +175,37 @@ class EmbeddingTests(unittest.TestCase):
     """Settings, identity and the Modal client."""
 
     def test_settings_from_env(self) -> None:
-        """No provider disables Processing; prompts decode escaped newlines."""
+        """No provider disables Processing; the model comes from the default profile, not the environment."""
 
         base = {"PROCESSOR_MONGODB_URI": "mongodb://m", "KAFKA_BOOTSTRAP_SERVERS": "kafka:9092"}
         self.assertIsNone(Settings.from_env(base).embedding)
-        settings = Settings.from_env({**base, "EMBEDDING_PROVIDER": "modal", "EMBEDDING_MODEL": "m", "EMBEDDING_REVISION": "abc",
-                                      "EMBEDDING_PROMPT": "Instruct: x\\nQuery: "}).embedding
-        self.assertEqual(settings.prompt, "Instruct: x\nQuery: ")
+        settings = Settings.from_env({**base, "EMBEDDING_PROVIDER": "modal"}).embedding
+        self.assertEqual(settings.profile, "e5-large")
+        self.assertEqual(settings.model, "intfloat/multilingual-e5-large-instruct")
+        self.assertTrue(settings.prompt.endswith("\nQuery: "))
         self.assertEqual((settings.max_seq_length, settings.chunk_size, settings.modal_app), (512, 1024, "trend-embed"))
         with self.assertRaises(ValueError):
             Settings.from_env({**base, "EMBEDDING_PROVIDER": "openai"})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "EMBEDDING_MODEL"):
             Settings.from_env({**base, "EMBEDDING_PROVIDER": "modal", "EMBEDDING_MODEL": "m"})
+
+    def test_default_profile_keeps_the_stored_identity(self) -> None:
+        """Profile e5-large must reproduce the key of the 67k vectors encoded before v0.8."""
+
+        settings = Settings.from_env({"PROCESSOR_MONGODB_URI": "mongodb://m", "KAFKA_BOOTSTRAP_SERVERS": "kafka:9092",
+                                      "EMBEDDING_PROVIDER": "modal"}).embedding
+        self.assertEqual(identity_of(settings).key, "597763011bd251f5")
+        self.assertEqual(identity_of(settings).label, "intfloat/multilingual-e5-large-instruct@274baa4")
+
+    def test_run_profile_selection(self) -> None:
+        """None keeps the worker settings; a name swaps model fields; an unknown name fails."""
+
+        base = EmbeddingSettings("local", "fake-model", "rev1", "Query: ", 512, 8, 16)
+        self.assertIs(embedding_for(base, None), base)
+        chosen = embedding_for(base, "e5-large")
+        self.assertEqual((chosen.model, chosen.provider, chosen.chunk_size), ("intfloat/multilingual-e5-large-instruct", "local", 16))
+        with self.assertRaises(KeyError):
+            embedding_for(base, "missing")
 
     def test_identity_key_tracks_vector_inputs(self) -> None:
         """Changing the prompt changes the embedding space key."""

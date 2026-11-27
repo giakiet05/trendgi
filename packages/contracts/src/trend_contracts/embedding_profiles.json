@@ -1,0 +1,13 @@
+{
+  "default": "e5-large",
+  "profiles": {
+    "e5-large": {
+      "label": "multilingual-e5-large-instruct",
+      "model": "intfloat/multilingual-e5-large-instruct",
+      "revision": "274baa43b0e13e37fafa6428dbc7938e62e5c439",
+      "prompt": "Instruct: Identify the main topic or event of the given Vietnamese text\nQuery: ",
+      "max_seq_length": 512,
+      "trust_remote_code": false
+    }
+  }
+}
