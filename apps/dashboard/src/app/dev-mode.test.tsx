@@ -14,11 +14,11 @@ const series = { id: 's1', name: 'nov-week', from: '2026-11-01T00:00:00Z', to: '
 const preview = { id: '', requested_at: '2026-11-23T00:00:00Z', target: 'latest', at: null, reason: '', partitions: [{ topic: 'raw-news', partition: 0, low: 0, high: 50, before: 10, after: 50 }] };
 
 /** Answer backend calls by path; records every request for assertions. */
-function backend(mode: 'dev' | 'production') {
+function backend(mode: 'dev' | 'production', version = 'v0.8.0') {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
-    const data = url.startsWith('/api/v1/admin/system/info') ? { mode }
+    const data = url.startsWith('/api/v1/admin/system/info') ? { mode, version }
       : url.includes('/backtests') ? (init?.method === 'POST' ? series : [series])
         : url.includes('/offset-resets') ? (init?.method === 'POST' ? preview : [])
           : {};
@@ -37,6 +37,26 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.setItem('thesis.dashboard.mode', 'hybrid');
   setAnalyticsNamespace(null);
+});
+
+describe('release version', () => {
+  it('shows the dashboard version and flags a server on another release', async () => {
+    window.__DASHBOARD_CONFIG__ = { dataMode: 'hybrid', version: 'v0.8.0' };
+    backend('production', 'v0.7.2');
+    render(<AppProviders><MemoryRouter initialEntries={['/admin']}><Routes><Route element={<AppLayout/>}><Route path="/admin" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
+    expect((await screen.findAllByText('· server v0.7.2'))[0].closest('.sidebar-footer')).toHaveClass('version-mismatch');
+    window.__DASHBOARD_CONFIG__ = undefined;
+  });
+
+  it('shows one version when dashboard and server match', async () => {
+    window.__DASHBOARD_CONFIG__ = { dataMode: 'hybrid', version: 'v0.8.0' };
+    backend('production', 'v0.8.0');
+    render(<AppProviders><MemoryRouter initialEntries={['/admin']}><Routes><Route element={<AppLayout/>}><Route path="/admin" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
+    const footer = screen.getAllByText('Version v0.8.0')[0].closest('.sidebar-footer');
+    await waitFor(() => expect(footer).toHaveAttribute('title', 'Dashboard v0.8.0 · server v0.8.0'));
+    expect(footer).not.toHaveClass('version-mismatch');
+    window.__DASHBOARD_CONFIG__ = undefined;
+  });
 });
 
 describe('system mode', () => {

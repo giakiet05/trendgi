@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Shield, Sun, Workflow, Wrench, type LucideIcon } from 'lucide-react';
+import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, Menu, Moon, Radio, Settings2, Sun, Tag, TriangleAlert, Workflow, Wrench, type LucideIcon } from 'lucide-react';
 import { usePreferences } from './context';
 import { Modal } from '../components/ui';
-import { useDevMode } from '../data/system-api';
+import { useDevMode, useVersions } from '../data/system-api';
 import { setAnalyticsNamespace, useAnalyticsNamespace } from '../data/namespace';
 import { opsApi } from '../data/ops-api';
 import { useLiveEvents, useLiveState } from '../data/live-events';
@@ -44,7 +44,7 @@ const analysisPaths = ['/admin/insights', '/admin/topics', '/admin/trends', '/ad
 
 /** Render route-based navigation; dev-only links are hidden in production mode. */
 function Sidebar({ close }: { close?: () => void }) {
-  const dev = useDevMode();
+  const dev = useDevMode(), versions = useVersions();
   return <>
     <nav className="side-nav" aria-label="Navigation">
       {sections.map((section, index) => <div className="side-section" key={section.title ?? index}>
@@ -54,7 +54,11 @@ function Sidebar({ close }: { close?: () => void }) {
         </NavLink>)}
       </div>)}
     </nav>
-    <div className="sidebar-footer"><Shield size={14}/><span>Internal · No authentication</span></div>
+    <div className={`sidebar-footer ${versions.mismatch ? 'version-mismatch' : ''}`}
+      title={`Dashboard ${versions.dashboard}${versions.server ? ` · server ${versions.server}` : ''}`}>
+      {versions.mismatch ? <TriangleAlert size={14}/> : <Tag size={14}/>}
+      <span>Version {versions.dashboard}{versions.mismatch && <small> · server {versions.server}</small>}</span>
+    </div>
   </>;
 }
 

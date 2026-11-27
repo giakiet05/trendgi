@@ -44,12 +44,12 @@ func TestDevOnly(t *testing.T) {
 	}
 }
 
-// TestSystemInfo verifies that the system info endpoint returns the mode.
+// TestSystemInfo verifies that the system info endpoint returns the mode and version.
 func TestSystemInfo(t *testing.T) {
 	t.Parallel()
 
 	router := gin.New()
-	RegisterSystemRoutes(router.Group("/system"), SystemInfo{Mode: "dev"})
+	RegisterSystemRoutes(router.Group("/system"), SystemInfo{Mode: "dev", Version: "v0.8.0"})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/system/info", nil))
 	var body struct {
@@ -58,7 +58,7 @@ func TestSystemInfo(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
-	if recorder.Code != http.StatusOK || body.Data.Mode != "dev" {
+	if recorder.Code != http.StatusOK || body.Data.Mode != "dev" || body.Data.Version != "v0.8.0" {
 		t.Fatalf("unexpected response %d %s", recorder.Code, recorder.Body.String())
 	}
 }

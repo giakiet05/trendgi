@@ -30,9 +30,11 @@ func DevOnly(devMode bool) gin.HandlerFunc {
 type SystemInfo struct {
 	// Mode is the system mode, "dev" or "production".
 	Mode string `json:"mode"`
+	// Version is the release tag the server runs, such as "v0.8.0"; "main" or "dev" outside a tagged release.
+	Version string `json:"version"`
 }
 
-// RegisterSystemRoutes registers `GET /info`, which tells clients the system mode.
+// RegisterSystemRoutes registers `GET /info`, which tells clients the system mode and version.
 //
 // Parameters:
 //   - group: router group, mounted at /api/v1/admin/system.

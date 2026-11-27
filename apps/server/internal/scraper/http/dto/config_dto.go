@@ -26,6 +26,8 @@ type schedulePayload struct {
 	Timezone        *string `json:"timezone"`
 	AnchorTime      *string `json:"anchor_time"`
 	IntervalMinutes *int    `json:"interval_minutes"`
+	// TargetScope is optional: omitted or null means ALL.
+	TargetScope *string `json:"target_scope"`
 }
 
 // runtimeOverridesPayload represents the shared request and response JSON shape.
@@ -62,6 +64,8 @@ type scheduleResponse struct {
 	Timezone        string `json:"timezone"`
 	AnchorTime      string `json:"anchor_time"`
 	IntervalMinutes int    `json:"interval_minutes"`
+	// TargetScope is the effective scope; configs saved before it existed report ALL.
+	TargetScope model.RunTargetScope `json:"target_scope"`
 }
 
 // DecodeReplacement validates required transport fields and builds service input.
@@ -122,11 +126,16 @@ func (p schedulePayload) toModel() (model.Schedule, error) {
 		return model.Schedule{}, newRequestValidationError("schedule.interval_minutes", "is required")
 	}
 
+	scope := model.RunTargetsAll
+	if p.TargetScope != nil {
+		scope = model.RunTargetScope(*p.TargetScope)
+	}
 	return model.Schedule{
 		IsEnabled:       *p.IsEnabled,
 		Timezone:        *p.Timezone,
 		AnchorTime:      *p.AnchorTime,
 		IntervalMinutes: *p.IntervalMinutes,
+		TargetScope:     scope,
 	}, nil
 }
 
@@ -175,6 +184,7 @@ func NewConfigResponse(config model.ScraperConfig) ConfigResponse {
 			Timezone:        config.Schedule.Timezone,
 			AnchorTime:      config.Schedule.AnchorTime,
 			IntervalMinutes: config.Schedule.IntervalMinutes,
+			TargetScope:     config.Schedule.TargetScope.Effective(),
 		},
 		RuntimeOverrides: newRuntimeOverridesPayload(config.RuntimeOverrides),
 		Revision:         config.Revision,

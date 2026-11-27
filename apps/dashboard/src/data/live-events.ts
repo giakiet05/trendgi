@@ -112,6 +112,22 @@ export function useLiveEvents(client: QueryClient, enabled: boolean): void {
   }, [client, enabled]);
 }
 
+/** Polling period of a run detail page while the event stream cannot deliver its changes. */
+export const FALLBACK_POLL_MS = 5000;
+
+/**
+ * Refetch interval of a run detail query: poll only while the run is active and the event stream is not
+ * live (disconnected, reconnecting, or starved by the browser's per-domain HTTP/1.1 connection limit when
+ * several tabs are open), so a page never freezes on a stale status.
+ *
+ * @param active Whether the run is still queued or running.
+ * @param live Current state of the event stream.
+ * @returns FALLBACK_POLL_MS, or false to rely on pushed events.
+ */
+export function fallbackPollInterval(active: boolean, live: LiveState): number | false {
+  return active && live !== 'live' ? FALLBACK_POLL_MS : false;
+}
+
 /**
  * Current time that ticks every second while `active`, so running durations count up without a request.
  *
