@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/analytics"
-	"github.com/giakiet05/thesis/apps/server/internal/auth"
 	"github.com/giakiet05/thesis/apps/server/internal/archive"
+	"github.com/giakiet05/thesis/apps/server/internal/auth"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"

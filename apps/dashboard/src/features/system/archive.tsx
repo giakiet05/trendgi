@@ -7,6 +7,7 @@ import { TimelineChart } from '../../components/charts';
 import { LogViewer, useRunLog } from '../runs/run-log';
 import { activeRun, archiveApi, backupSteps, RESTORE_CONFIRMATION, stepNames, type ArchiveBackup, type ArchiveRun, type ArchiveSettings, type ArchiveSettingsInput, type ArchiveStep, type RestoreInput, type StorageStats } from '../../data/archive-api';
 import { bytes, date, elapsed, number } from '../../lib/format';
+import { useAuth } from '../../data/auth-api';
 
 /** What each backup step does, shown next to its checkbox. */
 const stepHints: Record<ArchiveStep, string> = {
@@ -21,17 +22,21 @@ const stepHints: Record<ArchiveStep, string> = {
 /**
  * Archive and backup (plan v0.8 section 3.14): daily schedule and settings, run now, run history with logs,
  * storage over time, backups on the archive remote and a double-confirmed restore.
+ *
+ * ADMIN controls everything; VIEWER sees the same page read-only (plan 3.15, ADR-0030). The server enforces
+ * the same split: GET routes need a viewer, every change needs an admin.
  */
 export function ArchivePage() {
-  const { mode } = usePreferences();
+  const { mode } = usePreferences(), { isAdmin } = useAuth();
   const [selected, setSelected] = useState<string | null>(null);
   if (mode === 'demo') return <><PageHeading title="Archive" description="Backups of MongoDB and images to Google Drive."/><Notice>Archive runs on the server only; switch to live data in System → Settings.</Notice></>;
   return <>
     <PageHeading title="Archive" description="Daily backups of MongoDB and images to Google Drive, local image cleanup and restore. Kafka is not archived: every event is already stored in MongoDB."/>
-    <div className="two-col"><SchedulePanel/><RunNowPanel onStarted={setSelected}/></div>
+    {!isAdmin && <Notice>Read-only: only an ADMIN can run, cancel, pause, change settings or restore.</Notice>}
+    <div className="two-col"><SchedulePanel admin={isAdmin}/>{isAdmin && <RunNowPanel onStarted={setSelected}/>}</div>
     <StoragePanel/>
-    <RunsPanel selected={selected} onSelect={setSelected}/>
-    <BackupsPanel onStarted={setSelected}/>
+    <RunsPanel selected={selected} onSelect={setSelected} admin={isAdmin}/>
+    <BackupsPanel onStarted={setSelected} admin={isAdmin}/>
     <RestoreGuide/>
   </>;
 }
@@ -42,8 +47,8 @@ function useSettings() {
   return useQuery({ queryKey: ['archive', mode, 'settings'], queryFn: ({ signal }) => archiveApi(mode).settings(signal) });
 }
 
-/** Schedule state, pause/resume and the settings form. */
-function SchedulePanel() {
+/** Schedule state, pause/resume and the settings form; controls only for admins. */
+function SchedulePanel({ admin }: { admin: boolean }) {
   const { mode } = usePreferences(), client = useQueryClient(), settings = useSettings(), [editing, setEditing] = useState(false);
   const key = ['archive', mode, 'settings'];
   const pause = useMutation({ mutationFn: (paused: boolean) => archiveApi(mode).setPaused(paused), onSuccess: saved => client.setQueryData(key, saved) });
@@ -53,7 +58,7 @@ function SchedulePanel() {
     onError: () => { void client.invalidateQueries({ queryKey: key }); },
   });
   const data = settings.data;
-  return <Panel title="Schedule and settings" action={data && <Button variant="secondary" onClick={() => { save.reset(); setEditing(true); }}>Edit settings</Button>}>
+  return <Panel title="Schedule and settings" action={data && admin && <Button variant="secondary" onClick={() => { save.reset(); setEditing(true); }}>Edit settings</Button>}>
     <QueryState query={settings}>{data && <>
       <div className="detail-pair"><span><CalendarClock size={14}/> Daily run</span><strong>{data.daily_time} ({data.timezone})</strong></div>
       <div className="detail-pair"><span>Schedule</span><Badge value={data.paused ? 'PAUSED' : 'ACTIVE'}>{data.paused ? 'Paused' : 'Active'}</Badge></div>
@@ -61,11 +66,11 @@ function SchedulePanel() {
       <div className="detail-pair"><span>MongoDB backups kept</span><span>{data.retention_daily} daily + {data.retention_weekly} weekly</span></div>
       <div className="detail-pair"><span>Local image cleanup</span><span>{data.cleanup_enabled ? `On: images older than ${data.media_hot_days} days` : `Off (hot window ${data.media_hot_days} days)`}</span></div>
       <ErrorBox error={pause.error}/>
-      <div className="form-actions">
+      {admin && <div className="form-actions">
         {data.paused
           ? <Button busy={pause.isPending} onClick={() => pause.mutate(false)}><CirclePlay size={15}/>Resume schedule</Button>
           : <Button variant="secondary" busy={pause.isPending} onClick={() => pause.mutate(true)}><CirclePause size={15}/>Pause schedule</Button>}
-      </div>
+      </div>}
       <p className="muted text-sm">Scheduled runs measure storage, back up MongoDB and images, then clean up local images when cleanup is on. Resuming never runs a slot that passed while paused.</p>
       <Modal open={editing} onOpenChange={value => { if (!save.isPending) setEditing(value); }} title="Archive settings" description="Applies to runs created after saving.">
         <SettingsForm settings={data} busy={save.isPending} error={save.error} onSave={input => save.mutate({ revision: data.revision, input })} onClose={() => setEditing(false)}/>
@@ -137,7 +142,7 @@ export function storageSeries(items: StorageStats[]): { at: string; mongo: numbe
 }
 
 /** Run history; the selected run shows its steps and log below. */
-function RunsPanel({ selected, onSelect }: { selected: string | null; onSelect: (id: string) => void }) {
+function RunsPanel({ selected, onSelect, admin }: { selected: string | null; onSelect: (id: string) => void; admin: boolean }) {
   const { mode } = usePreferences();
   const runs = useQuery({ queryKey: ['archive', mode, 'runs'], queryFn: ({ signal }) => archiveApi(mode).runs(signal) });
   const current = runs.data?.find(run => run.id === selected) ?? runs.data?.[0];
@@ -151,13 +156,13 @@ function RunsPanel({ selected, onSelect }: { selected: string | null; onSelect: 
           <td><Badge value={run.status}/></td>
           <td>{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
         </tr>)}</tbody></table></div>
-      {current && <RunDetail run={current}/>}
+      {current && <RunDetail run={current} admin={admin}/>}
     </> : <p className="muted">No archive run yet.</p>}</QueryState>
   </Panel>;
 }
 
-/** Steps, results and the live log of one run, with Cancel while it is active. */
-function RunDetail({ run }: { run: ArchiveRun }) {
+/** Steps, results and the live log of one run, with Cancel (admins) while it is active. */
+function RunDetail({ run, admin }: { run: ArchiveRun; admin: boolean }) {
   const { mode } = usePreferences(), client = useQueryClient();
   const active = activeRun(run);
   const cancel = useMutation({ mutationFn: () => archiveApi(mode).cancel(run.id), onSuccess: () => { void client.invalidateQueries({ queryKey: ['archive'] }); } });
@@ -165,7 +170,7 @@ function RunDetail({ run }: { run: ArchiveRun }) {
   return <div className="archive-run">
     <div className="row-actions">
       <strong>Run {run.id}</strong><Badge value={run.status}/>
-      {active && <Button variant="danger" busy={cancel.isPending} disabled={run.cancel_requested} onClick={() => cancel.mutate()}><Square size={14}/>{run.cancel_requested ? 'Stopping after this step…' : 'Cancel'}</Button>}
+      {active && admin && <Button variant="danger" busy={cancel.isPending} disabled={run.cancel_requested} onClick={() => cancel.mutate()}><Square size={14}/>{run.cancel_requested ? 'Stopping after this step…' : 'Cancel'}</Button>}
     </div>
     {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
     <ErrorBox error={cancel.error}/>
@@ -182,16 +187,16 @@ export function resultText(result: Record<string, unknown> | undefined): string 
   return Object.entries(result).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${key.endsWith('bytes') && typeof value === 'number' ? bytes(value) : String(value)}`).join(' · ');
 }
 
-/** MongoDB backups on the remote, each restorable; images restore without a backup. */
-function BackupsPanel({ onStarted }: { onStarted: (id: string) => void }) {
+/** MongoDB backups on the remote, each restorable by admins; images restore without a backup. */
+function BackupsPanel({ onStarted, admin }: { onStarted: (id: string) => void; admin: boolean }) {
   const { mode } = usePreferences();
   const backups = useQuery({ queryKey: ['archive', mode, 'backups'], queryFn: ({ signal }) => archiveApi(mode).backups(signal), retry: false });
   const [target, setTarget] = useState<{ backup?: ArchiveBackup; media: boolean } | null>(null);
   return <Panel title="Backups on the archive" description="MongoDB backups, newest first. Listing reads Google Drive and can take a few seconds."
-    action={<Button variant="secondary" onClick={() => setTarget({ media: true })}><HardDriveDownload size={15}/>Restore images…</Button>}>
+    action={admin && <Button variant="secondary" onClick={() => setTarget({ media: true })}><HardDriveDownload size={15}/>Restore images…</Button>}>
     <QueryState query={backups}>{backups.data?.length ? <div className="table-wrap"><table><thead><tr><th>Backup</th><th>Taken</th><th className="numeric">Size</th><th><span className="sr-only">Actions</span></th></tr></thead>
       <tbody>{backups.data.map(backup => <tr key={backup.name}><td><code>{backup.name}</code></td><td>{date(backup.taken_at)}</td><td className="numeric">{bytes(backup.size_bytes)}</td>
-        <td><Button variant="secondary" onClick={() => setTarget({ backup, media: false })}><RotateCcw size={14}/>Restore…</Button></td></tr>)}</tbody></table></div>
+        <td>{admin && <Button variant="secondary" onClick={() => setTarget({ backup, media: false })}><RotateCcw size={14}/>Restore…</Button>}</td></tr>)}</tbody></table></div>
       : <p className="muted">No MongoDB backup on the archive yet.</p>}</QueryState>
     {target && <RestoreDialog backup={target.backup} mediaOnly={!target.backup} onClose={() => setTarget(null)} onStarted={id => { setTarget(null); onStarted(id); }}/>}
   </Panel>;

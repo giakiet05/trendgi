@@ -139,13 +139,16 @@ Drill record, 27/11/2026 (local stack):
   restore inserted exactly 10 documents (1,506 already present, untouched) and copied 3 images; all counts
   matched (500/500/500/1 documents, 20 images).
 - Real data: `BACKUP_MONGO` of the local `trend_detection` (about 9.4 million documents) produced a 939 MiB
-  archive in 2 minutes, verified by re-download checksum. Restored into an empty MongoDB, every collection's
-  document count matched the source (see the PR for the table).
+  archive in 2 minutes, verified by re-download checksum. Restored into an empty MongoDB in 5 minutes 10 seconds
+  (9,394,533 documents inserted); every data collection's count matched the source exactly. The only
+  differences were rows written after the dump (`auth_sessions` +1) and one `run_logs` line removed by its
+  14-day TTL.
 
 ## Kafka raw-topic retention
 
 Raw topics change from `retention.ms=-1` (never delete) to 14 days (`1209600000`). The local stack applies it in
-`kafka-init` (compose.dev.yaml) on every start. Before the change, events rejected at ingest were counted, since
+`kafka-init` (compose.dev.yaml) on every start, from `KAFKA_RAW_RETENTION_MS` in `deploy/.env` (default 14 days;
+`-1` restores keep-forever). Before the change, events rejected at ingest were counted, since
 they exist only in Kafka: **0** on the local stack (69,253 read, 69,253 accepted).
 
 The homeserver's Kafka belongs to the infrastructure, not to this repository's compose file, so change it there

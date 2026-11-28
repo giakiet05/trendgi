@@ -126,7 +126,8 @@ services:
     entrypoint: ["/bin/bash", "-ec"]
     command:
       - |
-        # Raw topics keep 14 days (plan v0.8 section 3.14): every accepted event is stored in MongoDB
+        # Raw topics keep KAFKA_RAW_RETENTION_MS (default 14 days, plan v0.8 section 3.14; -1 keeps them
+        # forever as before): every accepted event is stored in MongoDB
         # (item_observations), which the archiver backs up, and the lab reads MongoDB too; 14 days leave
         # ample margin for INGEST to catch up. Counted 2026-11-27 before the change: 0 events rejected at
         # ingest on the local stack (69,253 read, 69,253 accepted), so nothing lived only in Kafka.
@@ -141,7 +142,7 @@ services:
             --replication-factor 1 \
             --config "retention.ms=$$2"
         }
-        raw_retention_ms=1209600000
+        raw_retention_ms=${KAFKA_RAW_RETENTION_MS:-1209600000}
         for topic in raw-threads raw-tiktok raw-youtube raw-news raw-facebook; do
           create_topic "$${topic}" "$${raw_retention_ms}"
           /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092 --alter \

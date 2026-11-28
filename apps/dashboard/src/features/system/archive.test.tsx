@@ -14,12 +14,13 @@ const backup: ArchiveBackup = { name: 'trend_detection-20261126T193000Z.archive.
 type Call = { url: string; method: string; body: Record<string, unknown> | undefined };
 
 /** Answer archive calls like the server; restore requires the confirmation text. */
-function backend() {
+function backend(role: 'ADMIN' | 'VIEWER' = 'ADMIN') {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET', body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url, method, body });
     const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ success: true, data, meta: {} }), { status });
+    if (url.endsWith('/auth/me')) return ok({ principal: { email: 'k@example.com', role, kind: 'user' } });
     if (url.endsWith('/archive/settings') && method === 'PUT') return ok({ ...settings, ...body, revision: 4 });
     if (url.endsWith('/archive/settings')) return ok(settings);
     if (url.endsWith('/schedule/resume')) return ok({ ...settings, paused: false, revision: 4, next_run_at: '2026-11-27T19:30:00Z' });
@@ -85,6 +86,17 @@ describe('archive page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(calls.some(call => call.method === 'PUT')).toBe(true));
     expect(calls.find(call => call.method === 'PUT')!.body).toMatchObject({ expected_revision: 3, media_hot_days: 45, cleanup_enabled: true, daily_time: '02:30' });
+  });
+
+  it('shows a viewer the runs and backups without any control', async () => {
+    backend('VIEWER');
+    renderPage();
+    await screen.findByText(/Read-only: only an ADMIN/);
+    await screen.findByText(backup.name);
+    expect(screen.queryByRole('button', { name: /Resume schedule/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Run now/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Restore/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit settings' })).toBeNull();
   });
 
   it('says that demo mode has no archive', () => {

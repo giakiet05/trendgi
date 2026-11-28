@@ -46,6 +46,9 @@ services:
     entrypoint: ["/app/bootstrap"]
     environment: &server-environment
       APP_ENV: development
+      # No sign-in on this throwaway stack: AUTH_MODE=off (allowed only in dev mode) acts as an admin.
+      APP_MODE: dev
+      AUTH_MODE: "off"
       MONGODB_URI: mongodb://mongodb:27017/trend_detection
       MONGODB_DATABASE: trend_detection
       ARCHIVER_URL: http://archiver:8080
