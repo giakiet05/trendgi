@@ -28,6 +28,9 @@ func TestBootstrapIndexRerun(t *testing.T) {
 	}
 	databaseName := fmt.Sprintf("trend_bootstrap_test_%d", time.Now().UnixNano())
 	t.Setenv("APP_ENV", "test")
+	// Sign-in settings are required outside dev mode; the bootstrap test needs none of them.
+	t.Setenv("APP_MODE", "dev")
+	t.Setenv("AUTH_MODE", "off")
 	t.Setenv("MONGODB_URI", uri)
 	t.Setenv("MONGODB_DATABASE", databaseName)
 	client, err := mongo.Connect(options.Client().ApplyURI(uri).SetTimeout(5 * time.Second))
