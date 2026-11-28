@@ -4922,23 +4922,6 @@ td small {
 /* Analysis history row where the scope changed (plan v0.7 T4). */
 tr.scope-changed td { background: var(--primary-tint); }
 
-/* Signed-in account under the version line (plan v0.8 3.15). */
-.sidebar-footer.account {
-  margin-top:0;
-  padding-top:8px;
-  border-top:none;
-  color:var(--muted);
-  text-decoration:none;
-}
-
-.sidebar-footer.account span {
-  flex:1;
-  min-width:0;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
-
 .link-button {
   display:inline-flex;
   align-items:center;
@@ -4953,4 +4936,138 @@ tr.scope-changed td { background: var(--primary-tint); }
 .link-button:hover {
   color:var(--text);
   background:var(--surface-2, rgba(127,127,127,0.12));
+}
+
+/* Account control at the top right (plan v0.8 3.15). */
+.account-signin {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:7px 14px;
+  font-weight:600;
+}
+
+.account-menu {
+  position:relative;
+}
+
+.account-menu > summary {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:4px 10px 4px 4px;
+  border:1px solid var(--border);
+  border-radius:999px;
+  background:var(--surface);
+  cursor:pointer;
+  list-style:none;
+}
+
+.account-menu > summary::-webkit-details-marker {
+  display:none;
+}
+
+.account-menu[open] > summary,
+.account-menu > summary:hover {
+  border-color:var(--primary);
+}
+
+.account-avatar {
+  display:grid;
+  place-items:center;
+  width:28px;
+  height:28px;
+  border-radius:50%;
+  background:var(--primary);
+  color:#fff;
+  font-size:13px;
+  font-weight:700;
+}
+
+.account-name {
+  max-width:200px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:13px;
+  color:var(--text);
+}
+
+.account-role {
+  padding:2px 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  color:var(--muted);
+  background:var(--border);
+}
+
+.account-role.admin {
+  color:var(--primary);
+  background:var(--primary-tint);
+}
+
+.account-popover {
+  position:absolute;
+  right:0;
+  top:calc(100% + 8px);
+  z-index:50;
+  display:flex;
+  flex-direction:column;
+  min-width:240px;
+  padding:6px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  background:var(--surface);
+  box-shadow:0 12px 30px rgba(15,23,42,.16);
+}
+
+.account-who {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  padding:8px 10px 10px;
+  border-bottom:1px solid var(--border);
+  margin-bottom:4px;
+}
+
+.account-who strong {
+  font-size:13px;
+  word-break:break-all;
+}
+
+.account-who small {
+  color:var(--muted);
+  font-size:12px;
+}
+
+.account-popover a,
+.account-popover button {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:8px 10px;
+  border:0;
+  border-radius:6px;
+  background:none;
+  color:var(--text);
+  font:inherit;
+  font-size:13px;
+  text-align:left;
+  text-decoration:none;
+  cursor:pointer;
+}
+
+.account-popover a:hover,
+.account-popover button:hover {
+  background:var(--primary-tint);
+}
+
+@media (max-width:900px) {
+  .account-name {
+    display:none;
+  }
+  .account-signin span {
+    display:none;
+  }
 }
