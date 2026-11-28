@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/analytics"
+	"github.com/giakiet05/thesis/apps/server/internal/auth"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
@@ -90,7 +91,13 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build HTTP router: %w", err),
 		)
 	}
-	api := router.Group("/api/v1/admin")
+	authModule, err := auth.NewModule(mongoClient.Database(), cfg.Auth, logger)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("build auth module: %w", err))
+	}
+	// Every dashboard route sits behind the access check (plan v0.8 3.15, ADR-0030); sign-in routes do not.
+	api := router.Group("/api/v1/admin", authModule.Middleware())
+	authModule.RegisterRoutes(router.Group("/api/v1/auth"), api.Group("/system/access"))
 	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode), Version: cfg.Version})
 	// Change notices for dashboards (v0.6 round 2, ADR-0022); the heartbeat keeps proxies from closing idle streams.
 	api.GET("/events", hub.Handler(eventHeartbeat))

@@ -18,7 +18,8 @@ function backend(mode: 'dev' | 'production', version = 'v0.8.0') {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
-    const data = url.startsWith('/api/v1/admin/system/info') ? { mode, version }
+    const data = url.startsWith('/api/v1/auth/me') ? { principal: { email: 'admin@example.org', role: 'ADMIN', kind: 'user' } }
+      : url.startsWith('/api/v1/admin/system/info') ? { mode, version }
       : url.includes('/backtests') ? (init?.method === 'POST' ? series : [series])
         : url.endsWith('/pipeline/config') ? { revision: 3, fields: [{ key: 'embedding_profile', group: 'embedding', label: 'Embedding profile', description: '', kind: 'enum', options: ['bge-m3', 'e5-large'] }], values: { embedding_profile: 'e5-large' } }
         : url.includes('/offset-resets') ? (init?.method === 'POST' ? preview : [])
@@ -79,7 +80,7 @@ describe('system mode', () => {
     await waitFor(() => expect(calls.some(call => call.url === '/api/v1/admin/system/info')).toBe(true));
     expect(screen.queryByText('DEV')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Backtests/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Runs/ })).toHaveAttribute('href', '/admin/processing');
+    expect(await screen.findByRole('link', { name: /Runs/ })).toHaveAttribute('href', '/admin/processing');
   });
 
   it('selects a backtest series from ?namespace= on the user pages', async () => {
