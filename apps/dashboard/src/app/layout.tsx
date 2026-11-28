@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, LogIn, LogOut, Menu, Moon, Radio, Settings2, ShieldCheck, Sun, Tag, TriangleAlert, UserCog, Workflow, Wrench, type LucideIcon } from 'lucide-react';
+import { Archive, ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, LogIn, LogOut, Menu, Moon, Radio, Settings2, ShieldCheck, Sun, Tag, TriangleAlert, UserCog, Workflow, Wrench, type LucideIcon } from 'lucide-react';
 import { usePreferences } from './context';
 import { Modal } from '../components/ui';
 import { useDevMode, useVersions } from '../data/system-api';
@@ -39,6 +39,7 @@ const sections: NavSection[] = [
   { title: 'System', items: [
     { path: '/admin/system', label: 'Settings', icon: Settings2, end: true },
     { path: '/admin/system/access', label: 'Access', icon: UserCog },
+    { path: '/admin/system/archive', label: 'Archive', icon: Archive },
     { path: '/admin/system/dev', label: 'Dev tools', icon: FlaskRound, dev: true },
   ] },
 ];

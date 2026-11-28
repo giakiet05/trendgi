@@ -28,6 +28,18 @@ services:
   dashboard:
     profiles: ["dashboard"]
 
+  # Locally the archive goes to a volume folder (rclone accepts a plain path as remote) unless deploy/.env
+  # sets ARCHIVER_REMOTE to a configured Drive remote. Started with the dashboard profile.
+  archiver:
+    profiles: ["dashboard"]
+    environment:
+      ARCHIVER_REMOTE: ${ARCHIVER_REMOTE:-/archive}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    volumes:
+      - archive_local:/archive
+
   processor:
     profiles: ["processor"]
     depends_on:
@@ -114,9 +126,11 @@ services:
     entrypoint: ["/bin/bash", "-ec"]
     command:
       - |
-        # Raw topics are the only copy of collected posts that can be replayed, so they never expire;
-        # MongoDB holds derived data that can be wiped and rebuilt by ingesting from the first offset.
-        # --if-not-exists leaves existing topics untouched: change those with kafka-configs.sh --alter.
+        # Raw topics keep 14 days (plan v0.8 section 3.14): every accepted event is stored in MongoDB
+        # (item_observations), which the archiver backs up, and the lab reads MongoDB too; 14 days leave
+        # ample margin for INGEST to catch up. Counted 2026-11-27 before the change: 0 events rejected at
+        # ingest on the local stack (69,253 read, 69,253 accepted), so nothing lived only in Kafka.
+        # --if-not-exists leaves existing topics untouched, so their retention is altered on every start.
         create_topic() {
           /opt/kafka/bin/kafka-topics.sh \
             --bootstrap-server kafka:9092 \
@@ -127,8 +141,11 @@ services:
             --replication-factor 1 \
             --config "retention.ms=$$2"
         }
+        raw_retention_ms=1209600000
         for topic in raw-threads raw-tiktok raw-youtube raw-news raw-facebook; do
-          create_topic "$${topic}" -1
+          create_topic "$${topic}" "$${raw_retention_ms}"
+          /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092 --alter \
+            --entity-type topics --entity-name "$${topic}" --add-config "retention.ms=$${raw_retention_ms}"
         done
         create_topic source-health 2592000000
     networks:
@@ -268,6 +285,8 @@ networks:
     name: deploy_infra
 
 volumes:
+  # Local stand-in for the Drive archive (archiver, ARCHIVER_REMOTE=/archive).
+  archive_local:
   kafka_data:
   mongodb_data:
   lab_mongo_data:
