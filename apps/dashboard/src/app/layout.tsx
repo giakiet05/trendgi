@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, LogIn, LogOut, Menu, Moon, Radio, Settings2, Sun, Tag, TriangleAlert, UserCog, Workflow, Wrench, type LucideIcon } from 'lucide-react';
@@ -64,19 +64,38 @@ function Sidebar({ close }: { close?: () => void }) {
       {versions.mismatch ? <TriangleAlert size={14}/> : <Tag size={14}/>}
       <span>Version {versions.dashboard}{versions.mismatch && <small> · server {versions.server}</small>}</span>
     </div>
-    <AccountFooter/>
   </>;
 }
 
-/** Who is signed in, with sign-in or sign-out; hidden in demo mode, where there is no server. */
-function AccountFooter() {
+/**
+ * Account control at the top right (plan v0.8 3.15): a Sign in button for visitors, otherwise the signed-in
+ * email and role with a small menu (Access for admins, Sign out). Hidden in demo mode, where there is no server.
+ */
+function AccountMenu() {
   const { mode } = usePreferences(), { principal, signOut } = useAuth(), { pathname, search } = useLocation();
+  const menu = useRef<HTMLDetailsElement>(null);
+  // Close the menu on any click outside it or on navigation, like a native menu.
+  useEffect(() => {
+    const close = (event: MouseEvent) => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.removeAttribute('open'); };
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, []);
+  useEffect(() => { menu.current?.removeAttribute('open'); }, [pathname]);
   if (mode === 'demo' || principal === undefined) return null;
-  if (!principal) return <a className="sidebar-footer account" href={signInHref(pathname + search)}><LogIn size={14}/><span>Sign in</span></a>;
-  return <div className="sidebar-footer account" title={principal.kind === 'dev' ? 'AUTH_MODE=off: every request acts as an admin' : principal.email}>
-    <UserCog size={14}/><span>{principal.kind === 'dev' ? 'Sign-in off (dev)' : principal.email}<small> · {principal.role === 'ADMIN' ? 'Admin' : 'Viewer'}</small></span>
-    {principal.kind === 'user' && <button className="link-button" onClick={() => { void signOut(); }} aria-label="Sign out"><LogOut size={14}/></button>}
-  </div>;
+  if (!principal) return <a className="button primary account-signin" href={signInHref(pathname + search)}><LogIn size={15}/><span>Sign in</span></a>;
+  const dev = principal.kind === 'dev', name = dev ? 'Sign-in off' : principal.email, role = principal.role === 'ADMIN' ? 'Admin' : 'Viewer';
+  return <details className="account-menu" ref={menu}>
+    <summary title={dev ? 'AUTH_MODE=off: every request acts as an admin' : `${principal.email} · ${role}`}>
+      <span className="account-avatar" aria-hidden="true">{dev ? 'D' : principal.email[0].toUpperCase()}</span>
+      <span className="account-name">{name}</span>
+      <span className={`account-role ${principal.role === 'ADMIN' ? 'admin' : ''}`}>{role}</span>
+    </summary>
+    <div className="account-popover" role="menu">
+      <div className="account-who"><strong>{name}</strong><small>{dev ? 'AUTH_MODE=off on this server' : `Signed in with Google · ${role}`}</small></div>
+      {principal.role === 'ADMIN' && <Link role="menuitem" to="/admin/system/access"><UserCog size={15}/>Access</Link>}
+      {principal.kind === 'user' && <button role="menuitem" type="button" onClick={() => { void signOut(); }}><LogOut size={15}/>Sign out</button>}
+    </div>
+  </details>;
 }
 
 /** Render the page, or explain why the visitor may not open it. */
@@ -141,6 +160,7 @@ export function AppLayout() {
         {dev && <Link className="dev-pill" to="/admin/system" title="Dev mode: development-only features are enabled"><Wrench size={13}/>DEV</Link>}
         {mode === 'demo' && <Link className="demo-pill" to="/admin/system" title="Synthetic data; change the data mode in System"><FlaskConical size={13}/>Demo data</Link>}
         <button className="theme-toggle" aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={17}/> : <Sun size={17}/>}</button>
+        <AccountMenu/>
       </div>
     </header>
     <div className="workspace">
