@@ -23,10 +23,10 @@ func TestAppSeedChannelFlow(t *testing.T) {
 		t.Skip("MONGODB_TEST_URI is required for MongoDB integration tests")
 	}
 	application, err := New(config.Config{
-		Environment: config.EnvironmentTest,
-		Scrapers:    config.DefaultScraperConfig(),
-		Processor:   config.DefaultProcessorConfig(),
-		HTTP:        config.HTTPConfig{ReadinessTimeout: time.Second, ShutdownTimeout: time.Second},
+		Environment: config.EnvironmentTest, Auth: config.AuthConfig{Mode: config.AuthModeOff},
+		Scrapers:  config.DefaultScraperConfig(),
+		Processor: config.DefaultProcessorConfig(),
+		HTTP:      config.HTTPConfig{ReadinessTimeout: time.Second, ShutdownTimeout: time.Second},
 		MongoDB: config.MongoDBConfig{
 			URI: uri, Database: fmt.Sprintf("trend_seed_http_test_%d", time.Now().UnixNano()),
 			ConnectTimeout: time.Second, OperationTimeout: 5 * time.Second, MaxPoolSize: 5,

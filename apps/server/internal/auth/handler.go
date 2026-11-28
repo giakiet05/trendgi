@@ -44,7 +44,8 @@ func RegisterAccessRoutes(group *gin.RouterGroup, h *Handler) {
 
 // setSessionCookie writes or clears the session cookie; HttpOnly keeps it from page scripts.
 func (h *Handler) setSessionCookie(c *gin.Context, value string, maxAge int) {
-	http.SetCookie(c.Writer, &http.Cookie{Name: SessionCookie, Value: value, Path: "/", MaxAge: maxAge,
+	// Secure follows AUTH_PUBLIC_URL: true on the https deployment, false only for a local http stack.
+	http.SetCookie(c.Writer, &http.Cookie{Name: SessionCookie, Value: value, Path: "/", MaxAge: maxAge, //nolint:gosec // see above
 		HttpOnly: true, Secure: h.secureCookies, SameSite: http.SameSiteLaxMode})
 }
 
