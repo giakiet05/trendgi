@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, LogIn, LogOut, Menu, Moon, Radio, Settings2, Sun, Tag, TriangleAlert, UserCog, Workflow, Wrench, type LucideIcon } from 'lucide-react';
+import { ChartNoAxesCombined, ChartPie, ChevronRight, Database, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, LogIn, LogOut, Menu, Moon, Radio, Settings2, ShieldCheck, Sun, Tag, TriangleAlert, UserCog, Workflow, Wrench, type LucideIcon } from 'lucide-react';
 import { usePreferences } from './context';
 import { Modal } from '../components/ui';
 import { useDevMode, useVersions } from '../data/system-api';
@@ -85,7 +85,10 @@ function AccountMenu() {
   if (!principal) return <a className="button primary account-signin" href={signInHref(pathname + search)}><LogIn size={15}/><span>Sign in</span></a>;
   const dev = principal.kind === 'dev', name = dev ? 'Sign-in off' : principal.email, role = principal.role === 'ADMIN' ? 'Admin' : 'Viewer';
   return <details className="account-menu" ref={menu}>
-    <summary aria-label={`Account: ${name} (${role})`} title={`${name} · ${role}`}><Avatar principal={principal}/></summary>
+    <summary aria-label={`Account: ${name} (${role})`} title={`${name} · ${role}`}>
+      <Avatar principal={principal}/>
+      {principal.role === 'ADMIN' && <span className="account-badge" aria-hidden="true"><ShieldCheck size={9} strokeWidth={3}/></span>}
+    </summary>
     <div className="account-popover" role="menu">
       <div className="account-who">
         <Avatar principal={principal}/>
