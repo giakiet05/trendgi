@@ -8,7 +8,7 @@ import { useDevMode, useVersions } from '../data/system-api';
 import { setAnalyticsNamespace, useAnalyticsNamespace } from '../data/namespace';
 import { opsApi } from '../data/ops-api';
 import { useLiveEvents, useLiveState } from '../data/live-events';
-import { allowed, pageAccess, signInHref, useAuth } from '../data/auth-api';
+import { allowed, pageAccess, signInHref, useAuth, type Principal } from '../data/auth-api';
 import { AccessRequired } from '../features/system/access';
 
 /** One sidebar link; `dev` links exist only in dev mode, `end` matches the path exactly. */
@@ -85,17 +85,27 @@ function AccountMenu() {
   if (!principal) return <a className="button primary account-signin" href={signInHref(pathname + search)}><LogIn size={15}/><span>Sign in</span></a>;
   const dev = principal.kind === 'dev', name = dev ? 'Sign-in off' : principal.email, role = principal.role === 'ADMIN' ? 'Admin' : 'Viewer';
   return <details className="account-menu" ref={menu}>
-    <summary title={dev ? 'AUTH_MODE=off: every request acts as an admin' : `${principal.email} · ${role}`}>
-      <span className="account-avatar" aria-hidden="true">{dev ? 'D' : principal.email[0].toUpperCase()}</span>
-      <span className="account-name">{name}</span>
-      <span className={`account-role ${principal.role === 'ADMIN' ? 'admin' : ''}`}>{role}</span>
-    </summary>
+    <summary aria-label={`Account: ${name} (${role})`} title={`${name} · ${role}`}><Avatar principal={principal}/></summary>
     <div className="account-popover" role="menu">
-      <div className="account-who"><strong>{name}</strong><small>{dev ? 'AUTH_MODE=off on this server' : `Signed in with Google · ${role}`}</small></div>
+      <div className="account-who">
+        <Avatar principal={principal}/>
+        <div><strong>{name}</strong><small>{dev ? 'AUTH_MODE=off on this server' : 'Signed in with Google'}</small>
+          <span className={`account-role ${principal.role === 'ADMIN' ? 'admin' : ''}`}>{role}</span></div>
+      </div>
       {principal.role === 'ADMIN' && <Link role="menuitem" to="/admin/system/access"><UserCog size={15}/>Access</Link>}
       {principal.kind === 'user' && <button role="menuitem" type="button" onClick={() => { void signOut(); }}><LogOut size={15}/>Sign out</button>}
     </div>
   </details>;
+}
+
+/** The Google profile picture, or the first letter when there is none or it fails to load. */
+function Avatar({ principal }: { principal: Principal }) {
+  const [broken, setBroken] = useState(false);
+  const letter = principal.kind === 'dev' ? 'D' : principal.email[0].toUpperCase();
+  return principal.picture && !broken
+    // no-referrer: Google's image host refuses some requests that carry a referrer.
+    ? <img className="account-avatar" src={principal.picture} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)}/>
+    : <span className="account-avatar" aria-hidden="true">{letter}</span>;
 }
 
 /** Render the page, or explain why the visitor may not open it. */

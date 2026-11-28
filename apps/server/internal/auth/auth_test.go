@@ -164,7 +164,7 @@ func TestRequiredAccess(t *testing.T) {
 }
 
 func TestSignInAllowsOnlyListedVerifiedEmails(t *testing.T) {
-	service, store, _ := newTestService(t, Identity{Email: "Guest@Example.org", EmailVerified: true})
+	service, store, _ := newTestService(t, Identity{Email: "Guest@Example.org", EmailVerified: true, Picture: "https://lh3.example.com/a.png"})
 	if _, err := signIn(t, service, store); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("unlisted email must be refused, got %v", err)
 	}
@@ -176,7 +176,8 @@ func TestSignInAllowsOnlyListedVerifiedEmails(t *testing.T) {
 		t.Fatalf("listed email: %v", err)
 	}
 	principal, err := service.Authenticate(context.Background(), "", token)
-	if err != nil || principal == nil || principal.Email != "guest@example.org" || principal.Role != RoleViewer {
+	if err != nil || principal == nil || principal.Email != "guest@example.org" || principal.Role != RoleViewer ||
+		principal.Picture != "https://lh3.example.com/a.png" {
 		t.Fatalf("unexpected principal %+v %v", principal, err)
 	}
 	if err := service.DeleteUser(context.Background(), "guest@example.org", bootstrapAdmin); err != nil {
@@ -309,6 +310,11 @@ func TestSafeReturnPathAndEmail(t *testing.T) {
 	for raw, want := range map[string]string{"/admin/trends?x=1": "/admin/trends?x=1", "https://evil": "/admin", "//evil": "/admin", "": "/admin", "/\\evil": "/admin"} {
 		if got := SafeReturnPath(raw); got != want {
 			t.Errorf("SafeReturnPath(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	for raw, want := range map[string]string{"https://lh3.example.com/a.png": "https://lh3.example.com/a.png", "http://x/a.png": "", "javascript:alert(1)": "", "": ""} {
+		if got := SafePicture(raw); got != want {
+			t.Errorf("SafePicture(%q) = %q, want %q", raw, got, want)
 		}
 	}
 	if _, err := NormalizeEmail("Name <a@b.c>"); err == nil {

@@ -14,6 +14,8 @@ import (
 type Identity struct {
 	Email         string
 	EmailVerified bool
+	// Picture is the account's avatar URL (`profile` scope); empty when the provider sends none.
+	Picture string
 }
 
 // Provider runs the OIDC authorization code flow with PKCE.
@@ -52,7 +54,7 @@ func (p *OIDCProvider) discover(ctx context.Context) (*oauth2.Config, *oidc.IDTo
 		return nil, nil, fmt.Errorf("%w: discover %s: %v", ErrProviderUnavailable, p.issuer, err)
 	}
 	p.config = &oauth2.Config{ClientID: p.clientID, ClientSecret: p.clientSecret, RedirectURL: p.redirectURL,
-		Endpoint: provider.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email"}}
+		Endpoint: provider.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email", "profile"}}
 	p.verifier = provider.Verifier(&oidc.Config{ClientID: p.clientID})
 	return p.config, p.verifier, nil
 }
@@ -90,9 +92,10 @@ func (p *OIDCProvider) Exchange(ctx context.Context, code, verifier, nonce strin
 	var claims struct {
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"`
+		Picture       string `json:"picture"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return Identity{}, fmt.Errorf("decode id_token claims: %w", err)
 	}
-	return Identity{Email: claims.Email, EmailVerified: claims.EmailVerified}, nil
+	return Identity{Email: claims.Email, EmailVerified: claims.EmailVerified, Picture: claims.Picture}, nil
 }
