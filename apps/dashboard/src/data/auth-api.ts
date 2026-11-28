@@ -5,7 +5,7 @@ import { request } from './client';
 /** Role of a signed-in user (plan v0.8 section 3.15). */
 export type Role = 'ADMIN' | 'VIEWER';
 /** Who is using the dashboard; `kind` is `dev` while the local server runs with AUTH_MODE=off. */
-export interface Principal { email: string; role: Role; kind: 'user' | 'service' | 'dev' }
+export interface Principal { email: string; role: Role; kind: 'user' | 'service' | 'dev'; picture?: string }
 /** One email on the access list; the bootstrap admin comes from the server environment and is read-only. */
 export interface AccessUser { email: string; role: Role; added_by: string; created_at: string; updated_at: string; bootstrap: boolean }
 

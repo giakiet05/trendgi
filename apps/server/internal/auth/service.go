@@ -120,7 +120,8 @@ func (s *Service) CompleteLogin(ctx context.Context, state, code string) (string
 		return "", "", err
 	}
 	now := s.now()
-	if err := s.store.CreateSession(ctx, Session{ID: sessionID(token), Email: email, CreatedAt: now, ExpiresAt: now.Add(s.options.SessionTTL)}); err != nil {
+	if err := s.store.CreateSession(ctx, Session{ID: sessionID(token), Email: email, Picture: SafePicture(identity.Picture),
+		CreatedAt: now, ExpiresAt: now.Add(s.options.SessionTTL)}); err != nil {
 		return "", "", err
 	}
 	s.logger.InfoContext(ctx, "user signed in", "email", email)
@@ -172,7 +173,7 @@ func (s *Service) Authenticate(ctx context.Context, bearer, cookie string) (*Pri
 	if err != nil {
 		return nil, err
 	}
-	return &Principal{Email: session.Email, Role: role, Kind: KindUser}, nil
+	return &Principal{Email: session.Email, Role: role, Kind: KindUser, Picture: session.Picture}, nil
 }
 
 // Logout deletes the session of a cookie value; an unknown cookie is not an error.

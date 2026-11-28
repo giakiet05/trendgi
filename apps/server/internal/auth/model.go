@@ -9,6 +9,7 @@ package auth
 import (
 	"errors"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -41,6 +42,8 @@ type Principal struct {
 	Email string `json:"email"`
 	Role  Role   `json:"role"`
 	Kind  string `json:"kind"`
+	// Picture is the provider avatar URL of a signed-in user; empty for service and dev principals.
+	Picture string `json:"picture,omitempty"`
 }
 
 // IsAdmin reports whether the principal holds the ADMIN role.
@@ -61,6 +64,7 @@ type User struct {
 type Session struct {
 	ID        string    `bson:"_id"`
 	Email     string    `bson:"email"`
+	Picture   string    `bson:"picture,omitempty"`
 	CreatedAt time.Time `bson:"created_at"`
 	ExpiresAt time.Time `bson:"expires_at"`
 }
@@ -118,4 +122,14 @@ func SafeReturnPath(raw string) string {
 		return "/admin"
 	}
 	return raw
+}
+
+// SafePicture keeps an avatar URL only when it is https, so the dashboard never loads an image over plain HTTP
+// or from a javascript: or data: URL a misbehaving provider might send.
+func SafePicture(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+		return ""
+	}
+	return parsed.String()
 }
