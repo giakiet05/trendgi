@@ -4953,10 +4953,28 @@ tr.scope-changed td { background: var(--primary-tint); }
 }
 
 .account-menu > summary {
+  position:relative;
   display:flex;
+  /* The shared summary rule adds a top margin that pushed the avatar below the other top bar icons. */
+  margin:0;
   border-radius:50%;
   cursor:pointer;
   list-style:none;
+}
+
+/* Admin marker on the avatar: a small shield at the bottom right. */
+.account-badge {
+  position:absolute;
+  right:-3px;
+  bottom:-3px;
+  display:grid;
+  place-items:center;
+  width:16px;
+  height:16px;
+  border-radius:50%;
+  border:2px solid var(--surface);
+  background:#f59e0b;
+  color:#fff;
 }
 
 .account-menu > summary::-webkit-details-marker {
