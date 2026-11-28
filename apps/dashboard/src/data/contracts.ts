@@ -155,7 +155,7 @@ export interface BacktestSeries { id: string; name: string; from: string; to: st
 /** Severity of a stored run log line (INFO and above are stored). */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
 /** One log line of a pipeline or scraper run (ADR-0021). */
-export interface RunLogEntry { id: string; run_id: string; kind: 'PIPELINE' | 'SCRAPER'; step?: string; attempt?: number; target?: string; at: string; level: LogLevel; logger?: string; message: string; fields?: Record<string, unknown>; exception: string | null }
+export interface RunLogEntry { id: string; run_id: string; kind: 'PIPELINE' | 'SCRAPER' | 'ARCHIVE'; step?: string; attempt?: number; target?: string; at: string; level: LogLevel; logger?: string; message: string; fields?: Record<string, unknown>; exception: string | null }
 /** Lines after a cursor; `next` is the cursor for the following read and stays put when nothing new arrived. */
 export interface RunLogPage { items: RunLogEntry[]; next: string }
 /** Filters of the run log endpoints. */

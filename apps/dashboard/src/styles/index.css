@@ -5091,3 +5091,9 @@ tr.scope-changed td { background: var(--primary-tint); }
     display:none;
   }
 }
+
+/* Archive page (plan v0.8 section 3.14) */
+.step-hint { margin:-4px 0 8px 26px; }
+.archive-run { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
+.archive-run .row-actions { align-items:center; }
+tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }

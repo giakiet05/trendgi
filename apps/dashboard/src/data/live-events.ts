@@ -45,7 +45,7 @@ export function onRunLog(runId: string, listener: () => void): () => void {
 
 /**
  * Invalidate the queries one event affects. Keys follow the dashboard's query keys:
- * ['pipeline', …], ['scraper', …], ['analytics', …], ['backend', …].
+ * ['pipeline', …], ['scraper', …], ['analytics', …], ['archive', …], ['backend', …].
  *
  * @param client Query client of the app.
  * @param event Change notice from the server.
@@ -66,6 +66,9 @@ export function applyEvent(client: QueryClient, event: LiveEvent): void {
     case 'scraper.run': case 'scraper.config':
       void client.invalidateQueries({ queryKey: ['scraper'] });
       void client.invalidateQueries({ queryKey: ['overview'] });
+      return;
+    case 'archive.run': case 'archive.settings':
+      void client.invalidateQueries({ queryKey: ['archive'] });
       return;
     case 'run.log':
       if (event.id) logListeners.get(event.id)?.forEach(listener => listener());

@@ -27,6 +27,12 @@ services:
     build:
       context: ../apps/server
 
+  # Same Go module as the server, its own image with rclone and the MongoDB tools.
+  archiver:
+    build:
+      context: ../apps/server
+      dockerfile: Dockerfile.archiver
+
   dashboard:
     build:
       context: ../apps/dashboard

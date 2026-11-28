@@ -87,4 +87,12 @@ const (
 	ErrorCodeTrendNotFound ErrorCode = "TREND_NOT_FOUND"
 	// ErrorCodeAnalyticsActionConflict rejects a manual topic or trend action that does not apply to the current state.
 	ErrorCodeAnalyticsActionConflict ErrorCode = "ANALYTICS_ACTION_CONFLICT"
+	// ErrorCodeArchiveRunNotFound identifies a missing archive run.
+	ErrorCodeArchiveRunNotFound ErrorCode = "ARCHIVE_RUN_NOT_FOUND"
+	// ErrorCodeArchiveRunActive rejects a run while another archive or restore run is active.
+	ErrorCodeArchiveRunActive ErrorCode = "ARCHIVE_RUN_ACTIVE"
+	// ErrorCodeArchiverUnavailable identifies an unreachable archiver service or archive remote.
+	ErrorCodeArchiverUnavailable ErrorCode = "ARCHIVER_UNAVAILABLE"
+	// ErrorCodeConfirmationRequired rejects a destructive request without its confirmation text.
+	ErrorCodeConfirmationRequired ErrorCode = "CONFIRMATION_REQUIRED"
 )
