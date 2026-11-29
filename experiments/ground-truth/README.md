@@ -351,10 +351,13 @@ present document without a topic assignment is unclustered), `unsure` documents 
 (run, document) pairs are pooled over the series.
 
 - Per label, against its **main topic** (the topic with most of its pairs, chosen like `topic_scores`):
-  coverage (gom về), purity (độ thuần), fragments (topics holding ≥ 10%), and detection: the first
-  stored trend of the namespace opened on the main topic, delay from the onset in `expectations.json`.
-- Global: % of expectation checks met (`expectations.json`, draft of the brief's section 6), false
-  positives (stored trends whose topic in the opening run is > 50% `noise`), ARI/NMI on trend pairs.
+  coverage (gom về), purity (độ thuần), fragments (topics holding ≥ 10%).
+- Each stored trend **tracks** the most common trend label of its topic in the opening run when that
+  label has ≥ 3 documents there and either a ≥ 20% share of the topic or ≥ 50% of its own documents in
+  the run. Detection of a label is the first trend tracking it (any topic, not only the main topic),
+  delay from the onset in `expectations.json`.
+- Global: % of expectation checks met (`expectations.json`, the brief's section 6), false
+  positives (stored trends that track no label), ARI/NMI on trend pairs.
 - `trend_scoring.compare(baseline, candidate)` applies the decision rule: + X points, no label that met
   all checks loses one, false positives up by at most Y (`x_points`, `y_false_positives`).
 - Lab runs (`--runs-file`) have no stored trends unless `--trend-namespace` is given; detection checks

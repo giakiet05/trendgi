@@ -15,6 +15,7 @@ from trend_scoring import (
     check_expectations,
     compare,
     detection,
+    format_iso_utc,
     format_table,
     load_expectations,
     onset_from_labels,
@@ -165,13 +166,52 @@ class SeriesTests(unittest.TestCase):
         self.assertFalse(compare(baseline, noisy)["accept"])
 
 
+class TrackedLabelTests(unittest.TestCase):
+    """Which label a stored trend tracks, detection off the main topic and the false-positive flag."""
+
+    def test_small_story_in_diluted_topic_is_tracked(self) -> None:
+        # Topic D: all 3 laos docs of the run drowned in 13 noise docs (share 18.75%, recall 100%).
+        spec = {f"l{i}": "laos_na_visit" for i in range(3)} | {f"n{i}": "noise" for i in range(13)}
+        labels = parse_labels(label_rows(spec))
+        topic_of = {item_id: "D" for item_id in spec}
+        run = RunResult("r", T0, frozenset(spec), topic_of)
+        report = score_series(labels, [run], [StoredTrend("t", "D", T0 + timedelta(hours=5), "r")], expectation_table())
+        profile = report["stored_trends"][0]
+        self.assertEqual((profile["tracked_label"], profile["tracked_share"]), ("laos_na_visit", 0.1875))
+        self.assertFalse(profile["false_positive"])
+        self.assertEqual(report["trends_by_label"]["laos_na_visit"]["detection"]["delay_hours"], 5.0)
+
+    def test_minority_share_of_split_story_is_not_tracked(self) -> None:
+        # Topic M holds 3 of 20 a2 docs among 20 noise docs: share 13%, recall 15%.
+        spec = {f"a{i}": "a2_prison_escape" for i in range(20)} | {f"n{i}": "noise" for i in range(20)}
+        labels = parse_labels(label_rows(spec))
+        topic_of = {f"a{i}": ("M" if i < 3 else "P") for i in range(20)} | {f"n{i}": "M" for i in range(20)}
+        run = RunResult("r", T0, frozenset(spec), topic_of)
+        trends = [StoredTrend("t-m", "M", T0 + timedelta(hours=1), "r"), StoredTrend("t-p", "P", T0 + timedelta(hours=8), "r")]
+        report = score_series(labels, [run], trends, expectation_table())
+        profiles = {profile["trend_id"]: profile for profile in report["stored_trends"]}
+        self.assertIsNone(profiles["t-m"]["tracked_label"])
+        self.assertTrue(profiles["t-m"]["false_positive"])
+        self.assertEqual(report["trends_by_label"]["a2_prison_escape"]["detection"]["trend_id"], "t-p")
+
+    def test_trend_on_main_topic_of_another_label_does_not_detect(self) -> None:
+        # Topic B is quan_nha_haha's main topic but bigbang dominates it: the trend detects bigbang only.
+        spec = {f"b{i}": "bigbang" for i in range(10)} | {"q0": "quan_nha_haha", "q1": "quan_nha_haha"}
+        labels = parse_labels(label_rows(spec))
+        run = RunResult("r", T0, frozenset(spec), {item_id: "B" for item_id in spec})
+        report = score_series(labels, [run], [StoredTrend("t", "B", T0, "r")], expectation_table())
+        self.assertEqual(report["trends_by_label"]["quan_nha_haha"]["main_topic"], "B")
+        self.assertFalse(report["trends_by_label"]["quan_nha_haha"]["detection"]["detected"])
+        self.assertTrue(report["trends_by_label"]["bigbang"]["detection"]["detected"])
+
+
 class CheckTests(unittest.TestCase):
     """Detection rules of one expectation row."""
 
     def entry(self, opened_at: datetime | None) -> dict:
-        trends = [StoredTrend("t", "A", opened_at, "r")] if opened_at else []
+        profiles = [{"trend_id": "t", "opened_at": format_iso_utc(opened_at), "tracked_label": "ecco"}] if opened_at else []
         return {"pairs": 10, "main_topic": "A", "coverage": 0.9, "purity": 0.9, "fragments": 1,
-                "detection": detection(trends, "A", T0)}
+                "detection": detection(profiles, "ecco", T0)}
 
     def test_delay_limit(self) -> None:
         rule = {"coverage_min": 0.6, "purity_min": 0.6, "fragments_max": 1, "detection": {"max_delay_hours": 12}}

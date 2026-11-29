@@ -8,10 +8,15 @@ Terms (plan v0.8 section 3.17):
     coverage     ("gom ve") share of the label's pairs inside its main topic.
     purity       ("do thuan") share of the main topic's labeled pairs that carry the label.
     fragments    ("so manh") topics holding at least 10% of the label's pairs.
-    detection    a stored trend of the series namespace opened on the main topic; delay is measured
-                 from the label's onset time in `expectations.json`.
-    false positive  a stored trend opened on a topic whose labeled documents in the opening run are
-                 more than 50% `noise`.
+    tracked label  of a stored trend: the most common trend label among the labeled documents of its
+                 topic in the opening run, kept only when it has at least 3 documents there and either
+                 makes up at least 20% of them or the topic holds at least half of that label's labeled
+                 documents present in the run (a small story inside a diluted topic still counts).
+    detection    the earliest stored trend of the series namespace whose tracked label is the label;
+                 delay is measured from the label's onset time in `expectations.json`. The main topic
+                 is not used: a story can be opened on another topic than the one holding most of its
+                 pairs over the whole series.
+    false positive  a stored trend with no tracked label.
 Pairs are pooled over every run of the series: a document present in several runs counts once per run,
 so long-lived stories weigh by how long the system had to cluster them.
 """
@@ -31,7 +36,9 @@ from trend_taxonomy import NOISE_LABEL, TREND_LABELS, VN_TZ, format_iso_utc, is_
 
 # `scoring.LabeledDocument` treats `out_of_scope` as non-target, which is exactly how `noise` must behave.
 _OLD_JUNK_LABEL = "out_of_scope"
-FALSE_POSITIVE_NOISE_SHARE = 0.5
+TRACK_MIN_DOCUMENTS = 3
+TRACK_MIN_SHARE = 0.2
+TRACK_MIN_RECALL = 0.5
 ONSET_FROM_LABELS = "from_labels"
 # Onset derived from labels: first Vietnam-time day reaching this share of the peak day (and at least
 # ONSET_MIN_DAILY documents), at 00:00 VN. Used for stories whose brief timeline says "read from the data".
@@ -234,32 +241,47 @@ def label_scores(documents: Sequence[LabeledDocument]) -> dict[str, dict]:
     return result
 
 
-def first_trend_on(trends: Sequence[StoredTrend], topic_id: str | None) -> StoredTrend | None:
-    """Return the earliest stored trend opened on a topic, or None."""
-
-    if topic_id is None:
-        return None
-    opened = [trend for trend in trends if trend.topic_id == topic_id]
-    return min(opened, key=lambda trend: (trend.created_at, trend.trend_id)) if opened else None
-
-
-def detection(trends: Sequence[StoredTrend], main_topic: str | None, onset: datetime | None) -> dict:
-    """Describe whether and when a trend opened on the label's main topic.
+def detection(profiles: Sequence[Mapping], label: str, onset: datetime | None) -> dict:
+    """Describe whether and when a stored trend tracking the label was opened.
 
     Args:
-        trends: Stored trends of the series namespace.
-        main_topic: Main topic of the label, or None.
+        profiles: Output of `trend_profiles` (sorted by opening time).
+        label: Trend label.
         onset: Onset time of the label, or None.
 
     Returns:
         Detected flag, trend ID, opening time and delay in hours (negative when it opened before the onset).
     """
 
-    trend = first_trend_on(trends, main_topic)
-    if trend is None:
+    tracking = [profile for profile in profiles if profile["tracked_label"] == label]
+    if not tracking:
         return {"detected": False, "trend_id": None, "opened_at": None, "delay_hours": None}
-    delay = round((trend.created_at - onset).total_seconds() / 3600, 2) if onset is not None else None
-    return {"detected": True, "trend_id": trend.trend_id, "opened_at": format_iso_utc(trend.created_at), "delay_hours": delay}
+    first = min(tracking, key=lambda profile: (parse_iso_utc(profile["opened_at"]), profile["trend_id"]))
+    opened_at = parse_iso_utc(first["opened_at"])
+    delay = round((opened_at - onset).total_seconds() / 3600, 2) if onset is not None else None
+    return {"detected": True, "trend_id": first["trend_id"], "opened_at": first["opened_at"], "delay_hours": delay}
+
+
+def tracked_label(inside: Counter, in_run: Counter) -> tuple[str | None, float | None]:
+    """Pick the trend label a topic tracks in one run.
+
+    Args:
+        inside: Label counts of the topic's labeled documents in the run.
+        in_run: Label counts of every labeled document present in the run.
+
+    Returns:
+        The tracked label and its share of the topic's labeled documents, or (None, share of the most
+        common trend label) when no label qualifies; (None, None) for a topic without trend labels.
+    """
+
+    trend_counts = sorted(((count, name) for name, count in inside.items() if name != NOISE_LABEL), key=lambda item: (-item[0], item[1]))
+    if not trend_counts:
+        return None, None
+    count, name = trend_counts[0]
+    share = round(count / sum(inside.values()), 4)
+    recall = count / in_run[name]
+    qualifies = count >= TRACK_MIN_DOCUMENTS and (share >= TRACK_MIN_SHARE or recall >= TRACK_MIN_RECALL)
+    return (name if qualifies else None), share
 
 
 def check_expectations(entry: Mapping, expectation: Mapping, *, detection_measured: bool) -> list[dict]:
@@ -307,22 +329,26 @@ def trend_profiles(trends: Sequence[StoredTrend], labels: Mapping[str, TrendLabe
         runs: Runs of the series.
 
     Returns:
-        Per trend: labeled documents, majority label, noise share and the false-positive flag (None when
-        the opening run is not in the series or the topic holds no labeled document).
+        Per trend: labeled documents, majority label, noise share, tracked label and its share, and the
+        false-positive flag (no tracked label; None when the opening run is not in the series or the topic
+        holds no labeled document).
     """
 
     by_run = {run.run_id: run for run in runs}
     profiles = []
     for trend in sorted(trends, key=lambda trend: (trend.created_at, trend.trend_id)):
         run = by_run.get(trend.created_by_run_id or "")
+        present = [labels[item_id] for item_id in run.present if item_id in labels and not labels[item_id].unsure] if run else []
         members = [labels[item_id] for item_id, topic in run.topic_of.items()
                    if topic == trend.topic_id and item_id in labels and not labels[item_id].unsure] if run else []
         counts = Counter(row.label for row in members)
         noise_share = round(counts[NOISE_LABEL] / len(members), 4) if members else None
         majority = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0][0] if counts else None
+        tracked, tracked_share = tracked_label(counts, Counter(row.label for row in present))
         profiles.append({"trend_id": trend.trend_id, "topic_id": trend.topic_id, "opened_at": format_iso_utc(trend.created_at),
                          "title": trend.title, "labeled": len(members), "majority": majority, "noise_share": noise_share,
-                         "false_positive": None if noise_share is None else noise_share > FALSE_POSITIVE_NOISE_SHARE})
+                         "tracked_label": tracked, "tracked_share": tracked_share,
+                         "false_positive": None if not members else tracked is None})
     return profiles
 
 
@@ -372,10 +398,11 @@ def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], tr
     onsets = resolve_onsets(expectations, labels)
     documents = pooled_documents(labels, runs)
     per_label = label_scores(documents)
+    profiles = trend_profiles(stored, labels, runs) if measured else []
     met_total, checked_total = 0, 0
     for name, entry in per_label.items():
         entry["onset"] = format_iso_utc(onsets[name])
-        entry["detection"] = detection(stored, entry["main_topic"], onsets[name])
+        entry["detection"] = detection(profiles, name, onsets[name])
         entry["checks"] = check_expectations(entry, expectations["trends"][name], detection_measured=measured)
         judged = [check for check in entry["checks"] if check["met"] is not None]
         entry["met"] = sum(check["met"] for check in judged)
@@ -386,7 +413,6 @@ def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], tr
     scored = [document for document in documents if document.is_target]
     truth = [document.label for document in scored]
     predicted = [document.cluster or OUTLIER for document in scored]
-    profiles = trend_profiles(stored, labels, runs) if measured else []
     unsure = sum(row.unsure for row in labels.values())
     return {
         "runs": len(runs),
