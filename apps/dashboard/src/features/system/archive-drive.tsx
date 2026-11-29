@@ -71,11 +71,13 @@ function ConnectHelp({ view, admin, connected = false }: { view: DriveView; admi
   if (!view.connect_enabled) return <p className="muted text-sm">Connecting from the dashboard needs an OAuth client on the server (<code>ARCHIVER_DRIVE_CLIENT_ID</code> or the sign-in client) and <code>AUTH_PUBLIC_URL</code>. Until then use <code>rclone config</code> in the archiver container (docs/archive-runbook.md).</p>;
   return <>
     <ErrorBox error={connect.error}/>
-    <div className="form-actions">
-      {connected && <Button variant="secondary" onClick={() => setConfirming(true)}><CloudOff size={15}/>Disconnect</Button>}
-      <Button busy={connect.isPending} onClick={() => connect.mutate()}><Cloud size={15}/>{connected ? 'Reconnect Google Drive' : 'Connect Google Drive'}</Button>
+    <div className="drive-actions">
+      <p className="muted text-xs">Google asks for access to the files this app creates only (drive.file). The token stays in the archiver's rclone configuration, never in MongoDB.</p>
+      <div className="form-actions">
+        {connected && <Button variant="secondary" onClick={() => setConfirming(true)}><CloudOff size={15}/>Disconnect</Button>}
+        <Button busy={connect.isPending} onClick={() => connect.mutate()}><Cloud size={15}/>{connected ? 'Reconnect Google Drive' : 'Connect Google Drive'}</Button>
+      </div>
     </div>
-    <p className="muted text-xs">Google asks for access to the files this app creates only (drive.file). The token stays in the archiver's rclone configuration, never in MongoDB.</p>
     {confirming && <Modal open onOpenChange={value => { if (!value && !disconnect.isPending) setConfirming(false); }} title="Disconnect Google Drive" description="Backups stop until an account is connected again.">
       <p className="body-copy">The token is removed from the archiver and revoked at Google. Backups already on Drive stay there.</p>
       <ErrorBox error={disconnect.error}/>

@@ -128,6 +128,15 @@ describe('archive page', () => {
     expect(screen.queryByRole('button', { name: 'Edit settings' })).toBeNull();
   });
 
+  it('opens a run by clicking anywhere on its row and shows its short ID', async () => {
+    const calls = backend();
+    renderPage('/admin/system/archive?section=runs');
+    const id = await screen.findByRole('link', { name: 'run-1' });
+    expect(id.getAttribute('title')).toBe('run-1');
+    fireEvent.click(screen.getByText('Manual'));
+    await waitFor(() => expect(calls.some(call => call.url.endsWith('/archive/runs/run-1'))).toBe(true));
+  });
+
   it('switches tabs through the section parameter', async () => {
     backend();
     renderPage();

@@ -167,12 +167,14 @@ export function storageSeries(items: StorageStats[]): { at: string; mongo: numbe
 
 /** Run history; each run opens its own page with steps, progress and log. */
 function RunsPanel() {
-  const { mode } = usePreferences();
+  const { mode } = usePreferences(), navigate = useNavigate();
   const runs = useQuery({ queryKey: ['archive', mode, 'runs'], queryFn: ({ signal }) => archiveApi(mode).runs(signal) });
-  return <Panel title="Runs" description="Newest first. Open a run to see its steps, progress and log.">
-    <QueryState query={runs}>{runs.data?.length ? <div className="table-wrap"><table><thead><tr><th>Created</th><th>Trigger</th><th>Steps</th><th>Status</th><th>Duration</th></tr></thead>
-      <tbody>{runs.data.map(run => <tr key={run.id}>
-        <td><Link className="text-link" to={`/admin/system/archive/runs/${encodeURIComponent(run.id)}`}>{date(run.created_at)}</Link></td>
+  const path = (id: string) => `/admin/system/archive/runs/${encodeURIComponent(id)}`;
+  return <Panel title="Runs" description="Newest first, stored in MongoDB (archive_runs). Click a run to see its steps, progress and log.">
+    <QueryState query={runs}>{runs.data?.length ? <div className="table-wrap"><table className="clickable-rows"><thead><tr><th>Run</th><th>Created</th><th>Trigger</th><th>Steps</th><th>Status</th><th>Duration</th></tr></thead>
+      <tbody>{runs.data.map(run => <tr key={run.id} onClick={() => { void navigate(path(run.id)); }}>
+        <td><Link className="record-title mono" to={path(run.id)} title={run.id} onClick={event => event.stopPropagation()}>{run.id.slice(-8)}</Link></td>
+        <td className="nowrap">{date(run.created_at)}</td>
         <td>{run.trigger === 'SCHEDULE' ? 'Schedule' : run.trigger === 'RESTORE' ? 'Restore' : 'Manual'}</td>
         <td>{run.steps.map(step => stepNames[step]).join(', ')}</td>
         <td><Badge value={run.status}/></td>

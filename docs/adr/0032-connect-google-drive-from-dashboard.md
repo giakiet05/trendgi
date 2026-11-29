@@ -37,4 +37,5 @@
 - Self-host không cần cài rclone hay chạy lệnh: tạo OAuth client (hoặc dùng client đăng nhập), thêm redirect URI, bấm Connect.
 - `drive.file` không phải scope nhạy cảm nên không cần Google duyệt app, nhưng client phải ở trạng thái *In production*; để *Testing* thì refresh token hết hạn sau 7 ngày.
 - Wizard `rclone config` vẫn dùng được và vẫn là đường dự phòng (runbook).
+- **`drive.file` gắn với từng OAuth client.** Archiver chỉ thấy file do chính client của nó tạo. Đổi client (ví dụ từ client có sẵn của rclone khi chạy wizard sang client của dashboard, hoặc đổi `ARCHIVER_DRIVE_CLIENT_ID`) thì các backup cũ vẫn nằm trên Drive nhưng archiver không thấy nữa: danh sách backup trống, lượt backup sau tạo thư mục mới trùng tên. Đã gặp khi test local ngày 29/11. Vì vậy mỗi server chỉ dùng một client từ đầu, và client đó là client của dashboard.
 - Client secret đi từ server sang archiver qua mạng backend và nằm trong `rclone.conf`, như mọi cấu hình rclone dùng client riêng.

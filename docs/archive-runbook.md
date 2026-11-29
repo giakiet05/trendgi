@@ -42,6 +42,13 @@ The Overview tab then shows the account, when and by whom it was connected, the 
 (`TOKEN_INVALID` means reconnect). **Disconnect** removes the token from the archiver and revokes it at Google;
 backups already on Drive stay. Connecting is refused while an archive or restore run is active.
 
+**Keep one OAuth client per server.** `drive.file` only shows files created by the same OAuth client. Backups
+written through the manual wizard (rclone's built-in client) are invisible after connecting from the dashboard,
+and the other way round: the backup list turns empty and the next backup creates a second folder with the same
+name. Connect from the dashboard from the start, and do not change `ARCHIVER_DRIVE_CLIENT_ID` afterwards. If it
+must change, restore what is needed first: files copied by hand in the Drive web UI are not visible to the
+new client either, because Drive counts them as created by the web UI.
+
 ## One-time setup: connect Google Drive by hand (fallback)
 
 **Purpose.** Give rclone inside the archiver container an OAuth token for Kiệt's personal Google Drive, so the
