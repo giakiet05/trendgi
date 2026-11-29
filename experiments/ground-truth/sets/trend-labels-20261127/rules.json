@@ -1,0 +1,20 @@
+{
+  "flags": "IGNORECASE|DOTALL",
+  "purpose": "Cross-check regex rules from trend-labels-brief.md section 4 step 2 (not a substitute for LLM labeling).",
+  "rules": {
+    "organ_donation": "hiến (mô|tạng)|hiến mô, tạng|ghép tạng",
+    "iphone_duo": "iphone duo",
+    "bigbang": "big ?bang|g-?dragon|taeyang|daesung",
+    "california_fitness": "california fitness|cali fitness|california centuryon|\\bcfyc\\b|california (gym|yoga)",
+    "halloween": "halloween",
+    "olympia": "olympia|đường lên đỉnh",
+    "a2_prison_escape": "trại giam a2|trốn trại",
+    "us_midterms": "bầu cử giữa (kỳ|nhiệm kỳ)|midterm",
+    "laos_na_visit": "quốc hội lào",
+    "shark_binh_trial": "shark bình|mr\\.? ?pips",
+    "quan_nha_haha": "nhà haha",
+    "ecco": "\\becco\\b",
+    "binance_hack": "binance",
+    "france_unrest": "(biểu tình|bạo loạn|đình công).{0,60}(pháp|paris)|(pháp|paris).{0,60}(biểu tình|bạo loạn|đình công)"
+  }
+}
