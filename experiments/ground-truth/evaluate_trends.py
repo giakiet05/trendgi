@@ -1,0 +1,145 @@
+"""Score a backtest series (or a lab series) against the trend label set.
+
+Read-only on MongoDB: reads `backtest_series`, `pipeline_runs`, `run_documents`, `topic_assignments` and
+`trends`. The population of a run is the labeled documents in its `run_documents`; a present document
+without a topic assignment counts as unclustered. See `trend_scoring.py` for every metric.
+
+    python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection \
+        --labels sets/trend-labels-20261127 --series bt-66k-v07r8
+    python evaluate_trends.py --mongodb-uri mongodb://lab-mongo:27017 --database lab \
+        --labels sets/trend-labels-20261127 --runs-file runs.jsonl [--trend-namespace <namespace>]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from datetime import timezone
+from pathlib import Path
+
+from pymongo import MongoClient
+
+from trend_scoring import RunResult, StoredTrend, format_table, load_expectations, parse_labels, score_series
+
+logger = logging.getLogger("ground_truth.evaluate_trends")
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    """Read a JSON Lines file."""
+
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def series_run_ids(db, series: str) -> list[str]:
+    """Return the run IDs of a stored backtest series.
+
+    Args:
+        db: Pipeline database.
+        series: Backtest series name.
+
+    Returns:
+        Run IDs as stored.
+
+    Raises:
+        ValueError: The series does not exist.
+    """
+
+    document = db["backtest_series"].find_one({"name": series}, projection={"run_ids": 1})
+    if document is None:
+        raise ValueError(f"no backtest series named {series}")
+    return list(document["run_ids"])
+
+
+def load_run(db, run_id: str) -> RunResult:
+    """Read what one run selected and assigned.
+
+    Args:
+        db: Pipeline database.
+        run_id: Pipeline run.
+
+    Returns:
+        The run's selected content items and topic per assigned item.
+
+    Raises:
+        ValueError: The run is missing or has no evaluation time.
+    """
+
+    run = db["pipeline_runs"].find_one({"_id": run_id}, projection={"evaluated_at": 1})
+    if run is None or run.get("evaluated_at") is None:
+        raise ValueError(f"pipeline run {run_id} not found or has no evaluated_at")
+    present = frozenset(row["content_item_id"] for row in db["run_documents"].find({"run_id": run_id}, projection={"content_item_id": 1}))
+    topic_of = {row["content_item_id"]: row["topic_id"]
+                for row in db["topic_assignments"].find({"run_id": run_id}, projection={"content_item_id": 1, "topic_id": 1})}
+    if not present:
+        logger.warning("run %s has no run_documents", run_id)
+    return RunResult(run_id, run["evaluated_at"].replace(tzinfo=timezone.utc), present, topic_of)
+
+
+def load_trends(db, namespace: str) -> list[StoredTrend]:
+    """Read every stored trend of a topic namespace.
+
+    Args:
+        db: Pipeline database.
+        namespace: Topic namespace (the series name for pipeline backtests).
+
+    Returns:
+        Stored trends.
+    """
+
+    return [StoredTrend(str(row["_id"]), row["topic_id"], row["created_at"].replace(tzinfo=timezone.utc), row.get("created_by_run_id"),
+                        (row.get("topic_at_open") or {}).get("name") or row.get("title"))
+            for row in db["trends"].find({"namespace": namespace},
+                                         projection={"topic_id": 1, "created_at": 1, "created_by_run_id": 1, "topic_at_open.name": 1, "title": 1})]
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Score one series and write its JSON report.
+
+    Args:
+        argv: Command-line arguments; defaults to `sys.argv[1:]`.
+
+    Returns:
+        Process exit code (1 when the series or a run is missing).
+    """
+
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--mongodb-uri", required=True)
+    parser.add_argument("--database", required=True)
+    parser.add_argument("--labels", required=True, type=Path, help="trend label set directory (labels.jsonl, expectations.json)")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--series", help="pipeline backtest series name; its trends are read from the same namespace")
+    source.add_argument("--runs-file", type=Path, help="JSON Lines with a run_id per line, e.g. runs.jsonl of `trend-processor lab run`")
+    parser.add_argument("--trend-namespace", help="namespace of the stored trends; default the series name, none for --runs-file")
+    parser.add_argument("--output", type=Path, help="report path; default <labels>/reports/<series or runs-file parent>.json")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+    labels = parse_labels(read_jsonl(args.labels / "labels.jsonl"))
+    expectations = load_expectations(args.labels / "expectations.json")
+    name = args.series or args.runs_file.parent.name
+    namespace = args.trend_namespace or args.series
+    with MongoClient(args.mongodb_uri, serverSelectionTimeoutMS=10000) as client:
+        db = client[args.database]
+        try:
+            run_ids = series_run_ids(db, args.series) if args.series else [row["run_id"] for row in read_jsonl(args.runs_file)]
+            runs = []
+            for run_id in run_ids:
+                runs.append(load_run(db, run_id))
+                logger.info("run %s loaded: %d documents present", run_id, len(runs[-1].present))
+        except ValueError as error:
+            logger.error("cannot score series %s: %s", name, error)
+            return 1
+        trends = load_trends(db, namespace) if namespace else None
+    report = {"name": name, "namespace": namespace, "labeled_set": args.labels.name, **score_series(labels, runs, trends, expectations)}
+    output = args.output or args.labels / "reports" / f"{name}.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(format_table(report))
+    logger.info("report written: %s", output)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -11,7 +11,12 @@
 #       OCR the images of a few items (labeled ones first) in the lab through the Modal app trend-ocr.
 #   experiments/lab/lab.sh run --base-run <run-id> --name <experiment> [--seeds 42,43] [--set key=value ...]
 #       Replay SELECT_DOCUMENTS..MATCH_TOPICS in the lab, score every run against the labeled set,
-#       and print the summary of all experiments under experiments/lab/runs/.
+#       and print the summary of all experiments under experiments/lab/runs/. With a trend label set
+#       (LABELS=sets/trend-labels-20261127) the runs are scored as one series by evaluate_trends.py into
+#       experiments/lab/runs/<experiment>/trend-report.json instead.
+#   experiments/lab/lab.sh trends --series <name> [--trend-namespace <namespace>]
+#       Score a pipeline backtest series of the deploy database (read only) against the trend label set
+#       (default LABELS=sets/trend-labels-20261127) into experiments/ground-truth/<labels>/reports/<name>.json.
 #   experiments/lab/lab.sh summary
 #       Print the summary table again.
 #   experiments/lab/lab.sh detect --name <report> [--grid full|production] [--runs-file <runs.jsonl>]
@@ -38,11 +43,13 @@
 #       Score a series' stored trend lifecycles (or, with --replay, lifecycle v2 replayed in memory) against the
 #       waves in events.json into reports/<report>/.
 #
+# LABELS (relative to experiments/ground-truth) selects the labeled set; a set with expectations.json is a
+# trend label set and is scored by evaluate_trends.py, any other set by evaluate.py.
 # The pipeline database is only read (snapshot). Results: experiments/lab/runs/<experiment>/.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-LABELS=sets/topic-labels-20261105
+LABELS="${LABELS:-sets/topic-labels-20261105}"
 OUT=experiments/lab/runs
 LAB_URI=mongodb://lab-mongo:27017
 compose=(docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile processor --profile lab)
@@ -83,9 +90,31 @@ case "${1:-}" in
     done
     [[ -n "$name" ]] || { echo "--name is required" >&2; exit 2; }
     "${processor[@]}" processor lab run --output /output "$@"
-    "${processor[@]}" -w /gt --entrypoint python processor /gt/evaluate.py --mongodb-uri "$LAB_URI" --database lab \
-      --runs-file "/output/$name/runs.jsonl" --labels "/gt/$LABELS" --output-dir "/output/$name/reports" >/dev/null
-    summary
+    if [[ -f "experiments/ground-truth/$LABELS/expectations.json" ]]; then
+      "${processor[@]}" -w /gt --entrypoint python processor /gt/evaluate_trends.py --mongodb-uri "$LAB_URI" --database lab \
+        --runs-file "/output/$name/runs.jsonl" --labels "/gt/$LABELS" --output "/output/$name/trend-report.json"
+    else
+      "${processor[@]}" -w /gt --entrypoint python processor /gt/evaluate.py --mongodb-uri "$LAB_URI" --database lab \
+        --runs-file "/output/$name/runs.jsonl" --labels "/gt/$LABELS" --output-dir "/output/$name/reports" >/dev/null
+      summary
+    fi
+    ;;
+  trends)
+    shift
+    series="" extra=()
+    [[ "$LABELS" != sets/topic-labels-20261105 ]] || LABELS=sets/trend-labels-20261127
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --series) series="$2"; shift 2 ;;
+        --trend-namespace) extra+=("$1" "$2"); shift 2 ;;
+        *) echo "unknown trends option: $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -n "$series" ]] || { echo "--series is required" >&2; exit 2; }
+    # PROCESSOR_MONGODB_URI/DATABASE come from the processor service environment; nothing is written to MongoDB.
+    "${processor[@]}" -w /gt --entrypoint sh processor -c \
+      'exec python /gt/evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database "$PROCESSOR_MONGODB_DATABASE" "$@"' \
+      evaluate_trends --labels "/gt/$LABELS" --series "$series" "${extra[@]}"
     ;;
   summary)
     summary
@@ -175,7 +204,7 @@ case "${1:-}" in
       --output "/td/reports/$report" "${extra[@]}"
     ;;
   *)
-    sed -n '2,34p' "$0" >&2
+    sed -n '2,44p' "$0" >&2
     exit 2
     ;;
 esac
