@@ -93,6 +93,8 @@ const (
 	ErrorCodeArchiveRunActive ErrorCode = "ARCHIVE_RUN_ACTIVE"
 	// ErrorCodeArchiverUnavailable identifies an unreachable archiver service or archive remote.
 	ErrorCodeArchiverUnavailable ErrorCode = "ARCHIVER_UNAVAILABLE"
+	// ErrorCodeDriveConnectDisabled rejects "Connect Google Drive" without an OAuth client or a Drive remote.
+	ErrorCodeDriveConnectDisabled ErrorCode = "DRIVE_CONNECT_DISABLED"
 	// ErrorCodeConfirmationRequired rejects a destructive request without its confirmation text.
 	ErrorCodeConfirmationRequired ErrorCode = "CONFIRMATION_REQUIRED"
 )

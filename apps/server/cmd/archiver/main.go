@@ -70,7 +70,11 @@ func serve(cfg archiver.Config, logger *slog.Logger) error {
 		return fmt.Errorf("create steps: %w", err)
 	}
 	executor := archiver.NewExecutor(steps, sink, cfg.StepTimeout)
-	server := &http.Server{Addr: ":" + strconv.Itoa(cfg.Port), Handler: archiver.NewAPI(executor, steps, logger).Handler(),
+	drive, err := archiver.NewDrive(cfg.RcloneConfig, cfg.Remote, archiver.ExecRunner{})
+	if err != nil {
+		return fmt.Errorf("create drive manager: %w", err)
+	}
+	server := &http.Server{Addr: ":" + strconv.Itoa(cfg.Port), Handler: archiver.NewAPI(executor, steps, drive, logger).Handler(),
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

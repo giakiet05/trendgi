@@ -179,7 +179,7 @@ func load(lookup lookupFunc) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	archiverConfig, err := loadArchiver(lookup)
+	archiverConfig, err := loadArchiver(lookup, auth)
 	if err != nil {
 		return Config{}, err
 	}

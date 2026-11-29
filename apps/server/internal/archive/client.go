@@ -82,6 +82,28 @@ func (c *Client) Backups(ctx context.Context) ([]archivewire.Backup, error) {
 	return body.Items, c.do(ctx, c.backups, http.MethodGet, "/internal/backups", nil, &body)
 }
 
+// DriveStatus reads the Drive connection of the archive remote (waits for `rclone about`).
+func (c *Client) DriveStatus(ctx context.Context) (archivewire.DriveStatus, error) {
+	var status archivewire.DriveStatus
+	return status, c.do(ctx, c.backups, http.MethodGet, "/internal/drive", nil, &status)
+}
+
+// ConnectDrive hands an OAuth token to the archiver; the body is never logged.
+func (c *Client) ConnectDrive(ctx context.Context, connection archivewire.DriveConnection) (archivewire.DriveStatus, error) {
+	body, err := json.Marshal(connection) // #nosec G117 -- the archiver must receive the client secret and token (ADR-0032)
+	if err != nil {
+		return archivewire.DriveStatus{}, fmt.Errorf("encode drive connection: %w", err)
+	}
+	var status archivewire.DriveStatus
+	return status, c.do(ctx, c.backups, http.MethodPut, "/internal/drive", body, &status)
+}
+
+// DisconnectDrive removes the token from the archiver, which revokes it at Google.
+func (c *Client) DisconnectDrive(ctx context.Context) (archivewire.DriveStatus, error) {
+	var status archivewire.DriveStatus
+	return status, c.do(ctx, c.backups, http.MethodDelete, "/internal/drive", nil, &status)
+}
+
 // do sends one request and maps the archiver's error codes to domain errors.
 // Remote error text is kept out of returned errors except for validation rejections.
 func (c *Client) do(ctx context.Context, client *http.Client, method, path string, body []byte, out any) error {
@@ -121,7 +143,9 @@ func (c *Client) do(ctx context.Context, client *http.Client, method, path strin
 		return ErrJobNotFound
 	case archivewire.CodeWorkerBusy:
 		return ErrArchiverBusy
-	case archivewire.CodeCommandConflict, archivewire.CodeInvalidCommand:
+	case archivewire.CodeDriveUnsupported:
+		return ErrDriveUnsupported
+	case archivewire.CodeCommandConflict, archivewire.CodeInvalidCommand, archivewire.CodeInvalidDrive:
 		return fmt.Errorf("%w: %s", ErrArchiverRejected, failure.Error.Message)
 	}
 	return fmt.Errorf("archiver HTTP status %d: %w", response.StatusCode, ErrArchiverUnavailable)

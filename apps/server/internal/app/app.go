@@ -84,7 +84,7 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	if cfg.Archiver.URL == "" {
 		cfg.Archiver = config.DefaultArchiverConfig()
 	}
-	archiveModule, err := archive.NewModule(mongoClient.Database(), logger, cfg.Archiver.URL, cfg.Archiver.RequestTimeout, hub)
+	archiveModule, err := archive.NewModule(mongoClient.Database(), logger, cfg.Archiver, hub)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build archive module: %w", err))

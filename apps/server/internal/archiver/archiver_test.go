@@ -379,7 +379,7 @@ func TestAPI(t *testing.T) {
 	steps := &scriptedSteps{}
 	executor := NewExecutor(steps, &memorySink{}, time.Minute)
 	defer executor.Shutdown()
-	server := httptest.NewServer(NewAPI(executor, fakeLister{}, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
+	server := httptest.NewServer(NewAPI(executor, fakeLister{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
 	defer server.Close()
 	post := func(path string, body any) *http.Response {
 		data, _ := json.Marshal(body)

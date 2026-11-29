@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/gin-gonic/gin"
@@ -29,10 +30,10 @@ type Module struct {
 // NewModule builds the module without I/O.
 //
 // Parameters:
-//   - archiverURL, timeout: private API of the archiver service.
+//   - cfg: private API of the archiver service and the Drive OAuth client (ADR-0032).
 //
 // Errors: invalid dependencies or URL.
-func NewModule(database *mongo.Database, logger *slog.Logger, archiverURL string, timeout time.Duration, publisher events.Publisher) (*Module, error) {
+func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.ArchiverConfig, publisher events.Publisher) (*Module, error) {
 	if database == nil || logger == nil {
 		return nil, errors.New("MongoDB database and logger are required")
 	}
@@ -40,7 +41,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, archiverURL string
 	if err != nil {
 		return nil, err
 	}
-	client, err := NewClient(archiverURL, timeout)
+	client, err := NewClient(cfg.URL, cfg.RequestTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("create archiver client: %w", err)
 	}
@@ -56,7 +57,17 @@ func NewModule(database *mongo.Database, logger *slog.Logger, archiverURL string
 	if err != nil {
 		return nil, fmt.Errorf("create run log handler: %w", err)
 	}
-	handler, err := NewHandler(service, logHandler, logger)
+	var oauth DriveOAuth
+	redirectURI := ""
+	if cfg.DriveConnectEnabled() {
+		redirectURI = cfg.PublicURL + DriveCallbackPath
+		oauth = NewGoogleDriveOAuth(cfg.DriveClientID, cfg.DriveClientSecret, redirectURI)
+	}
+	drive, err := NewDriveService(client, oauth, cfg.DriveClientID, cfg.DriveClientSecret, redirectURI)
+	if err != nil {
+		return nil, err
+	}
+	handler, err := NewHandler(service, drive, logHandler, logger)
 	if err != nil {
 		return nil, err
 	}

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/giakiet05/thesis/apps/server/internal/archivewire"
+	"github.com/giakiet05/thesis/apps/server/internal/auth"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/gin-gonic/gin"
@@ -28,19 +30,31 @@ type Operations interface {
 	Storage(ctx context.Context, days int) (StorageView, error)
 }
 
+// DriveOperations are the Drive connection calls the handler uses (ADR-0032).
+type DriveOperations interface {
+	Status(ctx context.Context) (DriveView, error)
+	BeginConnect(ctx context.Context, email string) (string, error)
+	CompleteConnect(ctx context.Context, state, code, email string) (string, error)
+	Disconnect(ctx context.Context) (DriveView, error)
+}
+
+// archivePage is the dashboard page the Drive callback returns to.
+const archivePage = "/admin/system/archive"
+
 // Handler serves the archive endpoints.
 type Handler struct {
 	ops    Operations
+	drive  DriveOperations
 	logs   *runlogs.Handler
 	logger *slog.Logger
 }
 
 // NewHandler rejects missing dependencies.
-func NewHandler(ops Operations, logs *runlogs.Handler, logger *slog.Logger) (*Handler, error) {
-	if ops == nil || logs == nil || logger == nil {
-		return nil, errors.New("archive operations, run log handler and logger are required")
+func NewHandler(ops Operations, drive DriveOperations, logs *runlogs.Handler, logger *slog.Logger) (*Handler, error) {
+	if ops == nil || drive == nil || logs == nil || logger == nil {
+		return nil, errors.New("archive operations, drive operations, run log handler and logger are required")
 	}
-	return &Handler{ops: ops, logs: logs, logger: logger}, nil
+	return &Handler{ops: ops, drive: drive, logs: logs, logger: logger}, nil
 }
 
 // RegisterRoutes attaches the endpoints to the `/archive` group. Reads are GET (viewer); every change
@@ -58,6 +72,10 @@ func NewHandler(ops Operations, logs *runlogs.Handler, logger *slog.Logger) (*Ha
 //	GET  /backups             Mongo backups on the remote
 //	POST /restore             restore run: {"backup", "media", "from", "to", "confirm": "RESTORE"}
 //	GET  /storage?days=       storage measurements for the chart
+//	GET  /drive               Drive connection status (ADR-0032)
+//	POST /drive/connect       start connecting: {"url"} of Google's consent page
+//	GET  /drive/callback      Google returns here; redirects to the archive page
+//	DELETE /drive             disconnect and revoke the token
 func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	if group == nil || h == nil {
 		return errors.New("archive route group and handler are required")
@@ -74,6 +92,10 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	group.GET("/backups", h.backups)
 	group.POST("/restore", h.restore)
 	group.GET("/storage", h.storage)
+	group.GET("/drive", h.driveStatus)
+	group.POST("/drive/connect", h.driveConnect)
+	group.GET("/drive/callback", h.driveCallback)
+	group.DELETE("/drive", h.driveDisconnect)
 	return nil
 }
 
@@ -188,6 +210,68 @@ func (h *Handler) storage(c *gin.Context) {
 	h.respond(c, http.StatusOK, view, err)
 }
 
+// driveStatus returns the Drive connection.
+func (h *Handler) driveStatus(c *gin.Context) {
+	view, err := h.drive.Status(c.Request.Context())
+	h.respond(c, http.StatusOK, view, err)
+}
+
+// driveConnect starts the OAuth flow for the signed-in admin.
+func (h *Handler) driveConnect(c *gin.Context) {
+	target, err := h.drive.BeginConnect(c.Request.Context(), principalEmail(c))
+	if errors.Is(err, ErrDriveConnectDisabled) {
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeDriveConnectDisabled,
+			"Connecting Google Drive needs an OAuth client and AUTH_PUBLIC_URL on the server.", nil)
+		return
+	}
+	h.respond(c, http.StatusOK, gin.H{"url": target}, err)
+}
+
+// driveCallback finishes the OAuth flow and returns the browser to the archive page with an outcome.
+func (h *Handler) driveCallback(c *gin.Context) {
+	ctx := c.Request.Context()
+	if reason := c.Query("error"); reason != "" {
+		h.logger.WarnContext(ctx, "drive consent refused", "reason", reason)
+		c.Redirect(http.StatusFound, archivePage+"?drive_error=consent_"+url.QueryEscape(reason))
+		return
+	}
+	email, err := h.drive.CompleteConnect(ctx, c.Query("state"), c.Query("code"), principalEmail(c))
+	reason := ""
+	switch {
+	case err == nil:
+		h.logger.InfoContext(ctx, "drive connected", "email", email, "connected_by", principalEmail(c))
+		c.Redirect(http.StatusFound, archivePage+"?drive=connected")
+		return
+	case errors.Is(err, ErrDriveStateInvalid):
+		reason = "expired"
+	case errors.Is(err, ErrArchiverBusy):
+		reason = "busy"
+	case errors.Is(err, ErrDriveConnectDisabled), errors.Is(err, ErrDriveUnsupported):
+		reason = "unsupported"
+	default:
+		reason = "failed"
+	}
+	h.logger.WarnContext(ctx, "drive connection failed", "reason", reason, "error", err)
+	c.Redirect(http.StatusFound, archivePage+"?drive_error="+reason)
+}
+
+// driveDisconnect removes the connection.
+func (h *Handler) driveDisconnect(c *gin.Context) {
+	view, err := h.drive.Disconnect(c.Request.Context())
+	if err == nil {
+		h.logger.WarnContext(c.Request.Context(), "drive disconnected", "by", principalEmail(c))
+	}
+	h.respond(c, http.StatusOK, view, err)
+}
+
+// principalEmail is the signed-in user's email, or empty for an anonymous request.
+func principalEmail(c *gin.Context) string {
+	if principal := auth.PrincipalFrom(c); principal != nil {
+		return principal.Email
+	}
+	return ""
+}
+
 // decode reads a JSON body or writes a 400.
 func (h *Handler) decode(c *gin.Context, destination any) bool {
 	if err := httpserver.DecodeJSONBody(c.Request, destination); err != nil {
@@ -203,6 +287,13 @@ func (h *Handler) respond(c *gin.Context, status int, data any, err error) {
 	switch {
 	case err == nil:
 		httpserver.WriteSuccess(c, status, data)
+	case errors.Is(err, context.Canceled) && c.Request.Context().Err() != nil:
+		// The client went away (a dashboard refetch replaced the request); there is nobody to answer.
+		h.logger.DebugContext(c.Request.Context(), "archive request abandoned by the client", "path", c.FullPath())
+	case errors.Is(err, ErrArchiverBusy) && strings.HasPrefix(c.FullPath(), "/api/v1/admin/archive/drive"):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeArchiveRunActive, "An archive or restore run is active; try again when it ends.", nil)
+	case errors.Is(err, ErrDriveUnsupported):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeDriveConnectDisabled, "The archive remote is not a Google Drive remote.", nil)
 	case errors.As(err, &invalid):
 		httpserver.WriteError(c, http.StatusUnprocessableEntity, httpserver.ErrorCodeValidationFailed, invalid.Error(),
 			[]httpserver.ErrorDetail{{Field: invalid.Field, Message: invalid.Message}})

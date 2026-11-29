@@ -34,6 +34,8 @@ type Config struct {
 	MediaBucket string
 	// WorkDir holds the dump file while it is uploaded or restored.
 	WorkDir string
+	// RcloneConfig is the rclone.conf path the Drive connection writes (ADR-0032).
+	RcloneConfig string
 	// StepTimeout bounds one step.
 	StepTimeout time.Duration
 }
@@ -139,6 +141,11 @@ func (s *Steps) measure(ctx context.Context, runID string) (map[string]any, erro
 	return result, nil
 }
 
+// progress returns a ProgressFunc that writes INFO lines into the run log of one step.
+func (s *Steps) progress(ctx context.Context, runID string, step archivewire.StepType) ProgressFunc {
+	return func(message string, fields map[string]any) { s.logs.Log(ctx, runID, step, "INFO", message, fields) }
+}
+
 // backupMongo dumps the database, uploads it, verifies the uploaded copy and prunes old backups.
 func (s *Steps) backupMongo(ctx context.Context, runID string, settings archivewire.Settings) (map[string]any, error) {
 	name := archivewire.BackupName(s.cfg.Database, s.now())
@@ -152,7 +159,7 @@ func (s *Steps) backupMongo(ctx context.Context, runID string, settings archivew
 	counter := &countingWriter{}
 	s.logs.Log(ctx, runID, archivewire.StepBackupMongo, "INFO", "mongodump started", map[string]any{"backup": name})
 	dumpErr := s.runner.Run(ctx, Command{Name: "mongodump", Args: []string{"--config=" + s.toolConfig, "--db=" + s.cfg.Database, "--gzip", "--archive"},
-		Stdout: io.MultiWriter(file, hash, counter)})
+		Stdout: io.MultiWriter(file, hash, counter), Stderr: newMongoProgress(s.progress(ctx, runID, archivewire.StepBackupMongo))})
 	if closeErr := file.Close(); dumpErr == nil && closeErr != nil {
 		dumpErr = fmt.Errorf("close dump file: %w", closeErr)
 	}
@@ -162,7 +169,7 @@ func (s *Steps) backupMongo(ctx context.Context, runID string, settings archivew
 	digest := hex.EncodeToString(hash.Sum(nil))
 	s.logs.Log(ctx, runID, archivewire.StepBackupMongo, "INFO", "dump written", map[string]any{"backup": name, "size_bytes": counter.n, "sha256": digest})
 	destination := JoinRemote(s.mongoDir(), name)
-	if err := s.rclone.CopyTo(ctx, local, destination); err != nil {
+	if err := s.rclone.CopyTo(ctx, local, destination, s.progress(ctx, runID, archivewire.StepBackupMongo)); err != nil {
 		return nil, fmt.Errorf("upload dump: %w", err)
 	}
 	// Read the uploaded copy back: the copy that matters is the one on the remote, not the local file.
@@ -239,7 +246,7 @@ func (s *Steps) ListBackups(ctx context.Context) ([]archivewire.Backup, error) {
 
 // backupMedia copies new media objects to the remote and checks that every local object is there.
 func (s *Steps) backupMedia(ctx context.Context, runID string) (map[string]any, error) {
-	copied, err := s.rclone.Copy(ctx, s.mediaSource(), s.mediaCopy())
+	copied, err := s.rclone.Copy(ctx, s.mediaSource(), s.mediaCopy(), s.progress(ctx, runID, archivewire.StepBackupMedia))
 	if err != nil {
 		return nil, fmt.Errorf("copy media: %w", err)
 	}
@@ -307,7 +314,7 @@ func (s *Steps) restoreMongo(ctx context.Context, runID string, params *archivew
 	local := filepath.Join(s.cfg.WorkDir, params.Backup)
 	defer s.removeLocal(ctx, runID, archivewire.StepRestoreMongo, local)
 	source := JoinRemote(s.mongoDir(), params.Backup)
-	if err := s.rclone.CopyTo(ctx, source, local); err != nil {
+	if err := s.rclone.CopyTo(ctx, source, local, s.progress(ctx, runID, archivewire.StepRestoreMongo)); err != nil {
 		return nil, fmt.Errorf("download backup: %w", err)
 	}
 	digest, err := fileSHA256(local)
@@ -323,7 +330,7 @@ func (s *Steps) restoreMongo(ctx context.Context, runID string, params *archivew
 	s.logs.Log(ctx, runID, archivewire.StepRestoreMongo, "INFO", "mongorestore started", map[string]any{"backup": params.Backup, "sha256": digest})
 	tail := &tailBuffer{limit: 64 << 10}
 	if err := s.runner.Run(ctx, Command{Name: "mongorestore", Args: []string{"--config=" + s.toolConfig, "--gzip", "--archive=" + local,
-		"--nsInclude=" + s.cfg.Database + ".*"}, Stderr: tail}); err != nil {
+		"--nsInclude=" + s.cfg.Database + ".*"}, Stderr: io.MultiWriter(tail, newMongoProgress(s.progress(ctx, runID, archivewire.StepRestoreMongo)))}); err != nil {
 		return nil, err
 	}
 	result := map[string]any{"backup": params.Backup, "sha256": digest}
@@ -349,7 +356,7 @@ func (s *Steps) restoreMedia(ctx context.Context, runID string, params *archivew
 		filters = append(filters, "--min-age", params.To.UTC().Format(time.RFC3339))
 		result["to"] = params.To.UTC()
 	}
-	copied, err := s.rclone.Copy(ctx, s.mediaCopy(), s.mediaSource(), filters...)
+	copied, err := s.rclone.Copy(ctx, s.mediaCopy(), s.mediaSource(), s.progress(ctx, runID, archivewire.StepRestoreMedia), filters...)
 	if err != nil {
 		return nil, fmt.Errorf("copy media back: %w", err)
 	}

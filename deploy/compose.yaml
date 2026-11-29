@@ -192,6 +192,10 @@ services:
       # Bearer token of non-human clients (the processor backtest CLI); at least 32 characters, empty disables it.
       SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
       ARCHIVER_URL: http://archiver:8080
+      # "Connect Google Drive" on System -> Archive (ADR-0032). Empty means the sign-in client above; its
+      # redirect URIs must include AUTH_PUBLIC_URL + /api/v1/admin/archive/drive/callback.
+      ARCHIVER_DRIVE_CLIENT_ID: ${ARCHIVER_DRIVE_CLIENT_ID:-}
+      ARCHIVER_DRIVE_CLIENT_SECRET: ${ARCHIVER_DRIVE_CLIENT_SECRET:-}
     depends_on:
       server-bootstrap:
         condition: service_completed_successfully

@@ -5097,3 +5097,7 @@ tr.scope-changed td { background: var(--primary-tint); }
 .archive-run { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
 .archive-run .row-actions { align-items:center; }
 tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
+.quota-bar { height:8px; border-radius:999px; background:var(--border); overflow:hidden; margin:4px 0 12px; }
+.quota-bar span { display:block; height:100%; background:var(--primary); }
+.archive-steps tbody tr { cursor:pointer; }
+.archive-steps .progress { color:var(--muted); font-variant-numeric:tabular-nums; }

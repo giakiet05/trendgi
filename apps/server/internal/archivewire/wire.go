@@ -263,3 +263,93 @@ type StorageStats struct {
 	Media  ObjectsSize `json:"media" bson:"media"`
 	Remote ObjectsSize `json:"remote" bson:"remote"`
 }
+
+// Drive error codes of the private API (ADR-0032).
+const (
+	// CodeDriveUnsupported means the archive remote is not a Google Drive remote.
+	CodeDriveUnsupported = "DRIVE_UNSUPPORTED"
+	// CodeInvalidDrive means a malformed Drive connection body.
+	CodeInvalidDrive = "INVALID_DRIVE"
+)
+
+// Remote kinds reported by DriveStatus.
+const (
+	// RemoteKindDrive is an rclone remote such as `gdrive:folder`; connecting from the dashboard applies.
+	RemoteKindDrive = "drive"
+	// RemoteKindLocal is a plain directory path (local stack, external disk).
+	RemoteKindLocal = "local"
+	// RemoteKindOther is an rclone remote of another type (S3, SFTP...), configured by hand.
+	RemoteKindOther = "other"
+)
+
+// Drive status problems reported by DriveStatus.Problem.
+const (
+	// DriveProblemTokenInvalid means Google refused the token (revoked or expired); reconnect.
+	DriveProblemTokenInvalid = "TOKEN_INVALID"
+	// DriveProblemUnreachable means rclone could not read the account for another reason.
+	DriveProblemUnreachable = "REMOTE_UNREACHABLE"
+)
+
+// DriveQuota is the storage of the connected account as `rclone about` reports it.
+type DriveQuota struct {
+	TotalBytes   *int64 `json:"total_bytes"`
+	UsedBytes    *int64 `json:"used_bytes"`
+	FreeBytes    *int64 `json:"free_bytes"`
+	TrashedBytes *int64 `json:"trashed_bytes"`
+}
+
+// DriveStatus is the body of `GET /internal/drive`.
+type DriveStatus struct {
+	// Kind is RemoteKindDrive, RemoteKindLocal or RemoteKindOther.
+	Kind string `json:"kind"`
+	// Remote is ARCHIVER_REMOTE, e.g. `gdrive:socitrend-archive`.
+	Remote string `json:"remote"`
+	// RemoteName is the rclone remote (the part before `:`), empty for a local path.
+	RemoteName string `json:"remote_name"`
+	// Configured is true when rclone.conf holds a section for RemoteName.
+	Configured bool `json:"configured"`
+	// Email is the Google account; empty when the remote was configured outside the dashboard.
+	Email string `json:"email"`
+	// ConnectedAt and ConnectedBy are recorded by a dashboard connection.
+	ConnectedAt *time.Time `json:"connected_at"`
+	ConnectedBy string     `json:"connected_by"`
+	// Quota is nil when the account could not be read.
+	Quota *DriveQuota `json:"quota"`
+	// Problem is empty, DriveProblemTokenInvalid or DriveProblemUnreachable.
+	Problem string `json:"problem"`
+	// CheckedAt is when the archiver asked rclone.
+	CheckedAt time.Time `json:"checked_at"`
+}
+
+// DriveConnection is the body of `PUT /internal/drive`: an OAuth token for the archive remote.
+type DriveConnection struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+	// Token is the rclone token JSON: access_token, token_type, refresh_token, expiry.
+	Token       DriveToken `json:"token"`
+	Email       string     `json:"email"`
+	ConnectedBy string     `json:"connected_by"`
+}
+
+// DriveToken is the OAuth token in the shape rclone stores in rclone.conf.
+type DriveToken struct {
+	AccessToken  string    `json:"access_token"`
+	TokenType    string    `json:"token_type"`
+	RefreshToken string    `json:"refresh_token"`
+	Expiry       time.Time `json:"expiry"`
+}
+
+// Validate checks the fields rclone needs to refresh the token.
+//
+// Returns an error naming the first missing field.
+func (c DriveConnection) Validate() error {
+	switch {
+	case c.ClientID == "" || c.ClientSecret == "":
+		return errors.New("client_id and client_secret are required")
+	case c.Token.RefreshToken == "":
+		return errors.New("token.refresh_token is required")
+	case c.Token.AccessToken == "":
+		return errors.New("token.access_token is required")
+	}
+	return nil
+}

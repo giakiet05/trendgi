@@ -22,6 +22,9 @@ func TestRoutesFollowRoles(t *testing.T) {
 		{http.MethodPost, "/api/v1/admin/archive/schedule/pause", auth.AccessAdmin},
 		{http.MethodPut, "/api/v1/admin/archive/settings", auth.AccessAdmin},
 		{http.MethodPost, "/api/v1/admin/archive/restore", auth.AccessAdmin},
+		{http.MethodGet, "/api/v1/admin/archive/drive", auth.AccessViewer},
+		{http.MethodPost, "/api/v1/admin/archive/drive/connect", auth.AccessAdmin},
+		{http.MethodDelete, "/api/v1/admin/archive/drive", auth.AccessAdmin},
 	}
 	for _, tc := range cases {
 		if got := auth.RequiredAccess(tc.method, tc.path); got != tc.want {

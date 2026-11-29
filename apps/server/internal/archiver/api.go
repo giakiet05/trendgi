@@ -19,16 +19,28 @@ type backupLister interface {
 	ListBackups(ctx context.Context) ([]archivewire.Backup, error)
 }
 
+// driveManager reads and changes the Google Drive connection of the archive remote (ADR-0032).
+type driveManager interface {
+	Status(ctx context.Context) archivewire.DriveStatus
+	Connect(connection archivewire.DriveConnection) error
+	Disconnect() (string, error)
+	Revoke(ctx context.Context, token string) error
+}
+
+// maxDriveBytes bounds a Drive connection body.
+const maxDriveBytes = 16 << 10
+
 // API serves the private job endpoints the server calls (never exposed outside the backend network).
 type API struct {
 	executor *Executor
 	backups  backupLister
+	drive    driveManager
 	logger   *slog.Logger
 }
 
 // NewAPI wires the handlers.
-func NewAPI(executor *Executor, backups backupLister, logger *slog.Logger) *API {
-	return &API{executor: executor, backups: backups, logger: logger}
+func NewAPI(executor *Executor, backups backupLister, drive driveManager, logger *slog.Logger) *API {
+	return &API{executor: executor, backups: backups, drive: drive, logger: logger}
 }
 
 // Handler returns the routes:
@@ -37,6 +49,9 @@ func NewAPI(executor *Executor, backups backupLister, logger *slog.Logger) *API 
 //	GET  /internal/jobs/{id}         job snapshot
 //	POST /internal/jobs/{id}/cancel  stop before the next step
 //	GET  /internal/backups           Mongo backups on the remote, newest first
+//	GET  /internal/drive             Drive connection status and quota
+//	PUT  /internal/drive             store an OAuth token for the archive remote (refused while a job runs)
+//	DELETE /internal/drive           remove it and revoke the refresh token
 //	GET  /healthz                    liveness
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -44,6 +59,9 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /internal/jobs/{id}", a.get)
 	mux.HandleFunc("POST /internal/jobs/{id}/cancel", a.cancel)
 	mux.HandleFunc("GET /internal/backups", a.listBackups)
+	mux.HandleFunc("GET /internal/drive", a.driveStatus)
+	mux.HandleFunc("PUT /internal/drive", a.connectDrive)
+	mux.HandleFunc("DELETE /internal/drive", a.disconnectDrive)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -102,11 +120,81 @@ func (a *API) listBackups(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	backups, err := a.backups.ListBackups(ctx)
 	if err != nil {
+		if r.Context().Err() != nil {
+			// The caller gave up (a dashboard refetch replaces the request); nothing went wrong here.
+			a.logger.DebugContext(r.Context(), "list backups abandoned by the caller", "error", err)
+			return
+		}
 		a.logger.WarnContext(r.Context(), "list backups failed", "error", err)
 		writeError(w, http.StatusBadGateway, archivewire.CodeRemoteFailed, "the archive remote could not be listed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": backups})
+}
+
+// driveStatus reports the connection with a bounded wait on `rclone about`.
+func (a *API) driveStatus(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	writeJSON(w, http.StatusOK, a.drive.Status(ctx))
+}
+
+// connectDrive stores the token while no job runs; the token never reaches a log line.
+func (a *API) connectDrive(w http.ResponseWriter, r *http.Request) {
+	var connection archivewire.DriveConnection
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxDriveBytes))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&connection); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, archivewire.CodeInvalidDrive, "malformed drive connection")
+		return
+	}
+	if err := connection.Validate(); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, archivewire.CodeInvalidDrive, err.Error())
+		return
+	}
+	err := a.executor.Exclusive(func() error { return a.drive.Connect(connection) })
+	switch {
+	case errors.Is(err, ErrBusy):
+		writeError(w, http.StatusConflict, archivewire.CodeWorkerBusy, "an archive job is running")
+	case errors.Is(err, ErrDriveUnsupported):
+		writeError(w, http.StatusConflict, archivewire.CodeDriveUnsupported, err.Error())
+	case err != nil:
+		a.logger.ErrorContext(r.Context(), "store drive connection failed", "error", err)
+		writeError(w, http.StatusInternalServerError, archivewire.CodeRemoteFailed, "the drive connection could not be stored")
+	default:
+		a.logger.InfoContext(r.Context(), "drive connected", "email", connection.Email, "connected_by", connection.ConnectedBy)
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		writeJSON(w, http.StatusOK, a.drive.Status(ctx))
+	}
+}
+
+// disconnectDrive removes the remote while no job runs, then revokes the refresh token at Google.
+func (a *API) disconnectDrive(w http.ResponseWriter, r *http.Request) {
+	var refresh string
+	err := a.executor.Exclusive(func() error {
+		var err error
+		refresh, err = a.drive.Disconnect()
+		return err
+	})
+	switch {
+	case errors.Is(err, ErrBusy):
+		writeError(w, http.StatusConflict, archivewire.CodeWorkerBusy, "an archive job is running")
+		return
+	case errors.Is(err, ErrDriveUnsupported):
+		writeError(w, http.StatusConflict, archivewire.CodeDriveUnsupported, err.Error())
+		return
+	case err != nil:
+		a.logger.ErrorContext(r.Context(), "remove drive connection failed", "error", err)
+		writeError(w, http.StatusInternalServerError, archivewire.CodeRemoteFailed, "the drive connection could not be removed")
+		return
+	}
+	if err := a.drive.Revoke(r.Context(), refresh); err != nil {
+		// The local token is gone either way; a token Google cannot revoke expires on its own.
+		a.logger.WarnContext(r.Context(), "revoke drive token failed", "error", err)
+	}
+	a.logger.InfoContext(r.Context(), "drive disconnected")
+	writeJSON(w, http.StatusOK, a.drive.Status(r.Context()))
 }
 
 // writeJSON writes a JSON body; an encoding failure can only be logged by the caller's server.

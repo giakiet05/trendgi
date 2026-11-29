@@ -18,7 +18,31 @@ are deleted, except images of posts that are evidence of open trends.
 
 The schedule starts **paused**, because nothing can reach Drive before the one-time setup below.
 
-## One-time setup: connect Google Drive (Kiệt, by hand)
+## Connect Google Drive from the dashboard (preferred, ADR-0032)
+
+**Purpose.** Same result as the manual setup below, without rclone on a laptop or a shell on the server:
+an admin clicks **Connect Google Drive** on System → Archive → Overview, approves the Google consent page,
+and the server hands the token to the archiver, which writes it into `rclone.conf`. The token never reaches
+MongoDB or a log line.
+
+**One-time preparation in Google Cloud Console** (the project of the sign-in OAuth client, or a separate one):
+
+1. *APIs & Services → Library*: enable **Google Drive API**.
+2. *Credentials → the OAuth client (Web application)*: add the redirect URI
+   `AUTH_PUBLIC_URL/api/v1/admin/archive/drive/callback`, for example
+   `https://socitrend.giakiet.io.vn/api/v1/admin/archive/drive/callback`, or
+   `http://localhost:3090/api/v1/admin/archive/drive/callback` for the local stack.
+3. *OAuth consent screen*: publishing status **In production**. In *Testing* refresh tokens expire after
+   7 days and backups stop every week. `drive.file` is not a sensitive scope, so Google needs no app review.
+4. The server uses `ARCHIVER_DRIVE_CLIENT_ID`/`ARCHIVER_DRIVE_CLIENT_SECRET`, or the sign-in client
+   (`AUTH_OIDC_CLIENT_ID`/`SECRET`) when they are empty, plus `AUTH_PUBLIC_URL`. Locally (`AUTH_MODE=off`) set
+   `AUTH_PUBLIC_URL=http://localhost:3090` and the client in `deploy/.env` to use the button.
+
+The Overview tab then shows the account, when and by whom it was connected, the Drive quota and problems
+(`TOKEN_INVALID` means reconnect). **Disconnect** removes the token from the archiver and revokes it at Google;
+backups already on Drive stay. Connecting is refused while an archive or restore run is active.
+
+## One-time setup: connect Google Drive by hand (fallback)
 
 **Purpose.** Give rclone inside the archiver container an OAuth token for Kiệt's personal Google Drive, so the
 archiver can write the archive folder. Done once per server; the token is refreshed automatically afterwards.

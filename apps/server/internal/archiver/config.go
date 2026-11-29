@@ -11,7 +11,7 @@ import (
 //
 // Required: MONGODB_URI, MONGODB_DATABASE, ARCHIVER_REMOTE. Optional: ARCHIVER_PORT (8080),
 // ARCHIVER_MEDIA_REMOTE (minio:), MEDIA_S3_BUCKET (thesis-media), ARCHIVER_WORK_DIR (/work),
-// ARCHIVER_STEP_TIMEOUT (6h).
+// ARCHIVER_STEP_TIMEOUT (6h), RCLONE_CONFIG (/config/rclone/rclone.conf).
 //
 // Errors: a missing required value or an unparsable optional one.
 func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
@@ -22,7 +22,8 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		return fallback
 	}
 	cfg := Config{MongoURI: get("MONGODB_URI", ""), Database: get("MONGODB_DATABASE", ""), Remote: get("ARCHIVER_REMOTE", ""),
-		MediaRemote: get("ARCHIVER_MEDIA_REMOTE", "minio:"), MediaBucket: get("MEDIA_S3_BUCKET", "thesis-media"), WorkDir: get("ARCHIVER_WORK_DIR", "/work")}
+		MediaRemote: get("ARCHIVER_MEDIA_REMOTE", "minio:"), MediaBucket: get("MEDIA_S3_BUCKET", "thesis-media"), WorkDir: get("ARCHIVER_WORK_DIR", "/work"),
+		RcloneConfig: get("RCLONE_CONFIG", "/config/rclone/rclone.conf")}
 	if cfg.MongoURI == "" || cfg.Database == "" {
 		return cfg, errors.New("MONGODB_URI and MONGODB_DATABASE are required")
 	}

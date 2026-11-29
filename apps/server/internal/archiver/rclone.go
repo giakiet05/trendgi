@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/archivewire"
 )
 
 // Object is one entry of `rclone lsjson`.
@@ -63,17 +65,22 @@ func (r Rclone) LsJSON(ctx context.Context, path string, recursive bool) ([]Obje
 }
 
 // CopyTo copies one file to an exact destination path; rclone verifies size and hash after the transfer.
-func (r Rclone) CopyTo(ctx context.Context, source, destination string) error {
-	return r.runner.Run(ctx, Command{Name: "rclone", Args: []string{"copyto", source, destination}})
+//
+// Parameters:
+//   - progress: receives rclone's periodic transfer stats; nil ignores them.
+func (r Rclone) CopyTo(ctx context.Context, source, destination string, progress ProgressFunc) error {
+	args := append([]string{"copyto", source, destination}, rcloneLogArgs()...)
+	return r.runner.Run(ctx, Command{Name: "rclone", Args: args, Stderr: &copyCounter{progress: progress}})
 }
 
 // Copy copies new and changed files from source to destination and returns how many were transferred.
 //
 // Parameters:
+//   - progress: receives rclone's periodic transfer stats; nil ignores them.
 //   - extra: additional flags such as filters (`--max-age 2026-11-01`).
-func (r Rclone) Copy(ctx context.Context, source, destination string, extra ...string) (int, error) {
-	args := append([]string{"copy", source, destination, "--use-json-log", "-v", "--stats", "0"}, extra...)
-	counter := &copyCounter{}
+func (r Rclone) Copy(ctx context.Context, source, destination string, progress ProgressFunc, extra ...string) (int, error) {
+	args := append(append([]string{"copy", source, destination}, rcloneLogArgs()...), extra...)
+	counter := &copyCounter{progress: progress}
 	err := r.runner.Run(ctx, Command{Name: "rclone", Args: args, Stderr: counter})
 	return counter.Count(), err
 }
@@ -122,11 +129,33 @@ func (r Rclone) Size(ctx context.Context, path string) (int64, int64, error) {
 	return size.Count, size.Bytes, nil
 }
 
-// copyCounter counts the "Copied" lines of rclone's JSON log on stderr.
+// About returns the storage of the account behind a remote (`rclone about remote: --json`).
+//
+// Errors: rclone failures; Google's refusal of the token appears as `invalid_grant` in the message.
+func (r Rclone) About(ctx context.Context, remote string) (archivewire.DriveQuota, error) {
+	var out bytes.Buffer
+	var quota archivewire.DriveQuota
+	if err := r.runner.Run(ctx, Command{Name: "rclone", Args: []string{"about", remote, "--json"}, Stdout: &out}); err != nil {
+		return quota, err
+	}
+	var about struct {
+		Total   *int64 `json:"total"`
+		Used    *int64 `json:"used"`
+		Free    *int64 `json:"free"`
+		Trashed *int64 `json:"trashed"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &about); err != nil {
+		return quota, fmt.Errorf("decode rclone about of %s: %w", remote, err)
+	}
+	return archivewire.DriveQuota{TotalBytes: about.Total, UsedBytes: about.Used, FreeBytes: about.Free, TrashedBytes: about.Trashed}, nil
+}
+
+// copyCounter counts the "Copied" lines of rclone's JSON log on stderr and forwards its stats lines.
 type copyCounter struct {
-	mu      sync.Mutex
-	pending []byte
-	count   int
+	mu       sync.Mutex
+	pending  []byte
+	count    int
+	progress ProgressFunc
 }
 
 // Write scans complete lines and keeps a partial last line for the next call.
@@ -142,8 +171,12 @@ func (c *copyCounter) Write(p []byte) (int, error) {
 			break // no newline yet: keep the partial line
 		}
 		consumed += len(line) + 1
-		if bytes.Contains(line, []byte(`"msg":"Copied (new)`)) || bytes.Contains(line, []byte(`"msg":"Copied (replaced`)) {
+		if isCopiedLine(line) {
 			c.count++
+		} else if c.progress != nil {
+			if fields, ok := rcloneProgressFields(line); ok {
+				c.progress("progress", fields)
+			}
 		}
 	}
 	c.pending = append([]byte(nil), c.pending[consumed:]...)

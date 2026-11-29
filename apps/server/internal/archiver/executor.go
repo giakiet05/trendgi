@@ -91,6 +91,18 @@ func (e *Executor) Submit(command archivewire.Command) (archivewire.Job, bool, e
 	return snapshot(job), true, nil
 }
 
+// Exclusive runs fn while no job runs and keeps new jobs from starting until fn returns.
+//
+// Errors: ErrBusy while a job runs, otherwise the error of fn.
+func (e *Executor) Exclusive(fn func() error) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.active != "" {
+		return ErrBusy
+	}
+	return fn()
+}
+
 // Get returns a job snapshot.
 //
 // Errors: ErrJobNotFound.

@@ -416,7 +416,11 @@ func TestHandler(t *testing.T) {
 	service, _, _, _, _ := newTestService(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	logs, _ := runlogs.NewHandler(stubLogs{}, logger)
-	handler, err := NewHandler(service, logs, logger)
+	drive, err := NewDriveService(&fakeDriveArchiver{}, nil, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewHandler(service, drive, logs, logger)
 	if err != nil {
 		t.Fatal(err)
 	}

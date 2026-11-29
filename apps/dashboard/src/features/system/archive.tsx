@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, CirclePause, CirclePlay, HardDriveDownload, Play, RotateCcw, Square } from 'lucide-react';
+import { CalendarClock, CirclePause, CirclePlay, HardDriveDownload, Play, RotateCcw } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { Badge, Button, CheckField, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
 import { TimelineChart } from '../../components/charts';
-import { LogViewer, useRunLog } from '../runs/run-log';
-import { activeRun, archiveApi, backupSteps, RESTORE_CONFIRMATION, stepNames, type ArchiveBackup, type ArchiveRun, type ArchiveSettings, type ArchiveSettingsInput, type ArchiveStep, type RestoreInput, type StorageStats } from '../../data/archive-api';
+import { archiveApi, backupSteps, RESTORE_CONFIRMATION, stepNames, type ArchiveBackup, type ArchiveSettings, type ArchiveSettingsInput, type ArchiveStep, type RestoreInput, type StorageStats } from '../../data/archive-api';
 import { bytes, date, elapsed, number } from '../../lib/format';
 import { useAuth } from '../../data/auth-api';
+import { useFilters } from '../../lib/hooks';
+import { DrivePanel, driveErrorMessages, driveQueryKey } from './archive-drive';
 
 /** What each backup step does, shown next to its checkbox. */
 const stepHints: Record<ArchiveStep, string> = {
@@ -20,25 +23,46 @@ const stepHints: Record<ArchiveStep, string> = {
 };
 
 /**
- * Archive and backup (plan v0.8 section 3.14): daily schedule and settings, run now, run history with logs,
- * storage over time, backups on the archive remote and a double-confirmed restore.
+ * Archive and backup (plan v0.8 section 3.14) in three tabs: Overview (Google Drive connection, schedule and
+ * settings, storage over time), Runs (run now and history; each run has its own page) and Restore (backups on
+ * the archive remote and a double-confirmed restore).
  *
  * ADMIN controls everything; VIEWER sees the same page read-only (plan 3.15, ADR-0030). The server enforces
  * the same split: GET routes need a viewer, every change needs an admin.
  */
 export function ArchivePage() {
-  const { mode } = usePreferences(), { isAdmin } = useAuth();
-  const [selected, setSelected] = useState<string | null>(null);
+  const { mode } = usePreferences(), { isAdmin } = useAuth(), filters = useFilters(), navigate = useNavigate();
+  const section = sections.includes(filters.params.get('section') as Section) ? filters.params.get('section') as Section : 'overview';
+  const openRun = (id: string) => { void navigate(`/admin/system/archive/runs/${encodeURIComponent(id)}`); };
   if (mode === 'demo') return <><PageHeading title="Archive" description="Backups of MongoDB and images to Google Drive."/><Notice>Archive runs on the server only; switch to live data in System → Settings.</Notice></>;
   return <>
     <PageHeading title="Archive" description="Daily backups of MongoDB and images to Google Drive, local image cleanup and restore. Kafka is not archived: every event is already stored in MongoDB."/>
-    {!isAdmin && <Notice>Read-only: only an ADMIN can run, cancel, pause, change settings or restore.</Notice>}
-    <div className="two-col"><SchedulePanel admin={isAdmin}/>{isAdmin && <RunNowPanel onStarted={setSelected}/>}</div>
-    <StoragePanel/>
-    <RunsPanel selected={selected} onSelect={setSelected} admin={isAdmin}/>
-    <BackupsPanel onStarted={setSelected} admin={isAdmin}/>
-    <RestoreGuide/>
+    {!isAdmin && <Notice>Read-only: only an ADMIN can run, cancel, pause, change settings, connect Drive or restore.</Notice>}
+    <DriveOutcome/>
+    <Tabs.Root value={section} onValueChange={value => filters.set('section', value === 'overview' ? '' : value)}>
+      <Tabs.List className="resource-tabs" aria-label="Archive sections">
+        <Tabs.Trigger value="overview">Overview</Tabs.Trigger><Tabs.Trigger value="runs">Runs</Tabs.Trigger><Tabs.Trigger value="restore">Restore</Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content value="overview"><DrivePanel admin={isAdmin}/><SchedulePanel admin={isAdmin}/><StoragePanel/></Tabs.Content>
+      <Tabs.Content value="runs">{isAdmin && <RunNowPanel onStarted={openRun}/>}<RunsPanel/></Tabs.Content>
+      <Tabs.Content value="restore"><BackupsPanel onStarted={openRun} admin={isAdmin}/><RestoreGuide/></Tabs.Content>
+    </Tabs.Root>
   </>;
+}
+
+/** Tabs of the archive page, kept in `?section=` so links can open one. */
+const sections = ['overview', 'runs', 'restore'] as const;
+type Section = typeof sections[number];
+
+/** Result of the Google Drive OAuth callback, read from `?drive=` / `?drive_error=` and dismissible. */
+function DriveOutcome() {
+  const filters = useFilters(), { mode } = usePreferences(), client = useQueryClient();
+  const connected = filters.params.get('drive') === 'connected', failure = filters.params.get('drive_error');
+  useEffect(() => { if (connected) void client.invalidateQueries({ queryKey: driveQueryKey(mode) }); }, [connected, client, mode]);
+  if (!connected && !failure) return null;
+  const dismiss = () => { filters.set(connected ? 'drive' : 'drive_error', ''); };
+  return <Notice>{connected ? 'Google Drive is connected. The next backup goes to this account.' : driveErrorMessages[failure ?? ''] ?? `Google Drive could not be connected (${failure}).`}
+    {' '}<button className="text-link" onClick={dismiss}>Dismiss</button></Notice>;
 }
 
 /** Shared query of the stored settings. */
@@ -141,44 +165,20 @@ export function storageSeries(items: StorageStats[]): { at: string; mongo: numbe
   return items.map(item => ({ at: item.at, mongo: mib(item.mongo.storage_bytes + item.mongo.index_bytes), media: mib(item.media.bytes), remote: mib(item.remote.bytes) }));
 }
 
-/** Run history; the selected run shows its steps and log below. */
-function RunsPanel({ selected, onSelect, admin }: { selected: string | null; onSelect: (id: string) => void; admin: boolean }) {
+/** Run history; each run opens its own page with steps, progress and log. */
+function RunsPanel() {
   const { mode } = usePreferences();
   const runs = useQuery({ queryKey: ['archive', mode, 'runs'], queryFn: ({ signal }) => archiveApi(mode).runs(signal) });
-  const current = runs.data?.find(run => run.id === selected) ?? runs.data?.[0];
-  return <Panel title="Runs" description="Newest first. Select a run to see its steps and log.">
-    <QueryState query={runs}>{runs.data?.length ? <>
-      <div className="table-wrap"><table><thead><tr><th>Created</th><th>Trigger</th><th>Steps</th><th>Status</th><th>Duration</th></tr></thead>
-        <tbody>{runs.data.map(run => <tr key={run.id} className={run.id === current?.id ? 'selected' : ''}>
-          <td><button className="text-link" onClick={() => onSelect(run.id)}>{date(run.created_at)}</button></td>
-          <td>{run.trigger === 'SCHEDULE' ? 'Schedule' : run.trigger === 'RESTORE' ? 'Restore' : 'Manual'}</td>
-          <td>{run.steps.map(step => stepNames[step]).join(', ')}</td>
-          <td><Badge value={run.status}/></td>
-          <td>{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
-        </tr>)}</tbody></table></div>
-      {current && <RunDetail run={current} admin={admin}/>}
-    </> : <p className="muted">No archive run yet.</p>}</QueryState>
+  return <Panel title="Runs" description="Newest first. Open a run to see its steps, progress and log.">
+    <QueryState query={runs}>{runs.data?.length ? <div className="table-wrap"><table><thead><tr><th>Created</th><th>Trigger</th><th>Steps</th><th>Status</th><th>Duration</th></tr></thead>
+      <tbody>{runs.data.map(run => <tr key={run.id}>
+        <td><Link className="text-link" to={`/admin/system/archive/runs/${encodeURIComponent(run.id)}`}>{date(run.created_at)}</Link></td>
+        <td>{run.trigger === 'SCHEDULE' ? 'Schedule' : run.trigger === 'RESTORE' ? 'Restore' : 'Manual'}</td>
+        <td>{run.steps.map(step => stepNames[step]).join(', ')}</td>
+        <td><Badge value={run.status}/></td>
+        <td>{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
+      </tr>)}</tbody></table></div> : <p className="muted">No archive run yet.</p>}</QueryState>
   </Panel>;
-}
-
-/** Steps, results and the live log of one run, with Cancel (admins) while it is active. */
-function RunDetail({ run, admin }: { run: ArchiveRun; admin: boolean }) {
-  const { mode } = usePreferences(), client = useQueryClient();
-  const active = activeRun(run);
-  const cancel = useMutation({ mutationFn: () => archiveApi(mode).cancel(run.id), onSuccess: () => { void client.invalidateQueries({ queryKey: ['archive'] }); } });
-  const log = useRunLog((after, limit, signal) => archiveApi(mode).logs(run.id, { after, limit }, signal), active, `${mode}:${run.id}`, run.id);
-  return <div className="archive-run">
-    <div className="row-actions">
-      <strong>Run {run.id}</strong><Badge value={run.status}/>
-      {active && admin && <Button variant="danger" busy={cancel.isPending} disabled={run.cancel_requested} onClick={() => cancel.mutate()}><Square size={14}/>{run.cancel_requested ? 'Stopping after this step…' : 'Cancel'}</Button>}
-    </div>
-    {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
-    <ErrorBox error={cancel.error}/>
-    <div className="table-wrap"><table><thead><tr><th>Step</th><th>Status</th><th>Duration</th><th>Result</th></tr></thead>
-      <tbody>{run.step_states.map(step => <tr key={step.type}><td>{stepNames[step.type]}</td><td><Badge value={step.status}/></td>
-        <td>{step.started_at ? elapsed(step.started_at, step.finished_at ?? null) : '—'}</td><td className="text-sm">{step.error ?? resultText(step.result)}</td></tr>)}</tbody></table></div>
-    <LogViewer lines={log.lines} error={log.error} loading={log.loading} active={active} fileName={`archive-${run.id}`} emptyText="No log line yet."/>
-  </div>;
 }
 
 /** Short summary of a step result. */
