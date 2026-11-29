@@ -2,7 +2,7 @@ import { v7 as uuid } from 'uuid';
 import { ApiError, queryString, request, requestPage } from './client';
 import { demoSnapshot, updateDemo } from './demo-store';
 import { isActiveRun, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
-import { normalizeKeyword, validateSeed } from '../lib/validation';
+import { invalid, normalizeKeyword, validateSeed } from '../lib/validation';
 import { configFingerprint } from '../lib/scraper-config';
 import type { RuntimeConfig, RunTargetScope } from './contracts';
 
@@ -73,6 +73,7 @@ const demo: ScraperApi = {
   saveConfig: async input => {
     const current=found(demoSnapshot().configs.find(c=>c.source===input.source),'SCRAPER_NOT_FOUND');
     if(current.revision!==input.revision)throw new ApiError('CONFIG_REVISION_CONFLICT','The configuration changed. Load the latest revision to compare.');
+    if(input.source==='news'&&input.schedule.target_scope==='KEYWORDS')invalid('schedule.target_scope','News has no keyword targets; use ALL or SEEDS');
     if(configFingerprint(current)===configFingerprint(input))return current;
     let result = input;
     updateDemo(state => { const current = found(state.configs.find(c => c.source === input.source), 'SCRAPER_NOT_FOUND'); if (current.revision !== input.revision) throw new ApiError('CONFIG_REVISION_CONFLICT', 'The configuration changed. Load the latest revision to compare.'); result = { ...structuredClone(input), revision: input.revision + 1, updated_at: new Date().toISOString() }; state.configs = state.configs.map(c => c.source === input.source ? result : c); });

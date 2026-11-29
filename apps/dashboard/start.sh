@@ -13,6 +13,12 @@ if printf '%s' "$API_UPSTREAM" | LC_ALL=C grep -q '[^A-Za-z0-9:/._-]'; then
   printf '%s\n' 'API_UPSTREAM contains unsupported URL characters' >&2
   exit 1
 fi
-printf 'window.__DASHBOARD_CONFIG__ = { dataMode: "%s" };\n' "$APP_DATA_MODE" > /tmp/dashboard-config.js
+APP_VERSION="${APP_VERSION:-dev}"
+# The version is written into JavaScript, so only tag-like characters are allowed.
+if printf '%s' "$APP_VERSION" | LC_ALL=C grep -q '[^A-Za-z0-9._+-]'; then
+  printf '%s\n' 'APP_VERSION contains unsupported characters' >&2
+  exit 1
+fi
+printf 'window.__DASHBOARD_CONFIG__ = { dataMode: "%s", version: "%s" };\n' "${APP_DATA_MODE:-hybrid}" "$APP_VERSION" > /tmp/dashboard-config.js
 envsubst '${API_UPSTREAM}' < /app/nginx.conf.template > /tmp/dashboard-nginx.conf
 exec nginx -c /tmp/dashboard-nginx.conf -g 'daemon off;'

@@ -8,6 +8,9 @@ type Schedule struct {
 	Timezone        string `bson:"timezone"`
 	AnchorTime      string `bson:"anchor_time"`
 	IntervalMinutes int    `bson:"interval_minutes"`
+	// TargetScope selects the target groups each scheduled run polls; empty (configs saved before
+	// v0.8) means ALL.
+	TargetScope RunTargetScope `bson:"target_scope,omitempty"`
 }
 
 // RuntimeOverrides contains optional source-specific runtime settings.

@@ -93,6 +93,34 @@ class HttpBackendTest(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 HttpBackend(url)
 
+    def test_sends_service_token_as_bearer(self) -> None:
+        """Admin routes need sign-in, so the CLI authenticates with SERVER_SERVICE_TOKEN."""
+
+        from unittest import mock
+
+        sent = {}
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def read(self):
+                return b'{"data": {"ok": true}}'
+
+        def fake_urlopen(request, timeout):
+            sent.update(request.headers)
+            return Response()
+
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            HttpBackend("http://server:8080", token="secret-token")._request("GET", "/api/v1/admin/pipeline/runs")
+            self.assertEqual(sent.get("Authorization"), "Bearer secret-token")
+            sent.clear()
+            HttpBackend("http://server:8080")._request("GET", "/api/v1/admin/pipeline/runs")
+            self.assertNotIn("Authorization", sent)
+
 
 if __name__ == "__main__":
     unittest.main()

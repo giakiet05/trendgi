@@ -44,6 +44,9 @@ func RegisterRoutes(pipeline, scrapers *gin.RouterGroup, h *Handler) error {
 	return nil
 }
 
+// ListFor returns the log endpoint of one run kind, for modules that register their own run routes.
+func (h *Handler) ListFor(kind string) gin.HandlerFunc { return h.list(kind) }
+
 // list returns the handler for one run kind.
 func (h *Handler) list(kind string) gin.HandlerFunc {
 	return func(c *gin.Context) {

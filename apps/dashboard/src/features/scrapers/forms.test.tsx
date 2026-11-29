@@ -24,6 +24,17 @@ describe('source-specific forms',()=>{
 });
 
 describe('config editing',()=>{
+  it('saves the schedule target scope and offers News no keyword scope',async()=>{
+    const user=userEvent.setup();
+    const {unmount}=mount(<ConfigForm config={structuredClone(demoSnapshot().configs.find(c=>c.source==='threads')!)}/>);
+    await user.selectOptions(screen.getByLabelText('Collect targets'),'KEYWORDS');
+    await user.click(screen.getByRole('button',{name:'Save configuration'}));
+    await waitFor(()=>expect(demoSnapshot().configs.find(c=>c.source==='threads')?.schedule.target_scope).toBe('KEYWORDS'));
+    unmount();
+    mount(<ConfigForm config={structuredClone(demoSnapshot().configs.find(c=>c.source==='news')!)}/>);
+    expect(screen.queryByLabelText('Collect targets')).not.toBeInTheDocument();
+    expect(screen.getByText(/Keyword collection is unavailable/)).toBeInTheDocument();
+  });
   it('saves collection off explicitly and restores inheritance without losing false',async()=>{
     const user=userEvent.setup(),config=structuredClone(demoSnapshot().configs.find(c=>c.source==='youtube')!);
     mount(<ConfigForm config={config}/>);

@@ -1,5 +1,7 @@
 # Raw post text is exported only for annotation; IDs, labels and manifests are the committed artifacts.
 sets/*/texts.jsonl
 sets/*/review.csv
+sets/*/review-key.csv
+sets/*/.work/
 __pycache__/
 sets/*/review-short.csv

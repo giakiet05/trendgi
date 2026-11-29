@@ -16,7 +16,7 @@ import { runLogsApi } from '../../data/run-logs-api';
 import { LogViewer, useRunLog } from '../runs/run-log';
 import { devToolsApi } from '../../data/devtools-api';
 import { useDevMode } from '../../data/system-api';
-import { useNow } from '../../data/live-events';
+import { fallbackPollInterval, useLiveState, useNow } from '../../data/live-events';
 import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
@@ -57,9 +57,15 @@ const counterNames: Record<string, string> = {
   llm_cache_hits: 'LLM answers from cache',
   documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', topics_created: 'New topics', topics_matched: 'Matched topics', candidate_topics: 'Candidate topics',
   keyword_tokens_segmented: 'Documents segmented for keywords', clusters_guarded: 'Merged clusters split back', topics_kept_by_guard: 'Topics kept by the merge guard',
+  validity_points: 'Points scored for validity', silhouette_milli: 'Silhouette (cosine, embeddings)', silhouette_reduced_milli: 'Silhouette (reduced space)', dbcv_milli: 'DBCV (reduced space)',
   topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
   trends_analyzed: 'Trends analyzed', trends_reused: 'Trend analyses reused',
 };
+/** Display a counter; `*_milli` counters are scores sent as integers times 1000. */
+function counterValue(key: string, value: number): string {
+  return key.endsWith('_milli') ? (value / 1000).toFixed(3) : number(value);
+}
+
 /** Human label for a counter, including per-reason rejection counters. */
 function counterName(key: string): string {
   if (counterNames[key]) return counterNames[key];
@@ -220,7 +226,9 @@ function StartActions({ disabled }: { disabled: boolean }) {
 /** CI-style view of one run with controls and step details. */
 export function PipelineRunPage() {
   const { id = '' } = useParams(), { mode } = usePreferences();
-  const query = useQuery({ queryKey: ['pipeline', mode, 'run', id], queryFn: ({ signal }) => pipelineApi(mode).run(id, signal) });
+  const live = useLiveState();
+  const query = useQuery({ queryKey: ['pipeline', mode, 'run', id], queryFn: ({ signal }) => pipelineApi(mode).run(id, signal),
+    refetchInterval: current => fallbackPollInterval(isActiveRun(current.state.data?.status), live) });
   const run = query.data;
   return <>
     <BackLink to="/admin/processing">Processing runs</BackLink>
@@ -388,27 +396,20 @@ export function RunParameters({ run }: { run: PipelineRun }) {
   </Panel>;
 }
 
-/** Steps as lanes of arrows, top to bottom; an elbow leads from the end of a lane to the start of the next. */
+/** Steps as lanes of arrows, one stage after another top to bottom; long stages wrap onto further lanes. */
 function RunGraph({ run, onOpen }: { run: PipelineRun; onOpen: (step: string) => void }) {
-  const lanes = run.stages.flatMap(stage => stage.steps.length
-    ? chunks(stage.steps, LANE_SIZE).map((steps, part) => ({ stage: stage.name, part, steps }))
-    : [{ stage: stage.name, part: 0, steps: [] as PipelineStep[] }]);
   return <div className="run-graph">{run.stages.map(stage => <section key={stage.name} aria-label={stageNames[stage.name]}>
-    {lanes.filter(lane => lane.stage === stage.name).map(lane => { const position = lanes.indexOf(lane), before = lanes[position - 1]?.steps.at(-1);
-      return <div key={`${lane.stage}-${lane.part}`}>
-        {position > 0 && <div className="graph-turn" aria-hidden="true"><span className={before?.status === 'COMPLETED' ? 'done' : ''}><i/></span></div>}
-        <div className="graph-lane">
-          <div className="graph-lane-label">{stageNames[lane.stage]}{lane.steps[0] && laneSubtitles[lane.steps[0].name] && <span>{laneSubtitles[lane.steps[0].name]}</span>}
-            {lane.steps.length > 0 && <span>{lane.steps.filter(s => s.status === 'COMPLETED').length}/{lane.steps.length} done</span>}</div>
-          {lane.steps.length ? <div className="graph-row">{lane.steps.map((step, i) => <Fragment key={step.name}>
-            {i > 0 && <GraphArrow done={lane.steps[i - 1].status === 'COMPLETED'}/>}
-            <button type="button" title={stepDescriptions[step.name]} className={`ci-step ${toneOf(step.status)}`} onClick={() => onOpen(step.name)}>
-              <StepStatusIcon status={step.status}/><span className="ci-step-title">{stepLabel(step.name)}</span>
-              <small>{step.attempts.length > 1 ? `Attempt ${step.attempts.length} · ` : ''}{stepDuration(step) || statusLabel(step.status)}</small>
-            </button>
-          </Fragment>)}</div> : <p className="muted">Not configured on the server (PROCESSING_ENABLED is false when this run was created).</p>}
-        </div>
-      </div>; })}
+    {(stage.steps.length ? chunks(stage.steps, LANE_SIZE) : [[] as PipelineStep[]]).map((steps, part) => <div key={part} className="graph-lane">
+      <div className="graph-lane-label">{stageNames[stage.name]}{steps[0] && laneSubtitles[steps[0].name] && <span>{laneSubtitles[steps[0].name]}</span>}
+        {steps.length > 0 && <span>{steps.filter(s => s.status === 'COMPLETED').length}/{steps.length} done</span>}</div>
+      {steps.length ? <div className="graph-row">{steps.map((step, i) => <Fragment key={step.name}>
+        {i > 0 && <GraphArrow done={steps[i - 1].status === 'COMPLETED'}/>}
+        <button type="button" title={stepDescriptions[step.name]} className={`ci-step ${toneOf(step.status)}`} onClick={() => onOpen(step.name)}>
+          <StepStatusIcon status={step.status}/><span className="ci-step-title">{stepLabel(step.name)}</span>
+          <small>{step.attempts.length > 1 ? `Attempt ${step.attempts.length} · ` : ''}{stepDuration(step) || statusLabel(step.status)}</small>
+        </button>
+      </Fragment>)}</div> : <p className="muted">Not configured on the server (PROCESSING_ENABLED is false when this run was created).</p>}
+    </div>)}
   </section>)}</div>;
 }
 
@@ -441,7 +442,7 @@ function StepView({ run, step, index, total, onMove }: { run: PipelineRun; step:
       </div>
     </header>
     <div className="step-counters" aria-label="Counters">
-      {counts ? Object.entries(counts).map(([key, value]) => <span key={key} className="step-counter"><strong>{number(value)}</strong>{counterName(key)}</span>)
+      {counts ? Object.entries(counts).map(([key, value]) => <span key={key} className="step-counter"><strong>{counterValue(key, value)}</strong>{counterName(key)}</span>)
         : <span className="muted">{last ? 'Counters appear when the step reports progress.' : 'Not started: the step runs after the previous step completes and the run is not paused.'}</span>}
       {last?.progress && !last.counts && <span className="muted">Live progress</span>}
     </div>

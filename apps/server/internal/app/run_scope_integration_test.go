@@ -63,7 +63,7 @@ func TestAppScopedRunFlow(t *testing.T) {
 	defer private.Close()
 	scrapers := config.DefaultScraperConfig()
 	scrapers.ThreadsURL = private.URL
-	application, err := New(config.Config{Environment: config.EnvironmentTest, HTTP: config.HTTPConfig{ReadinessTimeout: time.Second, ShutdownTimeout: time.Second}, MongoDB: config.MongoDBConfig{URI: uri, Database: fmt.Sprintf("trend_scope_http_test_%d", time.Now().UnixNano()), ConnectTimeout: time.Second, OperationTimeout: 5 * time.Second, MaxPoolSize: 5}, Scrapers: scrapers, Processor: config.DefaultProcessorConfig()}, testLogger())
+	application, err := New(config.Config{Environment: config.EnvironmentTest, Auth: config.AuthConfig{Mode: config.AuthModeOff}, HTTP: config.HTTPConfig{ReadinessTimeout: time.Second, ShutdownTimeout: time.Second}, MongoDB: config.MongoDBConfig{URI: uri, Database: fmt.Sprintf("trend_scope_http_test_%d", time.Now().UnixNano()), ConnectTimeout: time.Second, OperationTimeout: 5 * time.Second, MaxPoolSize: 5}, Scrapers: scrapers, Processor: config.DefaultProcessorConfig()}, testLogger())
 	if err != nil {
 		t.Fatal(err)
 	}

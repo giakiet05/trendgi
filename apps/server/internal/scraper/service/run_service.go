@@ -106,21 +106,22 @@ func (s *RunService) CreateManual(ctx context.Context, source model.Source, comm
 	return s.create(ctx, source, commandID, scope, model.TriggerManual, nil)
 }
 
-// CreateScheduled starts the ALL-target run of one schedule slot under a fresh command ID.
+// CreateScheduled starts the run of one schedule slot under a fresh command ID.
 //
 // Parameters:
 //   - source: scraper to run.
 //   - slot: due time of the schedule slot, stored as `scheduled_for`.
+//   - scope: target groups to poll, from the schedule; empty means ALL.
 //
 // Returns the run and whether it was created, or the same errors as CreateManual
 // (ErrScraperRunAlreadyActive when another run of the source is unfinished).
-func (s *RunService) CreateScheduled(ctx context.Context, source model.Source, slot time.Time) (model.ScraperRun, bool, error) {
+func (s *RunService) CreateScheduled(ctx context.Context, source model.Source, slot time.Time, scope model.RunTargetScope) (model.ScraperRun, bool, error) {
 	commandID, err := uuid.NewV7()
 	if err != nil {
 		return model.ScraperRun{}, false, fmt.Errorf("generate scheduled command ID: %w", err)
 	}
 	slot = slot.UTC()
-	return s.create(ctx, source, commandID.String(), model.RunTargetsAll, model.TriggerScheduled, &slot)
+	return s.create(ctx, source, commandID.String(), scope.Effective(), model.TriggerScheduled, &slot)
 }
 
 // create validates, freezes targets and dispatches a run with the given origin.

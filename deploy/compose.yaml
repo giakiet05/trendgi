@@ -72,6 +72,9 @@ x-processing-environment: &processing-environment
   # Merge guard (v0.7 T5, ADR-0026): backtests bt-66k-v07r5/r6 cut swallowed topics by ~30% at 30 posts / 0.3.
   PROCESSING_TOPIC_GUARD_MIN_ITEMS: "30"
   PROCESSING_TOPIC_GUARD_MIN_SHARE: "0.3"
+  # Encoder profile seeded into the processing configuration (trend_contracts/embedding_profiles.json);
+  # change it later in the dashboard form. Empty leaves the worker default.
+  PROCESSING_EMBEDDING_PROFILE: "e5-large"
   # Query relevance gate: keyword-search results whose centered cosine to their query is below this
   # value skip clustering. Chosen on experiments/ground-truth (T = 2026-11-05); empty disables the gate.
   PROCESSING_QUERY_RELEVANCE_MIN: "0.21"
@@ -111,13 +114,9 @@ x-processing-environment: &processing-environment
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.
+  # The model itself is an embedding profile (trend_contracts/embedding_profiles.json) chosen per run in the
+  # processing configuration; the processor rejects the retired EMBEDDING_MODEL/REVISION/PROMPT/MAX_SEQ_LENGTH.
   EMBEDDING_PROVIDER: "modal"
-  EMBEDDING_MODEL: "intfloat/multilingual-e5-large-instruct"
-  # Pinned model commit; vectors of different revisions are never mixed.
-  EMBEDDING_REVISION: "274baa43b0e13e37fafa6428dbc7938e62e5c439"
-  # Single quotes keep the literal \n, which the processor decodes to a newline.
-  EMBEDDING_PROMPT: 'Instruct: Identify the main topic or event of the given Vietnamese text\nQuery: '
-  EMBEDDING_MAX_SEQ_LENGTH: "512"
   EMBEDDING_BATCH_SIZE: "32"
   EMBEDDING_CHUNK_SIZE: "1024"
   EMBEDDING_MODAL_APP: "trend-embed"
@@ -169,6 +168,9 @@ services:
       # System mode (ADR-0020): "dev" exposes development-only features (backtest series). Deploy runs
       # production; compose.dev.yaml makes the local stack dev.
       APP_MODE: ${APP_MODE:-production}
+      # Release shown in the dashboard footer: CI only retags images on v* tags, so the version comes from
+      # Coolify's TAG at runtime rather than being baked into the build.
+      APP_VERSION: ${TAG:-main}
       MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user (deploy/scripts/provision-server.js) and set SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
       MONGODB_CONNECT_TIMEOUT: 10s
@@ -179,6 +181,17 @@ services:
       SCRAPER_NEWS_URL: http://news-scraper:8000
       SCRAPER_FACEBOOK_URL: http://facebook-scraper:8000
       PROCESSOR_URL: http://processor:8000
+      # Dashboard sign-in (plan v0.8 3.15, ADR-0030): OIDC with Google by default. The callback is
+      # AUTH_PUBLIC_URL + /api/v1/auth/callback and must be registered on the OAuth client.
+      AUTH_MODE: ${AUTH_MODE:-oidc}
+      AUTH_OIDC_ISSUER: ${AUTH_OIDC_ISSUER:-https://accounts.google.com}
+      AUTH_OIDC_CLIENT_ID: ${AUTH_OIDC_CLIENT_ID:-}
+      AUTH_OIDC_CLIENT_SECRET: ${AUTH_OIDC_CLIENT_SECRET:-}
+      AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-}
+      AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
+      # Bearer token of non-human clients (the processor backtest CLI); at least 32 characters, empty disables it.
+      SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
+      ARCHIVER_URL: http://archiver:8080
     depends_on:
       server-bootstrap:
         condition: service_completed_successfully
@@ -205,6 +218,7 @@ services:
     restart: unless-stopped
     environment:
       APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
+      APP_VERSION: ${TAG:-main}
       API_UPSTREAM: http://server:8080
     ports: ["127.0.0.1:${DASHBOARD_PORT:-3090}:3000"]
     depends_on:
@@ -227,6 +241,8 @@ services:
       # Modal (EMBEDDING_PROVIDER=modal): the token pair from `modal token new` / ~/.modal.toml.
       MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:?Set MODAL_TOKEN_ID (Modal token for the embedding and OCR apps)}
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}
+      # Sent by `trend-processor backtest`, which calls the server's admin API.
+      SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
       # ANALYZE_TOPICS / ANALYZE_TRENDS; empty makes those steps fail when LLM_PROVIDER=openai.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # EXTRACT_OCR reads archived images with a read-only key; empty is fine while OCR_PROVIDER is empty.
@@ -239,6 +255,44 @@ services:
     expose: ["8000"]
     # Lets a running job be interrupted and Spark stop cleanly before Docker kills the container.
     stop_grace_period: 90s
+    networks: [backend, infra]
+
+  # Archive and backup (plan v0.8 section 3.14, ADR-0031): the server dispatches daily jobs (MongoDB dump,
+  # media copy, optional local media cleanup) and restores over this private API. The archive lives on
+  # Google Drive through rclone; the OAuth token is created once with `rclone config` (docs/archive-runbook.md)
+  # and kept in the archiver-rclone volume. Schedules start paused until that is done.
+  archiver:
+    image: ghcr.io/giakiet05/thesis-archiver:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      # The server's MongoDB user (readWrite on the application database) is enough to dump and restore.
+      MONGODB_URI: ${ARCHIVER_MONGODB_URI:-${SERVER_MONGODB_URI:?Set SERVER_MONGODB_URI}}
+      MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
+      # rclone path of the archive: <remote>:<folder> from `rclone config`.
+      ARCHIVER_REMOTE: ${ARCHIVER_REMOTE:-gdrive:socitrend-archive}
+      ARCHIVER_MEDIA_REMOTE: "minio:"
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+      # The media storage as the rclone remote "minio", defined here instead of in rclone.conf. The
+      # scrapers' read-write key: backup reads, cleanup deletes and restore writes objects.
+      RCLONE_CONFIG_MINIO_TYPE: s3
+      RCLONE_CONFIG_MINIO_PROVIDER: Minio
+      RCLONE_CONFIG_MINIO_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://minio:9000}
+      RCLONE_CONFIG_MINIO_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      RCLONE_CONFIG_MINIO_ACCESS_KEY_ID: ${MEDIA_S3_ACCESS_KEY_ID:?Set MEDIA_S3_ACCESS_KEY_ID}
+      RCLONE_CONFIG_MINIO_SECRET_ACCESS_KEY: ${MEDIA_S3_SECRET_ACCESS_KEY:?Set MEDIA_S3_SECRET_ACCESS_KEY}
+    volumes:
+      # rclone.conf with the Drive token (refreshed by rclone, so writable).
+      - archiver-rclone:/config/rclone
+      # The MongoDB dump while it is uploaded or restored: needs free space about the size of one dump.
+      - archiver-work:/work
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    # A running step is interrupted on stop; the server marks that run failed (ARCHIVER_LOST_JOB).
+    stop_grace_period: 30s
     networks: [backend, infra]
 
   news-scraper:
@@ -344,6 +398,8 @@ services:
     networks: [backend, infra]
 
 volumes:
+  archiver-rclone:
+  archiver-work:
   news-tmp:
   threads-session:
   threads-tmp:
@@ -354,7 +410,7 @@ volumes:
   facebook-tmp:
 
 networks:
-  # App-to-app traffic (server -> processor and scrapers, dashboard -> server).
+  # App-to-app traffic (server -> processor, scrapers and archiver, dashboard -> server).
   backend:
     driver: bridge
   # Shared with the infrastructure, which joins it with the aliases mongodb, kafka and minio, so

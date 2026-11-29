@@ -69,6 +69,7 @@ erDiagram
         string schedule_timezone
         time schedule_anchor_time
         int schedule_interval_minutes
+        string schedule_target_scope
         object runtime_overrides
         int revision
         datetime created_at
@@ -307,6 +308,7 @@ One document per scraper source.
 | `schedule.timezone` | string | Yes | IANA timezone | Timezone used to interpret the daily anchor. |
 | `schedule.anchor_time` | string | Yes | `HH:mm` | First scheduled time of each local day. |
 | `schedule.interval_minutes` | int | Yes | `> 0` | Minutes between scheduled polls. |
+| `schedule.target_scope` | string | No | `ALL`, `SEEDS`, `KEYWORDS`; missing means `ALL`; News never `KEYWORDS` | Target groups each scheduled run polls. |
 | `runtime_overrides` | object or null | No | Default `null`; no secrets | Optional values sent to the scraper; omitted values use scraper defaults. |
 | `revision` | int | Yes | Starts at `1`; increases on change | Configuration revision recorded by scraper runs. |
 | `created_at` | date | Yes | UTC; immutable | Creation time. |

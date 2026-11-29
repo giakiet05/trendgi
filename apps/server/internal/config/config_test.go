@@ -21,6 +21,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Mode != ModeProduction {
 		t.Fatalf("expected production mode by default, got %q", cfg.Mode)
 	}
+	if cfg.Version != "dev" {
+		t.Fatalf("expected version dev by default, got %q", cfg.Version)
+	}
 	if cfg.HTTP.Port != 8080 {
 		t.Fatalf("expected port 8080, got %d", cfg.HTTP.Port)
 	}
@@ -57,6 +60,7 @@ func TestLoadOverrides(t *testing.T) {
 	values := requiredMongoValues()
 	values[envAppEnvironment] = " Production "
 	values[envAppMode] = " Dev "
+	values[envAppVersion] = " v0.8.0 "
 	values[envHTTPPort] = "9090"
 	values[envReadHeaderTimeout] = "3s"
 	values[envIdleTimeout] = "45s"
@@ -73,6 +77,9 @@ func TestLoadOverrides(t *testing.T) {
 
 	if cfg.Mode != ModeDev {
 		t.Fatalf("expected dev mode, got %q", cfg.Mode)
+	}
+	if cfg.Version != "v0.8.0" {
+		t.Fatalf("expected version v0.8.0, got %q", cfg.Version)
 	}
 	if cfg.Environment != EnvironmentProduction {
 		t.Fatalf("expected production environment, got %q", cfg.Environment)
@@ -168,11 +175,15 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 	}
 }
 
-// requiredMongoValues returns the minimum persistence configuration for tests.
+// requiredMongoValues returns the minimum configuration for tests: persistence plus OIDC sign-in.
 func requiredMongoValues() map[string]string {
 	return map[string]string{
-		envMongoDBURI:      "mongodb://mongodb:27017",
-		envMongoDBDatabase: "trend_detection",
+		envMongoDBURI:                "mongodb://mongodb:27017",
+		envMongoDBDatabase:           "trend_detection",
+		"AUTH_OIDC_CLIENT_ID":        "client",
+		"AUTH_OIDC_CLIENT_SECRET":    "secret",
+		"AUTH_PUBLIC_URL":            "https://trends.example.org",
+		"AUTH_BOOTSTRAP_ADMIN_EMAIL": "admin@example.org",
 	}
 }
 

@@ -92,6 +92,9 @@ type Topic struct {
 	LifecycleStatus *string `json:"lifecycle_status"`
 	// JoinedClusters counts the extra clusters of the latest run that joined the topic (split parts, v0.7 round 3).
 	JoinedClusters int64 `json:"joined_clusters"`
+	// EmbeddingModel is the readable `model@revision` whose vectors the topic's centroid uses (plan v0.8 3.18);
+	// null for topics created before v0.8 until backfill-embedding-model runs.
+	EmbeddingModel *string `json:"embedding_model"`
 }
 
 // TopicAnalysis is the LLM view of a topic: a Vietnamese name, detailed summary and key points (Responses API)

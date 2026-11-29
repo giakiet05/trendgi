@@ -14,12 +14,14 @@ const series = { id: 's1', name: 'nov-week', from: '2026-11-01T00:00:00Z', to: '
 const preview = { id: '', requested_at: '2026-11-23T00:00:00Z', target: 'latest', at: null, reason: '', partitions: [{ topic: 'raw-news', partition: 0, low: 0, high: 50, before: 10, after: 50 }] };
 
 /** Answer backend calls by path; records every request for assertions. */
-function backend(mode: 'dev' | 'production') {
+function backend(mode: 'dev' | 'production', version = 'v0.8.0') {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
-    const data = url.startsWith('/api/v1/admin/system/info') ? { mode }
+    const data = url.startsWith('/api/v1/auth/me') ? { principal: { email: 'admin@example.org', role: 'ADMIN', kind: 'user' } }
+      : url.startsWith('/api/v1/admin/system/info') ? { mode, version }
       : url.includes('/backtests') ? (init?.method === 'POST' ? series : [series])
+        : url.endsWith('/pipeline/config') ? { revision: 3, fields: [{ key: 'embedding_profile', group: 'embedding', label: 'Embedding profile', description: '', kind: 'enum', options: ['bge-m3', 'e5-large'] }], values: { embedding_profile: 'e5-large' } }
         : url.includes('/offset-resets') ? (init?.method === 'POST' ? preview : [])
           : {};
     return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
@@ -37,6 +39,26 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.setItem('thesis.dashboard.mode', 'hybrid');
   setAnalyticsNamespace(null);
+});
+
+describe('release version', () => {
+  it('shows the dashboard version and flags a server on another release', async () => {
+    window.__DASHBOARD_CONFIG__ = { dataMode: 'hybrid', version: 'v0.8.0' };
+    backend('production', 'v0.7.2');
+    render(<AppProviders><MemoryRouter initialEntries={['/admin']}><Routes><Route element={<AppLayout/>}><Route path="/admin" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
+    expect((await screen.findAllByText('· server v0.7.2'))[0].closest('.sidebar-footer')).toHaveClass('version-mismatch');
+    window.__DASHBOARD_CONFIG__ = undefined;
+  });
+
+  it('shows one version when dashboard and server match', async () => {
+    window.__DASHBOARD_CONFIG__ = { dataMode: 'hybrid', version: 'v0.8.0' };
+    backend('production', 'v0.8.0');
+    render(<AppProviders><MemoryRouter initialEntries={['/admin']}><Routes><Route element={<AppLayout/>}><Route path="/admin" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
+    const footer = screen.getAllByText('Version v0.8.0')[0].closest('.sidebar-footer');
+    await waitFor(() => expect(footer).toHaveAttribute('title', 'Dashboard v0.8.0 · server v0.8.0'));
+    expect(footer).not.toHaveClass('version-mismatch');
+    window.__DASHBOARD_CONFIG__ = undefined;
+  });
 });
 
 describe('system mode', () => {
@@ -58,7 +80,7 @@ describe('system mode', () => {
     await waitFor(() => expect(calls.some(call => call.url === '/api/v1/admin/system/info')).toBe(true));
     expect(screen.queryByText('DEV')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Backtests/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Runs/ })).toHaveAttribute('href', '/admin/processing');
+    expect(await screen.findByRole('link', { name: /Runs/ })).toHaveAttribute('href', '/admin/processing');
   });
 
   it('selects a backtest series from ?namespace= on the user pages', async () => {
@@ -135,6 +157,22 @@ describe('backtests page', () => {
     expect(screen.getByText(/^5 runs/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
     await waitFor(() => expect(calls.some(call => call.url === '/api/v1/admin/pipeline/backtests' && call.init?.method === 'POST')).toBe(true));
+  });
+
+  it('fixes an embedding profile for a new series', async () => {
+    const calls = backend('dev');
+    render(<AppProviders><MemoryRouter><BacktestsPage/></MemoryRouter></AppProviders>);
+    fireEvent.click(await screen.findByRole('button', { name: /New series/ }));
+    fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'bge-week' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01T00:00' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-02T00:00' } });
+    expect(await screen.findByRole('option', { name: 'Live configuration (e5-large)' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Embedding profile/), { target: { value: 'bge-m3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
+    await waitFor(() => {
+      const post = calls.find(call => call.url === '/api/v1/admin/pipeline/backtests' && call.init?.method === 'POST');
+      expect(JSON.parse(String(post?.init?.body)).parameters).toEqual({ embedding_profile: 'bge-m3' });
+    });
   });
 
   it('explains that backtests need dev mode', async () => {

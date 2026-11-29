@@ -50,10 +50,13 @@ type BacktestSeries struct {
 	RunIDs      []string   `bson:"run_ids" json:"run_ids"`
 	ActiveRunID string     `bson:"active_run_id" json:"active_run_id"`
 	Error       string     `bson:"error" json:"error"`
-	CreatedAt   time.Time  `bson:"created_at" json:"created_at"`
-	UpdatedAt   time.Time  `bson:"updated_at" json:"updated_at"`
-	FinishedAt  *time.Time `bson:"finished_at" json:"finished_at"`
-	Revision    int64      `bson:"revision" json:"-"`
+	// ParameterOverrides are flat config keys (e.g. `embedding_profile`) applied over the live configuration
+	// for every run of the series, so a series never mixes settings changed while it runs.
+	ParameterOverrides map[string]any `bson:"parameter_overrides,omitempty" json:"parameter_overrides,omitempty"`
+	CreatedAt          time.Time      `bson:"created_at" json:"created_at"`
+	UpdatedAt          time.Time      `bson:"updated_at" json:"updated_at"`
+	FinishedAt         *time.Time     `bson:"finished_at" json:"finished_at"`
+	Revision           int64          `bson:"revision" json:"-"`
 }
 
 // Total returns how many evaluation times the series has.

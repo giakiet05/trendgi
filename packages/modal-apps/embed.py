@@ -30,17 +30,19 @@ logger = logging.getLogger("trend_embed")
 # Fallback list: Modal schedules the first type with capacity; L4 is often unavailable on demand.
 @app.cls(gpu=["L4", "A10", "T4"], image=image, volumes={CACHE_DIR: weights}, scaledown_window=120, timeout=3600)
 class Embedder:
-    """One loaded encoder per (model_id, revision, max_seq_length) parameter set.
+    """One loaded encoder per (model_id, revision, max_seq_length, trust_remote_code) parameter set.
 
     Attributes:
         model_id: Hugging Face model ID.
         revision: Requested revision; empty string means the default branch.
         max_seq_length: Token limit override; 0 keeps the model default.
+        trust_remote_code: Allow models that ship custom modelling code (e.g. gte-multilingual).
     """
 
     model_id: str = modal.parameter()
     revision: str = modal.parameter(default="")
     max_seq_length: int = modal.parameter(default=0)
+    trust_remote_code: bool = modal.parameter(default=False)
 
     @modal.enter()
     def load(self) -> None:
@@ -55,6 +57,7 @@ class Embedder:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
         # float32 matches the local runs; some checkpoints default to float16.
         self.model = SentenceTransformer(self.model_id, revision=self.revision or None, device="cuda",
+                                         trust_remote_code=self.trust_remote_code,
                                          model_kwargs={"dtype": torch.float32})
         if self.max_seq_length:
             self.model.max_seq_length = self.max_seq_length
