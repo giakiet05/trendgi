@@ -75,6 +75,11 @@ x-processing-environment: &processing-environment
   # Encoder profile seeded into the processing configuration (trend_contracts/embedding_profiles.json);
   # change it later in the dashboard form. Empty leaves the worker default.
   PROCESSING_EMBEDDING_PROFILE: "e5-large"
+  # Clustering options of plan v0.8 3.3/3.4 (ADR-0036); see experiments/lab/reports/v08-content for the measurements.
+  PROCESSING_REDUCTION: "umap"
+  PROCESSING_BURST_MODE: "off"
+  PROCESSING_BURST_ALPHA: "0.01"
+  PROCESSING_BURST_WINDOW_HOURS: "48"
   # Which cleaned document parts are joined into the embedded text (trend_contracts/compose_recipes.json, ADR-0035).
   PROCESSING_COMPOSE_RECIPE: "v3"
   # LLM scores each new keyword proposal; admins still decide (plan v0.8 3.7, ADR-0034).

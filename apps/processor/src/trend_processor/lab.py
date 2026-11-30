@@ -296,7 +296,8 @@ class CachingReducer:
 
         digest = hashlib.sha256(np.ascontiguousarray(embeddings, dtype=np.float32).tobytes())
         digest.update(json.dumps({"shape": list(embeddings.shape), "neighbors": params.umap_neighbors,
-                                  "components": params.umap_components, "seed": params.seed}, sort_keys=True).encode())
+                                  "components": params.umap_components, "seed": params.seed,
+                                  "reduction": params.reduction or "umap"}, sort_keys=True).encode())
         return digest.hexdigest()[:32]
 
     def __call__(self, embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:

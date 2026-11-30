@@ -436,6 +436,14 @@ type ProcessingParameters struct {
 	// ComposeRecipe names how the run composes its embedding text from document parts (plan v0.8 3.19,
 	// ADR-0035); empty leaves the worker's default recipe.
 	ComposeRecipe string `bson:"compose_recipe,omitempty" json:"compose_recipe,omitempty"`
+	// Reduction is umap, pca or none (plan v0.8 3.3); empty leaves UMAP.
+	Reduction string `bson:"reduction,omitempty" json:"reduction,omitempty"`
+	// BurstMode turns the second, small-cluster HDBSCAN on ("on") or off (plan v0.8 3.4, ADR-0036); empty leaves it off.
+	BurstMode string `bson:"burst_mode,omitempty" json:"burst_mode,omitempty"`
+	// BurstAlpha scales the burst pass min_cluster_size with the documents of its window; nil leaves the worker default.
+	BurstAlpha *float64 `bson:"burst_alpha,omitempty" json:"burst_alpha,omitempty"`
+	// BurstWindowHours is the recent window the burst pass looks at; nil leaves the worker default (48).
+	BurstWindowHours *int64 `bson:"burst_window_hours,omitempty" json:"burst_window_hours,omitempty"`
 	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
 	KeywordReviewMode string `bson:"keyword_review_mode,omitempty" json:"keyword_review_mode,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.

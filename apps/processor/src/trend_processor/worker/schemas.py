@@ -257,6 +257,15 @@ class ProcessingParameters(Closed):
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
     # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.
     cluster_selection_method: Literal["eom", "leaf"] | None = None
+    # Dimension reduction before HDBSCAN (plan v0.8 3.3): UMAP to `umap_components` dimensions (default), PCA to
+    # `umap_components` dimensions, or none (HDBSCAN on the normalized embeddings). None keeps UMAP.
+    reduction: Literal["umap", "pca", "none"] | None = None
+    # Burst pass (plan v0.8 3.4, ADR-0036): a second HDBSCAN over outliers plus the last `burst_window_hours` of
+    # documents with min_cluster_size = clamp(burst_alpha x documents in that window, 15, 40), so a small event
+    # that bursts within a day gets its own cluster. Off unless "on".
+    burst_mode: Literal["off", "on"] = "off"
+    burst_alpha: float = Field(default=0.01, gt=0, le=1)
+    burst_window_hours: int = Field(default=48, ge=1, le=168)
     score: ScoreParameters
     lifecycle: LifecycleParameters
     # Runs created before v0.3 carry no detection block; they get the plan's starting values.
