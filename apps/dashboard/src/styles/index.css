@@ -1066,6 +1066,12 @@ td small {
   margin-bottom:14px;
 }
 
+/* Bulleted prose, e.g. the privacy policy; a CSS reset removes list markers elsewhere. */
+ul.body-copy {
+  list-style:disc;
+  padding-left:20px;
+}
+
 .notice {
   display:flex;
   align-items:flex-start;

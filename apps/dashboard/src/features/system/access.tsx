@@ -73,6 +73,6 @@ export function LoginPage() {
     <h1>Sign in to Socitrend</h1>
     {message && <Notice>{message}</Notice>}
     <p>Use a Google account an admin has added to the access list. Trend pages stay open without signing in.</p>
-    <div className="row-actions"><a className="button primary" href={signInHref('/admin')}>Sign in with Google</a><a className="text-link" href="/admin">Back to overview</a></div>
+    <div className="row-actions"><a className="button primary" href={signInHref('/admin')}>Sign in with Google</a><a className="text-link" href="/admin">Back to overview</a><a className="text-link" href="/privacy">Privacy policy</a></div>
   </div>;
 }

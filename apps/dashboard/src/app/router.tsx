@@ -31,6 +31,7 @@ const DevTools=lazy(()=>import('../features/system/dev-tools').then(m=>({default
 const ProcessingConfig=lazy(()=>import('../features/pipeline/config').then(m=>({default:m.ProcessingConfigPage})));
 const Access=lazy(()=>import('../features/system/access').then(m=>({default:m.AccessPage})));
 const Login=lazy(()=>import('../features/system/access').then(m=>({default:m.LoginPage})));
+const Privacy=lazy(()=>import('../features/privacy/page').then(m=>({default:m.PrivacyPage})));
 
 
 /** Render a recoverable error screen without showing stack traces or raw payloads. */
@@ -46,6 +47,7 @@ function AppFrame() { return <Suspense fallback={<div className="loading" role="
 export const router=createBrowserRouter([{path:'/',element:<AppFrame/>,errorElement:<RouteError/>,children:[
   {index:true,element:<Navigate replace to="/admin"/>},
   {path:'login',element:<Login/>},
+  {path:'privacy',element:<Privacy/>},
   {path:'admin',element:<AdminOverview/>},
   {path:'admin/insights',element:<UserOverview/>},{path:'admin/trends',element:<Trends/>},{path:'admin/trends/:id',element:<Trend/>},{path:'admin/topics',element:<Topics/>},{path:'admin/topics/:id',element:<Topic/>},{path:'admin/items',element:<Items/>},{path:'admin/items/:id',element:<Item/>},
   {path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/runs',element:<Runs/>},{path:'admin/scrapers/runs/:id',element:<Run/>},{path:'admin/scrapers/:source',element:<Scraper/>},
