@@ -65,6 +65,26 @@ export function topicLifecycle(topic: Topic): TopicLifecycle {
   return topic.lifecycle_status ?? 'ACTIVE';
 }
 
+/**
+ * Count topics per lifecycle status (plan v0.7 section 3.1, v0.8 V4).
+ * @param topics Topics of one namespace.
+ * @returns The number of ACTIVE, DORMANT and ARCHIVED topics; every status is present, zero when none.
+ */
+export function countTopicsByLifecycle(topics: Topic[]): Record<TopicLifecycle, number> {
+  const counts: Record<TopicLifecycle, number> = { ACTIVE: 0, DORMANT: 0, ARCHIVED: 0 };
+  for (const topic of topics) counts[topicLifecycle(topic)] += 1;
+  return counts;
+}
+
+/**
+ * Describe the topics that no run continues any more, for the detail line under an active-topic count.
+ * @param counts Topic counts per lifecycle status.
+ * @returns For example "3 dormant · 12 archived".
+ */
+export function inactiveTopicsLabel(counts: Record<TopicLifecycle, number>): string {
+  return `${number(counts.DORMANT)} dormant · ${number(counts.ARCHIVED)} archived`;
+}
+
 /** Badge of a topic's open trend that links to the episode; nothing when the topic is not trending. */
 export function TrendBadgeLink({ trend }: { trend?: Trend }) {
   if (!trend) return null;
