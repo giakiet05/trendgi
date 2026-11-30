@@ -69,7 +69,7 @@ func (s *KeywordService) CreateKeyword(ctx context.Context, source model.Source,
 	}
 	keyword, err := s.repository.Create(ctx, model.ScraperKeyword{
 		ID: id.String(), Source: source, Query: normalized.Query, IsActive: normalized.IsActive,
-		Origin: model.KeywordOrigin{Type: model.KeywordOriginUser}, CreatedAt: now, UpdatedAt: now,
+		Origin: model.KeywordOrigin{Type: model.KeywordOriginUser}, CreatedAt: now, UpdatedAt: now, ExpiresAt: normalized.ExpiresAt,
 	})
 	if err != nil {
 		return model.ScraperKeyword{}, fmt.Errorf("create keyword for scraper %q: %w", source, err)
@@ -97,8 +97,12 @@ func (s *KeywordService) ReplaceKeyword(ctx context.Context, source model.Source
 	return keyword, nil
 }
 
-// normalizeKeyword collapses whitespace and lowercases before checking rune length.
+// normalizeKeyword collapses whitespace and lowercases before checking rune length; an expiry is stored in UTC milliseconds.
 func normalizeKeyword(input model.KeywordReplacement) (model.KeywordReplacement, error) {
+	if input.ExpiresAt != nil {
+		expires := input.ExpiresAt.UTC().Truncate(time.Millisecond)
+		input.ExpiresAt = &expires
+	}
 	input.Query = strings.ToLower(strings.Join(strings.Fields(input.Query), " "))
 	length := utf8.RuneCountInString(input.Query)
 	if length < 1 || length > 200 {

@@ -1,0 +1,38 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { AppProviders, queryClient } from '../../app/context';
+import { resetDemo } from '../../data/demo-store';
+import { proposalApi } from '../../data/proposal-api';
+import { keywordLifecycleLines } from '../scrapers/keyword-lifecycle';
+import type { Keyword } from '../../data/contracts';
+import { KeywordPolicyPanel } from './policy';
+
+beforeEach(() => { queryClient.clear(); localStorage.clear(); localStorage.setItem('thesis.dashboard.mode', 'demo'); resetDemo(); });
+
+describe('keyword expiry policy', () => {
+  it('edits and saves the policy with its revision', async () => {
+    const user = userEvent.setup(), before = await proposalApi('demo').policy();
+    render(<AppProviders><MemoryRouter><KeywordPolicyPanel/></MemoryRouter></AppProviders>);
+    const ttl = await screen.findByLabelText(/Topic keyword lives/);
+    await user.clear(ttl);
+    await user.type(ttl, '3');
+    await user.selectOptions(screen.getByLabelText(/Action when a keyword expires/), 'NOTIFY');
+    await user.click(screen.getByRole('button', { name: /Save policy/ }));
+    expect(await screen.findByText('Policy saved.')).toBeVisible();
+    await waitFor(async () => {
+      const after = await proposalApi('demo').policy();
+      expect([after.keyword_ttl_days, after.action, after.revision]).toEqual([3, 'NOTIFY', before.revision + 1]);
+    });
+  });
+
+  it('explains why the sweep stopped or flagged a keyword', () => {
+    const base: Keyword = { id: 'k', source: 'tiktok', query: 'ecco', is_active: false, origin: { type: 'TOPIC', topic_id: 't' },
+      created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z' };
+    expect(keywordLifecycleLines({ ...base, disabled_reason: 'EMPTY_CRAWLS', empty_crawls: 4, items_into_topic: 2 }))
+      .toEqual(['Stopped: recent crawls found nothing for its topic', '2 items into topic · 4 empty crawls in a row']);
+    expect(keywordLifecycleLines({ ...base, is_active: true, flagged_reason: 'TTL' })).toEqual(['Flagged: time to live reached']);
+    expect(keywordLifecycleLines({ ...base, is_active: true, origin: { type: 'USER', topic_id: null } })).toEqual([]);
+  });
+});

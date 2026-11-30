@@ -47,6 +47,7 @@ from trend_processor.processing.signals import (
     share_between,
     window_index,
 )
+from trend_processor.processing.topic_status import ARCHIVED, topic_status
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
@@ -319,6 +320,21 @@ def _signals_fields(signals: TopicSignals) -> dict:
     }
 
 
+def topic_archived(topic: dict | None, evaluated_at: datetime) -> bool:
+    """Return whether a topic is ARCHIVED at the evaluation time.
+
+    Args:
+        topic: Topic row with `last_seen_at`, or None when unknown.
+        evaluated_at: Evaluation time T.
+
+    Returns:
+        True when the topic was last continued more than `ARCHIVED_AFTER` before T.
+    """
+
+    last_seen = (topic or {}).get("last_seen_at")
+    return last_seen is not None and topic_status(_aware(last_seen), evaluated_at) == ARCHIVED
+
+
 class EvaluateTrendsStep:
     """Write TopicObservation and TrendObservation records and advance trend lifecycles."""
 
@@ -356,7 +372,7 @@ class EvaluateTrendsStep:
                 ended_trends = {}
             topic_ids = sorted(set(members) | set(open_trends))
             names = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}},
-                                                                projection={"name": 1, "representative_document_ids": 1,
+                                                                projection={"name": 1, "last_seen_at": 1, "representative_document_ids": 1,
                                                                             "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1,
                                                                             "analysis.name": 1, "analysis.summary": 1,
                                                                             "hidden": 1, "category_override": 1, "trend_blocked_until": 1})}
@@ -435,6 +451,12 @@ class EvaluateTrendsStep:
                     # The topic was re-analyzed as GENERAL while its trend was open (topic drift, plan v0.7 T3).
                     status, reasons = "ENDED", ["SCOPE_GENERAL" if scope_ends else "TOPIC_DRIFTED"]
                     counts["trends_ended_scope_general" if scope_ends else "trends_ended_topic_drifted"] += 1
+                    if lifecycle is not None:
+                        lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
+                elif state is not None and status in OPEN_TREND_STATUSES and topic_archived(names.get(topic_id), evaluated_at):
+                    # Topic lifecycle reaches its trends (plan v0.8 section 3.9, ADR-0033): an ARCHIVED topic keeps no open trend.
+                    status, reasons = "ENDED", ["TOPIC_ARCHIVED"]
+                    counts["trends_ended_topic_archived"] += 1
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
                 elif scope_blocked and state is not None and status in OPEN_TREND_STATUSES:

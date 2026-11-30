@@ -99,11 +99,43 @@ func (r *KeywordRepository) Create(ctx context.Context, keyword model.ScraperKey
 }
 
 // Replace filters by source and ID and preserves provenance and creation time.
+//
+// Turning a keyword on restarts its lifecycle (ActivatedAt, cleared stop fields, zero empty crawls);
+// turning it off records a MANUAL stop. A nil expiry removes any explicit end of life.
 func (r *KeywordRepository) Replace(ctx context.Context, source model.Source, id string, replacement model.KeywordReplacement) (model.ScraperKeyword, error) {
+	var current model.ScraperKeyword
+	err := r.collection.FindOne(ctx, bson.M{"_id": id, "source": source}).Decode(&current)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return model.ScraperKeyword{}, model.ErrKeywordNotFound
+	}
+	if err != nil {
+		return model.ScraperKeyword{}, classifyMongoError(ctx, "load keyword", err)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	set := bson.M{"query": replacement.Query, "is_active": replacement.IsActive, "updated_at": now}
+	unset := bson.M{}
+	if replacement.ExpiresAt != nil {
+		set["expires_at"] = *replacement.ExpiresAt
+	} else {
+		unset["expires_at"] = ""
+	}
+	switch {
+	case replacement.IsActive && !current.IsActive:
+		set["activated_at"] = now
+		for _, field := range []string{"disabled_at", "disabled_reason", "flagged_reason", "empty_crawls"} {
+			unset[field] = ""
+		}
+	case !replacement.IsActive && current.IsActive:
+		set["disabled_at"] = now
+		set["disabled_reason"] = model.KeywordStopManual
+	}
+	update := bson.M{"$set": set}
+	if len(unset) > 0 {
+		update["$unset"] = unset
+	}
 	var keyword model.ScraperKeyword
-	err := r.collection.FindOneAndUpdate(ctx, bson.M{"_id": id, "source": source}, bson.M{
-		"$set": bson.M{"query": replacement.Query, "is_active": replacement.IsActive, "updated_at": time.Now().UTC()},
-	}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&keyword)
+	err = r.collection.FindOneAndUpdate(ctx, bson.M{"_id": id, "source": source}, update,
+		options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&keyword)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return model.ScraperKeyword{}, model.ErrKeywordNotFound
 	}
@@ -111,6 +143,71 @@ func (r *KeywordRepository) Replace(ctx context.Context, source model.Source, id
 		return model.ScraperKeyword{}, classifyKeywordWriteError(ctx, "replace keyword", err)
 	}
 	return keyword, nil
+}
+
+// FindAll returns every keyword of every source in stable ID order, for the expiry sweep.
+func (r *KeywordRepository) FindAll(ctx context.Context) ([]model.ScraperKeyword, error) {
+	cursor, err := r.collection.Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, classifyMongoError(ctx, "find keywords", err)
+	}
+	items := make([]model.ScraperKeyword, 0)
+	if err := cursor.All(ctx, &items); err != nil {
+		return nil, classifyMongoError(ctx, "decode keywords", err)
+	}
+	return items, nil
+}
+
+// SaveLifecycle writes the activation and lifecycle fields the expiry sweep computed for one keyword.
+//
+// Query, provenance and creation time are never touched. Returns ErrKeywordNotFound for a missing keyword.
+func (r *KeywordRepository) SaveLifecycle(ctx context.Context, keyword model.ScraperKeyword) error {
+	set := bson.M{"is_active": keyword.IsActive, "updated_at": keyword.UpdatedAt, "empty_crawls": keyword.EmptyCrawls,
+		"items_into_topic": keyword.ItemsIntoTopic}
+	unset := bson.M{}
+	optionalTime := func(name string, value *time.Time) {
+		if value != nil {
+			set[name] = *value
+		} else {
+			unset[name] = ""
+		}
+	}
+	optionalReason := func(name string, value model.KeywordStopReason) {
+		if value != "" {
+			set[name] = value
+		} else {
+			unset[name] = ""
+		}
+	}
+	optionalTime("disabled_at", keyword.DisabledAt)
+	optionalTime("last_hit_at", keyword.LastHitAt)
+	optionalTime("evaluated_until", keyword.EvaluatedUntil)
+	optionalReason("disabled_reason", keyword.DisabledReason)
+	optionalReason("flagged_reason", keyword.FlaggedReason)
+	update := bson.M{"$set": set}
+	if len(unset) > 0 {
+		update["$unset"] = unset
+	}
+	result, err := r.collection.UpdateOne(ctx, bson.M{"_id": keyword.ID}, update)
+	if err != nil {
+		return classifyMongoError(ctx, "save keyword lifecycle", err)
+	}
+	if result.MatchedCount == 0 {
+		return model.ErrKeywordNotFound
+	}
+	return nil
+}
+
+// Delete removes one keyword; a missing keyword returns ErrKeywordNotFound.
+func (r *KeywordRepository) Delete(ctx context.Context, id string) error {
+	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		return classifyMongoError(ctx, "delete keyword", err)
+	}
+	if result.DeletedCount == 0 {
+		return model.ErrKeywordNotFound
+	}
+	return nil
 }
 
 // classifyKeywordWriteError maps duplicate queries and preserves the driver cause.

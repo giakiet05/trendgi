@@ -34,6 +34,7 @@ type Application struct {
 	scrapers        *scraper.Module
 	pipeline        *pipeline.Module
 	backup          *backup.Module
+	proposals       *proposal.Module
 }
 
 // eventHeartbeat is how often an idle event stream sends a comment line.
@@ -163,11 +164,12 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	}
 
 	return &Application{
-		backup:   backupModule,
-		logger:   logger,
-		mongoDB:  mongoClient,
-		scrapers: scraperModule,
-		pipeline: pipelineModule,
+		backup:    backupModule,
+		proposals: proposalModule,
+		logger:    logger,
+		mongoDB:   mongoClient,
+		scrapers:  scraperModule,
+		pipeline:  pipelineModule,
 		server: &http.Server{
 			Addr:              ":" + strconv.Itoa(cfg.HTTP.Port),
 			Handler:           router,
@@ -203,6 +205,9 @@ func (a *Application) Run(ctx context.Context) (runErr error) {
 		}
 		if a.backup != nil {
 			trackers.Go(func() { a.backup.Run(trackerCtx) })
+		}
+		if a.proposals != nil {
+			trackers.Go(func() { a.proposals.Run(trackerCtx) })
 		}
 		trackers.Wait()
 	}()

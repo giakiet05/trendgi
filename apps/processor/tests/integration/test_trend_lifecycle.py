@@ -10,6 +10,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from trend_processor.config import Settings
+from trend_processor.processing.lifecycle import OPEN_TREND_STATUSES
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.storage.mongo import OBSERVATIONS, connect, ensure_indexes
@@ -208,6 +209,32 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         self.evaluate("g-2", last)
         self.assertEqual(self.db[TRENDS].find_one({"_id": trend["_id"]})["status"], "ENDED")
         self.assertEqual(self.db[TRENDS].count_documents({"topic_id": "drift"}), 1)
+
+    def test_trend_of_an_archived_topic_ends(self) -> None:
+        """An open trend whose topic was last continued longer than ARCHIVED_AFTER ago ends with TOPIC_ARCHIVED.
+
+        Lifecycle signals usually close such a trend first; the rule is the safety net of plan v0.8 section 3.9,
+        so the test sets an old `last_seen_at` while the members still look like a rising trend.
+        """
+
+        at = T + timedelta(days=90)
+        self.seed_run("a-0", at, {"archived": 30})
+        self.db[TOPICS].update_one({"_id": "archived"}, {"$set": {"analysis": {"scope": "EVENT", "flagged": False}}})
+        self.evaluate("a-0", at)
+        trend = self.db[TRENDS].find_one({"topic_id": "archived"})
+        later = at + timedelta(hours=6)
+        self.seed_run("a-1", later, {"archived": 60})
+        self.evaluate("a-1", later)
+        self.assertIn(self.db[TRENDS].find_one({"_id": trend["_id"]})["status"], OPEN_TREND_STATUSES)
+
+        self.db[TOPICS].update_one({"_id": "archived"}, {"$set": {"last_seen_at": later - timedelta(days=9)}})
+        last = later + timedelta(hours=6)
+        self.seed_run("a-2", last, {"archived": 120})
+        counts = self.evaluate("a-2", last)
+        ended = self.db[TRENDS].find_one({"_id": trend["_id"]})
+        self.assertEqual(ended["status"], "ENDED")
+        self.assertIn("TOPIC_ARCHIVED", self.db[TREND_OBSERVATIONS].find_one({"trend_id": trend["_id"], "run_id": "a-2"})["reasons"])
+        self.assertEqual(counts["trends_ended_topic_archived"], 1)
 
     def test_general_must_repeat_before_the_trend_ends(self) -> None:
         """With general_end_analyses 2, one GENERAL analysis keeps the trend; the second in a row ends it."""

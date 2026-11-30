@@ -12,8 +12,12 @@ import { proposalApi } from '../../data/proposal-api';
 import { Badge, Button, Empty, ErrorBox, Field, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
 import { pageNumber } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
+import { KeywordPolicyPanel } from './policy';
 
-const statuses: ProposalStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
+const statuses: ProposalStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'];
+
+/** Readable expiry reasons of proposals the sweep closed (ADR-0033). */
+const expiredReasons: Record<string, string> = { TTL: 'Not decided in time', TOPIC_INACTIVE: 'Topic no longer active', SUPERSEDED: 'Replaced by a newer analysis' };
 
 /**
  * Admin review of keyword proposals: ANALYZE_TOPICS proposes search queries for coherent event topics,
@@ -29,7 +33,7 @@ export function KeywordProposalsPage() {
       action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
     <Panel>
       <div className="filters"><Field label="Status"><select value={status || 'ALL'} onChange={event => { setNotice(''); filters.set('status', event.target.value === 'PENDING' ? '' : event.target.value); }}>
-        <option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="ALL">All</option>
+        <option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="EXPIRED">Expired</option><option value="ALL">All</option>
       </select></Field></div>
       {notice && <Notice success>{notice}</Notice>}
       <QueryState query={query}>{query.data && <>
@@ -40,6 +44,7 @@ export function KeywordProposalsPage() {
         <Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/>
       </>}</QueryState>
     </Panel>
+    <KeywordPolicyPanel/>
   </>;
 }
 
@@ -72,7 +77,7 @@ function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDec
           <Button busy={approve.isPending} disabled={busy || chosen.length === 0} aria-label={`Approve ${proposal.query}`} onClick={() => { onDecided(''); approve.mutate(); }}><Check size={15}/>Approve</Button>
           <Button variant="secondary" busy={reject.isPending} disabled={busy} aria-label={`Reject ${proposal.query}`} onClick={() => { onDecided(''); reject.mutate(); }}><X size={15}/>Reject</Button>
         </div>
-      : <><Badge value={proposal.status}/><small className="block muted"><Time value={proposal.decided_at}/></small></>}
+      : <><Badge value={proposal.status}/>{proposal.expired_reason && <small className="block muted">{expiredReasons[proposal.expired_reason] ?? proposal.expired_reason}</small>}<small className="block muted"><Time value={proposal.decided_at}/></small></>}
       <ErrorBox error={approve.error ?? reject.error}/>
     </td>
   </tr>;

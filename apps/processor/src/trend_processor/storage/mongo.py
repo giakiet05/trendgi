@@ -43,6 +43,8 @@ def ensure_indexes(db: Database) -> None:
         # the whole collection, which took about 4 minutes on 67k observations (plan v0.6, S5).
         IndexModel([("source", ASCENDING), ("author.external_id", ASCENDING)], name="channel_external_id"),
         IndexModel([("source", ASCENDING), ("author.username", ASCENDING)], name="channel_username"),
+        # The server's keyword expiry sweep counts items one keyword's crawl pulled in (ADR-0033).
+        IndexModel([("source", ASCENDING), ("discovery.query", ASCENDING), ("collected_at", ASCENDING)], name="keyword_crawls"),
     ])
     db[ITEMS].create_indexes([
         IndexModel([("source", ASCENDING), ("external_id", ASCENDING)], unique=True, name="uq_source_external_id"),
