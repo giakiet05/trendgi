@@ -95,7 +95,15 @@ type DetectionConfig struct {
 	GeneralZThreshold float64
 	// GeneralEndAnalyses is the optional number of GENERAL analyses in a row that end an open trend; 0 = worker default.
 	GeneralEndAnalyses int64
+	// ContainerRule, ContainerMinProbability and ContainerMinStreak decide when a topic counts as a container
+	// before its trend opens (plan v0.8 V8); optional, defaulting to latest, 0.7 and 2.
+	ContainerRule           string
+	ContainerMinProbability float64
+	ContainerMinStreak      int64
 }
+
+// containerRules are the accepted PROCESSING_DETECTION_CONTAINER_RULE values.
+var containerRules = map[string]bool{"latest": true, "confident": true}
 
 // detectionModes are the accepted PROCESSING_DETECTION_BASELINE_MODE values.
 var detectionModes = map[string]bool{"count": true, "share": true}
@@ -230,6 +238,22 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 		} else {
 			cfg.Detection.GeneralEndAnalyses = value
 		}
+	}
+	cfg.Detection.ContainerRule = valueOrDefault(lookup, "PROCESSING_DETECTION_CONTAINER_RULE", "latest")
+	if !containerRules[cfg.Detection.ContainerRule] {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_CONTAINER_RULE must be latest or confident: %q", cfg.Detection.ContainerRule))
+	}
+	raw := valueOrDefault(lookup, "PROCESSING_DETECTION_CONTAINER_MIN_PROBABILITY", "0.7")
+	if value, parseErr := strconv.ParseFloat(raw, 64); parseErr != nil || math.IsNaN(value) || value < 0.5 || value > 1 {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_CONTAINER_MIN_PROBABILITY must be a number in [0.5, 1]: %q", raw))
+	} else {
+		cfg.Detection.ContainerMinProbability = value
+	}
+	raw = valueOrDefault(lookup, "PROCESSING_DETECTION_CONTAINER_MIN_STREAK", "2")
+	if value, parseErr := strconv.ParseInt(raw, 10, 64); parseErr != nil || value < 1 || value > 10 {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_CONTAINER_MIN_STREAK must be a whole number in [1, 10]: %q", raw))
+	} else {
+		cfg.Detection.ContainerMinStreak = value
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_QUERY_RELEVANCE_MIN", ""); raw != "" {
 		value, parseErr := strconv.ParseFloat(raw, 64)

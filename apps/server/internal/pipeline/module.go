@@ -147,6 +147,7 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 			MinChannels: cfg.Detection.MinChannels, BaselineDays: cfg.Detection.BaselineDays,
 			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode,
 			GeneralScope: cfg.Detection.GeneralScope, GeneralZThreshold: cfg.Detection.GeneralZThreshold,
-			GeneralEndAnalyses: cfg.Detection.GeneralEndAnalyses},
+			GeneralEndAnalyses: cfg.Detection.GeneralEndAnalyses, ContainerRule: cfg.Detection.ContainerRule,
+			ContainerMinProbability: cfg.Detection.ContainerMinProbability, ContainerMinStreak: cfg.Detection.ContainerMinStreak},
 	}
 }

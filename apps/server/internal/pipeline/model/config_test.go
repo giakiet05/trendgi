@@ -13,7 +13,7 @@ func deployDefaults() ProcessingParameters {
 		Lifecycle: LifecycleParameters{MinItemsEnoughData: 10, MinChannelsSpread: 3, ChangeRatio: 1.5, StableObservations: 3, FallingWindowsToEnd: 2,
 			Mode: "v2", DipRatio: 0.67, RiseRatio: 1.5, EndFactor: 2, EndPeakFraction: 0.15, CandidateMaxHours: 24, ReviveDays: 7},
 		Detection: &DetectionParameters{ZThreshold: 6, MinItems: 10, MinChannels: 3, BaselineDays: 3, MinBaselineTotal: 50, BaselineMode: "share",
-			GeneralScope: "block", GeneralZThreshold: 10, GeneralEndAnalyses: 2}}
+			GeneralScope: "block", GeneralZThreshold: 10, GeneralEndAnalyses: 2, ContainerRule: "latest", ContainerMinProbability: 0.7, ContainerMinStreak: 2}}
 }
 
 // TestDeployDefaultsAreValid re-applies every current value, which must pass validation and change nothing.
@@ -66,6 +66,27 @@ func TestApplyConfigChanges(t *testing.T) {
 		var validation *ValidationError
 		if _, _, err := ApplyConfigChanges(deployDefaults(), change); !errors.As(err, &validation) {
 			t.Errorf("%s: expected ValidationError, got %v", name, err)
+		}
+	}
+}
+
+// TestContainerRuleChanges switches the container rule of plan v0.8 V8 and rejects values outside its range.
+func TestContainerRuleChanges(t *testing.T) {
+	next, changes, err := ApplyConfigChanges(deployDefaults(), map[string]any{"detection.container_rule": "confident", "detection.container_min_probability": 0.8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Detection.ContainerRule != "confident" || next.Detection.ContainerMinProbability != 0.8 || next.Detection.ContainerMinStreak != 2 || len(changes) != 2 {
+		t.Fatalf("unexpected parameters %+v changes %+v", next.Detection, changes)
+	}
+	for name, change := range map[string]map[string]any{
+		"unknown rule":      {"detection.container_rule": "maybe"},
+		"low probability":   {"detection.container_min_probability": 0.3},
+		"fractional streak": {"detection.container_min_streak": 1.5},
+	} {
+		var validation *ValidationError
+		if _, _, err := ApplyConfigChanges(deployDefaults(), change); !errors.As(err, &validation) {
+			t.Errorf("%s: expected a validation error, got %v", name, err)
 		}
 	}
 }
