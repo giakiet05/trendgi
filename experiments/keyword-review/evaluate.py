@@ -20,12 +20,29 @@ import sys
 from collections import Counter
 
 from trend_processor.config import Settings
-from trend_processor.processing.keyword_review import PastKeyword, ReviewInput, build_reviewer, identity_of, render_review_input
-from trend_processor.processing.llm_cache import KEYWORD_KIND, AnalysisCache, decode_review, encode_review
+from trend_processor.processing.keyword_review import (
+    PastKeyword,
+    ReviewInput,
+    build_reviewer,
+    identity_of,
+    render_review_input,
+)
+from trend_processor.processing.llm_cache import (
+    KEYWORD_KIND,
+    AnalysisCache,
+    decode_review,
+    encode_review,
+)
 from trend_processor.processing.topic_analysis import render_evidence
 from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
 from trend_processor.storage.mongo import connect
-from trend_processor.storage.processing import KEYWORD_PROPOSALS, LLM_ANALYSIS_CACHE, SCRAPER_KEYWORDS, TOPICS, TRENDS
+from trend_processor.storage.processing import (
+    KEYWORD_PROPOSALS,
+    LLM_ANALYSIS_CACHE,
+    SCRAPER_KEYWORDS,
+    TOPICS,
+    TRENDS,
+)
 
 logging.basicConfig(level=logging.INFO, format='{"time":"%(asctime)s","level":"%(levelname)s","msg":"%(message)s"}')
 logger = logging.getLogger("keyword_review_evaluate")
