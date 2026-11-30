@@ -1,0 +1,26 @@
+# Backup service (plan v0.8 section 3.14, ADR-0031): Go binary from this module plus the OS tools it
+# drives, rclone and the MongoDB database tools (mongodump, mongorestore). No Go or Python library added.
+FROM golang:1.27-alpine AS builder
+
+WORKDIR /app
+COPY go.mod go.sum* ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/backup ./cmd/backup
+
+FROM alpine:3.21
+RUN apk --no-cache add ca-certificates tzdata rclone mongodb-tools \
+    && mkdir -p /config/rclone /work /backup \
+    && chown nobody:nobody /config/rclone /work /backup \
+    && chmod 0700 /config/rclone /work /backup \
+    && install -o nobody -g nobody -m 0600 /dev/null /config/rclone/rclone.conf
+WORKDIR /app
+COPY --from=builder /app/backup /app/backup
+# /backup is only used by the local stack, as a plain-folder stand-in for the Drive remote.
+# rclone keeps the Google Drive OAuth token here (volume backup-rclone); `rclone config` writes it once.
+ENV RCLONE_CONFIG=/config/rclone/rclone.conf \
+    BACKUP_WORK_DIR=/work \
+    HOME=/config
+EXPOSE 8080
+USER nobody
+ENTRYPOINT ["/app/backup"]

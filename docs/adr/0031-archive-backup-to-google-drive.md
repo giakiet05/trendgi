@@ -3,7 +3,9 @@
 > Status: Accepted<br>
 > Date: 2026-11-28<br>
 > Liên quan: [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.14, [ADR-0007](0007-python-scraper-runtime-and-private-poll-control.md) và [ADR-0011](0011-backend-orchestrated-pipeline.md) (server điều khiển worker qua API riêng), [ADR-0021](0021-run-logs-in-mongodb.md) (run logs), [ADR-0022](0022-dashboard-updates-over-sse.md) (SSE), [ADR-0030](0030-oidc-sign-in-and-roles.md) (vai trò)<br>
-> Vận hành: [archive-runbook.md](../archive-runbook.md)
+> Vận hành: [backup-runbook.md](../backup-runbook.md)
+
+> **Cập nhật 30/11/2026: đổi tên thành Backup and restore.** Không archive data cũ (xem [v0.9.0-plan.md](../v0.9.0-plan.md) mục 3.1), nên mọi tên trong ADR này đổi theo: service `archiver` thành `backup` (image `thesis-backup`, `cmd/backup`, package `internal/backupworker`), module server `internal/archive` thành `internal/backup`, `internal/archivewire` thành `internal/backupwire`, route `/api/v1/admin/archive` thành `/api/v1/admin/backup` (redirect URI Drive cũng đổi), collection `archive_settings`/`archive_runs` thành `backup_settings`/`backup_runs`, biến `ARCHIVER_*` thành `BACKUP_*`, volume `archiver-rclone`/`archiver-work` thành `backup-rclone`/`backup-work`, run log kind `ARCHIVE` thành `BACKUP`, mã lỗi `ARCHIVER_*`/`ARCHIVE_RUN_*` thành `BACKUP_*`/`BACKUP_RUN_*`, sự kiện SSE `archive.*` thành `backup.*`, thư mục Drive mặc định `socitrend-archive` thành `socitrend-backup`. Nội dung bên dưới giữ nguyên như lúc quyết định; tên hiện hành xem [backup-runbook.md](../backup-runbook.md).
 
 ## Bối cảnh
 

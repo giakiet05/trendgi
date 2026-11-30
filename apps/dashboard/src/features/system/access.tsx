@@ -22,7 +22,7 @@ export function AccessPage() {
     save.mutate({ email: email.trim().toLowerCase(), role });
   }
   return <>
-    <PageHeading title="Access" description="Emails allowed to sign in with Google. Viewers read every page; admins also control scrapers, runs, configuration, archive and this list."/>
+    <PageHeading title="Access" description="Emails allowed to sign in with Google. Viewers read every page; admins also control scrapers, runs, configuration, backups and this list."/>
     {principal?.kind === 'dev' && <Notice>Sign-in is off on this server (AUTH_MODE=off). The list is kept for when sign-in is turned on.</Notice>}
     <Panel title="Add an email">
       <div className="form-grid">

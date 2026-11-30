@@ -26,7 +26,7 @@ export function PrivacyPage() {
         <li>An administrator may connect a Google Drive account so the system can store its database backups there.</li>
         <li>The access asked for is <code>drive.file</code>: the app sees and changes only the files it creates itself, never other files in that Drive.</li>
         <li>The access token is kept only in the server's backup configuration. It is never stored in the database, written to logs or shared.</li>
-        <li>Disconnecting from the Archive page deletes the token and revokes it at Google. You can also remove the access at any time in your Google account settings.</li>
+        <li>Disconnecting from the Backup page deletes the token and revokes it at Google. You can also remove the access at any time in your Google account settings.</li>
       </ul>
     </Panel>
     <Panel title="Public posts">

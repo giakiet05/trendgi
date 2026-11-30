@@ -191,11 +191,11 @@ services:
       AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
       # Bearer token of non-human clients (the processor backtest CLI); at least 32 characters, empty disables it.
       SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
-      ARCHIVER_URL: http://archiver:8080
-      # "Connect Google Drive" on System -> Archive (ADR-0032). Empty means the sign-in client above; its
-      # redirect URIs must include AUTH_PUBLIC_URL + /api/v1/admin/archive/drive/callback.
-      ARCHIVER_DRIVE_CLIENT_ID: ${ARCHIVER_DRIVE_CLIENT_ID:-}
-      ARCHIVER_DRIVE_CLIENT_SECRET: ${ARCHIVER_DRIVE_CLIENT_SECRET:-}
+      BACKUP_URL: http://backup:8080
+      # "Connect Google Drive" on System -> Backup (ADR-0032). Empty means the sign-in client above; its
+      # redirect URIs must include AUTH_PUBLIC_URL + /api/v1/admin/backup/drive/callback.
+      BACKUP_DRIVE_CLIENT_ID: ${BACKUP_DRIVE_CLIENT_ID:-}
+      BACKUP_DRIVE_CLIENT_SECRET: ${BACKUP_DRIVE_CLIENT_SECRET:-}
     depends_on:
       server-bootstrap:
         condition: service_completed_successfully
@@ -261,20 +261,20 @@ services:
     stop_grace_period: 90s
     networks: [backend, infra]
 
-  # Archive and backup (plan v0.8 section 3.14, ADR-0031): the server dispatches daily jobs (MongoDB dump,
-  # media copy, optional local media cleanup) and restores over this private API. The archive lives on
-  # Google Drive through rclone; the OAuth token is created once with `rclone config` (docs/archive-runbook.md)
-  # and kept in the archiver-rclone volume. Schedules start paused until that is done.
-  archiver:
-    image: ghcr.io/giakiet05/thesis-archiver:${TAG:-main}
+  # Backup and restore (plan v0.8 section 3.14, ADR-0031): the server dispatches daily jobs (MongoDB dump,
+  # media copy, optional local media cleanup) and restores over this private API. The backup lives on
+  # Google Drive through rclone; the OAuth token is created once with `rclone config` (docs/backup-runbook.md)
+  # and kept in the backup-rclone volume. Schedules start paused until that is done.
+  backup:
+    image: ghcr.io/giakiet05/thesis-backup:${TAG:-main}
     restart: unless-stopped
     environment:
       # The server's MongoDB user (readWrite on the application database) is enough to dump and restore.
-      MONGODB_URI: ${ARCHIVER_MONGODB_URI:-${SERVER_MONGODB_URI:?Set SERVER_MONGODB_URI}}
+      MONGODB_URI: ${BACKUP_MONGODB_URI:-${SERVER_MONGODB_URI:?Set SERVER_MONGODB_URI}}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
-      # rclone path of the archive: <remote>:<folder> from `rclone config`.
-      ARCHIVER_REMOTE: ${ARCHIVER_REMOTE:-gdrive:socitrend-archive}
-      ARCHIVER_MEDIA_REMOTE: "minio:"
+      # rclone path of the backup: <remote>:<folder> from `rclone config`.
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-gdrive:socitrend-backup}
+      BACKUP_MEDIA_REMOTE: "minio:"
       MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
       # The media storage as the rclone remote "minio", defined here instead of in rclone.conf. The
       # scrapers' read-write key: backup reads, cleanup deletes and restore writes objects.
@@ -286,16 +286,16 @@ services:
       RCLONE_CONFIG_MINIO_SECRET_ACCESS_KEY: ${MEDIA_S3_SECRET_ACCESS_KEY:?Set MEDIA_S3_SECRET_ACCESS_KEY}
     volumes:
       # rclone.conf with the Drive token (refreshed by rclone, so writable).
-      - archiver-rclone:/config/rclone
+      - backup-rclone:/config/rclone
       # The MongoDB dump while it is uploaded or restored: needs free space about the size of one dump.
-      - archiver-work:/work
+      - backup-work:/work
     expose: ["8080"]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 15s
       timeout: 3s
       retries: 3
-    # A running step is interrupted on stop; the server marks that run failed (ARCHIVER_LOST_JOB).
+    # A running step is interrupted on stop; the server marks that run failed (BACKUP_LOST_JOB).
     stop_grace_period: 30s
     networks: [backend, infra]
 
@@ -402,8 +402,8 @@ services:
     networks: [backend, infra]
 
 volumes:
-  archiver-rclone:
-  archiver-work:
+  backup-rclone:
+  backup-work:
   news-tmp:
   threads-session:
   threads-tmp:
@@ -414,7 +414,7 @@ volumes:
   facebook-tmp:
 
 networks:
-  # App-to-app traffic (server -> processor, scrapers and archiver, dashboard -> server).
+  # App-to-app traffic (server -> processor, scrapers and backup, dashboard -> server).
   backend:
     driver: bridge
   # Shared with the infrastructure, which joins it with the aliases mongodb, kafka and minio, so

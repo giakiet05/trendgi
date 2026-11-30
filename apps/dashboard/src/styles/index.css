@@ -5098,16 +5098,16 @@ tr.scope-changed td { background: var(--primary-tint); }
   }
 }
 
-/* Archive page (plan v0.8 section 3.14) */
+/* Backup page (plan v0.8 section 3.14) */
 .step-hint { margin:-4px 0 8px 26px; }
-.archive-run { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
-.archive-run .row-actions { align-items:center; }
+.backup-run { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
+.backup-run .row-actions { align-items:center; }
 tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .quota-bar { height:8px; border-radius:999px; background:var(--border); overflow:hidden; margin:4px 0 12px; }
 .quota-bar span { display:block; height:100%; background:var(--primary); }
 .drive-actions { display:flex; align-items:center; justify-content:space-between; gap:16px 24px; flex-wrap:wrap; margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
 .drive-actions p { flex:1 1 280px; margin:0; max-width:52ch; line-height:1.5; }
 .drive-actions .form-actions { margin:0; }
-.archive-steps tbody tr, .clickable-rows tbody tr { cursor:pointer; }
+.backup-steps tbody tr, .clickable-rows tbody tr { cursor:pointer; }
 .clickable-rows tbody tr:hover td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
-.archive-steps .progress { color:var(--muted); font-variant-numeric:tabular-nums; }
+.backup-steps .progress { color:var(--muted); font-variant-numeric:tabular-nums; }
