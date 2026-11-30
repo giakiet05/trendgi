@@ -607,6 +607,30 @@ class SignalTests(unittest.TestCase):
         self.assertAlmostEqual(signals.score, 100 * (0.4 * signals.burst + 0.3 * signals.velocity + 0.3 * signals.spread))
         self.assertEqual(signals.direction, "INCREASING")
 
+    def test_extended_score_with_coverage_and_engagement(self) -> None:
+        """Coverage and engagement join the weighted sum; an unobservable engagement is left out (plan v0.8 3.5)."""
+
+        hour = timedelta(hours=1)
+        score = {"n_star": 10, "k_b": 2, "k_v": 2, "rho": 0.5, "w_b": 0.3, "w_v": 0.2, "w_s": 0.15, "k_e": 1, "w_c": 0.15, "w_e": 0.2}
+        members = [Member(T - hour, "tiktok", f"tiktok:c{i}", interactions=400.0) for i in range(5)]
+        members += [Member(T - hour, "news", f"news:c{i}") for i in range(5)]
+        members += [Member(T - 7 * hour, "tiktok", "tiktok:x", interactions=100.0)]
+        signals = compute_signals(members, evaluated_at=T, params=make_params(score=score), coverage_start=T - 1000 * hour,
+                                  seed_channels=(), active_sources=4, engagement_medians={"tiktok": 100.0})
+        self.assertEqual(signals.coverage, 0.5)
+        self.assertAlmostEqual(signals.engagement, 1.0 * min(1, math.log1p(4.0)))
+        base = 0.3 * signals.burst + 0.2 * signals.velocity + 0.15 * signals.spread
+        self.assertAlmostEqual(signals.score, 100 * (base + 0.15 * 0.5 + 0.2 * signals.engagement))
+
+        news = [Member(T - hour, "news", f"news:c{i}") for i in range(10)]
+        only_news = compute_signals(news, evaluated_at=T, params=make_params(score=score), coverage_start=T - 1000 * hour,
+                                    seed_channels=(), active_sources=4, engagement_medians={"tiktok": 100.0})
+        self.assertIsNone(only_news.engagement)
+        expected = (0.3 * only_news.burst + 0.2 * only_news.velocity + 0.15 * only_news.spread + 0.15 * 0.25) / 0.8
+        self.assertAlmostEqual(only_news.score, 100 * expected)
+        with self.assertRaises(ValueError):
+            make_params(score={**score, "w_e": 0.3})
+
     def test_missing_history_and_parameters_are_null(self) -> None:
         """Unobservable windows and unset parameters give None with reasons, never zero."""
 

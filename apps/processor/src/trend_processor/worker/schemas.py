@@ -108,19 +108,34 @@ class ScoreParameters(Closed):
     w_b: float | None = Field(default=None, ge=0)
     w_v: float | None = Field(default=None, ge=0)
     w_s: float | None = Field(default=None, ge=0)
+    # Ranking components of plan v0.8 3.5: platform coverage C and engagement E (scale k_e). With w_c and w_e unset
+    # the v0.2 score of B, V and S is kept.
+    k_e: float | None = Field(default=None, gt=0)
+    w_c: float | None = Field(default=None, ge=0)
+    w_e: float | None = Field(default=None, ge=0)
 
     @property
     def complete(self) -> bool:
-        """Return True when every parameter is set."""
+        """Return True when every parameter of the v0.2 score is set."""
 
-        return all(getattr(self, name) is not None for name in type(self).model_fields)
+        return all(getattr(self, name) is not None for name in ("n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"))
+
+    @property
+    def extended(self) -> bool:
+        """Return True when coverage and engagement take part in the score."""
+
+        return self.complete and all(value is not None for value in (self.k_e, self.w_c, self.w_e))
 
     @model_validator(mode="after")
     def _weights(self) -> ScoreParameters:
         """Require weights summing to 1 once all of them are set."""
 
         weights = (self.w_b, self.w_v, self.w_s)
-        if all(weight is not None for weight in weights) and abs(sum(weights) - 1) > 1e-6:
+        extra = (self.w_c, self.w_e)
+        if all(weight is not None for weight in weights + extra):
+            if abs(sum(weights + extra) - 1) > 1e-6:
+                raise ValueError("w_b + w_v + w_s + w_c + w_e must equal 1")
+        elif all(weight is not None for weight in weights) and abs(sum(weights) - 1) > 1e-6:
             raise ValueError("w_b + w_v + w_s must equal 1")
         return self
 

@@ -31,6 +31,8 @@ export function UserOverview() {
   const { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const trends = filterTrends(data.trends, data.items, new URLSearchParams('status=ALL'), data.topics);
+  // Open trends only, best TrendScore first (plan v0.8 Q6: ended trends belong to the history, not the ranking).
+  const leaderboard = filterTrends(data.trends, data.items, new URLSearchParams('sort=score'), data.topics).slice(0, 8);
   const rising = trends.filter(t => t.status === 'RISING'), highlight = rising[0];
   const highlightTopic = highlight ? data.topics.find(t => t.id === highlight.topic_id) : undefined;
   const topicCounts = countTopicsByLifecycle(data.topics);
@@ -64,7 +66,10 @@ export function UserOverview() {
           <div className="spotlight-score"><span>{formatDecimal(highlight.observations.at(-1)?.detection?.z)}</span><small>Surprise (z)</small><ActivityBars data={highlight.observations.map(o => ({ at: o.at, items: o.items }))}/></div>
         </RecordCard> : <Empty title="No rising trend" description="No trend is currently in the RISING state."/>}
       </Panel>
-      <Panel title="Recently updated trends" action={<Link className="text-link" to="/admin/trends">All trends <ArrowRight size={14}/></Link>}><TrendTable trends={trends.slice(0, 5)} topics={data.topics} compact/></Panel>
+      <Panel title="Trend leaderboard" description="Open trends ranked by TrendScore: burst, velocity, spread, platform coverage and engagement (docs/trend.md section 12)."
+        action={<Link className="text-link" to="/admin/trends">All trends <ArrowRight size={14}/></Link>}>
+        <TrendTable trends={leaderboard} topics={data.topics} compact empty={{ title: 'No open trend', description: 'Every trend has ended; the leaderboard lists open trends only.' }}/>
+      </Panel>
     </div> : <Panel title="Trends"><Empty title="No trends yet" description={noTrendsYet}/></Panel>}
   </>;
 }

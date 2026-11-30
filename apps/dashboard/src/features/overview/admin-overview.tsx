@@ -14,12 +14,13 @@ import { palette } from '../../components/charts';
 import { ScraperCards, sourceHealth } from '../scrapers/tiles';
 import { stepLabel } from '../pipeline/pages';
 import { countTopicsByLifecycle, inactiveTopicsLabel } from '../topics/pages';
+import { trendScore } from '../trends/pages';
 import { explainCode } from '../runs/error-codes';
 import { useSummaries } from '../scrapers/hooks';
 import { date, elapsed, number } from '../../lib/format';
 
 const HOUR = 3_600_000;
-const OPEN_TRENDS = ['CANDIDATE', 'RISING', 'PEAKED', 'STABLE', 'FALLING'] as const;
+const OPEN_TRENDS = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING'] as const;
 
 /** One headline figure. */
 function Kpi({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
@@ -42,6 +43,8 @@ function Headline({ overview, pipeline, schedule }: { overview: Overview; pipeli
   const trends = live.data?.trends ?? [];
   const topicCounts = live.data ? countTopicsByLifecycle(live.data.topics) : null;
   const open = OPEN_TRENDS.map(status => [status, trends.filter(trend => trend.status === status).length] as const).filter(([, count]) => count > 0);
+  const topTrend = trends.filter(trend => (OPEN_TRENDS as readonly string[]).includes(trend.status) && trendScore(trend) !== null)
+    .sort((a, b) => trendScore(b)! - trendScore(a)!)[0];
   return <section className="overview-kpis" aria-label="Headline numbers">
     <Kpi label="Posts collected · 24 h" value={number(overview.posts.last_24h)}><Delta now={overview.posts.last_24h} before={overview.posts.previous_24h}/></Kpi>
     <Kpi label="Posts collected · 7 days" value={number(overview.posts.last_7d)}>by scraper runs started in the window</Kpi>
@@ -49,6 +52,7 @@ function Headline({ overview, pipeline, schedule }: { overview: Overview; pipeli
     <Kpi label="Active topics" value={topicCounts ? number(topicCounts.ACTIVE) : '—'}>{topicCounts ? inactiveTopicsLabel(topicCounts) : mode === 'demo' ? 'live data only' : 'live namespace'}</Kpi>
     <Kpi label="Open trends" value={live.data ? number(open.reduce((sum, [, count]) => sum + count, 0)) : '—'}>
       {open.length ? <span className="kpi-chips">{open.map(([status, count]) => <Badge key={status} value={status}>{`${count} ${status.toLowerCase()}`}</Badge>)}</span> : 'none open'}
+      {topTrend && <span className="block">Top: <Link className="text-link" to={`/admin/trends/${topTrend.id}`}>{topTrend.title}</Link> · {Math.round(trendScore(topTrend)!)}</span>}
     </Kpi>
     <Kpi label="Kafka backlog" value={pipeline?.backlog.available ? number(pipeline.backlog.pending) : '—'}>
       {schedule?.enabled && schedule.next_run_at ? <>next ingest <Time value={schedule.next_run_at}/></> : 'automatic ingest off'}

@@ -131,7 +131,8 @@ var keywordReviewModes = map[string]bool{"MANUAL": true, "LLM_ASSISTED": true}
 var lifecycleModes = map[string]bool{"v1": true, "v2": true}
 
 // ScoreKeys lists the optional TrendScore parameters in docs/trend.md order.
-var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"}
+// k_e, w_c and w_e add engagement and platform coverage (plan v0.8 3.5); without them the v0.2 score is kept.
+var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s", "k_e", "w_c", "w_e"}
 
 // loadProcessing reads PROCESSING_* settings; Processing stays disabled unless PROCESSING_ENABLED is true.
 func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
@@ -352,7 +353,7 @@ func (c ProcessingConfig) validate() error {
 	if time.Duration(c.Detection.BaselineDays)*24*time.Hour+c.TrendWindow > c.ClusterWindow {
 		return fmt.Errorf("PROCESSING_DETECTION_BASELINE_DAYS * 24h + PROCESSING_TREND_WINDOW must fit in PROCESSING_CLUSTER_WINDOW")
 	}
-	for _, key := range []string{"n_star", "k_b", "k_v"} {
+	for _, key := range []string{"n_star", "k_b", "k_v", "k_e"} {
 		if value, ok := c.Score[key]; ok && value <= 0 {
 			return fmt.Errorf("PROCESSING_SCORE_%s must be positive", strings.ToUpper(key))
 		}
@@ -363,7 +364,14 @@ func (c ProcessingConfig) validate() error {
 	wb, okB := c.Score["w_b"]
 	wv, okV := c.Score["w_v"]
 	ws, okS := c.Score["w_s"]
-	if okB && okV && okS && math.Abs(wb+wv+ws-1) > 1e-6 {
+	wc, okC := c.Score["w_c"]
+	we, okE := c.Score["w_e"]
+	switch {
+	case okB && okV && okS && okC && okE:
+		if math.Abs(wb+wv+ws+wc+we-1) > 1e-6 {
+			return fmt.Errorf("PROCESSING_SCORE_W_B + W_V + W_S + W_C + W_E must equal 1")
+		}
+	case okB && okV && okS && !okC && !okE && math.Abs(wb+wv+ws-1) > 1e-6:
 		return fmt.Errorf("PROCESSING_SCORE_W_B + W_V + W_S must equal 1")
 	}
 	return nil

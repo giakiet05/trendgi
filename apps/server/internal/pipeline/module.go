@@ -139,7 +139,7 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 		ComposeRecipe: cfg.ComposeRecipe, Reduction: cfg.Reduction, BurstMode: cfg.BurstMode, BurstAlpha: cfg.BurstAlpha,
 		BurstWindowHours: cfg.BurstWindowHours,
 		Score: model.ScoreParameters{NStar: score("n_star"), KB: score("k_b"), KV: score("k_v"), Rho: score("rho"),
-			WB: score("w_b"), WV: score("w_v"), WS: score("w_s")},
+			WB: score("w_b"), WV: score("w_v"), WS: score("w_s"), KE: score("k_e"), WC: score("w_c"), WE: score("w_e")},
 		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: cfg.MinItemsEnoughData, MinChannelsSpread: cfg.MinChannelsSpread,
 			ChangeRatio: cfg.ChangeRatio, StableObservations: cfg.StableObservations, FallingWindowsToEnd: cfg.FallingWindowsToEnd,
 			Mode: cfg.LifecycleV2.Mode, DipRatio: cfg.LifecycleV2.DipRatio, RiseRatio: cfg.LifecycleV2.RiseRatio,

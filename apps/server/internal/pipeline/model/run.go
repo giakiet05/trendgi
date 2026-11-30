@@ -359,6 +359,10 @@ type ScoreParameters struct {
 	WB    *float64 `bson:"w_b" json:"w_b"`
 	WV    *float64 `bson:"w_v" json:"w_v"`
 	WS    *float64 `bson:"w_s" json:"w_s"`
+	// KE, WC and WE add engagement and platform coverage to the score (plan v0.8 3.5); omitted when unset.
+	KE *float64 `bson:"k_e,omitempty" json:"k_e,omitempty"`
+	WC *float64 `bson:"w_c,omitempty" json:"w_c,omitempty"`
+	WE *float64 `bson:"w_e,omitempty" json:"w_e,omitempty"`
 }
 
 // LifecycleParameters are the condition and status-transition thresholds.
