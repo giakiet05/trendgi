@@ -25,8 +25,9 @@ type Service interface {
 
 // Handler maps HTTP requests to the proposal service.
 type Handler struct {
-	service Service
-	logger  *slog.Logger
+	service  Service
+	policies PolicyService
+	logger   *slog.Logger
 }
 
 // NewHandler rejects missing dependencies without performing I/O.
@@ -37,6 +38,12 @@ func NewHandler(service Service, logger *slog.Logger) (*Handler, error) {
 	return &Handler{service: service, logger: logger}, nil
 }
 
+// WithPolicy enables the `/policy` routes backed by the keyword policy service.
+func (h *Handler) WithPolicy(policies PolicyService) *Handler {
+	h.policies = policies
+	return h
+}
+
 // RegisterRoutes attaches the endpoints to the `/keyword-proposals` group.
 func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	if group == nil || h == nil {
@@ -45,6 +52,10 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	group.GET("", h.List)
 	group.POST("/:proposal_id/approve", h.Approve)
 	group.POST("/:proposal_id/reject", h.Reject)
+	if h.policies != nil {
+		group.GET("/policy", h.GetPolicy)
+		group.PUT("/policy", h.UpdatePolicy)
+	}
 	return nil
 }
 
@@ -68,6 +79,7 @@ type ProposalResponse struct {
 	Revision       int64                   `json:"revision"`
 	DecidedAt      *string                 `json:"decided_at"`
 	Keywords       []LinkedKeywordResponse `json:"keywords"`
+	ExpiredReason  *string                 `json:"expired_reason"`
 }
 
 // NewProposalResponse renders UTC timestamps and a non-null keyword list.
@@ -75,6 +87,11 @@ func NewProposalResponse(proposal model.KeywordProposal) ProposalResponse {
 	keywords := make([]LinkedKeywordResponse, 0, len(proposal.Keywords))
 	for _, keyword := range proposal.Keywords {
 		keywords = append(keywords, LinkedKeywordResponse{Source: string(keyword.Source), KeywordID: keyword.KeywordID, Created: keyword.Created})
+	}
+	var expiredReason *string
+	if proposal.ExpiredReason != "" {
+		reason := string(proposal.ExpiredReason)
+		expiredReason = &reason
 	}
 	var decidedAt *string
 	if proposal.DecidedAt != nil {
@@ -84,7 +101,7 @@ func NewProposalResponse(proposal model.KeywordProposal) ProposalResponse {
 	return ProposalResponse{
 		ID: proposal.ID, TopicID: proposal.TopicID, TopicName: proposal.TopicName, Query: proposal.Query, Status: string(proposal.Status),
 		Coherence: proposal.Coherence, CreatedByRunID: proposal.CreatedByRunID, CreatedAt: proposal.CreatedAt.UTC().Format(time.RFC3339Nano),
-		Revision: proposal.Revision, DecidedAt: decidedAt, Keywords: keywords,
+		Revision: proposal.Revision, DecidedAt: decidedAt, Keywords: keywords, ExpiredReason: expiredReason,
 	}
 }
 

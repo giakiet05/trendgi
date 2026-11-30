@@ -22,15 +22,21 @@ export interface ScraperRun { control_revision?: number; control_action?: string
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
 export interface Seed { id: string; source: Source; target_key: string; display_name: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
-export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: { type: 'USER' | 'TOPIC'; topic_id: string | null }; created_at: string; updated_at: string }
+/** Why the expiry sweep stopped or flagged a keyword (ADR-0033). */
+export type KeywordStopReason = 'TTL' | 'TOPIC_INACTIVE' | 'EMPTY_CRAWLS' | 'REPLACED' | 'MANUAL';
+export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: { type: 'USER' | 'TOPIC'; topic_id: string | null }; created_at: string; updated_at: string; activated_at?: string | null; expires_at?: string | null; disabled_at?: string | null; disabled_reason?: KeywordStopReason | null; flagged_reason?: KeywordStopReason | null; last_hit_at?: string | null; empty_crawls?: number; items_into_topic?: number }
 export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'is_active' | 'channel_config'>;
-export type KeywordInput = Pick<Keyword, 'query' | 'is_active'>;
+export type KeywordInput = Pick<Keyword, 'query' | 'is_active'> & { expires_at?: string | null };
 /** Sources that accept keyword searches (News crawls feeds only). */
 export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
-export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
 /** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
-export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[] }
+export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null }
+export type ExpiryAction = 'NOTIFY' | 'DISABLE' | 'DELETE';
+/** Admin-editable expiry and review policy of keyword proposals and scraper keywords (`/keyword-proposals/policy`, ADR-0033). */
+export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_days: number; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; delete_after_days: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; revision: number; updated_at: string }
+export type KeywordPolicyInput = Omit<KeywordPolicy, 'revision' | 'updated_at'>;
 export interface PageMeta { number: number; size: number; total_items: number; total_pages: number }
 export interface Page<T> { items: T[]; page: PageMeta }
 export interface ApiEnvelope<T> { success: true; data: T; meta: { request_id?: string; page?: PageMeta } }

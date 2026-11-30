@@ -75,6 +75,9 @@ func (r *Repository) Decide(ctx context.Context, id string, expected int64, deci
 	if len(decision.Keywords) > 0 {
 		set["keywords"] = decision.Keywords
 	}
+	if decision.ExpiredReason != "" {
+		set["expired_reason"] = decision.ExpiredReason
+	}
 	var proposal model.KeywordProposal
 	err := r.collection.FindOneAndUpdate(ctx,
 		bson.M{"_id": id, "status": model.StatusPending, "revision": expected},

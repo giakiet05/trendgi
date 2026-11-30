@@ -21,7 +21,26 @@ type KeywordOrigin struct {
 	TopicID *string           `bson:"topic_id"`
 }
 
+// KeywordStopReason explains why the expiry sweep flagged or disabled a keyword.
+type KeywordStopReason string
+
+const (
+	// KeywordStopTTL marks a keyword that outlived its time to live.
+	KeywordStopTTL KeywordStopReason = "TTL"
+	// KeywordStopTopicInactive marks a topic keyword whose topic left ACTIVE long enough ago.
+	KeywordStopTopicInactive KeywordStopReason = "TOPIC_INACTIVE"
+	// KeywordStopEmptyCrawls marks a topic keyword whose recent crawls pulled nothing into its topic.
+	KeywordStopEmptyCrawls KeywordStopReason = "EMPTY_CRAWLS"
+	// KeywordStopReplaced marks a topic keyword replaced by a newer keyword of the same topic.
+	KeywordStopReplaced KeywordStopReason = "REPLACED"
+	// KeywordStopManual marks a keyword an admin turned off.
+	KeywordStopManual KeywordStopReason = "MANUAL"
+)
+
 // ScraperKeyword is one normalized search query owned by a single source.
+//
+// The lifecycle fields are written by the keyword expiry sweep (ADR-0033); activating a keyword
+// again through the API clears them and restarts its time to live at ActivatedAt.
 type ScraperKeyword struct {
 	ID        string        `bson:"_id"`
 	Source    Source        `bson:"source"`
@@ -30,12 +49,39 @@ type ScraperKeyword struct {
 	IsActive  bool          `bson:"is_active"`
 	CreatedAt time.Time     `bson:"created_at"`
 	UpdatedAt time.Time     `bson:"updated_at"`
+	// ActivatedAt is the last time the keyword was turned on; nil means CreatedAt.
+	ActivatedAt *time.Time `bson:"activated_at,omitempty"`
+	// ExpiresAt is an explicit end of life; for USER keywords it is the only expiry rule.
+	ExpiresAt *time.Time `bson:"expires_at,omitempty"`
+	// DisabledAt and DisabledReason record the sweep (or admin) turning the keyword off.
+	DisabledAt     *time.Time        `bson:"disabled_at,omitempty"`
+	DisabledReason KeywordStopReason `bson:"disabled_reason,omitempty"`
+	// FlaggedReason is set instead of disabling when the expiry action is NOTIFY.
+	FlaggedReason KeywordStopReason `bson:"flagged_reason,omitempty"`
+	// LastHitAt is the end of the last evaluated crawl that pulled an item into the keyword's topic.
+	LastHitAt *time.Time `bson:"last_hit_at,omitempty"`
+	// EmptyCrawls counts consecutive evaluated crawls that pulled nothing into the topic.
+	EmptyCrawls int `bson:"empty_crawls,omitempty"`
+	// ItemsIntoTopic totals items the keyword's crawls pulled into its topic.
+	ItemsIntoTopic int64 `bson:"items_into_topic,omitempty"`
+	// EvaluatedUntil is the finish time of the last crawl the sweep evaluated.
+	EvaluatedUntil *time.Time `bson:"evaluated_until,omitempty"`
+}
+
+// LiveSince returns when the keyword's current active period started.
+func (k ScraperKeyword) LiveSince() time.Time {
+	if k.ActivatedAt != nil {
+		return *k.ActivatedAt
+	}
+	return k.CreatedAt
 }
 
 // KeywordReplacement contains the only fields clients may create or replace.
 type KeywordReplacement struct {
 	Query    string
 	IsActive bool
+	// ExpiresAt is an optional explicit end of life; nil means none.
+	ExpiresAt *time.Time
 }
 
 // KeywordSort identifies the allowed keyword list ordering fields.
