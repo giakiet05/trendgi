@@ -232,6 +232,9 @@ class ProcessingParameters(Closed):
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Named encoder from trend_contracts/embedding_profiles.json (plan v0.8 3.18); None keeps the worker default.
     embedding_profile: str | None = Field(default=None, min_length=1)
+    # MANUAL: admins decide keyword proposals alone. LLM_ASSISTED: ANALYZE_TOPICS scores new proposals for them
+    # (plan v0.8 3.7, ADR-0034).
+    keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
     # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.

@@ -62,7 +62,14 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
 }
 
 const demo: ProposalApi = {
-  list: async query => demoPage(demoSnapshot().proposals.filter(proposal => !query['filter[status]'] || proposal.status === query['filter[status]']), query, '-created_at'),
+  list: async query => {
+    const items = demoSnapshot().proposals.filter(proposal => !query['filter[status]'] || proposal.status === query['filter[status]']);
+    if (query.sort !== '-review_score') return demoPage(items, query, '-created_at');
+    // Highest LLM score first, unreviewed last, then newest first (the server's order).
+    const ranked = [...items].sort((a, b) => (b.review?.score ?? -1) - (a.review?.score ?? -1) || b.created_at.localeCompare(a.created_at));
+    const number = Math.max(1, Number(query['page[number]']) || 1), size = Math.max(1, Math.min(100, Number(query['page[size]']) || 20));
+    return { items: ranked.slice((number - 1) * size, number * size), page: { number, size, total_items: ranked.length, total_pages: Math.ceil(ranked.length / size) } };
+  },
   approve: async (id, sources, revision) => {
     if (!sources.length) throw new ApiError('VALIDATION_FAILED', 'Choose at least one source.', [{ field: 'sources', message: 'must contain at least one source' }], undefined, 422);
     return decide(id, revision, 'APPROVED', sources);
