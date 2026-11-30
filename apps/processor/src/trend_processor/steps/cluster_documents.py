@@ -24,7 +24,8 @@ logger = logging.getLogger("trend_processor.steps.cluster_documents")
 
 
 # Display names of the clustering phases reported by `cluster_documents`.
-PHASE_NAMES = {"umap": "UMAP reduction", "hdbscan": "HDBSCAN clustering", "merge": "cluster merge", "keywords": "c-TF-IDF keywords"}
+PHASE_NAMES = {"umap": "UMAP reduction", "hdbscan": "HDBSCAN clustering", "merge": "cluster merge", "keywords": "c-TF-IDF keywords",
+               "validity": "cluster validity scores"}
 # Warning thresholds: share of documents left as outliers, and share held by the largest cluster.
 OUTLIER_WARN_SHARE = 0.3
 LARGEST_WARN_SHARE = 0.25
@@ -88,7 +89,7 @@ class ClusterDocumentsStep:
             StepError: `EMBEDDINGS_MISSING` when a kept document has no vector.
         """
 
-        identity = identity_of(require_embedding(self._settings))
+        identity = identity_of(require_embedding(self._settings, job_input.parameters))
         params, run_id = job_input.parameters, context.run_id
         target = self._settings.mongo
         with connect(target) as client:
@@ -114,10 +115,12 @@ class ClusterDocumentsStep:
                                        tokens=[document.keyword_tokens for document in documents])
             context.checkpoint()
             labels = {document.id: label for document, label in zip(documents, result.labels, strict=True)}
-            write_run_clusters(db, run_id, [cluster_row(cluster, documents) for cluster in result.clusters], labels)
+            # The encoder travels with each centroid, so lab replays never compare centroids of different models.
+            encoder = {"identity_key": identity.key, "embedding_model": identity.label}
+            write_run_clusters(db, run_id, [{**cluster_row(cluster, documents), **encoder} for cluster in result.clusters], labels)
         counts = {"documents_clustered": len(documents), "clusters": len(result.clusters),
                   "outliers": sum(1 for label in result.labels if label < 0),
-                  "keyword_tokens_segmented": len(documents) - stored_tokens}
+                  "keyword_tokens_segmented": len(documents) - stored_tokens, **result.validity}
         sizes = sorted((len(cluster.members) for cluster in result.clusters), reverse=True)
         outlier_share = counts["outliers"] / len(documents) if documents else 0.0
         largest_share = sizes[0] / len(documents) if sizes and documents else 0.0

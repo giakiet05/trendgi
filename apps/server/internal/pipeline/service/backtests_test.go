@@ -80,11 +80,11 @@ func TestBacktestSeriesRunsInOrder(t *testing.T) {
 	h, store := withBacktests(t)
 	ctx := context.Background()
 	from := h.now.Add(-12 * time.Hour)
-	series, err := h.service.CreateBacktest(ctx, "live-week", from, h.now, 6)
+	series, err := h.service.CreateBacktest(ctx, "live-week", from, h.now, 6, nil)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := h.service.CreateBacktest(ctx, "live-week", from, h.now, 6); !errors.Is(err, model.ErrBacktestNameTaken) {
+	if _, err := h.service.CreateBacktest(ctx, "live-week", from, h.now, 6, nil); !errors.Is(err, model.ErrBacktestNameTaken) {
 		t.Fatalf("expected the name to be taken, got %v", err)
 	}
 
@@ -121,13 +121,36 @@ func TestBacktestSeriesRunsInOrder(t *testing.T) {
 	}
 }
 
+// TestBacktestSeriesAppliesParameterOverrides verifies that series overrides reach every run and are validated up front.
+func TestBacktestSeriesAppliesParameterOverrides(t *testing.T) {
+	t.Parallel()
+	h, store := withBacktests(t)
+	ctx := context.Background()
+	if _, err := h.service.CreateBacktest(ctx, "bad-profile", h.now.Add(-6*time.Hour), h.now, 6,
+		map[string]any{"embedding_profile": "missing"}); err == nil {
+		t.Fatal("expected an unknown profile to be rejected")
+	}
+	series, err := h.service.CreateBacktest(ctx, "profile-run", h.now.Add(-6*time.Hour), h.now, 6,
+		map[string]any{"embedding_profile": "e5-large", "min_cluster_size": int64(40)})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := h.service.advanceBacktests(ctx); err != nil {
+		t.Fatalf("advance: %v", err)
+	}
+	run := h.store.runs[store.series[series.ID].ActiveRunID]
+	if run.Parameters.EmbeddingProfile != "e5-large" || run.Parameters.MinClusterSize != 40 || run.Parameters.TopicNamespace != "profile-run" {
+		t.Fatalf("overrides not applied: %+v", run.Parameters)
+	}
+}
+
 // TestBacktestSeriesWaitsFailsAndCancels verifies waiting for other runs, failure and cancellation.
 func TestBacktestSeriesWaitsFailsAndCancels(t *testing.T) {
 	t.Parallel()
 	h, store := withBacktests(t)
 	ctx := context.Background()
 	h.store.runs["ingest"] = model.PipelineRun{ID: "ingest", Kind: model.KindIngest, Status: model.RunRunning}
-	series, err := h.service.CreateBacktest(ctx, "fails", h.now.Add(-6*time.Hour), h.now, 6)
+	series, err := h.service.CreateBacktest(ctx, "fails", h.now.Add(-6*time.Hour), h.now, 6, nil)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -164,7 +187,7 @@ func TestBacktestSeriesWaitsFailsAndCancels(t *testing.T) {
 	}
 	h.finish(failedRun, model.RunCancelled)
 
-	other, err := h.service.CreateBacktest(ctx, "cancelled", h.now.Add(-6*time.Hour), h.now, 6)
+	other, err := h.service.CreateBacktest(ctx, "cancelled", h.now.Add(-6*time.Hour), h.now, 6, nil)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

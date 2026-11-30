@@ -124,7 +124,7 @@ func (f *fakeService) ListOffsetResets(context.Context) ([]model.OffsetReset, er
 	return []model.OffsetReset{{ID: "reset-1"}}, f.err
 }
 
-func (f *fakeService) CreateBacktest(_ context.Context, name string, from, to time.Time, step int64) (model.BacktestSeries, error) {
+func (f *fakeService) CreateBacktest(_ context.Context, name string, from, to time.Time, step int64, _ map[string]any) (model.BacktestSeries, error) {
 	return model.BacktestSeries{ID: "series-1", Name: name, From: from, To: to, StepHours: step, Status: model.BacktestRunning}, f.err
 }
 func (f *fakeService) ListBacktests(context.Context) ([]model.BacktestSeries, error) {

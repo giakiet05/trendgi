@@ -51,6 +51,24 @@ def _parser() -> argparse.ArgumentParser:
     backfill.add_argument("--confirm-database", required=True,
                           help="Must equal PROCESSOR_MONGODB_DATABASE; guards against writing to the wrong database.")
     backfill.add_argument("--dry-run", action="store_true", help="Count what would be inserted without writing.")
+    profile_help = "Embedding profile name from trend_contracts/embedding_profiles.json."
+    confirm_help = "Must equal PROCESSOR_MONGODB_DATABASE; guards against writing to the wrong database."
+    backfill_model = commands.add_parser("backfill-embedding-model",
+                                         help="Record the readable embedding model on topics and run clusters written before v0.8.")
+    backfill_model.add_argument("--confirm-database", required=True, help=confirm_help)
+    backfill_model.add_argument("--dry-run", action="store_true", help="Count without writing.")
+    embed_corpus = commands.add_parser("embed-corpus",
+                                       help="Encode every eligible document of a window with one profile before a backtest series.")
+    embed_corpus.add_argument("--profile", required=True, help=profile_help)
+    embed_corpus.add_argument("--from", dest="start", required=True, type=datetime.fromisoformat, help="Earliest publication time (ISO 8601 with offset).")
+    embed_corpus.add_argument("--to", dest="end", required=True, type=datetime.fromisoformat, help="Latest publication time (ISO 8601 with offset).")
+    embed_corpus.add_argument("--confirm-database", required=True, help=confirm_help)
+    embed_corpus.add_argument("--dry-run", action="store_true", help="Count missing vectors without calling the encoder.")
+    rekey = commands.add_parser("rekey-topics", help="Move ACTIVE/DORMANT topics to another embedding profile (run embed-corpus first).")
+    rekey.add_argument("--profile", required=True, help=profile_help)
+    rekey.add_argument("--namespace", default=None, help="Topic namespace (backtest series); omit for production topics.")
+    rekey.add_argument("--confirm-database", required=True, help=confirm_help)
+    rekey.add_argument("--dry-run", action="store_true", help="Count without writing.")
     lab = commands.add_parser("lab", help="Experiments in a disposable MongoDB (LAB_MONGODB_URI, database 'lab').")
     lab_commands = lab.add_subparsers(dest="lab_command", required=True)
     lab_commands.add_parser("snapshot", help="Copy the collections Processing reads from the pipeline database into the lab.")
@@ -197,7 +215,60 @@ def main(argv: list[str] | None = None) -> int:
         return _lab(args)
     if args.command == "import-transcripts":
         return _import_transcripts(args)
+    if args.command in ("backfill-embedding-model", "embed-corpus", "rekey-topics"):
+        return _embedding_admin(args)
     return _serve()
+
+
+def _embedding_admin(args: argparse.Namespace) -> int:
+    """Run one embedding-profile maintenance command against the pipeline database.
+
+    Args:
+        args: Parsed `backfill-embedding-model`, `embed-corpus` or `rekey-topics` arguments.
+
+    Returns:
+        0 success, 1 MongoDB or encoder failure, 2 invalid input or an unconfirmed database.
+    """
+
+    from trend_processor.config import Settings, with_profile
+    from trend_processor.embedding_admin import (
+        backfill_embedding_model,
+        embed_corpus,
+        rekey_topics,
+    )
+    from trend_processor.storage.mongo import connect
+
+    try:
+        settings = Settings.from_env()
+        if args.confirm_database != settings.mongo.database:
+            raise ValueError(f"--confirm-database {args.confirm_database!r} does not match the configured database "
+                             f"{settings.mongo.database!r}")
+        embedding = None
+        if args.command != "backfill-embedding-model":
+            if settings.embedding is None:
+                raise ValueError("EMBEDDING_PROVIDER is required to encode or rekey")
+            embedding = with_profile(settings.embedding, args.profile)
+        if args.command == "embed-corpus" and (args.start.tzinfo is None or args.end.tzinfo is None):
+            raise ValueError("--from and --to must include a timezone offset")
+    except (ValueError, KeyError) as error:
+        logger.error("invalid embedding command: %s", error)
+        return EXIT_INVALID
+    try:
+        with connect(settings.mongo) as client:
+            db = client[settings.mongo.database]
+            if args.command == "backfill-embedding-model":
+                result: dict = backfill_embedding_model(db, dry_run=args.dry_run)
+            elif args.command == "embed-corpus":
+                result = embed_corpus(db, embedding, start=args.start, end=args.end, dry_run=args.dry_run)
+            else:
+                outcome = rekey_topics(db, embedding, namespace=args.namespace, dry_run=args.dry_run)
+                result = {"rekeyed": outcome.rekeyed, "without_vectors": outcome.without_vectors, "already": outcome.already}
+    except Exception:
+        logger.exception("embedding command failed", extra={"command": args.command})
+        return EXIT_FAILED
+    _print({"command": args.command, "database": settings.mongo.database, "dry_run": args.dry_run,
+            "profile": getattr(args, "profile", None), "result": result})
+    return EXIT_OK
 
 
 def _preprocess_jsonl(args: argparse.Namespace) -> int:
@@ -266,7 +337,7 @@ def _backtest(args: argparse.Namespace) -> int:
         logger.error("invalid backtest input: %s", error)
         return EXIT_INVALID
     try:
-        rows = run_backtest(HttpBackend(args.server), times)
+        rows = run_backtest(HttpBackend(args.server, token=os.environ.get("SERVER_SERVICE_TOKEN", "").strip()), times)
         write_csv(args.output / "runs.csv", rows)
         with connect(settings.mongo) as client:
             exported = export_observations(client[settings.mongo.database], [row["run_id"] for row in rows], args.output)

@@ -22,7 +22,7 @@ type ScheduledRunFinder interface {
 
 // ScheduledRunCreator starts the run of one schedule slot.
 type ScheduledRunCreator interface {
-	CreateScheduled(context.Context, model.Source, time.Time) (model.ScraperRun, bool, error)
+	CreateScheduled(context.Context, model.Source, time.Time, model.RunTargetScope) (model.ScraperRun, bool, error)
 }
 
 // ScheduleService starts scraper runs at the slots of each source's stored schedule.
@@ -111,7 +111,7 @@ func (s *ScheduleService) DispatchDue(ctx context.Context) error {
 			s.logger.ErrorContext(ctx, "scheduled run lookup failed", "source", cfg.Source, "slot", slot, "error", err)
 			continue
 		}
-		run, created, err := s.creator.CreateScheduled(ctx, cfg.Source, slot)
+		run, created, err := s.creator.CreateScheduled(ctx, cfg.Source, slot, cfg.Schedule.TargetScope)
 		switch {
 		case err == nil && created:
 			delete(s.skipped, cfg.Source)

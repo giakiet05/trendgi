@@ -1,0 +1,62 @@
+{
+  "created_at": "2026-11-29T03:25:01Z",
+  "source_database": {
+    "container": "deploy-mongodb-1",
+    "database": "trend_detection"
+  },
+  "query": {
+    "preprocessing_version": "v3"
+  },
+  "document_count": 68028,
+  "content_item_ids_sha256": "a6d8d5948a5faf1014eb129db0c88bed031fd735c65fbbf51b47a19ccd6a393f",
+  "backtest_window": {
+    "start": "2026-10-13T17:00:00Z",
+    "end": "2026-11-04T05:00:00Z",
+    "count": 36824
+  },
+  "source_counts": {
+    "news": 29416,
+    "threads": 21540,
+    "tiktok": 9492,
+    "youtube": 7473,
+    "facebook": 107
+  },
+  "model": "gpt-6-luna",
+  "model_version": "gpt-6-luna (Codex agent + OpenAI Batch API)",
+  "batch_size": 50,
+  "prompt_version": "trend-labels-v1",
+  "prompt_sha256": "c8068fc5d5de951f3dee5304d584db1c940e9aff0cf4afa7409af6b6a8dab6fe",
+  "brief_path": "experiments/ground-truth/trend-labels-brief.md",
+  "brief_commit": "04e50c5",
+  "label_counts": {
+    "organ_donation": 3398,
+    "iphone_duo": 1198,
+    "bigbang": 3802,
+    "california_fitness": 671,
+    "halloween": 1127,
+    "olympia": 1371,
+    "a2_prison_escape": 156,
+    "us_midterms": 198,
+    "laos_na_visit": 65,
+    "shark_binh_trial": 224,
+    "quan_nha_haha": 399,
+    "ecco": 44,
+    "binance_hack": 168,
+    "france_unrest": 1102,
+    "noise": 54105
+  },
+  "unsure_count": 538,
+  "corrected_count": 630,
+  "stability_check": {
+    "fraction": 0.02,
+    "seed": 20261127,
+    "sample_count": 1361,
+    "agreement_rate": 0.9846,
+    "cohens_kappa": 0.9551
+  },
+  "blind_review": {
+    "seed": 20261127,
+    "sample_count": 300,
+    "blind": true
+  }
+}

@@ -8,7 +8,7 @@ import { usePreferences } from '../../app/context';
 import { scraperApi } from '../../data/scraper-api';
 import { runLogsApi } from '../../data/run-logs-api';
 import { RunLogPanel, targetProgress, useRunLog } from '../runs/run-log';
-import { useNow } from '../../data/live-events';
+import { fallbackPollInterval, useLiveState, useNow } from '../../data/live-events';
 import { explainCode } from '../runs/error-codes';
 import { isActiveRun, sourceNames, sources, runScopeNames, type DataMode, type ScraperRun, type Source } from '../../data/contracts';
 import { Badge, BackLink, Button, Empty, Field, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time, statusNames } from '../../components/ui';
@@ -91,7 +91,9 @@ function CopyId({ value }: { value: string }) {
 /** Poll a specific run only while active and visible, preserving UNKNOWN outcomes. */
 export function RunDetailPage() {
   const { id = '' } = useParams(), { mode } = usePreferences();
-  const query = useQuery({ queryKey: ['scraper', mode, 'run', id], queryFn: ({ signal }) => scraperApi(mode).run(id, signal) });
+  const live = useLiveState();
+  const query = useQuery({ queryKey: ['scraper', mode, 'run', id], queryFn: ({ signal }) => scraperApi(mode).run(id, signal),
+    refetchInterval: current => fallbackPollInterval(isActiveRun(current.state.data?.status), live) });
   const run = query.data, media = run?.counts;
   useNow(isActiveRun(run?.status));
   return <>

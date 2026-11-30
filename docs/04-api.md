@@ -104,7 +104,8 @@ Clients branch on `error.code`; `message` is descriptive and may change.
     "is_enabled": true,
     "timezone": "Asia/Ho_Chi_Minh",
     "anchor_time": "06:00",
-    "interval_minutes": 30
+    "interval_minutes": 30,
+    "target_scope": "ALL"
   },
   "runtime_overrides": {
     "seed_item_limit": 100,
@@ -121,6 +122,7 @@ Schedule rules:
 - `timezone` is an IANA timezone and `anchor_time` uses local `HH:mm`.
 - When enabled, the first daily run is at the anchor. Later runs add `interval_minutes` while still in that local calendar day. The sequence restarts at the next day's anchor.
 - `interval_minutes` is a positive integer.
+- `target_scope` (`ALL`, `SEEDS`, `KEYWORDS`) selects the active targets each scheduled run polls, like a manual run. It is optional in requests (omitted or `null` means `ALL`); responses always carry it, and configs stored before it existed report `ALL`. News rejects `KEYWORDS` with `422 VALIDATION_FAILED` on `schedule.target_scope`.
 - Root `is_enabled=false` blocks scheduled and manual dispatch. `schedule.is_enabled=false` blocks only automatic dispatch.
 
 Every runtime override is optional. An absent override uses the scraper's environment default. Credentials, Kafka settings, file paths, session paths, headless mode, and browser-profile settings are never accepted.
@@ -279,7 +281,8 @@ Returns exactly four summary objects in Threads, TikTok, YouTube, News order. Ea
     "is_enabled": true,
     "timezone": "Asia/Ho_Chi_Minh",
     "anchor_time": "06:00",
-    "interval_minutes": 30
+    "interval_minutes": 30,
+    "target_scope": "ALL"
   },
   "runtime_overrides": null
 }

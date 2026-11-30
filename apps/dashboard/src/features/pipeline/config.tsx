@@ -9,6 +9,7 @@ import { date } from '../../lib/format';
 
 /** Form groups in the order of the v0.5 plan (Q3). */
 export const configGroups: { id: ConfigField['group']; title: string; description: string }[] = [
+  { id: 'embedding', title: 'Embedding', description: 'Encoder profile of new runs. A different profile encodes the cluster window again, and existing topics are only continued after rekey-topics moves them to it.' },
   { id: 'clustering', title: 'Clustering', description: 'Which documents are clustered and how HDBSCAN/UMAP group them.' },
   { id: 'matching', title: 'Topic matching', description: 'How new clusters continue existing topics (ADR-0018).' },
   { id: 'detection', title: 'Trend detection', description: 'When a topic opens a trend (seasonal z-score and scope gate).' },
@@ -23,7 +24,10 @@ export function ConfigInput({ field, value, onChange }: { field: ConfigField; va
   const label = field.min !== undefined ? `${field.label} (${field.min}–${field.max})` : field.label;
   return <Field label={label} hint={field.description}>
     {field.kind === 'enum'
-      ? <select value={value} onChange={e => onChange(e.target.value)}>{field.options?.map(option => <option key={option} value={option}>{option}</option>)}</select>
+      ? <select value={value} onChange={e => onChange(e.target.value)}>
+        {value === '' && <option value="" disabled>Not set (worker default)</option>}
+        {field.options?.map(option => <option key={option} value={option}>{option}</option>)}
+      </select>
       : <input type="number" inputMode="decimal" value={value} min={field.min} max={field.max} step={field.kind === 'integer' ? 1 : 'any'} onChange={e => onChange(e.target.value)}/>}
   </Field>;
 }
@@ -58,7 +62,7 @@ function ConfigForm({ config }: { config: ProcessingConfig }) {
   }
   return <>
     <Panel title={`Revision ${config.revision}`} description={`Last changed ${date(config.updated_at)}${config.note ? ` · “${config.note}”` : ''}. The server checks the revision, so a change made elsewhere meanwhile is not overwritten.`}>
-      <p className="muted">Embedding and LLM settings stay in the Processor environment: changing the embedding model would make cached embeddings and existing topics incomparable.</p>
+      <p className="muted">LLM settings stay in the Processor environment. Embedding profiles are listed in trend_contracts/embedding_profiles.json; vectors of every profile stay cached, so switching back costs nothing.</p>
     </Panel>
     {configGroups.map(group => <Panel key={group.id} title={group.title} description={group.description}>
       <div className="form-grid">{config.fields.filter(f => f.group === group.id).map(f => <ConfigInput key={f.key} field={f} value={draft[f.key] ?? ''} onChange={value => setDraft({ ...draft, [f.key]: value })}/>)}</div>

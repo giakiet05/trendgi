@@ -44,12 +44,14 @@ class BackendClient(Protocol):
 class HttpBackend:
     """Minimal JSON client of `/api/v1/admin/pipeline` (standard library only)."""
 
-    def __init__(self, base_url: str, timeout: float = 30.0) -> None:
+    def __init__(self, base_url: str, timeout: float = 30.0, token: str = "") -> None:
         """Store the Backend base URL, e.g. `http://server:8080`.
 
         Args:
             base_url: Backend origin without a trailing path.
             timeout: Per-request timeout in seconds.
+            token: `SERVER_SERVICE_TOKEN`, sent as a bearer token because every admin route needs sign-in
+                (plan v0.8 3.15); empty sends none (a dev stack with AUTH_MODE=off).
 
         Raises:
             ValueError: base_url is not an http(s) URL; urllib would otherwise also open file: URLs.
@@ -59,6 +61,7 @@ class HttpBackend:
             raise ValueError(f"backend URL must be http or https: {base_url}")
         self._base = base_url.rstrip("/")
         self._timeout = timeout
+        self._auth = {"Authorization": f"Bearer {token}"} if token else {}
 
     def _request(self, method: str, path: str, body: dict | None = None, headers: dict[str, str] | None = None) -> dict:
         """Send one request and return the success envelope's data.
@@ -69,7 +72,7 @@ class HttpBackend:
 
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(self._base + path, data=data, method=method,  # noqa: S310 - scheme checked in __init__
-                                         headers={"Content-Type": "application/json", **(headers or {})})
+                                         headers={"Content-Type": "application/json", **self._auth, **(headers or {})})
         try:
             with urllib.request.urlopen(request, timeout=self._timeout) as response:  # noqa: S310 - scheme checked in __init__
                 return json.loads(response.read())["data"]

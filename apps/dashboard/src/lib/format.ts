@@ -77,3 +77,12 @@ export function pageNumber(value: string | null): number { const n = Number(valu
 
 /** Accept only external HTTP links; reject script URLs in rendered evidence. */
 export function safeLink(value: string): string | undefined { try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.href : undefined; } catch { return undefined; } }
+
+/** Format a byte count with binary units (KiB = 1024 B), one decimal from KiB up. */
+export function bytes(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return 'Not available';
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let scaled = value, unit = 0;
+  while (Math.abs(scaled) >= 1024 && unit < units.length - 1) { scaled /= 1024; unit++; }
+  return unit === 0 ? `${scaled} B` : `${scaled.toFixed(1)} ${units[unit]}`;
+}

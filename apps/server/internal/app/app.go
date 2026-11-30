@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/analytics"
+	"github.com/giakiet05/thesis/apps/server/internal/auth"
+	"github.com/giakiet05/thesis/apps/server/internal/backup"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
@@ -31,6 +33,7 @@ type Application struct {
 	shutdownTimeout time.Duration
 	scrapers        *scraper.Module
 	pipeline        *pipeline.Module
+	backup          *backup.Module
 }
 
 // eventHeartbeat is how often an idle event stream sends a comment line.
@@ -78,6 +81,15 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build keyword proposal module: %w", err))
 	}
 
+	if cfg.Backup.URL == "" {
+		cfg.Backup = config.DefaultBackupConfig()
+	}
+	backupModule, err := backup.NewModule(mongoClient.Database(), logger, cfg.Backup, hub)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build backup module: %w", err))
+	}
+
 	router, err := httpserver.NewRouter(httpserver.Dependencies{
 		Logger:           logger,
 		ReadinessTimeout: cfg.HTTP.ReadinessTimeout,
@@ -90,8 +102,14 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build HTTP router: %w", err),
 		)
 	}
-	api := router.Group("/api/v1/admin")
-	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode)})
+	authModule, err := auth.NewModule(mongoClient.Database(), cfg.Auth, logger)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, fmt.Errorf("build auth module: %w", err))
+	}
+	// Every dashboard route sits behind the access check (plan v0.8 3.15, ADR-0030); sign-in routes do not.
+	api := router.Group("/api/v1/admin", authModule.Middleware())
+	authModule.RegisterRoutes(router.Group("/api/v1/auth"), api.Group("/system/access"))
+	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode), Version: cfg.Version})
 	// Change notices for dashboards (v0.6 round 2, ADR-0022); the heartbeat keeps proxies from closing idle streams.
 	api.GET("/events", hub.Handler(eventHeartbeat))
 	overviewRepository, err := overview.NewRepository(mongoClient.Database())
@@ -138,7 +156,14 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("register keyword proposal routes: %w", err))
 	}
 
+	// Backup and restore (plan v0.8 section 3.14): GET routes are for viewers, changes for admins (section 3.15).
+	if err := backupModule.RegisterRoutes(api.Group("/backup")); err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("register backup routes: %w", err))
+	}
+
 	return &Application{
+		backup:   backupModule,
 		logger:   logger,
 		mongoDB:  mongoClient,
 		scrapers: scraperModule,
@@ -175,6 +200,9 @@ func (a *Application) Run(ctx context.Context) (runErr error) {
 		}
 		if a.pipeline != nil {
 			trackers.Go(func() { a.pipeline.Run(trackerCtx) })
+		}
+		if a.backup != nil {
+			trackers.Go(func() { a.backup.Run(trackerCtx) })
 		}
 		trackers.Wait()
 	}()

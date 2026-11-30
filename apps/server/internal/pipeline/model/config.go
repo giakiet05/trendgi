@@ -68,9 +68,11 @@ func choice(key, group, label, description string, options ...string) ConfigFiel
 
 // ConfigFields lists the editable parameters with their accepted ranges, grouped as the form shows them.
 //
-// Embedding and LLM settings are not run parameters (they live in the Processor environment and would
-// invalidate cached embeddings), and the v0.2 TrendScore weights are retired, so neither is listed.
+// The encoder is chosen by embedding profile: vectors are keyed by encoder identity, so switching profiles
+// never invalidates cached vectors of another profile. LLM settings stay in the Processor environment and
+// the v0.2 TrendScore weights are retired, so neither is listed.
 var ConfigFields = []ConfigField{
+	choice("embedding_profile", "embedding", "Embedding profile", "Encoder of the run (trend_contracts/embedding_profiles.json). A new profile encodes the cluster window again; existing topics are not continued unless rekey-topics moves them.", LoadEmbeddingProfiles().Names...),
 	field("max_item_age_hours", "clustering", "Item age limit (hours)", "integer", "Items older than this are not clustered.", 1, 2160),
 	field("cluster_window_hours", "clustering", "Cluster window (hours)", "integer", "How far back each run clusters documents.", 1, 2160),
 	field("min_cluster_size", "clustering", "Minimum cluster size", "integer", "HDBSCAN min_cluster_size: smaller groups become outliers.", 2, 5000),
@@ -241,4 +243,23 @@ func ApplyConfigChanges(current ProcessingParameters, changes map[string]any) (P
 		return ProcessingParameters{}, nil, fmt.Errorf("decode changed parameters: %w", err)
 	}
 	return next, applied, nil
+}
+
+// NormalizeConfigValues converts numbers decoded from BSON (int32, int64) to float64, the type
+// ApplyConfigChanges expects from JSON, so overrides stored on a backtest series apply unchanged.
+func NormalizeConfigValues(values map[string]any) map[string]any {
+	normalized := make(map[string]any, len(values))
+	for key, value := range values {
+		switch number := value.(type) {
+		case int32:
+			normalized[key] = float64(number)
+		case int64:
+			normalized[key] = float64(number)
+		case int:
+			normalized[key] = float64(number)
+		default:
+			normalized[key] = value
+		}
+	}
+	return normalized
 }

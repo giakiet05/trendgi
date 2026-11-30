@@ -1,0 +1,102 @@
+# Restore drill (plan v0.8 section 3.14): a throwaway copy of the backup path, isolated from the local
+# stack. Own Compose project (backup-drill), own network and volumes, no published port except the
+# server API on 127.0.0.1. The backup remote is a plain folder in a volume instead of Google Drive.
+# Run through restore-drill.sh, which seeds data, backs up, deletes, restores and compares counts.
+name: backup-drill
+
+x-minio-credentials: &minio-credentials
+  MINIO_ROOT_USER: drill-admin
+  MINIO_ROOT_PASSWORD: ${DRILL_MINIO_PASSWORD:?restore-drill.sh generates DRILL_MINIO_PASSWORD}
+
+services:
+  mongodb:
+    image: mongo:7.0
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  minio:
+    image: thesis-minio:RELEASE.2025-10-15T17-29-55Z
+    build:
+      context: ../minio
+    command: ["server", "/data", "--address", ":9000"]
+    environment: *minio-credentials
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  minio-init:
+    image: thesis-minio:RELEASE.2025-10-15T17-29-55Z
+    environment: *minio-credentials
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - mc alias set drill http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" >/dev/null && mc mb --ignore-existing drill/thesis-media
+
+  server-bootstrap:
+    build:
+      context: ../../apps/server
+    image: thesis-server:backup-drill
+    entrypoint: ["/app/bootstrap"]
+    environment: &server-environment
+      APP_ENV: development
+      # No sign-in on this throwaway stack: AUTH_MODE=off (allowed only in dev mode) acts as an admin.
+      APP_MODE: dev
+      AUTH_MODE: "off"
+      MONGODB_URI: mongodb://mongodb:27017/trend_detection
+      MONGODB_DATABASE: trend_detection
+      BACKUP_URL: http://backup:8080
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  server:
+    image: thesis-server:backup-drill
+    environment: *server-environment
+    depends_on:
+      server-bootstrap:
+        condition: service_completed_successfully
+    ports: ["127.0.0.1:${DRILL_API_PORT:-18597}:8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  backup:
+    build:
+      context: ../../apps/server
+      dockerfile: Dockerfile.backup
+    image: thesis-backup:backup-drill
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/trend_detection
+      MONGODB_DATABASE: trend_detection
+      BACKUP_REMOTE: /backup
+      BACKUP_MEDIA_REMOTE: "minio:"
+      MEDIA_S3_BUCKET: thesis-media
+      RCLONE_CONFIG_MINIO_TYPE: s3
+      RCLONE_CONFIG_MINIO_PROVIDER: Minio
+      RCLONE_CONFIG_MINIO_ENDPOINT: http://minio:9000
+      RCLONE_CONFIG_MINIO_ACCESS_KEY_ID: drill-admin
+      RCLONE_CONFIG_MINIO_SECRET_ACCESS_KEY: ${DRILL_MINIO_PASSWORD}
+    volumes:
+      - backup:/backup
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  backup:

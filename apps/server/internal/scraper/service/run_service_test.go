@@ -387,6 +387,23 @@ func TestRunTargetScopes(t *testing.T) {
 	}
 }
 
+// TestCreateScheduledScope runs the schedule's scope, and ALL when the stored schedule has none.
+func TestCreateScheduledScope(t *testing.T) {
+	slot := time.Date(2026, 11, 27, 6, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		scope, want model.RunTargetScope
+		targets     int
+	}{{"", model.RunTargetsAll, 2}, {model.RunTargetsSeeds, model.RunTargetsSeeds, 1}, {model.RunTargetsKeywords, model.RunTargetsKeywords, 1}} {
+		t.Run(string(test.want), func(t *testing.T) {
+			s, _, _, _, _, _ := runHarness(t)
+			run, created, err := s.CreateScheduled(context.Background(), model.SourceThreads, slot, test.scope)
+			if err != nil || !created || run.TargetScope != test.want || len(run.Input.Targets) != test.targets || run.Trigger != model.TriggerScheduled {
+				t.Fatalf("scheduled run: %#v %v", run, err)
+			}
+		})
+	}
+}
+
 // TestRunScopeValidation rejects unavailable capabilities and never falls back to another group.
 func TestRunScopeValidation(t *testing.T) {
 	s, _, client, _, seeds, keywords := runHarness(t)

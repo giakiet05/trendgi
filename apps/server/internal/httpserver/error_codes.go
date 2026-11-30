@@ -87,4 +87,14 @@ const (
 	ErrorCodeTrendNotFound ErrorCode = "TREND_NOT_FOUND"
 	// ErrorCodeAnalyticsActionConflict rejects a manual topic or trend action that does not apply to the current state.
 	ErrorCodeAnalyticsActionConflict ErrorCode = "ANALYTICS_ACTION_CONFLICT"
+	// ErrorCodeBackupRunNotFound identifies a missing backup run.
+	ErrorCodeBackupRunNotFound ErrorCode = "BACKUP_RUN_NOT_FOUND"
+	// ErrorCodeBackupRunActive rejects a run while another backup or restore run is active.
+	ErrorCodeBackupRunActive ErrorCode = "BACKUP_RUN_ACTIVE"
+	// ErrorCodeBackupUnavailable identifies an unreachable backup service or backup remote.
+	ErrorCodeBackupUnavailable ErrorCode = "BACKUP_UNAVAILABLE"
+	// ErrorCodeDriveConnectDisabled rejects "Connect Google Drive" without an OAuth client or a Drive remote.
+	ErrorCodeDriveConnectDisabled ErrorCode = "DRIVE_CONNECT_DISABLED"
+	// ErrorCodeConfirmationRequired rejects a destructive request without its confirmation text.
+	ErrorCodeConfirmationRequired ErrorCode = "CONFIRMATION_REQUIRED"
 )

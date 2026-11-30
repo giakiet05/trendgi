@@ -45,6 +45,12 @@ class EmbedderIdentity:
     dtype: str = "float32"
 
     @property
+    def label(self) -> str:
+        """Return a readable model name for topics and clusters, e.g. `intfloat/multilingual-e5-large-instruct@274baa4`."""
+
+        return f"{self.model}@{self.revision[:7]}"
+
+    @property
     def key(self) -> str:
         """Return a short stable hash used in `document_embeddings` IDs and topic records."""
 
@@ -114,12 +120,15 @@ class ModalEmbedder:
                 import modal
 
                 lookup = modal.Cls.from_name
-            remote = lookup(self._settings.modal_app, "Embedder")(
-                model_id=self._settings.model, revision=self._settings.revision,
-                max_seq_length=self._settings.max_seq_length)
+            parameters = {"model_id": self._settings.model, "revision": self._settings.revision,
+                          "max_seq_length": self._settings.max_seq_length}
+            if self._settings.trust_remote_code:
+                # Sent only when needed: an app deployed before this parameter existed rejects unknown ones.
+                parameters["trust_remote_code"] = True
+            remote = lookup(self._settings.modal_app, "Embedder")(**parameters)
             info = remote.describe.remote()
             if info.get("resolved_revision") != self._settings.revision:
-                raise RuntimeError("Modal embedder loaded a different model revision than EMBEDDING_REVISION")
+                raise RuntimeError(f"Modal embedder loaded a different model revision than profile {self._settings.profile!r} pins")
             logger.info("modal embedder ready", extra={"model": self._settings.model, "device": info.get("device"),
                                                         "dimension": info.get("dimension")})
             self._remote = remote
@@ -181,6 +190,7 @@ class LocalEmbedder:
             from sentence_transformers import SentenceTransformer
 
             self._model = SentenceTransformer(self._settings.model, revision=self._settings.revision, device="cpu",
+                                              trust_remote_code=self._settings.trust_remote_code,
                                               model_kwargs={"dtype": torch.float32})
             self._model.max_seq_length = self._settings.max_seq_length
         vectors = self._model.encode(list(texts), prompt=self._settings.prompt or None, batch_size=self._settings.batch_size,

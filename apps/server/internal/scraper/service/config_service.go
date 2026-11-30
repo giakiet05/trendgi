@@ -77,6 +77,9 @@ func (s *ConfigService) ReplaceConfig(
 	if err := validateSchedule(replacement.Schedule); err != nil {
 		return model.ScraperConfig{}, err
 	}
+	if err := validateScheduleScope(source, replacement.Schedule.TargetScope); err != nil {
+		return model.ScraperConfig{}, err
+	}
 	if err := validateRuntimeOverrides(source, replacement.RuntimeOverrides); err != nil {
 		return model.ScraperConfig{}, err
 	}
@@ -106,6 +109,28 @@ func validateSchedule(schedule model.Schedule) error {
 		return model.NewValidationError("schedule.interval_minutes", "must be greater than zero")
 	}
 	return nil
+}
+
+// validateScheduleScope checks the scheduled target scope: empty (ALL), ALL, SEEDS or KEYWORDS, and
+// never KEYWORDS for News, which has no keyword search (the same rule as a manual run).
+//
+// Parameters:
+//   - source: scraper the schedule belongs to.
+//   - scope: requested scope.
+//
+// Returns a model.ValidationError on `schedule.target_scope`, or nil.
+func validateScheduleScope(source model.Source, scope model.RunTargetScope) error {
+	switch scope {
+	case "", model.RunTargetsAll, model.RunTargetsSeeds:
+		return nil
+	case model.RunTargetsKeywords:
+		if source == model.SourceNews {
+			return model.NewValidationError("schedule.target_scope", "News has no keyword targets; use ALL or SEEDS")
+		}
+		return nil
+	default:
+		return model.NewValidationError("schedule.target_scope", "must be ALL, SEEDS, or KEYWORDS")
+	}
 }
 
 // validateRuntimeOverrides checks source support and numeric override constraints.

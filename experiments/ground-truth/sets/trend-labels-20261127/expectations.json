@@ -1,0 +1,27 @@
+{
+  "status": "from trend-labels-brief.md section 6 (2026-11-27); thresholds approved (plan v0.8 Q15: X = 5, Y = 2); a2 onset moved to 21/10 from the labels",
+  "x_points": 5,
+  "y_false_positives": 2,
+  "notes": {
+    "onset": "UTC; converted from the Vietnam-time timeline in brief section 2. A date without an hour means 00:00 VN.",
+    "from_labels": "Brief timeline gives no usable onset: first VN day reaching 25% of the peak day (min 3 documents) inside the backtest window, at 00:00 VN.",
+    "detection": "max_delay_hours: a stored trend tracking the label (see trend_scoring.py) opened no later than onset + N hours; before: opened while the story is still running; null: not required.",
+    "false_positive": "A stored trend that tracks no label: in its opening run no trend label has 3+ documents in the topic with a 20%+ share of it or 50%+ of that label's run documents."
+  },
+  "trends": {
+    "organ_donation": {"coverage_min": 0.7, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "2026-10-21T11:00:00Z"},
+    "iphone_duo": {"coverage_min": 0.7, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "2026-10-21T11:00:00Z"},
+    "bigbang": {"coverage_min": 0.6, "purity_min": 0.8, "fragments_max": 3, "detection": {"max_delay_hours": 12}, "onset": "2026-10-24T05:00:00Z"},
+    "california_fitness": {"coverage_min": 0.5, "purity_min": 0.6, "fragments_max": 2, "detection": {"before": "2026-11-03T17:00:00Z"}, "onset": "2026-10-23T17:00:00Z"},
+    "halloween": {"coverage_min": 0.7, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "2026-10-30T11:00:00Z"},
+    "olympia": {"coverage_min": 0.7, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "2026-10-31T23:00:00Z"},
+    "a2_prison_escape": {"coverage_min": 0.6, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "2026-10-20T17:00:00Z"},
+    "us_midterms": {"coverage_min": 0.6, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "2026-11-02T17:00:00Z"},
+    "laos_na_visit": {"coverage_min": 0.6, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "from_labels"},
+    "shark_binh_trial": {"coverage_min": 0.6, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "2026-10-25T17:00:00Z"},
+    "quan_nha_haha": {"coverage_min": 0.6, "purity_min": 0.7, "fragments_max": 2, "detection": {"max_delay_hours": 24}, "onset": "from_labels"},
+    "ecco": {"coverage_min": 0.6, "purity_min": 0.6, "fragments_max": 1, "detection": {"max_delay_hours": 12}, "onset": "2026-11-01T17:00:00Z"},
+    "binance_hack": {"coverage_min": 0.6, "purity_min": 0.6, "fragments_max": 1, "detection": {"max_delay_hours": 12}, "onset": "2026-10-29T17:00:00Z"},
+    "france_unrest": {"coverage_min": 0.6, "purity_min": 0.7, "fragments_max": 2, "detection": null, "onset": null}
+  }
+}

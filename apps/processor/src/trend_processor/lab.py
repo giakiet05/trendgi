@@ -569,7 +569,11 @@ def build_documents(settings: Settings, base_run: str, version: str, since: date
 
     from trend_processor.preprocessing.compose import options_for
     from trend_processor.steps.build_documents import build_partition, ocr_identity_key
-    from trend_processor.storage.observations import channel_signatures
+    from trend_processor.storage.observations import (
+        channel_ocr_signatures,
+        channel_signatures,
+    )
+    from trend_processor.storage.ocr import MEDIA_OCR
 
     options_for(version)
     with connect(settings.mongo) as client:
@@ -583,9 +587,11 @@ def build_documents(settings: Settings, base_run: str, version: str, since: date
             start = min(start, since)
         item_ids = sorted(db[DOCUMENTS].distinct("content_item_id", {"published_at": {"$gte": start, "$lte": end}}))
         signatures = channel_signatures(db[OBSERVATIONS], item_ids)
+        ocr_key = ocr_identity_key(settings)
+        ocr_signatures = channel_ocr_signatures(db[OBSERVATIONS], db[MEDIA_OCR], item_ids, ocr_key) if ocr_key else {}
     started = time.perf_counter()
     counts = next(build_partition(item_ids, target=settings.mongo, version=version, run_id=f"lab-build-{uuid7()}",
-                                  signatures=signatures, ocr_identity_key=ocr_identity_key(settings)))
+                                  signatures=signatures, ocr_identity_key=ocr_key, ocr_signatures=ocr_signatures))
     logger.info("lab documents built", extra={"counts": {"items": len(item_ids), **counts},
                                                "seconds": round(time.perf_counter() - started, 1)})
     return {"items": len(item_ids), **counts}

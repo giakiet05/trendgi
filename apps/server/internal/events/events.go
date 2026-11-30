@@ -27,6 +27,9 @@ const (
 	TypeScraperRun       = "scraper.run"
 	TypeScraperConfig    = "scraper.config"
 	TypeRunLog           = "run.log"
+	// TypeBackupRun and TypeBackupSettings announce backup runs and settings (plan v0.8 section 3.14).
+	TypeBackupRun      = "backup.run"
+	TypeBackupSettings = "backup.settings"
 	// TypeResync tells a client that it missed events and should reload everything it shows.
 	TypeResync = "resync"
 )

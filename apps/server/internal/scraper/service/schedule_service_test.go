@@ -28,12 +28,14 @@ func (r *scheduleRuns) FindScheduled(_ context.Context, source model.Source, slo
 type scheduleCreator struct {
 	runs   *scheduleRuns
 	calls  []string
+	scopes []model.RunTargetScope
 	result error
 }
 
 // CreateScheduled records the call and stores a run unless configured to fail.
-func (c *scheduleCreator) CreateScheduled(_ context.Context, source model.Source, slot time.Time) (model.ScraperRun, bool, error) {
+func (c *scheduleCreator) CreateScheduled(_ context.Context, source model.Source, slot time.Time, scope model.RunTargetScope) (model.ScraperRun, bool, error) {
 	c.calls = append(c.calls, string(source)+"@"+slot.UTC().Format(time.RFC3339))
+	c.scopes = append(c.scopes, scope)
 	if c.result != nil {
 		return model.ScraperRun{}, false, c.result
 	}
@@ -54,6 +56,7 @@ func TestDispatchDueStartsEachSlotOnce(t *testing.T) {
 	configs := scheduleConfigs{items: []model.ScraperConfig{
 		scheduled(model.SourceTikTok, true, true), scheduled(model.SourceThreads, true, false), scheduled(model.SourceYouTube, false, true),
 	}}
+	configs.items[0].Schedule.TargetScope = model.RunTargetsSeeds
 	service, err := NewScheduleService(configs, runs, creator, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Minute)
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +70,9 @@ func TestDispatchDueStartsEachSlotOnce(t *testing.T) {
 	}
 	if len(creator.calls) != 1 || creator.calls[0] != "tiktok@2026-11-16T11:00:00Z" {
 		t.Fatalf("calls = %v", creator.calls)
+	}
+	if creator.scopes[0] != model.RunTargetsSeeds {
+		t.Fatalf("schedule scope not passed: %v", creator.scopes)
 	}
 	service.now = func() time.Time { return time.Date(2026, 11, 16, 17, 1, 0, 0, time.UTC) }
 	if err := service.DispatchDue(context.Background()); err != nil {

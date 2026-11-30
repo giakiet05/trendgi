@@ -306,6 +306,10 @@ summary {
   font-size:12px;
 }
 
+.sidebar-footer.version-mismatch {
+  color:#b7791f;
+}
+
 .content-column {
   flex:1;
   min-width:0;
@@ -1060,6 +1064,12 @@ td small {
   font-size:13px;
   line-height:1.9;
   margin-bottom:14px;
+}
+
+/* Bulleted prose, e.g. the privacy policy; a CSS reset removes list markers elsewhere. */
+ul.body-copy {
+  list-style:disc;
+  padding-left:20px;
 }
 
 .notice {
@@ -4700,7 +4710,7 @@ td small {
 .step-status.pending { border:1.5px dashed var(--arrow); }
 @media (prefers-reduced-motion: reduce) { .step-status.running { animation:none; border-right-color:var(--run); } }
 
-.run-graph { display:flex; flex-direction:column; }
+.run-graph, .run-graph > section { display:flex; flex-direction:column; gap:12px; }
 .graph-lane { display:grid; grid-template-columns:140px minmax(0,1fr); align-items:center; gap:14px; }
 .graph-lane-label { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); line-height:1.35; }
 .graph-lane-label span { display:block; text-transform:none; letter-spacing:0; font-weight:500; font-size:12px; margin-top:2px; }
@@ -4719,12 +4729,6 @@ td small {
 .run-graph .ci-step-title { display:block; font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .run-graph .ci-step.pending .ci-step-title { font-weight:500; }
 .run-graph .ci-step small { grid-column:2; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.graph-turn { display:grid; grid-template-columns:140px minmax(0,1fr); gap:14px; height:30px; }
-.graph-turn > span { grid-column:2; position:relative; --c:var(--arrow); }
-.graph-turn > span.done { --c:var(--ok); }
-.graph-turn > span::before { content:""; position:absolute; left:11%; right:11%; top:0; height:14px; border:2.5px solid var(--c); border-top:0; border-radius:0 0 8px 8px; }
-.graph-turn > span::after { content:""; position:absolute; left:11%; top:12px; height:10px; border-left:2.5px solid var(--c); }
-.graph-turn i { position:absolute; left:calc(11% - 4.75px); bottom:0; border-left:6px solid transparent; border-right:6px solid transparent; border-top:9px solid var(--c); }
 
 .run-controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:16px; padding:12px 16px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); }
 .run-controls p { flex:1; min-width:220px; margin:0; color:var(--muted); font-size:13px; }
@@ -4801,9 +4805,7 @@ td small {
   .run-nav-log { border-top:0; margin-top:0; padding-top:7px; }
 }
 @media (max-width:900px) {
-  .graph-lane, .graph-turn { grid-template-columns:1fr; gap:6px; }
-  .graph-turn { display:none; }
-  .graph-lane { margin-bottom:10px; }
+  .graph-lane { grid-template-columns:1fr; gap:6px; }
   .graph-row { grid-template-columns:minmax(0,1fr); }
   .graph-arrow { transform:rotate(90deg); margin:6px auto; }
   .step-view-head { flex-wrap:wrap; }
@@ -4925,3 +4927,187 @@ td small {
 
 /* Analysis history row where the scope changed (plan v0.7 T4). */
 tr.scope-changed td { background: var(--primary-tint); }
+
+.link-button {
+  display:inline-flex;
+  align-items:center;
+  padding:4px;
+  border:0;
+  border-radius:6px;
+  background:none;
+  color:inherit;
+  cursor:pointer;
+}
+
+.link-button:hover {
+  color:var(--text);
+  background:var(--surface-2, rgba(127,127,127,0.12));
+}
+
+/* Account control at the top right (plan v0.8 3.15): only the avatar, details in the menu. */
+.account-signin {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:7px 14px;
+  font-weight:600;
+}
+
+.account-menu {
+  position:relative;
+  display:flex;
+}
+
+.account-menu > summary {
+  position:relative;
+  display:flex;
+  /* The shared summary rule adds a top margin that pushed the avatar below the other top bar icons. */
+  margin:0;
+  border-radius:50%;
+  cursor:pointer;
+  list-style:none;
+}
+
+/* Admin marker on the avatar: a small shield at the bottom right. */
+.account-badge {
+  position:absolute;
+  right:-3px;
+  bottom:-3px;
+  display:grid;
+  place-items:center;
+  width:16px;
+  height:16px;
+  border-radius:50%;
+  border:2px solid var(--surface);
+  background:#f59e0b;
+  color:#fff;
+}
+
+.account-menu > summary::-webkit-details-marker {
+  display:none;
+}
+
+.account-menu > summary:focus-visible {
+  outline:2px solid var(--primary);
+  outline-offset:2px;
+}
+
+/* Same 35px footprint as the theme toggle next to it, so the icons line up. */
+.account-avatar {
+  display:grid;
+  place-items:center;
+  flex-shrink:0;
+  width:35px;
+  height:35px;
+  border-radius:50%;
+  border:1px solid var(--border);
+  background:var(--primary);
+  color:#fff;
+  font-size:14px;
+  font-weight:700;
+  object-fit:cover;
+}
+
+.account-menu[open] > summary .account-avatar,
+.account-menu > summary:hover .account-avatar {
+  border-color:var(--primary);
+  box-shadow:0 0 0 2px var(--primary-tint);
+}
+
+.account-role {
+  align-self:flex-start;
+  margin-top:4px;
+  padding:2px 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  color:var(--muted);
+  background:var(--border);
+}
+
+.account-role.admin {
+  color:var(--primary);
+  background:var(--primary-tint);
+}
+
+.account-popover {
+  position:absolute;
+  right:0;
+  top:calc(100% + 8px);
+  z-index:50;
+  display:flex;
+  flex-direction:column;
+  min-width:260px;
+  padding:6px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  background:var(--surface);
+  box-shadow:0 12px 30px rgba(15,23,42,.16);
+}
+
+.account-who {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:8px 10px 10px;
+  border-bottom:1px solid var(--border);
+  margin-bottom:4px;
+}
+
+.account-who > div {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+}
+
+.account-who strong {
+  font-size:13px;
+  word-break:break-all;
+}
+
+.account-who small {
+  color:var(--muted);
+  font-size:12px;
+}
+
+.account-popover a,
+.account-popover button {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:8px 10px;
+  border:0;
+  border-radius:6px;
+  background:none;
+  color:var(--text);
+  font:inherit;
+  font-size:13px;
+  text-align:left;
+  text-decoration:none;
+  cursor:pointer;
+}
+
+.account-popover a:hover,
+.account-popover button:hover {
+  background:var(--primary-tint);
+}
+
+@media (max-width:900px) {
+  .account-signin span {
+    display:none;
+  }
+}
+
+/* Backup page (plan v0.8 section 3.14) */
+.step-hint { margin:-4px 0 8px 26px; }
+.backup-run { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
+.backup-run .row-actions { align-items:center; }
+tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
+.quota-bar { height:8px; border-radius:999px; background:var(--border); overflow:hidden; margin:4px 0 12px; }
+.quota-bar span { display:block; height:100%; background:var(--primary); }
+.drive-actions { display:flex; align-items:center; justify-content:space-between; gap:16px 24px; flex-wrap:wrap; margin-top:16px; padding-top:16px; border-top:1px solid var(--border); }
+.drive-actions p { flex:1 1 280px; margin:0; max-width:52ch; line-height:1.5; }
+.drive-actions .form-actions { margin:0; }
+.backup-steps tbody tr, .clickable-rows tbody tr { cursor:pointer; }
+.clickable-rows tbody tr:hover td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
+.backup-steps .progress { color:var(--muted); font-variant-numeric:tabular-nums; }

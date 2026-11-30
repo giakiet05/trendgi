@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, date, day, elapsed, excerpt, inPeriod, itemTitle, number, pageNumber, percent, safeLink } from './format';
+import { ago, bytes, date, day, elapsed, excerpt, inPeriod, itemTitle, number, pageNumber, percent, safeLink } from './format';
 import { normalizeKeyword, parseOverrides, validateSchedule, validateSeed } from './validation';
 
 describe('observed values and timestamps',()=>{
@@ -67,5 +67,14 @@ describe('relative and elapsed time', () => {
     expect(elapsed('2026-11-13T11:59:59.4Z', '2026-11-13T12:00:00Z')).toBe('0.6 s');
     expect(elapsed('2026-11-13T11:57:55Z', '2026-11-13T12:00:00Z')).toBe('2 min 5 s');
     expect(elapsed('2026-11-13T09:50:00Z', null, now)).toBe('2 h 10 min');
+  });
+});
+
+describe('bytes', () => {
+  it('uses binary units', () => {
+    expect(bytes(512)).toBe('512 B');
+    expect(bytes(1536)).toBe('1.5 KiB');
+    expect(bytes(3 * 1024 ** 3)).toBe('3.0 GiB');
+    expect(bytes(null)).toBe('Not available');
   });
 });

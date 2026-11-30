@@ -20,7 +20,7 @@ export const opsApi = {
   /** Most recent backtest series, newest first (dev mode). */
   backtests: (signal?: AbortSignal) => resource<BacktestSeries[]>(`${root}/backtests`, { signal }),
   /** Create a backtest series (dev mode). */
-  createBacktest: (body: { name: string; from: string; to: string; step_hours: number }) => resource<BacktestSeries>(`${root}/backtests`, { method: 'POST', body: JSON.stringify(body) }),
+  createBacktest: (body: { name: string; from: string; to: string; step_hours: number; parameters?: Record<string, number | string> }) => resource<BacktestSeries>(`${root}/backtests`, { method: 'POST', body: JSON.stringify(body) }),
   /** Pause, resume or cancel a backtest series (dev mode). */
   controlBacktest: (id: string, action: 'pause' | 'resume' | 'cancel' | 'retry') => resource<BacktestSeries>(`${root}/backtests/${encodeURIComponent(id)}/${action}`, { method: 'POST' }),
 };

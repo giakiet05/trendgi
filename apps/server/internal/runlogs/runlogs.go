@@ -25,6 +25,8 @@ const RetentionDays = 14
 const (
 	KindPipeline = "PIPELINE"
 	KindScraper  = "SCRAPER"
+	// KindBackup lines are written by the backup service (plan v0.8 section 3.14).
+	KindBackup = "BACKUP"
 )
 
 // Read limits for one request.
@@ -131,7 +133,7 @@ func EnsureIndexes(ctx context.Context, database *mongo.Database) error {
 
 // Validate normalizes the limit and checks the cursor and level.
 func (q *Query) Validate() error {
-	if q.RunID == "" || (q.Kind != KindPipeline && q.Kind != KindScraper) {
+	if q.RunID == "" || (q.Kind != KindPipeline && q.Kind != KindScraper && q.Kind != KindBackup) {
 		return fmt.Errorf("%w: run and kind are required", ErrInvalidQuery)
 	}
 	if q.After != "" {
@@ -248,4 +250,23 @@ func (r *Repository) LatestLineID(ctx context.Context, runID string) (string, er
 		return "", fmt.Errorf("find latest run log line: %w", errors.Join(ErrDatabaseUnavailable, err))
 	}
 	return line.ID.Hex(), nil
+}
+
+// BackupLine is one line the backup worker writes for a step of a backup run.
+type BackupLine struct {
+	Step    string
+	At      time.Time
+	Level   string
+	Message string
+	Fields  map[string]any
+}
+
+// AppendBackup stores one backup worker line under the server's backup run ID.
+func (r *Repository) AppendBackup(ctx context.Context, runID string, line BackupLine) error {
+	_, err := r.collection.InsertOne(ctx, storedEntry{RunID: runID, Kind: KindBackup, Step: line.Step, At: line.At.UTC(),
+		Level: line.Level, Logger: "backup", Message: line.Message, Fields: line.Fields})
+	if err != nil {
+		return fmt.Errorf("insert backup log line: %w", errors.Join(ErrDatabaseUnavailable, err))
+	}
+	return nil
 }

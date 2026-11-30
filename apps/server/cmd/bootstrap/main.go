@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/analytics"
+	"github.com/giakiet05/thesis/apps/server/internal/auth"
+	"github.com/giakiet05/thesis/apps/server/internal/backup"
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
 	pipelinemongo "github.com/giakiet05/thesis/apps/server/internal/pipeline/mongo"
@@ -97,8 +99,16 @@ func run() (exitCode int) {
 		logger.Error("failed to bootstrap processing config indexes", "error", err)
 		return 1
 	}
+	if err := backup.EnsureIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to create backup indexes", "error", err)
+		return 1
+	}
 	if err := runlogs.EnsureIndexes(ctx, client.Database()); err != nil {
 		logger.Error("failed to bootstrap run log indexes", "error", err)
+		return 1
+	}
+	if err := auth.EnsureIndexes(ctx, client.Database()); err != nil {
+		logger.Error("failed to bootstrap auth indexes", "error", err)
 		return 1
 	}
 	if os.Getenv("MIGRATE_PIPELINE_STEP_NAMES") == "1" {

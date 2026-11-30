@@ -322,7 +322,7 @@ class MatchTopicsStep:
             another cluster continued), `candidate_topics`.
         """
 
-        identity = identity_of(require_embedding(self._settings))
+        identity = identity_of(require_embedding(self._settings, job_input.parameters))
         params, evaluated_at, run_id = job_input.parameters, job_input.evaluated_at, context.run_id
         target = self._settings.mongo
         with connect(target) as client:
@@ -335,7 +335,7 @@ class MatchTopicsStep:
             context.checkpoint()
             described = self._describe_guarded(db, run_id, identity.key, clusters, documents, matches, guarded)
             kept = self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id,
-                               params.topic_namespace, guarded, described)
+                               params.topic_namespace, guarded, described, embedding_model=identity.label)
         for cluster, match in zip(clusters, matches, strict=True):
             name = ", ".join(entry["term"] for entry in cluster["keywords"][:TOPIC_NAME_KEYWORDS]) or f"cluster {cluster['label']}"
             message = "cluster became a new topic" if match.is_new else (
@@ -391,8 +391,11 @@ class MatchTopicsStep:
     def _write(db: Database, documents: list[EligibleDocument], clusters: list[dict], matches: list[Match],
                candidates: list[CandidateTopic], identity_key: str, evaluated_at: datetime, run_id: str,
                namespace: str | None, guarded: dict[int, dict[str, str]] | None = None,
-               described: dict[str, dict] | None = None) -> int:
+               described: dict[str, dict] | None = None, embedding_model: str = "") -> int:
         """Upsert topics, replace this run's assignments and point kept items at their topic (None for outliers).
+
+        New topics record their encoder twice: `identity_key` (hash that MATCH filters on) and
+        `embedding_model` (readable `model@revision`).
 
         A matched topic keeps its previous centroid and member run (`centroid_before`, `previous_run_id`)
         so a retry of this run sees the topic as it was before. A topic several clusters joined is written
@@ -429,7 +432,8 @@ class MatchTopicsStep:
             if match.is_new:
                 topic_ops.append(UpdateOne({"_id": match.topic_id}, {
                     "$set": {**fields, "centroid_before": None, "previous_run_id": None},
-                    "$setOnInsert": {"identity_key": identity_key, "created_at": evaluated_at, "created_by_run_id": run_id,
+                    "$setOnInsert": {"identity_key": identity_key, "embedding_model": embedding_model or None,
+                                     "created_at": evaluated_at, "created_by_run_id": run_id,
                                      "namespace": namespace, "analysis": None},
                 }, upsert=True))
             else:

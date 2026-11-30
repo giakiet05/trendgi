@@ -3,9 +3,12 @@ package config
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 )
 
 // ProcessingConfig holds the Processing-stage parameters snapshotted into every run.
@@ -42,6 +45,9 @@ type ProcessingConfig struct {
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
+	// EmbeddingProfile is the encoder profile of the seeded configuration (plan v0.8 3.18); empty leaves
+	// the worker's default profile. Later changes are made in the dashboard form.
+	EmbeddingProfile string
 	// Score holds optional TrendScore parameters keyed n_star, k_b, k_v, rho, w_b, w_v, w_s; missing keys make scores null.
 	Score               map[string]float64
 	MinItemsEnoughData  int64
@@ -191,6 +197,14 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			p.fail(fmt.Errorf("PROCESSING_TOPIC_JOIN_MIN_COS must be a number in [-1, 1]: %q", raw))
 		} else {
 			cfg.TopicJoinMinCos = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_EMBEDDING_PROFILE", ""); raw != "" {
+		if !slices.Contains(model.LoadEmbeddingProfiles().Names, raw) {
+			p.fail(fmt.Errorf("PROCESSING_EMBEDDING_PROFILE must be one of %s: %q",
+				strings.Join(model.LoadEmbeddingProfiles().Names, ", "), raw))
+		} else {
+			cfg.EmbeddingProfile = raw
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_MIN_ITEMS", ""); raw != "" {
