@@ -38,7 +38,7 @@ Bảng dưới gồm % kỳ vọng đạt, số nhãn đạt đủ, ARI, và đ�
 | burst α 0,01 | 73,81 | 3 | 0,853 | 0,21 | 0,09 | 0,12 | 0,41 | 0,20 | 0,28 |
 | burst (luật tách khỏi cụm cha) α 0,01 | 73,81 | 3 | 0,853 | 0,21 | 0,09 | 0,12 | 0,41 | 0,20 | 0,28 |
 
-Lượt "không giảm chiều" (HDBSCAN trên 1024 chiều) chạy quá lâu, nên không đưa vào bảng.
+- **Không giảm chiều** (HDBSCAN trên 1024 chiều): mất khoảng 1 giờ cho 3 seed và không tìm ra cụm nào, nên đạt 0%.
 
 ## Kết luận
 
@@ -65,3 +65,16 @@ Lượt "không giảm chiều" (HDBSCAN trên 1024 chiều) chạy quá lâu, n
 - Modal: khoảng 7 lượt embed cửa sổ khoảng 23k document, cộng vector từng phần cho cổng. Không vượt mức "dưới $0,5 cho 20k document" của v0.2 mỗi lượt.
 - OpenAI: không gọi.
 - Không chạy series 66k nào cho nội dung, giảm chiều hay burst, vì không biến thể nào qua luật trên lab đơn.
+
+## Series base 66k (`bt-66k-v08-base`, 01/12)
+
+- Code `dev` sau mọi thay đổi v0.8 và config local hiện tại, 59 run.
+- **Không tốn token LLM:** 692 lượt phân tích topic và 44 lượt phân tích trend đều trúng `llm_analysis_cache`, vì bằng chứng vẫn lấy từ `analysis_text`.
+- Kết quả: đạt 63,64% kỳ vọng (35/55, có đo phát hiện), bằng `bt-66k-v07r8`, nhưng ARI 0,600 so với 0,755 và có 1 dương tính giả so với 0.
+- **Nguyên nhân là config, không phải code.** Config processing đã lưu ở stack local (revision 11) khác env deploy: `topic_guard_min_items` 0 (deploy 30), `topic_join_min_overlap` 0 (deploy 0,5), `topic_join_min_cos` 0,5 (deploy 0,4), `general_end_analyses` 1 (deploy 2). Merge guard và split-join đang tắt ở local. Các tham số mới của v0.8 đều giữ hành vi cũ (recipe `v3`, UMAP, burst tắt).
+- **TrendScore (trọng số 0,3/0,2/0,15/0,15/0,2)**, top trend mở theo điểm tại các mốc:
+  - 24/10: iPhone Duo (56) > hiến tạng (52).
+  - 01/11: chung kết Olympia (99) > hiến tạng (65) > Halloween (53).
+  - 03/11: bầu cử Mỹ (87), trốn trại A2 (86) > hiến tạng (58).
+
+  Thứ hạng khớp các sự kiện có nhãn đang nổi ở từng mốc, nên chưa chỉnh trọng số. Hiến tạng luôn có mặt vì đây là sự kiện dài nhiều sóng.
