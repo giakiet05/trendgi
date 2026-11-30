@@ -18,7 +18,7 @@ import (
 type Role string
 
 const (
-	// RoleAdmin may do everything, including controls, configuration, the Access tab and archive restores.
+	// RoleAdmin may do everything, including controls, configuration, the Access tab and backup restores.
 	RoleAdmin Role = "ADMIN"
 	// RoleViewer may read every page but change nothing.
 	RoleViewer Role = "VIEWER"

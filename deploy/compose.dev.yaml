@@ -28,17 +28,17 @@ services:
   dashboard:
     profiles: ["dashboard"]
 
-  # Locally the archive goes to a volume folder (rclone accepts a plain path as remote) unless deploy/.env
-  # sets ARCHIVER_REMOTE to a configured Drive remote. Started with the dashboard profile.
-  archiver:
+  # Locally the backup goes to a volume folder (rclone accepts a plain path as remote) unless deploy/.env
+  # sets BACKUP_REMOTE to a configured Drive remote. Started with the dashboard profile.
+  backup:
     profiles: ["dashboard"]
     environment:
-      ARCHIVER_REMOTE: ${ARCHIVER_REMOTE:-/archive}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-/backup}
     depends_on:
       mongodb:
         condition: service_healthy
     volumes:
-      - archive_local:/archive
+      - backup_local:/backup
 
   processor:
     profiles: ["processor"]
@@ -128,7 +128,7 @@ services:
       - |
         # Raw topics keep KAFKA_RAW_RETENTION_MS (default 14 days, plan v0.8 section 3.14; -1 keeps them
         # forever as before): every accepted event is stored in MongoDB
-        # (item_observations), which the archiver backs up, and the lab reads MongoDB too; 14 days leave
+        # (item_observations), which the backup service backs up, and the lab reads MongoDB too; 14 days leave
         # ample margin for INGEST to catch up. Counted 2026-11-27 before the change: 0 events rejected at
         # ingest on the local stack (69,253 read, 69,253 accepted), so nothing lived only in Kafka.
         # --if-not-exists leaves existing topics untouched, so their retention is altered on every start.
@@ -286,8 +286,8 @@ networks:
     name: deploy_infra
 
 volumes:
-  # Local stand-in for the Drive archive (archiver, ARCHIVER_REMOTE=/archive).
-  archive_local:
+  # Local stand-in for the Drive backup (backup, BACKUP_REMOTE=/backup).
+  backup_local:
   kafka_data:
   mongodb_data:
   lab_mongo_data:

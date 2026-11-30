@@ -18,7 +18,7 @@ const publicPages = ['/admin/insights', '/admin/topics', '/admin/trends'];
 /** Classify a dashboard path the way the server classifies its API routes. */
 export function pageAccess(pathname: string): PageAccess {
   if (pathname.startsWith('/admin/system/access')) return 'admin';
-  if (pathname === '/login' || pathname === '/admin' || pathname === '/admin/' || publicPages.some(path => pathname === path || pathname.startsWith(`${path}/`))) return 'public';
+  if (pathname === '/login' || pathname === '/privacy' || pathname === '/admin' || pathname === '/admin/' || publicPages.some(path => pathname === path || pathname.startsWith(`${path}/`))) return 'public';
   return 'viewer';
 }
 

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { AppProviders, queryClient } from '../app/context';
 import { AppLayout } from '../app/layout';
 import { AccessPage } from '../features/system/access';
+import { PrivacyPage } from '../features/privacy/page';
 import { allowed, pageAccess, signInHref, type Principal } from './auth-api';
 
 /** Stub the backend with a principal (null = visitor) and record calls. */
@@ -29,6 +30,7 @@ beforeEach(() => {
 describe('page access (plan v0.8 3.15)', () => {
   it('mirrors the server: trend pages public, the rest signed in, Access admin-only', () => {
     expect(pageAccess('/admin')).toBe('public');
+    expect(pageAccess('/privacy')).toBe('public');
     expect(pageAccess('/admin/trends/t1')).toBe('public');
     expect(pageAccess('/admin/items')).toBe('viewer');
     expect(pageAccess('/admin/processing/configuration')).toBe('viewer');
@@ -38,6 +40,14 @@ describe('page access (plan v0.8 3.15)', () => {
     expect(allowed('viewer', viewer)).toBe(true);
     expect(allowed('admin', viewer)).toBe(false);
     expect(signInHref('/admin/items?q=x')).toBe('/api/v1/auth/login?return_to=%2Fadmin%2Fitems%3Fq%3Dx');
+  });
+
+  it('shows the privacy policy to a visitor without signing in', async () => {
+    backend(null);
+    render(<AppProviders><MemoryRouter initialEntries={['/privacy']}><Routes><Route element={<AppLayout/>}><Route path="/privacy" element={<PrivacyPage/>}/></Route></Routes></MemoryRouter></AppProviders>);
+    expect(await screen.findByRole('heading', { name: 'Privacy policy' })).toBeInTheDocument();
+    expect(screen.getByText(/drive\.file/)).toBeInTheDocument();
+    expect(screen.queryByText('Sign in to open this page')).not.toBeInTheDocument();
   });
 
   it('asks a visitor to sign in instead of opening an operator page', async () => {

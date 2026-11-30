@@ -22,7 +22,7 @@ export function AccessPage() {
     save.mutate({ email: email.trim().toLowerCase(), role });
   }
   return <>
-    <PageHeading title="Access" description="Emails allowed to sign in with Google. Viewers read every page; admins also control scrapers, runs, configuration, archive and this list."/>
+    <PageHeading title="Access" description="Emails allowed to sign in with Google. Viewers read every page; admins also control scrapers, runs, configuration, backups and this list."/>
     {principal?.kind === 'dev' && <Notice>Sign-in is off on this server (AUTH_MODE=off). The list is kept for when sign-in is turned on.</Notice>}
     <Panel title="Add an email">
       <div className="form-grid">
@@ -73,6 +73,6 @@ export function LoginPage() {
     <h1>Sign in to Socitrend</h1>
     {message && <Notice>{message}</Notice>}
     <p>Use a Google account an admin has added to the access list. Trend pages stay open without signing in.</p>
-    <div className="row-actions"><a className="button primary" href={signInHref('/admin')}>Sign in with Google</a><a className="text-link" href="/admin">Back to overview</a></div>
+    <div className="row-actions"><a className="button primary" href={signInHref('/admin')}>Sign in with Google</a><a className="text-link" href="/admin">Back to overview</a><a className="text-link" href="/privacy">Privacy policy</a></div>
   </div>;
 }

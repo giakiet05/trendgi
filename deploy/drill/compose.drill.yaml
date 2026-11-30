@@ -1,8 +1,8 @@
-# Restore drill (plan v0.8 section 3.14): a throwaway copy of the archive path, isolated from the local
-# stack. Own Compose project (archive-drill), own network and volumes, no published port except the
-# server API on 127.0.0.1. The archive remote is a plain folder in a volume instead of Google Drive.
+# Restore drill (plan v0.8 section 3.14): a throwaway copy of the backup path, isolated from the local
+# stack. Own Compose project (backup-drill), own network and volumes, no published port except the
+# server API on 127.0.0.1. The backup remote is a plain folder in a volume instead of Google Drive.
 # Run through restore-drill.sh, which seeds data, backs up, deletes, restores and compares counts.
-name: archive-drill
+name: backup-drill
 
 x-minio-credentials: &minio-credentials
   MINIO_ROOT_USER: drill-admin
@@ -42,7 +42,7 @@ services:
   server-bootstrap:
     build:
       context: ../../apps/server
-    image: thesis-server:archive-drill
+    image: thesis-server:backup-drill
     entrypoint: ["/app/bootstrap"]
     environment: &server-environment
       APP_ENV: development
@@ -51,13 +51,13 @@ services:
       AUTH_MODE: "off"
       MONGODB_URI: mongodb://mongodb:27017/trend_detection
       MONGODB_DATABASE: trend_detection
-      ARCHIVER_URL: http://archiver:8080
+      BACKUP_URL: http://backup:8080
     depends_on:
       mongodb:
         condition: service_healthy
 
   server:
-    image: thesis-server:archive-drill
+    image: thesis-server:backup-drill
     environment: *server-environment
     depends_on:
       server-bootstrap:
@@ -69,16 +69,16 @@ services:
       timeout: 3s
       retries: 30
 
-  archiver:
+  backup:
     build:
       context: ../../apps/server
-      dockerfile: Dockerfile.archiver
-    image: thesis-archiver:archive-drill
+      dockerfile: Dockerfile.backup
+    image: thesis-backup:backup-drill
     environment:
       MONGODB_URI: mongodb://mongodb:27017/trend_detection
       MONGODB_DATABASE: trend_detection
-      ARCHIVER_REMOTE: /archive
-      ARCHIVER_MEDIA_REMOTE: "minio:"
+      BACKUP_REMOTE: /backup
+      BACKUP_MEDIA_REMOTE: "minio:"
       MEDIA_S3_BUCKET: thesis-media
       RCLONE_CONFIG_MINIO_TYPE: s3
       RCLONE_CONFIG_MINIO_PROVIDER: Minio
@@ -86,7 +86,7 @@ services:
       RCLONE_CONFIG_MINIO_ACCESS_KEY_ID: drill-admin
       RCLONE_CONFIG_MINIO_SECRET_ACCESS_KEY: ${DRILL_MINIO_PASSWORD}
     volumes:
-      - archive:/archive
+      - backup:/backup
     depends_on:
       mongodb:
         condition: service_healthy
@@ -99,4 +99,4 @@ services:
       retries: 30
 
 volumes:
-  archive:
+  backup:

@@ -25,8 +25,8 @@ const RetentionDays = 14
 const (
 	KindPipeline = "PIPELINE"
 	KindScraper  = "SCRAPER"
-	// KindArchive lines are written by the archiver service (plan v0.8 section 3.14).
-	KindArchive = "ARCHIVE"
+	// KindBackup lines are written by the backup service (plan v0.8 section 3.14).
+	KindBackup = "BACKUP"
 )
 
 // Read limits for one request.
@@ -133,7 +133,7 @@ func EnsureIndexes(ctx context.Context, database *mongo.Database) error {
 
 // Validate normalizes the limit and checks the cursor and level.
 func (q *Query) Validate() error {
-	if q.RunID == "" || (q.Kind != KindPipeline && q.Kind != KindScraper && q.Kind != KindArchive) {
+	if q.RunID == "" || (q.Kind != KindPipeline && q.Kind != KindScraper && q.Kind != KindBackup) {
 		return fmt.Errorf("%w: run and kind are required", ErrInvalidQuery)
 	}
 	if q.After != "" {
@@ -252,8 +252,8 @@ func (r *Repository) LatestLineID(ctx context.Context, runID string) (string, er
 	return line.ID.Hex(), nil
 }
 
-// ArchiveLine is one line the archiver writes for a step of an archive run.
-type ArchiveLine struct {
+// BackupLine is one line the backup worker writes for a step of a backup run.
+type BackupLine struct {
 	Step    string
 	At      time.Time
 	Level   string
@@ -261,12 +261,12 @@ type ArchiveLine struct {
 	Fields  map[string]any
 }
 
-// AppendArchive stores one archiver line under the server's archive run ID.
-func (r *Repository) AppendArchive(ctx context.Context, runID string, line ArchiveLine) error {
-	_, err := r.collection.InsertOne(ctx, storedEntry{RunID: runID, Kind: KindArchive, Step: line.Step, At: line.At.UTC(),
-		Level: line.Level, Logger: "archiver", Message: line.Message, Fields: line.Fields})
+// AppendBackup stores one backup worker line under the server's backup run ID.
+func (r *Repository) AppendBackup(ctx context.Context, runID string, line BackupLine) error {
+	_, err := r.collection.InsertOne(ctx, storedEntry{RunID: runID, Kind: KindBackup, Step: line.Step, At: line.At.UTC(),
+		Level: line.Level, Logger: "backup", Message: line.Message, Fields: line.Fields})
 	if err != nil {
-		return fmt.Errorf("insert archive log line: %w", errors.Join(ErrDatabaseUnavailable, err))
+		return fmt.Errorf("insert backup log line: %w", errors.Join(ErrDatabaseUnavailable, err))
 	}
 	return nil
 }

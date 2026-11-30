@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Restore drill (plan v0.8 section 3.14): proves that what the archiver uploads can be brought back.
+# Restore drill (plan v0.8 section 3.14): proves that what the backup worker uploads can be brought back.
 #
-# Starts the isolated archive-drill stack (compose.drill.yaml), seeds documents and images, runs a
+# Starts the isolated backup-drill stack (compose.drill.yaml), seeds documents and images, runs a
 # backup through the server API, deletes some documents and images, restores the backup through the
 # server API (with the RESTORE confirmation) and compares counts before and after.
 #
 # Usage: deploy/drill/restore-drill.sh [--keep]
 #   --keep  leave the drill stack running afterwards (inspect with
 #           `docker compose -f deploy/drill/compose.drill.yaml logs`); otherwise it is removed with its volumes.
-# Needs: docker compose, curl, python3. Touches nothing outside the archive-drill project.
+# Needs: docker compose, curl, python3. Touches nothing outside the backup-drill project.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -16,11 +16,11 @@ keep=false
 if [[ "${1:-}" == "--keep" ]]; then keep=true; fi
 DRILL_MINIO_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
 export DRILL_MINIO_PASSWORD
-api="http://127.0.0.1:${DRILL_API_PORT:-18597}/api/v1/admin/archive"
+api="http://127.0.0.1:${DRILL_API_PORT:-18597}/api/v1/admin/backup"
 
 compose() { docker compose -f compose.drill.yaml "$@"; }
 mongo() { compose exec -T mongodb mongosh --quiet trend_detection --eval "$1"; }
-rclone_in() { compose exec -T archiver sh -c "$1"; }
+rclone_in() { compose exec -T backup sh -c "$1"; }
 field() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1], {}, {'d': d}))" "$1"; }
 
 finish() {
@@ -61,9 +61,9 @@ wait_run() {
   echo "Run $id did not finish in 5 minutes"; exit 1
 }
 
-echo "== Starting the drill stack (builds the server and archiver images from this checkout)"
-compose build --quiet server-bootstrap archiver
-compose up --detach --wait server archiver >/dev/null
+echo "== Starting the drill stack (builds the server and backup images from this checkout)"
+compose build --quiet server-bootstrap backup
+compose up --detach --wait server backup >/dev/null
 
 echo "== Seeding 500 posts (items, observations, documents), one open trend and 20 images"
 mongo '
