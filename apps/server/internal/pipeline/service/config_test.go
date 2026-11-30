@@ -119,3 +119,15 @@ func TestConfigNeedsProcessing(t *testing.T) {
 		t.Fatalf("overrides without processing: %v", err)
 	}
 }
+
+func TestWithEnvironmentFillsNewFieldsAndScore(t *testing.T) {
+	weight, alpha := 0.2, 0.01
+	env := model.ProcessingParameters{ComposeRecipe: "v3", KeywordReviewMode: "LLM_ASSISTED", Reduction: "umap", BurstMode: "off",
+		BurstAlpha: &alpha, Score: model.ScoreParameters{WE: &weight}}
+	stored := model.ProcessingParameters{KeywordReviewMode: "MANUAL", MinClusterSize: 80}
+	got := withEnvironment(stored, env)
+	if got.ComposeRecipe != "v3" || got.KeywordReviewMode != "MANUAL" || got.Reduction != "umap" || got.BurstAlpha == nil ||
+		got.Score.WE == nil || got.MinClusterSize != 80 {
+		t.Fatalf("got %+v", got)
+	}
+}
