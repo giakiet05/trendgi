@@ -163,16 +163,18 @@ type SentimentBreakdown struct {
 // TrendAnalysis is the ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, timeline,
 // entities, actionable recommendations (Responses API) and sentiment/risk probabilities (Decisions API).
 type TrendAnalysis struct {
-	Title             *string             `json:"title"`
-	Summary           *string             `json:"summary"`
-	KeyEvents         []string            `json:"key_events"`
-	Entities          []string            `json:"entities"`
-	Sentiment         *SentimentBreakdown `json:"sentiment"`
-	Risk              *string             `json:"risk"`
-	RiskProbabilities map[string]float64  `json:"risk_probabilities"`
-	Recommendations   []string            `json:"recommendations"`
-	Model             string              `json:"model"`
-	GeneratedAt       string              `json:"generated_at"`
+	Title     *string             `json:"title"`
+	Summary   *string             `json:"summary"`
+	KeyEvents []string            `json:"key_events"`
+	Entities  []string            `json:"entities"`
+	Sentiment *SentimentBreakdown `json:"sentiment"`
+	// SentimentChoice is the winning sentiment (POSITIVE, NEUTRAL, NEGATIVE); null on analyses without it.
+	SentimentChoice   *string            `json:"sentiment_choice"`
+	Risk              *string            `json:"risk"`
+	RiskProbabilities map[string]float64 `json:"risk_probabilities"`
+	Recommendations   []string           `json:"recommendations"`
+	Model             string             `json:"model"`
+	GeneratedAt       string             `json:"generated_at"`
 }
 
 // Trend is one attention episode of a topic.
@@ -206,6 +208,8 @@ type Trend struct {
 	DismissedBy *string `json:"dismissed_by"`
 	// Dismissal describes the user dismissal; null unless DismissedBy is "USER".
 	Dismissal *TrendDismissal `json:"dismissal"`
+	// LatestScore is the TrendScore of the latest evaluation (plan v0.8 3.5); null before v0.8.
+	LatestScore *TrendScore `json:"latest_score"`
 	// Label is the human evaluation label; null when unlabelled.
 	Label *TrendLabel `json:"label"`
 	// TopicAtOpen is the topic as it was when the trend opened (plan v0.7 T3); null on older trends.
@@ -243,6 +247,18 @@ type TrendObservation struct {
 	Wave int64 `json:"wave"`
 	// Share24h is the topic's 24h rolling share at this evaluation; null before lifecycle v2.
 	Share24h *float64 `json:"share_24h"`
+	// Score is the TrendScore with its components at this evaluation (plan v0.8 3.5); null before v0.8.
+	Score *TrendScore `json:"score"`
+}
+
+// TrendScore is the 0-100 ranking score of docs/trend.md section 12 and its components (each 0-1 or null).
+type TrendScore struct {
+	Score      *float64 `json:"score" bson:"score"`
+	Burst      *float64 `json:"burst" bson:"burst"`
+	Velocity   *float64 `json:"velocity" bson:"velocity"`
+	Spread     *float64 `json:"spread" bson:"spread"`
+	Coverage   *float64 `json:"coverage" bson:"coverage"`
+	Engagement *float64 `json:"engagement" bson:"engagement"`
 }
 
 // Metrics is the dashboard's subset of an observed metrics snapshot.

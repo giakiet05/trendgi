@@ -198,3 +198,19 @@ func TestProcessingLoadsContainerRule(t *testing.T) {
 		}
 	}
 }
+
+func TestExtendedScoreWeightsMustSumToOne(t *testing.T) {
+	env := processingEnv()
+	for key, value := range map[string]string{"PROCESSING_SCORE_W_B": "0.3", "PROCESSING_SCORE_W_V": "0.2", "PROCESSING_SCORE_W_S": "0.15",
+		"PROCESSING_SCORE_W_C": "0.15", "PROCESSING_SCORE_W_E": "0.2", "PROCESSING_SCORE_K_E": "1"} {
+		env[key] = value
+	}
+	cfg, err := loadProcessing(lookupFrom(env))
+	if err != nil || cfg.Score["w_e"] != 0.2 || cfg.Score["k_e"] != 1 {
+		t.Fatalf("cfg = %+v, err = %v", cfg.Score, err)
+	}
+	env["PROCESSING_SCORE_W_E"] = "0.3"
+	if _, err := loadProcessing(lookupFrom(env)); err == nil {
+		t.Fatal("five weights not summing to 1 must fail")
+	}
+}
