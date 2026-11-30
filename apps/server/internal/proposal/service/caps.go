@@ -1,0 +1,86 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/proposal/model"
+	scrapermodel "github.com/giakiet05/thesis/apps/server/internal/scraper/model"
+)
+
+// WithCaps enforces the keyword policy's caps on approval (ADR-0034): a topic keeps at most
+// `max_keywords_per_topic` active queries (approving one more replaces the oldest), and the system keeps at most
+// `max_topic_keywords` active topic queries.
+func (s *Service) WithCaps(policies PolicyStore, keywords LifecycleKeywords) *Service {
+	s.policies, s.lifecycle = policies, keywords
+	return s
+}
+
+// enforceCaps checks the caps for approving a proposal and turns off the topic's oldest queries it replaces.
+//
+// Nothing changes when the query already runs (the approval only links it) or when the system-wide cap refuses
+// the approval. Returns ErrKeywordCapReached in the latter case.
+func (s *Service) enforceCaps(ctx context.Context, proposal model.KeywordProposal, now time.Time) error {
+	if s.policies == nil || s.lifecycle == nil {
+		return nil
+	}
+	policy, err := s.policies.Current(ctx, now)
+	if err != nil {
+		return fmt.Errorf("read keyword policy: %w", err)
+	}
+	keywords, err := s.lifecycle.FindAll(ctx)
+	if err != nil {
+		return fmt.Errorf("list keywords: %w", err)
+	}
+	global := map[string]bool{}
+	ownSince := map[string]time.Time{}
+	own := map[string][]scrapermodel.ScraperKeyword{}
+	for _, keyword := range keywords {
+		topicID := topicOf(keyword)
+		if !keyword.IsActive || topicID == "" {
+			continue
+		}
+		global[keyword.Query] = true
+		if topicID != proposal.TopicID {
+			continue
+		}
+		own[keyword.Query] = append(own[keyword.Query], keyword)
+		if since, ok := ownSince[keyword.Query]; !ok || keyword.LiveSince().Before(since) {
+			ownSince[keyword.Query] = keyword.LiveSince()
+		}
+	}
+	if global[proposal.Query] {
+		return nil
+	}
+	queries := make([]string, 0, len(own))
+	for query := range own {
+		queries = append(queries, query)
+	}
+	sort.Slice(queries, func(i, j int) bool {
+		if !ownSince[queries[i]].Equal(ownSince[queries[j]]) {
+			return ownSince[queries[i]].Before(ownSince[queries[j]])
+		}
+		return queries[i] < queries[j]
+	})
+	replaced := []string{}
+	for len(queries)-len(replaced) >= policy.MaxKeywordsPerTopic {
+		replaced = append(replaced, queries[len(replaced)])
+	}
+	if len(global)-len(replaced)+1 > policy.MaxTopicKeywords {
+		return model.ErrKeywordCapReached
+	}
+	for _, query := range replaced {
+		for _, keyword := range own[query] {
+			stopped := now
+			keyword.IsActive, keyword.DisabledAt, keyword.DisabledReason, keyword.FlaggedReason, keyword.UpdatedAt =
+				false, &stopped, scrapermodel.KeywordStopReplaced, "", now
+			if err := s.lifecycle.SaveLifecycle(ctx, keyword); err != nil {
+				return fmt.Errorf("replace keyword %q: %w", keyword.ID, err)
+			}
+		}
+		s.logger.InfoContext(ctx, "topic keyword replaced", "topic_id", proposal.TopicID, "replaced_query", query, "new_query", proposal.Query)
+	}
+	return nil
+}

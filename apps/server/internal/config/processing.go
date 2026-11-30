@@ -48,6 +48,8 @@ type ProcessingConfig struct {
 	// EmbeddingProfile is the encoder profile of the seeded configuration (plan v0.8 3.18); empty leaves
 	// the worker's default profile. Later changes are made in the dashboard form.
 	EmbeddingProfile string
+	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
+	KeywordReviewMode string
 	// Score holds optional TrendScore parameters keyed n_star, k_b, k_v, rho, w_b, w_v, w_s; missing keys make scores null.
 	Score               map[string]float64
 	MinItemsEnoughData  int64
@@ -113,6 +115,9 @@ var generalScopes = map[string]bool{"allow": true, "block": true, "raise": true}
 
 // topicMatchModes are the accepted PROCESSING_TOPIC_MATCH_MODE values.
 var topicMatchModes = map[string]bool{"centroid": true, "shared_items": true}
+
+// keywordReviewModes are the accepted PROCESSING_KEYWORD_REVIEW_MODE values.
+var keywordReviewModes = map[string]bool{"MANUAL": true, "LLM_ASSISTED": true}
 
 // lifecycleModes are the accepted PROCESSING_LIFECYCLE_MODE values.
 var lifecycleModes = map[string]bool{"v1": true, "v2": true}
@@ -213,6 +218,13 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 				strings.Join(model.LoadEmbeddingProfiles().Names, ", "), raw))
 		} else {
 			cfg.EmbeddingProfile = raw
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_KEYWORD_REVIEW_MODE", ""); raw != "" {
+		if !keywordReviewModes[raw] {
+			p.fail(fmt.Errorf("PROCESSING_KEYWORD_REVIEW_MODE must be MANUAL or LLM_ASSISTED: %q", raw))
+		} else {
+			cfg.KeywordReviewMode = raw
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_MIN_ITEMS", ""); raw != "" {

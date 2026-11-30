@@ -58,6 +58,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger) (*Module, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create keyword proposal handler: %w", err)
 	}
+	svc.WithCaps(policies, keywords)
 	return &Module{handler: handler.WithPolicy(sweeper), sweeper: sweeper}, nil
 }
 

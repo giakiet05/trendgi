@@ -80,6 +80,16 @@ type ProposalResponse struct {
 	DecidedAt      *string                 `json:"decided_at"`
 	Keywords       []LinkedKeywordResponse `json:"keywords"`
 	ExpiredReason  *string                 `json:"expired_reason"`
+	Review         *ReviewResponse         `json:"review"`
+}
+
+// ReviewResponse is the LLM review of a proposal (ADR-0034).
+type ReviewResponse struct {
+	Decision string          `json:"decision"`
+	Score    *int            `json:"score"`
+	Reason   string          `json:"reason"`
+	Flags    map[string]bool `json:"flags"`
+	Model    string          `json:"model"`
 }
 
 // NewProposalResponse renders UTC timestamps and a non-null keyword list.
@@ -102,7 +112,16 @@ func NewProposalResponse(proposal model.KeywordProposal) ProposalResponse {
 		ID: proposal.ID, TopicID: proposal.TopicID, TopicName: proposal.TopicName, Query: proposal.Query, Status: string(proposal.Status),
 		Coherence: proposal.Coherence, CreatedByRunID: proposal.CreatedByRunID, CreatedAt: proposal.CreatedAt.UTC().Format(time.RFC3339Nano),
 		Revision: proposal.Revision, DecidedAt: decidedAt, Keywords: keywords, ExpiredReason: expiredReason,
+		Review: reviewResponse(proposal.Review),
 	}
+}
+
+// reviewResponse maps a stored review; nil stays nil.
+func reviewResponse(review *model.Review) *ReviewResponse {
+	if review == nil {
+		return nil
+	}
+	return &ReviewResponse{Decision: review.Decision, Score: review.Score, Reason: review.Reason, Flags: review.Flags, Model: review.Model}
 }
 
 // List returns proposals newest first, optionally filtered by status.
@@ -185,6 +204,14 @@ func ParseListQuery(raw string) (model.ListOptions, error) {
 		switch key {
 		case "filter[status]":
 			query.Status = model.Status(entries[0])
+		case "sort":
+			switch entries[0] {
+			case "-review_score":
+				query.ByScore = true
+			case "-created_at":
+			default:
+				return query, model.NewValidationError(key, "must be -created_at or -review_score")
+			}
 		case "page[number]", "page[size]":
 			number, err := strconv.ParseInt(entries[0], 10, 64)
 			if err != nil {
@@ -227,6 +254,8 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "The identifier must be a canonical UUID.", nil)
 	case errors.Is(err, model.ErrProposalNotFound):
 		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeKeywordProposalNotFound, "The keyword proposal was not found.", nil)
+	case errors.Is(err, model.ErrKeywordCapReached):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeKeywordCapReached, "The limit of active topic keywords is reached; disable one or raise the limit in the expiry policy.", nil)
 	case errors.Is(err, model.ErrDecisionConflict):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeKeywordProposalConflict, "The keyword proposal was already decided or its revision has changed.", nil)
 	case errors.Is(err, model.ErrDatabaseUnavailable):

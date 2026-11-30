@@ -36,3 +36,21 @@ describe('keyword expiry policy', () => {
     expect(keywordLifecycleLines({ ...base, is_active: true, origin: { type: 'USER', topic_id: null } })).toEqual([]);
   });
 });
+
+describe('LLM-assisted review', () => {
+  it('lists reviewed pending proposals best score first with the LLM reason', async () => {
+    const { updateDemo, demoSnapshot } = await import('../../data/demo-store');
+    const { KeywordProposalsPage } = await import('./page');
+    const pending = demoSnapshot().proposals.filter(proposal => proposal.status === 'PENDING');
+    const last = pending[pending.length - 1];
+    updateDemo(state => {
+      const target = state.proposals.find(proposal => proposal.id === last.id)!;
+      target.review = { decision: 'APPROVE', score: 88, reason: 'Cụ thể và mới.', flags: { specific: true, novel: true, searchable: true, safe: true }, model: 'gpt-6-luna' };
+    });
+    render(<AppProviders><MemoryRouter initialEntries={['/admin/keyword-proposals']}><KeywordProposalsPage/></MemoryRouter></AppProviders>);
+    expect(await screen.findByText('LLM suggests approve · 88')).toBeVisible();
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent(last.query);
+    expect(rows[0]).toHaveTextContent('Cụ thể và mới.');
+  });
+});

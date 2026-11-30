@@ -429,6 +429,8 @@ type ProcessingParameters struct {
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
 	EmbeddingProfile string `bson:"embedding_profile,omitempty" json:"embedding_profile,omitempty"`
+	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
+	KeywordReviewMode string `bson:"keyword_review_mode,omitempty" json:"keyword_review_mode,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
 	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
 	Score             ScoreParameters     `bson:"score" json:"score"`

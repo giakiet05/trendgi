@@ -9,6 +9,7 @@ import { date } from '../../lib/format';
 
 /** Form groups in the order of the v0.5 plan (Q3). */
 export const configGroups: { id: ConfigField['group']; title: string; description: string }[] = [
+  { id: 'keywords', title: 'Keyword proposals', description: 'How new keyword proposals are reviewed. Expiry and caps live in the policy on the Proposals page (ADR-0033, ADR-0034).' },
   { id: 'embedding', title: 'Embedding', description: 'Encoder profile of new runs. A different profile encodes the cluster window again, and existing topics are only continued after rekey-topics moves them to it.' },
   { id: 'clustering', title: 'Clustering', description: 'Which documents are clustered and how HDBSCAN/UMAP group them.' },
   { id: 'matching', title: 'Topic matching', description: 'How new clusters continue existing topics (ADR-0018).' },

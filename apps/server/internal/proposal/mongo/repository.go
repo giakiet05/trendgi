@@ -39,8 +39,12 @@ func (r *Repository) List(ctx context.Context, query model.ListOptions) (model.P
 	if err != nil {
 		return model.Page{}, classify(ctx, "count keyword proposals", err)
 	}
+	sort := bson.D{{Key: "created_at", Value: -1}, {Key: "_id", Value: 1}}
+	if query.ByScore {
+		sort = append(bson.D{{Key: "review.score", Value: -1}}, sort...)
+	}
 	cursor, err := r.collection.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "created_at", Value: -1}, {Key: "_id", Value: 1}}).
+		SetSort(sort).
 		SetSkip((query.PageNumber-1)*query.PageSize).SetLimit(query.PageSize))
 	if err != nil {
 		return model.Page{}, classify(ctx, "list keyword proposals", err)

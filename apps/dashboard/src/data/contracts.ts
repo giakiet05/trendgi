@@ -32,7 +32,9 @@ export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
 /** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
-export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null }
+export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
+/** LLM assessment of a pending proposal in LLM_ASSISTED mode (ADR-0034); admins still decide. */
+export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>; model: string }
 export type ExpiryAction = 'NOTIFY' | 'DISABLE' | 'DELETE';
 /** Admin-editable expiry and review policy of keyword proposals and scraper keywords (`/keyword-proposals/policy`, ADR-0033). */
 export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_days: number; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; delete_after_days: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; revision: number; updated_at: string }
@@ -167,7 +169,7 @@ export interface RunLogPage { items: RunLogEntry[]; next: string }
 /** Filters of the run log endpoints. */
 export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }
 /** One editable processing parameter with its accepted range (v0.5 round 2). */
-export interface ConfigField { key: string; group: 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
+export interface ConfigField { key: string; group: 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
 export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
 /** Automatic INGEST schedule owned by the server (v0.6 round 0); `next_run_at` is null while disabled. */

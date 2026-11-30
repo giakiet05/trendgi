@@ -56,6 +56,8 @@ var (
 	ErrInvalidID = errors.New("identifier must be a canonical UUID")
 	// ErrDecisionConflict identifies a stale revision or a proposal that is no longer pending.
 	ErrDecisionConflict = errors.New("keyword proposal state or revision conflicts")
+	// ErrKeywordCapReached identifies an approval that would exceed the system-wide topic keyword cap.
+	ErrKeywordCapReached = errors.New("active topic keyword cap reached")
 	// ErrDatabaseUnavailable identifies transient MongoDB failures.
 	ErrDatabaseUnavailable = errors.New("database unavailable")
 )
@@ -99,6 +101,18 @@ type KeywordProposal struct {
 	Keywords       []LinkedKeyword `bson:"keywords,omitempty"`
 	// ExpiredReason is set with StatusExpired.
 	ExpiredReason ExpiredReason `bson:"expired_reason,omitempty"`
+	// Review is the LLM score the Processor writes in LLM_ASSISTED mode (ADR-0034); nil when not reviewed.
+	Review *Review `bson:"review,omitempty"`
+}
+
+// Review is the Processor's LLM assessment of a pending proposal; it never decides the proposal.
+type Review struct {
+	Status   string          `bson:"status"`
+	Decision string          `bson:"decision"`
+	Score    *int            `bson:"score"`
+	Reason   string          `bson:"reason"`
+	Flags    map[string]bool `bson:"flags"`
+	Model    string          `bson:"model"`
 }
 
 // Decision is the change one approve, reject or expiry applies to a pending proposal.
@@ -127,7 +141,9 @@ func Transition(status Status, action string) (Status, error) {
 
 // ListOptions is the closed proposal list filter.
 type ListOptions struct {
-	Status     Status
+	Status Status
+	// ByScore sorts by the LLM review score (highest first, unreviewed last) instead of newest first.
+	ByScore    bool
 	PageNumber int64
 	PageSize   int64
 }

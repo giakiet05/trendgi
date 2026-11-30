@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Check, RefreshCw, X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { ApiError } from '../../data/client';
-import { keywordSources, sourceNames, type KeywordProposal, type KeywordSource, type ProposalStatus } from '../../data/contracts';
+import { keywordSources, sourceNames, type KeywordProposal, type KeywordSource, type ProposalReview, type ProposalStatus } from '../../data/contracts';
 
 /** Facebook keywords run through a rate-limited web search, so they are opt-in per proposal. */
 const defaultProposalSources: KeywordSource[] = keywordSources.filter(source => source !== 'facebook');
@@ -26,7 +26,8 @@ const expiredReasons: Record<string, string> = { TTL: 'Not decided in time', TOP
 export function KeywordProposalsPage() {
   const { mode } = usePreferences(), filters = useFilters(), [notice, setNotice] = useState('');
   const status = (statuses as string[]).includes(filters.params.get('status') || '') ? filters.params.get('status')! : filters.params.get('status') === 'ALL' ? '' : 'PENDING';
-  const options = { 'filter[status]': status || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 20 };
+  // Pending proposals come best LLM score first (LLM_ASSISTED mode, ADR-0034); unreviewed ones keep the newest-first order.
+  const options = { 'filter[status]': status || undefined, sort: status === 'PENDING' ? '-review_score' : undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 20 };
   const query = useQuery({ queryKey: ['proposals', mode, options], queryFn: ({ signal }) => proposalApi(mode).list(options, signal) });
   return <>
     <PageHeading title="Keyword proposals" description="Search queries the LLM proposed from coherent event topics. Approved queries become active scraper keywords for the chosen sources; rejected queries are never proposed again."
@@ -48,6 +49,15 @@ export function KeywordProposalsPage() {
   </>;
 }
 
+/** The LLM's recommendation under a proposal: decision, score and reason. */
+export function ReviewNote({ review }: { review: ProposalReview }) {
+  const failed = (Object.entries(review.flags) as [string, boolean][]).filter(([, ok]) => !ok).map(([name]) => name);
+  return <span className="review-note block">
+    <Badge value={review.decision === 'APPROVE' ? 'READY' : 'INACTIVE'}>LLM {review.decision === 'APPROVE' ? 'suggests approve' : 'suggests reject'}{review.score !== null ? ` · ${review.score}` : ''}</Badge>
+    <small className="block muted">{review.reason}{failed.length ? ` (not ${failed.join(', ')})` : ''}</small>
+  </span>;
+}
+
 /** One proposal: pending rows choose sources and decide; decided rows show the outcome. */
 function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDecided: (message: string) => void }) {
   const { mode } = usePreferences(), client = useQueryClient();
@@ -62,7 +72,7 @@ function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDec
     onError: error => { if (error instanceof ApiError && error.code === 'KEYWORD_PROPOSAL_CONFLICT') settle(); } });
   const busy = approve.isPending || reject.isPending, pending = proposal.status === 'PENDING';
   return <tr>
-    <td><strong className="record-title">{proposal.query}</strong><small>Coherence: {proposal.coherence.toLowerCase()}</small></td>
+    <td><strong className="record-title">{proposal.query}</strong><small>Coherence: {proposal.coherence.toLowerCase()}</small>{proposal.review && <ReviewNote review={proposal.review}/>}</td>
     <td><Link className="text-link" to={`/admin/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link></td>
     <td className="muted nowrap"><Time value={proposal.created_at}/></td>
     <td>{pending

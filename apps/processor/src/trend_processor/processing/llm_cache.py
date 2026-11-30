@@ -14,14 +14,16 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Protocol, TypeVar
 
+from trend_processor.processing.keyword_review import ReviewResult
 from trend_processor.processing.topic_analysis import AnalyzerResult, Judgement
 from trend_processor.processing.trend_analysis import TrendAnalyzerResult
 
 TOPIC_KIND = "topic"
 TREND_KIND = "trend"
+KEYWORD_KIND = "keyword_review"
 ZERO_USAGE = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
 
-ResultT = TypeVar("ResultT", AnalyzerResult, TrendAnalyzerResult)
+ResultT = TypeVar("ResultT", AnalyzerResult, TrendAnalyzerResult, ReviewResult)
 
 
 class CacheStore(Protocol):
@@ -132,6 +134,36 @@ def decode_trend(data: Mapping[str, object]) -> TrendAnalyzerResult:
         recommendations=tuple(data.get("recommendations") or ()), incomplete_reason=data.get("incomplete_reason"),
         sentiment=_judgement(data["sentiment"]), risk=_judgement(data["risk"]), usage=dict(ZERO_USAGE),
     )
+
+
+def encode_review(result: ReviewResult) -> dict | None:
+    """Encode a keyword review for the cache.
+
+    Args:
+        result: Reviewer outcome.
+
+    Returns:
+        Storable mapping, or None when the review was refused or incomplete and must not be reused.
+    """
+
+    if result.status != "OK":
+        return None
+    return {"status": result.status, "decision": result.decision, "score": result.score, "reason": result.reason,
+            "flags": dict(result.flags)}
+
+
+def decode_review(data: Mapping[str, object]) -> ReviewResult:
+    """Rebuild a keyword review from the cache; usage is zero because no tokens were spent.
+
+    Args:
+        data: Mapping produced by `encode_review`.
+
+    Returns:
+        Reviewer outcome.
+    """
+
+    return ReviewResult(status=data["status"], decision=data.get("decision"), score=data.get("score"), reason=data.get("reason"),
+                        flags=dict(data.get("flags") or {}), usage=dict(ZERO_USAGE))
 
 
 class AnalysisCache:

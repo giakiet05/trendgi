@@ -62,3 +62,16 @@ func TestPolicyRoutes(t *testing.T) {
 		t.Fatalf("incomplete PUT = %d %v", status, payload)
 	}
 }
+
+func TestListQueryAcceptsScoreSort(t *testing.T) {
+	query, err := ParseListQuery("filter[status]=PENDING&sort=-review_score")
+	if err != nil || !query.ByScore || query.Status != model.StatusPending {
+		t.Fatalf("query = %+v, err = %v", query, err)
+	}
+	if _, err := ParseListQuery("sort=score"); err == nil {
+		t.Fatal("unknown sort must fail")
+	}
+	if query, err := ParseListQuery("filter[status]=EXPIRED"); err != nil || query.ByScore || query.Status != model.StatusExpired {
+		t.Fatalf("query = %+v, err = %v", query, err)
+	}
+}

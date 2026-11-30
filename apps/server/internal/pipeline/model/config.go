@@ -72,6 +72,7 @@ func choice(key, group, label, description string, options ...string) ConfigFiel
 // never invalidates cached vectors of another profile. LLM settings stay in the Processor environment and
 // the v0.2 TrendScore weights are retired, so neither is listed.
 var ConfigFields = []ConfigField{
+	choice("keyword_review_mode", "keywords", "Keyword review", "MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal with a reason, the Proposals page sorts by that score, and admins still decide (ADR-0034).", "MANUAL", "LLM_ASSISTED"),
 	choice("embedding_profile", "embedding", "Embedding profile", "Encoder of the run (trend_contracts/embedding_profiles.json). A new profile encodes the cluster window again; existing topics are not continued unless rekey-topics moves them.", LoadEmbeddingProfiles().Names...),
 	field("max_item_age_hours", "clustering", "Item age limit (hours)", "integer", "Items older than this are not clustered.", 1, 2160),
 	field("cluster_window_hours", "clustering", "Cluster window (hours)", "integer", "How far back each run clusters documents.", 1, 2160),

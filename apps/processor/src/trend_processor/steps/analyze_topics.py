@@ -10,10 +10,22 @@ from datetime import datetime, timedelta, timezone
 from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
+from trend_processor.processing.keyword_review import (
+    KeywordReviewer,
+    PastKeyword,
+    ReviewInput,
+    build_reviewer,
+    render_review_input,
+    review_document,
+)
+from trend_processor.processing.keyword_review import identity_of as reviewer_identity
 from trend_processor.processing.llm_cache import (
+    KEYWORD_KIND,
     TOPIC_KIND,
     AnalysisCache,
+    decode_review,
     decode_topic,
+    encode_review,
     encode_topic,
 )
 from trend_processor.processing.manual import (
@@ -36,9 +48,12 @@ from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import DOCUMENTS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
+    KEYWORD_PROPOSALS,
     LLM_ANALYSIS_CACHE,
+    SCRAPER_KEYWORDS,
     TOPIC_ANALYSES,
     TOPICS,
+    TRENDS,
     item_channels,
     propose_keywords,
 )
@@ -164,17 +179,21 @@ def proposes_keywords(analysis: dict) -> bool:
 class AnalyzeTopicsStep:
     """Analyze new or changed topics of this run, several LLM requests at once, writing each result in topic order so a retry only analyzes what is left."""
 
-    def __init__(self, settings: Settings, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer) -> None:
+    def __init__(self, settings: Settings, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer,
+                 reviewer_factory: Callable[[LLMSettings], KeywordReviewer] = build_reviewer) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
             analyzer_factory: Builds the analyzer; tests inject a fake.
+            reviewer_factory: Builds the keyword proposal reviewer (LLM_ASSISTED mode); tests inject a fake.
         """
 
         self._settings = settings
         self._factory = analyzer_factory
         self._analyzer: TopicAnalyzer | None = None
+        self._reviewer_factory = reviewer_factory
+        self._reviewer: KeywordReviewer | None = None
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Analyze the topics MATCH_TOPICS touched in this run.
@@ -193,7 +212,8 @@ class AnalyzeTopicsStep:
         """
 
         counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
-                  "keyword_proposals_created": 0, "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
+                  "keyword_proposals_created": 0, "keyword_proposals_reviewed": 0, "keyword_reviews_failed": 0,
+                  "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
         llm = self._settings.llm
         if llm is None:
             return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
@@ -259,8 +279,85 @@ class AnalyzeTopicsStep:
                 counts["llm_cache_hits"] += cache_hit
                 self._count(counts, stored)
                 context.report_progress(counts)
+            if job_input.parameters.keyword_review_mode == "LLM_ASSISTED" and job_input.parameters.topic_namespace is None:
+                self._review(db, topics, run_id, llm, cache, context, counts)
         logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": counts})
         return StepResult(counts, {"identity_key": identity.key, "model": identity.model})
+
+    def _review(self, db: Database, topics: list[dict], run_id: str, llm: LLMSettings, cache: AnalysisCache,
+                context: StepContext, counts: dict[str, int]) -> None:
+        """Score the unreviewed PENDING proposals of this run's topics (LLM_ASSISTED mode, ADR-0034).
+
+        Only `review` is written, and only while the proposal is still PENDING: the server stays the only
+        writer of decisions. Backtest series never review, so they spend no tokens on proposals.
+
+        Args:
+            db: Processor database.
+            topics: Topics MATCH_TOPICS touched in this run.
+            run_id: Run.
+            llm: LLM settings.
+            cache: LLM answer cache shared with topic analysis.
+            context: Job context (checkpoints).
+            counts: Step counters, updated in place.
+
+        Raises:
+            openai.APIError: The provider failed after the SDK's own retries.
+        """
+
+        by_id = {topic["_id"]: topic for topic in topics}
+        pending = list(db[KEYWORD_PROPOSALS].find({"status": "PENDING", "review": {"$exists": False}, "topic_id": {"$in": sorted(by_id)}},
+                                                  projection={"topic_id": 1, "query": 1}).sort("_id", 1))
+        if not pending:
+            return
+        reviewer = self._get_reviewer(llm)
+        identity = reviewer_identity(llm)
+        keywords = list(db[SCRAPER_KEYWORDS].find({}, projection={"query": 1, "is_active": 1, "origin": 1, "items_into_topic": 1,
+                                                                   "empty_crawls": 1, "disabled_reason": 1}))
+        active = sorted({keyword["query"] for keyword in keywords if keyword.get("is_active")})
+        evidence: dict[str, str] = {}
+        work: list[tuple[dict, ReviewInput]] = []
+        for proposal in pending:
+            context.checkpoint()
+            topic_id = proposal["topic_id"]
+            topic = db[TOPICS].find_one({"_id": topic_id}) or by_id[topic_id]
+            if topic_id not in evidence:
+                evidence[topic_id] = render_evidence(self._input(db, topic, run_id))
+            analysis = topic.get("analysis") or {}
+            trend = db[TRENDS].find_one({"topic_id": topic_id, "namespace": None}, projection={"status": 1}, sort=[("updated_at", -1)])
+            own = [keyword for keyword in keywords if (keyword.get("origin") or {}).get("topic_id") == topic_id]
+            past = [PastKeyword(query=keyword["query"], active=bool(keyword.get("is_active")), items_into_topic=int(keyword.get("items_into_topic") or 0),
+                                empty_crawls=int(keyword.get("empty_crawls") or 0), stop_reason=keyword.get("disabled_reason")) for keyword in own]
+            work.append((proposal, ReviewInput(query=proposal["query"], topic_name=analysis.get("name"), topic_summary=analysis.get("summary"),
+                                               evidence=evidence[topic_id], trend_status=trend["status"] if trend else None,
+                                               topic_keywords=sorted({keyword["query"] for keyword in own if keyword.get("is_active")}),
+                                               active_keywords=active, past_keywords=past)))
+
+        def review(entry: tuple[dict, ReviewInput]):
+            return cache.analyze(KEYWORD_KIND, identity.key, render_review_input(entry[1]), lambda: reviewer.review(entry[1]),
+                                 encode_review, decode_review)
+
+        for (proposal, _), (result, cache_hit) in ordered_map(work, review, concurrency=llm.concurrency, before_submit=context.checkpoint):
+            counts["llm_input_tokens"] += result.usage.get("input_tokens", 0)
+            counts["llm_output_tokens"] += result.usage.get("output_tokens", 0)
+            counts["llm_cache_hits"] += cache_hit
+            if result.status != "OK":
+                counts["keyword_reviews_failed"] += 1
+                logger.warning("keyword proposal review failed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS",
+                                                                       "proposal_id": proposal["_id"], "status": result.status})
+                continue
+            db[KEYWORD_PROPOSALS].update_one({"_id": proposal["_id"], "status": "PENDING"}, {"$set": {
+                "review": review_document(result, identity, run_id=run_id, reviewed_at=datetime.now(timezone.utc))}})
+            counts["keyword_proposals_reviewed"] += 1
+            logger.info("keyword proposal reviewed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "proposal_id": proposal["_id"],
+                                                            "query": proposal["query"], "decision": result.decision, "score": result.score,
+                                                            "cache_hit": cache_hit})
+
+    def _get_reviewer(self, settings: LLMSettings) -> KeywordReviewer:
+        """Build the keyword reviewer on first use."""
+
+        if self._reviewer is None:
+            self._reviewer = self._reviewer_factory(settings)
+        return self._reviewer
 
     @staticmethod
     def _propose(db: Database, topic_id: str, analysis: dict, run_id: str) -> int:
