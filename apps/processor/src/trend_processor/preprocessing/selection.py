@@ -14,6 +14,7 @@ from trend_processor.preprocessing.cleaning import (
 )
 from trend_processor.preprocessing.compose import (
     SHORT_TEXT_CHARS,
+    clean_parts,
     compose_text,
     options_for,
 )
@@ -194,6 +195,19 @@ def build_document(
         options=options_for(version),
         ocr=ocr,
     )
+    # Cleaned parts kept apart so Processing can compose other recipes (plan v0.8 section 3.19, ADR-0035);
+    # `analysis_text` stays the default recipe, identical to document v3.
+    parts = clean_parts(
+        title=content.get("title"),
+        body=content.get("text"),
+        tags=content.get("tags"),
+        observation_id=latest["_id"],
+        transcript=_transcript_text(transcript_source) if transcript_source else None,
+        transcript_observation_id=transcript_source["_id"] if transcript_source else None,
+        drop_hashtags=drop,
+        source=latest["source"],
+        ocr=ocr,
+    )
     junk = junk_flags(latest["source"], channel, composed.text)
     published = [parse_utc(obs["published_at"]) for obs in sorted(observations, key=observation_order) if obs.get("published_at")]
     document = {
@@ -216,6 +230,7 @@ def build_document(
             "reply": junk.reply,
             "low_content": junk.low_content,
         },
+        "parts": parts.to_document(),
         "removed_hashtags": list(composed.removed_hashtags),
         "removed_lines": composed.removed_lines,
         "built_by_run_id": run_id,

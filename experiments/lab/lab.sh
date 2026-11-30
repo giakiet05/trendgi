@@ -49,7 +49,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-LABELS="${LABELS:-sets/topic-labels-20261105}"
+LABELS="${LABELS:-sets/trend-labels-20261127}"
 OUT=experiments/lab/runs
 LAB_URI=mongodb://lab-mongo:27017
 compose=(docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile processor --profile lab)

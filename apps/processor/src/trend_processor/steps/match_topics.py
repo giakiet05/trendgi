@@ -34,6 +34,7 @@ from trend_processor.storage.processing import (
     load_embeddings,
     run_clusters,
     selected_documents,
+    vector_key,
 )
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
@@ -333,7 +334,8 @@ class MatchTopicsStep:
             matches = match_run(db, clusters, documents, candidates, params, run_id)
             guarded = guard_run(db, clusters, documents, candidates, matches, params)
             context.checkpoint()
-            described = self._describe_guarded(db, run_id, identity.key, clusters, documents, matches, guarded)
+            described = self._describe_guarded(db, run_id, vector_key(identity.key, params.compose_recipe), clusters, documents,
+                                               matches, guarded)
             kept = self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id,
                                params.topic_namespace, guarded, described, embedding_model=identity.label)
         for cluster, match in zip(clusters, matches, strict=True):

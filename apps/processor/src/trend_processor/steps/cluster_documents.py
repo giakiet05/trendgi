@@ -16,6 +16,7 @@ from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
     EligibleDocument,
     selected_documents,
+    vector_key,
     write_run_clusters,
 )
 from trend_processor.worker.schemas import JobInput
@@ -96,7 +97,7 @@ class ClusterDocumentsStep:
             db = client[target.database]
             documents = selected_documents(db, run_id, kept_only=True)
             stored_tokens = sum(document.keyword_tokens is not None for document in documents)
-            embeddings = load_matrix(db, documents, identity.key)
+            embeddings = load_matrix(db, documents, vector_key(identity.key, job_input.parameters.compose_recipe))
             context.checkpoint()
             started = time.perf_counter()
             log = {"run_id": run_id, "step": "CLUSTER_DOCUMENTS"}

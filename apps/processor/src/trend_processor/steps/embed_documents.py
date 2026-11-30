@@ -26,6 +26,7 @@ from trend_processor.storage.processing import (
     load_embeddings,
     selected_documents,
     stored_queries,
+    vector_key,
     write_embeddings,
     write_query_embeddings,
 )
@@ -117,7 +118,9 @@ class EmbedDocumentsStep:
         with connect(target) as client:
             db = client[target.database]
             documents = selected_documents(db, context.run_id)
-            done = embedded_document_ids(db[EMBEDDINGS], {document.id: document.text for document in documents}, identity.key)
+            # Vectors of a non-default compose recipe live in their own slot (ADR-0035).
+            slot = vector_key(identity.key, params.compose_recipe)
+            done = embedded_document_ids(db[EMBEDDINGS], {document.id: document.text for document in documents}, slot)
             missing = [document for document in documents if document.id not in done]
             counts = {"documents_eligible": len(documents), "embeddings_reused": len(done), "embeddings_created": 0}
             context.report_progress(counts)
@@ -130,7 +133,7 @@ class EmbedDocumentsStep:
                     db[EMBEDDINGS],
                     zip([document.id for document in chunk], [document.text for document in chunk], vectors, strict=True),
                     identity=asdict(identity),
-                    identity_key=identity.key, run_id=context.run_id, created_at=datetime.now(timezone.utc))
+                    identity_key=slot, run_id=context.run_id, created_at=datetime.now(timezone.utc))
                 context.report_progress(counts)
             if params.query_relevance_min is not None:
                 counts.update(self._embed_queries(db, documents, embedding, context))

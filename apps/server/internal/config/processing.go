@@ -48,6 +48,8 @@ type ProcessingConfig struct {
 	// EmbeddingProfile is the encoder profile of the seeded configuration (plan v0.8 3.18); empty leaves
 	// the worker's default profile. Later changes are made in the dashboard form.
 	EmbeddingProfile string
+	// ComposeRecipe is the compose recipe of the seeded configuration (plan v0.8 3.19); empty leaves the worker default.
+	ComposeRecipe string
 	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
 	KeywordReviewMode string
 	// Score holds optional TrendScore parameters keyed n_star, k_b, k_v, rho, w_b, w_v, w_s; missing keys make scores null.
@@ -218,6 +220,13 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 				strings.Join(model.LoadEmbeddingProfiles().Names, ", "), raw))
 		} else {
 			cfg.EmbeddingProfile = raw
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_COMPOSE_RECIPE", ""); raw != "" {
+		if !slices.Contains(model.LoadComposeRecipes().Names, raw) {
+			p.fail(fmt.Errorf("PROCESSING_COMPOSE_RECIPE must be one of %s: %q", strings.Join(model.LoadComposeRecipes().Names, ", "), raw))
+		} else {
+			cfg.ComposeRecipe = raw
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_KEYWORD_REVIEW_MODE", ""); raw != "" {

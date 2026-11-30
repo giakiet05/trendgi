@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from trend_contracts import Source
+from trend_contracts.compose_recipes import load_recipes
 from trend_contracts.embedding_profiles import load_profiles
 
 
@@ -232,6 +233,8 @@ class ProcessingParameters(Closed):
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Named encoder from trend_contracts/embedding_profiles.json (plan v0.8 3.18); None keeps the worker default.
     embedding_profile: str | None = Field(default=None, min_length=1)
+    # Named compose recipe from trend_contracts/compose_recipes.json (plan v0.8 3.19, ADR-0035); None keeps the default.
+    compose_recipe: str | None = Field(default=None, min_length=1)
     # MANUAL: admins decide keyword proposals alone. LLM_ASSISTED: ANALYZE_TOPICS scores new proposals for them
     # (plan v0.8 3.7, ADR-0034).
     keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
@@ -243,6 +246,15 @@ class ProcessingParameters(Closed):
     lifecycle: LifecycleParameters
     # Runs created before v0.3 carry no detection block; they get the plan's starting values.
     detection: DetectionParameters = Field(default_factory=DetectionParameters)
+
+    @field_validator("compose_recipe")
+    @classmethod
+    def _known_recipe(cls, value: str | None) -> str | None:
+        """Reject a recipe the shipped catalogue does not define, before any step runs."""
+
+        if value is not None and value not in load_recipes().recipes:
+            raise ValueError(f"unknown compose recipe {value!r}; known: {', '.join(sorted(load_recipes().recipes))}")
+        return value
 
     @field_validator("embedding_profile")
     @classmethod
