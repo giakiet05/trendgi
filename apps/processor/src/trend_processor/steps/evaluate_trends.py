@@ -60,7 +60,11 @@ from trend_processor.storage.processing import (
     collection_start,
     item_channels,
 )
-from trend_processor.worker.schemas import JobInput, ProcessingParameters
+from trend_processor.worker.schemas import (
+    DetectionParameters,
+    JobInput,
+    ProcessingParameters,
+)
 
 logger = logging.getLogger("trend_processor.steps.evaluate_trends")
 OBSERVATION_NAMESPACE = uuid.UUID("0f9a7d42-6c1b-4f3e-8a55-3d2c1b0e9f74")
@@ -86,6 +90,8 @@ class TrendState:
         lifecycle: Lifecycle v2 state before this run; None for a trend that never ran v2.
         scope_before_open: Topic scope analyzed before the trend opened (`GENERAL` marks a container topic,
             ADR-0027); None when the topic was new or the trend predates the field.
+        container_at_open: Whether the topic counted as a container when the trend opened, under the run's
+            `container_rule`; None on trends that predate the field, which fall back to `scope_before_open`.
     """
 
     id: str
@@ -95,6 +101,15 @@ class TrendState:
     created_at: datetime | None = None
     lifecycle: LifecycleState | None = None
     scope_before_open: str | None = None
+    container_at_open: bool | None = None
+
+    @property
+    def container(self) -> bool:
+        """Whether the trend opened inside a container topic; older trends use the raw scope before opening."""
+
+        if self.container_at_open is not None:
+            return self.container_at_open
+        return self.scope_before_open == GENERAL_SCOPE
 
 
 def trends_before_run(db: Database, run_id: str, namespace: str | None = None
@@ -131,7 +146,7 @@ def trends_before_run(db: Database, run_id: str, namespace: str | None = None
         streak = row["inactive_streak_before"] if mine else row.get("inactive_streak", 0)
         lifecycle = LifecycleState.from_document((row.get("lifecycle_before") or {}) if mine else row)
         state = TrendState(row["_id"], row["topic_id"], status, streak, _aware(row.get("created_at")), lifecycle,
-                           row.get("scope_before_open"))
+                           row.get("scope_before_open"), row.get("container_at_open"))
         if status in OPEN_TREND_STATUSES:
             open_by_topic[row["topic_id"]] = state
         elif status in CLOSED_TREND_STATUSES:
@@ -189,21 +204,67 @@ def general_streak(scopes: list[str | None]) -> int:
     return streak
 
 
-def scope_before(db: Database, topic_id: str, evaluated_at: datetime) -> str | None:
-    """Return the topic's latest analyzed scope before T, ignoring analyses written by this run.
+def analyses_before(db: Database, topic_id: str, evaluated_at: datetime, limit: int) -> list[dict]:
+    """Return the topic's latest analyses before T, newest first, ignoring analyses written by this run.
 
     Args:
         db: Processor database.
         topic_id: Topic.
         evaluated_at: Evaluation time T of the run opening a trend.
+        limit: Maximum analyses returned.
 
     Returns:
-        The scope, or None when the topic had no analysis before this run (a new topic).
+        Analyses with `scope` and `scope_probabilities`; empty when the topic had none before this run (a new topic).
     """
 
-    row = db[TOPIC_ANALYSES].find_one({"topic_id": topic_id, "evaluated_at": {"$lt": evaluated_at}},
-                                      projection={"scope": 1}, sort=[("evaluated_at", -1)])
-    return row.get("scope") if row else None
+    return list(db[TOPIC_ANALYSES].find({"topic_id": topic_id, "evaluated_at": {"$lt": evaluated_at}},
+                                        projection={"scope": 1, "scope_probabilities": 1},
+                                        sort=[("evaluated_at", -1)], limit=limit))
+
+
+def is_container(analyses: list[dict], *, rule: str, min_probability: float, min_streak: int) -> bool:
+    """Decide whether a topic was a container (GENERAL) before its trend opened (ADR-0027, plan v0.8 V8).
+
+    Args:
+        analyses: The topic's analyses before opening, newest first (`analyses_before`).
+        rule: `latest` trusts the newest analysis; `confident` also needs its GENERAL probability to reach
+            `min_probability`, or the newest `min_streak` analyses to all be GENERAL.
+        min_probability: GENERAL probability that makes one analysis enough under `confident`.
+        min_streak: GENERAL analyses in a row that are enough under `confident`.
+
+    Returns:
+        True when the topic counts as a container; False for a new topic or one not scoped GENERAL.
+    """
+
+    if not analyses or analyses[0].get("scope") != GENERAL_SCOPE:
+        return False
+    if rule == "latest":
+        return True
+    probability = (analyses[0].get("scope_probabilities") or {}).get(GENERAL_SCOPE)
+    if probability is not None and probability >= min_probability:
+        return True
+    newest = analyses[:min_streak]
+    return len(newest) == min_streak and all(row.get("scope") == GENERAL_SCOPE for row in newest)
+
+
+def container_fields(db: Database, topic_id: str, evaluated_at: datetime, detection: DetectionParameters) -> dict:
+    """Return the scope before opening and the container decision stored on a new trend.
+
+    Args:
+        db: Processor database.
+        topic_id: Topic the trend opens on.
+        evaluated_at: Evaluation time T of the opening run.
+        detection: The run's detection parameters (`container_rule` and its thresholds).
+
+    Returns:
+        `scope_before_open` (None for a new topic) and `container_at_open`.
+    """
+
+    analyses = analyses_before(db, topic_id, evaluated_at, max(detection.container_min_streak, 1))
+    return {"scope_before_open": analyses[0].get("scope") if analyses else None,
+            "container_at_open": is_container(analyses, rule=detection.container_rule,
+                                              min_probability=detection.container_min_probability,
+                                              min_streak=detection.container_min_streak)}
 
 
 def general_streaks(db: Database, topic_ids: list[str], evaluated_at: datetime, limit: int) -> dict[str, int]:
@@ -330,8 +391,7 @@ class EvaluateTrendsStep:
                 # A trend opened on an event inside a topic that was already GENERAL (a container) ends at the first
                 # GENERAL again: the event left and the container is no trend (ADR-0027, lab drift-v07).
                 state_before = open_trends.get(topic_id)
-                drifted = (scope_blocked and not scope_ends and state_before is not None
-                           and state_before.scope_before_open == GENERAL_SCOPE)
+                drifted = scope_blocked and not scope_ends and state_before is not None and state_before.container
                 detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
                                            totals=totals, flagged=analysis.get("flagged"), scope=scope)
@@ -414,7 +474,7 @@ class EvaluateTrendsStep:
                                                                                          "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace,
-                                                                                         "scope_before_open": scope_before(db, topic_id, evaluated_at),
+                                                                                         **container_fields(db, topic_id, evaluated_at, params.detection),
                                                                                          "topic_at_open": topic_at_open(topic, scope)}}, upsert=True))
                     else:
                         # Never overwrite a trend a user dismissed while this run was evaluating.

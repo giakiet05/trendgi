@@ -91,10 +91,10 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
             self.db[ASSIGNMENTS].insert_many(assignments)
             self.db[OBSERVATIONS].insert_many(observations)
 
-    def evaluate(self, run_id: str, evaluated_at: datetime, general_end_analyses: int = 1) -> dict:
-        """Run EVALUATE_TRENDS once and return its counters."""
+    def evaluate(self, run_id: str, evaluated_at: datetime, general_end_analyses: int = 1, **detection: object) -> dict:
+        """Run EVALUATE_TRENDS once and return its counters; `detection` overrides more detection parameters."""
 
-        parameters = {**PARAMETERS, "detection": {**PARAMETERS["detection"], "general_end_analyses": general_end_analyses}}
+        parameters = {**PARAMETERS, "detection": {**PARAMETERS["detection"], "general_end_analyses": general_end_analyses, **detection}}
         job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(), "parameters": parameters})
         return EvaluateTrendsStep(self.settings)(job_input, StepContext(job_id=str(uuid.uuid4()), run_id=run_id)).counts
 
@@ -274,6 +274,44 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         self.assertIn("TOPIC_DRIFTED", self.db[TREND_OBSERVATIONS].find_one({"trend_id": container["_id"], "run_id": "c-1"})["reasons"])
         self.assertEqual((counts["trends_ended_topic_drifted"], counts.get("trends_ended_scope_general", 0)), (1, 0))
         self.assertNotEqual(self.db[TRENDS].find_one({"_id": plain["_id"]})["status"], "ENDED")
+        self.assertEqual((container["container_at_open"], plain["container_at_open"]), (True, False))
+
+    def test_confident_container_rule_ignores_a_near_threshold_general(self) -> None:
+        """Under `container_rule` confident, a GENERAL at 0.55 right before opening is no container (plan v0.8 V8).
+
+        That trend then waits for `general_end_analyses` GENERAL analyses; a GENERAL at 0.9 still makes a container.
+        """
+
+        at = T + timedelta(days=150)
+
+        def analysed(topic: str, run_id: str, when: datetime, scope: str, general: float) -> None:
+            """Record an analysis with its GENERAL probability as ANALYZE_TOPICS would."""
+
+            self.db[TOPICS].update_one({"_id": topic}, {"$set": {"analysis": {"scope": scope, "flagged": False, "name": topic}}}, upsert=True)
+            self.db[TOPIC_ANALYSES].insert_one({"_id": f"{topic}:{run_id}", "topic_id": topic, "run_id": run_id, "evaluated_at": when,
+                                                "scope": scope, "scope_probabilities": {"GENERAL": general}})
+
+        confident = {"container_rule": "confident", "container_min_probability": 0.7, "container_min_streak": 2}
+        analysed("flip", "f-prev2", at - timedelta(hours=12), "EVENT", 0.2)
+        analysed("flip", "f-prev", at - timedelta(hours=6), "GENERAL", 0.55)
+        analysed("sure", "f-prev", at - timedelta(hours=6), "GENERAL", 0.9)
+        self.seed_run("f-0", at, {"flip": 30, "sure": 30})
+        analysed("flip", "f-0", at, "EVENT", 0.3)
+        analysed("sure", "f-0", at, "EVENT", 0.3)
+        self.evaluate("f-0", at, general_end_analyses=2, **confident)
+        flip = self.db[TRENDS].find_one({"topic_id": "flip"})
+        sure = self.db[TRENDS].find_one({"topic_id": "sure"})
+        self.assertEqual((flip["scope_before_open"], flip["container_at_open"]), ("GENERAL", False))
+        self.assertEqual((sure["scope_before_open"], sure["container_at_open"]), ("GENERAL", True))
+
+        later = at + timedelta(hours=6)
+        analysed("flip", "f-1", later, "GENERAL", 0.6)
+        analysed("sure", "f-1", later, "GENERAL", 0.6)
+        self.seed_run("f-1", later, {"flip": 60, "sure": 60})
+        counts = self.evaluate("f-1", later, general_end_analyses=2, **confident)
+        self.assertNotEqual(self.db[TRENDS].find_one({"_id": flip["_id"]})["status"], "ENDED")
+        self.assertEqual(self.db[TRENDS].find_one({"_id": sure["_id"]})["status"], "ENDED")
+        self.assertEqual(counts["trends_ended_topic_drifted"], 1)
 
 
 if __name__ == "__main__":

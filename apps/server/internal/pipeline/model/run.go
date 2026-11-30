@@ -392,6 +392,12 @@ type DetectionParameters struct {
 	GeneralZThreshold float64 `bson:"general_z_threshold,omitempty" json:"general_z_threshold,omitempty"`
 	// GeneralEndAnalyses is how many GENERAL analyses in a row end an open trend under block; 0 leaves the worker default (1).
 	GeneralEndAnalyses int64 `bson:"general_end_analyses,omitempty" json:"general_end_analyses,omitempty"`
+	// ContainerRule decides when a topic counts as a container before its trend opens (ADR-0027, plan v0.8 V8):
+	// "latest" trusts the newest analysis, "confident" also needs ContainerMinProbability or ContainerMinStreak.
+	// Empty or zero values leave the worker defaults (latest, 0.7, 2).
+	ContainerRule           string  `bson:"container_rule,omitempty" json:"container_rule,omitempty"`
+	ContainerMinProbability float64 `bson:"container_min_probability,omitempty" json:"container_min_probability,omitempty"`
+	ContainerMinStreak      int64   `bson:"container_min_streak,omitempty" json:"container_min_streak,omitempty"`
 }
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).

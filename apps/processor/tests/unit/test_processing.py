@@ -63,7 +63,11 @@ from trend_processor.processing.topic_status import (
     topic_status,
 )
 from trend_processor.steps.base import StepContext
-from trend_processor.steps.evaluate_trends import general_streak
+from trend_processor.steps.evaluate_trends import (
+    TrendState,
+    general_streak,
+    is_container,
+)
 from trend_processor.steps.seal_input import SealInputStep
 from trend_processor.worker.schemas import (
     DetectionParameters,
@@ -511,6 +515,56 @@ class GeneralStreakTests(unittest.TestCase):
         self.assertEqual(DetectionParameters().general_end_analyses, 1)
         with self.assertRaises(ValidationError):
             DetectionParameters(general_end_analyses=0)
+
+
+class ContainerRuleTests(unittest.TestCase):
+    """Whether a topic counts as a container before its trend opens (ADR-0027, plan v0.8 V8)."""
+
+    @staticmethod
+    def analysis(scope: str, general: float | None = None) -> dict:
+        """Build an analysis record with an optional GENERAL probability."""
+
+        return {"scope": scope, "scope_probabilities": {"GENERAL": general} if general is not None else {}}
+
+    def test_latest_trusts_the_newest_analysis(self) -> None:
+        """The default rule is the one before V8: the newest analysis decides, whatever its probability."""
+
+        self.assertTrue(is_container([self.analysis("GENERAL", 0.55)], rule="latest", min_probability=0.7, min_streak=2))
+        self.assertFalse(is_container([self.analysis("EVENT"), self.analysis("GENERAL")], rule="latest", min_probability=0.7, min_streak=2))
+        self.assertFalse(is_container([], rule="latest", min_probability=0.7, min_streak=2))
+
+    def test_confident_needs_probability_or_streak(self) -> None:
+        """A GENERAL near the threshold right after an EVENT is no container; a sure GENERAL or two in a row are."""
+
+        def confident(analyses: list[dict]) -> bool:
+            """Apply the confident rule with the plan's thresholds."""
+
+            return is_container(analyses, rule="confident", min_probability=0.7, min_streak=2)
+
+        self.assertFalse(confident([self.analysis("GENERAL", 0.55), self.analysis("EVENT")]))
+        self.assertFalse(confident([self.analysis("GENERAL", 0.55)]))
+        self.assertFalse(confident([self.analysis("GENERAL")]))
+        self.assertTrue(confident([self.analysis("GENERAL", 0.7)]))
+        self.assertTrue(confident([self.analysis("GENERAL", 0.55), self.analysis("GENERAL", 0.6)]))
+        self.assertFalse(confident([self.analysis("EVENT", 0.1), self.analysis("GENERAL", 0.9)]))
+
+    def test_old_trends_fall_back_to_the_scope_before_opening(self) -> None:
+        """Trends written before `container_at_open` keep the old behaviour; the stored decision wins otherwise."""
+
+        self.assertTrue(TrendState("t", "topic", "RISING", 0, scope_before_open="GENERAL").container)
+        self.assertFalse(TrendState("t", "topic", "RISING", 0, scope_before_open=None).container)
+        self.assertFalse(TrendState("t", "topic", "RISING", 0, scope_before_open="GENERAL", container_at_open=False).container)
+
+    def test_parameters_default_to_the_old_rule(self) -> None:
+        """Runs without the parameters keep the rule before V8; out-of-range thresholds are rejected."""
+
+        self.assertEqual(DetectionParameters().container_rule, "latest")
+        with self.assertRaises(ValidationError):
+            DetectionParameters(container_rule="maybe")
+        with self.assertRaises(ValidationError):
+            DetectionParameters(container_min_probability=1.5)
+        with self.assertRaises(ValidationError):
+            DetectionParameters(container_min_streak=0)
 
 class SignalTests(unittest.TestCase):
     """Window counting and the provisional TrendScore."""

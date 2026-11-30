@@ -176,6 +176,13 @@ class DetectionParameters(Closed):
     # Under "block", an open trend ends once its topic's latest analyses were GENERAL this many times in a
     # row; 1 ends it at the first one. The LLM scope flips back and forth (v0.7 round 1), so 2 waits for one confirmation.
     general_end_analyses: int = Field(default=1, ge=1, strict=True)
+    # When a topic counts as a container (GENERAL before its trend opened, ADR-0027), so that its trend ends at the
+    # first GENERAL again. "latest" trusts the latest analysis before opening; "confident" also needs that GENERAL
+    # with probability >= `container_min_probability` or `container_min_streak` GENERAL analyses in a row, because a
+    # scope flip near the threshold made Halloween a container in bt-66k-v07r8 (plan v0.8 V8).
+    container_rule: Literal["latest", "confident"] = "latest"
+    container_min_probability: float = Field(default=0.7, gt=0, le=1)
+    container_min_streak: int = Field(default=2, ge=1, strict=True)
     # Window lengths counted at each evaluation; empty uses the trend window. Several = detect if any detects.
     windows_hours: tuple[int, ...] = ()
 
