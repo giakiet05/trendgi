@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Topic, TopicAnalysisRecord, Trend } from '../../data/contracts';
 import { scopeChanges } from './analysis-history';
 import { TopicAtOpenNote } from '../trends/pages';
-import { filterTopics, topicLifecycle } from './pages';
+import { countTopicsByLifecycle, filterTopics, inactiveTopicsLabel, topicLifecycle } from './pages';
 
 /** A history record with only the fields that matter here. */
 function record(scope: string | null, run: string): TopicAnalysisRecord {
@@ -51,5 +51,16 @@ describe('topic lifecycle (plan v0.7 section 3.1)', () => {
     expect(ids('ALL')).toHaveLength(4);
     expect(ids(null)).toHaveLength(4);
     expect(topicLifecycle(listed('n', undefined))).toBe('ACTIVE');
+  });
+});
+
+describe('topic counts by lifecycle (plan v0.8 V4)', () => {
+  it('counts every status and treats topics without a status as active', () => {
+    const topics = [{ lifecycle_status: 'ACTIVE' }, { lifecycle_status: null }, { lifecycle_status: 'DORMANT' },
+      { lifecycle_status: 'ARCHIVED' }, { lifecycle_status: 'ARCHIVED' }] as unknown as Topic[];
+    const counts = countTopicsByLifecycle(topics);
+    expect(counts).toEqual({ ACTIVE: 2, DORMANT: 1, ARCHIVED: 2 });
+    expect(inactiveTopicsLabel(counts)).toBe('1 dormant · 2 archived');
+    expect(countTopicsByLifecycle([])).toEqual({ ACTIVE: 0, DORMANT: 0, ARCHIVED: 0 });
   });
 });
