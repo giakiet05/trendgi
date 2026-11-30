@@ -20,8 +20,15 @@ from datetime import timezone
 from pathlib import Path
 
 from pymongo import MongoClient
-
-from trend_scoring import RunResult, StoredTrend, format_table, load_expectations, parse_labels, score_series
+from trend_scoring import (
+    RunResult,
+    StoredTrend,
+    compare,
+    format_table,
+    load_expectations,
+    parse_labels,
+    score_series,
+)
 
 logger = logging.getLogger("ground_truth.evaluate_trends")
 
@@ -113,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--runs-file", type=Path, help="JSON Lines with a run_id per line, e.g. runs.jsonl of `trend-processor lab run`")
     parser.add_argument("--trend-namespace", help="namespace of the stored trends; default the series name, none for --runs-file")
     parser.add_argument("--output", type=Path, help="report path; default <labels>/reports/<series or runs-file parent>.json")
+    parser.add_argument("--compare", type=Path, help="baseline report to apply the plan's decision rule against (X points, Y false positives)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -137,6 +145,11 @@ def main(argv: list[str] | None = None) -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(format_table(report))
+    if args.compare:
+        verdict = compare(json.loads(args.compare.read_text(encoding="utf-8")), report)
+        report["comparison"] = {"baseline": args.compare.name, **verdict}
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report["comparison"], ensure_ascii=False))
     logger.info("report written: %s", output)
     return 0
 

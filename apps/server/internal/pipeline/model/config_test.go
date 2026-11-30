@@ -8,7 +8,7 @@ import (
 // deployDefaults mirrors deploy/compose.yaml so the form ranges are known to accept today's values.
 func deployDefaults() ProcessingParameters {
 	joinOverlap, joinCos, guardItems, guardShare := 0.5, 0.5, int64(30), 0.3
-	return ProcessingParameters{EmbeddingProfile: "e5-large", KeywordReviewMode: "LLM_ASSISTED", TopicJoinMinOverlap: &joinOverlap, TopicJoinMinCos: &joinCos, TopicGuardMinItems: &guardItems, TopicGuardMinShare: &guardShare, MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12, MinClusterSize: 100,
+	return ProcessingParameters{EmbeddingProfile: "e5-large", KeywordReviewMode: "LLM_ASSISTED", ComposeRecipe: "v3", TopicJoinMinOverlap: &joinOverlap, TopicJoinMinCos: &joinCos, TopicGuardMinItems: &guardItems, TopicGuardMinShare: &guardShare, MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12, MinClusterSize: 100,
 		MinSamples: 5, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42, TopicMatchThreshold: 0.75, TopicMatchMode: "shared_items", TopicMatchMinOverlap: 0.2,
 		Lifecycle: LifecycleParameters{MinItemsEnoughData: 10, MinChannelsSpread: 3, ChangeRatio: 1.5, StableObservations: 3, FallingWindowsToEnd: 2,
 			Mode: "v2", DipRatio: 0.67, RiseRatio: 1.5, EndFactor: 2, EndPeakFraction: 0.15, CandidateMaxHours: 24, ReviveDays: 7},

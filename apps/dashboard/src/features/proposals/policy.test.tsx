@@ -54,3 +54,11 @@ describe('LLM-assisted review', () => {
     expect(rows[0]).toHaveTextContent('Cụ thể và mới.');
   });
 });
+
+describe('document parts', () => {
+  it('lists non-empty parts in compose order with hashtags last', async () => {
+    const { documentPartRows } = await import('../pipeline/documents');
+    expect(documentPartRows({ title: 'Giá vàng', text: null, transcript: 'lời', ocr: '', hashtags: ['#vang', '#sjc'] }))
+      .toEqual([{ part: 'title', text: 'Giá vàng' }, { part: 'transcript', text: 'lời' }, { part: 'tags', text: '#vang #sjc' }]);
+  });
+});

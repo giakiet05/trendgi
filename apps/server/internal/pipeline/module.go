@@ -136,6 +136,7 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 		TopicMatchMinOverlap: cfg.TopicMatchMinOverlap, TopicJoinMinOverlap: cfg.TopicJoinMinOverlap,
 		TopicJoinMinCos: cfg.TopicJoinMinCos, TopicGuardMinItems: cfg.TopicGuardMinItems, TopicGuardMinShare: cfg.TopicGuardMinShare,
 		QueryRelevanceMin: cfg.QueryRelevanceMin, EmbeddingProfile: cfg.EmbeddingProfile, KeywordReviewMode: cfg.KeywordReviewMode,
+		ComposeRecipe: cfg.ComposeRecipe,
 		Score: model.ScoreParameters{NStar: score("n_star"), KB: score("k_b"), KV: score("k_v"), Rho: score("rho"),
 			WB: score("w_b"), WV: score("w_v"), WS: score("w_s")},
 		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: cfg.MinItemsEnoughData, MinChannelsSpread: cfg.MinChannelsSpread,

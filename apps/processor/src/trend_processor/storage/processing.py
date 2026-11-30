@@ -24,6 +24,8 @@ from trend_processor.steps.batching import chunked
 from trend_processor.storage.mongo import DOCUMENTS, OBSERVATIONS
 
 EMBEDDINGS = "document_embeddings"
+# Texts a non-default compose recipe produced, keyed by SHA-256, with their keyword tokens (ADR-0035).
+COMPOSED_TEXTS = "composed_texts"
 QUERY_EMBEDDINGS = "query_embeddings"
 TOPICS = "topics"
 ASSIGNMENTS = "topic_assignments"
@@ -213,7 +215,7 @@ def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: da
 
 
 def write_run_documents(collection: Collection, documents: Sequence[EligibleDocument], *, run_id: str,
-                        evaluated_at: datetime) -> int:
+                        evaluated_at: datetime, composed: bool = False) -> int:
     """Replace the frozen document selection of one run.
 
     Args:
@@ -229,7 +231,8 @@ def write_run_documents(collection: Collection, documents: Sequence[EligibleDocu
     collection.delete_many({"run_id": run_id})
     rows = [{"_id": f"{run_id}:{document.id}", "run_id": run_id, "document_id": document.id,
              "content_item_id": document.content_item_id, "source": document.source, "published_at": document.published_at,
-             "evaluated_at": evaluated_at, "excluded_reason": None, "query_relevance": None, "cluster_label": None}
+             "evaluated_at": evaluated_at, "excluded_reason": None, "query_relevance": None, "cluster_label": None,
+             **({"text_sha256": text_hash(document.text)} if composed else {})}
             for document in documents]
     for chunk in chunked(rows, LOOKUP_BATCH):
         collection.insert_many(chunk, ordered=False)
@@ -253,13 +256,25 @@ def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, wi
     query: dict = {"run_id": run_id}
     if kept_only:
         query["excluded_reason"] = None
-    rows = list(db[RUN_DOCUMENTS].find(query, projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1})
+    rows = list(db[RUN_DOCUMENTS].find(query, projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1,
+                                                         "text_sha256": 1})
                 .sort("document_id", ASCENDING))
     texts: dict[str, str] = {}
     tokens: dict[str, str] = {}
     if with_text:
         version = keyword_tokens_version()
-        for chunk in chunked([row["document_id"] for row in rows], LOOKUP_BATCH):
+        # Runs of a non-default compose recipe point at their own texts (ADR-0035).
+        hashes = {row["document_id"]: row["text_sha256"] for row in rows if row.get("text_sha256")}
+        by_digest: dict[str, list[str]] = {}
+        for document_id, digest in hashes.items():
+            by_digest.setdefault(digest, []).append(document_id)
+        for chunk in chunked(sorted(by_digest), LOOKUP_BATCH):
+            for row in db[COMPOSED_TEXTS].find({"_id": {"$in": chunk}}, projection={"text": 1, "keyword_tokens": 1, "keyword_version": 1}):
+                for document_id in by_digest[row["_id"]]:
+                    texts[document_id] = row["text"]
+                    if row.get("keyword_version") == version and row.get("keyword_tokens") is not None:
+                        tokens[document_id] = row["keyword_tokens"]
+        for chunk in chunked([row["document_id"] for row in rows if row["document_id"] not in hashes], LOOKUP_BATCH):
             for row in db[DOCUMENTS].find({"_id": {"$in": chunk}},
                                           projection={"analysis_text": 1, "keyword_tokens": 1, "keyword_version": 1}):
                 texts[row["_id"]] = row["analysis_text"]
@@ -325,6 +340,26 @@ def run_clusters(db: Database, run_id: str) -> list[dict]:
         members.setdefault(row["cluster_label"], []).append(row["document_id"])
     clusters = list(db[RUN_CLUSTERS].find({"run_id": run_id}).sort("label", ASCENDING))
     return [{**row, "members": members.get(row["label"], [])} for row in clusters]
+
+
+def vector_key(identity_key: str, recipe: str | None) -> str:
+    """Return the key document vectors are stored under for an encoder and a compose recipe.
+
+    The default recipe keeps the bare encoder key, so vectors stored before recipes existed stay valid; any
+    other recipe gets its own slot, so runs of different recipes never overwrite each other's vectors (ADR-0035).
+
+    Args:
+        identity_key: Encoder identity key.
+        recipe: Compose recipe name of the run; None means the default.
+
+    Returns:
+        Storage key of the vectors.
+    """
+
+    from trend_contracts.compose_recipes import load_recipes
+
+    name = recipe or load_recipes().default
+    return identity_key if name == load_recipes().default else f"{identity_key}+{name}"
 
 
 def embedding_id(document_id: str, identity_key: str) -> str:
