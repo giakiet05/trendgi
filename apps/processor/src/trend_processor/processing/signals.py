@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
@@ -25,11 +25,14 @@ class Member:
         published_at: Publication time; places the document in a window.
         source: Platform.
         channel: Channel key, or None when the author is unknown.
+        interactions: Likes, comments, shares, reposts, quotes and saves of the latest observation; None when the
+            source reports none (News).
     """
 
     published_at: datetime
     source: str
     channel: str | None
+    interactions: float | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,8 @@ class TopicSignals:
         direction: INCREASING, STABLE, FALLING or UNKNOWN versus the previous window.
         window_counts: Count per window, newest first; None for unobservable windows.
         burst, velocity, concentration, spread: `B_t`, `V_t`, `D_t`, `S_t` (None when not computable).
+        coverage: `C_t`, platforms with documents in the current window over platforms in the run (plan v0.8 3.5).
+        engagement: `E_t`, scaled mean log interactions relative to each source's median (plan v0.8 3.5).
         score: TrendScore 0-100, or None.
         reasons: Why components or the score are missing.
     """
@@ -64,6 +69,8 @@ class TopicSignals:
     velocity: float | None = None
     concentration: float | None = None
     spread: float | None = None
+    coverage: float | None = None
+    engagement: float | None = None
     score: float | None = None
     reasons: list[str] = field(default_factory=list)
 
@@ -161,6 +168,8 @@ def compute_signals(
     params: ProcessingParameters,
     coverage_start: datetime,
     seed_channels: Collection[str],
+    active_sources: int | None = None,
+    engagement_medians: Mapping[str, float] | None = None,
 ) -> TopicSignals:
     """Count window activity of one topic and compute B, V, D, S and the TrendScore.
 
@@ -170,6 +179,8 @@ def compute_signals(
         params: Run parameters.
         coverage_start: Time collection started; earlier windows are unobservable.
         seed_channels: Channel keys that belong to seed channels.
+        active_sources: Platforms with documents in the run; the denominator of coverage.
+        engagement_medians: Median interactions per source over the run's members; engagement is relative to them.
 
     Returns:
         Signals; missing inputs produce None components and reasons, never zeros.
@@ -197,11 +208,27 @@ def compute_signals(
         sources=dict(sorted(Counter(member.source for member in current).items())),
         direction=direction_of(items, previous, params.lifecycle.change_ratio), window_counts=window_counts,
     )
-    return _score(signals, per_channel, params)
+    coverage = len(signals.sources) / active_sources if active_sources else None
+    engagement = _engagement(current, engagement_medians or {})
+    return _score(replace(signals, coverage=coverage), per_channel, params, engagement)
 
 
-def _score(signals: TopicSignals, per_channel: Counter[str], params: ProcessingParameters) -> TopicSignals:
-    """Fill B, V, D, S and the TrendScore (docs/trend.md sections 12.3-12.4)."""
+def _engagement(current: Sequence[Member], medians: Mapping[str, float]) -> float | None:
+    """Mean of log(1 + interactions / source median) over current-window members with interactions, or None."""
+
+    values = [math.log1p(member.interactions / medians[member.source]) for member in current
+              if member.interactions is not None and medians.get(member.source)]
+    return sum(values) / len(values) if values else None
+
+
+def _score(signals: TopicSignals, per_channel: Counter[str], params: ProcessingParameters,
+           engagement_raw: float | None = None) -> TopicSignals:
+    """Fill B, V, D, S, E and the TrendScore (docs/trend.md sections 12.3-12.5).
+
+    With the extended weights (plan v0.8 3.5) coverage and engagement join the weighted sum; a component that
+    cannot be observed (engagement of News-only topics, coverage without a run total) leaves the sum and the
+    weights are renormalized over the rest, so a topic is not punished for what its sources do not report.
+    """
 
     reasons: list[str] = []
     score_params = params.score
@@ -231,10 +258,19 @@ def _score(signals: TopicSignals, per_channel: Counter[str], params: ProcessingP
         reasons.append("PREVIOUS_WINDOW_UNAVAILABLE")
     else:
         velocity = scale * clip(max(0.0, math.log((signals.items + 1) / (signals.previous_items + 1))) / score_params.k_v)
-    score = None
+    score = engagement = None
+    if score_params.extended and engagement_raw is not None:
+        engagement = scale * clip(engagement_raw / score_params.k_e)
     if burst is not None and velocity is not None and spread is not None:
-        score = 100 * (score_params.w_b * burst + score_params.w_v * velocity + score_params.w_s * spread)
-    return _with(signals, burst=burst, velocity=velocity, concentration=concentration, spread=spread, score=score, reasons=reasons)
+        total = score_params.w_b * burst + score_params.w_v * velocity + score_params.w_s * spread
+        weights = score_params.w_b + score_params.w_v + score_params.w_s
+        if score_params.extended:
+            for weight, value in ((score_params.w_c, signals.coverage), (score_params.w_e, engagement)):
+                if value is not None:
+                    total, weights = total + weight * value, weights + weight
+        score = 100 * total / weights if weights else None
+    return _with(signals, burst=burst, velocity=velocity, concentration=concentration, spread=spread, engagement=engagement,
+                 score=score, reasons=reasons)
 
 
 def _with(signals: TopicSignals, **changes: object) -> TopicSignals:

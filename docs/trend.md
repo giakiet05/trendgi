@@ -304,7 +304,8 @@ Phần hiển thị đổi ngay khi bấm. Phần tác động lên pipeline có
 
 - TrendScore được lưu trong từng `TrendObservation` để thử nghiệm xếp hạng mức bùng lên, đà tăng và độ lan rộng tại thời điểm quan sát.
 - Các tham số chưa có giá trị mặc định; cần thu data thăm dò, xác định tiêu chí đánh giá và so sánh với các phương pháp đối chứng trước khi chọn.
-- Engagement tiếp tục được lưu qua snapshot và dùng làm evidence riêng; công thức tạm thời chưa đưa thành phần này vào vì khả năng quan sát khác nhau giữa các nguồn.
+- ~~Engagement chưa đưa vào công thức vì khả năng quan sát khác nhau giữa các nguồn.~~ **Đổi ở v0.8 (mục 3.5, 01/12/2026):** thêm tương tác `E_t` và độ phủ nền tảng `C_t` (mục 12.5). Nguồn không báo tương tác (News) không bị phạt: thành phần không quan sát được rời khỏi tổng và trọng số được chuẩn hoá lại.
+- Từ v0.8, mỗi `trend_observations` lưu `score`, `burst`, `velocity`, `spread`, `coverage`, `engagement`, và `trends.latest_score` giữ bản mới nhất; trang Trends sắp xếp mặc định theo điểm này, Insights có bảng xếp hạng trend đang mở.
 
 ### 12.2. Data và ký hiệu
 
@@ -396,6 +397,27 @@ Các hạn chế đã biết cần kiểm chứng:
 - Thay đổi danh sách seed có thể đổi `S_t` ngay cả khi hoạt động thực tế không đổi.
 - Tăng quota, mở rộng truy vấn hoặc cải thiện thu thập có thể làm số post quan sát tăng giả; cần đánh giá khả năng so sánh coverage giữa các cửa sổ.
 - Độ dài cửa sổ, cách tính mức nền, các tham số và cách xử lý data thiếu chưa có cấu hình đã được kiểm chứng.
+
+### 12.5. Độ phủ nền tảng và tương tác (v0.8)
+
+$$
+C_t=\frac{\left|\{\text{nguồn có post trong cửa sổ } t\}\right|}{\left|\{\text{nguồn có document trong run}\}\right|}
+$$
+
+$$
+E_t=M_t\cdot\operatorname{clip}\left(\frac{1}{k_E}\cdot\frac{1}{|P_t|}\sum_{p\in P_t}\ln\left(1+\frac{x_p}{\tilde{x}_{s(p)}}\right),0,1\right)
+$$
+
+- `x_p` là tổng likes, comments, shares, reposts, quotes, saves của observation mới nhất có số liệu; `P_t` là các post trong cửa sổ `t` có số liệu; `\tilde{x}_s` là trung vị `x` của nguồn `s` trên mọi post được gom cụm trong run. Chuẩn hoá theo trung vị của từng nguồn để TikTok (nhiều tương tác) không lấn Threads.
+- Nguồn không báo số liệu (News) không vào `P_t`. Khi `P_t` rỗng, `E_t` là `null`.
+
+$$
+\operatorname{TrendScore}_t=100\cdot\frac{w_BB_t+w_VV_t+w_SS_t+w_CC_t+w_EE_t}{w_B+w_V+w_S+w_C+w_E}
+$$
+
+- Thành phần `null` (thường là `E_t`) rời cả tử số lẫn mẫu số, nên topic chỉ có News vẫn được xếp hạng trên các thành phần còn lại.
+- Trọng số deploy v0.8: `w_B=0,3`, `w_V=0,2`, `w_S=0,15`, `w_C=0,15`, `w_E=0,2`, `k_E=1` (tổng bằng 1). Thiếu `w_C`, `w_E`, `k_E` thì giữ công thức v0.2 ở mục 12.4.
+- Chưa hiệu chỉnh bằng backtest; số chọn để mỗi nhóm tín hiệu (tăng trưởng, lan rộng, quan tâm) có trọng lượng gần bằng nhau.
 
 ## 13. Các quyết định cần kiểm chứng bằng data
 

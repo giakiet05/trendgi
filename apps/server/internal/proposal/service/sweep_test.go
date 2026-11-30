@@ -17,7 +17,9 @@ var sweepNow = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 // fakePolicies stores one policy in memory.
 type fakePolicies struct{ policy model.Policy }
 
-func (f *fakePolicies) Current(context.Context, time.Time) (model.Policy, error) { return f.policy, nil }
+func (f *fakePolicies) Current(context.Context, time.Time) (model.Policy, error) {
+	return f.policy, nil
+}
 
 func (f *fakePolicies) Replace(_ context.Context, expected int64, policy model.Policy, now time.Time) (model.Policy, error) {
 	if expected != f.policy.Revision {
@@ -34,7 +36,9 @@ type fakePending struct {
 	expired map[string]model.ExpiredReason
 }
 
-func (f *fakePending) PendingProposals(context.Context) ([]model.KeywordProposal, error) { return f.items, nil }
+func (f *fakePending) PendingProposals(context.Context) ([]model.KeywordProposal, error) {
+	return f.items, nil
+}
 
 func (f *fakePending) Decide(_ context.Context, id string, _ int64, decision model.Decision) (model.KeywordProposal, error) {
 	f.expired[id] = decision.ExpiredReason
@@ -48,7 +52,9 @@ type fakeLifecycle struct {
 	deleted []string
 }
 
-func (f *fakeLifecycle) FindAll(context.Context) ([]scrapermodel.ScraperKeyword, error) { return f.items, nil }
+func (f *fakeLifecycle) FindAll(context.Context) ([]scrapermodel.ScraperKeyword, error) {
+	return f.items, nil
+}
 
 func (f *fakeLifecycle) SaveLifecycle(_ context.Context, keyword scrapermodel.ScraperKeyword) error {
 	f.saved[keyword.ID] = keyword

@@ -49,7 +49,8 @@ from trend_processor.processing.signals import (
 )
 from trend_processor.processing.topic_status import ARCHIVED, topic_status
 from trend_processor.steps.base import StepContext, StepResult
-from trend_processor.storage.mongo import connect
+from trend_processor.storage.mongo import OBSERVATIONS, connect
+from trend_processor.storage.observations import latest_interactions
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
     RUN_DOCUMENTS,
@@ -320,6 +321,34 @@ def _signals_fields(signals: TopicSignals) -> dict:
     }
 
 
+def _score_fields(signals: TopicSignals) -> dict:
+    """Return the TrendScore and its components for storage (plan v0.8 3.5, docs/trend.md section 12)."""
+
+    def rounded(value: float | None) -> float | None:
+        return None if value is None else round(value, 4)
+
+    return {"score": rounded(signals.score), "burst": rounded(signals.burst), "velocity": rounded(signals.velocity),
+            "spread": rounded(signals.spread), "coverage": rounded(signals.coverage), "engagement": rounded(signals.engagement)}
+
+
+def interaction_medians(members: dict[str, list[Member]]) -> dict[str, float]:
+    """Return the median interactions per source over every member of the run; zero medians are dropped."""
+
+    values: dict[str, list[float]] = defaultdict(list)
+    for topic_members in members.values():
+        for member in topic_members:
+            if member.interactions is not None:
+                values[member.source].append(member.interactions)
+    medians = {}
+    for source, numbers in values.items():
+        numbers.sort()
+        middle = len(numbers) // 2
+        median = numbers[middle] if len(numbers) % 2 else (numbers[middle - 1] + numbers[middle]) / 2
+        if median > 0:
+            medians[source] = median
+    return medians
+
+
 def topic_archived(topic: dict | None, evaluated_at: datetime) -> bool:
     """Return whether a topic is ARCHIVED at the evaluation time.
 
@@ -363,6 +392,8 @@ class EvaluateTrendsStep:
         with connect(target) as client:
             db = client[target.database]
             members, channels = self._members(db, run_id)
+            medians = interaction_medians(members)
+            active_sources = set(db[RUN_DOCUMENTS].distinct("source", {"run_id": run_id}))
             seed_channels = {channel.channel for channel in channels.values() if channel.seed and channel.channel}
             coverage_start = params.coverage_start or collection_start(db) or evaluated_at
             namespace = params.topic_namespace
@@ -392,7 +423,8 @@ class EvaluateTrendsStep:
             counts: Counter[str] = Counter()
             for topic_id in topic_ids:
                 signals = compute_signals(members.get(topic_id, []), evaluated_at=evaluated_at, params=params,
-                                          coverage_start=coverage_start, seed_channels=seed_channels)
+                                          coverage_start=coverage_start, seed_channels=seed_channels,
+                                          active_sources=len(active_sources), engagement_medians=medians)
                 evaluation = evaluate_topic(signals, params.lifecycle, history.get(topic_id, []))
                 counts[f"topics_{evaluation.status.lower()}"] += 1
                 analysis = names.get(topic_id, {}).get("analysis") or {}
@@ -483,7 +515,7 @@ class EvaluateTrendsStep:
                     evidence = list(dict.fromkeys(topic.get("representative_document_ids", []) + topic.get("sample_document_ids", [])))
                     # `title` is set once at open; ANALYZE_TRENDS replaces it with the locked story name (ADR-0027),
                     # so a drifting topic no longer renames its trend every run.
-                    trend_set = {"status": status, "inactive_streak": streak,
+                    trend_set = {"status": status, "inactive_streak": streak, "latest_score": _score_fields(signals),
                                  "updated_at": evaluated_at, "last_run_id": run_id, "last_observed_at": evaluated_at,
                                  "z": detection.z, "evidence_document_ids": evidence[:EVIDENCE_DOCUMENTS], "written_at": now,
                                  "dynamics": trend_dynamics(members.get(topic_id, []), seed_channels, evaluated_at, params.trend_window_hours)}
@@ -506,6 +538,7 @@ class EvaluateTrendsStep:
                     trend_observation_ops.append(ReplaceOne({"_id": observation_id(run_id, trend_id)}, {
                         "trend_id": trend_id, "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": status,
                         "detection": detection.to_document(), "items": signals.items, "sources": signals.sources,
+                        **_score_fields(signals),
                         "reasons": reasons + signals.reasons, "wave": lifecycle.wave if lifecycle else None,
                         "share_24h": lifecycle.share if lifecycle else None, "written_at": now}, upsert=True))
                 topic_ops.append(ReplaceOne({"_id": observation_id(run_id, topic_id)}, {
@@ -539,11 +572,14 @@ class EvaluateTrendsStep:
         """Load this run's assignments as members per topic with their channels."""
 
         rows = list(db[ASSIGNMENTS].find({"run_id": run_id}, projection={"topic_id": 1, "content_item_id": 1, "source": 1, "published_at": 1}))
-        channels = item_channels(db, sorted({row["content_item_id"] for row in rows}))
+        item_ids = sorted({row["content_item_id"] for row in rows})
+        channels = item_channels(db, item_ids)
+        interactions = latest_interactions(db[OBSERVATIONS], item_ids)
         members: dict[str, list[Member]] = defaultdict(list)
         for row in rows:
             channel = channels.get(row["content_item_id"])
-            members[row["topic_id"]].append(Member(row["published_at"], row["source"], channel.channel if channel else None))
+            members[row["topic_id"]].append(Member(row["published_at"], row["source"], channel.channel if channel else None,
+                                                   interactions.get(row["content_item_id"])))
         return dict(members), channels
 
 
