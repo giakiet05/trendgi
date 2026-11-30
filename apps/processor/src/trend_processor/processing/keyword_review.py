@@ -18,7 +18,11 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from trend_processor.config import LLMSettings
-from trend_processor.processing.topic_analysis import LLM_MAX_RETRIES, clip_text, sum_usage
+from trend_processor.processing.topic_analysis import (
+    LLM_MAX_RETRIES,
+    clip_text,
+    sum_usage,
+)
 
 PROMPT_VERSION = "keyword-review-v1"
 SCHEMA_VERSION = 1
