@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-12-01<br>
-> Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (vòng đời topic ACTIVE/DORMANT/ARCHIVED), [ADR-0027](0027-trend-identity-and-topic-drift.md) (danh tính trend, `TOPIC_DRIFTED`), [ADR-0033](0033-keyword-and-proposal-expiry.md) (hạn dùng keyword và proposal), [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.9, Q1, Q13
+> Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (vòng đời topic ACTIVE/DORMANT/ARCHIVED), [ADR-0027](0027-trend-identity.md) (danh tính trend, `TOPIC_DRIFTED`), [ADR-0033](0033-keyword-and-proposal-expiry.md) (hạn dùng keyword và proposal), [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.9, Q1, Q13
 
 ## Bối cảnh
 
