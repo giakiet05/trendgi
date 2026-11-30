@@ -17,6 +17,7 @@ import numpy as np
 from pymongo.database import Database
 
 from trend_processor.processing.embedding import from_binary
+from trend_processor.steps.evaluate_trends import analyses_before, is_container
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
     EMBEDDINGS,
@@ -29,6 +30,10 @@ GENERAL = "GENERAL"
 # Vectors averaged into the corpus centre; raw cosines of mean embeddings sit near 0.99 for any two topics.
 CENTRE_SAMPLE = 5000
 
+
+# The `confident` container rule of plan v0.8 V8 (same defaults as DetectionParameters).
+CONFIDENT_PROBABILITY = 0.7
+CONFIDENT_STREAK = 2
 
 @dataclass(frozen=True)
 class StoryPoint:
@@ -68,6 +73,8 @@ class TrendStory:
         scope_before_open: Topic scope analyzed before the opening run (`NEW` for a topic born at opening).
         points: Story points from the opening run on, in time order.
         expect: Label from the labels file (`close`, `live`), or None.
+        container_confident: Whether the topic was a container before opening under the `confident` rule
+            (plan v0.8 V8): GENERAL with probability >= 0.7, or two GENERAL analyses in a row.
     """
 
     trend_id: str
@@ -78,6 +85,7 @@ class TrendStory:
     scope_before_open: str | None
     points: tuple[StoryPoint, ...]
     expect: str | None = None
+    container_confident: bool = False
 
 
 def _mean_unit(vectors: Sequence[np.ndarray], centre: np.ndarray | None = None) -> np.ndarray | None:
@@ -196,12 +204,15 @@ def load_trend_stories(db: Database, series: str, labels: Sequence[dict] = ()) -
             points.append(StoryPoint(trend["_id"], run["_id"], at, (at - opened_at).total_seconds() / 3600, len(set(members_now.values())),
                                      share, cos, _scope_at(scopes, at)))
         expect = next((label["expect"] for label in labels if label["match"].lower() in title.lower()), None)
+        confident = is_container(analyses_before(db, topic_id, opened_at, CONFIDENT_STREAK), rule="confident",
+                                 min_probability=CONFIDENT_PROBABILITY, min_streak=CONFIDENT_STREAK)
         stories.append(TrendStory(trend["_id"], title, trend.get("status", ""), opened_at, closed_at,
-                                  _scope_at(scopes, opened_at, strictly_before=True) or "NEW", tuple(points), expect))
+                                  _scope_at(scopes, opened_at, strictly_before=True) or "NEW", tuple(points), expect, confident))
     return stories
 
 
-def drift_close_hours(story: TrendStory, *, min_cos: float | None, general_container: bool, confirm: int = 1) -> float | None:
+def drift_close_hours(story: TrendStory, *, min_cos: float | None, general_container: bool, confirm: int = 1,
+                      container_rule: str = "latest") -> float | None:
     """Replay a `TOPIC_DRIFTED` rule on one trend and return the hours after opening when it would close.
 
     Args:
@@ -210,6 +221,7 @@ def drift_close_hours(story: TrendStory, *, min_cos: float | None, general_conta
         general_container: Close at the first GENERAL scope after opening when the topic was already GENERAL
             before the trend opened (a container topic).
         confirm: Consecutive runs below `min_cos` needed to close.
+        container_rule: `latest` (the newest analysis before opening was GENERAL) or `confident` (V8).
 
     Returns:
         Hours since opening of the closing run, or None when the rule never closes the trend.
@@ -217,7 +229,8 @@ def drift_close_hours(story: TrendStory, *, min_cos: float | None, general_conta
 
     below = 0
     for point in story.points:
-        if general_container and story.scope_before_open == GENERAL and point.hours > 0 and point.scope == GENERAL:
+        container = story.container_confident if container_rule == "confident" else story.scope_before_open == GENERAL
+        if general_container and container and point.hours > 0 and point.scope == GENERAL:
             return point.hours
         if min_cos is not None and point.story_cos is not None and point.hours > 0:
             below = below + 1 if point.story_cos < min_cos else 0

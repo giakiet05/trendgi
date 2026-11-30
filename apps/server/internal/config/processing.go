@@ -48,6 +48,12 @@ type ProcessingConfig struct {
 	// EmbeddingProfile is the encoder profile of the seeded configuration (plan v0.8 3.18); empty leaves
 	// the worker's default profile. Later changes are made in the dashboard form.
 	EmbeddingProfile string
+	// Reduction, BurstMode, BurstAlpha and BurstWindowHours seed the clustering options of plan v0.8 3.3 and 3.4;
+	// empty or nil leaves the worker defaults (UMAP, burst pass off, 0.01, 48 hours).
+	Reduction        string
+	BurstMode        string
+	BurstAlpha       *float64
+	BurstWindowHours *int64
 	// ComposeRecipe is the compose recipe of the seeded configuration (plan v0.8 3.19); empty leaves the worker default.
 	ComposeRecipe string
 	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
@@ -220,6 +226,36 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 				strings.Join(model.LoadEmbeddingProfiles().Names, ", "), raw))
 		} else {
 			cfg.EmbeddingProfile = raw
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_REDUCTION", ""); raw != "" {
+		if raw != "umap" && raw != "pca" && raw != "none" {
+			p.fail(fmt.Errorf("PROCESSING_REDUCTION must be umap, pca or none: %q", raw))
+		} else {
+			cfg.Reduction = raw
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_BURST_MODE", ""); raw != "" {
+		if raw != "off" && raw != "on" {
+			p.fail(fmt.Errorf("PROCESSING_BURST_MODE must be off or on: %q", raw))
+		} else {
+			cfg.BurstMode = raw
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_BURST_ALPHA", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value <= 0 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_BURST_ALPHA must be a number in (0, 1]: %q", raw))
+		} else {
+			cfg.BurstAlpha = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_BURST_WINDOW_HOURS", ""); raw != "" {
+		value, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || value < 1 || value > 168 {
+			p.fail(fmt.Errorf("PROCESSING_BURST_WINDOW_HOURS must be an integer in [1, 168]: %q", raw))
+		} else {
+			cfg.BurstWindowHours = &value
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_COMPOSE_RECIPE", ""); raw != "" {

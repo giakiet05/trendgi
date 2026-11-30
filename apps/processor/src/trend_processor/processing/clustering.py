@@ -101,7 +101,7 @@ def too_few_documents(count: int, params: ProcessingParameters) -> bool:
 
 
 def reduce(embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:
-    """Reduce embeddings with UMAP exactly as BERTopic does inside `fit_transform`.
+    """Reduce embeddings before HDBSCAN: UMAP exactly as BERTopic does inside `fit_transform`, PCA, or none.
 
     Args:
         embeddings: L2-normalized float32 matrix `(n, d)`.
@@ -111,6 +111,14 @@ def reduce(embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:
         Reduced matrix `(n, umap_components)`; NaN values become 0 like in BERTopic.
     """
 
+    if params.reduction == "pca":
+        from sklearn.decomposition import PCA
+
+        components = min(params.umap_components, embeddings.shape[0], embeddings.shape[1])
+        return np.asarray(PCA(n_components=components, random_state=params.seed).fit_transform(embeddings), dtype=np.float32)
+    if params.reduction == "none":
+        # Unit vectors: euclidean distance orders pairs exactly like cosine distance.
+        return np.asarray(embeddings, dtype=np.float32)
     from umap import UMAP
 
     model = UMAP(n_neighbors=params.umap_neighbors, n_components=params.umap_components, min_dist=0.0,
@@ -137,21 +145,89 @@ def cluster(reduced: np.ndarray, params: ProcessingParameters) -> np.ndarray:
     return np.asarray(model.labels_, dtype=int)
 
 
-def merge(labels: np.ndarray, embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:
-    """Merge clusters of one run that describe the same subject.
+# Burst pass bounds (plan v0.8 3.4): the second HDBSCAN's min_cluster_size and what a kept burst cluster must show.
+BURST_MIN_SIZE, BURST_MAX_SIZE = 15, 40
+BURST_TIME_SHARE = 0.7
 
-    Merging is not implemented yet (v0.2 round 3); the hook keeps the step order fixed so c-TF-IDF
-    keywords are always computed on the final labels.
+
+def merge(labels: np.ndarray, embeddings: np.ndarray, params: ProcessingParameters, reduced: np.ndarray | None = None,
+          ages_hours: np.ndarray | None = None) -> np.ndarray:
+    """Adjust the HDBSCAN labels before keywords: the burst pass when enabled, otherwise unchanged.
 
     Args:
         labels: Labels from `cluster`.
         embeddings: Original embeddings in the same order.
         params: Run parameters.
+        reduced: Reduced embeddings HDBSCAN clustered (needed by the burst pass).
+        ages_hours: Hours between each document's publication and T (needed by the burst pass).
 
     Returns:
-        The labels unchanged.
+        Labels, with burst clusters appended after the existing ones.
     """
 
+    if params.burst_mode != "on" or reduced is None or ages_hours is None:
+        return labels
+    return burst_pass(labels, reduced, embeddings, ages_hours, params)
+
+
+def burst_pass(labels: np.ndarray, reduced: np.ndarray, embeddings: np.ndarray, ages_hours: np.ndarray,
+               params: ProcessingParameters) -> np.ndarray:
+    """Find small, time-concentrated clusters the main HDBSCAN left as outliers or swallowed (plan v0.8 3.4, ADR-0036).
+
+    The pool is every outlier plus every document of the last `burst_window_hours`. HDBSCAN runs on it again with
+    min_cluster_size = clamp(burst_alpha x documents in the window, 15, 40). A burst cluster is kept when at least
+    70% of it falls in the window and its centred centroid stays below `topic_join_min_cos` to every main cluster
+    (otherwise it is that cluster's own core). Kept clusters take their outliers, and members of a main cluster
+    only while that cluster keeps `min_cluster_size` documents.
+
+    Args:
+        labels: Main labels (-1 outliers).
+        reduced: Reduced embeddings the main pass clustered.
+        embeddings: Normalized embeddings, same order.
+        ages_hours: Hours from publication to T per document.
+        params: Run parameters.
+
+    Returns:
+        New labels; burst clusters get labels after the largest main label.
+    """
+
+    from hdbscan import HDBSCAN
+
+    from trend_processor.processing.matching import centred
+
+    labels = np.asarray(labels, dtype=int).copy()
+    in_window = ages_hours <= params.burst_window_hours
+    pool = np.flatnonzero((labels < 0) | in_window)
+    size = int(min(BURST_MAX_SIZE, max(BURST_MIN_SIZE, round(params.burst_alpha * int(in_window.sum())))))
+    if len(pool) < size * 2:
+        return labels
+    burst = HDBSCAN(min_cluster_size=size, min_samples=params.min_samples, metric="euclidean",
+                    cluster_selection_method="eom").fit(reduced[pool]).labels_
+    mean = embeddings.mean(axis=0)
+    mains = {label: centred(embeddings[labels == label].mean(axis=0), mean) for label in sorted(set(labels) - {-1})}
+    join_cos = params.topic_join_min_cos if params.topic_join_min_cos is not None else 0.5
+    remaining = {label: int((labels == label).sum()) for label in mains}
+    next_label = max(mains, default=-1) + 1
+    for burst_label in sorted(set(burst) - {-1}):
+        members = pool[burst == burst_label]
+        if in_window[members].mean() < BURST_TIME_SHARE:
+            continue
+        centroid = centred(embeddings[members].mean(axis=0), mean)
+        if any(float(np.dot(centroid, main)) >= join_cos for main in mains.values()):
+            continue
+        taken = []
+        for index in members:
+            owner = labels[index]
+            if owner < 0:
+                taken.append(index)
+            elif remaining[owner] - 1 >= params.min_cluster_size:
+                remaining[owner] -= 1
+                taken.append(index)
+        if len(taken) < size:
+            continue
+        labels[taken] = next_label
+        logger.info("burst cluster kept", extra={"documents": len(taken), "min_cluster_size": size})
+        next_label += 1
     return labels
 
 
@@ -204,7 +280,7 @@ Reducer = Callable[[np.ndarray, ProcessingParameters], np.ndarray]
 
 def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: ProcessingParameters,
                       reducer: Reducer | None = None, on_phase: Callable[[str, float], None] | None = None,
-                      tokens: Sequence[str | None] | None = None) -> ClusteringResult:
+                      tokens: Sequence[str | None] | None = None, ages_hours: Sequence[float] | None = None) -> ClusteringResult:
     """Cluster documents and describe every cluster: reduce, cluster, merge, then describe.
 
     Args:
@@ -215,6 +291,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         on_phase: Called after each phase (`umap`, `hdbscan`, `merge`, `keywords`, `validity`) with its duration in seconds,
             so the caller can log and report progress during a long run.
         tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
+        ages_hours: Hours from publication to T per text; the burst pass needs them.
 
     Returns:
         Clusters with keywords, representative and sampled members.
@@ -239,7 +316,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
     phase_done("umap")
     raw = cluster(reduced, params)
     phase_done("hdbscan")
-    labels = merge(raw, embeddings, params)
+    labels = merge(raw, embeddings, params, reduced, None if ages_hours is None else np.asarray(ages_hours, dtype=float))
     phase_done("merge")
     result = describe(texts, embeddings, labels, params, tokens)
     phase_done("keywords")

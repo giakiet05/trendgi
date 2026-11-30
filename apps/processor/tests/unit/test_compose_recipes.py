@@ -94,3 +94,57 @@ class ComposePartsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReductionTests(unittest.TestCase):
+    """`reduction` switches between UMAP, PCA and the raw embeddings."""
+
+    def test_pca_and_none(self) -> None:
+        import numpy as np
+        from trend_processor.processing.clustering import reduce
+        from trend_processor.worker.schemas import ProcessingParameters
+
+        rng = np.random.default_rng(1)
+        embeddings = rng.normal(size=(40, 16)).astype(np.float32)
+        embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
+        base = {"max_item_age_hours": 72, "cluster_window_hours": 72, "trend_window_hours": 6, "baseline_windows": 1,
+                "coverage_start": None, "min_cluster_size": 5, "min_samples": 2, "umap_neighbors": 5, "umap_components": 4,
+                "seed": 42, "topic_match_threshold": 0.8, "score": {},
+                "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
+                              "falling_windows_to_end": 2}, "detection": {"baseline_days": 1}}
+        pca = reduce(embeddings, ProcessingParameters.model_validate({**base, "reduction": "pca"}))
+        raw = reduce(embeddings, ProcessingParameters.model_validate({**base, "reduction": "none"}))
+        self.assertEqual((pca.shape, raw.shape), ((40, 4), (40, 16)))
+
+
+class BurstModeTests(unittest.TestCase):
+    """The burst pass gives a small, recent, distinct group its own cluster (plan v0.8 3.4)."""
+
+    def test_recent_outlier_group_becomes_a_cluster(self) -> None:
+        import numpy as np
+        from trend_processor.processing.clustering import burst_pass
+        from trend_processor.worker.schemas import ProcessingParameters
+
+        rng = np.random.default_rng(7)
+
+        def group(center: int, count: int) -> np.ndarray:
+            vectors = np.zeros((count, 8), dtype=np.float32)
+            vectors[:, center] = 1
+            vectors += rng.normal(0, 0.02, (count, 8)).astype(np.float32)
+            return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+
+        main_a, main_b, burst, old = group(0, 120), group(1, 120), group(2, 20), group(3, 20)
+        embeddings = np.vstack([main_a, main_b, burst, old])
+        labels = np.array([0] * 120 + [1] * 120 + [-1] * 40)
+        ages = np.array([100.0] * 240 + [5.0] * 20 + [150.0] * 20)
+        params = ProcessingParameters.model_validate({
+            "max_item_age_hours": 168, "cluster_window_hours": 168, "trend_window_hours": 6, "baseline_windows": 1,
+            "coverage_start": None, "min_cluster_size": 100, "min_samples": 2, "umap_neighbors": 5, "umap_components": 4,
+            "seed": 42, "topic_match_threshold": 0.8, "score": {},
+            "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
+                          "falling_windows_to_end": 2},
+            "burst_mode": "on", "burst_alpha": 0.01})
+        result = burst_pass(labels, embeddings, embeddings, ages, params)
+        self.assertEqual(set(result[240:260]), {2})
+        self.assertEqual(set(result[260:]), {-1})
+        self.assertTrue((result[:240] == labels[:240]).all())

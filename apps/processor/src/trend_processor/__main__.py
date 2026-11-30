@@ -636,17 +636,19 @@ def _lab_drift(args: argparse.Namespace, settings: object) -> int:
          "hours": round(point.hours, 1), "members": point.members, "item_share": round(point.item_share, 3),
          "story_cos": None if point.story_cos is None else round(point.story_cos, 3), "scope": point.scope}
         for story in stories for point in story.points])
-    rules = [(None, 1, True)] + [(float(cos), int(confirm), general) for cos in args.min_cos.split(",") if cos.strip()
-                                 for confirm in args.confirm.split(",") if confirm.strip() for general in (False, True)]
+    rules = [(None, 1, True, "latest"), (None, 1, True, "confident")] + [(cos, confirm, general, "latest") for cos, confirm, general in [(float(cos), int(confirm), general) for cos in args.min_cos.split(",") if cos.strip()
+                                 for confirm in args.confirm.split(",") if confirm.strip() for general in (False, True)]]
     rows = []
     for story in stories:
         stored_hours = None if story.closed_at is None else round((story.closed_at - story.opened_at).total_seconds() / 3600, 1)
         row = {"trend_id": story.trend_id, "title": story.title, "expect": story.expect, "status": story.status,
-               "scope_before_open": story.scope_before_open, "stored_close_hours": stored_hours,
+               "scope_before_open": story.scope_before_open, "container_confident": story.container_confident,
+               "stored_close_hours": stored_hours,
                "min_story_cos": min((p.story_cos for p in story.points if p.story_cos is not None and p.hours > 0), default=None)}
-        for cos, confirm, general in rules:
-            name = ("general" if cos is None else f"cos<{cos:g}x{confirm}" + ("+general" if general else ""))
-            hours = drift_close_hours(story, min_cos=cos, general_container=general, confirm=confirm)
+        for cos, confirm, general, container in rules:
+            name = (("general" if container == "latest" else "general-confident") if cos is None
+                    else f"cos<{cos:g}x{confirm}" + ("+general" if general else ""))
+            hours = drift_close_hours(story, min_cos=cos, general_container=general, confirm=confirm, container_rule=container)
             row[name] = None if hours is None else round(hours, 1)
         rows.append(row)
     write_csv(args.output / "rules.csv", rows)
