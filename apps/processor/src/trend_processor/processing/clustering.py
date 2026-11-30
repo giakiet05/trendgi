@@ -148,6 +148,8 @@ def cluster(reduced: np.ndarray, params: ProcessingParameters) -> np.ndarray:
 # Burst pass bounds (plan v0.8 3.4): the second HDBSCAN's min_cluster_size and what a kept burst cluster must show.
 BURST_MIN_SIZE, BURST_MAX_SIZE = 15, 40
 BURST_TIME_SHARE = 0.7
+# A burst cluster may leave its parent cluster only when less than half of the parent falls in the burst window.
+BURST_PARENT_RECENT_SHARE = 0.5
 
 
 def merge(labels: np.ndarray, embeddings: np.ndarray, params: ProcessingParameters, reduced: np.ndarray | None = None,
@@ -176,9 +178,10 @@ def burst_pass(labels: np.ndarray, reduced: np.ndarray, embeddings: np.ndarray, 
 
     The pool is every outlier plus every document of the last `burst_window_hours`. HDBSCAN runs on it again with
     min_cluster_size = clamp(burst_alpha x documents in the window, 15, 40). A burst cluster is kept when at least
-    70% of it falls in the window and its centred centroid stays below `topic_join_min_cos` to every main cluster
-    (otherwise it is that cluster's own core). Kept clusters take their outliers, and members of a main cluster
-    only while that cluster keeps `min_cluster_size` documents.
+    70% of it falls in the window and either it lies mostly inside one main cluster whose posts are mostly older than
+    the window (a fresh burst inside a long-running topic), or, spread over outliers and several clusters, its
+    centred centroid stays below `topic_join_min_cos` to every main cluster. Kept clusters take their outliers, and
+    members of a main cluster only while that cluster keeps `min_cluster_size` documents.
 
     Args:
         labels: Main labels (-1 outliers).
@@ -212,9 +215,18 @@ def burst_pass(labels: np.ndarray, reduced: np.ndarray, embeddings: np.ndarray, 
         members = pool[burst == burst_label]
         if in_window[members].mean() < BURST_TIME_SHARE:
             continue
-        centroid = centred(embeddings[members].mean(axis=0), mean)
-        if any(float(np.dot(centroid, main)) >= join_cos for main in mains.values()):
-            continue
+        owners = labels[members]
+        dominant, dominant_count = max(((label, int((owners == label).sum())) for label in mains), key=lambda pair: pair[1],
+                                       default=(-1, 0))
+        if dominant >= 0 and dominant_count * 2 >= len(members):
+            # Mostly inside one main cluster: split it out only when that cluster is mostly older posts, i.e. a fresh
+            # burst inside a long-running topic (the ecco case); otherwise it is the main cluster's own recent core.
+            if in_window[labels == dominant].mean() >= BURST_PARENT_RECENT_SHARE:
+                continue
+        else:
+            centroid = centred(embeddings[members].mean(axis=0), mean)
+            if any(float(np.dot(centroid, main)) >= join_cos for main in mains.values()):
+                continue
         taken = []
         for index in members:
             owner = labels[index]
