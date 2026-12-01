@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, CirclePause, CirclePlay, HardDriveDownload, Play, RotateCcw } from 'lucide-react';
+import { HardDriveDownload, Play, RotateCcw } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { Badge, Button, CheckField, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
 import { TimelineChart } from '../../components/charts';
+import { ScheduleCard } from '../../components/schedule-card';
 import { backupApi, backupSteps, RESTORE_CONFIRMATION, stepNames, type StoredBackup, type BackupSettings, type BackupSettingsInput, type BackupStep, type RestoreInput, type StorageStats } from '../../data/backup-api';
 import { bytes, date, elapsed, number } from '../../lib/format';
 import { useAuth } from '../../data/auth-api';
@@ -71,7 +72,17 @@ function useSettings() {
   return useQuery({ queryKey: ['backup', mode, 'settings'], queryFn: ({ signal }) => backupApi(mode).settings(signal) });
 }
 
-/** Schedule state, pause/resume and the settings form; controls only for admins. */
+/** The stored settings as the input of a settings update. */
+function settingsInput(settings: BackupSettings): BackupSettingsInput {
+  return { daily_time: settings.daily_time, timezone: settings.timezone, retention_daily: settings.retention_daily,
+    retention_weekly: settings.retention_weekly, media_hot_days: settings.media_hot_days, cleanup_enabled: settings.cleanup_enabled };
+}
+
+/**
+ * The daily schedule on the shared schedule card (plan v0.9 section 3.8), then retention and image cleanup
+ * with their own settings form. The switch pauses or resumes at once; the run time saves with the card's Save.
+ * Controls only for admins.
+ */
 function SchedulePanel({ admin }: { admin: boolean }) {
   const { mode } = usePreferences(), client = useQueryClient(), settings = useSettings(), [editing, setEditing] = useState(false);
   const key = ['backup', mode, 'settings'];
@@ -82,37 +93,32 @@ function SchedulePanel({ admin }: { admin: boolean }) {
     onError: () => { void client.invalidateQueries({ queryKey: key }); },
   });
   const data = settings.data;
-  return <Panel title="Schedule and settings" action={data && admin && <Button variant="secondary" onClick={() => { save.reset(); setEditing(true); }}>Edit settings</Button>}>
-    <QueryState query={settings}>{data && <>
-      <div className="detail-pair"><span><CalendarClock size={14}/> Daily run</span><strong>{data.daily_time} ({data.timezone})</strong></div>
-      <div className="detail-pair"><span>Schedule</span><Badge value={data.paused ? 'PAUSED' : 'ACTIVE'}>{data.paused ? 'Paused' : 'Active'}</Badge></div>
-      <div className="detail-pair"><span>Next run</span><span>{data.paused ? 'None while paused' : date(data.next_run_at)}</span></div>
-      <div className="detail-pair"><span>MongoDB backups kept</span><span>{data.retention_daily} daily + {data.retention_weekly} weekly</span></div>
-      <div className="detail-pair"><span>Local image cleanup</span><span>{data.cleanup_enabled ? `On: images older than ${data.media_hot_days} days` : `Off (hot window ${data.media_hot_days} days)`}</span></div>
-      <ErrorBox error={pause.error}/>
-      {admin && <div className="form-actions">
-        {data.paused
-          ? <Button busy={pause.isPending} onClick={() => pause.mutate(false)}><CirclePlay size={15}/>Resume schedule</Button>
-          : <Button variant="secondary" busy={pause.isPending} onClick={() => pause.mutate(true)}><CirclePause size={15}/>Pause schedule</Button>}
-      </div>}
-      <p className="muted text-sm">Scheduled runs measure storage, back up MongoDB and images, then clean up local images when cleanup is on. Resuming never runs a slot that passed while paused.</p>
-      <Modal open={editing} onOpenChange={value => { if (!save.isPending) setEditing(value); }} title="Backup settings" description="Applies to runs created after saving.">
-        <SettingsForm settings={data} busy={save.isPending} error={save.error} onSave={input => save.mutate({ revision: data.revision, input })} onClose={() => setEditing(false)}/>
-      </Modal>
-    </>}</QueryState>
-  </Panel>;
+  return <>
+    <ScheduleCard title="Backup schedule" schedule={data && { enabled: !data.paused, anchor_time: data.daily_time, interval_minutes: 1440, timezone: data.timezone, next_run_at: data.next_run_at }}
+      description="Scheduled runs measure storage, back up MongoDB and images, then clean up local images when cleanup is on. Resuming never runs a slot that passed while paused."
+      switchLabel="Backup schedule on" offText="None while paused." fixedInterval readOnly={!admin} busy={pause.isPending || (save.isPending && !editing)}
+      error={settings.error ?? pause.error ?? (editing ? null : save.error)} onToggle={enabled => pause.mutate(!enabled)}
+      onSave={edit => data ? save.mutateAsync({ revision: data.revision, input: { ...settingsInput(data), daily_time: edit.anchor_time } }) : Promise.resolve()}/>
+    <Panel title="Retention and cleanup" action={data && admin && <Button variant="secondary" onClick={() => { save.reset(); setEditing(true); }}>Edit settings</Button>}>
+      <QueryState query={settings}>{data && <>
+        <div className="detail-pair"><span>MongoDB backups kept</span><span>{data.retention_daily} daily + {data.retention_weekly} weekly</span></div>
+        <div className="detail-pair"><span>Local image cleanup</span><span>{data.cleanup_enabled ? `On: images older than ${data.media_hot_days} days` : `Off (hot window ${data.media_hot_days} days)`}</span></div>
+        <Modal open={editing} onOpenChange={value => { if (!save.isPending) setEditing(value); }} title="Backup settings" description="Applies to runs created after saving.">
+          <SettingsForm settings={data} busy={save.isPending} error={save.error} onSave={input => save.mutate({ revision: data.revision, input })} onClose={() => setEditing(false)}/>
+        </Modal>
+      </>}</QueryState>
+    </Panel>
+  </>;
 }
 
-/** Edit the daily time, retention, hot window and the cleanup switch. */
+/** Edit retention, the hot window and the cleanup switch; the daily time is edited on the schedule card and kept as stored. */
 export function SettingsForm({ settings, busy, error, onSave, onClose }: { settings: BackupSettings; busy: boolean; error: unknown; onSave: (input: BackupSettingsInput) => void; onClose: () => void }) {
-  const [input, setInput] = useState<BackupSettingsInput>({ daily_time: settings.daily_time, timezone: settings.timezone, retention_daily: settings.retention_daily,
-    retention_weekly: settings.retention_weekly, media_hot_days: settings.media_hot_days, cleanup_enabled: settings.cleanup_enabled });
+  const [input, setInput] = useState<BackupSettingsInput>(() => settingsInput(settings));
   const set = <K extends keyof BackupSettingsInput>(field: K, value: BackupSettingsInput[K]) => setInput(current => ({ ...current, [field]: value }));
   const valid = /^\d{2}:\d{2}$/.test(input.daily_time) && input.retention_daily >= 1 && input.retention_daily <= 60 && input.retention_weekly >= 0
     && input.retention_weekly <= 52 && input.media_hot_days >= 7 && input.media_hot_days <= 3650;
   return <>
     <div className="form-grid">
-      <Field label="Daily run time"><input type="time" value={input.daily_time} onChange={event => set('daily_time', event.target.value)}/></Field>
       <Field label="Daily backups kept" hint="1 to 60"><input type="number" min={1} max={60} value={input.retention_daily} onChange={event => set('retention_daily', Number(event.target.value))}/></Field>
       <Field label="Weekly backups kept" hint="0 to 52"><input type="number" min={0} max={52} value={input.retention_weekly} onChange={event => set('retention_weekly', Number(event.target.value))}/></Field>
       <Field label="Images stay local for (days)" hint="7 to 3650"><input type="number" min={7} max={3650} value={input.media_hot_days} onChange={event => set('media_hot_days', Number(event.target.value))}/></Field>
