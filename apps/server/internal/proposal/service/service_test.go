@@ -109,6 +109,9 @@ func TestApproveCreatesTopicKeywordsAndLinksExisting(t *testing.T) {
 	if !created.IsActive || created.Origin.Type != scrapermodel.KeywordOriginTopic || created.Origin.TopicID == nil || *created.Origin.TopicID != "topic-1" {
 		t.Fatalf("keyword not created with topic origin: %+v", created)
 	}
+	if created.Origin.TopicName == nil || *created.Origin.TopicName != "Bão Yagi" {
+		t.Fatalf("keyword does not keep the topic name of the approval: %+v", created.Origin)
+	}
 	want := []model.LinkedKeyword{{Source: scrapermodel.SourceThreads, KeywordID: created.ID, Created: true},
 		{Source: scrapermodel.SourceTikTok, KeywordID: "existing-tiktok", Created: false}}
 	if fmt.Sprint(approved.Keywords) != fmt.Sprint(want) {

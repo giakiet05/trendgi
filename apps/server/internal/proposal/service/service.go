@@ -154,9 +154,15 @@ func (s *Service) ensureKeyword(ctx context.Context, proposal model.KeywordPropo
 		return model.LinkedKeyword{}, fmt.Errorf("create keyword ID: %w", err)
 	}
 	topicID := proposal.TopicID
+	origin := scrapermodel.KeywordOrigin{Type: scrapermodel.KeywordOriginTopic, TopicID: &topicID}
+	// Keep the topic name of the approval moment; later analyses may rename the topic.
+	if proposal.TopicName != "" {
+		topicName := proposal.TopicName
+		origin.TopicName = &topicName
+	}
 	created, err := s.keywords.Create(ctx, scrapermodel.ScraperKeyword{
 		ID: keywordID.String(), Source: source, Query: proposal.Query, IsActive: true,
-		Origin: scrapermodel.KeywordOrigin{Type: scrapermodel.KeywordOriginTopic, TopicID: &topicID}, CreatedAt: now, UpdatedAt: now,
+		Origin: origin, CreatedAt: now, UpdatedAt: now,
 	})
 	if err == nil {
 		return model.LinkedKeyword{Source: source, KeywordID: created.ID, Created: true}, nil
