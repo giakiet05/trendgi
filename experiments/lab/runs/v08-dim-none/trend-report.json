@@ -2,6 +2,12 @@
   "name": "v08-dim-none",
   "namespace": null,
   "labeled_set": "trend-labels-20261127",
+  "parameters": {
+    "first": {},
+    "changed": {}
+  },
+  "parameter_overrides": {},
+  "preprocessing_versions": [],
   "runs": 0,
   "first_evaluated_at": null,
   "last_evaluated_at": null,

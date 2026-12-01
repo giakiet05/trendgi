@@ -1,0 +1,69 @@
+# Nhật ký thí nghiệm
+
+Mỗi dòng là một thí nghiệm đã chấm bằng bộ nhãn trend `trend-labels-20261127` (14 nhãn).
+
+## Đọc bảng
+
+- **Report JSON** chứa đủ để làm bằng chứng mà không cần DB:
+  - số đo từng nhãn và từng run;
+  - `parameters.first`: toàn bộ tham số processing của run đầu;
+  - `parameters.changed`: các tham số đổi giữa các run. Với lab chỉ có `seed`. Có key khác nghĩa là series bị trộn config;
+  - `parameter_overrides` của series.
+- **Hai loại thí nghiệm:**
+  - **Lab:** một cửa sổ 7 ngày đánh giá lúc 04/11/2026 05:00 UTC, 3 seed (42, 43, 44), không gọi LLM. Không đo được phát hiện trend, nên % kỳ vọng tính trên 42 tiêu chí.
+  - **Series:** 59 run, mỗi 6 giờ, từ 20/10/2026 17:00 đến 04/11/2026 05:00 UTC, đầy đủ phát hiện trend, 55 tiêu chí.
+- **Cột "Khác mốc"** chỉ ghi tham số khác mốc:
+  - mốc của lab là `v08-content-v3`;
+  - mốc của series là `bt-66k-v07r8`.
+- **Luật chọn** (plan v0.8 3.3): tăng ít nhất 5 điểm % kỳ vọng đạt, không nhãn nào tụt, dương tính giả không tăng.
+
+## Thêm một dòng
+
+1. Chấm:
+   - series: `experiments/lab/lab.sh trends --series <tên>`;
+   - lab: `lab.sh run` tự chấm.
+2. Commit report JSON.
+3. Thêm dòng vào bảng, lấy số từ report: `expectations_met`, `partition.ari`, `false_positives.count`.
+
+## Series 66k
+
+| Ngày | Series | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | Dương tính giả | Ghi chú | Report |
+|---|---|---|---|---|---|---|---|---|
+| 26/11/2026 | `bt-66k-v07r8` | mốc: join overlap 0,5, join cos 0,4, guard 30/0,3, GENERAL×2 | 63,64 | 4/14 | 0,7547 | 0/12 | Mốc v0.7 | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v07r8.json), [báo cáo](trend-detection/reports/backtest-v07r8/REPORT.md) |
+| 01/12/2026 | `bt-66k-v08-base` | code v0.8; config local lệch: guard 0, join overlap 0, join cos 0,5, GENERAL×1 | 63,64 | 4/14 | 0,5996 | 1/13 | ARI thấp do config lệch, không do code | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-base.json) |
+| 01/12/2026 | `bt-66k-v08-base2` | code v0.8; override về đúng tham số v07r8 | 63,64 | 4/14 | 0,7547 | 0/12 | Trùng v07r8 mọi số đo: code v0.8 không đổi kết quả | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-base2.json) |
+
+Ba series này không tốn token LLM, vì mọi lượt phân tích đều trúng `llm_analysis_cache`.
+
+## Lab v0.8 (nội dung embed, giảm chiều, burst pass)
+
+Chi tiết và kết luận: [lab/reports/v08-content/REPORT.md](lab/reports/v08-content/REPORT.md).
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | NMI | Report |
+|---|---|---|---|---|---|---|---|
+| 30/11/2026 | `v08-content-v3` | mốc: recipe `v3`, UMAP 5, guard 30, join 0,5/0,4 | 76,19 | 4/14 | 0,8604 | 0,8693 | [json](lab/runs/v08-content-v3/trend-report.json) |
+| 30/11/2026 | `v08-content-v3-notx` | bỏ transcript | 78,57 | 6/14 | 0,8960 | 0,8802 | [json](lab/runs/v08-content-v3-notx/trend-report.json) |
+| 30/11/2026 | `v08-content-v3-noocr` | bỏ OCR | 73,81 | 4/14 | 0,8687 | 0,8595 | [json](lab/runs/v08-content-v3-noocr/trend-report.json) |
+| 30/11/2026 | `v08-content-title-text` | chỉ title, text, tags | 76,19 | 4/14 | 0,8835 | 0,8774 | [json](lab/runs/v08-content-title-text/trend-report.json) |
+| 30/11/2026 | `v08-content-title` | chỉ title | 61,90 | 3/14 | 0,7285 | 0,8168 | [json](lab/runs/v08-content-title/trend-report.json) |
+| 30/11/2026 | `v08-content-v3-gated-p90` | cổng cosine τ 0,926 cho transcript/OCR | 76,19 | 6/14 | 0,8667 | 0,8609 | [json](lab/runs/v08-content-v3-gated-p90/trend-report.json) |
+| 30/11/2026 | `v08-content-v3-gated-p95` | cổng cosine τ 0,947 | 76,19 | 4/14 | 0,8620 | 0,8627 | [json](lab/runs/v08-content-v3-gated-p95/trend-report.json) |
+| 30/11/2026 | `v08-dim-umap10` | UMAP 10 chiều | 78,57 | 5/14 | 0,8481 | 0,8660 | [json](lab/runs/v08-dim-umap10/trend-report.json) |
+| 30/11/2026 | `v08-dim-umap20` | UMAP 20 chiều | 78,57 | 5/14 | 0,8424 | 0,8679 | [json](lab/runs/v08-dim-umap20/trend-report.json) |
+| 30/11/2026 | `v08-dim-umap50` | UMAP 50 chiều | 76,19 | 4/14 | 0,8423 | 0,8628 | [json](lab/runs/v08-dim-umap50/trend-report.json) |
+| 30/11/2026 | `v08-dim-pca50` | PCA 50 chiều | 52,38 | 0/14 | 0,0311 | 0,2800 | [json](lab/runs/v08-dim-pca50/trend-report.json) |
+| 30/11/2026 | `v08-dim-none` | không giảm chiều (HDBSCAN trên 1024 chiều) | 0 | 0/14 | – | – | Khoảng 1 giờ cho 3 seed, không ra cụm; report không có run |
+| 01/12/2026 | `v08-burst-a005` | burst bật, α 0,005 | 73,81 | 3/14 | 0,8585 | 0,8679 | [json](lab/runs/v08-burst-a005/trend-report.json) |
+| 01/12/2026 | `v08-burst-a01` | burst bật, α 0,01 | 73,81 | 3/14 | 0,8526 | 0,8698 | [json](lab/runs/v08-burst-a01/trend-report.json) |
+| 01/12/2026 | `v08-burst-a02` | burst bật, α 0,02 | 73,81 | 3/14 | 0,8526 | 0,8698 | [json](lab/runs/v08-burst-a02/trend-report.json) |
+| 01/12/2026 | `v08-burst2-a01` | burst bật (luật tách khỏi cụm cha), α 0,01 | 73,81 | 3/14 | 0,8525 | 0,8695 | [json](lab/runs/v08-burst2-a01/trend-report.json) |
+
+## Thí nghiệm trước v0.8
+
+Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
+
+- [trend-detection/reports/backtest-v07r8](trend-detection/reports/backtest-v07r8/REPORT.md)
+- [trend-detection/reports/match-v07-guard](trend-detection/reports/match-v07-guard/REPORT.md), [match-v07-owner](trend-detection/reports/match-v07-owner/REPORT.md), [match-v07-owner-join](trend-detection/reports/match-v07-owner-join/REPORT.md), [match-v07-sticky](trend-detection/reports/match-v07-sticky/REPORT.md)
+- [trend-detection/reports/drift-v07](trend-detection/reports/drift-v07/REPORT.md)
+- [trend-detection/reports/detect-series-v3-final](trend-detection/reports/detect-series-v3-final/REPORT.md), [detect-series-v4-matching](trend-detection/reports/detect-series-v4-matching/REPORT.md), [detect-series-v4-scope](trend-detection/reports/detect-series-v4-scope/REPORT.md)
+- [trend-detection/reports/lifecycle-v4-baseline](trend-detection/reports/lifecycle-v4-baseline/REPORT.md), [lifecycle-v4-v2](trend-detection/reports/lifecycle-v4-v2/REPORT.md)

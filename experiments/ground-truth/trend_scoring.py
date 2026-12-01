@@ -437,6 +437,49 @@ def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], tr
     }
 
 
+def parameter_summary(parameters: Sequence[Mapping]) -> dict:
+    """Summarize the processing parameters of a series' runs for its report.
+
+    A series reads the live configuration at each run, so a configuration change in the middle of a series
+    makes its runs differ; `changed` exposes that instead of hiding it behind the first run's values.
+
+    Args:
+        parameters: The stored `parameters` of each run, in run order (nested sections allowed).
+
+    Returns:
+        `{"first": flat parameters of the first run, "changed": {key: distinct values in run order}}`;
+        `changed` only holds keys whose value differs between runs. Empty input gives empty sections.
+    """
+
+    flat = [_flatten(entry) for entry in parameters]
+    if not flat:
+        return {"first": {}, "changed": {}}
+    changed: dict[str, list] = {}
+    for key in sorted(set().union(*flat)):
+        values: list = []
+        for entry in flat:
+            value = entry.get(key)
+            if value not in values:
+                values.append(value)
+        if len(values) > 1:
+            changed[key] = values
+    return {"first": dict(sorted(flat[0].items())), "changed": changed}
+
+
+def _flatten(values: Mapping, prefix: str = "") -> dict:
+    """Flatten nested parameter sections into dotted keys (`detection.z_threshold`); times become ISO strings."""
+
+    out: dict = {}
+    for key, value in values.items():
+        if isinstance(value, Mapping):
+            out.update(_flatten(value, f"{prefix}{key}."))
+        elif isinstance(value, datetime):
+            out[f"{prefix}{key}"] = format_iso_utc(value if value.tzinfo else value.replace(tzinfo=timezone.utc))
+        else:
+            out[f"{prefix}{key}"] = value
+    return out
+
+
 def compare(baseline: Mapping, candidate: Mapping) -> dict:
     """Apply the plan's decision rule to two series reports.
 

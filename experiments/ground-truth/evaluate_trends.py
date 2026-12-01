@@ -1,7 +1,8 @@
 """Score a backtest series (or a lab series) against the trend label set.
 
 Read-only on MongoDB: reads `backtest_series`, `pipeline_runs`, `run_documents`, `topic_assignments` and
-`trends`. The population of a run is the labeled documents in its `run_documents`; a present document
+`trends`. The report also records the runs' processing parameters (and any that changed mid-series) and the
+series overrides, so it stays usable as evidence without the database. The population of a run is the labeled documents in its `run_documents`; a present document
 without a topic assignment counts as unclustered. See `trend_scoring.py` for every metric.
 
     python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection \
@@ -26,6 +27,7 @@ from trend_scoring import (
     compare,
     format_table,
     load_expectations,
+    parameter_summary,
     parse_labels,
     score_series,
 )
@@ -57,6 +59,31 @@ def series_run_ids(db, series: str) -> list[str]:
     if document is None:
         raise ValueError(f"no backtest series named {series}")
     return list(document["run_ids"])
+
+
+def load_setup(db, run_ids: list[str], series: str | None) -> dict:
+    """Read what a series ran with, so its report stands as evidence without the database.
+
+    Args:
+        db: Pipeline database.
+        run_ids: Runs of the series, in order.
+        series: Backtest series name; None for a lab runs file.
+
+    Returns:
+        `parameters` (first run's flat parameters and the keys that changed between runs), the series'
+        `parameter_overrides` and the `preprocessing_versions` seen across the runs.
+    """
+
+    rows = {row["_id"]: row for row in db["pipeline_runs"].find(
+        {"_id": {"$in": run_ids}}, projection={"parameters": 1, "preprocessing_version": 1})}
+    ordered = [rows[run_id] for run_id in run_ids if run_id in rows]
+    overrides = None
+    if series:
+        document = db["backtest_series"].find_one({"name": series}, projection={"parameter_overrides": 1})
+        overrides = (document or {}).get("parameter_overrides")
+    versions = sorted({row.get("preprocessing_version") for row in ordered if row.get("preprocessing_version")})
+    return {"parameters": parameter_summary([row.get("parameters") or {} for row in ordered]),
+            "parameter_overrides": overrides or {}, "preprocessing_versions": versions}
 
 
 def load_run(db, run_id: str) -> RunResult:
@@ -140,7 +167,11 @@ def main(argv: list[str] | None = None) -> int:
             logger.error("cannot score series %s: %s", name, error)
             return 1
         trends = load_trends(db, namespace) if namespace else None
-    report = {"name": name, "namespace": namespace, "labeled_set": args.labels.name, **score_series(labels, runs, trends, expectations)}
+        setup = load_setup(db, run_ids, args.series)
+    if setup["parameters"]["changed"]:
+        logger.warning("parameters changed between runs of %s: %s", name, sorted(setup["parameters"]["changed"]))
+    report = {"name": name, "namespace": namespace, "labeled_set": args.labels.name, **setup,
+              **score_series(labels, runs, trends, expectations)}
     output = args.output or args.labels / "reports" / f"{name}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
