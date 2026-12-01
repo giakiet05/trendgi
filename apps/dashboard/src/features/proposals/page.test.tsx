@@ -54,4 +54,19 @@ describe('keyword proposals page', () => {
     expect(within(row).getByText('Rejected')).toBeVisible();
     expect(within(row).queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
   });
+
+  it('keeps the expiry policy in the Settings tab, opened from ?tab=settings', async () => {
+    const user = userEvent.setup();
+    mount();
+    await screen.findByRole('tab', { name: 'Proposals', selected: true });
+    expect(screen.queryByText('Expiry policy')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Settings' }));
+    expect(await screen.findByText('Expiry policy')).toBeVisible();
+  });
+
+  it('opens the Settings tab directly from the URL', async () => {
+    mount('/admin/keyword-proposals?tab=settings');
+    expect(await screen.findByRole('tab', { name: 'Settings', selected: true })).toBeVisible();
+    expect(await screen.findByText('Expiry policy')).toBeVisible();
+  });
 });

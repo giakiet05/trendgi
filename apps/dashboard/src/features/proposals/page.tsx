@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Check, RefreshCw, X } from 'lucide-react';
@@ -16,19 +17,39 @@ const statuses: ProposalStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'
 /** Readable expiry reasons of proposals the sweep closed (ADR-0033). */
 const expiredReasons: Record<string, string> = { TTL: 'Not decided in time', TOPIC_INACTIVE: 'Topic no longer active', SUPERSEDED: 'Replaced by a newer analysis' };
 
+/** Tabs of the proposals page, kept in `?tab=` so links can open one; Proposals is the default. */
+const tabs = ['proposals', 'settings'] as const;
+type Tab = typeof tabs[number];
+
 /**
  * Admin review of keyword proposals: ANALYZE_TOPICS proposes search queries for coherent event topics,
  * and nothing is crawled until an admin approves a query for chosen sources.
+ *
+ * The list and the rarely changed expiry policy live in separate tabs (plan v0.9 section 3.8).
  */
 export function KeywordProposalsPage() {
+  const { mode } = usePreferences(), filters = useFilters(), client = useQueryClient();
+  const tab: Tab = tabs.includes(filters.params.get('tab') as Tab) ? filters.params.get('tab') as Tab : 'proposals';
+  return <>
+    <PageHeading title="Keyword proposals" description="Search queries the LLM proposed from coherent event topics. Approved queries become active scraper keywords for the chosen sources; rejected queries are never proposed again."
+      action={tab === 'proposals' && <Button variant="secondary" onClick={() => { void client.invalidateQueries({ queryKey: ['proposals', mode] }); }}><RefreshCw size={15}/>Refresh</Button>}/>
+    <Tabs.Root value={tab} onValueChange={value => filters.set('tab', value === 'proposals' ? '' : value)}>
+    <Tabs.List className="resource-tabs" aria-label="Keyword proposal sections">
+      <Tabs.Trigger value="proposals">Proposals</Tabs.Trigger><Tabs.Trigger value="settings">Settings</Tabs.Trigger>
+    </Tabs.List>
+    <Tabs.Content value="proposals"><ProposalList/></Tabs.Content>
+    <Tabs.Content value="settings"><KeywordPolicyPanel/></Tabs.Content>
+  </Tabs.Root></>;
+}
+
+/** The filterable, paged list of proposals with the approve and reject actions. */
+function ProposalList() {
   const { mode } = usePreferences(), filters = useFilters(), [notice, setNotice] = useState('');
   const status = (statuses as string[]).includes(filters.params.get('status') || '') ? filters.params.get('status')! : filters.params.get('status') === 'ALL' ? '' : 'PENDING';
   // Pending proposals come best LLM score first (LLM_ASSISTED mode, ADR-0034); unreviewed ones keep the newest-first order.
   const options = { 'filter[status]': status || undefined, sort: status === 'PENDING' ? '-review_score' : undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 20 };
   const query = useQuery({ queryKey: ['proposals', mode, options], queryFn: ({ signal }) => proposalApi(mode).list(options, signal) });
   return <>
-    <PageHeading title="Keyword proposals" description="Search queries the LLM proposed from coherent event topics. Approved queries become active scraper keywords for the chosen sources; rejected queries are never proposed again."
-      action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
     <Panel>
       <div className="filters"><Field label="Status"><select value={status || 'ALL'} onChange={event => { setNotice(''); filters.set('status', event.target.value === 'PENDING' ? '' : event.target.value); }}>
         <option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="EXPIRED">Expired</option><option value="ALL">All</option>
@@ -42,7 +63,6 @@ export function KeywordProposalsPage() {
         <Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/>
       </>}</QueryState>
     </Panel>
-    <KeywordPolicyPanel/>
   </>;
 }
 
