@@ -91,3 +91,33 @@ Bảng dưới gồm % kỳ vọng đạt, số nhãn đạt đủ, ARI, và đ�
 - **Kết luận:**
   - Code v0.8 (parts, recipe `v3`, tham số giảm chiều/burst ở mặc định, TrendScore mới) không làm đổi kết quả gom cụm và phát hiện so với v0.7.
   - Mức ARI 0,600 của `bt-66k-v08-base` hoàn toàn do config local lệch.
+
+## Series 66k bỏ transcript (`bt-66k-v08-notx-r2`, 01/12)
+
+Cùng tham số với `bt-66k-v08-base2`, chỉ đổi `compose_recipe` sang `v3-notx`.
+
+| | base2 (`v3`) | notx-r2 (`v3-notx`) |
+|---|---|---|
+| % kỳ vọng đạt | 63,64 (35/55) | 63,64 (35/55) |
+| Nhãn đạt đủ | 4/14 | 4/14 |
+| ARI / NMI | 0,7547 / 0,7977 | **0,8324 / 0,8231** |
+| Trend lưu / ngoài bộ nhãn | 12 / 0 | 14 / 4 |
+
+- **Tốt lên:**
+  - ARI +0,078.
+  - Độ thuần `quan_nha_haha` từ 0,04 lên 0,33, khớp kết quả lab: lời bài hát trong transcript kéo bài sang cụm âm nhạc.
+  - Độ thuần `a2_prison_escape` từ 0,06 lên 0,37 và `ecco` từ 0,04 lên 0,14.
+  - Phát hiện thêm trend `shark_binh_trial`.
+- **Tệ đi:**
+  - Độ thuần `us_midterms` từ 0,64 xuống 0,05.
+  - `organ_donation` từ 0,93 xuống 0,72.
+  - `olympia` tách thành 2 mảnh.
+  - `a2_prison_escape` mất kỳ vọng phát hiện.
+- **4 trend ngoài bộ nhãn:**
+  - "Trực thăng quân sự Italy rơi tại Bosnia";
+  - "Trúc Nhân ra mắt album Tân Mùi";
+  - "Tai nạn Learjet 60 tại Florida", xuất hiện 2 lần.
+
+  Đây có thể là sự kiện thật mà bộ 14 nhãn không có, không hẳn là báo sai. Riêng Learjet bị mở 2 trend là lỗi phân mảnh thật. Cần người xem lại trước khi tính là dương tính giả.
+- **Luật (X = 5, Y = 2): từ chối.** % kỳ vọng không tăng, và số trend ngoài bộ nhãn tăng 4. Giữ `v3` mặc định.
+- **Chi phí:** 2,60M input + 0,31M output token LLM. Đổi recipe làm thành viên topic thay đổi, nên bằng chứng gửi LLM khác và cache trượt. Giả định "đổi recipe không tốn LLM" của ADR-0035 chỉ đúng khi cụm giữ nguyên.
