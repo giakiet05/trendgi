@@ -81,6 +81,8 @@ const (
 	ErrorCodeKeywordProposalNotFound ErrorCode = "KEYWORD_PROPOSAL_NOT_FOUND"
 	// ErrorCodeKeywordProposalConflict identifies a proposal already decided or a stale expected revision.
 	ErrorCodeKeywordProposalConflict ErrorCode = "KEYWORD_PROPOSAL_CONFLICT"
+	// ErrorCodeKeywordProposalNotLive identifies a decision on a backtest proposal, which is read-only (ADR-0038).
+	ErrorCodeKeywordProposalNotLive ErrorCode = "KEYWORD_PROPOSAL_NOT_LIVE"
 	// ErrorCodeKeywordCapReached identifies an approval refused by the system-wide topic keyword cap.
 	ErrorCodeKeywordCapReached ErrorCode = "KEYWORD_CAP_REACHED"
 	// ErrorCodeTopicNotFound identifies a missing analytical topic.

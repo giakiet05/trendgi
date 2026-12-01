@@ -136,7 +136,7 @@ func isoString(value time.Time) string {
 
 // PendingProposals returns every PENDING proposal, oldest first.
 func (r *Repository) PendingProposals(ctx context.Context) ([]model.KeywordProposal, error) {
-	cursor, err := r.collection.Find(ctx, bson.M{"status": model.StatusPending}, options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}))
+	cursor, err := r.collection.Find(ctx, bson.M{"status": model.StatusPending, "namespace": nil}, options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}))
 	if err != nil {
 		return nil, classify(ctx, "list pending keyword proposals", err)
 	}

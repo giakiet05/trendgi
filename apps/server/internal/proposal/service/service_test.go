@@ -178,3 +178,20 @@ func TestInputValidationAndErrors(t *testing.T) {
 		t.Fatal("nil repository accepted")
 	}
 }
+
+func TestBacktestProposalsCannotBeDecided(t *testing.T) {
+	svc, proposals, keywords := newService(t)
+	series := "bt-66k-v08-episode"
+	item := proposals.items[proposalID]
+	item.Namespace = &series
+	proposals.items[proposalID] = item
+	if _, err := svc.Approve(context.Background(), proposalID, []scrapermodel.Source{scrapermodel.SourceThreads}, 0); !errors.Is(err, model.ErrNotLive) {
+		t.Fatalf("approving a backtest proposal: %v", err)
+	}
+	if _, err := svc.Reject(context.Background(), proposalID, 0); !errors.Is(err, model.ErrNotLive) {
+		t.Fatalf("rejecting a backtest proposal: %v", err)
+	}
+	if _, ok := keywords.items[key(scrapermodel.SourceThreads, "bão yagi")]; ok || proposals.decided != 0 {
+		t.Fatalf("a backtest proposal changed live state: keywords=%v decided=%d", keywords.items, proposals.decided)
+	}
+}

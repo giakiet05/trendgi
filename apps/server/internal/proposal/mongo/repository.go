@@ -26,12 +26,16 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 	return &Repository{collection: database.Collection(Collection)}, nil
 }
 
-// List returns proposals newest first with the matching total.
+// List returns proposals of one namespace (live by default) newest first with the matching total.
 func (r *Repository) List(ctx context.Context, query model.ListOptions) (model.Page, error) {
 	if err := model.ValidateListOptions(query); err != nil {
 		return model.Page{}, err
 	}
-	filter := bson.M{}
+	// Live proposals have no namespace; legacy ones without the field count as live until backfilled.
+	filter := bson.M{"namespace": nil}
+	if query.Namespace != "" {
+		filter["namespace"] = query.Namespace
+	}
 	if query.Status != "" {
 		filter["status"] = query.Status
 	}
