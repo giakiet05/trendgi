@@ -4,7 +4,7 @@ import { demoSnapshot, updateDemo } from './demo-store';
 import { isActiveRun, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
 import { invalid, normalizeKeyword, validateSeed } from '../lib/validation';
 import { configFingerprint } from '../lib/scraper-config';
-import type { RuntimeConfig, RunTargetScope, Topic } from './contracts';
+import type { RuntimeConfig, RunTargetScope, Schedule, Topic } from './contracts';
 
 export type ListQuery = Record<string, string | number | undefined>;
 /** ScraperApi keeps live HTTP and synthetic mutations behind the same UI boundary. */
@@ -13,6 +13,8 @@ export interface ScraperApi {
   config(source: Source, signal?: AbortSignal): Promise<ScraperConfig>;
   runtimeConfig(source: Source, signal?: AbortSignal): Promise<RuntimeConfig>;
   saveConfig(config: ScraperConfig): Promise<ScraperConfig>;
+  /** Save only the schedule at `revision`, keeping the stored parameters and enabled state (plan v0.9 section 3.8). */
+  saveSchedule(source: Source, revision: number, schedule: Schedule): Promise<ScraperConfig>;
   seeds(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Seed>>;
   saveSeed(source: Source, input: SeedInput, id?: string): Promise<Seed>;
   keywords(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Keyword>>;
@@ -31,6 +33,7 @@ const live: ScraperApi = {
   config: (source, signal) => resource(`${root}/${source}/config`, { signal }),
   runtimeConfig: (source, signal) => resource(`${root}/${source}/runtime-config`, { signal }),
   saveConfig: config => resource(`${root}/${config.source}/config`, { method: 'PUT', body: JSON.stringify({ expected_revision: config.revision, is_enabled: config.is_enabled, schedule: config.schedule, runtime_overrides: config.runtime_overrides }) }),
+  saveSchedule: (source, revision, schedule) => resource(`${root}/${source}/schedule`, { method: 'PUT', body: JSON.stringify({ expected_revision: revision, schedule }) }),
   seeds: (source, query, signal) => requestPage(`${root}/${source}/seed-channels?${queryString(query)}`, signal),
   saveSeed: (source, input, id) => resource(`${root}/${source}/seed-channels${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   keywords: (source, query, signal) => requestPage(`${root}/${source}/keywords?${queryString(query)}`, signal),
@@ -90,6 +93,17 @@ const demo: ScraperApi = {
     let result = input;
     updateDemo(state => { const current = found(state.configs.find(c => c.source === input.source), 'SCRAPER_NOT_FOUND'); if (current.revision !== input.revision) throw new ApiError('CONFIG_REVISION_CONFLICT', 'The configuration changed. Load the latest revision to compare.'); result = { ...structuredClone(input), revision: input.revision + 1, updated_at: new Date().toISOString() }; state.configs = state.configs.map(c => c.source === input.source ? result : c); });
     return result;
+  },
+  saveSchedule: async (source, revision, schedule) => {
+    if (source === 'news' && schedule.target_scope === 'KEYWORDS') invalid('schedule.target_scope', 'News has no keyword targets; use ALL or SEEDS');
+    let result: ScraperConfig | undefined;
+    updateDemo(state => {
+      const current = found(state.configs.find(c => c.source === source), 'SCRAPER_NOT_FOUND');
+      if (current.revision !== revision) throw new ApiError('CONFIG_REVISION_CONFLICT', 'The configuration changed. Load the latest revision to compare.');
+      result = { ...current, schedule: structuredClone(schedule), revision: revision + 1, updated_at: new Date().toISOString() };
+      state.configs = state.configs.map(c => c.source === source ? result! : c);
+    });
+    return result!;
   },
   seeds: async (source, query) => demoPage(demoSnapshot().seeds.filter(s => s.source === source && (query['filter[is_active]'] === undefined || String(s.is_active) === query['filter[is_active]'])), query, 'display_name'),
   saveSeed: async (source, raw, id) => {

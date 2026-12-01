@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Gauge, Hourglass, Power, RefreshCw, RotateCcw, Save, SlidersHorizontal, Timer } from 'lucide-react';
+import { Gauge, Hourglass, RefreshCw, RotateCcw, Save, SlidersHorizontal, Timer } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { runScopeNames, type RunTargetScope, type RuntimeValues, type Schedule, type ScraperConfig, type Source } from '../../data/contracts';
 import { scraperApi } from '../../data/scraper-api';
 import { ApiError } from '../../data/client';
 import { configFingerprint, overrideInputs } from '../../lib/scraper-config';
-import { Button, CheckField, ErrorBox, Field, Notice, Panel, Time } from '../../components/ui';
+import { Button, ErrorBox, Field, Notice, Panel, Time } from '../../components/ui';
+import { ScheduleCard } from '../../components/schedule-card';
+import { useSummaries } from './hooks';
 import { fieldLabels, overrideFields, parseOverrides, validateSchedule } from '../../lib/validation';
 import { number } from '../../lib/format';
 import { CollectionOptions, overrideHint } from './collection-options';
@@ -30,25 +32,6 @@ function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode
   return <h3 className="section-label with-icon">{icon}{children}</h3>;
 }
 
-/** Edit local wall-clock schedules without claiming automatic execution exists. */
-export function ScheduleFields({ source, value, onChange }: { source: Source; value: Schedule; onChange: (value: Schedule) => void }) {
-  return <>
-    <CheckField label="Enable schedule" value={value.is_enabled} onChange={is_enabled => onChange({ ...value, is_enabled })}/>
-    <div className="form-grid">
-      <Field label="Timezone"><input value={value.timezone} onChange={e => onChange({ ...value, timezone: e.target.value })} required placeholder="Asia/Ho_Chi_Minh"/></Field>
-      <Field label="Daily anchor time"><input type="time" value={value.anchor_time} onChange={e => onChange({ ...value, anchor_time: e.target.value })} required/></Field>
-      <Field label="Interval (minutes)"><input type="number" min="1" step="1" value={value.interval_minutes} onChange={e => onChange({ ...value, interval_minutes: Number(e.target.value) })} required/></Field>
-      {/* News has no keyword search, so every scope it accepts polls the same seeds; like Run now, it gets no choice. */}
-      {source !== 'news' && <Field label="Collect targets">
-        <select value={value.target_scope ?? 'ALL'} onChange={e => onChange({ ...value, target_scope: e.target.value as RunTargetScope })}>
-          {(['ALL', 'SEEDS', 'KEYWORDS'] as const).map(scope => <option key={scope} value={scope}>{runScopeNames[scope]}</option>)}
-        </select>
-      </Field>}
-    </div>
-    {source === 'news' && <p className="body-copy">Scheduled News runs collect seed publishers and RSS feeds. Keyword collection is unavailable.</p>}
-  </>;
-}
-
 /** Display a runtime value, keeping the News "0 = unlimited" sentinel explicit. */
 function runtimeValue(value: number | boolean | undefined, field: string): string {
   return typeof value === 'boolean' ? (value ? 'On' : 'Off') : value === 0 && field === 'item_limit_per_feed' ? '0 (unlimited)' : number(value);
@@ -64,45 +47,105 @@ function OverrideFields({ fields, overrides, defaults, saved, onChange }: {
   </Field>)}</div>;
 }
 
-/** Keep local edits intact until an explicit save or conflict reconciliation. */
+/** Targets a scheduled run can collect, offered to sources with keyword search. */
+const scopeOptions = (['ALL', 'SEEDS', 'KEYWORDS'] as const).map(scope => ({ value: scope, label: runScopeNames[scope] }));
+
+/**
+ * Configuration tab of one scraper (plan v0.9 section 3.8): the schedule card with the scraper switch on top,
+ * then the runtime parameters. The switches save on click and the schedule times with the card's Save, through
+ * `PUT /schedule` or a config save of the stored values, so neither touches the parameter draft. The parameter
+ * form saves only parameters.
+ *
+ * @param config The configuration as loaded.
+ */
 export function ConfigForm({ config }: { config: ScraperConfig }) {
-  const { mode } = usePreferences(), client = useQueryClient();
-  const [baseline, setBaseline] = useState(() => structuredClone(config));
-  const [draft, setDraft] = useState(() => structuredClone(config)), [overrides, setOverrides] = useState<Record<string, string>>(() => overrideInputs(config)), [notice, setNotice] = useState('');
+  const { mode } = usePreferences(), client = useQueryClient(), summaries = useSummaries();
+  // The latest server copy; schedule and switch saves replace it.
+  const [saved, setSaved] = useState(() => structuredClone(config));
+  // Revision whose parameters the form's baseline holds. Own schedule saves keep the parameters, so they move it on.
+  const [paramsRevision, setParamsRevision] = useState(config.revision);
+  const [notice, setNotice] = useState('');
+  /** Take a configuration this page saved from `previous` and refresh lists that show it. */
+  function adopt(previous: ScraperConfig, next: ScraperConfig) {
+    setSaved(structuredClone(next));
+    setParamsRevision(revision => revision === previous.revision ? next.revision : revision);
+    void client.invalidateQueries({ queryKey: ['scraper', mode] });
+  }
+  /** After a conflict on a switch or schedule save, show the server copy so the next click uses its revision. */
+  async function reloadAfterConflict(error: unknown) {
+    if (!(error instanceof ApiError) || error.code !== 'CONFIG_REVISION_CONFLICT') return;
+    try { setSaved(await scraperApi(mode).config(config.source)); } catch (reloadError) { console.error('reload scraper config after conflict failed', { source: config.source, error: reloadError }); }
+  }
+  const schedule = useMutation({
+    mutationFn: (next: Schedule) => { validateSchedule(next); return scraperApi(mode).saveSchedule(config.source, saved.revision, next); },
+    onSuccess: next => { adopt(saved, next); setNotice(`Schedule saved as revision ${next.revision}.`); },
+    onError: error => { setNotice(''); void reloadAfterConflict(error); },
+  });
+  const enable = useMutation({
+    mutationFn: (is_enabled: boolean) => scraperApi(mode).saveConfig({ ...saved, is_enabled }),
+    onSuccess: next => { adopt(saved, next); setNotice(`Scraper ${next.is_enabled ? 'enabled' : 'disabled'} (revision ${next.revision}).`); },
+    onError: error => { setNotice(''); void reloadAfterConflict(error); },
+  });
+  const summary = summaries.data?.find(item => item.source === config.source);
+  const scope = config.source === 'news' ? undefined : { label: 'Collect targets', value: saved.schedule.target_scope ?? 'ALL', options: scopeOptions };
+  return <>
+    <ScheduleCard title="Collection schedule" busy={schedule.isPending || enable.isPending} error={schedule.error ?? enable.error}
+      description="Starts a run of the active targets at the first time each day, then every interval until midnight; the sequence restarts the next day."
+      schedule={{ enabled: saved.schedule.is_enabled, anchor_time: saved.schedule.anchor_time, interval_minutes: saved.schedule.interval_minutes, timezone: saved.schedule.timezone, next_run_at: summary?.next_run_at ?? null }}
+      switchLabel="Collection schedule on" offText="Off: no run starts on its own." scope={scope}
+      onToggle={is_enabled => { setNotice(''); schedule.mutate({ ...saved.schedule, is_enabled }); }}
+      onSave={edit => { setNotice(''); return schedule.mutateAsync({ ...saved.schedule, anchor_time: edit.anchor_time, interval_minutes: edit.interval_minutes, ...(scope ? { target_scope: edit.scope as RunTargetScope } : {}) }); }}>
+      {config.source === 'news' && <p className="body-copy">Scheduled News runs collect seed publishers and RSS feeds. Keyword collection is unavailable.</p>}
+      <div className="divider"/>
+      <div className="switch-row">
+        <label className="switch"><input type="checkbox" role="switch" aria-label="Enable scraper" checked={saved.is_enabled} disabled={enable.isPending || schedule.isPending} onChange={event => { setNotice(''); enable.mutate(event.target.checked); }}/><span aria-hidden="true"/>Enable scraper</label>
+        <span className="muted text-sm">A disabled scraper starts no run, manual or scheduled.</span>
+      </div>
+    </ScheduleCard>
+    {notice && <Notice success>{notice}</Notice>}
+    <ParametersForm source={config.source} saved={saved} revision={paramsRevision}
+      onSaved={next => { setSaved(structuredClone(next)); setParamsRevision(next.revision); void client.invalidateQueries({ queryKey: ['scraper', mode] }); }}
+      onAdoptLatest={latest => { setSaved(structuredClone(latest)); setParamsRevision(latest.revision); }}/>
+  </>;
+}
+
+/**
+ * Runtime parameter form; keeps local edits intact until an explicit save or conflict reconciliation.
+ *
+ * @param source Scraper source.
+ * @param saved Latest server copy; its enabled state and schedule are sent unchanged with the parameters.
+ * @param revision Revision the parameter baseline belongs to; a newer server change makes the save conflict.
+ * @param onSaved Receives the saved configuration.
+ * @param onAdoptLatest Receives the server configuration when the user keeps the draft over a newer revision.
+ */
+function ParametersForm({ source, saved, revision, onSaved, onAdoptLatest }: { source: Source; saved: ScraperConfig; revision: number; onSaved: (config: ScraperConfig) => void; onAdoptLatest: (config: ScraperConfig) => void }) {
+  const { mode } = usePreferences();
+  const [baseline, setBaseline] = useState<RuntimeValues | null>(() => saved.runtime_overrides), [overrides, setOverrides] = useState<Record<string, string>>(() => overrideInputs(saved)), [notice, setNotice] = useState('');
   const [latest, setLatest] = useState<ScraperConfig | null>(null), [reloadError, setReloadError] = useState<unknown>(null), [reloading, setReloading] = useState(false);
-  const runtime = useQuery({ queryKey: ['scraper', mode, 'runtime-config', config.source], queryFn: ({ signal }) => scraperApi(mode).runtimeConfig(config.source, signal), staleTime: 0, retry: false, refetchOnWindowFocus: false });
+  const runtime = useQuery({ queryKey: ['scraper', mode, 'runtime-config', source], queryFn: ({ signal }) => scraperApi(mode).runtimeConfig(source, signal), staleTime: 0, retry: false, refetchOnWindowFocus: false });
   let dirty = true;
-  try { dirty = configFingerprint({ ...draft, runtime_overrides: parseOverrides(config.source, overrides) }) !== configFingerprint(baseline); } catch (error) { if (!(error instanceof ApiError)) throw error; dirty = true; }
-  const save = useMutation({ mutationFn: () => { validateSchedule(draft.schedule); return scraperApi(mode).saveConfig({ ...draft, runtime_overrides: parseOverrides(config.source, overrides) }); }, onSuccess: saved => { setBaseline(structuredClone(saved)); setDraft(structuredClone(saved)); setOverrides(overrideInputs(saved)); setLatest(null); setNotice(`Saved revision ${saved.revision}.`); void client.invalidateQueries({ queryKey: ['scraper', mode] }); } });
+  try { dirty = configFingerprint({ ...saved, runtime_overrides: parseOverrides(source, overrides) }) !== configFingerprint({ ...saved, runtime_overrides: baseline }); } catch (error) { if (!(error instanceof ApiError)) throw error; dirty = true; }
+  const save = useMutation({ mutationFn: () => scraperApi(mode).saveConfig({ ...saved, revision, runtime_overrides: parseOverrides(source, overrides) }),
+    onSuccess: next => { setBaseline(next.runtime_overrides); setOverrides(overrideInputs(next)); setLatest(null); setNotice(`Saved revision ${next.revision}.`); onSaved(next); } });
   /** Discard unsaved edits and errors without changing the saved revision or defaults. */
-  function resetChanges() { setDraft(structuredClone(baseline)); setOverrides(overrideInputs(baseline)); setLatest(null); setReloadError(null); setNotice(''); save.reset(); }
+  function resetChanges() { setOverrides(overrideInputs({ ...saved, runtime_overrides: baseline })); setLatest(null); setReloadError(null); setNotice(''); save.reset(); }
   /** Fetch the current revision for comparison without replacing the local draft. */
-  async function loadLatest() { setReloading(true); setReloadError(null); try { setLatest(await scraperApi(mode).config(config.source)); } catch (error) { setReloadError(error); } finally { setReloading(false); } }
+  async function loadLatest() { setReloading(true); setReloadError(null); try { setLatest(await scraperApi(mode).config(source)); } catch (error) { setReloadError(error); } finally { setReloading(false); } }
   return <form onSubmit={event => { event.preventDefault(); if (!dirty || save.isPending) return; setNotice(''); save.mutate(); }}>
-    <div className="two-col">
-      <Panel title="Scraper configuration" description={`Revision ${draft.revision}`}>
-        <SectionTitle icon={<Power size={15}/>}>Status</SectionTitle>
-        <CheckField label="Enable scraper" value={draft.is_enabled} onChange={is_enabled => setDraft({ ...draft, is_enabled })}/>
-        <div className="divider"/>
-        <SectionTitle icon={<CalendarClock size={15}/>}>Collection schedule</SectionTitle>
-        <ScheduleFields source={config.source} value={draft.schedule} onChange={schedule => setDraft({ ...draft, schedule })}/>
-        <Notice>When the schedule is on, the server starts a run of the active targets in the selected scope at the anchor time and then every interval within the same local day; the sequence restarts at the next day's anchor. Anchor 00:00 with 360 minutes runs at 00:00, 06:00, 12:00 and 18:00.</Notice>
-        <p className="muted text-sm">Updated <Time value={baseline.updated_at}/></p>
-      </Panel>
-      <Panel title="Runtime overrides" description="Leave blank to use the scraper default. Applies from the next run." action={<Button variant="secondary" busy={runtime.isFetching} onClick={() => { void runtime.refetch(); }}><RefreshCw size={14}/>Refresh defaults</Button>}>
-        {runtime.isPending && <Notice>Loading scraper defaults…</Notice>}
-        <ErrorBox error={runtime.error} message="Could not read scraper defaults. Check the scraper connection and API version, then refresh defaults."/>
-        <CollectionOptions source={config.source} values={overrides} defaults={runtime.data?.defaults} saved={baseline.runtime_overrides} onChange={setOverrides}/>
-        {groupFields(overrideFields[config.source]).map(group => <div key={group.title} className="field-group">
-          <SectionTitle icon={group.icon}>{group.title}</SectionTitle>
-          <OverrideFields fields={group.fields} overrides={overrides} defaults={runtime.data?.defaults} saved={baseline.runtime_overrides} onChange={setOverrides}/>
-        </div>)}
-        <div className="row-actions">
-          <Button variant="ghost" disabled={save.isPending || Object.keys(overrides).length === 0} onClick={() => setOverrides({})}>Clear overrides</Button>
-          {runtime.data && <span className="muted text-sm">{mode === 'demo' ? 'Simulated defaults' : 'Defaults read from the scraper'} · <Time value={runtime.data.observed_at}/></span>}
-        </div>
-      </Panel>
-    </div>
+    <Panel title="Runtime parameters" description={`Leave blank to use the scraper default. Applies from the next run. Revision ${revision}.`} action={<Button variant="secondary" busy={runtime.isFetching} onClick={() => { void runtime.refetch(); }}><RefreshCw size={14}/>Refresh defaults</Button>}>
+      {runtime.isPending && <Notice>Loading scraper defaults…</Notice>}
+      <ErrorBox error={runtime.error} message="Could not read scraper defaults. Check the scraper connection and API version, then refresh defaults."/>
+      <CollectionOptions source={source} values={overrides} defaults={runtime.data?.defaults} saved={baseline} onChange={setOverrides}/>
+      {groupFields(overrideFields[source]).map(group => <div key={group.title} className="field-group">
+        <SectionTitle icon={group.icon}>{group.title}</SectionTitle>
+        <OverrideFields fields={group.fields} overrides={overrides} defaults={runtime.data?.defaults} saved={baseline} onChange={setOverrides}/>
+      </div>)}
+      <div className="row-actions">
+        <Button variant="ghost" disabled={save.isPending || Object.keys(overrides).length === 0} onClick={() => setOverrides({})}>Clear overrides</Button>
+        {runtime.data && <span className="muted text-sm">{mode === 'demo' ? 'Simulated defaults' : 'Defaults read from the scraper'} · <Time value={runtime.data.observed_at}/></span>}
+      </div>
+      <p className="muted text-sm">Updated <Time value={saved.updated_at}/></p>
+    </Panel>
     <ErrorBox error={save.error}/>
     {save.error instanceof ApiError && save.error.code === 'CONFIG_REVISION_CONFLICT' && <Panel title="Compare before saving again">
       <p className="body-copy">Your draft is preserved. Load the server configuration to review its current revision.</p>
@@ -110,16 +153,16 @@ export function ConfigForm({ config }: { config: ScraperConfig }) {
       <ErrorBox error={reloadError}/>
       {latest && <>
         <div className="comparison">
-          <div><strong>Your draft</strong><p>Revision {draft.revision} · {draft.is_enabled ? 'Enabled' : 'Disabled'}</p><p>{draft.schedule.anchor_time} / {draft.schedule.interval_minutes} minutes</p></div>
-          <div><strong>Server version</strong><p>Revision {latest.revision} · {latest.is_enabled ? 'Enabled' : 'Disabled'}</p><p>{latest.schedule.anchor_time} / {latest.schedule.interval_minutes} minutes</p></div>
+          <div><strong>Your draft</strong><p>Revision {revision}</p><p>{Object.keys(overrides).filter(key => overrides[key].trim()).length} overrides set</p></div>
+          <div><strong>Server version</strong><p>Revision {latest.revision} · {latest.is_enabled ? 'Enabled' : 'Disabled'}</p><p>{Object.keys(latest.runtime_overrides ?? {}).length} overrides saved</p></div>
         </div>
-        <Button onClick={() => { setBaseline(structuredClone(latest)); setDraft({ ...draft, revision: latest.revision }); save.reset(); setNotice('The latest revision has been loaded. Your form values are unchanged. Save to apply your draft.'); }}>Keep draft and use latest revision</Button>
+        <Button onClick={() => { setBaseline(latest.runtime_overrides); onAdoptLatest(latest); save.reset(); setNotice('The latest revision has been loaded. Your form values are unchanged. Save to apply your draft.'); }}>Keep draft and use latest revision</Button>
       </>}
     </Panel>}
     {notice && <Notice success>{notice}</Notice>}
     <div className="form-actions">
       <Button variant="secondary" disabled={(!dirty && !save.error) || save.isPending || reloading} onClick={resetChanges}><RotateCcw size={15}/>Reset changes</Button>
-      <Button type="submit" disabled={!dirty || reloading} busy={save.isPending}><Save size={15}/>Save configuration</Button>
+      <Button type="submit" disabled={!dirty || reloading} busy={save.isPending}><Save size={15}/>Save parameters</Button>
     </div>
   </form>;
 }
