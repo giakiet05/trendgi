@@ -78,3 +78,16 @@ Bảng dưới gồm % kỳ vọng đạt, số nhãn đạt đủ, ARI, và đ�
   - 03/11: bầu cử Mỹ (87), trốn trại A2 (86) > hiến tạng (58).
 
   Thứ hạng khớp các sự kiện có nhãn đang nổi ở từng mốc, nên chưa chỉnh trọng số. Hiến tạng luôn có mặt vì đây là sự kiện dài nhiều sóng.
+
+## Series base chạy lại với tham số như v07r8 (`bt-66k-v08-base2`, 01/12)
+
+- Cùng code và cửa sổ với `bt-66k-v08-base`. Lần này series override đúng 4 giá trị bị lệch về như v07r8: `topic_guard_min_items` 30, `topic_join_min_overlap` 0,5, `topic_join_min_cos` 0,4, `general_end_analyses` 2. Riêng `keyword_review_mode` ép về MANUAL.
+- **Kết quả trùng `bt-66k-v07r8` ở mọi số đo:**
+  - 35/55 kỳ vọng đạt (63,64%), 4/14 nhãn đạt đủ;
+  - 0 dương tính giả trên 12 trend;
+  - ARI 0,7547, NMI 0,7977;
+  - từng nhãn cùng độ phủ, độ thuần, số mảnh và độ trễ.
+- **Không tốn token LLM:** 562 lượt phân tích topic và 41 lượt phân tích trend đều trúng cache.
+- **Kết luận:**
+  - Code v0.8 (parts, recipe `v3`, tham số giảm chiều/burst ở mặc định, TrendScore mới) không làm đổi kết quả gom cụm và phát hiện so với v0.7.
+  - Mức ARI 0,600 của `bt-66k-v08-base` hoàn toàn do config local lệch.
