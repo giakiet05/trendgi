@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from openai.lib._pydantic import to_strict_json_schema
@@ -29,7 +30,12 @@ from trend_processor.steps.analyze_topics import (
     needs_analysis,
     proposes_keywords,
 )
-from trend_processor.storage.processing import proposal_id
+from trend_processor.storage.processing import (
+    KEYWORD_PROPOSALS,
+    SCRAPER_KEYWORDS,
+    proposal_id,
+    propose_keywords,
+)
 
 ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "4000",
        "LLM_TIMEOUT_SECONDS": "120", "LLM_REANALYZE_JACCARD": "0.7", "LLM_INCOHERENT_FLAG_MIN": "0.5"}
@@ -240,6 +246,47 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(proposal_id("bão yagi"), proposal_id("bão yagi"))
         self.assertNotEqual(proposal_id("bão yagi"), proposal_id("bão yagi 2"))
         self.assertEqual(proposal_id("bão yagi")[14], "5")
+
+    def test_proposals_keep_the_run_namespace(self) -> None:
+        """Live runs store namespace None and backtest series their own, so only live proposals reach the queue (ADR-0038)."""
+
+        db = FakeProposalDatabase(crawled={"giá vàng"})
+        created_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        live = propose_keywords(db, topic_id="t1", topic_name="Bão", coherence="COHERENT", queries=["bão yagi", "giá vàng"],
+                                run_id="r1", namespace=None, created_at=created_at)
+        backtest = propose_keywords(db, topic_id="t2", topic_name="Lũ", coherence="COHERENT", queries=["lũ quét"],
+                                    run_id="r2", namespace="bt-series", created_at=created_at)
+        self.assertEqual((live, backtest), (1, 1))
+        self.assertEqual(db.proposals[proposal_id("bão yagi")]["namespace"], None)
+        self.assertEqual(db.proposals[proposal_id("lũ quét")]["namespace"], "bt-series")
+        self.assertNotIn(proposal_id("giá vàng"), db.proposals)
+
+
+class FakeProposalDatabase:
+    """Minimal `scraper_keywords` and `keyword_proposals` stand-in for `propose_keywords`."""
+
+    def __init__(self, crawled: set[str]) -> None:
+        """Store the crawled queries and an empty proposal map."""
+
+        self.crawled = crawled
+        self.proposals: dict[str, dict] = {}
+
+    def __getitem__(self, name: str) -> SimpleNamespace:
+        """Return the fake collection of one name."""
+
+        if name == SCRAPER_KEYWORDS:
+            return SimpleNamespace(find=lambda query, projection: [{"query": q} for q in query["query"]["$in"] if q in self.crawled])
+        if name == KEYWORD_PROPOSALS:
+            return SimpleNamespace(update_one=self._upsert)
+        raise KeyError(name)
+
+    def _upsert(self, query: dict, update: dict, upsert: bool) -> SimpleNamespace:
+        """Insert `$setOnInsert` when the ID is new, like a Mongo upsert."""
+
+        if query["_id"] in self.proposals:
+            return SimpleNamespace(upserted_id=None)
+        self.proposals[query["_id"]] = update["$setOnInsert"]
+        return SimpleNamespace(upserted_id=query["_id"])
 
 
 if __name__ == "__main__":

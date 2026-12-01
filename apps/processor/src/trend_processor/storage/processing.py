@@ -111,7 +111,7 @@ def proposal_id(query: str) -> str:
 
 
 def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coherence: str, queries: Sequence[str],
-                     run_id: str, created_at: datetime) -> int:
+                     run_id: str, namespace: str | None, created_at: datetime) -> int:
     """Insert PENDING keyword proposals for queries that are neither crawled nor proposed before.
 
     Args:
@@ -121,6 +121,8 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
         coherence: Coherence level of the topic.
         queries: Normalized search queries.
         run_id: Run that produced them.
+        namespace: Topic namespace of the run; a backtest series stores its own, live data stores None. Only live
+            proposals can be approved (ADR-0038).
         created_at: Creation time.
 
     Returns:
@@ -138,7 +140,7 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
         if query in crawled:
             continue
         document = {"topic_id": topic_id, "query": query, "status": "PENDING", "topic_name": topic_name, "coherence": coherence,
-                    "created_by_run_id": run_id, "created_at": created_at, "revision": 0}
+                    "created_by_run_id": run_id, "namespace": namespace, "created_at": created_at, "revision": 0}
         try:
             result = db[KEYWORD_PROPOSALS].update_one({"_id": proposal_id(query)}, {"$setOnInsert": document}, upsert=True)
         except DuplicateKeyError:
