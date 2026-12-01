@@ -32,8 +32,11 @@ Mỗi dòng là một thí nghiệm đã chấm bằng bộ nhãn trend `trend-l
 | 26/11/2026 | `bt-66k-v07r8` | mốc: join overlap 0,5, join cos 0,4, guard 30/0,3, GENERAL×2 | 63,64 | 4/14 | 0,7547 | 0/12 | Mốc v0.7 | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v07r8.json), [báo cáo](trend-detection/reports/backtest-v07r8/REPORT.md) |
 | 01/12/2026 | `bt-66k-v08-base` | code v0.8; config local lệch: guard 0, join overlap 0, join cos 0,5, GENERAL×1 | 63,64 | 4/14 | 0,5996 | 1/13 | ARI thấp do config lệch, không do code | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-base.json) |
 | 01/12/2026 | `bt-66k-v08-base2` | code v0.8; override về đúng tham số v07r8 | 63,64 | 4/14 | 0,7547 | 0/12 | Trùng v07r8 mọi số đo: code v0.8 không đổi kết quả | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-base2.json) |
+| 01/12/2026 | `bt-66k-v08-notx-r2` | như base2, recipe `v3-notx` (bỏ transcript) | 63,64 | 4/14 | **0,8324** | 4/14 | ARI +0,078 nhưng 4 trend ngoài bộ nhãn; luật từ chối. Tốn 2,6M input token LLM | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-notx-r2.json) |
 
-Ba series này không tốn token LLM, vì mọi lượt phân tích đều trúng `llm_analysis_cache`.
+- Ba series đầu không tốn token LLM, vì mọi lượt phân tích đều trúng `llm_analysis_cache`.
+- `bt-66k-v08-notx-r2` tốn 2,60M input và 0,31M output token (563 lượt phân tích topic, 52 lượt phân tích trend). Đổi recipe làm thành viên topic thay đổi, nên bằng chứng gửi LLM khác và cache trượt.
+- `bt-66k-v08-notx` (lần chạy đầu) không có trong bảng: document local chưa có `parts`, nên 59 run chọn 0 bài mà vẫn báo COMPLETED. Lỗi này đã sửa thành lỗi `DOCUMENTS_MISSING_PARTS` (PR #113).
 
 ## Lab v0.8 (nội dung embed, giảm chiều, burst pass)
 
