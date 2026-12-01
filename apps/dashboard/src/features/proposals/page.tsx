@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Check, RefreshCw, X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { ApiError } from '../../data/client';
-import { keywordSources, sourceNames, type KeywordProposal, type KeywordSource, type ProposalStatus } from '../../data/contracts';
+import { keywordSources, sourceNames, type KeywordProposal, type KeywordSource, type ProposalReview, type ProposalStatus } from '../../data/contracts';
 
 /** Facebook keywords run through a rate-limited web search, so they are opt-in per proposal. */
 const defaultProposalSources: KeywordSource[] = keywordSources.filter(source => source !== 'facebook');
@@ -12,8 +12,12 @@ import { proposalApi } from '../../data/proposal-api';
 import { Badge, Button, Empty, ErrorBox, Field, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
 import { pageNumber } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
+import { KeywordPolicyPanel } from './policy';
 
-const statuses: ProposalStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
+const statuses: ProposalStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'];
+
+/** Readable expiry reasons of proposals the sweep closed (ADR-0033). */
+const expiredReasons: Record<string, string> = { TTL: 'Not decided in time', TOPIC_INACTIVE: 'Topic no longer active', SUPERSEDED: 'Replaced by a newer analysis' };
 
 /**
  * Admin review of keyword proposals: ANALYZE_TOPICS proposes search queries for coherent event topics,
@@ -22,14 +26,15 @@ const statuses: ProposalStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
 export function KeywordProposalsPage() {
   const { mode } = usePreferences(), filters = useFilters(), [notice, setNotice] = useState('');
   const status = (statuses as string[]).includes(filters.params.get('status') || '') ? filters.params.get('status')! : filters.params.get('status') === 'ALL' ? '' : 'PENDING';
-  const options = { 'filter[status]': status || undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 20 };
+  // Pending proposals come best LLM score first (LLM_ASSISTED mode, ADR-0034); unreviewed ones keep the newest-first order.
+  const options = { 'filter[status]': status || undefined, sort: status === 'PENDING' ? '-review_score' : undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 20 };
   const query = useQuery({ queryKey: ['proposals', mode, options], queryFn: ({ signal }) => proposalApi(mode).list(options, signal) });
   return <>
     <PageHeading title="Keyword proposals" description="Search queries the LLM proposed from coherent event topics. Approved queries become active scraper keywords for the chosen sources; rejected queries are never proposed again."
       action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>Refresh</Button>}/>
     <Panel>
       <div className="filters"><Field label="Status"><select value={status || 'ALL'} onChange={event => { setNotice(''); filters.set('status', event.target.value === 'PENDING' ? '' : event.target.value); }}>
-        <option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="ALL">All</option>
+        <option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="EXPIRED">Expired</option><option value="ALL">All</option>
       </select></Field></div>
       {notice && <Notice success>{notice}</Notice>}
       <QueryState query={query}>{query.data && <>
@@ -40,7 +45,17 @@ export function KeywordProposalsPage() {
         <Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/>
       </>}</QueryState>
     </Panel>
+    <KeywordPolicyPanel/>
   </>;
+}
+
+/** The LLM's recommendation under a proposal: decision, score and reason. */
+export function ReviewNote({ review }: { review: ProposalReview }) {
+  const failed = (Object.entries(review.flags) as [string, boolean][]).filter(([, ok]) => !ok).map(([name]) => name);
+  return <span className="review-note block">
+    <Badge value={review.decision === 'APPROVE' ? 'READY' : 'INACTIVE'}>LLM {review.decision === 'APPROVE' ? 'suggests approve' : 'suggests reject'}{review.score !== null ? ` · ${review.score}` : ''}</Badge>
+    <small className="block muted">{review.reason}{failed.length ? ` (not ${failed.join(', ')})` : ''}</small>
+  </span>;
 }
 
 /** One proposal: pending rows choose sources and decide; decided rows show the outcome. */
@@ -57,7 +72,7 @@ function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDec
     onError: error => { if (error instanceof ApiError && error.code === 'KEYWORD_PROPOSAL_CONFLICT') settle(); } });
   const busy = approve.isPending || reject.isPending, pending = proposal.status === 'PENDING';
   return <tr>
-    <td><strong className="record-title">{proposal.query}</strong><small>Coherence: {proposal.coherence.toLowerCase()}</small></td>
+    <td><strong className="record-title">{proposal.query}</strong><small>Coherence: {proposal.coherence.toLowerCase()}</small>{proposal.review && <ReviewNote review={proposal.review}/>}</td>
     <td><Link className="text-link" to={`/admin/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link></td>
     <td className="muted nowrap"><Time value={proposal.created_at}/></td>
     <td>{pending
@@ -72,7 +87,7 @@ function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDec
           <Button busy={approve.isPending} disabled={busy || chosen.length === 0} aria-label={`Approve ${proposal.query}`} onClick={() => { onDecided(''); approve.mutate(); }}><Check size={15}/>Approve</Button>
           <Button variant="secondary" busy={reject.isPending} disabled={busy} aria-label={`Reject ${proposal.query}`} onClick={() => { onDecided(''); reject.mutate(); }}><X size={15}/>Reject</Button>
         </div>
-      : <><Badge value={proposal.status}/><small className="block muted"><Time value={proposal.decided_at}/></small></>}
+      : <><Badge value={proposal.status}/>{proposal.expired_reason && <small className="block muted">{expiredReasons[proposal.expired_reason] ?? proposal.expired_reason}</small>}<small className="block muted"><Time value={proposal.decided_at}/></small></>}
       <ErrorBox error={approve.error ?? reject.error}/>
     </td>
   </tr>;

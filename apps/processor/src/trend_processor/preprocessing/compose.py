@@ -241,3 +241,162 @@ def _missing_hashtags(tags: list[str], existing: str) -> list[str]:
         if not present and hashtag not in missing:
             missing.append(hashtag)
     return missing
+
+
+@dataclass(frozen=True)
+class CleanParts:
+    """Every content part of a document, cleaned by the v3 rules but neither deduplicated nor cut (ADR-0035).
+
+    Processing joins them with a compose recipe (`compose_parts`). Cleaning is fixed here, so a recipe only
+    chooses parts and caps; the default recipe reproduces `analysis_text` of document v3 character for character.
+
+    Attributes:
+        title: Cleaned title, or None.
+        text: Cleaned body (YouTube boilerplate lines dropped), or None.
+        transcript: Cleaned transcript (subtitle cues and repeated lines removed), or None.
+        ocr: Cleaned OCR text, or None.
+        hashtags: Observed tags as hashtags in order, without duplicates and boilerplate tags.
+        sources: Observation ID of each part (`tags` included).
+        removed_hashtags: Boilerplate hashtags removed from any part, without `#`.
+        removed_lines: Boilerplate description lines removed.
+    """
+
+    title: str | None = None
+    text: str | None = None
+    transcript: str | None = None
+    ocr: str | None = None
+    hashtags: tuple[str, ...] = ()
+    sources: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    removed_hashtags: tuple[str, ...] = ()
+    removed_lines: int = 0
+
+    def get(self, name: str) -> str | None:
+        """Return a text part by name (`tags` is joined by spaces)."""
+
+        if name == "tags":
+            return " ".join(self.hashtags) or None
+        return getattr(self, name)
+
+    def to_document(self) -> dict:
+        """Return the stored shape (`item_documents.parts`)."""
+
+        return {"title": self.title, "text": self.text, "transcript": self.transcript, "ocr": self.ocr,
+                "hashtags": list(self.hashtags), "sources": dict(self.sources)}
+
+    @classmethod
+    def from_document(cls, data: Mapping[str, object]) -> CleanParts:
+        """Rebuild parts from `item_documents.parts`."""
+
+        return cls(title=data.get("title"), text=data.get("text"), transcript=data.get("transcript"), ocr=data.get("ocr"),
+                   hashtags=tuple(data.get("hashtags") or ()), sources=MappingProxyType(dict(data.get("sources") or {})))
+
+
+def clean_parts(
+    *,
+    title: str | None,
+    body: str | None,
+    tags: list[str] | None,
+    observation_id: str,
+    transcript: str | None = None,
+    transcript_observation_id: str | None = None,
+    drop_hashtags: frozenset[str] = frozenset(),
+    source: str | None = None,
+    ocr: str | None = None,
+) -> CleanParts:
+    """Clean every part with the v3 rules and keep them apart.
+
+    Args:
+        title: Raw `content.title`.
+        body: Raw `content.text`.
+        tags: Raw `content.tags`.
+        observation_id: Observation providing title, text and tags.
+        transcript: Successful transcript text, possibly from an older observation.
+        transcript_observation_id: Observation providing the transcript.
+        drop_hashtags: Case-folded boilerplate hashtags (without `#`) to remove.
+        source: Platform of the observation; boilerplate removal applies to YouTube only.
+        ocr: Text read from the item's images, when OCR ran.
+
+    Returns:
+        Cleaned parts with their provenance.
+    """
+
+    options = VERSION_OPTIONS["v3"]
+    values: dict[str, str | None] = {}
+    sources: dict[str, str] = {}
+    removed: list[str] = []
+    removed_lines = 0
+    for name, value, source_id in (("title", title, observation_id), ("text", body, observation_id),
+                                   ("transcript", transcript, transcript_observation_id or observation_id),
+                                   ("ocr", ocr, observation_id)):
+        if not value:
+            continue
+        normalized, dropped = strip_hashtags(normalize_text(value, is_html=name in HTML_TEXT_PARTS), drop_hashtags)
+        removed.extend(tag for tag in dropped if tag not in removed)
+        if options.clean_transcript and name == "transcript":
+            normalized = clean_transcript(normalized)
+        if name == "ocr":
+            normalized = clean_ocr(normalized)
+        if options.drop_boilerplate and name == "text" and source == "youtube":
+            normalized, lines = drop_boilerplate_lines(normalized)
+            removed_lines += lines
+        if normalized:
+            values[name], sources[name] = normalized, source_id
+    hashtags: list[str] = []
+    for tag in tags or []:
+        tag = normalize_text(tag).lstrip("#")
+        if not tag:
+            continue
+        if tag.casefold() in drop_hashtags:
+            if tag.casefold() not in removed:
+                removed.append(tag.casefold())
+            continue
+        if "#" + tag not in hashtags:
+            hashtags.append("#" + tag)
+    if hashtags:
+        sources["tags"] = observation_id
+    return CleanParts(title=values.get("title"), text=values.get("text"), transcript=values.get("transcript"), ocr=values.get("ocr"),
+                      hashtags=tuple(hashtags), sources=MappingProxyType(sources), removed_hashtags=tuple(removed),
+                      removed_lines=removed_lines)
+
+
+def compose_parts(parts: CleanParts, include: tuple[str, ...], part_chars: Mapping[str, int], total_chars: int | None,
+                  skip: frozenset[str] = frozenset()) -> ComposedText:
+    """Join cleaned parts the way `compose_text` does: dedupe, cut to caps and budget, then add missing hashtags.
+
+    Args:
+        parts: Cleaned parts of one document.
+        include: Parts to join, in output order (`tags` last when present).
+        part_chars: Character cap per part.
+        total_chars: Character budget of the whole text, or None.
+        skip: Parts left out for this document only (the recipe's similarity gate).
+
+    Returns:
+        Composed text and its part provenance; hashtag and boilerplate removals come from `parts`.
+    """
+
+    normalized_parts: list[str] = []
+    texts: list[str] = []
+    included: list[TextPart] = []
+    remaining = total_chars
+    for name in include:
+        if name == "tags" or name in skip:
+            continue
+        value = parts.get(name)
+        if not value or value in normalized_parts:
+            continue
+        normalized_parts.append(value)
+        piece, truncated = _fit(value, part_chars.get(name), remaining)
+        if piece:
+            texts.append(piece)
+            included.append(TextPart(name, parts.sources.get(name, ""), len(piece), truncated))
+            remaining = None if remaining is None else remaining - len(piece) - 1
+    if "tags" in include and "tags" not in skip:
+        joined = "\n".join(normalized_parts).casefold()
+        # Whole-hashtag match so "#vang" does not count as present inside "#vangbac".
+        hashtags = [tag for tag in parts.hashtags if not re.search(r"(?<!\w)" + re.escape(tag.casefold()) + r"(?!\w)", joined)]
+        if hashtags:
+            piece, truncated = _fit(" ".join(hashtags), part_chars.get("tags"), remaining)
+            if piece:
+                texts.append(piece)
+                included.append(TextPart("tags", parts.sources.get("tags", ""), len(piece), truncated))
+    return ComposedText("\n".join(texts), tuple(included), parts.removed_hashtags, parts.removed_lines)

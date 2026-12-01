@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from trend_contracts import Source
+from trend_contracts.compose_recipes import load_recipes
 from trend_contracts.embedding_profiles import load_profiles
 
 
@@ -107,19 +108,34 @@ class ScoreParameters(Closed):
     w_b: float | None = Field(default=None, ge=0)
     w_v: float | None = Field(default=None, ge=0)
     w_s: float | None = Field(default=None, ge=0)
+    # Ranking components of plan v0.8 3.5: platform coverage C and engagement E (scale k_e). With w_c and w_e unset
+    # the v0.2 score of B, V and S is kept.
+    k_e: float | None = Field(default=None, gt=0)
+    w_c: float | None = Field(default=None, ge=0)
+    w_e: float | None = Field(default=None, ge=0)
 
     @property
     def complete(self) -> bool:
-        """Return True when every parameter is set."""
+        """Return True when every parameter of the v0.2 score is set."""
 
-        return all(getattr(self, name) is not None for name in type(self).model_fields)
+        return all(getattr(self, name) is not None for name in ("n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"))
+
+    @property
+    def extended(self) -> bool:
+        """Return True when coverage and engagement take part in the score."""
+
+        return self.complete and all(value is not None for value in (self.k_e, self.w_c, self.w_e))
 
     @model_validator(mode="after")
     def _weights(self) -> ScoreParameters:
         """Require weights summing to 1 once all of them are set."""
 
         weights = (self.w_b, self.w_v, self.w_s)
-        if all(weight is not None for weight in weights) and abs(sum(weights) - 1) > 1e-6:
+        extra = (self.w_c, self.w_e)
+        if all(weight is not None for weight in weights + extra):
+            if abs(sum(weights + extra) - 1) > 1e-6:
+                raise ValueError("w_b + w_v + w_s + w_c + w_e must equal 1")
+        elif all(weight is not None for weight in weights) and abs(sum(weights) - 1) > 1e-6:
             raise ValueError("w_b + w_v + w_s must equal 1")
         return self
 
@@ -176,6 +192,13 @@ class DetectionParameters(Closed):
     # Under "block", an open trend ends once its topic's latest analyses were GENERAL this many times in a
     # row; 1 ends it at the first one. The LLM scope flips back and forth (v0.7 round 1), so 2 waits for one confirmation.
     general_end_analyses: int = Field(default=1, ge=1, strict=True)
+    # When a topic counts as a container (GENERAL before its trend opened, ADR-0027), so that its trend ends at the
+    # first GENERAL again. "latest" trusts the latest analysis before opening; "confident" also needs that GENERAL
+    # with probability >= `container_min_probability` or `container_min_streak` GENERAL analyses in a row, because a
+    # scope flip near the threshold made Halloween a container in bt-66k-v07r8 (plan v0.8 V8).
+    container_rule: Literal["latest", "confident"] = "latest"
+    container_min_probability: float = Field(default=0.7, gt=0, le=1)
+    container_min_streak: int = Field(default=2, ge=1, strict=True)
     # Window lengths counted at each evaluation; empty uses the trend window. Several = detect if any detects.
     windows_hours: tuple[int, ...] = ()
 
@@ -225,14 +248,37 @@ class ProcessingParameters(Closed):
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Named encoder from trend_contracts/embedding_profiles.json (plan v0.8 3.18); None keeps the worker default.
     embedding_profile: str | None = Field(default=None, min_length=1)
+    # Named compose recipe from trend_contracts/compose_recipes.json (plan v0.8 3.19, ADR-0035); None keeps the default.
+    compose_recipe: str | None = Field(default=None, min_length=1)
+    # MANUAL: admins decide keyword proposals alone. LLM_ASSISTED: ANALYZE_TOPICS scores new proposals for them
+    # (plan v0.8 3.7, ADR-0034).
+    keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
     # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.
     cluster_selection_method: Literal["eom", "leaf"] | None = None
+    # Dimension reduction before HDBSCAN (plan v0.8 3.3): UMAP to `umap_components` dimensions (default), PCA to
+    # `umap_components` dimensions, or none (HDBSCAN on the normalized embeddings). None keeps UMAP.
+    reduction: Literal["umap", "pca", "none"] | None = None
+    # Burst pass (plan v0.8 3.4, ADR-0036): a second HDBSCAN over outliers plus the last `burst_window_hours` of
+    # documents with min_cluster_size = clamp(burst_alpha x documents in that window, 15, 40), so a small event
+    # that bursts within a day gets its own cluster. Off unless "on".
+    burst_mode: Literal["off", "on"] = "off"
+    burst_alpha: float = Field(default=0.01, gt=0, le=1)
+    burst_window_hours: int = Field(default=48, ge=1, le=168)
     score: ScoreParameters
     lifecycle: LifecycleParameters
     # Runs created before v0.3 carry no detection block; they get the plan's starting values.
     detection: DetectionParameters = Field(default_factory=DetectionParameters)
+
+    @field_validator("compose_recipe")
+    @classmethod
+    def _known_recipe(cls, value: str | None) -> str | None:
+        """Reject a recipe the shipped catalogue does not define, before any step runs."""
+
+        if value is not None and value not in load_recipes().recipes:
+            raise ValueError(f"unknown compose recipe {value!r}; known: {', '.join(sorted(load_recipes().recipes))}")
+        return value
 
     @field_validator("embedding_profile")
     @classmethod

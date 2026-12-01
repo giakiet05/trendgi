@@ -1,0 +1,13 @@
+trend_id,title,expect,status,scope_before_open,container_confident,stored_close_hours,min_story_cos,general,general-confident,cos<0.5x1,cos<0.5x1+general,cos<0.5x2,cos<0.5x2+general,cos<0.6x1,cos<0.6x1+general,cos<0.6x2,cos<0.6x2+general,cos<0.7x1,cos<0.7x1+general,cos<0.7x2,cos<0.7x2+general,cos<0.8x1,cos<0.8x1+general,cos<0.8x2,cos<0.8x2+general
+fafa62d6-d444-519b-a756-42c99e347867,Tranh cãi đề xuất lấy ý kiến trẻ em về hiến tạng,,FALLING,NEW,False,,0.9589434862136841,,,,,,,,,,,,,,,,,,
+139cacf1-6b7b-5d89-b0f1-e500bad1399e,iPhone Duo màn hình gập mở bán tại Việt Nam,live,ENDED,EVENT,False,42.0,0.9963378310203552,,,,,,,,,,,,,,,,,,
+a39b11a5-4b69-5c26-aa93-9b1cfcdcb600,Concert BIGBANG tại sân Mỹ Đình,live,ENDED,EVENT,False,18.0,0.5810188055038452,,,,,,,12.0,12.0,18.0,18.0,6.0,6.0,12.0,12.0,6.0,6.0,12.0,12.0
+a86afc32-b17b-54ce-b6d8-9745764c74fc,BIGBANG World Tour tại Mỹ Đình,live,DISMISSED,NEW,False,24.0,0.976345419883728,,,,,,,,,,,,,,,,,,
+5efb409d-1ba4-53b2-9ba9-8de9711670bc,Concert BIGBANG tại Hà Nội,live,ENDED,NEW,False,42.0,0.9897127151489258,,,,,,,,,,,,,,,,,,
+9e711a2b-b699-59d5-b90f-85e237ca46ba,Săn và sang nhượng vé BIGBANG tại Hà Nội,live,ENDED,NEW,False,36.0,0.9980438947677612,,,,,,,,,,,,,,,,,,
+37598ea2-7d48-5b5c-9c61-7196693b4bbd,Lễ hội Halloween tại phố Nguyễn Huệ và Bùi Viện,live,ENDED,GENERAL,True,42.0,0.9922654032707214,,,,,,,,,,,,,,,,,,
+cceb1092-6084-5cd7-8f74-d7afc3e3dfab,Chung kết Đường lên đỉnh Olympia 2026,live,ENDED,EVENT,False,54.0,0.965010404586792,,,,,,,,,,,,,,,,,,
+0fb9b479-fa14-5d7a-b6c4-5a740f5c2310,Bầu cử giữa nhiệm kỳ Mỹ và cuộc đua kiểm soát Quốc hội,,PEAKED,NEW,False,,0.9892666935920715,,,,,,,,,,,,,,,,,,
+5bdd08cc-2472-53d1-a26b-3b9a2b6efe13,Truy bắt phạm nhân trốn Trại giam A2,,PEAKED,EVENT,False,,0.9944844245910645,,,,,,,,,,,,,,,,,,
+21e96a6f-e8c0-5564-8a81-ff8d83c5229e,Lương thưởng Tết 2027 và lao động ECCO,close,ENDED,GENERAL,True,18.0,0.983635425567627,18.0,18.0,,18.0,,18.0,,18.0,,18.0,,18.0,,18.0,,18.0,,18.0
+73d8cfe5-64c3-50a4-96fc-7000db247c6d,Chuyến thăm Việt Nam của Chủ tịch Quốc hội Lào,,PEAKED,EVENT,False,,0.9869078993797302,,,,,,,,,,,,,,,,,,

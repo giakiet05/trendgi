@@ -43,12 +43,15 @@ from trend_processor.processing.signals import (
     Member,
     TopicSignals,
     compute_signals,
+    episode_signals,
     lifecycle_shares,
     share_between,
     window_index,
 )
+from trend_processor.processing.topic_status import ARCHIVED, topic_status
 from trend_processor.steps.base import StepContext, StepResult
-from trend_processor.storage.mongo import connect
+from trend_processor.storage.mongo import OBSERVATIONS, connect
+from trend_processor.storage.observations import latest_interactions
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
     RUN_DOCUMENTS,
@@ -60,11 +63,19 @@ from trend_processor.storage.processing import (
     collection_start,
     item_channels,
 )
-from trend_processor.worker.schemas import JobInput, ProcessingParameters
+from trend_processor.worker.schemas import (
+    DetectionParameters,
+    JobInput,
+    ProcessingParameters,
+)
 
 logger = logging.getLogger("trend_processor.steps.evaluate_trends")
 OBSERVATION_NAMESPACE = uuid.UUID("0f9a7d42-6c1b-4f3e-8a55-3d2c1b0e9f74")
 EVIDENCE_DOCUMENTS = 10
+# Topic representatives outside the episode kept as background for the trend analysis.
+EVIDENCE_CONTEXT = 2
+# At most this many episode posts per channel, so one prolific page does not fill the evidence.
+EVIDENCE_PER_CHANNEL = 2
 
 
 def observation_id(run_id: str, subject_id: str) -> str:
@@ -86,6 +97,9 @@ class TrendState:
         lifecycle: Lifecycle v2 state before this run; None for a trend that never ran v2.
         scope_before_open: Topic scope analyzed before the trend opened (`GENERAL` marks a container topic,
             ADR-0027); None when the topic was new or the trend predates the field.
+        container_at_open: Whether the topic counted as a container when the trend opened, under the run's
+            `container_rule`; None on trends that predate the field, which fall back to `scope_before_open`.
+        latest_score: Stored TrendScore fields before this run; kept when the topic has no documents in this run.
     """
 
     id: str
@@ -95,6 +109,16 @@ class TrendState:
     created_at: datetime | None = None
     lifecycle: LifecycleState | None = None
     scope_before_open: str | None = None
+    container_at_open: bool | None = None
+    latest_score: dict | None = None
+
+    @property
+    def container(self) -> bool:
+        """Whether the trend opened inside a container topic; older trends use the raw scope before opening."""
+
+        if self.container_at_open is not None:
+            return self.container_at_open
+        return self.scope_before_open == GENERAL_SCOPE
 
 
 def trends_before_run(db: Database, run_id: str, namespace: str | None = None
@@ -131,7 +155,7 @@ def trends_before_run(db: Database, run_id: str, namespace: str | None = None
         streak = row["inactive_streak_before"] if mine else row.get("inactive_streak", 0)
         lifecycle = LifecycleState.from_document((row.get("lifecycle_before") or {}) if mine else row)
         state = TrendState(row["_id"], row["topic_id"], status, streak, _aware(row.get("created_at")), lifecycle,
-                           row.get("scope_before_open"))
+                           row.get("scope_before_open"), row.get("container_at_open"), row.get("latest_score"))
         if status in OPEN_TREND_STATUSES:
             open_by_topic[row["topic_id"]] = state
         elif status in CLOSED_TREND_STATUSES:
@@ -189,21 +213,67 @@ def general_streak(scopes: list[str | None]) -> int:
     return streak
 
 
-def scope_before(db: Database, topic_id: str, evaluated_at: datetime) -> str | None:
-    """Return the topic's latest analyzed scope before T, ignoring analyses written by this run.
+def analyses_before(db: Database, topic_id: str, evaluated_at: datetime, limit: int) -> list[dict]:
+    """Return the topic's latest analyses before T, newest first, ignoring analyses written by this run.
 
     Args:
         db: Processor database.
         topic_id: Topic.
         evaluated_at: Evaluation time T of the run opening a trend.
+        limit: Maximum analyses returned.
 
     Returns:
-        The scope, or None when the topic had no analysis before this run (a new topic).
+        Analyses with `scope` and `scope_probabilities`; empty when the topic had none before this run (a new topic).
     """
 
-    row = db[TOPIC_ANALYSES].find_one({"topic_id": topic_id, "evaluated_at": {"$lt": evaluated_at}},
-                                      projection={"scope": 1}, sort=[("evaluated_at", -1)])
-    return row.get("scope") if row else None
+    return list(db[TOPIC_ANALYSES].find({"topic_id": topic_id, "evaluated_at": {"$lt": evaluated_at}},
+                                        projection={"scope": 1, "scope_probabilities": 1},
+                                        sort=[("evaluated_at", -1)], limit=limit))
+
+
+def is_container(analyses: list[dict], *, rule: str, min_probability: float, min_streak: int) -> bool:
+    """Decide whether a topic was a container (GENERAL) before its trend opened (ADR-0027, plan v0.8 V8).
+
+    Args:
+        analyses: The topic's analyses before opening, newest first (`analyses_before`).
+        rule: `latest` trusts the newest analysis; `confident` also needs its GENERAL probability to reach
+            `min_probability`, or the newest `min_streak` analyses to all be GENERAL.
+        min_probability: GENERAL probability that makes one analysis enough under `confident`.
+        min_streak: GENERAL analyses in a row that are enough under `confident`.
+
+    Returns:
+        True when the topic counts as a container; False for a new topic or one not scoped GENERAL.
+    """
+
+    if not analyses or analyses[0].get("scope") != GENERAL_SCOPE:
+        return False
+    if rule == "latest":
+        return True
+    probability = (analyses[0].get("scope_probabilities") or {}).get(GENERAL_SCOPE)
+    if probability is not None and probability >= min_probability:
+        return True
+    newest = analyses[:min_streak]
+    return len(newest) == min_streak and all(row.get("scope") == GENERAL_SCOPE for row in newest)
+
+
+def container_fields(db: Database, topic_id: str, evaluated_at: datetime, detection: DetectionParameters) -> dict:
+    """Return the scope before opening and the container decision stored on a new trend.
+
+    Args:
+        db: Processor database.
+        topic_id: Topic the trend opens on.
+        evaluated_at: Evaluation time T of the opening run.
+        detection: The run's detection parameters (`container_rule` and its thresholds).
+
+    Returns:
+        `scope_before_open` (None for a new topic) and `container_at_open`.
+    """
+
+    analyses = analyses_before(db, topic_id, evaluated_at, max(detection.container_min_streak, 1))
+    return {"scope_before_open": analyses[0].get("scope") if analyses else None,
+            "container_at_open": is_container(analyses, rule=detection.container_rule,
+                                              min_probability=detection.container_min_probability,
+                                              min_streak=detection.container_min_streak)}
 
 
 def general_streaks(db: Database, topic_ids: list[str], evaluated_at: datetime, limit: int) -> dict[str, int]:
@@ -258,6 +328,100 @@ def _signals_fields(signals: TopicSignals) -> dict:
     }
 
 
+def _score_fields(signals: TopicSignals) -> dict:
+    """Return the TrendScore and its components for storage (plan v0.8 3.5, docs/trend.md section 12)."""
+
+    def rounded(value: float | None) -> float | None:
+        return None if value is None else round(value, 4)
+
+    return {"score": rounded(signals.score), "burst": rounded(signals.burst), "velocity": rounded(signals.velocity),
+            "spread": rounded(signals.spread), "coverage": rounded(signals.coverage), "engagement": rounded(signals.engagement)}
+
+
+def interaction_medians(members: dict[str, list[Member]]) -> dict[str, float]:
+    """Return the median interactions per source over every member of the run; zero medians are dropped."""
+
+    values: dict[str, list[float]] = defaultdict(list)
+    for topic_members in members.values():
+        for member in topic_members:
+            if member.interactions is not None:
+                values[member.source].append(member.interactions)
+    medians = {}
+    for source, numbers in values.items():
+        numbers.sort()
+        middle = len(numbers) // 2
+        median = numbers[middle] if len(numbers) % 2 else (numbers[middle - 1] + numbers[middle]) / 2
+        if median > 0:
+            medians[source] = median
+    return medians
+
+
+def episode_evidence(members: list[Member], *, episode_start: datetime, central: list[str], medians: dict[str, float],
+                     limit: int = EVIDENCE_DOCUMENTS, context: int = EVIDENCE_CONTEXT,
+                     per_channel: int = EVIDENCE_PER_CHANNEL) -> list[str]:
+    """Pick the documents the trend analysis reads: posts of the episode first, a few topic representatives last.
+
+    Topic representatives describe the whole cluster window, so a broad topic hides the event that made it trend
+    (the ECCO closure inside a labour topic was 1 of 10 representatives). Episode posts are ranked by centrality
+    (the topic's representative order) and then by interactions relative to their source's median; News, which
+    reports no interactions, counts as typical. Each channel gives at most `per_channel` posts while others remain.
+
+    Args:
+        members: The topic's documents in this run, with document IDs.
+        episode_start: Start of the window that opened the trend; later documents belong to the episode.
+        central: The topic's representative and sample document IDs, most central first.
+        medians: Median interactions per source over the run.
+        limit: Evidence documents returned.
+        context: Representatives outside the episode kept as background when the episode fills the rest.
+        per_channel: Episode posts per channel before the channel cap is lifted.
+
+    Returns:
+        Up to `limit` distinct document IDs: episode posts, then background representatives.
+    """
+
+    rank = {doc: index for index, doc in enumerate(central)}
+
+    def relative(member: Member) -> float:
+        median = medians.get(member.source)
+        return 1.0 if member.interactions is None or not median else member.interactions / median
+
+    episode = [member for member in members if member.document_id and _aware(member.published_at) > episode_start]
+    episode.sort(key=lambda member: (member.document_id not in rank, rank.get(member.document_id, 0), -relative(member),
+                                     member.document_id))
+    room = max(0, limit - context)
+    chosen: list[str] = []
+    used: Counter[str | None] = Counter()
+    for member in episode:
+        if len(chosen) >= room:
+            break
+        if member.channel is not None and used[member.channel] >= per_channel:
+            continue
+        used[member.channel] += 1
+        chosen.append(member.document_id)
+    for member in episode:
+        if len(chosen) >= room:
+            break
+        if member.document_id not in chosen:
+            chosen.append(member.document_id)
+    background = [doc for doc in central if doc not in chosen]
+    return list(dict.fromkeys(chosen + background))[:limit]
+
+
+def topic_archived(topic: dict | None, evaluated_at: datetime) -> bool:
+    """Return whether a topic is ARCHIVED at the evaluation time.
+
+    Args:
+        topic: Topic row with `last_seen_at`, or None when unknown.
+        evaluated_at: Evaluation time T.
+
+    Returns:
+        True when the topic was last continued more than `ARCHIVED_AFTER` before T.
+    """
+
+    last_seen = (topic or {}).get("last_seen_at")
+    return last_seen is not None and topic_status(_aware(last_seen), evaluated_at) == ARCHIVED
+
+
 class EvaluateTrendsStep:
     """Write TopicObservation and TrendObservation records and advance trend lifecycles."""
 
@@ -286,6 +450,8 @@ class EvaluateTrendsStep:
         with connect(target) as client:
             db = client[target.database]
             members, channels = self._members(db, run_id)
+            medians = interaction_medians(members)
+            active_sources = set(db[RUN_DOCUMENTS].distinct("source", {"run_id": run_id}))
             seed_channels = {channel.channel for channel in channels.values() if channel.seed and channel.channel}
             coverage_start = params.coverage_start or collection_start(db) or evaluated_at
             namespace = params.topic_namespace
@@ -295,7 +461,7 @@ class EvaluateTrendsStep:
                 ended_trends = {}
             topic_ids = sorted(set(members) | set(open_trends))
             names = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}},
-                                                                projection={"name": 1, "representative_document_ids": 1,
+                                                                projection={"name": 1, "last_seen_at": 1, "representative_document_ids": 1,
                                                                             "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1,
                                                                             "analysis.name": 1, "analysis.summary": 1,
                                                                             "hidden": 1, "category_override": 1, "trend_blocked_until": 1})}
@@ -315,7 +481,8 @@ class EvaluateTrendsStep:
             counts: Counter[str] = Counter()
             for topic_id in topic_ids:
                 signals = compute_signals(members.get(topic_id, []), evaluated_at=evaluated_at, params=params,
-                                          coverage_start=coverage_start, seed_channels=seed_channels)
+                                          coverage_start=coverage_start, seed_channels=seed_channels,
+                                          active_sources=len(active_sources), engagement_medians=medians)
                 evaluation = evaluate_topic(signals, params.lifecycle, history.get(topic_id, []))
                 counts[f"topics_{evaluation.status.lower()}"] += 1
                 analysis = names.get(topic_id, {}).get("analysis") or {}
@@ -330,8 +497,7 @@ class EvaluateTrendsStep:
                 # A trend opened on an event inside a topic that was already GENERAL (a container) ends at the first
                 # GENERAL again: the event left and the container is no trend (ADR-0027, lab drift-v07).
                 state_before = open_trends.get(topic_id)
-                drifted = (scope_blocked and not scope_ends and state_before is not None
-                           and state_before.scope_before_open == GENERAL_SCOPE)
+                drifted = scope_blocked and not scope_ends and state_before is not None and state_before.container
                 detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
                                            totals=totals, flagged=analysis.get("flagged"), scope=scope)
@@ -377,6 +543,12 @@ class EvaluateTrendsStep:
                     counts["trends_ended_scope_general" if scope_ends else "trends_ended_topic_drifted"] += 1
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
+                elif state is not None and status in OPEN_TREND_STATUSES and topic_archived(names.get(topic_id), evaluated_at):
+                    # Topic lifecycle reaches its trends (plan v0.8 section 3.9, ADR-0033): an ARCHIVED topic keeps no open trend.
+                    status, reasons = "ENDED", ["TOPIC_ARCHIVED"]
+                    counts["trends_ended_topic_archived"] += 1
+                    if lifecycle is not None:
+                        lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
                 elif scope_blocked and state is not None and status in OPEN_TREND_STATUSES:
                     # GENERAL not confirmed yet: the trend stays open until the next analysis.
                     counts["trends_kept_scope_general"] += 1
@@ -398,13 +570,35 @@ class EvaluateTrendsStep:
                                            "reasons": reasons, "z": None if detection.z is None else round(detection.z, 2),
                                            "share_24h": round(lifecycle.share, 5) if lifecycle and lifecycle.share is not None else None})
                     topic = names.get(topic_id, {})
-                    evidence = list(dict.fromkeys(topic.get("representative_document_ids", []) + topic.get("sample_document_ids", [])))
+                    central = list(dict.fromkeys(topic.get("representative_document_ids", []) + topic.get("sample_document_ids", [])))
+                    window = timedelta(hours=params.trend_window_hours)
+                    episode_start = ((state.created_at if state is not None and state.created_at else evaluated_at) - window)
+                    topic_members = members.get(topic_id, [])
+                    # The score covers the whole episode (opening window to T), not only the latest window; a topic
+                    # without documents in this run keeps the score and evidence it had.
+                    if topic_members or state is None:
+                        episode = episode_signals(topic_members, episode_start=episode_start, evaluated_at=evaluated_at,
+                                                  params=params, coverage_start=coverage_start, seed_channels=seed_channels,
+                                                  active_sources=len(active_sources), engagement_medians=medians)
+                        score_fields, score_reasons = _score_fields(episode), episode.reasons
+                        episode_fields = {"items": episode.items, "sources": episode.sources, "channels": episode.channels}
+                    else:
+                        episode_fields = None
+                        score_fields, score_reasons = state.latest_score or _score_fields(episode_signals(
+                            [], episode_start=episode_start, evaluated_at=evaluated_at, params=params,
+                            coverage_start=coverage_start, seed_channels=seed_channels)), ["SCORE_KEPT_NO_MEMBERS"]
                     # `title` is set once at open; ANALYZE_TRENDS replaces it with the locked story name (ADR-0027),
                     # so a drifting topic no longer renames its trend every run.
-                    trend_set = {"status": status, "inactive_streak": streak,
+                    trend_set = {"status": status, "inactive_streak": streak, "latest_score": score_fields,
                                  "updated_at": evaluated_at, "last_run_id": run_id, "last_observed_at": evaluated_at,
-                                 "z": detection.z, "evidence_document_ids": evidence[:EVIDENCE_DOCUMENTS], "written_at": now,
-                                 "dynamics": trend_dynamics(members.get(topic_id, []), seed_channels, evaluated_at, params.trend_window_hours)}
+                                 "z": detection.z, "written_at": now,
+                                 "dynamics": trend_dynamics(topic_members, seed_channels, evaluated_at, params.trend_window_hours)}
+                    if episode_fields is not None:
+                        # Posts, platforms and channels of the whole episode for the trend list (plan v0.8 3.5).
+                        trend_set["episode"] = episode_fields
+                    if topic_members or state is None:
+                        trend_set["evidence_document_ids"] = episode_evidence(topic_members, episode_start=episode_start,
+                                                                              central=central, medians=medians)
                     if lifecycle is not None:
                         prior = (state.lifecycle if state and state.lifecycle else None)
                         trend_set |= {**lifecycle.to_document(), "lifecycle_before": prior.to_document() if prior else None}
@@ -414,7 +608,7 @@ class EvaluateTrendsStep:
                                                                                          "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace,
-                                                                                         "scope_before_open": scope_before(db, topic_id, evaluated_at),
+                                                                                         **container_fields(db, topic_id, evaluated_at, params.detection),
                                                                                          "topic_at_open": topic_at_open(topic, scope)}}, upsert=True))
                     else:
                         # Never overwrite a trend a user dismissed while this run was evaluating.
@@ -424,7 +618,8 @@ class EvaluateTrendsStep:
                     trend_observation_ops.append(ReplaceOne({"_id": observation_id(run_id, trend_id)}, {
                         "trend_id": trend_id, "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": status,
                         "detection": detection.to_document(), "items": signals.items, "sources": signals.sources,
-                        "reasons": reasons + signals.reasons, "wave": lifecycle.wave if lifecycle else None,
+                        **score_fields, "window_score": _score_fields(signals)["score"],
+                        "reasons": reasons + signals.reasons + score_reasons, "wave": lifecycle.wave if lifecycle else None,
                         "share_24h": lifecycle.share if lifecycle else None, "written_at": now}, upsert=True))
                 topic_ops.append(ReplaceOne({"_id": observation_id(run_id, topic_id)}, {
                     "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": evaluation.status,
@@ -456,12 +651,16 @@ class EvaluateTrendsStep:
     def _members(db: Database, run_id: str) -> tuple[dict[str, list[Member]], dict]:
         """Load this run's assignments as members per topic with their channels."""
 
-        rows = list(db[ASSIGNMENTS].find({"run_id": run_id}, projection={"topic_id": 1, "content_item_id": 1, "source": 1, "published_at": 1}))
-        channels = item_channels(db, sorted({row["content_item_id"] for row in rows}))
+        rows = list(db[ASSIGNMENTS].find({"run_id": run_id}, projection={"topic_id": 1, "document_id": 1, "content_item_id": 1,
+                                                                         "source": 1, "published_at": 1}))
+        item_ids = sorted({row["content_item_id"] for row in rows})
+        channels = item_channels(db, item_ids)
+        interactions = latest_interactions(db[OBSERVATIONS], item_ids)
         members: dict[str, list[Member]] = defaultdict(list)
         for row in rows:
             channel = channels.get(row["content_item_id"])
-            members[row["topic_id"]].append(Member(row["published_at"], row["source"], channel.channel if channel else None))
+            members[row["topic_id"]].append(Member(row["published_at"], row["source"], channel.channel if channel else None,
+                                                   interactions.get(row["content_item_id"]), row.get("document_id")))
         return dict(members), channels
 
 

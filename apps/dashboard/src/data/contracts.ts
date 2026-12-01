@@ -22,15 +22,23 @@ export interface ScraperRun { control_revision?: number; control_action?: string
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
 export interface Seed { id: string; source: Source; target_key: string; display_name: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
-export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: { type: 'USER' | 'TOPIC'; topic_id: string | null }; created_at: string; updated_at: string }
+/** Why the expiry sweep stopped or flagged a keyword (ADR-0033). */
+export type KeywordStopReason = 'TTL' | 'TOPIC_INACTIVE' | 'EMPTY_CRAWLS' | 'REPLACED' | 'MANUAL';
+export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: { type: 'USER' | 'TOPIC'; topic_id: string | null }; created_at: string; updated_at: string; activated_at?: string | null; expires_at?: string | null; disabled_at?: string | null; disabled_reason?: KeywordStopReason | null; flagged_reason?: KeywordStopReason | null; last_hit_at?: string | null; empty_crawls?: number; items_into_topic?: number }
 export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'is_active' | 'channel_config'>;
-export type KeywordInput = Pick<Keyword, 'query' | 'is_active'>;
+export type KeywordInput = Pick<Keyword, 'query' | 'is_active'> & { expires_at?: string | null };
 /** Sources that accept keyword searches (News crawls feeds only). */
 export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
-export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
 /** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
-export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[] }
+export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
+/** LLM assessment of a pending proposal in LLM_ASSISTED mode (ADR-0034); admins still decide. */
+export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>; model: string }
+export type ExpiryAction = 'NOTIFY' | 'DISABLE' | 'DELETE';
+/** Admin-editable expiry and review policy of keyword proposals and scraper keywords (`/keyword-proposals/policy`, ADR-0033). */
+export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_days: number; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; delete_after_days: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; revision: number; updated_at: string }
+export type KeywordPolicyInput = Omit<KeywordPolicy, 'revision' | 'updated_at'>;
 export interface PageMeta { number: number; size: number; total_items: number; total_pages: number }
 export interface Page<T> { items: T[]; page: PageMeta }
 export interface ApiEnvelope<T> { success: true; data: T; meta: { request_id?: string; page?: PageMeta } }
@@ -68,7 +76,11 @@ export interface Topic { id: string; name: string; created_at: string; keywords:
 /** Topic lifecycle (plan v0.7 section 3.1): ACTIVE seen in the last day, DORMANT up to eight days, ARCHIVED older. */
 export type TopicLifecycle = 'ACTIVE' | 'DORMANT' | 'ARCHIVED';
 /** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
-export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null }
+export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null; score?: TrendScore | null }
+/** TrendScore 0-100 of docs/trend.md section 12 with its 0-1 components (plan v0.8 3.5); null where not computable. */
+/** Activity of a whole trend episode, from the window that opened it to the latest evaluation (01/12/2026). */
+export interface TrendEpisode { items: number; sources: Partial<Record<Item['source'], number>>; channels: number }
+export interface TrendScore { score: number | null; burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
 export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
 /** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment and risk probabilities. */
@@ -78,6 +90,8 @@ export interface TrendAnalysis {
   key_events?: string[];
   entities?: string[];
   sentiment: { positive: number; neutral: number; negative: number } | null;
+  /** Winning sentiment of the analysis; null on analyses written before it existed. */
+  sentiment_choice?: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE' | null;
   risk: 'LOW' | 'MEDIUM' | 'HIGH' | null;
   risk_probabilities?: Partial<Record<'LOW' | 'MEDIUM' | 'HIGH', number>>;
   recommendations: string[];
@@ -89,7 +103,7 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null }
 /** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */
 export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
@@ -123,7 +137,9 @@ export interface StepAttempt { number: number; job_id: string; status: StepStatu
 export interface PipelineStep { name: PipelineStepName; status: StepStatus; attempts: StepAttempt[] }
 export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
 export interface DocumentFlags { empty_text: boolean; short_text: boolean }
-export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; text_parts: { part: 'title' | 'text' | 'transcript' | 'ocr' | 'tags'; observation_id: string; chars?: number; truncated?: boolean }[]; char_length: number; flags: DocumentFlags; built_by_run_id: string; built_at: string }
+/** Cleaned, uncut content parts a compose recipe joins (ADR-0035); null for documents built before they existed. */
+export interface DocumentParts { title: string | null; text: string | null; transcript: string | null; ocr: string | null; hashtags: string[] }
+export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; text_parts: { part: 'title' | 'text' | 'transcript' | 'ocr' | 'tags'; observation_id: string; chars?: number; truncated?: boolean }[]; parts?: DocumentParts | null; char_length: number; flags: DocumentFlags; built_by_run_id: string; built_at: string }
 export interface ContentItem { id: string; source: Source; external_id: string; content_type: string; canonical_url: string; published_at: string | null; author_external_id: string | null; first_seen_at: string; last_seen_at: string; observation_count: number; latest_observation_id: string }
 export interface ObservationMetrics { observed_at: string; method: string; views: number | null; likes: number | null; comments: number | null; shares: number | null; reposts: number | null; quotes: number | null; saves: number | null }
 export interface RawObservation { id: string; url: string; published_at: string | null; collected_at: string; title: string | null; text: string | null; tags: string[] | null; language: string | null; transcript: { status: string; language: string | null; text: string | null; error_code: string | null } | null; author: { external_id: string | null; username: string | null; display_name: string | null; followers: number | null }; metrics: ObservationMetrics | null; discovery: { method: string; scope: string; target: string | null; query: string | null }; kafka: { topic: string; partition: number; offset: number } }
@@ -161,7 +177,7 @@ export interface RunLogPage { items: RunLogEntry[]; next: string }
 /** Filters of the run log endpoints. */
 export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }
 /** One editable processing parameter with its accepted range (v0.5 round 2). */
-export interface ConfigField { key: string; group: 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
+export interface ConfigField { key: string; group: 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
 export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
 /** Automatic INGEST schedule owned by the server (v0.6 round 0); `next_run_at` is null while disabled. */

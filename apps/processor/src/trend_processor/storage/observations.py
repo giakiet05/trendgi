@@ -165,3 +165,36 @@ def channel_signatures(collection: Collection, item_ids: Sequence[str]) -> dict[
     """
 
     return signatures_from_observations(_channel_observations(collection, item_ids, {"content.text": 1, "content.tags": 1}))
+
+
+INTERACTION_FIELDS = ("likes", "comments", "shares", "reposts", "quotes", "saves")
+
+
+def latest_interactions(collection: Collection, item_ids: Sequence[str]) -> dict[str, float]:
+    """Return the interactions of each item's latest observation that reported metrics (plan v0.8 3.5).
+
+    Interactions are likes + comments + shares + reposts + quotes + saves; fields a source does not report are
+    skipped, and an observation reporting none of them counts as no metrics.
+
+    Args:
+        collection: `item_observations`.
+        item_ids: Items to look up.
+
+    Returns:
+        Interactions per item; items without metrics (News, failed reads) are absent.
+    """
+
+    latest: dict[str, tuple[str, float]] = {}
+    for offset in range(0, len(item_ids), 1000):
+        cursor = collection.find({"content_item_id": {"$in": list(item_ids[offset:offset + 1000])}, "metrics": {"$ne": None}},
+                                 projection={"content_item_id": 1, "collected_at": 1, "metrics": 1})
+        for row in cursor:
+            values = [row["metrics"].get(name) for name in INTERACTION_FIELDS]
+            values = [value for value in values if isinstance(value, int | float)]
+            if not values:
+                continue
+            stamp = str(row.get("collected_at"))
+            item = row["content_item_id"]
+            if item not in latest or stamp > latest[item][0]:
+                latest[item] = (stamp, float(sum(values)))
+    return {item: value for item, (_, value) in latest.items()}

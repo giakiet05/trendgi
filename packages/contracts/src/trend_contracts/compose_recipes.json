@@ -1,0 +1,54 @@
+{
+  "default": "v3",
+  "recipes": {
+    "v3": {
+      "label": "Document v3 (title, text, transcript, OCR, tags)",
+      "parts": ["title", "text", "transcript", "ocr", "tags"],
+      "part_chars": {"title": 300, "text": 1000, "transcript": 600, "ocr": 400, "tags": 200},
+      "total_chars": 1450,
+      "gate": null
+    },
+    "v3-notx": {
+      "label": "v3 without transcript",
+      "parts": ["title", "text", "ocr", "tags"],
+      "part_chars": {"title": 300, "text": 1000, "ocr": 400, "tags": 200},
+      "total_chars": 1450,
+      "gate": null
+    },
+    "v3-noocr": {
+      "label": "v3 without OCR",
+      "parts": ["title", "text", "transcript", "tags"],
+      "part_chars": {"title": 300, "text": 1000, "transcript": 600, "tags": 200},
+      "total_chars": 1450,
+      "gate": null
+    },
+    "title": {
+      "label": "Title only",
+      "parts": ["title"],
+      "part_chars": {"title": 300},
+      "total_chars": 1450,
+      "gate": null
+    },
+    "title-text": {
+      "label": "Title and text",
+      "parts": ["title", "text", "tags"],
+      "part_chars": {"title": 300, "text": 1000, "tags": 200},
+      "total_chars": 1450,
+      "gate": null
+    },
+    "v3-gated-p90": {
+      "label": "v3, transcript and OCR only when similar to the rest (p90 of random pairs)",
+      "parts": ["title", "text", "transcript", "ocr", "tags"],
+      "part_chars": {"title": 300, "text": 1000, "transcript": 600, "ocr": 400, "tags": 200},
+      "total_chars": 1450,
+      "gate": {"parts": ["transcript", "ocr"], "tau": 0.926, "min_head_chars": 80}
+    },
+    "v3-gated-p95": {
+      "label": "v3, transcript and OCR only when similar to the rest (p95 of random pairs)",
+      "parts": ["title", "text", "transcript", "ocr", "tags"],
+      "part_chars": {"title": 300, "text": 1000, "transcript": 600, "ocr": 400, "tags": 200},
+      "total_chars": 1450,
+      "gate": {"parts": ["transcript", "ocr"], "tau": 0.947, "min_head_chars": 80}
+    }
+  }
+}

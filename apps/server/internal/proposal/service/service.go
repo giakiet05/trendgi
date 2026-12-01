@@ -36,6 +36,8 @@ type KeywordStore interface {
 type Service struct {
 	proposals Repository
 	keywords  KeywordStore
+	policies  PolicyStore
+	lifecycle LifecycleKeywords
 	logger    *slog.Logger
 	now       func() time.Time
 }
@@ -81,6 +83,9 @@ func (s *Service) Approve(ctx context.Context, id string, sources []scrapermodel
 		return proposal, err
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
+	if err := s.enforceCaps(ctx, proposal, now); err != nil {
+		return model.KeywordProposal{}, err
+	}
 	linked := make([]model.LinkedKeyword, 0, len(sources))
 	for _, source := range sources {
 		keyword, err := s.ensureKeyword(ctx, proposal, source, now)

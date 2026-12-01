@@ -60,7 +60,7 @@ func TestProcessingLoadsExplicitValues(t *testing.T) {
 		t.Fatalf("split join and GENERAL streak must be unset by default: %+v", cfg)
 	}
 	want := DetectionConfig{ZThreshold: 3, MinItems: 10, MinChannels: 3, BaselineDays: 3, MinBaselineTotal: 50, BaselineMode: "share",
-		GeneralScope: "raise", GeneralZThreshold: 10}
+		GeneralScope: "raise", GeneralZThreshold: 10, ContainerRule: "latest", ContainerMinProbability: 0.7, ContainerMinStreak: 2}
 	if cfg.Detection != want {
 		t.Fatalf("detection = %+v", cfg.Detection)
 	}
@@ -172,5 +172,45 @@ func TestProcessingLoadsSplitJoinAndGeneralStreak(t *testing.T) {
 		if _, err := loadProcessing(lookupFrom(bad)); err == nil || !strings.Contains(err.Error(), key) {
 			t.Fatalf("%s=%s: err = %v", key, value, err)
 		}
+	}
+}
+
+// TestProcessingLoadsContainerRule defaults the container rule of plan v0.8 V8 and rejects bad values.
+func TestProcessingLoadsContainerRule(t *testing.T) {
+	cfg, err := loadProcessing(lookupFrom(processingEnv()))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Detection.ContainerRule != "latest" || cfg.Detection.ContainerMinProbability != 0.7 || cfg.Detection.ContainerMinStreak != 2 {
+		t.Fatalf("defaults = %+v", cfg.Detection)
+	}
+	env := processingEnv()
+	env["PROCESSING_DETECTION_CONTAINER_RULE"], env["PROCESSING_DETECTION_CONTAINER_MIN_PROBABILITY"], env["PROCESSING_DETECTION_CONTAINER_MIN_STREAK"] = "confident", "0.8", "3"
+	if cfg, err = loadProcessing(lookupFrom(env)); err != nil || cfg.Detection.ContainerRule != "confident" || cfg.Detection.ContainerMinProbability != 0.8 || cfg.Detection.ContainerMinStreak != 3 {
+		t.Fatalf("cfg = %+v err = %v", cfg.Detection, err)
+	}
+	for key, value := range map[string]string{"PROCESSING_DETECTION_CONTAINER_RULE": "maybe", "PROCESSING_DETECTION_CONTAINER_MIN_PROBABILITY": "0.2",
+		"PROCESSING_DETECTION_CONTAINER_MIN_STREAK": "0"} {
+		bad := processingEnv()
+		bad[key] = value
+		if _, err := loadProcessing(lookupFrom(bad)); err == nil || !strings.Contains(err.Error(), key) {
+			t.Fatalf("%s=%s: err = %v", key, value, err)
+		}
+	}
+}
+
+func TestExtendedScoreWeightsMustSumToOne(t *testing.T) {
+	env := processingEnv()
+	for key, value := range map[string]string{"PROCESSING_SCORE_W_B": "0.3", "PROCESSING_SCORE_W_V": "0.2", "PROCESSING_SCORE_W_S": "0.15",
+		"PROCESSING_SCORE_W_C": "0.15", "PROCESSING_SCORE_W_E": "0.2", "PROCESSING_SCORE_K_E": "1"} {
+		env[key] = value
+	}
+	cfg, err := loadProcessing(lookupFrom(env))
+	if err != nil || cfg.Score["w_e"] != 0.2 || cfg.Score["k_e"] != 1 {
+		t.Fatalf("cfg = %+v, err = %v", cfg.Score, err)
+	}
+	env["PROCESSING_SCORE_W_E"] = "0.3"
+	if _, err := loadProcessing(lookupFrom(env)); err == nil {
+		t.Fatal("five weights not summing to 1 must fail")
 	}
 }

@@ -20,12 +20,26 @@ const (
 	StatusApproved Status = "APPROVED"
 	// StatusRejected marks a proposal whose query must never be proposed again.
 	StatusRejected Status = "REJECTED"
+	// StatusExpired marks a pending proposal the expiry sweep closed; it never becomes a keyword.
+	StatusExpired Status = "EXPIRED"
 )
 
 // IsValid reports whether the status is known.
 func (s Status) IsValid() bool {
-	return s == StatusPending || s == StatusApproved || s == StatusRejected
+	return s == StatusPending || s == StatusApproved || s == StatusRejected || s == StatusExpired
 }
+
+// ExpiredReason explains why the sweep expired a pending proposal.
+type ExpiredReason string
+
+const (
+	// ExpiredTTL marks a proposal left undecided longer than the policy allows.
+	ExpiredTTL ExpiredReason = "TTL"
+	// ExpiredTopicInactive marks a proposal whose topic is no longer ACTIVE.
+	ExpiredTopicInactive ExpiredReason = "TOPIC_INACTIVE"
+	// ExpiredSuperseded marks a proposal replaced by proposals from a newer analysis of its topic.
+	ExpiredSuperseded ExpiredReason = "SUPERSEDED"
+)
 
 const (
 	// ActionApprove approves a pending proposal.
@@ -42,6 +56,8 @@ var (
 	ErrInvalidID = errors.New("identifier must be a canonical UUID")
 	// ErrDecisionConflict identifies a stale revision or a proposal that is no longer pending.
 	ErrDecisionConflict = errors.New("keyword proposal state or revision conflicts")
+	// ErrKeywordCapReached identifies an approval that would exceed the system-wide topic keyword cap.
+	ErrKeywordCapReached = errors.New("active topic keyword cap reached")
 	// ErrDatabaseUnavailable identifies transient MongoDB failures.
 	ErrDatabaseUnavailable = errors.New("database unavailable")
 )
@@ -83,18 +99,33 @@ type KeywordProposal struct {
 	Revision       int64           `bson:"revision"`
 	DecidedAt      *time.Time      `bson:"decided_at,omitempty"`
 	Keywords       []LinkedKeyword `bson:"keywords,omitempty"`
+	// ExpiredReason is set with StatusExpired.
+	ExpiredReason ExpiredReason `bson:"expired_reason,omitempty"`
+	// Review is the LLM score the Processor writes in LLM_ASSISTED mode (ADR-0034); nil when not reviewed.
+	Review *Review `bson:"review,omitempty"`
 }
 
-// Decision is the change one approve or reject applies to a pending proposal.
+// Review is the Processor's LLM assessment of a pending proposal; it never decides the proposal.
+type Review struct {
+	Status   string          `bson:"status"`
+	Decision string          `bson:"decision"`
+	Score    *int            `bson:"score"`
+	Reason   string          `bson:"reason"`
+	Flags    map[string]bool `bson:"flags"`
+	Model    string          `bson:"model"`
+}
+
+// Decision is the change one approve, reject or expiry applies to a pending proposal.
 type Decision struct {
-	Status    Status
-	DecidedAt time.Time
-	Keywords  []LinkedKeyword
+	Status        Status
+	DecidedAt     time.Time
+	Keywords      []LinkedKeyword
+	ExpiredReason ExpiredReason
 }
 
 // Transition validates an admin action and returns the resulting status.
 //
-// Only PENDING proposals can be decided; APPROVED and REJECTED are final.
+// Only PENDING proposals can be decided; APPROVED, REJECTED and EXPIRED are final.
 // Returns ErrDecisionConflict for any other combination.
 func Transition(status Status, action string) (Status, error) {
 	if status == StatusPending {
@@ -110,7 +141,9 @@ func Transition(status Status, action string) (Status, error) {
 
 // ListOptions is the closed proposal list filter.
 type ListOptions struct {
-	Status     Status
+	Status Status
+	// ByScore sorts by the LLM review score (highest first, unreviewed last) instead of newest first.
+	ByScore    bool
 	PageNumber int64
 	PageSize   int64
 }
@@ -124,7 +157,7 @@ type Page struct {
 // ValidateListOptions rejects unknown statuses and invalid paging.
 func ValidateListOptions(options ListOptions) error {
 	if options.Status != "" && !options.Status.IsValid() {
-		return NewValidationError("filter[status]", "must be PENDING, APPROVED or REJECTED")
+		return NewValidationError("filter[status]", "must be PENDING, APPROVED, REJECTED or EXPIRED")
 	}
 	if options.PageNumber < 1 {
 		return NewValidationError("page[number]", "must be greater than zero")

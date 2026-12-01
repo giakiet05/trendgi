@@ -28,6 +28,7 @@ from trend_processor.storage.processing import (
     load_query_embeddings,
     mark_query_relevance,
     selected_documents,
+    vector_key,
 )
 from trend_processor.worker.schemas import JobInput
 
@@ -77,7 +78,7 @@ class FilterOffQueryStep:
                 counts = {"documents_scored": 0, "documents_off_query": 0, "documents_kept": len(documents)}
                 return StepResult(counts, {"skipped_reason": "GATE_DISABLED"})
             identity = identity_of(require_embedding(self._settings, job_input.parameters))
-            embeddings = load_matrix(db, documents, identity.key)
+            embeddings = load_matrix(db, documents, vector_key(identity.key, job_input.parameters.compose_recipe))
             context.checkpoint()
             scores = self._scores(db, documents, embeddings, identity.key)
             mask = off_query(scores, threshold)

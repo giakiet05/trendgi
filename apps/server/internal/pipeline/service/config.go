@@ -27,11 +27,50 @@ func (s *Service) currentSnapshot(ctx context.Context) (*model.ProcessingParamet
 		snapshot := *s.options.Processing
 		return &snapshot, 0, nil
 	}
-	config, err := s.options.Config.Current(ctx, *s.options.Processing, s.now())
+	config, err := s.currentConfig(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
 	return &config.Parameters, config.Revision, nil
+}
+
+// currentConfig reads the stored configuration and completes it from the environment (see withEnvironment).
+func (s *Service) currentConfig(ctx context.Context) (model.ProcessingConfig, error) {
+	config, err := s.options.Config.Current(ctx, *s.options.Processing, s.now())
+	if err != nil {
+		return model.ProcessingConfig{}, err
+	}
+	config.Parameters = withEnvironment(config.Parameters, *s.options.Processing)
+	return config, nil
+}
+
+// withEnvironment completes a stored configuration with environment values it cannot carry itself.
+//
+// The stored document is seeded once, so parameters added later (plan v0.8: compose recipe, keyword review,
+// reduction, burst) are empty in configurations created before them; empty means never set, because the form
+// only offers concrete choices, so they take the environment value. The TrendScore parameters are not in the
+// form at all and always come from the environment, so a deploy can change the weights (plan v0.8 3.5).
+func withEnvironment(stored, env model.ProcessingParameters) model.ProcessingParameters {
+	stored.Score = env.Score
+	if stored.ComposeRecipe == "" {
+		stored.ComposeRecipe = env.ComposeRecipe
+	}
+	if stored.KeywordReviewMode == "" {
+		stored.KeywordReviewMode = env.KeywordReviewMode
+	}
+	if stored.Reduction == "" {
+		stored.Reduction = env.Reduction
+	}
+	if stored.BurstMode == "" {
+		stored.BurstMode = env.BurstMode
+	}
+	if stored.BurstAlpha == nil {
+		stored.BurstAlpha = env.BurstAlpha
+	}
+	if stored.BurstWindowHours == nil {
+		stored.BurstWindowHours = env.BurstWindowHours
+	}
+	return stored
 }
 
 // GetConfig returns the current processing configuration (seeded from the environment on first read).
@@ -41,7 +80,7 @@ func (s *Service) GetConfig(ctx context.Context) (model.ProcessingConfig, error)
 	if s.options.Processing == nil || s.options.Config == nil {
 		return model.ProcessingConfig{}, model.ErrProcessingNotConfigured
 	}
-	return s.options.Config.Current(ctx, *s.options.Processing, s.now())
+	return s.currentConfig(ctx)
 }
 
 // UpdateConfig applies changed parameters on top of expectedRevision and records the revision.

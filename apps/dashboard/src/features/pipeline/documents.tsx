@@ -5,7 +5,7 @@ import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
 import { Badge, BackLink, Button, Empty, Field, PageHeading, Pagination, Panel, QueryState, SourceBadge, Stat } from '../../components/ui';
 import { currentVersion, pipelineApi } from '../../data/pipeline-api';
-import { sourceNames, sources, type DocumentDetail, type ItemDocument, type RawObservation } from '../../data/contracts';
+import { sourceNames, sources, type DocumentDetail, type DocumentParts, type ItemDocument, type RawObservation } from '../../data/contracts';
 import { date, number, pageNumber, safeLink } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 
@@ -66,6 +66,17 @@ export function DocumentPage() {
   </>;
 }
 
+/**
+ * List the non-empty cleaned parts of a document in compose order.
+ *
+ * @param parts Stored parts.
+ * @returns One row per part with its text; hashtags are joined by spaces.
+ */
+export function documentPartRows(parts: DocumentParts): { part: 'title' | 'text' | 'transcript' | 'ocr' | 'tags'; text: string }[] {
+  const rows = (['title', 'text', 'transcript', 'ocr'] as const).flatMap(part => parts[part] ? [{ part, text: parts[part]! }] : []);
+  return parts.hashtags.length ? [...rows, { part: 'tags' as const, text: parts.hashtags.join(' ') }] : rows;
+}
+
 /** Raw value of one part as stored in its observation. */
 function rawPart(part: string, observation: RawObservation | undefined): string | null {
   if (!observation) return null;
@@ -88,7 +99,7 @@ function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
       <Stat label="Observations" value={number(item?.observation_count ?? observations.length)} detail="Times this item was collected"/>
     </div>
     <div className="two-col wide-left">
-      <Panel title="Analysis text" description="Normalized (NFC, control characters, whitespace) and composed in the order title, text, transcript, tags.">
+      <Panel title="Analysis text" description="Text of the default compose recipe (v3): normalized and composed in the order title, text, transcript, image text, tags. Other recipes compose from the parts below.">
         {doc.analysis_text ? <p className="original-text">{doc.analysis_text}</p> : <Empty title="No usable text" description="The item is stored and flagged; it is not sent to embedding."/>}
       </Panel>
       <Panel title="Build">
@@ -102,6 +113,13 @@ function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
         </dl>
       </Panel>
     </div>
+    {doc.parts && <Panel title="Content parts" description="Cleaned but uncut parts. A compose recipe chooses which of them a run embeds and how long each may be (ADR-0035).">
+      <div className="table-wrap"><table><thead><tr><th>Part</th><th>Characters</th><th>Cleaned text</th></tr></thead><tbody>
+        {documentPartRows(doc.parts).map(row => <tr key={row.part}>
+          <td>{partNames[row.part] ?? row.part}</td><td className="muted">{number(row.text.length)}</td><td><span className="clamp-3">{row.text}</span></td>
+        </tr>)}
+      </tbody></table></div>
+    </Panel>}
     <Panel title="Text provenance" description="Each part of the analysis text and the raw value it came from. A transcript may come from an older observation when the latest attempt failed.">
       {doc.text_parts.length ? <div className="table-wrap"><table><thead><tr><th>Part</th><th>Observation</th><th>Raw value</th></tr></thead><tbody>
         {doc.text_parts.map(part => { const raw = rawPart(part.part, byId.get(part.observation_id)); return <tr key={part.part}>

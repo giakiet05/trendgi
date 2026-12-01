@@ -48,6 +48,16 @@ type ProcessingConfig struct {
 	// EmbeddingProfile is the encoder profile of the seeded configuration (plan v0.8 3.18); empty leaves
 	// the worker's default profile. Later changes are made in the dashboard form.
 	EmbeddingProfile string
+	// Reduction, BurstMode, BurstAlpha and BurstWindowHours seed the clustering options of plan v0.8 3.3 and 3.4;
+	// empty or nil leaves the worker defaults (UMAP, burst pass off, 0.01, 48 hours).
+	Reduction        string
+	BurstMode        string
+	BurstAlpha       *float64
+	BurstWindowHours *int64
+	// ComposeRecipe is the compose recipe of the seeded configuration (plan v0.8 3.19); empty leaves the worker default.
+	ComposeRecipe string
+	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
+	KeywordReviewMode string
 	// Score holds optional TrendScore parameters keyed n_star, k_b, k_v, rho, w_b, w_v, w_s; missing keys make scores null.
 	Score               map[string]float64
 	MinItemsEnoughData  int64
@@ -95,7 +105,15 @@ type DetectionConfig struct {
 	GeneralZThreshold float64
 	// GeneralEndAnalyses is the optional number of GENERAL analyses in a row that end an open trend; 0 = worker default.
 	GeneralEndAnalyses int64
+	// ContainerRule, ContainerMinProbability and ContainerMinStreak decide when a topic counts as a container
+	// before its trend opens (plan v0.8 V8); optional, defaulting to latest, 0.7 and 2.
+	ContainerRule           string
+	ContainerMinProbability float64
+	ContainerMinStreak      int64
 }
+
+// containerRules are the accepted PROCESSING_DETECTION_CONTAINER_RULE values.
+var containerRules = map[string]bool{"latest": true, "confident": true}
 
 // detectionModes are the accepted PROCESSING_DETECTION_BASELINE_MODE values.
 var detectionModes = map[string]bool{"count": true, "share": true}
@@ -106,11 +124,15 @@ var generalScopes = map[string]bool{"allow": true, "block": true, "raise": true}
 // topicMatchModes are the accepted PROCESSING_TOPIC_MATCH_MODE values.
 var topicMatchModes = map[string]bool{"centroid": true, "shared_items": true}
 
+// keywordReviewModes are the accepted PROCESSING_KEYWORD_REVIEW_MODE values.
+var keywordReviewModes = map[string]bool{"MANUAL": true, "LLM_ASSISTED": true}
+
 // lifecycleModes are the accepted PROCESSING_LIFECYCLE_MODE values.
 var lifecycleModes = map[string]bool{"v1": true, "v2": true}
 
 // ScoreKeys lists the optional TrendScore parameters in docs/trend.md order.
-var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"}
+// k_e, w_c and w_e add engagement and platform coverage (plan v0.8 3.5); without them the v0.2 score is kept.
+var ScoreKeys = []string{"n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s", "k_e", "w_c", "w_e"}
 
 // loadProcessing reads PROCESSING_* settings; Processing stays disabled unless PROCESSING_ENABLED is true.
 func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
@@ -207,6 +229,50 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			cfg.EmbeddingProfile = raw
 		}
 	}
+	if raw := valueOrDefault(lookup, "PROCESSING_REDUCTION", ""); raw != "" {
+		if raw != "umap" && raw != "pca" && raw != "none" {
+			p.fail(fmt.Errorf("PROCESSING_REDUCTION must be umap, pca or none: %q", raw))
+		} else {
+			cfg.Reduction = raw
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_BURST_MODE", ""); raw != "" {
+		if raw != "off" && raw != "on" {
+			p.fail(fmt.Errorf("PROCESSING_BURST_MODE must be off or on: %q", raw))
+		} else {
+			cfg.BurstMode = raw
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_BURST_ALPHA", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value <= 0 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_BURST_ALPHA must be a number in (0, 1]: %q", raw))
+		} else {
+			cfg.BurstAlpha = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_BURST_WINDOW_HOURS", ""); raw != "" {
+		value, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || value < 1 || value > 168 {
+			p.fail(fmt.Errorf("PROCESSING_BURST_WINDOW_HOURS must be an integer in [1, 168]: %q", raw))
+		} else {
+			cfg.BurstWindowHours = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_COMPOSE_RECIPE", ""); raw != "" {
+		if !slices.Contains(model.LoadComposeRecipes().Names, raw) {
+			p.fail(fmt.Errorf("PROCESSING_COMPOSE_RECIPE must be one of %s: %q", strings.Join(model.LoadComposeRecipes().Names, ", "), raw))
+		} else {
+			cfg.ComposeRecipe = raw
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_KEYWORD_REVIEW_MODE", ""); raw != "" {
+		if !keywordReviewModes[raw] {
+			p.fail(fmt.Errorf("PROCESSING_KEYWORD_REVIEW_MODE must be MANUAL or LLM_ASSISTED: %q", raw))
+		} else {
+			cfg.KeywordReviewMode = raw
+		}
+	}
 	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_MIN_ITEMS", ""); raw != "" {
 		value, parseErr := strconv.ParseInt(raw, 10, 64)
 		if parseErr != nil || value < 0 || value > 5000 {
@@ -230,6 +296,22 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 		} else {
 			cfg.Detection.GeneralEndAnalyses = value
 		}
+	}
+	cfg.Detection.ContainerRule = valueOrDefault(lookup, "PROCESSING_DETECTION_CONTAINER_RULE", "latest")
+	if !containerRules[cfg.Detection.ContainerRule] {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_CONTAINER_RULE must be latest or confident: %q", cfg.Detection.ContainerRule))
+	}
+	raw := valueOrDefault(lookup, "PROCESSING_DETECTION_CONTAINER_MIN_PROBABILITY", "0.7")
+	if value, parseErr := strconv.ParseFloat(raw, 64); parseErr != nil || math.IsNaN(value) || value < 0.5 || value > 1 {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_CONTAINER_MIN_PROBABILITY must be a number in [0.5, 1]: %q", raw))
+	} else {
+		cfg.Detection.ContainerMinProbability = value
+	}
+	raw = valueOrDefault(lookup, "PROCESSING_DETECTION_CONTAINER_MIN_STREAK", "2")
+	if value, parseErr := strconv.ParseInt(raw, 10, 64); parseErr != nil || value < 1 || value > 10 {
+		p.fail(fmt.Errorf("PROCESSING_DETECTION_CONTAINER_MIN_STREAK must be a whole number in [1, 10]: %q", raw))
+	} else {
+		cfg.Detection.ContainerMinStreak = value
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_QUERY_RELEVANCE_MIN", ""); raw != "" {
 		value, parseErr := strconv.ParseFloat(raw, 64)
@@ -271,7 +353,7 @@ func (c ProcessingConfig) validate() error {
 	if time.Duration(c.Detection.BaselineDays)*24*time.Hour+c.TrendWindow > c.ClusterWindow {
 		return fmt.Errorf("PROCESSING_DETECTION_BASELINE_DAYS * 24h + PROCESSING_TREND_WINDOW must fit in PROCESSING_CLUSTER_WINDOW")
 	}
-	for _, key := range []string{"n_star", "k_b", "k_v"} {
+	for _, key := range []string{"n_star", "k_b", "k_v", "k_e"} {
 		if value, ok := c.Score[key]; ok && value <= 0 {
 			return fmt.Errorf("PROCESSING_SCORE_%s must be positive", strings.ToUpper(key))
 		}
@@ -282,7 +364,14 @@ func (c ProcessingConfig) validate() error {
 	wb, okB := c.Score["w_b"]
 	wv, okV := c.Score["w_v"]
 	ws, okS := c.Score["w_s"]
-	if okB && okV && okS && math.Abs(wb+wv+ws-1) > 1e-6 {
+	wc, okC := c.Score["w_c"]
+	we, okE := c.Score["w_e"]
+	switch {
+	case okB && okV && okS && okC && okE:
+		if math.Abs(wb+wv+ws+wc+we-1) > 1e-6 {
+			return fmt.Errorf("PROCESSING_SCORE_W_B + W_V + W_S + W_C + W_E must equal 1")
+		}
+	case okB && okV && okS && !okC && !okE && math.Abs(wb+wv+ws-1) > 1e-6:
 		return fmt.Errorf("PROCESSING_SCORE_W_B + W_V + W_S must equal 1")
 	}
 	return nil

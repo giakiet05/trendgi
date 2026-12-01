@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
@@ -12,6 +13,8 @@ import (
 type KeywordRequest struct {
 	Query    *string `json:"query"`
 	IsActive *bool   `json:"is_active"`
+	// ExpiresAt is an optional RFC 3339 end of life; omitted or null means none.
+	ExpiresAt *string `json:"expires_at"`
 }
 
 // KeywordOriginResponse exposes provenance with an explicit null user Topic ID.
@@ -29,6 +32,15 @@ type KeywordResponse struct {
 	IsActive  bool                  `json:"is_active"`
 	CreatedAt string                `json:"created_at"`
 	UpdatedAt string                `json:"updated_at"`
+	// Lifecycle fields written by the expiry sweep; null when unset.
+	ActivatedAt    *string `json:"activated_at"`
+	ExpiresAt      *string `json:"expires_at"`
+	DisabledAt     *string `json:"disabled_at"`
+	DisabledReason *string `json:"disabled_reason"`
+	FlaggedReason  *string `json:"flagged_reason"`
+	LastHitAt      *string `json:"last_hit_at"`
+	EmptyCrawls    int     `json:"empty_crawls"`
+	ItemsIntoTopic int64   `json:"items_into_topic"`
 }
 
 // DecodeReplacement requires both fields while accepting an explicit false value.
@@ -39,7 +51,33 @@ func (r KeywordRequest) DecodeReplacement() (model.KeywordReplacement, error) {
 	if r.IsActive == nil {
 		return model.KeywordReplacement{}, newRequestValidationError("is_active", "is required")
 	}
-	return model.KeywordReplacement{Query: *r.Query, IsActive: *r.IsActive}, nil
+	replacement := model.KeywordReplacement{Query: *r.Query, IsActive: *r.IsActive}
+	if r.ExpiresAt != nil {
+		expires, err := time.Parse(time.RFC3339Nano, *r.ExpiresAt)
+		if err != nil {
+			return model.KeywordReplacement{}, newRequestValidationError("expires_at", "must be an RFC 3339 timestamp")
+		}
+		replacement.ExpiresAt = &expires
+	}
+	return replacement, nil
+}
+
+// optionalTime formats a nullable timestamp for the API.
+func optionalTime(value *time.Time) *string {
+	if value == nil {
+		return nil
+	}
+	formatted := formatAPITime(*value)
+	return &formatted
+}
+
+// optionalReason returns nil for an empty stop reason.
+func optionalReason(value model.KeywordStopReason) *string {
+	if value == "" {
+		return nil
+	}
+	reason := string(value)
+	return &reason
 }
 
 // NewKeywordResponse converts identity, provenance, and timestamps to API values.
@@ -48,6 +86,10 @@ func NewKeywordResponse(keyword model.ScraperKeyword) KeywordResponse {
 		ID: keyword.ID, Source: keyword.Source, Query: keyword.Query, IsActive: keyword.IsActive,
 		Origin:    KeywordOriginResponse{Type: keyword.Origin.Type, TopicID: keyword.Origin.TopicID},
 		CreatedAt: formatAPITime(keyword.CreatedAt), UpdatedAt: formatAPITime(keyword.UpdatedAt),
+		ActivatedAt: optionalTime(keyword.ActivatedAt), ExpiresAt: optionalTime(keyword.ExpiresAt),
+		DisabledAt: optionalTime(keyword.DisabledAt), DisabledReason: optionalReason(keyword.DisabledReason),
+		FlaggedReason: optionalReason(keyword.FlaggedReason), LastHitAt: optionalTime(keyword.LastHitAt),
+		EmptyCrawls: keyword.EmptyCrawls, ItemsIntoTopic: keyword.ItemsIntoTopic,
 	}
 }
 

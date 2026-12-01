@@ -124,6 +124,7 @@ type storedTrendAnalysis struct {
 	KeyEvents         []string            `bson:"key_events"`
 	Entities          []string            `bson:"entities"`
 	Sentiment         *SentimentBreakdown `bson:"sentiment"`
+	SentimentChoice   *string             `bson:"sentiment_choice"`
 	Risk              *string             `bson:"risk"`
 	RiskProbabilities map[string]float64  `bson:"risk_probabilities"`
 	Recommendations   []string            `bson:"recommendations"`
@@ -156,6 +157,10 @@ type storedTrend struct {
 	Label       *storedLabel     `bson:"label"`
 	// TopicAtOpen is written when the trend opens (plan v0.7 T3); absent on older trends.
 	TopicAtOpen *TopicAtOpen `bson:"topic_at_open"`
+	// LatestScore is written by EVALUATE_TRENDS since v0.8 (plan 3.5).
+	LatestScore *TrendScore `bson:"latest_score"`
+	// Episode is written by EVALUATE_TRENDS since 01/12/2026; absent on older trends.
+	Episode *TrendEpisode `bson:"episode"`
 }
 
 // storedTrendWave is one element of a trend's `waves` array as the Processor writes it.
@@ -176,6 +181,13 @@ type storedTrendObservation struct {
 	Reasons    []string         `bson:"reasons"`
 	Wave       *int64           `bson:"wave"`
 	Share24h   *float64         `bson:"share_24h"`
+	// Score fields are written inline since v0.8 (plan 3.5).
+	Score      *float64 `bson:"score"`
+	Burst      *float64 `bson:"burst"`
+	Velocity   *float64 `bson:"velocity"`
+	Spread     *float64 `bson:"spread"`
+	Coverage   *float64 `bson:"coverage"`
+	Engagement *float64 `bson:"engagement"`
 }
 
 // Snapshot reads the most recently seen topics with their observations, trends and evidence items.
@@ -277,7 +289,8 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			reasons = []string{}
 		}
 		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: o.Status,
-			Detection: o.Detection, Items: o.Items, Sources: sources, Reasons: reasons, Wave: waveNumber(o.Wave), Share24h: o.Share24h})
+			Detection: o.Detection, Items: o.Items, Sources: sources, Reasons: reasons, Wave: waveNumber(o.Wave), Share24h: o.Share24h,
+			Score: observationScore(o)})
 	}
 	for _, trend := range trends {
 		evidence := []string{}
@@ -296,7 +309,7 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
 			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
 			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label),
-			TopicAtOpen: trend.TopicAtOpen})
+			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore, Episode: trend.Episode})
 	}
 	if !latest.IsZero() {
 		value := format(latest)
@@ -679,7 +692,7 @@ func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 	}
 	return &TrendAnalysis{
 		Title: stored.Title, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
-		Sentiment: stored.Sentiment, Risk: stored.Risk, RiskProbabilities: riskProbs,
+		Sentiment: stored.Sentiment, SentimentChoice: stored.SentimentChoice, Risk: stored.Risk, RiskProbabilities: riskProbs,
 		Recommendations: recommendations, Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
 	}
 }
@@ -1143,4 +1156,12 @@ func trendDynamics(stored map[string]any) map[string]any {
 		converted[key] = jsonValue(value)
 	}
 	return converted
+}
+
+// observationScore groups the inline score fields of a trend observation; nil when none was written.
+func observationScore(o storedTrendObservation) *TrendScore {
+	if o.Score == nil && o.Burst == nil && o.Velocity == nil && o.Spread == nil && o.Coverage == nil && o.Engagement == nil {
+		return nil
+	}
+	return &TrendScore{Score: o.Score, Burst: o.Burst, Velocity: o.Velocity, Spread: o.Spread, Coverage: o.Coverage, Engagement: o.Engagement}
 }

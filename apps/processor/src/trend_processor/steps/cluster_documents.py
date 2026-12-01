@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import timezone
 
 from bson.binary import Binary
 
@@ -16,6 +17,7 @@ from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
     EligibleDocument,
     selected_documents,
+    vector_key,
     write_run_clusters,
 )
 from trend_processor.worker.schemas import JobInput
@@ -96,7 +98,7 @@ class ClusterDocumentsStep:
             db = client[target.database]
             documents = selected_documents(db, run_id, kept_only=True)
             stored_tokens = sum(document.keyword_tokens is not None for document in documents)
-            embeddings = load_matrix(db, documents, identity.key)
+            embeddings = load_matrix(db, documents, vector_key(identity.key, job_input.parameters.compose_recipe))
             context.checkpoint()
             started = time.perf_counter()
             log = {"run_id": run_id, "step": "CLUSTER_DOCUMENTS"}
@@ -111,8 +113,13 @@ class ClusterDocumentsStep:
                 logger.info(f"{PHASE_NAMES[phase]} done", extra={**log, "phase": phase, "seconds": round(seconds, 1)})
                 context.report_progress({"documents_clustered": len(documents), "phases_done": len(done)})
 
+            evaluated_at = job_input.evaluated_at
+            # MongoDB returns naive UTC datetimes.
+            ages = [(evaluated_at - (document.published_at if document.published_at.tzinfo else
+                                     document.published_at.replace(tzinfo=timezone.utc))).total_seconds() / 3600
+                    for document in documents]
             result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer, on_phase,
-                                       tokens=[document.keyword_tokens for document in documents])
+                                       tokens=[document.keyword_tokens for document in documents], ages_hours=ages)
             context.checkpoint()
             labels = {document.id: label for document, label in zip(documents, result.labels, strict=True)}
             # The encoder travels with each centroid, so lab replays never compare centroids of different models.

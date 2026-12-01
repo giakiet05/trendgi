@@ -32,19 +32,21 @@ type DocumentFlagValues struct {
 
 // ItemDocument is the preprocessed analysis text of one item for one version.
 type ItemDocument struct {
-	ID                   string             `bson:"_id"`
-	ContentItemID        string             `bson:"content_item_id"`
-	PreprocessingVersion string             `bson:"preprocessing_version"`
-	ObservationID        string             `bson:"observation_id"`
-	Source               string             `bson:"source"`
-	PublishedAt          *time.Time         `bson:"published_at"`
-	CollectedAt          time.Time          `bson:"collected_at"`
-	AnalysisText         string             `bson:"analysis_text"`
-	TextParts            []TextPart         `bson:"text_parts"`
-	CharLength           int64              `bson:"char_length"`
-	Flags                DocumentFlagValues `bson:"flags"`
-	BuiltByRunID         string             `bson:"built_by_run_id"`
-	BuiltAt              time.Time          `bson:"built_at"`
+	ID                   string     `bson:"_id"`
+	ContentItemID        string     `bson:"content_item_id"`
+	PreprocessingVersion string     `bson:"preprocessing_version"`
+	ObservationID        string     `bson:"observation_id"`
+	Source               string     `bson:"source"`
+	PublishedAt          *time.Time `bson:"published_at"`
+	CollectedAt          time.Time  `bson:"collected_at"`
+	AnalysisText         string     `bson:"analysis_text"`
+	TextParts            []TextPart `bson:"text_parts"`
+	// Parts are the cleaned content parts processing composes with a recipe (ADR-0035); nil before they existed.
+	Parts        *DocumentParts     `bson:"parts"`
+	CharLength   int64              `bson:"char_length"`
+	Flags        DocumentFlagValues `bson:"flags"`
+	BuiltByRunID string             `bson:"built_by_run_id"`
+	BuiltAt      time.Time          `bson:"built_at"`
 }
 
 // ContentItem is the stable identity and current state of one source item.
@@ -195,4 +197,13 @@ func validatePage(number, size int64) error {
 		return NewValidationError("page[size]", fmt.Sprintf("must be between 1 and %d", maxPageSize))
 	}
 	return nil
+}
+
+// DocumentParts are the cleaned, uncut content parts of a document (plan v0.8 section 3.19, ADR-0035).
+type DocumentParts struct {
+	Title      *string  `bson:"title"`
+	Text       *string  `bson:"text"`
+	Transcript *string  `bson:"transcript"`
+	OCR        *string  `bson:"ocr"`
+	Hashtags   []string `bson:"hashtags"`
 }

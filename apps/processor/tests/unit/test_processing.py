@@ -53,6 +53,7 @@ from trend_processor.processing.signals import (
     Member,
     compute_signals,
     direction_of,
+    episode_signals,
     window_index,
 )
 from trend_processor.processing.topic_status import (
@@ -63,7 +64,12 @@ from trend_processor.processing.topic_status import (
     topic_status,
 )
 from trend_processor.steps.base import StepContext
-from trend_processor.steps.evaluate_trends import general_streak
+from trend_processor.steps.evaluate_trends import (
+    TrendState,
+    episode_evidence,
+    general_streak,
+    is_container,
+)
 from trend_processor.steps.seal_input import SealInputStep
 from trend_processor.worker.schemas import (
     DetectionParameters,
@@ -512,6 +518,56 @@ class GeneralStreakTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             DetectionParameters(general_end_analyses=0)
 
+
+class ContainerRuleTests(unittest.TestCase):
+    """Whether a topic counts as a container before its trend opens (ADR-0027, plan v0.8 V8)."""
+
+    @staticmethod
+    def analysis(scope: str, general: float | None = None) -> dict:
+        """Build an analysis record with an optional GENERAL probability."""
+
+        return {"scope": scope, "scope_probabilities": {"GENERAL": general} if general is not None else {}}
+
+    def test_latest_trusts_the_newest_analysis(self) -> None:
+        """The default rule is the one before V8: the newest analysis decides, whatever its probability."""
+
+        self.assertTrue(is_container([self.analysis("GENERAL", 0.55)], rule="latest", min_probability=0.7, min_streak=2))
+        self.assertFalse(is_container([self.analysis("EVENT"), self.analysis("GENERAL")], rule="latest", min_probability=0.7, min_streak=2))
+        self.assertFalse(is_container([], rule="latest", min_probability=0.7, min_streak=2))
+
+    def test_confident_needs_probability_or_streak(self) -> None:
+        """A GENERAL near the threshold right after an EVENT is no container; a sure GENERAL or two in a row are."""
+
+        def confident(analyses: list[dict]) -> bool:
+            """Apply the confident rule with the plan's thresholds."""
+
+            return is_container(analyses, rule="confident", min_probability=0.7, min_streak=2)
+
+        self.assertFalse(confident([self.analysis("GENERAL", 0.55), self.analysis("EVENT")]))
+        self.assertFalse(confident([self.analysis("GENERAL", 0.55)]))
+        self.assertFalse(confident([self.analysis("GENERAL")]))
+        self.assertTrue(confident([self.analysis("GENERAL", 0.7)]))
+        self.assertTrue(confident([self.analysis("GENERAL", 0.55), self.analysis("GENERAL", 0.6)]))
+        self.assertFalse(confident([self.analysis("EVENT", 0.1), self.analysis("GENERAL", 0.9)]))
+
+    def test_old_trends_fall_back_to_the_scope_before_opening(self) -> None:
+        """Trends written before `container_at_open` keep the old behaviour; the stored decision wins otherwise."""
+
+        self.assertTrue(TrendState("t", "topic", "RISING", 0, scope_before_open="GENERAL").container)
+        self.assertFalse(TrendState("t", "topic", "RISING", 0, scope_before_open=None).container)
+        self.assertFalse(TrendState("t", "topic", "RISING", 0, scope_before_open="GENERAL", container_at_open=False).container)
+
+    def test_parameters_default_to_the_old_rule(self) -> None:
+        """Runs without the parameters keep the rule before V8; out-of-range thresholds are rejected."""
+
+        self.assertEqual(DetectionParameters().container_rule, "latest")
+        with self.assertRaises(ValidationError):
+            DetectionParameters(container_rule="maybe")
+        with self.assertRaises(ValidationError):
+            DetectionParameters(container_min_probability=1.5)
+        with self.assertRaises(ValidationError):
+            DetectionParameters(container_min_streak=0)
+
 class SignalTests(unittest.TestCase):
     """Window counting and the provisional TrendScore."""
 
@@ -553,6 +609,30 @@ class SignalTests(unittest.TestCase):
         self.assertAlmostEqual(signals.score, 100 * (0.4 * signals.burst + 0.3 * signals.velocity + 0.3 * signals.spread))
         self.assertEqual(signals.direction, "INCREASING")
 
+    def test_extended_score_with_coverage_and_engagement(self) -> None:
+        """Coverage and engagement join the weighted sum; an unobservable engagement is left out (plan v0.8 3.5)."""
+
+        hour = timedelta(hours=1)
+        score = {"n_star": 10, "k_b": 2, "k_v": 2, "rho": 0.5, "w_b": 0.3, "w_v": 0.2, "w_s": 0.15, "k_e": 1, "w_c": 0.15, "w_e": 0.2}
+        members = [Member(T - hour, "tiktok", f"tiktok:c{i}", interactions=400.0) for i in range(5)]
+        members += [Member(T - hour, "news", f"news:c{i}") for i in range(5)]
+        members += [Member(T - 7 * hour, "tiktok", "tiktok:x", interactions=100.0)]
+        signals = compute_signals(members, evaluated_at=T, params=make_params(score=score), coverage_start=T - 1000 * hour,
+                                  seed_channels=(), active_sources=4, engagement_medians={"tiktok": 100.0})
+        self.assertEqual(signals.coverage, 0.5)
+        self.assertAlmostEqual(signals.engagement, 1.0 * min(1, math.log1p(4.0)))
+        base = 0.3 * signals.burst + 0.2 * signals.velocity + 0.15 * signals.spread
+        self.assertAlmostEqual(signals.score, 100 * (base + 0.15 * 0.5 + 0.2 * signals.engagement))
+
+        news = [Member(T - hour, "news", f"news:c{i}") for i in range(10)]
+        only_news = compute_signals(news, evaluated_at=T, params=make_params(score=score), coverage_start=T - 1000 * hour,
+                                    seed_channels=(), active_sources=4, engagement_medians={"tiktok": 100.0})
+        self.assertIsNone(only_news.engagement)
+        expected = (0.3 * only_news.burst + 0.2 * only_news.velocity + 0.15 * only_news.spread + 0.15 * 0.25) / 0.8
+        self.assertAlmostEqual(only_news.score, 100 * expected)
+        with self.assertRaises(ValueError):
+            make_params(score={**score, "w_e": 0.3})
+
     def test_missing_history_and_parameters_are_null(self) -> None:
         """Unobservable windows and unset parameters give None with reasons, never zero."""
 
@@ -567,6 +647,87 @@ class SignalTests(unittest.TestCase):
                                     coverage_start=T - timedelta(days=30), seed_channels=())
         self.assertIsNone(anonymous.spread)
         self.assertIn("CHANNELS_UNKNOWN", anonymous.reasons)
+
+
+class EpisodeScoreTests(unittest.TestCase):
+    """TrendScore over a whole trend episode (docs/trend.md section 12.6)."""
+
+    hour = timedelta(hours=1)
+
+    def members(self) -> list[Member]:
+        """A topic quiet for days, a surge 13-18 hours before T, then an empty latest window."""
+
+        quiet = [Member(T - (19 + 6 * i) * self.hour, "news", "news:base") for i in range(4)]
+        surge = [Member(T - 14 * self.hour, "news", f"news:c{i % 5}") for i in range(20)]
+        tail = [Member(T - 8 * self.hour, "tiktok", "tiktok:t") for _ in range(4)]
+        return quiet + surge + tail
+
+    def test_one_window_episode_equals_window_score(self) -> None:
+        """A trend that just opened scores exactly as the latest window."""
+
+        params = make_params()
+        members = [Member(T - self.hour, "news", f"news:c{i % 4}") for i in range(8)] + [Member(T - 7 * self.hour, "news", "news:c0")]
+        window = compute_signals(members, evaluated_at=T, params=params, coverage_start=T - 1000 * self.hour, seed_channels=())
+        episode = episode_signals(members, episode_start=T - 6 * self.hour, evaluated_at=T, params=params,
+                                  coverage_start=T - 1000 * self.hour, seed_channels=())
+        self.assertAlmostEqual(episode.score, window.score)
+        self.assertEqual((episode.items, episode.baseline), (window.items, window.baseline))
+
+    def test_episode_keeps_score_after_a_quiet_window(self) -> None:
+        """An empty latest window zeroes the window score but not the episode score."""
+
+        params = make_params()
+        members = self.members()
+        window = compute_signals(members, evaluated_at=T, params=params, coverage_start=T - 1000 * self.hour, seed_channels=())
+        self.assertEqual(window.items, 0)
+        self.assertEqual(window.score, 0)
+        # Opened at T - 12h: its opening window (T - 18h, T - 12h] holds the surge.
+        episode = episode_signals(members, episode_start=T - 18 * self.hour, evaluated_at=T, params=params,
+                                  coverage_start=T - 1000 * self.hour, seed_channels=())
+        self.assertEqual((episode.items, episode.window_counts, episode.previous_items), (24, [0, 4, 20], 1))
+        self.assertEqual(episode.baseline, 3 * (1 + 1 + 1 + 1) / 4)
+        self.assertEqual(episode.sources, {"news": 20, "tiktok": 4})
+        self.assertAlmostEqual(episode.burst, min(1, math.log(25 / 4) / 2))
+        self.assertAlmostEqual(episode.velocity, min(1, math.log(21 / 2) / 2))
+        self.assertGreater(episode.score, 50)
+
+    def test_long_episode_is_clipped_to_fit_its_baseline(self) -> None:
+        """An episode older than the cluster window minus the baseline keeps its newest windows."""
+
+        episode = episode_signals(self.members(), episode_start=T - 30 * 24 * self.hour, evaluated_at=T, params=make_params(),
+                                  coverage_start=T - 1000 * self.hour, seed_channels=())
+        self.assertEqual(len(episode.window_counts), 28 - 4)
+        self.assertIn("EPISODE_CLIPPED", episode.reasons)
+        self.assertIsNotNone(episode.score)
+
+
+class EpisodeEvidenceTests(unittest.TestCase):
+    """Trend evidence comes from the episode, with topic representatives as background."""
+
+    hour = timedelta(hours=1)
+
+    def test_episode_posts_come_first(self) -> None:
+        """Central episode posts lead, then high-interaction ones; old representatives fill the last slots."""
+
+        start = T - 6 * self.hour
+        old = [Member(T - 50 * self.hour, "news", f"news:o{i}", document_id=f"old{i}") for i in range(5)]
+        surge = [Member(T - self.hour, "tiktok", f"tiktok:c{i}", interactions=float(i), document_id=f"new{i}") for i in range(12)]
+        central = ["old0", "old1", "new3", "old2"]
+        evidence = episode_evidence(old + surge, episode_start=start, central=central, medians={"tiktok": 2.0})
+        self.assertEqual(evidence[0], "new3")
+        self.assertEqual(evidence[1:8], [f"new{i}" for i in (11, 10, 9, 8, 7, 6, 5)])
+        self.assertEqual(evidence[8:], ["old0", "old1"])
+
+    def test_channel_cap_and_short_episode(self) -> None:
+        """One channel gives at most two posts while others remain; a short episode leaves room for background."""
+
+        start = T - 6 * self.hour
+        busy = [Member(T - self.hour, "news", "news:busy", document_id=f"b{i}") for i in range(5)]
+        other = [Member(T - self.hour, "news", "news:other", document_id="o")]
+        evidence = episode_evidence(busy + other, episode_start=start, central=["r1", "r2", "r3"], medians={}, limit=6, context=2)
+        self.assertEqual(evidence, ["b0", "b1", "o", "b2", "r1", "r2"])
+        sparse = episode_evidence(other, episode_start=start, central=["r1", "r2", "r3"], medians={}, limit=4)
+        self.assertEqual(sparse, ["o", "r1", "r2", "r3"])
 
 
 class LifecycleTests(unittest.TestCase):

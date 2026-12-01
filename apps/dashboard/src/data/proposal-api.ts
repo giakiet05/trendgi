@@ -2,14 +2,24 @@ import { v7 as uuid } from 'uuid';
 import { ApiError, queryString, request, requestPage } from './client';
 import { demoSnapshot, updateDemo } from './demo-store';
 import { demoPage, type ListQuery } from './scraper-api';
-import type { DataMode, KeywordProposal, KeywordSource, Page } from './contracts';
+import type { DataMode, KeywordPolicy, KeywordPolicyInput, KeywordProposal, KeywordSource, Page } from './contracts';
 
 /** ProposalApi: the Processor proposes keywords from topics; admins decide them through the Backend. */
 export interface ProposalApi {
   list(query: ListQuery, signal?: AbortSignal): Promise<Page<KeywordProposal>>;
   approve(id: string, sources: KeywordSource[], revision: number): Promise<KeywordProposal>;
   reject(id: string, revision: number): Promise<KeywordProposal>;
+  /** Read the keyword expiry and review policy. */
+  policy(signal?: AbortSignal): Promise<KeywordPolicy>;
+  /** Replace the policy with compare-and-set on its revision. */
+  updatePolicy(input: KeywordPolicyInput, revision: number): Promise<KeywordPolicy>;
 }
+
+/** Defaults the server seeds (plan v0.8 Q5, Q12); demo mode keeps its own copy in memory. */
+export const defaultKeywordPolicy: KeywordPolicyInput = { proposal_ttl_hours: 24, expire_proposals_when_topic_inactive: true, keyword_ttl_days: 7,
+  keyword_after_topic_inactive_hours: 24, keyword_max_empty_crawls: 4, action: 'DISABLE', delete_after_days: 7, max_keywords_per_topic: 3, max_topic_keywords: 30,
+  sweep_enabled: true };
+let demoPolicy: KeywordPolicy = { ...defaultKeywordPolicy, revision: 0, updated_at: new Date(0).toISOString() };
 
 const root = '/api/v1/admin/keyword-proposals';
 
@@ -20,6 +30,8 @@ const live: ProposalApi = {
   list: (query, signal) => requestPage(`${root}?${queryString(query)}`, signal),
   approve: (id, sources, revision) => resource(`${root}/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ sources, expected_revision: revision }) }),
   reject: (id, revision) => resource(`${root}/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ expected_revision: revision }) }),
+  policy: signal => resource(`${root}/policy`, { signal }),
+  updatePolicy: (input, revision) => resource(`${root}/policy`, { method: 'PUT', body: JSON.stringify({ ...input, expected_revision: revision }) }),
 };
 
 /**
@@ -50,12 +62,25 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
 }
 
 const demo: ProposalApi = {
-  list: async query => demoPage(demoSnapshot().proposals.filter(proposal => !query['filter[status]'] || proposal.status === query['filter[status]']), query, '-created_at'),
+  list: async query => {
+    const items = demoSnapshot().proposals.filter(proposal => !query['filter[status]'] || proposal.status === query['filter[status]']);
+    if (query.sort !== '-review_score') return demoPage(items, query, '-created_at');
+    // Highest LLM score first, unreviewed last, then newest first (the server's order).
+    const ranked = [...items].sort((a, b) => (b.review?.score ?? -1) - (a.review?.score ?? -1) || b.created_at.localeCompare(a.created_at));
+    const number = Math.max(1, Number(query['page[number]']) || 1), size = Math.max(1, Math.min(100, Number(query['page[size]']) || 20));
+    return { items: ranked.slice((number - 1) * size, number * size), page: { number, size, total_items: ranked.length, total_pages: Math.ceil(ranked.length / size) } };
+  },
   approve: async (id, sources, revision) => {
     if (!sources.length) throw new ApiError('VALIDATION_FAILED', 'Choose at least one source.', [{ field: 'sources', message: 'must contain at least one source' }], undefined, 422);
     return decide(id, revision, 'APPROVED', sources);
   },
   reject: async (id, revision) => decide(id, revision, 'REJECTED'),
+  policy: async () => structuredClone(demoPolicy),
+  updatePolicy: async (input, revision) => {
+    if (revision !== demoPolicy.revision) throw new ApiError('KEYWORD_PROPOSAL_CONFLICT', 'The keyword policy changed; reload and try again.', [], undefined, 409);
+    demoPolicy = { ...input, revision: revision + 1, updated_at: new Date().toISOString() };
+    return structuredClone(demoPolicy);
+  },
 };
 
 /** Select the live API in hybrid mode and synthetic data in demo mode; failures never fall back. */

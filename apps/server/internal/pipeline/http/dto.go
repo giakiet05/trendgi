@@ -182,10 +182,21 @@ type DocumentResponse struct {
 	CollectedAt          string             `json:"collected_at"`
 	AnalysisText         string             `json:"analysis_text"`
 	TextParts            []TextPartResponse `json:"text_parts"`
-	CharLength           int64              `json:"char_length"`
-	Flags                FlagsResponse      `json:"flags"`
-	BuiltByRunID         string             `json:"built_by_run_id"`
-	BuiltAt              string             `json:"built_at"`
+	// Parts are the cleaned, uncut content parts (ADR-0035); null for documents built before they existed.
+	Parts        *PartsResponse `json:"parts"`
+	CharLength   int64          `json:"char_length"`
+	Flags        FlagsResponse  `json:"flags"`
+	BuiltByRunID string         `json:"built_by_run_id"`
+	BuiltAt      string         `json:"built_at"`
+}
+
+// PartsResponse is the public shape of a document's cleaned content parts.
+type PartsResponse struct {
+	Title      *string  `json:"title"`
+	Text       *string  `json:"text"`
+	Transcript *string  `json:"transcript"`
+	OCR        *string  `json:"ocr"`
+	Hashtags   []string `json:"hashtags"`
 }
 
 // TextPartResponse names one contributing part and its observation.
@@ -212,9 +223,22 @@ func NewDocumentResponse(d model.ItemDocument) DocumentResponse {
 	}
 	return DocumentResponse{ID: d.ID, ContentItemID: d.ContentItemID, PreprocessingVersion: d.PreprocessingVersion,
 		ObservationID: d.ObservationID, Source: d.Source, PublishedAt: optionalTime(d.PublishedAt),
-		CollectedAt: formatTime(d.CollectedAt), AnalysisText: d.AnalysisText, TextParts: parts, CharLength: d.CharLength,
+		CollectedAt: formatTime(d.CollectedAt), AnalysisText: d.AnalysisText, TextParts: parts, Parts: partsResponse(d.Parts),
+		CharLength:   d.CharLength,
 		Flags:        FlagsResponse{EmptyText: d.Flags.EmptyText, ShortText: d.Flags.ShortText},
 		BuiltByRunID: d.BuiltByRunID, BuiltAt: formatTime(d.BuiltAt)}
+}
+
+// partsResponse maps stored parts; nil stays nil and missing hashtags become an empty list.
+func partsResponse(parts *model.DocumentParts) *PartsResponse {
+	if parts == nil {
+		return nil
+	}
+	hashtags := parts.Hashtags
+	if hashtags == nil {
+		hashtags = []string{}
+	}
+	return &PartsResponse{Title: parts.Title, Text: parts.Text, Transcript: parts.Transcript, OCR: parts.OCR, Hashtags: hashtags}
 }
 
 // ItemResponse is the public shape of one content item.

@@ -359,6 +359,10 @@ type ScoreParameters struct {
 	WB    *float64 `bson:"w_b" json:"w_b"`
 	WV    *float64 `bson:"w_v" json:"w_v"`
 	WS    *float64 `bson:"w_s" json:"w_s"`
+	// KE, WC and WE add engagement and platform coverage to the score (plan v0.8 3.5); omitted when unset.
+	KE *float64 `bson:"k_e,omitempty" json:"k_e,omitempty"`
+	WC *float64 `bson:"w_c,omitempty" json:"w_c,omitempty"`
+	WE *float64 `bson:"w_e,omitempty" json:"w_e,omitempty"`
 }
 
 // LifecycleParameters are the condition and status-transition thresholds.
@@ -392,6 +396,12 @@ type DetectionParameters struct {
 	GeneralZThreshold float64 `bson:"general_z_threshold,omitempty" json:"general_z_threshold,omitempty"`
 	// GeneralEndAnalyses is how many GENERAL analyses in a row end an open trend under block; 0 leaves the worker default (1).
 	GeneralEndAnalyses int64 `bson:"general_end_analyses,omitempty" json:"general_end_analyses,omitempty"`
+	// ContainerRule decides when a topic counts as a container before its trend opens (ADR-0027, plan v0.8 V8):
+	// "latest" trusts the newest analysis, "confident" also needs ContainerMinProbability or ContainerMinStreak.
+	// Empty or zero values leave the worker defaults (latest, 0.7, 2).
+	ContainerRule           string  `bson:"container_rule,omitempty" json:"container_rule,omitempty"`
+	ContainerMinProbability float64 `bson:"container_min_probability,omitempty" json:"container_min_probability,omitempty"`
+	ContainerMinStreak      int64   `bson:"container_min_streak,omitempty" json:"container_min_streak,omitempty"`
 }
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
@@ -423,6 +433,19 @@ type ProcessingParameters struct {
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
 	EmbeddingProfile string `bson:"embedding_profile,omitempty" json:"embedding_profile,omitempty"`
+	// ComposeRecipe names how the run composes its embedding text from document parts (plan v0.8 3.19,
+	// ADR-0035); empty leaves the worker's default recipe.
+	ComposeRecipe string `bson:"compose_recipe,omitempty" json:"compose_recipe,omitempty"`
+	// Reduction is umap, pca or none (plan v0.8 3.3); empty leaves UMAP.
+	Reduction string `bson:"reduction,omitempty" json:"reduction,omitempty"`
+	// BurstMode turns the second, small-cluster HDBSCAN on ("on") or off (plan v0.8 3.4, ADR-0036); empty leaves it off.
+	BurstMode string `bson:"burst_mode,omitempty" json:"burst_mode,omitempty"`
+	// BurstAlpha scales the burst pass min_cluster_size with the documents of its window; nil leaves the worker default.
+	BurstAlpha *float64 `bson:"burst_alpha,omitempty" json:"burst_alpha,omitempty"`
+	// BurstWindowHours is the recent window the burst pass looks at; nil leaves the worker default (48).
+	BurstWindowHours *int64 `bson:"burst_window_hours,omitempty" json:"burst_window_hours,omitempty"`
+	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
+	KeywordReviewMode string `bson:"keyword_review_mode,omitempty" json:"keyword_review_mode,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
 	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
 	Score             ScoreParameters     `bson:"score" json:"score"`

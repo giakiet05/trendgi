@@ -41,7 +41,9 @@ from trend_processor.storage.mongo import (
     connect,
     ensure_indexes,
 )
+from trend_processor.storage.ocr import MEDIA_OCR
 from trend_processor.storage.processing import (
+    COMPOSED_TEXTS,
     EMBEDDINGS,
     QUERY_EMBEDDINGS,
     embedding_id,
@@ -64,7 +66,8 @@ logger = logging.getLogger("trend_processor.lab")
 LAB_DATABASE = "lab"
 LAB_URI_ENV = "LAB_MONGODB_URI"
 RUNS = "pipeline_runs"
-SNAPSHOT_COLLECTIONS = (DOCUMENTS, EMBEDDINGS, QUERY_EMBEDDINGS, OBSERVATIONS, ITEMS, RUNS)
+# media_ocr lets `lab build` fill the OCR part (plan v0.8 3.3); composed_texts carries texts of non-default recipes.
+SNAPSHOT_COLLECTIONS = (DOCUMENTS, EMBEDDINGS, QUERY_EMBEDDINGS, OBSERVATIONS, ITEMS, RUNS, MEDIA_OCR, COMPOSED_TEXTS)
 COPY_BATCH = 1000
 
 
@@ -293,7 +296,8 @@ class CachingReducer:
 
         digest = hashlib.sha256(np.ascontiguousarray(embeddings, dtype=np.float32).tobytes())
         digest.update(json.dumps({"shape": list(embeddings.shape), "neighbors": params.umap_neighbors,
-                                  "components": params.umap_components, "seed": params.seed}, sort_keys=True).encode())
+                                  "components": params.umap_components, "seed": params.seed,
+                                  "reduction": params.reduction or "umap"}, sort_keys=True).encode())
         return digest.hexdigest()[:32]
 
     def __call__(self, embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:
@@ -426,9 +430,10 @@ def _replay(settings: Settings, options: LabRunOptions, reducer: CachingReducer,
     job_input = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": evaluated_at.isoformat(),
                                          "parameters": params.model_dump(mode="json")})
     context = StepContext(job_id=str(uuid7()), run_id=run_id, report_progress=progress)
-    steps = [("SELECT_DOCUMENTS", SelectDocumentsStep(settings, version)),
-             ("EMBED_DOCUMENTS", EmbedDocumentsStep(settings, (embedder_factory or build_embedder) if options.allow_embed
-                                                    else forbid_encoder)),
+    encoder = (embedder_factory or build_embedder) if options.allow_embed else forbid_encoder
+    # A gated compose recipe encodes document parts in SELECT_DOCUMENTS, so it follows --allow-embed too.
+    steps = [("SELECT_DOCUMENTS", SelectDocumentsStep(settings, version, embedder_factory=encoder)),
+             ("EMBED_DOCUMENTS", EmbedDocumentsStep(settings, encoder)),
              ("FILTER_OFF_QUERY", FilterOffQueryStep(settings)),
              ("CLUSTER_DOCUMENTS", ClusterDocumentsStep(settings, reducer)),
              ("MATCH_TOPICS", MatchTopicsStep(settings))]
@@ -573,7 +578,6 @@ def build_documents(settings: Settings, base_run: str, version: str, since: date
         channel_ocr_signatures,
         channel_signatures,
     )
-    from trend_processor.storage.ocr import MEDIA_OCR
 
     options_for(version)
     with connect(settings.mongo) as client:

@@ -13,6 +13,7 @@ import numpy as np
 from trend_processor.config import EmbeddingSettings, LLMSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import identity_of
+from trend_processor.processing.keyword_review import ReviewResult
 from trend_processor.processing.topic_analysis import (
     AnalyzerIdentity,
     AnalyzerResult,
@@ -104,6 +105,20 @@ class FakeEmbedder:
 
 SHARED_QUERY = "tin nóng hôm nay"
 CRAWLED_QUERY = "đã có trong scraper"
+
+
+class FakeReviewer:
+    """Keyword reviewer that approves every proposal with score 75 and records its inputs."""
+
+    def __init__(self) -> None:
+        self.calls: list = []
+
+    def review(self, item):
+        """Record the input and return a fixed OK review."""
+
+        self.calls.append(item)
+        return ReviewResult("OK", "APPROVE", 75, "Cụ thể.", {"specific": True, "novel": True, "searchable": True, "safe": True},
+                            {"input_tokens": 300, "cached_tokens": 0, "output_tokens": 40, "reasoning_tokens": 0})
 
 
 class FakeAnalyzer:
@@ -273,11 +288,22 @@ class ProcessingIntegrationTests(unittest.TestCase):
         gold_trend = self.db[TRENDS].find_one({"topic_id": gold})
         self.assertEqual(gold_trend["status"], "RISING")
         self.assertGreaterEqual(gold_trend["z"], 6.0)
-        self.assertNotIn("score", gold_trend)
+        # The TrendScore and its components are stored on the trend and each observation (plan v0.8 3.5).
+        self.assertTrue(0 < gold_trend["latest_score"]["score"] <= 100)
+        self.assertEqual(set(gold_trend["latest_score"]), {"score", "burst", "velocity", "spread", "coverage", "engagement"})
         gold_trend_obs = self.db[TREND_OBSERVATIONS].find_one({"trend_id": gold_trend["_id"], "run_id": first})
         self.assertEqual(gold_trend_obs["detection"]["decision"], "TRUE")
-        self.assertNotIn("score", gold_trend_obs)
+        self.assertEqual(gold_trend_obs["score"], gold_trend["latest_score"]["score"])
         self.assertNotIn("score", gold_trend_obs["detection"])
+        # A trend that just opened is one window long, so its episode score equals the window score.
+        self.assertEqual(gold_trend_obs["window_score"], gold_trend_obs["score"])
+        self.assertEqual((gold_trend["episode"]["items"], gold_trend["episode"]["sources"]),
+                         (gold_trend_obs["items"], gold_trend_obs["sources"]))
+        # Evidence is the opening window's posts first, all members of the gold topic.
+        episode_docs = {row["document_id"] for row in self.db[ASSIGNMENTS].find(
+            {"run_id": first, "topic_id": gold, "published_at": {"$gt": T1 - timedelta(hours=6)}})}
+        self.assertTrue(episode_docs)
+        self.assertIn(gold_trend["evidence_document_ids"][0], episode_docs)
         self.assertEqual((counts["trend_analyze"]["trends_analyzed"], counts["trend_analyze"]["trends_reused"]), (1, 0))
         self.assertEqual(gold_trend["analysis"]["risk"], "MEDIUM")
         self.assertEqual(gold_trend["analysis"]["sentiment"], {"positive": 0.6, "neutral": 0.3, "negative": 0.1})
@@ -324,6 +350,21 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertTrue(self.db[KEYWORD_PROPOSALS].index_information()["query_unique"]["unique"])
         self.assertEqual((counts["analyze"]["llm_cache_hits"], counts["trend_analyze"]["llm_cache_hits"]), (0, 0))
         self.assertEqual(self.db[LLM_ANALYSIS_CACHE].count_documents({}), 4)
+
+        # MANUAL mode never reviews; LLM_ASSISTED scores each PENDING proposal once, writing only `review` (ADR-0034).
+        self.assertEqual(self.db[KEYWORD_PROPOSALS].count_documents({"review": {"$exists": True}}), 0)
+        reviewer = FakeReviewer()
+        assisted = JobInput.model_validate({"kind": "EVALUATE", "evaluated_at": T1.isoformat(),
+                                            "parameters": {**PARAMETERS, "keyword_review_mode": "LLM_ASSISTED"}})
+        review_context = StepContext(job_id=str(uuid.uuid4()), run_id=first)
+        reviewed = AnalyzeTopicsStep(self.settings, lambda _: self.analyzer, lambda _: reviewer)(assisted, review_context).counts
+        self.assertEqual((reviewed["keyword_proposals_reviewed"], reviewed["keyword_reviews_failed"], len(reviewer.calls)), (4, 0, 4))
+        review = self.db[KEYWORD_PROPOSALS].find_one({"query": f"chủ đề {gold}"})
+        self.assertEqual((review["status"], review["revision"], review["review"]["decision"], review["review"]["score"]), ("PENDING", 0, "APPROVE", 75))
+        self.assertIn(f"chủ đề {gold}", reviewer.calls[0].query + "".join(call.query for call in reviewer.calls))
+        again_reviewed = AnalyzeTopicsStep(self.settings, lambda _: self.analyzer, lambda _: reviewer)(assisted, review_context).counts
+        self.assertEqual((again_reviewed["keyword_proposals_reviewed"], len(reviewer.calls)), (0, 4))
+        self.db[LLM_ANALYSIS_CACHE].delete_many({"kind": "keyword_review"})
 
         # Forgetting the stored analyses (what a new backtest series with fresh topic IDs looks like) rebuilds the
         # same evidence, so every answer comes from the cache: no analyzer call and no tokens (plan v0.7, S2).

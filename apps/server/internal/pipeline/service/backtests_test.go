@@ -10,7 +10,9 @@ import (
 )
 
 // memoryBacktests keeps backtest series in memory with the repository's revision check.
-type memoryBacktests struct{ series map[string]model.BacktestSeries }
+type memoryBacktests struct {
+	series map[string]model.BacktestSeries
+}
 
 func (m *memoryBacktests) Create(_ context.Context, series model.BacktestSeries) error {
 	for _, existing := range m.series {

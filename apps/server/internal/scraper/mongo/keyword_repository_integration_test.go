@@ -217,3 +217,40 @@ func mongoKeywordFixture(index int, source model.Source) model.ScraperKeyword {
 	created := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	return model.ScraperKeyword{ID: fmt.Sprintf("019a0000-0000-7000-8000-%012d", index), Source: source, Query: fmt.Sprintf("keyword_%d", index), Origin: model.KeywordOrigin{Type: model.KeywordOriginUser}, IsActive: true, CreatedAt: created, UpdatedAt: created}
 }
+
+// TestKeywordLifecycleFields verifies the sweep's save, activation reset, manual stop and delete.
+func TestKeywordLifecycleFields(t *testing.T) {
+	repository := newKeywordIntegrationRepository(t)
+	ctx := context.Background()
+	keyword := mongoKeywordFixture(1, model.SourceTikTok)
+	if _, err := repository.Create(ctx, keyword); err != nil {
+		t.Fatal(err)
+	}
+	stopped := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	keyword.IsActive, keyword.DisabledAt, keyword.DisabledReason = false, &stopped, model.KeywordStopEmptyCrawls
+	keyword.EmptyCrawls, keyword.ItemsIntoTopic, keyword.EvaluatedUntil, keyword.UpdatedAt = 4, 7, &stopped, stopped
+	if err := repository.SaveLifecycle(ctx, keyword); err != nil {
+		t.Fatal(err)
+	}
+	all, err := repository.FindAll(ctx)
+	if err != nil || len(all) != 1 || all[0].IsActive || all[0].DisabledReason != model.KeywordStopEmptyCrawls || all[0].EmptyCrawls != 4 ||
+		all[0].ItemsIntoTopic != 7 || all[0].EvaluatedUntil == nil {
+		t.Fatalf("saved lifecycle = %+v, err = %v", all, err)
+	}
+	expires := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	active, err := repository.Replace(ctx, keyword.Source, keyword.ID, model.KeywordReplacement{Query: keyword.Query, IsActive: true, ExpiresAt: &expires})
+	if err != nil || !active.IsActive || active.ActivatedAt == nil || active.DisabledAt != nil || active.DisabledReason != "" ||
+		active.EmptyCrawls != 0 || active.ExpiresAt == nil || !active.ExpiresAt.Equal(expires) {
+		t.Fatalf("activation = %+v, err = %v", active, err)
+	}
+	stoppedByAdmin, err := repository.Replace(ctx, keyword.Source, keyword.ID, model.KeywordReplacement{Query: keyword.Query, IsActive: false})
+	if err != nil || stoppedByAdmin.DisabledReason != model.KeywordStopManual || stoppedByAdmin.ExpiresAt != nil {
+		t.Fatalf("manual stop = %+v, err = %v", stoppedByAdmin, err)
+	}
+	if err := repository.Delete(ctx, keyword.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.Delete(ctx, keyword.ID); !errors.Is(err, model.ErrKeywordNotFound) {
+		t.Fatalf("second delete = %v", err)
+	}
+}

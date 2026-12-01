@@ -72,10 +72,16 @@ func choice(key, group, label, description string, options ...string) ConfigFiel
 // never invalidates cached vectors of another profile. LLM settings stay in the Processor environment and
 // the v0.2 TrendScore weights are retired, so neither is listed.
 var ConfigFields = []ConfigField{
+	choice("keyword_review_mode", "keywords", "Keyword review", "MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal with a reason, the Proposals page sorts by that score, and admins still decide (ADR-0034).", "MANUAL", "LLM_ASSISTED"),
+	choice("compose_recipe", "embedding", "Compose recipe", "Which document parts are joined into the embedded text and how long each may be (trend_contracts/compose_recipes.json, ADR-0035). A new recipe encodes the cluster window again under its own vectors.", LoadComposeRecipes().Names...),
 	choice("embedding_profile", "embedding", "Embedding profile", "Encoder of the run (trend_contracts/embedding_profiles.json). A new profile encodes the cluster window again; existing topics are not continued unless rekey-topics moves them.", LoadEmbeddingProfiles().Names...),
 	field("max_item_age_hours", "clustering", "Item age limit (hours)", "integer", "Items older than this are not clustered.", 1, 2160),
 	field("cluster_window_hours", "clustering", "Cluster window (hours)", "integer", "How far back each run clusters documents.", 1, 2160),
 	field("min_cluster_size", "clustering", "Minimum cluster size", "integer", "HDBSCAN min_cluster_size: smaller groups become outliers.", 2, 5000),
+	choice("reduction", "clustering", "Dimension reduction", "Space HDBSCAN clusters in: UMAP to the components below (default), PCA to the same number of dimensions, or the raw embeddings.", "umap", "pca", "none"),
+	choice("burst_mode", "clustering", "Burst pass", "A second HDBSCAN over outliers and the recent window with a small, volume-scaled minimum size, so a small event that bursts within a day gets its own cluster (ADR-0036).", "off", "on"),
+	field("burst_alpha", "clustering", "Burst pass size factor", "number", "Burst min_cluster_size = this x documents in the burst window, kept between 15 and 40.", 0.001, 0.2),
+	field("burst_window_hours", "clustering", "Burst window (hours)", "integer", "Recent documents the burst pass adds to the outliers.", 6, 168),
 	field("min_samples", "clustering", "Minimum samples", "integer", "HDBSCAN min_samples: higher is more conservative.", 1, 500),
 	field("umap_neighbors", "clustering", "UMAP neighbours", "integer", "Local neighbourhood size of the projection.", 2, 200),
 	field("umap_components", "clustering", "UMAP components", "integer", "Dimensions after projection.", 2, 100),
@@ -98,6 +104,9 @@ var ConfigFields = []ConfigField{
 	choice("detection.general_scope", "detection", "GENERAL topics", "block: never open trends for topics the LLM scoped GENERAL; raise: use the higher threshold below; allow: treat like events.", "block", "raise", "allow"),
 	field("detection.general_end_analyses", "detection", "GENERAL analyses to end", "integer", "Under block, an open trend ends after this many GENERAL analyses of its topic in a row.", 1, 10),
 	field("detection.general_z_threshold", "detection", "GENERAL z threshold", "number", "z threshold for GENERAL topics when the setting above is raise.", 0.5, 50),
+	choice("detection.container_rule", "detection", "Container topics", "When a topic counts as GENERAL before its trend opened, so the trend ends at the first GENERAL again. latest: the newest analysis decides; confident: it also needs the probability or streak below.", "latest", "confident"),
+	field("detection.container_min_probability", "detection", "Container GENERAL probability", "number", "Under confident, one GENERAL analysis with at least this probability makes a container.", 0.5, 1),
+	field("detection.container_min_streak", "detection", "Container GENERAL streak", "integer", "Under confident, this many GENERAL analyses in a row make a container.", 1, 10),
 	choice("lifecycle.mode", "lifecycle", "Lifecycle", "v2: 24-hour share with waves (ADR-0019); v1: window counts.", "v2", "v1"),
 	field("lifecycle.rise_ratio", "lifecycle", "Rise ratio", "number", "Share growth over the pre-trend share that confirms RISING.", 1, 20),
 	field("lifecycle.dip_ratio", "lifecycle", "Dip ratio", "number", "Share relative to the wave peak that moves PEAKED to FALLING.", 0.05, 0.99),
