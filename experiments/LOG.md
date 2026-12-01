@@ -84,6 +84,20 @@ Chi tiết và kết luận: [lab/reports/two-stage-clustering/REPORT.md](lab/re
 | 02/12/2026 | `k1000-day-posts` | hai tầng, k 1000, partition ngày, posts | 66,67 | 3,67/14 | 0,5933 | 0,363 | 3 nhãn | [json](two-stage-clustering/results/quality.json) |
 | 02/12/2026 | `k3000-day-repeat` | hai tầng, k 3000, partition ngày, lặp centroid | 42,06 | 0/14 | 0,1719 | 0,046 | 4 nhãn | [json](two-stage-clustering/results/quality.json) |
 
+## Gom cụm theo ngày (UMAP + HDBSCAN từng ngày, nối cụm qua ngày)
+
+Chi tiết và kết luận: [lab/reports/daily-hdbscan/REPORT.md](lab/reports/daily-hdbscan/REPORT.md). Trung bình 3 seed trên cùng cửa sổ với lab hai tầng (run cuối của `bt-66k-v08-episode`); nối cụm bằng cosine đã center. Kết luận: ECCO và Learjet vẫn không có cụm riêng (độ thuần lên khoảng 0,44 / 0,37 so với 0,14 / 0,03 của `full`). `d30-cc0.85-asg` đạt luật, thêm `us_midterms` và `france_unrest` đạt đủ ở 3/3 seed. Chi phí 66k thật chưa đo vì export bị chặn.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ARI vs full | Nhãn tụt | Report |
+|---|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `full` | mốc: gom cụm đầy đủ, config `bt-66k-v08-episode` | 76,19 | 4/14 | 0,8757 | 1,000 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d30-cc0.85-asg` | theo ngày mcs 30, nối cosine center ≥ 0,85, gán outlier ≥ 0,55 | 76,98 | 6/14 | 0,8517 | 0,508 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d15-cc0.85-asg` | theo ngày mcs 15, nối ≥ 0,85, gán outlier | 76,19 | 6,33/14 | 0,8703 | 0,523 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d30-cc0.9-asg` | theo ngày mcs 30, nối ≥ 0,9, gán outlier | 72,22 | 6/14 | 0,8408 | 0,508 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d30-hdb-asg` | theo ngày mcs 30, HDBSCAN trên centroid, gán outlier | 72,22 | 5/14 | 0,8794 | 0,518 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d15-hdb-asg` | theo ngày mcs 15, HDBSCAN trên centroid | 73,81 | 5,33/14 | 0,8331 | 0,513 | halloween, olympia | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d50-cc0.85-asg` | theo ngày mcs 50, nối ≥ 0,85 | 65,87 | 4,67/14 | 0,7943 | 0,473 | california_fitness | [json](daily-hdbscan/results/quality.json) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.

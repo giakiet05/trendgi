@@ -1,0 +1,158 @@
+{
+  "rows": [
+    {
+      "dataset": "window",
+      "step": "full",
+      "seconds": 86.4,
+      "clusters": 43,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 89.0,
+      "peak_mb": 1195.3
+    },
+    {
+      "dataset": "window",
+      "step": "stage-a-m15",
+      "seconds": 152.8,
+      "daily_clusters": 373,
+      "days": 8,
+      "max_day_posts": 4321,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 155.0,
+      "peak_mb": 938.1
+    },
+    {
+      "dataset": "window",
+      "step": "stage-a-m30",
+      "seconds": 152.5,
+      "daily_clusters": 208,
+      "days": 8,
+      "max_day_posts": 4321,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 155.0,
+      "peak_mb": 932.2
+    },
+    {
+      "dataset": "window",
+      "step": "stage-a-m50",
+      "seconds": 184.0,
+      "daily_clusters": 133,
+      "days": 8,
+      "max_day_posts": 4321,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 187.0,
+      "peak_mb": 934.4
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m15-cc0.85",
+      "seconds": 1.15,
+      "link_seconds": 0.68,
+      "assign_seconds": 0.47,
+      "topics": 120,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 3.0,
+      "peak_mb": 425.5
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m15-cc0.9",
+      "seconds": 1.12,
+      "link_seconds": 0.64,
+      "assign_seconds": 0.48,
+      "topics": 166,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 2.0,
+      "peak_mb": 429.0
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m15-hdb",
+      "seconds": 27.77,
+      "link_seconds": 27.49,
+      "assign_seconds": 0.28,
+      "topics": 78,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 30.0,
+      "peak_mb": 779.7
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m30-cc0.85",
+      "seconds": 1.39,
+      "link_seconds": 0.89,
+      "assign_seconds": 0.5,
+      "topics": 64,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 3.0,
+      "peak_mb": 424.5
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m30-cc0.9",
+      "seconds": 1.15,
+      "link_seconds": 0.58,
+      "assign_seconds": 0.57,
+      "topics": 87,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 2.0,
+      "peak_mb": 423.6
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m30-hdb",
+      "seconds": 29.15,
+      "link_seconds": 28.8,
+      "assign_seconds": 0.35,
+      "topics": 38,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 32.0,
+      "peak_mb": 777.3
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m50-cc0.85",
+      "seconds": 1.47,
+      "link_seconds": 0.96,
+      "assign_seconds": 0.51,
+      "topics": 43,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 3.0,
+      "peak_mb": 437.5
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m50-cc0.9",
+      "seconds": 1.08,
+      "link_seconds": 0.66,
+      "assign_seconds": 0.42,
+      "topics": 58,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 3.0,
+      "peak_mb": 422.1
+    },
+    {
+      "dataset": "window",
+      "step": "stage-b-m50-hdb",
+      "seconds": 31.57,
+      "link_seconds": 31.2,
+      "assign_seconds": 0.37,
+      "topics": 27,
+      "exit": 0,
+      "cap": "3g",
+      "container_seconds": 34.0,
+      "peak_mb": 845.0
+    }
+  ]
+}
