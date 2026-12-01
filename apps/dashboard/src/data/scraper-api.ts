@@ -4,7 +4,7 @@ import { demoSnapshot, updateDemo } from './demo-store';
 import { isActiveRun, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
 import { invalid, normalizeKeyword, validateSeed } from '../lib/validation';
 import { configFingerprint } from '../lib/scraper-config';
-import type { RuntimeConfig, RunTargetScope } from './contracts';
+import type { RuntimeConfig, RunTargetScope, Topic } from './contracts';
 
 export type ListQuery = Record<string, string | number | undefined>;
 /** ScraperApi keeps live HTTP and synthetic mutations behind the same UI boundary. */
@@ -57,6 +57,18 @@ export function demoPage<T extends { id: string }>(items: T[], query: ListQuery,
 /** Require a synthetic resource while matching the real API's stable error codes. */
 function found<T>(value: T | undefined, code: string): T { if (value === undefined) throw new ApiError(code, 'Record not found.'); return structuredClone(value); }
 
+/**
+ * Display name of a demo topic: the user's override, else the LLM name, else the keyword name.
+ *
+ * @param topics Demo topics.
+ * @param id Topic ID.
+ * @returns The name, or null when the topic does not exist.
+ */
+function demoTopicName(topics: Topic[], id: string): string | null {
+  const topic = topics.find(t => t.id === id);
+  return topic ? topic.name_override || topic.analysis?.name || topic.name : null;
+}
+
 const demo: ScraperApi = {
   runtimeConfig: async source => {
     const defaults:Record<string,number|boolean>=source==='news'?{request_timeout_seconds:20,worker_count:8,item_limit_per_feed:0}:{seed_item_limit:100,keyword_item_limit:100,seed_timeout_seconds:180,keyword_timeout_seconds:300,poll_timeout_seconds:3600,download_images:true};
@@ -93,7 +105,10 @@ const demo: ScraperApi = {
   },
   keywords: async (source, query) => {
     if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
-    return demoPage(demoSnapshot().keywords.filter(k => k.source === source && (query['filter[is_active]'] === undefined || String(k.is_active) === query['filter[is_active]']) && (!query['filter[origin]'] || k.origin.type === query['filter[origin]'])), query, 'query');
+    const state = demoSnapshot();
+    // Like the server, keywords stored without a topic name show the topic's current name.
+    const named = state.keywords.map(k => k.origin.topic_id && !k.origin.topic_name ? { ...k, origin: { ...k.origin, topic_name: demoTopicName(state.topics, k.origin.topic_id) } } : k);
+    return demoPage(named.filter(k => k.source === source && (query['filter[is_active]'] === undefined || String(k.is_active) === query['filter[is_active]']) && (!query['filter[origin]'] || k.origin.type === query['filter[origin]'])), query, 'query');
   },
   saveKeyword: async (source, raw, id) => {
     if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');

@@ -49,7 +49,7 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
     proposal.keywords = sources.map(source => {
       const existing = state.keywords.find(keyword => keyword.source === source && keyword.query === proposal.query);
       if (existing) return { source, keyword_id: existing.id, created: false };
-      const keyword = { id: uuid(), source, query: proposal.query, is_active: true, origin: { type: 'TOPIC' as const, topic_id: proposal.topic_id }, created_at: now, updated_at: now };
+      const keyword = { id: uuid(), source, query: proposal.query, is_active: true, origin: { type: 'TOPIC' as const, topic_id: proposal.topic_id, topic_name: proposal.topic_name }, created_at: now, updated_at: now };
       state.keywords.push(keyword);
       return { source, keyword_id: keyword.id, created: true };
     });
