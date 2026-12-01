@@ -184,7 +184,7 @@ export function DetectionPanel({ detection, checkedAt, fallback, footer }: {
     <div className="detection-metrics">
       <div className="metric-tile"><span>Posts (last {detection.window_hours}h)</span><strong>{number(detection.items)}</strong></div>
       <div className="metric-tile"><span>Usual for this hour</span><strong>{formatDecimal(detection.expected)}</strong></div>
-      <div className={`metric-tile ${detection.decision === 'TRUE' ? 'highlight' : ''}`}><span>Surprise (z-score)</span><strong>{formatDecimal(detection.z)}</strong></div>
+      <div className={`metric-tile ${detection.decision === 'TRUE' ? 'highlight' : ''}`}><span>Unusual activity (z)</span><strong>{formatDecimal(detection.z)}</strong></div>
       <div className="metric-tile"><span>Independent channels</span><strong>{number(detection.channels)}</strong></div>
     </div>
     <div className="baseline-strip">

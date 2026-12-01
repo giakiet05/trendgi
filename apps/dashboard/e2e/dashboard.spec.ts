@@ -140,12 +140,12 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/topics');await expect(page.getByRole('columnheader',{name:'Assessment'})).toHaveCount(0);await expect(page.getByRole('columnheader',{name:'Quality',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'Trend',exact:true})).toBeVisible();await expect(page.locator('tbody a.badge-link').first()).toBeVisible();
     const badge=page.locator('tbody a.badge-link').first();const trendHref=await badge.getAttribute('href');await badge.click();await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
     await page.goto('/admin/topics?status=NONE');await expect(page.locator('tbody a.badge-link')).toHaveCount(0);
-    await page.goto('/admin/trends');await expect(page.getByRole('columnheader',{name:'Surprise (z)',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'TrendScore',exact:true})).toHaveCount(0);
+    await page.goto('/admin/trends');await expect(page.getByRole('columnheader',{name:'Trend score',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'Surprise (z)',exact:true})).toHaveCount(0);
     await page.locator('tbody tr').first().locator('a.record-title').click();
-    await expect(page).toHaveURL(/\/admin\/trends\//);await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Surprise (z-score)').first()).toBeVisible();await expect(page.getByRole('heading',{name:'Assessment signals'})).toHaveCount(0);
+    await expect(page).toHaveURL(/\/admin\/trends\//);await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Unusual activity',{exact:true}).first()).toBeVisible();await expect(page.getByRole('heading',{name:'Assessment signals'})).toHaveCount(0);
     await expect(page.getByRole('heading',{name:'Key events'})).toBeVisible();await expect(page.getByRole('heading',{name:'Entities'})).toBeVisible();await expect(page.getByRole('heading',{name:'Suggested actions'})).toBeVisible();
     await page.goto('/admin/trends');const topicLink=page.locator('tbody .topic-link-cell a').first();const topicHref=await topicLink.getAttribute('href');await topicLink.click();await expect(page).toHaveURL(new RegExp(`${topicHref}$`));
-    await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Surprise (z-score)')).toBeVisible();await expect(page.getByText('Unusual attention').or(page.getByText('Usual activity')).or(page.getByText('Not enough history')).first()).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Unusual activity (z)',{exact:true})).toBeVisible();await expect(page.getByText('Unusual attention').or(page.getByText('Usual activity')).or(page.getByText('Not enough history')).first()).toBeVisible();
   });
 
   test('evaluates trends at a chosen time and runs the processing stage',async({page})=>{

@@ -6,8 +6,8 @@ import { sources, type Source, type Topic, type TopicDay } from '../../data/cont
 import { Badge, Empty, PageHeading, Panel, Stat, QueryState } from '../../components/ui';
 import { ActivityBars, DailySourceBars, SourceChart, SourceMix } from '../../components/charts';
 import { date, number } from '../../lib/format';
-import { filterTrends, noTrendsYet, TrendTable } from '../trends/pages';
-import { formatDecimal, topicTitle, trendTitle } from '../analytics/parts';
+import { filterTrends, noTrendsYet, TrendTable, trendScore } from '../trends/pages';
+import { topicTitle, trendTitle } from '../analytics/parts';
 import { countTopicsByLifecycle, inactiveTopicsLabel, topicLifecycle } from '../topics/pages';
 
 /** Sum per-source counts of all topics: posts that belong to some topic. */
@@ -63,7 +63,7 @@ export function UserOverview() {
       <Panel title="Rising trend" action={<Link className="text-link" to="/admin/trends?status=RISING">All rising <ArrowRight size={14}/></Link>}>
         {highlight ? <RecordCard as="div" className="spotlight" to={`/admin/trends/${highlight.id}`}>
           <div><Badge value={highlight.status}/><Link to={`/admin/trends/${highlight.id}`}><h2>{trendTitle(highlight, highlightTopic)}</h2></Link><p>{highlight.analysis?.summary || 'Not analyzed yet.'}</p></div>
-          <div className="spotlight-score"><span>{formatDecimal(highlight.observations.at(-1)?.detection?.z)}</span><small>Surprise (z)</small><ActivityBars data={highlight.observations.map(o => ({ at: o.at, items: o.items }))}/></div>
+          <div className="spotlight-score"><span>{trendScore(highlight) === null ? '—' : Math.round(trendScore(highlight)!)}</span><small>Trend score</small><ActivityBars data={highlight.observations.map(o => ({ at: o.at, items: o.items }))}/></div>
         </RecordCard> : <Empty title="No rising trend" description="No trend is currently in the RISING state."/>}
       </Panel>
       <Panel title="Trend leaderboard" description="Open trends ranked by TrendScore: burst, velocity, spread, platform coverage and engagement (docs/trend.md section 12)."

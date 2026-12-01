@@ -5,7 +5,7 @@ import { Button, Field, statusNames } from '../../components/ui';
 /** Sort choices of a list: `[value, label]`, the first one being the default. */
 export type SortOptions = readonly (readonly [string, string])[];
 
-export const trendSortOptions: SortOptions = [['score', 'Trend score'], ['updated', 'Recently updated'], ['surprise', 'Highest surprise (z)'], ['name', 'Name A–Z']];
+export const trendSortOptions: SortOptions = [['score', 'Trend score'], ['updated', 'Recently updated'], ['name', 'Name A–Z']];
 
 /** Sentiment filter choices (`sentiment` param); NONE keeps trends without an analysis. */
 export const sentimentOptions: SortOptions = [['POSITIVE', 'Positive'], ['NEUTRAL', 'Neutral'], ['NEGATIVE', 'Negative'], ['NONE', 'Not analyzed']];
