@@ -70,6 +70,20 @@ Chi tiết và kết luận: [lab/reports/v08-content/REPORT.md](lab/reports/v08
 | 01/12/2026 | `v08-burst-a02` | burst bật, α 0,02 | 73,81 | 3/14 | 0,8526 | 0,8698 | [json](lab/runs/v08-burst-a02/trend-report.json) |
 | 01/12/2026 | `v08-burst2-a01` | burst bật (luật tách khỏi cụm cha), α 0,01 | 73,81 | 3/14 | 0,8525 | 0,8695 | [json](lab/runs/v08-burst2-a01/trend-report.json) |
 
+## Gom cụm hai tầng (plan v0.9 3.6.4)
+
+Chi tiết và kết luận: [lab/reports/two-stage-clustering/REPORT.md](lab/reports/two-stage-clustering/REPORT.md). Trung bình 3 seed trên run cuối của `bt-66k-v08-episode`; không có NMI, có ARI so với gom cụm đầy đủ cùng seed. Kết luận: không biến thể nào đạt luật.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ARI vs full | Nhãn tụt | Report |
+|---|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `full` | mốc: gom cụm đầy đủ, config `bt-66k-v08-episode` | 76,19 | 4/14 | 0,8757 | 1,000 | – | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `sample30` | fit trên mẫu 30% (3.6.3) | 70,64 | 5/14 | 0,8482 | 0,501 | california_fitness | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k3000-day-posts` | hai tầng, k 3000, partition ngày, trọng số posts | 74,60 | 5/14 | 0,8400 | 0,462 | halloween | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k10000-day-posts` | hai tầng, k 10000, partition ngày, posts | 72,22 | 4,33/14 | 0,8024 | 0,457 | olympia | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k10000-random-posts` | hai tầng, k 10000, partition ngẫu nhiên, posts | 73,81 | 3,67/14 | 0,8016 | 0,484 | california_fitness, olympia | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k1000-day-posts` | hai tầng, k 1000, partition ngày, posts | 66,67 | 3,67/14 | 0,5933 | 0,363 | 3 nhãn | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k3000-day-repeat` | hai tầng, k 3000, partition ngày, lặp centroid | 42,06 | 0/14 | 0,1719 | 0,046 | 4 nhãn | [json](two-stage-clustering/results/quality.json) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
