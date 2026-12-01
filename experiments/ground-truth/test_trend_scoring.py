@@ -18,6 +18,7 @@ from trend_scoring import (
     format_iso_utc,
     format_table,
     load_expectations,
+    parameter_summary,
     onset_from_labels,
     parse_labels,
     score_series,
@@ -225,6 +226,34 @@ class CheckTests(unittest.TestCase):
         rule = {"coverage_min": 0.5, "purity_min": 0.6, "fragments_max": 2, "detection": {"before": "2026-11-03T17:00:00Z"}}
         self.assertTrue(check_expectations(self.entry(T0 + timedelta(days=5)), rule, detection_measured=True)[3]["met"])
         self.assertFalse(check_expectations(self.entry(T0 + timedelta(days=10)), rule, detection_measured=True)[3]["met"])
+
+
+class ParameterSummaryTest(unittest.TestCase):
+    """Covers the processing parameters recorded in a report."""
+
+    def test_flattens_sections_and_reports_only_changed_keys(self) -> None:
+        runs = [{"min_cluster_size": 100, "detection": {"z_threshold": 3.0, "general_end_analyses": 2}},
+                {"min_cluster_size": 100, "detection": {"z_threshold": 3.0, "general_end_analyses": 1}},
+                {"min_cluster_size": 100, "detection": {"z_threshold": 3.0, "general_end_analyses": 2}}]
+
+        summary = parameter_summary(runs)
+
+        self.assertEqual({"detection.general_end_analyses": 2, "detection.z_threshold": 3.0, "min_cluster_size": 100}, summary["first"])
+        self.assertEqual({"detection.general_end_analyses": [2, 1]}, summary["changed"])
+
+    def test_key_missing_in_some_runs_counts_as_changed(self) -> None:
+        summary = parameter_summary([{"reduction": "umap"}, {}])
+
+        self.assertEqual({"reduction": ["umap", None]}, summary["changed"])
+
+    def test_times_become_iso_strings(self) -> None:
+        summary = parameter_summary([{"coverage_start": datetime(2026, 10, 20, 17, 0)}])
+
+        self.assertEqual("2026-10-20T17:00:00Z", summary["first"]["coverage_start"])
+        json.dumps(summary)
+
+    def test_empty_series(self) -> None:
+        self.assertEqual({"first": {}, "changed": {}}, parameter_summary([]))
 
 
 if __name__ == "__main__":
