@@ -91,6 +91,10 @@ func TestListParsesFiltersAndRendersPage(t *testing.T) {
 	if pages := payload["meta"].(map[string]any)["page"].(map[string]any)["total_pages"]; pages != float64(3) {
 		t.Fatalf("total pages: %v", pages)
 	}
+	if status, _ := do(t, router, "GET", "/api/v1/admin/keyword-proposals?filter[namespace]=bt-series&sort=-review_score", ""); status != 200 ||
+		service.listed != (model.ListOptions{Namespace: "bt-series", ByScore: true, PageNumber: 1, PageSize: 20}) {
+		t.Fatalf("namespace list: %d %+v", status, service.listed)
+	}
 	for _, query := range []string{"filter[status]=DONE", "filter[topic]=x", "page[size]=0", "page[number]=a", "filter[status]=PENDING&filter[status]=APPROVED"} {
 		if status, payload := do(t, router, "GET", "/api/v1/admin/keyword-proposals?"+query, ""); status != 400 || errorCode(payload) != "INVALID_QUERY_PARAMETER" {
 			t.Errorf("%s: %d %v", query, status, payload)
@@ -135,6 +139,7 @@ func TestDomainErrorsMapToStableCodes(t *testing.T) {
 		{model.ErrInvalidID, 400, "MALFORMED_REQUEST"},
 		{model.ErrProposalNotFound, 404, "KEYWORD_PROPOSAL_NOT_FOUND"},
 		{model.ErrDecisionConflict, 409, "KEYWORD_PROPOSAL_CONFLICT"},
+		{errors.Join(errors.New("decide"), model.ErrNotLive), 409, "KEYWORD_PROPOSAL_NOT_LIVE"},
 		{model.NewValidationError("sources", "must contain at least one source"), 422, "VALIDATION_FAILED"},
 		{errors.Join(model.ErrDatabaseUnavailable, errors.New("timeout")), 503, "DATABASE_UNAVAILABLE"},
 		{errors.New("boom"), 500, "INTERNAL_SERVER_ERROR"},

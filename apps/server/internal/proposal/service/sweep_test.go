@@ -11,6 +11,9 @@ import (
 	scrapermodel "github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
 
+// backtestSeries is the namespace of a backtest proposal in the sweep tests.
+var backtestSeries = "bt-series"
+
 // sweepNow is the fixed clock of the sweep tests.
 var sweepNow = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 
@@ -123,6 +126,8 @@ func TestSweepExpiresPendingProposals(t *testing.T) {
 		{ID: "newest", TopicID: "t3", CreatedByRunID: "r2", CreatedAt: sweepNow.Add(-1 * time.Hour)},
 		{ID: "fresh", TopicID: "t4", CreatedByRunID: "r2", CreatedAt: sweepNow.Add(-1 * time.Hour)},
 		{ID: "unknown-topic", TopicID: "t9", CreatedByRunID: "r2", CreatedAt: sweepNow.Add(-1 * time.Hour)},
+		// A backtest proposal past every limit stays as it is: the sweep only manages live proposals (ADR-0038).
+		{ID: "backtest", TopicID: "t1", CreatedByRunID: "r0", Namespace: &backtestSeries, CreatedAt: sweepNow.Add(-90 * time.Hour)},
 	}}
 	activity := &fakeActivity{lastSeen: map[string]time.Time{
 		"t1": sweepNow, "t2": sweepNow.Add(-30 * time.Hour), "t3": sweepNow.Add(-time.Hour), "t4": sweepNow.Add(-23 * time.Hour),

@@ -4,7 +4,7 @@ import { demoSnapshot, updateDemo } from './demo-store';
 import { isActiveRun, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
 import { invalid, normalizeKeyword, validateSeed } from '../lib/validation';
 import { configFingerprint } from '../lib/scraper-config';
-import type { RuntimeConfig, RunTargetScope } from './contracts';
+import type { RuntimeConfig, RunTargetScope, Schedule, Topic } from './contracts';
 
 export type ListQuery = Record<string, string | number | undefined>;
 /** ScraperApi keeps live HTTP and synthetic mutations behind the same UI boundary. */
@@ -13,6 +13,8 @@ export interface ScraperApi {
   config(source: Source, signal?: AbortSignal): Promise<ScraperConfig>;
   runtimeConfig(source: Source, signal?: AbortSignal): Promise<RuntimeConfig>;
   saveConfig(config: ScraperConfig): Promise<ScraperConfig>;
+  /** Save only the schedule at `revision`, keeping the stored parameters and enabled state (plan v0.9 section 3.8). */
+  saveSchedule(source: Source, revision: number, schedule: Schedule): Promise<ScraperConfig>;
   seeds(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Seed>>;
   saveSeed(source: Source, input: SeedInput, id?: string): Promise<Seed>;
   keywords(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Keyword>>;
@@ -31,6 +33,7 @@ const live: ScraperApi = {
   config: (source, signal) => resource(`${root}/${source}/config`, { signal }),
   runtimeConfig: (source, signal) => resource(`${root}/${source}/runtime-config`, { signal }),
   saveConfig: config => resource(`${root}/${config.source}/config`, { method: 'PUT', body: JSON.stringify({ expected_revision: config.revision, is_enabled: config.is_enabled, schedule: config.schedule, runtime_overrides: config.runtime_overrides }) }),
+  saveSchedule: (source, revision, schedule) => resource(`${root}/${source}/schedule`, { method: 'PUT', body: JSON.stringify({ expected_revision: revision, schedule }) }),
   seeds: (source, query, signal) => requestPage(`${root}/${source}/seed-channels?${queryString(query)}`, signal),
   saveSeed: (source, input, id) => resource(`${root}/${source}/seed-channels${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   keywords: (source, query, signal) => requestPage(`${root}/${source}/keywords?${queryString(query)}`, signal),
@@ -57,6 +60,18 @@ export function demoPage<T extends { id: string }>(items: T[], query: ListQuery,
 /** Require a synthetic resource while matching the real API's stable error codes. */
 function found<T>(value: T | undefined, code: string): T { if (value === undefined) throw new ApiError(code, 'Record not found.'); return structuredClone(value); }
 
+/**
+ * Display name of a demo topic: the user's override, else the LLM name, else the keyword name.
+ *
+ * @param topics Demo topics.
+ * @param id Topic ID.
+ * @returns The name, or null when the topic does not exist.
+ */
+function demoTopicName(topics: Topic[], id: string): string | null {
+  const topic = topics.find(t => t.id === id);
+  return topic ? topic.name_override || topic.analysis?.name || topic.name : null;
+}
+
 const demo: ScraperApi = {
   runtimeConfig: async source => {
     const defaults:Record<string,number|boolean>=source==='news'?{request_timeout_seconds:20,worker_count:8,item_limit_per_feed:0}:{seed_item_limit:100,keyword_item_limit:100,seed_timeout_seconds:180,keyword_timeout_seconds:300,poll_timeout_seconds:3600,download_images:true};
@@ -79,6 +94,17 @@ const demo: ScraperApi = {
     updateDemo(state => { const current = found(state.configs.find(c => c.source === input.source), 'SCRAPER_NOT_FOUND'); if (current.revision !== input.revision) throw new ApiError('CONFIG_REVISION_CONFLICT', 'The configuration changed. Load the latest revision to compare.'); result = { ...structuredClone(input), revision: input.revision + 1, updated_at: new Date().toISOString() }; state.configs = state.configs.map(c => c.source === input.source ? result : c); });
     return result;
   },
+  saveSchedule: async (source, revision, schedule) => {
+    if (source === 'news' && schedule.target_scope === 'KEYWORDS') invalid('schedule.target_scope', 'News has no keyword targets; use ALL or SEEDS');
+    let result: ScraperConfig | undefined;
+    updateDemo(state => {
+      const current = found(state.configs.find(c => c.source === source), 'SCRAPER_NOT_FOUND');
+      if (current.revision !== revision) throw new ApiError('CONFIG_REVISION_CONFLICT', 'The configuration changed. Load the latest revision to compare.');
+      result = { ...current, schedule: structuredClone(schedule), revision: revision + 1, updated_at: new Date().toISOString() };
+      state.configs = state.configs.map(c => c.source === source ? result! : c);
+    });
+    return result!;
+  },
   seeds: async (source, query) => demoPage(demoSnapshot().seeds.filter(s => s.source === source && (query['filter[is_active]'] === undefined || String(s.is_active) === query['filter[is_active]'])), query, 'display_name'),
   saveSeed: async (source, raw, id) => {
     const input = validateSeed(source, raw), now = new Date().toISOString();
@@ -93,7 +119,10 @@ const demo: ScraperApi = {
   },
   keywords: async (source, query) => {
     if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
-    return demoPage(demoSnapshot().keywords.filter(k => k.source === source && (query['filter[is_active]'] === undefined || String(k.is_active) === query['filter[is_active]']) && (!query['filter[origin]'] || k.origin.type === query['filter[origin]'])), query, 'query');
+    const state = demoSnapshot();
+    // Like the server, keywords stored without a topic name show the topic's current name.
+    const named = state.keywords.map(k => k.origin.topic_id && !k.origin.topic_name ? { ...k, origin: { ...k.origin, topic_name: demoTopicName(state.topics, k.origin.topic_id) } } : k);
+    return demoPage(named.filter(k => k.source === source && (query['filter[is_active]'] === undefined || String(k.is_active) === query['filter[is_active]']) && (!query['filter[origin]'] || k.origin.type === query['filter[origin]'])), query, 'query');
   },
   saveKeyword: async (source, raw, id) => {
     if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');

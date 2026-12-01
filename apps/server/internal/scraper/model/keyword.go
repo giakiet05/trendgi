@@ -16,9 +16,14 @@ const (
 )
 
 // KeywordOrigin preserves provenance; TopicID is nil for user-created keywords.
+//
+// TopicName is the topic's name when the keyword was approved (plan v0.9 section 3.8): topics are renamed by
+// later analyses, while the keyword keeps the context it was approved in. Keywords approved before v0.9 have
+// no stored name; listing fills it from the topic's current name.
 type KeywordOrigin struct {
-	Type    KeywordOriginType `bson:"type"`
-	TopicID *string           `bson:"topic_id"`
+	Type      KeywordOriginType `bson:"type"`
+	TopicID   *string           `bson:"topic_id"`
+	TopicName *string           `bson:"topic_name,omitempty"`
 }
 
 // KeywordStopReason explains why the expiry sweep flagged or disabled a keyword.

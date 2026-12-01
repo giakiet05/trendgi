@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
 import { demoSnapshot, resetDemo } from '../../data/demo-store';
+import { setAnalyticsNamespace } from '../../data/namespace';
 import { proposalApi } from '../../data/proposal-api';
 import { KeywordProposalsPage } from './page';
 
@@ -12,7 +13,27 @@ function mount(path = '/admin/keyword-proposals') {
   render(<AppProviders><MemoryRouter initialEntries={[path]}><KeywordProposalsPage/></MemoryRouter></AppProviders>);
 }
 
-beforeEach(() => { queryClient.clear(); localStorage.clear(); localStorage.setItem('thesis.dashboard.mode', 'demo'); resetDemo(); vi.restoreAllMocks(); });
+beforeEach(() => { queryClient.clear(); localStorage.clear(); localStorage.setItem('thesis.dashboard.mode', 'demo'); resetDemo(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setAnalyticsNamespace(null); });
+
+/** A pending proposal as the live backend renders it. */
+function liveProposal(namespace: string | null) {
+  return { id: '6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a10', topic_id: 't1', topic_name: 'Bão Yagi', query: 'bão yagi', status: 'PENDING', coherence: 'COHERENT',
+    created_by_run_id: 'r1', namespace, created_at: '2026-12-01T00:00:00Z', revision: 0, decided_at: null, keywords: [], expired_reason: null, review: null };
+}
+
+/** Stub the live backend in dev mode; proposal lists answer with one proposal of the requested namespace. */
+function devBackend() {
+  const urls: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    urls.push(url);
+    const namespace = new URL(url, 'http://dashboard').searchParams.get('filter[namespace]');
+    const body = url.startsWith('/api/v1/admin/system/info') ? { success: true, data: { mode: 'dev', version: 'v0.9.0' }, meta: {} }
+      : url.startsWith('/api/v1/admin/keyword-proposals?') ? { success: true, data: [liveProposal(namespace)], meta: { page: { number: 1, size: 20, total_items: 1, total_pages: 1 } } }
+        : { success: true, data: {}, meta: {} };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }));
+  return urls;
+}
 
 describe('keyword proposals page', () => {
   it('lists pending proposals with topic links and approves the chosen sources', async () => {
@@ -53,5 +74,42 @@ describe('keyword proposals page', () => {
     const row = (await screen.findByText(rejected.query)).closest('tr')!;
     expect(within(row).getByText('Rejected')).toBeVisible();
     expect(within(row).queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the expiry policy in the Settings tab, opened from ?tab=settings', async () => {
+    const user = userEvent.setup();
+    mount();
+    await screen.findByRole('tab', { name: 'Proposals', selected: true });
+    expect(screen.queryByText('Expiry policy')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Settings' }));
+    expect(await screen.findByText('Expiry policy')).toBeVisible();
+  });
+
+  it('opens the Settings tab directly from the URL', async () => {
+    mount('/admin/keyword-proposals?tab=settings');
+    expect(await screen.findByRole('tab', { name: 'Settings', selected: true })).toBeVisible();
+    expect(await screen.findByText('Expiry policy')).toBeVisible();
+  });
+
+  it('lists only live proposals by default and lets admins decide them', async () => {
+    localStorage.setItem('thesis.dashboard.mode', 'hybrid');
+    const urls = devBackend();
+    mount();
+    const row = (await screen.findByText('bão yagi')).closest('tr')!;
+    expect(within(row).getByRole('button', { name: 'Approve bão yagi' })).toBeVisible();
+    expect(urls.find(url => url.startsWith('/api/v1/admin/keyword-proposals?'))).not.toContain('filter%5Bnamespace%5D');
+  });
+
+  it('shows the proposals of the selected backtest series read-only', async () => {
+    localStorage.setItem('thesis.dashboard.mode', 'hybrid');
+    const urls = devBackend();
+    setAnalyticsNamespace('bt-66k-v08-episode');
+    mount();
+    expect(await screen.findByText(/These proposals are read-only/)).toBeVisible();
+    await waitFor(() => expect(urls.some(url => url.includes('filter%5Bnamespace%5D=bt-66k-v08-episode'))).toBe(true));
+    const row = (await screen.findByText('bão yagi')).closest('tr')!;
+    expect(within(row).queryByRole('button', { name: /Approve|Reject/ })).not.toBeInTheDocument();
+    expect(within(row).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(within(row).getByText('Pending')).toBeVisible();
   });
 });

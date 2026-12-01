@@ -109,6 +109,9 @@ func TestApproveCreatesTopicKeywordsAndLinksExisting(t *testing.T) {
 	if !created.IsActive || created.Origin.Type != scrapermodel.KeywordOriginTopic || created.Origin.TopicID == nil || *created.Origin.TopicID != "topic-1" {
 		t.Fatalf("keyword not created with topic origin: %+v", created)
 	}
+	if created.Origin.TopicName == nil || *created.Origin.TopicName != "Bão Yagi" {
+		t.Fatalf("keyword does not keep the topic name of the approval: %+v", created.Origin)
+	}
 	want := []model.LinkedKeyword{{Source: scrapermodel.SourceThreads, KeywordID: created.ID, Created: true},
 		{Source: scrapermodel.SourceTikTok, KeywordID: "existing-tiktok", Created: false}}
 	if fmt.Sprint(approved.Keywords) != fmt.Sprint(want) {
@@ -173,5 +176,22 @@ func TestInputValidationAndErrors(t *testing.T) {
 	}
 	if _, err := New(nil, keywords, slog.Default()); err == nil {
 		t.Fatal("nil repository accepted")
+	}
+}
+
+func TestBacktestProposalsCannotBeDecided(t *testing.T) {
+	svc, proposals, keywords := newService(t)
+	series := "bt-66k-v08-episode"
+	item := proposals.items[proposalID]
+	item.Namespace = &series
+	proposals.items[proposalID] = item
+	if _, err := svc.Approve(context.Background(), proposalID, []scrapermodel.Source{scrapermodel.SourceThreads}, 0); !errors.Is(err, model.ErrNotLive) {
+		t.Fatalf("approving a backtest proposal: %v", err)
+	}
+	if _, err := svc.Reject(context.Background(), proposalID, 0); !errors.Is(err, model.ErrNotLive) {
+		t.Fatalf("rejecting a backtest proposal: %v", err)
+	}
+	if _, ok := keywords.items[key(scrapermodel.SourceThreads, "bão yagi")]; ok || proposals.decided != 0 {
+		t.Fatalf("a backtest proposal changed live state: keywords=%v decided=%d", keywords.items, proposals.decided)
 	}
 }

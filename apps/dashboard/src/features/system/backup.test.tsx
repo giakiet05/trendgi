@@ -71,12 +71,25 @@ function renderPage(path = '/admin/system/backup') {
 beforeEach(() => { queryClient.clear(); localStorage.clear(); localStorage.setItem('thesis.dashboard.mode', 'hybrid'); vi.unstubAllGlobals(); });
 
 describe('backup page', () => {
-  it('shows the paused schedule and resumes it', async () => {
+  it('shows the paused schedule and resumes it with the switch', async () => {
     const calls = backend();
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: /Resume schedule/ }));
+    const toggle = await screen.findByRole('switch', { name: 'Backup schedule on' });
+    expect(screen.getByText('None while paused.')).toBeTruthy();
+    expect(screen.getByText('02:30')).toBeTruthy();
+    fireEvent.click(toggle);
     await waitFor(() => expect(calls.some(call => call.url.endsWith('/schedule/resume') && call.method === 'POST')).toBe(true));
-    await screen.findByRole('button', { name: /Pause schedule/ });
+    await waitFor(() => expect((screen.getByRole('switch', { name: 'Backup schedule on' }) as HTMLInputElement).checked).toBe(true));
+  });
+
+  it('saves a new daily time from the schedule card, keeping the other settings', async () => {
+    const calls = backend();
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Daily run time'), { target: { value: '03:15' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save schedule/ }));
+    await waitFor(() => expect(calls.some(call => call.method === 'PUT')).toBe(true));
+    expect(calls.find(call => call.method === 'PUT')!.body).toEqual({ expected_revision: 3, daily_time: '03:15', timezone: 'Asia/Ho_Chi_Minh', retention_daily: 7,
+      retention_weekly: 4, media_hot_days: 30, cleanup_enabled: false });
   });
 
   it('starts a run with the chosen steps in order', async () => {
@@ -122,7 +135,7 @@ describe('backup page', () => {
     renderPage('/admin/system/backup?section=restore');
     await screen.findByText(/Read-only: only an ADMIN/);
     await screen.findByText(backup.name);
-    expect(screen.queryByRole('button', { name: /Resume schedule/ })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('button', { name: /Run now/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Restore/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit settings' })).toBeNull();

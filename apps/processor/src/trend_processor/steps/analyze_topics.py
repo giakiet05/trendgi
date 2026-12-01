@@ -247,7 +247,7 @@ class AnalyzeTopicsStep:
                     self._count(counts, analysis)
                     if analysis.get("analyzed_run_id") == run_id:
                         # A retry after a crash between storing the analysis and proposing; proposals are idempotent.
-                        counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id)
+                        counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id, job_input.parameters.topic_namespace)
                     continue
                 work.append((topic, "requested" if requested else "new" if not analysis else "members changed"))
 
@@ -267,7 +267,7 @@ class AnalyzeTopicsStep:
                     topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
                     namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
                 clear_reanalysis(db[TOPICS], topic)
-                counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id)
+                counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id, job_input.parameters.topic_namespace)
                 counts["topics_analyzed"] += 1
                 logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
                                                      "topic_name": stored.get("name"), "scope": stored.get("scope"), "reason": reason, "cache_hit": cache_hit,
@@ -305,7 +305,7 @@ class AnalyzeTopicsStep:
         """
 
         by_id = {topic["_id"]: topic for topic in topics}
-        pending = list(db[KEYWORD_PROPOSALS].find({"status": "PENDING", "review": {"$exists": False}, "topic_id": {"$in": sorted(by_id)}},
+        pending = list(db[KEYWORD_PROPOSALS].find({"status": "PENDING", "namespace": None, "review": {"$exists": False}, "topic_id": {"$in": sorted(by_id)}},
                                                   projection={"topic_id": 1, "query": 1}).sort("_id", 1))
         if not pending:
             return
@@ -360,13 +360,14 @@ class AnalyzeTopicsStep:
         return self._reviewer
 
     @staticmethod
-    def _propose(db: Database, topic_id: str, analysis: dict, run_id: str) -> int:
-        """Write keyword proposals of one eligible analysis and return how many were created."""
+    def _propose(db: Database, topic_id: str, analysis: dict, run_id: str, namespace: str | None) -> int:
+        """Write keyword proposals of one eligible analysis, tagged with the run's namespace, and return how many were created."""
 
         if not proposes_keywords(analysis):
             return 0
         created = propose_keywords(db, topic_id=topic_id, topic_name=analysis.get("name"), coherence=analysis["coherence"],
-                                   queries=analysis["search_queries"], run_id=run_id, created_at=datetime.now(timezone.utc))
+                                   queries=analysis["search_queries"], run_id=run_id, namespace=namespace,
+                                   created_at=datetime.now(timezone.utc))
         if created:
             logger.info("keyword proposals created", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id,
                                                            "proposals": created})

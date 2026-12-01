@@ -5111,3 +5111,28 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .backup-steps tbody tr, .clickable-rows tbody tr { cursor:pointer; }
 .clickable-rows tbody tr:hover td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .backup-steps .progress { color:var(--muted); font-variant-numeric:tabular-nums; }
+
+/* Scrapers list (plan v0.9 section 3.8): one row per source; narrow screens scroll inside .table-wrap. */
+.scraper-table { min-width:860px; }
+.scraper-table .health-dot { display:inline-block; margin-right:6px; vertical-align:middle; }
+.scraper-table .tile-verdict { margin-top:4px; font-size:12px; gap:0; }
+.scraper-table .tile-verdict .health-dot { margin-right:6px; }
+
+/* Shared schedule card of Processing, Scrapers and Backup (plan v0.9 section 3.8). */
+.schedule-card { border-left:4px solid var(--border); }
+.schedule-card.on { border-left-color:var(--ok); }
+.schedule-card h2.with-icon { display:flex; align-items:center; gap:8px; }
+.schedule-fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px 16px; }
+.schedule-summary { display:flex; flex-direction:column; gap:4px; margin-top:12px; font-size:13px; }
+.schedule-card .form-actions { margin-top:12px; }
+.switch-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+
+/* Processing config save bar (plan v0.9 section 3.8): stuck to the bottom of the window while anything changed. */
+.save-bar { position:sticky; bottom:0; z-index:5; display:flex; flex-direction:column; gap:10px; margin-top:16px; padding:12px 16px; background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:var(--radius); box-shadow:0 -6px 18px rgb(0 0 0 / 12%); }
+.save-bar-main { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; }
+.save-bar-summary { flex:1; min-width:200px; font-size:13px; }
+.save-bar-actions { display:flex; flex-wrap:wrap; gap:8px; }
+
+/* A plain text link inside table cells, lighter than the button-like .text-link. */
+.inline-link { color:var(--primary); font-weight:600; }
+.inline-link:hover { text-decoration:underline; }

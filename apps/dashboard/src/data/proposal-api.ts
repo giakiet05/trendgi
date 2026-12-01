@@ -49,7 +49,7 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
     proposal.keywords = sources.map(source => {
       const existing = state.keywords.find(keyword => keyword.source === source && keyword.query === proposal.query);
       if (existing) return { source, keyword_id: existing.id, created: false };
-      const keyword = { id: uuid(), source, query: proposal.query, is_active: true, origin: { type: 'TOPIC' as const, topic_id: proposal.topic_id }, created_at: now, updated_at: now };
+      const keyword = { id: uuid(), source, query: proposal.query, is_active: true, origin: { type: 'TOPIC' as const, topic_id: proposal.topic_id, topic_name: proposal.topic_name }, created_at: now, updated_at: now };
       state.keywords.push(keyword);
       return { source, keyword_id: keyword.id, created: true };
     });
@@ -63,7 +63,9 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
 
 const demo: ProposalApi = {
   list: async query => {
-    const items = demoSnapshot().proposals.filter(proposal => !query['filter[status]'] || proposal.status === query['filter[status]']);
+    // Like the server: without `filter[namespace]` only live proposals (no namespace) are listed (ADR-0038).
+    const namespace = query['filter[namespace]'] || null;
+    const items = demoSnapshot().proposals.filter(proposal => (proposal.namespace ?? null) === namespace && (!query['filter[status]'] || proposal.status === query['filter[status]']));
     if (query.sort !== '-review_score') return demoPage(items, query, '-created_at');
     // Highest LLM score first, unreviewed last, then newest first (the server's order).
     const ranked = [...items].sort((a, b) => (b.review?.score ?? -1) - (a.review?.score ?? -1) || b.created_at.localeCompare(a.created_at));

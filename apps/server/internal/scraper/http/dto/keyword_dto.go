@@ -21,6 +21,8 @@ type KeywordRequest struct {
 type KeywordOriginResponse struct {
 	Type    model.KeywordOriginType `json:"type"`
 	TopicID *string                 `json:"topic_id"`
+	// TopicName is the topic's name at approval, or its current name for older keywords; null when unknown.
+	TopicName *string `json:"topic_name"`
 }
 
 // KeywordResponse maps a stored keyword to public JSON without BSON fields.
@@ -84,7 +86,7 @@ func optionalReason(value model.KeywordStopReason) *string {
 func NewKeywordResponse(keyword model.ScraperKeyword) KeywordResponse {
 	return KeywordResponse{
 		ID: keyword.ID, Source: keyword.Source, Query: keyword.Query, IsActive: keyword.IsActive,
-		Origin:    KeywordOriginResponse{Type: keyword.Origin.Type, TopicID: keyword.Origin.TopicID},
+		Origin:    KeywordOriginResponse{Type: keyword.Origin.Type, TopicID: keyword.Origin.TopicID, TopicName: keyword.Origin.TopicName},
 		CreatedAt: formatAPITime(keyword.CreatedAt), UpdatedAt: formatAPITime(keyword.UpdatedAt),
 		ActivatedAt: optionalTime(keyword.ActivatedAt), ExpiresAt: optionalTime(keyword.ExpiresAt),
 		DisabledAt: optionalTime(keyword.DisabledAt), DisabledReason: optionalReason(keyword.DisabledReason),

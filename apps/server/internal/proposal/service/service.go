@@ -69,7 +69,7 @@ func (s *Service) List(ctx context.Context, options model.ListOptions) (model.Pa
 // failed decision finds and links them. Replaying the approval that produced
 // `expected+1` returns the proposal unchanged.
 //
-// Returns validation errors, ErrInvalidID, ErrProposalNotFound, ErrDecisionConflict
+// Returns validation errors, ErrInvalidID, ErrProposalNotFound, ErrNotLive, ErrDecisionConflict
 // or wrapped persistence errors.
 func (s *Service) Approve(ctx context.Context, id string, sources []scrapermodel.Source, expected int64) (model.KeywordProposal, error) {
 	if err := validateID(id); err != nil {
@@ -122,14 +122,18 @@ func (s *Service) Reject(ctx context.Context, id string, expected int64) (model.
 	return decided, nil
 }
 
-// pending loads a proposal and checks the expected revision and transition.
+// pending loads a proposal and checks that it is live, the expected revision and the transition.
 //
 // A proposal already decided by this same action at `expected+1` is returned as is
 // (status equals the action's target), so a lost HTTP response can be retried safely.
+// A backtest proposal returns ErrNotLive: deciding it would let an experiment change live scraping (ADR-0038).
 func (s *Service) pending(ctx context.Context, id string, expected int64, action string) (model.KeywordProposal, error) {
 	proposal, err := s.proposals.FindByID(ctx, id)
 	if err != nil {
 		return model.KeywordProposal{}, fmt.Errorf("load keyword proposal %q: %w", id, err)
+	}
+	if !proposal.IsLive() {
+		return proposal, fmt.Errorf("decide keyword proposal %q of series %q: %w", id, *proposal.Namespace, model.ErrNotLive)
 	}
 	target, err := model.Transition(model.StatusPending, action)
 	if err != nil {
@@ -154,9 +158,15 @@ func (s *Service) ensureKeyword(ctx context.Context, proposal model.KeywordPropo
 		return model.LinkedKeyword{}, fmt.Errorf("create keyword ID: %w", err)
 	}
 	topicID := proposal.TopicID
+	origin := scrapermodel.KeywordOrigin{Type: scrapermodel.KeywordOriginTopic, TopicID: &topicID}
+	// Keep the topic name of the approval moment; later analyses may rename the topic.
+	if proposal.TopicName != "" {
+		topicName := proposal.TopicName
+		origin.TopicName = &topicName
+	}
 	created, err := s.keywords.Create(ctx, scrapermodel.ScraperKeyword{
 		ID: keywordID.String(), Source: source, Query: proposal.Query, IsActive: true,
-		Origin: scrapermodel.KeywordOrigin{Type: scrapermodel.KeywordOriginTopic, TopicID: &topicID}, CreatedAt: now, UpdatedAt: now,
+		Origin: origin, CreatedAt: now, UpdatedAt: now,
 	})
 	if err == nil {
 		return model.LinkedKeyword{Source: source, KeywordID: created.ID, Created: true}, nil

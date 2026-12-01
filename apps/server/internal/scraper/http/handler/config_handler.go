@@ -23,6 +23,13 @@ type ConfigService interface {
 		expectedRevision int64,
 		replacement model.ConfigReplacement,
 	) (model.ScraperConfig, error)
+	// ReplaceSchedule validates and saves only the schedule at one revision, keeping the parameters.
+	ReplaceSchedule(
+		ctx context.Context,
+		source model.Source,
+		expectedRevision int64,
+		schedule model.Schedule,
+	) (model.ScraperConfig, error)
 }
 
 // ConfigHandler serves scraper configuration endpoints.
@@ -82,6 +89,29 @@ func (h *ConfigHandler) ReplaceConfig(c *gin.Context) {
 		return
 	}
 
+	httpserver.WriteSuccess(c, http.StatusOK, dto.NewConfigResponse(config))
+}
+
+// ReplaceSchedule strictly decodes `{expected_revision, schedule}` and saves the schedule of one scraper
+// without touching its runtime overrides or enabled state.
+func (h *ConfigHandler) ReplaceSchedule(c *gin.Context) {
+	source := model.Source(c.Param("source"))
+
+	var request dto.ReplaceScheduleRequest
+	if err := httpserver.DecodeJSONBody(c.Request, &request); err != nil {
+		httpserver.WriteJSONDecodeError(c, err)
+		return
+	}
+	expectedRevision, schedule, err := request.DecodeSchedule()
+	if err != nil {
+		h.writeConfigError(c, source, err)
+		return
+	}
+	config, err := h.service.ReplaceSchedule(c.Request.Context(), source, expectedRevision, schedule)
+	if err != nil {
+		h.writeConfigError(c, source, err)
+		return
+	}
 	httpserver.WriteSuccess(c, http.StatusOK, dto.NewConfigResponse(config))
 }
 

@@ -9,7 +9,7 @@ import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Not
 import { kindIcons, stepIcons } from './icons';
 import { backlogSummary } from './kafka';
 import { overrideValues, RunOverrides } from './config';
-import { IngestScheduleBar } from './schedule';
+import { IngestScheduleCard } from './schedule';
 import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
 import { runLogsApi } from '../../data/run-logs-api';
@@ -110,7 +110,7 @@ export function PipelinePage() {
   return <>
     <PageHeading title="Processing runs" description="Each step is one Processor job; runs can be paused between steps, cancelled or retried."
       action={<StartActions disabled={Boolean(active)}/>}/>
-    <IngestScheduleBar/>
+    <IngestScheduleCard/>
     <QueryState query={summary}>{data && <>
       {active && <Notice>Run <Link className="text-link" to={`/admin/processing/runs/${active.id}`}>{runLabel(active)}</Link> is {active.status.toLowerCase().replaceAll('_', ' ')}. Only one pipeline runs at a time.</Notice>}
       <p className="backlog-line muted"><Database size={15}/>{backlogSummary(data.backlog)} · <Link className="text-link" to="/admin/processing/kafka">Kafka input <ArrowRight size={13}/></Link></p>

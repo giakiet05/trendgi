@@ -24,7 +24,7 @@ type PolicyStore interface {
 
 // PendingSource lists pending proposals and closes them with the same compare-and-set as decisions.
 type PendingSource interface {
-	// PendingProposals returns every PENDING proposal, oldest first.
+	// PendingProposals returns every live PENDING proposal, oldest first.
 	PendingProposals(context.Context) ([]model.KeywordProposal, error)
 	// Decide applies a decision to a PENDING proposal at the expected revision.
 	Decide(context.Context, string, int64, model.Decision) (model.KeywordProposal, error)
@@ -144,11 +144,19 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 	return result, nil
 }
 
-// sweepProposals expires PENDING proposals by TTL, inactive topic, or a newer analysis of the same topic.
+// sweepProposals expires live PENDING proposals by TTL, inactive topic, or a newer analysis of the same topic.
+//
+// Backtest proposals are skipped: their topics live in a series namespace and they are never decided (ADR-0038).
 func (s *Sweeper) sweepProposals(ctx context.Context, policy model.Policy, now time.Time, result *SweepResult) error {
-	pending, err := s.proposals.PendingProposals(ctx)
+	listed, err := s.proposals.PendingProposals(ctx)
 	if err != nil {
 		return fmt.Errorf("list pending proposals: %w", err)
+	}
+	pending := make([]model.KeywordProposal, 0, len(listed))
+	for _, proposal := range listed {
+		if proposal.IsLive() {
+			pending = append(pending, proposal)
+		}
 	}
 	if len(pending) == 0 {
 		return nil

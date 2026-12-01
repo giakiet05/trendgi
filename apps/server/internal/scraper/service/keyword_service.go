@@ -23,9 +23,16 @@ type KeywordRepository interface {
 	Replace(context.Context, model.Source, string, model.KeywordReplacement) (model.ScraperKeyword, error)
 }
 
+// TopicNameResolver reads the current names of live topics for keywords approved without a stored name.
+type TopicNameResolver interface {
+	// TopicNames returns the display name of each found topic by ID; missing topics are absent.
+	TopicNames(ctx context.Context, topicIDs []string) (map[string]string, error)
+}
+
 // KeywordService validates supported sources and normalizes search queries.
 type KeywordService struct {
 	repository KeywordRepository
+	topics     TopicNameResolver
 	now        func() time.Time
 }
 
@@ -35,6 +42,13 @@ func NewKeywordService(repository KeywordRepository) (*KeywordService, error) {
 		return nil, errors.New("keyword repository is required")
 	}
 	return &KeywordService{repository: repository, now: time.Now}, nil
+}
+
+// WithTopicNames makes listing fill missing topic names of TOPIC keywords from resolver and returns the service.
+// Without it, keywords approved before topic names were stored keep a null name.
+func (s *KeywordService) WithTopicNames(resolver TopicNameResolver) *KeywordService {
+	s.topics = resolver
+	return s
 }
 
 // ListKeywords validates source/options and wraps persistence failures unchanged.
@@ -49,7 +63,44 @@ func (s *KeywordService) ListKeywords(ctx context.Context, source model.Source, 
 	if err != nil {
 		return model.KeywordPage{}, fmt.Errorf("list keywords for scraper %q: %w", source, err)
 	}
+	if err := s.fillTopicNames(ctx, page.Items); err != nil {
+		return model.KeywordPage{}, fmt.Errorf("list keywords for scraper %q: %w", source, err)
+	}
 	return page, nil
+}
+
+// fillTopicNames sets the current topic name on TOPIC keywords stored without one, in place.
+// Keywords whose topic no longer exists keep a nil name. A resolver failure is returned.
+func (s *KeywordService) fillTopicNames(ctx context.Context, keywords []model.ScraperKeyword) error {
+	if s.topics == nil {
+		return nil
+	}
+	var missing []string
+	seen := map[string]bool{}
+	for _, keyword := range keywords {
+		origin := keyword.Origin
+		if origin.Type == model.KeywordOriginTopic && origin.TopicID != nil && origin.TopicName == nil && !seen[*origin.TopicID] {
+			seen[*origin.TopicID] = true
+			missing = append(missing, *origin.TopicID)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	names, err := s.topics.TopicNames(ctx, missing)
+	if err != nil {
+		return fmt.Errorf("resolve topic names: %w", err)
+	}
+	for i := range keywords {
+		origin := &keywords[i].Origin
+		if origin.TopicID == nil || origin.TopicName != nil {
+			continue
+		}
+		if name, ok := names[*origin.TopicID]; ok {
+			origin.TopicName = &name
+		}
+	}
+	return nil
 }
 
 // CreateKeyword assigns user provenance, a UUIDv7, and UTC millisecond timestamps.

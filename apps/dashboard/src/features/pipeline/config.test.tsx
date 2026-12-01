@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
 import { changedValues } from '../../data/config-api';
 import type { ConfigField, ProcessingConfig } from '../../data/contracts';
@@ -43,24 +43,74 @@ describe('configuration values', () => {
   });
 });
 
+/** Mount the page on a data router (needed by the leave-page blocker) next to another page to leave to. */
+function mount() {
+  const router = createMemoryRouter([{ path: '/admin/processing/config', element: <ProcessingConfigPage/> }, { path: '/admin/processing', element: <p>runs page</p> }],
+    { initialEntries: ['/admin/processing/config'] });
+  render(<AppProviders><RouterProvider router={router}/></AppProviders>);
+  return router;
+}
+
 describe('configuration page', () => {
-  it('saves the changed field with the loaded revision and a note, and shows history', async () => {
+  it('shows the save bar only with changes, saves with an optional note, and shows history', async () => {
     const calls = backend();
-    render(<AppProviders><MemoryRouter><ProcessingConfigPage/></MemoryRouter></AppProviders>);
+    mount();
     const z = await screen.findByLabelText(/z threshold/);
     expect(screen.getByText('Revision 3')).toBeTruthy();
     await screen.findByText('tune');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
     fireEvent.change(z, { target: { value: '7.5' } });
+    expect(screen.getByRole('region', { name: 'Unsaved changes' }).textContent).toContain('1 change: z threshold');
+    expect(screen.queryByLabelText('Why (kept in the history)')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Add note/ }));
     fireEvent.change(screen.getByLabelText('Why (kept in the history)'), { target: { value: 'stricter' } });
     fireEvent.click(screen.getByRole('button', { name: /Save as revision 4/ }));
     await waitFor(() => expect(calls.some(c => c.method === 'PUT')).toBe(true));
     expect(calls.find(c => c.method === 'PUT')!.body).toEqual({ expected_revision: 3, changes: { 'detection.z_threshold': 7.5 }, note: 'stricter' });
     await screen.findByText('Revision 4');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+
+  it('saves without a note and discards edits', async () => {
+    const calls = backend();
+    mount();
+    const size = await screen.findByLabelText(/Minimum cluster size/);
+    fireEvent.change(size, { target: { value: '150' } });
+    fireEvent.click(screen.getByRole('button', { name: /Discard/ }));
+    expect((size as HTMLInputElement).value).toBe('100');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/z threshold/), { target: { value: '7.5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save as revision 4/ }));
+    await waitFor(() => expect(calls.some(c => c.method === 'PUT')).toBe(true));
+    expect(calls.find(c => c.method === 'PUT')!.body).toEqual({ expected_revision: 3, changes: { 'detection.z_threshold': 7.5 }, note: '' });
+  });
+
+  it('names a field that is not a number instead of saving', async () => {
+    const calls = backend();
+    mount();
+    fireEvent.change(await screen.findByLabelText(/Minimum cluster size/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save as revision 4/ }));
+    expect(screen.getByText('Minimum cluster size must be a number.')).toBeTruthy();
+    expect(calls.some(c => c.method === 'PUT')).toBe(false);
+  });
+
+  it('asks before leaving with unsaved changes', async () => {
+    backend();
+    const router = mount();
+    fireEvent.change(await screen.findByLabelText(/z threshold/), { target: { value: '7.5' } });
+    await act(async () => { await router.navigate('/admin/processing'); });
+    expect(await screen.findByText('Leave without saving?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on this page' }));
+    await waitFor(() => expect(screen.queryByText('Leave without saving?')).toBeNull());
+    expect(router.state.location.pathname).toBe('/admin/processing/config');
+    await act(async () => { await router.navigate('/admin/processing'); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave and discard' }));
+    await screen.findByText('runs page');
   });
 
   it('explains that demo mode has no server configuration', async () => {
     localStorage.setItem('thesis.dashboard.mode', 'demo');
-    render(<AppProviders><MemoryRouter><ProcessingConfigPage/></MemoryRouter></AppProviders>);
+    mount();
     await screen.findByText(/switch to live data/);
   });
 });

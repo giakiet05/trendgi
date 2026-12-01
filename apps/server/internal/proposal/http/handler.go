@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
@@ -75,6 +76,7 @@ type ProposalResponse struct {
 	Status         string                  `json:"status"`
 	Coherence      string                  `json:"coherence"`
 	CreatedByRunID string                  `json:"created_by_run_id"`
+	Namespace      *string                 `json:"namespace"`
 	CreatedAt      string                  `json:"created_at"`
 	Revision       int64                   `json:"revision"`
 	DecidedAt      *string                 `json:"decided_at"`
@@ -110,7 +112,7 @@ func NewProposalResponse(proposal model.KeywordProposal) ProposalResponse {
 	}
 	return ProposalResponse{
 		ID: proposal.ID, TopicID: proposal.TopicID, TopicName: proposal.TopicName, Query: proposal.Query, Status: string(proposal.Status),
-		Coherence: proposal.Coherence, CreatedByRunID: proposal.CreatedByRunID, CreatedAt: proposal.CreatedAt.UTC().Format(time.RFC3339Nano),
+		Coherence: proposal.Coherence, CreatedByRunID: proposal.CreatedByRunID, Namespace: proposal.Namespace, CreatedAt: proposal.CreatedAt.UTC().Format(time.RFC3339Nano),
 		Revision: proposal.Revision, DecidedAt: decidedAt, Keywords: keywords, ExpiredReason: expiredReason,
 		Review: reviewResponse(proposal.Review),
 	}
@@ -190,7 +192,8 @@ func (h *Handler) Reject(c *gin.Context) {
 	httpserver.WriteSuccess(c, http.StatusOK, NewProposalResponse(proposal))
 }
 
-// ParseListQuery parses `filter[status]`, `page[number]` and `page[size]`, rejecting unknown or repeated keys.
+// ParseListQuery parses `filter[status]`, `filter[namespace]`, `sort`, `page[number]` and `page[size]`,
+// rejecting unknown or repeated keys. Without `filter[namespace]` only live proposals are listed.
 func ParseListQuery(raw string) (model.ListOptions, error) {
 	query := model.ListOptions{PageNumber: 1, PageSize: 20}
 	values, err := url.ParseQuery(raw)
@@ -204,6 +207,8 @@ func ParseListQuery(raw string) (model.ListOptions, error) {
 		switch key {
 		case "filter[status]":
 			query.Status = model.Status(entries[0])
+		case "filter[namespace]":
+			query.Namespace = strings.TrimSpace(entries[0])
 		case "sort":
 			switch entries[0] {
 			case "-review_score":
@@ -256,6 +261,8 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeKeywordProposalNotFound, "The keyword proposal was not found.", nil)
 	case errors.Is(err, model.ErrKeywordCapReached):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeKeywordCapReached, "The limit of active topic keywords is reached; disable one or raise the limit in the expiry policy.", nil)
+	case errors.Is(err, model.ErrNotLive):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeKeywordProposalNotLive, "This proposal comes from a backtest series and can only be viewed.", nil)
 	case errors.Is(err, model.ErrDecisionConflict):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodeKeywordProposalConflict, "The keyword proposal was already decided or its revision has changed.", nil)
 	case errors.Is(err, model.ErrDatabaseUnavailable):

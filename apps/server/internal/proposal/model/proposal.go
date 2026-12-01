@@ -56,6 +56,8 @@ var (
 	ErrInvalidID = errors.New("identifier must be a canonical UUID")
 	// ErrDecisionConflict identifies a stale revision or a proposal that is no longer pending.
 	ErrDecisionConflict = errors.New("keyword proposal state or revision conflicts")
+	// ErrNotLive identifies a decision on a backtest proposal; only live proposals can be decided (ADR-0038).
+	ErrNotLive = errors.New("keyword proposal belongs to a backtest series")
 	// ErrKeywordCapReached identifies an approval that would exceed the system-wide topic keyword cap.
 	ErrKeywordCapReached = errors.New("active topic keyword cap reached")
 	// ErrDatabaseUnavailable identifies transient MongoDB failures.
@@ -88,17 +90,19 @@ type LinkedKeyword struct {
 //
 // The Processor inserts PENDING proposals into `keyword_proposals`; only the server changes them.
 type KeywordProposal struct {
-	ID             string          `bson:"_id"`
-	TopicID        string          `bson:"topic_id"`
-	Query          string          `bson:"query"`
-	Status         Status          `bson:"status"`
-	TopicName      string          `bson:"topic_name"`
-	Coherence      string          `bson:"coherence"`
-	CreatedByRunID string          `bson:"created_by_run_id"`
-	CreatedAt      time.Time       `bson:"created_at"`
-	Revision       int64           `bson:"revision"`
-	DecidedAt      *time.Time      `bson:"decided_at,omitempty"`
-	Keywords       []LinkedKeyword `bson:"keywords,omitempty"`
+	ID             string `bson:"_id"`
+	TopicID        string `bson:"topic_id"`
+	Query          string `bson:"query"`
+	Status         Status `bson:"status"`
+	TopicName      string `bson:"topic_name"`
+	Coherence      string `bson:"coherence"`
+	CreatedByRunID string `bson:"created_by_run_id"`
+	// Namespace is the topic namespace of the creating run: nil for live data, the series name for a backtest.
+	Namespace *string         `bson:"namespace"`
+	CreatedAt time.Time       `bson:"created_at"`
+	Revision  int64           `bson:"revision"`
+	DecidedAt *time.Time      `bson:"decided_at,omitempty"`
+	Keywords  []LinkedKeyword `bson:"keywords,omitempty"`
 	// ExpiredReason is set with StatusExpired.
 	ExpiredReason ExpiredReason `bson:"expired_reason,omitempty"`
 	// Review is the LLM score the Processor writes in LLM_ASSISTED mode (ADR-0034); nil when not reviewed.
@@ -139,9 +143,14 @@ func Transition(status Status, action string) (Status, error) {
 	return status, ErrDecisionConflict
 }
 
+// IsLive reports whether the proposal comes from live data; only live proposals can be decided (ADR-0038).
+func (p KeywordProposal) IsLive() bool { return p.Namespace == nil }
+
 // ListOptions is the closed proposal list filter.
 type ListOptions struct {
 	Status Status
+	// Namespace selects a backtest series; empty lists live proposals only.
+	Namespace string
 	// ByScore sorts by the LLM review score (highest first, unreviewed last) instead of newest first.
 	ByScore    bool
 	PageNumber int64
