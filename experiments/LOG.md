@@ -72,7 +72,7 @@ Chi tiết và kết luận: [lab/reports/v08-content/REPORT.md](lab/reports/v08
 
 ## Gom cụm hai tầng (plan v0.9 3.6.4)
 
-Chi tiết và kết luận: [lab/reports/two-stage-clustering/REPORT.md](lab/reports/two-stage-clustering/REPORT.md). Trung bình 3 seed trên run cuối của `bt-66k-v08-episode`; không có NMI, có ARI so với gom cụm đầy đủ cùng seed. Kết luận: không biến thể nào đạt luật.
+Chi tiết và kết luận: [lab/reports/two-stage-clustering/REPORT.md](lab/reports/two-stage-clustering/REPORT.md). Trung bình 3 seed trên run cuối của `bt-66k-v08-episode`; không có NMI, có ARI so với gom cụm đầy đủ cùng seed. Kết luận: không biến thể nào đạt luật. `k3000-day-posts` ngang `full` trong nhiễu seed; hai tầng chỉ có lợi từ khoảng 150k bài mỗi cửa sổ (`full` OOM ở 300k, hai tầng chạy tới 500k). Tạm gác ngày 02/12/2026, không đưa vào pipeline.
 
 | Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ARI vs full | Nhãn tụt | Report |
 |---|---|---|---|---|---|---|---|---|

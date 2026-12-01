@@ -122,3 +122,40 @@ k 3000, partition theo ngày, 4 core. Thời gian là thời gian bước, chưa
 - Nhiễu seed của UMAP lớn (ARI giữa seed của `full` là 0,57–0,59). Với 3 seed, chênh lệch dưới khoảng 3 điểm khó phân biệt với nhiễu. Một nhãn mất ở 1/3 seed cũng có thể là nhiễu.
 - Trọng số `posts` là xấp xỉ: HDBSCAN trên centroid không biết cỡ micro-cluster, chỉ lọc cụm theo tổng số bài sau đó.
 - Dữ liệu 300k–1M là bản sao có nhiễu: cấu trúc cụm giống hệt cửa sổ thật, nên chỉ đo chi phí. Một máy, không BLAS native. Chỉ đo chi phí với k 3000, partition theo ngày.
+
+## Đọc lại kết quả và quyết định (02/12/2026)
+
+**Chất lượng: ngang `full`, không chứng minh được tốt hơn hay tệ hơn.** So `k3000-day-posts` với `full`:
+
+| | `full` | `k3000-day-posts` | Hướng |
+|---|---|---|---|
+| % kỳ vọng đạt | 76,19 | 74,60 | tệ hơn 1,6 điểm |
+| Nhãn đạt đủ (trung bình 3 seed) | 4,0 | 5,0 | tốt hơn |
+| Độ thuần cụm chứa ECCO | khoảng 0,1 | khoảng 0,2 | tốt hơn, vẫn chưa thành cụm riêng |
+| Nhãn tụt | – | `halloween` ở 1/3 seed | tệ hơn |
+
+Chính `full` đổi seed đã có ARI 0,57–0,59 giữa các seed, nên chênh 1,6 điểm với 3 seed nằm trong nhiễu. Biến thể này trượt luật chỉ vì một nhãn mất ở một seed. Các biến thể còn lại (k 1000, partition ngẫu nhiên ở k 1000/3000, `repeat`) tệ rõ.
+
+**Spark chỉ có lợi ở n lớn.** Thời gian cả bước, k 3000, partition theo ngày, 4 core:
+
+| n | `full` | Hai tầng (tầng 1 + tầng 2 `posts`) |
+|---:|---|---|
+| 66.000 | 156 s | khoảng 500 s, chậm hơn |
+| 150.000 | khoảng 6,3 giờ, sát trần 3 GB | khoảng 15 phút |
+| 300.000 | OOM | khoảng 28 phút |
+| 500.000 | không chạy (dừng sau OOM ở 300k) | khoảng 46 phút |
+
+- Dưới khoảng 100k bài mỗi cửa sổ, Spark trên một máy chỉ thêm chi phí.
+- Từ khoảng 150k, gom cụm toàn cục không chạy nổi trên một máy 4 core, 3 GB. Hai tầng vẫn chạy tới 500k. Tải hiện tại khoảng 20k bài mỗi cửa sổ, còn xa điểm vỡ khoảng 7 lần.
+- Phần từ 150k trở lên là dữ liệu nhân bản, chỉ đo chi phí, không đo chất lượng.
+
+**Quyết định: tạm gác, không đưa vào pipeline.** Ở quy mô hiện tại hai tầng chậm hơn mà không tốt hơn, nên chưa đáng implement. Mở lại khi số bài mỗi cửa sổ tiến gần khoảng 100k (ví dụ sau khi thêm Group Facebook), hoặc khi có Spark nhiều worker thật.
+
+**Nếu mở lại**, làm theo thứ tự:
+1. Chạy lại `k3000-day-posts` và `full` với khoảng 10 seed để biết chênh 1,6 điểm và việc mất `halloween` là thật hay nhiễu. Không gọi LLM, chỉ tốn vài giờ máy.
+2. Thử tầng 1 tăng dần theo ngày hoặc mini-batch, thay cho KMeans toàn cửa sổ.
+
+**Điều dùng được ngay:**
+- Điểm vỡ của `full` (150k–300k bài với 3 GB) làm số đo chịu tải cho P1 và 3.6.5.
+- Nhiễu seed của UMAP (ARI 0,57–0,59) là bằng chứng cho 3.6.1 (độ ổn định cụm).
+- Câu cho luận văn: ở quy mô hiện tại không cần Spark cho gom cụm. Từ khoảng 150k bài mỗi cửa sổ, gom cụm toàn cục không chạy nổi trên một máy, còn gom cụm hai tầng với tầng 1 trên Spark chạy được tới 500k mà chất lượng trên cửa sổ thật không giảm có ý nghĩa.
