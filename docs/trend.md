@@ -419,6 +419,21 @@ $$
 - Trọng số deploy v0.8: `w_B=0,3`, `w_V=0,2`, `w_S=0,15`, `w_C=0,15`, `w_E=0,2`, `k_E=1` (tổng bằng 1). Thiếu `w_C`, `w_E`, `k_E` thì giữ công thức v0.2 ở mục 12.4.
 - Chưa hiệu chỉnh bằng backtest; số chọn để mỗi nhóm tín hiệu (tăng trưởng, lan rộng, quan tâm) có trọng lượng gần bằng nhau.
 
+### 12.6. Điểm theo cả đợt trend (01/12/2026)
+
+- Điểm theo cửa sổ (12.4, 12.5) về 0 ngay khi một đêm vắng bài làm cửa sổ mới nhất rỗng, dù trend vừa rất lớn. Từ 01/12, điểm lưu trên trend và `TrendObservation` tính trên **cả đợt**: từ cửa sổ mở trend (`created_at − W`) đến T, gồm `K` cửa sổ.
+- Gọi `N_ep` là số post của đợt, `\bar b` là trung bình `baseline_windows` cửa sổ ngay trước đợt, `n_pre` là cửa sổ ngay trước đợt, `n_peak` là cửa sổ đông nhất trong đợt:
+
+$$
+B=M\cdot\operatorname{clip}\left(\frac{1}{k_B}\max\left(0,\ln\frac{N_{ep}+1}{K\bar b+1}\right)\right),\quad
+V=M\cdot\operatorname{clip}\left(\frac{1}{k_V}\max\left(0,\ln\frac{n_{peak}+1}{n_{pre}+1}\right)\right),\quad M=\min\left(1,\frac{N_{ep}}{n^*}\right)
+$$
+
+- `S`, `C`, `E` tính như 12.3 và 12.5 nhưng trên mọi post của đợt. Đợt một cửa sổ (trend vừa mở) cho đúng điểm theo cửa sổ.
+- Đợt dài hơn cửa sổ gom cụm trừ phần mức nền bị cắt về các cửa sổ mới nhất (lý do `EPISODE_CLIPPED`).
+- Topic không có post nào trong run (cụm không hình thành lại) giữ điểm cũ (lý do `SCORE_KEPT_NO_MEMBERS`). Trend đã đóng giữ điểm lúc đóng.
+- Độ nóng hiện tại vẫn có ở trạng thái vòng đời, z của phát hiện và trường `window_score` (điểm theo cửa sổ) trong `TrendObservation`.
+
 ## 13. Các quyết định cần kiểm chứng bằng data
 
 - Độ dài cửa sổ quan sát và khoảng lịch sử dùng làm mức nền.

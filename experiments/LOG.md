@@ -33,9 +33,18 @@ Mỗi dòng là một thí nghiệm đã chấm bằng bộ nhãn trend `trend-l
 | 01/12/2026 | `bt-66k-v08-base` | code v0.8; config local lệch: guard 0, join overlap 0, join cos 0,5, GENERAL×1 | 63,64 | 4/14 | 0,5996 | 1/13 | ARI thấp do config lệch, không do code | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-base.json) |
 | 01/12/2026 | `bt-66k-v08-base2` | code v0.8; override về đúng tham số v07r8 | 63,64 | 4/14 | 0,7547 | 0/12 | Trùng v07r8 mọi số đo: code v0.8 không đổi kết quả | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-base2.json) |
 | 01/12/2026 | `bt-66k-v08-notx-r2` | như base2, recipe `v3-notx` (bỏ transcript) | 63,64 | 4/14 | **0,8324** | 4/14 | ARI +0,078 nhưng 4 trend ngoài bộ nhãn; luật từ chối. Tốn 2,6M input token LLM | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-notx-r2.json) |
+| 01/12/2026 | `bt-66k-v08-episode` | như base2; TrendScore theo cả đợt, bằng chứng trend lấy từ bài của đợt | **69,09** | 6/14 | **0,8659** | 1/12 | Cụm khác base2 vì REPROCESS đổi text v3 của 103 bài (xem dưới); đây là mốc `v3` mới. Tốn 2,61M input token LLM | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-episode.json) |
 
 - Ba series đầu không tốn token LLM, vì mọi lượt phân tích đều trúng `llm_analysis_cache`.
 - `bt-66k-v08-notx-r2` tốn 2,60M input và 0,31M output token (563 lượt phân tích topic, 52 lượt phân tích trend). Đổi recipe làm thành viên topic thay đổi, nên bằng chứng gửi LLM khác và cache trượt.
+- **REPROCESS làm lệch mốc.** Lần REPROCESS trước `bt-66k-v08-notx-r2` (để điền `parts`) cũng làm text `v3` của 103 bài khác trước. `bt-66k-v08-base2` dùng lại cả 21.145 vector, còn `bt-66k-v08-episode` phải tạo 103 vector mới ở 35 run. UMAP nhạy với vài điểm, nên cụm khác hẳn (run cuối 47 cụm so với 43) và cache phân tích topic trượt.
+  - Vì vậy `bt-66k-v08-notx-r2` phải so với `bt-66k-v08-episode` (cùng dữ liệu sau REPROCESS), không với base2: `v3` đạt 69,09% / ARI 0,866, `v3-notx` đạt 63,64% / ARI 0,832. **Bỏ transcript tệ hơn**, càng củng cố quyết định giữ `v3`.
+  - TrendScore và bằng chứng không ảnh hưởng gom cụm hay phát hiện, nên mức tăng 63,64 → 69,09% là do dữ liệu, không do thay đổi của series này.
+- `bt-66k-v08-episode` kiểm thay đổi của PR TrendScore theo đợt:
+  - Tên trend cụ thể hơn: "Bắt Lữ Văn Toàn, truy tìm phạm nhân cuối cùng ở Khánh Hòa", "Đoàn Lê Anh Đức vô địch Olympia 2026".
+  - Trend Learjet giữ điểm 82 dù cửa sổ cuối không còn bài; chỉ mở 1 trend Learjet.
+  - Trend mở ngay đầu dữ liệu (iPhone Duo, 22/10) không có điểm vì trước đợt chưa có cửa sổ nào để làm mức nền.
+  - Phát lại cách chọn bằng chứng mới trên run mở trend ECCO của notx-r2 (không gọi LLM): số bài nhắc ECCO trong 10 bài bằng chứng tăng từ 1 lên 5.
 - `bt-66k-v08-notx` (lần chạy đầu) không có trong bảng: document local chưa có `parts`, nên 59 run chọn 0 bài mà vẫn báo COMPLETED. Lỗi này đã sửa thành lỗi `DOCUMENTS_MISSING_PARTS` (PR #113).
 
 ## Lab v0.8 (nội dung embed, giảm chiều, burst pass)
