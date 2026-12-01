@@ -91,6 +91,49 @@ func (s *ConfigService) ReplaceConfig(
 	return config, nil
 }
 
+// ReplaceSchedule validates schedule and saves it against expectedRevision, keeping the stored enabled
+// state and runtime overrides (plan v0.9 section 3.8: the dashboard saves the schedule apart from the
+// parameters). The configuration keeps one revision, so a schedule change also bumps it.
+//
+// Invalid sources return model.ErrScraperNotFound; invalid fields return model.ValidationError; a stored
+// revision other than expectedRevision returns model.ErrConfigRevisionConflict. Repository errors keep
+// their classification through wrapping.
+func (s *ConfigService) ReplaceSchedule(
+	ctx context.Context,
+	source model.Source,
+	expectedRevision int64,
+	schedule model.Schedule,
+) (model.ScraperConfig, error) {
+	if !source.IsValid() {
+		return model.ScraperConfig{}, model.ErrScraperNotFound
+	}
+	if expectedRevision < 1 {
+		return model.ScraperConfig{}, model.NewValidationError("expected_revision", "must be greater than zero")
+	}
+	if err := validateSchedule(schedule); err != nil {
+		return model.ScraperConfig{}, err
+	}
+	if err := validateScheduleScope(source, schedule.TargetScope); err != nil {
+		return model.ScraperConfig{}, err
+	}
+	current, err := s.repository.FindBySource(ctx, source)
+	if err != nil {
+		return model.ScraperConfig{}, fmt.Errorf("find config for scraper %q: %w", source, err)
+	}
+	// Checked here too so a stale request never pairs its schedule with parameters it has not seen;
+	// Replace checks the revision again atomically.
+	if current.Revision != expectedRevision {
+		return model.ScraperConfig{}, fmt.Errorf("replace schedule for scraper %q: %w", source, model.ErrConfigRevisionConflict)
+	}
+	config, err := s.repository.Replace(ctx, source, expectedRevision, model.ConfigReplacement{
+		IsEnabled: current.IsEnabled, Schedule: schedule, RuntimeOverrides: current.RuntimeOverrides,
+	})
+	if err != nil {
+		return model.ScraperConfig{}, fmt.Errorf("replace schedule for scraper %q: %w", source, err)
+	}
+	return config, nil
+}
+
 // validateSchedule checks the timezone, canonical HH:mm anchor, and positive interval.
 // Disabled schedules still require valid settings so they can be enabled safely.
 func validateSchedule(schedule model.Schedule) error {

@@ -20,6 +20,28 @@ type ReplaceConfigRequest struct {
 	RuntimeOverrides json.RawMessage `json:"runtime_overrides"`
 }
 
+// ReplaceScheduleRequest is the body of `PUT /scrapers/{source}/schedule`: the revision the client saw and
+// the complete schedule object; parameters and the enabled state are not part of it.
+type ReplaceScheduleRequest struct {
+	ExpectedRevision *int64          `json:"expected_revision"`
+	Schedule         json.RawMessage `json:"schedule"`
+}
+
+// DecodeSchedule validates required transport fields and returns the revision and schedule.
+func (r ReplaceScheduleRequest) DecodeSchedule() (int64, model.Schedule, error) {
+	if r.ExpectedRevision == nil {
+		return 0, model.Schedule{}, newRequestValidationError("expected_revision", "is required")
+	}
+	if len(r.Schedule) == 0 {
+		return 0, model.Schedule{}, newRequestValidationError("schedule", "is required")
+	}
+	schedule, err := decodeSchedule(r.Schedule)
+	if err != nil {
+		return 0, model.Schedule{}, err
+	}
+	return *r.ExpectedRevision, schedule, nil
+}
+
 // schedulePayload represents the public schedule object in replacement requests.
 type schedulePayload struct {
 	IsEnabled       *bool   `json:"is_enabled"`

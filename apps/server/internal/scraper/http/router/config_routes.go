@@ -20,5 +20,6 @@ func RegisterConfigRoutes(sourceRoutes *gin.RouterGroup, configHandler *scraperh
 
 	sourceRoutes.GET("/config", configHandler.GetConfig)
 	sourceRoutes.PUT("/config", configHandler.ReplaceConfig)
+	sourceRoutes.PUT("/schedule", configHandler.ReplaceSchedule)
 	return nil
 }
