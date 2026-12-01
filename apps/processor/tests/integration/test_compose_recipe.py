@@ -13,7 +13,7 @@ import numpy as np
 from trend_processor.config import EmbeddingSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.embedding import identity_of
-from trend_processor.steps.base import StepContext
+from trend_processor.steps.base import StepContext, StepError
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.storage.mongo import DOCUMENTS, connect, ensure_indexes
@@ -126,6 +126,16 @@ class ComposeRecipeIntegrationTests(unittest.TestCase):
         select = SelectDocumentsStep(self.settings, embedder_factory=self.factory)(job_input, context).counts
         embed = EmbedDocumentsStep(self.settings, self.factory)(job_input, context).counts
         return run_id, select, embed
+
+    def test_recipe_fails_when_no_document_has_parts(self) -> None:
+        saved = {row["_id"]: row["parts"] for row in self.db[DOCUMENTS].find({"parts": {"$exists": True}}, projection={"parts": 1})}
+        self.addCleanup(lambda: [self.db[DOCUMENTS].update_one({"_id": key}, {"$set": {"parts": parts}}) for key, parts in saved.items()])
+        self.db[DOCUMENTS].update_many({}, {"$unset": {"parts": ""}})
+
+        with self.assertRaises(StepError) as raised:
+            self.run_steps("v3-notx")
+
+        self.assertEqual(raised.exception.code, "DOCUMENTS_MISSING_PARTS")
 
     def test_recipes_compose_gate_and_keep_vectors_apart(self) -> None:
         identity_key = identity_of(self.settings.embedding).key
