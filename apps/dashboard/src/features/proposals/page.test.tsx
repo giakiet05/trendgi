@@ -22,18 +22,16 @@ describe('keyword proposals page', () => {
     expect(within(row).getByRole('link', { name: proposal.topic_name })).toHaveAttribute('href', `/admin/topics/${proposal.topic_id}`);
     await user.click(within(row).getByLabelText(`TikTok for ${proposal.query}`));
     await user.click(within(row).getByRole('button', { name: `Approve ${proposal.query}` }));
-    await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'youtube'], 0));
-    expect(await screen.findByText(`Approved “${proposal.query}” for Threads, YouTube.`)).toBeVisible();
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'youtube', 'facebook'], 0));
+    expect(await screen.findByText(`Approved “${proposal.query}” for Threads, YouTube, Facebook.`)).toBeVisible();
     await waitFor(() => expect(screen.queryByText(proposal.query)).not.toBeInTheDocument());
   });
 
-  it('offers Facebook as an opt-in source', async () => {
+  it('preselects every keyword source, Facebook included', async () => {
     const user = userEvent.setup(), proposal = demoSnapshot().proposals.find(p => p.status === 'PENDING')!, approve = vi.spyOn(proposalApi('demo'), 'approve');
     mount();
     const row = (await screen.findByText(proposal.query)).closest('tr')!;
-    const facebook = within(row).getByLabelText(`Facebook for ${proposal.query}`);
-    expect(facebook).not.toBeChecked();
-    await user.click(facebook);
+    expect(within(row).getByLabelText(`Facebook for ${proposal.query}`)).toBeChecked();
     await user.click(within(row).getByRole('button', { name: `Approve ${proposal.query}` }));
     await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'tiktok', 'youtube', 'facebook'], 0));
   });
@@ -42,7 +40,7 @@ describe('keyword proposals page', () => {
     const user = userEvent.setup(), proposal = demoSnapshot().proposals.find(p => p.status === 'PENDING')!;
     mount();
     const row = (await screen.findByText(proposal.query)).closest('tr')!;
-    for (const name of ['Threads', 'TikTok', 'YouTube']) await user.click(within(row).getByLabelText(`${name} for ${proposal.query}`));
+    for (const name of ['Threads', 'TikTok', 'YouTube', 'Facebook']) await user.click(within(row).getByLabelText(`${name} for ${proposal.query}`));
     expect(within(row).getByRole('button', { name: `Approve ${proposal.query}` })).toBeDisabled();
     await user.click(within(row).getByRole('button', { name: `Reject ${proposal.query}` }));
     expect(await screen.findByText(`Rejected “${proposal.query}”. It will not be proposed again.`)).toBeVisible();

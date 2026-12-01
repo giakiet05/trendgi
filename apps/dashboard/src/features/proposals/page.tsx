@@ -5,9 +5,6 @@ import { Check, RefreshCw, X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { ApiError } from '../../data/client';
 import { keywordSources, sourceNames, type KeywordProposal, type KeywordSource, type ProposalReview, type ProposalStatus } from '../../data/contracts';
-
-/** Facebook keywords run through a rate-limited web search, so they are opt-in per proposal. */
-const defaultProposalSources: KeywordSource[] = keywordSources.filter(source => source !== 'facebook');
 import { proposalApi } from '../../data/proposal-api';
 import { Badge, Button, Empty, ErrorBox, Field, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
 import { pageNumber } from '../../lib/format';
@@ -61,7 +58,7 @@ export function ReviewNote({ review }: { review: ProposalReview }) {
 /** One proposal: pending rows choose sources and decide; decided rows show the outcome. */
 function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDecided: (message: string) => void }) {
   const { mode } = usePreferences(), client = useQueryClient();
-  const [chosen, setChosen] = useState<KeywordSource[]>(defaultProposalSources);
+  const [chosen, setChosen] = useState<KeywordSource[]>([...keywordSources]);
   /** Refresh proposals and keyword lists; a conflict means another decision already landed. */
   function settle() { void client.invalidateQueries({ queryKey: ['proposals', mode] }); void client.invalidateQueries({ queryKey: ['scraper', mode] }); }
   const approve = useMutation({ mutationFn: () => proposalApi(mode).approve(proposal.id, chosen, proposal.revision),
