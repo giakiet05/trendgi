@@ -27,13 +27,14 @@ from trend_processor.storage.processing import EMBEDDINGS, RUN_DOCUMENTS, load_e
 logger = logging.getLogger("daily_hdbscan.export")
 
 
-def export(db, series: str, output: Path) -> dict:
+def export(db, series: str, output: Path, all_selected: bool = False) -> dict:
     """Write the kept documents of every run of a series and their stored vectors.
 
     Args:
         db: Pipeline database.
         series: Backtest series name.
         output: Export directory.
+        all_selected: Also take documents every run excluded (filters), not only kept ones.
 
     Returns:
         Summary written to `run.json`.
@@ -52,7 +53,7 @@ def export(db, series: str, output: Path) -> dict:
         raise ValueError(f"last run of {series} has no stored clusters")
     key = vector_key(cluster["identity_key"], (last.get("parameters") or {}).get("compose_recipe"))
     rows = list(db[RUN_DOCUMENTS].aggregate([
-        {"$match": {"run_id": {"$in": run_ids}, "excluded_reason": None}},
+        {"$match": {"run_id": {"$in": run_ids}} if all_selected else {"run_id": {"$in": run_ids}, "excluded_reason": None}},
         {"$group": {"_id": "$document_id", "content_item_id": {"$first": "$content_item_id"}, "source": {"$first": "$source"},
                     "published_at": {"$first": "$published_at"}}},
         {"$sort": {"_id": 1}},
@@ -67,7 +68,7 @@ def export(db, series: str, output: Path) -> dict:
                                      "published_at": row["published_at"].strftime("%Y-%m-%dT%H:%M:%SZ"), "stored_label": None,
                                      "learjet": False}) + "\n")
     (output / "present.json").write_text(json.dumps(sorted({row["content_item_id"] for row in kept})) + "\n", encoding="utf-8")
-    summary = {"series": series, "runs": len(run_ids), "evaluated_at": last["evaluated_at"].strftime("%Y-%m-%dT%H:%M:%SZ"),
+    summary = {"series": series, "runs": len(run_ids), "all_selected": all_selected, "evaluated_at": last["evaluated_at"].strftime("%Y-%m-%dT%H:%M:%SZ"),
                "documents": len(kept), "without_vector": len(rows) - len(kept), "vector_key": key}
     (output / "run.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
@@ -87,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--database", required=True)
     parser.add_argument("--series", required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--all-selected", action="store_true", help="include documents every run's filters excluded")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     uri = os.environ.get("PROCESSOR_MONGODB_URI")
@@ -95,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     with MongoClient(uri, serverSelectionTimeoutMS=10000) as client:
         try:
-            summary = export(client[args.database], args.series, args.output)
+            summary = export(client[args.database], args.series, args.output, args.all_selected)
         except ValueError as error:
             logger.error("export failed: %s", error)
             return 1

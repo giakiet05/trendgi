@@ -91,15 +91,22 @@ Seed 42, 4 core, giới hạn 3 GB. "Bước" là thời gian trong script, "Con
 | 19.276 | tầng A m50 | 184 | 187 | 934 |
 | 19.276 | tầng B `cc0.85` / `cc0.9` (gồm gán outlier) | 1,1–1,5 | 2–3 | 422–438 |
 | 19.276 | tầng B `hdb` | 28–32 | 30–34 | 777–845 |
-| 66k | tất cả | chưa đo | | |
+| 33.652 | full | 110 | 112 | 1.428 |
+| 33.652 | tầng A m15 / m30 / m50 | 160–164 | 163–167 | 1.161–1.170 |
+| 33.652 | tầng B `cc0.85` / `cc0.9` (gồm gán outlier) | 2,2–2,8 | 4–5 | 700–714 |
+| 33.652 | tầng B `hdb` | 25–27 | 28–29 | 1.029–1.041 |
 
-- **Ở 19k, tầng A chậm hơn `full` khoảng 1,8 lần nhưng ít RAM hơn khoảng 260 MB.**
-  - Nó chạy 8 lần UMAP nối tiếp, một lần cho mỗi ngày.
-  - Ngày đầu tốn 36 s cho 1.184 bài, chủ yếu là JIT của numba và pynndescent; ngày đông nhất (4.321 bài) tốn khoảng 46 s.
-  - RAM đỉnh do ngày lớn nhất quyết định, không phải cả cửa sổ.
-- **Tầng B `cc` gần như miễn phí** (khoảng 1 s). `hdb` tốn khoảng 30 s, chủ yếu là khởi động UMAP.
-- **66k thật: chưa đo.** Cần export mọi document được giữ của `bt-66k-v08-episode` từ Mongo (`export_corpus.py`, chỉ đọc), nhưng lệnh này bị chặn trong session vì nó đọc file `.env` của deploy để lấy URI. Khi có `data/corpus`, chạy `./cost.sh corpus` để điền dòng này.
-- **Cách RAM tăng theo n:** RAM của tầng A tăng theo cỡ ngày lớn nhất, không theo cả cửa sổ. Thời gian tăng gần tuyến tính theo số ngày. Đây là lập luận, chưa phải số đo ở 66k.
+- **Không có 66k thật cho encoder này.**
+  - `export_corpus.py --all-selected` (chỉ đọc Mongo) lấy mọi document mà 59 run của `bt-66k-v08-episode` từng chọn, kể cả bài bị filter loại.
+  - Kết quả là 33.652 bài trong 23 ngày (13/10–04/11/2026), ngày đông nhất 4.901 bài. Chỉ tính bài được giữ thì còn 30.970.
+  - Phần còn lại của bộ 66k nằm ngoài khoảng ngày của series, nên không có vector với khoá `597763011bd251f5`. Có đủ 66k thì phải encode lại; brief không cho phép, nên không làm.
+  - Vì vậy 33.652 bài là bộ dữ liệu thật lớn nhất đo được. Ở mức này `full` gom cả 23 ngày một lần, rộng hơn cửa sổ 7 ngày của pipeline; nó chỉ dùng để đo chi phí.
+- **Tầng A chậm hơn `full` khoảng 1,8 lần ở 19k và 1,5 lần ở 33,6k, nhưng ít RAM hơn khoảng 260 MB ở cả hai mức.**
+  - Khoảng 25–35 s là phí cố định: JIT của numba / pynndescent ở ngày đầu tiên (36 s cho 1.184 bài ở 19k; 23 s cho 37 bài ở 33,6k).
+  - Thời gian UMAP tăng nhanh hơn tuyến tính theo cỡ ngày. Ở 33,6k có 23 ngày (gấp 3 cửa sổ 19k) nhưng tầng A chỉ tăng từ 153 lên 160 s, vì đa số ngày ít bài (trung vị khoảng 1.200), mỗi ngày dưới 1 s.
+  - RAM đỉnh của tầng A theo ngày lớn nhất, không theo cả cửa sổ: tăng từ 932 lên 1.170 MB, phần lớn do ma trận embedding đầy đủ được nạp vào bộ nhớ.
+- **Tầng B `cc` gần như miễn phí** (2–3 s). `hdb` tốn khoảng 25–30 s, chủ yếu là khởi động UMAP.
+- **Kết luận chi phí:** ở quy mô hiện tại gom theo ngày không rẻ hơn `full` về thời gian. RAM thấp hơn một chút, và tăng theo ngày đông nhất chứ không theo n. Lợi thế về RAM chỉ đáng kể khi cửa sổ lớn tới mức `full` chạm trần (150k–300k bài với 3 GB theo lab hai tầng); mức đó chưa đo ở đây.
 
 ## Kết luận
 
@@ -115,4 +122,4 @@ Seed 42, 4 core, giới hạn 3 GB. "Bước" là thời gian trong script, "Con
 - Cosine đã center là thay đổi so với brief (brief ghi ngưỡng 0,85 / 0,9 trên cosine thô, mà với encoder này thì cosine thô gộp mọi thứ). Ngưỡng gán 0,55 chọn từ một seed và một m.
 - Single linkage có thể nối chuỗi: topic lớn nhất của d30-cc0.85 khoảng 1.500 bài, ngang cụm lớn nhất của `full`, nên chưa thấy nối chuỗi quá đà. Ngưỡng 0,9 tránh được điều này nhưng làm vỡ topic nhiều ngày (−4 điểm).
 - Ngày tính theo UTC; một đợt bùng vắt qua nửa đêm UTC (07:00 giờ Việt Nam) bị chia đôi giữa hai cụm ngày và chỉ còn nhờ tầng B nối lại.
-- Chi phí 66k chưa đo (xem trên).
+- Chi phí đo ở 19.276 và 33.652 bài thật, không phải 66k: series chỉ có vector cho 33.652 bài (xem trên). Một máy, 4 core, một seed.
