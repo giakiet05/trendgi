@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useBlocker } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RotateCcw, Save } from 'lucide-react';
+import { Plus, RotateCcw, Save } from 'lucide-react';
 import { usePreferences } from '../../app/context';
-import { Button, Empty, ErrorBox, Field, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
+import { Button, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
 import { changedValues, configApi } from '../../data/config-api';
 import type { ConfigField, ProcessingConfig } from '../../data/contracts';
 import { date } from '../../lib/format';
@@ -40,27 +41,37 @@ export function ProcessingConfigPage() {
   return <>
     <PageHeading title="Processing configuration" description="New runs copy these values into their parameters. Runs already created keep the values they started with."/>
     <QueryState query={query}>{query.data && <ConfigForm key={query.data.revision} config={query.data}/>}</QueryState>
-    {query.data && <ConfigHistory/>}
   </>;
 }
 
-/** The editable form of one configuration revision. */
+/**
+ * The editable form of one configuration revision, then the history, then a save bar stuck to the bottom of the
+ * window while anything changed (plan v0.9 section 3.8): what changed, an optional note kept with the revision,
+ * Discard and Save. Leaving the page with unsaved changes asks first.
+ */
 function ConfigForm({ config }: { config: ProcessingConfig }) {
   const { mode } = usePreferences(), client = useQueryClient();
   const initial = useMemo(() => Object.fromEntries(config.fields.map(f => [f.key, asText(config.values[f.key])])), [config]);
-  const [draft, setDraft] = useState(initial), [note, setNote] = useState(''), [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState(initial), [note, setNote] = useState(''), [noteOpen, setNoteOpen] = useState(false), [error, setError] = useState<string | null>(null);
   const kinds = Object.fromEntries(config.fields.map(f => [f.key, f.kind]));
   const { changes, invalid } = changedValues(config.values, draft, kinds);
   const changed = Object.keys(changes);
+  // A field holding a non-number is an unsaved change too, so the bar stays and Save reports it.
+  const edited = config.fields.filter(f => changed.includes(f.key) || f.key === invalid).map(f => f.label);
+  const dirty = edited.length > 0;
   const save = useMutation({
     mutationFn: () => configApi(mode).update(config.revision, changes, note.trim()),
     onSuccess: saved => { client.setQueryData(['pipeline', mode, 'config'], saved); void client.invalidateQueries({ queryKey: ['pipeline', mode, 'config-history'] }); },
   });
+  const blocker = useUnsavedChanges(dirty && !save.isSuccess);
+  /** Save the changed values, or name the first field that is not a number. */
   function submit() {
     if (invalid) { setError(`${config.fields.find(f => f.key === invalid)?.label ?? invalid} must be a number.`); return; }
     setError(null);
     save.mutate();
   }
+  /** Drop every unsaved edit and the note. */
+  function discard() { setDraft(initial); setNote(''); setNoteOpen(false); setError(null); save.reset(); }
   return <>
     <Panel title={`Revision ${config.revision}`} description={`Last changed ${date(config.updated_at)}${config.note ? ` · “${config.note}”` : ''}. The server checks the revision, so a change made elsewhere meanwhile is not overwritten.`}>
       <p className="muted">LLM settings stay in the Processor environment. Embedding profiles are listed in trend_contracts/embedding_profiles.json; vectors of every profile stay cached, so switching back costs nothing.</p>
@@ -68,16 +79,45 @@ function ConfigForm({ config }: { config: ProcessingConfig }) {
     {configGroups.map(group => <Panel key={group.id} title={group.title} description={group.description}>
       <div className="form-grid">{config.fields.filter(f => f.group === group.id).map(f => <ConfigInput key={f.key} field={f} value={draft[f.key] ?? ''} onChange={value => setDraft({ ...draft, [f.key]: value })}/>)}</div>
     </Panel>)}
-    <Panel title="Save changes" description={changed.length ? `${changed.length} changed: ${changed.map(key => config.fields.find(f => f.key === key)?.label ?? key).join(', ')}.` : 'No changes yet.'}>
-      <Field label="Why (kept in the history)"><input value={note} maxLength={500} onChange={e => setNote(e.target.value)} placeholder="For example: fewer tiny topics after the 66k backtest"/></Field>
+    <ConfigHistory/>
+    {dirty && <div className="save-bar" role="region" aria-label="Unsaved changes">
+      <div className="save-bar-main">
+        <span className="save-bar-summary"><strong>{edited.length} {edited.length === 1 ? 'change' : 'changes'}:</strong> {edited.join(' · ')}</span>
+        <div className="save-bar-actions">
+          {!noteOpen && <Button variant="ghost" onClick={() => setNoteOpen(true)}><Plus size={15}/>Add note</Button>}
+          <Button variant="secondary" disabled={save.isPending} onClick={discard}><RotateCcw size={15}/>Discard</Button>
+          <Button busy={save.isPending} onClick={submit}><Save size={15}/>Save as revision {config.revision + 1}</Button>
+        </div>
+      </div>
+      {noteOpen && <Field label="Why (kept in the history)"><input autoFocus value={note} maxLength={500} onChange={e => setNote(e.target.value)} placeholder="Optional. For example: fewer tiny topics after the 66k backtest"/></Field>}
       {error && <Notice>{error}</Notice>}
       <ErrorBox error={save.error}/>
+    </div>}
+    <Modal open={blocker.state === 'blocked'} onOpenChange={open => { if (!open) blocker.reset?.(); }} title="Leave without saving?" description={`${edited.length} unsaved ${edited.length === 1 ? 'change' : 'changes'} will be lost.`}>
       <div className="form-actions">
-        <Button variant="secondary" disabled={!changed.length || save.isPending} onClick={() => { setDraft(initial); setError(null); save.reset(); }}><RotateCcw size={15}/>Discard</Button>
-        <Button busy={save.isPending} disabled={!changed.length && !invalid} onClick={submit}><Save size={15}/>Save as revision {config.revision + 1}</Button>
+        <Button variant="secondary" onClick={() => blocker.reset?.()}>Stay on this page</Button>
+        <Button variant="danger" onClick={() => blocker.proceed?.()}>Leave and discard</Button>
       </div>
-    </Panel>
+    </Modal>
   </>;
+}
+
+/**
+ * Ask before leaving with unsaved changes: the browser's own prompt on reload or tab close, and a blocker for
+ * in-app navigation to another page (query-string changes on the same page are not blocked).
+ *
+ * @param active Whether there are unsaved changes.
+ * @returns The router blocker; show a confirmation while its state is "blocked".
+ */
+function useUnsavedChanges(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    /** Trigger the browser's leave-page prompt. */
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [active]);
+  return useBlocker(({ currentLocation, nextLocation }) => active && currentLocation.pathname !== nextLocation.pathname);
 }
 
 /** Configuration history, newest first. */
