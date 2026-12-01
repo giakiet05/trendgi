@@ -159,6 +159,8 @@ type storedTrend struct {
 	TopicAtOpen *TopicAtOpen `bson:"topic_at_open"`
 	// LatestScore is written by EVALUATE_TRENDS since v0.8 (plan 3.5).
 	LatestScore *TrendScore `bson:"latest_score"`
+	// Episode is written by EVALUATE_TRENDS since 01/12/2026; absent on older trends.
+	Episode *TrendEpisode `bson:"episode"`
 }
 
 // storedTrendWave is one element of a trend's `waves` array as the Processor writes it.
@@ -307,7 +309,7 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
 			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
 			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label),
-			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore})
+			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore, Episode: trend.Episode})
 	}
 	if !latest.IsZero() {
 		value := format(latest)

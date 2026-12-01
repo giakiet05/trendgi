@@ -210,6 +210,8 @@ type Trend struct {
 	Dismissal *TrendDismissal `json:"dismissal"`
 	// LatestScore is the TrendScore of the latest evaluation (plan v0.8 3.5); null before v0.8.
 	LatestScore *TrendScore `json:"latest_score"`
+	// Episode counts posts, platforms and channels over the whole episode; null on trends evaluated before 01/12/2026.
+	Episode *TrendEpisode `json:"episode"`
 	// Label is the human evaluation label; null when unlabelled.
 	Label *TrendLabel `json:"label"`
 	// TopicAtOpen is the topic as it was when the trend opened (plan v0.7 T3); null on older trends.
@@ -259,6 +261,13 @@ type TrendScore struct {
 	Spread     *float64 `json:"spread" bson:"spread"`
 	Coverage   *float64 `json:"coverage" bson:"coverage"`
 	Engagement *float64 `json:"engagement" bson:"engagement"`
+}
+
+// TrendEpisode is the activity of a whole trend episode, from the window that opened it to the latest evaluation.
+type TrendEpisode struct {
+	Items    int            `json:"items" bson:"items"`
+	Sources  map[string]int `json:"sources" bson:"sources"`
+	Channels int            `json:"channels" bson:"channels"`
 }
 
 // Metrics is the dashboard's subset of an observed metrics snapshot.
