@@ -5111,3 +5111,9 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .backup-steps tbody tr, .clickable-rows tbody tr { cursor:pointer; }
 .clickable-rows tbody tr:hover td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .backup-steps .progress { color:var(--muted); font-variant-numeric:tabular-nums; }
+
+/* Scrapers list (plan v0.9 section 3.8): one row per source; narrow screens scroll inside .table-wrap. */
+.scraper-table { min-width:860px; }
+.scraper-table .health-dot { display:inline-block; margin-right:6px; vertical-align:middle; }
+.scraper-table .tile-verdict { margin-top:4px; font-size:12px; gap:0; }
+.scraper-table .tile-verdict .health-dot { margin-right:6px; }

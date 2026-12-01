@@ -12,7 +12,7 @@ import { Badge, BackLink, Button, Empty, ErrorBox, Field, Modal, Notice, PageHea
 import { pageNumber } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 import { useSummaries } from './hooks';
-import { ScraperCards } from './tiles';
+import { ScraperTable } from './tiles';
 import { ConfigForm } from './config-form';
 import { RunButton } from './run-button';
 import { KeywordForm, SeedForm } from './target-forms';
@@ -22,7 +22,7 @@ import { RunHistory } from './runs';
 /** Show all configured sources while retaining explicit partial readiness failures. */
 export function ScrapersPage() {
   const summaries = useSummaries();
-  return <><PageHeading title="Scrapers" description="Configuration, seeds, keywords and runs of each source; the run history of every source is below." action={<Button variant="secondary" onClick={() => {void summaries.refetch();}}><RefreshCw size={15}/>Refresh</Button>}/><QueryState query={summaries}>{summaries.data && <ScraperCards items={summaries.data}/>}</QueryState><p className="legend-line">Icons on each card: service readiness · configuration · health of the latest collection. Hover an icon for its state.</p><RunHistory/></>;
+  return <><PageHeading title="Scrapers" description="Configuration, seeds, keywords and runs of each source; the run history of every source is below." action={<Button variant="secondary" onClick={() => {void summaries.refetch();}}><RefreshCw size={15}/>Refresh</Button>}/><QueryState query={summaries}>{summaries.data && <Panel><ScraperTable items={summaries.data}/></Panel>}</QueryState><RunHistory/></>;
 }
 
 /** Reject invalid sources before constructing source-specific query hooks. */

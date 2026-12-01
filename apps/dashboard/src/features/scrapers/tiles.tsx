@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { RecordCard } from '../../components/records';
+import { RecordCard, RecordRow } from '../../components/records';
 import { Badge, SourceBadge, Time, toneOf, type Tone } from '../../components/ui';
 import { isActiveRun, sourceNames, type ScraperRun, type ScraperSummary } from '../../data/contracts';
 import { elapsed, number } from '../../lib/format';
@@ -26,6 +26,47 @@ export function sourceHealth(item: ScraperSummary): SourceHealth {
   return { tone: 'green', label: run ? 'Ready' : 'Ready · no runs yet' };
 }
 
+/** Readable service readiness of a source. */
+const serviceLabels: Record<ScraperSummary['service_status'], string> = { READY: 'Online', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable' };
+
+/** Readable configuration state of a source: not configured, enabled or disabled. */
+function configLabel(item: ScraperSummary): string { return !item.is_configured ? 'Not configured' : item.is_enabled ? 'Enabled' : 'Disabled'; }
+
+/** Short interval text, e.g. "6 h" or "90 min". */
+function intervalText(minutes: number): string { return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`; }
+
+/**
+ * Sources as one row each (plan v0.9 section 3.8): verdict, service, configuration, last run, posts of the
+ * last run, targets and next run. A row opens the source like a tile does; narrow screens scroll the table.
+ *
+ * @param items Summaries of every source.
+ */
+export function ScraperTable({ items }: { items: ScraperSummary[] }) {
+  return <div className="table-wrap"><table className="scraper-table">
+    <thead><tr><th>Source</th><th>Service</th><th>Configuration</th><th>Last run</th><th className="numeric">Posts</th><th>Targets</th><th>Next run</th></tr></thead>
+    <tbody>{items.map(item => {
+      const health = sourceHealth(item), run = item.last_run, active = run ? isActiveRun(run.status) : false;
+      const ok = run ? run.counts.targets_requested - run.counts.targets_failed : 0;
+      return <RecordRow key={item.source} to={`/admin/scrapers/${item.source}`}>
+        <td><Link className="record-title" to={`/admin/scrapers/${item.source}`} aria-label={sourceNames[item.source]}><SourceBadge source={item.source}/></Link>
+          <small className={`tile-verdict ${health.tone}`}><span className={`health-dot ${health.tone}`}/>{health.label}</small></td>
+        <td className="nowrap"><span className={`health-dot ${toneOf(item.service_status)}`} aria-hidden="true"/>{serviceLabels[item.service_status]}</td>
+        <td className="nowrap"><span className={`health-dot ${!item.is_configured ? 'amber' : item.is_enabled ? 'green' : 'neutral'}`} aria-hidden="true"/>{configLabel(item)}
+          {item.revision != null && <small className="block muted">rev {item.revision}</small>}</td>
+        <td className="nowrap">{run ? <>
+          <span className={`health-dot ${active ? 'blue' : run.health_status ? toneOf(run.health_status) : toneOf(run.status)}`} aria-hidden="true"/>
+          <Link className="text-link" to={`/admin/scrapers/runs/${run.id}`}>{active ? 'Running' : (run.health_status ?? run.status).replace('_', ' ').toLowerCase()}</Link>
+          <small className="block muted"><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <> · {elapsed(run.started_at, run.finished_at)}</>}</small>
+        </> : <span className="muted">No run yet</span>}</td>
+        <td className="numeric">{run ? <><strong>{number(run.counts.items_published)}</strong>{active && <small className="block muted">so far</small>}</> : '—'}</td>
+        <td className="nowrap">{run ? <>{number(ok)} ok<small className="block muted">{number(run.counts.targets_failed)} failed</small></> : '—'}</td>
+        <td className="nowrap">{item.next_run_at ? <Time value={item.next_run_at}/> : '—'}
+          <small className="block muted">{item.next_run_at && item.schedule ? `every ${intervalText(item.schedule.interval_minutes)}` : 'schedule off'}</small></td>
+      </RecordRow>;
+    })}</tbody>
+  </table></div>;
+}
+
 /** One labelled line of a source tile: a coloured dot, the value and a muted detail. */
 function TileRow({ label, tone, value, detail }: { label: string; tone?: Tone; value: ReactNode; detail?: ReactNode }) {
   return <><dt>{label}</dt><dd>{tone && <span className={`health-dot ${tone}`} aria-hidden="true"/>}{value}{detail && <small> · {detail}</small>}</dd></>;
@@ -38,8 +79,7 @@ function TileRow({ label, tone, value, detail }: { label: string; tone?: Tone; v
 export function ScraperCards({ items }: { items: ScraperSummary[] }) {
   return <div className="scraper-cards">{items.map(item => {
     const health = sourceHealth(item), run = item.last_run, active = run ? isActiveRun(run.status) : false;
-    const service = { READY: 'Online', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable' }[item.service_status];
-    const config = !item.is_configured ? 'Not configured' : item.is_enabled ? 'Enabled' : 'Disabled';
+    const service = serviceLabels[item.service_status], config = configLabel(item);
     const ok = run ? run.counts.targets_requested - run.counts.targets_failed : 0;
     return <RecordCard className={`scraper-card tone-${health.tone}`} key={item.source} to={`/admin/scrapers/${item.source}`}>
       <div className="scraper-card-head">
@@ -55,7 +95,7 @@ export function ScraperCards({ items }: { items: ScraperSummary[] }) {
           value={<Link to={`/admin/scrapers/runs/${run.id}`}>{active ? 'Running' : (run.health_status ?? run.status).replace('_', ' ').toLowerCase()}</Link>}
           detail={<><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <> · {elapsed(run.started_at, run.finished_at)}</>}</>}/>}
         {run && <TileRow label="Targets" value={`${number(ok)} ok`} detail={`${number(run.counts.targets_failed)} failed`}/>}
-        <TileRow label="Next run" value={item.next_run_at ? <Time value={item.next_run_at}/> : '—'} detail={item.next_run_at && item.schedule ? `every ${item.schedule.interval_minutes % 60 === 0 ? `${item.schedule.interval_minutes / 60} h` : `${item.schedule.interval_minutes} min`}` : 'schedule off'}/>
+        <TileRow label="Next run" value={item.next_run_at ? <Time value={item.next_run_at}/> : '—'} detail={item.next_run_at && item.schedule ? `every ${intervalText(item.schedule.interval_minutes)}` : 'schedule off'}/>
       </dl>
     </RecordCard>;
   })}</div>;

@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { AppProviders } from '../../app/context';
 import type { ScraperSummary } from '../../data/contracts';
-import { ScraperCards } from './tiles';
+import { ScraperCards, ScraperTable } from './tiles';
 
 const summary = (patch: Partial<ScraperSummary>): ScraperSummary => ({ source: 'news', is_configured: true, is_enabled: true, revision: 7, service_status: 'READY',
   schedule: { is_enabled: true, timezone: 'Asia/Ho_Chi_Minh', anchor_time: '00:00', interval_minutes: 360 }, next_run_at: '2026-11-24T11:00:00Z',
@@ -33,5 +33,29 @@ describe('source tiles', () => {
     expect(screen.getByText(/schedule off/)).toBeTruthy();
     expect(screen.getByText('Current run')).toBeTruthy();
     expect(screen.getByText('posts so far')).toBeTruthy();
+  });
+});
+
+describe('source table', () => {
+  it('shows one row per source with every column and opens the source on click', () => {
+    render(<AppProviders><MemoryRouter initialEntries={['/admin/scrapers']}><Routes>
+      <Route path="/admin/scrapers" element={<ScraperTable items={[summary({}), summary({ source: 'threads', is_enabled: false, last_run: null, next_run_at: null })]}/>}/>
+      <Route path="/admin/scrapers/:source" element={<p>detail page</p>}/>
+    </Routes></MemoryRouter></AppProviders>);
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    const news = within(rows[0]);
+    expect(news.getByText('Online')).toBeTruthy();
+    expect(news.getByText('rev 7')).toBeTruthy();
+    expect(news.getByText('412')).toBeTruthy();
+    expect(news.getByText('36 ok')).toBeTruthy();
+    expect(news.getByText('2 failed')).toBeTruthy();
+    expect(news.getByText('every 6 h')).toBeTruthy();
+    const threads = within(rows[1]);
+    expect(threads.getAllByText('Disabled')).toHaveLength(2);
+    expect(threads.getByText('No run yet')).toBeTruthy();
+    expect(threads.getByText('schedule off')).toBeTruthy();
+    fireEvent.click(rows[1].querySelector('td:nth-child(2)')!);
+    expect(screen.getByText('detail page')).toBeTruthy();
   });
 });
