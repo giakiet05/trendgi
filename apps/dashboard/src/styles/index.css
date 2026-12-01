@@ -5132,3 +5132,7 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .save-bar-main { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; }
 .save-bar-summary { flex:1; min-width:200px; font-size:13px; }
 .save-bar-actions { display:flex; flex-wrap:wrap; gap:8px; }
+
+/* A plain text link inside table cells, lighter than the button-like .text-link. */
+.inline-link { color:var(--primary); font-weight:600; }
+.inline-link:hover { text-decoration:underline; }

@@ -55,7 +55,7 @@ export function ScraperTable({ items }: { items: ScraperSummary[] }) {
           {item.revision != null && <small className="block muted">rev {item.revision}</small>}</td>
         <td className="nowrap">{run ? <>
           <span className={`health-dot ${active ? 'blue' : run.health_status ? toneOf(run.health_status) : toneOf(run.status)}`} aria-hidden="true"/>
-          <Link className="text-link" to={`/admin/scrapers/runs/${run.id}`}>{active ? 'Running' : (run.health_status ?? run.status).replace('_', ' ').toLowerCase()}</Link>
+          <Link className="inline-link" to={`/admin/scrapers/runs/${run.id}`}>{active ? 'Running' : (run.health_status ?? run.status).replace('_', ' ').toLowerCase()}</Link>
           <small className="block muted"><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <> · {elapsed(run.started_at, run.finished_at)}</>}</small>
         </> : <span className="muted">No run yet</span>}</td>
         <td className="numeric">{run ? <><strong>{number(run.counts.items_published)}</strong>{active && <small className="block muted">so far</small>}</> : '—'}</td>
