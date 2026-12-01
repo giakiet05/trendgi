@@ -34,7 +34,7 @@ export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
 /** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
-export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
+export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; namespace?: string | null; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
 /** LLM assessment of a pending proposal in LLM_ASSISTED mode (ADR-0034); admins still decide. */
 export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>; model: string }
 export type ExpiryAction = 'NOTIFY' | 'DISABLE' | 'DELETE';

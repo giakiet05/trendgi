@@ -6,6 +6,7 @@ import { Check, RefreshCw, X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { ApiError } from '../../data/client';
 import { keywordSources, sourceNames, type KeywordProposal, type KeywordSource, type ProposalReview, type ProposalStatus } from '../../data/contracts';
+import { useActiveNamespace } from '../../data/analytics-api';
 import { proposalApi } from '../../data/proposal-api';
 import { Badge, Button, Empty, ErrorBox, Field, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
 import { pageNumber } from '../../lib/format';
@@ -25,7 +26,9 @@ type Tab = typeof tabs[number];
  * Admin review of keyword proposals: ANALYZE_TOPICS proposes search queries for coherent event topics,
  * and nothing is crawled until an admin approves a query for chosen sources.
  *
- * The list and the rarely changed expiry policy live in separate tabs (plan v0.9 section 3.8).
+ * The list and the rarely changed expiry policy live in separate tabs (plan v0.9 section 3.8). The list follows
+ * the selected data source: live by default, or a backtest series read-only, since only live proposals can be
+ * decided (ADR-0038).
  */
 export function KeywordProposalsPage() {
   const { mode } = usePreferences(), filters = useFilters(), client = useQueryClient();
@@ -42,23 +45,24 @@ export function KeywordProposalsPage() {
   </Tabs.Root></>;
 }
 
-/** The filterable, paged list of proposals with the approve and reject actions. */
+/** The filterable, paged list of proposals; live ones have approve and reject actions, backtest ones are read-only. */
 function ProposalList() {
-  const { mode } = usePreferences(), filters = useFilters(), [notice, setNotice] = useState('');
+  const { mode } = usePreferences(), filters = useFilters(), [notice, setNotice] = useState(''), namespace = useActiveNamespace();
   const status = (statuses as string[]).includes(filters.params.get('status') || '') ? filters.params.get('status')! : filters.params.get('status') === 'ALL' ? '' : 'PENDING';
   // Pending proposals come best LLM score first (LLM_ASSISTED mode, ADR-0034); unreviewed ones keep the newest-first order.
-  const options = { 'filter[status]': status || undefined, sort: status === 'PENDING' ? '-review_score' : undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 20 };
+  const options = { 'filter[status]': status || undefined, 'filter[namespace]': namespace ?? undefined, sort: status === 'PENDING' ? '-review_score' : undefined, 'page[number]': pageNumber(filters.params.get('page')), 'page[size]': 20 };
   const query = useQuery({ queryKey: ['proposals', mode, options], queryFn: ({ signal }) => proposalApi(mode).list(options, signal) });
   return <>
     <Panel>
       <div className="filters"><Field label="Status"><select value={status || 'ALL'} onChange={event => { setNotice(''); filters.set('status', event.target.value === 'PENDING' ? '' : event.target.value); }}>
         <option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="EXPIRED">Expired</option><option value="ALL">All</option>
       </select></Field></div>
+      {namespace && <Notice>Backtest series <strong>{namespace}</strong>: what the system would have proposed. These proposals are read-only; switch the data source to Live to decide proposals.</Notice>}
       {notice && <Notice success>{notice}</Notice>}
       <QueryState query={query}>{query.data && <>
         {query.data.items.length ? <div className="table-wrap"><table>
           <thead><tr><th>Query</th><th>Topic</th><th>Proposed</th><th>Sources</th><th>Decision</th></tr></thead>
-          <tbody>{query.data.items.map(proposal => <ProposalRow key={proposal.id} proposal={proposal} onDecided={setNotice}/>)}</tbody>
+          <tbody>{query.data.items.map(proposal => <ProposalRow key={proposal.id} proposal={proposal} readOnly={Boolean(namespace)} onDecided={setNotice}/>)}</tbody>
         </table></div> : <Empty title={status === 'PENDING' ? 'No pending proposals' : 'No matching proposals'} description="New proposals appear after an Evaluate run analyzes coherent event topics."/>}
         <Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/>
       </>}</QueryState>
@@ -75,8 +79,14 @@ export function ReviewNote({ review }: { review: ProposalReview }) {
   </span>;
 }
 
-/** One proposal: pending rows choose sources and decide; decided rows show the outcome. */
-function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDecided: (message: string) => void }) {
+/**
+ * One proposal: pending live rows choose sources and decide; decided and backtest rows show the outcome only.
+ *
+ * @param proposal The proposal.
+ * @param readOnly A backtest series is shown, so no decision controls render.
+ * @param onDecided Reports the outcome of a decision, or clears it with an empty string.
+ */
+function ProposalRow({ proposal, readOnly, onDecided }: { proposal: KeywordProposal; readOnly: boolean; onDecided: (message: string) => void }) {
   const { mode } = usePreferences(), client = useQueryClient();
   const [chosen, setChosen] = useState<KeywordSource[]>([...keywordSources]);
   /** Refresh proposals and keyword lists; a conflict means another decision already landed. */
@@ -87,7 +97,7 @@ function ProposalRow({ proposal, onDecided }: { proposal: KeywordProposal; onDec
   const reject = useMutation({ mutationFn: () => proposalApi(mode).reject(proposal.id, proposal.revision),
     onSuccess: decided => { onDecided(`Rejected “${decided.query}”. It will not be proposed again.`); settle(); },
     onError: error => { if (error instanceof ApiError && error.code === 'KEYWORD_PROPOSAL_CONFLICT') settle(); } });
-  const busy = approve.isPending || reject.isPending, pending = proposal.status === 'PENDING';
+  const busy = approve.isPending || reject.isPending, pending = proposal.status === 'PENDING' && !readOnly;
   return <tr>
     <td><strong className="record-title">{proposal.query}</strong><small>Coherence: {proposal.coherence.toLowerCase()}</small>{proposal.review && <ReviewNote review={proposal.review}/>}</td>
     <td><Link className="text-link" to={`/admin/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link></td>
