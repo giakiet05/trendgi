@@ -581,7 +581,9 @@ class EvaluateTrendsStep:
                                                   params=params, coverage_start=coverage_start, seed_channels=seed_channels,
                                                   active_sources=len(active_sources), engagement_medians=medians)
                         score_fields, score_reasons = _score_fields(episode), episode.reasons
+                        episode_fields = {"items": episode.items, "sources": episode.sources, "channels": episode.channels}
                     else:
+                        episode_fields = None
                         score_fields, score_reasons = state.latest_score or _score_fields(episode_signals(
                             [], episode_start=episode_start, evaluated_at=evaluated_at, params=params,
                             coverage_start=coverage_start, seed_channels=seed_channels)), ["SCORE_KEPT_NO_MEMBERS"]
@@ -591,6 +593,9 @@ class EvaluateTrendsStep:
                                  "updated_at": evaluated_at, "last_run_id": run_id, "last_observed_at": evaluated_at,
                                  "z": detection.z, "written_at": now,
                                  "dynamics": trend_dynamics(topic_members, seed_channels, evaluated_at, params.trend_window_hours)}
+                    if episode_fields is not None:
+                        # Posts, platforms and channels of the whole episode for the trend list (plan v0.8 3.5).
+                        trend_set["episode"] = episode_fields
                     if topic_members or state is None:
                         trend_set["evidence_document_ids"] = episode_evidence(topic_members, episode_start=episode_start,
                                                                               central=central, medians=medians)

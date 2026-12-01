@@ -297,6 +297,8 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertNotIn("score", gold_trend_obs["detection"])
         # A trend that just opened is one window long, so its episode score equals the window score.
         self.assertEqual(gold_trend_obs["window_score"], gold_trend_obs["score"])
+        self.assertEqual((gold_trend["episode"]["items"], gold_trend["episode"]["sources"]),
+                         (gold_trend_obs["items"], gold_trend_obs["sources"]))
         # Evidence is the opening window's posts first, all members of the gold topic.
         episode_docs = {row["document_id"] for row in self.db[ASSIGNMENTS].find(
             {"run_id": first, "topic_id": gold, "published_at": {"$gt": T1 - timedelta(hours=6)}})}

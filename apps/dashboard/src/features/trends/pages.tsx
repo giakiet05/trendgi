@@ -129,13 +129,25 @@ export function sentimentOf(trend: Trend): 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE' |
 }
 
 /**
- * Tell whether a trend has posts from a platform: the latest window's platform counts, else its evidence items.
+ * Posts and platform counts of a trend for lists: the whole episode, else the latest window on trends evaluated before
+ * episode counts existed.
+ * @param trend Trend to read.
+ * @returns Post count (null when unknown) and posts per platform.
+ */
+export function trendActivity(trend: Trend): { items: number | null; sources: Partial<Record<Item['source'], number>> } {
+  if (trend.episode) return { items: trend.episode.items, sources: trend.episode.sources };
+  const latest = trend.observations.at(-1);
+  return { items: latest?.items ?? null, sources: latest?.sources || {} };
+}
+
+/**
+ * Tell whether a trend has posts from a platform: the episode's platform counts, else its evidence items.
  * @param trend Trend to read.
  * @param items Evidence items of the snapshot.
  * @param source Platform.
  */
 export function hasSource(trend: Trend, items: Item[], source: string): boolean {
-  const counts = trend.observations.at(-1)?.sources;
+  const counts = trendActivity(trend).sources;
   if (counts && Object.keys(counts).length) return (counts[source as Item['source']] ?? 0) > 0;
   return items.some(item => trend.evidence_ids.includes(item.id) && item.source === source);
 }
@@ -152,17 +164,17 @@ export function LabelBadge({ trend }: { trend: Pick<Trend, 'label'> }) {
 export function TrendTable({ trends, topics, compact = false, empty }: { trends: Trend[]; topics?: Topic[]; compact?: boolean; empty?: { title: string; description?: string } }) {
   if (!trends.length) return <Empty title={empty?.title ?? 'No matching trends'} description={empty?.description}/>;
   const showTopic = Boolean(topics) && !compact;
-  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>Trend</th>{showTopic && <th>Topic</th>}<th>Status</th><th className="numeric">Trend score</th>{!compact && <th>Sources</th>}<th className="numeric">Posts / window</th><th>Updated</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>Trend</th>{showTopic && <th>Topic</th>}<th>Status</th><th className="numeric">Trend score</th>{!compact && <th>Sources</th>}<th className="numeric" title="Posts over the whole episode">Posts</th><th>Updated</th></tr></thead><tbody>
     {trends.map((trend, index) => {
-      const latest = trend.observations.at(-1), detection = latest?.detection, topic = topics?.find(t => t.id === trend.topic_id);
+      const activity = trendActivity(trend), topic = topics?.find(t => t.id === trend.topic_id);
       return <RecordRow key={trend.id} to={`/admin/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
         <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
         {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
         <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><strong>{trendScore(trend) === null ? '—' : Math.round(trendScore(trend)!)}</strong></td>
-        {!compact && <td><div className="source-stack">{Object.entries(latest?.sources || {}).filter(([, value]) => value > 0).map(([source]) => <SourceBadge key={source} source={source as Item['source']}/>)}</div></td>}
-        <td className="numeric">{number(latest?.items)}{detection?.expected != null && <small className="muted"> vs {formatDecimal(detection.expected)}</small>}</td>
+        {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} posts`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}
+        <td className="numeric">{number(activity.items)}</td>
         <td className="muted nowrap">{date(trend.updated_at)}</td>
       </RecordRow>;
     })}
@@ -263,7 +275,7 @@ export function TrendDetailPage() {
     </div>
     <div className="two-col wide-left">
       <Panel title="Unusual activity across windows" description="How far each window rose above its usual level (z-score); gaps are windows without enough baseline history."><TimelineChart data={surpriseSeries} series={[{ key: 'z', label: 'Unusual activity' }]}/><div className="status-timeline">{trend.observations.map(o => <div key={o.at}><Badge value={o.status}/><small>{date(o.at)}</small></div>)}</div></Panel>
-      <Panel title="Source distribution" description="Posts in the latest window"><SourceChart counts={latest?.sources || {}}/><div className="panel-note">Collection covers selected channels and keywords, not whole platforms.</div></Panel>
+      <Panel title="Source distribution" description={trend.episode ? 'Posts over the whole episode' : 'Posts in the latest window'}><SourceChart counts={trendActivity(trend).sources}/><div className="panel-note">Collection covers selected channels and keywords, not whole platforms.</div></Panel>
     </div>
     <div className="two-col wide-left">
       <Panel title="Summary and analysis" description={analysis ? `${analysis.model} · ${date(analysis.generated_at)}` : undefined}>{analysis ? <>

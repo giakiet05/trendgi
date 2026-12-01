@@ -78,6 +78,8 @@ export type TopicLifecycle = 'ACTIVE' | 'DORMANT' | 'ARCHIVED';
 /** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
 export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null; score?: TrendScore | null }
 /** TrendScore 0-100 of docs/trend.md section 12 with its 0-1 components (plan v0.8 3.5); null where not computable. */
+/** Activity of a whole trend episode, from the window that opened it to the latest evaluation (01/12/2026). */
+export interface TrendEpisode { items: number; sources: Partial<Record<Item['source'], number>>; channels: number }
 export interface TrendScore { score: number | null; burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
 export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
@@ -101,7 +103,7 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null }
 /** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */
 export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */

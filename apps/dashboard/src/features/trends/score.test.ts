@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, Trend } from '../../data/contracts';
-import { filterTrends, hasSource, sentimentOf, trendScore } from './pages';
+import { filterTrends, hasSource, sentimentOf, trendActivity, trendScore } from './pages';
 
 /** Minimal open trend with an optional score, sentiment and latest platform counts. */
 function trend(id: string, score: number | null, extra: Partial<Trend> = {}): Trend {
@@ -26,5 +26,14 @@ describe('trend ranking and filters (plan v0.8 3.5, 3.10)', () => {
     expect(filterTrends([analysed, chosen, trend('ccc', 5)], [], new URLSearchParams('sentiment=NONE')).map(item => item.id)).toEqual(['ccc']);
     expect(hasSource(analysed, [] as Item[], 'tiktok')).toBe(true);
     expect(hasSource(analysed, [] as Item[], 'youtube')).toBe(false);
+  });
+
+  it('reads platforms and posts from the whole episode when the latest window is empty', () => {
+    const quiet = trend('a', 80, { episode: { items: 18, sources: { news: 12, threads: 6 }, channels: 9 },
+      observations: [{ at: '2026-11-01T00:00:00Z', status: 'CANDIDATE', items: 0, sources: {}, reasons: [] }] });
+    expect(trendActivity(quiet)).toEqual({ items: 18, sources: { news: 12, threads: 6 } });
+    expect(hasSource(quiet, [] as Item[], 'threads')).toBe(true);
+    expect(hasSource(quiet, [] as Item[], 'tiktok')).toBe(false);
+    expect(trendActivity(trend('b', 10))).toEqual({ items: 10, sources: { tiktok: 3 } });
   });
 });
