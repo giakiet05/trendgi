@@ -24,7 +24,7 @@ from trend_processor.preprocessing.compose import (
 )
 from trend_processor.processing.embedding import Embedder, build_embedder, identity_of
 from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version
-from trend_processor.steps.base import StepContext, StepResult
+from trend_processor.steps.base import StepContext, StepError, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
 from trend_processor.storage.mongo import DOCUMENTS, connect
@@ -118,6 +118,9 @@ class SelectDocumentsStep:
 
         Returns:
             Eligible documents ordered by ID, excluded counts per flag, and recipe counters.
+
+        Raises:
+            StepError: `DOCUMENTS_MISSING_PARTS` when the window has documents but none of them has parts.
         """
 
         rows = list(db[DOCUMENTS].find(
@@ -131,6 +134,11 @@ class SelectDocumentsStep:
                 extra["documents_missing_parts"] += 1
                 continue
             loaded.append((row, CleanParts.from_document(row["parts"])))
+        if rows and not loaded:
+            # Every document predates parts: selecting nothing would let the run "complete" on an empty window.
+            raise StepError("DOCUMENTS_MISSING_PARTS",
+                            f"Recipe {recipe.name} needs document parts, but none of the {len(rows)} documents of the window have them; "
+                            "run a REPROCESS first (ADR-0035).")
         skips = self._gate(db, recipe, loaded, job_input, context, extra) if recipe.gate else {}
         excluded = dict.fromkeys(EXCLUDING_FLAGS, 0)
         documents = []
