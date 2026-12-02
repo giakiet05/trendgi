@@ -156,8 +156,10 @@ def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: date
         The record, without `_id`.
     """
 
+    # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
     keep = ("name", "summary", "scope", "scope_probabilities", "coherence", "coherence_probabilities", "flagged",
-            "description_status", "identity_key", "model", "prompt_version", "analyzed_at", "usage")
+            "description_status", "incomplete_reason", "judgement_status", "identity_key", "model", "prompt_version",
+            "analyzed_at", "usage")
     return {"topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace,
             "reason": reason, "member_count": int(topic.get("size", 0)), **{key: stored.get(key) for key in keep}}
 

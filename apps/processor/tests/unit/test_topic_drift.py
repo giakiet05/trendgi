@@ -6,6 +6,7 @@ import unittest
 from datetime import datetime, timezone
 
 from trend_processor.steps.analyze_topics import history_record
+from trend_processor.steps.analyze_trends import trend_history_record
 from trend_processor.steps.evaluate_trends import topic_at_open
 
 T = datetime(2026, 11, 3, 11, tzinfo=timezone.utc)
@@ -28,6 +29,29 @@ class HistoryRecordTests(unittest.TestCase):
                           "member_count": 46, "name": "Ra mắt iPhone Duo", "scope": "EVENT", "coherence": "COHERENT"})
         self.assertNotIn("search_queries", record)
         self.assertNotIn("_id", record)
+
+    def test_keeps_call_statuses(self) -> None:
+        """Description and judgement statuses survive, so the compliance rate can be counted per call (plan v0.9 P2)."""
+
+        stored = {"description_status": "INCOMPLETE", "incomplete_reason": "max_output_tokens",
+                  "judgement_status": {"coherence": "OK", "scope": "REFUSED"}}
+        record = history_record({"_id": "topic-1", "size": 3}, stored, run_id="run-1", evaluated_at=T, namespace=None, reason="new")
+        self.assertEqual((record["description_status"], record["incomplete_reason"], record["judgement_status"]),
+                         ("INCOMPLETE", "max_output_tokens", {"coherence": "OK", "scope": "REFUSED"}))
+
+
+class TrendHistoryRecordTests(unittest.TestCase):
+    """One `trend_analyses` record per analysis."""
+
+    def test_keeps_call_statuses(self) -> None:
+        """The trend record keeps the same statuses as the topic record."""
+
+        stored = {"title": "T", "description_status": "REFUSED", "incomplete_reason": None,
+                  "judgement_status": {"sentiment": "OK", "risk": "OK"}}
+        record = trend_history_record({"_id": "trend-1", "topic_id": "topic-1", "status": "CANDIDATE"}, stored, model_title="T",
+                                      run_id="run-1", evaluated_at=T, namespace=None, reason="new or changed")
+        self.assertEqual((record["description_status"], record["incomplete_reason"], record["judgement_status"]),
+                         ("REFUSED", None, {"sentiment": "OK", "risk": "OK"}))
 
 
 class TopicAtOpenTests(unittest.TestCase):
