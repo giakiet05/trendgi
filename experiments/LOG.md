@@ -109,6 +109,15 @@ Script và cách đọc: [structured-output/README.md](structured-output/README.
 | 02/12/2026 | local, `bt-66k-v08-episode` | ANALYZE_TOPICS / ANALYZE_TRENDS | 557 / 50 | 557 / 50 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
 | 02/12/2026 | homeserver live (v0.8.1, 41 run) | ANALYZE_TOPICS | 96 | 96 | 0 | 0 | 100% | [json](structured-output/results/homeserver.json) |
 
+## Chất lượng analysis (plan v0.9 3.4)
+
+Script, cách đọc và chi tiết: [analysis-judge/README.md](analysis-judge/README.md). Check tất định theo reference card của 14 trend (card còn là nháp chờ Kiệt duyệt), chưa có điểm judge.
+
+| Ngày | Tập | Prompt | Output | Title có thực thể chính | Đủ thực thể | Title 8–20 âm tiết | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | analysis đã lưu của 3 series v0.8 | `topic-analysis-v5` | 261 topic (71 có card) | 53/71 | 54/71 | 228/261 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
+| 02/12/2026 | analysis đã lưu của 3 series v0.8 | `trend-analysis-v3` | 38 trend (33 có card) | 29/33 | 26/33 | 33/38 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.

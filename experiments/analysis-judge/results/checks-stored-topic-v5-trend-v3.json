@@ -1,0 +1,4324 @@
+{
+  "summary": {
+    "topic": {
+      "outputs": 261,
+      "title_length_ok": {
+        "pass": 228,
+        "of": 261
+      },
+      "title_has_primary": {
+        "pass": 53,
+        "of": 71
+      },
+      "entities_complete": {
+        "pass": 54,
+        "of": 71
+      },
+      "list_counts_ok": {
+        "pass": 216,
+        "of": 226
+      }
+    },
+    "trend": {
+      "outputs": 38,
+      "title_length_ok": {
+        "pass": 33,
+        "of": 38
+      },
+      "title_has_primary": {
+        "pass": 29,
+        "of": 33
+      },
+      "entities_complete": {
+        "pass": 26,
+        "of": 33
+      },
+      "list_counts_ok": {
+        "pass": 38,
+        "of": 38
+      }
+    }
+  },
+  "items": [
+    {
+      "item_id": "0424d7d5-4a01-5052-b6cc-d46602cdcb9f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "0a7c8a9e-41fa-55e8-81e9-35c1f4ebac1d",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "0c5d82bb-6712-50e3-83f7-f2e927736cbc",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "0f16d916-1c66-5919-8c14-934efe5dd15b",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "11d5b163-9755-51bf-8fb0-eb40cf579cf0",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "166f20fc-5c11-5d24-b3e2-5d0230e67dd8",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "19b3cfab-aa4e-5126-a8f2-b6a71be8378b",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1c109162-954a-5385-a84c-8531f1d3edb2",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1d7f2527-b119-52e3-aca9-7ceadebe9052",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1e3c013e-43a4-54c2-bc81-d4fd6c2b7be5",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "20d62f24-8d70-5c80-85c2-ba7430969038",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "21f25a23-0b2c-5e69-b57c-3755c3c510f8",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "241aeb1f-51da-52c2-8160-425395bac84f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "247507dc-8c4e-55f1-b505-ea34a1413ede",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "25e6b7dd-5831-5ab8-8ccb-24d92479fde9",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "dàn khách mời"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "2abfabc9-b95a-513e-a6ba-290a9bc728d5",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "312bc940-d6c0-52a0-bb69-7965bb847cef",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "32411ab8-b733-5dad-bd64-433ebe8f883e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "33132c5f-3c3b-5393-a689-bb772672285c",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "33df873f-5c87-5f58-b5fb-f7e2cb7db685",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3811635f-4f4d-594b-8634-fec907224574",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "3862dd3d-b7e3-5e7e-9d19-6c336b482f17",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "3a390c14-4591-57f7-a660-0e32c64888bc",
+      "kind": "topic",
+      "label": "ecco",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "413d5246-de0e-50e4-9d52-c7cd279a0f1a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4248a3d8-5369-5b6d-809b-a2ef927279e8",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "44ee7bf5-43d4-5992-8bd1-4e62819b29ce",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "49145410-3c93-5c85-973f-3c912adbe6a0",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "49a124f1-3718-5418-9592-9d7916ba0acf",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4a48a2cf-2c2d-5657-9ec5-99a2a9c98739",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4b0a68ba-2dee-5d6b-b32f-cc0447be6bed",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4b4d6dc8-e9cb-594a-9a46-b5e931104bd1",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4f8acc19-1fd4-5931-aa4e-7a18462140ad",
+      "kind": "topic",
+      "label": "binance_hack",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "592488f7-fe14-53df-8b1a-8f654dc35112",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 5,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "60a11dd7-7870-5e8b-ba0c-35ae084804ec",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "61becd53-dace-55de-ad32-d20d0270e058",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6443396c-83d7-591a-8c8c-59323bbb9861",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6a138708-1ce4-5bb8-803c-f50bf889614a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6f9de235-186b-5876-bb2b-36692b41c3fa",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7099e702-85f2-5a8c-8cb8-41105f3f9582",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "739768fe-c73f-5292-b5ec-81d103d4ae1b",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "77c0b46a-1ba8-5e9a-8bc6-3136b0be790f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7af969d0-e685-52eb-b1f4-c89afe040a5a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7c249acb-3c6d-5359-b204-30254bfa5639",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7e55c24c-65dc-5fae-96ac-09802cd2138f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "8187aba5-365c-5d02-b8e6-f5a31e7174ee",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "81da94fb-32c4-5f41-80a3-8cf5c5364733",
+      "kind": "topic",
+      "label": "halloween",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "84cafe94-8146-5074-b69b-977dc82fa92c",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "8a09a352-c826-5502-b69d-b33f1f20fb12",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "90ee9989-9e0b-564a-baa7-ba6208dc803a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "90ff4b5c-3524-5b05-8660-0f5436cd7ac8",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9299d0f2-c701-5eb0-b31f-07fd7192fe95",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "961f990e-f287-5672-bc9d-f46a8808bf0f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a31a9629-f685-5d9e-9cea-4e40ad33b3c4",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a3828c7e-f69e-5da9-8919-4e4f1906ae58",
+      "kind": "topic",
+      "label": "california_fitness",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a5467adf-6395-5500-be9f-c869d7cb8b0f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "a54ec920-5dbf-52a1-9c2d-5e5d2d90be89",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ac3e31e3-f804-5e51-8214-4a3af1d5431d",
+      "kind": "topic",
+      "label": "france_unrest",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ac61d2dc-5fc4-548f-933a-82ac5509803c",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ae8a53d0-cf0d-5801-8769-1f52d37da0b2",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b0efbf99-5e08-533b-83f7-782460b6f52e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b18717a0-3566-566d-a831-3c0488c6b7a7",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b462a9e6-6bf6-544e-b7a2-7cb7ea0b61c0",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b495dbb0-0b6d-5123-9c6e-b3234ca4ba6a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b55a38cc-1799-5b44-a5be-9c915165af58",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "dàn khách mời"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "b8b4f0de-e685-5ee3-8b69-45f6a0222c84",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bb43d9d2-742c-5821-bc58-19b0d3b5b9a7",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c11ea22a-c5f6-5fb7-9bed-a11255583d3d",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c2e43a09-ea5d-510e-a76d-3464d7378905",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c3c118ef-3422-543b-b716-a71a3efc4eef",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c91caf0a-20e5-54ed-82a3-c4a75dde830e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "cda6f509-b8d6-51a3-b0c5-accd99efadc1",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "ce447c53-4c71-53c0-a499-7a63246b5124",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d0994425-0ea2-5fcf-ac94-9baf9482cbcd",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Trại giam A2",
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d1f16861-ef6b-5415-9924-a734b5e180b6",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d35de840-c941-57f1-bcd3-9124db07fd6e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d61be40f-fbb2-5f42-9a51-c1437b3b6c6c",
+      "kind": "topic",
+      "label": "laos_na_visit",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d857736d-4987-527b-9455-600bccfdf20f",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Trại giam A2",
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "dedb6986-3870-5de9-963b-e31e37bc99ac",
+      "kind": "topic",
+      "label": "iphone_duo",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "e3a70587-4d23-571c-bcdd-0ff786b5538f",
+      "kind": "topic",
+      "label": "olympia",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ea95aa67-e8a9-51fd-8886-b9196323da10",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ed7aedd1-2c7e-5774-a855-5445723da266",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f0cc6fa3-5688-51a0-b558-c772e3abb81e",
+      "kind": "topic",
+      "label": "shark_binh_trial",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f16b4415-5cfc-59aa-8c89-5f7e63905d3f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "f38360c9-5371-5b91-b5ac-eb26200664b3",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "f3e4ae54-5234-5973-a011-3ba3609cfc77",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f58466ac-8d84-5cda-afaf-8765ca0cf663",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Trại giam A2",
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f7d6ea4e-8100-5481-aa8b-4381f16dc74e",
+      "kind": "topic",
+      "label": "us_midterms",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "fe5a50c7-27cf-5257-8919-c8308a36d926",
+      "kind": "topic",
+      "label": "organ_donation",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "09d11f8f-d23e-50b5-aa17-8582a9179211",
+      "kind": "trend",
+      "label": "iphone_duo",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "158f1969-b9a9-58a5-adf7-1ad8b02e432b",
+      "kind": "trend",
+      "label": "organ_donation",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 5,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "693be326-a8a2-527c-8137-7e8a9ac46667",
+      "kind": "trend",
+      "label": "bigbang",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "39d47a34-117a-5bb8-a48a-0b21637aed55",
+      "kind": "trend",
+      "label": "shark_binh_trial",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "0446c00f-b370-5003-8f22-0ccb9da39819",
+      "kind": "trend",
+      "label": "shark_binh_trial",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9721e249-fd96-5a8f-92af-c5f44b32dae3",
+      "kind": "trend",
+      "label": "quan_nha_haha",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "dàn khách mời"
+      ],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 3,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "02dc2f67-5c27-5474-8ccb-1f259c5dee98",
+      "kind": "trend",
+      "label": "halloween",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bb31084c-23c6-5fce-bd21-1eb18e1f1606",
+      "kind": "trend",
+      "label": "olympia",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6a138870-569d-5b2c-a3d4-7c1bd0ab15ad",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "617cb5b2-65d3-55e3-b09d-9af29ea6edd1",
+      "kind": "trend",
+      "label": "a2_prison_escape",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a651f245-1f1a-58c6-a186-656f96f9645b",
+      "kind": "trend",
+      "label": "laos_na_visit",
+      "title_syllables": 14,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7f0ea451-805e-5bf0-81f5-3d6581c38b80",
+      "kind": "trend",
+      "label": "us_midterms",
+      "title_syllables": 16,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "006bd33a-2142-5489-be80-5ad91f75e1bf",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "04794d7b-dc79-50b7-807f-15bf68dee264",
+      "kind": "topic",
+      "label": "organ_donation",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "048cdb83-9af0-535e-b2f2-7aecc8e54952",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "065af924-e3dc-5349-a863-4d167d5d8c65",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "06c88f97-01ed-5b66-8715-29c58642d61d",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 14,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Trại giam A2",
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_points": 3,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "06d35c46-6398-5400-9b6c-567743c243d9",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "097e0991-701c-579b-a340-e7067410307d",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "0cf104cf-7e99-5e55-b0da-bbb680898798",
+      "kind": "topic",
+      "label": "halloween",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "11c59167-a2e5-543c-a54d-10184ec7590e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 14,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "149a1641-8bdc-52ee-b197-4aabbd1c2e6c",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "157e0fc9-27f1-5541-b30d-6ad93a3dc5c5",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "16ecfdc7-a7bd-547c-8f6b-6756683039c8",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "188b86f8-5f72-514b-a8c3-e6a212262c99",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1a478fb8-b10c-546c-8fef-5a9d30e000dc",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "1b6aeced-fff8-5c80-a3b4-3566cd1800c7",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "1c30dc80-30f7-5903-bdd0-10ec8aac14de",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1d87b9a4-b9f6-534c-92ec-d91131572be7",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1dfccfad-009c-50e0-b79e-d6e91720090e",
+      "kind": "topic",
+      "label": "iphone_duo",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1f28e0c7-3180-501d-889a-72f3e7bd8047",
+      "kind": "topic",
+      "label": "binance_hack",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1f3cbbdb-599c-5e15-9c24-e0eaf5e2aefa",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "dàn khách mời"
+      ],
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "234900e8-68e8-5a08-ac08-61ee3d910aa0",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2467481b-4c1a-55e8-b1f2-b8da97ae80f1",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "26355214-ead0-52bd-ad8b-30be3111222a",
+      "kind": "topic",
+      "label": "california_fitness",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "28131117-697e-57e3-b4da-bcefd82c0f5c",
+      "kind": "topic",
+      "label": "ecco",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "28f26482-6178-5ad3-a351-e660b41acf52",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2b4e722c-9221-5e7c-a2bf-8a77cebed776",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2be73d69-9695-5bd7-ba0f-240daeeef38f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2d153cf7-f583-52c0-a1e6-a817eb910c29",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2ecd465a-b51a-50a8-9e36-62bfa1c7dc8a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "32c5c81b-dbc9-5a51-877f-954fea3616e3",
+      "kind": "topic",
+      "label": "organ_donation",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "371882e1-c589-5066-9dd4-94d57e5ff059",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "3a146a8d-a1de-51ad-8413-22c9b8c43bd0",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3a4de32f-1b5c-57ad-a5c6-7ae2b7b6ad04",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4222908e-035e-58ad-8b1a-57fb78585317",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "44658438-01d9-5d41-a576-5093f525895e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "44d7b216-9f01-54e5-b9ea-84ed17a356ca",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "47b17a79-8ceb-5768-99ce-a36a57ead5a0",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4aa461c4-73df-5622-85a5-54f9933fc8b1",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4faaedc4-b1ed-5fb6-8998-a32866dae4ee",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Trại giam A2",
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "51029e07-6dbd-5efd-803b-ec006ba7e423",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "51196b49-90d5-5f5f-bfa3-c52f7ec592b7",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 5,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "52853b86-2c6b-5eb6-8dd8-b393247b9f18",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "531f9c5d-43f0-590a-ac96-8bf3b38de7d8",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "567afb55-45cb-5156-a45e-4a1e45bd38fc",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "56b2e4bd-fb72-5e31-be40-74358b1b033d",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "5a10f89b-ca89-54ed-b4ad-f2a85643fe50",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "641b2732-17a0-58f9-ba3c-dc8807f37c56",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "dàn khách mời"
+      ],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "65283ace-b45d-5274-b8a0-e3c18fd2238a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "6e4535c9-e789-5128-9db3-d10622df7605",
+      "kind": "topic",
+      "label": "us_midterms",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6fb9c8ef-5287-565e-bcb6-911c7e5958e7",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "73a33c63-9ea9-5654-a16d-2a4c73c69de3",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "75a203f3-1e8e-5fa9-9029-fe510338e6ab",
+      "kind": "topic",
+      "label": "laos_na_visit",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "780a2b2b-a45d-5f5d-b777-7f289157e81d",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7d85462c-99ee-5a33-8037-2ada0e6667ea",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7efdd851-ca14-5e14-be12-033df79cbba7",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "837d462a-8356-51da-a365-c5c0cd875f7c",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "84f397a2-6b4e-5657-968c-4cb72aa4fb4a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "87459a16-ccc6-5357-bff7-4d1d2447d80a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9467f5c7-23b2-541f-bd08-a121b0538569",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "97012b2f-f922-5118-b806-edae26ed89ca",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "972f9859-cea8-58c1-82f4-e18e6100a24f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "98e9a257-32be-51fd-99c8-5e80c7f48a58",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "a0d6461f-f47a-5fee-881f-d5c0075941a6",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "dàn khách mời"
+      ],
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "a332e2cc-7d88-5b06-ac73-04ca46d1ca97",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 3,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "aafb8153-775a-5dc6-a1f5-4c52838a7569",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ab9a7e11-3a32-5763-aa29-5b587aba53c6",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ae812017-cb1c-5d84-866b-0046b326e940",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "b1e9b541-fef7-58f2-8bd5-cbbe4efd554a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "b823378c-fb67-543c-964e-c331893dcc5e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bbd08ee2-f57e-5e3b-b7c6-e9da630b877f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bc0cc558-5f12-5a43-b026-d48e454e3273",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c1415e38-6725-5818-a007-8a632dba18f4",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 14,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c1543d2b-e7f8-5c14-8814-99546c043669",
+      "kind": "topic",
+      "label": "shark_binh_trial",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c3f94243-9756-5fac-8649-3fa09e0a958a",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c6e5a3b4-d9a3-5019-a8de-fdad447330cd",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "c7342902-540e-5b53-ac2c-2f4ef210cc5b",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "c82e335e-1b65-5bf7-a3de-70571f5b6575",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c91799b9-92e7-56f6-9367-b1a2f037f406",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "cf8b90c4-b058-52ef-b3f5-5d9519605790",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d47b82d7-ecbf-5d44-890c-957286d74376",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Trại giam A2",
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d70d7f9d-0338-56b4-b996-7a65499359eb",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d7ce66db-7e27-5a33-8af5-4055b326b4b1",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d9baa870-f20b-5b37-af5d-adaf27773261",
+      "kind": "topic",
+      "label": "france_unrest",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "dc920b93-2b35-5b97-b6e5-7fc8e188c3b9",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "e750080c-175f-5f88-a3f7-500889152b87",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 5,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "e8876039-458b-5be6-90ed-20ae73eadfcd",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ebcb8d5e-c9ea-5e11-81b1-91058d7451b3",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ef85447c-6ff7-5989-8023-b3e1b8dfbafa",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f0a20b40-0436-5ccd-a6a5-52a63457379a",
+      "kind": "topic",
+      "label": "california_fitness",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [
+        "hội viên"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f64c331e-39e1-5902-99f8-01fdc4977b3d",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "f74ea4e6-09df-5550-a09b-4116aef0c860",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "f81a6ffc-0887-5220-ba84-fda79e53da47",
+      "kind": "topic",
+      "label": "olympia",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "fa55365b-e0a9-5c19-a018-d96ac2482533",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "864fdb47-bc53-5dbe-9515-1932ef5f9f9a",
+      "kind": "trend",
+      "label": "organ_donation",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 4,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "83fbe1dc-f8c2-5f5f-a1d9-d2595304cc2b",
+      "kind": "trend",
+      "label": "iphone_duo",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Apple"
+      ],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "46d422cd-78a5-5049-a06b-0c661b260123",
+      "kind": "trend",
+      "label": "bigbang",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c041502a-40a3-58de-a23c-426182bddf0c",
+      "kind": "trend",
+      "label": "shark_binh_trial",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 8,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1e10c5fa-6e81-5933-bedb-8b5d6aed8091",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 4,
+        "entities": 1,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "cb195458-dd3b-5bad-8f00-a4650330fdd5",
+      "kind": "trend",
+      "label": "halloween",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 5,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "18101ad5-0262-5482-a4c3-6cae8c3ca15d",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 3,
+        "entities": 5,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "856960f4-9fff-582d-ac02-634e28aa7fbf",
+      "kind": "trend",
+      "label": "olympia",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9ff92d78-4d13-5b1c-bece-907e66d19714",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 3,
+        "entities": 5,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "20408393-cc28-5b45-86fe-9b0c4987097a",
+      "kind": "trend",
+      "label": "a2_prison_escape",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "83e640fe-ef59-5de3-bd0e-b4cb05aa54fe",
+      "kind": "trend",
+      "label": "ecco",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 7,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2d46e2c8-1805-5413-945b-fabcce38ebac",
+      "kind": "trend",
+      "label": "laos_na_visit",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Sonexay Siphandone"
+      ],
+      "list_counts": {
+        "key_events": 3,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "92cca604-2a90-54e6-b136-5b59f64f2426",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "23593854-25f7-5f54-8514-76daaf6a7e5f",
+      "kind": "trend",
+      "label": "us_midterms",
+      "title_syllables": 15,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "02c85a9b-54ac-5202-8f7a-da6ea84e2069",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "037d4e8d-48e7-5fd4-8ad0-96c093b56d14",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "058d4600-d719-5519-ae36-6265490ecdfe",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "08f8760f-f53e-527e-98e9-0d09f8fdcdf7",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "0dd10f39-93ae-5135-b32f-7f386338b783",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "162700b5-8dc8-57ef-80ce-d23251467b1a",
+      "kind": "topic",
+      "label": "laos_na_visit",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "17460546-f0f6-5078-ab4a-642a1c9c18da",
+      "kind": "topic",
+      "label": "iphone_duo",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1eeacc1d-2f27-5d3d-90eb-dd52f979629f",
+      "kind": "topic",
+      "label": "california_fitness",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "214e7fa3-50b4-511e-9495-aac5a6997e73",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2ad65e57-6390-5dc1-939d-ba836d49d548",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "2b44e75a-4ab2-53fe-a98e-793c0313f0fa",
+      "kind": "topic",
+      "label": "olympia",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2c004a04-d703-59a7-9d10-d41740b91599",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2e3ff2d1-ceba-57d7-86cd-3a7f2b3eea7b",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "30285881-a606-5864-814c-9f3684e070bf",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "31281933-4db3-548e-aa10-6b2457b919f4",
+      "kind": "topic",
+      "label": "binance_hack",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "352825bf-f01f-5806-bd93-6b2609c75005",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "363172c7-c270-5885-b411-84395b69e596",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3637c503-68b3-5c45-81c8-fc795a6e5db6",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3a89fba8-e654-55cf-850c-39aaed9fba9c",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3cc2d720-2926-570e-92ba-c1e203a128eb",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3e5acfa0-b17d-56b5-8dd5-8b21bc9e6194",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "463c2cd3-2b67-5c5d-b062-7cc7d9c0451d",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "49d8b860-4629-53b4-8ef9-ec404ee36068",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Trại giam A2",
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "4b7c14d7-bdb1-5ddb-a4c0-51691681c5c1",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4bf3915f-c68c-5e20-bc34-560516e78bc6",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "50f7f9c2-6ef3-5f23-95f3-88d380f931b5",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "558664a2-6b40-519b-9435-73fc71bbf666",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "56e5b123-5cb9-5355-9efa-6130eb840f0f",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "dàn khách mời"
+      ],
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "5826e6c8-669b-50b3-aa3a-4c89c143a0f7",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "5a0f2bc3-d7fa-5c30-9359-4c94b4c6b170",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "5f302778-45a7-5df2-997e-c6142ddf411e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "5f52fd4f-070b-56a5-9d92-d1bab241400e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "6304d9f6-e1ed-504a-8cf1-7844448a2b68",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6488bad7-f0fa-5a26-a4d4-55ccd7739fe4",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6dc0e600-e5a1-5cb5-a674-9ab1c95361fc",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6e81ccf3-94f7-5c19-b908-20039c188d75",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7195ba9e-9744-5c00-8383-a94b195e8104",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7366d48c-4b11-5d24-92da-1a3780911926",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "746b19fc-489c-5aaf-8eb5-cf528964a6d3",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "77fb9c87-fb81-5904-883e-45828333ff68",
+      "kind": "topic",
+      "label": "us_midterms",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7a6af7d2-c366-5d6c-b5f6-97713be7d4e0",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7afd9ee2-a3c7-5d9d-b813-bd5530505e80",
+      "kind": "topic",
+      "label": "california_fitness",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "83355925-8b12-5199-93f1-f373a6d96399",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "83ab0f8c-5bc5-52f5-8313-ba3a7f2115fe",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "83b6208a-ac07-5768-8cbb-5a86161737f0",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "88cd39f4-6b35-5cb5-b3df-d7e066d4cf39",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "8ae0e2b7-a5ff-5e15-8425-9f71add6bc68",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "8daeff6d-18ed-5362-b17d-5540a4e67d43",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9489fe5a-8d2f-518b-8061-79d9ecf89c15",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "960193bb-d2a5-535e-ab2f-22e2eaeb5145",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9a9050d6-7936-5d19-b07f-1c10649ac9ae",
+      "kind": "topic",
+      "label": "halloween",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9a92ce90-5469-5422-918d-c69d53bb7447",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9c24be40-babe-5b45-9891-fcd1dca2f006",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9c6b66c9-aa3e-5fe6-b3d8-772682a42931",
+      "kind": "topic",
+      "label": "france_unrest",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a2cf1fc0-f053-5cae-b893-850876d7a400",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a3a4cca3-e0d2-5ab6-bdbc-900df561b95c",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": false,
+      "missing_entities": [
+        "dàn khách mời"
+      ],
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "a5bf961f-264f-5757-acc7-b722adef739a",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Trại giam A2",
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "acae0753-d1dc-53b1-8191-e574d8b59e5b",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "b017928e-94bf-5401-baca-312f9b2f553c",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b17dddf5-6f96-56a8-b82f-71c5aefc5154",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b64bb7f5-4977-546f-839a-66bdcf8f67d6",
+      "kind": "topic",
+      "label": "organ_donation",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b6e4f49f-c11e-515a-b472-4dd9f3e17180",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b79cc115-c722-5854-88e6-c394522e797c",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bd1ca8fc-e1e2-5dfb-8780-343ba004aa31",
+      "kind": "topic",
+      "label": "shark_binh_trial",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bda6b209-a111-53d4-90c6-5d96c21bd9aa",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c0777ef8-70a5-507c-9173-17e2017f4afa",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c7d7bb63-a45a-5929-8d70-45b8604f3e56",
+      "kind": "topic",
+      "label": "shark_binh_trial",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": false,
+      "missing_entities": [
+        "Shark Bình"
+      ],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "cb7862cc-53f8-5b25-948b-139d5d5f031d",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "cdac5fbe-b4cf-554a-9181-74b40a1878bf",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d1eda158-c64d-5fcf-9348-b04856fbd4c5",
+      "kind": "topic",
+      "label": "ecco",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": false,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d25c3188-d469-5e5f-bad6-12923c63d069",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "da842958-10ad-510e-888a-7323325d272c",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "e004a48a-ed92-51f1-8be8-3c70e3a7d2dc",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "e8530abe-4714-522e-b79f-d1f0eee4d366",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ecd5e36b-bd4d-567a-b04e-37f5b8eae323",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f2699b78-f521-594e-9519-52b141a6d5eb",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f407facc-a163-5a85-9859-602aab36132b",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "f682c8f2-0f46-5d95-830e-f181e16dedbc",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "fb0eb1b2-46ba-5388-ae4b-2696fc711b94",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": false
+    },
+    {
+      "item_id": "fca407e9-4ea3-5e1c-96c3-dc8f3c0a4c7f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3c38643e-0889-50df-b913-df45dda89487",
+      "kind": "trend",
+      "label": "organ_donation",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 6,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "865a38ec-41c4-56c4-9035-ebfa0bf1e0ce",
+      "kind": "trend",
+      "label": "iphone_duo",
+      "title_syllables": 14,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Apple"
+      ],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 5,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3d4e5314-23be-5c28-8355-e1f604310472",
+      "kind": "trend",
+      "label": "bigbang",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Mỹ Đình"
+      ],
+      "list_counts": {
+        "key_events": 3,
+        "entities": 4,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "306af944-7df3-5961-afe7-01c127d6606f",
+      "kind": "trend",
+      "label": "bigbang",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "5119052c-2bee-5eb5-bbe0-9dc5e9451037",
+      "kind": "trend",
+      "label": "bigbang",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7d353f5e-927d-5f08-9756-b4f944a748a6",
+      "kind": "trend",
+      "label": "bigbang",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "8758b188-1b70-5a1b-8329-cdc5599043b1",
+      "kind": "trend",
+      "label": "halloween",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7ed2e9b6-3409-5f45-94d0-71b5308ef827",
+      "kind": "trend",
+      "label": "olympia",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "cc3767d3-40ca-53be-97e0-ec920721ab66",
+      "kind": "trend",
+      "label": "us_midterms",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Trump"
+      ],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d6de5d64-e3ce-58b0-a1d4-943a08be0fb3",
+      "kind": "trend",
+      "label": "a2_prison_escape",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a273de04-7a3d-5d34-847e-5b1e04a6d4de",
+      "kind": "trend",
+      "label": "laos_na_visit",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Sonexay Siphandone"
+      ],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c0432be9-0602-5276-ad5d-c0e58c367e82",
+      "kind": "trend",
+      "label": "ecco",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    }
+  ]
+}

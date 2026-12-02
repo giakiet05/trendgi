@@ -3,7 +3,8 @@
 No LLM is involved. For each analysis output the script checks:
 
 - the title (trend) or name (topic) contains an alias of the card's primary entity (`must_mention[0]`);
-- every `must_mention` entity appears somewhere in the summary;
+- every `must_mention` entity appears in the title/name or the summary (a reader sees them together, and
+  trend summaries describe developments under a title that already names the story);
 - the title/name length in Vietnamese syllables lies inside the target range;
 - each list field has a count inside the range the prompt asks for.
 
@@ -17,7 +18,8 @@ Input is JSONL, one analysis per line:
 
 `kind` is `topic` or `trend`; `label` is a card key or null (noise, unmapped); `flagged` marks topics whose
 Decisions answer was INCOHERENT or NOISE, which store empty lists by design (ADR-0039), so their list counts
-are not checked. Usage:
+are not checked. A record without `output` is checked on its `stored_output`, so a replay dump of
+`dump_inputs.py` can be passed as is. Usage:
 
     python checks.py --references ../ground-truth/sets/trend-labels-20261127/references.json \
         --outputs outputs.jsonl --report checks.json
@@ -58,7 +60,7 @@ class CheckResult:
         title_syllables: Syllable count of the title/name.
         title_length_ok: Whether the syllable count is inside `TITLE_SYLLABLES`.
         title_has_primary: Whether the title/name contains an alias of the primary entity; None without a card.
-        summary_missing: Entities of `must_mention` absent from the summary; None without a card.
+        missing_entities: Entities of `must_mention` absent from both title/name and summary; None without a card.
         list_counts: Field -> item count.
         list_counts_ok: Whether every list count is inside its range; None for flagged topics.
     """
@@ -69,7 +71,7 @@ class CheckResult:
     title_syllables: int
     title_length_ok: bool
     title_has_primary: bool | None
-    summary_missing: list[str] | None
+    missing_entities: list[str] | None
     list_counts: dict[str, int]
     list_counts_ok: bool | None
 
@@ -114,7 +116,8 @@ def check_output(record: Mapping[str, object], cards: Mapping[str, Mapping[str, 
     kind = str(record.get("kind"))
     if kind not in TITLE_FIELD:
         raise ValueError(f"unknown kind {kind!r} for item {record.get('item_id')!r}")
-    output = record.get("output") or {}
+    # Replay dumps (dump_inputs.py) carry the series' own analysis as `stored_output`.
+    output = record.get("output") or record.get("stored_output") or {}
     if not isinstance(output, Mapping) or TITLE_FIELD[kind] not in output:
         raise ValueError(f"item {record.get('item_id')!r} has no {TITLE_FIELD[kind]!r} in its output")
 
@@ -125,11 +128,11 @@ def check_output(record: Mapping[str, object], cards: Mapping[str, Mapping[str, 
     label = record.get("label")
     card = cards.get(str(label)) if label else None
     title_has_primary: bool | None = None
-    summary_missing: list[str] | None = None
+    missing_entities: list[str] | None = None
     if card is not None:
         entities: Sequence[Mapping[str, object]] = card["must_mention"]  # type: ignore[assignment]
         title_has_primary = mentions(title, entities[0]["aliases"])  # type: ignore[arg-type]
-        summary_missing = [str(entity["name"]) for entity in entities if not mentions(summary, entity["aliases"])]  # type: ignore[arg-type]
+        missing_entities = [str(entity["name"]) for entity in entities if not mentions(f"{title}\n{summary}", entity["aliases"])]  # type: ignore[arg-type]
 
     counts = {field: len(output.get(field) or []) for field in LIST_RANGES[kind]}
     counts_ok: bool | None = None
@@ -143,7 +146,7 @@ def check_output(record: Mapping[str, object], cards: Mapping[str, Mapping[str, 
         title_syllables=count,
         title_length_ok=TITLE_SYLLABLES[0] <= count <= TITLE_SYLLABLES[1],
         title_has_primary=title_has_primary,
-        summary_missing=summary_missing,
+        missing_entities=missing_entities,
         list_counts=counts,
         list_counts_ok=counts_ok,
     )
@@ -156,7 +159,7 @@ def summarize(results: Sequence[CheckResult]) -> dict[str, dict[str, object]]:
         results: Per-output check outcomes.
 
     Returns:
-        Kind -> {outputs, title_length_ok, title_has_primary, summary_complete, list_counts_ok}, each rate as
+        Kind -> {outputs, title_length_ok, title_has_primary, entities_complete, list_counts_ok}, each rate as
         `{"pass": n, "of": m}`.
     """
 
@@ -173,7 +176,7 @@ def summarize(results: Sequence[CheckResult]) -> dict[str, dict[str, object]]:
             "outputs": len(rows),
             "title_length_ok": rate(row.title_length_ok for row in rows),
             "title_has_primary": rate(row.title_has_primary for row in rows),
-            "summary_complete": rate(None if row.summary_missing is None else not row.summary_missing for row in rows),
+            "entities_complete": rate(None if row.missing_entities is None else not row.missing_entities for row in rows),
             "list_counts_ok": rate(row.list_counts_ok for row in rows),
         }
     return report

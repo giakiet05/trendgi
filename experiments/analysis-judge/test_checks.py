@@ -60,7 +60,7 @@ class CheckOutputTests(unittest.TestCase):
 
         result = check_output(trend("Hơn 1.600 công nhân mất việc trước Tết ở TP.HCM", "Công nhân lo lắng."), CARDS)
         self.assertFalse(result.title_has_primary)
-        self.assertEqual(result.summary_missing, ["ECCO"])
+        self.assertEqual(result.missing_entities, ["ECCO"])
 
     def test_good_trend_passes(self) -> None:
         """Entity in title and summary, length and lists in range."""
@@ -68,9 +68,16 @@ class CheckOutputTests(unittest.TestCase):
         result = check_output(trend("ECCO Việt Nam giải thể nhà máy giày, hơn 1.600 công nhân mất việc",
                                     "ECCO đóng cửa, người lao động được trả lương."), CARDS)
         self.assertTrue(result.title_has_primary)
-        self.assertEqual(result.summary_missing, [])
+        self.assertEqual(result.missing_entities, [])
         self.assertTrue(result.title_length_ok)
         self.assertTrue(result.list_counts_ok)
+
+    def test_entity_in_title_only_counts(self) -> None:
+        """A development summary under a title naming ECCO does not miss ECCO."""
+
+        result = check_output(trend("ECCO Việt Nam giải thể nhà máy giày, hơn 1.600 công nhân mất việc",
+                                    "Ngày 03/11 có 12 doanh nghiệp đến tuyển người lao động."), CARDS)
+        self.assertEqual(result.missing_entities, [])
 
     def test_short_title_fails_length(self) -> None:
         """A three-syllable title is below the target range."""
@@ -89,7 +96,7 @@ class CheckOutputTests(unittest.TestCase):
 
         result = check_output(trend("Chuyện linh tinh trên mạng xã hội trong tuần qua nhiều người bàn tán", label=None), CARDS)
         self.assertIsNone(result.title_has_primary)
-        self.assertIsNone(result.summary_missing)
+        self.assertIsNone(result.missing_entities)
 
     def test_flagged_topic_skips_list_counts(self) -> None:
         """Flagged topics store empty lists on purpose."""
@@ -97,6 +104,13 @@ class CheckOutputTests(unittest.TestCase):
         record = {"item_id": "p1", "kind": "topic", "label": None, "flagged": True,
                   "output": {"name": "Tổng hợp tin tức", "summary": "", "key_points": [], "search_queries": []}}
         self.assertIsNone(check_output(record, CARDS).list_counts_ok)
+
+    def test_reads_stored_output_of_replay_dump(self) -> None:
+        """A dump record without `output` is checked on `stored_output`."""
+
+        record = trend("ECCO giải thể")
+        record["stored_output"] = record.pop("output")
+        self.assertTrue(check_output(record, CARDS).title_has_primary)
 
     def test_unknown_kind_raises(self) -> None:
         """A typo in `kind` is an error, not a silent skip."""
