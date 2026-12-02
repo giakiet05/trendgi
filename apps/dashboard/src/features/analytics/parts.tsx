@@ -75,6 +75,28 @@ export function riskOdds(analysis: Pick<TrendAnalysis, 'risk_probabilities'>): s
   return `Low ${percent(p.LOW ?? null)} · medium ${percent(p.MEDIUM ?? null)} · high ${percent(p.HIGH ?? null)}`;
 }
 
+/**
+ * Format story alignment probabilities into one readable line for tooltips and the trend analysis panel.
+ * @param analysis Trend analysis payload containing logprob-derived on_story probabilities.
+ * @returns One-line probability summary, or an empty string when no probabilities were recorded.
+ */
+export function onStoryOdds(analysis: Pick<TrendAnalysis, 'on_story_probabilities'>): string {
+  const p = analysis.on_story_probabilities;
+  if (!p || !Object.keys(p).length) return '';
+  return `On story ${percent(p.ON_STORY ?? null)} · drifted ${percent(p.DRIFTED ?? null)} · absorbed ${percent(p.ABSORBED ?? null)}`;
+}
+
+/**
+ * Warn when a trend's evidence drifted away from or was absorbed out of its locked story (ADR-0039);
+ * on-story or unjudged trends stay silent to avoid visual noise.
+ * @param analysis Trend analysis payload containing the on_story verdict and probabilities.
+ */
+export function OnStoryBadge({ analysis }: { analysis?: Pick<TrendAnalysis, 'on_story' | 'on_story_probabilities'> | null }) {
+  if (!analysis?.on_story || analysis.on_story === 'ON_STORY') return null;
+  const odds = onStoryOdds(analysis);
+  return <span className="on-story-badge" title={odds || undefined}><Badge value={analysis.on_story}/></span>;
+}
+
 /** Coherence probabilities in one line, for tooltips and the analysis panel. */
 export function coherenceOdds(analysis: TopicAnalysis): string {
   const p = analysis.coherence_probabilities;

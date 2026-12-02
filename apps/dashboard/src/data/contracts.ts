@@ -85,7 +85,9 @@ export interface TrendEpisode { items: number; sources: Partial<Record<Item['sou
 export interface TrendScore { score: number | null; burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
 export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
-/** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment and risk probabilities. */
+/** Decisions API verdict on whether a trend's evidence still matches its locked story (ADR-0039). */
+export type TrendOnStory = 'ON_STORY' | 'DRIFTED' | 'ABSORBED';
+/** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment, risk and story alignment probabilities. */
 export interface TrendAnalysis {
   title?: string | null;
   summary: string | null;
@@ -96,6 +98,9 @@ export interface TrendAnalysis {
   sentiment_choice?: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE' | null;
   risk: 'LOW' | 'MEDIUM' | 'HIGH' | null;
   risk_probabilities?: Partial<Record<'LOW' | 'MEDIUM' | 'HIGH', number>>;
+  /** Story alignment verdict on locked trends; null on first analysis or pre-ADR-0039 analyses. */
+  on_story?: TrendOnStory | null;
+  on_story_probabilities?: Partial<Record<TrendOnStory, number>>;
   recommendations: string[];
   generated_at: string;
   model: string;

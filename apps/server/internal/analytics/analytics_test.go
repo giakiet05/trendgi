@@ -186,8 +186,10 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		"analysis": bson.M{"title": "Giá vàng biến động mạnh", "summary": "Tóm tắt biến động giá vàng.",
 			"key_events": bson.A{"Giá vàng tăng đầu phiên."}, "entities": bson.A{"SJC"},
 			"sentiment": bson.M{"positive": 0.2, "neutral": 0.5, "negative": 0.3}, "risk": "MEDIUM",
-			"risk_probabilities": bson.M{"LOW": 0.2, "MEDIUM": 0.65, "HIGH": 0.15},
-			"recommendations":    bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2},
+			"risk_probabilities":     bson.M{"LOW": 0.2, "MEDIUM": 0.65, "HIGH": 0.15},
+			"on_story":               "DRIFTED",
+			"on_story_probabilities": bson.M{"ON_STORY": 0.15, "DRIFTED": 0.7, "ABSORBED": 0.15},
+			"recommendations":        bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2},
 		"topic_at_open": bson.M{"name": "Giá vàng tăng", "summary": nil, "scope": "EVENT"}},
 		// trend-b is a lifecycle v2 trend in its second wave; trend-a predates v2 and has no wave fields.
 		bson.M{"_id": "trend-b", "topic_id": "topic-b", "title": "có, mình", "status": "RISING", "created_at": t1, "updated_at": t1,
@@ -319,6 +321,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if ta := trend.Analysis; ta == nil || *ta.Title != "Giá vàng biến động mạnh" || *ta.Risk != "MEDIUM" ||
 		ta.Sentiment == nil || ta.Sentiment.Neutral != 0.5 || ta.RiskProbabilities["MEDIUM"] != 0.65 ||
+		ta.OnStory == nil || *ta.OnStory != "DRIFTED" || ta.OnStoryProbabilities["DRIFTED"] != 0.7 ||
 		!slices.Equal(ta.Entities, []string{"SJC"}) || ta.GeneratedAt != "2026-11-04T18:00:00Z" {
 		t.Fatalf("trend analysis = %+v", trend.Analysis)
 	}
@@ -770,5 +773,24 @@ func TestManualActionsPersistState(t *testing.T) {
 	}
 	if conflict := request(t, repository, http.MethodPost, "/api/v1/admin/analytics/trends/trend-ended/dismiss", `{"reason":"OTHER"}`); conflict.Code != http.StatusConflict {
 		t.Fatalf("dismiss ended over HTTP = %d", conflict.Code)
+	}
+}
+
+// TestTrendAnalysisOnStoryMapping verifies on_story fields and empty-map defaults without MongoDB.
+func TestTrendAnalysisOnStoryMapping(t *testing.T) {
+	t.Parallel()
+	ts := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	verdict := "ABSORBED"
+	mapped := trendAnalysis(&storedTrendAnalysis{
+		OnStory:              &verdict,
+		OnStoryProbabilities: map[string]float64{"ON_STORY": 0.1, "DRIFTED": 0.2, "ABSORBED": 0.7},
+		GeneratedAt:          ts,
+	})
+	if mapped.OnStory == nil || *mapped.OnStory != "ABSORBED" || mapped.OnStoryProbabilities["ABSORBED"] != 0.7 {
+		t.Fatalf("mapped on_story = %+v", mapped)
+	}
+	unjudged := trendAnalysis(&storedTrendAnalysis{GeneratedAt: ts})
+	if unjudged.OnStory != nil || unjudged.OnStoryProbabilities == nil || len(unjudged.OnStoryProbabilities) != 0 {
+		t.Fatalf("unjudged on_story = %+v", unjudged)
 	}
 }

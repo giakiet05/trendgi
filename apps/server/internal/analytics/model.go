@@ -172,7 +172,12 @@ type TrendAnalysis struct {
 	SentimentChoice   *string            `json:"sentiment_choice"`
 	Risk              *string            `json:"risk"`
 	RiskProbabilities map[string]float64 `json:"risk_probabilities"`
-	Recommendations   []string           `json:"recommendations"`
+	// OnStory is the Decisions API verdict on whether evidence still follows the locked story
+	// (ON_STORY, DRIFTED, ABSORBED); null on first analysis or pre-ADR-0039 analyses.
+	OnStory *string `json:"on_story"`
+	// OnStoryProbabilities holds the Decisions API probability distribution for OnStory; empty when unjudged.
+	OnStoryProbabilities map[string]float64 `json:"on_story_probabilities"`
+	Recommendations      []string           `json:"recommendations"`
 	Model             string             `json:"model"`
 	GeneratedAt       string             `json:"generated_at"`
 }
