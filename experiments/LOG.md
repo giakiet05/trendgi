@@ -159,6 +159,8 @@ Khối lượng phẳng (bài nền chặn 900/ngày, giữ mọi bài trend; la
 
 Chạy lại MATCH trên cụm `flat-mcs50` (42 tiêu chí, không phát hiện; [json](lab/runs/rematch-flat-mcs50.json)): đã lưu 79,36%, như deploy 77,78%, join 0,9 80,16%, cos 0,6 80,16%, không nhập 80,95%. Bỏ nhập cho ECCO topic riêng mỗi run nhưng cụm ECCO nối tiếp ID của topic lao động (20/173 bài chung), BIGBANG vỡ, ARI giảm khoảng 0,15. Chi tiết ở mục 7 của báo cáo.
 
+Luật nối hai chiều (cụm phải giữ ít nhất τ phần topic cũ mới được nối tiếp; [json](lab/runs/rematch-two-sided-flat-mcs50.json)), `flat-mcs50`, 42 tiêu chí: τ 0 (deploy) 77,78%, τ 0,2 77,78%, τ 0,3 75,40%, τ 0,5 69,84%. ECCO không còn cướp ID topic lao động nhưng đổi ID mỗi run rồi bị nhập lại; BIGBANG coverage tụt xuống 0,09–0,27. Dừng theo luật ngắt mạch (2 hướng MATCH không đạt). Chi tiết ở mục 8.
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.

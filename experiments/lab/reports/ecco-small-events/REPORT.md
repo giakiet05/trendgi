@@ -370,3 +370,49 @@ Luật nhập (join) không chạm tới chuyện này; nó nằm ở luật n�
 - Đổi luật nhập (join) không đủ. Bỏ hẳn nhập thì ECCO có topic riêng mỗi run, nhưng topic đó cướp ID của topic thùng chứa, và trend lớn (BIGBANG) vỡ.
 - Hướng cần thử: **luật nối hai chiều.** Cụm chỉ nối tiếp một topic khi chứa đủ phần lớn của topic đó (ví dụ 12% là không đủ). Nếu không, cụm sự kiện thành topic mới, còn ID cũ để lại cho phần lớn bài của topic cũ.
 - Việc này phải sửa matcher (code lab rematch, sau đó MATCH_TOPICS), nên chờ Kiệt duyệt.
+
+## 8. Luật nối hai chiều (02/12)
+
+### Cách làm
+
+- [scripts/two_sided.py](scripts/two_sided.py): matcher của pipeline, thêm một điều kiện. Cặp (cụm, topic) chỉ được nối tiếp khi bài chung chiếm ít nhất τ phần **topic cũ**, ngoài điều kiện cũ là ít nhất 20% phần **cụm mới**.
+- Luật nhập nhiều-một và merge guard giữ như deploy (join 0,5, cos 0,4, guard 30 bài / 30%). τ = 0 đúng là deploy.
+- [scripts/test_two_sided.py](scripts/test_two_sided.py): 3 test, pass trong image processor, tái hiện đúng ca ECCO (20/173 = 12% topic thì thành topic mới khi τ = 0,3).
+- [scripts/rematch_two_sided.py](scripts/rematch_two_sided.py): chạy lại MATCH trên cụm đã lưu của `flat-mcs50` và `flat-mcs100`, 3 seed, chỉ đọc. Chấm 42 tiêu chí như mục 7.
+- Kết quả: [flat-mcs50](../../runs/rematch-two-sided-flat-mcs50.json), [flat-mcs100](../../runs/rematch-two-sided-flat-mcs100.json).
+
+### Kết quả `flat-mcs50`
+
+| τ | % kỳ vọng đạt (s42 / s43 / s44) | Trung bình | ARI | Topic mỗi run | ECCO purity / mảnh | BIGBANG coverage |
+|---|---|---|---|---|---|---|
+| 0 (deploy) | 78,57 / 78,57 / 76,19 | 77,78 | 0,58–0,68 | 34–37 | 0,02–0,03 / 1 | 0,29–0,59 |
+| 0,1 | 78,57 / 78,57 / 73,81 | 76,98 | 0,57–0,68 | 34–37 | 0,02–0,03 / 1 | như deploy |
+| 0,2 | 78,57 / 78,57 / 76,19 | 77,78 | 0,55–0,62 | 35–41 | 0,02–0,03 / 1 | |
+| 0,3 | 71,43 / 78,57 / 76,19 | 75,40 | 0,52–0,54 | 36–42 | 0,02–0,03 / 1–3 | 0,14–0,27 |
+| 0,5 | 66,67 / 64,29 / 78,57 | 69,84 | 0,49–0,52 | 44–49 | 0,03–0,37 / 2–4 | 0,09–0,18 |
+
+Ở `flat-mcs100` cụm ECCO chưa tách ở tầng gom cụm, nên τ không đổi gì cho ECCO (purity 0,04–0,09). % trung bình 75,40 → 74,60 → 67,46 khi τ tăng.
+
+### ID topic chứa ECCO theo run (`flat-mcs50`, seed 42)
+
+| Run (UTC) | Deploy | τ = 0,3 | τ = 0,5 |
+|---|---|---|---|
+| 03/11 05:00 | `11c08b35` 20/173 | `63723408` 20/173 | `0e044cf3` 20/173 |
+| 03/11 11:00 | `11c08b35` 33/114 | **`c53db624` 33/64** | `c53db624` 33/64 |
+| 03/11 17:00 | `11c08b35` 39/138 | **`dcde16da` 39/71** | `dcde16da` 39/71 |
+| 03/11 23:00 | `11c08b35` 39/168 | `63723408` 39/131 | `0b5c30e4` 39/101 |
+| 04/11 05:00 | `11c08b35` 40/151 | `63723408` 40/104 | `0b5c30e4` 40/104 |
+
+- Với τ = 0,3, cụm ECCO không còn cướp ID của topic lao động lúc 11:00. Nhưng nó **đổi ID mỗi run** (`c53db624` → `dcde16da`), rồi lúc 23:00 bị nhập lại topic lao động `63723408`.
+- Lý do gốc nằm ở chính cụm: ở mcs 50, cụm ECCO chứa thêm 30–60 bài lao động, và tỷ lệ đó đổi theo từng run (64 → 71 → 101 bài). Nối theo bài chung không giữ được danh tính ổn định cho một cụm mà thành phần thay đổi nhiều như vậy.
+- Cái giá: τ càng cao thì topic lớn càng mất liên tục. BIGBANG coverage tụt từ 0,29–0,59 xuống 0,09–0,27, vì mỗi run cụm BIGBANG chỉ giữ một phần nhỏ của topic khổng lồ hôm trước.
+
+## Kết luận sau mục 8
+
+- **Đã thử hai hướng ở tầng MATCH, cả hai không đạt** (theo luật ngắt mạch 2 lần, dừng ở đây):
+  1. nới hoặc bỏ luật nhập (mục 7);
+  2. luật nối hai chiều (mục 8).
+- **Chưa hướng nào cho ECCO một topic riêng ổn định qua các run**, và hướng nào cũng làm vỡ topic lớn (BIGBANG). Vấn đề không nằm ở một ngưỡng mà ở cách hệ thống định danh topic: một tầng topic, nối theo bài chung. Tầng đó phải phục vụ cùng lúc chủ đề dài hơi (BIGBANG 3.800 bài) và sự kiện 40 bài.
+- **Hướng cần bàn lại với Kiệt** (chưa làm):
+  - **Hai tầng topic:** topic cha giữ như hiện tại; sự kiện con có ID riêng, chỉ nối với sự kiện con, phát hiện trend trên sự kiện con;
+  - **hoặc** chấp nhận trend mở trên topic cha, và dồn công vào evidence và đặt tên theo đợt bùng (đã có `episode_evidence`).
