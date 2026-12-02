@@ -68,7 +68,7 @@ function KeywordsSection({ source }: { source: Source }) {
   const view = filters.params.get('archived') === 'true' ? 'archive' : 'active';
   const policyQuery = useQuery({ queryKey: ['keyword-policy', mode], queryFn: ({ signal }) => proposalApi(mode).policy(signal) });
   return <Tabs.Root value={view} onValueChange={value => filters.set('archived', value === 'archive' ? 'true' : '')}>
-    <Tabs.List className="resource-tabs" aria-label="Keyword views">
+    <Tabs.List className="resource-tabs sub-tabs" aria-label="Keyword views">
       <Tabs.Trigger value="active">Keywords</Tabs.Trigger>
       <Tabs.Trigger value="archive">Archive</Tabs.Trigger>
     </Tabs.List>
@@ -99,7 +99,7 @@ function ArchivedKeywords({ source, policy }: { source: Source; policy?: Keyword
     <ErrorBox error={restore.error}/>
     {notice && <Notice success>{notice}</Notice>}
     <QueryState query={query}>{query.data && <>
-      {query.data.items.length ? <div className="table-wrap"><table>
+      {query.data.items.length ? <div className="table-wrap"><table className="keywords-table">
         <thead><tr><th>Keyword</th><th>Origin</th><th>Archived</th><th>Retention</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{query.data.items.map(keyword => <tr key={keyword.id}>
           <td>
@@ -156,7 +156,7 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
     <ErrorBox error={toggle.error ?? archive.error}/>
     {notice && <Notice success>{notice}</Notice>}
     <QueryState query={query}>{query.data && <>
-      {query.data.items.length ? <div className="table-wrap"><table>
+      {query.data.items.length ? <div className="table-wrap"><table className={kind === 'keywords' ? 'keywords-table' : undefined}>
         <thead><tr>
           <th>{kind === 'seeds' ? 'Seed channel' : 'Keyword'}</th>
           <th>{kind === 'seeds' ? 'Target key' : 'Origin'}</th>

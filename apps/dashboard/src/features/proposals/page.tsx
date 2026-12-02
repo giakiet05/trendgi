@@ -64,7 +64,7 @@ function ProposalList({ policy }: { policy?: KeywordPolicy }) {
     {namespace && <Notice>Backtest series <strong>{namespace}</strong>: what the system would have proposed. These proposals are read-only; switch the data source to Live to decide proposals.</Notice>}
     {notice && <Notice success>{notice}</Notice>}
     <QueryState query={query}>{query.data && <>
-      {query.data.items.length ? <div className="table-wrap"><table>
+      {query.data.items.length ? <div className="table-wrap"><table className="proposals-table">
         <thead><tr><th>Query</th><th>Topic</th><th>TTL</th><th>Remaining</th><th>Sources</th><th>Decision</th></tr></thead>
         <tbody>{query.data.items.map(proposal => <ProposalRow key={proposal.id} proposal={proposal} policy={policy} readOnly={Boolean(namespace)} onDecided={setNotice}/>)}</tbody>
       </table></div> : <Empty title={status === 'PENDING' ? 'No pending proposals' : 'No matching proposals'} description="New proposals appear after an Evaluate run analyzes coherent event topics."/>}
@@ -83,7 +83,7 @@ function ProposalArchiveList({ policy }: { policy?: KeywordPolicy }) {
     {namespace && <Notice>Backtest series <strong>{namespace}</strong>: archived proposals are read-only.</Notice>}
     {notice && <Notice success>{notice}</Notice>}
     <QueryState query={query}>{query.data && <>
-      {query.data.items.length ? <div className="table-wrap"><table>
+      {query.data.items.length ? <div className="table-wrap"><table className="proposals-table">
         <thead><tr><th>Query</th><th>Topic</th><th>Expired</th><th>Retention</th><th>Action</th></tr></thead>
         <tbody>{query.data.items.map(proposal => <ArchivedProposalRow key={proposal.id} proposal={proposal} retentionDays={retentionDays} readOnly={Boolean(namespace)} onRestored={setNotice}/>)}</tbody>
       </table></div> : <Empty title="Archive is empty" description="Proposals whose TTL elapsed move here automatically."/>}
@@ -104,8 +104,8 @@ function ArchivedProposalRow({ proposal, retentionDays, readOnly, onRestored }: 
     onError: error => { if (error instanceof ApiError && error.code === 'KEYWORD_PROPOSAL_CONFLICT') void client.invalidateQueries({ queryKey: ['proposals', mode] }); },
   });
   return <tr>
-    <td><strong className="record-title">{proposal.query}</strong><small>Proposed <Time value={proposal.created_at}/></small></td>
-    <td><Link className="text-link" to={`/admin/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link></td>
+    <td className="proposal-query-cell"><strong className="record-title">{proposal.query}</strong><small>Proposed <Time value={proposal.created_at}/></small></td>
+    <td className="proposal-topic-cell"><Link className="inline-link" to={`/admin/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link></td>
     <td><Badge value="EXPIRED"/>{proposal.expired_reason && <small className="block muted">{expiredReasons[proposal.expired_reason] ?? proposal.expired_reason}</small>}<small className="block muted"><Time value={proposal.decided_at}/></small></td>
     <td className="muted nowrap">{archiveRetentionRemaining(proposal.decided_at, retentionDays)}</td>
     <td>
@@ -146,13 +146,13 @@ function ProposalRow({ proposal, policy, readOnly, onDecided }: { proposal: Keyw
   const busy = approve.isPending || reject.isPending, pending = proposal.status === 'PENDING' && !readOnly;
   const ttl = proposalTtlInfo(proposal, policy);
   return <tr>
-    <td>
+    <td className="proposal-query-cell">
       <div className="badge-row"><strong className="record-title">{proposal.query}</strong>{proposal.is_renewal && <Badge value="CANDIDATE">Renewal</Badge>}</div>
       <small>Coherence: {proposal.coherence.toLowerCase()} · <Time value={proposal.restored_at || proposal.created_at}/></small>
       {proposal.review && <ReviewNote review={proposal.review}/>}
     </td>
-    <td>
-      <Link className="text-link" to={`/admin/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link>
+    <td className="proposal-topic-cell">
+      <Link className="inline-link" to={`/admin/topics/${proposal.topic_id}`}>{proposal.topic_name || 'Unnamed topic'}</Link>
       {proposal.natural_items_count != null && <small className="block muted">{proposal.natural_items_count} organic posts</small>}
     </td>
     <td className="muted nowrap">{ttl.ttl}</td>
@@ -165,7 +165,7 @@ function ProposalRow({ proposal, policy, readOnly, onDecided }: { proposal: Keyw
       : proposal.keywords.length ? <span className="text-sm">{proposal.keywords.map(keyword => `${sourceNames[keyword.source]}${keyword.created ? '' : keyword.reactivated ? ' (reactivated)' : ' (existing)'}`).join(', ')}</span> : <span className="muted">—</span>}
     </td>
     <td>{pending
-      ? <div className="row-actions">
+      ? <div className="proposal-actions">
           <Button busy={approve.isPending} disabled={busy || chosen.length === 0} aria-label={`Approve ${proposal.query}`} onClick={() => { onDecided(''); approve.mutate(); }}><Check size={15}/>Approve</Button>
           <Button variant="secondary" busy={reject.isPending} disabled={busy} aria-label={`Reject ${proposal.query}`} onClick={() => { onDecided(''); reject.mutate(); }}><X size={15}/>Reject</Button>
         </div>
