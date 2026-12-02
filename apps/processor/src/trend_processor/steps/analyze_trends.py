@@ -128,8 +128,9 @@ def trend_history_record(trend: dict, stored: dict, *, model_title: str | None, 
         The record, without `_id`.
     """
 
-    keep = ("title", "summary", "key_events", "entities", "description_status", "sentiment_choice", "risk",
-            "identity_key", "model", "prompt_version", "identity_locked_run_id", "generated_at", "usage")
+    # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
+    keep = ("title", "summary", "key_events", "entities", "description_status", "incomplete_reason", "judgement_status",
+            "sentiment_choice", "risk", "identity_key", "model", "prompt_version", "identity_locked_run_id", "generated_at", "usage")
     return {"trend_id": trend["_id"], "topic_id": trend.get("topic_id"), "run_id": run_id, "evaluated_at": evaluated_at,
             "namespace": namespace, "reason": reason, "status": trend.get("status"), "model_title": model_title,
             **{key: stored.get(key) for key in keep}}

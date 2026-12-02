@@ -98,6 +98,17 @@ Chi tiết và kết luận: [lab/reports/daily-hdbscan/REPORT.md](lab/reports/d
 | 02/12/2026 | `d15-hdb-asg` | theo ngày mcs 15, HDBSCAN trên centroid | 73,81 | 5,33/14 | 0,8331 | 0,513 | halloween, olympia | [json](daily-hdbscan/results/quality.json) |
 | 02/12/2026 | `d50-cc0.85-asg` | theo ngày mcs 50, nối ≥ 0,85 | 65,87 | 4,67/14 | 0,7943 | 0,473 | california_fitness | [json](daily-hdbscan/results/quality.json) |
 
+## Tỷ lệ tuân thủ lược đồ JSON (plan v0.9 P2)
+
+Script và cách đọc: [structured-output/README.md](structured-output/README.md). Không chấm bằng bộ nhãn; đếm mọi lời gọi LLM thật tới API (bỏ cache hit) theo lịch sử `topic_analyses`/`trend_analyses`. Kết luận: 0 REFUSED, 0 INCOMPLETE ở mọi lời gọi, model `gpt-6-luna`, prompt `topic-analysis-v5`, `trend-analysis-v3`. Chấm keyword chưa có lời gọi nào để đếm.
+
+| Ngày | Tập | Lời gọi | Gọi API | OK | REFUSED | INCOMPLETE | Tỷ lệ OK | Report |
+|---|---|---|---|---|---|---|---|---|
+| 02/12/2026 | local, mọi series | ANALYZE_TOPICS Responses / Decisions coherence / scope | 4.888 mỗi loại | 4.888 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
+| 02/12/2026 | local, mọi series | ANALYZE_TRENDS Responses / Decisions sentiment / risk | 151 mỗi loại | 151 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
+| 02/12/2026 | local, `bt-66k-v08-episode` | ANALYZE_TOPICS / ANALYZE_TRENDS | 557 / 50 | 557 / 50 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
+| 02/12/2026 | homeserver live (v0.8.1, 41 run) | ANALYZE_TOPICS | 96 | 96 | 0 | 0 | 100% | [json](structured-output/results/homeserver.json) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
