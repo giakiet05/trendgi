@@ -321,3 +321,52 @@ Chạy `NAME_PREFIX=flat- scripts/run_mcs_full.sh <seed> 100 50` với 3 seed so
    Sửa một tầng chưa đủ.
 2. mcs co giãn theo n vẫn hợp lý: ở khối lượng phẳng n khoảng 11k, công thức α ≈ 0,0026 cho khoảng 29–30. Nhưng phải đi kèm luật MATCH cho cụm sự kiện (miễn split-join, hoặc tạo topic con), nếu không cụm vừa tách sẽ bị nhập lại.
 3. Đánh giá tham số nên dùng backtest khối lượng phẳng làm mốc chính. Series gốc có khối lượng tăng 12 lần nên phóng đại dương tính giả và số cụm.
+
+## 7. Chạy lại MATCH với luật nhập khác (02/12)
+
+### Cách làm
+
+[scripts/rematch_flat.py](scripts/rematch_flat.py): chạy lại riêng bước MATCH trên cụm đã lưu của `flat-mcs50-s42/43/44`. Cụm giữ nguyên, chỉ đổi luật nối topic. Dùng đúng matcher của pipeline (`sticky.guarded_replay`: bài chung, nhập nhiều-một, merge guard 30 bài / 30%), chỉ đọc. Chấm 14 nhãn như lab (42 tiêu chí, **không** phát hiện trend), nên % ở đây không so được với 55 tiêu chí của mục 5–6. Kết quả: [rematch-flat-mcs50.json](../../runs/rematch-flat-mcs50.json).
+
+| Luật | % kỳ vọng đạt (42 tiêu chí; s42 / s43 / s44) | Trung bình | ARI | Topic mỗi run | ECCO lúc 03/11 11:00 → 17:00 → 04/11 05:00 (s42) |
+|---|---|---|---|---|---|
+| Đã lưu (pipeline) | 80,95 / 80,95 / 76,19 | 79,36 | 0,63–0,70 | 32–36 | 33/114 → 39/138 → 40/151 |
+| Chạy lại, như deploy (join 0,5, cos 0,4) | 78,57 / 78,57 / 76,19 | 77,78 | 0,58–0,68 | 34–37 | 33/114 → 39/138 → 40/151 |
+| join 0,7 | 73,81 / 76,19 / 83,33 | 77,78 | 0,54–0,58 | 38–41 | 33/114 → 39/71 → 40/104 |
+| join 0,9 | 76,19 / 78,57 / 85,71 | 80,16 | 0,52–0,56 | 43–46 | 33/64 → 39/71 → 40/104 |
+| join 0,5, cos 0,6 | 80,95 / 78,57 / 80,95 | 80,16 | 0,58–0,66 | 40–43 | 33/64 → 39/71 → 40/104 |
+| Không nhập (một-một) | 78,57 / 78,57 / 85,71 | 80,95 | 0,51–0,53 | 46–49 | 33/64 → 39/71 → 40/104 |
+
+- Nới hoặc bỏ luật nhập thì **mỗi run** có topic ECCO riêng (33/64, 39/71). Nhưng ECCO purity gộp cả chuỗi vẫn chỉ 0,02–0,10.
+- **Giá phải trả:**
+  - bỏ nhập làm BIGBANG vỡ (coverage 0,48–0,64 → 0,10–0,25);
+  - ARI giảm khoảng 0,15;
+  - số topic tăng khoảng 40%.
+- **Được:** us_midterms purity 0,08 → 0,73, binance 0,22 → 0,69–0,77.
+
+### Vì sao topic ECCO riêng mà purity vẫn thấp: cụm ECCO "cướp" ID của topic lao động
+
+[scripts/ecco_ids.py](scripts/ecco_ids.py), seed 42, luật một-một:
+
+| Run (UTC) | Topic chứa ECCO | Bài ECCO / cỡ topic | 153 bài lao động của topic lúc 05:00 giờ ở đâu |
+|---|---|---|---|
+| 03/11 05:00 | `67826e2a` | 20/173 | `67826e2a`: 153 |
+| 03/11 11:00 | `67826e2a` | 33/64 | outlier 76, topic mới `0c7cb5c6` 44 |
+| 03/11 17:00 | `67826e2a` | 39/71 | outlier 80, `0c7cb5c6` 40 |
+| 03/11 23:00 | `67826e2a` | 39/101 | `67826e2a` 54, `0c7cb5c6` 41 |
+| 04/11 05:00 | `67826e2a` | 40/104 | `67826e2a` 52, `0c7cb5c6` 38 |
+
+- Lúc 05:00, 20 bài ECCO nằm trong topic lao động `67826e2a` (173 bài).
+- Lúc 11:00, cụm ECCO mới (64 bài) có 20 bài chung với topic đó (31% của cụm, vượt `min_overlap` 0,2), nên MATCH cho cụm ECCO **nối tiếp ID** `67826e2a`. Phần lao động còn lại thành topic mới `0c7cb5c6` hoặc outlier.
+- Hệ quả:
+  - topic ECCO mang lịch sử, tên và baseline của topic lao động;
+  - topic lao động thật lại bị coi là topic mới;
+  - tới 23:00 hai bên trộn lại.
+
+Luật nhập (join) không chạm tới chuyện này; nó nằm ở luật nối một-một. Luật nối hiện tại chỉ xét tỷ lệ bài chung **theo cụm mới** (20/64), không xét **theo topic cũ** (20/173 = 12%).
+
+## Kết luận sau mục 7
+
+- Đổi luật nhập (join) không đủ. Bỏ hẳn nhập thì ECCO có topic riêng mỗi run, nhưng topic đó cướp ID của topic thùng chứa, và trend lớn (BIGBANG) vỡ.
+- Hướng cần thử: **luật nối hai chiều.** Cụm chỉ nối tiếp một topic khi chứa đủ phần lớn của topic đó (ví dụ 12% là không đủ). Nếu không, cụm sự kiện thành topic mới, còn ID cũ để lại cho phần lớn bài của topic cũ.
+- Việc này phải sửa matcher (code lab rematch, sau đó MATCH_TOPICS), nên chờ Kiệt duyệt.

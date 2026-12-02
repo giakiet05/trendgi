@@ -157,6 +157,8 @@ Khối lượng phẳng (bài nền chặn 900/ngày, giữ mọi bài trend; la
 
 Ở mcs 50 khối lượng phẳng, HDBSCAN tách ECCO (cụm 33/64, 39/71) nhưng MATCH nhập lại topic cũ. Chi tiết ở mục 6 của báo cáo.
 
+Chạy lại MATCH trên cụm `flat-mcs50` (42 tiêu chí, không phát hiện; [json](lab/runs/rematch-flat-mcs50.json)): đã lưu 79,36%, như deploy 77,78%, join 0,9 80,16%, cos 0,6 80,16%, không nhập 80,95%. Bỏ nhập cho ECCO topic riêng mỗi run nhưng cụm ECCO nối tiếp ID của topic lao động (20/173 bài chung), BIGBANG vỡ, ARI giảm khoảng 0,15. Chi tiết ở mục 7 của báo cáo.
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
