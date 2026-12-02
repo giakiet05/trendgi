@@ -29,6 +29,15 @@ class CallOutcomeTests(unittest.TestCase):
         record = {"description_status": "OK", "sentiment_choice": "NEGATIVE", "risk": None}
         self.assertEqual([status for _, status, _ in call_outcomes(record, TREND_SITE)], ["OK", "OK", "REFUSED"])
 
+    def test_counts_optional_questions_only_when_asked(self) -> None:
+        """`on_story` is counted when the record says it was asked, never inferred for older records."""
+
+        asked = {"description_status": "OK", "judgement_status": {"sentiment": "OK", "risk": "OK", "on_story": "REFUSED"}}
+        self.assertEqual([call for call, _, _ in call_outcomes(asked, TREND_SITE)][-1], "ANALYZE_TRENDS decisions.on_story")
+        self.assertEqual(call_outcomes(asked, TREND_SITE)[-1][1], "REFUSED")
+        legacy = {"description_status": "OK", "sentiment_choice": "NEUTRAL", "risk": "LOW"}
+        self.assertEqual(len(call_outcomes(legacy, TREND_SITE)), 3)
+
     def test_missing_description_status(self) -> None:
         """A record without a description status is reported, not counted as OK."""
 

@@ -19,7 +19,9 @@ from trend_processor.config import LLMSettings
 
 # Retries of one LLM call on connection errors, timeouts, 429 and 5xx; a backtest series once stopped on one drop.
 LLM_MAX_RETRIES = 6
-PROMPT_VERSION = "topic-analysis-v5"
+# v6 (ADR-0039): the description no longer judges whether the posts share a subject; code empties
+# `key_points` and `search_queries` of flagged topics from the Decisions answers instead.
+PROMPT_VERSION = "topic-analysis-v6"
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "NOISE")
@@ -89,11 +91,11 @@ DESCRIBE_INSTRUCTIONS = (
     "explain the main angles, debates, or reactions across platforms. Avoid vague filler openings like "
     "'Các bài đăng xoay quanh...' or 'Nhóm bài viết nói về...'.\n"
     "- `key_points`: 3 to 5 concise, non-overlapping Vietnamese bullet points capturing the most important facts, "
-    "sub-topics, developments, or community perspectives present in the posts (empty list if the posts share no subject).\n"
+    "sub-topics, developments, or community perspectives present in the posts.\n"
     "- `search_queries`: 1 to 3 short Vietnamese search queries (2 to 6 words each, no hashtags) that would find more "
     "posts about the same specific subject on social media search.\n"
     "Ground every statement strictly in the provided posts; never invent facts or figures. "
-    "If the posts have no shared subject, state that clearly in `summary` and return empty `key_points` and `search_queries`."
+    "Always fill every field: whether the posts share a subject is judged separately."
 )
 
 

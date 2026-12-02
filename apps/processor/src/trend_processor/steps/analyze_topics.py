@@ -120,21 +120,25 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
     Returns:
         Analysis record; `flagged` is True when the cluster is likely incoherent or has a noise scope
         (`NOISE`, or `COMMERCIAL`/`CHITCHAT` before v5), and None when coherence was refused and scope is not noise.
+        A flagged topic keeps no `key_points` or `search_queries` (ADR-0039: the Decisions answers judge, the
+        description only writes).
     """
 
     coherence, scope = result.coherence, result.scope
     incoherent = coherence.probabilities.get("INCOHERENT", 0.0) >= flag_min if coherence.status == "OK" else None
     noise_scope = scope.status == "OK" and scope.choice in NOISE_SCOPES
     flagged = True if noise_scope else incoherent
+    keep_lists = flagged is not True
     return {
-        "name": result.name, "summary": result.summary, "key_points": list(result.key_points),
+        "name": result.name, "summary": result.summary, "key_points": list(result.key_points) if keep_lists else [],
         "description_status": result.description_status, "incomplete_reason": result.incomplete_reason,
         "coherence": coherence.choice, "coherence_probabilities": coherence.probabilities,
         "coherence_confidence": coherence.confidence, "scope": scope.choice, "scope_probabilities": scope.probabilities,
         "judgement_status": {"coherence": coherence.status, "scope": scope.status}, "flagged": flagged,
         "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
         "prompt_version": identity.prompt_version, "analyzed_run_id": run_id,
-        "analyzed_at": datetime.now(timezone.utc), "usage": result.usage, "search_queries": list(result.search_queries),
+        "analyzed_at": datetime.now(timezone.utc), "usage": result.usage,
+        "search_queries": list(result.search_queries) if keep_lists else [],
     }
 
 
