@@ -121,7 +121,8 @@ class ConfigTests(unittest.TestCase):
 
         self.assertEqual(normalize_page(" @ThanhNien "), "thanhnien")
         self.assertEqual(normalize_page("kenh14.vn"), "kenh14.vn")
-        for bad in ("https://facebook.com/x", "a/b", "x", "a b", "name?x=1"):
+        self.assertEqual(normalize_page(" Groups/Hong_Bien-HN "), "groups/hong_bien-hn")
+        for bad in ("https://facebook.com/x", "a/b", "x", "a b", "name?x=1", "groups/", "groups/1/posts"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 normalize_page(bad)
 

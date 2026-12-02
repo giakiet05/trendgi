@@ -123,3 +123,17 @@ Seed 42, 4 core, giới hạn 3 GB. "Bước" là thời gian trong script, "Con
 - Single linkage có thể nối chuỗi: topic lớn nhất của d30-cc0.85 khoảng 1.500 bài, ngang cụm lớn nhất của `full`, nên chưa thấy nối chuỗi quá đà. Ngưỡng 0,9 tránh được điều này nhưng làm vỡ topic nhiều ngày (−4 điểm).
 - Ngày tính theo UTC; một đợt bùng vắt qua nửa đêm UTC (07:00 giờ Việt Nam) bị chia đôi giữa hai cụm ngày và chỉ còn nhờ tầng B nối lại.
 - Chi phí đo ở 19.276 và 33.652 bài thật, không phải 66k: series chỉ có vector cho 33.652 bài (xem trên). Một máy, 4 core, một seed.
+
+## Quyết định (02/12/2026)
+
+**Tạm gác, không đưa vào pipeline.** Giữ gom cụm 7 ngày một lần như hiện tại.
+
+- **Mục tiêu chính không đạt:** ECCO và Learjet vẫn không có cụm riêng. Phần cản lại là pha loãng trong cùng ngày, mà gom theo ngày không xử lý được.
+- **Lợi ích còn lại chưa đủ chắc:** thêm 2 nhãn đạt đủ (`us_midterms`, `france_unrest`) mới thấy trên một cửa sổ. Trong khi đó số topic tăng khoảng 60% (64–69 so với 39–43), nghĩa là thêm việc cho detect trend và LLM đặt tên, và rủi ro dương tính giả chưa đo.
+- **Không lợi về chi phí ở quy mô hiện tại:** chậm hơn 1,5–1,8 lần; RAM chỉ thấp hơn khoảng 260 MB.
+
+**Điều dùng được ngay:**
+- **Cosine đã center.** Với encoder này, cosine thô giữa hai bài không liên quan quanh 0,95. Mọi ngưỡng cosine trong pipeline (match cụm, sticky, rematch) nên được kiểm lại dưới góc này.
+- **Hướng cho đợt bùng nhỏ như ECCO / Learjet:** cần một tín hiệu tách được trong cùng ngày (tần suất từ khoá hay entity, burst pass), không chỉ chia theo thời gian.
+
+**Nếu mở lại** (khi cần thêm độ phủ cho chủ đề nhỏ trải nhiều ngày): chạy `d30-cc0.85-asg` thành một backtest series đầy đủ để đo dương tính giả và chi phí LLM. Việc này có gọi LLM, nên phải ước lượng token và xác nhận trước khi chạy.

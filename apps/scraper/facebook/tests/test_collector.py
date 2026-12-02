@@ -11,6 +11,8 @@ from facebook_scraper.collector import (
     TimelineCapture,
     collect_keyword,
     collect_page,
+    is_group,
+    seed_url,
     select_story,
 )
 from facebook_scraper.config import ScraperSettings
@@ -287,6 +289,51 @@ class SeedCollectorTests(unittest.TestCase):
         with self.assertRaises(TargetUnavailableError) as missing:
             self.collect(FakePage({"https://www.facebook.com/thanhnien": (404, EMPTY_HTML)}))
         self.assertEqual(missing.exception.code, "HTTP_404")
+
+
+class GroupCollectorTests(unittest.TestCase):
+    """Collect a public Group feed: newest first, group feed responses only, posters pseudonymized."""
+
+    URL = "https://www.facebook.com/groups/1179298712550391/?sorting_setting=CHRONOLOGICAL"
+
+    def collect(self, page: FakePage) -> list:
+        """Run the seed collector on a Group key."""
+
+        return collect_page(page, "groups/1179298712550391", FAST, poll_deadline=Deadline.after(60), sampler=first_only)
+
+    def test_group_url_and_key(self) -> None:
+        """Groups are recognized by prefix and open sorted newest first; Pages keep their plain URL."""
+
+        self.assertTrue(is_group("groups/1179298712550391"))
+        self.assertFalse(is_group("thanhnien"))
+        self.assertEqual(seed_url("groups/1179298712550391"), self.URL)
+        self.assertEqual(seed_url("thanhnien"), "https://www.facebook.com/thanhnien")
+
+    def test_group_feed_responses_are_kept(self) -> None:
+        """Group feed GraphQL bodies are parsed and tagged group_feed (poster pseudonyms: see the parser tests)."""
+
+        page = FakePage({self.URL: (200, fixture("page.html"))}, scroll_bodies=[fixture("timeline_graphql.txt")])
+        page.scroll_operation = "GroupsCometFeedRegularStoriesPaginationQuery"
+        events = self.collect(page)
+        self.assertEqual(page.visited[0], self.URL)
+        self.assertGreaterEqual(len(events), 3)
+        for event in events:
+            self.assertEqual(event["source_specific"]["facebook"]["surface"], "group_feed")
+            self.assertEqual(event["discovery"]["target"], "groups/1179298712550391")
+
+    def test_page_timeline_responses_are_ignored_on_a_group(self) -> None:
+        """Only the group feed operation counts; other GraphQL traffic adds nothing."""
+
+        page = FakePage({self.URL: (200, fixture("page.html"))}, scroll_bodies=[fixture("timeline_graphql.txt")])
+        self.assertEqual(len(self.collect(page)), 1)
+
+    def test_private_or_missing_group_fails(self) -> None:
+        """A Group that shows no posts (private, removed) is unavailable."""
+
+        with self.assertRaises(TargetUnavailableError) as empty:
+            self.collect(FakePage({self.URL: (200, EMPTY_HTML)}))
+        self.assertEqual(empty.exception.code, "NO_POSTS_OBSERVED")
+        self.assertIn("Group", str(empty.exception))
 
 
 class KeywordCollectorTests(unittest.TestCase):

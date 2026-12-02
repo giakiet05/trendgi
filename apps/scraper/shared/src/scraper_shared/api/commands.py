@@ -179,9 +179,10 @@ def _normalize_seed(target: SeedTarget, source: Source) -> SeedTarget:
             raise ValueError("profile seeds require an exact handle and null channel_config")
     elif source == Source.FACEBOOK:
         # Page vanity names are case-insensitive letters, digits and dots; numeric Page IDs also match.
+        # Public Groups are `groups/<numeric ID or vanity>`, the path of the Group URL.
         key = key.removeprefix("@").lower()
-        if not re.fullmatch(r"[a-z0-9.]{2,100}", key) or config is not None:
-            raise ValueError("Facebook seeds require an exact Page name and null channel_config")
+        if not re.fullmatch(r"[a-z0-9.]{2,100}|groups/[a-z0-9._-]{2,100}", key) or config is not None:
+            raise ValueError("Facebook seeds require an exact Page name or groups/<group ID> and null channel_config")
     elif source == Source.YOUTUBE:
         if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", key):
             raise ValueError("YouTube requires an exact UC channel ID")
