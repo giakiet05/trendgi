@@ -31,7 +31,7 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description="Collect public Facebook Pages and keyword permalinks into Kafka (never logs in)")
     parser.add_argument("--target", action="append", help="Configured Page name or keyword target ID; repeat to select several")
-    parser.add_argument("--page", action="append", help="Collect an extra Page by name; combine freely")
+    parser.add_argument("--page", action="append", help="Collect an extra Page by name, or a public Group as groups/<id>; combine freely")
     parser.add_argument("--keyword", action="append", help="Search an extra query; combine freely")
     parser.add_argument("--output-dir", type=Path, help="Optional diagnostic JSONL output root")
     parser.add_argument("--login", action="store_true",

@@ -424,17 +424,20 @@ def published_at(story: dict) -> str | None:
 
 
 def story_event(story: dict, observed_at: str, rank: int, *, salt: str, seed: str | None = None,
-                query: str | None = None, fallback_url: str | None = None, surface: str | None = None) -> RawPostEvent:
+                query: str | None = None, fallback_url: str | None = None, surface: str | None = None,
+                public_author: bool | None = None) -> RawPostEvent:
     """Map one Story node to a raw post observation.
 
     @param story: Top-level Story node.
     @param observed_at: Collection instant (ISO UTC).
     @param rank: 1-based position within the target's results.
     @param salt: Salt for personal-author pseudonyms.
-    @param seed: Seed Page name when collected from a Page timeline; its actor is kept as a Page.
+    @param seed: Seed key when collected from a seed feed (Page name or `groups/<id>`).
     @param query: Search phrase when discovered by keyword.
     @param fallback_url: Visited permalink used when the story exposes no URL.
     @param surface: Collection surface; defaults to ``page_timeline`` for seeds and ``permalink`` for queries.
+    @param public_author: Keep the poster's identity as a Page; defaults to True for seeds (Page timelines)
+        and False for queries. Group feeds pass False: their posters are people.
     @returns: A raw event; callers validate it against the contract.
     @raises ValueError: When the story has no usable identity or URL.
     """
@@ -466,7 +469,7 @@ def story_event(story: dict, observed_at: str, rank: int, *, salt: str, seed: st
         url=url, published_at=published_at(story), collected_at=observed_at,
         content={"title": title, "text": text, "tags": tags or None, "language": None, "thumbnail_url": thumbnail,
                  "duration_seconds": None, "media": media, "media_completeness": completeness},
-        author=_author(story, public=seed is not None, salt=salt),
+        author=_author(story, public=(seed is not None) if public_author is None else public_author, salt=salt),
         metrics=metrics,
         discovery={"method": DiscoveryMethod.TARGET_ACCOUNT if seed is not None else DiscoveryMethod.KEYWORD_SEARCH,
                    "scope": DiscoveryScope.SEED if seed is not None else DiscoveryScope.EXPANDED,

@@ -57,6 +57,8 @@ func TestSeedChannelCreateNormalizesSourceTargets(t *testing.T) {
 		{model.SourceYouTube, " UCabsTV34JwALXKGMqHpvUiA ", &model.SeedChannelConfig{Group: seedPointer(" news ")}, "UCabsTV34JwALXKGMqHpvUiA"},
 		{model.SourceNews, " VnExpress ", &model.SeedChannelConfig{PublisherID: " vnexpress.net ", RSSIndexURL: seedPointer(" https://vnexpress.net/rss ")}, "vnexpress"},
 		{model.SourceFacebook, " @Kenh14.VN ", nil, "kenh14.vn"},
+		{model.SourceFacebook, "Groups/Hong_Bien-HN", nil, "groups/hong_bien-hn"},
+		{model.SourceFacebook, "groups/1234567890", nil, "groups/1234567890"},
 	}
 	for _, test := range tests {
 		t.Run(string(test.source), func(t *testing.T) {
@@ -101,6 +103,9 @@ func TestSeedChannelRejectsInvalidInput(t *testing.T) {
 		{"YouTube handle", model.SourceYouTube, "@channel", nil, "target_key"},
 		{"Facebook page URL", model.SourceFacebook, "https://facebook.com/thanhnien", nil, "target_key"},
 		{"Facebook underscore", model.SourceFacebook, "page_name", nil, "target_key"},
+		{"Facebook group without ID", model.SourceFacebook, "groups/", nil, "target_key"},
+		{"Facebook group nested path", model.SourceFacebook, "groups/123/posts", nil, "target_key"},
+		{"Facebook other path", model.SourceFacebook, "people/123", nil, "target_key"},
 		{"Facebook config", model.SourceFacebook, "thanhnien", &model.SeedChannelConfig{}, "channel_config"},
 		{"YouTube lower ID", model.SourceYouTube, "ucabsTV34JwALXKGMqHpvUiA", nil, "target_key"},
 		{"YouTube News fields", model.SourceYouTube, "UCabsTV34JwALXKGMqHpvUiA", &model.SeedChannelConfig{PublisherID: "publisher"}, "channel_config"},

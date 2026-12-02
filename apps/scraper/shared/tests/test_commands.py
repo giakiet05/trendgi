@@ -132,7 +132,11 @@ class CommandTests(unittest.TestCase):
                                   Source.FACEBOOK, Settings())
         self.assertEqual(profile_targets(command), ({"kenh14.vn": "Example"}, {"keyword:giá vàng": "giá vàng"}))
         self.assertEqual(command.options.target_delay_min_seconds, 1)
+        group = {**page, "target_key": "Groups/Hong_Bien-HN"}
+        command = prepare_command(PollCommand(command_id=str(uuid7()), targets=[group]), Source.FACEBOOK, Settings())
+        self.assertEqual(profile_targets(command), ({"groups/hong_bien-hn": "Example"}, {}))
         for target in ({**page, "target_key": "under_score"}, {**page, "target_key": "https://facebook.com/x"},
+                       {**page, "target_key": "groups/"}, {**page, "target_key": "groups/1/posts"},
                        {**page, "channel_config": {}}):
             with self.subTest(target=target), self.assertRaises(ValueError):
                 prepare_command(PollCommand(command_id=str(uuid7()), targets=[target]), Source.FACEBOOK, Settings())

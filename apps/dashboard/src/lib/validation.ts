@@ -52,6 +52,25 @@ export function parseOverrides(source: Source, values: Record<string, string>): 
 function https(value: string): boolean { try { const u = new URL(value); return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password; } catch { return false; } }
 
 /** Normalize source identity and validate source-specific seed forms. */
+/**
+ * Turn a pasted Facebook Page or Group link into the seed key the backend stores.
+ * @param raw Text typed by the admin: a Page name, `groups/<id>`, or a facebook.com link to either.
+ * @returns Lowercase Page name or `groups/<id>`; anything else is returned trimmed for validation to reject.
+ */
+export function facebookTargetKey(raw: string): string {
+  let key = raw.trim().replace(/^@/, '');
+  const link = /^(?:https?:\/\/)?(?:(?:www|m|web)\.)?facebook\.com\/(.*)$/i.exec(key);
+  if (link) {
+    const parts = link[1].split(/[?#]/)[0].split('/').filter(Boolean);
+    // A Group link may continue with /posts/<id> or /about; only the Group itself is a seed.
+    key = parts[0]?.toLowerCase() === 'groups' && parts[1] ? `groups/${parts[1]}` : parts.length === 1 ? parts[0] : key;
+  }
+  return key.toLowerCase();
+}
+
+/** True when a Facebook seed key is a public Group rather than a Page. */
+export function isFacebookGroup(targetKey: string): boolean {return targetKey.startsWith('groups/');}
+
 export function validateSeed(source: Source, value: SeedInput): SeedInput {
   const input = structuredClone(value);
   input.target_key = input.target_key.trim(); input.display_name = input.display_name.trim();
@@ -62,8 +81,8 @@ export function validateSeed(source: Source, value: SeedInput): SeedInput {
     if (!/^[a-z0-9._]+$/.test(input.target_key)) invalid('target_key', 'A handle can only contain letters, digits, periods, and underscores.');
     input.channel_config = null;
   } else if (source === 'facebook') {
-    input.target_key = input.target_key.replace(/^@/, '').toLowerCase();
-    if (!/^[a-z0-9.]{2,100}$/.test(input.target_key)) invalid('target_key', 'A Page name can only contain letters, digits, and periods.');
+    input.target_key = facebookTargetKey(input.target_key);
+    if (!/^(?:[a-z0-9.]{2,100}|groups\/[a-z0-9._-]{2,100})$/.test(input.target_key)) invalid('target_key', 'Enter a Page name (letters, digits, periods) or a public Group as groups/<group ID>.');
     input.channel_config = null;
   } else if (source === 'youtube') {
     if (!/^UC[a-zA-Z0-9_-]{22}$/.test(input.target_key)) invalid('target_key', 'A channel ID starts with UC followed by 22 characters.');

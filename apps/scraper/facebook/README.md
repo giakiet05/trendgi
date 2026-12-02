@@ -5,18 +5,19 @@ Collects public Facebook posts either **logged out** (default, [ADR-0025](../../
 ## How it collects
 
 - **Seed (Page):** opens `https://www.facebook.com/<page>` in one persistent Chrome profile, reads the first post from the server-rendered JSON, closes the dismissable login dialog and scrolls. Further posts arrive in `ProfileCometTimelineFeedRefetchQuery` GraphQL responses. Facebook shows a logged-out visitor roughly 6–11 newest posts per visit, then a login wall without a close button; that wall is the normal stop (`LOGIN_WALL`). Posts older than `FACEBOOK_MAX_AGE_HOURS` (pinned posts) are dropped.
+- **Seed (public Group, [ADR-0040](../../../docs/adr/0040-facebook-public-group-seeds.md)):** a seed key `groups/<id or vanity>` opens `https://www.facebook.com/groups/<id>/?sorting_setting=CHRONOLOGICAL` (newest first) and reads the SSR post plus `GroupsCometFeed…` GraphQL responses while scrolling, with the same limits, pacing and stops as a Page. Logged out a Group shows about 7 posts before the login wall (probed 2026-12-02); signed in it scrolls to `FACEBOOK_SEED_LIMIT`. Posts carry surface `group_feed`; personal posters keep only a pseudonym, Pages posting into the Group keep their name. A private Group shows no posts and fails as `NO_POSTS_OBSERVED`; the scraper never asks to join one.
 - **Keyword:** Facebook search is unavailable logged out (HTTP 404) or throttled per IP, so the scraper searches `site:facebook.com <query>` on DuckDuckGo's HTML endpoint with a recency filter, keeps single-post permalinks (Page posts, public group posts, `permalink.php`, videos; reels are skipped), and opens each one logged out to read its server-rendered Story.
 - **Signed in (`session`):** Pages scroll past the logged-out wall up to `FACEBOOK_SEED_LIMIT`, and keywords use Facebook's posts search (`SearchCometResultsPaginatedResultsQuery`, relevance-ranked, so posts older than `FACEBOOK_MAX_AGE_HOURS` are dropped; `auto` falls back to DuckDuckGo when Facebook shows nothing). A missing `c_user` cookie, a login prompt, a login wall or a checkpoint stops the poll with `AUTH_REQUIRED` (`SESSION_MISSING` / `SESSION_EXPIRED`); the scraper never signs in by itself.
 - **Images:** photos and albums become `attachment` media (largest rendition), video posters and link previews `thumbnail` media; text-only posts have `media=[]` (COMPLETE); an album declaring more photos than rendered is PARTIAL. With `MEDIA_ARCHIVE_ENABLED=true` the shared archiver stores them for OCR.
 - **Parsing:** one parser maps `Story` nodes (`post_id`, `creation_time`, message, attachment title, `actors`, group, reaction/comment/share/view counts from the post's own summary) to `RawPostEvent`. Unobserved values stay null.
-- **Personal data:** authors with a `delegate_page` (Pages) and seed Pages keep their name, vanity and ID. Personal accounts keep only a salted one-way pseudonym (`anon:<hash>`) so the processor can still count distinct authors; no name is stored. Group name and ID are kept.
+- **Personal data:** authors with a `delegate_page` (Pages) and seed Pages (not seed Groups) keep their name, vanity and ID. Personal accounts keep only a salted one-way pseudonym (`anon:<hash>`) so the processor can still count distinct authors; no name is stored. Group name and ID are kept.
 - **Stops:** Facebook's throttle page (`FACEBOOK_THROTTLED`), HTTP 429, a login/checkpoint redirect (`AUTH_REQUIRED`) and a DuckDuckGo challenge or HTTP 202/403/429 (`SEARCH_BLOCKED`) stop the poll without retry. A removed or mistyped Page (`CONTENT_UNAVAILABLE`), a Page with no readable post, or a keyword whose permalinks never yield a post fail only that target.
 
 ## Layout
 
 ```text
 src/facebook_scraper/
-├── main.py       # One-poll CLI (--target, --page, --keyword, --output-dir)
+├── main.py       # One-poll CLI (--target, --page <name or groups/<id>>, --keyword, --output-dir)
 ├── config.py     # Environment settings and seed/keyword files
 ├── browser.py    # Persistent Chrome runtime, safe navigation, page-state classification
 ├── collector.py  # Page timeline and keyword collection with partial results on failure

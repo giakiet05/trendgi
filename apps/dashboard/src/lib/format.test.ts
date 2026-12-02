@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ago, bytes, date, day, elapsed, excerpt, inPeriod, itemTitle, number, pageNumber, percent, safeLink } from './format';
-import { normalizeKeyword, parseOverrides, validateSchedule, validateSeed } from './validation';
+import { facebookTargetKey, isFacebookGroup, normalizeKeyword, parseOverrides, validateSchedule, validateSeed } from './validation';
 
 describe('observed values and timestamps',()=>{
   it('includes the year and handles the Vietnam New Year boundary',()=>{expect(date('2026-12-31T17:00:00Z')).toBe('01/01/2027, 00:00');expect(date('2026-12-31T16:59:00Z')).toBe('31/12/2026, 23:59');});
@@ -27,6 +27,17 @@ describe('source admission forms',()=>{
     expect(()=>validateSeed('news',{target_key:'example',display_name:'Example',is_active:true,channel_config:null})).toThrow();
     expect(()=>validateSeed('news',{target_key:'example',display_name:'Example',is_active:true,channel_config:{publisher_id:'example.com',feed_urls:['http://example.com/rss']}})).toThrow();
     expect(()=>validateSeed('news',{target_key:'example',display_name:'Example',is_active:true,channel_config:{publisher_id:'example.com',feed_urls:['https://example.com/rss'],default_timezone:'Asia/Ho_Chi_Minh'}})).not.toThrow();
+  });
+  it('accepts Facebook Pages and public Groups, including pasted links',()=>{
+    const seed=(target_key:string)=>validateSeed('facebook',{target_key,display_name:'Example',is_active:true,channel_config:null}).target_key;
+    expect(seed(' @ThanhNien ')).toBe('thanhnien');
+    expect(seed('https://www.facebook.com/thanhnien/')).toBe('thanhnien');
+    expect(seed('Groups/Hong_Bien-HN')).toBe('groups/hong_bien-hn');
+    expect(seed('https://www.facebook.com/groups/1179298712550391/posts/2606503123163269/?ref=share')).toBe('groups/1179298712550391');
+    expect(seed('m.facebook.com/groups/1179298712550391')).toBe('groups/1179298712550391');
+    for(const bad of ['groups/','page_name','https://www.facebook.com/a/b/c','https://example.com/groups/1'])expect(()=>seed(bad)).toThrow();
+    expect(facebookTargetKey(' groups/ABC ')).toBe('groups/abc');
+    expect(isFacebookGroup('groups/1')).toBe(true);expect(isFacebookGroup('thanhnien')).toBe(false);
   });
   it('normalizes Unicode keywords without altering content items',()=>{expect(normalizeKeyword('  ĐẾN\tVIỆT\nNAM ')).toBe('đến việt nam');expect(()=>normalizeKeyword(' ')).toThrow();expect(()=>normalizeKeyword('ế'.repeat(201))).toThrow();});
 });
