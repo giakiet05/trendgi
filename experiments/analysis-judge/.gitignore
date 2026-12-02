@@ -1,0 +1,3 @@
+# Replay dumps carry raw post text, like texts.jsonl of the label sets; only scripts and reports are committed.
+replay/
+__pycache__/

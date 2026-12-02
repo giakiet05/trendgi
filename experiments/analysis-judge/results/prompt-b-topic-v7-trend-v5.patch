@@ -1,0 +1,213 @@
+diff --git a/apps/processor/src/trend_processor/processing/topic_analysis.py b/apps/processor/src/trend_processor/processing/topic_analysis.py
+index ec288f3..b1a9bee 100644
+--- a/apps/processor/src/trend_processor/processing/topic_analysis.py
++++ b/apps/processor/src/trend_processor/processing/topic_analysis.py
+@@ -21,7 +21,10 @@ from trend_processor.config import LLMSettings
+ LLM_MAX_RETRIES = 6
+ # v6 (ADR-0039): the description no longer judges whether the posts share a subject; code empties
+ # `key_points` and `search_queries` of flagged topics from the Decisions answers instead.
+-PROMPT_VERSION = "topic-analysis-v6"
++# v7 (plan v0.9 3.4): the name is sized in syllables, not "words" that Vietnamese makes ambiguous, and must
++# carry the main subject's most specific proper noun; MIXED clusters are described by their main subject
++# instead of listing every angle, which spread summaries of container topics over unrelated stories.
++PROMPT_VERSION = "topic-analysis-v7"
+ SCHEMA_VERSION = 3
+ COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
+ SCOPES = ("EVENT", "GENERAL", "NOISE")
+@@ -83,15 +86,19 @@ QUESTIONS = [
+ 
+ DESCRIBE_INSTRUCTIONS = (
+     "You analyze clusters of Vietnamese social media and news posts produced by automatic topic clustering. "
+-    "Read the keywords, platform mix, and sample posts (each tagged with selection role, source, and date when known) "
+-    "and write in clear, natural Vietnamese:\n"
+-    "- `name`: a short, specific readable topic name (at most 10 words, no hashtags, no quotes).\n"
+-    "- `summary`: 4 to 6 concrete, informative sentences explaining specifically what happened or what subject is "
+-    "being discussed. Name concrete people, organizations, locations, figures, or dates mentioned in the posts, and "
+-    "explain the main angles, debates, or reactions across platforms. Avoid vague filler openings like "
+-    "'Các bài đăng xoay quanh...' or 'Nhóm bài viết nói về...'.\n"
+-    "- `key_points`: 3 to 5 concise, non-overlapping Vietnamese bullet points capturing the most important facts, "
+-    "sub-topics, developments, or community perspectives present in the posts.\n"
++    "Read the keywords, platform mix, and sample posts (each tagged with selection role, source, and date when known). "
++    "First find the main subject: the event, issue or subject that most posts share. Some posts may be about other "
++    "subjects; leave them out of every field instead of listing them. Then write in clear, natural Vietnamese:\n"
++    "- `name`: a specific, readable name of the main subject, about 8 to 20 syllables (each space-separated "
++    "Vietnamese word counts as one), no hashtags, no quotes. Include the most specific proper noun of the main subject "
++    "when the posts give one (a person, organization, brand, product, place, event or programme), so a reader can "
++    "tell this subject apart from others of the same kind. Name one subject; do not join unrelated sub-topics with "
++    "'và' or commas.\n"
++    "- `summary`: 4 to 6 concrete, informative sentences about the main subject: what happened or what is being "
++    "discussed, who and where, the figures and dates the posts give, and how people reacted to it. Avoid vague "
++    "filler openings like 'Các bài đăng xoay quanh...' or 'Nhóm bài viết nói về...'.\n"
++    "- `key_points`: 3 to 5 concise, non-overlapping Vietnamese bullet points with the most important facts and "
++    "developments of the main subject.\n"
+     "- `search_queries`: 1 to 3 short Vietnamese search queries (2 to 6 words each, no hashtags) that would find more "
+     "posts about the same specific subject on social media search.\n"
+     "Ground every statement strictly in the provided posts; never invent facts or figures. "
+diff --git a/apps/processor/src/trend_processor/processing/trend_analysis.py b/apps/processor/src/trend_processor/processing/trend_analysis.py
+index 005de35..61a1dc2 100644
+--- a/apps/processor/src/trend_processor/processing/trend_analysis.py
++++ b/apps/processor/src/trend_processor/processing/trend_analysis.py
+@@ -9,7 +9,7 @@ from __future__ import annotations
+ 
+ from collections.abc import Mapping, Sequence
+ from dataclasses import dataclass
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
+ from typing import Protocol
+ 
+ from pydantic import BaseModel, ConfigDict
+@@ -28,12 +28,18 @@ LLM_MAX_RETRIES = 6
+ # v3: a trend keeps the story it was named after when it opened (ADR-0027).
+ # v4 (ADR-0039): whether the evidence still follows the locked story is the Decisions question `on_story`,
+ # no longer a sentence the Responses call writes into `summary`.
+-PROMPT_VERSION = "trend-analysis-v4"
++# v5 (plan v0.9 3.4): the trend is the story that caused the surge. Evidence posts are tagged `episode` (published
++# in the episode) or `background` (topic representatives), the topic is shown as possibly mixed background, and
++# the title is sized in syllables and must name the story's most specific proper noun: a broad topic first in the
++# evidence pulled titles and summaries to the whole subject (the ECCO closure titled as Tet bonuses and jobs).
++PROMPT_VERSION = "trend-analysis-v5"
+ SCHEMA_VERSION = 2
+ ON_STORY_LEVELS = ("ON_STORY", "DRIFTED", "ABSORBED")
+ SENTIMENT_LEVELS = ("POSITIVE", "NEUTRAL", "NEGATIVE")
+ RISK_LEVELS = ("LOW", "MEDIUM", "HIGH")
+ KEYWORDS_SHOWN = 10
++# Trend window of EVALUATE_TRENDS (`trend_window_hours`) when the detection snapshot does not carry one.
++DEFAULT_WINDOW_HOURS = 6
+ POST_CHARS = 600
+ TITLE_MAX_CHARS = 120
+ SUMMARY_MAX_CHARS = 1500
+@@ -92,11 +98,16 @@ ON_STORY_QUESTION = {
+ 
+ TREND_INSTRUCTIONS = (
+     "You analyze trending topics on Vietnamese social media for communications and public-opinion analysts. "
+-    "Read the topic context, surge metrics, and chronological evidence posts, then write in Vietnamese: "
+-    "`title`, a concise readable trend headline (at most 12 words, no hashtags, no quotes); "
+-    "`summary`, two to four sentences summarizing what is happening and why attention surged; "
+-    "`key_events`, three to five concise chronological developments supported strictly by the posts; "
+-    "`entities`, up to eight key people, organizations, brands, or places named in the posts; "
++    "The trend is the specific story that caused the surge: the story most posts tagged `episode` share. Posts tagged "
++    "`background` and the background topic describe the wider cluster the story sits in; they may contain unrelated "
++    "stories and are context only. Read the surge metrics and chronological evidence posts, then write in Vietnamese: "
++    "`title`, a specific readable headline of that story, about 8 to 20 syllables (each space-separated Vietnamese word "
++    "counts as one), no hashtags, no quotes; it must contain the most specific proper noun of the story the posts give "
++    "(the company, person, product, place, event or programme), not only the general subject; "
++    "`summary`, two to four sentences on what happened in that story and why attention surged, without describing the "
++    "wider topic or other stories; "
++    "`key_events`, three to five concise chronological developments of that story supported strictly by the posts; "
++    "`entities`, up to eight key people, organizations, brands, or places of that story named in the posts; "
+     "and `recommendations`, two to four practical monitoring or communication actions for analysts. "
+     "When a locked trend story is given, the trend is that story: return the locked title unchanged as `title`, "
+     "and write `summary` and `key_events` about how that story has developed since the trend opened. "
+@@ -213,13 +224,13 @@ def trend_identity_of(settings: LLMSettings) -> AnalyzerIdentity:
+ def render_trend_evidence(trend: TrendInput) -> str:
+     """Render deterministic plain-text evidence shared by Decisions and Responses calls."""
+ 
+-    lines = [f"Topic: {trend.topic_name}"]
++    lines = [f"Background topic (may contain unrelated stories): {trend.topic_name}"]
+     if trend.topic_scope:
+-        lines.append(f"Topic scope: {trend.topic_scope}")
++        lines.append(f"Background topic scope: {trend.topic_scope}")
+     if trend.topic_summary:
+-        lines.append(f"Topic summary: {clip_text(trend.topic_summary, SUMMARY_MAX_CHARS)}")
++        lines.append(f"Background topic summary: {clip_text(trend.topic_summary, SUMMARY_MAX_CHARS)}")
+     if trend.keywords:
+-        lines.append("Keywords: " + ", ".join(term for term, _ in trend.keywords[:KEYWORDS_SHOWN]))
++        lines.append("Background topic keywords: " + ", ".join(term for term, _ in trend.keywords[:KEYWORDS_SHOWN]))
+     opened = trend.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if trend.created_at else "unknown"
+     lines.append(f"Trend episode: status={trend.status}, opened_at={opened}")
+     if trend.identity:
+@@ -239,13 +250,32 @@ def render_trend_evidence(trend: TrendInput) -> str:
+         )
+     if trend.sources:
+         lines.append("Sources in latest window: " + ", ".join(f"{src}: {cnt}" for src, cnt in sorted(trend.sources.items())))
+-    lines.append("Evidence posts:")
++    lines.append("Evidence posts (episode = published during this trend episode, background = topic context):")
++    start = episode_start(trend)
+     for index, post in enumerate(trend.posts, start=1):
+         when = post.published_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if post.published_at else "undated"
+-        lines.append(f"[{index}] ({post.source}, {when}) {clip_text(post.text, POST_CHARS)}")
++        role = "episode" if start is not None and post.published_at is not None and post.published_at > start else "background"
++        lines.append(f"[{index}] ({role}, {post.source}, {when}) {clip_text(post.text, POST_CHARS)}")
+     return "\n".join(lines)
+ 
+ 
++def episode_start(trend: TrendInput) -> datetime | None:
++    """Return when the trend episode starts: the opening time minus the detection window, as EVALUATE_TRENDS picks
++    episode evidence (`episode_evidence`); posts published after it belong to the episode.
++
++    Args:
++        trend: Trend input.
++
++    Returns:
++        Episode start, or None when the opening time is unknown (every post is then tagged background).
++    """
++
++    if trend.created_at is None:
++        return None
++    hours = (trend.detection or {}).get("window_hours", DEFAULT_WINDOW_HOURS)
++    return trend.created_at - timedelta(hours=float(hours) if isinstance(hours, (int, float)) else DEFAULT_WINDOW_HOURS)
++
++
+ def clean_items(items: Sequence[str], *, limit: int, max_chars: int) -> tuple[str, ...]:
+     """Normalize, deduplicate and bound string lists returned by the model."""
+ 
+diff --git a/apps/processor/tests/unit/test_topic_analysis.py b/apps/processor/tests/unit/test_topic_analysis.py
+index 3d6c6e4..a7e5d43 100644
+--- a/apps/processor/tests/unit/test_topic_analysis.py
++++ b/apps/processor/tests/unit/test_topic_analysis.py
+@@ -225,7 +225,7 @@ class PolicyTests(unittest.TestCase):
+         stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
+         self.assertIsNone(stored["flagged"])
+         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
+-                         (self.identity.key, "r", "topic-analysis-v6"))
++                         (self.identity.key, "r", "topic-analysis-v7"))
+         for noise_scope in ("NOISE", "COMMERCIAL", "CHITCHAT"):
+             noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
+             self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
+diff --git a/apps/processor/tests/unit/test_trend_analysis.py b/apps/processor/tests/unit/test_trend_analysis.py
+index e3783c6..2bee6ec 100644
+--- a/apps/processor/tests/unit/test_trend_analysis.py
++++ b/apps/processor/tests/unit/test_trend_analysis.py
+@@ -4,7 +4,7 @@ from __future__ import annotations
+ 
+ import unittest
+ from dataclasses import replace
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
+ from types import SimpleNamespace
+ 
+ from openai.lib._pydantic import to_strict_json_schema
+@@ -111,13 +111,30 @@ class TrendAnalysisTests(unittest.TestCase):
+         """Both OpenAI calls share one deterministic evidence block."""
+ 
+         rendered = render_trend_evidence(TREND)
+-        self.assertIn("Topic: Chung kết Đường lên đỉnh Olympia 2026", rendered)
+-        self.assertIn("Topic scope: EVENT", rendered)
++        self.assertIn("Background topic (may contain unrelated stories): Chung kết Đường lên đỉnh Olympia 2026", rendered)
++        self.assertIn("Background topic scope: EVENT", rendered)
+         self.assertIn("Latest 6h surge: 120 posts (usual 10.0, z=33.17), 38 independent channels", rendered)
+-        self.assertIn("[1] (news, 2026-11-01 02:00 UTC)", rendered)
++        self.assertIn("[1] (episode, news, 2026-11-01 02:00 UTC)", rendered)
+         self.assertIn("Đoàn Lê Anh Đức giành vòng nguyệt quế.", rendered)
+         self.assertNotIn("Locked trend story", rendered)
+ 
++    def test_render_evidence_tags_background_posts(self) -> None:
++        """Posts before the episode window (topic representatives) are tagged background, later ones episode (v5)."""
++
++        opened = TREND.created_at
++        posts = [TrendEvidencePost(opened - timedelta(hours=7), "news", "Bài cũ của topic."),
++                 TrendEvidencePost(opened - timedelta(hours=5), "threads", "Bài trong cửa sổ mở trend."),
++                 TrendEvidencePost(None, "tiktok", "Bài không có ngày.")]
++        rendered = render_trend_evidence(replace(TREND, posts=posts))
++        self.assertIn("(background, news,", rendered)
++        self.assertIn("(episode, threads,", rendered)
++        self.assertIn("(background, tiktok, undated)", rendered)
++
++    def test_render_evidence_without_opening_time_tags_all_background(self) -> None:
++        """Without an opening time no post can be placed in the episode."""
++
++        self.assertNotIn("(episode,", render_trend_evidence(replace(TREND, created_at=None)))
++
+     def test_locked_identity_needs_a_complete_titled_analysis(self) -> None:
+         """Only a complete analysis with a title names the trend; refused or incomplete ones leave it unnamed."""
+ 

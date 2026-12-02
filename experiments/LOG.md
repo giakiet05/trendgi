@@ -109,6 +109,58 @@ Script và cách đọc: [structured-output/README.md](structured-output/README.
 | 02/12/2026 | local, `bt-66k-v08-episode` | ANALYZE_TOPICS / ANALYZE_TRENDS | 557 / 50 | 557 / 50 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
 | 02/12/2026 | homeserver live (v0.8.1, 41 run) | ANALYZE_TOPICS | 96 | 96 | 0 | 0 | 100% | [json](structured-output/results/homeserver.json) |
 
+## Chất lượng analysis (plan v0.9 3.4)
+
+Script, cách đọc và chi tiết: [analysis-judge/README.md](analysis-judge/README.md). Check tất định theo reference card của 14 trend (card còn là nháp chờ Kiệt duyệt), chưa có điểm judge.
+
+| Ngày | Tập | Prompt | Output | Title có thực thể chính | Đủ thực thể | Title 8–20 âm tiết | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | analysis đã lưu của 3 series v0.8 | `topic-analysis-v5` | 261 topic (35 có card) | 35/35 | 33/35 | 228/261 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
+| 02/12/2026 | analysis đã lưu của 3 series v0.8 | `trend-analysis-v3` | 38 trend (33 có card) | 29/33 | 26/33 | 33/38 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
+| 02/12/2026 | replay trên dump 3 series (bên A) | `topic-analysis-v6` | 86 topic (35 có card) | 35/35 | 33/35 | 70/86 | [json](analysis-judge/results/checks-replay-topic-v6-trend-v4.json) |
+| 02/12/2026 | replay trên dump 3 series (bên A), chế độ đặt tên | `trend-analysis-v4` | 38 trend (33 có card) | 29/33 | 22/33 | 37/38 | [json](analysis-judge/results/checks-replay-topic-v6-trend-v4.json) |
+
+| 02/12/2026 | replay trên dump 3 series (bên B, âm tính) | `topic-analysis-v7` | 86 topic (35 có card) | 34/35 | 33/35 | 81/86 | [json](analysis-judge/results/checks-replay-topic-v7-trend-v5.json) |
+| 02/12/2026 | replay trên dump 3 series (bên B, âm tính), chế độ đặt tên | `trend-analysis-v5` | 38 trend (33 có card) | 22/33 | 19/33 | 38/38 | [json](analysis-judge/results/checks-replay-topic-v7-trend-v5.json) |
+
+Hàng đã lưu và hàng replay khác evidence, không so trực tiếp. Topic chỉ chấm theo card khi nhãn đa số trùng nhãn tracked (xem README).
+
+## Sự kiện nhỏ bị gộp: ca ECCO (plan v0.9 3.4, 3.5)
+
+Chi tiết và kết luận: [lab/reports/ecco-small-events/REPORT.md](lab/reports/ecco-small-events/REPORT.md). Chuỗi lab 9 run (02/11 05:00 → 04/11 05:00 UTC), seed 42, base `01a21817` + recipe `v3`, không phát hiện trend (42 tiêu chí). Kết luận: burst pass làm tệ hơn; `min_cluster_size` 50 cho ECCO cụm riêng mà giữ trend lớn. Chuỗi đầy đủ 3 seed (bảng dưới): mcs 50 không qua luật chọn.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `ecco-base` | mốc: mcs 100, burst tắt | 69,05 | 4/14 | 0,860 | 0,10 | [json](lab/runs/ecco-base/trend-report.json) |
+| 02/12/2026 | `ecco-burst48` | burst, cửa sổ 48h, α 0,005 | 57,14 | 2/14 | 0,719 | 0,06 | [json](lab/runs/ecco-burst48/trend-report.json) |
+| 02/12/2026 | `ecco-burst24` | burst, cửa sổ 24h, α 0,005 | 61,90 | 2/14 | 0,649 | 0,50 | [json](lab/runs/ecco-burst24/trend-report.json) |
+| 02/12/2026 | `ecco-mcs50` | mcs 50 | 73,81 | 5/14 | 0,858 | 0,42 | [json](lab/runs/ecco-mcs50/trend-report.json) |
+| 02/12/2026 | `ecco-mcs30` | mcs 30 | 71,43 | 4/14 | 0,773 | 0,44 | [json](lab/runs/ecco-mcs30/trend-report.json) |
+
+Chuỗi đầy đủ (59 run, 20/10 17:00 → 04/11 05:00 UTC), 3 seed, có phát hiện trend không LLM (55 tiêu chí). Trung bình 3 seed; dương tính giả là tổng mỗi seed.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | ARI | Dương tính giả | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `mcs100-s42/43/44` | mốc | 66,66 | 0,61–0,71 | 10 / 11 / 10 | 0,02–0,03 | [s42](lab/runs/mcs100-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs75-s42/43/44` | mcs 75 | 64,85 | 0,59–0,72 | 12 / 16 / 12 | 0,02–0,10 | [s42](lab/runs/mcs75-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs60-s42/43/44` | mcs 60 | 62,43 | 0,65–0,71 | 14 / 15 / 17 | 0,37–0,43 | [s42](lab/runs/mcs60-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs50-s42/43/44` | mcs 50 | 69,09 | 0,61–0,69 | 19 / 20 / 17 | 0,37–0,43 | [s42](lab/runs/mcs50-s42/trend-report-detect.json) |
+
+Không cấu hình nào qua luật X = 5, Y = 2. mcs 50 tách ECCO và Quán Nhà Haha ổn định qua 3 seed nhưng dương tính giả tăng và ECCO không được phát hiện sớm hơn.
+
+Khối lượng phẳng (bài nền chặn 900/ngày, giữ mọi bài trend; lab đã khôi phục), cùng chuỗi đầy đủ, 3 seed:
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | ARI | Dương tính giả | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `flat-mcs100-s42/43/44` | khối lượng phẳng, mcs 100 | 70,91 | 0,67–0,75 | 3 / 5 / 3 | 0,02–0,12 | [s42](lab/runs/flat-mcs100-s42/trend-report-detect.json) |
+| 02/12/2026 | `flat-mcs50-s42/43/44` | khối lượng phẳng, mcs 50 | 74,55 | 0,63–0,70 | 7 / 6 / 5 | 0,03 | [s42](lab/runs/flat-mcs50-s42/trend-report-detect.json) |
+
+Ở mcs 50 khối lượng phẳng, HDBSCAN tách ECCO (cụm 33/64, 39/71) nhưng MATCH nhập lại topic cũ. Chi tiết ở mục 6 của báo cáo.
+
+Chạy lại MATCH trên cụm `flat-mcs50` (42 tiêu chí, không phát hiện; [json](lab/runs/rematch-flat-mcs50.json)): đã lưu 79,36%, như deploy 77,78%, join 0,9 80,16%, cos 0,6 80,16%, không nhập 80,95%. Bỏ nhập cho ECCO topic riêng mỗi run nhưng cụm ECCO nối tiếp ID của topic lao động (20/173 bài chung), BIGBANG vỡ, ARI giảm khoảng 0,15. Chi tiết ở mục 7 của báo cáo.
+
+Luật nối hai chiều (cụm phải giữ ít nhất τ phần topic cũ mới được nối tiếp; [json](lab/runs/rematch-two-sided-flat-mcs50.json)), `flat-mcs50`, 42 tiêu chí: τ 0 (deploy) 77,78%, τ 0,2 77,78%, τ 0,3 75,40%, τ 0,5 69,84%. ECCO không còn cướp ID topic lao động nhưng đổi ID mỗi run rồi bị nhập lại; BIGBANG coverage tụt xuống 0,09–0,27. Dừng theo luật ngắt mạch (2 hướng MATCH không đạt). Chi tiết ở mục 8.
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
