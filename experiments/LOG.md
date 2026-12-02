@@ -143,7 +143,7 @@ Chuỗi đầy đủ (59 run, 20/10 17:00 → 04/11 05:00 UTC), 3 seed, có phá
 |---|---|---|---|---|---|---|---|
 | 02/12/2026 | `mcs100-s42/43/44` | mốc | 66,66 | 0,61–0,71 | 10 / 11 / 10 | 0,02–0,03 | [s42](lab/runs/mcs100-s42/trend-report-detect.json) |
 | 02/12/2026 | `mcs75-s42/43/44` | mcs 75 | 64,85 | 0,59–0,72 | 12 / 16 / 12 | 0,02–0,10 | [s42](lab/runs/mcs75-s42/trend-report-detect.json) |
-| 02/12/2026 | `mcs60-s42/43/44` | mcs 60 | 62,43 | 0,65–0,71 | 14 / 15 / 17 | 0,37–0,46 | [s42](lab/runs/mcs60-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs60-s42/43/44` | mcs 60 | 62,43 | 0,65–0,71 | 14 / 15 / 17 | 0,37–0,43 | [s42](lab/runs/mcs60-s42/trend-report-detect.json) |
 | 02/12/2026 | `mcs50-s42/43/44` | mcs 50 | 69,09 | 0,61–0,69 | 19 / 20 / 17 | 0,37–0,43 | [s42](lab/runs/mcs50-s42/trend-report-detect.json) |
 
 Không cấu hình nào qua luật X = 5, Y = 2. mcs 50 tách ECCO và Quán Nhà Haha ổn định qua 3 seed nhưng dương tính giả tăng và ECCO không được phát hiện sớm hơn.
