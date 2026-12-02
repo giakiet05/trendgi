@@ -148,6 +148,15 @@ Chuỗi đầy đủ (59 run, 20/10 17:00 → 04/11 05:00 UTC), 3 seed, có phá
 
 Không cấu hình nào qua luật X = 5, Y = 2. mcs 50 tách ECCO và Quán Nhà Haha ổn định qua 3 seed nhưng dương tính giả tăng và ECCO không được phát hiện sớm hơn.
 
+Khối lượng phẳng (bài nền chặn 900/ngày, giữ mọi bài trend; lab đã khôi phục), cùng chuỗi đầy đủ, 3 seed:
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | ARI | Dương tính giả | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `flat-mcs100-s42/43/44` | khối lượng phẳng, mcs 100 | 70,91 | 0,67–0,75 | 3 / 5 / 3 | 0,02–0,12 | [s42](lab/runs/flat-mcs100-s42/trend-report-detect.json) |
+| 02/12/2026 | `flat-mcs50-s42/43/44` | khối lượng phẳng, mcs 50 | 74,55 | 0,63–0,70 | 7 / 6 / 5 | 0,03 | [s42](lab/runs/flat-mcs50-s42/trend-report-detect.json) |
+
+Ở mcs 50 khối lượng phẳng, HDBSCAN tách ECCO (cụm 33/64, 39/71) nhưng MATCH nhập lại topic cũ. Chi tiết ở mục 6 của báo cáo.
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.

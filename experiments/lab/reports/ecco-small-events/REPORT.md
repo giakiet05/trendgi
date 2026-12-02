@@ -262,3 +262,62 @@ Số đầy đủ của từng chuỗi nằm trong `experiments/lab/runs/mcs*-s*
   - cùng `min_cluster_size` mà nghĩa khác hẳn giữa đầu series (topic cần 3% cửa sổ) và cuối series (0,5%);
   - ECCO nổ đúng lúc cửa sổ đông nhất.
 - **Kiểm chứng đề xuất:** biến thể backtest khối lượng phẳng. Lấy mẫu con ngày đông xuống mức cố định (ví dụ 1.500 bài/ngày), giữ mọi bài có nhãn trend, rồi chạy lại các cấu hình.
+
+## 6. Backtest khối lượng phẳng (giống live), 02/12
+
+### Cách làm
+
+[scripts/flat_volume.py](scripts/flat_volume.py). Chỉ đụng database `lab`, đã khôi phục sau khi chạy (9.461 bài trả về giá trị cờ cũ):
+- giữ mọi bài có nhãn trend;
+- mỗi ngày (giờ VN) chặn bài nền ở 900 bài bằng mẫu băm tất định;
+- bài bị bỏ được đánh `flags.bot_author = true`, cờ mà SELECT đã loại sẵn.
+
+Ngày có sự kiện vẫn đông hơn (nền đều, sự kiện cộng thêm). Lần thử đầu chặn **tổng** ở 1.500 bài/ngày nhưng bị bỏ, vì ngày 01/11 có 1.439 bài trend nên nền chỉ còn khoảng 60 bài, méo so với live.
+
+| Ngày (VN) | 13–21/10 | 22–27/10 | 28–31/10 | 01/11 | 02/11 | 03/11 |
+|---|---|---|---|---|---|---|
+| Trước (bài hợp lệ) | 352–671 | 1.106–1.467 | 1.747–2.546 | 3.398 | 4.462 | 5.297 |
+| Sau | không đổi | 1.106–1.443 | 1.384–1.642 | 2.381 | 2.064 | 1.784 |
+
+Số bài đem gom cụm mỗi run: khoảng 7.500 (27/10), 9.700 (31/10), 11.200–11.400 (03/11). Chuỗi gốc cùng mốc khoảng 20.000.
+
+Chạy `NAME_PREFIX=flat- scripts/run_mcs_full.sh <seed> 100 50` với 3 seed song song; cấu hình chuỗi giống mục 5.
+
+### Kết quả
+
+| Cấu hình | % kỳ vọng đạt (s42 / s43 / s44) | Trung bình | Nhãn đạt đủ | ARI | Dương tính giả | Cụm mỗi run | ECCO purity |
+|---|---|---|---|---|---|---|---|
+| Gốc, mcs 100 | 67,27 / 65,45 / 67,27 | 66,66 | 4 / 4 / 4 | 0,61–0,71 | 10 / 11 / 10 | 34–36 | 0,02–0,03 |
+| Gốc, mcs 50 | 70,91 / 70,91 / 65,45 | 69,09 | 4 / 4 / 4 | 0,61–0,69 | 19 / 20 / 17 | 65–68 | 0,37–0,43 |
+| **Phẳng, mcs 100** | 70,91 / 70,91 / 70,91 | **70,91** | 4 / 3 / 4 | 0,67–0,75 | **3 / 5 / 3** | 26 | 0,02–0,12 |
+| **Phẳng, mcs 50** | 76,36 / 74,55 / 72,73 | **74,55** | 5 / 5 / 3 | 0,63–0,70 | 7 / 6 / 5 | 44–47 | 0,03 |
+
+- **Khối lượng tăng dần tự nó làm hệ thống trông tệ hơn.** Cùng mcs 100: phẳng hơn gốc 4,3 điểm, dương tính giả giảm từ 10–11 xuống 3–5. Một phần kết quả xấu của series 66k là do cách thu corpus, không phải do thuật toán.
+- **Ở khối lượng phẳng, mcs 50 hơn mcs 100 là +3,6 điểm, dương tính giả +2–3.** Gần đạt luật X = 5, Y = 2 nhưng chưa đạt.
+  - Tốt lên: BIGBANG purity 0,70–0,75 → 0,75–0,86, đạt đủ ở 2 seed; laos 0,01–0,08 → 0,32; organ_donation, halloween ổn định.
+  - Tụt: Olympia purity 0,90 → 0,69–0,81; us_midterms purity 0,08 ở cả 3 seed.
+
+### ECCO ở khối lượng phẳng: gom cụm tách được, MATCH nhập lại
+
+| Run (UTC) | Phẳng mcs 100: cụm / topic | Phẳng mcs 50: cụm / topic |
+|---|---|---|
+| 03/11 05:00 | 20/173 / 20/173 | 20/173 / 20/173 |
+| 03/11 11:00 | 33/144 / 33/144 | **33/64** / 33/114 |
+| 03/11 17:00 | 39/211 / 39/211 | **39/71** / 39/138 |
+| 03/11 23:00 | 39/168 / 39/168 | 39/101 / 39/168 |
+| 04/11 05:00 | 40/151 / 40/151 | 40/151 / 40/151 |
+
+(seed 42)
+
+- Ở mcs 50, HDBSCAN cho ECCO cụm riêng lúc 03/11 11:00 và 17:00, ECCO chiếm 52–55%. Bước MATCH (split-join, ADR-0024) nhập cụm này vào topic "lao động" đã có từ 03/11 05:00, nên topic phình lên 114 rồi 138 bài. Đây là cơ chế ADR-0036 đã ghi cho burst pass, nay thấy trực tiếp ở gom cụm chính.
+- Ở chuỗi gốc, cụm ECCO có 59–85 bài là nhờ bài nền lao động chen vào. Bỏ bớt nền thì cụm thuần hơn nhưng nhỏ hơn, và MATCH nối nó vào topic cũ theo bài chung.
+
+## Kết luận sau backtest khối lượng phẳng
+
+1. Nút thắt của ECCO có **hai tầng**:
+   - `min_cluster_size` quá lớn so với 44 bài (gom cụm);
+   - MATCH nhập cụm sự kiện vừa tách vào topic thùng chứa có từ run trước (nối topic).
+
+   Sửa một tầng chưa đủ.
+2. mcs co giãn theo n vẫn hợp lý: ở khối lượng phẳng n khoảng 11k, công thức α ≈ 0,0026 cho khoảng 29–30. Nhưng phải đi kèm luật MATCH cho cụm sự kiện (miễn split-join, hoặc tạo topic con), nếu không cụm vừa tách sẽ bị nhập lại.
+3. Đánh giá tham số nên dùng backtest khối lượng phẳng làm mốc chính. Series gốc có khối lượng tăng 12 lần nên phóng đại dương tính giả và số cụm.
