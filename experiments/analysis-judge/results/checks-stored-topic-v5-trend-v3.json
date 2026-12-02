@@ -7,12 +7,12 @@
         "of": 261
       },
       "title_has_primary": {
-        "pass": 53,
-        "of": 71
+        "pass": 35,
+        "of": 35
       },
       "entities_complete": {
-        "pass": 54,
-        "of": 71
+        "pass": 33,
+        "of": 35
       },
       "list_counts_ok": {
         "pass": 216,
@@ -339,11 +339,11 @@
     {
       "item_id": "3862dd3d-b7e3-5e7e-9d19-6c336b482f17",
       "kind": "topic",
-      "label": "quan_nha_haha",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -353,11 +353,11 @@
     {
       "item_id": "3a390c14-4591-57f7-a660-0e32c64888bc",
       "kind": "topic",
-      "label": "ecco",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 5,
         "search_queries": 3
@@ -479,11 +479,11 @@
     {
       "item_id": "4f8acc19-1fd4-5931-aa4e-7a18462140ad",
       "kind": "topic",
-      "label": "binance_hack",
+      "label": null,
       "title_syllables": 8,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 5,
         "search_queries": 3
@@ -563,11 +563,11 @@
     {
       "item_id": "6f9de235-186b-5876-bb2b-36692b41c3fa",
       "kind": "topic",
-      "label": "quan_nha_haha",
+      "label": null,
       "title_syllables": 6,
       "title_length_ok": false,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -731,11 +731,11 @@
     {
       "item_id": "90ff4b5c-3524-5b05-8660-0f5436cd7ac8",
       "kind": "topic",
-      "label": "quan_nha_haha",
+      "label": null,
       "title_syllables": 6,
       "title_length_ok": false,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -1055,14 +1055,11 @@
     {
       "item_id": "d0994425-0ea2-5fcf-ac94-9baf9482cbcd",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 9,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Trại giam A2",
-        "Khánh Hoà"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 5,
         "search_queries": 3
@@ -1100,11 +1097,11 @@
     {
       "item_id": "d61be40f-fbb2-5f42-9a51-c1437b3b6c6c",
       "kind": "topic",
-      "label": "laos_na_visit",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -1114,14 +1111,11 @@
     {
       "item_id": "d857736d-4987-527b-9455-600bccfdf20f",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 12,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Trại giam A2",
-        "Khánh Hoà"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -1187,11 +1181,11 @@
     {
       "item_id": "f0cc6fa3-5688-51a0-b558-c772e3abb81e",
       "kind": "topic",
-      "label": "shark_binh_trial",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 5,
         "search_queries": 3
@@ -1243,14 +1237,11 @@
     {
       "item_id": "f58466ac-8d84-5cda-afaf-8765ca0cf663",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 8,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Trại giam A2",
-        "Khánh Hoà"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -1484,11 +1475,11 @@
     {
       "item_id": "04794d7b-dc79-50b7-807f-15bf68dee264",
       "kind": "topic",
-      "label": "organ_donation",
+      "label": null,
       "title_syllables": 13,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 0,
         "search_queries": 0
@@ -1526,14 +1517,11 @@
     {
       "item_id": "06c88f97-01ed-5b66-8715-29c58642d61d",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 14,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Trại giam A2",
-        "Khánh Hoà"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 3,
         "search_queries": 3
@@ -1725,11 +1713,11 @@
     {
       "item_id": "1f28e0c7-3180-501d-889a-72f3e7bd8047",
       "kind": "topic",
-      "label": "binance_hack",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -1739,13 +1727,11 @@
     {
       "item_id": "1f3cbbdb-599c-5e15-9c24-e0eaf5e2aefa",
       "kind": "topic",
-      "label": "quan_nha_haha",
+      "label": null,
       "title_syllables": 9,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "dàn khách mời"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 0,
         "search_queries": 0
@@ -1797,11 +1783,11 @@
     {
       "item_id": "28131117-697e-57e3-b4da-bcefd82c0f5c",
       "kind": "topic",
-      "label": "ecco",
+      "label": null,
       "title_syllables": 11,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -1909,11 +1895,11 @@
     {
       "item_id": "3a146a8d-a1de-51ad-8413-22c9b8c43bd0",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 11,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -2007,14 +1993,11 @@
     {
       "item_id": "4faaedc4-b1ed-5fb6-8998-a32866dae4ee",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 6,
       "title_length_ok": false,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Trại giam A2",
-        "Khánh Hoà"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -2066,11 +2049,11 @@
     {
       "item_id": "531f9c5d-43f0-590a-ac96-8bf3b38de7d8",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 13,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -2122,13 +2105,11 @@
     {
       "item_id": "641b2732-17a0-58f9-ba3c-dc8807f37c56",
       "kind": "topic",
-      "label": "quan_nha_haha",
+      "label": null,
       "title_syllables": 9,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "dàn khách mời"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 5,
         "search_queries": 3
@@ -2194,11 +2175,11 @@
     {
       "item_id": "75a203f3-1e8e-5fa9-9029-fe510338e6ab",
       "kind": "topic",
-      "label": "laos_na_visit",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 5,
         "search_queries": 3
@@ -2348,13 +2329,11 @@
     {
       "item_id": "a0d6461f-f47a-5fee-881f-d5c0075941a6",
       "kind": "topic",
-      "label": "quan_nha_haha",
+      "label": null,
       "title_syllables": 8,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "dàn khách mời"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 0,
         "search_queries": 0
@@ -2490,11 +2469,11 @@
     {
       "item_id": "c1543d2b-e7f8-5c14-8814-99546c043669",
       "kind": "topic",
-      "label": "shark_binh_trial",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -2588,14 +2567,11 @@
     {
       "item_id": "d47b82d7-ecbf-5d44-890c-957286d74376",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Trại giam A2",
-        "Khánh Hoà"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -2661,11 +2637,11 @@
     {
       "item_id": "e750080c-175f-5f88-a3f7-500889152b87",
       "kind": "topic",
-      "label": "bigbang",
+      "label": null,
       "title_syllables": 5,
       "title_length_ok": false,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -2717,13 +2693,11 @@
     {
       "item_id": "f0a20b40-0436-5ccd-a6a5-52a63457379a",
       "kind": "topic",
-      "label": "california_fitness",
+      "label": null,
       "title_syllables": 7,
       "title_length_ok": false,
-      "title_has_primary": true,
-      "missing_entities": [
-        "hội viên"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -3073,11 +3047,11 @@
     {
       "item_id": "162700b5-8dc8-57ef-80ce-d23251467b1a",
       "kind": "topic",
-      "label": "laos_na_visit",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 5,
         "search_queries": 3
@@ -3199,11 +3173,11 @@
     {
       "item_id": "31281933-4db3-548e-aa10-6b2457b919f4",
       "kind": "topic",
-      "label": "binance_hack",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -3311,14 +3285,11 @@
     {
       "item_id": "49d8b860-4629-53b4-8ef9-ec404ee36068",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 11,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Trại giam A2",
-        "Khánh Hoà"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 0,
         "search_queries": 0
@@ -3384,13 +3355,11 @@
     {
       "item_id": "56e5b123-5cb9-5355-9efa-6130eb840f0f",
       "kind": "topic",
-      "label": "quan_nha_haha",
+      "label": null,
       "title_syllables": 8,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "dàn khách mời"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 0,
         "search_queries": 0
@@ -3582,11 +3551,11 @@
     {
       "item_id": "7afd9ee2-a3c7-5d9d-b813-bd5530505e80",
       "kind": "topic",
-      "label": "california_fitness",
+      "label": null,
       "title_syllables": 8,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -3778,13 +3747,11 @@
     {
       "item_id": "a3a4cca3-e0d2-5ab6-bdbc-900df561b95c",
       "kind": "topic",
-      "label": "quan_nha_haha",
+      "label": null,
       "title_syllables": 7,
       "title_length_ok": false,
-      "title_has_primary": false,
-      "missing_entities": [
-        "dàn khách mời"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 0,
         "search_queries": 0
@@ -3794,14 +3761,11 @@
     {
       "item_id": "a5bf961f-264f-5757-acc7-b722adef739a",
       "kind": "topic",
-      "label": "a2_prison_escape",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Trại giam A2",
-        "Khánh Hoà"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -3839,11 +3803,11 @@
     {
       "item_id": "b17dddf5-6f96-56a8-b82f-71c5aefc5154",
       "kind": "topic",
-      "label": "bigbang",
+      "label": null,
       "title_syllables": 8,
       "title_length_ok": true,
-      "title_has_primary": true,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -3895,11 +3859,11 @@
     {
       "item_id": "bd1ca8fc-e1e2-5dfb-8780-343ba004aa31",
       "kind": "topic",
-      "label": "shark_binh_trial",
+      "label": null,
       "title_syllables": 11,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 5,
         "search_queries": 3
@@ -3937,13 +3901,11 @@
     {
       "item_id": "c7d7bb63-a45a-5929-8d70-45b8604f3e56",
       "kind": "topic",
-      "label": "shark_binh_trial",
+      "label": null,
       "title_syllables": 10,
       "title_length_ok": true,
-      "title_has_primary": false,
-      "missing_entities": [
-        "Shark Bình"
-      ],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3
@@ -3981,11 +3943,11 @@
     {
       "item_id": "d1eda158-c64d-5fcf-9348-b04856fbd4c5",
       "kind": "topic",
-      "label": "ecco",
+      "label": null,
       "title_syllables": 7,
       "title_length_ok": false,
-      "title_has_primary": false,
-      "missing_entities": [],
+      "title_has_primary": null,
+      "missing_entities": null,
       "list_counts": {
         "key_points": 4,
         "search_queries": 3

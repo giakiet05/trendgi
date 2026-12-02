@@ -13,7 +13,7 @@ from pathlib import Path
 # The dump imports the ground-truth scorer, which lives next door.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ground-truth"))
 
-from dump_inputs import label_item, load_labels, stored_output, to_json  # noqa: E402
+from dump_inputs import card_label, label_item, load_labels, stored_output, to_json  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,25 @@ class LabelItemTests(unittest.TestCase):
 
         result = label_item(["x1", "x2"], ["x1", "x2"], self.LABELS)
         self.assertEqual((result["label"], result["labeled"], result["noise_share"], result["majority"]), (None, 0, None, None))
+
+
+class CardLabelTests(unittest.TestCase):
+    """Which reference card an output is held to."""
+
+    def test_trend_keeps_minority_story(self) -> None:
+        """The ECCO trend is held to its card although ECCO is a small share of its topic."""
+
+        self.assertEqual(card_label("trend", {"label": "ecco", "majority": "noise"}), "ecco")
+
+    def test_container_topic_gets_no_card(self) -> None:
+        """A noise-majority topic tracking a story by recall is not held to the story's card."""
+
+        self.assertIsNone(card_label("topic", {"label": "a2_prison_escape", "majority": "noise"}))
+
+    def test_majority_topic_keeps_card(self) -> None:
+        """A topic mostly about the story is held to its card."""
+
+        self.assertEqual(card_label("topic", {"label": "olympia", "majority": "olympia"}), "olympia")
 
 
 class LoadLabelsTests(unittest.TestCase):

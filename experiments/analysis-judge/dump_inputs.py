@@ -13,6 +13,7 @@ are replayed on this one frozen evidence, which is what a paired comparison need
 Each record also carries:
 
 - `label`: the trend label the item tracks in that run (`tracked_label` of the ground-truth scorer), or None;
+- `card_label`: the label whose reference card the output is checked against (see `card_label`), or None;
 - `rendered_evidence`: the exact text both LLM calls receive; for trends also `rendered_evidence_naming`,
   the same evidence without the locked story, i.e. what a trend's opening analysis sees;
 - `stored_output`: the analysis the series stored, with its prompt version, as a baseline for the checks.
@@ -119,6 +120,28 @@ def stored_output(analysis: Mapping[str, Any] | None, fields: Sequence[str]) -> 
     return {field: to_json(analysis.get(field)) for field in fields}
 
 
+def card_label(kind: str, labeling: Mapping[str, Any]) -> str | None:
+    """Choose the reference card an output is held to.
+
+    A trend is the story that caused its surge, so it is held to its tracked label even when that story is a
+    small share of its topic (the ECCO case). A topic is named after what most of its posts discuss, so it is
+    held to a card only when the tracked label is also the majority label: a container topic that swallowed most
+    of a small story (tracked by recall) is not expected to be named after that story (plan 3.4 step 4).
+
+    Args:
+        kind: `topic` or `trend`.
+        labeling: Output of `label_item`.
+
+    Returns:
+        The card label, or None.
+    """
+
+    label = labeling.get("label")
+    if kind == "trend" or label is None:
+        return label
+    return label if labeling.get("majority") == label else None
+
+
 class Dumper:
     """Rebuild analysis inputs of one namespace from MongoDB with the processor's own input builders."""
 
@@ -169,8 +192,9 @@ class Dumper:
                 logger.warning("topic %s has no run to rebuild its input from, skipped", topic["_id"])
                 continue
             topic_input = AnalyzeTopicsStep._input(self._db, topic, run_id)
+            labeling = self._labeling(topic["_id"], run_id)
             yield {"item_id": topic["_id"], "kind": "topic", "namespace": namespace, "run_id": run_id,
-                   **self._labeling(topic["_id"], run_id), "flagged": bool(topic["analysis"].get("flagged")),
+                   **labeling, "card_label": card_label("topic", labeling), "flagged": bool(topic["analysis"].get("flagged")),
                    "input": to_json(topic_input), "rendered_evidence": render_evidence(topic_input),
                    "stored_output": stored_output(topic["analysis"], TOPIC_FIELDS)}
 
@@ -201,9 +225,10 @@ class Dumper:
             output = stored_output(trend["analysis"], TREND_FIELDS)
             if output is not None:
                 output["model_title"] = latest.get("model_title") if latest else None
+            labeling = self._labeling(trend["topic_id"], trend.get("created_by_run_id") or run_id)
             yield {"item_id": trend["_id"], "kind": "trend", "namespace": namespace, "run_id": run_id,
                    "topic_id": trend["topic_id"], "opened_by_run_id": trend.get("created_by_run_id"),
-                   "status": trend.get("status"), **self._labeling(trend["topic_id"], trend.get("created_by_run_id") or run_id),
+                   "status": trend.get("status"), **labeling, "card_label": card_label("trend", labeling),
                    "flagged": False, "input": to_json(trend_input), "rendered_evidence": render_trend_evidence(trend_input),
                    "rendered_evidence_naming": render_trend_evidence(naming), "stored_output": output}
 

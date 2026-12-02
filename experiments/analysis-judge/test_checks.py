@@ -112,6 +112,13 @@ class CheckOutputTests(unittest.TestCase):
         record["stored_output"] = record.pop("output")
         self.assertTrue(check_output(record, CARDS).title_has_primary)
 
+    def test_card_label_overrides_label(self) -> None:
+        """A container topic with `card_label` None gets no entity checks."""
+
+        record = trend("Tin pháp luật và giao thông tổng hợp trong tuần qua ở nhiều tỉnh")
+        record["card_label"] = None
+        self.assertIsNone(check_output(record, CARDS).title_has_primary)
+
     def test_unknown_kind_raises(self) -> None:
         """A typo in `kind` is an error, not a silent skip."""
 

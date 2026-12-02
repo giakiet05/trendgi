@@ -115,8 +115,12 @@ Script, cách đọc và chi tiết: [analysis-judge/README.md](analysis-judge/R
 
 | Ngày | Tập | Prompt | Output | Title có thực thể chính | Đủ thực thể | Title 8–20 âm tiết | Report |
 |---|---|---|---|---|---|---|---|
-| 02/12/2026 | analysis đã lưu của 3 series v0.8 | `topic-analysis-v5` | 261 topic (71 có card) | 53/71 | 54/71 | 228/261 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
+| 02/12/2026 | analysis đã lưu của 3 series v0.8 | `topic-analysis-v5` | 261 topic (35 có card) | 35/35 | 33/35 | 228/261 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
 | 02/12/2026 | analysis đã lưu của 3 series v0.8 | `trend-analysis-v3` | 38 trend (33 có card) | 29/33 | 26/33 | 33/38 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
+| 02/12/2026 | replay trên dump 3 series (bên A) | `topic-analysis-v6` | 86 topic (35 có card) | 35/35 | 33/35 | 70/86 | [json](analysis-judge/results/checks-replay-topic-v6-trend-v4.json) |
+| 02/12/2026 | replay trên dump 3 series (bên A), chế độ đặt tên | `trend-analysis-v4` | 38 trend (33 có card) | 29/33 | 22/33 | 37/38 | [json](analysis-judge/results/checks-replay-topic-v6-trend-v4.json) |
+
+Hàng đã lưu và hàng replay khác evidence, không so trực tiếp. Topic chỉ chấm theo card khi nhãn đa số trùng nhãn tracked (xem README).
 
 ## Thí nghiệm trước v0.8
 

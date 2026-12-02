@@ -8,7 +8,8 @@ No LLM is involved. For each analysis output the script checks:
 - the title/name length in Vietnamese syllables lies inside the target range;
 - each list field has a count inside the range the prompt asks for.
 
-Entity checks need a reference card, so they only run when the output carries a `label` that has a card.
+Entity checks need a reference card, so they only run when the output carries a `card_label` (or, without
+that field, a `label`) that has a card.
 Length and count checks run on every output.
 
 Input is JSONL, one analysis per line:
@@ -125,7 +126,8 @@ def check_output(record: Mapping[str, object], cards: Mapping[str, Mapping[str, 
     summary = str(output.get("summary") or "")
     count = syllables(title)
 
-    label = record.get("label")
+    # `card_label` (replay dumps and runs) holds container topics to no card; plain inputs fall back to `label`.
+    label = record["card_label"] if "card_label" in record else record.get("label")
     card = cards.get(str(label)) if label else None
     title_has_primary: bool | None = None
     missing_entities: list[str] | None = None
