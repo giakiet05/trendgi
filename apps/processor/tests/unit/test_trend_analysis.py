@@ -12,7 +12,9 @@ from openai.types.decision import Decision
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import Judgement
 from trend_processor.processing.trend_analysis import (
+    ON_STORY_QUESTION,
     PROMPT_VERSION,
+    TREND_INSTRUCTIONS,
     TREND_QUESTIONS,
     OpenAITrendAnalyzer,
     TrendAnalyzerResult,
@@ -50,12 +52,13 @@ TREND = TrendInput(
 )
 
 
-def decision(sentiment: dict | None = None, risk: dict | None = None) -> Decision:
-    """Build a real SDK `Decision` with sentiment and risk answers (or refusals)."""
+def decision(sentiment: dict | None = None, risk: dict | None = None, on_story: dict | None = None) -> Decision:
+    """Build a real SDK `Decision` with sentiment and risk answers (or refusals) and an optional on_story answer."""
 
     answers = [
         sentiment or {"type": "refusal", "name": "sentiment"},
         risk or {"type": "refusal", "name": "risk"},
+        *([on_story] if on_story else []),
     ]
     return Decision.model_validate({"answers": answers, "model": "gpt-6-luna", "usage": USAGE})
 
@@ -185,6 +188,40 @@ class TrendAnalysisTests(unittest.TestCase):
         incomplete_client = FakeClient(decision(), response(incomplete="max_output_tokens"))
         incomplete = OpenAITrendAnalyzer(self.settings, incomplete_client).analyze(TREND)
         self.assertEqual((incomplete.description_status, incomplete.incomplete_reason), ("INCOMPLETE", "max_output_tokens"))
+
+    def test_on_story_is_asked_only_for_locked_trends(self) -> None:
+        """A trend with a locked story gets the on_story question; its answer and status are stored (ADR-0039)."""
+
+        on_story = {"type": "choice", "name": "on_story", "choice": "ABSORBED", "confidence": 0.6,
+                    "probabilities": [{"value": "ON_STORY", "probability": 0.3}, {"value": "DRIFTED", "probability": 0.1},
+                                      {"value": "ABSORBED", "probability": 0.6}]}
+        locked = replace(TREND, identity={"title": "Chung kết Olympia 2026", "summary": "Bốn thí sinh tranh tài."})
+        client = FakeClient(decision(on_story=on_story), response(refusal=True))
+        analyzer = OpenAITrendAnalyzer(self.settings, client)
+        result = analyzer.analyze(locked)
+        self.assertEqual([q["name"] for q in client.calls["decisions"]["questions"]], ["sentiment", "risk", "on_story"])
+        self.assertEqual((result.on_story.choice, result.on_story.probabilities["ABSORBED"]), ("ABSORBED", 0.6))
+        stored = trend_analysis_document(result, analyzer.identity, run_id="run-1")
+        self.assertEqual((stored["on_story"], stored["on_story_probabilities"]["ON_STORY"], stored["judgement_status"]["on_story"]),
+                         ("ABSORBED", 0.3, "OK"))
+
+        unlocked_client = FakeClient(decision(), response(refusal=True))
+        unlocked = OpenAITrendAnalyzer(self.settings, unlocked_client).analyze(TREND)
+        self.assertEqual([q["name"] for q in unlocked_client.calls["decisions"]["questions"]], ["sentiment", "risk"])
+        self.assertIsNone(unlocked.on_story)
+        stored = trend_analysis_document(unlocked, analyzer.identity, run_id="run-1")
+        self.assertEqual((stored["on_story"], stored["on_story_probabilities"]), (None, {}))
+        self.assertNotIn("on_story", stored["judgement_status"])
+
+        refused = OpenAITrendAnalyzer(self.settings, FakeClient(decision(), response(refusal=True))).analyze(locked)
+        self.assertEqual(refused.on_story.status, "REFUSED")
+
+    def test_briefing_prompt_does_not_judge_the_story(self) -> None:
+        """Drift is the Decisions question; the briefing prompt only writes, and every choice has a description."""
+
+        self.assertNotIn("say so plainly", TREND_INSTRUCTIONS)
+        self.assertEqual([choice["value"] for choice in ON_STORY_QUESTION["choices"]], ["ON_STORY", "DRIFTED", "ABSORBED"])
+        self.assertTrue(all(choice["description"] for choice in ON_STORY_QUESTION["choices"]))
 
     def test_clean_items_and_reanalysis_policy(self) -> None:
         """List normalization deduplicates case-insensitively and re-analysis follows identity and Jaccard."""

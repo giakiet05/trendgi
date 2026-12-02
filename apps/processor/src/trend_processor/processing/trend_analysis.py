@@ -26,8 +26,11 @@ from trend_processor.processing.topic_analysis import (
 # Retries of one LLM call on connection errors, timeouts, 429 and 5xx; a backtest series once stopped on one drop.
 LLM_MAX_RETRIES = 6
 # v3: a trend keeps the story it was named after when it opened (ADR-0027).
-PROMPT_VERSION = "trend-analysis-v3"
-SCHEMA_VERSION = 1
+# v4 (ADR-0039): whether the evidence still follows the locked story is the Decisions question `on_story`,
+# no longer a sentence the Responses call writes into `summary`.
+PROMPT_VERSION = "trend-analysis-v4"
+SCHEMA_VERSION = 2
+ON_STORY_LEVELS = ("ON_STORY", "DRIFTED", "ABSORBED")
 SENTIMENT_LEVELS = ("POSITIVE", "NEUTRAL", "NEGATIVE")
 RISK_LEVELS = ("LOW", "MEDIUM", "HIGH")
 KEYWORDS_SHOWN = 10
@@ -69,6 +72,24 @@ TREND_QUESTIONS = [
     },
 ]
 
+# Asked only when the trend has a locked story (ADR-0027); before that there is no story to follow.
+ON_STORY_QUESTION = {
+    "type": "choice",
+    "name": "on_story",
+    "instructions": (
+        "The input describes a Vietnamese social media trend with a locked trend story: the story it was named after "
+        "when it opened. Judge whether the current evidence posts still follow that locked story. New developments, "
+        "reactions and follow-ups of the same story still count as following it."
+    ),
+    "choices": [
+        {"value": "ON_STORY", "description": "Most evidence posts are about the locked story or its developments."},
+        {"value": "DRIFTED", "description": "The posts are now mainly about a different story; the locked story is barely present."},
+        {"value": "ABSORBED", "description": (
+            "The locked story is still present but only as a minor part of a broader subject, as if it was merged into a "
+            "wider topic of the same kind.")},
+    ],
+}
+
 TREND_INSTRUCTIONS = (
     "You analyze trending topics on Vietnamese social media for communications and public-opinion analysts. "
     "Read the topic context, surge metrics, and chronological evidence posts, then write in Vietnamese: "
@@ -79,8 +100,7 @@ TREND_INSTRUCTIONS = (
     "and `recommendations`, two to four practical monitoring or communication actions for analysts. "
     "When a locked trend story is given, the trend is that story: return the locked title unchanged as `title`, "
     "and write `summary` and `key_events` about how that story has developed since the trend opened. "
-    "If the evidence posts no longer concern the locked story, say so plainly in `summary` instead of describing "
-    "the new subject as the trend. "
+    "Write only what the evidence says about that story; whether the evidence still follows it is judged separately. "
     "Rely strictly on the provided evidence; do not invent facts, dates, or names."
 )
 
@@ -160,6 +180,8 @@ class TrendAnalyzerResult:
     sentiment: Judgement
     risk: Judgement
     usage: dict[str, int]
+    # None when the trend had no locked story, so the question was not asked.
+    on_story: Judgement | None = None
 
 
 class TrendAnalyzer(Protocol):
@@ -273,7 +295,8 @@ class OpenAITrendAnalyzer:
 
         client = self._get_client()
         evidence = render_trend_evidence(trend)
-        decision = client.decisions.create(model=self._settings.model, input=evidence, questions=TREND_QUESTIONS)
+        questions = [*TREND_QUESTIONS, ON_STORY_QUESTION] if trend.identity else TREND_QUESTIONS
+        decision = client.decisions.create(model=self._settings.model, input=evidence, questions=questions)
         answers = {answer.name: answer for answer in decision.answers}
         # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
         response = client.responses.parse(
@@ -297,6 +320,7 @@ class OpenAITrendAnalyzer:
             sentiment=judgement_from(answers.get("sentiment")),
             risk=judgement_from(answers.get("risk")),
             usage=sum_usage(decision.usage, response.usage),
+            on_story=judgement_from(answers.get("on_story")) if trend.identity else None,
         )
 
     @staticmethod

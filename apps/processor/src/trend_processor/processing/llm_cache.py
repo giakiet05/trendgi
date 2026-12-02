@@ -110,7 +110,8 @@ def encode_trend(result: TrendAnalyzerResult) -> dict | None:
         Storable mapping, or None when the answer is incomplete or refused and must not be reused.
     """
 
-    if not _complete([result.description_status, result.sentiment.status, result.risk.status]):
+    on_story = [result.on_story.status] if result.on_story is not None else []
+    if not _complete([result.description_status, result.sentiment.status, result.risk.status, *on_story]):
         return None
     data = asdict(result)
     for name in ("key_events", "entities", "recommendations"):
@@ -133,6 +134,7 @@ def decode_trend(data: Mapping[str, object]) -> TrendAnalyzerResult:
         key_events=tuple(data.get("key_events") or ()), entities=tuple(data.get("entities") or ()),
         recommendations=tuple(data.get("recommendations") or ()), incomplete_reason=data.get("incomplete_reason"),
         sentiment=_judgement(data["sentiment"]), risk=_judgement(data["risk"]), usage=dict(ZERO_USAGE),
+        on_story=_judgement(data["on_story"]) if data.get("on_story") else None,
     )
 
 
@@ -143,13 +145,15 @@ def encode_review(result: ReviewResult) -> dict | None:
         result: Reviewer outcome.
 
     Returns:
-        Storable mapping, or None when the review was refused or incomplete and must not be reused.
+        Storable mapping, or None when the verdict was refused or the reason is missing, so it must not be reused.
     """
 
-    if result.status != "OK":
+    if result.status != "OK" or result.reason_status != "OK":
         return None
     return {"status": result.status, "decision": result.decision, "score": result.score, "reason": result.reason,
-            "flags": dict(result.flags)}
+            "flags": dict(result.flags), "approve_probability": result.approve_probability,
+            "flag_probabilities": dict(result.flag_probabilities), "judgement_status": dict(result.judgement_status),
+            "reason_status": result.reason_status}
 
 
 def decode_review(data: Mapping[str, object]) -> ReviewResult:
@@ -163,7 +167,9 @@ def decode_review(data: Mapping[str, object]) -> ReviewResult:
     """
 
     return ReviewResult(status=data["status"], decision=data.get("decision"), score=data.get("score"), reason=data.get("reason"),
-                        flags=dict(data.get("flags") or {}), usage=dict(ZERO_USAGE))
+                        flags=dict(data.get("flags") or {}), usage=dict(ZERO_USAGE), approve_probability=data.get("approve_probability"),
+                        flag_probabilities=dict(data.get("flag_probabilities") or {}),
+                        judgement_status=dict(data.get("judgement_status") or {}), reason_status=data.get("reason_status"))
 
 
 class AnalysisCache:

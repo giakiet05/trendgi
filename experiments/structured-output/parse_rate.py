@@ -86,8 +86,11 @@ def call_outcomes(record: Mapping[str, object], site: Site) -> list[tuple[str, s
 
     outcomes = [(f"{site.step} responses", str(record.get("description_status") or "MISSING"), record.get("incomplete_reason"))]
     statuses = record.get("judgement_status") or {}
-    for question, field in site.judgements.items():
-        status = statuses.get(question) or ("OK" if record.get(field) is not None else "REFUSED")
+    # Stored statuses list every question actually asked (`on_story` only for trends with a locked story).
+    questions = list(dict.fromkeys([*site.judgements, *statuses])) if statuses else list(site.judgements)
+    for question in questions:
+        field = site.judgements.get(question)
+        status = statuses.get(question) or ("OK" if field and record.get(field) is not None else "REFUSED")
         outcomes.append((f"{site.step} decisions.{question}", str(status), None))
     return outcomes
 

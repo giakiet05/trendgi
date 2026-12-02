@@ -58,10 +58,11 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
         run_id: Run that produced the analysis.
 
     Returns:
-        Document stored on `trends.analysis`; refused sentiment or risk stays None.
+        Document stored on `trends.analysis`; refused sentiment or risk stays None, and `on_story` is None when the
+        trend had no locked story (the question is only asked then) or the answer was refused.
     """
 
-    sentiment_j, risk_j = result.sentiment, result.risk
+    sentiment_j, risk_j, on_story_j = result.sentiment, result.risk, result.on_story
     sentiment = None
     if sentiment_j.status == "OK":
         sentiment = {
@@ -81,7 +82,10 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
         "sentiment_choice": sentiment_j.choice,
         "risk": risk_j.choice,
         "risk_probabilities": risk_j.probabilities,
-        "judgement_status": {"sentiment": sentiment_j.status, "risk": risk_j.status},
+        "on_story": on_story_j.choice if on_story_j else None,
+        "on_story_probabilities": on_story_j.probabilities if on_story_j else {},
+        "judgement_status": {"sentiment": sentiment_j.status, "risk": risk_j.status,
+                             **({"on_story": on_story_j.status} if on_story_j else {})},
         "identity_key": identity.key,
         "model": identity.model,
         "reasoning_effort": identity.reasoning_effort,
@@ -130,7 +134,7 @@ def trend_history_record(trend: dict, stored: dict, *, model_title: str | None, 
 
     # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
     keep = ("title", "summary", "key_events", "entities", "description_status", "incomplete_reason", "judgement_status",
-            "sentiment_choice", "risk", "identity_key", "model", "prompt_version", "identity_locked_run_id", "generated_at", "usage")
+            "sentiment_choice", "risk", "on_story", "identity_key", "model", "prompt_version", "identity_locked_run_id", "generated_at", "usage")
     return {"trend_id": trend["_id"], "topic_id": trend.get("topic_id"), "run_id": run_id, "evaluated_at": evaluated_at,
             "namespace": namespace, "reason": reason, "status": trend.get("status"), "model_title": model_title,
             **{key: stored.get(key) for key in keep}}

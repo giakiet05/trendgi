@@ -10,6 +10,7 @@ from openai.lib._pydantic import to_strict_json_schema
 from openai.types.decision import Decision
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import (
+    DESCRIBE_INSTRUCTIONS,
     QUESTIONS,
     AnalyzerIdentity,
     AnalyzerResult,
@@ -224,10 +225,32 @@ class PolicyTests(unittest.TestCase):
         stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
         self.assertIsNone(stored["flagged"])
         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
-                         (self.identity.key, "r", "topic-analysis-v5"))
+                         (self.identity.key, "r", "topic-analysis-v6"))
         for noise_scope in ("NOISE", "COMMERCIAL", "CHITCHAT"):
             noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
             self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
+
+    def test_flagged_topics_keep_no_lists(self) -> None:
+        """Decisions, not the description prompt, decide that a flagged topic keeps no key points or queries (ADR-0039)."""
+
+        def result(coherence: Judgement, scope: str = "EVENT") -> AnalyzerResult:
+            return AnalyzerResult("OK", "Tên", "Tóm tắt", None, coherence, Judgement("OK", scope, 0.9, {scope: 0.9}), {},
+                                  ("bão yagi",), ("Ý chính",))
+
+        incoherent = Judgement("OK", "INCOHERENT", 0.7, {"INCOHERENT": 0.7})
+        coherent = Judgement("OK", "COHERENT", 0.9, {"INCOHERENT": 0.02})
+        for flagged in (result(incoherent), result(coherent, "NOISE")):
+            stored = analysis_document(flagged, self.identity, run_id="r", flag_min=0.5)
+            self.assertEqual((stored["flagged"], stored["key_points"], stored["search_queries"]), (True, [], []))
+        for kept in (result(coherent), result(Judgement("REFUSED"))):
+            stored = analysis_document(kept, self.identity, run_id="r", flag_min=0.5)
+            self.assertEqual((stored["key_points"], stored["search_queries"]), (["Ý chính"], ["bão yagi"]))
+
+    def test_description_prompt_does_not_judge_coherence(self) -> None:
+        """The Responses instructions only ask for writing; coherence is the Decisions question."""
+
+        self.assertNotIn("no shared subject", DESCRIBE_INSTRUCTIONS)
+        self.assertNotIn("empty list", DESCRIBE_INSTRUCTIONS)
 
     def test_only_coherent_unflagged_events_propose_keywords(self) -> None:
         """Proposals need COHERENT, flagged exactly False, scope EVENT and at least one query."""
