@@ -318,6 +318,8 @@ def guard_merged_clusters(
     recency: Mapping[str, str],
     min_items: int,
     min_share: float,
+    trending: Set[str] = frozenset(),
+    trend_min_items: int = 0,
 ) -> dict[int, dict[str, str]]:
     """Find clusters that merge two or more live topics and hand their old items back (v0.7 T5, ADR-0026).
 
@@ -325,35 +327,55 @@ def guard_merged_clusters(
     to one topic and the other topic loses its items. Each item belongs to its owner: the most recent
     topic that held it. A topic last seen days ago still lists items that moved on since, and counting
     those would let stale topics claim clusters and come back to life. A cluster counts as a merge when
-    at least two topics each own `min_items` of its items and `min_share` of the cluster. Their items go
-    back to them; every other item of the cluster follows `chosen`.
+    at least two topics each qualify: they own `min_items` of its items and `min_share` of the cluster,
+    or (plan v0.9 section 3.5) they carry an open trend and own `trend_min_items` of its items, whatever
+    their share. A trending topic that qualifies and lost the cluster is handed its items back even when
+    it is the only one that qualifies. Their items go back to them; every other item of the cluster
+    follows `chosen`.
+
+    The trend rule exists because a broad container topic (traffic accidents, labour) swallows an event
+    that is trending: the event is a small share of the merged cluster, so the share rule never fires and
+    the trend is left on a topic with no items (bt-66k-v08-notx-r2, 03/11 23:00: the plane-crash topic carrying
+    the Learjet trend owned 173 of 608 items, 0.28, and lost them to the traffic topic).
 
     Args:
         cluster_items: Content item IDs per cluster label of this run.
         topic_items: Content item IDs per candidate topic at its latest appearance before this run.
         chosen: Topic per cluster label from matching (existing or new topic ID).
         recency: Sortable key of each topic's latest appearance (later sorts higher; ties: topic ID).
-        min_items: Minimum items of a topic in the cluster; 0 disables the guard.
+        min_items: Minimum items of a topic in the cluster; 0 disables the share rule.
         min_share: Minimum share of the cluster's items from that topic, in (0, 1].
+        trending: Topics with an open trend before this run.
+        trend_min_items: Minimum items of a trending topic in the cluster; 0 disables the trend rule.
 
     Returns:
         For each guarded cluster label, the topic of each item that goes back to a merged topic other
         than the chosen one; clusters not guarded are absent.
     """
 
-    if min_items <= 0:
+    if min_items <= 0 and (trend_min_items <= 0 or not trending):
         return {}
     owner = item_owners(topic_items, recency)
     guarded: dict[int, dict[str, str]] = {}
+
+    def qualifies(topic_id: str, count: int, size: int) -> bool:
+        """Return True when a topic's items in a cluster are enough to count it as merged there."""
+
+        if min_items > 0 and count >= min_items and count / size >= min_share:
+            return True
+        return trend_min_items > 0 and topic_id in trending and count >= trend_min_items
+
     for label in sorted(cluster_items):
         items = cluster_items[label]
         if not items:
             continue
         counts = Counter(owner[item] for item in items if item in owner)
-        merged = {topic_id for topic_id, count in counts.items() if count >= min_items and count / len(items) >= min_share}
-        if len(merged) < 2:
-            continue
+        merged = {topic_id for topic_id, count in counts.items() if qualifies(topic_id, count, len(items))}
         target = chosen[label]
+        # A trending topic that lost the cluster takes its items back even when nothing else qualifies:
+        # the topic that won may be a container far below min_items (or the share rule may be off).
+        if len(merged) < 2 and not (merged - {target}) & trending:
+            continue
         moved = {item: owner[item] for item in sorted(items) if owner.get(item) in merged and owner[item] != target}
         if moved:
             guarded[label] = moved

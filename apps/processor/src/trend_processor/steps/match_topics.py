@@ -25,6 +25,7 @@ from trend_processor.processing.topic_status import status_filters
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
+from trend_processor.steps.evaluate_trends import trends_before_run
 from trend_processor.storage.mongo import ITEMS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
@@ -135,23 +136,29 @@ def match_run(db: Database, clusters: list[dict], documents: list[EligibleDocume
 
 
 def guard_run(db: Database, clusters: list[dict], documents: list[EligibleDocument], candidates: list[CandidateTopic],
-              matches: list[Match], params: ProcessingParameters) -> dict[int, dict[str, str]]:
-    """Apply the merge guard (`topic_guard_min_items`, shared_items mode only) to this run's matches.
+              matches: list[Match], params: ProcessingParameters, run_id: str) -> dict[int, dict[str, str]]:
+    """Apply the merge guard (`topic_guard_min_items`, `topic_guard_trend_min_items`; shared_items only) to this run's matches.
 
     Args:
-        db: Processor database (read for previous members).
+        db: Processor database (read for previous members and, with the trend rule, open trends).
         clusters: Run clusters with `members` (document IDs).
         documents: Kept documents of the run.
         candidates: Candidate topics.
         matches: Matching decisions, one per cluster.
         params: Run parameters.
+        run_id: Current run; open trends are read as they were before it.
 
     Returns:
         Topic per handed-back content item, per guarded cluster label; empty when the guard is off.
     """
 
-    if params.topic_match_mode != "shared_items" or params.topic_guard_min_items <= 0:
+    if params.topic_match_mode != "shared_items" or (params.topic_guard_min_items <= 0 and params.topic_guard_trend_min_items <= 0):
         return {}
+    trending: set[str] = set()
+    if params.topic_guard_trend_min_items > 0:
+        # Trends this run has not evaluated yet, or their state before it on a retry (plan v0.9 section 3.5).
+        open_by_topic, _closed, _ended = trends_before_run(db, run_id, params.topic_namespace)
+        trending = set(open_by_topic)
     item_of = {document.id: document.content_item_id for document in documents}
     cluster_items = {cluster["label"]: {item_of[document_id] for document_id in cluster["members"] if document_id in item_of}
                      for cluster in clusters}
@@ -159,7 +166,8 @@ def guard_run(db: Database, clusters: list[dict], documents: list[EligibleDocume
     recency = {candidate.id: candidate.member_run_id for candidate in candidates if candidate.member_run_id}
     return guard_merged_clusters(cluster_items, topic_members(db, candidates), {match.label: match.topic_id for match in matches},
                                  recency=recency, min_items=params.topic_guard_min_items,
-                                 min_share=params.topic_guard_min_share)
+                                 min_share=params.topic_guard_min_share, trending=trending,
+                                 trend_min_items=params.topic_guard_trend_min_items)
 
 
 def guard_evidence(clusters: list[dict], documents: list[EligibleDocument], assigned: dict[str, str]) -> dict[str, dict]:
@@ -332,7 +340,7 @@ class MatchTopicsStep:
             documents = selected_documents(db, run_id, kept_only=True, with_text=False)
             candidates = candidate_topics(db, identity_key=identity.key, evaluated_at=evaluated_at, run_id=run_id, params=params)
             matches = match_run(db, clusters, documents, candidates, params, run_id)
-            guarded = guard_run(db, clusters, documents, candidates, matches, params)
+            guarded = guard_run(db, clusters, documents, candidates, matches, params, run_id)
             context.checkpoint()
             described = self._describe_guarded(db, run_id, vector_key(identity.key, params.compose_recipe), clusters, documents,
                                                matches, guarded)

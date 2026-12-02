@@ -42,6 +42,9 @@ type ProcessingConfig struct {
 	// nil or 0 leaves the guard off; nil TopicGuardMinShare leaves the worker default (0.3).
 	TopicGuardMinItems *int64
 	TopicGuardMinShare *float64
+	// TopicGuardTrendMinItems lets a topic with an open trend reclaim at least this many of its items from a
+	// cluster another topic took, whatever their share (plan v0.9 3.5); nil or 0 leaves the rule off.
+	TopicGuardTrendMinItems *int64
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
@@ -287,6 +290,14 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			p.fail(fmt.Errorf("PROCESSING_TOPIC_GUARD_MIN_SHARE must be a number in (0, 1]: %q", raw))
 		} else {
 			cfg.TopicGuardMinShare = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_TREND_MIN_ITEMS", ""); raw != "" {
+		value, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || value < 0 || value > 5000 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_GUARD_TREND_MIN_ITEMS must be a whole number in [0, 5000]: %q", raw))
+		} else {
+			cfg.TopicGuardTrendMinItems = &value
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_DETECTION_GENERAL_END_ANALYSES", ""); raw != "" {

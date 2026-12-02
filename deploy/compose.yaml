@@ -72,6 +72,8 @@ x-processing-environment: &processing-environment
   # Merge guard (v0.7 T5, ADR-0026): backtests bt-66k-v07r5/r6 cut swallowed topics by ~30% at 30 posts / 0.3.
   PROCESSING_TOPIC_GUARD_MIN_ITEMS: "30"
   PROCESSING_TOPIC_GUARD_MIN_SHARE: "0.3"
+  # Trend rule of the merge guard (plan v0.9 3.5); 0 leaves it off until a value is chosen.
+  PROCESSING_TOPIC_GUARD_TREND_MIN_ITEMS: "0"
   # Encoder profile seeded into the processing configuration (trend_contracts/embedding_profiles.json);
   # change it later in the dashboard form. Empty leaves the worker default.
   PROCESSING_EMBEDDING_PROFILE: "e5-large"

@@ -56,7 +56,7 @@ func TestProcessingLoadsExplicitValues(t *testing.T) {
 	if cfg.QueryRelevanceMin != nil {
 		t.Fatalf("query relevance gate must be off when unset: %v", *cfg.QueryRelevanceMin)
 	}
-	if cfg.TopicJoinMinOverlap != nil || cfg.TopicJoinMinCos != nil || cfg.Detection.GeneralEndAnalyses != 0 || cfg.TopicGuardMinItems != nil || cfg.TopicGuardMinShare != nil {
+	if cfg.TopicJoinMinOverlap != nil || cfg.TopicJoinMinCos != nil || cfg.Detection.GeneralEndAnalyses != 0 || cfg.TopicGuardMinItems != nil || cfg.TopicGuardMinShare != nil || cfg.TopicGuardTrendMinItems != nil {
 		t.Fatalf("split join and GENERAL streak must be unset by default: %+v", cfg)
 	}
 	want := DetectionConfig{ZThreshold: 3, MinItems: 10, MinChannels: 3, BaselineDays: 3, MinBaselineTotal: 50, BaselineMode: "share",
@@ -155,6 +155,7 @@ func TestProcessingLoadsSplitJoinAndGeneralStreak(t *testing.T) {
 	env["PROCESSING_TOPIC_JOIN_MIN_OVERLAP"], env["PROCESSING_TOPIC_JOIN_MIN_COS"] = "0.5", "0.5"
 	env["PROCESSING_DETECTION_GENERAL_END_ANALYSES"] = "2"
 	env["PROCESSING_TOPIC_GUARD_MIN_ITEMS"], env["PROCESSING_TOPIC_GUARD_MIN_SHARE"] = "30", "0.3"
+	env["PROCESSING_TOPIC_GUARD_TREND_MIN_ITEMS"] = "10"
 	cfg, err := loadProcessing(lookupFrom(env))
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -165,8 +166,12 @@ func TestProcessingLoadsSplitJoinAndGeneralStreak(t *testing.T) {
 	if cfg.TopicGuardMinItems == nil || *cfg.TopicGuardMinItems != 30 || cfg.TopicGuardMinShare == nil || *cfg.TopicGuardMinShare != 0.3 {
 		t.Fatalf("guard = %v %v", cfg.TopicGuardMinItems, cfg.TopicGuardMinShare)
 	}
+	if cfg.TopicGuardTrendMinItems == nil || *cfg.TopicGuardTrendMinItems != 10 {
+		t.Fatalf("guard trend = %v", cfg.TopicGuardTrendMinItems)
+	}
 	for key, value := range map[string]string{"PROCESSING_TOPIC_JOIN_MIN_OVERLAP": "1.5", "PROCESSING_TOPIC_JOIN_MIN_COS": "x",
-		"PROCESSING_DETECTION_GENERAL_END_ANALYSES": "0", "PROCESSING_TOPIC_GUARD_MIN_ITEMS": "-1", "PROCESSING_TOPIC_GUARD_MIN_SHARE": "0"} {
+		"PROCESSING_DETECTION_GENERAL_END_ANALYSES": "0", "PROCESSING_TOPIC_GUARD_MIN_ITEMS": "-1", "PROCESSING_TOPIC_GUARD_MIN_SHARE": "0",
+		"PROCESSING_TOPIC_GUARD_TREND_MIN_ITEMS": "5001"} {
 		bad := processingEnv()
 		bad[key] = value
 		if _, err := loadProcessing(lookupFrom(bad)); err == nil || !strings.Contains(err.Error(), key) {

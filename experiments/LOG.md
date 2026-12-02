@@ -109,6 +109,17 @@ Script và cách đọc: [structured-output/README.md](structured-output/README.
 | 02/12/2026 | local, `bt-66k-v08-episode` | ANALYZE_TOPICS / ANALYZE_TRENDS | 557 / 50 | 557 / 50 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
 | 02/12/2026 | homeserver live (v0.8.1, 41 run) | ANALYZE_TOPICS | 96 | 96 | 0 | 0 | 100% | [json](structured-output/results/homeserver.json) |
 
+## Merge guard theo trend (plan v0.9 3.5)
+
+Replay MATCH_TOPICS ở mức từng bài trên cụm đã lưu của `bt-66k-v08-notx-r2`, không gọi LLM; baseline replay khớp 99,21% assignment đã lưu. Trend mở lấy từ series gốc nên không đo phát hiện trend và dương tính giả. Chi tiết ở [topic-rematch](topic-rematch/README.md).
+
+| Ngày | Cấu hình | Lượt trend mồ côi / 122 | % kỳ vọng đạt (42) | ARI | Ghi chú | Report |
+|---|---|---|---|---|---|---|
+| 02/12/2026 | baseline (guard 30 bài / 0,3) | 10 | 71,43% | 0,8339 | | [json](topic-rematch/results/bt-66k-v08-notx-r2.json) |
+| 02/12/2026 | A: `topic_guard_min_share` 0,2 | 10 | 71,43% | 0,8357 | không cứu trend nào | [json](topic-rematch/results/bt-66k-v08-notx-r2.json) |
+| 02/12/2026 | C: `topic_guard_trend_min_items` 10 | 2 | 71,43% | 0,8359 | `a2` purity −0,05, `laos` coverage −0,04, không tiêu chí nào trượt | [json](topic-rematch/results/bt-66k-v08-notx-r2.json) |
+| 02/12/2026 | C: `topic_guard_trend_min_items` 20 | 6 | 71,43% | 0,8357 | | [json](topic-rematch/results/bt-66k-v08-notx-r2.json) |
+
 ## Chất lượng analysis (plan v0.9 3.4)
 
 Script, cách đọc và chi tiết: [analysis-judge/README.md](analysis-judge/README.md). Check tất định theo reference card của 14 trend (card còn là nháp chờ Kiệt duyệt), chưa có điểm judge.
