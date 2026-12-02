@@ -171,6 +171,94 @@ Chấm bằng `evaluate_trends.py` trên cả chuỗi (42 tiêu chí, không có
 - Khác biệt có thể có lợi cho live: vòng keyword. Topic sinh search query, scraper cào thêm, nên live có thể có nhiều bài ECCO hơn corpus đóng băng.
 - **Chưa kiểm chứng:** chạy backtest với điều kiện `collected_at ≤ T` (cần sửa SELECT), và đo mật độ bài mỗi cửa sổ trên homeserver (cần Kiệt cho phép).
 
-## Bước tiếp (đang chạy)
+## 5. Chuỗi đầy đủ: `min_cluster_size` 100 / 75 / 60 / 50 × 3 seed (02/12)
 
-[scripts/run_mcs_full.sh](scripts/run_mcs_full.sh): `min_cluster_size` 100 / 75 / 60 / 50 × seed 42 / 43 / 44. Mỗi chuỗi đủ 59 run (20/10 17:00 → 04/11 05:00), có `lab evaluate` và chấm có phát hiện. Kết quả sẽ bổ sung vào báo cáo này.
+### Cách chạy
+
+[scripts/run_mcs_full.sh](scripts/run_mcs_full.sh). Mỗi chuỗi:
+- 59 run, mỗi 6 giờ, từ 20/10 17:00 tới 04/11 05:00 UTC; base `01a21817` + recipe `v3`; namespace riêng;
+- `processor lab evaluate` (EVALUATE_TRENDS, **không gọi LLM**);
+- chấm bằng `evaluate_trends.py` có phát hiện (55 tiêu chí).
+
+Chạy song song theo seed: 3 tiến trình, mỗi tiến trình chạy mcs 100 → 75 → 60 → 50. Mất khoảng 65 phút cho 12 chuỗi.
+
+Không có analysis nên các gate coherence/scope mặc định cho qua. Dương tính giả vì vậy cao hơn pipeline thật, nhưng cả 4 cấu hình chịu cùng điều kiện.
+
+### Kết quả tổng
+
+| Cấu hình | % kỳ vọng đạt (s42 / s43 / s44) | Trung bình | Nhãn đạt đủ | ARI | Dương tính giả | Cụm mỗi run (20 run cuối) |
+|---|---|---|---|---|---|---|
+| mcs 100 | 67,27 / 65,45 / 67,27 | 66,66 | 4 / 4 / 4 | 0,70 / 0,61 / 0,71 | 10 / 11 / 10 | 34–36 |
+| mcs 75 | 61,82 / 69,09 / 63,64 | 64,85 | 4 / 4 / 4 | 0,72 / 0,69 / 0,59 | 12 / 16 / 12 | 46–47 |
+| mcs 60 | 60,00 / 63,64 / 63,64 | 62,43 | 4 / 4 / 3 | 0,65 / 0,69 / 0,71 | 14 / 15 / 17 | 55–57 |
+| **mcs 50** | 70,91 / 70,91 / 65,45 | **69,09** | 4 / 4 / 4 | 0,69 / 0,68 / 0,61 | **19 / 20 / 17** | 65–68 |
+
+Theo luật X = 5 điểm, Y = 2 dương tính giả, **không cấu hình nào đạt**:
+- mcs 50 chỉ hơn mốc 2,4 điểm;
+- dương tính giả tăng 7–9 (trend mở trên nhiều cụm nhỏ hơn).
+
+Quan hệ không đơn điệu: 75 và 60 còn thua mốc.
+
+### ECCO theo từng run (bài ECCO / cỡ cụm)
+
+| Run (UTC) | mcs 100, s42 | mcs 50, s42 | mcs 50, s43 | mcs 50, s44 |
+|---|---|---|---|---|
+| 03/11 05:00 | 20 outlier | 19 outlier | 20/105 | 20/129 |
+| 03/11 11:00 | 26/3018 | 26/67 | 26/97 | 26/95 |
+| 03/11 17:00 | 39/349 | 32/59 | 37/74 | 32/71 |
+| 03/11 23:00 | 39/366 | 32/70 | 37/64 | 32/70 |
+| 04/11 05:00 | 40/344 | 33/85 | 38/77 | 33/84 |
+
+- Ở mcs 50, cả 3 seed đều cho ECCO cụm riêng từ 03/11 11:00 (27–39% bài ECCO), và ECCO chiếm khoảng một nửa từ 03/11 17:00 (43–58%).
+- ECCO purity cả chuỗi: mcs 100 là 0,02–0,03; mcs 60 là 0,37–0,43; mcs 50 là 0,37–0,43.
+
+**Phát hiện ECCO không sớm hơn:**
+- trend mở lúc 03/11 05:00 hoặc 11:00 ở mọi cấu hình có phát hiện;
+- lúc mở, ECCO mới chiếm 15–37% topic (mcs 50: 63–127 bài có nhãn).
+
+Tính từ bài ECCO đầu tiên (02/11 12:44Z), mở trend sau khoảng 16–22 giờ. Báo cáo ghi trễ 36–42 giờ vì onset trong kỳ vọng đặt sai.
+
+### Từng nhãn (coverage / purity / số mảnh, s42 · s43 · s44)
+
+| Nhãn | mcs 100 | mcs 50 |
+|---|---|---|
+| organ_donation | 0,93/0,90/1 · 0,92/0,90/1 · 0,93/0,71/1 | 0,92/0,89/1 · 0,92/0,90/1 · 0,92/0,90/1 |
+| bigbang | 0,65/0,77/1 · 0,48/0,77/3 · 0,68/0,67/1 | 0,60/0,91/1 · 0,58/0,89/2 · 0,43/0,86/2 |
+| olympia | 0,93/0,86/1 · 0,92/0,87/1 · 0,80/0,91/2 | 0,96/0,78/1 · 0,95/0,72/1 · 0,97/0,73/1 |
+| halloween | 0,89/0,85/1 (cả 3 seed) | 0,93/0,85/1 (cả 3 seed) |
+| quan_nha_haha | 0,22/0,32/2 · 0,20/0,25/3 · 0,37/0,26/2 | **0,42/0,96/2 · 0,42/0,93/2 · 0,43/0,95/2** |
+| a2_prison_escape | 0,57/0,07/2 · 0,48/0,06/2 · 0,50/0,06/2 | 0,37/0,79/3 · 0,67/0,11/2 · 0,48/0,48/3 |
+| ecco | 0,70/0,03/2 · 0,95/0,02/1 · 0,81/0,03/1 | 0,67/0,42/2 · 0,76/0,43/2 · 0,67/0,37/2 |
+| iphone_duo, shark_binh_trial, binance_hack, france_unrest, california_fitness | gần như không đổi | gần như không đổi |
+
+Số đầy đủ của từng chuỗi nằm trong `experiments/lab/runs/mcs*-s*/trend-report-detect.json`.
+
+## Kết luận sau chuỗi đầy đủ
+
+- **mcs 50 làm đúng việc tách sự kiện nhỏ, ổn định qua 3 seed:**
+  - ECCO có cụm riêng;
+  - Quán Nhà Haha từ purity 0,3 lên 0,95;
+  - trend lớn giữ: hiến tạng, Olympia, Halloween, biểu tình Pháp vẫn 1 mảnh.
+- **Nhưng mcs 50 không qua luật chọn:**
+  - +2,4 điểm, dưới ngưỡng 5;
+  - dương tính giả +7–9;
+  - số cụm khoảng gấp đôi, nên số topic phải phân tích và tiền LLM cũng tăng.
+- **mcs 50 không làm ECCO được phát hiện sớm hơn.** Lúc trend mở (03/11 05:00–11:00), cụm vẫn lẫn nhiều bài khác. Muốn có cụm ECCO ngay ở 03/11 05:00 thì phải xuống khoảng 30 (chuỗi ngắn), mà mức đó làm vỡ topic lớn.
+- **Khác biệt giữa chuỗi ngắn và chuỗi đầy đủ:** chuỗi ngắn (9 run, 1 seed) cho mcs 50 hơn mốc 4,8 điểm; chuỗi đầy đủ 3 seed chỉ còn 2,4. Kết luận theo 1 seed trên chuỗi ngắn bị lạc quan.
+
+## Khối lượng backtest tăng dần, khác live
+
+| Ngày (VN) | 13–18/10 | 22/10 | 26/10 | 30/10 | 01/11 | 03/11 |
+|---|---|---|---|---|---|---|
+| Bài/ngày | 420–540 | 1.311 | 1.659 | 2.587 | 3.723 | 5.690 |
+
+| Run (UTC) | 20/10 17:00 | 26/10 17:00 | 01/11 17:00 | 03/11 17:00 |
+|---|---|---|---|---|
+| Bài đem gom cụm | 3.004 | 7.147 | 13.847 | 19.900 |
+
+- Khối lượng tăng khoảng 12 lần trong 3 tuần. Đây là dấu vết của cách thu corpus (cào dồn khoảng 03–04/11, bài cũ lấy được ít), không phải mạng xã hội ồn hơn.
+- Live chạy theo lịch nên số bài mỗi ngày gần như đều (Kiệt nhận định, chưa đo trên homeserver).
+- Hệ quả:
+  - cùng `min_cluster_size` mà nghĩa khác hẳn giữa đầu series (topic cần 3% cửa sổ) và cuối series (0,5%);
+  - ECCO nổ đúng lúc cửa sổ đông nhất.
+- **Kiểm chứng đề xuất:** biến thể backtest khối lượng phẳng. Lấy mẫu con ngày đông xuống mức cố định (ví dụ 1.500 bài/ngày), giữ mọi bài có nhãn trend, rồi chạy lại các cấu hình.

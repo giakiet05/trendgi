@@ -127,7 +127,7 @@ Hàng đã lưu và hàng replay khác evidence, không so trực tiếp. Topic 
 
 ## Sự kiện nhỏ bị gộp: ca ECCO (plan v0.9 3.4, 3.5)
 
-Chi tiết và kết luận: [lab/reports/ecco-small-events/REPORT.md](lab/reports/ecco-small-events/REPORT.md). Chuỗi lab 9 run (02/11 05:00 → 04/11 05:00 UTC), seed 42, base `01a21817` + recipe `v3`, không phát hiện trend (42 tiêu chí). Kết luận: burst pass làm tệ hơn; `min_cluster_size` 50 cho ECCO cụm riêng mà giữ trend lớn. Chờ xác nhận 3 seed trên chuỗi đầy đủ.
+Chi tiết và kết luận: [lab/reports/ecco-small-events/REPORT.md](lab/reports/ecco-small-events/REPORT.md). Chuỗi lab 9 run (02/11 05:00 → 04/11 05:00 UTC), seed 42, base `01a21817` + recipe `v3`, không phát hiện trend (42 tiêu chí). Kết luận: burst pass làm tệ hơn; `min_cluster_size` 50 cho ECCO cụm riêng mà giữ trend lớn. Chuỗi đầy đủ 3 seed (bảng dưới): mcs 50 không qua luật chọn.
 
 | Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ECCO purity | Report |
 |---|---|---|---|---|---|---|---|
@@ -136,6 +136,17 @@ Chi tiết và kết luận: [lab/reports/ecco-small-events/REPORT.md](lab/repor
 | 02/12/2026 | `ecco-burst24` | burst, cửa sổ 24h, α 0,005 | 61,90 | 2/14 | 0,649 | 0,50 | [json](lab/runs/ecco-burst24/trend-report.json) |
 | 02/12/2026 | `ecco-mcs50` | mcs 50 | 73,81 | 5/14 | 0,858 | 0,42 | [json](lab/runs/ecco-mcs50/trend-report.json) |
 | 02/12/2026 | `ecco-mcs30` | mcs 30 | 71,43 | 4/14 | 0,773 | 0,44 | [json](lab/runs/ecco-mcs30/trend-report.json) |
+
+Chuỗi đầy đủ (59 run, 20/10 17:00 → 04/11 05:00 UTC), 3 seed, có phát hiện trend không LLM (55 tiêu chí). Trung bình 3 seed; dương tính giả là tổng mỗi seed.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | ARI | Dương tính giả | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `mcs100-s42/43/44` | mốc | 66,66 | 0,61–0,71 | 10 / 11 / 10 | 0,02–0,03 | [s42](lab/runs/mcs100-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs75-s42/43/44` | mcs 75 | 64,85 | 0,59–0,72 | 12 / 16 / 12 | 0,02–0,10 | [s42](lab/runs/mcs75-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs60-s42/43/44` | mcs 60 | 62,43 | 0,65–0,71 | 14 / 15 / 17 | 0,37–0,46 | [s42](lab/runs/mcs60-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs50-s42/43/44` | mcs 50 | 69,09 | 0,61–0,69 | 19 / 20 / 17 | 0,37–0,43 | [s42](lab/runs/mcs50-s42/trend-report-detect.json) |
+
+Không cấu hình nào qua luật X = 5, Y = 2. mcs 50 tách ECCO và Quán Nhà Haha ổn định qua 3 seed nhưng dương tính giả tăng và ECCO không được phát hiện sớm hơn.
 
 ## Thí nghiệm trước v0.8
 
