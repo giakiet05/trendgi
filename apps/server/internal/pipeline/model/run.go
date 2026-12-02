@@ -429,6 +429,9 @@ type ProcessingParameters struct {
 	// nil or 0 items leaves it off, nil share leaves the worker default (0.3).
 	TopicGuardMinItems *int64   `bson:"topic_guard_min_items,omitempty" json:"topic_guard_min_items,omitempty"`
 	TopicGuardMinShare *float64 `bson:"topic_guard_min_share,omitempty" json:"topic_guard_min_share,omitempty"`
+	// TopicGuardTrendMinItems lets a topic with an open trend reclaim its posts from a cluster another topic
+	// took, whatever their share (plan v0.9 3.5); nil or 0 leaves the rule off.
+	TopicGuardTrendMinItems *int64 `bson:"topic_guard_trend_min_items,omitempty" json:"topic_guard_trend_min_items,omitempty"`
 	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.

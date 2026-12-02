@@ -244,6 +244,9 @@ class ProcessingParameters(Closed):
     # instead of giving the whole cluster to one topic; 0 disables the merge guard.
     topic_guard_min_items: int = Field(default=0, ge=0, strict=True)
     topic_guard_min_share: float = Field(default=0.3, gt=0, le=1)
+    # Merge guard trend rule (plan v0.9 section 3.5): a topic with an open trend that owns at least this many
+    # items of a cluster another topic took gets them back, whatever its share; 0 disables the rule.
+    topic_guard_trend_min_items: int = Field(default=0, ge=0, strict=True)
     # Separates topic spaces sharing one database (lab backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Named encoder from trend_contracts/embedding_profiles.json (plan v0.8 3.18); None keeps the worker default.
