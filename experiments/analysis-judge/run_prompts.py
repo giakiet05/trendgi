@@ -7,14 +7,16 @@ cache is bypassed and results go to a JSONL file only.
 
 - Trends run in naming mode (no locked story), the evidence a trend's opening analysis sees, because that is
   where the title is written.
-- Before any API call, each rebuilt input is rendered and compared with the dumped `rendered_evidence`; a
-  mismatch stops the run, so both prompt sides are guaranteed to read the same text.
+- Before any API call, each rebuilt input is compared with the dumped one; a mismatch stops the run, so every
+  prompt version reads the same posts and metrics (a new version may render them differently).
 - Item selection is deterministic: every trend, every topic that tracks a trend label, and a seeded sample of
   the other topics. Running another prompt version with the same arguments selects the same items.
 - The output file is appended to and items already in it are skipped, so a failed run resumes without paying
   twice.
 
-Run inside the processor container (it reads `OPENAI_API_KEY` and the `LLM_*` settings from its environment):
+Run inside the processor container (it reads `OPENAI_API_KEY` and the `LLM_*` settings from its environment).
+To run prompt code that is not in the image yet, copy the branch's `apps/processor/src` into the container and
+put it first on `PYTHONPATH`; each output line records the prompt version that produced it.
 
     docker cp experiments/analysis-judge/run_prompts.py deploy-processor-1:/tmp/judge/run_prompts.py
     docker exec -w /tmp/judge deploy-processor-1 python run_prompts.py --inputs inputs.jsonl \
@@ -121,26 +123,30 @@ class Runner:
 
     @staticmethod
     def prepare(record: Mapping[str, Any]) -> tuple[Any, str]:
-        """Rebuild one record's input and check it renders to the dumped evidence.
+        """Rebuild one record's input, check it equals the dumped one, and render it with the current prompt code.
+
+        The check compares inputs, not rendered text, so it holds for any prompt version: a new prompt may render
+        the same evidence differently, but it must read the same posts and metrics.
 
         Returns:
             The input and its rendered evidence.
 
         Raises:
-            ValueError: When the rebuilt input renders differently from the dump.
+            ValueError: When the rebuilt input differs from the dump.
         """
 
+        from dump_inputs import to_json
         from trend_processor.processing.topic_analysis import render_evidence
         from trend_processor.processing.trend_analysis import render_trend_evidence
 
         if record["kind"] == "topic":
-            built, expected = topic_input(record["input"]), record["rendered_evidence"]
+            built, expected = topic_input(record["input"]), dict(record["input"])
             rendered = render_evidence(built)
         else:
-            built, expected = trend_input(record["input"]), record["rendered_evidence_naming"]
+            built, expected = trend_input(record["input"]), {**record["input"], "identity": None}
             rendered = render_trend_evidence(built)
-        if rendered != expected:
-            raise ValueError(f"{record['kind']} {record['item_id']}: rebuilt input renders differently from the dump")
+        if to_json(built) != expected:
+            raise ValueError(f"{record['kind']} {record['item_id']}: rebuilt input differs from the dump")
         return built, rendered
 
     def run(self, record: Mapping[str, Any]) -> dict[str, Any]:

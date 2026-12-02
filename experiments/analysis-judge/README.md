@@ -72,6 +72,41 @@ Dump 02/12 từ `bt-66k-v08-episode`, `bt-66k-v08-notx-r2`, `bt-66k-v08-base2`: 
 docker exec -w /tmp/judge deploy-processor-1 python run_prompts.py --inputs inputs.jsonl --output outputs-current.jsonl --noise-sample 15
 ```
 
+### Prompt B (`topic-analysis-v7`, `trend-analysis-v5`), 02/12: kết quả âm tính
+
+Diff đầy đủ: [results/prompt-b-topic-v7-trend-v5.patch](results/prompt-b-topic-v7-trend-v5.patch). Code chưa commit vào processor. Chạy bằng `run_prompts.py` với code branch chép vào container (`PYTHONPATH`), cùng 124 item, cùng evidence với bên A. 0 lỗi; 495k input token (134k cached), 66k output.
+
+Thay đổi so với A:
+- **Topic:**
+  - tìm chủ đề chính trước, bỏ bài lạc chủ đề;
+  - tên khoảng 8–20 âm tiết, có danh từ riêng cụ thể nhất;
+  - không nối chủ đề phụ bằng "và".
+- **Trend:**
+  - trend là câu chuyện gây ra đợt tăng;
+  - bài evidence gắn tag `episode` / `background`;
+  - topic đổi thành "Background topic (may contain unrelated stories)";
+  - title khoảng 8–20 âm tiết, bắt buộc có danh từ riêng cụ thể nhất của câu chuyện.
+
+| | A (`v6`/`v4`) | B (`v7`/`v5`) | Report B |
+|---|---|---|---|
+| Topic: tên có thực thể chính | 35/35 | 34/35 | [json](results/checks-replay-topic-v7-trend-v5.json) |
+| Topic: tên 8–20 âm tiết | 70/86 | 81/86 | |
+| Trend: title có thực thể chính | 29/33 | **22/33** | |
+| Trend: đủ thực thể | 22/33 | 19/33 | |
+| Trend: title 8–20 âm tiết | 37/38 | 38/38 | |
+| Trend: list đúng số mục | 38/38 | 36/38 | |
+
+- **B sửa được vài ca:**
+  - ECCO `notx-r2`: "ECCO Việt Nam ngừng sản xuất, 12 doanh nghiệp muốn nhận lao động";
+  - Trúc Nhân: "Trúc Nhân ra mắt album đầu tay Tân Mùi sau 14 năm".
+- **B hỏng nặng hơn ở chỗ khác:**
+  - ECCO `base2` → "GrabFood bàn chuyện quán cạn vốn phải đóng cửa";
+  - Lào → "Quảng Ngãi dự kiến chấm KPI xử lý nhà đất dôi dư";
+  - BIGBANG → "Cư dân mạng đòi Gấm Kami trở lại như xưa";
+  - bầu cử Mỹ → "Roy Cooper giành ghế Thượng viện đầu tiên cho Dân chủ".
+- **Nguyên nhân:** luật "danh từ riêng cụ thể nhất" làm model bám một chi tiết hẹp. Evidence replay của trend đã kết thúc lẫn bài lạc trong phần `episode`, nên B đặt tên theo chuyện lạc. A nhờ tên topic đứng đầu nên vô tình bám câu chuyện chính.
+- **Kết luận:** không dùng B. Gốc của ca ECCO là gom cụm (ECCO không có topic riêng, xem [lab/reports/ecco-small-events](../lab/reports/ecco-small-events/REPORT.md)). Prompt chỉ sửa tầng đặt tên, nên sẽ làm lại sau khi gom cụm tách được sự kiện nhỏ. Judge chưa chạy, vì B thua ngay ở check tất định.
+
 ## Judge
 
 Coding agent (Claude) chấm trực tiếp theo [rubric.md](rubric.md), không gọi API judge riêng (chốt 01/12). Điều kiện: blind A/B, rubric cố định, verdict lưu JSON, chấm từng item độc lập, Kiệt hiệu chỉnh mù.

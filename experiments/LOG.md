@@ -120,7 +120,22 @@ Script, cách đọc và chi tiết: [analysis-judge/README.md](analysis-judge/R
 | 02/12/2026 | replay trên dump 3 series (bên A) | `topic-analysis-v6` | 86 topic (35 có card) | 35/35 | 33/35 | 70/86 | [json](analysis-judge/results/checks-replay-topic-v6-trend-v4.json) |
 | 02/12/2026 | replay trên dump 3 series (bên A), chế độ đặt tên | `trend-analysis-v4` | 38 trend (33 có card) | 29/33 | 22/33 | 37/38 | [json](analysis-judge/results/checks-replay-topic-v6-trend-v4.json) |
 
+| 02/12/2026 | replay trên dump 3 series (bên B, âm tính) | `topic-analysis-v7` | 86 topic (35 có card) | 34/35 | 33/35 | 81/86 | [json](analysis-judge/results/checks-replay-topic-v7-trend-v5.json) |
+| 02/12/2026 | replay trên dump 3 series (bên B, âm tính), chế độ đặt tên | `trend-analysis-v5` | 38 trend (33 có card) | 22/33 | 19/33 | 38/38 | [json](analysis-judge/results/checks-replay-topic-v7-trend-v5.json) |
+
 Hàng đã lưu và hàng replay khác evidence, không so trực tiếp. Topic chỉ chấm theo card khi nhãn đa số trùng nhãn tracked (xem README).
+
+## Sự kiện nhỏ bị gộp: ca ECCO (plan v0.9 3.4, 3.5)
+
+Chi tiết và kết luận: [lab/reports/ecco-small-events/REPORT.md](lab/reports/ecco-small-events/REPORT.md). Chuỗi lab 9 run (02/11 05:00 → 04/11 05:00 UTC), seed 42, base `01a21817` + recipe `v3`, không phát hiện trend (42 tiêu chí). Kết luận: burst pass làm tệ hơn; `min_cluster_size` 50 cho ECCO cụm riêng mà giữ trend lớn. Chờ xác nhận 3 seed trên chuỗi đầy đủ.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `ecco-base` | mốc: mcs 100, burst tắt | 69,05 | 4/14 | 0,860 | 0,10 | [json](lab/runs/ecco-base/trend-report.json) |
+| 02/12/2026 | `ecco-burst48` | burst, cửa sổ 48h, α 0,005 | 57,14 | 2/14 | 0,719 | 0,06 | [json](lab/runs/ecco-burst48/trend-report.json) |
+| 02/12/2026 | `ecco-burst24` | burst, cửa sổ 24h, α 0,005 | 61,90 | 2/14 | 0,649 | 0,50 | [json](lab/runs/ecco-burst24/trend-report.json) |
+| 02/12/2026 | `ecco-mcs50` | mcs 50 | 73,81 | 5/14 | 0,858 | 0,42 | [json](lab/runs/ecco-mcs50/trend-report.json) |
+| 02/12/2026 | `ecco-mcs30` | mcs 30 | 71,43 | 4/14 | 0,773 | 0,44 | [json](lab/runs/ecco-mcs30/trend-report.json) |
 
 ## Thí nghiệm trước v0.8
 
