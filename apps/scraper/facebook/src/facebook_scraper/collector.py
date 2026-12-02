@@ -1,4 +1,4 @@
-"""Collect one Facebook seed Page or one keyword as raw events, keeping partial results on failure."""
+"""Collect one Facebook seed (Page or public Group) or one keyword as raw events, keeping partial results on failure."""
 
 import logging
 import random
@@ -48,6 +48,31 @@ LOGGER_NAME = "scraper.facebook"
 # GraphQL operations that page a Page's timeline or a search; other operations (ads, chat, QR login) are ignored.
 TIMELINE_OPERATION = "Timeline"
 SEARCH_OPERATION = "SearchCometResults"
+# A Group feed pages through `GroupsCometFeedRegularStoriesPaginationQuery`.
+GROUP_FEED_OPERATION = "GroupsCometFeed"
+GROUP_PREFIX = "groups/"
+# Without it a Group opens on "most relevant", which mixes old popular posts into the feed.
+GROUP_SORTING = "?sorting_setting=CHRONOLOGICAL"
+
+
+def is_group(seed: str) -> bool:
+    """Tell whether a normalized seed is a public Group (`groups/<id>`) rather than a Page.
+
+    @param seed: Normalized seed key.
+    @returns: True for a Group.
+    """
+
+    return seed.startswith(GROUP_PREFIX)
+
+
+def seed_url(seed: str) -> str:
+    """Return the URL that opens a seed's newest posts.
+
+    @param seed: Normalized Page name or `groups/<id>`.
+    @returns: Page URL, or the Group URL sorted newest first.
+    """
+
+    return f"https://www.facebook.com/{seed}/{GROUP_SORTING}" if is_group(seed) else f"https://www.facebook.com/{seed}"
 
 
 def random_between(minimum: float, maximum: float) -> float:
@@ -206,16 +231,17 @@ def collect_page(
     sampler: DelaySampler = random_between, on_event: EventSink | None = None,
     on_batch: Callable[[], None] | None = None, poll_id: str | None = None,
 ) -> list[RawPostEvent]:
-    """Collect the newest posts of one public Page.
+    """Collect the newest posts of one public Page or public Group.
 
-    Posts come from the server-rendered JSON and the timeline GraphQL responses triggered by
-    scrolling. Collection stops at the seed limit, at Facebook's non-dismissable login wall (logged
+    Posts come from the server-rendered JSON and the timeline (Page) or group feed (Group) GraphQL
+    responses triggered by scrolling. A Group opens sorted newest first, and its posters are people,
+    so their identity is pseudonymized like keyword results. Collection stops at the seed limit, at Facebook's non-dismissable login wall (logged
     out only; signed in there is no wall), after
     ``no_progress_checks`` scrolls without a new post, or at ``max_scrolls``. Posts older than
     ``max_age_hours`` (pinned posts) are dropped.
 
     @param page: Runtime-owned page.
-    @param seed: Normalized Page name.
+    @param seed: Normalized Page name or `groups/<id>`.
     @param settings: Limits, pacing and budgets.
     @param poll_deadline: Poll deadline; the earlier of it and the seed budget applies.
     @param sampler: Jitter source (injectable for tests).
@@ -228,9 +254,10 @@ def collect_page(
 
     budget = poll_deadline.target(settings.seed_timeout_seconds)
     emitter = _Emitter(seed, published_cutoff(settings.max_age_hours), on_event, budget, poll_id)
-    capture = TimelineCapture()
+    group = is_group(seed)
+    capture = TimelineCapture(GROUP_FEED_OPERATION if group else TIMELINE_OPERATION)
     logger = logging.getLogger(LOGGER_NAME)
-    url = f"https://www.facebook.com/{seed}"
+    url = seed_url(seed)
 
     def emit_stories(objects: list[object]) -> int:
         """Emit the stories of decoded objects and return how many were new."""
@@ -241,7 +268,8 @@ def collect_page(
                 break
             rank = len(emitter.events) + 1
             added += emitter.emit(lambda story=story, rank=rank: story_event(
-                story, utc_now(), rank, salt=settings.author_hash_salt, seed=seed))
+                story, utc_now(), rank, salt=settings.author_hash_salt, seed=seed,
+                surface="group_feed" if group else None, public_author=not group))
         return added
 
     def run() -> None:
@@ -251,7 +279,8 @@ def collect_page(
         if status == 429:
             raise RateLimitedError("Facebook rate limited this IP", code="FACEBOOK_HTTP_429")
         if status in {403, 404, 410}:
-            raise TargetUnavailableError("Facebook did not serve the Page", code=f"HTTP_{status}")
+            raise TargetUnavailableError("Facebook did not serve the Group" if group else "Facebook did not serve the Page",
+                                         code=f"HTTP_{status}")
         _jitter(page, budget, settings.initial_wait_min_seconds, settings.initial_wait_max_seconds, sampler)
         state = check_access(page, settings)
         _clear_overlay(page, settings)
@@ -268,7 +297,9 @@ def collect_page(
         if emitter.skipped_old:
             log_event(logger, logging.INFO, "old_posts_skipped", source=Source.FACEBOOK, poll_id=poll_id, target_id=seed, item_count=len(emitter.skipped_old))
         if not emitter.events and not emitter.skipped_old:
-            raise TargetUnavailableError("Facebook exposed no parseable Page posts", code="NO_POSTS_OBSERVED")
+            # A private Group also ends here: its feed is hidden from accounts that have not joined.
+            raise TargetUnavailableError("Facebook exposed no parseable Group posts" if group else "Facebook exposed no parseable Page posts",
+                                         code="NO_POSTS_OBSERVED")
 
     page.on("response", capture.observe)
     try:

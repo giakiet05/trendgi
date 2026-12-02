@@ -126,6 +126,20 @@ class EventMappingTests(unittest.TestCase):
         self.assertEqual(event["discovery"]["scope"], DiscoveryScope.EXPANDED)
         self.assertEqual(event["source_specific"]["facebook"]["discovered_via"], "duckduckgo")
 
+    def test_group_feed_post_pseudonymizes_the_personal_author(self) -> None:
+        """A post from a Group seed feed is a seed observation, but its personal poster stays pseudonymous."""
+
+        found = find_stories(extract_ssr_json(fixture("group_permalink.html")))
+        event = story_event(found[0], OBSERVED, 1, salt="s", seed="groups/1179298712550391", surface="group_feed", public_author=False)
+        validate_raw_post(event)
+        self.assertEqual(event["author"]["external_id"], pseudonym("100000000000001", "s"))
+        self.assertIsNone(event["author"]["display_name"])
+        self.assertEqual(event["discovery"]["method"], DiscoveryMethod.TARGET_ACCOUNT)
+        self.assertEqual(event["discovery"]["scope"], DiscoveryScope.SEED)
+        self.assertEqual(event["discovery"]["target"], "groups/1179298712550391")
+        self.assertEqual(event["source_specific"]["facebook"]["surface"], "group_feed")
+        self.assertEqual(event["source_specific"]["facebook"]["group"]["id"], "1179298712550391")
+
     def test_keyword_post_by_a_page_keeps_the_page_identity(self) -> None:
         """A delegate_page marks an organisation; its name and vanity stay."""
 

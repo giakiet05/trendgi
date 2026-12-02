@@ -68,16 +68,16 @@ class ScraperSettings:
 
 
 def normalize_page(value: str) -> str:
-    """Return an exact lowercase Page vanity name or numeric Page ID.
+    """Return an exact lowercase Page vanity name, numeric Page ID or public Group path.
 
     @param value: Raw seed text, optionally prefixed with ``@``.
-    @returns: The normalized Page identity used in ``https://www.facebook.com/<identity>``.
-    @raises ValueError: When the text is not a plain Page name (no URL, path or query).
+    @returns: The normalized identity used in ``https://www.facebook.com/<identity>`` (a Group is ``groups/<id>``).
+    @raises ValueError: When the text is neither a plain Page name nor ``groups/<id>`` (no URL or query).
     """
 
     normalized = value.strip().removeprefix("@").lower()
-    if not re.fullmatch(r"[a-z0-9.]{2,100}", normalized):
-        raise ValueError("Facebook seed must be an exact Page name")
+    if not re.fullmatch(r"[a-z0-9.]{2,100}|groups/[a-z0-9._-]{2,100}", normalized):
+        raise ValueError("Facebook seed must be an exact Page name or groups/<group ID>")
     return normalized
 
 
