@@ -134,7 +134,7 @@ func isoString(value time.Time) string {
 	return value.UTC().Format("2006-01-02T15:04:05")
 }
 
-// PendingProposals returns every PENDING proposal, oldest first.
+// PendingProposals returns every live PENDING proposal, oldest first.
 func (r *Repository) PendingProposals(ctx context.Context) ([]model.KeywordProposal, error) {
 	cursor, err := r.collection.Find(ctx, bson.M{"status": model.StatusPending, "namespace": nil}, options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}))
 	if err != nil {
@@ -143,6 +143,19 @@ func (r *Repository) PendingProposals(ctx context.Context) ([]model.KeywordPropo
 	items := []model.KeywordProposal{}
 	if err := cursor.All(ctx, &items); err != nil {
 		return nil, classify(ctx, "decode pending keyword proposals", err)
+	}
+	return items, nil
+}
+
+// ExpiredProposals returns every live EXPIRED (archived) proposal, oldest decided first, for retention cleanup.
+func (r *Repository) ExpiredProposals(ctx context.Context) ([]model.KeywordProposal, error) {
+	cursor, err := r.collection.Find(ctx, bson.M{"status": model.StatusExpired, "namespace": nil}, options.Find().SetSort(bson.D{{Key: "decided_at", Value: 1}, {Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, classify(ctx, "list expired keyword proposals", err)
+	}
+	items := []model.KeywordProposal{}
+	if err := cursor.All(ctx, &items); err != nil {
+		return nil, classify(ctx, "decode expired keyword proposals", err)
 	}
 	return items, nil
 }

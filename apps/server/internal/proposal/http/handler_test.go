@@ -44,6 +44,11 @@ func (f *fakeService) Reject(_ context.Context, id string, expected int64) (mode
 	return model.KeywordProposal{ID: id, Status: model.StatusRejected, Revision: expected + 1}, f.err
 }
 
+func (f *fakeService) Restore(_ context.Context, id string, expected int64) (model.KeywordProposal, error) {
+	f.expected = expected
+	return model.KeywordProposal{ID: id, Status: model.StatusPending, Revision: expected + 1}, f.err
+}
+
 func newRouter(t *testing.T, service Service) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)

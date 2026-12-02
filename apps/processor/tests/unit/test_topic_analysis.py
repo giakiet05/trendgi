@@ -284,32 +284,87 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(db.proposals[proposal_id("lũ quét")]["namespace"], "bt-series")
         self.assertNotIn(proposal_id("giá vàng"), db.proposals)
 
+    def test_renewal_requires_natural_items_and_skips_manual_or_rejected(self) -> None:
+        """Expired keywords renew on live runs only with enough organic items; manual stops and rejections stay blocked."""
+
+        created_at = datetime(2026, 12, 2, tzinfo=timezone.utc)
+        db = FakeProposalDatabase(
+            crawled=set(),
+            keyword_rows=[
+                {"query": "expired-ok", "is_active": False, "disabled_reason": "TTL"},
+                {"query": "expired-manual", "is_active": False, "disabled_reason": "MANUAL"},
+                {"query": "still-active", "is_active": True},
+            ],
+            existing_proposals={
+                proposal_id("expired-ok"): {"_id": proposal_id("expired-ok"), "query": "expired-ok", "status": "APPROVED", "revision": 1, "review": {"score": 80}},
+                proposal_id("rejected-q"): {"_id": proposal_id("rejected-q"), "query": "rejected-q", "status": "REJECTED", "revision": 1},
+            },
+        )
+        # Too few natural items: renewal is blocked.
+        low = propose_keywords(db, topic_id="t1", topic_name="T1", coherence="COHERENT",
+                               queries=["expired-ok", "expired-manual", "still-active", "rejected-q"],
+                               run_id="r1", namespace=None, created_at=created_at, natural_items_count=2, min_natural_items=3)
+        self.assertEqual(low, 0)
+        self.assertEqual(db.proposals[proposal_id("expired-ok")]["status"], "APPROVED")
+
+        # Backtest run never renews even with enough natural items.
+        bt = propose_keywords(db, topic_id="t1", topic_name="T1", coherence="COHERENT",
+                              queries=["expired-ok"], run_id="r2", namespace="bt-series",
+                              created_at=created_at, natural_items_count=5, min_natural_items=3)
+        self.assertEqual(bt, 0)
+
+        # Live run with enough organic items reopens APPROVED -> PENDING as a renewal.
+        ok = propose_keywords(db, topic_id="t1", topic_name="T1", coherence="COHERENT",
+                              queries=["expired-ok", "expired-manual", "still-active", "rejected-q"],
+                              run_id="r3", namespace=None, created_at=created_at, natural_items_count=5, min_natural_items=3)
+        self.assertEqual(ok, 1)
+        renewed = db.proposals[proposal_id("expired-ok")]
+        self.assertEqual(renewed["status"], "PENDING")
+        self.assertTrue(renewed["is_renewal"])
+        self.assertEqual(renewed["natural_items_count"], 5)
+        self.assertEqual(renewed["revision"], 2)
+        self.assertNotIn("review", renewed)
+        self.assertEqual(db.proposals[proposal_id("rejected-q")]["status"], "REJECTED")
+
 
 class FakeProposalDatabase:
     """Minimal `scraper_keywords` and `keyword_proposals` stand-in for `propose_keywords`."""
 
-    def __init__(self, crawled: set[str]) -> None:
-        """Store the crawled queries and an empty proposal map."""
+    def __init__(self, crawled: set[str], keyword_rows: list[dict] | None = None,
+                 existing_proposals: dict[str, dict] | None = None) -> None:
+        """Store the crawled queries and an optional set of existing keywords and proposals."""
 
         self.crawled = crawled
-        self.proposals: dict[str, dict] = {}
+        self.keyword_rows = keyword_rows if keyword_rows is not None else [{"query": q, "is_active": True} for q in crawled]
+        self.proposals: dict[str, dict] = dict(existing_proposals or {})
 
     def __getitem__(self, name: str) -> SimpleNamespace:
         """Return the fake collection of one name."""
 
         if name == SCRAPER_KEYWORDS:
-            return SimpleNamespace(find=lambda query, projection: [{"query": q} for q in query["query"]["$in"] if q in self.crawled])
+            return SimpleNamespace(find=lambda query, projection: [r for r in self.keyword_rows if r["query"] in query["query"]["$in"]])
         if name == KEYWORD_PROPOSALS:
-            return SimpleNamespace(update_one=self._upsert)
+            return SimpleNamespace(update_one=self._update)
         raise KeyError(name)
 
-    def _upsert(self, query: dict, update: dict, upsert: bool) -> SimpleNamespace:
-        """Insert `$setOnInsert` when the ID is new, like a Mongo upsert."""
+    def _update(self, query: dict, update: dict, upsert: bool = False) -> SimpleNamespace:
+        """Emulate Mongo `$set`/`$unset`/`$inc` updates and `$setOnInsert` upserts."""
 
-        if query["_id"] in self.proposals:
-            return SimpleNamespace(upserted_id=None)
-        self.proposals[query["_id"]] = update["$setOnInsert"]
-        return SimpleNamespace(upserted_id=query["_id"])
+        pid = query["_id"]
+        existing = self.proposals.get(pid)
+        if not upsert:
+            if existing is None or (query.get("status") and existing.get("status") != query["status"]):
+                return SimpleNamespace(modified_count=0, upserted_id=None)
+            existing.update(update.get("$set", {}))
+            for field in update.get("$unset", {}):
+                existing.pop(field, None)
+            for field, delta in update.get("$inc", {}).items():
+                existing[field] = existing.get(field, 0) + delta
+            return SimpleNamespace(modified_count=1, upserted_id=None)
+        if existing is not None:
+            return SimpleNamespace(modified_count=0, upserted_id=None)
+        self.proposals[pid] = dict(update["$setOnInsert"])
+        return SimpleNamespace(modified_count=0, upserted_id=pid)
 
 
 if __name__ == "__main__":

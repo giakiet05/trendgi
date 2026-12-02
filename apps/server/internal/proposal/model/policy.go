@@ -11,32 +11,36 @@ type ExpiryAction string
 const (
 	// ActionNotify only flags the keyword; it keeps crawling.
 	ActionNotify ExpiryAction = "NOTIFY"
-	// ActionDisable stops crawling and keeps the record.
-	ActionDisable ExpiryAction = "DISABLE"
-	// ActionDelete disables the keyword and deletes it DeleteAfterDays later.
-	ActionDelete ExpiryAction = "DELETE"
+	// ActionArchive stops crawling, moves the keyword to the archive, and deletes it after KeywordArchiveRetentionDays when > 0.
+	ActionArchive ExpiryAction = "ARCHIVE"
 )
 
 // PolicyID is the only document of the `keyword_policy` collection.
 const PolicyID = "current"
 
-// Policy is the admin-editable expiry and review policy of keyword proposals and scraper keywords (ADR-0033).
+// Policy is the admin-editable expiry, archive and renewal policy of keyword proposals and scraper keywords (ADR-0033, plan v0.9 3.13).
 type Policy struct {
 	ID string `bson:"_id" json:"-"`
-	// ProposalTTLHours expires a PENDING proposal this long after it was proposed.
+	// ProposalTTLHours expires a PENDING proposal this long after it was proposed or restored.
 	ProposalTTLHours int `bson:"proposal_ttl_hours" json:"proposal_ttl_hours"`
 	// ExpireProposalsWhenTopicInactive expires a PENDING proposal once its topic is no longer ACTIVE.
 	ExpireProposalsWhenTopicInactive bool `bson:"expire_proposals_when_topic_inactive" json:"expire_proposals_when_topic_inactive"`
-	// KeywordTTLDays stops a TOPIC keyword this long after it was turned on.
-	KeywordTTLDays int `bson:"keyword_ttl_days" json:"keyword_ttl_days"`
+	// KeywordTTLHours stops a TOPIC keyword this long after it was turned on (plan v0.9 3.13).
+	KeywordTTLHours int `bson:"keyword_ttl_hours" json:"keyword_ttl_hours"`
+	// UserKeywordDefaultTTLHours is the optional default TTL in hours pre-filled when creating or restoring a USER keyword; nil means no expiry.
+	UserKeywordDefaultTTLHours *int `bson:"user_keyword_default_ttl_hours,omitempty" json:"user_keyword_default_ttl_hours"`
 	// KeywordAfterTopicInactiveHours stops a TOPIC keyword this long after its topic left ACTIVE.
 	KeywordAfterTopicInactiveHours int `bson:"keyword_after_topic_inactive_hours" json:"keyword_after_topic_inactive_hours"`
 	// KeywordMaxEmptyCrawls stops a TOPIC keyword after this many consecutive crawls pulled nothing into its topic.
 	KeywordMaxEmptyCrawls int `bson:"keyword_max_empty_crawls" json:"keyword_max_empty_crawls"`
-	// Action applies to every keyword rule.
+	// Action applies to every keyword expiry rule: NOTIFY flags without stopping; ARCHIVE stops and moves to Archive.
 	Action ExpiryAction `bson:"action" json:"action"`
-	// DeleteAfterDays is the wait between disabling and deleting when Action is DELETE.
-	DeleteAfterDays int `bson:"delete_after_days" json:"delete_after_days"`
+	// KeywordArchiveRetentionDays deletes archived keywords after this many days; 0 keeps them indefinitely.
+	KeywordArchiveRetentionDays int `bson:"keyword_archive_retention_days" json:"keyword_archive_retention_days"`
+	// ProposalArchiveRetentionDays deletes expired (archived) live proposals after this many days; 0 keeps them indefinitely.
+	ProposalArchiveRetentionDays int `bson:"proposal_archive_retention_days" json:"proposal_archive_retention_days"`
+	// RenewalMinNaturalItems is the minimum seed/RSS items a topic needs for the Processor to propose renewing an expired keyword.
+	RenewalMinNaturalItems int `bson:"renewal_min_natural_items" json:"renewal_min_natural_items"`
 	// MaxKeywordsPerTopic caps active TOPIC keywords of one topic; approving one more replaces the oldest.
 	MaxKeywordsPerTopic int `bson:"max_keywords_per_topic" json:"max_keywords_per_topic"`
 	// MaxTopicKeywords caps active TOPIC keywords system-wide; approvals beyond it are refused.
@@ -47,12 +51,17 @@ type Policy struct {
 	UpdatedAt    time.Time `bson:"updated_at" json:"updated_at"`
 }
 
-// DefaultPolicy returns the values chosen in plan v0.8 (Q5, Q12): 24 h proposals, 7 day keywords,
-// 24 h after the topic leaves ACTIVE, 4 empty crawls, disable rather than delete, 3 per topic, 30 in total.
+// DefaultPolicy returns the v0.9 defaults: 24 h proposals, 24 h topic keywords, no default user keyword expiry,
+// 24 h after the topic leaves ACTIVE, 4 empty crawls, archive with 7-day retention before auto-delete,
+// 3 organic items for renewal, 3 per topic, 30 in total.
 func DefaultPolicy() Policy {
-	return Policy{ID: PolicyID, ProposalTTLHours: 24, ExpireProposalsWhenTopicInactive: true, KeywordTTLDays: 7,
-		KeywordAfterTopicInactiveHours: 24, KeywordMaxEmptyCrawls: 4, Action: ActionDisable, DeleteAfterDays: 7,
-		MaxKeywordsPerTopic: 3, MaxTopicKeywords: 30, SweepEnabled: true}
+	return Policy{
+		ID: PolicyID, ProposalTTLHours: 24, ExpireProposalsWhenTopicInactive: true,
+		KeywordTTLHours: 24, UserKeywordDefaultTTLHours: nil,
+		KeywordAfterTopicInactiveHours: 24, KeywordMaxEmptyCrawls: 4,
+		Action: ActionArchive, KeywordArchiveRetentionDays: 7, ProposalArchiveRetentionDays: 7,
+		RenewalMinNaturalItems: 3, MaxKeywordsPerTopic: 3, MaxTopicKeywords: 30, SweepEnabled: true,
+	}
 }
 
 // Validate checks every bound; it returns a ValidationError naming the first bad field.
@@ -63,10 +72,12 @@ func (p Policy) Validate() error {
 		min, max int
 	}{
 		{"proposal_ttl_hours", p.ProposalTTLHours, 1, 24 * 30},
-		{"keyword_ttl_days", p.KeywordTTLDays, 1, 90},
+		{"keyword_ttl_hours", p.KeywordTTLHours, 1, 24 * 90},
 		{"keyword_after_topic_inactive_hours", p.KeywordAfterTopicInactiveHours, 0, 24 * 30},
 		{"keyword_max_empty_crawls", p.KeywordMaxEmptyCrawls, 1, 100},
-		{"delete_after_days", p.DeleteAfterDays, 0, 365},
+		{"keyword_archive_retention_days", p.KeywordArchiveRetentionDays, 0, 365},
+		{"proposal_archive_retention_days", p.ProposalArchiveRetentionDays, 0, 365},
+		{"renewal_min_natural_items", p.RenewalMinNaturalItems, 0, 1000},
 		{"max_keywords_per_topic", p.MaxKeywordsPerTopic, 1, 20},
 		{"max_topic_keywords", p.MaxTopicKeywords, 1, 1000},
 	}
@@ -75,10 +86,16 @@ func (p Policy) Validate() error {
 			return NewValidationError(item.field, fmt.Sprintf("must be between %d and %d", item.min, item.max))
 		}
 	}
+	if p.UserKeywordDefaultTTLHours != nil {
+		hours := *p.UserKeywordDefaultTTLHours
+		if hours < 1 || hours > 24*365 {
+			return NewValidationError("user_keyword_default_ttl_hours", fmt.Sprintf("must be between %d and %d", 1, 24*365))
+		}
+	}
 	switch p.Action {
-	case ActionNotify, ActionDisable, ActionDelete:
+	case ActionNotify, ActionArchive:
 	default:
-		return NewValidationError("action", "must be NOTIFY, DISABLE or DELETE")
+		return NewValidationError("action", "must be NOTIFY or ARCHIVE")
 	}
 	if p.MaxKeywordsPerTopic > p.MaxTopicKeywords {
 		return NewValidationError("max_keywords_per_topic", "must not exceed max_topic_keywords")

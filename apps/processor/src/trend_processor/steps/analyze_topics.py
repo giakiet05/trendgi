@@ -54,8 +54,10 @@ from trend_processor.storage.processing import (
     TOPIC_ANALYSES,
     TOPICS,
     TRENDS,
+    count_natural_items,
     item_channels,
     propose_keywords,
+    renewal_min_natural_items,
 )
 from trend_processor.worker.schemas import JobInput
 
@@ -251,8 +253,8 @@ class AnalyzeTopicsStep:
                 if not requested and not needs_analysis(analysis, identity, run_id, members(topic["_id"]), llm.reanalyze_jaccard):
                     counts["topics_reused"] += 1
                     self._count(counts, analysis)
-                    if analysis.get("analyzed_run_id") == run_id:
-                        # A retry after a crash between storing the analysis and proposing; proposals are idempotent.
+                    if analysis.get("analyzed_run_id") == run_id or job_input.parameters.topic_namespace is None:
+                        # Retry after a crash, or check whether an expired live keyword is eligible for renewal (plan v0.9 3.13).
                         counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id, job_input.parameters.topic_namespace)
                     continue
                 work.append((topic, "requested" if requested else "new" if not analysis else "members changed"))
@@ -367,16 +369,19 @@ class AnalyzeTopicsStep:
 
     @staticmethod
     def _propose(db: Database, topic_id: str, analysis: dict, run_id: str, namespace: str | None) -> int:
-        """Write keyword proposals of one eligible analysis, tagged with the run's namespace, and return how many were created."""
+        """Write keyword proposals (or live renewals gated on organic seed items) and return how many were created."""
 
         if not proposes_keywords(analysis):
             return 0
+        natural = count_natural_items(db, topic_id, run_id)
+        min_natural = renewal_min_natural_items(db)
         created = propose_keywords(db, topic_id=topic_id, topic_name=analysis.get("name"), coherence=analysis["coherence"],
                                    queries=analysis["search_queries"], run_id=run_id, namespace=namespace,
-                                   created_at=datetime.now(timezone.utc))
+                                   created_at=datetime.now(timezone.utc),
+                                   natural_items_count=natural, min_natural_items=min_natural)
         if created:
             logger.info("keyword proposals created", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id,
-                                                           "proposals": created})
+                                                           "proposals": created, "natural_items": natural})
         return created
 
     @staticmethod

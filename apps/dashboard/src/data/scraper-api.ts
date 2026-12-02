@@ -19,6 +19,10 @@ export interface ScraperApi {
   saveSeed(source: Source, input: SeedInput, id?: string): Promise<Seed>;
   keywords(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Keyword>>;
   saveKeyword(source: Source, input: KeywordInput, id?: string): Promise<Keyword>;
+  /** Move a keyword into the archive, stopping collection until restored or deleted. */
+  archiveKeyword(source: Source, id: string): Promise<Keyword>;
+  /** Reactivate an archived keyword and reset its TTL from now. */
+  restoreKeyword(source: Source, id: string): Promise<Keyword>;
   runs(query: ListQuery, signal?: AbortSignal): Promise<Page<ScraperRun>>;
   run(id: string, signal?: AbortSignal): Promise<ScraperRun>;
   control(id: string, action: RunControlAction, revision: number): Promise<ScraperRun>;
@@ -38,6 +42,8 @@ const live: ScraperApi = {
   saveSeed: (source, input, id) => resource(`${root}/${source}/seed-channels${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   keywords: (source, query, signal) => requestPage(`${root}/${source}/keywords?${queryString(query)}`, signal),
   saveKeyword: (source, input, id) => resource(`${root}/${source}/keywords${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
+  archiveKeyword: (source, id) => resource(`${root}/${source}/keywords/${encodeURIComponent(id)}/archive`, { method: 'POST' }),
+  restoreKeyword: (source, id) => resource(`${root}/${source}/keywords/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
   runs: (query, signal) => requestPage(`${root}/runs?${queryString(query)}`, signal),
   run: (id, signal) => resource(`${root}/runs/${id}`, { signal }),
   control: (id, action, revision) => resource(`${root}/runs/${id}/${action}`, { method: 'POST', body: JSON.stringify({expected_control_revision:revision}) }),
@@ -122,7 +128,12 @@ const demo: ScraperApi = {
     const state = demoSnapshot();
     // Like the server, keywords stored without a topic name show the topic's current name.
     const named = state.keywords.map(k => k.origin.topic_id && !k.origin.topic_name ? { ...k, origin: { ...k.origin, topic_name: demoTopicName(state.topics, k.origin.topic_id) } } : k);
-    return demoPage(named.filter(k => k.source === source && (query['filter[is_active]'] === undefined || String(k.is_active) === query['filter[is_active]']) && (!query['filter[origin]'] || k.origin.type === query['filter[origin]'])), query, 'query');
+    return demoPage(named.filter(k =>
+      k.source === source &&
+      (query['filter[is_active]'] === undefined || String(k.is_active) === query['filter[is_active]']) &&
+      (!query['filter[origin]'] || k.origin.type === query['filter[origin]']) &&
+      (query['filter[archived]'] === undefined || String(Boolean(k.archived_at)) === query['filter[archived]']),
+    ), query, 'query');
   },
   saveKeyword: async (source, raw, id) => {
     if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
@@ -131,8 +142,40 @@ const demo: ScraperApi = {
     updateDemo(state => {
       const previous = id ? found(state.keywords.find(k => k.id === id && k.source === source), 'KEYWORD_NOT_FOUND') : undefined;
       if (state.keywords.some(k => k.source === source && k.query === input.query && k.id !== id)) throw new ApiError('DUPLICATE_KEYWORD', 'This keyword already exists for the source.');
-      result = { ...input, source, id: id || uuid(), created_at: previous?.created_at || now, updated_at: now, origin: previous?.origin || { type: 'USER', topic_id: null } };
+      result = {
+        ...previous, ...input, source, id: id || uuid(),
+        created_at: previous?.created_at || now, updated_at: now,
+        activated_at: input.is_active && !previous?.is_active ? now : previous?.activated_at ?? (input.is_active ? now : null),
+        archived_at: input.is_active ? null : previous?.archived_at ?? null,
+        origin: previous?.origin || { type: 'USER', topic_id: null },
+      };
       state.keywords = [...state.keywords.filter(k => k.id !== id), result];
+    });
+    return result!;
+  },
+  archiveKeyword: async (source, id) => {
+    if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
+    const now = new Date().toISOString();
+    let result: Keyword;
+    updateDemo(state => {
+      const current = found(state.keywords.find(k => k.id === id && k.source === source), 'KEYWORD_NOT_FOUND');
+      result = { ...current, is_active: false, archived_at: now, disabled_at: now, disabled_reason: 'ARCHIVED', flagged_reason: null, updated_at: now };
+      state.keywords = state.keywords.map(k => k.id === id ? result : k);
+    });
+    return result!;
+  },
+  restoreKeyword: async (source, id) => {
+    if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
+    const now = new Date().toISOString();
+    let result: Keyword;
+    updateDemo(state => {
+      const current = found(state.keywords.find(k => k.id === id && k.source === source), 'KEYWORD_NOT_FOUND');
+      const expiredUser = current.origin.type === 'USER' && current.expires_at && Date.parse(current.expires_at) <= Date.now();
+      result = {
+        ...current, is_active: true, activated_at: now, archived_at: null, disabled_at: null, disabled_reason: null,
+        flagged_reason: null, empty_crawls: 0, expires_at: expiredUser ? null : current.expires_at ?? null, updated_at: now,
+      };
+      state.keywords = state.keywords.map(k => k.id === id ? result : k);
     });
     return result!;
   },

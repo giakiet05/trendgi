@@ -42,11 +42,11 @@ func TestPolicyRoutes(t *testing.T) {
 	}
 	status, payload := do(t, router, http.MethodGet, "/api/v1/admin/keyword-proposals/policy", "")
 	data := payload["data"].(map[string]any)
-	if status != http.StatusOK || data["keyword_ttl_days"].(float64) != 7 || data["action"] != "DISABLE" {
+	if status != http.StatusOK || data["keyword_ttl_hours"].(float64) != 24 || data["action"] != "ARCHIVE" {
 		t.Fatalf("GET policy = %d %v", status, payload)
 	}
-	body := `{"proposal_ttl_hours":12,"expire_proposals_when_topic_inactive":true,"keyword_ttl_days":3,"keyword_after_topic_inactive_hours":24,
-		"keyword_max_empty_crawls":4,"action":"NOTIFY","delete_after_days":7,"max_keywords_per_topic":3,"max_topic_keywords":30,
+	body := `{"proposal_ttl_hours":12,"expire_proposals_when_topic_inactive":true,"keyword_ttl_hours":48,"user_keyword_default_ttl_hours":72,"keyword_after_topic_inactive_hours":24,
+		"keyword_max_empty_crawls":4,"action":"NOTIFY","keyword_archive_retention_days":14,"proposal_archive_retention_days":10,"renewal_min_natural_items":5,"max_keywords_per_topic":3,"max_topic_keywords":30,
 		"sweep_enabled":true,"expected_revision":0}`
 	status, payload = do(t, router, http.MethodPut, "/api/v1/admin/keyword-proposals/policy", body)
 	data = payload["data"].(map[string]any)

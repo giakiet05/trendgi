@@ -22,24 +22,24 @@ export interface ScraperRun { control_revision?: number; control_action?: string
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
 export interface Seed { id: string; source: Source; target_key: string; display_name: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
-/** Why the expiry sweep stopped or flagged a keyword (ADR-0033). */
-export type KeywordStopReason = 'TTL' | 'TOPIC_INACTIVE' | 'EMPTY_CRAWLS' | 'REPLACED' | 'MANUAL';
+/** Why the expiry sweep or an admin stopped or flagged a keyword (ADR-0033, plan v0.9 3.13). */
+export type KeywordStopReason = 'TTL' | 'TOPIC_INACTIVE' | 'EMPTY_CRAWLS' | 'REPLACED' | 'MANUAL' | 'ARCHIVED';
 /** Who supplied a keyword; `topic_name` is the topic's name at approval, or its current name for keywords approved before v0.9. */
 export interface KeywordOrigin { type: 'USER' | 'TOPIC'; topic_id: string | null; topic_name?: string | null }
-export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: KeywordOrigin; created_at: string; updated_at: string; activated_at?: string | null; expires_at?: string | null; disabled_at?: string | null; disabled_reason?: KeywordStopReason | null; flagged_reason?: KeywordStopReason | null; last_hit_at?: string | null; empty_crawls?: number; items_into_topic?: number }
+export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: KeywordOrigin; created_at: string; updated_at: string; activated_at?: string | null; expires_at?: string | null; archived_at?: string | null; disabled_at?: string | null; disabled_reason?: KeywordStopReason | null; flagged_reason?: KeywordStopReason | null; last_hit_at?: string | null; empty_crawls?: number; items_into_topic?: number }
 export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'is_active' | 'channel_config'>;
 export type KeywordInput = Pick<Keyword, 'query' | 'is_active'> & { expires_at?: string | null };
 /** Sources that accept keyword searches (News crawls feeds only). */
 export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
-/** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
-export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; namespace?: string | null; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
+/** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve, reject or restore it. */
+export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; namespace?: string | null; created_at: string; restored_at?: string | null; is_renewal?: boolean; natural_items_count?: number | null; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean; reactivated?: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
 /** LLM assessment of a pending proposal in LLM_ASSISTED mode (ADR-0034); admins still decide. */
 export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>; model: string }
-export type ExpiryAction = 'NOTIFY' | 'DISABLE' | 'DELETE';
-/** Admin-editable expiry and review policy of keyword proposals and scraper keywords (`/keyword-proposals/policy`, ADR-0033). */
-export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_days: number; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; delete_after_days: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; revision: number; updated_at: string }
+export type ExpiryAction = 'NOTIFY' | 'ARCHIVE';
+/** Admin-editable expiry, archive and renewal policy of keyword proposals and scraper keywords (`/keyword-proposals/policy`, ADR-0033, plan v0.9 3.13). */
+export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_hours: number; user_keyword_default_ttl_hours: number | null; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; keyword_archive_retention_days: number; proposal_archive_retention_days: number; renewal_min_natural_items: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; revision: number; updated_at: string }
 export type KeywordPolicyInput = Omit<KeywordPolicy, 'revision' | 'updated_at'>;
 export interface PageMeta { number: number; size: number; total_items: number; total_pages: number }
 export interface Page<T> { items: T[]; page: PageMeta }

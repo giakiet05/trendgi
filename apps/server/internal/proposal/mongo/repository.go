@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/proposal/model"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -102,6 +103,43 @@ func (r *Repository) Decide(ctx context.Context, id string, expected int64, deci
 		return current, findErr
 	}
 	return current, model.ErrDecisionConflict
+}
+
+// Restore moves an EXPIRED (archived) proposal back to PENDING at the expected revision, resetting its TTL from now.
+func (r *Repository) Restore(ctx context.Context, id string, expected int64, now time.Time) (model.KeywordProposal, error) {
+	var proposal model.KeywordProposal
+	err := r.collection.FindOneAndUpdate(ctx,
+		bson.M{"_id": id, "status": model.StatusExpired, "revision": expected},
+		bson.M{
+			"$set":   bson.M{"status": model.StatusPending, "restored_at": now},
+			"$unset": bson.M{"decided_at": "", "expired_reason": ""},
+			"$inc":   bson.M{"revision": 1},
+		},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&proposal)
+	if err == nil {
+		return proposal, nil
+	}
+	if !errors.Is(err, mongo.ErrNoDocuments) {
+		return proposal, classify(ctx, "restore keyword proposal", err)
+	}
+	current, findErr := r.FindByID(ctx, id)
+	if findErr != nil {
+		return current, findErr
+	}
+	return current, model.ErrDecisionConflict
+}
+
+// Delete removes one proposal; a missing proposal returns ErrProposalNotFound.
+func (r *Repository) Delete(ctx context.Context, id string) error {
+	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		return classify(ctx, "delete keyword proposal", err)
+	}
+	if result.DeletedCount == 0 {
+		return model.ErrProposalNotFound
+	}
+	return nil
 }
 
 // classify keeps context errors and maps transient driver failures to ErrDatabaseUnavailable.

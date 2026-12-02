@@ -80,15 +80,35 @@ describe('keyword proposals page', () => {
     const user = userEvent.setup();
     mount();
     await screen.findByRole('tab', { name: 'Proposals', selected: true });
-    expect(screen.queryByText('Expiry policy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Expiry & archive policy')).not.toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Settings' }));
-    expect(await screen.findByText('Expiry policy')).toBeVisible();
+    expect(await screen.findByText('Expiry & archive policy')).toBeVisible();
   });
 
   it('opens the Settings tab directly from the URL', async () => {
     mount('/admin/keyword-proposals?tab=settings');
     expect(await screen.findByRole('tab', { name: 'Settings', selected: true })).toBeVisible();
-    expect(await screen.findByText('Expiry policy')).toBeVisible();
+    expect(await screen.findByText('Expiry & archive policy')).toBeVisible();
+  });
+
+  it('shows expired proposals in the Archive tab and restores one to Pending', async () => {
+    const user = userEvent.setup();
+    const { updateDemo } = await import('../../data/demo-store');
+    updateDemo(state => {
+      state.proposals.push({
+        id: '6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a99', topic_id: 't1', topic_name: 'Sự kiện cũ', query: 'sự kiện cũ',
+        status: 'EXPIRED', coherence: 'COHERENT', created_by_run_id: 'r1', namespace: null,
+        created_at: new Date(Date.now() - 48 * 3_600_000).toISOString(), revision: 1,
+        decided_at: new Date(Date.now() - 24 * 3_600_000).toISOString(), keywords: [], expired_reason: 'TTL', review: null,
+      });
+    });
+    mount('/admin/keyword-proposals?tab=archive');
+    expect(await screen.findByRole('tab', { name: 'Archive', selected: true })).toBeVisible();
+    const row = (await screen.findByText('sự kiện cũ')).closest('tr')!;
+    expect(within(row).getByText(/Deletes in/)).toBeVisible();
+    await user.click(within(row).getByRole('button', { name: 'Restore sự kiện cũ' }));
+    expect(await screen.findByText('Restored “sự kiện cũ” to Pending with a fresh TTL.')).toBeVisible();
+    expect(demoSnapshot().proposals.find(p => p.query === 'sự kiện cũ')?.status).toBe('PENDING');
   });
 
   it('lists only live proposals by default and lets admins decide them', async () => {

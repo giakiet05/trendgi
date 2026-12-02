@@ -22,6 +22,7 @@ type Service interface {
 	List(context.Context, model.ListOptions) (model.Page, error)
 	Approve(context.Context, string, []scrapermodel.Source, int64) (model.KeywordProposal, error)
 	Reject(context.Context, string, int64) (model.KeywordProposal, error)
+	Restore(context.Context, string, int64) (model.KeywordProposal, error)
 }
 
 // Handler maps HTTP requests to the proposal service.
@@ -53,6 +54,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	group.GET("", h.List)
 	group.POST("/:proposal_id/approve", h.Approve)
 	group.POST("/:proposal_id/reject", h.Reject)
+	group.POST("/:proposal_id/restore", h.Restore)
 	if h.policies != nil {
 		group.GET("/policy", h.GetPolicy)
 		group.PUT("/policy", h.UpdatePolicy)
@@ -60,29 +62,33 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	return nil
 }
 
-// LinkedKeywordResponse is one scraper keyword an approval created or linked.
+// LinkedKeywordResponse is one scraper keyword an approval created, reactivated or linked.
 type LinkedKeywordResponse struct {
-	Source    string `json:"source"`
-	KeywordID string `json:"keyword_id"`
-	Created   bool   `json:"created"`
+	Source      string `json:"source"`
+	KeywordID   string `json:"keyword_id"`
+	Created     bool   `json:"created"`
+	Reactivated bool   `json:"reactivated"`
 }
 
 // ProposalResponse is the public representation of a keyword proposal.
 type ProposalResponse struct {
-	ID             string                  `json:"id"`
-	TopicID        string                  `json:"topic_id"`
-	TopicName      string                  `json:"topic_name"`
-	Query          string                  `json:"query"`
-	Status         string                  `json:"status"`
-	Coherence      string                  `json:"coherence"`
-	CreatedByRunID string                  `json:"created_by_run_id"`
-	Namespace      *string                 `json:"namespace"`
-	CreatedAt      string                  `json:"created_at"`
-	Revision       int64                   `json:"revision"`
-	DecidedAt      *string                 `json:"decided_at"`
-	Keywords       []LinkedKeywordResponse `json:"keywords"`
-	ExpiredReason  *string                 `json:"expired_reason"`
-	Review         *ReviewResponse         `json:"review"`
+	ID                string                  `json:"id"`
+	TopicID           string                  `json:"topic_id"`
+	TopicName         string                  `json:"topic_name"`
+	Query             string                  `json:"query"`
+	Status            string                  `json:"status"`
+	Coherence         string                  `json:"coherence"`
+	CreatedByRunID    string                  `json:"created_by_run_id"`
+	Namespace         *string                 `json:"namespace"`
+	CreatedAt         string                  `json:"created_at"`
+	RestoredAt        *string                 `json:"restored_at"`
+	IsRenewal         bool                    `json:"is_renewal"`
+	NaturalItemsCount *int                    `json:"natural_items_count"`
+	Revision          int64                   `json:"revision"`
+	DecidedAt         *string                 `json:"decided_at"`
+	Keywords          []LinkedKeywordResponse `json:"keywords"`
+	ExpiredReason     *string                 `json:"expired_reason"`
+	Review            *ReviewResponse         `json:"review"`
 }
 
 // ReviewResponse is the LLM review of a proposal (ADR-0034).
@@ -98,7 +104,7 @@ type ReviewResponse struct {
 func NewProposalResponse(proposal model.KeywordProposal) ProposalResponse {
 	keywords := make([]LinkedKeywordResponse, 0, len(proposal.Keywords))
 	for _, keyword := range proposal.Keywords {
-		keywords = append(keywords, LinkedKeywordResponse{Source: string(keyword.Source), KeywordID: keyword.KeywordID, Created: keyword.Created})
+		keywords = append(keywords, LinkedKeywordResponse{Source: string(keyword.Source), KeywordID: keyword.KeywordID, Created: keyword.Created, Reactivated: keyword.Reactivated})
 	}
 	var expiredReason *string
 	if proposal.ExpiredReason != "" {
@@ -110,9 +116,15 @@ func NewProposalResponse(proposal model.KeywordProposal) ProposalResponse {
 		formatted := proposal.DecidedAt.UTC().Format(time.RFC3339Nano)
 		decidedAt = &formatted
 	}
+	var restoredAt *string
+	if proposal.RestoredAt != nil {
+		formatted := proposal.RestoredAt.UTC().Format(time.RFC3339Nano)
+		restoredAt = &formatted
+	}
 	return ProposalResponse{
 		ID: proposal.ID, TopicID: proposal.TopicID, TopicName: proposal.TopicName, Query: proposal.Query, Status: string(proposal.Status),
 		Coherence: proposal.Coherence, CreatedByRunID: proposal.CreatedByRunID, Namespace: proposal.Namespace, CreatedAt: proposal.CreatedAt.UTC().Format(time.RFC3339Nano),
+		RestoredAt: restoredAt, IsRenewal: proposal.IsRenewal, NaturalItemsCount: proposal.NaturalItemsCount,
 		Revision: proposal.Revision, DecidedAt: decidedAt, Keywords: keywords, ExpiredReason: expiredReason,
 		Review: reviewResponse(proposal.Review),
 	}
@@ -187,6 +199,27 @@ func (h *Handler) Reject(c *gin.Context) {
 	proposal, err := h.service.Reject(c.Request.Context(), c.Param("proposal_id"), *input.Expected)
 	if err != nil {
 		h.writeError(c, "reject keyword proposal failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, NewProposalResponse(proposal))
+}
+
+// Restore accepts `{expected_revision}` and moves an expired (archived) proposal back to PENDING.
+func (h *Handler) Restore(c *gin.Context) {
+	var input struct {
+		Expected *int64 `json:"expected_revision"`
+	}
+	if err := httpserver.DecodeJSONBody(c.Request, &input); err != nil {
+		h.writeError(c, "decode keyword proposal restore failed", err)
+		return
+	}
+	if err := validateExpected(input.Expected); err != nil {
+		h.writeError(c, "invalid keyword proposal restore", err)
+		return
+	}
+	proposal, err := h.service.Restore(c.Request.Context(), c.Param("proposal_id"), *input.Expected)
+	if err != nil {
+		h.writeError(c, "restore keyword proposal failed", err)
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusOK, NewProposalResponse(proposal))

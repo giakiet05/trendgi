@@ -85,6 +85,8 @@ func TestModuleWiresRoutes(t *testing.T) {
 		"GET /api/v1/admin/scrapers/:source/keywords":                       true,
 		"POST /api/v1/admin/scrapers/:source/keywords":                      true,
 		"PUT /api/v1/admin/scrapers/:source/keywords/:keyword_id":           true,
+		"POST /api/v1/admin/scrapers/:source/keywords/:keyword_id/archive":  true,
+		"POST /api/v1/admin/scrapers/:source/keywords/:keyword_id/restore":  true,
 	}
 	for _, route := range engine.Routes() {
 		key := route.Method + " " + route.Path

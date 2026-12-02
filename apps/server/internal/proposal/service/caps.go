@@ -74,8 +74,8 @@ func (s *Service) enforceCaps(ctx context.Context, proposal model.KeywordProposa
 	for _, query := range replaced {
 		for _, keyword := range own[query] {
 			stopped := now
-			keyword.IsActive, keyword.DisabledAt, keyword.DisabledReason, keyword.FlaggedReason, keyword.UpdatedAt =
-				false, &stopped, scrapermodel.KeywordStopReplaced, "", now
+			keyword.IsActive, keyword.ArchivedAt, keyword.DisabledAt, keyword.DisabledReason, keyword.FlaggedReason, keyword.UpdatedAt =
+				false, &stopped, &stopped, scrapermodel.KeywordStopReplaced, "", now
 			if err := s.lifecycle.SaveLifecycle(ctx, keyword); err != nil {
 				return fmt.Errorf("replace keyword %q: %w", keyword.ID, err)
 			}
