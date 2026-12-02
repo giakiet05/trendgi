@@ -86,7 +86,7 @@ Chi tiết và kết luận: [lab/reports/two-stage-clustering/REPORT.md](lab/re
 
 ## Gom cụm theo ngày (UMAP + HDBSCAN từng ngày, nối cụm qua ngày)
 
-Chi tiết và kết luận: [lab/reports/daily-hdbscan/REPORT.md](lab/reports/daily-hdbscan/REPORT.md). Trung bình 3 seed trên cùng cửa sổ với lab hai tầng (run cuối của `bt-66k-v08-episode`); nối cụm bằng cosine đã center. Kết luận: ECCO và Learjet vẫn không có cụm riêng (độ thuần lên khoảng 0,44 / 0,37 so với 0,14 / 0,03 của `full`). `d30-cc0.85-asg` đạt luật, thêm `us_midterms` và `france_unrest` đạt đủ ở 3/3 seed. Chi phí đo trên dữ liệu thật 19.276 và 33.652 bài (series chỉ có vector cho 33.652 bài, không đủ 66k): tầng A chậm hơn `full` 1,5–1,8 lần, ít RAM hơn khoảng 260 MB; nối bằng cosine khoảng 2 s.
+Chi tiết và kết luận: [lab/reports/daily-hdbscan/REPORT.md](lab/reports/daily-hdbscan/REPORT.md). Trung bình 3 seed trên cùng cửa sổ với lab hai tầng (run cuối của `bt-66k-v08-episode`); nối cụm bằng cosine đã center. Kết luận: ECCO và Learjet vẫn không có cụm riêng (độ thuần lên khoảng 0,44 / 0,37 so với 0,14 / 0,03 của `full`). `d30-cc0.85-asg` đạt luật, thêm `us_midterms` và `france_unrest` đạt đủ ở 3/3 seed. Chi phí đo trên dữ liệu thật 19.276 và 33.652 bài (series chỉ có vector cho 33.652 bài, không đủ 66k): tầng A chậm hơn `full` 1,5–1,8 lần, ít RAM hơn khoảng 260 MB; nối bằng cosine khoảng 2 s. Tạm gác ngày 02/12/2026, không đưa vào pipeline.
 
 | Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ARI vs full | Nhãn tụt | Report |
 |---|---|---|---|---|---|---|---|---|
