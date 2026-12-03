@@ -26,8 +26,9 @@ logger = logging.getLogger("trend_processor.steps.cluster_documents")
 
 
 # Display names of the clustering phases reported by `cluster_documents`.
-PHASE_NAMES = {"umap": "UMAP reduction", "hdbscan": "HDBSCAN clustering", "merge": "cluster merge", "keywords": "c-TF-IDF keywords",
-               "validity": "cluster validity scores"}
+PHASE_NAMES = {"umap": "UMAP reduction", "hdbscan": "HDBSCAN clustering", "merge": "cluster merge",
+               "graph": "hybrid SNN graph", "valley_carve": "density-valley clustering",
+               "keywords": "c-TF-IDF keywords", "validity": "cluster validity scores"}
 # Warning thresholds: share of documents left as outliers, and share held by the largest cluster.
 OUTLIER_WARN_SHARE = 0.3
 LARGEST_WARN_SHARE = 0.25
@@ -102,7 +103,8 @@ class ClusterDocumentsStep:
             context.checkpoint()
             started = time.perf_counter()
             log = {"run_id": run_id, "step": "CLUSTER_DOCUMENTS"}
-            logger.info("clustering started", extra={**log, "documents": len(documents), "umap_neighbors": params.umap_neighbors,
+            logger.info("clustering started", extra={**log, "documents": len(documents), "clustering_method": params.clustering_method,
+                                                     "umap_neighbors": params.umap_neighbors,
                                                      "umap_components": params.umap_components, "min_cluster_size": params.min_cluster_size,
                                                      "min_samples": params.min_samples, "seed": params.seed,
                                                      "keyword_tokens_stored": stored_tokens})

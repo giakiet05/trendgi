@@ -58,6 +58,9 @@ func withEnvironment(stored, env model.ProcessingParameters) model.ProcessingPar
 	if stored.KeywordReviewMode == "" {
 		stored.KeywordReviewMode = env.KeywordReviewMode
 	}
+	if stored.ClusteringMethod == "" {
+		stored.ClusteringMethod = env.ClusteringMethod
+	}
 	if stored.Reduction == "" {
 		stored.Reduction = env.Reduction
 	}
@@ -69,6 +72,15 @@ func withEnvironment(stored, env model.ProcessingParameters) model.ProcessingPar
 	}
 	if stored.BurstWindowHours == nil {
 		stored.BurstWindowHours = env.BurstWindowHours
+	}
+	if stored.TopicMatchMinTopicShare == nil {
+		stored.TopicMatchMinTopicShare = env.TopicMatchMinTopicShare
+	}
+	if stored.TopicJoinMinLexCos == nil {
+		stored.TopicJoinMinLexCos = env.TopicJoinMinLexCos
+	}
+	if stored.TopicGuardDropRemnantBelow == nil {
+		stored.TopicGuardDropRemnantBelow = env.TopicGuardDropRemnantBelow
 	}
 	return stored
 }

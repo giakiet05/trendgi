@@ -180,6 +180,37 @@ func TestProcessingLoadsSplitJoinAndGeneralStreak(t *testing.T) {
 	}
 }
 
+// TestProcessingLoadsValleyCarveAndSmartMatch reads the ADR-0042 clustering and matching settings and rejects invalid values.
+func TestProcessingLoadsValleyCarveAndSmartMatch(t *testing.T) {
+	env := processingEnv()
+	env["PROCESSING_CLUSTERING_METHOD"] = "valley_carve"
+	env["PROCESSING_TOPIC_MATCH_MIN_TOPIC_SHARE"] = "0.25"
+	env["PROCESSING_TOPIC_JOIN_MIN_LEX_COS"] = "0.30"
+	env["PROCESSING_TOPIC_GUARD_DROP_REMNANT_BELOW"] = "15"
+	cfg, err := loadProcessing(lookupFrom(env))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.ClusteringMethod != "valley_carve" ||
+		cfg.TopicMatchMinTopicShare == nil || *cfg.TopicMatchMinTopicShare != 0.25 ||
+		cfg.TopicJoinMinLexCos == nil || *cfg.TopicJoinMinLexCos != 0.30 ||
+		cfg.TopicGuardDropRemnantBelow == nil || *cfg.TopicGuardDropRemnantBelow != 15 {
+		t.Fatalf("valley_carve cfg = %+v", cfg)
+	}
+	for key, value := range map[string]string{
+		"PROCESSING_CLUSTERING_METHOD":              "kmeans",
+		"PROCESSING_TOPIC_MATCH_MIN_TOPIC_SHARE":    "1.5",
+		"PROCESSING_TOPIC_JOIN_MIN_LEX_COS":         "-0.1",
+		"PROCESSING_TOPIC_GUARD_DROP_REMNANT_BELOW": "-5",
+	} {
+		bad := processingEnv()
+		bad[key] = value
+		if _, err := loadProcessing(lookupFrom(bad)); err == nil || !strings.Contains(err.Error(), key) {
+			t.Fatalf("%s=%s: err = %v", key, value, err)
+		}
+	}
+}
+
 // TestProcessingLoadsContainerRule defaults the container rule of plan v0.8 V8 and rejects bad values.
 func TestProcessingLoadsContainerRule(t *testing.T) {
 	cfg, err := loadProcessing(lookupFrom(processingEnv()))
