@@ -3,6 +3,7 @@ import { ChevronDown, CircleAlert, CircleCheck, Copy, Download, LoaderCircle, Se
 import { Empty, ErrorBox, Panel } from '../../components/ui';
 import type { RunLogEntry, RunLogPage } from '../../data/contracts';
 import { onRunLog } from '../../data/live-events';
+import { useT } from '../../lib/i18n';
 
 /** Lines asked per read; a full page means more are waiting, so the next read follows at once. */
 const PAGE_SIZE = 500;
@@ -124,19 +125,20 @@ export function LogLines({ lines, showScope = false }: { lines: RunLogEntry[]; s
  * @param showScope Show each line's step or target.
  */
 export function RunLogPanel({ title, lines, error, loading, active, showScope = false }: { title: string; lines: RunLogEntry[]; error: unknown; loading: boolean; active: boolean; showScope?: boolean }) {
+  const t = useT();
   const [level, setLevel] = useState<LevelFilter>('ALL');
   const shown = lines.filter(line => atLeast(line, level));
   const errors = lines.filter(line => line.level === 'ERROR' || line.level === 'CRITICAL').length;
-  const status = active ? <span className="log-status"><LoaderCircle size={14} className="spin"/>Following</span>
-    : errors ? <span className="log-status error"><CircleAlert size={14}/>{errors} error{errors > 1 ? 's' : ''}</span>
-      : <span className="log-status"><CircleCheck size={14}/>Finished</span>;
+  const status = active ? <span className="log-status"><LoaderCircle size={14} className="spin"/>{t('Following')}</span>
+    : errors ? <span className="log-status error"><CircleAlert size={14}/>{t(errors > 1 ? '{count} errors' : '{count} error', { count: errors })}</span>
+      : <span className="log-status"><CircleCheck size={14}/>{t('Finished')}</span>;
   return <Panel title={title} description="INFO and above, kept for 14 days. Lines older than the 5,000-line limit of a run are dropped except warnings and errors."
-    action={<div className="log-toolbar">{status}<label className="log-filter">Show<select value={level} onChange={event => setLevel(event.target.value as LevelFilter)}>
-      <option value="ALL">All lines</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option>
+    action={<div className="log-toolbar">{status}<label className="log-filter">{t('Show')}<select value={level} onChange={event => setLevel(event.target.value as LevelFilter)}>
+      <option value="ALL">{t('All lines')}</option><option value="WARNING">{t('Warnings and errors')}</option><option value="ERROR">{t('Errors only')}</option>
     </select></label></div>}>
     <ErrorBox error={error}/>
     {shown.length ? <LogLines lines={shown} showScope={showScope}/>
-      : loading ? <p className="muted">Loading log…</p>
+      : loading ? <p className="muted">{t('Loading log…')}</p>
         : <Empty title={lines.length ? 'No lines at this level' : 'No log lines yet'} description={lines.length ? 'Choose “All lines” to see informational lines.' : active ? 'Lines appear as the worker reports them.' : 'This run stored no log lines (runs before v0.5 have none).'}/>}
   </Panel>;
 }
@@ -181,6 +183,7 @@ function highlight(text: string, query: string): ReactNode {
 export function LogViewer({ lines, error, loading, active, groupOf, fileName, emptyText }: {
   lines: RunLogEntry[]; error: unknown; loading: boolean; active: boolean; groupOf?: (line: RunLogEntry) => LogGroup | null; fileName: string; emptyText?: string;
 }) {
+  const t = useT();
   const [level, setLevel] = useState<LevelFilter>('ALL');
   const [query, setQuery] = useState('');
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -205,7 +208,7 @@ export function LogViewer({ lines, error, loading, active, groupOf, fileName, em
       const key = next.key, isClosed = closed.has(key), count = lines.filter(l => groupOf?.(l)?.key === key && matches(l)).length;
       rows.push(<button type="button" key={`group-${key}`} className={`log-group ${isClosed ? 'closed' : ''}`} aria-expanded={!isClosed}
         onClick={() => setClosed(current => { const copy = new Set(current); if (copy.has(key)) copy.delete(key); else copy.add(key); return copy; })}>
-        <ChevronDown size={14}/>{next.title}<span>{count} line{count === 1 ? '' : 's'}</span></button>);
+        <ChevronDown size={14}/>{next.title}<span>{t(count === 1 ? '{count} line' : '{count} lines', { count })}</span></button>);
     }
     if ((group && closed.has(group.key)) || !matches(line)) return;
     const fields = fieldsText(line.fields);
@@ -214,7 +217,7 @@ export function LogViewer({ lines, error, loading, active, groupOf, fileName, em
       <time dateTime={line.at}>{clock(line.at)}</time>
       <span className="log-level">{line.level}</span>
       <span className="log-message">{highlight(line.message, needle)}{fields && <span className="log-fields"> {highlight(fields, needle)}</span>}
-        {line.exception && <details className="log-exception"><summary>Stack trace</summary><pre>{line.exception}</pre></details>}</span>
+        {line.exception && <details className="log-exception"><summary>{t('Stack trace')}</summary><pre>{line.exception}</pre></details>}</span>
     </div>);
   });
 
@@ -231,20 +234,20 @@ export function LogViewer({ lines, error, loading, active, groupOf, fileName, em
     URL.revokeObjectURL(url);
   }
 
-  const status = active ? <span className="log-status"><LoaderCircle size={14} className="spin"/>Following</span>
-    : errors ? <span className="log-status error"><CircleAlert size={14}/>{errors} error{errors > 1 ? 's' : ''}</span>
-      : lines.length ? <span className="log-status"><CircleCheck size={14}/>Finished</span> : null;
+  const status = active ? <span className="log-status"><LoaderCircle size={14} className="spin"/>{t('Following')}</span>
+    : errors ? <span className="log-status error"><CircleAlert size={14}/>{t(errors > 1 ? '{count} errors' : '{count} error', { count: errors })}</span>
+      : lines.length ? <span className="log-status"><CircleCheck size={14}/>{t('Finished')}</span> : null;
   return <div className="log-viewer">
     <div className="log-bar">
-      <label className="log-search"><Search size={14}/><input type="search" aria-label="Search log" placeholder="Search log" value={query} onChange={event => setQuery(event.target.value)}/></label>
-      <label className="log-filter">Show<select value={level} onChange={event => setLevel(event.target.value as LevelFilter)}>
-        <option value="ALL">All lines</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option>
+      <label className="log-search"><Search size={14}/><input type="search" aria-label={t('Search log')} placeholder={t('Search log')} value={query} onChange={event => setQuery(event.target.value)}/></label>
+      <label className="log-filter">{t('Show')}<select value={level} onChange={event => setLevel(event.target.value as LevelFilter)}>
+        <option value="ALL">{t('All lines')}</option><option value="WARNING">{t('Warnings and errors')}</option><option value="ERROR">{t('Errors only')}</option>
       </select></label>
-      {needle && <span className="log-count">{shown.length} match{shown.length === 1 ? '' : 'es'}</span>}
+      {needle && <span className="log-count">{t(shown.length === 1 ? '{count} match' : '{count} matches', { count: shown.length })}</span>}
       <span className="log-spacer"/>
       {status}
-      <button type="button" className="log-tool" onClick={() => { void copy(); }} disabled={!shown.length}><Copy size={14}/>{copied ? 'Copied' : 'Copy'}</button>
-      <button type="button" className="log-tool" onClick={download} disabled={!lines.length}><Download size={14}/>Download</button>
+      <button type="button" className="log-tool" onClick={() => { void copy(); }} disabled={!shown.length}><Copy size={14}/>{t(copied ? 'Copied' : 'Copy')}</button>
+      <button type="button" className="log-tool" onClick={download} disabled={!lines.length}><Download size={14}/>{t('Download')}</button>
     </div>
     {Boolean(error) && <div className="log-error"><ErrorBox error={error}/></div>}
     <div className="log-body" ref={box} aria-live="polite" onScroll={event => {
@@ -252,7 +255,7 @@ export function LogViewer({ lines, error, loading, active, groupOf, fileName, em
       pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
     }}>
       {shown.length || (lines.length && rows.length) ? rows
-        : <p className="log-empty">{loading ? 'Loading log…' : lines.length ? 'No lines match the filter.' : emptyText ?? (active ? 'Lines appear as the worker reports them.' : 'No log lines were stored (runs before v0.5 have none).')}</p>}
+        : <p className="log-empty">{t(loading ? 'Loading log…' : lines.length ? 'No lines match the filter.' : emptyText ?? (active ? 'Lines appear as the worker reports them.' : 'No log lines were stored (runs before v0.5 have none).'))}</p>}
     </div>
   </div>;
 }

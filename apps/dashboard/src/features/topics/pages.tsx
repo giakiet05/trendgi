@@ -7,6 +7,7 @@ import { sources, type Item, type Topic, type TopicCategory, type TopicLifecycle
 import { Badge, BackLink, Button, Empty, ErrorBox, Modal, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, pageMeta, QueryState, statusNames } from '../../components/ui';
 import { DailySourceBars, SourceChart, SourceMix, Sparkline } from '../../components/charts';
 import { date, day, number, pageNumber, searchKey } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, type SortOptions } from '../analytics/filters';
 import { coherenceOdds, dailyTotals, DetectionPanel, EvidenceCards, KeywordChips, KeywordWeights, llmTopicCategory, noiseReason, QualityBadge, topicCategory, topicTitle } from '../analytics/parts';
@@ -97,6 +98,7 @@ export function TrendBadgeLink({ trend }: { trend?: Trend }) {
  * @param onClose Callback invoked after saving, resetting, or dismissing the modal.
  */
 function ReclassifyModal({ topic, onClose }: { topic: Topic | null; onClose: () => void }) {
+  const t = useT();
   const updateCategory = useUpdateTopicCategory();
   const current = topic ? topicCategory(topic) : 'EVENT';
   const [selected, setSelected] = useState<TopicCategory>(current === 'UNANALYZED' ? 'EVENT' : current);
@@ -107,25 +109,25 @@ function ReclassifyModal({ topic, onClose }: { topic: Topic | null; onClose: () 
     open
     onOpenChange={open => { if (!open) onClose(); }}
     title="Reclassify topic"
-    description={`${topicTitle(topic)} · ${topic.analysis ? `LLM classified as ${tabLabels[llmBucket]}` : 'Not analyzed by LLM yet'}`}
+    description={`${topicTitle(topic)} · ${topic.analysis ? t('LLM classified as {bucket}', { bucket: t(tabLabels[llmBucket]) }) : t('Not analyzed by LLM yet')}`}
   >
-    <div className="category-options" role="radiogroup" aria-label="Choose topic category">
+    <div className="category-options" role="radiogroup" aria-label={t('Choose topic category')}>
       {categoryChoices.map(choice => (
         <label key={choice.value} className={`category-option ${selected === choice.value ? 'selected' : ''}`}>
           <input type="radio" name="topic-category" value={choice.value} checked={selected === choice.value} onChange={() => setSelected(choice.value)}/>
           <div>
-            <strong>{choice.label}</strong>
-            <p>{choice.hint}</p>
+            <strong>{t(choice.label)}</strong>
+            <p>{t(choice.hint)}</p>
           </div>
         </label>
       ))}
     </div>
     {updateCategory.error && <ErrorBox error={updateCategory.error}/>}
     <div className="modal-footer-split">
-      <div>{overridden && <Button variant="ghost" busy={updateCategory.isPending} onClick={() => updateCategory.mutate({ topicId: topic.id, category: null }, { onSuccess: onClose })}>Reset to LLM</Button>}</div>
+      <div>{overridden && <Button variant="ghost" busy={updateCategory.isPending} onClick={() => updateCategory.mutate({ topicId: topic.id, category: null }, { onSuccess: onClose })}>{t('Reset to LLM')}</Button>}</div>
       <div className="form-actions">
-        <Button variant="secondary" disabled={updateCategory.isPending} onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={unchanged} busy={updateCategory.isPending} onClick={() => updateCategory.mutate({ topicId: topic.id, category: selected }, { onSuccess: onClose })}>Save category</Button>
+        <Button variant="secondary" disabled={updateCategory.isPending} onClick={onClose}>{t('Cancel')}</Button>
+        <Button variant="primary" disabled={unchanged} busy={updateCategory.isPending} onClick={() => updateCategory.mutate({ topicId: topic.id, category: selected }, { onSuccess: onClose })}>{t('Save category')}</Button>
       </div>
     </div>
   </Modal>;
@@ -137,17 +139,17 @@ function ReclassifyModal({ topic, onClose }: { topic: Topic | null; onClose: () 
  * @param onClose Called after hiding or when the dialog is dismissed.
  */
 function HideTopicModal({ topic, onClose }: { topic: Topic; onClose: () => void }) {
-  const action = useAnalyticsAction();
-  return <ReasonModal title="Hide topic" description={`${topicTitle(topic)} · moves to the Hidden tab and can be unhidden later.`} reasons={hideReasons}
+  const t = useT(), action = useAnalyticsAction();
+  return <ReasonModal title="Hide topic" description={`${topicTitle(topic)} · ${t('moves to the Hidden tab and can be unhidden later.')}`} reasons={hideReasons}
     confirmLabel="Hide topic" busy={action.isPending} error={action.error} onClose={onClose}
     onConfirm={(reason, note) => action.mutate(hideTopicAction(topic.id, { reason, note }), { onSuccess: onClose })}/>;
 }
 
 /** Button that returns a hidden topic to its category tab. @param topic Hidden topic. */
 function UnhideButton({ topic }: { topic: Topic }) {
-  const action = useAnalyticsAction();
-  return <Button variant="ghost" className="review-btn" busy={action.isPending} aria-label={`Unhide ${topicTitle(topic)}`} title={action.error instanceof Error ? action.error.message : 'Return this topic to its category tab'}
-    onClick={() => action.mutate(unhideTopicAction(topic.id))}><Eye size={13}/>Unhide</Button>;
+  const t = useT(), action = useAnalyticsAction();
+  return <Button variant="ghost" className="review-btn" busy={action.isPending} aria-label={`Unhide ${topicTitle(topic)}`} title={action.error instanceof Error ? action.error.message : t('Return this topic to its category tab')}
+    onClick={() => action.mutate(unhideTopicAction(topic.id))}><Eye size={13}/>{t('Unhide')}</Button>;
 }
 
 /**
@@ -163,16 +165,17 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
   onReview?: (topic: Topic) => void;
   onHide?: (topic: Topic) => void;
 }) {
+  const t = useT();
   if (!topics.length) return <Empty title="No matching topics"/>;
   const isNoise = tab === 'NOISE', isHidden = tab === 'HIDDEN';
   return <div className="table-wrap"><table><thead><tr>
-    <th>Topic</th>
-    {!compact && <th>{isNoise || isHidden ? 'Reason' : 'Quality'}</th>}
-    {!compact && <th>Trend</th>}
-    <th className="numeric">Posts</th>
-    <th>Sources</th>
-    {!compact && <th>Daily posts</th>}
-    {!compact && onReview && <th>Review</th>}
+    <th>{t('Topic')}</th>
+    {!compact && <th>{t(isNoise || isHidden ? 'Reason' : 'Quality')}</th>}
+    {!compact && <th>{t('Trend')}</th>}
+    <th className="numeric">{t('Posts')}</th>
+    <th>{t('Sources')}</th>
+    {!compact && <th>{t('Daily posts')}</th>}
+    {!compact && onReview && <th>{t('Review')}</th>}
   </tr></thead><tbody>
     {topics.map(topic => {
       const openTrend = openTrendOf(topic.id, trends);
@@ -182,8 +185,8 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
           {topic.analysis?.summary && <p className="topic-summary-line">{topic.analysis.summary}</p>}
           <KeywordChips keywords={topic.analysis?.name ? topic.keywords : topic.keywords.slice(3)} limit={4}/>
         </td>
-        {!compact && <td>{isHidden ? <span title={topic.hidden?.note || undefined}><Badge value="HIDDEN">{reasonName(topic.hidden?.reason)}</Badge></span>
-          : isNoise ? <Badge value="NOISE">{noiseReason(topic)}</Badge> : <QualityBadge analysis={topic.analysis}/>}</td>}
+        {!compact && <td>{isHidden ? <span title={topic.hidden?.note || undefined}><Badge value="HIDDEN">{t(reasonName(topic.hidden?.reason))}</Badge></span>
+          : isNoise ? <Badge value="NOISE">{t(noiseReason(topic))}</Badge> : <QualityBadge analysis={topic.analysis}/>}</td>}
         {!compact && <td>{openTrend ? <TrendBadgeLink trend={openTrend}/> : <span className="muted">—</span>}</td>}
         <td className="numeric strong">{number(topic.size)}</td>
         <td className="mix-cell"><SourceMix counts={topic.sources}/></td>
@@ -194,13 +197,13 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
               variant="ghost"
               className="review-btn"
               aria-label={`Reclassify ${topicTitle(topic)}`}
-              title="Move this topic between Event, General, and Noise"
+              title={t('Move this topic between Event, General, and Noise')}
               onClick={() => onReview(topic)}
             >
-              <Pencil size={13}/>Reclassify
+              <Pencil size={13}/>{t('Reclassify')}
             </Button>
-            {onHide && <Button variant="ghost" className="review-btn" aria-label={`Hide ${topicTitle(topic)}`} title="Hide this topic from the category tabs" onClick={() => onHide(topic)}><EyeOff size={13}/>Hide</Button>}
-            {topic.category_override && <span className="reviewed-tag" title={`Overridden by human · LLM: ${tabLabels[llmTopicCategory(topic)]}`}>Edited</span>}</>}
+            {onHide && <Button variant="ghost" className="review-btn" aria-label={`Hide ${topicTitle(topic)}`} title={t('Hide this topic from the category tabs')} onClick={() => onHide(topic)}><EyeOff size={13}/>{t('Hide')}</Button>}
+            {topic.category_override && <span className="reviewed-tag" title={t('Overridden by human · LLM: {bucket}', { bucket: t(tabLabels[llmTopicCategory(topic)]) })}>{t('Edited')}</span>}</>}
           </div>
         </td>}
       </RecordRow>;
@@ -210,7 +213,7 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
 
 /** Browse topics separated into Events, General, and Noise tabs (plus Unanalyzed only when present), with human category review. */
 export function TopicsPage() {
-  const { data, query } = useAnalytics(), filters = useFilters();
+  const t = useT(), { data, query } = useAnalytics(), filters = useFilters();
   const [reviewTopicId, setReviewTopicId] = useState<string | null>(null), [hideTopicId, setHideTopicId] = useState<string | null>(null);
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const baseParams = new URLSearchParams(filters.params);
@@ -220,18 +223,18 @@ export function TopicsPage() {
   const baseFiltered = filterTopics(data.topics, data.trends, baseParams);
   const counts: Record<TopicListTab, number> = { EVENT: 0, GENERAL: 0, NOISE: 0, UNANALYZED: 0, HIDDEN: 0 };
   for (const topic of baseFiltered) counts[topic.hidden ? 'HIDDEN' : topicCategory(topic)]++;
-  const totalUnanalyzed = data.topics.filter(t => !t.hidden && topicCategory(t) === 'UNANALYZED').length;
+  const totalUnanalyzed = data.topics.filter(tp => !tp.hidden && topicCategory(tp) === 'UNANALYZED').length;
   const visibleTabs: TopicListTab[] = totalUnanalyzed > 0 ? ['EVENT', 'GENERAL', 'NOISE', 'UNANALYZED', 'HIDDEN'] : ['EVENT', 'GENERAL', 'NOISE', 'HIDDEN'];
   const requestedTab = filters.params.get('tab') as TopicListTab | null;
   const activeTab: TopicListTab = requestedTab && visibleTabs.includes(requestedTab) ? requestedTab : 'EVENT';
   const filtered = baseFiltered.filter(topic => activeTab === 'HIDDEN' ? Boolean(topic.hidden) : !topic.hidden && topicCategory(topic) === activeTab);
   const page = pageNumber(filters.params.get('page'));
-  const reviewTopic = reviewTopicId ? data.topics.find(t => t.id === reviewTopicId) ?? null : null;
-  const hideTopic = hideTopicId ? data.topics.find(t => t.id === hideTopicId) : undefined;
+  const reviewTopic = reviewTopicId ? data.topics.find(tp => tp.id === reviewTopicId) ?? null : null;
+  const hideTopic = hideTopicId ? data.topics.find(tp => tp.id === hideTopicId) : undefined;
   return <>
     <PageHeading title="Topics" description="Semantic clusters grouped into Events, General subjects, and Noise. Review or reclassify any topic without losing the original LLM judgement."/>
     <Panel>
-      <div className="topic-tabs" role="tablist" aria-label="Topic categories">
+      <div className="topic-tabs" role="tablist" aria-label={t('Topic categories')}>
         {visibleTabs.map(tab => (
           <button
             key={tab}
@@ -241,12 +244,12 @@ export function TopicsPage() {
             className={`topic-tab ${activeTab === tab ? 'active' : ''}`}
             onClick={() => filters.set('tab', tab === 'EVENT' ? '' : tab)}
           >
-            <span>{tabLabels[tab]}</span>
+            <span>{t(tabLabels[tab])}</span>
             <span className="tab-count">{number(counts[tab])}</span>
           </button>
         ))}
       </div>
-      <p className="tab-hint">{tabHints[activeTab]}</p>
+      <p className="tab-hint">{t(tabHints[activeTab])}</p>
       <AnalyticsFilters {...filters} statusOptions={topicTrendOptions} sortOptions={topicSortOptions} dates={false} activity/>
       {data.topics.length ? (
         <TopicTable
@@ -269,20 +272,20 @@ export function TopicsPage() {
  * @param topic Topic shown on the page.
  */
 function VisibilityControl({ topic }: { topic: Topic }) {
-  const [hiding, setHiding] = useState(false);
+  const t = useT(), [hiding, setHiding] = useState(false);
   if (topic.hidden) return <div className="badge-row">
-    <span title={topic.hidden.note || undefined}><Badge value="HIDDEN">Hidden · {reasonName(topic.hidden.reason)}</Badge></span>
+    <span title={topic.hidden.note || undefined}><Badge value="HIDDEN">{t('Hidden')} · {t(reasonName(topic.hidden.reason))}</Badge></span>
     <UnhideButton topic={topic}/>
   </div>;
   return <>
-    <Button variant="secondary" onClick={() => setHiding(true)}><EyeOff size={14}/>Hide</Button>
+    <Button variant="secondary" onClick={() => setHiding(true)}><EyeOff size={14}/>{t('Hide')}</Button>
     {hiding && <HideTopicModal topic={topic} onClose={() => setHiding(false)}/>}
   </>;
 }
 
 /** What the LLM read in the cluster (summary, coherence, scope) plus a guided Reclassify button that opens the review modal. */
 function AnalysisPanel({ topic }: { topic: Topic }) {
-  const [editing, setEditing] = useState(false);
+  const t = useT(), [editing, setEditing] = useState(false);
   const analysis = topic.analysis;
   const effective = topicCategory(topic), llmBucket = llmTopicCategory(topic), overridden = Boolean(topic.category_override);
   const activeHint = categoryChoices.find(choice => choice.value === effective)?.hint ?? tabHints.UNANALYZED;
@@ -290,30 +293,30 @@ function AnalysisPanel({ topic }: { topic: Topic }) {
     <Panel title="LLM analysis & review" description={analysis ? `${analysis.model} · ${date(analysis.analyzed_at)}` : 'Not analyzed by LLM yet'}>
       {analysis ? (
         <>
-          {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">The model returned no summary for this topic.</p>}
+          {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">{t('The model returned no summary for this topic.')}</p>}
           {(analysis.key_points?.length ?? 0) > 0 && <>
-            <h3 className="section-label">Key points</h3>
+            <h3 className="section-label">{t('Key points')}</h3>
             <ul className="clean-list">{(analysis.key_points ?? []).map(point => <li key={point}>{point}</li>)}</ul>
           </>}
         </>
-      ) : <p className="muted body-copy">Topics receive an automatic name, summary, coherence and category check when the Analyze topics step runs. You can still classify it manually below.</p>}
+      ) : <p className="muted body-copy">{t('Topics receive an automatic name, summary, coherence and category check when the Analyze topics step runs. You can still classify it manually below.')}</p>}
       <div className="detail-pair">
-        <span>Category</span>
+        <span>{t('Category')}</span>
         <div className="category-review-col">
           <div className="category-review">
-            {effective === 'UNANALYZED' ? <Badge value="UNKNOWN">Unanalyzed</Badge> : <Badge value={effective}/>}
-            <Button variant="ghost" className="review-btn" onClick={() => setEditing(true)} title="Move this topic between Event, General, and Noise"><Pencil size={13}/>Reclassify</Button>
-            {overridden && <span className="reviewed-tag">Edited</span>}
-            <small className="muted">{overridden ? `Human override · LLM: ${tabLabels[llmBucket]}` : analysis ? 'Classified by LLM' : 'Not classified yet'}</small>
+            {effective === 'UNANALYZED' ? <Badge value="UNKNOWN">{t('Unanalyzed')}</Badge> : <Badge value={effective}/>}
+            <Button variant="ghost" className="review-btn" onClick={() => setEditing(true)} title={t('Move this topic between Event, General, and Noise')}><Pencil size={13}/>{t('Reclassify')}</Button>
+            {overridden && <span className="reviewed-tag">{t('Edited')}</span>}
+            <small className="muted">{overridden ? t('Human override · LLM: {bucket}', { bucket: t(tabLabels[llmBucket]) }) : t(analysis ? 'Classified by LLM' : 'Not classified yet')}</small>
           </div>
-          <p className="category-hint">{activeHint}</p>
+          <p className="category-hint">{t(activeHint)}</p>
         </div>
       </div>
       {analysis && <>
-        <div className="detail-pair"><span>Coherence</span>{analysis.coherence ? <Badge value={analysis.coherence}/> : <span className="muted">—</span>}</div>
-        <div className="detail-pair"><span>Probabilities</span><span>{coherenceOdds(analysis)}</span></div>
-        <div className="detail-pair"><span>LLM raw scope</span>{analysis.scope ? <Badge value={analysis.scope}/> : <span className="muted">—</span>}</div>
-        {analysis.flagged && <p className="panel-note">Flagged by the LLM ({noiseReason({ analysis, category_override: null })}). Check the random sample or click Reclassify above if this is a valid subject.</p>}
+        <div className="detail-pair"><span>{t('Coherence')}</span>{analysis.coherence ? <Badge value={analysis.coherence}/> : <span className="muted">—</span>}</div>
+        <div className="detail-pair"><span>{t('Probabilities')}</span><span>{coherenceOdds(analysis)}</span></div>
+        <div className="detail-pair"><span>{t('LLM raw scope')}</span>{analysis.scope ? <Badge value={analysis.scope}/> : <span className="muted">—</span>}</div>
+        {analysis.flagged && <p className="panel-note">{t('Flagged by the LLM ({reason}). Check the random sample or click Reclassify above if this is a valid subject.', { reason: t(noiseReason({ analysis, category_override: null })) })}</p>}
       </>}
     </Panel>
     <ReclassifyModal key={editing ? topic.id : 'closed'} topic={editing ? topic : null} onClose={() => setEditing(false)}/>
@@ -322,9 +325,9 @@ function AnalysisPanel({ topic }: { topic: Topic }) {
 
 /** Show what a topic is about (keywords, posts), how big it is and when it was discussed. */
 export function TopicDetailPage() {
-  const { id } = useParams(), { data, query } = useAnalytics();
+  const t = useT(), { id } = useParams(), { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
-  const topic = data.topics.find(t => t.id === id);
+  const topic = data.topics.find(tp => tp.id === id);
   if (!topic) return <><BackLink to="/admin/topics">Topics</BackLink><Empty title="Topic not found" description="It may have disappeared in a later clustering run."/></>;
   const totals = dailyTotals(topic), peak = totals.length ? totals.indexOf(Math.max(...totals)) : -1;
   const itemsOf = (ids: string[]) => ids.map(itemId => data.items.find(item => item.id === itemId)).filter((item): item is Item => Boolean(item));
@@ -332,11 +335,11 @@ export function TopicDetailPage() {
   const latest = topic.observations.at(-1);
   return <>
     <BackLink to="/admin/topics">Topics</BackLink>
-    <PageHeading title={topicTitle(topic)} description={`First discovered ${date(topic.created_at)}${topic.last_seen_at ? ` · last seen ${date(topic.last_seen_at)}` : ''}${topic.analysis?.name ? ` · keywords: ${topic.name}` : ''}${topic.embedding_model ? ` · embedding ${topic.embedding_model}` : ''}`} action={<div className="badge-row">{topicLifecycle(topic) !== 'ACTIVE' && <span title="No run has continued this topic for over a day (dormant) or eight days (archived)."><Badge value={topicLifecycle(topic)}>{topicLifecycle(topic) === 'DORMANT' ? 'Dormant' : 'Archived'}</Badge></span>}<TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/><EditControls collection="topics" id={topic.id} shown={topicTitle(topic)} override={topic.name_override} requestedAt={topic.reanalyze_requested_at}/></div>}/>
+    <PageHeading title={topicTitle(topic)} description={`${t('First discovered {time}', { time: date(topic.created_at) })}${topic.last_seen_at ? ` · ${t('last seen {time}', { time: date(topic.last_seen_at) })}` : ''}${topic.analysis?.name ? ` · ${t('keywords')}: ${topic.name}` : ''}${topic.embedding_model ? ` · embedding ${topic.embedding_model}` : ''}`} action={<div className="badge-row">{topicLifecycle(topic) !== 'ACTIVE' && <span title={t('No run has continued this topic for over a day (dormant) or eight days (archived).')}><Badge value={topicLifecycle(topic)}>{t(topicLifecycle(topic) === 'DORMANT' ? 'Dormant' : 'Archived')}</Badge></span>}<TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/><EditControls collection="topics" id={topic.id} shown={topicTitle(topic)} override={topic.name_override} requestedAt={topic.reanalyze_requested_at}/></div>}/>
     <div className="stats-grid">
       <Stat label="Posts" value={number(topic.size)} detail="Members in the latest clustering run"/>
       <Stat label="Sources" value={`${sourcesWithPosts} / ${sources.length}`} detail="Platforms with at least one post"/>
-      <Stat label="Busiest day" value={peak >= 0 ? day(topic.daily[peak].date) : '—'} note={peak >= 0 ? `${number(totals[peak])} posts published` : undefined}/>
+      <Stat label="Busiest day" value={peak >= 0 ? day(topic.daily[peak].date) : '—'} note={peak >= 0 ? t('{count} posts published', { count: number(totals[peak]) }) : undefined}/>
       <Stat label="Evaluations" value={number(topic.observations.length)} detail="Trend evaluations of this topic"/>
     </div>
     <AnalysisPanel topic={topic}/>

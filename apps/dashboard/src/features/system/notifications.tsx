@@ -13,6 +13,7 @@ import {
 import { Badge, Button, CheckField, ErrorBox, Field, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
 import { ScheduleCard } from '../../components/schedule-card';
 import { date } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 
 /** Editable form state for channels and event subscriptions (digest schedule edits live on ScheduleCard). */
 interface ChannelsEventsDraft {
@@ -101,6 +102,7 @@ function resultBadgeValue(status: NotificationChannelResult['status']): string {
  * ADMIN edits and triggers test sends; VIEWER reads settings and delivery telemetry read-only.
  */
 export function NotificationsPage() {
+  const t = useT();
   const { mode } = usePreferences();
   const { isAdmin } = useAuth();
   const client = useQueryClient();
@@ -146,7 +148,7 @@ export function NotificationsPage() {
   if (mode === 'demo') {
     return <>
       <PageHeading title="Notifications" description="Email (SMTP) and Telegram notifications for operational alerts, auto-approved keywords and scheduled digests."/>
-      <Notice>Notifications run on the server only; switch to live data in System → Settings.</Notice>
+      <Notice>{t('Notifications run on the server only; switch to live data in System → Settings.')}</Notice>
     </>;
   }
 
@@ -205,7 +207,7 @@ export function NotificationsPage() {
             disabled={save.isPending || sendTest.isPending}
             onClick={() => { setTestReport(null); sendDigest.mutate(); }}
           >
-            <Send size={15}/>Send digest now
+            <Send size={15}/>{t('Send digest now')}
           </Button>
           <Button
             variant="secondary"
@@ -213,13 +215,13 @@ export function NotificationsPage() {
             disabled={save.isPending || sendDigest.isPending}
             onClick={() => { setTestReport(null); sendTest.mutate(); }}
           >
-            <Send size={15}/>Send test
+            <Send size={15}/>{t('Send test')}
           </Button>
         </div>
       )}
     />
 
-    {!isAdmin && <Notice>Read-only: only an ADMIN can change notification settings or send test notifications.</Notice>}
+    {!isAdmin && <Notice>{t('Read-only: only an ADMIN can change notification settings or send test notifications.')}</Notice>}
 
     <QueryState query={query}>{data && draft && <>
       <Panel
@@ -231,11 +233,11 @@ export function NotificationsPage() {
             <div className="detail-pair">
               <strong>Email (SMTP)</strong>
               <Badge value={data.email_configured ? 'ACTIVE' : 'DEGRADED'}>
-                {data.email_configured ? 'Configured' : 'Not configured'}
+                {t(data.email_configured ? 'Configured' : 'Not configured')}
               </Badge>
             </div>
             {!data.email_configured && (
-              <p className="muted">Set <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASSWORD</code> and <code>SMTP_FROM</code> in server environment variables.</p>
+              <p className="muted">{t('Set')} <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASSWORD</code> {t('and')} <code>SMTP_FROM</code> {t('in server environment variables.')}</p>
             )}
             <CheckField
               label="Enable email notifications"
@@ -246,7 +248,7 @@ export function NotificationsPage() {
             <Field label="Email recipients" hint="One email address per line (or comma-separated).">
               <textarea
                 rows={3}
-                aria-label="Email recipients"
+                aria-label={t('Email recipients')}
                 placeholder="ops@example.com"
                 value={draft.email_recipients_text}
                 disabled={!isAdmin || save.isPending}
@@ -259,11 +261,11 @@ export function NotificationsPage() {
             <div className="detail-pair">
               <strong>Telegram</strong>
               <Badge value={data.telegram_configured ? 'ACTIVE' : 'DEGRADED'}>
-                {data.telegram_configured ? 'Configured' : 'Not configured'}
+                {t(data.telegram_configured ? 'Configured' : 'Not configured')}
               </Badge>
             </div>
             {!data.telegram_configured && (
-              <p className="muted">Set <code>TELEGRAM_BOT_TOKEN</code> in server environment variables.</p>
+              <p className="muted">{t('Set')} <code>TELEGRAM_BOT_TOKEN</code> {t('in server environment variables.')}</p>
             )}
             <CheckField
               label="Enable Telegram notifications"
@@ -274,7 +276,7 @@ export function NotificationsPage() {
             <Field label="Telegram chat IDs" hint="Numeric chat/group IDs (e.g. -1001234567890) or @channel handles, one per line.">
               <textarea
                 rows={3}
-                aria-label="Telegram chat IDs"
+                aria-label={t('Telegram chat IDs')}
                 placeholder="-1001234567890"
                 value={draft.telegram_chat_ids_text}
                 disabled={!isAdmin || save.isPending}
@@ -308,15 +310,15 @@ export function NotificationsPage() {
           onChange={value => change({ on_new_trend: value })}
         />
 
-        {savedNotice && <Notice success>Notification settings saved.</Notice>}
+        {savedNotice && <Notice success>{t('Notification settings saved.')}</Notice>}
         <ErrorBox error={save.error}/>
         {dirty && isAdmin && (
           <div className="form-actions">
             <Button variant="secondary" disabled={save.isPending} onClick={() => setEdits(null)}>
-              <RotateCcw size={15}/>Cancel
+              <RotateCcw size={15}/>{t('Cancel')}
             </Button>
             <Button busy={save.isPending} onClick={() => { void saveChannelsAndEvents(); }}>
-              <Save size={15}/>Save settings
+              <Save size={15}/>{t('Save settings')}
             </Button>
           </div>
         )}
@@ -352,19 +354,19 @@ export function NotificationsPage() {
       />
 
       <Panel title="Delivery status" description="Most recent delivery outcome across all channels.">
-        <div className="detail-pair"><span>Last sent</span><span>{data.last_sent_at ? date(data.last_sent_at) : 'Never'}</span></div>
-        <div className="detail-pair"><span>Last digest slot</span><span>{data.last_digest_slot ? date(data.last_digest_slot) : 'None yet'}</span></div>
-        <div className="detail-pair"><span>Last error</span><span>{data.last_error ? `${data.last_error}${data.last_error_at ? ` (${date(data.last_error_at)})` : ''}` : 'None'}</span></div>
+        <div className="detail-pair"><span>{t('Last sent')}</span><span>{data.last_sent_at ? date(data.last_sent_at) : t('Never')}</span></div>
+        <div className="detail-pair"><span>{t('Last digest slot')}</span><span>{data.last_digest_slot ? date(data.last_digest_slot) : t('None yet')}</span></div>
+        <div className="detail-pair"><span>{t('Last error')}</span><span>{data.last_error ? `${data.last_error}${data.last_error_at ? ` (${date(data.last_error_at)})` : ''}` : t('None')}</span></div>
 
         <ErrorBox error={sendTest.error ?? sendDigest.error}/>
         {testReport && (
-          <div className="stack-list" role="status" aria-label="Test notification results">
+          <div className="stack-list" role="status" aria-label={t('Test notification results')}>
             {testReport.results.map(item => (
               <div className="detail-pair" key={item.channel}>
                 <span>{item.channel === 'email' ? 'Email (SMTP)' : 'Telegram'}</span>
                 <span>
-                  <Badge value={resultBadgeValue(item.status)}>{item.status}</Badge>
-                  {item.recipients > 0 && ` · ${item.recipients} recipient${item.recipients === 1 ? '' : 's'}`}
+                  <Badge value={resultBadgeValue(item.status)}>{t(item.status)}</Badge>
+                  {item.recipients > 0 && ` · ${t(item.recipients === 1 ? '{count} recipient' : '{count} recipients', { count: item.recipients })}`}
                   {item.error && ` · ${item.error}`}
                 </span>
               </div>

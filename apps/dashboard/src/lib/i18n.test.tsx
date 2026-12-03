@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Badge } from '../components/ui';
+import { Badge, Empty, Field, Panel, Stat } from '../components/ui';
 import { SuggestedActionsSection } from '../features/trends/pages';
 import { getLocale, setLocale, translate } from './i18n';
 
@@ -54,5 +54,23 @@ describe('i18n (EN/VI)', () => {
     expect(screen.getByRole('tab', { name: 'Quản lý xã hội' })).toBeInTheDocument();
     expect(screen.getByText('Nên cẩn trọng khi tiếp cận')).toBeInTheDocument();
     expect(screen.getByText('Độ tin cậy 85%')).toBeInTheDocument();
+  });
+
+  it('translates shared UI primitives across pages when switched to Vietnamese', () => {
+    setLocale('vi');
+    render(<>
+      <Panel title="Run history" description="Collection runs; posts go to Kafka, runs keep only counters.">
+        <Stat label="Active topics" value="12"/>
+        <Field label="Keyword origin"><input/></Field>
+        <Empty title="No matching trends"/>
+      </Panel>
+    </>);
+
+    expect(screen.getByText(translate('vi', 'Run history'))).toBeInTheDocument();
+    expect(screen.getByText(translate('vi', 'Active topics'))).toBeInTheDocument();
+    expect(screen.getByText(translate('vi', 'Keyword origin'))).toBeInTheDocument();
+    expect(screen.getByText(translate('vi', 'No matching trends'))).toBeInTheDocument();
+    expect(translate('vi', 'Run history')).not.toBe('Run history');
+    expect(translate('vi', 'Active topics')).not.toBe('Active topics');
   });
 });

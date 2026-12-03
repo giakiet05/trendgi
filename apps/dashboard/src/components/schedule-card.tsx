@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { CalendarClock, RotateCcw, Save } from 'lucide-react';
 import { Button, ErrorBox, Field } from './ui';
 import { date } from '../lib/format';
+import { useT } from '../lib/i18n';
 
 /** Intervals offered by the form; each divides a day, so slots repeat at the same times daily. */
 export const INTERVAL_CHOICES = [60, 120, 180, 240, 360, 480, 720, 1440];
@@ -72,6 +73,7 @@ export function ScheduleCard({ title, description, schedule, switchLabel, offTex
   scope?: ScheduleScope; readOnly?: boolean; busy: boolean; error: unknown; onToggle: (enabled: boolean) => void; onSave: (edit: ScheduleEdit) => Promise<unknown>; children?: ReactNode;
 }) {
   // Edits stay null until the user changes something, so a schedule changed elsewhere is shown as stored.
+  const t = useT();
   const [edits, setEdits] = useState<ScheduleEdit | null>(null);
   const stored: ScheduleEdit | null = schedule ? { anchor_time: schedule.anchor_time, interval_minutes: schedule.interval_minutes, scope: scope?.value } : null;
   const draft = edits ?? stored;
@@ -85,38 +87,38 @@ export function ScheduleCard({ title, description, schedule, switchLabel, offTex
   }
   const slots = draft ? daySlots(draft.anchor_time, draft.interval_minutes) : [];
   const choices = draft && !INTERVAL_CHOICES.includes(draft.interval_minutes) ? [...INTERVAL_CHOICES, draft.interval_minutes].sort((a, b) => a - b) : INTERVAL_CHOICES;
-  return <section className={`panel schedule-card ${schedule?.enabled ? 'on' : ''}`} aria-label={title}>
+  return <section className={`panel schedule-card ${schedule?.enabled ? 'on' : ''}`} aria-label={t(title)}>
     <div className="panel-heading">
-      <div><h2 className="with-icon"><CalendarClock size={16}/>{title}</h2>{description && <p>{description}</p>}</div>
+      <div><h2 className="with-icon"><CalendarClock size={16}/>{t(title)}</h2>{description && <p>{t(description)}</p>}</div>
       {schedule && (readOnly
-        ? <span className="muted">{schedule.enabled ? 'On' : 'Off'}</span>
-        : <label className="switch"><input type="checkbox" role="switch" aria-label={switchLabel} checked={schedule.enabled} disabled={busy} onChange={event => onToggle(event.target.checked)}/><span aria-hidden="true"/>{schedule.enabled ? 'On' : 'Off'}</label>)}
+        ? <span className="muted">{t(schedule.enabled ? 'On' : 'Off')}</span>
+        : <label className="switch"><input type="checkbox" role="switch" aria-label={t(switchLabel)} checked={schedule.enabled} disabled={busy} onChange={event => onToggle(event.target.checked)}/><span aria-hidden="true"/>{t(schedule.enabled ? 'On' : 'Off')}</label>)}
     </div>
-    {!schedule || !draft ? <p className="muted">Loading schedule…</p> : <>
+    {!schedule || !draft ? <p className="muted">{t('Loading schedule…')}</p> : <>
       <div className="schedule-fields">
         <Field label={fixedInterval ? 'Daily run time' : 'First run each day'}>
           <input type="time" value={draft.anchor_time} disabled={readOnly || busy} onChange={event => change({ anchor_time: event.target.value })}/>
         </Field>
         <Field label="Repeat every">{fixedInterval
-          ? <input value="Once a day" disabled readOnly/>
+          ? <input value={t('Once a day')} disabled readOnly/>
           : <select value={draft.interval_minutes} disabled={readOnly || busy} onChange={event => change({ interval_minutes: Number(event.target.value) })}>
-            {choices.map(minutes => <option key={minutes} value={minutes}>{intervalLabel(minutes)}</option>)}
+            {choices.map(minutes => <option key={minutes} value={minutes}>{t(intervalLabel(minutes))}</option>)}
           </select>}
         </Field>
         {scope && <Field label={scope.label}><select value={draft.scope ?? scope.value} disabled={readOnly || busy} onChange={event => change({ scope: event.target.value })}>
-          {scope.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          {scope.options.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
         </select></Field>}
       </div>
       <div className="schedule-summary">
-        <div><span className="muted">Runs at</span> <strong>{slots.length ? slots.slice(0, SHOWN_SLOTS).join(', ') : '—'}</strong>
-          {slots.length > SHOWN_SLOTS && <span className="muted"> and {slots.length - SHOWN_SLOTS} more</span>} <span className="muted">({schedule.timezone})</span></div>
-        <div><span className="muted">Next run</span> {schedule.enabled
+        <div><span className="muted">{t('Runs at')}</span> <strong>{slots.length ? slots.slice(0, SHOWN_SLOTS).join(', ') : '—'}</strong>
+          {slots.length > SHOWN_SLOTS && <span className="muted"> {t('and {count} more', { count: slots.length - SHOWN_SLOTS })}</span>} <span className="muted">({schedule.timezone})</span></div>
+        <div><span className="muted">{t('Next run')}</span> {schedule.enabled
           ? <strong>{schedule.next_run_at ? date(schedule.next_run_at) : '—'}</strong>
-          : <span>{offText}</span>}{dirty && <span className="muted"> · from the saved times until you save</span>}</div>
+          : <span>{t(offText)}</span>}{dirty && <span className="muted"> · {t('from the saved times until you save')}</span>}</div>
       </div>
       {dirty && !readOnly && <div className="form-actions">
-        <Button variant="secondary" disabled={busy} onClick={() => setEdits(null)}><RotateCcw size={15}/>Cancel</Button>
-        <Button busy={busy} disabled={!valid} onClick={() => { void save(); }}><Save size={15}/>Save schedule</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => setEdits(null)}><RotateCcw size={15}/>{t('Cancel')}</Button>
+        <Button busy={busy} disabled={!valid} onClick={() => { void save(); }}><Save size={15}/>{t('Save schedule')}</Button>
       </div>}
       <ErrorBox error={error}/>
       {children}

@@ -7,6 +7,7 @@ import { Button, CheckField, ErrorBox, Field, Notice, PageHeading, Panel, QueryS
 import { devToolsApi } from '../../data/devtools-api';
 import { useDevMode } from '../../data/system-api';
 import { date, number } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 import type { ReclusterPreview } from '../../data/contracts';
 
 /** Collections in the order the reset reports them, with what each holds. */
@@ -27,8 +28,8 @@ function localInput(iso: string): string {
  * stored document in one EVALUATE run.
  */
 export function DevToolsPage() {
-  const dev = useDevMode();
-  if (!dev) return <><PageHeading title="Dev tools" description="Development-only feature."/><Notice>Dev tools are available only when the backend runs in dev mode (APP_MODE=dev).</Notice></>;
+  const t = useT(), dev = useDevMode();
+  if (!dev) return <><PageHeading title="Dev tools" description="Development-only feature."/><Notice>{t('Dev tools are available only when the backend runs in dev mode (APP_MODE=dev).')}</Notice></>;
   return <>
     <PageHeading title="Dev tools" description="Start experiments over: delete topics and trends, then cluster every stored document again. Documents and embeddings are never deleted."/>
     <div className="two-col"><ResetPanel/><ReclusterPanel/></div>
@@ -37,7 +38,7 @@ export function DevToolsPage() {
 
 /** Delete topics, trends and their derived rows after typing RESET. */
 function ResetPanel() {
-  const { mode } = usePreferences(), client = useQueryClient();
+  const t = useT(), { mode } = usePreferences(), client = useQueryClient();
   const [includeBacktests, setIncludeBacktests] = useState(false), [confirm, setConfirm] = useState('');
   const reset = useMutation({
     mutationFn: () => devToolsApi(mode).reset(includeBacktests),
@@ -45,17 +46,17 @@ function ResetPanel() {
   });
   return <Panel title="Reset analytics" description="Deletes topics, trends and everything derived from them. Run history, logs, documents and embeddings stay.">
     <ul className="dev-list">
-      <li>Live data only by default; backtest series keep their results unless you include them.</li>
-      <li>Live evaluations before the reset no longer block an earlier evaluation time.</li>
-      <li>Refused while a pipeline run is active.</li>
+      <li>{t('Live data only by default; backtest series keep their results unless you include them.')}</li>
+      <li>{t('Live evaluations before the reset no longer block an earlier evaluation time.')}</li>
+      <li>{t('Refused while a pipeline run is active.')}</li>
     </ul>
     <CheckField label="Also delete the results of every backtest series" value={includeBacktests} onChange={setIncludeBacktests}/>
     <Field label="Type RESET to confirm"><input value={confirm} onChange={event => setConfirm(event.target.value)} autoComplete="off" placeholder="RESET"/></Field>
     <ErrorBox error={reset.error}/>
-    <div className="form-actions"><Button variant="danger" busy={reset.isPending} disabled={confirm !== 'RESET'} onClick={() => reset.mutate()}><Trash2 size={15}/>Delete topics and trends</Button></div>
+    <div className="form-actions"><Button variant="danger" busy={reset.isPending} disabled={confirm !== 'RESET'} onClick={() => reset.mutate()}><Trash2 size={15}/>{t('Delete topics and trends')}</Button></div>
     {reset.data && <div className="dev-result" role="status">
-      <p><strong>Reset {date(reset.data.at)}</strong> · {reset.data.include_backtests ? 'live data and every backtest series' : 'live data'}</p>
-      <table><tbody>{Object.keys(resetLabels).map(name => <tr key={name}><td>{resetLabels[name]}</td><td className="numeric">{number(reset.data.deleted[name] ?? 0)}</td></tr>)}</tbody></table>
+      <p><strong>{t('Reset')} {date(reset.data.at)}</strong> · {t(reset.data.include_backtests ? 'live data and every backtest series' : 'live data')}</p>
+      <table><tbody>{Object.keys(resetLabels).map(name => <tr key={name}><td>{t(resetLabels[name])}</td><td className="numeric">{number(reset.data.deleted[name] ?? 0)}</td></tr>)}</tbody></table>
     </div>}
   </Panel>;
 }
@@ -68,7 +69,7 @@ export function missingVersion(preview: ReclusterPreview): boolean {
 
 /** Preview and start one EVALUATE run at T whose window covers every stored document. */
 function ReclusterPanel() {
-  const { mode } = usePreferences(), navigate = useNavigate(), client = useQueryClient();
+  const t = useT(), { mode } = usePreferences(), navigate = useNavigate(), client = useQueryClient();
   const [at, setAt] = useState('');
   const chosen = at ? new Date(at).toISOString() : null;
   const preview = useQuery({ queryKey: ['pipeline', mode, 'recluster', chosen], queryFn: ({ signal }) => devToolsApi(mode).preview(chosen, signal), enabled: mode !== 'demo' });
@@ -82,15 +83,15 @@ function ReclusterPanel() {
     <QueryState query={preview}>{data && <>
       <dl className="definition-list">
         <dt>T</dt><dd>{date(data.evaluated_at)}</dd>
-        <dt>Window</dt><dd>{data.window_hours ? `${number(data.window_hours)} hours (${Math.round(data.window_hours / 24)} days), from ${date(data.earliest)}` : 'No document in the 90 days before T'}</dd>
-        <dt>Documents</dt><dd>{number(data.documents)} of version {data.preprocessing_version || '—'}</dd>
-        <dt>Without a vector</dt><dd>{number(data.missing_vectors)}</dd>
-        <dt>Stored versions</dt><dd>{Object.entries(data.stored_versions ?? {}).sort().map(([version, count]) => `${version}: ${number(count)}`).join(' · ') || 'None'}</dd>
+        <dt>{t('Window')}</dt><dd>{data.window_hours ? t('{hours} hours ({days} days), from {earliest}', { hours: number(data.window_hours), days: Math.round(data.window_hours / 24), earliest: date(data.earliest) }) : t('No document in the 90 days before T')}</dd>
+        <dt>{t('Documents')}</dt><dd>{t('{count} of version {version}', { count: number(data.documents), version: data.preprocessing_version || '—' })}</dd>
+        <dt>{t('Without a vector')}</dt><dd>{number(data.missing_vectors)}</dd>
+        <dt>{t('Stored versions')}</dt><dd>{Object.entries(data.stored_versions ?? {}).sort().map(([version, count]) => `${version}: ${number(count)}`).join(' · ') || t('None')}</dd>
       </dl>
-      {missingVersion(data) && <Notice>The Processor selects {data.preprocessing_version} documents, but none is stored in this window. Run <strong>Processing → Reprocess…</strong> over the items' last-seen dates first to build {data.preprocessing_version} documents from the stored items.</Notice>}
-      {data.missing_vectors > 0 && <Notice>Embed documents will encode {number(data.missing_vectors)} documents on Modal. To reuse vectors from the lab first, run <code>trend-processor lab import-embeddings</code> in the processor container.</Notice>}
+      {missingVersion(data) && <Notice>{t('The Processor selects {version} documents, but none is stored in this window. Run', { version: data.preprocessing_version })} <strong>Processing → Reprocess…</strong> {t("over the items' last-seen dates first to build {version} documents from the stored items.", { version: data.preprocessing_version })}</Notice>}
+      {data.missing_vectors > 0 && <Notice>{t('Embed documents will encode {count} documents on Modal. To reuse vectors from the lab first, run', { count: number(data.missing_vectors) })} <code>trend-processor lab import-embeddings</code> {t('in the processor container.')}</Notice>}
     </>}</QueryState>
     <ErrorBox error={start.error}/>
-    <div className="form-actions"><Button busy={start.isPending} disabled={!data?.window_hours} onClick={() => start.mutate()}><Play size={15}/>Start re-cluster run</Button></div>
+    <div className="form-actions"><Button busy={start.isPending} disabled={!data?.window_hours} onClick={() => start.mutate()}><Play size={15}/>{t('Start re-cluster run')}</Button></div>
   </Panel>;
 }

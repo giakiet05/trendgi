@@ -5,6 +5,7 @@ import type { TrendAnalysisRecord } from '../../data/contracts';
 import { Badge, Button, Empty, Panel, QueryState } from '../../components/ui';
 import { usePreferences } from '../../app/context';
 import { date } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 
 /** Readable reason a trend was analyzed again. */
 const reasonText: Record<string, string> = {
@@ -112,6 +113,7 @@ export function selectVisibleEntries(
 
 /** Renders one timeline step; non-milestone intermediate steps collapse into a compact expandable row. */
 function TimelineStep({ entry }: { entry: TimelineEntry }) {
+  const t = useT();
   const { analysis, change, milestone } = entry;
   const { titleChanged, onStoryChanged } = change;
   const drifted = analysis.on_story === 'DRIFTED' || analysis.on_story === 'ABSORBED';
@@ -131,7 +133,7 @@ function TimelineStep({ entry }: { entry: TimelineEntry }) {
             {analysis.on_story && <Badge value={analysis.on_story}/>}
           </span>
           <span className="story-compact-title">{headline ?? '—'}</span>
-          <small className="muted story-step-reason">{reasonText[analysis.reason] ?? analysis.reason}</small>
+          <small className="muted story-step-reason">{t(reasonText[analysis.reason] ?? analysis.reason)}</small>
         </summary>
         <div className="story-compact-body">
           {analysis.summary && <p className="story-step-summary">{analysis.summary}</p>}
@@ -154,16 +156,16 @@ function TimelineStep({ entry }: { entry: TimelineEntry }) {
           {analysis.risk && <Badge value={analysis.risk}/>}
           {analysis.sentiment_choice && <Badge value={analysis.sentiment_choice}/>}
         </div>
-        <small className="muted story-step-reason">{reasonText[analysis.reason] ?? analysis.reason}</small>
+        <small className="muted story-step-reason">{t(reasonText[analysis.reason] ?? analysis.reason)}</small>
       </div>
       <div className="story-step-title-row">
         <strong className="story-step-title">{headline ?? '—'}</strong>
-        {titleChanged && <span className="story-change-tag">Headline updated</span>}
-        {onStoryChanged && <span className="story-change-tag">Alignment changed</span>}
+        {titleChanged && <span className="story-change-tag">{t('Headline updated')}</span>}
+        {onStoryChanged && <span className="story-change-tag">{t('Alignment changed')}</span>}
       </div>
       {analysis.summary && <p className="story-step-summary">{analysis.summary}</p>}
       {analysis.key_events.length > 0 && <details className="story-step-events">
-        <summary>Key events ({analysis.key_events.length})</summary>
+        <summary>{t('Key events')} ({analysis.key_events.length})</summary>
         <ul className="clean-list event-list">
           {analysis.key_events.map(event => <li key={event}>{event}</li>)}
         </ul>
@@ -174,6 +176,7 @@ function TimelineStep({ entry }: { entry: TimelineEntry }) {
 
 /** Vertical story timeline with milestone expansion and collapsed middle runs. */
 export function StoryTimelineList({ analyses, order = 'newest' }: { analyses: TrendAnalysisRecord[]; order?: TimelineOrder }) {
+  const t = useT();
   const [showAll, setShowAll] = useState(false);
   if (!analyses.length) {
     return <Empty title="No analysis history" description="Analyses are recorded for each run that evaluates this trend; older trends only show their latest analysis."/>;
@@ -187,14 +190,14 @@ export function StoryTimelineList({ analyses, order = 'newest' }: { analyses: Tr
       {hiddenCount > 0 && <li className="story-step story-step-gap">
         <span className="story-dot gap" aria-hidden="true"/>
         <button type="button" className="story-expand-btn" onClick={() => setShowAll(true)}>
-          Show {hiddenCount} earlier {hiddenCount === 1 ? 'analysis' : 'analyses'}
+          {t(hiddenCount === 1 ? 'Show {count} earlier analysis' : 'Show {count} earlier analyses', { count: hiddenCount })}
         </button>
       </li>}
       {tail.map(entry => <TimelineStep key={entry.analysis.run_id} entry={entry}/>)}
     </ol>
     {canCollapse && showAll && <div className="story-timeline-footer">
       <button type="button" className="story-expand-btn" onClick={() => setShowAll(false)}>
-        Collapse earlier analyses
+        {t('Collapse earlier analyses')}
       </button>
     </div>}
   </>;
@@ -207,13 +210,13 @@ export function StoryTimelineList({ analyses, order = 'newest' }: { analyses: Tr
  * @param trendId Trend identifier.
  */
 export function StoryTimeline({ trendId }: { trendId: string }) {
-  const { mode } = usePreferences();
+  const t = useT(), { mode } = usePreferences();
   const [order, setOrder] = useState<TimelineOrder>('newest');
   const query = useTrendAnalyses(trendId);
   if (mode !== 'hybrid') return null;
   const toggle = (query.data?.length ?? 0) > 1
     ? <Button variant="secondary" onClick={() => setOrder(current => (current === 'newest' ? 'oldest' : 'newest'))}>
-        <ArrowDownUp size={13}/>{order === 'newest' ? 'Newest first' : 'Oldest first'}
+        <ArrowDownUp size={13}/>{t(order === 'newest' ? 'Newest first' : 'Oldest first')}
       </Button>
     : undefined;
   return <Panel

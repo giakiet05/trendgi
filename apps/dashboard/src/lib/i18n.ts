@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react';
+import { VI_EXTENDED } from './i18n-vi';
 
 /** Supported Dashboard interface languages (plan v0.9 3.21). */
 export type Locale = 'en' | 'vi';
 
 const STORAGE_KEY = 'thesis.dashboard.locale';
 
-/** Vietnamese dictionary keyed by canonical English UI strings so untranslated strings fall back cleanly. */
-const VI: Record<string, string> = {
+/** Core Vietnamese overrides keyed by canonical English UI strings. */
+const VI_CORE: Record<string, string> = {
   // Navigation & shell
   'Overview': 'Tổng quan',
   'Analysis': 'Phân tích',
@@ -193,6 +194,9 @@ const VI: Record<string, string> = {
   'Analysis history': 'Lịch sử phân tích',
   'No topics match': 'Không có chủ đề nào khớp bộ lọc',
 };
+
+/** Combined Vietnamese dictionary: core curated labels override extended page translations. */
+const VI: Record<string, string> = { ...VI_EXTENDED, ...VI_CORE };
 
 let currentLocale: Locale = readStoredLocale();
 const listeners = new Set<() => void>();

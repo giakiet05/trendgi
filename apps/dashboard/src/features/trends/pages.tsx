@@ -58,19 +58,19 @@ export function shareText(value: number | null | undefined): string {
 
 /** "Wave N" badge for a trend that heated up again after cooling down; renders nothing on a first wave. */
 export function WaveBadge({ trend }: { trend: Pick<Trend, 'wave'> }) {
-  const wave = waveOf(trend);
-  return wave > 1 ? <Badge value="WAVE">Wave {wave}</Badge> : null;
+  const t = useT(), wave = waveOf(trend);
+  return wave > 1 ? <Badge value="WAVE">{t('Wave {n}', { n: wave })}</Badge> : null;
 }
 
 /** Waves of a lifecycle v2 trend, oldest first: when each started, when it peaked and how high its 24h share got. */
 export function WaveList({ trend }: { trend: Pick<Trend, 'waves' | 'wave'> }) {
-  const waves = trend.waves ?? [];
+  const t = useT(), waves = trend.waves ?? [];
   if (!waves.length) return <Empty title="No wave history" description="Trends tracked before lifecycle v2 have a single episode and no wave history."/>;
-  return <div className="table-wrap"><table><thead><tr><th>Wave</th><th>Started</th><th>Peak</th><th className="numeric">Peak share (24h)</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th>{t('Wave')}</th><th>{t('Started')}</th><th>{t('Peak')}</th><th className="numeric">{t('Peak share (24h)')}</th></tr></thead><tbody>
     {waves.map(wave => <tr key={wave.wave}>
-      <td>Wave {wave.wave}{wave.wave === waveOf(trend) && <small className="muted"> · current</small>}</td>
+      <td>{t('Wave {n}', { n: wave.wave })}{wave.wave === waveOf(trend) && <small className="muted"> · {t('current')}</small>}</td>
       <td className="nowrap">{date(wave.started_at)}</td>
-      <td className="nowrap">{wave.peak_at ? date(wave.peak_at) : <span className="muted">Not peaked yet</span>}</td>
+      <td className="nowrap">{wave.peak_at ? date(wave.peak_at) : <span className="muted">{t('Not peaked yet')}</span>}</td>
       <td className="numeric">{shareText(wave.peak_share)}</td>
     </tr>)}
   </tbody></table></div>;
@@ -164,18 +164,19 @@ export function LabelBadge({ trend }: { trend: Pick<Trend, 'label'> }) {
  * @param topics When given, resolves LLM fallback titles and (when not compact) links each episode back to its topic.
  */
 export function TrendTable({ trends, topics, compact = false, empty }: { trends: Trend[]; topics?: Topic[]; compact?: boolean; empty?: { title: string; description?: string } }) {
+  const t = useT();
   if (!trends.length) return <Empty title={empty?.title ?? 'No matching trends'} description={empty?.description}/>;
   const showTopic = Boolean(topics) && !compact;
-  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>Trend</th>{showTopic && <th>Topic</th>}<th>Status</th><th className="numeric">Trend score</th>{!compact && <th>Sources</th>}<th className="numeric" title="Posts over the whole episode">Posts</th><th>Updated</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>{t('Trend')}</th>{showTopic && <th>{t('Topic')}</th>}<th>{t('Status')}</th><th className="numeric">{t('Trend score')}</th>{!compact && <th>{t('Sources')}</th>}<th className="numeric" title={t('Posts over the whole episode')}>{t('Posts')}</th><th>{t('Updated')}</th></tr></thead><tbody>
     {trends.map((trend, index) => {
-      const activity = trendActivity(trend), topic = topics?.find(t => t.id === trend.topic_id);
+      const activity = trendActivity(trend), topic = topics?.find(tp => tp.id === trend.topic_id);
       return <RecordRow key={trend.id} to={`/admin/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
-        <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
-        {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
+        <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{t(trend.analysis ? 'Analysis available' : 'Not analyzed yet')}</small></td>
+        {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">{t('Topic no longer listed')}</span>}</td>}
         <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={trend.analysis}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><strong>{trendScore(trend) === null ? '—' : Math.round(trendScore(trend)!)}</strong></td>
-        {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} posts`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}
+        {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} ${t('posts')}`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}
         <td className="numeric">{number(activity.items)}</td>
         <td className="muted nowrap">{date(trend.updated_at)}</td>
       </RecordRow>;
@@ -185,13 +186,13 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
 
 /** Browse all lifecycle episodes with URL-backed search, filters, and pagination. */
 export function TrendsPage() {
-  const { data, query, live } = useAnalytics(), filters = useFilters();
+  const t = useT(), { data, query, live } = useAnalytics(), filters = useFilters();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const results = filterTrends(data.trends, data.items, filters.params, data.topics), page = pageNumber(filters.params.get('page'));
   const empty = data.trends.length ? undefined : { title: 'No trends yet', description: noTrendsYet };
   return <>
     <PageHeading title="Trends" description="Which topics are drawing attention right now, and at which stage. Ended, dismissed and archived episodes are under the Status filter."
-      action={live ? <a className="button secondary" href={trendLabelsCsvUrl} download><Download size={15}/>Export labels</a> : undefined}/>
+      action={live ? <a className="button secondary" href={trendLabelsCsvUrl} download><Download size={15}/>{t('Export labels')}</a> : undefined}/>
     <Panel>
       <AnalyticsFilters {...filters} statusOptions={trendStatusOptions} risk sentiment labels sortOptions={trendSortOptions}/>
       <TrendTable trends={results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)} topics={data.topics} empty={empty}/>
@@ -208,25 +209,26 @@ const labelChoices: { value: TrendLabelValue; text: string; icon: typeof Check }
  * @param trend Trend shown on the detail page.
  */
 export function TrendReview({ trend }: { trend: Trend }) {
+  const t = useT();
   const label = useAnalyticsAction(), visibility = useAnalyticsAction(), [dismissing, setDismissing] = useState(false);
   const userDismissed = trend.dismissed_by === 'USER';
   return <Panel title="Review" description="Label the trend for evaluation, or dismiss it if it is not a real trend. Every action is kept in the history and can be undone.">
-    <div className="detail-pair"><span>Title and analysis</span><div className="badge-row"><EditControls collection="trends" id={trend.id} shown={trendTitle(trend)} override={trend.title_override} requestedAt={trend.reanalyze_requested_at}/></div></div>
-    <div className="detail-pair"><span>Label</span><div className="badge-row" role="group" aria-label="Trend label">
+    <div className="detail-pair"><span>{t('Title and analysis')}</span><div className="badge-row"><EditControls collection="trends" id={trend.id} shown={trendTitle(trend)} override={trend.title_override} requestedAt={trend.reanalyze_requested_at}/></div></div>
+    <div className="detail-pair"><span>{t('Label')}</span><div className="badge-row" role="group" aria-label={t('Trend label')}>
       {labelChoices.map(({ value, text, icon: Icon }) => {
         const active = trend.label?.value === value;
         return <Button key={value} variant={active ? 'primary' : 'secondary'} aria-pressed={active} disabled={label.isPending}
-          onClick={() => label.mutate(labelTrendAction(trend.id, active ? null : value))}><Icon size={14}/>{text}</Button>;
+          onClick={() => label.mutate(labelTrendAction(trend.id, active ? null : value))}><Icon size={14}/>{t(text)}</Button>;
       })}
-      {trend.label && <small className="muted">Labelled {date(trend.label.at)}</small>}
+      {trend.label && <small className="muted">{t('Labelled {time}', { time: date(trend.label.at) })}</small>}
     </div></div>
-    <div className="detail-pair"><span>Dismissal</span><div className="badge-row">
+    <div className="detail-pair"><span>{t('Dismissal')}</span><div className="badge-row">
       {userDismissed ? <>
-        <Badge value="DISMISSED">Dismissed by user · {reasonName(trend.dismissal?.reason)}</Badge>
+        <Badge value="DISMISSED">{t('Dismissed by user')} · {t(reasonName(trend.dismissal?.reason))}</Badge>
         {trend.dismissal?.note && <small className="muted">{trend.dismissal.note}</small>}
-        <Button variant="secondary" busy={visibility.isPending} onClick={() => visibility.mutate(restoreTrendAction(trend.id))}><RotateCcw size={14}/>Restore</Button>
-      </> : trend.status === 'DISMISSED' ? <small className="muted">Dismissed by the pipeline</small>
-        : <Button variant="danger" onClick={() => setDismissing(true)}><Ban size={14}/>Dismiss</Button>}
+        <Button variant="secondary" busy={visibility.isPending} onClick={() => visibility.mutate(restoreTrendAction(trend.id))}><RotateCcw size={14}/>{t('Restore')}</Button>
+      </> : trend.status === 'DISMISSED' ? <small className="muted">{t('Dismissed by the pipeline')}</small>
+        : <Button variant="danger" onClick={() => setDismissing(true)}><Ban size={14}/>{t('Dismiss')}</Button>}
     </div></div>
     {!dismissing && Boolean(label.error || visibility.error) && <ErrorBox error={label.error || visibility.error}/>}
     {dismissing && <ReasonModal title="Dismiss trend" description="The trend moves to Dismissed and keeps its current status for Restore." reasons={dismissReasons}
