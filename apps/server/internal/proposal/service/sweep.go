@@ -22,12 +22,16 @@ type PolicyStore interface {
 	Replace(context.Context, int64, model.Policy, time.Time) (model.Policy, error)
 }
 
-// PendingSource lists pending proposals and closes them with the same compare-and-set as decisions.
+// PendingSource lists pending and expired proposals, closes pending ones, and removes expired ones past retention.
 type PendingSource interface {
 	// PendingProposals returns every live PENDING proposal, oldest first.
 	PendingProposals(context.Context) ([]model.KeywordProposal, error)
+	// ExpiredProposals returns every live EXPIRED proposal for archive retention cleanup.
+	ExpiredProposals(context.Context) ([]model.KeywordProposal, error)
 	// Decide applies a decision to a PENDING proposal at the expected revision.
 	Decide(context.Context, string, int64, model.Decision) (model.KeywordProposal, error)
+	// Delete removes one expired proposal past its archive retention window.
+	Delete(context.Context, string) error
 }
 
 // LifecycleKeywords reads and updates scraper keywords for the sweep.
@@ -55,6 +59,7 @@ type ActivityReader interface {
 // SweepResult counts what one sweep changed.
 type SweepResult struct {
 	ProposalsExpired int
+	ProposalsDeleted int
 	KeywordsFlagged  int
 	KeywordsDisabled int
 	KeywordsDeleted  int
@@ -113,8 +118,9 @@ func (s *Sweeper) Run(ctx context.Context, interval time.Duration) {
 			s.logger.WarnContext(ctx, "keyword expiry sweep failed", "error", err)
 		} else if result != (SweepResult{}) {
 			s.logger.InfoContext(ctx, "keyword expiry sweep", "proposals_expired", result.ProposalsExpired,
-				"keywords_flagged", result.KeywordsFlagged, "keywords_disabled", result.KeywordsDisabled,
-				"keywords_deleted", result.KeywordsDeleted, "crawls_evaluated", result.CrawlsEvaluated)
+				"proposals_deleted", result.ProposalsDeleted, "keywords_flagged", result.KeywordsFlagged,
+				"keywords_disabled", result.KeywordsDisabled, "keywords_deleted", result.KeywordsDeleted,
+				"crawls_evaluated", result.CrawlsEvaluated)
 		}
 		select {
 		case <-ctx.Done():
@@ -158,30 +164,46 @@ func (s *Sweeper) sweepProposals(ctx context.Context, policy model.Policy, now t
 			pending = append(pending, proposal)
 		}
 	}
-	if len(pending) == 0 {
-		return nil
-	}
-	lastSeen, err := s.activity.TopicsLastSeen(ctx, topicIDsOf(pending))
-	if err != nil {
-		return fmt.Errorf("read proposal topics: %w", err)
-	}
-	newest := newestRunByTopic(pending)
-	for _, proposal := range pending {
-		reason := proposalExpiry(proposal, policy, now, lastSeen, newest)
-		if reason == "" {
-			continue
-		}
-		_, err := s.proposals.Decide(ctx, proposal.ID, proposal.Revision,
-			model.Decision{Status: model.StatusExpired, DecidedAt: now, ExpiredReason: reason})
-		if errors.Is(err, model.ErrDecisionConflict) {
-			continue
-		}
+	if len(pending) > 0 {
+		lastSeen, err := s.activity.TopicsLastSeen(ctx, topicIDsOf(pending))
 		if err != nil {
-			return fmt.Errorf("expire keyword proposal %q: %w", proposal.ID, err)
+			return fmt.Errorf("read proposal topics: %w", err)
 		}
-		result.ProposalsExpired++
-		s.logger.InfoContext(ctx, "keyword proposal expired", "proposal_id", proposal.ID, "topic_id", proposal.TopicID,
-			"query", proposal.Query, "reason", reason)
+		newest := newestRunByTopic(pending)
+		for _, proposal := range pending {
+			reason := proposalExpiry(proposal, policy, now, lastSeen, newest)
+			if reason == "" {
+				continue
+			}
+			_, err := s.proposals.Decide(ctx, proposal.ID, proposal.Revision,
+				model.Decision{Status: model.StatusExpired, DecidedAt: now, ExpiredReason: reason})
+			if errors.Is(err, model.ErrDecisionConflict) {
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("expire keyword proposal %q: %w", proposal.ID, err)
+			}
+			result.ProposalsExpired++
+			s.logger.InfoContext(ctx, "keyword proposal expired", "proposal_id", proposal.ID, "topic_id", proposal.TopicID,
+				"query", proposal.Query, "reason", reason)
+		}
+	}
+	if policy.ProposalArchiveRetentionDays > 0 {
+		expired, err := s.proposals.ExpiredProposals(ctx)
+		if err != nil {
+			return fmt.Errorf("list expired proposals: %w", err)
+		}
+		retention := time.Duration(policy.ProposalArchiveRetentionDays) * 24 * time.Hour
+		for _, proposal := range expired {
+			if !proposal.IsLive() || proposal.DecidedAt == nil || now.Before(proposal.DecidedAt.Add(retention)) {
+				continue
+			}
+			if err := s.proposals.Delete(ctx, proposal.ID); err != nil && !errors.Is(err, model.ErrProposalNotFound) {
+				return fmt.Errorf("delete expired keyword proposal %q: %w", proposal.ID, err)
+			}
+			result.ProposalsDeleted++
+			s.logger.InfoContext(ctx, "archived keyword proposal deleted", "proposal_id", proposal.ID, "query", proposal.Query)
+		}
 	}
 	return nil
 }
@@ -189,7 +211,7 @@ func (s *Sweeper) sweepProposals(ctx context.Context, policy model.Policy, now t
 // proposalExpiry returns why a pending proposal expires now, or "" when it stays pending.
 func proposalExpiry(proposal model.KeywordProposal, policy model.Policy, now time.Time, lastSeen map[string]time.Time,
 	newest map[string]model.KeywordProposal) model.ExpiredReason {
-	if !now.Before(proposal.CreatedAt.Add(time.Duration(policy.ProposalTTLHours) * time.Hour)) {
+	if !now.Before(proposal.PendingSince().Add(time.Duration(policy.ProposalTTLHours) * time.Hour)) {
 		return model.ExpiredTTL
 	}
 	if seen, ok := lastSeen[proposal.TopicID]; ok && policy.ExpireProposalsWhenTopicInactive && !now.Before(seen.Add(topicDormantAfter)) {
@@ -342,7 +364,7 @@ func keywordExpiry(keyword scrapermodel.ScraperKeyword, policy model.Policy, now
 	if topicID == "" {
 		return ""
 	}
-	if !now.Before(keyword.LiveSince().Add(time.Duration(policy.KeywordTTLDays) * 24 * time.Hour)) {
+	if !now.Before(keyword.LiveSince().Add(time.Duration(policy.KeywordTTLHours) * time.Hour)) {
 		return scrapermodel.KeywordStopTTL
 	}
 	if seen, ok := lastSeen[topicID]; ok {
@@ -357,7 +379,7 @@ func keywordExpiry(keyword scrapermodel.ScraperKeyword, policy model.Policy, now
 	return ""
 }
 
-// applyAction flags (NOTIFY) or turns off (DISABLE, DELETE) a keyword that met an expiry rule.
+// applyAction flags (NOTIFY) or archives (ARCHIVE) a keyword that met an expiry rule.
 func applyAction(keyword *scrapermodel.ScraperKeyword, action model.ExpiryAction, reason scrapermodel.KeywordStopReason, now time.Time) {
 	if action == model.ActionNotify {
 		if keyword.FlaggedReason == "" {
@@ -367,18 +389,20 @@ func applyAction(keyword *scrapermodel.ScraperKeyword, action model.ExpiryAction
 	}
 	stopped := now
 	keyword.IsActive = false
+	keyword.ArchivedAt = &stopped
 	keyword.DisabledAt = &stopped
 	keyword.DisabledReason = reason
 	keyword.FlaggedReason = ""
 }
 
-// deletable reports whether a keyword the sweep turned off has waited long enough under the DELETE action.
+// deletable reports whether an archived keyword has waited past KeywordArchiveRetentionDays.
 //
-// Keywords an admin turned off (MANUAL) are never deleted automatically.
+// Keywords an admin disabled manually (MANUAL) are never deleted automatically; retention 0 keeps archives indefinitely.
 func deletable(keyword scrapermodel.ScraperKeyword, policy model.Policy, now time.Time) bool {
-	return policy.Action == model.ActionDelete && !keyword.IsActive && keyword.DisabledAt != nil &&
-		keyword.DisabledReason != "" && keyword.DisabledReason != scrapermodel.KeywordStopManual &&
-		!now.Before(keyword.DisabledAt.Add(time.Duration(policy.DeleteAfterDays)*24*time.Hour))
+	if policy.KeywordArchiveRetentionDays <= 0 || keyword.IsActive || keyword.ArchivedAt == nil || keyword.DisabledReason == scrapermodel.KeywordStopManual {
+		return false
+	}
+	return !now.Before(keyword.ArchivedAt.Add(time.Duration(policy.KeywordArchiveRetentionDays) * 24 * time.Hour))
 }
 
 // topicOf returns the topic of a TOPIC keyword, or "" for user keywords.
@@ -394,7 +418,7 @@ func lifecycleChanged(before, after scrapermodel.ScraperKeyword) bool {
 	return before.IsActive != after.IsActive || before.DisabledReason != after.DisabledReason || before.FlaggedReason != after.FlaggedReason ||
 		before.EmptyCrawls != after.EmptyCrawls || before.ItemsIntoTopic != after.ItemsIntoTopic ||
 		!sameTime(before.EvaluatedUntil, after.EvaluatedUntil) || !sameTime(before.LastHitAt, after.LastHitAt) ||
-		!sameTime(before.DisabledAt, after.DisabledAt)
+		!sameTime(before.DisabledAt, after.DisabledAt) || !sameTime(before.ArchivedAt, after.ArchivedAt)
 }
 
 // sameTime compares two optional times.

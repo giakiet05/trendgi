@@ -46,6 +46,14 @@ const (
 	ActionApprove = "approve"
 	// ActionReject rejects a pending proposal.
 	ActionReject = "reject"
+	// ActionRestore moves an expired (archived) proposal back to PENDING with a fresh TTL.
+	ActionRestore = "restore"
+)
+
+// DecidedBy identifies whether a human administrator or LLM auto-approve made the decision (plan v0.9 3.14).
+const (
+	DecidedByAdmin = "ADMIN"
+	DecidedByLLM   = "LLM"
 )
 
 // Domain errors mapped to HTTP responses by the transport adapter.
@@ -84,6 +92,8 @@ type LinkedKeyword struct {
 	KeywordID string              `bson:"keyword_id"`
 	// Created is false when the source already had a keyword with the same query.
 	Created bool `bson:"created"`
+	// Reactivated is true when an existing inactive or archived keyword was turned back on.
+	Reactivated bool `bson:"reactivated,omitempty"`
 }
 
 // KeywordProposal is one search query the Processor proposes from a coherent event topic.
@@ -102,11 +112,27 @@ type KeywordProposal struct {
 	CreatedAt time.Time       `bson:"created_at"`
 	Revision  int64           `bson:"revision"`
 	DecidedAt *time.Time      `bson:"decided_at,omitempty"`
+	// DecidedBy records ADMIN or LLM when decided; empty on legacy or expired proposals.
+	DecidedBy string          `bson:"decided_by,omitempty"`
 	Keywords  []LinkedKeyword `bson:"keywords,omitempty"`
 	// ExpiredReason is set with StatusExpired.
 	ExpiredReason ExpiredReason `bson:"expired_reason,omitempty"`
+	// RestoredAt marks the last time an admin restored an expired proposal to PENDING; TTL restarts from here.
+	RestoredAt *time.Time `bson:"restored_at,omitempty"`
+	// IsRenewal marks a proposal re-opened to renew a previously expired keyword (plan v0.9 3.13).
+	IsRenewal bool `bson:"is_renewal,omitempty"`
+	// NaturalItemsCount counts seed/RSS items in the topic when proposed so reviewers see organic signal.
+	NaturalItemsCount *int `bson:"natural_items_count,omitempty"`
 	// Review is the LLM score the Processor writes in LLM_ASSISTED mode (ADR-0034); nil when not reviewed.
 	Review *Review `bson:"review,omitempty"`
+}
+
+// PendingSince returns when the proposal's current PENDING TTL window started.
+func (p KeywordProposal) PendingSince() time.Time {
+	if p.RestoredAt != nil {
+		return *p.RestoredAt
+	}
+	return p.CreatedAt
 }
 
 // Review is the Processor's LLM assessment of a pending proposal; it never decides the proposal.
@@ -123,21 +149,27 @@ type Review struct {
 type Decision struct {
 	Status        Status
 	DecidedAt     time.Time
+	DecidedBy     string
 	Keywords      []LinkedKeyword
 	ExpiredReason ExpiredReason
 }
 
 // Transition validates an admin action and returns the resulting status.
 //
-// Only PENDING proposals can be decided; APPROVED, REJECTED and EXPIRED are final.
-// Returns ErrDecisionConflict for any other combination.
+// PENDING proposals can be approved or rejected; EXPIRED proposals can be restored to PENDING;
+// APPROVED and REJECTED are final. Returns ErrDecisionConflict for any other combination.
 func Transition(status Status, action string) (Status, error) {
-	if status == StatusPending {
+	switch status {
+	case StatusPending:
 		switch action {
 		case ActionApprove:
 			return StatusApproved, nil
 		case ActionReject:
 			return StatusRejected, nil
+		}
+	case StatusExpired:
+		if action == ActionRestore {
+			return StatusPending, nil
 		}
 	}
 	return status, ErrDecisionConflict

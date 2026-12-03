@@ -11,7 +11,7 @@ import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format'
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, trendSortOptions, type SortOptions } from '../analytics/filters';
 import { ActionHistory, dismissReasons, EditControls, ReasonModal, reasonName } from '../analytics/manual-actions';
-import { DetectionPanel, EvidenceCards, formatDecimal, riskOdds, topicTitle, trendTitle } from '../analytics/parts';
+import { DetectionPanel, EvidenceCards, formatDecimal, OnStoryBadge, onStoryOdds, riskOdds, topicTitle, trendTitle } from '../analytics/parts';
 
 export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
 
@@ -171,7 +171,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
         <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis ? 'Analysis available' : 'Not analyzed yet'}</small></td>
         {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">Topic no longer listed</span>}</td>}
-        <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><LabelBadge trend={trend}/></div></td>
+        <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={trend.analysis}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><strong>{trendScore(trend) === null ? '—' : Math.round(trendScore(trend)!)}</strong></td>
         {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} posts`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}
         <td className="numeric">{number(activity.items)}</td>
@@ -262,10 +262,10 @@ export function TrendDetailPage() {
   const latest = trend.observations.at(-1), detection = latest?.detection, topic = data.topics.find(t => t.id === trend.topic_id);
   const activeSources = Object.values(latest?.sources || {}).filter(v => v > 0).length;
   const surpriseSeries = trend.observations.map(o => ({ at: o.at, z: o.detection?.z ?? null }));
-  const analysis = trend.analysis, odds = analysis ? riskOdds(analysis) : '';
+  const analysis = trend.analysis, odds = analysis ? riskOdds(analysis) : '', storyOdds = analysis ? onStoryOdds(analysis) : '';
   return <>
     <BackLink to="/admin/trends">Trends</BackLink>
-    <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><LabelBadge trend={trend}/></div>}/>
+    <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={analysis}/><LabelBadge trend={trend}/></div>}/>
     <TrendReview trend={trend}/>
     <div className="stats-grid">
       <Stat label="Unusual activity" value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'How far above the usual level for this hour on earlier days (z-score)'}/>
@@ -289,6 +289,7 @@ export function TrendDetailPage() {
           </div>
         </div>}
         {odds && <div className="detail-pair"><span>Risk probabilities</span><span>{odds}</span></div>}
+        {(analysis.on_story || storyOdds) && <div className="detail-pair"><span>Story alignment</span><span className="badge-row">{analysis.on_story && <Badge value={analysis.on_story}/>}{storyOdds && <small className="muted">{storyOdds}</small>}</span></div>}
         {(analysis.key_events?.length ?? 0) > 0 && <><h3 className="section-label">Key events</h3><ul className="clean-list event-list">{(analysis.key_events ?? []).map(event => <li key={event}>{event}</li>)}</ul></>}
         {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">Entities</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
         {analysis.recommendations.length > 0 && <><h3 className="section-label">Suggested actions</h3><ul className="clean-list action-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>}

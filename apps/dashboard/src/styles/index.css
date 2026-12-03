@@ -1018,11 +1018,11 @@ td small {
   padding:0;
 }
 
-/* Source checkboxes inside a keyword proposal row: compact, no fieldset frame. */
+/* Source checkboxes inside a keyword proposal row: crisp 2x2 grid, no fieldset frame. */
 .source-choices {
-  display:flex;
-  flex-wrap:wrap;
-  gap:4px 14px;
+  display:grid;
+  grid-template-columns:repeat(2, max-content);
+  gap:6px 14px;
   border:0;
   margin:0;
   padding:0;
@@ -1030,6 +1030,7 @@ td small {
 
 .source-choices .check-field {
   margin:0;
+  white-space:nowrap;
 }
 
 .form-actions {
@@ -5136,3 +5137,17 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 /* A plain text link inside table cells, lighter than the button-like .text-link. */
 .inline-link { color:var(--primary); font-weight:600; }
 .inline-link:hover { text-decoration:underline; }
+
+/* Proposals & Keywords tables (plan v0.9 3.13): top-aligned cells, breathable widths, equal decision buttons. */
+.proposals-table { min-width:960px; }
+.proposals-table td { vertical-align:top; }
+.proposals-table .proposal-query-cell { min-width:260px; max-width:44ch; }
+.proposals-table .proposal-topic-cell { min-width:140px; max-width:220px; }
+.proposals-table .review-note { margin-top:6px; }
+.proposals-table .review-note small { margin-top:4px; line-height:1.45; }
+.proposals-table .proposal-actions { display:flex; flex-direction:column; gap:6px; min-width:104px; }
+.proposals-table .proposal-actions .button { width:100%; justify-content:center; }
+.keywords-table { min-width:840px; }
+.keywords-table td { vertical-align:top; }
+.keywords-table .row-actions { flex-wrap:nowrap; justify-content:flex-end; }
+.sub-tabs { margin-bottom:14px; }

@@ -48,6 +48,20 @@ func (r *fakeKeywordRepository) Replace(_ context.Context, source model.Source, 
 	return r.keyword, r.err
 }
 
+// Archive records source/ID and returns the configured keyword or error.
+func (r *fakeKeywordRepository) Archive(_ context.Context, source model.Source, id string, _ time.Time) (model.ScraperKeyword, error) {
+	r.calls++
+	r.source, r.id = source, id
+	return r.keyword, r.err
+}
+
+// Restore records source/ID and returns the configured keyword or error.
+func (r *fakeKeywordRepository) Restore(_ context.Context, source model.Source, id string, _ time.Time, _ *time.Duration) (model.ScraperKeyword, error) {
+	r.calls++
+	r.source, r.id = source, id
+	return r.keyword, r.err
+}
+
 // TestKeywordHTTPCreate verifies normalized JSON, provenance, correlation, and Location.
 func TestKeywordHTTPCreate(t *testing.T) {
 	for _, source := range []string{"threads", "tiktok", "youtube"} {

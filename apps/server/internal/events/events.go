@@ -30,6 +30,8 @@ const (
 	// TypeBackupRun and TypeBackupSettings announce backup runs and settings (plan v0.8 section 3.14).
 	TypeBackupRun      = "backup.run"
 	TypeBackupSettings = "backup.settings"
+	// TypeNotifySettings announces notification settings updates (plan v0.9 section 3.16).
+	TypeNotifySettings = "notify.settings"
 	// TypeResync tells a client that it missed events and should reload everything it shows.
 	TypeResync = "resync"
 )
@@ -93,6 +95,12 @@ func (h *Hub) Subscribers() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subscribers)
+}
+
+// Subscribe attaches an internal consumer to the hub and returns its read-only channel and unsubscribe function.
+func (h *Hub) Subscribe() (<-chan Event, func()) {
+	s, stop := h.subscribe()
+	return s.events, stop
 }
 
 // subscribe registers a client and returns it with its unsubscribe function.

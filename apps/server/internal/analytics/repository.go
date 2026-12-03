@@ -125,9 +125,11 @@ type storedTrendAnalysis struct {
 	Entities          []string            `bson:"entities"`
 	Sentiment         *SentimentBreakdown `bson:"sentiment"`
 	SentimentChoice   *string             `bson:"sentiment_choice"`
-	Risk              *string             `bson:"risk"`
-	RiskProbabilities map[string]float64  `bson:"risk_probabilities"`
-	Recommendations   []string            `bson:"recommendations"`
+	Risk                 *string            `bson:"risk"`
+	RiskProbabilities    map[string]float64 `bson:"risk_probabilities"`
+	OnStory              *string            `bson:"on_story"`
+	OnStoryProbabilities map[string]float64 `bson:"on_story_probabilities"`
+	Recommendations      []string           `bson:"recommendations"`
 	Model             string              `bson:"model"`
 	GeneratedAt       time.Time           `bson:"generated_at"`
 }
@@ -690,9 +692,14 @@ func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 	if riskProbs == nil {
 		riskProbs = map[string]float64{}
 	}
+	onStoryProbs := stored.OnStoryProbabilities
+	if onStoryProbs == nil {
+		onStoryProbs = map[string]float64{}
+	}
 	return &TrendAnalysis{
 		Title: stored.Title, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
 		Sentiment: stored.Sentiment, SentimentChoice: stored.SentimentChoice, Risk: stored.Risk, RiskProbabilities: riskProbs,
+		OnStory: stored.OnStory, OnStoryProbabilities: onStoryProbs,
 		Recommendations: recommendations, Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
 	}
 }

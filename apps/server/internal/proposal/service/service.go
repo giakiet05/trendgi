@@ -22,14 +22,18 @@ type Repository interface {
 	// Decide applies a decision to a PENDING proposal at the expected revision,
 	// or returns ErrDecisionConflict with the current proposal.
 	Decide(context.Context, string, int64, model.Decision) (model.KeywordProposal, error)
+	// Restore moves an EXPIRED proposal back to PENDING at the expected revision.
+	Restore(context.Context, string, int64, time.Time) (model.KeywordProposal, error)
 }
 
-// KeywordStore creates scraper keywords; it is the scraper module's keyword repository.
+// KeywordStore creates and reactivates scraper keywords; it is the scraper module's keyword repository.
 type KeywordStore interface {
 	// Create inserts a keyword; a duplicate source/query returns scrapermodel.ErrDuplicateKeyword.
 	Create(context.Context, scrapermodel.ScraperKeyword) (scrapermodel.ScraperKeyword, error)
 	// FindByQuery returns the keyword of a source with this normalized query, or scrapermodel.ErrKeywordNotFound.
 	FindByQuery(context.Context, scrapermodel.Source, string) (scrapermodel.ScraperKeyword, error)
+	// SaveLifecycle updates activation and lifecycle fields when reactivating an existing keyword.
+	SaveLifecycle(context.Context, scrapermodel.ScraperKeyword) error
 }
 
 // Service validates admin decisions on keyword proposals.
@@ -72,6 +76,16 @@ func (s *Service) List(ctx context.Context, options model.ListOptions) (model.Pa
 // Returns validation errors, ErrInvalidID, ErrProposalNotFound, ErrNotLive, ErrDecisionConflict
 // or wrapped persistence errors.
 func (s *Service) Approve(ctx context.Context, id string, sources []scrapermodel.Source, expected int64) (model.KeywordProposal, error) {
+	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByAdmin)
+}
+
+// ApproveAsLLM approves one live pending proposal on behalf of LLM auto-approve (plan v0.9 3.14, ADR-0041).
+// It reuses the exact same validation, live-only guard, caps and keyword activation logic as Approve.
+func (s *Service) ApproveAsLLM(ctx context.Context, id string, sources []scrapermodel.Source, expected int64) (model.KeywordProposal, error) {
+	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByLLM)
+}
+
+func (s *Service) approveWithActor(ctx context.Context, id string, sources []scrapermodel.Source, expected int64, actor string) (model.KeywordProposal, error) {
 	if err := validateID(id); err != nil {
 		return model.KeywordProposal{}, err
 	}
@@ -94,11 +108,16 @@ func (s *Service) Approve(ctx context.Context, id string, sources []scrapermodel
 		}
 		linked = append(linked, keyword)
 	}
-	decided, err := s.proposals.Decide(ctx, id, expected, model.Decision{Status: model.StatusApproved, DecidedAt: now, Keywords: linked})
+	decided, err := s.proposals.Decide(ctx, id, expected, model.Decision{
+		Status:    model.StatusApproved,
+		DecidedAt: now,
+		DecidedBy: actor,
+		Keywords:  linked,
+	})
 	if err != nil {
 		return decided, fmt.Errorf("approve keyword proposal %q: %w", id, err)
 	}
-	s.logger.InfoContext(ctx, "keyword proposal approved", "proposal_id", id, "topic_id", proposal.TopicID, "query", proposal.Query, "keywords", len(linked))
+	s.logger.InfoContext(ctx, "keyword proposal approved", "proposal_id", id, "topic_id", proposal.TopicID, "query", proposal.Query, "keywords", len(linked), "decided_by", actor)
 	return decided, nil
 }
 
@@ -114,12 +133,44 @@ func (s *Service) Reject(ctx context.Context, id string, expected int64) (model.
 		return proposal, err
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
-	decided, err := s.proposals.Decide(ctx, id, expected, model.Decision{Status: model.StatusRejected, DecidedAt: now})
+	decided, err := s.proposals.Decide(ctx, id, expected, model.Decision{Status: model.StatusRejected, DecidedAt: now, DecidedBy: model.DecidedByAdmin})
 	if err != nil {
 		return decided, fmt.Errorf("reject keyword proposal %q: %w", id, err)
 	}
 	s.logger.InfoContext(ctx, "keyword proposal rejected", "proposal_id", id, "topic_id", proposal.TopicID, "query", proposal.Query)
 	return decided, nil
+}
+
+// Restore moves an EXPIRED (archived) live proposal back to PENDING with a fresh TTL.
+//
+// Replaying the restore that produced `expected+1` returns the proposal unchanged.
+func (s *Service) Restore(ctx context.Context, id string, expected int64) (model.KeywordProposal, error) {
+	if err := validateID(id); err != nil {
+		return model.KeywordProposal{}, err
+	}
+	proposal, err := s.proposals.FindByID(ctx, id)
+	if err != nil {
+		return model.KeywordProposal{}, fmt.Errorf("load keyword proposal %q: %w", id, err)
+	}
+	if !proposal.IsLive() {
+		return proposal, fmt.Errorf("restore keyword proposal %q of series %q: %w", id, *proposal.Namespace, model.ErrNotLive)
+	}
+	if proposal.Revision == expected+1 && proposal.Status == model.StatusPending {
+		return proposal, nil
+	}
+	if proposal.Revision != expected {
+		return proposal, model.ErrDecisionConflict
+	}
+	if _, err := model.Transition(proposal.Status, model.ActionRestore); err != nil {
+		return proposal, err
+	}
+	now := s.now().UTC().Truncate(time.Millisecond)
+	restored, err := s.proposals.Restore(ctx, id, expected, now)
+	if err != nil {
+		return restored, fmt.Errorf("restore keyword proposal %q: %w", id, err)
+	}
+	s.logger.InfoContext(ctx, "keyword proposal restored", "proposal_id", id, "topic_id", proposal.TopicID, "query", proposal.Query)
+	return restored, nil
 }
 
 // pending loads a proposal and checks that it is live, the expected revision and the transition.
@@ -166,7 +217,7 @@ func (s *Service) ensureKeyword(ctx context.Context, proposal model.KeywordPropo
 	}
 	created, err := s.keywords.Create(ctx, scrapermodel.ScraperKeyword{
 		ID: keywordID.String(), Source: source, Query: proposal.Query, IsActive: true,
-		Origin: origin, CreatedAt: now, UpdatedAt: now,
+		Origin: origin, CreatedAt: now, UpdatedAt: now, ActivatedAt: &now,
 	})
 	if err == nil {
 		return model.LinkedKeyword{Source: source, KeywordID: created.ID, Created: true}, nil
@@ -178,7 +229,23 @@ func (s *Service) ensureKeyword(ctx context.Context, proposal model.KeywordPropo
 	if err != nil {
 		return model.LinkedKeyword{}, keywordError(fmt.Sprintf("find existing %s keyword for proposal %q", source, proposal.ID), err)
 	}
-	return model.LinkedKeyword{Source: source, KeywordID: existing.ID, Created: false}, nil
+	if existing.IsActive {
+		return model.LinkedKeyword{Source: source, KeywordID: existing.ID, Created: false}, nil
+	}
+	// Reactivating an expired, archived or disabled keyword resets its TTL from now while preserving hit history (plan v0.9 3.13).
+	activated := now
+	existing.IsActive = true
+	existing.ActivatedAt = &activated
+	existing.ArchivedAt = nil
+	existing.DisabledAt = nil
+	existing.DisabledReason = ""
+	existing.FlaggedReason = ""
+	existing.EmptyCrawls = 0
+	existing.UpdatedAt = now
+	if err := s.keywords.SaveLifecycle(ctx, existing); err != nil {
+		return model.LinkedKeyword{}, keywordError(fmt.Sprintf("reactivate %s keyword for proposal %q", source, proposal.ID), err)
+	}
+	return model.LinkedKeyword{Source: source, KeywordID: existing.ID, Created: false, Reactivated: true}, nil
 }
 
 // keywordError wraps a scraper keyword failure and maps its unavailable database to this module's error.

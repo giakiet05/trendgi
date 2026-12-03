@@ -76,10 +76,10 @@ func TestPolicyStoreSeedsAndReplaces(t *testing.T) {
 	}
 	now := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
 	policy, err := store.Current(ctx, now)
-	if err != nil || policy.Revision != 0 || policy.KeywordTTLDays != 7 || policy.Action != model.ActionDisable {
+	if err != nil || policy.Revision != 0 || policy.KeywordTTLHours != 24 || policy.Action != model.ActionArchive {
 		t.Fatalf("seeded = %+v, err = %v", policy, err)
 	}
-	policy.KeywordTTLDays = 3
+	policy.KeywordTTLHours = 48
 	stored, err := store.Replace(ctx, 0, policy, now)
 	if err != nil || stored.Revision != 1 {
 		t.Fatalf("stored = %+v, err = %v", stored, err)
@@ -88,8 +88,21 @@ func TestPolicyStoreSeedsAndReplaces(t *testing.T) {
 		t.Fatalf("stale replace = %v", err)
 	}
 	again, err := store.Current(ctx, now)
-	if err != nil || again.KeywordTTLDays != 3 || again.Revision != 1 {
+	if err != nil || again.KeywordTTLHours != 48 || again.Revision != 1 {
 		t.Fatalf("current = %+v, err = %v", again, err)
+	}
+	// Legacy ADR-0033 document with keyword_ttl_days, delete_after_days and DISABLE migrates cleanly on read.
+	if _, err := database.Collection(PolicyCollection).ReplaceOne(ctx, bson.M{"_id": model.PolicyID}, bson.M{
+		"_id": model.PolicyID, "proposal_ttl_hours": 24, "expire_proposals_when_topic_inactive": true,
+		"keyword_ttl_days": 5, "keyword_after_topic_inactive_hours": 24, "keyword_max_empty_crawls": 4,
+		"action": "DISABLE", "delete_after_days": 10, "max_keywords_per_topic": 3, "max_topic_keywords": 30,
+		"sweep_enabled": true, "revision": int64(2), "updated_at": now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := store.Current(ctx, now)
+	if err != nil || migrated.KeywordTTLHours != 120 || migrated.KeywordArchiveRetentionDays != 10 || migrated.Action != model.ActionArchive {
+		t.Fatalf("migrated = %+v, err = %v", migrated, err)
 	}
 }
 

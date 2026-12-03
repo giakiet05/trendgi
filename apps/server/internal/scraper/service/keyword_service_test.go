@@ -45,6 +45,20 @@ func (r *fakeKeywordRepository) Replace(_ context.Context, source model.Source, 
 	return r.keyword, r.err
 }
 
+// Archive records source/ID and returns the configured keyword or error.
+func (r *fakeKeywordRepository) Archive(_ context.Context, source model.Source, id string, _ time.Time) (model.ScraperKeyword, error) {
+	r.calls++
+	r.source, r.id = source, id
+	return r.keyword, r.err
+}
+
+// Restore records source/ID and returns the configured keyword or error.
+func (r *fakeKeywordRepository) Restore(_ context.Context, source model.Source, id string, _ time.Time, _ *time.Duration) (model.ScraperKeyword, error) {
+	r.calls++
+	r.source, r.id = source, id
+	return r.keyword, r.err
+}
+
 // TestKeywordNormalization verifies Unicode length and canonical search queries.
 func TestKeywordNormalization(t *testing.T) {
 	for _, test := range []struct {
@@ -243,5 +257,29 @@ func TestListKeywordsReportsTopicNameFailure(t *testing.T) {
 	service := newKeywordTestService(t, repository).WithTopicNames(&fakeTopicNames{err: model.ErrDatabaseUnavailable})
 	if _, err := service.ListKeywords(context.Background(), model.SourceThreads, model.KeywordListOptions{PageNumber: 1, PageSize: 10, Sort: "query"}); !errors.Is(err, model.ErrDatabaseUnavailable) {
 		t.Fatalf("err = %v, want database unavailable", err)
+	}
+}
+
+type fakeDefaultTTL struct{ hours *int }
+
+func (f fakeDefaultTTL) UserKeywordDefaultTTLHours(context.Context) (*int, error) { return f.hours, nil }
+
+// TestArchiveAndRestoreKeyword validates source/ID checks and forwards default TTL on restore.
+func TestArchiveAndRestoreKeyword(t *testing.T) {
+	id := "019c0000-0000-7000-8000-000000000001"
+	repository := &fakeKeywordRepository{keyword: model.ScraperKeyword{ID: id, Source: model.SourceThreads, Query: "a"}}
+	hours := 72
+	service := newKeywordTestService(t, repository).WithDefaultTTL(fakeDefaultTTL{hours: &hours})
+	if _, err := service.ArchiveKeyword(context.Background(), model.SourceThreads, id); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if _, err := service.RestoreKeyword(context.Background(), model.SourceThreads, id); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if _, err := service.RestoreKeyword(context.Background(), model.SourceNews, id); !errors.Is(err, model.ErrSourceCapabilityUnsupported) {
+		t.Fatalf("news restore = %v", err)
+	}
+	if _, err := service.ArchiveKeyword(context.Background(), model.SourceThreads, "bad-id"); !errors.Is(err, model.ErrInvalidKeywordID) {
+		t.Fatalf("invalid id archive = %v", err)
 	}
 }

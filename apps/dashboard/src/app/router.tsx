@@ -27,6 +27,7 @@ const System=lazy(()=>import('../features/system/page').then(m=>({default:m.Syst
 const Backtests=lazy(()=>import('../features/pipeline/backtests').then(m=>({default:m.BacktestsPage})));
 const Backup=lazy(()=>import('../features/system/backup').then(m=>({default:m.BackupPage})));
 const BackupRun=lazy(()=>import('../features/system/backup-run').then(m=>({default:m.BackupRunPage})));
+const Notifications=lazy(()=>import('../features/system/notifications').then(m=>({default:m.NotificationsPage})));
 const DevTools=lazy(()=>import('../features/system/dev-tools').then(m=>({default:m.DevToolsPage})));
 const ProcessingConfig=lazy(()=>import('../features/pipeline/config').then(m=>({default:m.ProcessingConfigPage})));
 const Access=lazy(()=>import('../features/system/access').then(m=>({default:m.AccessPage})));
@@ -52,7 +53,7 @@ export const router=createBrowserRouter([{path:'/',element:<AppFrame/>,errorElem
   {path:'admin/insights',element:<UserOverview/>},{path:'admin/trends',element:<Trends/>},{path:'admin/trends/:id',element:<Trend/>},{path:'admin/topics',element:<Topics/>},{path:'admin/topics/:id',element:<Topic/>},{path:'admin/items',element:<Items/>},{path:'admin/items/:id',element:<Item/>},
   {path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/runs',element:<Runs/>},{path:'admin/scrapers/runs/:id',element:<Run/>},{path:'admin/scrapers/:source',element:<Scraper/>},
   {path:'admin/processing',element:<Pipeline/>},{path:'admin/processing/runs/:id',element:<PipelineRun/>},{path:'admin/processing/kafka',element:<KafkaInput/>},{path:'admin/processing/documents',element:<PipelineDocuments/>},{path:'admin/processing/documents/:id',element:<PipelineDocument/>},{path:'admin/processing/backtests',element:<Backtests/>},{path:'admin/processing/configuration',element:<ProcessingConfig/>},
-  {path:'admin/keyword-proposals',element:<KeywordProposals/>},{path:'admin/system',element:<System/>},{path:'admin/system/access',element:<Access/>},{path:'admin/system/backup',element:<Backup/>},{path:'admin/system/backup/runs/:runId',element:<BackupRun/>},{path:'admin/system/dev',element:<DevTools/>},
+  {path:'admin/keyword-proposals',element:<KeywordProposals/>},{path:'admin/system',element:<System/>},{path:'admin/system/access',element:<Access/>},{path:'admin/system/backup',element:<Backup/>},{path:'admin/system/backup/runs/:runId',element:<BackupRun/>},{path:'admin/system/notifications',element:<Notifications/>},{path:'admin/system/dev',element:<DevTools/>},
   {path:'admin/overview',element:<Navigate replace to="/admin"/>},
   {path:'user',element:<Navigate replace to="/admin/insights"/>},{path:'user/overview',element:<Navigate replace to="/admin/insights"/>},{path:'user/*',element:<MovedTo from="/user" to="/admin"/>},
   {path:'admin/runs/*',element:<MovedTo from="/admin/runs" to="/admin/scrapers/runs"/>},{path:'admin/pipeline/*',element:<MovedTo from="/admin/pipeline" to="/admin/processing"/>},{path:'admin/processor/*',element:<Navigate replace to="/admin/processing"/>},{path:'admin/system/archive/*',element:<MovedTo from="/admin/system/archive" to="/admin/system/backup"/>},

@@ -43,6 +43,9 @@ RUN_CLUSTERS = "run_clusters"
 KEYWORD_PROPOSALS = "keyword_proposals"
 # Owned by the server; the processor only reads it to skip queries that are already crawled.
 SCRAPER_KEYWORDS = "scraper_keywords"
+# Owned by the server; the processor reads renewal thresholds when re-proposing expired keywords.
+KEYWORD_POLICY = "keyword_policy"
+DEFAULT_RENEWAL_MIN_NATURAL_ITEMS = 3
 PROPOSAL_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "urn:trend-processor:keyword-proposal")
 
 LOOKUP_BATCH = 1000
@@ -110,9 +113,53 @@ def proposal_id(query: str) -> str:
     return str(uuid.uuid5(PROPOSAL_NAMESPACE, query))
 
 
+def renewal_min_natural_items(db: Database, *, default: int = DEFAULT_RENEWAL_MIN_NATURAL_ITEMS) -> int:
+    """Read the minimum seed/RSS items needed to propose renewing an expired keyword from `keyword_policy`.
+
+    Args:
+        db: Processor database (shared with the server).
+        default: Fallback threshold when the policy document or field is absent.
+
+    Returns:
+        Non-negative threshold of organic items required for keyword renewal.
+    """
+
+    doc = db[KEYWORD_POLICY].find_one({"_id": "current"}, projection={"renewal_min_natural_items": 1})
+    value = (doc or {}).get("renewal_min_natural_items")
+    if isinstance(value, int) and value >= 0:
+        return value
+    return default
+
+
+def count_natural_items(db: Database, topic_id: str, run_id: str) -> int:
+    """Count topic members discovered organically from seed channels or RSS (not keyword search).
+
+    Args:
+        db: Processor database.
+        topic_id: Topic to inspect.
+        run_id: Run whose topic assignments define the current window.
+
+    Returns:
+        Count of distinct content items with at least one `seed` discovery observation.
+    """
+
+    rows = list(db[ASSIGNMENTS].find({"run_id": run_id, "topic_id": topic_id}, projection={"content_item_id": 1}))
+    item_ids = sorted({row["content_item_id"] for row in rows})
+    if not item_ids:
+        return 0
+    return sum(1 for info in item_discovery(db, item_ids).values() if info.seed)
+
+
 def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coherence: str, queries: Sequence[str],
-                     run_id: str, namespace: str | None, created_at: datetime) -> int:
-    """Insert PENDING keyword proposals for queries that are neither crawled nor proposed before.
+                     run_id: str, namespace: str | None, created_at: datetime,
+                     natural_items_count: int | None = None,
+                     min_natural_items: int = DEFAULT_RENEWAL_MIN_NATURAL_ITEMS) -> int:
+    """Insert PENDING keyword proposals or re-open live APPROVED ones whose keywords expired (plan v0.9 3.13).
+
+    Active keywords and manually disabled (`MANUAL`) keywords are never proposed. Expired/archived keywords
+    are proposed as renewals only on live runs when the topic still has at least `min_natural_items` organic
+    seed/RSS items, preventing keyword-only feedback loops. Rejected and already-pending/expired proposals
+    are never overwritten.
 
     Args:
         db: Processor database (shared with the server).
@@ -122,11 +169,14 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
         queries: Normalized search queries.
         run_id: Run that produced them.
         namespace: Topic namespace of the run; a backtest series stores its own, live data stores None. Only live
-            proposals can be approved (ADR-0038).
+            proposals can be approved or renewed (ADR-0038).
         created_at: Creation time.
+        natural_items_count: Organic seed/RSS items in the topic for this run; stored on the proposal and checked
+            against `min_natural_items` for renewals.
+        min_natural_items: Minimum organic items required to propose renewing an expired keyword.
 
     Returns:
-        Number of proposals created; existing proposals of any status are left untouched.
+        Number of proposals inserted or re-opened for renewal.
 
     Raises:
         pymongo.errors.PyMongoError: A read or write failed.
@@ -134,15 +184,51 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
 
     if not queries:
         return 0
-    crawled = {row["query"] for row in db[SCRAPER_KEYWORDS].find({"query": {"$in": list(queries)}}, projection={"query": 1})}
+    rows = list(db[SCRAPER_KEYWORDS].find(
+        {"query": {"$in": list(queries)}},
+        projection={"query": 1, "is_active": 1, "disabled_reason": 1},
+    ))
+    blocked: set[str] = set()
+    seen_in_keywords: set[str] = set()
+    for row in rows:
+        q = row["query"]
+        seen_in_keywords.add(q)
+        if row.get("is_active", True) or row.get("disabled_reason") == "MANUAL":
+            blocked.add(q)
+    expired_queries = seen_in_keywords - blocked
     created = 0
     for query in queries:
-        if query in crawled:
+        if query in blocked:
             continue
+        pid = proposal_id(query)
+        is_renewal = query in expired_queries
+        if is_renewal:
+            if namespace is not None:
+                continue
+            if natural_items_count is None or natural_items_count < min_natural_items:
+                continue
+            reopened = db[KEYWORD_PROPOSALS].update_one(
+                {"_id": pid, "status": "APPROVED"},
+                {
+                    "$set": {
+                        "status": "PENDING", "topic_id": topic_id, "topic_name": topic_name, "coherence": coherence,
+                        "created_by_run_id": run_id, "namespace": None, "created_at": created_at,
+                        "is_renewal": True, "natural_items_count": natural_items_count,
+                    },
+                    "$unset": {"decided_at": "", "expired_reason": "", "restored_at": "", "review": "", "keywords": ""},
+                    "$inc": {"revision": 1},
+                },
+            )
+            if reopened.modified_count:
+                created += 1
+                continue
         document = {"topic_id": topic_id, "query": query, "status": "PENDING", "topic_name": topic_name, "coherence": coherence,
-                    "created_by_run_id": run_id, "namespace": namespace, "created_at": created_at, "revision": 0}
+                    "created_by_run_id": run_id, "namespace": namespace, "created_at": created_at, "revision": 0,
+                    "is_renewal": is_renewal}
+        if natural_items_count is not None:
+            document["natural_items_count"] = natural_items_count
         try:
-            result = db[KEYWORD_PROPOSALS].update_one({"_id": proposal_id(query)}, {"$setOnInsert": document}, upsert=True)
+            result = db[KEYWORD_PROPOSALS].update_one({"_id": pid}, {"$setOnInsert": document}, upsert=True)
         except DuplicateKeyError:
             # A concurrent writer inserted the same query between the match and the insert; it already exists.
             continue

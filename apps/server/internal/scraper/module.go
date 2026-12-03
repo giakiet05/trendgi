@@ -87,7 +87,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create topic name reader: %w", err)
 	}
-	keywordService.WithTopicNames(topicNames)
+	keywordService.WithTopicNames(topicNames).WithDefaultTTL(keywordRepository)
 	keywordHandler, err := handler.NewKeywordHandler(keywordService, logger)
 	if err != nil {
 		return nil, fmt.Errorf("create keyword handler: %w", err)

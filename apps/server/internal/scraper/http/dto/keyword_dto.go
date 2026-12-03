@@ -37,6 +37,7 @@ type KeywordResponse struct {
 	// Lifecycle fields written by the expiry sweep; null when unset.
 	ActivatedAt    *string `json:"activated_at"`
 	ExpiresAt      *string `json:"expires_at"`
+	ArchivedAt     *string `json:"archived_at"`
 	DisabledAt     *string `json:"disabled_at"`
 	DisabledReason *string `json:"disabled_reason"`
 	FlaggedReason  *string `json:"flagged_reason"`
@@ -89,6 +90,7 @@ func NewKeywordResponse(keyword model.ScraperKeyword) KeywordResponse {
 		Origin:    KeywordOriginResponse{Type: keyword.Origin.Type, TopicID: keyword.Origin.TopicID, TopicName: keyword.Origin.TopicName},
 		CreatedAt: formatAPITime(keyword.CreatedAt), UpdatedAt: formatAPITime(keyword.UpdatedAt),
 		ActivatedAt: optionalTime(keyword.ActivatedAt), ExpiresAt: optionalTime(keyword.ExpiresAt),
+		ArchivedAt: optionalTime(keyword.ArchivedAt),
 		DisabledAt: optionalTime(keyword.DisabledAt), DisabledReason: optionalReason(keyword.DisabledReason),
 		FlaggedReason: optionalReason(keyword.FlaggedReason), LastHitAt: optionalTime(keyword.LastHitAt),
 		EmptyCrawls: keyword.EmptyCrawls, ItemsIntoTopic: keyword.ItemsIntoTopic,
@@ -117,6 +119,12 @@ func ParseKeywordQuery(rawQuery string) (model.KeywordListOptions, error) {
 		case "filter[origin]":
 			origin := model.KeywordOriginType(value)
 			options.Origin = &origin
+		case "filter[archived]":
+			if value != "true" && value != "false" {
+				return options, newRequestValidationError(key, "must be true or false")
+			}
+			archived := value == "true"
+			options.Archived = &archived
 		case "page[number]", "page[size]":
 			number, err := strconv.ParseInt(value, 10, 64)
 			if err != nil {

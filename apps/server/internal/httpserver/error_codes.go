@@ -101,4 +101,6 @@ const (
 	ErrorCodeDriveConnectDisabled ErrorCode = "DRIVE_CONNECT_DISABLED"
 	// ErrorCodeConfirmationRequired rejects a destructive request without its confirmation text.
 	ErrorCodeConfirmationRequired ErrorCode = "CONFIRMATION_REQUIRED"
+	// ErrorCodeNotificationConflict identifies a stale expected revision when updating notification settings.
+	ErrorCodeNotificationConflict ErrorCode = "NOTIFICATION_SETTINGS_CONFLICT"
 )

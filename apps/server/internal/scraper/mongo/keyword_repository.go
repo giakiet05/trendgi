@@ -45,6 +45,7 @@ func (r *KeywordRepository) FindByQuery(ctx context.Context, source model.Source
 // KeywordRepository implements source-local keyword persistence in MongoDB.
 type KeywordRepository struct {
 	collection *mongo.Collection
+	policy     *mongo.Collection
 }
 
 var _ service.KeywordRepository = (*KeywordRepository)(nil)
@@ -54,7 +55,26 @@ func NewKeywordRepository(database *mongo.Database) (*KeywordRepository, error) 
 	if database == nil {
 		return nil, errors.New("MongoDB database is required")
 	}
-	return &KeywordRepository{collection: database.Collection(keywordsCollection)}, nil
+	return &KeywordRepository{
+		collection: database.Collection(keywordsCollection),
+		policy:     database.Collection("keyword_policy"),
+	}, nil
+}
+
+// UserKeywordDefaultTTLHours reads the optional default TTL for USER keywords from `keyword_policy`.
+// Missing documents or fields return nil (no default expiry).
+func (r *KeywordRepository) UserKeywordDefaultTTLHours(ctx context.Context) (*int, error) {
+	var doc struct {
+		Hours *int `bson:"user_keyword_default_ttl_hours"`
+	}
+	err := r.policy.FindOne(ctx, bson.M{"_id": "current"}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classifyMongoError(ctx, "read default user keyword TTL", err)
+	}
+	return doc.Hours, nil
 }
 
 // List returns a stable page and a separate total, which may change during writes.
@@ -68,6 +88,13 @@ func (r *KeywordRepository) List(ctx context.Context, source model.Source, query
 	}
 	if query.Origin != nil {
 		filter["origin.type"] = *query.Origin
+	}
+	if query.Archived != nil {
+		if *query.Archived {
+			filter["archived_at"] = bson.M{"$ne": nil}
+		} else {
+			filter["archived_at"] = nil
+		}
 	}
 	total, err := r.collection.CountDocuments(ctx, filter)
 	if err != nil {
@@ -122,7 +149,7 @@ func (r *KeywordRepository) Replace(ctx context.Context, source model.Source, id
 	switch {
 	case replacement.IsActive && !current.IsActive:
 		set["activated_at"] = now
-		for _, field := range []string{"disabled_at", "disabled_reason", "flagged_reason", "empty_crawls"} {
+		for _, field := range []string{"archived_at", "disabled_at", "disabled_reason", "flagged_reason", "empty_crawls"} {
 			unset[field] = ""
 		}
 	case !replacement.IsActive && current.IsActive:
@@ -179,6 +206,8 @@ func (r *KeywordRepository) SaveLifecycle(ctx context.Context, keyword model.Scr
 			unset[name] = ""
 		}
 	}
+	optionalTime("activated_at", keyword.ActivatedAt)
+	optionalTime("archived_at", keyword.ArchivedAt)
 	optionalTime("disabled_at", keyword.DisabledAt)
 	optionalTime("last_hit_at", keyword.LastHitAt)
 	optionalTime("evaluated_until", keyword.EvaluatedUntil)
@@ -208,6 +237,64 @@ func (r *KeywordRepository) Delete(ctx context.Context, id string) error {
 		return model.ErrKeywordNotFound
 	}
 	return nil
+}
+
+// Archive moves a keyword into the archive, stopping collection until restored or deleted.
+// Returns ErrKeywordNotFound when the keyword does not belong to source.
+func (r *KeywordRepository) Archive(ctx context.Context, source model.Source, id string, now time.Time) (model.ScraperKeyword, error) {
+	ts := now.UTC().Truncate(time.Millisecond)
+	var keyword model.ScraperKeyword
+	err := r.collection.FindOneAndUpdate(ctx,
+		bson.M{"_id": id, "source": source},
+		bson.M{
+			"$set":   bson.M{"is_active": false, "archived_at": ts, "disabled_at": ts, "disabled_reason": model.KeywordStopArchived, "updated_at": ts},
+			"$unset": bson.M{"flagged_reason": ""},
+		},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&keyword)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return model.ScraperKeyword{}, model.ErrKeywordNotFound
+	}
+	if err != nil {
+		return model.ScraperKeyword{}, classifyMongoError(ctx, "archive keyword", err)
+	}
+	return keyword, nil
+}
+
+// Restore activates an archived or stopped keyword, resetting its TTL from now.
+// For USER keywords whose explicit expiry is already in the past, defaultUserTTL sets a fresh expiry (or clears it when nil).
+func (r *KeywordRepository) Restore(ctx context.Context, source model.Source, id string, now time.Time, defaultUserTTL *time.Duration) (model.ScraperKeyword, error) {
+	var current model.ScraperKeyword
+	err := r.collection.FindOne(ctx, bson.M{"_id": id, "source": source}).Decode(&current)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return model.ScraperKeyword{}, model.ErrKeywordNotFound
+	}
+	if err != nil {
+		return model.ScraperKeyword{}, classifyMongoError(ctx, "load keyword for restore", err)
+	}
+	ts := now.UTC().Truncate(time.Millisecond)
+	set := bson.M{"is_active": true, "activated_at": ts, "updated_at": ts}
+	unset := bson.M{"archived_at": "", "disabled_at": "", "disabled_reason": "", "flagged_reason": "", "empty_crawls": ""}
+	if current.Origin.Type == model.KeywordOriginUser && current.ExpiresAt != nil && !current.ExpiresAt.After(ts) {
+		if defaultUserTTL != nil && *defaultUserTTL > 0 {
+			set["expires_at"] = ts.Add(*defaultUserTTL)
+		} else {
+			unset["expires_at"] = ""
+		}
+	}
+	var keyword model.ScraperKeyword
+	err = r.collection.FindOneAndUpdate(ctx,
+		bson.M{"_id": id, "source": source},
+		bson.M{"$set": set, "$unset": unset},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&keyword)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return model.ScraperKeyword{}, model.ErrKeywordNotFound
+	}
+	if err != nil {
+		return model.ScraperKeyword{}, classifyMongoError(ctx, "restore keyword", err)
+	}
+	return keyword, nil
 }
 
 // classifyKeywordWriteError maps duplicate queries and preserves the driver cause.

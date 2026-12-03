@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
 import { resetDemo } from '../../data/demo-store';
 import { proposalApi } from '../../data/proposal-api';
-import { keywordLifecycleLines } from '../scrapers/keyword-lifecycle';
+import { archiveRetentionRemaining, formatRemaining, keywordLifecycleLines, keywordTtlInfo, proposalTtlInfo } from '../scrapers/keyword-lifecycle';
 import type { Keyword } from '../../data/contracts';
 import { KeywordPolicyPanel } from './policy';
 
@@ -15,16 +15,37 @@ describe('keyword expiry policy', () => {
   it('edits and saves the policy with its revision', async () => {
     const user = userEvent.setup(), before = await proposalApi('demo').policy();
     render(<AppProviders><MemoryRouter><KeywordPolicyPanel/></MemoryRouter></AppProviders>);
-    const ttl = await screen.findByLabelText(/Topic keyword lives/);
+    const ttl = await screen.findByLabelText(/Topic keyword TTL/);
     await user.clear(ttl);
-    await user.type(ttl, '3');
+    await user.type(ttl, '48');
     await user.selectOptions(screen.getByLabelText(/Action when a keyword expires/), 'NOTIFY');
+    await user.click(screen.getByLabelText(/Enable LLM auto-approve for live proposals/));
+    const minScore = screen.getByLabelText(/Auto-approve minimum LLM score/);
+    await user.clear(minScore);
+    await user.type(minScore, '85');
     await user.click(screen.getByRole('button', { name: /Save policy/ }));
     expect(await screen.findByText('Policy saved.')).toBeVisible();
     await waitFor(async () => {
       const after = await proposalApi('demo').policy();
-      expect([after.keyword_ttl_days, after.action, after.revision]).toEqual([3, 'NOTIFY', before.revision + 1]);
+      expect([after.keyword_ttl_hours, after.action, after.auto_approve, after.auto_approve_min_score, after.revision]).toEqual([48, 'NOTIFY', true, 85, before.revision + 1]);
     });
+  });
+
+  it('computes TTL, remaining countdown and archive retention labels', () => {
+    const now = new Date('2026-12-02T12:00:00Z');
+    expect(formatRemaining('2026-12-02T14:30:00Z', now)).toBe('2h 30m left');
+    expect(formatRemaining('2026-12-04T15:00:00Z', now)).toBe('2d 3h left');
+    expect(formatRemaining('2026-12-02T11:59:00Z', now)).toBe('Expired');
+    expect(proposalTtlInfo({ status: 'PENDING', created_at: '2026-12-02T00:00:00Z' }, { proposal_ttl_hours: 24 }, now))
+      .toMatchObject({ ttl: '24h', remaining: '12h left' });
+    expect(keywordTtlInfo({
+      origin: { type: 'TOPIC', topic_id: 't1' }, is_active: true, created_at: '2026-12-01T00:00:00Z', activated_at: '2026-12-02T06:00:00Z',
+    }, { keyword_ttl_hours: 24 }, now)).toMatchObject({ ttl: '24h', remaining: '18h left' });
+    expect(keywordTtlInfo({
+      origin: { type: 'USER', topic_id: null }, is_active: true, created_at: '2026-12-01T00:00:00Z', expires_at: null,
+    }, { keyword_ttl_hours: 24 }, now)).toMatchObject({ ttl: 'No expiry', remaining: '—' });
+    expect(archiveRetentionRemaining('2026-12-01T12:00:00Z', 7, now)).toBe('Deletes in 6d');
+    expect(archiveRetentionRemaining('2026-12-01T12:00:00Z', 0, now)).toBe('Kept indefinitely');
   });
 
   it('explains why the sweep stopped or flagged a keyword', () => {
@@ -52,6 +73,20 @@ describe('LLM-assisted review', () => {
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent(last.query);
     expect(rows[0]).toHaveTextContent('Cụ thể và mới.');
+  });
+
+  it('marks proposals approved by LLM with an Approved by LLM badge', async () => {
+    const { updateDemo, demoSnapshot } = await import('../../data/demo-store');
+    const { KeywordProposalsPage } = await import('./page');
+    const targetId = demoSnapshot().proposals[0].id;
+    updateDemo(state => {
+      const target = state.proposals.find(proposal => proposal.id === targetId)!;
+      target.status = 'APPROVED';
+      target.decided_at = '2026-12-03T01:00:00Z';
+      target.decided_by = 'LLM';
+    });
+    render(<AppProviders><MemoryRouter initialEntries={['/admin/keyword-proposals?status=APPROVED']}><KeywordProposalsPage/></MemoryRouter></AppProviders>);
+    expect(await screen.findByText('Approved by LLM')).toBeVisible();
   });
 });
 

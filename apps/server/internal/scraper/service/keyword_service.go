@@ -21,6 +21,15 @@ type KeywordRepository interface {
 	// Replace preserves ID, source, origin, and created_at. Missing keywords return
 	// ErrKeywordNotFound; duplicate queries return ErrDuplicateKeyword.
 	Replace(context.Context, model.Source, string, model.KeywordReplacement) (model.ScraperKeyword, error)
+	// Archive moves a keyword to the archive, stopping collection until restored or deleted.
+	Archive(context.Context, model.Source, string, time.Time) (model.ScraperKeyword, error)
+	// Restore reactivates an archived keyword, resetting its TTL from now.
+	Restore(context.Context, model.Source, string, time.Time, *time.Duration) (model.ScraperKeyword, error)
+}
+
+// DefaultTTLReader supplies the configured default USER keyword TTL in hours (nil when none).
+type DefaultTTLReader interface {
+	UserKeywordDefaultTTLHours(ctx context.Context) (*int, error)
 }
 
 // TopicNameResolver reads the current names of live topics for keywords approved without a stored name.
@@ -33,6 +42,7 @@ type TopicNameResolver interface {
 type KeywordService struct {
 	repository KeywordRepository
 	topics     TopicNameResolver
+	defaultTTL DefaultTTLReader
 	now        func() time.Time
 }
 
@@ -48,6 +58,12 @@ func NewKeywordService(repository KeywordRepository) (*KeywordService, error) {
 // Without it, keywords approved before topic names were stored keep a null name.
 func (s *KeywordService) WithTopicNames(resolver TopicNameResolver) *KeywordService {
 	s.topics = resolver
+	return s
+}
+
+// WithDefaultTTL attaches a policy reader so restoring an expired USER keyword can apply the default TTL.
+func (s *KeywordService) WithDefaultTTL(reader DefaultTTLReader) *KeywordService {
+	s.defaultTTL = reader
 	return s
 }
 
@@ -133,9 +149,8 @@ func (s *KeywordService) ReplaceKeyword(ctx context.Context, source model.Source
 	if err := model.ValidateKeywordSource(source); err != nil {
 		return model.ScraperKeyword{}, err
 	}
-	parsedID, err := uuid.Parse(id)
-	if err != nil || parsedID.Version() != 7 || parsedID.Variant() != uuid.RFC4122 || parsedID.String() != id {
-		return model.ScraperKeyword{}, model.ErrInvalidKeywordID
+	if err := validateKeywordID(id); err != nil {
+		return model.ScraperKeyword{}, err
 	}
 	normalized, err := normalizeKeyword(replacement)
 	if err != nil {
@@ -146,6 +161,56 @@ func (s *KeywordService) ReplaceKeyword(ctx context.Context, source model.Source
 		return model.ScraperKeyword{}, fmt.Errorf("replace keyword %q: %w", id, err)
 	}
 	return keyword, nil
+}
+
+// ArchiveKeyword moves a keyword into the archive, stopping collection until restored or deleted.
+func (s *KeywordService) ArchiveKeyword(ctx context.Context, source model.Source, id string) (model.ScraperKeyword, error) {
+	if err := model.ValidateKeywordSource(source); err != nil {
+		return model.ScraperKeyword{}, err
+	}
+	if err := validateKeywordID(id); err != nil {
+		return model.ScraperKeyword{}, err
+	}
+	keyword, err := s.repository.Archive(ctx, source, id, s.now())
+	if err != nil {
+		return model.ScraperKeyword{}, fmt.Errorf("archive keyword %q: %w", id, err)
+	}
+	return keyword, nil
+}
+
+// RestoreKeyword activates an archived keyword and resets its TTL from now.
+func (s *KeywordService) RestoreKeyword(ctx context.Context, source model.Source, id string) (model.ScraperKeyword, error) {
+	if err := model.ValidateKeywordSource(source); err != nil {
+		return model.ScraperKeyword{}, err
+	}
+	if err := validateKeywordID(id); err != nil {
+		return model.ScraperKeyword{}, err
+	}
+	var defaultTTL *time.Duration
+	if s.defaultTTL != nil {
+		hours, err := s.defaultTTL.UserKeywordDefaultTTLHours(ctx)
+		if err != nil {
+			return model.ScraperKeyword{}, fmt.Errorf("read default TTL for restore %q: %w", id, err)
+		}
+		if hours != nil && *hours > 0 {
+			d := time.Duration(*hours) * time.Hour
+			defaultTTL = &d
+		}
+	}
+	keyword, err := s.repository.Restore(ctx, source, id, s.now(), defaultTTL)
+	if err != nil {
+		return model.ScraperKeyword{}, fmt.Errorf("restore keyword %q: %w", id, err)
+	}
+	return keyword, nil
+}
+
+// validateKeywordID enforces canonical lowercase UUIDv7 syntax.
+func validateKeywordID(id string) error {
+	parsedID, err := uuid.Parse(id)
+	if err != nil || parsedID.Version() != 7 || parsedID.Variant() != uuid.RFC4122 || parsedID.String() != id {
+		return model.ErrInvalidKeywordID
+	}
+	return nil
 }
 
 // normalizeKeyword collapses whitespace and lowercases before checking rune length; an expiry is stored in UTC milliseconds.

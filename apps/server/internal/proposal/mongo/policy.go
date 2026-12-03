@@ -27,7 +27,8 @@ func NewPolicyStore(database *mongo.Database) (*PolicyStore, error) {
 
 // Current returns the stored policy, seeding the defaults on first read.
 //
-// Fields missing from an older stored document keep their default values.
+// Fields missing from an older stored document keep their default values, and legacy ADR-0033 fields
+// (`keyword_ttl_days`, `delete_after_days`, `DISABLE`/`DELETE`) are migrated transparently on read.
 func (s *PolicyStore) Current(ctx context.Context, now time.Time) (model.Policy, error) {
 	defaults := model.DefaultPolicy()
 	defaults.UpdatedAt = now.UTC().Truncate(time.Millisecond)
@@ -35,9 +36,34 @@ func (s *PolicyStore) Current(ctx context.Context, now time.Time) (model.Policy,
 	if err != nil && !mongo.IsDuplicateKeyError(err) {
 		return model.Policy{}, classify(ctx, "seed keyword policy", err)
 	}
-	policy := model.DefaultPolicy()
-	if err := s.collection.FindOne(ctx, bson.M{"_id": model.PolicyID}).Decode(&policy); err != nil {
+	raw, err := s.collection.FindOne(ctx, bson.M{"_id": model.PolicyID}).Raw()
+	if err != nil {
 		return model.Policy{}, classify(ctx, "read keyword policy", err)
+	}
+	policy := model.DefaultPolicy()
+	if err := bson.Unmarshal(raw, &policy); err != nil {
+		return model.Policy{}, classify(ctx, "decode keyword policy", err)
+	}
+	var legacy struct {
+		KeywordTTLHours             *int   `bson:"keyword_ttl_hours"`
+		KeywordTTLDays              *int   `bson:"keyword_ttl_days"`
+		KeywordArchiveRetentionDays *int   `bson:"keyword_archive_retention_days"`
+		DeleteAfterDays             *int   `bson:"delete_after_days"`
+		Action                      string `bson:"action"`
+	}
+	if err := bson.Unmarshal(raw, &legacy); err == nil {
+		if legacy.KeywordTTLHours == nil && legacy.KeywordTTLDays != nil && *legacy.KeywordTTLDays > 0 {
+			policy.KeywordTTLHours = *legacy.KeywordTTLDays * 24
+		}
+		if legacy.KeywordArchiveRetentionDays == nil && legacy.DeleteAfterDays != nil && *legacy.DeleteAfterDays >= 0 {
+			policy.KeywordArchiveRetentionDays = *legacy.DeleteAfterDays
+		}
+		if legacy.Action == "DISABLE" || legacy.Action == "DELETE" {
+			policy.Action = model.ActionArchive
+		}
+	}
+	if len(policy.AutoApproveSources) == 0 {
+		policy.AutoApproveSources = model.DefaultAutoApproveSources()
 	}
 	return policy, nil
 }
