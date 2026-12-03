@@ -81,6 +81,9 @@ func (r *Repository) FindByID(ctx context.Context, id string) (model.KeywordProp
 // decision or writer changed it first.
 func (r *Repository) Decide(ctx context.Context, id string, expected int64, decision model.Decision) (model.KeywordProposal, error) {
 	set := bson.M{"status": decision.Status, "decided_at": decision.DecidedAt}
+	if decision.DecidedBy != "" {
+		set["decided_by"] = decision.DecidedBy
+	}
 	if len(decision.Keywords) > 0 {
 		set["keywords"] = decision.Keywords
 	}
@@ -112,7 +115,7 @@ func (r *Repository) Restore(ctx context.Context, id string, expected int64, now
 		bson.M{"_id": id, "status": model.StatusExpired, "revision": expected},
 		bson.M{
 			"$set":   bson.M{"status": model.StatusPending, "restored_at": now},
-			"$unset": bson.M{"decided_at": "", "expired_reason": ""},
+			"$unset": bson.M{"decided_at": "", "decided_by": "", "expired_reason": ""},
 			"$inc":   bson.M{"revision": 1},
 		},
 		options.FindOneAndUpdate().SetReturnDocument(options.After),

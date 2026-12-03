@@ -76,6 +76,16 @@ func (s *Service) List(ctx context.Context, options model.ListOptions) (model.Pa
 // Returns validation errors, ErrInvalidID, ErrProposalNotFound, ErrNotLive, ErrDecisionConflict
 // or wrapped persistence errors.
 func (s *Service) Approve(ctx context.Context, id string, sources []scrapermodel.Source, expected int64) (model.KeywordProposal, error) {
+	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByAdmin)
+}
+
+// ApproveAsLLM approves one live pending proposal on behalf of LLM auto-approve (plan v0.9 3.14, ADR-0041).
+// It reuses the exact same validation, live-only guard, caps and keyword activation logic as Approve.
+func (s *Service) ApproveAsLLM(ctx context.Context, id string, sources []scrapermodel.Source, expected int64) (model.KeywordProposal, error) {
+	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByLLM)
+}
+
+func (s *Service) approveWithActor(ctx context.Context, id string, sources []scrapermodel.Source, expected int64, actor string) (model.KeywordProposal, error) {
 	if err := validateID(id); err != nil {
 		return model.KeywordProposal{}, err
 	}
@@ -98,11 +108,16 @@ func (s *Service) Approve(ctx context.Context, id string, sources []scrapermodel
 		}
 		linked = append(linked, keyword)
 	}
-	decided, err := s.proposals.Decide(ctx, id, expected, model.Decision{Status: model.StatusApproved, DecidedAt: now, Keywords: linked})
+	decided, err := s.proposals.Decide(ctx, id, expected, model.Decision{
+		Status:    model.StatusApproved,
+		DecidedAt: now,
+		DecidedBy: actor,
+		Keywords:  linked,
+	})
 	if err != nil {
 		return decided, fmt.Errorf("approve keyword proposal %q: %w", id, err)
 	}
-	s.logger.InfoContext(ctx, "keyword proposal approved", "proposal_id", id, "topic_id", proposal.TopicID, "query", proposal.Query, "keywords", len(linked))
+	s.logger.InfoContext(ctx, "keyword proposal approved", "proposal_id", id, "topic_id", proposal.TopicID, "query", proposal.Query, "keywords", len(linked), "decided_by", actor)
 	return decided, nil
 }
 
@@ -118,7 +133,7 @@ func (s *Service) Reject(ctx context.Context, id string, expected int64) (model.
 		return proposal, err
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
-	decided, err := s.proposals.Decide(ctx, id, expected, model.Decision{Status: model.StatusRejected, DecidedAt: now})
+	decided, err := s.proposals.Decide(ctx, id, expected, model.Decision{Status: model.StatusRejected, DecidedAt: now, DecidedBy: model.DecidedByAdmin})
 	if err != nil {
 		return decided, fmt.Errorf("reject keyword proposal %q: %w", id, err)
 	}

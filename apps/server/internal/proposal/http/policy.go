@@ -8,6 +8,7 @@ import (
 
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/proposal/model"
+	scrapermodel "github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 	"github.com/gin-gonic/gin"
 )
 
@@ -38,9 +39,12 @@ type policyRequest struct {
 	ProposalArchiveRetentionDays     *int                `json:"proposal_archive_retention_days"`
 	RenewalMinNaturalItems           *int                `json:"renewal_min_natural_items"`
 	MaxKeywordsPerTopic              *int                `json:"max_keywords_per_topic"`
-	MaxTopicKeywords                 *int                `json:"max_topic_keywords"`
-	SweepEnabled                     *bool               `json:"sweep_enabled"`
-	Expected                         *int64              `json:"expected_revision"`
+	MaxTopicKeywords                 *int                  `json:"max_topic_keywords"`
+	SweepEnabled                     *bool                 `json:"sweep_enabled"`
+	AutoApprove                      *bool                 `json:"auto_approve"`
+	AutoApproveMinScore              *int                  `json:"auto_approve_min_score"`
+	AutoApproveSources               []scrapermodel.Source `json:"auto_approve_sources"`
+	Expected                         *int64                `json:"expected_revision"`
 }
 
 // policy converts a complete request into a policy, naming the first missing field.
@@ -72,6 +76,19 @@ func (r policyRequest) policy() (model.Policy, error) {
 	case r.SweepEnabled == nil:
 		return model.Policy{}, missing("sweep_enabled")
 	}
+	defaults := model.DefaultPolicy()
+	autoApprove := defaults.AutoApprove
+	if r.AutoApprove != nil {
+		autoApprove = *r.AutoApprove
+	}
+	autoApproveMinScore := defaults.AutoApproveMinScore
+	if r.AutoApproveMinScore != nil {
+		autoApproveMinScore = *r.AutoApproveMinScore
+	}
+	autoApproveSources := defaults.AutoApproveSources
+	if r.AutoApproveSources != nil {
+		autoApproveSources = r.AutoApproveSources
+	}
 	return model.Policy{
 		ProposalTTLHours:                 *r.ProposalTTLHours,
 		ExpireProposalsWhenTopicInactive: *r.ExpireProposalsWhenTopicInactive,
@@ -86,6 +103,9 @@ func (r policyRequest) policy() (model.Policy, error) {
 		MaxKeywordsPerTopic:              *r.MaxKeywordsPerTopic,
 		MaxTopicKeywords:                 *r.MaxTopicKeywords,
 		SweepEnabled:                     *r.SweepEnabled,
+		AutoApprove:                      autoApprove,
+		AutoApproveMinScore:              autoApproveMinScore,
+		AutoApproveSources:               autoApproveSources,
 	}, nil
 }
 

@@ -3,6 +3,8 @@ package model
 import (
 	"fmt"
 	"time"
+
+	scrapermodel "github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
 
 // ExpiryAction is what the sweep does to a keyword that meets an expiry rule.
@@ -46,14 +48,30 @@ type Policy struct {
 	// MaxTopicKeywords caps active TOPIC keywords system-wide; approvals beyond it are refused.
 	MaxTopicKeywords int `bson:"max_topic_keywords" json:"max_topic_keywords"`
 	// SweepEnabled turns the periodic sweep on or off.
-	SweepEnabled bool      `bson:"sweep_enabled" json:"sweep_enabled"`
-	Revision     int64     `bson:"revision" json:"revision"`
-	UpdatedAt    time.Time `bson:"updated_at" json:"updated_at"`
+	SweepEnabled bool `bson:"sweep_enabled" json:"sweep_enabled"`
+	// AutoApprove lets the server automatically approve high-scoring live proposals after a completed run (plan v0.9 3.14, ADR-0041).
+	AutoApprove bool `bson:"auto_approve" json:"auto_approve"`
+	// AutoApproveMinScore is the minimum LLM review score (0-100) required for automatic approval.
+	AutoApproveMinScore int `bson:"auto_approve_min_score" json:"auto_approve_min_score"`
+	// AutoApproveSources lists the scraper sources enabled whenever a proposal is auto-approved.
+	AutoApproveSources []scrapermodel.Source `bson:"auto_approve_sources" json:"auto_approve_sources"`
+	Revision           int64                 `bson:"revision" json:"revision"`
+	UpdatedAt          time.Time             `bson:"updated_at" json:"updated_at"`
+}
+
+// DefaultAutoApproveSources returns all four keyword-capable scraper sources in canonical UI order.
+func DefaultAutoApproveSources() []scrapermodel.Source {
+	return []scrapermodel.Source{
+		scrapermodel.SourceThreads,
+		scrapermodel.SourceTikTok,
+		scrapermodel.SourceYouTube,
+		scrapermodel.SourceFacebook,
+	}
 }
 
 // DefaultPolicy returns the v0.9 defaults: 24 h proposals, 24 h topic keywords, no default user keyword expiry,
 // 24 h after the topic leaves ACTIVE, 4 empty crawls, archive with 7-day retention before auto-delete,
-// 3 organic items for renewal, 3 per topic, 30 in total.
+// 3 organic items for renewal, 3 per topic, 30 in total, and LLM auto-approve off (min score 80, all 4 sources).
 func DefaultPolicy() Policy {
 	return Policy{
 		ID: PolicyID, ProposalTTLHours: 24, ExpireProposalsWhenTopicInactive: true,
@@ -61,6 +79,7 @@ func DefaultPolicy() Policy {
 		KeywordAfterTopicInactiveHours: 24, KeywordMaxEmptyCrawls: 4,
 		Action: ActionArchive, KeywordArchiveRetentionDays: 7, ProposalArchiveRetentionDays: 7,
 		RenewalMinNaturalItems: 3, MaxKeywordsPerTopic: 3, MaxTopicKeywords: 30, SweepEnabled: true,
+		AutoApprove: false, AutoApproveMinScore: 80, AutoApproveSources: DefaultAutoApproveSources(),
 	}
 }
 
@@ -80,11 +99,15 @@ func (p Policy) Validate() error {
 		{"renewal_min_natural_items", p.RenewalMinNaturalItems, 0, 1000},
 		{"max_keywords_per_topic", p.MaxKeywordsPerTopic, 1, 20},
 		{"max_topic_keywords", p.MaxTopicKeywords, 1, 1000},
+		{"auto_approve_min_score", p.AutoApproveMinScore, 0, 100},
 	}
 	for _, item := range ranges {
 		if item.value < item.min || item.value > item.max {
 			return NewValidationError(item.field, fmt.Sprintf("must be between %d and %d", item.min, item.max))
 		}
+	}
+	if err := ValidateSources(p.AutoApproveSources); err != nil {
+		return NewValidationError("auto_approve_sources", err.Error())
 	}
 	if p.UserKeywordDefaultTTLHours != nil {
 		hours := *p.UserKeywordDefaultTTLHours

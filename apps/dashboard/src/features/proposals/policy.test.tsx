@@ -19,11 +19,15 @@ describe('keyword expiry policy', () => {
     await user.clear(ttl);
     await user.type(ttl, '48');
     await user.selectOptions(screen.getByLabelText(/Action when a keyword expires/), 'NOTIFY');
+    await user.click(screen.getByLabelText(/Enable LLM auto-approve for live proposals/));
+    const minScore = screen.getByLabelText(/Auto-approve minimum LLM score/);
+    await user.clear(minScore);
+    await user.type(minScore, '85');
     await user.click(screen.getByRole('button', { name: /Save policy/ }));
     expect(await screen.findByText('Policy saved.')).toBeVisible();
     await waitFor(async () => {
       const after = await proposalApi('demo').policy();
-      expect([after.keyword_ttl_hours, after.action, after.revision]).toEqual([48, 'NOTIFY', before.revision + 1]);
+      expect([after.keyword_ttl_hours, after.action, after.auto_approve, after.auto_approve_min_score, after.revision]).toEqual([48, 'NOTIFY', true, 85, before.revision + 1]);
     });
   });
 
@@ -69,6 +73,20 @@ describe('LLM-assisted review', () => {
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent(last.query);
     expect(rows[0]).toHaveTextContent('Cụ thể và mới.');
+  });
+
+  it('marks proposals approved by LLM with an Approved by LLM badge', async () => {
+    const { updateDemo, demoSnapshot } = await import('../../data/demo-store');
+    const { KeywordProposalsPage } = await import('./page');
+    const targetId = demoSnapshot().proposals[0].id;
+    updateDemo(state => {
+      const target = state.proposals.find(proposal => proposal.id === targetId)!;
+      target.status = 'APPROVED';
+      target.decided_at = '2026-12-03T01:00:00Z';
+      target.decided_by = 'LLM';
+    });
+    render(<AppProviders><MemoryRouter initialEntries={['/admin/keyword-proposals?status=APPROVED']}><KeywordProposalsPage/></MemoryRouter></AppProviders>);
+    expect(await screen.findByText('Approved by LLM')).toBeVisible();
   });
 });
 

@@ -17,12 +17,13 @@ export interface ProposalApi {
   updatePolicy(input: KeywordPolicyInput, revision: number): Promise<KeywordPolicy>;
 }
 
-/** Defaults the server seeds (plan v0.9 3.13); demo mode keeps its own copy in memory. */
+/** Defaults the server seeds (plan v0.9 3.13, 3.14); demo mode keeps its own copy in memory. */
 export const defaultKeywordPolicy: KeywordPolicyInput = {
   proposal_ttl_hours: 24, expire_proposals_when_topic_inactive: true, keyword_ttl_hours: 24,
   user_keyword_default_ttl_hours: null, keyword_after_topic_inactive_hours: 24, keyword_max_empty_crawls: 4,
   action: 'ARCHIVE', keyword_archive_retention_days: 7, proposal_archive_retention_days: 7,
   renewal_min_natural_items: 3, max_keywords_per_topic: 3, max_topic_keywords: 30, sweep_enabled: true,
+  auto_approve: false, auto_approve_min_score: 80, auto_approve_sources: ['threads', 'tiktok', 'youtube', 'facebook'],
 };
 let demoPolicy: KeywordPolicy = { ...defaultKeywordPolicy, revision: 0, updated_at: new Date(0).toISOString() };
 
@@ -74,6 +75,7 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
     });
     proposal.status = status;
     proposal.decided_at = now;
+    proposal.decided_by = 'ADMIN';
     proposal.revision += 1;
     result = structuredClone(proposal);
   });

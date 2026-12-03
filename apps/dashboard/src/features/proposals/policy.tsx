@@ -3,11 +3,26 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { proposalApi } from '../../data/proposal-api';
-import type { ExpiryAction, KeywordPolicy, KeywordPolicyInput } from '../../data/contracts';
+import { keywordSources, sourceNames, type ExpiryAction, type KeywordPolicy, type KeywordPolicyInput, type KeywordSource } from '../../data/contracts';
 import { Button, ErrorBox, Field, Notice, Panel, QueryState } from '../../components/ui';
 
 /** Required numeric policy fields with their labels and bounds (the server validates the same ranges). */
-const numberFields: { key: Exclude<keyof KeywordPolicyInput, 'action' | 'expire_proposals_when_topic_inactive' | 'sweep_enabled' | 'user_keyword_default_ttl_hours'>; label: string; hint: string; min: number; max: number }[] = [
+const numberFields: {
+  key: Exclude<
+    keyof KeywordPolicyInput,
+    | 'action'
+    | 'expire_proposals_when_topic_inactive'
+    | 'sweep_enabled'
+    | 'user_keyword_default_ttl_hours'
+    | 'auto_approve'
+    | 'auto_approve_min_score'
+    | 'auto_approve_sources'
+  >;
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+}[] = [
   { key: 'proposal_ttl_hours', label: 'Proposal TTL (hours)', hint: 'Pending proposals left undecided this long move to Archive.', min: 1, max: 720 },
   { key: 'keyword_ttl_hours', label: 'Topic keyword TTL (hours)', hint: 'Counted from approval, renewal or restore (default 24h).', min: 1, max: 2160 },
   { key: 'keyword_archive_retention_days', label: 'Delete archived keywords after (days)', hint: '0 keeps archived keywords indefinitely.', min: 0, max: 365 },
@@ -20,7 +35,7 @@ const numberFields: { key: Exclude<keyof KeywordPolicyInput, 'action' | 'expire_
 ];
 
 /**
- * Strip revision metadata from a stored policy.
+ * Strip revision metadata from a stored policy and fill defaults for auto-approve sources when missing.
  *
  * @param policy Policy read from the server.
  * @returns The editable fields only.
@@ -40,20 +55,33 @@ export function policyInput(policy: KeywordPolicy): KeywordPolicyInput {
     max_keywords_per_topic: policy.max_keywords_per_topic,
     max_topic_keywords: policy.max_topic_keywords,
     sweep_enabled: policy.sweep_enabled,
+    auto_approve: policy.auto_approve ?? false,
+    auto_approve_min_score: policy.auto_approve_min_score ?? 80,
+    auto_approve_sources: policy.auto_approve_sources?.length ? [...policy.auto_approve_sources] : [...keywordSources],
   };
 }
 
-/** Admin form for the keyword expiry, archive and renewal policy; the server sweeps every 15 minutes with the saved values. */
+/** Admin form for the keyword expiry, archive, renewal and LLM auto-approve policy (ADR-0033, ADR-0041). */
 export function KeywordPolicyPanel() {
   const { mode } = usePreferences(), client = useQueryClient();
   const query = useQuery({ queryKey: ['keyword-policy', mode], queryFn: ({ signal }) => proposalApi(mode).policy(signal) });
   const [draft, setDraft] = useState<KeywordPolicyInput | null>(null), [saved, setSaved] = useState(false);
   useEffect(() => { if (query.data) setDraft(policyInput(query.data)); }, [query.data]);
-  const save = useMutation({ mutationFn: () => proposalApi(mode).updatePolicy(draft!, query.data!.revision),
-    onSuccess: () => { setSaved(true); void client.invalidateQueries({ queryKey: ['keyword-policy', mode] }); } });
+  const save = useMutation({
+    mutationFn: () => proposalApi(mode).updatePolicy(draft!, query.data!.revision),
+    onSuccess: () => { setSaved(true); void client.invalidateQueries({ queryKey: ['keyword-policy', mode] }); },
+  });
   const set = (patch: Partial<KeywordPolicyInput>) => { setSaved(false); setDraft(current => current && { ...current, ...patch }); };
-  return <Panel title="Expiry & archive policy" description="Pending proposals and topic keywords expire to Archive so old events stop flooding the lists or using crawl time. Archived items can be restored, or are permanently deleted after their retention window.">
-    <QueryState query={query}>{draft && <form onSubmit={event => { event.preventDefault(); save.mutate(); }}>
+  const toggleAutoSource = (source: KeywordSource, checked: boolean) => {
+    if (!draft) return;
+    const next = checked
+      ? keywordSources.filter(item => item === source || draft.auto_approve_sources.includes(item))
+      : draft.auto_approve_sources.filter(item => item !== source);
+    set({ auto_approve_sources: next });
+  };
+  const validSources = Boolean(draft && draft.auto_approve_sources.length > 0);
+  return <Panel title="Expiry & archive policy" description="Pending proposals and topic keywords expire to Archive so old events stop flooding the lists or using crawl time. Optionally enable LLM auto-approve to approve high-scoring live proposals on the same batch schedule.">
+    <QueryState query={query}>{draft && <form onSubmit={event => { event.preventDefault(); if (validSources) save.mutate(); }}>
       <div className="form-grid">
         {numberFields.map(field => <Field key={field.key} label={field.label} hint={field.hint}>
           <input type="number" min={field.min} max={field.max} required value={draft[field.key]}
@@ -73,9 +101,34 @@ export function KeywordPolicyPanel() {
         onChange={event => set({ expire_proposals_when_topic_inactive: event.target.checked })}/><span>Expire pending proposals when their topic is no longer active</span></label>
       <label className="check-field"><input type="checkbox" checked={draft.sweep_enabled}
         onChange={event => set({ sweep_enabled: event.target.checked })}/><span>Run the expiry sweep</span></label>
+
+      <hr/>
+      <h3>LLM auto-approve</h3>
+      <p className="muted">When enabled, after each completed live processing run the server automatically approves PENDING live proposals that the LLM recommended (APPROVE) at or above the score threshold, reusing the same caps and TTL. Backtest proposals are never auto-approved, and each batch sends one grouped notification.</p>
+      <label className="check-field"><input type="checkbox" checked={draft.auto_approve}
+        onChange={event => set({ auto_approve: event.target.checked })}/><span>Enable LLM auto-approve for live proposals</span></label>
+      <div className="form-grid">
+        <Field label="Auto-approve minimum LLM score" hint="Score 0-100 from Decisions review (default 80). Below this stays PENDING for human review.">
+          <input type="number" min={0} max={100} required value={draft.auto_approve_min_score}
+            onChange={event => set({ auto_approve_min_score: Number(event.target.value) })}/>
+        </Field>
+        <Field label="Default sources for auto-approve" hint="At least one scraper source must stay selected.">
+          <fieldset className="source-choices" aria-label="Default sources for auto-approve">
+            {keywordSources.map(source => (
+              <label className="check-field" key={source}>
+                <input type="checkbox" checked={draft.auto_approve_sources.includes(source)}
+                  onChange={event => toggleAutoSource(source, event.target.checked)}/>
+                <span>{sourceNames[source]}</span>
+              </label>
+            ))}
+          </fieldset>
+        </Field>
+      </div>
+      {!validSources && <Notice>Choose at least one default source for auto-approve.</Notice>}
+
       {saved && <Notice success>Policy saved.</Notice>}
       <ErrorBox error={save.error}/>
-      <div className="form-actions"><Button type="submit" busy={save.isPending}><Save size={15}/>Save policy</Button></div>
+      <div className="form-actions"><Button type="submit" busy={save.isPending} disabled={!validSources}><Save size={15}/>Save policy</Button></div>
     </form>}</QueryState>
   </Panel>;
 }

@@ -78,12 +78,6 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build analytics module: %w", err))
 	}
 
-	proposalModule, err := proposal.NewModule(mongoClient.Database(), logger)
-	if err != nil {
-		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
-			fmt.Errorf("build keyword proposal module: %w", err))
-	}
-
 	if cfg.Backup.URL == "" {
 		cfg.Backup = config.DefaultBackupConfig()
 	}
@@ -97,6 +91,12 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build notification module: %w", err))
+	}
+
+	proposalModule, err := proposal.NewModule(mongoClient.Database(), logger, hub, notifyModule.Service())
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build keyword proposal module: %w", err))
 	}
 
 	router, err := httpserver.NewRouter(httpserver.Dependencies{

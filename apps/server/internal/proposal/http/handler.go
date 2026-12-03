@@ -86,6 +86,7 @@ type ProposalResponse struct {
 	NaturalItemsCount *int                    `json:"natural_items_count"`
 	Revision          int64                   `json:"revision"`
 	DecidedAt         *string                 `json:"decided_at"`
+	DecidedBy         *string                 `json:"decided_by"`
 	Keywords          []LinkedKeywordResponse `json:"keywords"`
 	ExpiredReason     *string                 `json:"expired_reason"`
 	Review            *ReviewResponse         `json:"review"`
@@ -121,11 +122,16 @@ func NewProposalResponse(proposal model.KeywordProposal) ProposalResponse {
 		formatted := proposal.RestoredAt.UTC().Format(time.RFC3339Nano)
 		restoredAt = &formatted
 	}
+	var decidedBy *string
+	if proposal.DecidedBy != "" {
+		actor := proposal.DecidedBy
+		decidedBy = &actor
+	}
 	return ProposalResponse{
 		ID: proposal.ID, TopicID: proposal.TopicID, TopicName: proposal.TopicName, Query: proposal.Query, Status: string(proposal.Status),
 		Coherence: proposal.Coherence, CreatedByRunID: proposal.CreatedByRunID, Namespace: proposal.Namespace, CreatedAt: proposal.CreatedAt.UTC().Format(time.RFC3339Nano),
 		RestoredAt: restoredAt, IsRenewal: proposal.IsRenewal, NaturalItemsCount: proposal.NaturalItemsCount,
-		Revision: proposal.Revision, DecidedAt: decidedAt, Keywords: keywords, ExpiredReason: expiredReason,
+		Revision: proposal.Revision, DecidedAt: decidedAt, DecidedBy: decidedBy, Keywords: keywords, ExpiredReason: expiredReason,
 		Review: reviewResponse(proposal.Review),
 	}
 }

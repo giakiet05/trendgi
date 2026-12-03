@@ -50,6 +50,12 @@ const (
 	ActionRestore = "restore"
 )
 
+// DecidedBy identifies whether a human administrator or LLM auto-approve made the decision (plan v0.9 3.14).
+const (
+	DecidedByAdmin = "ADMIN"
+	DecidedByLLM   = "LLM"
+)
+
 // Domain errors mapped to HTTP responses by the transport adapter.
 var (
 	// ErrProposalNotFound identifies a missing proposal.
@@ -106,6 +112,8 @@ type KeywordProposal struct {
 	CreatedAt time.Time       `bson:"created_at"`
 	Revision  int64           `bson:"revision"`
 	DecidedAt *time.Time      `bson:"decided_at,omitempty"`
+	// DecidedBy records ADMIN or LLM when decided; empty on legacy or expired proposals.
+	DecidedBy string          `bson:"decided_by,omitempty"`
 	Keywords  []LinkedKeyword `bson:"keywords,omitempty"`
 	// ExpiredReason is set with StatusExpired.
 	ExpiredReason ExpiredReason `bson:"expired_reason,omitempty"`
@@ -141,6 +149,7 @@ type Review struct {
 type Decision struct {
 	Status        Status
 	DecidedAt     time.Time
+	DecidedBy     string
 	Keywords      []LinkedKeyword
 	ExpiredReason ExpiredReason
 }

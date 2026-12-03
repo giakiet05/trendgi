@@ -62,6 +62,9 @@ func (s *PolicyStore) Current(ctx context.Context, now time.Time) (model.Policy,
 			policy.Action = model.ActionArchive
 		}
 	}
+	if len(policy.AutoApproveSources) == 0 {
+		policy.AutoApproveSources = model.DefaultAutoApproveSources()
+	}
 	return policy, nil
 }
 

@@ -169,7 +169,7 @@ function ProposalRow({ proposal, policy, readOnly, onDecided }: { proposal: Keyw
           <Button busy={approve.isPending} disabled={busy || chosen.length === 0} aria-label={`Approve ${proposal.query}`} onClick={() => { onDecided(''); approve.mutate(); }}><Check size={15}/>Approve</Button>
           <Button variant="secondary" busy={reject.isPending} disabled={busy} aria-label={`Reject ${proposal.query}`} onClick={() => { onDecided(''); reject.mutate(); }}><X size={15}/>Reject</Button>
         </div>
-      : <><Badge value={proposal.status}/>{proposal.expired_reason && <small className="block muted">{expiredReasons[proposal.expired_reason] ?? proposal.expired_reason}</small>}<small className="block muted"><Time value={proposal.decided_at}/></small></>}
+      : <><div className="badge-row"><Badge value={proposal.status}/>{proposal.status === 'APPROVED' && proposal.decided_by === 'LLM' && <Badge value="READY">Approved by LLM</Badge>}</div>{proposal.expired_reason && <small className="block muted">{expiredReasons[proposal.expired_reason] ?? proposal.expired_reason}</small>}<small className="block muted"><Time value={proposal.decided_at}/></small></>}
       <ErrorBox error={approve.error ?? reject.error}/>
     </td>
   </tr>;

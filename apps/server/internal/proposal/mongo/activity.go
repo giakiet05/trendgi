@@ -77,6 +77,22 @@ func (a *Activity) ProcessedUntil(ctx context.Context) (*time.Time, error) {
 	return run.StartedAt, nil
 }
 
+// IsLivePipelineRun reports whether runID is a completed live processing run without a backtest topic namespace.
+func (a *Activity) IsLivePipelineRun(ctx context.Context, runID string) (bool, error) {
+	count, err := a.database.Collection(pipelineRunsCollection).CountDocuments(ctx, bson.M{
+		"_id": runID,
+		"$or": bson.A{
+			bson.M{"parameters.topic_namespace": bson.M{"$exists": false}},
+			bson.M{"parameters.topic_namespace": nil},
+			bson.M{"parameters.topic_namespace": ""},
+		},
+	})
+	if err != nil {
+		return false, classify(ctx, "check live pipeline run", err)
+	}
+	return count > 0, nil
+}
+
 // FinishedCrawls returns completed runs of a source that finished in (after, until], oldest first.
 func (a *Activity) FinishedCrawls(ctx context.Context, source scrapermodel.Source, after time.Time, until time.Time) ([]model.Crawl, error) {
 	cursor, err := a.database.Collection(scraperRunsCollection).Find(ctx, bson.M{
