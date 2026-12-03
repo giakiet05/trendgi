@@ -6,7 +6,7 @@ import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { dismissTrendAction, labelTrendAction, restoreTrendAction, trendLabelsCsvUrl, useAnalytics, useAnalyticsAction } from '../../data/analytics-api';
 import { sources, type Item, type Topic, type Trend, type TrendAnalysis, type TrendLabelValue, type TrendStatus } from '../../data/contracts';
-import { Badge, BackLink, Button, Empty, ErrorBox, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState, statusNames } from '../../components/ui';
+import { Badge, BackLink, Button, Empty, ErrorBox, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState, statusNames, toneOf } from '../../components/ui';
 import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
@@ -255,6 +255,15 @@ export function TopicAtOpenNote({ trend, topic }: { trend: Trend; topic?: Topic 
   </div>;
 }
 
+const stanceHeadings: Record<string, string> = {
+  RIDE: 'Recommended to ride this trend',
+  CAUTIOUS: 'Proceed with caution',
+  AVOID: 'Avoid for brand safety',
+  MONITOR: 'Routine monitoring',
+  WATCH: 'Watch closely',
+  INTERVENE: 'Early warning / intervention needed',
+};
+
 export function SuggestedActionsSection({ analysis }: { analysis: TrendAnalysis }) {
   const [tab, setTab] = useState<'marketing' | 'social_management'>('marketing');
   const guidance = analysis.guidance;
@@ -265,20 +274,22 @@ export function SuggestedActionsSection({ analysis }: { analysis: TrendAnalysis 
   }
   const active = tab === 'marketing' ? guidance?.marketing : guidance?.social_management;
   const stance = active?.stance ?? null;
+  const tone = toneOf(stance);
   const confidence = stance && active?.probabilities ? active.probabilities[stance as keyof typeof active.probabilities] : undefined;
   return <div className="guidance-section">
     <h3 className="section-label">Suggested actions</h3>
     <div className="step-tabs sub-tabs" role="tablist" aria-label="Suggested action audiences">
-      <button type="button" role="tab" aria-selected={tab === 'marketing'} className={tab === 'marketing' ? 'selected' : ''} onClick={() => setTab('marketing')}>
-        Marketing {guidance?.marketing?.stance && <Badge value={guidance.marketing.stance}/>}
-      </button>
-      <button type="button" role="tab" aria-selected={tab === 'social_management'} className={tab === 'social_management' ? 'selected' : ''} onClick={() => setTab('social_management')}>
-        Social management {guidance?.social_management?.stance && <Badge value={guidance.social_management.stance}/>}
-      </button>
+      <button type="button" role="tab" aria-selected={tab === 'marketing'} className={tab === 'marketing' ? 'selected' : ''} onClick={() => setTab('marketing')}>Marketing</button>
+      <button type="button" role="tab" aria-selected={tab === 'social_management'} className={tab === 'social_management' ? 'selected' : ''} onClick={() => setTab('social_management')}>Social management</button>
     </div>
     {active ? <div className="guidance-box" role="tabpanel">
-      {stance && <div className="guidance-header"><Badge value={stance}/>{confidence != null && <small className="muted">{Math.round(confidence * 100)}% confidence</small>}</div>}
-      {active.rationale && <p className="body-copy guidance-rationale">{active.rationale}</p>}
+      {(stance || active.rationale) && <div className={`guidance-callout tone-${tone}`}>
+        {stance && <div className="guidance-callout-head">
+          <strong>{stanceHeadings[stance] ?? statusNames[stance] ?? stance}</strong>
+          {confidence != null && <small>{Math.round(confidence * 100)}% confidence</small>}
+        </div>}
+        {active.rationale && <p className="body-copy guidance-rationale">{active.rationale}</p>}
+      </div>}
       {active.actions.length > 0 && <ul className="clean-list action-list">{active.actions.map(text => <li key={text}>{text}</li>)}</ul>}
     </div> : <p className="muted">No guidance available for this audience.</p>}
   </div>;
