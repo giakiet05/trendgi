@@ -4,7 +4,7 @@ import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
 import { useDevMode } from './system-api';
 import { updateDemo } from './demo-store';
-import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCategory, TopicCategoryOverride, Trend, TrendLabelValue } from './contracts';
+import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCategory, TopicCategoryOverride, Trend, TrendAnalysisRecord, TrendLabelValue } from './contracts';
 
 /** Topics, trend episodes and their evidence items in the UI contract shape. */
 export interface AnalyticsData { topics: Topic[]; trends: Trend[]; items: Item[]; updated_at: string | null }
@@ -220,6 +220,21 @@ export async function fetchTopicAnalyses(topicId: string, signal?: AbortSignal):
 export function useTopicAnalyses(topicId: string) {
   const { mode } = usePreferences();
   return useQuery({ queryKey: ['analytics', 'topic-analyses', topicId], queryFn: ({ signal }) => fetchTopicAnalyses(topicId, signal), enabled: mode === 'hybrid' });
+}
+
+/**
+ * LLM analysis history of one trend, oldest first (`GET /api/v1/admin/analytics/trends/:id/analyses`).
+ * @param trendId Trend identifier.
+ * @param signal Cancellation signal.
+ */
+export async function fetchTrendAnalyses(trendId: string, signal?: AbortSignal): Promise<TrendAnalysisRecord[]> {
+  return (await request<TrendAnalysisRecord[]>(`/api/v1/admin/analytics/trends/${encodeURIComponent(trendId)}/analyses`, { signal })).data;
+}
+
+/** Analysis history of a trend; hybrid mode only because demo data has no history. @param trendId Trend identifier. */
+export function useTrendAnalyses(trendId: string) {
+  const { mode } = usePreferences();
+  return useQuery({ queryKey: ['analytics', 'trend-analyses', trendId], queryFn: ({ signal }) => fetchTrendAnalyses(trendId, signal), enabled: mode === 'hybrid' });
 }
 
 /** Action history of a subject; only queried in hybrid mode because demo actions are not logged. @param subjectId Topic or trend identifier. */

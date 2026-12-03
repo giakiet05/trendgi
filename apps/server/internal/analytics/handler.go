@@ -27,6 +27,7 @@ type Store interface {
 	SetTrendLabel(context.Context, string, *TrendLabelValue, string) (*TrendLabel, error)
 	ListActions(context.Context, string) ([]ManualAction, error)
 	ListTopicAnalyses(context.Context, string) ([]TopicAnalysisRecord, error)
+	ListTrendAnalyses(context.Context, string) ([]TrendAnalysisRecord, error)
 	TrendLabels(context.Context) ([]TrendLabelRow, error)
 	Rename(context.Context, ActionSubject, string, *string) (NameUpdate, error)
 	RequestReanalysis(context.Context, ActionSubject, string) (ReanalysisUpdate, error)
@@ -82,6 +83,7 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 	group.POST("/trends/:id/reanalyze", h.reanalyze(ActionSubjectTrend))
 	group.GET("/actions", h.ListActions)
 	group.GET("/topics/:id/analyses", h.ListTopicAnalyses)
+	group.GET("/trends/:id/analyses", h.ListTrendAnalyses)
 	group.GET("/trend-labels.csv", h.TrendLabelsCSV)
 	return nil
 }
@@ -296,6 +298,17 @@ func (h *Handler) ListTopicAnalyses(c *gin.Context) {
 	analyses, err := h.store.ListTopicAnalyses(c.Request.Context(), topicID)
 	if err != nil {
 		h.writeActionError(c, err, "list topic analyses", topicID)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, analyses)
+}
+
+// ListTrendAnalyses returns the LLM analysis history of one trend, oldest first (plan v0.9 3.17).
+func (h *Handler) ListTrendAnalyses(c *gin.Context) {
+	trendID := strings.TrimSpace(c.Param("id"))
+	analyses, err := h.store.ListTrendAnalyses(c.Request.Context(), trendID)
+	if err != nil {
+		h.writeActionError(c, err, "list trend analyses", trendID)
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusOK, analyses)

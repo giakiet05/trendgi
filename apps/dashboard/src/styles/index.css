@@ -5151,3 +5151,38 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .keywords-table td { vertical-align:top; }
 .keywords-table .row-actions { flex-wrap:nowrap; justify-content:flex-end; }
 .sub-tabs { margin-bottom:14px; }
+
+/* Trend story timeline (plan v0.9 3.17): vertical progression across LLM analyses. */
+.story-timeline { list-style:none; margin:0; padding:4px 0; }
+.story-step { position:relative; display:flex; gap:14px; padding:0 0 20px; }
+.story-step:before { content:""; position:absolute; left:6px; top:16px; bottom:0; width:1px; background:var(--border); }
+.story-step:last-child { padding-bottom:2px; }
+.story-step:last-child:before { display:none; }
+.story-dot { width:13px; height:13px; flex-shrink:0; margin-top:4px; border-radius:50%; border:2px solid var(--border); background:var(--surface); }
+.story-dot.changed { border-color:var(--primary); background:var(--primary-tint); }
+.story-dot.drifted { border-color:var(--warn); background:var(--warn-tint, var(--surface-alt)); }
+.story-step-body { flex:1; min-width:0; padding:10px 14px; border:1px solid var(--border-subtle, var(--border)); border-radius:var(--radius); background:var(--surface-alt, var(--surface)); }
+.story-step.changed .story-step-body { border-left:3px solid var(--primary); }
+.story-step.drifted .story-step-body { border-left:3px solid var(--warn); }
+.story-step-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-bottom:6px; }
+.story-step-time { font-size:12px; font-weight:600; color:var(--muted); white-space:nowrap; }
+.story-step-reason { margin-left:auto; }
+.story-step-title-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
+.story-step-title { font-size:14px; line-height:1.4; }
+.story-change-tag { font-size:11px; font-weight:600; padding:1px 7px; border-radius:999px; background:var(--primary-tint); color:var(--primary); }
+.story-step.drifted .story-change-tag { background:var(--warn-tint, var(--surface)); color:var(--warn); }
+.story-step-summary { margin:6px 0 0; font-size:13px; line-height:1.5; color:var(--text); }
+.story-step-events { margin-top:8px; font-size:12.5px; }
+.story-step-events > summary { cursor:pointer; color:var(--muted); font-weight:600; }
+.story-step-events .event-list { margin-top:6px; }
+.story-step.compact { padding-bottom:12px; }
+.story-step-compact { padding:7px 12px; }
+.story-compact-summary { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; cursor:pointer; list-style:none; margin:0; font-size:12.5px; }
+.story-compact-summary::-webkit-details-marker { display:none; }
+.story-compact-title { font-weight:500; color:var(--text); }
+.story-compact-body { margin-top:8px; padding-top:8px; border-top:1px solid var(--border-subtle, var(--border)); }
+.story-step-gap { align-items:center; padding-bottom:16px; }
+.story-dot.gap { border-style:dashed; background:var(--surface); }
+.story-expand-btn { padding:5px 12px; border:1px dashed var(--border); border-radius:999px; background:var(--surface); color:var(--primary); font-size:12px; font-weight:600; cursor:pointer; }
+.story-expand-btn:hover { background:var(--primary-tint); }
+.story-timeline-footer { margin-top:10px; padding-left:27px; }

@@ -67,6 +67,10 @@ func (f fakeReader) ListTopicAnalyses(context.Context, string) ([]TopicAnalysisR
 	return []TopicAnalysisRecord{}, f.err
 }
 
+func (f fakeReader) ListTrendAnalyses(context.Context, string) ([]TrendAnalysisRecord, error) {
+	return []TrendAnalysisRecord{}, f.err
+}
+
 func (f fakeReader) TrendLabels(context.Context) ([]TrendLabelRow, error) { return f.labels, f.err }
 func (f fakeReader) Rename(_ context.Context, _ ActionSubject, id string, value *string) (NameUpdate, error) {
 	return NameUpdate{ID: id, Override: value}, f.err
@@ -311,6 +315,28 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if none, err := repository.ListTopicAnalyses(ctx, "missing"); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("missing topic analyses = %v, %v", none, err)
 	}
+	insert("trend_analyses",
+		bson.M{"_id": "trend-a:run-2", "trend_id": "trend-a", "topic_id": "topic-a", "run_id": "run-2", "evaluated_at": t2,
+			"reason": "new or changed", "status": "PEAKED", "model_title": "Giá vàng lập đỉnh mới", "title": "Giá vàng tăng",
+			"summary": "SJC vượt mốc mới", "key_events": []string{"Vượt đỉnh"}, "sentiment_choice": "NEUTRAL", "risk": "MEDIUM",
+			"on_story": "ON_STORY", "model": "gpt-6-luna"},
+		bson.M{"_id": "trend-a:run-1", "trend_id": "trend-a", "topic_id": "topic-a", "run_id": "run-1", "evaluated_at": t1,
+			"reason": "new or changed", "status": "RISING", "model_title": "Giá vàng tăng", "title": "Giá vàng tăng",
+			"summary": "SJC tăng mạnh buổi sáng", "on_story": "ON_STORY", "model": "gpt-6-luna"},
+		bson.M{"_id": "trend-b:run-2", "trend_id": "trend-b", "topic_id": "topic-b", "run_id": "run-2", "evaluated_at": t2, "reason": "new or changed", "status": "CANDIDATE"})
+	trendHistory, err := repository.ListTrendAnalyses(ctx, "trend-a")
+	if err != nil {
+		t.Fatalf("list trend analyses: %v", err)
+	}
+	if len(trendHistory) != 2 || trendHistory[0].RunID != "run-1" || trendHistory[0].EvaluatedAt != "2026-11-04T12:00:00Z" ||
+		trendHistory[0].ModelTitle == nil || *trendHistory[0].ModelTitle != "Giá vàng tăng" || trendHistory[0].KeyEvents == nil ||
+		trendHistory[1].RunID != "run-2" || trendHistory[1].Status != "PEAKED" || *trendHistory[1].ModelTitle != "Giá vàng lập đỉnh mới" ||
+		!slices.Equal(trendHistory[1].KeyEvents, []string{"Vượt đỉnh"}) || *trendHistory[1].OnStory != "ON_STORY" {
+		t.Fatalf("trend analyses = %+v", trendHistory)
+	}
+	if none, err := repository.ListTrendAnalyses(ctx, "missing"); err != nil || none == nil || len(none) != 0 {
+		t.Fatalf("missing trend analyses = %v, %v", none, err)
+	}
 	if v2.ID != "trend-b" || v2.Wave != 2 || v2.Share24h == nil || *v2.Share24h != 0.031 || len(v2.Waves) != 2 ||
 		v2.Waves[0].StartedAt != "2026-10-31T12:00:00Z" || v2.Waves[0].PeakAt == nil || *v2.Waves[0].PeakAt != "2026-11-01T00:00:00Z" ||
 		v2.Waves[0].PeakShare != 0.05 || v2.Waves[1].Wave != 2 || v2.Waves[1].PeakAt != nil {
@@ -500,6 +526,8 @@ func TestManualActionHandlers(t *testing.T) {
 		{"actions database down", fakeReader{err: fmt.Errorf("x: %w", ErrDatabaseUnavailable)}, http.MethodGet, "/actions", "", http.StatusServiceUnavailable, "DATABASE_UNAVAILABLE"},
 		{"topic analyses", fakeReader{}, http.MethodGet, "/topics/t/analyses", "", http.StatusOK, ""},
 		{"topic analyses database down", fakeReader{err: fmt.Errorf("x: %w", ErrDatabaseUnavailable)}, http.MethodGet, "/topics/t/analyses", "", http.StatusServiceUnavailable, "DATABASE_UNAVAILABLE"},
+		{"trend analyses", fakeReader{}, http.MethodGet, "/trends/r/analyses", "", http.StatusOK, ""},
+		{"trend analyses database down", fakeReader{err: fmt.Errorf("x: %w", ErrDatabaseUnavailable)}, http.MethodGet, "/trends/r/analyses", "", http.StatusServiceUnavailable, "DATABASE_UNAVAILABLE"},
 		{"labels csv failure", fakeReader{err: errors.New("boom")}, http.MethodGet, "/trend-labels.csv", "", http.StatusInternalServerError, "INTERNAL_SERVER_ERROR"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
