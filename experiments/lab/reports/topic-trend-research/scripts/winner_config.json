@@ -1,0 +1,41 @@
+{
+  "name": "VC-coh58-hardT25",
+  "graph": {
+    "k": 20,
+    "lexical_weight": 0.35,
+    "sim_min": 0.35,
+    "graph_mode": "snn",
+    "block_size": 512
+  },
+  "vc_kwargs": {
+    "coarse_res": 0.8,
+    "coarse_merge_emb": 0.82,
+    "coarse_merge_lex": 0.48,
+    "sub_gamma_cpm": 0.02,
+    "sub_merge_cond": 0.10,
+    "sub_merge_emb": 0.62,
+    "sub_merge_lex": 0.22,
+    "min_sub_size": 18,
+    "min_sub_cohesion": 0.81,
+    "max_cond_r": 0.070,
+    "max_emb_r": 0.88,
+    "max_lex_r": 0.48,
+    "min_coarse_keep": 75,
+    "min_coarse_cohesion": 0.58,
+    "keep_remainder_min_size": 60,
+    "min_remainder_cohesion": 0.45
+  },
+  "smart_match": {
+    "min_overlap": 0.20,
+    "min_topic_share": 0.25,
+    "match_min_cos": null,
+    "match_min_lex_cos": null,
+    "join_min_overlap": 0.50,
+    "join_min_cos": 0.55,
+    "join_min_lex_cos": 0.30,
+    "guard_min_items": 30,
+    "guard_min_share": 0.30,
+    "guard_trend_min_items": 0,
+    "guard_drop_remnant_below": 15
+  }
+}
