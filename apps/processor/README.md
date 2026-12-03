@@ -153,7 +153,19 @@ Processing parameters come from the Backend (`PROCESSING_*`, snapshotted per run
 docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile processor run --rm -v "$PWD/experiments/backtest:/output" processor backtest --server http://server:8080 --from 2026-10-25T00:00:00+00:00 --to 2026-11-04T12:00:00+00:00 --step-hours 6 --output /output/backtest-v1
 ```
 
-Evaluation times must not go backwards (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`); to repeat a backtest, clear the processing results first.
+Evaluation times must not go backwards within one topic namespace (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`). Dashboard backtest series use their own namespaces, so a new series can repeat the same time window without changing live results.
+
+Dashboard backtest series freeze the complete Processing parameter snapshot when created. Each run reuses it, including after pause or server restart; later live configuration changes do not affect the series. The form supports the same parameter overrides as a manual run.
+
+| Parameter | Values | Behaviour |
+| --- | --- | --- |
+| `analysis_mode` | `none`, `topics_only`, `full` | `none` skips both LLM steps and ignores stored LLM topic judgements during detection; `topics_only` analyzes topics and computes trends without trend briefings; `full` keeps both analysis steps. Omitted values preserve `full`; new dashboard series default to `none`. |
+| `data_sources` | Nonempty list of `threads`, `tiktok`, `youtube`, `news`, `facebook`; omitted means all | Filters the document population before embedding and clustering. |
+| `discovery_scope` | `all`, `seed_only` | `seed_only` keeps items with seed discovery evidence in the stored corpus, including items also discovered through keyword expansion. Missing provenance does not count as seed. |
+
+Source and discovery filters apply to both stored text and recomposed recipes. Detection uses the selected population for its totals and source coverage. `none` disables LLM coherence/scope filtering, so its detected trends can differ from `full`; explicit user controls still apply. Skipping LLM analysis does not disable embedding calls when vectors are missing. Warm-up and cached-only execution are not part of these options.
+
+This is a parameter snapshot, not a copy of the input corpus or worker environment. Backtests keep the existing retrospective `published_at` semantics, including backfilled posts collected after the evaluation time; source and seed filtering do not create a causal replay. Compare series against the same dataset and deployed code version when measuring algorithm changes.
 
 The deploy stack was first filled on 2026-11-14: one INGEST without Processing (67,700 observations, 66,711 items and `v2` documents from the first retained offsets), then one EVALUATE at `2026-11-05T00:00:00Z`, the time of the ground-truth reference run.
 

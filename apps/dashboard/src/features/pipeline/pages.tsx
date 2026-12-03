@@ -18,7 +18,7 @@ import { devToolsApi } from '../../data/devtools-api';
 import { useDevMode } from '../../data/system-api';
 import { fallbackPollInterval, useLiveState, useNow } from '../../data/live-events';
 import { runSteps } from '../../data/demo-pipeline';
-import { isActiveRun, pipelineKindNames, sourceNames, sources, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
+import { isActiveRun, pipelineKindNames, sourceNames, sources, type ConfigValue, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
 import { useFilters } from '../../lib/hooks';
 
@@ -180,7 +180,7 @@ function StartActions({ disabled }: { disabled: boolean }) {
   const [formError, setFormError] = useState<string | null>(null), [overrides, setOverrides] = useState<{ key: string; value: string }[]>([]);
   const config = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal), enabled: mode !== 'demo' && (open || evaluateOpen) });
   const create = useMutation({
-    mutationFn: ({ kind, criteria, evaluatedAt = null, parameters }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1]; evaluatedAt?: string | null; parameters?: Record<string, number | string> }) =>
+    mutationFn: ({ kind, criteria, evaluatedAt = null, parameters }: { kind: PipelineKind; criteria: Parameters<ReturnType<typeof pipelineApi>['create']>[1]; evaluatedAt?: string | null; parameters?: Record<string, ConfigValue> }) =>
       pipelineApi(mode).create(kind, criteria, uuid(), evaluatedAt, parameters),
     onSuccess: run => { setOpen(false); setEvaluateOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/processing/runs/${run.id}`); },
   });

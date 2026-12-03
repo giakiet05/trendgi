@@ -406,6 +406,12 @@ type DetectionParameters struct {
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
 type ProcessingParameters struct {
+	// AnalysisMode selects none, topics_only or full LLM analysis; empty preserves full analysis.
+	AnalysisMode string `bson:"analysis_mode,omitempty" json:"analysis_mode,omitempty"`
+	// DataSources limits every analytical document population; nil includes all supported sources.
+	DataSources []string `bson:"data_sources,omitempty" json:"data_sources,omitempty"`
+	// DiscoveryScope selects all documents or seed discoveries only; empty includes all discoveries.
+	DiscoveryScope      string     `bson:"discovery_scope,omitempty" json:"discovery_scope,omitempty"`
 	MaxItemAgeHours     int64      `bson:"max_item_age_hours" json:"max_item_age_hours"`
 	ClusterWindowHours  int64      `bson:"cluster_window_hours" json:"cluster_window_hours"`
 	TrendWindowHours    int64      `bson:"trend_window_hours" json:"trend_window_hours"`

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -21,7 +22,7 @@ type ConfigField struct {
 	Group       string   `json:"group"`
 	Label       string   `json:"label"`
 	Description string   `json:"description"`
-	Kind        string   `json:"kind"` // integer, number or enum
+	Kind        string   `json:"kind"` // integer, number, enum or multiselect
 	Min         *float64 `json:"min,omitempty"`
 	Max         *float64 `json:"max,omitempty"`
 	Options     []string `json:"options,omitempty"`
@@ -69,9 +70,12 @@ func choice(key, group, label, description string, options ...string) ConfigFiel
 // ConfigFields lists the editable parameters with their accepted ranges, grouped as the form shows them.
 //
 // The encoder is chosen by embedding profile: vectors are keyed by encoder identity, so switching profiles
-// never invalidates cached vectors of another profile. LLM settings stay in the Processor environment and
+// never invalidates cached vectors of another profile. LLM provider settings stay in the Processor environment and
 // the v0.2 TrendScore weights are retired, so neither is listed.
 var ConfigFields = []ConfigField{
+	choice("analysis_mode", "analysis", "LLM analysis", "none skips topic and trend analysis; topics_only analyzes topics; full analyzes both. Trend detection still runs in every mode.", "none", "topics_only", "full"),
+	{Key: "data_sources", Group: "data", Label: "Sources", Description: "Sources included in discovery and trend statistics. Omitted means every source; select at least one.", Kind: "multiselect", Options: []string{"threads", "tiktok", "youtube", "news", "facebook"}},
+	choice("discovery_scope", "data", "Discovery scope", "all includes every discovery; seed_only excludes items discovered only through keywords.", "all", "seed_only"),
 	choice("keyword_review_mode", "keywords", "Keyword review", "MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal with a reason, the Proposals page sorts by that score, and admins still decide (ADR-0034).", "MANUAL", "LLM_ASSISTED"),
 	choice("compose_recipe", "embedding", "Compose recipe", "Which document parts are joined into the embedded text and how long each may be (trend_contracts/compose_recipes.json, ADR-0035). A new recipe encodes the cluster window again under its own vectors.", LoadComposeRecipes().Names...),
 	choice("embedding_profile", "embedding", "Embedding profile", "Encoder of the run (trend_contracts/embedding_profiles.json). A new profile encodes the cluster window again; existing topics are not continued unless rekey-topics moves them.", LoadEmbeddingProfiles().Names...),
@@ -137,6 +141,12 @@ func configField(key string) (ConfigField, bool) {
 
 // parametersMap renders parameters as nested JSON maps so dotted keys can be read and written.
 func parametersMap(parameters ProcessingParameters) (map[string]any, error) {
+	if parameters.AnalysisMode == "" {
+		parameters.AnalysisMode = "full"
+	}
+	if parameters.DiscoveryScope == "" {
+		parameters.DiscoveryScope = "all"
+	}
 	if parameters.Detection == nil {
 		parameters.Detection = &DetectionParameters{}
 	}
@@ -189,13 +199,36 @@ func ConfigValues(parameters ProcessingParameters) (map[string]any, error) {
 	flat := make(map[string]any, len(ConfigFields))
 	for _, f := range ConfigFields {
 		flat[f.Key] = lookup(values, f.Key)
+		if f.Kind == "multiselect" && flat[f.Key] == nil {
+			flat[f.Key] = slices.Clone(f.Options)
+		}
 	}
 	return flat, nil
 }
 
-// checkValue validates one value against its field and returns it normalized (float64 or string).
+// checkValue validates a field value and returns a number, enum or sorted unique string list.
 func checkValue(f ConfigField, value any) (any, error) {
 	switch f.Kind {
+	case "multiselect":
+		list := reflect.ValueOf(value)
+		if !list.IsValid() || list.Kind() != reflect.Slice || list.Len() == 0 {
+			return nil, errors.New("must select at least one source")
+		}
+		selected := make([]string, 0, list.Len())
+		for index := range list.Len() {
+			text, ok := list.Index(index).Interface().(string)
+			if !ok || !slices.Contains(f.Options, text) {
+				return nil, fmt.Errorf("must contain only %s", strings.Join(f.Options, ", "))
+			}
+			selected = append(selected, text)
+		}
+		slices.Sort(selected)
+		for index := 1; index < len(selected); index++ {
+			if selected[index] == selected[index-1] {
+				return nil, errors.New("must not contain duplicate sources")
+			}
+		}
+		return selected, nil
 	case "enum":
 		text, ok := value.(string)
 		if !ok || !slices.Contains(f.Options, text) {
@@ -242,7 +275,17 @@ func ApplyConfigChanges(current ProcessingParameters, changes map[string]any) (P
 			return ProcessingParameters{}, nil, &ValidationError{Field: key, Message: err.Error()}
 		}
 		before := lookup(values, key)
-		if before == value {
+		comparison := before
+		if f.Kind == "multiselect" {
+			if comparison == nil {
+				comparison = f.Options
+			}
+			comparison, err = checkValue(f, comparison)
+			if err != nil {
+				return ProcessingParameters{}, nil, fmt.Errorf("read stored parameter %s: %w", key, err)
+			}
+		}
+		if reflect.DeepEqual(comparison, value) {
 			continue
 		}
 		assign(values, key, value)
@@ -259,21 +302,56 @@ func ApplyConfigChanges(current ProcessingParameters, changes map[string]any) (P
 	return next, applied, nil
 }
 
-// NormalizeConfigValues converts numbers decoded from BSON (int32, int64) to float64, the type
-// ApplyConfigChanges expects from JSON, so overrides stored on a backtest series apply unchanged.
+// NormalizeConfigValues copies BSON numbers and arrays into the JSON shapes expected by config validation.
 func NormalizeConfigValues(values map[string]any) map[string]any {
 	normalized := make(map[string]any, len(values))
 	for key, value := range values {
-		switch number := value.(type) {
-		case int32:
-			normalized[key] = float64(number)
-		case int64:
-			normalized[key] = float64(number)
-		case int:
-			normalized[key] = float64(number)
-		default:
-			normalized[key] = value
-		}
+		normalized[key] = normalizeConfigValue(value)
 	}
 	return normalized
+}
+
+// normalizeConfigValue copies a scalar or array without retaining caller-owned slice storage.
+func normalizeConfigValue(value any) any {
+	switch number := value.(type) {
+	case int32:
+		return float64(number)
+	case int64:
+		return float64(number)
+	case int:
+		return float64(number)
+	}
+	list := reflect.ValueOf(value)
+	if list.IsValid() && list.Kind() == reflect.Slice {
+		next := make([]any, list.Len())
+		for index := range list.Len() {
+			next[index] = normalizeConfigValue(list.Index(index).Interface())
+		}
+		return next
+	}
+	return value
+}
+
+// CloneProcessingParameters returns an independent snapshot, including nested pointers and source slices.
+// Encoding errors are returned to the caller without modifying parameters.
+func CloneProcessingParameters(parameters ProcessingParameters) (ProcessingParameters, error) {
+	data, err := json.Marshal(parameters)
+	if err != nil {
+		return ProcessingParameters{}, fmt.Errorf("encode processing snapshot: %w", err)
+	}
+	var snapshot ProcessingParameters
+	if err := json.Unmarshal(data, &snapshot); err != nil {
+		return ProcessingParameters{}, fmt.Errorf("decode processing snapshot: %w", err)
+	}
+	return snapshot, nil
+}
+
+// CloneConfigChanges copies parameter differences, including lists in their before and after values.
+func CloneConfigChanges(changes []ConfigChange) []ConfigChange {
+	cloned := slices.Clone(changes)
+	for index := range cloned {
+		cloned[index].Before = normalizeConfigValue(cloned[index].Before)
+		cloned[index].After = normalizeConfigValue(cloned[index].After)
+	}
+	return cloned
 }

@@ -62,6 +62,7 @@ from trend_processor.storage.processing import (
     TRENDS,
     collection_start,
     item_channels,
+    population_collection_start,
 )
 from trend_processor.worker.schemas import (
     DetectionParameters,
@@ -453,7 +454,11 @@ class EvaluateTrendsStep:
             medians = interaction_medians(members)
             active_sources = set(db[RUN_DOCUMENTS].distinct("source", {"run_id": run_id}))
             seed_channels = {channel.channel for channel in channels.values() if channel.seed and channel.channel}
-            coverage_start = params.coverage_start or collection_start(db) or evaluated_at
+            filtered = params.data_sources is not None or params.discovery_scope != "all"
+            observed_start = None if params.coverage_start else (
+                population_collection_start(db, sources=params.data_sources,
+                                            seed_only=params.discovery_scope == "seed_only") if filtered else collection_start(db))
+            coverage_start = params.coverage_start or observed_start or evaluated_at
             namespace = params.topic_namespace
             open_trends, closed_topics, ended_trends = trends_before_run(db, run_id, namespace)
             v2 = params.lifecycle.mode == "v2"
@@ -465,6 +470,9 @@ class EvaluateTrendsStep:
                                                                             "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1,
                                                                             "analysis.name": 1, "analysis.summary": 1,
                                                                             "hidden": 1, "category_override": 1, "trend_blocked_until": 1})}
+            if params.analysis_mode == "none":
+                # A replay must not inherit LLM gates or descriptions from a previous full run.
+                names = {topic_id: {**topic, "analysis": None} for topic_id, topic in names.items()}
             published = self._published(db, run_id)
             totals = {hours: window_totals(published, evaluated_at, hours, params.detection.baseline_days)
                       for hours in params.detection.windows_hours or (params.trend_window_hours,)}
@@ -472,7 +480,7 @@ class EvaluateTrendsStep:
             general_end = params.detection.general_end_analyses
             streaks = general_streaks(db, sorted(topic_id for topic_id in open_trends
                                                  if (names.get(topic_id, {}).get("analysis") or {}).get("scope") == GENERAL_SCOPE),
-                                      evaluated_at, general_end) if general_end > 1 else {}
+                                      evaluated_at, general_end) if general_end > 1 and params.analysis_mode != "none" else {}
             context.checkpoint()
             baseline = classify_signals({topic_id: window_series(members.get(topic_id, []), evaluated_at, params)
                                          for topic_id in topic_ids})
@@ -608,7 +616,8 @@ class EvaluateTrendsStep:
                                                                                          "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace,
-                                                                                         **container_fields(db, topic_id, evaluated_at, params.detection),
+                                                                                         **({"scope_before_open": None, "container_at_open": False}
+                                                                                            if params.analysis_mode == "none" else container_fields(db, topic_id, evaluated_at, params.detection)),
                                                                                          "topic_at_open": topic_at_open(topic, scope)}}, upsert=True))
                     else:
                         # Never overwrite a trend a user dismissed while this run was evaluating.

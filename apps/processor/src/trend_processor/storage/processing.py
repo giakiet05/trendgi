@@ -172,7 +172,43 @@ class EligibleDocument:
     keyword_tokens: str | None = None
 
 
-def eligible_documents(db: Database, *, version: str, start: datetime, end: datetime) -> list[EligibleDocument]:
+def population_filter(db: Database, *, version: str, start: datetime, end: datetime,
+                      sources: Sequence[str] | None, seed_only: bool) -> tuple[dict, dict[str, int]]:
+    """Build document filters and exclusion counters for a retrospective corpus population.
+
+    Args:
+        db: Processor database.
+        version: Preprocessing version.
+        start: Start of the publication window.
+        end: Evaluation time bounding publication dates; discovery uses all stored evidence.
+        sources: Allowed platforms, or None for all.
+        seed_only: Require at least one seed observation; mixed discovery remains eligible.
+
+    Returns:
+        Additional document query and sequential source/discovery exclusion counts.
+    """
+
+    counts = {"documents_excluded_source": 0, "documents_excluded_discovery": 0}
+    if sources is None and not seed_only:
+        return {}, counts
+    window = {"preprocessing_version": version, "published_at": {"$gte": start, "$lte": end}}
+    selected = {} if sources is None else {"source": {"$in": list(sources)}}
+    before = db[DOCUMENTS].count_documents(window)
+    after_sources = db[DOCUMENTS].count_documents({**window, **selected}) if sources is not None else before
+    counts["documents_excluded_source"] = before - after_sources
+    if seed_only:
+        observed = {"discovery.scope": "seed", **selected}
+        rows = db[OBSERVATIONS].aggregate([
+            {"$match": observed},
+            {"$group": {"_id": "$content_item_id"}},
+        ])
+        selected["content_item_id"] = {"$in": [row["_id"] for row in rows]}
+        counts["documents_excluded_discovery"] = after_sources - db[DOCUMENTS].count_documents({**window, **selected})
+    return selected, counts
+
+
+def eligible_documents(db: Database, *, version: str, start: datetime, end: datetime,
+                       population: dict | None = None) -> list[EligibleDocument]:
     """Return documents of one version published in `[start, end]` without excluding flags, ordered by ID.
 
     Args:
@@ -180,6 +216,7 @@ def eligible_documents(db: Database, *, version: str, start: datetime, end: date
         version: Preprocessing version.
         start: Earliest publication time (T - cluster window).
         end: Evaluation time T.
+        population: Additional source and discovery population query, or None for all.
 
     Returns:
         Eligible documents; older or junk-flagged documents stay stored but are excluded.
@@ -188,14 +225,15 @@ def eligible_documents(db: Database, *, version: str, start: datetime, end: date
     # `$ne: True` keeps documents built before a flag existed eligible for that flag.
     flags = {f"flags.{name}": {"$ne": True} for name in EXCLUDING_FLAGS}
     cursor = db[DOCUMENTS].find(
-        {"preprocessing_version": version, **flags, "published_at": {"$gte": start, "$lte": end}},
+        {"preprocessing_version": version, **flags, "published_at": {"$gte": start, "$lte": end}, **(population or {})},
         projection={"content_item_id": 1, "source": 1, "published_at": 1, "analysis_text": 1},
     ).sort("_id", ASCENDING)
     return [EligibleDocument(row["_id"], row["content_item_id"], row["source"], row["published_at"], row["analysis_text"])
             for row in cursor]
 
 
-def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: datetime) -> dict[str, int]:
+def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: datetime,
+                         population: dict | None = None) -> dict[str, int]:
     """Count documents of the window that each excluding flag removes (a document can carry several flags).
 
     Args:
@@ -203,6 +241,7 @@ def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: da
         version: Preprocessing version.
         start: Earliest publication time (T - cluster window).
         end: Evaluation time T.
+        population: Additional source and discovery population query, or None for all.
 
     Returns:
         Count per flag name, including zeros.
@@ -210,7 +249,7 @@ def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: da
 
     group = {"_id": None, **{name: {"$sum": {"$cond": [{"$eq": [f"$flags.{name}", True]}, 1, 0]}} for name in EXCLUDING_FLAGS}}
     rows = list(db[DOCUMENTS].aggregate([
-        {"$match": {"preprocessing_version": version, "published_at": {"$gte": start, "$lte": end}}},
+        {"$match": {"preprocessing_version": version, "published_at": {"$gte": start, "$lte": end}, **(population or {})}},
         {"$group": group},
     ]))
     return {name: int(rows[0][name]) if rows else 0 for name in EXCLUDING_FLAGS}
@@ -615,3 +654,27 @@ def collection_start(db: Database) -> datetime | None:
     if isinstance(value, str):
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     return value
+
+
+def population_collection_start(db: Database, *, sources: Sequence[str] | None, seed_only: bool) -> datetime | None:
+    """Return earliest valid observation of the filtered sources/discovery in the stored corpus.
+
+    Args:
+        db: Processor database.
+        sources: Allowed platforms, or None for all; history outside the cluster window counts.
+        seed_only: Count only seed evidence when seed discovery defines the population.
+
+    Returns:
+        Earliest qualifying observation, or None when coverage is unavailable.
+    """
+
+    match = {} if sources is None else {"source": {"$in": list(sources)}}
+    if seed_only:
+        match["discovery.scope"] = "seed"
+    rows = list(db[OBSERVATIONS].aggregate([
+        {"$match": match},
+        {"$set": {"_observed_at": {"$convert": {"input": "$collected_at", "to": "date", "onError": None, "onNull": None}}}},
+        {"$match": {"_observed_at": {"$ne": None}}},
+        {"$group": {"_id": None, "start": {"$min": "$_observed_at"}}},
+    ]))
+    return rows[0]["start"] if rows else None

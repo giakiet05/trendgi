@@ -320,6 +320,29 @@ func TestOffsetResetRoutes(t *testing.T) {
 	}
 }
 
+// TestBacktestSnapshotResponse preserves the frozen configuration and an array-valued override list on the wire.
+func TestBacktestSnapshotResponse(t *testing.T) {
+	t.Parallel()
+	series := model.BacktestSeries{ID: "frozen-series", StepHours: 6, ConfigRevision: 4,
+		Parameters: &model.ProcessingParameters{AnalysisMode: "none", DataSources: []string{"news"}, DiscoveryScope: "seed_only"}}
+	data, err := json.Marshal(newBacktestResponse(series))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response struct {
+		ConfigRevision int64                      `json:"config_revision"`
+		Parameters     model.ProcessingParameters `json:"parameters"`
+		Overrides      []model.ConfigChange       `json:"overrides"`
+	}
+	if err := json.Unmarshal(data, &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.ConfigRevision != 4 || response.Parameters.AnalysisMode != "none" || response.Parameters.DiscoveryScope != "seed_only" ||
+		len(response.Parameters.DataSources) != 1 || response.Parameters.DataSources[0] != "news" || response.Overrides == nil || len(response.Overrides) != 0 {
+		t.Fatalf("unexpected snapshot response: %s", data)
+	}
+}
+
 // TestBacktestRoutes verifies the dev-only gate, defaults, progress and error mapping of backtest series.
 func TestBacktestRoutes(t *testing.T) {
 	t.Parallel()

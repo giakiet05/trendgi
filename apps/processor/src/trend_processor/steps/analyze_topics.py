@@ -220,6 +220,8 @@ class AnalyzeTopicsStep:
         counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
                   "keyword_proposals_created": 0, "keyword_proposals_reviewed": 0, "keyword_reviews_failed": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
+        if job_input.parameters.analysis_mode == "none":
+            return StepResult(counts, {"skipped_reason": "ANALYSIS_MODE_NONE"})
         llm = self._settings.llm
         if llm is None:
             return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})

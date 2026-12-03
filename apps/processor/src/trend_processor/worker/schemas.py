@@ -224,6 +224,9 @@ class ProcessingParameters(Closed):
     trend_window_hours: int = Field(ge=1, strict=True)
     baseline_windows: int = Field(ge=1, strict=True)
     coverage_start: datetime | None = None
+    analysis_mode: Literal["none", "topics_only", "full"] = "full"
+    data_sources: list[Literal["threads", "tiktok", "youtube", "news", "facebook"]] | None = None
+    discovery_scope: Literal["all", "seed_only"] = "all"
     min_cluster_size: int = Field(ge=2, strict=True)
     min_samples: int = Field(ge=1, strict=True)
     umap_neighbors: int = Field(ge=2, strict=True)
@@ -284,6 +287,15 @@ class ProcessingParameters(Closed):
     lifecycle: LifecycleParameters
     # Runs created before v0.3 carry no detection block; they get the plan's starting values.
     detection: DetectionParameters = Field(default_factory=DetectionParameters)
+
+    @field_validator("data_sources")
+    @classmethod
+    def _distinct_sources(cls, value: list[str] | None) -> list[str] | None:
+        """Return all sources or a nonempty distinct subset; invalid subsets raise ValueError."""
+
+        if value is not None and (not value or len(value) != len(set(value))):
+            raise ValueError("data_sources must be null or a nonempty list of distinct sources")
+        return value
 
     @field_validator("compose_recipe")
     @classmethod

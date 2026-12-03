@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
-import { changedValues } from '../../data/config-api';
+import { changedValues, selectionValue } from '../../data/config-api';
 import type { ConfigField, ProcessingConfig } from '../../data/contracts';
-import { overrideValues, ProcessingConfigPage } from './config';
+import { ConfigInput, overrideValues, ProcessingConfigPage } from './config';
 
 const fields: ConfigField[] = [
   { key: 'min_cluster_size', group: 'clustering', label: 'Minimum cluster size', description: 'HDBSCAN', kind: 'integer', min: 2, max: 5000 },
@@ -40,6 +40,26 @@ describe('configuration values', () => {
     expect(overrideValues([{ key: 'detection.z_threshold', value: '8' }, { key: 'lifecycle.mode', value: 'v1' }], fields))
       .toEqual({ parameters: { 'detection.z_threshold': 8, 'lifecycle.mode': 'v1' }, invalid: null });
     expect(overrideValues([{ key: 'min_cluster_size', value: 'x' }], fields).invalid).toBe('Minimum cluster size');
+  });
+
+  it('parses nonempty selections and compares them without depending on order', () => {
+    const field: ConfigField = { key: 'data_sources', group: 'data', label: 'Data sources', description: '', kind: 'multiselect', options: ['news', 'youtube'] };
+    expect(selectionValue('["news","youtube"]')).toEqual(['news', 'youtube']);
+    for (const text of ['', '[]', '["news","news"]', '[1]', '{}']) expect(selectionValue(text)).toBeNull();
+    expect(changedValues({ data_sources: ['news', 'youtube'] }, { data_sources: '["youtube","news"]' }, { data_sources: 'multiselect' }).changes).toEqual({});
+    expect(changedValues({ data_sources: null }, { data_sources: '' }, { data_sources: 'multiselect' }).changes).toEqual({});
+    expect(changedValues({ data_sources: null }, { data_sources: '[]' }, { data_sources: 'multiselect' }).invalid).toBe('data_sources');
+    expect(overrideValues([{ key: 'data_sources', value: '["news"]' }], [field])).toEqual({ parameters: { data_sources: ['news'] }, invalid: null });
+    expect(overrideValues([{ key: 'data_sources', value: '["unknown"]' }], [field]).invalid).toBe('Data sources');
+    expect(overrideValues([{ key: 'data_sources', value: '' }], [field]).parameters).toEqual({ data_sources: ['news', 'youtube'] });
+  });
+
+  it('renders an unset multiselect as all options and emits an array after a change', () => {
+    const onChange = vi.fn();
+    render(<ConfigInput field={{ key: 'data_sources', group: 'data', label: 'Data sources', description: 'Select sources.', kind: 'multiselect', options: ['news', 'youtube'] }} value="" onChange={onChange}/>);
+    expect(screen.getByRole('checkbox', { name: 'news' })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'youtube' }));
+    expect(onChange).toHaveBeenCalledWith('["news"]');
   });
 });
 

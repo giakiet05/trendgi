@@ -178,6 +178,8 @@ class AnalyzeTrendsStep:
 
         counts = {"trends_analyzed": 0, "trends_identity_locked": 0, "trends_reused": 0, "trends_reanalysis_requested": 0, "trends_skipped_manual": 0, "trends_refused": 0, "trends_incomplete": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
+        if job_input.parameters.analysis_mode != "full":
+            return StepResult(counts, {"skipped_reason": "ANALYSIS_MODE_" + job_input.parameters.analysis_mode.upper()})
         llm = self._settings.llm
         if llm is None:
             return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})

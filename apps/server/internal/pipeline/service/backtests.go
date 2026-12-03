@@ -58,25 +58,50 @@ func (s *Service) CreateBacktest(ctx context.Context, name string, from, to time
 	if err := model.ValidateBacktest(name, from, to, stepHours, now); err != nil {
 		return model.BacktestSeries{}, err
 	}
-	if len(overrides) > 0 {
-		overrides = model.NormalizeConfigValues(overrides)
-		current, err := s.currentParameters(ctx)
-		if err != nil {
-			return model.BacktestSeries{}, err
-		}
-		// Validate now so a bad key fails the request instead of the series' first run.
-		if _, _, err := model.ApplyConfigChanges(*current, overrides); err != nil {
-			return model.BacktestSeries{}, err
-		}
+	overrides = model.NormalizeConfigValues(overrides)
+	parameters, revision, applied, err := s.backtestSnapshot(ctx, overrides)
+	if err != nil {
+		return model.BacktestSeries{}, err
 	}
 	series := model.BacktestSeries{ID: s.newID(), Name: name, From: from, To: to, StepHours: stepHours, Status: model.BacktestRunning,
-		NextAt: &from, RunIDs: []string{}, ParameterOverrides: overrides, CreatedAt: now, UpdatedAt: now, Revision: 1}
+		NextAt: &from, RunIDs: []string{}, ParameterOverrides: overrides, Parameters: parameters, ConfigRevision: revision,
+		Overrides: applied, CreatedAt: now, UpdatedAt: now, Revision: 1}
 	if err := s.options.Backtests.Create(ctx, series); err != nil {
 		return model.BacktestSeries{}, err
 	}
 	s.logger.InfoContext(ctx, "backtest series created", "series_id", series.ID, "name", name, "runs", series.Total(),
 		"overrides", overrides)
 	return series, nil
+}
+
+// backtestSnapshot copies the current configuration and applies overrides once, returning its revision and differences.
+// Invalid overrides, encoding failures and configuration-store errors are returned before a series is created.
+func (s *Service) backtestSnapshot(ctx context.Context, overrides map[string]any) (*model.ProcessingParameters, int64, []model.ConfigChange, error) {
+	current, revision, err := s.currentSnapshot(ctx)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	if current == nil {
+		return nil, 0, nil, model.ErrProcessingNotConfigured
+	}
+	parameters, err := model.CloneProcessingParameters(*current)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	if parameters.AnalysisMode == "" {
+		parameters.AnalysisMode = "full"
+	}
+	if parameters.DiscoveryScope == "" {
+		parameters.DiscoveryScope = "all"
+	}
+	var applied []model.ConfigChange
+	if len(overrides) > 0 {
+		parameters, applied, err = model.ApplyConfigChanges(parameters, overrides)
+		if err != nil {
+			return nil, 0, nil, err
+		}
+	}
+	return &parameters, revision, applied, nil
 }
 
 // ListBacktests returns the most recent series, newest first.
@@ -225,21 +250,19 @@ func (s *Service) startBacktestRun(ctx context.Context, series model.BacktestSer
 	if err != nil || active != nil {
 		return err
 	}
-	current, err := s.currentParameters(ctx)
+	series, err = s.pinLegacyBacktest(ctx, series)
 	if err != nil {
 		return err
 	}
-	parameters := *current
-	if len(series.ParameterOverrides) > 0 {
-		parameters, _, err = model.ApplyConfigChanges(*current, model.NormalizeConfigValues(series.ParameterOverrides))
-		if err != nil {
-			return fmt.Errorf("apply backtest overrides of series %s: %w", series.Name, err)
-		}
+	parameters, err := model.CloneProcessingParameters(*series.Parameters)
+	if err != nil {
+		return err
 	}
 	parameters.TopicNamespace = series.Name
 	at := *series.NextAt
 	run := model.NewRun(s.newID(), s.newID(), model.KindEvaluate, nil, &at, &parameters, s.now())
 	run.Trigger = model.TriggerBacktest
+	run.ConfigRevision, run.Overrides = series.ConfigRevision, model.CloneConfigChanges(series.Overrides)
 	created, _, err := s.runs.Create(ctx, run)
 	if errors.Is(err, model.ErrRunAlreadyActive) {
 		return nil
@@ -255,4 +278,37 @@ func (s *Service) startBacktestRun(ctx context.Context, series model.BacktestSer
 	s.logger.InfoContext(ctx, "backtest series run created", "series_id", series.ID, "run_id", created.ID, "evaluated_at", at)
 	s.advanceBestEffort(ctx, created)
 	return nil
+}
+
+// pinLegacyBacktest persists a missing series snapshot before dispatch, preferring its newest stored run.
+// A legacy series without a prior parameter snapshot pins the current configuration once. CAS conflicts and read errors stop dispatch.
+func (s *Service) pinLegacyBacktest(ctx context.Context, series model.BacktestSeries) (model.BacktestSeries, error) {
+	if series.Parameters != nil {
+		return series, nil
+	}
+	for index := len(series.RunIDs) - 1; index >= 0; index-- {
+		run, err := s.runs.FindByID(ctx, series.RunIDs[index])
+		if err != nil {
+			return series, fmt.Errorf("read legacy backtest run %s: %w", series.RunIDs[index], err)
+		}
+		if run.Parameters == nil {
+			continue
+		}
+		parameters, err := model.CloneProcessingParameters(*run.Parameters)
+		if err != nil {
+			return series, err
+		}
+		parameters.TopicNamespace = ""
+		series.Parameters, series.ConfigRevision, series.Overrides = &parameters, run.ConfigRevision, model.CloneConfigChanges(run.Overrides)
+		break
+	}
+	if series.Parameters == nil {
+		parameters, revision, applied, err := s.backtestSnapshot(ctx, model.NormalizeConfigValues(series.ParameterOverrides))
+		if err != nil {
+			return series, err
+		}
+		series.Parameters, series.ConfigRevision, series.Overrides = parameters, revision, applied
+	}
+	series.UpdatedAt = s.now()
+	return s.options.Backtests.Save(ctx, series)
 }

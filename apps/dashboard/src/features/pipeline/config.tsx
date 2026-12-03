@@ -4,12 +4,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, RotateCcw, Save } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { Button, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
-import { changedValues, configApi } from '../../data/config-api';
-import type { ConfigField, ProcessingConfig } from '../../data/contracts';
+import { changedValues, configApi, selectionValue } from '../../data/config-api';
+import type { ConfigField, ConfigValue, ProcessingConfig } from '../../data/contracts';
 import { date } from '../../lib/format';
 
 /** Form groups in the order of the v0.5 plan (Q3). */
 export const configGroups: { id: ConfigField['group']; title: string; description: string }[] = [
+  { id: 'analysis', title: 'LLM analysis', description: 'Whether new runs analyze topics, trends, or neither.' },
+  { id: 'data', title: 'Data selection', description: 'Which sources and discovery paths contribute to topics and trends.' },
   { id: 'keywords', title: 'Keyword proposals', description: 'How new keyword proposals are reviewed. Expiry and caps live in the policy on the Proposals page (ADR-0033, ADR-0034).' },
   { id: 'embedding', title: 'Embedding', description: 'Encoder profile of new runs. A different profile encodes the cluster window again, and existing topics are only continued after rekey-topics moves them to it.' },
   { id: 'clustering', title: 'Clustering', description: 'Which documents are clustered and how HDBSCAN/UMAP group them.' },
@@ -19,11 +21,17 @@ export const configGroups: { id: ConfigField['group']; title: string; descriptio
 ];
 
 /** Text shown in an input for a stored value. */
-function asText(value: number | string | null | undefined): string { return value === null || value === undefined ? '' : String(value); }
+function asText(value: ConfigValue | null | undefined): string { return value === null || value === undefined ? '' : Array.isArray(value) ? JSON.stringify(value) : String(value); }
 
 /** One input bound to a field's kind and range. */
 export function ConfigInput({ field, value, onChange }: { field: ConfigField; value: string; onChange: (value: string) => void }) {
   const label = field.min !== undefined ? `${field.label} (${field.min}–${field.max})` : field.label;
+  if (field.kind === 'multiselect') {
+    const selected = value === '' ? field.options ?? [] : selectionValue(value) ?? [];
+    return <fieldset className="form-stack"><legend>{field.label}</legend><small className="muted">{field.description}</small>
+      {field.options?.map(option => <label key={option}><input type="checkbox" checked={selected.includes(option)} onChange={event => onChange(JSON.stringify(event.target.checked ? [...selected, option] : selected.filter(item => item !== option)))}/>{option}</label>)}
+    </fieldset>;
+  }
   return <Field label={label} hint={field.description}>
     {field.kind === 'enum'
       ? <select value={value} onChange={e => onChange(e.target.value)}>
@@ -66,7 +74,7 @@ function ConfigForm({ config }: { config: ProcessingConfig }) {
   const blocker = useUnsavedChanges(dirty && !save.isSuccess);
   /** Save the changed values, or name the first field that is not a number. */
   function submit() {
-    if (invalid) { setError(`${config.fields.find(f => f.key === invalid)?.label ?? invalid} must be a number.`); return; }
+    if (invalid) { const field = config.fields.find(f => f.key === invalid); setError(`${field?.label ?? invalid} ${field?.kind === 'multiselect' ? 'must include at least one option' : 'must be a number'}.`); return; }
     setError(null);
     save.mutate();
   }
@@ -134,22 +142,24 @@ function ConfigHistory() {
 }
 
 /** One override row as typed. */
-interface OverrideRow { key: string; value: string }
+export interface OverrideRow { key: string; value: string }
 
 /**
  * Optional per-run parameter overrides for manual runs; the stored configuration is not changed.
  *
  * @param rows Current rows.
  * @param onChange Receives the new rows.
+ * @param exclude Keys edited by dedicated controls instead of the advanced override list.
+ * @param scope The lifetime the overrides apply to, displayed in the editor summary.
  */
-export function RunOverrides({ rows, onChange }: { rows: OverrideRow[]; onChange: (rows: OverrideRow[]) => void }) {
+export function RunOverrides({ rows, onChange, exclude = [], scope = 'run' }: { rows: OverrideRow[]; onChange: (rows: OverrideRow[]) => void; exclude?: string[]; scope?: 'run' | 'series' }) {
   const { mode } = usePreferences();
   const query = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal), enabled: mode !== 'demo' });
   if (mode === 'demo' || !query.data) return null;
   const config = query.data, used = new Set(rows.map(row => row.key));
-  const free = config.fields.filter(f => !used.has(f.key));
+  const free = config.fields.filter(f => !used.has(f.key) && !exclude.includes(f.key));
   return <details className="run-overrides" open={rows.length > 0}>
-    <summary>Override parameters for this run only ({rows.length})</summary>
+    <summary>Override parameters for this {scope} only ({rows.length})</summary>
     {rows.map((row, index) => { const f = config.fields.find(item => item.key === row.key)!; return <div key={row.key} className="override-row">
       <ConfigInput field={f} value={row.value} onChange={value => onChange(rows.map((r, i) => i === index ? { ...r, value } : r))}/>
       <Button variant="ghost" onClick={() => onChange(rows.filter((_, i) => i !== index))}>Remove</Button>
@@ -167,11 +177,17 @@ export function RunOverrides({ rows, onChange }: { rows: OverrideRow[]; onChange
  * @param fields Field descriptions from the configuration.
  * @returns Typed overrides or the label of an invalid row.
  */
-export function overrideValues(rows: OverrideRow[], fields: ConfigField[]): { parameters: Record<string, number | string>; invalid: string | null } {
-  const parameters: Record<string, number | string> = {};
+export function overrideValues(rows: OverrideRow[], fields: ConfigField[]): { parameters: Record<string, ConfigValue>; invalid: string | null } {
+  const parameters: Record<string, ConfigValue> = {};
   for (const row of rows) {
     const f = fields.find(item => item.key === row.key);
     if (!f) continue;
+    if (f.kind === 'multiselect') {
+      const value = row.value === '' ? f.options ?? [] : selectionValue(row.value);
+      if (!value?.length || value.some(item => !f.options?.includes(item))) return { parameters: {}, invalid: f.label };
+      parameters[row.key] = value;
+      continue;
+    }
     if (f.kind === 'enum') { parameters[row.key] = row.value; continue; }
     const value = Number(row.value);
     if (row.value.trim() === '' || !Number.isFinite(value)) return { parameters: {}, invalid: f.label };

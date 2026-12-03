@@ -565,3 +565,39 @@ Scheduling and Bearer-token validation remain pending. Processor and analytical 
 Contract public/private, bảng trạng thái, acknowledgment và lỗi được quy định tại [scraper-run-control.md](scraper-run-control.md). Mỗi public action nhận body đóng `{"expected_control_revision":0}` và trả `202` cùng snapshot. `SCRAPER_CONTROL_CONFLICT` là lỗi `409` khi state/revision đã thay đổi. Run thêm `control_revision`, `control_action`, `control_requested_at`, `acknowledged_control_revision`; private snapshot thêm `snapshot_revision`, `control_revision`.
 
 Private `PUT /internal/polls/{poll_id}/control` nhận `{"action":"pause","control_revision":1}`. `PAUSED` và `CANCELLED` chỉ xuất hiện sau xác nhận của execution; disable config không dừng run hiện tại. Cancellation không tự tạo source health và không đổi raw event schema.
+
+## Backtest Series Configuration — added 2026-12-03
+
+`POST /api/v1/admin/pipeline/backtests` creates a series in dev mode. The existing `parameters` object accepts flat overrides validated against the fields returned by `GET /api/v1/admin/pipeline/config`.
+
+```json
+{
+  "name": "nov-seed-only",
+  "from": "2026-11-01T00:00:00Z",
+  "to": "2026-11-04T00:00:00Z",
+  "step_hours": 6,
+  "parameters": {
+    "analysis_mode": "none",
+    "data_sources": ["news", "facebook"],
+    "discovery_scope": "seed_only",
+    "min_cluster_size": 50,
+    "detection.z_threshold": 6
+  }
+}
+```
+
+| Field inside `parameters` | Accepted values | Omitted value |
+| --- | --- | --- |
+| `analysis_mode` | `none`, `topics_only`, `full` | Inherit the current Processing configuration; older configuration defaults to `full`. |
+| `data_sources` | A nonempty list of distinct source names: `threads`, `tiktok`, `youtube`, `news`, `facebook` | Inherit the current Processing configuration; absent source filtering means all sources. |
+| `discovery_scope` | `all`, `seed_only` | Inherit the current Processing configuration; older configuration defaults to `all`. |
+
+The dashboard sends explicit analysis and data selections, defaulting new series to `none`, all sources and `all` discovery. The mode controls LLM calls only: `topics_only` still computes trends, while skipping trend LLM briefings; `none` also ignores stored LLM topic judgements during detection. Explicit user controls remain effective.
+
+`seed_only` requires seed discovery evidence in the stored corpus. An item with both seed and expanded discovery qualifies; missing seed provenance does not. Source and discovery filters apply before embedding/clustering and to the population used by trend calculations. Historical windows continue to use `published_at`, including backfilled posts collected later; this is not causal replay.
+
+Creation returns `201` in the standard success envelope. Series responses retain `parameter_overrides` and add `parameters` (the complete effective Processing snapshot), `config_revision`, and `overrides` (before/after differences). Every run copies this snapshot and its provenance. Live config changes, pause/resume and server restarts do not change it. Legacy series without a snapshot pin one once when continued, preferring the last prior run's parameters.
+
+Config field metadata supports `kind: "multiselect"` for `data_sources`; `options` enumerates valid source names and config values contain arrays. Invalid modes, sources, empty/duplicate source lists and invalid numeric overrides return `422 VALIDATION_FAILED`. Production rejects backtest routes with `403 DEV_MODE_REQUIRED`.
+
+The snapshot fixes Processing parameters, not the input corpus or the worker environment. Warm-up and cached-only embedding execution are deferred.

@@ -567,7 +567,7 @@ def load_series(db: Database, run_ids: Iterable[str], events: Sequence[Event], s
         topics = []
         for topic_id, members in sorted(grouped.items()):
             info = topic_rows.get(topic_id, {})
-            analysis = info.get("analysis") or {}
+            analysis = {} if params.analysis_mode == "none" else info.get("analysis") or {}
             member_matches = [matched.get(row["document_id"], frozenset()) for row in members]
             topics.append(TopicSnapshot(
                 topic_id=topic_id, name=analysis.get("name") or info.get("name", topic_id),

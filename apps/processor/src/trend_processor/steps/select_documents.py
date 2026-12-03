@@ -36,6 +36,7 @@ from trend_processor.storage.processing import (
     eligible_documents,
     excluded_flag_counts,
     load_query_embeddings,
+    population_filter,
     stored_queries,
     text_hash,
     write_query_embeddings,
@@ -89,24 +90,28 @@ class SelectDocumentsStep:
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
+            population, population_counts = population_filter(db, version=self._version, start=start, end=evaluated_at,
+                                                              sources=params.data_sources, seed_only=params.discovery_scope == "seed_only")
             if recipe.name == load_recipes().default:
-                documents = eligible_documents(db, version=self._version, start=start, end=evaluated_at)
+                documents = eligible_documents(db, version=self._version, start=start, end=evaluated_at, population=population)
                 context.checkpoint()
                 selected = write_run_documents(db[RUN_DOCUMENTS], documents, run_id=context.run_id, evaluated_at=evaluated_at)
-                excluded = excluded_flag_counts(db, version=self._version, start=start, end=evaluated_at)
+                excluded = excluded_flag_counts(db, version=self._version, start=start, end=evaluated_at, population=population)
                 extra: dict[str, int] = {}
             else:
-                documents, excluded, extra = self._compose(db, recipe, job_input, start, context)
+                documents, excluded, extra = self._compose(db, recipe, job_input, start, context, population)
                 context.checkpoint()
                 selected = write_run_documents(db[RUN_DOCUMENTS], documents, run_id=context.run_id, evaluated_at=evaluated_at,
                                                composed=True)
-        counts = {"documents_selected": selected, **{f"documents_excluded_{name}": count for name, count in excluded.items()}, **extra}
+        counts = {"documents_selected": selected, **{f"documents_excluded_{name}": count for name, count in excluded.items()},
+                  **population_counts, **extra}
         logger.info("documents selected", extra={"run_id": context.run_id, "step": "SELECT_DOCUMENTS", "recipe": recipe.name,
                                                  "counts": counts})
-        return StepResult(counts, {"preprocessing_version": self._version, "compose_recipe": recipe.name})
+        return StepResult(counts, {"preprocessing_version": self._version, "compose_recipe": recipe.name,
+                                  "data_sources": params.data_sources, "discovery_scope": params.discovery_scope})
 
     def _compose(self, db: Database, recipe: ComposeRecipe, job_input: JobInput, start: datetime,
-                 context: StepContext) -> tuple[list[EligibleDocument], dict[str, int], dict[str, int]]:
+              context: StepContext, population: dict | None = None) -> tuple[list[EligibleDocument], dict[str, int], dict[str, int]]:
         """Compose every document of the window with a non-default recipe and apply the junk rules to the result.
 
         Args:
@@ -115,6 +120,7 @@ class SelectDocumentsStep:
             job_input: Evaluation time and parameters.
             start: Start of the cluster window.
             context: Job context.
+            population: Additional source and discovery population query.
 
         Returns:
             Eligible documents ordered by ID, excluded counts per flag, and recipe counters.
@@ -124,7 +130,7 @@ class SelectDocumentsStep:
         """
 
         rows = list(db[DOCUMENTS].find(
-            {"preprocessing_version": self._version, "published_at": {"$gte": start, "$lte": job_input.evaluated_at}},
+            {"preprocessing_version": self._version, "published_at": {"$gte": start, "$lte": job_input.evaluated_at}, **(population or {})},
             projection={"content_item_id": 1, "source": 1, "channel": 1, "published_at": 1, "parts": 1}).sort("_id", ASCENDING))
         extra: Counter[str] = Counter()
         loaded = []

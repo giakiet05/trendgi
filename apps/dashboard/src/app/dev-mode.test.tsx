@@ -5,6 +5,7 @@ import { AppProviders, queryClient } from './context';
 import { AppLayout } from './layout';
 import { MovedTo } from './moved';
 import { fetchAnalytics } from '../data/analytics-api';
+import { sources } from '../data/contracts';
 import { setAnalyticsNamespace } from '../data/namespace';
 import { OffsetResetPanel } from '../features/pipeline/offset-reset';
 import { BacktestsPage } from '../features/pipeline/backtests';
@@ -148,6 +149,7 @@ describe('backtests page', () => {
     const calls = backend('dev');
     render(<AppProviders><MemoryRouter><BacktestsPage/></MemoryRouter></AppProviders>);
     fireEvent.click(await screen.findByRole('button', { name: /New series/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start series' })).toBeEnabled());
     fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
     expect(screen.getByText(/3-40 lowercase/)).toBeInTheDocument();
@@ -166,12 +168,12 @@ describe('backtests page', () => {
     fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'bge-week' } });
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01T00:00' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-02T00:00' } });
-    expect(await screen.findByRole('option', { name: 'Live configuration (e5-large)' })).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText('Add a parameter'), { target: { value: 'embedding_profile' } });
     fireEvent.change(screen.getByLabelText(/Embedding profile/), { target: { value: 'bge-m3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
     await waitFor(() => {
       const post = calls.find(call => call.url === '/api/v1/admin/pipeline/backtests' && call.init?.method === 'POST');
-      expect(JSON.parse(String(post?.init?.body)).parameters).toEqual({ embedding_profile: 'bge-m3' });
+      expect(JSON.parse(String(post?.init?.body)).parameters).toEqual({ embedding_profile: 'bge-m3', analysis_mode: 'none', data_sources: sources, discovery_scope: 'all' });
     });
   });
 

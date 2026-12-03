@@ -1,10 +1,10 @@
 import { ApiError, request } from './client';
-import type { ConfigRevision, DataMode, ProcessingConfig } from './contracts';
+import type { ConfigRevision, ConfigValue, DataMode, ProcessingConfig } from './contracts';
 
 /** ConfigApi reads and changes the processing configuration owned by the server (v0.5 round 2). */
 export interface ConfigApi {
   get(signal?: AbortSignal): Promise<ProcessingConfig>;
-  update(expectedRevision: number, changes: Record<string, number | string>, note: string): Promise<ProcessingConfig>;
+  update(expectedRevision: number, changes: Record<string, ConfigValue>, note: string): Promise<ProcessingConfig>;
   history(signal?: AbortSignal): Promise<ConfigRevision[]>;
 }
 
@@ -31,15 +31,36 @@ export function configApi(mode: DataMode): ConfigApi { return mode === 'demo' ? 
  * @param kinds Field kind per key.
  * @returns Changed keys with typed values, or the first key whose text is not a number.
  */
-export function changedValues(current: Record<string, number | string | null>, draft: Record<string, string>, kinds: Record<string, string>): { changes: Record<string, number | string>; invalid: string | null } {
-  const changes: Record<string, number | string> = {};
+export function changedValues(current: Record<string, ConfigValue | null>, draft: Record<string, string>, kinds: Record<string, string>): { changes: Record<string, ConfigValue>; invalid: string | null } {
+  const changes: Record<string, ConfigValue> = {};
   for (const [key, text] of Object.entries(draft)) {
     const kind = kinds[key];
     if (!kind) continue;
+    if (kind === 'multiselect') {
+      if (text === '' && current[key] == null) continue;
+      const value = selectionValue(text);
+      if (!value) return { changes: {}, invalid: key };
+      if (JSON.stringify([...value].sort()) !== JSON.stringify(Array.isArray(current[key]) ? [...current[key]].sort() : current[key])) changes[key] = value;
+      continue;
+    }
     if (kind === 'enum') { if (text !== current[key]) changes[key] = text; continue; }
     const value = Number(text);
     if (text.trim() === '' || !Number.isFinite(value)) return { changes: {}, invalid: key };
     if (value !== current[key]) changes[key] = value;
   }
   return { changes, invalid: null };
+}
+
+/**
+ * Parse a serialized nonempty selection, rejecting malformed, duplicate or non-string entries.
+ * @param text JSON array kept by the shared config input.
+ * @returns The selection, or null when invalid.
+ */
+export function selectionValue(text: string): string[] | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) && value.length > 0 && value.every(item => typeof item === 'string') && new Set(value).size === value.length ? value : null;
+  } catch {
+    return null;
+  }
 }

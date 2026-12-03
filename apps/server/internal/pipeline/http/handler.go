@@ -553,6 +553,7 @@ type BacktestResponse struct {
 
 // newBacktestResponse adds progress counters to a series.
 func newBacktestResponse(series model.BacktestSeries) BacktestResponse {
+	series.Overrides = overridesOrEmpty(series.Overrides)
 	return BacktestResponse{BacktestSeries: series, Total: series.Total(), Completed: series.Completed()}
 }
 

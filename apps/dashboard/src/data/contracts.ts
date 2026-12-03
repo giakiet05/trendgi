@@ -169,7 +169,7 @@ export interface OffsetReset { id: string; requested_at: string; target: 'time' 
 /** Status of a backtest series. */
 export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 /** A backtest series: EVALUATE runs at past times in its own topic namespace (`name`). */
-export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, number | string>; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
+export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, ConfigValue>; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
 /** Severity of a stored run log line (INFO and above are stored). */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
 /** One log line of a pipeline or scraper run (ADR-0021). */
@@ -179,9 +179,11 @@ export interface RunLogPage { items: RunLogEntry[]; next: string }
 /** Filters of the run log endpoints. */
 export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }
 /** One editable processing parameter with its accepted range (v0.5 round 2). */
-export interface ConfigField { key: string; group: 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
+export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[] }
+/** A typed editable processing parameter, including a nonempty source selection. */
+export type ConfigValue = number | string | string[];
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
-export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
+export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, ConfigValue | null> }
 /** Automatic INGEST schedule owned by the server (v0.6 round 0); `next_run_at` is null while disabled. */
 export interface IngestSchedule { revision: number; enabled: boolean; anchor_time: string; interval_minutes: number; timezone: string; updated_at: string; next_run_at: string | null }
 /** One analytics reset (v0.6 round 1, dev mode): its scope and the documents each collection lost. */
