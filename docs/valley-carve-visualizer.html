@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visualizer: UMAP + HDBSCAN vs valley_carve</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --secondary: #334155;
+      --edge-rgb: 148, 163, 184;
+      --bridge: rgba(248, 113, 113, 0.78);
+      --node-stroke: #0f172a;
+    }
+    body.light {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --fg: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --secondary: #f1f5f9;
+      --edge-rgb: 71, 85, 105;
+      --bridge: rgba(239, 68, 68, 0.70);
+      --node-stroke: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+    }
+    .container { max-width: 1040px; margin: 0 auto; }
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px;
+    }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    .header p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding-bottom: 12px; margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    button {
+      font-family: inherit; font-size: 12.5px; cursor: pointer;
+      border-radius: 6px; padding: 6px 11px; transition: 0.15s ease;
+    }
+    .btn-tab {
+      background: var(--card); color: var(--muted); border: 1px solid var(--border);
+    }
+    .btn-tab:hover { color: var(--fg); border-color: var(--primary); }
+    .btn-tab.active {
+      background: var(--primary); color: var(--primary-fg); border: 1px solid var(--primary);
+      font-weight: 600;
+    }
+    .btn-nav {
+      background: var(--card); color: var(--fg); border: 1px solid var(--border);
+    }
+    .btn-nav:hover:not(:disabled) { background: var(--secondary); }
+    .btn-nav:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary); color: var(--primary-fg); border: 1px solid var(--primary);
+      font-weight: 600;
+    }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .grid {
+      display: grid; grid-template-columns: 1fr; gap: 14px;
+    }
+    @media (min-width: 820px) {
+      .grid { grid-template-columns: 7fr 4fr; }
+    }
+    .canvas-wrap {
+      position: relative; background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden;
+    }
+    canvas { display: block; width: 100%; height: 390px; }
+    .badge {
+      position: absolute; top: 10px; left: 10px;
+      padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      border: 1px solid var(--border); color: var(--fg);
+    }
+    .sidebar { display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 15px; font-weight: 700; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .metrics-title {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--muted); font-weight: 600; margin-bottom: 10px;
+    }
+    .metric-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; font-size: 12.5px; padding: 5px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-left { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+    .metric-val { font-weight: 600; color: var(--fg); text-align: right; }
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 10px 20px;
+      margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
+      font-size: 12.5px; color: var(--muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Minh họa trực quan: UMAP + HDBSCAN vs <code>valley_carve</code></h1>
+        <p>Mô phỏng 2D cơ chế tách sự kiện nhỏ (ECCO) khỏi cụm thùng chứa (Lao động) mà không xé cụm to (BIGBANG). Mở offline hoàn toàn.</p>
+      </div>
+      <button id="btn-theme" class="btn-nav">Đổi giao diện Sáng / Tối</button>
+    </div>
+
+    <div class="toolbar">
+      <div id="step-tabs" class="tabs"></div>
+      <div style="display:flex; gap:6px;">
+        <button id="btn-prev" class="btn-nav">← Bước trước</button>
+        <button id="btn-next" class="btn-primary">Bước tiếp →</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="canvas-wrap">
+        <canvas id="viz"></canvas>
+        <div id="canvas-badge" class="badge"></div>
+      </div>
+
+      <div class="sidebar">
+        <div class="card">
+          <h2 id="step-title"></h2>
+          <p id="step-desc"></p>
+        </div>
+        <div class="card">
+          <div class="metrics-title">Trạng thái các nhóm mẫu</div>
+          <div id="metrics"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="dot" style="background:#3b82f6"></span>BIGBANG (cụm to, đồng nhất)</span>
+      <span class="legend-item"><span class="dot" style="background:#f59e0b"></span>Lao động / Thưởng Tết (thùng chứa rộng)</span>
+      <span class="legend-item"><span class="dot" style="background:#ef4444"></span>ECCO (sự kiện nhỏ, đặc quánh)</span>
+      <span class="legend-item"><span class="dot" style="background:#94a3b8"></span>Nhiễu / Outlier (-1)</span>
+    </div>
+    <div class="hint">Mẹo: Dùng phím mũi tên <code>←</code> / <code>→</code> trên bàn phím để chuyển bước nhanh.</div>
+  </div>
+
+  <script>
+    function mulberry32(a) {
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+    const rand = mulberry32(42);
+    function randn() {
+      let u = 0, v = 0;
+      while (u === 0) u = rand();
+      while (v === 0) v = rand();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    const nodes = [];
+    for (let i = 0; i < 42; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = Math.sqrt(rand()) * 0.145;
+      nodes.push({
+        id: nodes.length, group: 'bigbang',
+        x: 0.22 + Math.cos(a) * r, y: 0.50 + Math.sin(a) * r * 1.15,
+        umapX: 0.22 + Math.cos(a) * r * 1.1, umapY: 0.50 + Math.sin(a) * r * 1.1
+      });
+    }
+    for (let i = 0; i < 36; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = 0.03 + Math.sqrt(rand()) * 0.145;
+      const bx = 0.62 + Math.cos(a) * r, by = 0.44 + Math.sin(a) * r * 1.1;
+      nodes.push({
+        id: nodes.length, group: 'container',
+        x: bx, y: by,
+        umapX: 0.65 + (bx - 0.62) * 0.95, umapY: 0.48 + (by - 0.44) * 0.95
+      });
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = Math.sqrt(rand()) * 0.048;
+      nodes.push({
+        id: nodes.length, group: 'ecco',
+        x: 0.835 + Math.cos(a) * r, y: 0.61 + Math.sin(a) * r * 1.15,
+        umapX: 0.70 + randn() * 0.055, umapY: 0.53 + randn() * 0.055
+      });
+    }
+    for (let i = 0; i < 18; i++) {
+      const nx = Math.max(0.08, Math.min(0.92, 0.43 + randn() * 0.085));
+      const ny = Math.max(0.12, Math.min(0.92, 0.80 + randn() * 0.065));
+      nodes.push({ id: nodes.length, group: 'noise', x: nx, y: ny, umapX: nx, umapY: ny });
+    }
+
+    const K = 5;
+    const neighbors = nodes.map((u, i) => {
+      const dists = nodes.map((v, j) => {
+        if (i === j) return { j, d: 999 };
+        let d = Math.hypot(u.x - v.x, u.y - v.y);
+        if ((u.group === 'ecco' && v.group === 'container') || (u.group === 'container' && v.group === 'ecco')) {
+          d *= 1.25;
+        }
+        return { j, d };
+      }).sort((a, b) => a.d - b.d).slice(0, K).filter(e => e.d < 0.22);
+      return new Set(dists.map(e => e.j));
+    });
+
+    const edges = [];
+    for (let i = 0; i < nodes.length; i++) {
+      for (const j of neighbors[i]) {
+        if (i < j) {
+          let shared = 0;
+          for (const nb of neighbors[i]) if (neighbors[j].has(nb)) shared++;
+          const isBridge = (nodes[i].group === 'ecco' && nodes[j].group === 'container') ||
+                           (nodes[i].group === 'container' && nodes[j].group === 'ecco');
+          edges.push({ i, j, shared, snn: shared / K, isBridge });
+        }
+      }
+    }
+
+    const STEPS = [
+      {
+        short: '0. HDBSCAN (cũ)',
+        badge: 'Baseline: UMAP 5D + HDBSCAN (mcs=100)',
+        title: '0. Vấn đề của UMAP 5D + HDBSCAN',
+        desc: 'UMAP ép 1024 chiều xuống 5D khiến các bài ECCO (đỏ) bị kéo lẫn vào lòng cụm thùng chứa "Lao động" (cam). HDBSCAN dùng 1 ngưỡng mcs=100 nên nuốt trọn ECCO vào cụm cam.',
+        metrics: [
+          { label: 'BIGBANG', val: '1 cụm (OK)', ok: true },
+          { label: 'Lao động + ECCO', val: 'Bị trộn làm 1 cụm!', ok: false },
+          { label: 'ECCO riêng', val: 'KHÔNG CÓ (bị nuốt)', ok: false },
+        ]
+      },
+      {
+        short: '1. Đặc trưng lai',
+        badge: 'Bước 1: Giữ 1024-D Centered + TF-IDF (không UMAP)',
+        title: '1. Bỏ UMAP, giữ 1024-D + TF-IDF',
+        desc: 'Không ép xuống 5D nữa. Nhờ giữ đủ 1024-D (window-centered) cộng 35% TF-IDF (bắt tên riêng "ECCO"), cụm ECCO đứng tách rõ bên rìa cụm Lao động thay vì bị trộn vào giữa.',
+        metrics: [
+          { label: 'Độ thuần kNN ECCO', val: '0.645 → 0.915', ok: true },
+          { label: 'Cầu nối ECCO–Lao động', val: 'Vẫn còn vài cạnh yếu', ok: null },
+          { label: 'Trạng thái', val: 'Chưa gom cụm', ok: null },
+        ]
+      },
+      {
+        short: '2. Đồ thị SNN',
+        badge: 'Bước 2: Top-k kNN + Trọng số SNN (cắt cầu nối yếu)',
+        title: '2. Đồ thị lai SNN tự cắt cầu nối yếu',
+        desc: 'Mỗi cạnh nhân thêm tỉ lệ hàng xóm chung (SNN). Cạnh trong lòng ECCO chia sẻ nhiều hàng xóm nên sáng rực; vài cạnh cầu nối (nét đứt đỏ) sang Lao động ít hàng xóm chung nên bị ép gần về 0.',
+        metrics: [
+          { label: 'Cạnh nội bộ ECCO', val: 'SNN cao (giữ chặt)', ok: true },
+          { label: 'Cầu nối sang Lao động', val: 'SNN thấp (bị làm mờ)', ok: true },
+          { label: 'Bộ nhớ dựng đồ thị', val: 'Block 512 (~670 MB)', ok: true },
+        ]
+      },
+      {
+        short: '3. Louvain Macro',
+        badge: 'Bước 3 (Tầng 1): Louvain (res=0.8) + Gộp cụm anh em',
+        title: '3. Tầng 1: Louvain khóa cụm to nguyên khối',
+        desc: 'Louvain chạy độ phân giải thấp để BIGBANG thành 1 khối duy nhất (không vỡ mảnh). Nhưng do Resolution Limit của Modularity, ECCO tạm thời vẫn bị gom chung vào cụm macro màu cam với Lao động.',
+        metrics: [
+          { label: 'BIGBANG', val: '1 khối nguyên (frag=1)', ok: true },
+          { label: 'Cụm Macro Cam', val: 'Gồm Lao động + ECCO', ok: null },
+          { label: 'Đám nhiễu dưới', val: '1 cụm loãng tạm', ok: null },
+        ]
+      },
+      {
+        short: '4. CPM Carving',
+        badge: 'Bước 4 (Tầng 2): CPM nội bộ + 5 cổng thung lũng',
+        title: '4. Tầng 2: Đẽo cụm nhỏ qua thung lũng Conductance',
+        desc: 'CPM chạy riêng bên trong từng cụm macro. Ở cụm cam, ECCO có rãnh biên sâu (conductance 0.04 ≤ 0.070, cohesion 0.89 ≥ 0.81) → ĐƯỢC ĐẼO RA. Ở BIGBANG không có rãnh (cond 0.24 > 0.070) → GIỮ NGUYÊN.',
+        metrics: [
+          { label: 'BIGBANG (cond 0.24)', val: 'Không có rãnh → Giữ nguyên', ok: true },
+          { label: 'ECCO (cond 0.04)', val: 'Qua 5 cổng → Đẽo thành công!', ok: true },
+          { label: 'Lao động (phần dư)', val: 'Giữ lại (coh 0.54 ≥ 0.45)', ok: true },
+        ]
+      },
+      {
+        short: '5. Kết quả cuối',
+        badge: 'Bước 5: Lọc súp nhiễu (Cohesion gate) & Story dedup',
+        title: '5. Lọc súp nhiễu → Ra 3 topic sạch',
+        desc: 'Đám bài loãng phía dưới có cohesion 0.38 < 0.58 nên rớt về outlier (-1). Kết quả cuối: BIGBANG nguyên khối, Lao động còn phần dư sạch, ECCO độc lập mở trend riêng!',
+        metrics: [
+          { label: 'BIGBANG', val: 'Topic #0 (nguyên khối)', ok: true },
+          { label: 'Lao động', val: 'Topic #1 (phần dư sạch)', ok: true },
+          { label: 'ECCO', val: 'Topic #2 (độc lập, purity cao)', ok: true },
+          { label: 'Đám loãng dưới', val: 'Outlier (-1) — đã lọc', ok: true },
+        ]
+      }
+    ];
+
+    let currentStep = 0;
+    const canvas = document.getElementById('viz');
+    const ctx = canvas.getContext('2d');
+    const tabsEl = document.getElementById('step-tabs');
+    const badgeEl = document.getElementById('canvas-badge');
+    const titleEl = document.getElementById('step-title');
+    const descEl = document.getElementById('step-desc');
+    const metricsEl = document.getElementById('metrics');
+
+    function getTheme() {
+      const cs = getComputedStyle(document.body);
+      return {
+        fg: cs.getPropertyValue('--fg').trim(),
+        muted: cs.getPropertyValue('--muted').trim(),
+        edgeRgb: cs.getPropertyValue('--edge-rgb').trim(),
+        bridge: cs.getPropertyValue('--bridge').trim(),
+        nodeStroke: cs.getPropertyValue('--node-stroke').trim()
+      };
+    }
+
+    function drawHull(pts, fill, stroke, dashed = false) {
+      if (pts.length < 3) return;
+      let cx = 0, cy = 0;
+      for (const p of pts) { cx += p.x; cy += p.y; }
+      cx /= pts.length; cy /= pts.length;
+      let rx = 0, ry = 0;
+      for (const p of pts) {
+        rx = Math.max(rx, Math.abs(p.x - cx));
+        ry = Math.max(ry, Math.abs(p.y - cy));
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx + 20, ry + 18, 0, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = stroke;
+      if (dashed) ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = rect.width, h = rect.height;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const theme = getTheme();
+      const useUmap = currentStep === 0;
+      const pts = nodes.map(n => ({
+        ...n,
+        px: (useUmap ? n.umapX : n.x) * w,
+        py: (useUmap ? n.umapY : n.y) * h
+      }));
+      const byGroup = g => pts.filter(p => p.group === g).map(p => ({ x: p.px, y: p.py }));
+
+      if (currentStep === 0) {
+        drawHull(byGroup('bigbang'), 'rgba(59,130,246,0.12)', 'rgba(59,130,246,0.75)');
+        drawHull([...byGroup('container'), ...byGroup('ecco')], 'rgba(245,158,11,0.14)', 'rgba(245,158,11,0.85)');
+      } else if (currentStep === 3) {
+        drawHull(byGroup('bigbang'), 'rgba(59,130,246,0.12)', 'rgba(59,130,246,0.75)');
+        drawHull([...byGroup('container'), ...byGroup('ecco')], 'rgba(245,158,11,0.14)', 'rgba(245,158,11,0.85)');
+        drawHull(byGroup('noise'), 'rgba(148,163,184,0.10)', 'rgba(148,163,184,0.55)', true);
+      } else if (currentStep === 4) {
+        drawHull(byGroup('bigbang'), 'rgba(59,130,246,0.12)', 'rgba(59,130,246,0.75)');
+        drawHull(byGroup('container'), 'rgba(245,158,11,0.14)', 'rgba(245,158,11,0.8)');
+        drawHull(byGroup('ecco'), 'rgba(239,68,68,0.18)', 'rgba(239,68,68,0.95)');
+        drawHull(byGroup('noise'), 'rgba(148,163,184,0.10)', 'rgba(148,163,184,0.55)', true);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(w * 0.77, h * 0.44);
+        ctx.lineTo(w * 0.72, h * 0.72);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.fillText('Thung lũng (φ=0.04)', w * 0.69, h * 0.78);
+        ctx.restore();
+      } else if (currentStep === 5) {
+        drawHull(byGroup('bigbang'), 'rgba(59,130,246,0.13)', 'rgba(59,130,246,0.85)');
+        drawHull(byGroup('container'), 'rgba(245,158,11,0.13)', 'rgba(245,158,11,0.85)');
+        drawHull(byGroup('ecco'), 'rgba(239,68,68,0.18)', 'rgba(239,68,68,0.95)');
+      }
+
+      if (currentStep >= 2 && currentStep <= 4) {
+        for (const e of edges) {
+          const a = pts[e.i], b = pts[e.j];
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(a.px, a.py);
+          ctx.lineTo(b.px, b.py);
+          if (e.isBridge) {
+            ctx.strokeStyle = currentStep === 2 ? theme.bridge : 'rgba(239,68,68,0.15)';
+            ctx.lineWidth = currentStep === 2 ? 1.6 : 0.9;
+            ctx.setLineDash([4, 3]);
+          } else {
+            const alpha = Math.max(0.08, e.snn * 0.55);
+            ctx.strokeStyle = `rgba(${theme.edgeRgb},${alpha})`;
+            ctx.lineWidth = 0.9 + e.snn * 1.2;
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      const colors = { bigbang: '#3b82f6', container: '#f59e0b', ecco: '#ef4444', noise: '#94a3b8' };
+      for (const p of pts) {
+        ctx.beginPath();
+        ctx.arc(p.px, p.py, p.group === 'ecco' ? 4.8 : 4.1, 0, Math.PI * 2);
+        let fill = colors[p.group];
+        if (currentStep === 5 && p.group === 'noise') fill = 'rgba(148,163,184,0.42)';
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (p.group === 'ecco' && (currentStep === 0 || currentStep === 4 || currentStep === 5)) {
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = theme.nodeStroke;
+          ctx.stroke();
+        }
+      }
+
+      ctx.font = '600 12.5px system-ui, sans-serif';
+      ctx.fillStyle = theme.fg;
+      ctx.fillText('BIGBANG', w * 0.16, h * 0.17);
+      if (currentStep === 0) {
+        ctx.fillText('Lao động + ECCO (bị trộn!)', w * 0.52, h * 0.17);
+      } else if (currentStep === 3) {
+        ctx.fillText('Cụm Macro (Lao động + ECCO)', w * 0.51, h * 0.15);
+      } else {
+        ctx.fillText('Lao động', w * 0.57, h * 0.16);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillText('ECCO', w * 0.82, h * 0.48);
+      }
+      ctx.fillStyle = theme.muted;
+      ctx.fillText(currentStep === 5 ? 'Outlier (-1)' : 'Súp nhiễu (loãng)', w * 0.36, h * 0.94);
+    }
+
+    function renderUI() {
+      const s = STEPS[currentStep];
+      badgeEl.textContent = s.badge;
+      titleEl.textContent = s.title;
+      descEl.textContent = s.desc;
+
+      tabsEl.innerHTML = '';
+      STEPS.forEach((st, idx) => {
+        const b = document.createElement('button');
+        b.textContent = st.short;
+        b.className = idx === currentStep ? 'btn-tab active' : 'btn-tab';
+        b.onclick = () => { currentStep = idx; renderUI(); };
+        tabsEl.appendChild(b);
+      });
+
+      metricsEl.innerHTML = s.metrics.map(m => {
+        const color = m.ok === true ? '#10b981' : m.ok === false ? '#ef4444' : '#f59e0b';
+        return `<div class="metric-row">
+          <span class="metric-left"><span class="dot" style="background:${color}"></span>${m.label}</span>
+          <span class="metric-val">${m.val}</span>
+        </div>`;
+      }).join('');
+
+      document.getElementById('btn-prev').disabled = currentStep === 0;
+      document.getElementById('btn-next').disabled = currentStep === STEPS.length - 1;
+      draw();
+    }
+
+    document.getElementById('btn-prev').onclick = () => { if (currentStep > 0) { currentStep--; renderUI(); } };
+    document.getElementById('btn-next').onclick = () => { if (currentStep < STEPS.length - 1) { currentStep++; renderUI(); } };
+    document.getElementById('btn-theme').onclick = () => { document.body.classList.toggle('light'); draw(); };
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' && currentStep < STEPS.length - 1) { currentStep++; renderUI(); }
+      if (e.key === 'ArrowLeft' && currentStep > 0) { currentStep--; renderUI(); }
+    });
+    window.addEventListener('resize', draw);
+    renderUI();
+  </script>
+</body>
+</html>
