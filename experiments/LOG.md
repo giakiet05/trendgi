@@ -205,6 +205,20 @@ Replay matcher từng run trên lịch sử đã lưu, không LLM. Không chạy
 |---|---|---|---|
 | 05/12 | Solver `local` không chạy với rotate v2 từ 04/12: layout render 3.9-5.8 s, code cũ chỉ dò một lần (~1.5 s). Sửa: settle 10 s, tìm cả iframe, đo layout đã định vị, diagnostic DOM | 3 probe homeserver (profile prod, chờ tay = 0): 3/3 challenge tự giải, 11/11 target, 78 item; local 3/3 target. Unit 188/188 | [tiktok-captcha-settle](tiktok-captcha-settle/REPORT.md) |
 
+## Lab 3.15: Seed-only so với Full và giả lập TTL keyword (plan v0.9 3.15)
+
+Chi tiết và phân tích đầy đủ: [seed-vs-keyword/REPORT.md](seed-vs-keyword/REPORT.md), script: [seed-vs-keyword/run_lab.py](seed-vs-keyword/run_lab.py). Chạy offline read-only trên 59 cửa sổ của `bt-66k-v09-valley-carve` (`30.970` bài qua lọc: `19.332` seed + `11.638` chỉ từ keyword, 35 query), dùng đúng thuật toán mặc định v0.9 (`valley_carve` + `merge_repeated_story_fragments` + SmartMatch, seed 42), không gọi LLM (42 tiêu chí gom cụm trên 14 nhãn).
+
+Kết luận: dữ liệu keyword giúp tăng mạnh chất lượng gom cụm và độ giàu topic (`69,05% → 88,10%`, ARI `0,6181 → 0,9492`, kể cả trên riêng tập bài seed giao nhau `69,05% → 76,19%`), nhưng chạy vô hạn (`full`) làm xói mòn **33,5%** lượt cụm tự nhiên (`23,0%` bị nuốt/pha loãng ≥2×, `10,5%` tan thành outlier) và tạo **20,3%** cụm thuần keyword (`≥80%` kw) mà không tăng thêm điểm % kỳ vọng nào so với `ttl_7d` (`88,10%`), thậm chí làm vỡ `binance_hack` (`3/3 → 2/3`) và giảm purity `ecco` (`0,80 → 0,71`). Kết quả củng cố trực tiếp thiết kế **3.13**: TTL mặc định `24h` (giữ `86,0%` cụm tự nhiên) kết hợp gia hạn hằng ngày qua cổng **`renewal_min_natural_items = 3`** (giữ `86%–100%` run đang sống của 12/14 nhãn trong khi chặn topic thuần keyword).
+
+| Ngày | Kịch bản | Bài giữ lại (% kw) | % kỳ vọng (All) | ARI (All) | % kỳ vọng (Seed) | ARI (Seed) | Cụm tự nhiên giữ nguyên | Bị nuốt / Tan | Cụm ≥80% kw | Độ giàu TB 14 nhãn | Report |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 03/12/2026 | `seed_only` | 19.332 (0,0%) | 69,05 | 0,6181 | 69,05 | 0,6181 | 100,0% | 0,0% / 0,0% | 0,0% | 133,4 | [json](seed-vs-keyword/results.json) |
+| 03/12/2026 | `ttl_24h` | 20.829 (7,2%) | 76,19 | 0,6641 | 73,81 | 0,6522 | **86,0%** | 5,5% / 8,6% | 6,7% | 133,0 | [json](seed-vs-keyword/results.json) |
+| 03/12/2026 | `ttl_72h` | 21.914 (11,8%) | 80,95 | 0,8241 | 73,81 | 0,6688 | 80,0% | 11,0% / 9,0% | 8,5% | 166,2 | [json](seed-vs-keyword/results.json) |
+| 03/12/2026 | `ttl_7d` | 25.506 (24,2%) | **88,10** | 0,9434 | **76,19** | 0,7304 | 72,5% | 19,1% / 8,5% | 16,4% | 256,5 | [json](seed-vs-keyword/results.json) |
+| 03/12/2026 | `full` | 30.970 (37,6%) | 88,10 | **0,9492** | 76,19 | **0,7437** | 66,6% | 23,0% / 10,5% | 20,3% | 322,8 | [json](seed-vs-keyword/results.json), [báo cáo](seed-vs-keyword/REPORT.md) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
