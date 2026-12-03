@@ -189,17 +189,23 @@ type DigestTopicTrend struct {
 	TrendScore *float64
 }
 
-// DigestScraperIssue identifies a scraper whose latest run failed or reported unhealthy auth/source state.
-type DigestScraperIssue struct {
-	Source  string
-	Status  string
-	Health  string
-	Message string
+// DigestScraperActivity summarizes one scraper source over the last 24 hours plus its latest run health.
+type DigestScraperActivity struct {
+	Source        string
+	Posts24h      int64
+	Runs24h       int64
+	FailedRuns24h int64
+	LatestStatus  string
+	LatestHealth  string
+	Message       string
 }
 
 // DigestSummary aggregates operational metrics for the scheduled digest message.
 type DigestSummary struct {
 	GeneratedAt          time.Time
+	PostsLast24h         int64
+	PostsPrev24h         int64
+	Scrapers             []DigestScraperActivity
 	LatestRunID          string
 	LatestRunStatus      string
 	LatestRunAt          *time.Time
@@ -212,7 +218,8 @@ type DigestSummary struct {
 	ActivatedKeywords24h int64
 	ArchivedKeywords24h  int64
 	PendingProposals     int64
-	ScraperIssues        []DigestScraperIssue
+	LatestBackupStatus   string
+	LatestBackupAt       *time.Time
 }
 
 // FailureAlert describes an operational failure from a pipeline, scraper or backup run.

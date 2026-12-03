@@ -312,7 +312,10 @@ func TestServiceSendTestAndAutoApprove(t *testing.T) {
 	if !anySent(autoReport) || email.count() != 2 {
 		t.Fatalf("expected auto-approve email sent, report=%+v", autoReport)
 	}
-	if !strings.Contains(email.sent[1].msg.Body, "https://trend.example.com/topics/t1") {
+	if !strings.Contains(email.sent[1].msg.Subject, "[Socitrend]") {
+		t.Fatalf("expected Socitrend prefix in subject: %s", email.sent[1].msg.Subject)
+	}
+	if !strings.Contains(email.sent[1].msg.Body, "https://trend.example.com/admin/topics/t1") {
 		t.Fatalf("expected topic link in auto-approve body: %s", email.sent[1].msg.Body)
 	}
 }
@@ -326,9 +329,15 @@ func TestServiceDigestGraceAndSchedule(t *testing.T) {
 	email := &fakeNotifier{channel: ChannelEmail, configured: true}
 	score := 0.87
 	reader := &stubReader{digest: DigestSummary{
+		PostsLast24h: 1042, PostsPrev24h: 900,
+		Scrapers: []DigestScraperActivity{
+			{Source: "facebook", Posts24h: 374, Runs24h: 2, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
+			{Source: "threads", Posts24h: 0, Runs24h: 0, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
+		},
 		LatestRunID: "run-9", LatestRunStatus: "COMPLETED", ActiveTopics: 12, OpenTrends: 3, RisingTrends: 2, PeakedTrends: 1,
 		TopTrends: []DigestTopicTrend{{ID: "tr1", Title: "Event A", Status: "PEAKED", TrendScore: &score}},
 		ActiveKeywords: 15, ActivatedKeywords24h: 4, ArchivedKeywords24h: 2, PendingProposals: 3,
+		LatestBackupStatus: "SUCCEEDED",
 	}}
 
 	// 15:00 local (08:00 UTC) with nil LastDigestSlot: outside 15m grace -> watermark without sending stale digest.
@@ -352,8 +361,8 @@ func TestServiceDigestGraceAndSchedule(t *testing.T) {
 	if email.count() != 1 {
 		t.Fatalf("expected digest to be sent exactly once for the new slot, got %d", email.count())
 	}
-	if !strings.Contains(email.sent[0].msg.Body, "Active keywords: 15") {
-		t.Fatalf("unexpected digest body: %s", email.sent[0].msg.Body)
+	if !strings.Contains(email.sent[0].msg.Subject, "[Socitrend]") || !strings.Contains(email.sent[0].msg.Body, "Total posts: 1,042 (+16% vs prev 24h)") || !strings.Contains(email.sent[0].msg.Body, "THREADS: 0 posts (0 runs) [WARN]") || !strings.Contains(email.sent[0].msg.Body, "Latest: SUCCEEDED") {
+		t.Fatalf("unexpected digest message: subject=%q body=%s", email.sent[0].msg.Subject, email.sent[0].msg.Body)
 	}
 }
 
@@ -468,5 +477,12 @@ func TestHandlerHTTPContract(t *testing.T) {
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/admin/notifications/test", nil))
 	if rec.Code != http.StatusOK || email.count() != 1 {
 		t.Fatalf("POST test status = %d, email count = %d, body = %s", rec.Code, email.count(), rec.Body.String())
+	}
+
+	// POST digest -> 200 and sends digest email
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/admin/notifications/digest", nil))
+	if rec.Code != http.StatusOK || email.count() != 2 {
+		t.Fatalf("POST digest status = %d, email count = %d, body = %s", rec.Code, email.count(), rec.Body.String())
 	}
 }

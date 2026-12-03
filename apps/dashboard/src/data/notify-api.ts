@@ -58,6 +58,7 @@ export interface NotifyApi {
   settings(signal?: AbortSignal): Promise<NotificationSettings>;
   updateSettings(revision: number, input: NotificationSettingsInput): Promise<NotificationSettings>;
   sendTest(): Promise<NotificationSendReport>;
+  sendDigest(): Promise<NotificationSendReport>;
 }
 
 const root = '/api/v1/admin/notifications';
@@ -69,6 +70,7 @@ const live: NotifyApi = {
     body: JSON.stringify({ expected_revision: revision, ...input }),
   })).data,
   sendTest: async () => (await request<NotificationSendReport>(`${root}/test`, { method: 'POST' })).data,
+  sendDigest: async () => (await request<NotificationSendReport>(`${root}/digest`, { method: 'POST' })).data,
 };
 
 const unavailable = (): never => {
@@ -79,6 +81,7 @@ const demo: NotifyApi = {
   settings: async () => unavailable(),
   updateSettings: async () => unavailable(),
   sendTest: async () => unavailable(),
+  sendDigest: async () => unavailable(),
 };
 
 /**

@@ -117,6 +117,24 @@ func (s *Service) SendTest(ctx context.Context) (SendReport, error) {
 	return report, nil
 }
 
+// SendDigestNow builds the live status digest immediately and delivers it on all enabled channels without moving the scheduled slot watermark.
+func (s *Service) SendDigestNow(ctx context.Context) (SendReport, error) {
+	if s.reader == nil {
+		return SendReport{}, ErrDatabaseUnavailable
+	}
+	settings, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return SendReport{}, err
+	}
+	now := s.opts.Now()
+	summary, err := s.reader.BuildDigest(ctx, now)
+	if err != nil {
+		return SendReport{}, err
+	}
+	msg := FormatDigestMessage(summary, settings.Digest.Timezone, s.opts.PublicURL)
+	return s.dispatch(ctx, settings, msg, true), nil
+}
+
 // NotifyAutoApprove sends one grouped notification for keywords auto-approved by the LLM (section 3.14).
 // Delivery errors are logged and recorded on settings rather than failing the caller.
 func (s *Service) NotifyAutoApprove(ctx context.Context, summary AutoApproveSummary) SendReport {

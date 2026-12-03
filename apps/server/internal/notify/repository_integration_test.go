@@ -135,14 +135,15 @@ func TestRepositoryDigestAndAlerts(t *testing.T) {
 		bson.M{"_id": "pr-1", "namespace": nil, "status": "PENDING"},
 		bson.M{"_id": "pr-bt", "namespace": "backtest:s1", "status": "PENDING"},
 	})
-	// Scraper runs: FACEBOOK AUTH_REQUIRED, NEWS healthy.
+	// Scraper runs: facebook AUTH_REQUIRED (100 posts), news healthy (200 posts in last 24h, 150 prev 24h).
 	_, _ = db.Collection(scraperRunsCollection).InsertMany(ctx, []any{
-		bson.M{"_id": "sc-fb", "source": "FACEBOOK", "status": "COMPLETED", "health_status": "AUTH_REQUIRED", "requested_at": now, "updated_at": now},
-		bson.M{"_id": "sc-news", "source": "NEWS", "status": "COMPLETED", "health_status": "HEALTHY", "requested_at": now, "updated_at": now},
+		bson.M{"_id": "sc-fb", "source": "facebook", "status": "COMPLETED", "health_status": "AUTH_REQUIRED", "requested_at": now.Add(-1 * time.Hour), "updated_at": now, "counts": bson.M{"items_published": int64(100)}},
+		bson.M{"_id": "sc-news", "source": "news", "status": "COMPLETED", "health_status": "HEALTHY", "requested_at": now.Add(-2 * time.Hour), "updated_at": now, "counts": bson.M{"items_published": int64(200)}},
+		bson.M{"_id": "sc-news-prev", "source": "news", "status": "COMPLETED", "health_status": "HEALTHY", "requested_at": now.Add(-30 * time.Hour), "updated_at": now.Add(-30 * time.Hour), "counts": bson.M{"items_published": int64(150)}},
 	})
 	// Backup run failed.
 	_, _ = db.Collection(backupRunsCollection).InsertOne(ctx, bson.M{
-		"_id": "bk-1", "status": "FAILED", "updated_at": now, "error": bson.M{"code": "RCLONE", "message": "Drive token expired"},
+		"_id": "bk-1", "status": "FAILED", "created_at": now, "updated_at": now, "error": bson.M{"code": "RCLONE", "message": "Drive token expired"},
 	})
 
 	digest, err := repo.BuildDigest(ctx, now)
@@ -155,8 +156,11 @@ func TestRepositoryDigestAndAlerts(t *testing.T) {
 	if digest.ActiveKeywords != 1 || digest.ActivatedKeywords24h != 1 || digest.ArchivedKeywords24h != 1 || digest.PendingProposals != 1 {
 		t.Fatalf("unexpected keyword/proposal counts: %+v", digest)
 	}
-	if len(digest.ScraperIssues) != 1 || digest.ScraperIssues[0].Source != "FACEBOOK" {
-		t.Fatalf("unexpected scraper issues: %+v", digest.ScraperIssues)
+	if digest.PostsLast24h != 300 || digest.PostsPrev24h != 150 || len(digest.Scrapers) != 2 || digest.Scrapers[0].Source != "facebook" || digest.Scrapers[0].LatestHealth != "AUTH_REQUIRED" {
+		t.Fatalf("unexpected scraper digest: %+v", digest)
+	}
+	if digest.LatestBackupStatus != "FAILED" {
+		t.Fatalf("expected latest backup status FAILED, got %q", digest.LatestBackupStatus)
 	}
 
 	if alert, err := repo.GetPipelineFailure(ctx, "bt-fail"); err != nil || alert != nil {

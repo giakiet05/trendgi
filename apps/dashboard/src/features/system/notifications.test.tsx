@@ -35,6 +35,7 @@ const apiMock = {
   settings: vi.fn<() => Promise<NotificationSettings>>(),
   updateSettings: vi.fn<(rev: number, input: unknown) => Promise<NotificationSettings>>(),
   sendTest: vi.fn<() => Promise<NotificationSendReport>>(),
+  sendDigest: vi.fn<() => Promise<NotificationSendReport>>(),
 };
 
 let mockIsAdmin = true;
@@ -76,6 +77,12 @@ describe('NotificationsPage', () => {
       results: [
         { channel: 'email', status: 'sent', recipients: 1 },
         { channel: 'telegram', status: 'skipped', recipients: 0, error: 'channel disabled' },
+      ],
+    });
+    apiMock.sendDigest.mockReset().mockResolvedValue({
+      sent_at: '2026-12-03T02:01:00Z',
+      results: [
+        { channel: 'email', status: 'sent', recipients: 1 },
       ],
     });
   });

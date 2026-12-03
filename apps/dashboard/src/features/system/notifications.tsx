@@ -135,6 +135,14 @@ export function NotificationsPage() {
     },
   });
 
+  const sendDigest = useMutation({
+    mutationFn: () => notifyApi(mode).sendDigest(),
+    onSuccess: report => {
+      setTestReport(report);
+      void client.invalidateQueries({ queryKey });
+    },
+  });
+
   if (mode === 'demo') {
     return <>
       <PageHeading title="Notifications" description="Email (SMTP) and Telegram notifications for operational alerts, auto-approved keywords and scheduled digests."/>
@@ -190,14 +198,24 @@ export function NotificationsPage() {
       title="Notifications"
       description="Deliver auto-approve summaries, operational failure alerts and scheduled status digests over Email (SMTP) and Telegram. Credentials stay in server environment variables."
       action={isAdmin && data && (
-        <Button
-          variant="secondary"
-          busy={sendTest.isPending}
-          disabled={save.isPending}
-          onClick={() => { setTestReport(null); sendTest.mutate(); }}
-        >
-          <Send size={15}/>Send test
-        </Button>
+        <div className="row-actions">
+          <Button
+            variant="secondary"
+            busy={sendDigest.isPending}
+            disabled={save.isPending || sendTest.isPending}
+            onClick={() => { setTestReport(null); sendDigest.mutate(); }}
+          >
+            <Send size={15}/>Send digest now
+          </Button>
+          <Button
+            variant="secondary"
+            busy={sendTest.isPending}
+            disabled={save.isPending || sendDigest.isPending}
+            onClick={() => { setTestReport(null); sendTest.mutate(); }}
+          >
+            <Send size={15}/>Send test
+          </Button>
+        </div>
       )}
     />
 
@@ -338,7 +356,7 @@ export function NotificationsPage() {
         <div className="detail-pair"><span>Last digest slot</span><span>{data.last_digest_slot ? date(data.last_digest_slot) : 'None yet'}</span></div>
         <div className="detail-pair"><span>Last error</span><span>{data.last_error ? `${data.last_error}${data.last_error_at ? ` (${date(data.last_error_at)})` : ''}` : 'None'}</span></div>
 
-        <ErrorBox error={sendTest.error}/>
+        <ErrorBox error={sendTest.error ?? sendDigest.error}/>
         {testReport && (
           <div className="stack-list" role="status" aria-label="Test notification results">
             {testReport.results.map(item => (

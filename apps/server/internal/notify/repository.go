@@ -227,12 +227,21 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 	now = now.UTC()
 	since24h := now.Add(-24 * time.Hour)
 	summary := DigestSummary{
-		GeneratedAt:   now,
-		TopTrends:     []DigestTopicTrend{},
-		ScraperIssues: []DigestScraperIssue{},
+		GeneratedAt: now,
+		Scrapers:    []DigestScraperActivity{},
+		TopTrends:   []DigestTopicTrend{},
 	}
 
-	// 1. Latest live pipeline run.
+	// 1. Scrapers: 24h vs previous 24h posts and per-source run/health summary.
+	posts24h, postsPrev24h, scrapers, err := r.scraperDigest(ctx, now)
+	if err != nil {
+		return DigestSummary{}, err
+	}
+	summary.PostsLast24h = posts24h
+	summary.PostsPrev24h = postsPrev24h
+	summary.Scrapers = scrapers
+
+	// 2. Latest live pipeline run.
 	var latestRun struct {
 		ID          string     `bson:"_id"`
 		Status      string     `bson:"status"`
@@ -240,7 +249,7 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 		StartedAt   *time.Time `bson:"started_at"`
 		FinishedAt  *time.Time `bson:"finished_at"`
 	}
-	err := r.database.Collection(pipelineRunsCollection).FindOne(
+	err = r.database.Collection(pipelineRunsCollection).FindOne(
 		ctx,
 		bson.M{"namespace": nil},
 		options.FindOne().SetSort(bson.D{{Key: "requested_at", Value: -1}}),
@@ -260,7 +269,7 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 		summary.LatestRunAt = &at
 	}
 
-	// 2. Active live topics.
+	// 3. Active live topics.
 	activeTopics, err := r.database.Collection(topicsCollection).CountDocuments(ctx, bson.M{
 		"namespace":        nil,
 		"hidden":           nil,
@@ -271,7 +280,7 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 	}
 	summary.ActiveTopics = activeTopics
 
-	// 3. Live open trends and top 5.
+	// 4. Live open trends and top 5.
 	trendCursor, err := r.database.Collection(trendsCollection).Find(
 		ctx,
 		bson.M{
@@ -306,7 +315,7 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 		}
 	}
 
-	// 4. Keywords & pending live proposals.
+	// 5. Keywords & pending live proposals.
 	kwColl := r.database.Collection(keywordsCollection)
 	if summary.ActiveKeywords, err = kwColl.CountDocuments(ctx, bson.M{"is_active": true}); err != nil {
 		return DigestSummary{}, classifyMongoError(ctx, "count active keywords", err)
@@ -324,18 +333,56 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 		return DigestSummary{}, classifyMongoError(ctx, "count pending proposals", err)
 	}
 
-	// 5. Latest run per scraper source; report failures or degraded/auth-required health.
-	issues, err := r.latestScraperIssues(ctx)
-	if err != nil {
-		return DigestSummary{}, err
+	// 6. Latest backup run (optional).
+	var latestBackup struct {
+		Status     string     `bson:"status"`
+		CreatedAt  time.Time  `bson:"created_at"`
+		FinishedAt *time.Time `bson:"finished_at"`
+		UpdatedAt  time.Time  `bson:"updated_at"`
 	}
-	summary.ScraperIssues = issues
+	err = r.database.Collection(backupRunsCollection).FindOne(
+		ctx,
+		bson.M{},
+		options.FindOne().SetSort(bson.D{{Key: "created_at", Value: -1}, {Key: "updated_at", Value: -1}}),
+	).Decode(&latestBackup)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return DigestSummary{}, classifyMongoError(ctx, "read latest backup run", err)
+	}
+	if err == nil {
+		summary.LatestBackupStatus = latestBackup.Status
+		at := latestBackup.UpdatedAt.UTC()
+		if latestBackup.FinishedAt != nil {
+			at = latestBackup.FinishedAt.UTC()
+		} else if !latestBackup.CreatedAt.IsZero() {
+			at = latestBackup.CreatedAt.UTC()
+		}
+		summary.LatestBackupAt = &at
+	}
+
 	return summary, nil
 }
 
-// latestScraperIssues checks the most recent run of each scraper source for failure or health issues.
-func (r *Repository) latestScraperIssues(ctx context.Context) ([]DigestScraperIssue, error) {
-	pipeline := mongo.Pipeline{
+// scraperDigest aggregates 48h scraper activity (posts 24h vs previous 24h) and latest health per known source.
+func (r *Repository) scraperDigest(ctx context.Context, now time.Time) (int64, int64, []DigestScraperActivity, error) {
+	since24h := now.Add(-24 * time.Hour)
+	since48h := now.Add(-48 * time.Hour)
+
+	bySource := map[string]*DigestScraperActivity{}
+	ensure := func(src string) *DigestScraperActivity {
+		key := strings.ToLower(strings.TrimSpace(src))
+		if key == "" {
+			return nil
+		}
+		if existing, ok := bySource[key]; ok {
+			return existing
+		}
+		entry := &DigestScraperActivity{Source: key}
+		bySource[key] = entry
+		return entry
+	}
+
+	// Latest run per source across history (also populates the set of active sources).
+	latestPipeline := mongo.Pipeline{
 		{{Key: "$sort", Value: bson.D{{Key: "requested_at", Value: -1}}}},
 		{{Key: "$group", Value: bson.M{
 			"_id":           "$source",
@@ -344,11 +391,11 @@ func (r *Repository) latestScraperIssues(ctx context.Context) ([]DigestScraperIs
 			"error":         bson.M{"$first": "$error"},
 		}}},
 	}
-	cursor, err := r.database.Collection(scraperRunsCollection).Aggregate(ctx, pipeline)
+	latestCursor, err := r.database.Collection(scraperRunsCollection).Aggregate(ctx, latestPipeline)
 	if err != nil {
-		return nil, classifyMongoError(ctx, "aggregate scraper status", err)
+		return 0, 0, nil, classifyMongoError(ctx, "aggregate scraper latest status", err)
 	}
-	var rows []struct {
+	var latestRows []struct {
 		Source string  `bson:"_id"`
 		Status string  `bson:"status"`
 		Health *string `bson:"health_status"`
@@ -357,36 +404,73 @@ func (r *Repository) latestScraperIssues(ctx context.Context) ([]DigestScraperIs
 			Message string `bson:"message"`
 		} `bson:"error"`
 	}
-	if err := cursor.All(ctx, &rows); err != nil {
-		return nil, classifyMongoError(ctx, "decode scraper status", err)
+	if err := latestCursor.All(ctx, &latestRows); err != nil {
+		return 0, 0, nil, classifyMongoError(ctx, "decode scraper latest status", err)
 	}
-	issues := make([]DigestScraperIssue, 0)
-	for _, row := range rows {
-		health := ""
-		if row.Health != nil {
-			health = *row.Health
-		}
-		badStatus := row.Status == "FAILED" || row.Status == "UNKNOWN"
-		badHealth := health == "AUTH_REQUIRED" || health == "UNHEALTHY" || health == "DEGRADED"
-		if !badStatus && !badHealth {
+	for _, row := range latestRows {
+		entry := ensure(row.Source)
+		if entry == nil {
 			continue
 		}
-		msg := ""
+		entry.LatestStatus = row.Status
+		if row.Health != nil {
+			entry.LatestHealth = *row.Health
+		}
 		if row.Error != nil {
-			msg = strings.TrimSpace(row.Error.Message)
+			msg := strings.TrimSpace(row.Error.Message)
 			if msg == "" {
 				msg = row.Error.Code
 			}
+			entry.Message = msg
 		}
-		issues = append(issues, DigestScraperIssue{
-			Source:  row.Source,
-			Status:  row.Status,
-			Health:  health,
-			Message: msg,
-		})
 	}
-	sort.Slice(issues, func(i, j int) bool { return issues[i].Source < issues[j].Source })
-	return issues, nil
+
+	// Runs in the last 48h to count posts and runs per 24h window.
+	recentCursor, err := r.database.Collection(scraperRunsCollection).Find(
+		ctx,
+		bson.M{"requested_at": bson.M{"$gte": since48h}},
+	)
+	if err != nil {
+		return 0, 0, nil, classifyMongoError(ctx, "list recent scraper runs", err)
+	}
+	var recentRows []struct {
+		Source      string     `bson:"source"`
+		Status      string     `bson:"status"`
+		RequestedAt time.Time  `bson:"requested_at"`
+		StartedAt   *time.Time `bson:"started_at"`
+		Counts      struct {
+			ItemsPublished int64 `bson:"items_published"`
+		} `bson:"counts"`
+	}
+	if err := recentCursor.All(ctx, &recentRows); err != nil {
+		return 0, 0, nil, classifyMongoError(ctx, "decode recent scraper runs", err)
+	}
+	var posts24h, postsPrev24h int64
+	for _, row := range recentRows {
+		refTime := row.RequestedAt
+		if row.StartedAt != nil {
+			refTime = *row.StartedAt
+		}
+		if !refTime.Before(since24h) {
+			posts24h += row.Counts.ItemsPublished
+			if entry := ensure(row.Source); entry != nil {
+				entry.Posts24h += row.Counts.ItemsPublished
+				entry.Runs24h++
+				if row.Status == "FAILED" || row.Status == "UNKNOWN" {
+					entry.FailedRuns24h++
+				}
+			}
+		} else if !refTime.Before(since48h) {
+			postsPrev24h += row.Counts.ItemsPublished
+		}
+	}
+
+	out := make([]DigestScraperActivity, 0, len(bySource))
+	for _, entry := range bySource {
+		out = append(out, *entry)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Source < out[j].Source })
+	return posts24h, postsPrev24h, out, nil
 }
 
 // GetPipelineFailure returns alert details for a live failed/unknown pipeline run, or nil if ignored.

@@ -15,6 +15,7 @@ type Operations interface {
 	GetSettings(ctx context.Context) (SettingsView, error)
 	UpdateSettings(ctx context.Context, expectedRevision int64, update SettingsUpdate) (SettingsView, error)
 	SendTest(ctx context.Context) (SendReport, error)
+	SendDigestNow(ctx context.Context) (SendReport, error)
 }
 
 // Handler serves notification management routes under `/api/v1/admin/notifications`.
@@ -44,6 +45,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	group.GET("/settings", h.getSettings)
 	group.PUT("/settings", h.updateSettings)
 	group.POST("/test", h.sendTest)
+	group.POST("/digest", h.sendDigestNow)
 	return nil
 }
 
@@ -85,6 +87,11 @@ func (h *Handler) updateSettings(c *gin.Context) {
 
 func (h *Handler) sendTest(c *gin.Context) {
 	report, err := h.ops.SendTest(c.Request.Context())
+	h.respond(c, http.StatusOK, report, err)
+}
+
+func (h *Handler) sendDigestNow(c *gin.Context) {
+	report, err := h.ops.SendDigestNow(c.Request.Context())
 	h.respond(c, http.StatusOK, report, err)
 }
 
