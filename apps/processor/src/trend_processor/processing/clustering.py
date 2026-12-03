@@ -335,6 +335,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
             build_run_features,
             valley_carve_cluster,
         )
+        from trend_processor.processing.story_fragments import merge_repeated_story_fragments
 
         vc_cfg = ValleyCarveConfig()
         features = build_run_features(embeddings, texts, tokens, min_df=vc_cfg.min_df, max_df=vc_cfg.max_df,
@@ -344,6 +345,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
                                      snn_power=vc_cfg.snn_power, block_size=vc_cfg.block_size)
         phase_done("graph")
         labels = valley_carve_cluster(adj, features, seed=params.seed, config=vc_cfg)
+        labels = merge_repeated_story_fragments(labels, features, texts)
         phase_done("valley_carve")
         result = describe(texts, embeddings, labels, params, tokens)
         phase_done("keywords")

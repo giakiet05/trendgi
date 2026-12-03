@@ -1,0 +1,325 @@
+{
+  "scope": "Historical score-first research merge and unchanged SmartMatch; observation hooks on runs 30/31.",
+  "anchor_priority": "closest",
+  "merger_reconstruction": "Select the rejected or accepted ranking through the research helper's explicit argument.",
+  "runs": {
+    "30": {
+      "evaluated_at": "2026-10-28T05:00:00+00:00",
+      "raw_groups": {
+        "1": {
+          "size": 895,
+          "reviewed_labels": {
+            "organ_donation": 816,
+            "noise": 40,
+            "unlabeled": 39
+          },
+          "family151_hits": 1,
+          "duplicate_share": 0.018994413407821265,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ],
+          "after_label": 1
+        }
+      },
+      "merged_groups": {
+        "1": {
+          "size": 895,
+          "reviewed_labels": {
+            "organ_donation": 816,
+            "noise": 40,
+            "unlabeled": 39
+          },
+          "family151_hits": 1,
+          "duplicate_share": 0.018994413407821265,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ]
+        }
+      },
+      "eligible_anchor_pairs": [],
+      "matching_input_clusters": {
+        "1": {
+          "size": 895,
+          "reviewed_labels": {
+            "organ_donation": 816,
+            "noise": 40,
+            "unlabeled": 39
+          },
+          "family151_hits": 1,
+          "duplicate_share": 0.018994413407821265,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ]
+        }
+      },
+      "previous_topics": {
+        "7751ff5d-7e3e-5ef9-9015-599dad91ce73": {
+          "size": 293,
+          "reviewed_labels": {
+            "noise": 44,
+            "france_unrest": 236,
+            "unlabeled": 10,
+            "organ_donation": 3
+          },
+          "family151_hits": 0,
+          "duplicate_share": 0.010238907849829393,
+          "samples": [
+            "ủa là sao? mà sao bài do thái? mà sao ủng hộ israel là sao?",
+            "Người Palestine cầm cờ biểu tình ở Mỹ, Canada, Anh, Pháp, Bỉ… không phải họ đấu tranh đòi tự do cho Palestine. Họ cùng chung một mục đích : Biến Mỹ , Canada, Anh, Pháp, Bỉ … trở thành Palestine. #bieu"
+          ]
+        },
+        "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99": {
+          "size": 864,
+          "reviewed_labels": {
+            "organ_donation": 782,
+            "noise": 44,
+            "unlabeled": 38
+          },
+          "family151_hits": 0,
+          "duplicate_share": 0.01851851851851849,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ]
+        }
+      },
+      "matching_choices": {
+        "1": {
+          "label": 1,
+          "topic_id": "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99",
+          "similarity": 0.9564245810055866,
+          "joined": false
+        }
+      },
+      "overlap_with_previous_topics": {
+        "1": {
+          "8c395c05-e4d4-5857-b71e-0e01c50fc129": 2,
+          "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99": 856,
+          "6bb03987-9888-5a7c-8dcf-69526f123586": 1
+        }
+      },
+      "guard_movements": {
+        "1": {}
+      },
+      "final_topics": {
+        "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99": {
+          "size": 895,
+          "reviewed_labels": {
+            "organ_donation": 816,
+            "noise": 40,
+            "unlabeled": 39
+          },
+          "family151_hits": 1,
+          "duplicate_share": 0.018994413407821265,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ]
+        }
+      }
+    },
+    "31": {
+      "evaluated_at": "2026-10-28T11:00:00+00:00",
+      "raw_groups": {
+        "1": {
+          "size": 921,
+          "reviewed_labels": {
+            "organ_donation": 838,
+            "noise": 42,
+            "unlabeled": 41
+          },
+          "family151_hits": 0,
+          "duplicate_share": 0.02931596091205213,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ],
+          "after_label": 1
+        },
+        "34": {
+          "size": 27,
+          "reviewed_labels": {
+            "organ_donation": 22,
+            "noise": 4,
+            "unlabeled": 1
+          },
+          "family151_hits": 0,
+          "duplicate_share": 0.37037037037037035,
+          "samples": [
+            "hiến tạng\n(HIẾN TẠNG - hãy tìm hiểu thật kỹ)\n👉 Người chưa thành niên có thể hiến mô khi còn sống! Theo Điều 12 của dự thảo được báo chí dẫn lại: - Người từ 15 đến dưới 18 tuổi có thể hiến mô tái sinh ",
+            "Điều mà dự thảo đề xuất cho phép là hiến một số loại mô có khả năng tái sinh, chẳng hạn tế bào gốc tạo máu, trong những trường hợp đặc biệt để điều trị cho người thân khi không có người hiến trưởng th"
+          ],
+          "after_label": 34
+        },
+        "35": {
+          "size": 27,
+          "reviewed_labels": {
+            "organ_donation": 27
+          },
+          "family151_hits": 20,
+          "duplicate_share": 0.6666666666666667,
+          "samples": [
+            "Việc hiến phải đáp ứng các điều kiện về sức khỏe, được tư vấn độc lập, có sự đồng ý của cả người chưa thành niên và người đại diện. Như vậy, hiến mô tái sinh hoàn toàn không đồng nghĩa với việc lấy đi",
+            "Việc hiến phải đáp ứng các điều kiện về sức khỏe, được tư vấn độc lập, có sự đồng ý của cả người chưa thành niên và người đại diện. Như vậy, hiến mô tái sinh hoàn toàn không đồng nghĩa với việc lấy đi"
+          ],
+          "after_label": 34
+        }
+      },
+      "merged_groups": {
+        "1": {
+          "size": 921,
+          "reviewed_labels": {
+            "organ_donation": 838,
+            "noise": 42,
+            "unlabeled": 41
+          },
+          "family151_hits": 0,
+          "duplicate_share": 0.02931596091205213,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ]
+        },
+        "34": {
+          "size": 54,
+          "reviewed_labels": {
+            "organ_donation": 49,
+            "noise": 4,
+            "unlabeled": 1
+          },
+          "family151_hits": 20,
+          "duplicate_share": 0.5185185185185186,
+          "samples": [
+            "hiến tạng\n(HIẾN TẠNG - hãy tìm hiểu thật kỹ)\n👉 Người chưa thành niên có thể hiến mô khi còn sống! Theo Điều 12 của dự thảo được báo chí dẫn lại: - Người từ 15 đến dưới 18 tuổi có thể hiến mô tái sinh ",
+            "Việc hiến phải đáp ứng các điều kiện về sức khỏe, được tư vấn độc lập, có sự đồng ý của cả người chưa thành niên và người đại diện. Như vậy, hiến mô tái sinh hoàn toàn không đồng nghĩa với việc lấy đi"
+          ]
+        }
+      },
+      "eligible_anchor_pairs": [
+        {
+          "satellite_label": 35,
+          "satellite_size": 27,
+          "anchor_label": 1,
+          "anchor_size": 921,
+          "centered_cos": 0.8531658053398132,
+          "lex_cos": 0.2829453647136688
+        },
+        {
+          "satellite_label": 35,
+          "satellite_size": 27,
+          "anchor_label": 34,
+          "anchor_size": 27,
+          "centered_cos": 0.9222311973571777,
+          "lex_cos": 0.2997828722000122
+        }
+      ],
+      "matching_input_clusters": {
+        "1": {
+          "size": 921,
+          "reviewed_labels": {
+            "organ_donation": 838,
+            "noise": 42,
+            "unlabeled": 41
+          },
+          "family151_hits": 0,
+          "duplicate_share": 0.02931596091205213,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ]
+        },
+        "27": {
+          "size": 54,
+          "reviewed_labels": {
+            "organ_donation": 49,
+            "noise": 4,
+            "unlabeled": 1
+          },
+          "family151_hits": 20,
+          "duplicate_share": 0.5185185185185186,
+          "samples": [
+            "hiến tạng\n(HIẾN TẠNG - hãy tìm hiểu thật kỹ)\n👉 Người chưa thành niên có thể hiến mô khi còn sống! Theo Điều 12 của dự thảo được báo chí dẫn lại: - Người từ 15 đến dưới 18 tuổi có thể hiến mô tái sinh ",
+            "Việc hiến phải đáp ứng các điều kiện về sức khỏe, được tư vấn độc lập, có sự đồng ý của cả người chưa thành niên và người đại diện. Như vậy, hiến mô tái sinh hoàn toàn không đồng nghĩa với việc lấy đi"
+          ]
+        }
+      },
+      "previous_topics": {
+        "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99": {
+          "size": 895,
+          "reviewed_labels": {
+            "organ_donation": 816,
+            "noise": 40,
+            "unlabeled": 39
+          },
+          "family151_hits": 1,
+          "duplicate_share": 0.018994413407821265,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ]
+        }
+      },
+      "matching_choices": {
+        "1": {
+          "label": 1,
+          "topic_id": "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99",
+          "similarity": 0.9391965255157437,
+          "joined": false
+        },
+        "27": {
+          "label": 27,
+          "topic_id": "43a53acb-57ea-5983-9ab0-c455c8bca4b7",
+          "similarity": null,
+          "joined": false
+        }
+      },
+      "overlap_with_previous_topics": {
+        "1": {
+          "8c395c05-e4d4-5857-b71e-0e01c50fc129": 1,
+          "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99": 865,
+          "64462ac2-e148-5384-9109-ec42ea982dc2": 2
+        },
+        "27": {
+          "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99": 22
+        }
+      },
+      "guard_movements": {
+        "1": {},
+        "27": {}
+      },
+      "final_topics": {
+        "8d6ec0dd-ce3c-5b82-ae4e-180b51ebbb99": {
+          "size": 921,
+          "reviewed_labels": {
+            "organ_donation": 838,
+            "noise": 42,
+            "unlabeled": 41
+          },
+          "family151_hits": 0,
+          "duplicate_share": 0.02931596091205213,
+          "samples": [
+            "Đúng là t sinh ra trong gia đình êm ấm, em uốn cháu chắt đều được nuôi ăn học đầy đủ. Nhưng chúng nó cũng có bạn, học trò của bố mẹ t là trẻ dưới 15 tuổi cả, đồng nghiệp t gặp bệnh nhi hàng ngày, đủ đ",
+            "hiến tạng\n❇️CHUYỆN HIẾN TẠNG - GHÉP TẠNG — mới chỉ được Ủy ban Văn hóa và Xã hội của Quốc hội (cơ quan chịu trách nhiệm kiểm tra, phản biện dự luật) đối với đề xuất của Chính phủ - ĐỒNG Ý về mặt chủ t"
+          ]
+        },
+        "43a53acb-57ea-5983-9ab0-c455c8bca4b7": {
+          "size": 54,
+          "reviewed_labels": {
+            "organ_donation": 49,
+            "noise": 4,
+            "unlabeled": 1
+          },
+          "family151_hits": 20,
+          "duplicate_share": 0.5185185185185186,
+          "samples": [
+            "hiến tạng\n(HIẾN TẠNG - hãy tìm hiểu thật kỹ)\n👉 Người chưa thành niên có thể hiến mô khi còn sống! Theo Điều 12 của dự thảo được báo chí dẫn lại: - Người từ 15 đến dưới 18 tuổi có thể hiến mô tái sinh ",
+            "Việc hiến phải đáp ứng các điều kiện về sức khỏe, được tư vấn độc lập, có sự đồng ý của cả người chưa thành niên và người đại diện. Như vậy, hiến mô tái sinh hoàn toàn không đồng nghĩa với việc lấy đi"
+          ]
+        }
+      }
+    }
+  }
+}

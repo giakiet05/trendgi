@@ -1,0 +1,3871 @@
+{
+  "baseline_commit": "959e277",
+  "baseline_module_sha256": "2aef88e6d5fd5e6b4d21ee2c8ff8d8398d03735824845f45ee36f06563b8e592",
+  "config": {
+    "k": 20,
+    "lexical_weight": 0.35,
+    "sim_min": 0.35,
+    "graph_mode": "snn",
+    "snn_power": 1.0,
+    "block_size": 512,
+    "min_df": 3,
+    "max_df": 0.35,
+    "max_features": 30000,
+    "coarse_res": 0.8,
+    "coarse_merge_emb": 0.82,
+    "coarse_merge_lex": 0.48,
+    "coarse_merge_cond": 0.01,
+    "sub_gamma_cpm": 0.02,
+    "sub_min_micro": 8,
+    "sub_merge_cond": 0.1,
+    "sub_merge_emb": 0.62,
+    "sub_merge_lex": 0.22,
+    "min_sub_size": 18,
+    "max_carve_share": 0.8,
+    "min_sub_cohesion": 0.81,
+    "max_cond_r": 0.07,
+    "max_emb_r": 0.88,
+    "max_lex_r": 0.48,
+    "min_coarse_keep": 75,
+    "min_coarse_cohesion": 0.58,
+    "keep_remainder_min_size": 60,
+    "min_remainder_cohesion": 0.45
+  },
+  "corpus_documents": 34131,
+  "duplicate_summary": {
+    "unique_normalized_texts": 33490,
+    "documents_in_exact_duplicate_groups": 995,
+    "groups_ge_20": 3
+  },
+  "matched_families": {
+    "151c68d5": 23,
+    "98aead66": 14,
+    "1a5cb99b": 83
+  },
+  "seconds": 38.19,
+  "exact_duplicate_normalization": "Unicode NFC, whitespace collapse, strip, casefold",
+  "family_summary": {
+    "151c68d5": {
+      "runs_present": 29,
+      "runs_dominantly_in_main": 1,
+      "runs_separate": 28,
+      "runs_dominantly_outlier": 0,
+      "centered_cos_range_when_separate": [
+        0.8503804206848145,
+        0.8728477358818054
+      ],
+      "lex_cos_range_when_separate": [
+        0.27445757389068604,
+        0.3931814730167389
+      ],
+      "cluster_duplicate_share_range_when_separate": [
+        0.5185185185185186,
+        0.7307692307692308
+      ],
+      "exact_largest_group_share_range": [
+        0.8636363636363636,
+        1.0
+      ],
+      "trace": [
+        {
+          "run_index": 30,
+          "evaluated_at": "2026-10-28T05:00:00+00:00",
+          "hits": 1,
+          "dominant_label": 1,
+          "dominant_hits": 1,
+          "dominant_cluster_size": 896,
+          "main_cluster_size": 896,
+          "same_as_main": true,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "largest_exact_text_share": 1.0,
+          "raw_pair_fraction_ge_0985": null,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.0189732142857143,
+          "cluster_largest_duplicate_family_share": 0.0078125
+        },
+        {
+          "run_index": 31,
+          "evaluated_at": "2026-10-28T11:00:00+00:00",
+          "hits": 20,
+          "dominant_label": 32,
+          "dominant_hits": 20,
+          "dominant_cluster_size": 54,
+          "main_cluster_size": 921,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.95,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": "stage1_coarse_cluster_kept_whole",
+          "cluster_duplicate_share": 0.5185185185185186,
+          "cluster_largest_duplicate_family_share": 0.35185185185185186,
+          "centered_cos": 0.8676584362983704,
+          "lex_cos": 0.3931814730167389
+        },
+        {
+          "run_index": 32,
+          "evaluated_at": "2026-10-28T17:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 35,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 954,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8524519205093384,
+          "lex_cos": 0.28618526458740234
+        },
+        {
+          "run_index": 33,
+          "evaluated_at": "2026-10-28T23:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 37,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 27,
+          "main_cluster_size": 933,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7037037037037037,
+          "cluster_largest_duplicate_family_share": 0.7407407407407407,
+          "centered_cos": 0.8503804206848145,
+          "lex_cos": 0.27445757389068604
+        },
+        {
+          "run_index": 34,
+          "evaluated_at": "2026-10-29T05:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 36,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 895,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8564763069152832,
+          "lex_cos": 0.29419875144958496
+        },
+        {
+          "run_index": 35,
+          "evaluated_at": "2026-10-29T11:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 36,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 27,
+          "main_cluster_size": 861,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7037037037037037,
+          "cluster_largest_duplicate_family_share": 0.7407407407407407,
+          "centered_cos": 0.856340765953064,
+          "lex_cos": 0.2861328125
+        },
+        {
+          "run_index": 36,
+          "evaluated_at": "2026-10-29T17:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 42,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 27,
+          "main_cluster_size": 830,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7037037037037037,
+          "cluster_largest_duplicate_family_share": 0.7407407407407407,
+          "centered_cos": 0.8593605160713196,
+          "lex_cos": 0.28964096307754517
+        },
+        {
+          "run_index": 37,
+          "evaluated_at": "2026-10-29T23:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 41,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 817,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8621444702148438,
+          "lex_cos": 0.2972661852836609
+        },
+        {
+          "run_index": 38,
+          "evaluated_at": "2026-10-30T05:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 45,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 31,
+          "main_cluster_size": 795,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6129032258064516,
+          "cluster_largest_duplicate_family_share": 0.6451612903225806,
+          "centered_cos": 0.8718802332878113,
+          "lex_cos": 0.32129132747650146
+        },
+        {
+          "run_index": 39,
+          "evaluated_at": "2026-10-30T11:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 44,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 30,
+          "main_cluster_size": 794,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6333333333333333,
+          "cluster_largest_duplicate_family_share": 0.6666666666666666,
+          "centered_cos": 0.8665592670440674,
+          "lex_cos": 0.31669026613235474
+        },
+        {
+          "run_index": 40,
+          "evaluated_at": "2026-10-30T17:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 51,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 799,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8643619418144226,
+          "lex_cos": 0.30923300981521606
+        },
+        {
+          "run_index": 41,
+          "evaluated_at": "2026-10-30T23:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 46,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 806,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8646752834320068,
+          "lex_cos": 0.3107376992702484
+        },
+        {
+          "run_index": 42,
+          "evaluated_at": "2026-10-31T05:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 49,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 29,
+          "main_cluster_size": 813,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6551724137931034,
+          "cluster_largest_duplicate_family_share": 0.6896551724137931,
+          "centered_cos": 0.8686212301254272,
+          "lex_cos": 0.320542573928833
+        },
+        {
+          "run_index": 43,
+          "evaluated_at": "2026-10-31T11:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 48,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 30,
+          "main_cluster_size": 846,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6333333333333333,
+          "cluster_largest_duplicate_family_share": 0.6666666666666666,
+          "centered_cos": 0.8700356483459473,
+          "lex_cos": 0.33053430914878845
+        },
+        {
+          "run_index": 44,
+          "evaluated_at": "2026-10-31T17:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 49,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 30,
+          "main_cluster_size": 830,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6333333333333333,
+          "cluster_largest_duplicate_family_share": 0.6666666666666666,
+          "centered_cos": 0.8659834265708923,
+          "lex_cos": 0.33273014426231384
+        },
+        {
+          "run_index": 45,
+          "evaluated_at": "2026-10-31T23:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 46,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 29,
+          "main_cluster_size": 848,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6551724137931034,
+          "cluster_largest_duplicate_family_share": 0.6896551724137931,
+          "centered_cos": 0.8629814386367798,
+          "lex_cos": 0.3289404809474945
+        },
+        {
+          "run_index": 46,
+          "evaluated_at": "2026-11-01T05:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 51,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 29,
+          "main_cluster_size": 868,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6551724137931034,
+          "cluster_largest_duplicate_family_share": 0.6896551724137931,
+          "centered_cos": 0.8636460304260254,
+          "lex_cos": 0.324246346950531
+        },
+        {
+          "run_index": 47,
+          "evaluated_at": "2026-11-01T11:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 50,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 892,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8595835566520691,
+          "lex_cos": 0.3141328990459442
+        },
+        {
+          "run_index": 48,
+          "evaluated_at": "2026-11-01T17:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 43,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 29,
+          "main_cluster_size": 1004,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6551724137931034,
+          "cluster_largest_duplicate_family_share": 0.6896551724137931,
+          "centered_cos": 0.8728477358818054,
+          "lex_cos": 0.3353918194770813
+        },
+        {
+          "run_index": 49,
+          "evaluated_at": "2026-11-01T23:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 46,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 29,
+          "main_cluster_size": 997,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6551724137931034,
+          "cluster_largest_duplicate_family_share": 0.6896551724137931,
+          "centered_cos": 0.8663853406906128,
+          "lex_cos": 0.3252434730529785
+        },
+        {
+          "run_index": 50,
+          "evaluated_at": "2026-11-02T05:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 58,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 1130,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8652670383453369,
+          "lex_cos": 0.3273395299911499
+        },
+        {
+          "run_index": 51,
+          "evaluated_at": "2026-11-02T11:00:00+00:00",
+          "hits": 21,
+          "dominant_label": 56,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 1277,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.9523809523809523,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8667247295379639,
+          "lex_cos": 0.33763131499290466
+        },
+        {
+          "run_index": 52,
+          "evaluated_at": "2026-11-02T17:00:00+00:00",
+          "hits": 22,
+          "dominant_label": 65,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 28,
+          "main_cluster_size": 1389,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.9090909090909091,
+          "raw_pair_fraction_ge_0985": 0.9090909090909091,
+          "measured_origin": "stage1_coarse_cluster_kept_whole",
+          "cluster_duplicate_share": 0.6785714285714286,
+          "cluster_largest_duplicate_family_share": 0.7142857142857143,
+          "centered_cos": 0.8602992296218872,
+          "lex_cos": 0.34563735127449036
+        },
+        {
+          "run_index": 53,
+          "evaluated_at": "2026-11-02T23:00:00+00:00",
+          "hits": 22,
+          "dominant_label": 63,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 27,
+          "main_cluster_size": 1394,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.9090909090909091,
+          "raw_pair_fraction_ge_0985": 0.9090909090909091,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7037037037037037,
+          "cluster_largest_duplicate_family_share": 0.7407407407407407,
+          "centered_cos": 0.858004629611969,
+          "lex_cos": 0.3319520950317383
+        },
+        {
+          "run_index": 54,
+          "evaluated_at": "2026-11-03T05:00:00+00:00",
+          "hits": 22,
+          "dominant_label": 75,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 27,
+          "main_cluster_size": 1412,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.9090909090909091,
+          "raw_pair_fraction_ge_0985": 0.9090909090909091,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7037037037037037,
+          "cluster_largest_duplicate_family_share": 0.7407407407407407,
+          "centered_cos": 0.8608502149581909,
+          "lex_cos": 0.3395932912826538
+        },
+        {
+          "run_index": 55,
+          "evaluated_at": "2026-11-03T11:00:00+00:00",
+          "hits": 23,
+          "dominant_label": 85,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 27,
+          "main_cluster_size": 1423,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.8695652173913043,
+          "raw_pair_fraction_ge_0985": 0.83399209486166,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7037037037037037,
+          "cluster_largest_duplicate_family_share": 0.7407407407407407,
+          "centered_cos": 0.8549150824546814,
+          "lex_cos": 0.3371622562408447
+        },
+        {
+          "run_index": 56,
+          "evaluated_at": "2026-11-03T17:00:00+00:00",
+          "hits": 23,
+          "dominant_label": 89,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 26,
+          "main_cluster_size": 1496,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.8695652173913043,
+          "raw_pair_fraction_ge_0985": 0.83399209486166,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7307692307692308,
+          "cluster_largest_duplicate_family_share": 0.7692307692307693,
+          "centered_cos": 0.8532600402832031,
+          "lex_cos": 0.3380628824234009
+        },
+        {
+          "run_index": 57,
+          "evaluated_at": "2026-11-03T23:00:00+00:00",
+          "hits": 23,
+          "dominant_label": 98,
+          "dominant_hits": 21,
+          "dominant_cluster_size": 26,
+          "main_cluster_size": 1481,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.8695652173913043,
+          "raw_pair_fraction_ge_0985": 0.83399209486166,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7307692307692308,
+          "cluster_largest_duplicate_family_share": 0.7692307692307693,
+          "centered_cos": 0.8542496562004089,
+          "lex_cos": 0.3393557667732239
+        },
+        {
+          "run_index": 58,
+          "evaluated_at": "2026-11-04T05:00:00+00:00",
+          "hits": 22,
+          "dominant_label": 86,
+          "dominant_hits": 20,
+          "dominant_cluster_size": 25,
+          "main_cluster_size": 1457,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+          "largest_exact_text_share": 0.8636363636363636,
+          "raw_pair_fraction_ge_0985": 0.8268398268398268,
+          "measured_origin": "stage1_coarse_cluster_kept_whole",
+          "cluster_duplicate_share": 0.72,
+          "cluster_largest_duplicate_family_share": 0.76,
+          "centered_cos": 0.8538082838058472,
+          "lex_cos": 0.3413736820220947
+        }
+      ]
+    },
+    "98aead66": {
+      "runs_present": 29,
+      "runs_dominantly_in_main": 2,
+      "runs_separate": 21,
+      "runs_dominantly_outlier": 6,
+      "centered_cos_range_when_separate": [
+        0.8168588876724243,
+        0.8488855361938477
+      ],
+      "lex_cos_range_when_separate": [
+        0.3147009611129761,
+        0.3695693910121918
+      ],
+      "cluster_duplicate_share_range_when_separate": [
+        0.5714285714285714,
+        0.6666666666666667
+      ],
+      "exact_largest_group_share_range": [
+        0.9230769230769231,
+        1.0
+      ],
+      "trace": [
+        {
+          "run_index": 30,
+          "evaluated_at": "2026-10-28T05:00:00+00:00",
+          "hits": 1,
+          "dominant_label": 1,
+          "dominant_hits": 1,
+          "dominant_cluster_size": 896,
+          "main_cluster_size": 896,
+          "same_as_main": true,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "largest_exact_text_share": 1.0,
+          "raw_pair_fraction_ge_0985": null,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.0189732142857143,
+          "cluster_largest_duplicate_family_share": 0.0078125
+        },
+        {
+          "run_index": 31,
+          "evaluated_at": "2026-10-28T11:00:00+00:00",
+          "hits": 14,
+          "dominant_label": -1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": null,
+          "main_cluster_size": 921,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": null,
+          "cluster_largest_duplicate_family_share": null
+        },
+        {
+          "run_index": 32,
+          "evaluated_at": "2026-10-28T17:00:00+00:00",
+          "hits": 14,
+          "dominant_label": -1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": null,
+          "main_cluster_size": 954,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": null,
+          "cluster_largest_duplicate_family_share": null
+        },
+        {
+          "run_index": 33,
+          "evaluated_at": "2026-10-28T23:00:00+00:00",
+          "hits": 14,
+          "dominant_label": -1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": null,
+          "main_cluster_size": 933,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": null,
+          "cluster_largest_duplicate_family_share": null
+        },
+        {
+          "run_index": 34,
+          "evaluated_at": "2026-10-29T05:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 18,
+          "main_cluster_size": 895,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6666666666666667,
+          "cluster_largest_duplicate_family_share": 0.7222222222222222,
+          "centered_cos": 0.8291815519332886,
+          "lex_cos": 0.3423998951911926
+        },
+        {
+          "run_index": 35,
+          "evaluated_at": "2026-10-29T11:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 38,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 18,
+          "main_cluster_size": 861,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6666666666666667,
+          "cluster_largest_duplicate_family_share": 0.7222222222222222,
+          "centered_cos": 0.8268760442733765,
+          "lex_cos": 0.34628915786743164
+        },
+        {
+          "run_index": 36,
+          "evaluated_at": "2026-10-29T17:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 830,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8330796957015991,
+          "lex_cos": 0.3578146994113922
+        },
+        {
+          "run_index": 37,
+          "evaluated_at": "2026-10-29T23:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 817,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8348227739334106,
+          "lex_cos": 0.35920196771621704
+        },
+        {
+          "run_index": 38,
+          "evaluated_at": "2026-10-30T05:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 795,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8365688323974609,
+          "lex_cos": 0.3665277361869812
+        },
+        {
+          "run_index": 39,
+          "evaluated_at": "2026-10-30T11:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 20,
+          "main_cluster_size": 794,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6,
+          "cluster_largest_duplicate_family_share": 0.65,
+          "centered_cos": 0.8308515548706055,
+          "lex_cos": 0.3695693910121918
+        },
+        {
+          "run_index": 40,
+          "evaluated_at": "2026-10-30T17:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 14,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 799,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8213810920715332,
+          "lex_cos": 0.3447149395942688
+        },
+        {
+          "run_index": 41,
+          "evaluated_at": "2026-10-30T23:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 47,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 806,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8222382664680481,
+          "lex_cos": 0.3450857400894165
+        },
+        {
+          "run_index": 42,
+          "evaluated_at": "2026-10-31T05:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 813,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d71eee07-2831-55bc-9b3d-4e7163c1a29f",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.82387775182724,
+          "lex_cos": 0.34439167380332947
+        },
+        {
+          "run_index": 43,
+          "evaluated_at": "2026-10-31T11:00:00+00:00",
+          "hits": 14,
+          "dominant_label": -1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": null,
+          "main_cluster_size": 846,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": null,
+          "cluster_largest_duplicate_family_share": null
+        },
+        {
+          "run_index": 44,
+          "evaluated_at": "2026-10-31T17:00:00+00:00",
+          "hits": 14,
+          "dominant_label": -1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": null,
+          "main_cluster_size": 830,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": null,
+          "cluster_largest_duplicate_family_share": null
+        },
+        {
+          "run_index": 45,
+          "evaluated_at": "2026-10-31T23:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 2,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 848,
+          "main_cluster_size": 848,
+          "same_as_main": true,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.054245283018867885,
+          "cluster_largest_duplicate_family_share": 0.01768867924528302
+        },
+        {
+          "run_index": 46,
+          "evaluated_at": "2026-11-01T05:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 53,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 18,
+          "main_cluster_size": 868,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6666666666666667,
+          "cluster_largest_duplicate_family_share": 0.7222222222222222,
+          "centered_cos": 0.8168588876724243,
+          "lex_cos": 0.3447688817977905
+        },
+        {
+          "run_index": 47,
+          "evaluated_at": "2026-11-01T11:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 2,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 892,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8249460458755493,
+          "lex_cos": 0.35953471064567566
+        },
+        {
+          "run_index": 48,
+          "evaluated_at": "2026-11-01T17:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 44,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 1004,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8241242170333862,
+          "lex_cos": 0.3520914614200592
+        },
+        {
+          "run_index": 49,
+          "evaluated_at": "2026-11-01T23:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 18,
+          "main_cluster_size": 997,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6666666666666667,
+          "cluster_largest_duplicate_family_share": 0.7222222222222222,
+          "centered_cos": 0.8212271928787231,
+          "lex_cos": 0.3398281931877136
+        },
+        {
+          "run_index": 50,
+          "evaluated_at": "2026-11-02T05:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 1,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 18,
+          "main_cluster_size": 1130,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6666666666666667,
+          "cluster_largest_duplicate_family_share": 0.7222222222222222,
+          "centered_cos": 0.823917806148529,
+          "lex_cos": 0.32982903718948364
+        },
+        {
+          "run_index": 51,
+          "evaluated_at": "2026-11-02T11:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 34,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 1277,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8276960849761963,
+          "lex_cos": 0.3256603479385376
+        },
+        {
+          "run_index": 52,
+          "evaluated_at": "2026-11-02T17:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 52,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 18,
+          "main_cluster_size": 1389,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": "stage2_carved_from_another_coarse_cluster",
+          "cluster_duplicate_share": 0.6666666666666667,
+          "cluster_largest_duplicate_family_share": 0.7222222222222222,
+          "centered_cos": 0.821205198764801,
+          "lex_cos": 0.3147009611129761
+        },
+        {
+          "run_index": 53,
+          "evaluated_at": "2026-11-02T23:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 64,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 1394,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8257317543029785,
+          "lex_cos": 0.32397449016571045
+        },
+        {
+          "run_index": 54,
+          "evaluated_at": "2026-11-03T05:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 56,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 21,
+          "main_cluster_size": 1412,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.5714285714285714,
+          "cluster_largest_duplicate_family_share": 0.6190476190476191,
+          "centered_cos": 0.8432896137237549,
+          "lex_cos": 0.3629673719406128
+        },
+        {
+          "run_index": 55,
+          "evaluated_at": "2026-11-03T11:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 68,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 20,
+          "main_cluster_size": 1423,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6,
+          "cluster_largest_duplicate_family_share": 0.65,
+          "centered_cos": 0.8488855361938477,
+          "lex_cos": 0.3634854555130005
+        },
+        {
+          "run_index": 56,
+          "evaluated_at": "2026-11-03T17:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 76,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 18,
+          "main_cluster_size": 1496,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.6666666666666667,
+          "cluster_largest_duplicate_family_share": 0.7222222222222222,
+          "centered_cos": 0.8331880569458008,
+          "lex_cos": 0.32436108589172363
+        },
+        {
+          "run_index": 57,
+          "evaluated_at": "2026-11-03T23:00:00+00:00",
+          "hits": 14,
+          "dominant_label": 100,
+          "dominant_hits": 14,
+          "dominant_cluster_size": 19,
+          "main_cluster_size": 1481,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9285714285714286,
+          "raw_pair_fraction_ge_0985": 0.8571428571428571,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.631578947368421,
+          "cluster_largest_duplicate_family_share": 0.6842105263157895,
+          "centered_cos": 0.8364384770393372,
+          "lex_cos": 0.33326858282089233
+        },
+        {
+          "run_index": 58,
+          "evaluated_at": "2026-11-04T05:00:00+00:00",
+          "hits": 13,
+          "dominant_label": -1,
+          "dominant_hits": 13,
+          "dominant_cluster_size": null,
+          "main_cluster_size": 1457,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.9230769230769231,
+          "raw_pair_fraction_ge_0985": 0.8461538461538461,
+          "measured_origin": null,
+          "cluster_duplicate_share": null,
+          "cluster_largest_duplicate_family_share": null
+        }
+      ]
+    },
+    "1a5cb99b": {
+      "runs_present": 8,
+      "runs_dominantly_in_main": 1,
+      "runs_separate": 7,
+      "runs_dominantly_outlier": 0,
+      "centered_cos_range_when_separate": [
+        0.8044809103012085,
+        0.8140997886657715
+      ],
+      "lex_cos_range_when_separate": [
+        0.3099561631679535,
+        0.3180598020553589
+      ],
+      "cluster_duplicate_share_range_when_separate": [
+        0.7529411764705882,
+        0.7619047619047619
+      ],
+      "exact_largest_group_share_range": [
+        0.5,
+        0.7108433734939759
+      ],
+      "trace": [
+        {
+          "run_index": 51,
+          "evaluated_at": "2026-11-02T11:00:00+00:00",
+          "hits": 10,
+          "dominant_label": 0,
+          "dominant_hits": 10,
+          "dominant_cluster_size": 1277,
+          "main_cluster_size": 1277,
+          "same_as_main": true,
+          "main_topic_id": null,
+          "family_topic_id": null,
+          "largest_exact_text_share": 0.5,
+          "raw_pair_fraction_ge_0985": 1.0,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.04698512137823019,
+          "cluster_largest_duplicate_family_share": 0.011746280344557557
+        },
+        {
+          "run_index": 52,
+          "evaluated_at": "2026-11-02T17:00:00+00:00",
+          "hits": 82,
+          "dominant_label": 56,
+          "dominant_hits": 82,
+          "dominant_cluster_size": 83,
+          "main_cluster_size": 1389,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "c3e50483-7594-5ec4-a74c-e3e57b3707cc",
+          "largest_exact_text_share": 0.7073170731707317,
+          "raw_pair_fraction_ge_0985": 0.999096657633243,
+          "measured_origin": "stage1_coarse_cluster_kept_whole",
+          "cluster_duplicate_share": 0.7590361445783133,
+          "cluster_largest_duplicate_family_share": 0.6987951807228916,
+          "centered_cos": 0.8047174215316772,
+          "lex_cos": 0.3099561631679535
+        },
+        {
+          "run_index": 53,
+          "evaluated_at": "2026-11-02T23:00:00+00:00",
+          "hits": 83,
+          "dominant_label": 52,
+          "dominant_hits": 83,
+          "dominant_cluster_size": 84,
+          "main_cluster_size": 1394,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "c3e50483-7594-5ec4-a74c-e3e57b3707cc",
+          "largest_exact_text_share": 0.7108433734939759,
+          "raw_pair_fraction_ge_0985": 0.9991184249191889,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7619047619047619,
+          "cluster_largest_duplicate_family_share": 0.7023809523809523,
+          "centered_cos": 0.8044809103012085,
+          "lex_cos": 0.3105209469795227
+        },
+        {
+          "run_index": 54,
+          "evaluated_at": "2026-11-03T05:00:00+00:00",
+          "hits": 83,
+          "dominant_label": 62,
+          "dominant_hits": 83,
+          "dominant_cluster_size": 84,
+          "main_cluster_size": 1412,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "c3e50483-7594-5ec4-a74c-e3e57b3707cc",
+          "largest_exact_text_share": 0.7108433734939759,
+          "raw_pair_fraction_ge_0985": 0.9991184249191889,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7619047619047619,
+          "cluster_largest_duplicate_family_share": 0.7023809523809523,
+          "centered_cos": 0.8066129684448242,
+          "lex_cos": 0.31276261806488037
+        },
+        {
+          "run_index": 55,
+          "evaluated_at": "2026-11-03T11:00:00+00:00",
+          "hits": 83,
+          "dominant_label": 76,
+          "dominant_hits": 83,
+          "dominant_cluster_size": 85,
+          "main_cluster_size": 1423,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "c3e50483-7594-5ec4-a74c-e3e57b3707cc",
+          "largest_exact_text_share": 0.7108433734939759,
+          "raw_pair_fraction_ge_0985": 0.9991184249191889,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7529411764705882,
+          "cluster_largest_duplicate_family_share": 0.6941176470588235,
+          "centered_cos": 0.812176525592804,
+          "lex_cos": 0.316731333732605
+        },
+        {
+          "run_index": 56,
+          "evaluated_at": "2026-11-03T17:00:00+00:00",
+          "hits": 83,
+          "dominant_label": 86,
+          "dominant_hits": 83,
+          "dominant_cluster_size": 85,
+          "main_cluster_size": 1496,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "c3e50483-7594-5ec4-a74c-e3e57b3707cc",
+          "largest_exact_text_share": 0.7108433734939759,
+          "raw_pair_fraction_ge_0985": 0.9991184249191889,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7529411764705882,
+          "cluster_largest_duplicate_family_share": 0.6941176470588235,
+          "centered_cos": 0.8130331635475159,
+          "lex_cos": 0.3164707124233246
+        },
+        {
+          "run_index": 57,
+          "evaluated_at": "2026-11-03T23:00:00+00:00",
+          "hits": 83,
+          "dominant_label": 89,
+          "dominant_hits": 83,
+          "dominant_cluster_size": 85,
+          "main_cluster_size": 1481,
+          "same_as_main": false,
+          "main_topic_id": null,
+          "family_topic_id": "c3e50483-7594-5ec4-a74c-e3e57b3707cc",
+          "largest_exact_text_share": 0.7108433734939759,
+          "raw_pair_fraction_ge_0985": 0.9991184249191889,
+          "measured_origin": null,
+          "cluster_duplicate_share": 0.7529411764705882,
+          "cluster_largest_duplicate_family_share": 0.6941176470588235,
+          "centered_cos": 0.8130078315734863,
+          "lex_cos": 0.3174439072608948
+        },
+        {
+          "run_index": 58,
+          "evaluated_at": "2026-11-04T05:00:00+00:00",
+          "hits": 83,
+          "dominant_label": 81,
+          "dominant_hits": 83,
+          "dominant_cluster_size": 85,
+          "main_cluster_size": 1457,
+          "same_as_main": false,
+          "main_topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+          "family_topic_id": "c3e50483-7594-5ec4-a74c-e3e57b3707cc",
+          "largest_exact_text_share": 0.7108433734939759,
+          "raw_pair_fraction_ge_0985": 0.9991184249191889,
+          "measured_origin": "stage1_coarse_cluster_kept_whole",
+          "cluster_duplicate_share": 0.7529411764705882,
+          "cluster_largest_duplicate_family_share": 0.6941176470588235,
+          "centered_cos": 0.8140997886657715,
+          "lex_cos": 0.3180598020553589
+        }
+      ]
+    }
+  },
+  "offline_trend_openings": [
+    {
+      "trend_id": "9a5dae7b-0fa7-5781-a56c-12cb278f7a39",
+      "opened_at": "2026-10-22T05:00:00+00:00",
+      "topic_id": "d3d768be-3baa-5e64-92d5-337e35a748f4",
+      "size": 145,
+      "organ_label_items": 124,
+      "organ_keyword_items": 122,
+      "top_labels": {
+        "organ_donation": 124,
+        "noise": 14
+      },
+      "samples": [
+        {
+          "item_id": "85185342-ea1e-5cda-a4f3-31accb278fee",
+          "text": "hiến tạng trẻ em\nViệc hiến tuỷ và mô sống ở trẻ em tại sao các nhà đạo đức học luôn muốn blanket ban?\nCác phản ứng sau khi hiến: Mệt mỏi, đau tại vị trí phẫu thuật,sưng tấy, nhức đầu, buồn nôn và ói mửa, hoa mắt, lâng lâng, rối loạn giấc ngủ Tác dụng phụ nghiê"
+        },
+        {
+          "item_id": "5440f6da-7541-5328-84d9-1c14342e1eb5",
+          "text": "hiến tạng\nTại sao người dưới 18 tuổi cần người đại diện? Bởi vì họ chưa có năng lực chịu trách nhiệm đối với các quyết định và hành vi của mình. Hiến Pháp quy định đây là những chủ thể chưa có năng lực hành vi dân sự đầy đủ."
+        }
+      ],
+      "trend_open": true,
+      "strong_theme_support": true
+    },
+    {
+      "trend_id": "3af94c09-272f-5fb1-b25d-eda949587925",
+      "opened_at": "2026-10-28T11:00:00+00:00",
+      "topic_id": "f335e850-ed8d-5ba0-9039-46507e75159a",
+      "size": 54,
+      "organ_label_items": 49,
+      "organ_keyword_items": 50,
+      "top_labels": {
+        "organ_donation": 49,
+        "noise": 4
+      },
+      "samples": [
+        {
+          "item_id": "8d4f15ef-4ea6-53a2-aab6-75ff0ab277cf",
+          "text": "hiến tạng\nTuyệt đối cấm: Lấy bộ phận cơ thể (nội tạng) và các loại mô không tái sinh (giác mạc, van tim...). 2. Chỉ cho phép hiến mô tái sinh (như tế bào gốc tạo máu; trừ máu và các thành phần máu) trong phạm vi hẹp. Bao gồm từ đủ 15 đến dưới 18 tuổi: Được hiế"
+        },
+        {
+          "item_id": "cbb52e88-d031-5a42-abb9-cf8df293533d",
+          "text": "Điều mà dự thảo đề xuất cho phép là hiến một số loại mô có khả năng tái sinh, chẳng hạn tế bào gốc tạo máu, trong những trường hợp đặc biệt để điều trị cho người thân khi không có người hiến trưởng thành phù hợp. Người từ đủ 15 đến dưới 18 tuổi chỉ được xem xé"
+        }
+      ],
+      "trend_open": true,
+      "strong_theme_support": true
+    },
+    {
+      "trend_id": "58ba9675-8ef1-5280-b69b-716fcf98f2d6",
+      "opened_at": "2026-11-02T17:00:00+00:00",
+      "topic_id": "623714cc-a884-5138-b8c1-e669217730ec",
+      "size": 418,
+      "organ_label_items": 1,
+      "organ_keyword_items": 2,
+      "top_labels": {
+        "noise": 406,
+        "laos_na_visit": 8,
+        "organ_donation": 1,
+        "halloween": 1,
+        "france_unrest": 1
+      },
+      "samples": [
+        {
+          "item_id": "9951e355-e9cd-5441-abfd-eb282564c01b",
+          "text": "\"Không để tình cảm gia đình thành sức ép buộc một người phải hiến mô\"\n(Dân trí) - Đại biểu Trịnh Xuân An đề xuất bổ sung cơ chế ghi nhận ý kiến của người dưới 18 tuổi theo khả năng nhận thức, không để tình cảm và trách nhiệm gia đình trở thành sức ép buộc một "
+        },
+        {
+          "item_id": "7cd58a95-593a-5d16-8f3f-b5d71d1ea7e1",
+          "text": "Hoàn thiện hành lang pháp lý, nâng cao hiệu quả quản lý nhà nước\nBên lề kỳ họp Quốc hội ngày 2/11, các đại biểu đề xuất hoàn thiện quy định về hiến, ghép tạng, tháo gỡ điểm nghẽn thể chế và nâng cao chất lượng thu hút đầu tư."
+        },
+        {
+          "item_id": "a94c5106-c5ae-57ab-8c1a-98ce8da7e799",
+          "text": "VEFTA mở cơ hội hợp tác công nghệ cao, đổi mới sáng tạo\nKý kết Hiệp định thương mại tự do Việt Nam - EFTA (VEFTA) đánh dấu bước tiến mới trong hội nhập kinh tế quốc tế và còn mở ra triển vọng hợp tác sâu rộng hơn về khoa học, công nghệ và đổi mới sáng tạo."
+        },
+        {
+          "item_id": "c273a1f9-dbc2-5c6d-b937-c1b04b00f221",
+          "text": "Mừng sinh nhật 12 tuổi, WinMart tăng ưu đãi mua sắm, đặc quyền cho hội viên\nHệ thống WinMart/WinMart+/WiN thuộc WinCommerce (công ty thành viên Tập đoàn Masan) triển khai chương trình “12 năm đồng hành – Triệu quà tri ân” từ ngày 29/10 đến 25/11/2026."
+        }
+      ],
+      "trend_open": true,
+      "strong_theme_support": false
+    },
+    {
+      "trend_id": "670ff117-b84a-5fe5-bf43-a4dbbbe58e37",
+      "opened_at": "2026-11-02T17:00:00+00:00",
+      "topic_id": "c3e50483-7594-5ec4-a74c-e3e57b3707cc",
+      "size": 83,
+      "organ_label_items": 83,
+      "organ_keyword_items": 82,
+      "top_labels": {
+        "organ_donation": 83
+      },
+      "samples": [
+        {
+          "item_id": "f42e0e7c-8ca8-57cf-ad08-517dd140d490",
+          "text": "Người chết não, chết tuần hoàn về mặt pháp lý theo pháp luật VN thì hợp thức là đã chết. Mà đã chết thì người đại diện được phép hiến mô tạng dù người đó ko có nguyện vọng khi còn sống (đối với người dưới 18 tuổi). Như vậy vẫn khớp với lời nói là ko lấy mô tạn"
+        },
+        {
+          "item_id": "e32cd471-4f8a-5c99-abaf-43ca0a800510",
+          "text": "Người chết não, chết tuần hoàn về mặt pháp lý theo pháp luật VN thì hợp thức là đã chết. Mà đã chết thì người đại diện được phép hiến mô tạng dù người đó ko có nguyện vọng khi còn sống (đối với người dưới 18 tuổi). Như vậy vẫn khớp với lời nói là ko lấy mô tạn"
+        }
+      ],
+      "trend_open": true,
+      "strong_theme_support": true
+    },
+    {
+      "trend_id": "9734a158-ba21-5d44-8e60-2d93e7d2c2c7",
+      "opened_at": "2026-11-03T05:00:00+00:00",
+      "topic_id": "be18866c-c73a-5794-825f-fd424069d968",
+      "size": 106,
+      "organ_label_items": 1,
+      "organ_keyword_items": 1,
+      "top_labels": {
+        "a2_prison_escape": 89,
+        "noise": 12,
+        "shark_binh_trial": 2,
+        "organ_donation": 1
+      },
+      "samples": [
+        {
+          "item_id": "2160b4e4-7b6f-51c3-aef1-a742cb047e4b",
+          "text": "CHUYỂN ĐỘNG 12H 2/11: Bỏ đề xuất liên quan việc hiến tạng | Đại gia Chu Thị Thành hầu tòa\n#chuyendong12h\n00:00 Những nội dung chính\n3:49 Xét xử đại gia Chu Thị Thành tham ô quỹ BOG, cựu kế toán ‘nướng’ sạch trăm tỉ đánh bạc\n8:20 Tài sản tiền tỉ của Trương Mỹ L"
+        },
+        {
+          "item_id": "2f0e6a35-74f7-56d4-ab68-d4d408c8b3d0",
+          "text": "Đi tàu trốn vé, người đàn ông bị dân mạng 'đồn' là phạm nhân trốn trại\nKhông có tiền về quê, người đàn ông đi tàu trốn vé, sau đó bị cộng đồng mạng 'đồn' là phạm nhân trốn trại."
+        },
+        {
+          "item_id": "2215fb61-ffe8-5e55-a450-18313d1de4af",
+          "text": "Thông báo mới nhất từ công an: Hai phạm nhân đang trốn Trại giam A2 mang theo dao, kéo\nNguồn tin của phóng viên Báo Tiền Phong cho biết, Lữ Văn Toàn- một trong hai phạm nhân đang trốn trại giam A2, từng có thời gian làm công nhân chuyên dựng trụ điện tại các k"
+        }
+      ],
+      "trend_open": true,
+      "strong_theme_support": false
+    }
+  ],
+  "proposed_merge_reviewed_small_event_risks": [
+    {
+      "run_index": 38,
+      "evaluated_at": "2026-10-30T05:00:00+00:00",
+      "centered_cos": 0.8737710118293762,
+      "lex_cos": 0.4110513925552368,
+      "clusters": [
+        {
+          "label": 16,
+          "size": 33,
+          "reviewed_labels": {
+            "binance_hack": 25,
+            "noise": 4,
+            "unlabeled": 4
+          },
+          "samples": [
+            "ĐÂY LÀ VỤ TẤN CÔNG VƯỢT XA MỌI SỰ KIỆN TỪNG XẢY RA TRONG LỊCH SỬ TIỀN ĐIỆN TỬ.\nBinance đã ‘bị tin tặc xâm nhập’, với tổng trị giá tài sản bị đánh cắp theo ước tính lên tới 6,3 TỶ Mỹ kim, biến đây thàn",
+            "Bitcoin sáng ra sập mạnh 4k giá, sàn Binance bị hack hay do Cá Mập âm thầm xả hàng? #btc #bitcoin #crypto #trading #Caubathichtrade\n19910.66\nThấp nhất 24h\n76,467.74\nKL 24H (USDT)\n506.19B\nVND2,006.13M "
+          ]
+        },
+        {
+          "label": 17,
+          "size": 167,
+          "reviewed_labels": {
+            "noise": 162,
+            "binance_hack": 3,
+            "france_unrest": 2
+          },
+          "samples": [
+            "SCEX completes level 4 information system security assessment, moving closer to official operations\nSacom Crypto Asset Exchange Joint Stock Company (SCEX), on 22 October 2026, became one of the first ",
+            "Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n📉 Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n\n0:00 Kịch bản đáy quý bốn cần lợi suất tăng\n0:40 Hai cơn gió: lãi suất và sợ "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 25,
+          "cluster_size": 33,
+          "other_size": 167,
+          "other_hits": 3
+        }
+      ]
+    },
+    {
+      "run_index": 39,
+      "evaluated_at": "2026-10-30T11:00:00+00:00",
+      "centered_cos": 0.8230800628662109,
+      "lex_cos": 0.38058334589004517,
+      "clusters": [
+        {
+          "label": 17,
+          "size": 50,
+          "reviewed_labels": {
+            "binance_hack": 42,
+            "noise": 4,
+            "unlabeled": 4
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Binance nghi bị tấn công, hàng tỷ đô bị rút 😱 Bitcoin rơi thẳng 76.500. Bot trading của mình né được không? Tín hiệu 30/10: BTC, ETH, SSI, LPB đều ĐỨNG NGOÀI. Không cầm coin nào trong cú sập, danh mục"
+          ]
+        },
+        {
+          "label": 18,
+          "size": 206,
+          "reviewed_labels": {
+            "noise": 200,
+            "binance_hack": 4,
+            "unlabeled": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "SCEX completes level 4 information system security assessment, moving closer to official operations\nSacom Crypto Asset Exchange Joint Stock Company (SCEX), on 22 October 2026, became one of the first ",
+            "Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n📉 Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n\n0:00 Kịch bản đáy quý bốn cần lợi suất tăng\n0:40 Hai cơn gió: lãi suất và sợ "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 42,
+          "cluster_size": 50,
+          "other_size": 206,
+          "other_hits": 4
+        }
+      ]
+    },
+    {
+      "run_index": 40,
+      "evaluated_at": "2026-10-30T17:00:00+00:00",
+      "centered_cos": 0.8222246170043945,
+      "lex_cos": 0.39719271659851074,
+      "clusters": [
+        {
+          "label": 22,
+          "size": 58,
+          "reviewed_labels": {
+            "binance_hack": 50,
+            "noise": 4,
+            "unlabeled": 4
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Binance nghi bị tấn công, hàng tỷ đô bị rút 😱 Bitcoin rơi thẳng 76.500. Bot trading của mình né được không? Tín hiệu 30/10: BTC, ETH, SSI, LPB đều ĐỨNG NGOÀI. Không cầm coin nào trong cú sập, danh mục"
+          ]
+        },
+        {
+          "label": 23,
+          "size": 204,
+          "reviewed_labels": {
+            "noise": 196,
+            "binance_hack": 6,
+            "unlabeled": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "SCEX completes level 4 information system security assessment, moving closer to official operations\nSacom Crypto Asset Exchange Joint Stock Company (SCEX), on 22 October 2026, became one of the first ",
+            "Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n📉 Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n\n0:00 Kịch bản đáy quý bốn cần lợi suất tăng\n0:40 Hai cơn gió: lãi suất và sợ "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 50,
+          "cluster_size": 58,
+          "other_size": 204,
+          "other_hits": 6
+        }
+      ]
+    },
+    {
+      "run_index": 41,
+      "evaluated_at": "2026-10-30T23:00:00+00:00",
+      "centered_cos": 0.8581860661506653,
+      "lex_cos": 0.4195016324520111,
+      "clusters": [
+        {
+          "label": 17,
+          "size": 58,
+          "reviewed_labels": {
+            "binance_hack": 49,
+            "noise": 5,
+            "unlabeled": 4
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Binance nghi bị tấn công, hàng tỷ đô bị rút 😱 Bitcoin rơi thẳng 76.500. Bot trading của mình né được không? Tín hiệu 30/10: BTC, ETH, SSI, LPB đều ĐỨNG NGOÀI. Không cầm coin nào trong cú sập, danh mục"
+          ]
+        },
+        {
+          "label": 19,
+          "size": 163,
+          "reviewed_labels": {
+            "noise": 152,
+            "binance_hack": 9,
+            "unlabeled": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "SCEX completes level 4 information system security assessment, moving closer to official operations\nSacom Crypto Asset Exchange Joint Stock Company (SCEX), on 22 October 2026, became one of the first ",
+            "Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n📉 Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n\n0:00 Kịch bản đáy quý bốn cần lợi suất tăng\n0:40 Hai cơn gió: lãi suất và sợ "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 49,
+          "cluster_size": 58,
+          "other_size": 163,
+          "other_hits": 9
+        }
+      ]
+    },
+    {
+      "run_index": 42,
+      "evaluated_at": "2026-10-31T05:00:00+00:00",
+      "centered_cos": 0.8206758499145508,
+      "lex_cos": 0.4079391360282898,
+      "clusters": [
+        {
+          "label": 22,
+          "size": 66,
+          "reviewed_labels": {
+            "binance_hack": 57,
+            "noise": 5,
+            "unlabeled": 4
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Binance nghi bị tấn công, hàng tỷ đô bị rút 😱 Bitcoin rơi thẳng 76.500. Bot trading của mình né được không? Tín hiệu 30/10: BTC, ETH, SSI, LPB đều ĐỨNG NGOÀI. Không cầm coin nào trong cú sập, danh mục"
+          ]
+        },
+        {
+          "label": 23,
+          "size": 210,
+          "reviewed_labels": {
+            "noise": 196,
+            "binance_hack": 11,
+            "unlabeled": 1,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng ",
+            "Bitcoin tuần này: giảm 1,9% Hiện tại $80.091 Đỉnh tuần $81.894 Đáy tuần $79.490 Theo bạn tuần tới sẽ thế nào? Không phải lời khuyên đầu tư. #crypto #tienao #cryptovietnam #phantichkythuat #btc\nBitcoin"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 57,
+          "cluster_size": 66,
+          "other_size": 210,
+          "other_hits": 11
+        }
+      ]
+    },
+    {
+      "run_index": 43,
+      "evaluated_at": "2026-10-31T11:00:00+00:00",
+      "centered_cos": 0.8231831192970276,
+      "lex_cos": 0.41187769174575806,
+      "clusters": [
+        {
+          "label": 14,
+          "size": 75,
+          "reviewed_labels": {
+            "binance_hack": 63,
+            "noise": 8,
+            "unlabeled": 4
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Binance nghi bị tấn công, hàng tỷ đô bị rút 😱 Bitcoin rơi thẳng 76.500. Bot trading của mình né được không? Tín hiệu 30/10: BTC, ETH, SSI, LPB đều ĐỨNG NGOÀI. Không cầm coin nào trong cú sập, danh mục"
+          ]
+        },
+        {
+          "label": 15,
+          "size": 217,
+          "reviewed_labels": {
+            "noise": 199,
+            "binance_hack": 14,
+            "unlabeled": 2,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng ",
+            "Bitcoin tuần này: giảm 1,9% Hiện tại $80.091 Đỉnh tuần $81.894 Đáy tuần $79.490 Theo bạn tuần tới sẽ thế nào? Không phải lời khuyên đầu tư. #crypto #tienao #cryptovietnam #phantichkythuat #btc\nBitcoin"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 63,
+          "cluster_size": 75,
+          "other_size": 217,
+          "other_hits": 14
+        }
+      ]
+    },
+    {
+      "run_index": 44,
+      "evaluated_at": "2026-10-31T17:00:00+00:00",
+      "centered_cos": 0.8241832256317139,
+      "lex_cos": 0.4121628403663635,
+      "clusters": [
+        {
+          "label": 22,
+          "size": 87,
+          "reviewed_labels": {
+            "binance_hack": 72,
+            "noise": 10,
+            "unlabeled": 5
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Biến động giá Bitcoin và vụ hack lịch sử #crypto #bitcoin #taichinh #chungkhoan\n📰 Tin Tức Crypto: Cập nhật thị trường tiền mã hóa mỗi ngày, ngắn gọn, dễ hiểu, không hype, tiết kiệm thời gian cho mọi n"
+          ]
+        },
+        {
+          "label": 23,
+          "size": 217,
+          "reviewed_labels": {
+            "noise": 203,
+            "unlabeled": 3,
+            "binance_hack": 9,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng ",
+            "Bitcoin tuần này: giảm 1,9% Hiện tại $80.091 Đỉnh tuần $81.894 Đáy tuần $79.490 Theo bạn tuần tới sẽ thế nào? Không phải lời khuyên đầu tư. #crypto #tienao #cryptovietnam #phantichkythuat #btc\nBitcoin"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 72,
+          "cluster_size": 87,
+          "other_size": 217,
+          "other_hits": 9
+        }
+      ]
+    },
+    {
+      "run_index": 45,
+      "evaluated_at": "2026-10-31T23:00:00+00:00",
+      "centered_cos": 0.8252549171447754,
+      "lex_cos": 0.41211625933647156,
+      "clusters": [
+        {
+          "label": 19,
+          "size": 86,
+          "reviewed_labels": {
+            "binance_hack": 72,
+            "noise": 9,
+            "unlabeled": 5
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Biến động giá Bitcoin và vụ hack lịch sử #crypto #bitcoin #taichinh #chungkhoan\n📰 Tin Tức Crypto: Cập nhật thị trường tiền mã hóa mỗi ngày, ngắn gọn, dễ hiểu, không hype, tiết kiệm thời gian cho mọi n"
+          ]
+        },
+        {
+          "label": 20,
+          "size": 216,
+          "reviewed_labels": {
+            "noise": 200,
+            "unlabeled": 4,
+            "binance_hack": 10,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng ",
+            "Bitcoin tuần này: giảm 1,9% Hiện tại $80.091 Đỉnh tuần $81.894 Đáy tuần $79.490 Theo bạn tuần tới sẽ thế nào? Không phải lời khuyên đầu tư. #crypto #tienao #cryptovietnam #phantichkythuat #btc\nBitcoin"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 72,
+          "cluster_size": 86,
+          "other_size": 216,
+          "other_hits": 10
+        }
+      ]
+    },
+    {
+      "run_index": 46,
+      "evaluated_at": "2026-11-01T05:00:00+00:00",
+      "centered_cos": 0.8139968514442444,
+      "lex_cos": 0.4048428237438202,
+      "clusters": [
+        {
+          "label": 19,
+          "size": 90,
+          "reviewed_labels": {
+            "binance_hack": 76,
+            "noise": 9,
+            "unlabeled": 5
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Biến động giá Bitcoin và vụ hack lịch sử #crypto #bitcoin #taichinh #chungkhoan\n📰 Tin Tức Crypto: Cập nhật thị trường tiền mã hóa mỗi ngày, ngắn gọn, dễ hiểu, không hype, tiết kiệm thời gian cho mọi n"
+          ]
+        },
+        {
+          "label": 20,
+          "size": 222,
+          "reviewed_labels": {
+            "noise": 203,
+            "binance_hack": 13,
+            "unlabeled": 4,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Sự kiện kinh tế thế giới nổi bật tuần qua\nFed và BoJ giữ nguyên lãi suất, Chủ tịch ECB tuyên bố từ chức, giá vàng, bitcoin giảm sâu... là một số sự kiện kinh tế thế giới nổi bật tuần qua.",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 76,
+          "cluster_size": 90,
+          "other_size": 222,
+          "other_hits": 13
+        }
+      ]
+    },
+    {
+      "run_index": 47,
+      "evaluated_at": "2026-11-01T11:00:00+00:00",
+      "centered_cos": 0.8172562718391418,
+      "lex_cos": 0.4039101302623749,
+      "clusters": [
+        {
+          "label": 23,
+          "size": 106,
+          "reviewed_labels": {
+            "binance_hack": 89,
+            "noise": 11,
+            "unlabeled": 6
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Biến động giá Bitcoin và vụ hack lịch sử #crypto #bitcoin #taichinh #chungkhoan\n📰 Tin Tức Crypto: Cập nhật thị trường tiền mã hóa mỗi ngày, ngắn gọn, dễ hiểu, không hype, tiết kiệm thời gian cho mọi n"
+          ]
+        },
+        {
+          "label": 24,
+          "size": 222,
+          "reviewed_labels": {
+            "noise": 205,
+            "binance_hack": 11,
+            "unlabeled": 4,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Sự kiện kinh tế thế giới nổi bật tuần qua\nFed và BoJ giữ nguyên lãi suất, Chủ tịch ECB tuyên bố từ chức, giá vàng, bitcoin giảm sâu... là một số sự kiện kinh tế thế giới nổi bật tuần qua.",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 89,
+          "cluster_size": 106,
+          "other_size": 222,
+          "other_hits": 11
+        }
+      ]
+    },
+    {
+      "run_index": 48,
+      "evaluated_at": "2026-11-01T17:00:00+00:00",
+      "centered_cos": 0.8259904384613037,
+      "lex_cos": 0.4074774980545044,
+      "clusters": [
+        {
+          "label": 15,
+          "size": 105,
+          "reviewed_labels": {
+            "binance_hack": 90,
+            "noise": 9,
+            "unlabeled": 6
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Ông Trump để ngỏ khả năng đối thoại với Triều Tiên về vụ tiền điện tử Binance\nÔng Trump khẳng định sẽ trao đổi với Triều Tiên nếu xác nhận được Bình Nhưỡng có liên quan đến vụ tấn công mạng làm \"biến "
+          ]
+        },
+        {
+          "label": 16,
+          "size": 228,
+          "reviewed_labels": {
+            "noise": 209,
+            "binance_hack": 13,
+            "unlabeled": 4,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Sự kiện kinh tế thế giới nổi bật tuần qua\nFed và BoJ giữ nguyên lãi suất, Chủ tịch ECB tuyên bố từ chức, giá vàng, bitcoin giảm sâu... là một số sự kiện kinh tế thế giới nổi bật tuần qua.",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 90,
+          "cluster_size": 105,
+          "other_size": 228,
+          "other_hits": 13
+        }
+      ]
+    },
+    {
+      "run_index": 49,
+      "evaluated_at": "2026-11-01T23:00:00+00:00",
+      "centered_cos": 0.8201465606689453,
+      "lex_cos": 0.4062386751174927,
+      "clusters": [
+        {
+          "label": 24,
+          "size": 106,
+          "reviewed_labels": {
+            "binance_hack": 90,
+            "noise": 11,
+            "unlabeled": 5
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Ông Trump để ngỏ khả năng đối thoại với Triều Tiên về vụ tiền điện tử Binance\nÔng Trump khẳng định sẽ trao đổi với Triều Tiên nếu xác nhận được Bình Nhưỡng có liên quan đến vụ tấn công mạng làm \"biến "
+          ]
+        },
+        {
+          "label": 25,
+          "size": 231,
+          "reviewed_labels": {
+            "noise": 211,
+            "binance_hack": 13,
+            "unlabeled": 5,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Sự kiện kinh tế thế giới nổi bật tuần qua\nFed và BoJ giữ nguyên lãi suất, Chủ tịch ECB tuyên bố từ chức, giá vàng, bitcoin giảm sâu... là một số sự kiện kinh tế thế giới nổi bật tuần qua.",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 90,
+          "cluster_size": 106,
+          "other_size": 231,
+          "other_hits": 13
+        }
+      ]
+    },
+    {
+      "run_index": 50,
+      "evaluated_at": "2026-11-02T05:00:00+00:00",
+      "centered_cos": 0.8243019580841064,
+      "lex_cos": 0.41755977272987366,
+      "clusters": [
+        {
+          "label": 29,
+          "size": 114,
+          "reviewed_labels": {
+            "binance_hack": 94,
+            "noise": 14,
+            "unlabeled": 6
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Ông Trump để ngỏ khả năng đối thoại với Triều Tiên về vụ tiền điện tử Binance\nÔng Trump khẳng định sẽ trao đổi với Triều Tiên nếu xác nhận được Bình Nhưỡng có liên quan đến vụ tấn công mạng làm \"biến "
+          ]
+        },
+        {
+          "label": 30,
+          "size": 237,
+          "reviewed_labels": {
+            "noise": 217,
+            "binance_hack": 13,
+            "unlabeled": 5,
+            "us_midterms": 1,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Sự kiện kinh tế thế giới nổi bật tuần qua\nFed và BoJ giữ nguyên lãi suất, Chủ tịch ECB tuyên bố từ chức, giá vàng, bitcoin giảm sâu... là một số sự kiện kinh tế thế giới nổi bật tuần qua.",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 94,
+          "cluster_size": 114,
+          "other_size": 237,
+          "other_hits": 13
+        }
+      ]
+    },
+    {
+      "run_index": 52,
+      "evaluated_at": "2026-11-02T17:00:00+00:00",
+      "centered_cos": 0.8087683320045471,
+      "lex_cos": 0.39616459608078003,
+      "clusters": [
+        {
+          "label": 4,
+          "size": 775,
+          "reviewed_labels": {
+            "bigbang": 618,
+            "noise": 147,
+            "unlabeled": 10
+          },
+          "samples": [
+            "View như này mà vé có 1tr đúng là k ngờ tới 😂😂 #bigbang #taeyang #gdragon #daesung #cosmos\nAigthich cho tôi tai sao view này lai thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi",
+            "BIGBANG-2026 in HaNoi #bigbang #cosmosbigbang20th #teayang #gdragon #deasung I love BIGBANG 💕"
+          ]
+        },
+        {
+          "label": 14,
+          "size": 568,
+          "reviewed_labels": {
+            "noise": 538,
+            "bigbang": 5,
+            "quan_nha_haha": 19,
+            "iphone_duo": 2,
+            "halloween": 2,
+            "unlabeled": 1,
+            "olympia": 1
+          },
+          "samples": [
+            "KO Toki Thành Thỏ x 2U Show\nVẫn muốn ồn về giọng hát và phong thái của K.O và Toki ở đêm 31/10. Sau thi Chông Gai mình thấy rằng K.O và Toki thật sự tận hưởng và tự tin hơn rất nhiều lắm đấy. Cột hơi ",
+            "Làm như cả năm người ta chỉ có chờ mỗi mấy đêm diễn CG k bằng :))"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "quan_nha_haha",
+          "hits": 19,
+          "cluster_size": 568,
+          "other_size": 775,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 52,
+      "evaluated_at": "2026-11-02T17:00:00+00:00",
+      "centered_cos": 0.8002629280090332,
+      "lex_cos": 0.31357938051223755,
+      "clusters": [
+        {
+          "label": 26,
+          "size": 36,
+          "reviewed_labels": {
+            "noise": 36
+          },
+          "samples": [
+            "Nữ đại gia chiếm đoạt 79 tỷ đồng Quỹ Bình ổn giá xăng dầu vì \"khó khăn do dịch Covid-19\"\nTại tòa, Chủ tịch Tập đoàn Thiên Minh Đức thừa nhận chỉ đạo cấp dưới bán xăng dầu không xuất hóa đơn với lý do ",
+            "Những sai phạm khiến nữ đại gia Chu Thị Thành hầu tòa\n(Dân trí) - Bị cáo Chu Thị Thành, Chủ tịch Công ty CP Tập đoàn Thiên Minh Đức bị TAND TP Hà Nội đưa ra xét xử về các tội Tham ô tài sản và Mua bán"
+          ]
+        },
+        {
+          "label": 27,
+          "size": 350,
+          "reviewed_labels": {
+            "noise": 225,
+            "shark_binh_trial": 123,
+            "unlabeled": 1,
+            "organ_donation": 1
+          },
+          "samples": [
+            "Tây Ninh bắt giữ người bị truy tìm liên quan vụ án đánh bạc ở Hà Nội\n(Dân trí) - Đồn Biên phòng cửa khẩu Mỹ Quý Tây (Tây Ninh) phát hiện, bắt giữ Nguyễn Xuân Hùng, người bị Công an Hà Nội truy tìm liê",
+            "Đảng Cộng sản Trung Quốc tuyên chiến với 'luật ngầm': Ông Tập lên tiếng về 'mối đe dọa dai dẳng'\nCác quan chức cấp cao của ĐCSTQ cho biết hội nghị toàn thể vừa qua đã nhấn mạnh quyết tâm loại bỏ những"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "shark_binh_trial",
+          "hits": 123,
+          "cluster_size": 350,
+          "other_size": 36,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 53,
+      "evaluated_at": "2026-11-02T23:00:00+00:00",
+      "centered_cos": 0.8053536415100098,
+      "lex_cos": 0.3841792643070221,
+      "clusters": [
+        {
+          "label": 4,
+          "size": 744,
+          "reviewed_labels": {
+            "bigbang": 611,
+            "noise": 124,
+            "unlabeled": 9
+          },
+          "samples": [
+            "View như này mà vé có 1tr đúng là k ngờ tới 😂😂 #bigbang #taeyang #gdragon #daesung #cosmos\nAigthich cho tôi tai sao view này lai thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi",
+            "BIGBANG-2026 in HaNoi #bigbang #cosmosbigbang20th #teayang #gdragon #deasung I love BIGBANG 💕"
+          ]
+        },
+        {
+          "label": 9,
+          "size": 605,
+          "reviewed_labels": {
+            "noise": 570,
+            "bigbang": 5,
+            "quan_nha_haha": 22,
+            "iphone_duo": 2,
+            "halloween": 4,
+            "unlabeled": 1,
+            "olympia": 1
+          },
+          "samples": [
+            "KO Toki Thành Thỏ x 2U Show\nVẫn muốn ồn về giọng hát và phong thái của K.O và Toki ở đêm 31/10. Sau thi Chông Gai mình thấy rằng K.O và Toki thật sự tận hưởng và tự tin hơn rất nhiều lắm đấy. Cột hơi ",
+            "Làm như cả năm người ta chỉ có chờ mỗi mấy đêm diễn CG k bằng :))"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "quan_nha_haha",
+          "hits": 22,
+          "cluster_size": 605,
+          "other_size": 744,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 53,
+      "evaluated_at": "2026-11-02T23:00:00+00:00",
+      "centered_cos": 0.8541152477264404,
+      "lex_cos": 0.41599923372268677,
+      "clusters": [
+        {
+          "label": 33,
+          "size": 144,
+          "reviewed_labels": {
+            "noise": 132,
+            "binance_hack": 9,
+            "unlabeled": 3
+          },
+          "samples": [
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng ",
+            "Bitcoin tuần này: giảm 1,9% Hiện tại $80.091 Đỉnh tuần $81.894 Đáy tuần $79.490 Theo bạn tuần tới sẽ thế nào? Không phải lời khuyên đầu tư. #crypto #tienao #cryptovietnam #phantichkythuat #btc\nBitcoin"
+          ]
+        },
+        {
+          "label": 34,
+          "size": 129,
+          "reviewed_labels": {
+            "binance_hack": 106,
+            "noise": 16,
+            "unlabeled": 7
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Ông Trump để ngỏ khả năng đối thoại với Triều Tiên về vụ tiền điện tử Binance\nÔng Trump khẳng định sẽ trao đổi với Triều Tiên nếu xác nhận được Bình Nhưỡng có liên quan đến vụ tấn công mạng làm \"biến "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 106,
+          "cluster_size": 129,
+          "other_size": 144,
+          "other_hits": 9
+        }
+      ]
+    },
+    {
+      "run_index": 54,
+      "evaluated_at": "2026-11-03T05:00:00+00:00",
+      "centered_cos": 0.8110727071762085,
+      "lex_cos": 0.39293617010116577,
+      "clusters": [
+        {
+          "label": 4,
+          "size": 755,
+          "reviewed_labels": {
+            "bigbang": 589,
+            "noise": 156,
+            "olympia": 1,
+            "unlabeled": 9
+          },
+          "samples": [
+            "View như này mà vé có 1tr đúng là k ngờ tới 😂😂 #bigbang #taeyang #gdragon #daesung #cosmos\nAigthich cho tôi tai sao view này lai thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi",
+            "BIGBANG-2026 in HaNoi #bigbang #cosmosbigbang20th #teayang #gdragon #deasung I love BIGBANG 💕"
+          ]
+        },
+        {
+          "label": 5,
+          "size": 646,
+          "reviewed_labels": {
+            "noise": 608,
+            "bigbang": 5,
+            "quan_nha_haha": 24,
+            "unlabeled": 2,
+            "iphone_duo": 2,
+            "halloween": 4,
+            "olympia": 1
+          },
+          "samples": [
+            "KO Toki Thành Thỏ x 2U Show\nVẫn muốn ồn về giọng hát và phong thái của K.O và Toki ở đêm 31/10. Sau thi Chông Gai mình thấy rằng K.O và Toki thật sự tận hưởng và tự tin hơn rất nhiều lắm đấy. Cột hơi ",
+            "Làm như cả năm người ta chỉ có chờ mỗi mấy đêm diễn CG k bằng :))"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "quan_nha_haha",
+          "hits": 24,
+          "cluster_size": 646,
+          "other_size": 755,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 54,
+      "evaluated_at": "2026-11-03T05:00:00+00:00",
+      "centered_cos": 0.8462343215942383,
+      "lex_cos": 0.4002937376499176,
+      "clusters": [
+        {
+          "label": 32,
+          "size": 154,
+          "reviewed_labels": {
+            "noise": 139,
+            "binance_hack": 10,
+            "unlabeled": 5
+          },
+          "samples": [
+            "BITCOIN HÔM NAY: BTC TIẾP TỤC GIẢM SÂU HAY SẮP CÓ NHỊP HỒI PHỤC? #Bitcoin #crypto #dautu #c3trading #trading\nGiá\nThông tinh Dữ liệu Square\nTrade-x\nGiá cao nhất 24h th\n78.878,01\nBITCOIN HỒM NAY: BTC TI",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        },
+        {
+          "label": 33,
+          "size": 137,
+          "reviewed_labels": {
+            "binance_hack": 113,
+            "noise": 17,
+            "unlabeled": 7
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Crypto 2/11: Bitcoin hồi phục về 78.500 USD, ETF bị rút hơn 640 triệu USD sau vụ hack Binance Mọi thông tin, phân tích chỉ mang tính chất tham khảo. Đây không phải là lời khuyên tài chính, lời chào mu"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 113,
+          "cluster_size": 137,
+          "other_size": 154,
+          "other_hits": 10
+        }
+      ]
+    },
+    {
+      "run_index": 55,
+      "evaluated_at": "2026-11-03T11:00:00+00:00",
+      "centered_cos": 0.8324019312858582,
+      "lex_cos": 0.4043441116809845,
+      "clusters": [
+        {
+          "label": 11,
+          "size": 712,
+          "reviewed_labels": {
+            "bigbang": 538,
+            "noise": 164,
+            "olympia": 1,
+            "unlabeled": 9
+          },
+          "samples": [
+            "View như này mà vé có 1tr đúng là k ngờ tới 😂😂 #bigbang #taeyang #gdragon #daesung #cosmos\nAigthich cho tôi tai sao view này lai thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi",
+            "BIGBANG-2026 in HaNoi #bigbang #cosmosbigbang20th #teayang #gdragon #deasung I love BIGBANG 💕"
+          ]
+        },
+        {
+          "label": 16,
+          "size": 604,
+          "reviewed_labels": {
+            "noise": 572,
+            "bigbang": 4,
+            "quan_nha_haha": 22,
+            "iphone_duo": 2,
+            "halloween": 2,
+            "unlabeled": 1,
+            "olympia": 1
+          },
+          "samples": [
+            "KO Toki Thành Thỏ x 2U Show\nVẫn muốn ồn về giọng hát và phong thái của K.O và Toki ở đêm 31/10. Sau thi Chông Gai mình thấy rằng K.O và Toki thật sự tận hưởng và tự tin hơn rất nhiều lắm đấy. Cột hơi ",
+            "Làm như cả năm người ta chỉ có chờ mỗi mấy đêm diễn CG k bằng :))"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "quan_nha_haha",
+          "hits": 22,
+          "cluster_size": 604,
+          "other_size": 712,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 55,
+      "evaluated_at": "2026-11-03T11:00:00+00:00",
+      "centered_cos": 0.8726447820663452,
+      "lex_cos": 0.37424471974372864,
+      "clusters": [
+        {
+          "label": 54,
+          "size": 69,
+          "reviewed_labels": {
+            "noise": 69
+          },
+          "samples": [
+            "Nữ đại gia chiếm đoạt 79 tỷ đồng Quỹ Bình ổn giá xăng dầu vì \"khó khăn do dịch Covid-19\"\nTại tòa, Chủ tịch Tập đoàn Thiên Minh Đức thừa nhận chỉ đạo cấp dưới bán xăng dầu không xuất hóa đơn với lý do ",
+            "Những sai phạm khiến nữ đại gia Chu Thị Thành hầu tòa\n(Dân trí) - Bị cáo Chu Thị Thành, Chủ tịch Công ty CP Tập đoàn Thiên Minh Đức bị TAND TP Hà Nội đưa ra xét xử về các tội Tham ô tài sản và Mua bán"
+          ]
+        },
+        {
+          "label": 55,
+          "size": 217,
+          "reviewed_labels": {
+            "noise": 99,
+            "shark_binh_trial": 118
+          },
+          "samples": [
+            "Tây Ninh bắt giữ người bị truy tìm liên quan vụ án đánh bạc ở Hà Nội\n(Dân trí) - Đồn Biên phòng cửa khẩu Mỹ Quý Tây (Tây Ninh) phát hiện, bắt giữ Nguyễn Xuân Hùng, người bị Công an Hà Nội truy tìm liê",
+            "Đảng Cộng sản Trung Quốc tuyên chiến với 'luật ngầm': Ông Tập lên tiếng về 'mối đe dọa dai dẳng'\nCác quan chức cấp cao của ĐCSTQ cho biết hội nghị toàn thể vừa qua đã nhấn mạnh quyết tâm loại bỏ những"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "shark_binh_trial",
+          "hits": 118,
+          "cluster_size": 217,
+          "other_size": 69,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 56,
+      "evaluated_at": "2026-11-03T17:00:00+00:00",
+      "centered_cos": 0.834199070930481,
+      "lex_cos": 0.4024205803871155,
+      "clusters": [
+        {
+          "label": 5,
+          "size": 791,
+          "reviewed_labels": {
+            "noise": 743,
+            "bigbang": 7,
+            "quan_nha_haha": 32,
+            "olympia": 2,
+            "unlabeled": 2,
+            "iphone_duo": 2,
+            "halloween": 3
+          },
+          "samples": [
+            "KO Toki Thành Thỏ x 2U Show\nVẫn muốn ồn về giọng hát và phong thái của K.O và Toki ở đêm 31/10. Sau thi Chông Gai mình thấy rằng K.O và Toki thật sự tận hưởng và tự tin hơn rất nhiều lắm đấy. Cột hơi ",
+            "Làm như cả năm người ta chỉ có chờ mỗi mấy đêm diễn CG k bằng :))"
+          ]
+        },
+        {
+          "label": 11,
+          "size": 660,
+          "reviewed_labels": {
+            "bigbang": 558,
+            "noise": 91,
+            "unlabeled": 10,
+            "halloween": 1
+          },
+          "samples": [
+            "View như này mà vé có 1tr đúng là k ngờ tới 😂😂 #bigbang #taeyang #gdragon #daesung #cosmos\nAigthich cho tôi tai sao view này lai thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi",
+            "BIGBANG-2026 in HaNoi #bigbang #cosmosbigbang20th #teayang #gdragon #deasung I love BIGBANG 💕"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "quan_nha_haha",
+          "hits": 32,
+          "cluster_size": 791,
+          "other_size": 660,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 56,
+      "evaluated_at": "2026-11-03T17:00:00+00:00",
+      "centered_cos": 0.8801867365837097,
+      "lex_cos": 0.36878934502601624,
+      "clusters": [
+        {
+          "label": 49,
+          "size": 72,
+          "reviewed_labels": {
+            "noise": 72
+          },
+          "samples": [
+            "Nữ đại gia chiếm đoạt 79 tỷ đồng Quỹ Bình ổn giá xăng dầu vì \"khó khăn do dịch Covid-19\"\nTại tòa, Chủ tịch Tập đoàn Thiên Minh Đức thừa nhận chỉ đạo cấp dưới bán xăng dầu không xuất hóa đơn với lý do ",
+            "Những sai phạm khiến nữ đại gia Chu Thị Thành hầu tòa\n(Dân trí) - Bị cáo Chu Thị Thành, Chủ tịch Công ty CP Tập đoàn Thiên Minh Đức bị TAND TP Hà Nội đưa ra xét xử về các tội Tham ô tài sản và Mua bán"
+          ]
+        },
+        {
+          "label": 51,
+          "size": 209,
+          "reviewed_labels": {
+            "noise": 80,
+            "shark_binh_trial": 128,
+            "unlabeled": 1
+          },
+          "samples": [
+            "Tây Ninh bắt giữ người bị truy tìm liên quan vụ án đánh bạc ở Hà Nội\n(Dân trí) - Đồn Biên phòng cửa khẩu Mỹ Quý Tây (Tây Ninh) phát hiện, bắt giữ Nguyễn Xuân Hùng, người bị Công an Hà Nội truy tìm liê",
+            "Tại phiên tòa chiều 29/10, bạn gái của Mr Pips (Phó Đức Nam) khai nhận Nam có tính bốc đồng, thường hứng lên là mua sắm vô tội vạ, thậm chí gọi người giao vàng từng thùng tới chung cư. Về cáo buộc rửa"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "shark_binh_trial",
+          "hits": 128,
+          "cluster_size": 209,
+          "other_size": 72,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 57,
+      "evaluated_at": "2026-11-03T23:00:00+00:00",
+      "centered_cos": 0.8362493515014648,
+      "lex_cos": 0.3938269317150116,
+      "clusters": [
+        {
+          "label": 11,
+          "size": 758,
+          "reviewed_labels": {
+            "bigbang": 561,
+            "noise": 185,
+            "olympia": 1,
+            "unlabeled": 10,
+            "halloween": 1
+          },
+          "samples": [
+            "View như này mà vé có 1tr đúng là k ngờ tới 😂😂 #bigbang #taeyang #gdragon #daesung #cosmos\nAigthich cho tôi tai sao view này lai thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi thi",
+            "BIGBANG-2026 in HaNoi #bigbang #cosmosbigbang20th #teayang #gdragon #deasung I love BIGBANG 💕"
+          ]
+        },
+        {
+          "label": 19,
+          "size": 601,
+          "reviewed_labels": {
+            "noise": 580,
+            "bigbang": 5,
+            "unlabeled": 2,
+            "iphone_duo": 2,
+            "halloween": 3,
+            "quan_nha_haha": 8,
+            "olympia": 1
+          },
+          "samples": [
+            "KO Toki Thành Thỏ x 2U Show\nVẫn muốn ồn về giọng hát và phong thái của K.O và Toki ở đêm 31/10. Sau thi Chông Gai mình thấy rằng K.O và Toki thật sự tận hưởng và tự tin hơn rất nhiều lắm đấy. Cột hơi ",
+            "Làm như cả năm người ta chỉ có chờ mỗi mấy đêm diễn CG k bằng :))"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "quan_nha_haha",
+          "hits": 8,
+          "cluster_size": 601,
+          "other_size": 758,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 57,
+      "evaluated_at": "2026-11-03T23:00:00+00:00",
+      "centered_cos": 0.8398568630218506,
+      "lex_cos": 0.4091452658176422,
+      "clusters": [
+        {
+          "label": 16,
+          "size": 170,
+          "reviewed_labels": {
+            "noise": 161,
+            "us_midterms": 6,
+            "unlabeled": 2,
+            "binance_hack": 1
+          },
+          "samples": [
+            "Mỹ đánh giá chiến dịch phong tỏa Iran, chuẩn bị kịch bản quân sự mới\ntừ lệnh bộ chỉ huy trung tâm Mỹ sencom\nđô đốc Brad Cooper\nđã báo cáo tổng thống Donald\nTrump về tình hình chiến sự với Iran\ntrong đ",
+            "Mỹ có thể đã bí mật tập kích đảo chiến lược của Iran\n(Dân trí) - Mỹ được cho là đã tiến hành chiến dịch tập kích bí mật nhằm vào Iran trong những tuần gần đây trong khi tiếp tục gây sức ép buộc Tehran"
+          ]
+        },
+        {
+          "label": 17,
+          "size": 478,
+          "reviewed_labels": {
+            "noise": 473,
+            "unlabeled": 2,
+            "binance_hack": 2,
+            "france_unrest": 1
+          },
+          "samples": [
+            "Phi đội ném bom siêu thanh 3,8 tỷ USD của Mỹ suýt bị tiêu diệt bởi một... \"món đồ chơi trẻ em\"?\n12 chiếc B-1 Lancer đã phải tháo chạy nhanh đến nỗi bộ chỉ huy còn chưa kịp phê duyệt kế hoạch tiếp nhiê",
+            "Cảnh sát đặc nhiệm Việt Nam - Trung Quốc diễn tập hiệp đồng tác chiến chống khủng bố\nTrong đợt huấn luyện, diễn tập chung kéo dài 15 ngày, 140 cán bộ, chiến sĩ cảnh sát đặc nhiệm Việt Nam - Trung Quốc"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "us_midterms",
+          "hits": 6,
+          "cluster_size": 170,
+          "other_size": 478,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 57,
+      "evaluated_at": "2026-11-03T23:00:00+00:00",
+      "centered_cos": 0.8474799990653992,
+      "lex_cos": 0.4735254645347595,
+      "clusters": [
+        {
+          "label": 39,
+          "size": 147,
+          "reviewed_labels": {
+            "binance_hack": 116,
+            "noise": 24,
+            "unlabeled": 7
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Crypto 2/11: Bitcoin hồi phục về 78.500 USD, ETF bị rút hơn 640 triệu USD sau vụ hack Binance Mọi thông tin, phân tích chỉ mang tính chất tham khảo. Đây không phải là lời khuyên tài chính, lời chào mu"
+          ]
+        },
+        {
+          "label": 40,
+          "size": 206,
+          "reviewed_labels": {
+            "noise": 171,
+            "binance_hack": 21,
+            "us_midterms": 8,
+            "unlabeled": 6
+          },
+          "samples": [
+            "BITCOIN HÔM NAY: BTC TIẾP TỤC GIẢM SÂU HAY SẮP CÓ NHỊP HỒI PHỤC? #Bitcoin #crypto #dautu #c3trading #trading\nGiá\nThông tinh Dữ liệu Square\nTrade-x\nGiá cao nhất 24h th\n78.878,01\nBITCOIN HỒM NAY: BTC TI",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 116,
+          "cluster_size": 147,
+          "other_size": 206,
+          "other_hits": 21
+        },
+        {
+          "small_label": "us_midterms",
+          "hits": 8,
+          "cluster_size": 206,
+          "other_size": 147,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 57,
+      "evaluated_at": "2026-11-03T23:00:00+00:00",
+      "centered_cos": 0.8779739141464233,
+      "lex_cos": 0.38600435853004456,
+      "clusters": [
+        {
+          "label": 48,
+          "size": 72,
+          "reviewed_labels": {
+            "noise": 72
+          },
+          "samples": [
+            "Nữ đại gia chiếm đoạt 79 tỷ đồng Quỹ Bình ổn giá xăng dầu vì \"khó khăn do dịch Covid-19\"\nTại tòa, Chủ tịch Tập đoàn Thiên Minh Đức thừa nhận chỉ đạo cấp dưới bán xăng dầu không xuất hóa đơn với lý do ",
+            "Những sai phạm khiến nữ đại gia Chu Thị Thành hầu tòa\n(Dân trí) - Bị cáo Chu Thị Thành, Chủ tịch Công ty CP Tập đoàn Thiên Minh Đức bị TAND TP Hà Nội đưa ra xét xử về các tội Tham ô tài sản và Mua bán"
+          ]
+        },
+        {
+          "label": 50,
+          "size": 198,
+          "reviewed_labels": {
+            "noise": 81,
+            "shark_binh_trial": 117
+          },
+          "samples": [
+            "Tây Ninh bắt giữ người bị truy tìm liên quan vụ án đánh bạc ở Hà Nội\n(Dân trí) - Đồn Biên phòng cửa khẩu Mỹ Quý Tây (Tây Ninh) phát hiện, bắt giữ Nguyễn Xuân Hùng, người bị Công an Hà Nội truy tìm liê",
+            "Tại phiên tòa chiều 29/10, bạn gái của Mr Pips (Phó Đức Nam) khai nhận Nam có tính bốc đồng, thường hứng lên là mua sắm vô tội vạ, thậm chí gọi người giao vàng từng thùng tới chung cư. Về cáo buộc rửa"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "shark_binh_trial",
+          "hits": 117,
+          "cluster_size": 198,
+          "other_size": 72,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 58,
+      "evaluated_at": "2026-11-04T05:00:00+00:00",
+      "centered_cos": 0.8033629059791565,
+      "lex_cos": 0.3674013018608093,
+      "clusters": [
+        {
+          "label": 17,
+          "size": 74,
+          "reviewed_labels": {
+            "noise": 74
+          },
+          "samples": [
+            "Nữ đại gia chiếm đoạt 79 tỷ đồng Quỹ Bình ổn giá xăng dầu vì \"khó khăn do dịch Covid-19\"\nTại tòa, Chủ tịch Tập đoàn Thiên Minh Đức thừa nhận chỉ đạo cấp dưới bán xăng dầu không xuất hóa đơn với lý do ",
+            "Những sai phạm khiến nữ đại gia Chu Thị Thành hầu tòa\n(Dân trí) - Bị cáo Chu Thị Thành, Chủ tịch Công ty CP Tập đoàn Thiên Minh Đức bị TAND TP Hà Nội đưa ra xét xử về các tội Tham ô tài sản và Mua bán"
+          ]
+        },
+        {
+          "label": 18,
+          "size": 507,
+          "reviewed_labels": {
+            "noise": 370,
+            "shark_binh_trial": 137
+          },
+          "samples": [
+            "Tây Ninh bắt giữ người bị truy tìm liên quan vụ án đánh bạc ở Hà Nội\n(Dân trí) - Đồn Biên phòng cửa khẩu Mỹ Quý Tây (Tây Ninh) phát hiện, bắt giữ Nguyễn Xuân Hùng, người bị Công an Hà Nội truy tìm liê",
+            "Tại phiên tòa chiều 29/10, bạn gái của Mr Pips (Phó Đức Nam) khai nhận Nam có tính bốc đồng, thường hứng lên là mua sắm vô tội vạ, thậm chí gọi người giao vàng từng thùng tới chung cư. Về cáo buộc rửa"
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "shark_binh_trial",
+          "hits": 137,
+          "cluster_size": 507,
+          "other_size": 74,
+          "other_hits": 0
+        }
+      ]
+    },
+    {
+      "run_index": 58,
+      "evaluated_at": "2026-11-04T05:00:00+00:00",
+      "centered_cos": 0.8479758501052856,
+      "lex_cos": 0.4727429449558258,
+      "clusters": [
+        {
+          "label": 48,
+          "size": 150,
+          "reviewed_labels": {
+            "binance_hack": 119,
+            "noise": 24,
+            "unlabeled": 7
+          },
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Crypto 2/11: Bitcoin hồi phục về 78.500 USD, ETF bị rút hơn 640 triệu USD sau vụ hack Binance Mọi thông tin, phân tích chỉ mang tính chất tham khảo. Đây không phải là lời khuyên tài chính, lời chào mu"
+          ]
+        },
+        {
+          "label": 49,
+          "size": 207,
+          "reviewed_labels": {
+            "noise": 172,
+            "binance_hack": 20,
+            "us_midterms": 9,
+            "unlabeled": 6
+          },
+          "samples": [
+            "BITCOIN HÔM NAY: BTC TIẾP TỤC GIẢM SÂU HAY SẮP CÓ NHỊP HỒI PHỤC? #Bitcoin #crypto #dautu #c3trading #trading\nGiá\nThông tinh Dữ liệu Square\nTrade-x\nGiá cao nhất 24h th\n78.878,01\nBITCOIN HỒM NAY: BTC TI",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 119,
+          "cluster_size": 150,
+          "other_size": 207,
+          "other_hits": 20
+        },
+        {
+          "small_label": "us_midterms",
+          "hits": 9,
+          "cluster_size": 207,
+          "other_size": 150,
+          "other_hits": 0
+        }
+      ]
+    }
+  ],
+  "interpretation": {
+    "runtime_identity_mapping": "Handoff topic IDs name snippet families only; offline namespaces have different stable IDs.",
+    "stage_measurements": "Exact cached raw cluster output at selected runs; SmartMatch may later merge or reassign topic groups.",
+    "risk_pairs": "Static cosine threshold crossings are candidate merge risks. Actual anchored merge behavior requires its own replay.",
+    "corpus_scope": "34131 selected offline documents; not the complete runtime database referenced by the handoff.",
+    "duplicate_guard": "A 0.50 exact duplicate-share guard covers all separate dominant family clusters in this seed-42 trace; it is a candidate requiring full multi-seed replay."
+  },
+  "selected_run_stage_evidence": [
+    {
+      "run_index": 31,
+      "evaluated_at": "2026-10-28T11:00:00+00:00",
+      "main_cluster_label": 1,
+      "trace_cluster_order": [
+        1,
+        32
+      ],
+      "stage_traces": [
+        {
+          "coarse_number": 1,
+          "size": 921,
+          "traced_group_overlap": [
+            921,
+            0
+          ],
+          "raw_louvain_parts": {
+            "251": 141,
+            "154": 780
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 28796,
+            "external_directed_edges": 848,
+            "volume": 3302.8623046875,
+            "cut": 36.16796875,
+            "conductance": 0.010950492455791926,
+            "external_neighbors": 215
+          },
+          "candidates": [
+            {
+              "size": 551,
+              "traced_group_overlap": [
+                551,
+                0
+              ],
+              "cohesion": 0.8079053163528442,
+              "conductance_to_parent_rest": 0.10628050416254127,
+              "centered_cos": 0.97273850440979,
+              "lex_cos": 0.8083122372627258,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": false,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 55,
+              "traced_group_overlap": [
+                55,
+                0
+              ],
+              "cohesion": 0.8504226803779602,
+              "conductance_to_parent_rest": 0.13729601090496613,
+              "centered_cos": 0.8396652936935425,
+              "lex_cos": 0.5044736862182617,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": true,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 38,
+              "traced_group_overlap": [
+                38,
+                0
+              ],
+              "cohesion": 0.9124782681465149,
+              "conductance_to_parent_rest": 0.0979768296368263,
+              "centered_cos": 0.8825223445892334,
+              "lex_cos": 0.4326566159725189,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 37,
+              "traced_group_overlap": [
+                37,
+                0
+              ],
+              "cohesion": 0.8842992782592773,
+              "conductance_to_parent_rest": 0.24656452069853915,
+              "centered_cos": 0.8655169010162354,
+              "lex_cos": 0.5000529885292053,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": true,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 12,
+              "traced_group_overlap": [
+                12,
+                0
+              ],
+              "cohesion": 0.8836398720741272,
+              "conductance_to_parent_rest": 0.12024667048904045,
+              "centered_cos": 0.7410883903503418,
+              "lex_cos": 0.33448678255081177,
+              "carve_gates": {
+                "size": false,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": true,
+                "lex_cos": true
+              },
+              "carved": false
+            }
+          ],
+          "merged_candidates": 5
+        },
+        {
+          "coarse_number": 34,
+          "size": 54,
+          "traced_group_overlap": [
+            0,
+            54
+          ],
+          "raw_louvain_parts": {
+            "253": 54
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 1146,
+            "external_directed_edges": 273,
+            "volume": 638.18115234375,
+            "cut": 14.6649169921875,
+            "conductance": 0.022979238635189882,
+            "external_neighbors": 136
+          },
+          "candidates": [
+            {
+              "size": 27,
+              "traced_group_overlap": [
+                0,
+                27
+              ],
+              "cohesion": 0.9590759873390198,
+              "conductance_to_parent_rest": 0.005114305885021341,
+              "centered_cos": 0.9222386479377747,
+              "lex_cos": 0.30040243268013,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": true,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 26,
+              "traced_group_overlap": [
+                0,
+                26
+              ],
+              "cohesion": 0.8823457956314087,
+              "conductance_to_parent_rest": 0.010946168447638635,
+              "centered_cos": 0.9260335564613342,
+              "lex_cos": 0.30311113595962524,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": true,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            }
+          ],
+          "merged_candidates": 2
+        }
+      ]
+    },
+    {
+      "run_index": 52,
+      "evaluated_at": "2026-11-02T17:00:00+00:00",
+      "main_cluster_label": 0,
+      "trace_cluster_order": [
+        0,
+        52,
+        56,
+        65
+      ],
+      "stage_traces": [
+        {
+          "coarse_number": 0,
+          "size": 1389,
+          "traced_group_overlap": [
+            1389,
+            0,
+            0,
+            0
+          ],
+          "raw_louvain_parts": {
+            "201": 1347,
+            "67": 42
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 42942,
+            "external_directed_edges": 1051,
+            "volume": 5544.56005859375,
+            "cut": 39.83154296875,
+            "conductance": 0.007183896025621256,
+            "external_neighbors": 277
+          },
+          "candidates": [
+            {
+              "size": 324,
+              "traced_group_overlap": [
+                324,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.7971996068954468,
+              "conductance_to_parent_rest": 0.2266941972965697,
+              "centered_cos": 0.9417470097541809,
+              "lex_cos": 0.7911101579666138,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": false,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 169,
+              "traced_group_overlap": [
+                169,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8608482480049133,
+              "conductance_to_parent_rest": 0.08812662625353015,
+              "centered_cos": 0.9009188413619995,
+              "lex_cos": 0.6640288829803467,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 149,
+              "traced_group_overlap": [
+                149,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8096822500228882,
+              "conductance_to_parent_rest": 0.2241662646268164,
+              "centered_cos": 0.8925338983535767,
+              "lex_cos": 0.6885924339294434,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": false,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 139,
+              "traced_group_overlap": [
+                139,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8444726467132568,
+              "conductance_to_parent_rest": 0.14704803336590977,
+              "centered_cos": 0.9256088137626648,
+              "lex_cos": 0.7274731397628784,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 59,
+              "traced_group_overlap": [
+                59,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8655510544776917,
+              "conductance_to_parent_rest": 0.2984072823837094,
+              "centered_cos": 0.9007596969604492,
+              "lex_cos": 0.5881173610687256,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 55,
+              "traced_group_overlap": [
+                55,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8812320232391357,
+              "conductance_to_parent_rest": 0.170597018597528,
+              "centered_cos": 0.9176756143569946,
+              "lex_cos": 0.6034928560256958,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 42,
+              "traced_group_overlap": [
+                42,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.9240584373474121,
+              "conductance_to_parent_rest": 0.04921639010363359,
+              "centered_cos": 0.9216095209121704,
+              "lex_cos": 0.539909839630127,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": true,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 33,
+              "traced_group_overlap": [
+                33,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.9056586027145386,
+              "conductance_to_parent_rest": 0.43027048933003514,
+              "centered_cos": 0.9591547250747681,
+              "lex_cos": 0.6568304300308228,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 32,
+              "traced_group_overlap": [
+                32,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.9251351952552795,
+              "conductance_to_parent_rest": 0.0625424713970376,
+              "centered_cos": 0.8879680633544922,
+              "lex_cos": 0.4806075096130371,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": true,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 31,
+              "traced_group_overlap": [
+                31,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8577787280082703,
+              "conductance_to_parent_rest": 0.3321374553825459,
+              "centered_cos": 0.9326164722442627,
+              "lex_cos": 0.5460598468780518,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 22,
+              "traced_group_overlap": [
+                22,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8528056740760803,
+              "conductance_to_parent_rest": 0.37236814478394753,
+              "centered_cos": 0.9341588020324707,
+              "lex_cos": 0.43587589263916016,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 17,
+              "traced_group_overlap": [
+                17,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8909984827041626,
+              "conductance_to_parent_rest": 0.35766592867351144,
+              "centered_cos": 0.9493994116783142,
+              "lex_cos": 0.4038483500480652,
+              "carve_gates": {
+                "size": false,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 15,
+              "traced_group_overlap": [
+                15,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.7814710140228271,
+              "conductance_to_parent_rest": 0.2914345242211723,
+              "centered_cos": 0.6349104046821594,
+              "lex_cos": 0.39116600155830383,
+              "carve_gates": {
+                "size": false,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": false,
+                "conductance": false,
+                "centered_cos": true,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 14,
+              "traced_group_overlap": [
+                14,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.9421417117118835,
+              "conductance_to_parent_rest": 0.09803181150605488,
+              "centered_cos": 0.9374021291732788,
+              "lex_cos": 0.304839551448822,
+              "carve_gates": {
+                "size": false,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 12,
+              "traced_group_overlap": [
+                12,
+                0,
+                0,
+                0
+              ],
+              "cohesion": 0.8578194975852966,
+              "conductance_to_parent_rest": 0.42300287698910904,
+              "centered_cos": 0.8242299556732178,
+              "lex_cos": 0.4022766351699829,
+              "carve_gates": {
+                "size": false,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": true,
+                "lex_cos": true
+              },
+              "carved": false
+            }
+          ],
+          "merged_candidates": 15
+        },
+        {
+          "coarse_number": 33,
+          "size": 101,
+          "traced_group_overlap": [
+            0,
+            18,
+            0,
+            0
+          ],
+          "raw_louvain_parts": {
+            "6": 101
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 1688,
+            "external_directed_edges": 413,
+            "volume": 525.0884399414062,
+            "cut": 16.603302001953125,
+            "conductance": 0.03162001053347482,
+            "external_neighbors": 203
+          },
+          "candidates": [
+            {
+              "size": 18,
+              "traced_group_overlap": [
+                0,
+                18,
+                0,
+                0
+              ],
+              "cohesion": 0.9076113104820251,
+              "conductance_to_parent_rest": 0.001997664417096513,
+              "centered_cos": 0.2916259169578552,
+              "lex_cos": 0.10752622038125992,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": true,
+                "centered_cos": true,
+                "lex_cos": true
+              },
+              "carved": true
+            }
+          ],
+          "merged_candidates": 3
+        },
+        {
+          "coarse_number": 36,
+          "size": 83,
+          "traced_group_overlap": [
+            0,
+            0,
+            83,
+            0
+          ],
+          "raw_louvain_parts": {
+            "73": 83
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 2904,
+            "external_directed_edges": 79,
+            "volume": 583.3448486328125,
+            "cut": 2.1539306640625,
+            "conductance": 0.0036923796774938106,
+            "external_neighbors": 25
+          },
+          "candidates": [],
+          "short_circuit": "one_cpm_microcluster"
+        },
+        {
+          "coarse_number": 48,
+          "size": 28,
+          "traced_group_overlap": [
+            0,
+            0,
+            0,
+            28
+          ],
+          "raw_louvain_parts": {
+            "7": 28
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 574,
+            "external_directed_edges": 111,
+            "volume": 422.6597900390625,
+            "cut": 6.2811279296875,
+            "conductance": 0.014860954549537333,
+            "external_neighbors": 83
+          },
+          "candidates": [],
+          "short_circuit": "coarse_too_small_for_two_subclusters"
+        }
+      ]
+    },
+    {
+      "run_index": 58,
+      "evaluated_at": "2026-11-04T05:00:00+00:00",
+      "main_cluster_label": 0,
+      "trace_cluster_order": [
+        0,
+        81,
+        86
+      ],
+      "stage_traces": [
+        {
+          "coarse_number": 0,
+          "size": 1457,
+          "traced_group_overlap": [
+            1457,
+            0,
+            0
+          ],
+          "raw_louvain_parts": {
+            "204": 1457
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 45210,
+            "external_directed_edges": 940,
+            "volume": 5852.99951171875,
+            "cut": 32.76416015625,
+            "conductance": 0.005597840917404879,
+            "external_neighbors": 247
+          },
+          "candidates": [
+            {
+              "size": 741,
+              "traced_group_overlap": [
+                741,
+                0,
+                0
+              ],
+              "cohesion": 0.7736948728561401,
+              "conductance_to_parent_rest": 0.1242783082538349,
+              "centered_cos": 0.9568324685096741,
+              "lex_cos": 0.7572758197784424,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": false,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 133,
+              "traced_group_overlap": [
+                133,
+                0,
+                0
+              ],
+              "cohesion": 0.8586780428886414,
+              "conductance_to_parent_rest": 0.16525852599972998,
+              "centered_cos": 0.891177773475647,
+              "lex_cos": 0.7138482928276062,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 114,
+              "traced_group_overlap": [
+                114,
+                0,
+                0
+              ],
+              "cohesion": 0.900782585144043,
+              "conductance_to_parent_rest": 0.10221241253350559,
+              "centered_cos": 0.9236304759979248,
+              "lex_cos": 0.6516950726509094,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 68,
+              "traced_group_overlap": [
+                68,
+                0,
+                0
+              ],
+              "cohesion": 0.885027289390564,
+              "conductance_to_parent_rest": 0.1590378617122203,
+              "centered_cos": 0.9353591203689575,
+              "lex_cos": 0.6365929841995239,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 44,
+              "traced_group_overlap": [
+                44,
+                0,
+                0
+              ],
+              "cohesion": 0.929652988910675,
+              "conductance_to_parent_rest": 0.05582100950026248,
+              "centered_cos": 0.9246461987495422,
+              "lex_cos": 0.562174379825592,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": true,
+                "centered_cos": false,
+                "lex_cos": false
+              },
+              "carved": false
+            },
+            {
+              "size": 32,
+              "traced_group_overlap": [
+                32,
+                0,
+                0
+              ],
+              "cohesion": 0.9264373779296875,
+              "conductance_to_parent_rest": 0.04757951030703262,
+              "centered_cos": 0.8832707405090332,
+              "lex_cos": 0.47640806436538696,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": true,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 21,
+              "traced_group_overlap": [
+                21,
+                0,
+                0
+              ],
+              "cohesion": 0.8699150085449219,
+              "conductance_to_parent_rest": 0.11890415725048484,
+              "centered_cos": 0.8882215023040771,
+              "lex_cos": 0.44443798065185547,
+              "carve_gates": {
+                "size": true,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 16,
+              "traced_group_overlap": [
+                16,
+                0,
+                0
+              ],
+              "cohesion": 0.9392856359481812,
+              "conductance_to_parent_rest": 0.09997181154777487,
+              "centered_cos": 0.9451568722724915,
+              "lex_cos": 0.3442994952201843,
+              "carve_gates": {
+                "size": false,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            },
+            {
+              "size": 13,
+              "traced_group_overlap": [
+                13,
+                0,
+                0
+              ],
+              "cohesion": 0.8661590814590454,
+              "conductance_to_parent_rest": 0.21366008012776952,
+              "centered_cos": 0.9010679125785828,
+              "lex_cos": 0.3659585118293762,
+              "carve_gates": {
+                "size": false,
+                "share": true,
+                "remainder_size": true,
+                "cohesion": true,
+                "conductance": false,
+                "centered_cos": false,
+                "lex_cos": true
+              },
+              "carved": false
+            }
+          ],
+          "merged_candidates": 9
+        },
+        {
+          "coarse_number": 46,
+          "size": 85,
+          "traced_group_overlap": [
+            0,
+            85,
+            0
+          ],
+          "raw_louvain_parts": {
+            "186": 85
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 2982,
+            "external_directed_edges": 90,
+            "volume": 623.8629150390625,
+            "cut": 2.4949951171875,
+            "conductance": 0.0039992681998597054,
+            "external_neighbors": 29
+          },
+          "candidates": [],
+          "short_circuit": "one_cpm_microcluster"
+        },
+        {
+          "coarse_number": 54,
+          "size": 25,
+          "traced_group_overlap": [
+            0,
+            0,
+            25
+          ],
+          "raw_louvain_parts": {
+            "270": 25
+          },
+          "coarse_boundary": {
+            "internal_directed_edges": 526,
+            "external_directed_edges": 97,
+            "volume": 384.4450988769531,
+            "cut": 4.297637939453125,
+            "conductance": 0.01117880798066473,
+            "external_neighbors": 87
+          },
+          "candidates": [],
+          "short_circuit": "coarse_too_small_for_two_subclusters"
+        }
+      ]
+    }
+  ],
+  "binance_duplicate_contrast": [
+    {
+      "run_index": 38,
+      "evaluated_at": "2026-10-30T05:00:00+00:00",
+      "centered_cos": 0.8737710118293762,
+      "lex_cos": 0.4110513925552368,
+      "clusters": [
+        {
+          "label": 16,
+          "size": 33,
+          "reviewed_labels": {
+            "binance_hack": 25,
+            "noise": 4,
+            "unlabeled": 4
+          },
+          "duplicate_share": 0.030303030303030276,
+          "largest_duplicate_family_share": 0.06060606060606061,
+          "samples": [
+            "ĐÂY LÀ VỤ TẤN CÔNG VƯỢT XA MỌI SỰ KIỆN TỪNG XẢY RA TRONG LỊCH SỬ TIỀN ĐIỆN TỬ.\nBinance đã ‘bị tin tặc xâm nhập’, với tổng trị giá tài sản bị đánh cắp theo ước tính lên tới 6,3 TỶ Mỹ kim, biến đây thàn",
+            "Bitcoin sáng ra sập mạnh 4k giá, sàn Binance bị hack hay do Cá Mập âm thầm xả hàng? #btc #bitcoin #crypto #trading #Caubathichtrade\n19910.66\nThấp nhất 24h\n76,467.74\nKL 24H (USDT)\n506.19B\nVND2,006.13M "
+          ]
+        },
+        {
+          "label": 17,
+          "size": 167,
+          "reviewed_labels": {
+            "noise": 162,
+            "binance_hack": 3,
+            "france_unrest": 2
+          },
+          "duplicate_share": 0.005988023952095856,
+          "largest_duplicate_family_share": 0.011976047904191617,
+          "samples": [
+            "SCEX completes level 4 information system security assessment, moving closer to official operations\nSacom Crypto Asset Exchange Joint Stock Company (SCEX), on 22 October 2026, became one of the first ",
+            "Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n📉 Bitcoin giảm dù lợi suất hạ: kịch bản đáy quý bốn thiếu gì?\n\n0:00 Kịch bản đáy quý bốn cần lợi suất tăng\n0:40 Hai cơn gió: lãi suất và sợ "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 25,
+          "cluster_size": 33,
+          "other_size": 167,
+          "other_hits": 3
+        }
+      ]
+    },
+    {
+      "run_index": 57,
+      "evaluated_at": "2026-11-03T23:00:00+00:00",
+      "centered_cos": 0.8474799990653992,
+      "lex_cos": 0.4735254645347595,
+      "clusters": [
+        {
+          "label": 39,
+          "size": 147,
+          "reviewed_labels": {
+            "binance_hack": 116,
+            "noise": 24,
+            "unlabeled": 7
+          },
+          "duplicate_share": 0.006802721088435382,
+          "largest_duplicate_family_share": 0.013605442176870748,
+          "samples": [
+            "Giải mã vụ hack Binance: Hacker khai thác một tính năng của Ethereum, biến ví tiền thành \"máy hút tiền\" và cuỗm đi hàng tỷ USD\nTheo điều tra của Binance, vụ việc có thể khởi đầu từ một chiếc laptop củ",
+            "Crypto 2/11: Bitcoin hồi phục về 78.500 USD, ETF bị rút hơn 640 triệu USD sau vụ hack Binance Mọi thông tin, phân tích chỉ mang tính chất tham khảo. Đây không phải là lời khuyên tài chính, lời chào mu"
+          ]
+        },
+        {
+          "label": 40,
+          "size": 206,
+          "reviewed_labels": {
+            "noise": 171,
+            "binance_hack": 21,
+            "us_midterms": 8,
+            "unlabeled": 6
+          },
+          "duplicate_share": 0.0,
+          "largest_duplicate_family_share": 0.0048543689320388345,
+          "samples": [
+            "BITCOIN HÔM NAY: BTC TIẾP TỤC GIẢM SÂU HAY SẮP CÓ NHỊP HỒI PHỤC? #Bitcoin #crypto #dautu #c3trading #trading\nGiá\nThông tinh Dữ liệu Square\nTrade-x\nGiá cao nhất 24h th\n78.878,01\nBITCOIN HỒM NAY: BTC TI",
+            "Crypto\n👉 Bitcoin giảm nhẹ: Giá đang chững lại, anh em xem qua nhé!\nGiá Bitcoin tiếp tục di chuyển đi ngang trên khung ngày khi được giữ trên cụm đáy cuối tuần, nhưng vẫn chưa thể chinh phục được vùng "
+          ]
+        }
+      ],
+      "reviewed_small_event_risks": [
+        {
+          "small_label": "binance_hack",
+          "hits": 116,
+          "cluster_size": 147,
+          "other_size": 206,
+          "other_hits": 21
+        },
+        {
+          "small_label": "us_midterms",
+          "hits": 8,
+          "cluster_size": 206,
+          "other_size": 147,
+          "other_hits": 0
+        }
+      ]
+    }
+  ],
+  "main_organ_cluster_duplicate_share_range": [
+    0.0,
+    0.054245283018867885
+  ]
+}
