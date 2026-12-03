@@ -70,6 +70,9 @@ export function applyEvent(client: QueryClient, event: LiveEvent): void {
     case 'backup.run': case 'backup.settings':
       void client.invalidateQueries({ queryKey: ['backup'] });
       return;
+    case 'notify.settings':
+      void client.invalidateQueries({ queryKey: ['notifications'] });
+      return;
     case 'run.log':
       if (event.id) logListeners.get(event.id)?.forEach(listener => listener());
       return;
@@ -81,7 +84,7 @@ export function applyEvent(client: QueryClient, event: LiveEvent): void {
 
 /** Reload everything shown: events may have been missed. */
 function resync(client: QueryClient) {
-  for (const key of ['pipeline', 'scraper', 'analytics', 'backend', 'overview']) void client.invalidateQueries({ queryKey: [key] });
+  for (const key of ['pipeline', 'scraper', 'analytics', 'backend', 'overview', 'notifications']) void client.invalidateQueries({ queryKey: [key] });
   resyncListeners.forEach(listener => listener());
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/config"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/giakiet05/thesis/apps/server/internal/infrastructure/mongodb"
+	"github.com/giakiet05/thesis/apps/server/internal/notify"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline"
 	"github.com/giakiet05/thesis/apps/server/internal/proposal"
 	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
@@ -35,6 +36,7 @@ type Application struct {
 	pipeline        *pipeline.Module
 	backup          *backup.Module
 	proposals       *proposal.Module
+	notifications   *notify.Module
 }
 
 // eventHeartbeat is how often an idle event stream sends a comment line.
@@ -89,6 +91,12 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build backup module: %w", err))
+	}
+
+	notifyModule, err := notify.NewModule(mongoClient.Database(), logger, cfg.Notify, hub)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("build notification module: %w", err))
 	}
 
 	router, err := httpserver.NewRouter(httpserver.Dependencies{
@@ -163,13 +171,20 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("register backup routes: %w", err))
 	}
 
+	// Operational notifications over SMTP email and Telegram (plan v0.9 section 3.16).
+	if err := notifyModule.RegisterRoutes(api.Group("/notifications")); err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
+			fmt.Errorf("register notification routes: %w", err))
+	}
+
 	return &Application{
-		backup:    backupModule,
-		proposals: proposalModule,
-		logger:    logger,
-		mongoDB:   mongoClient,
-		scrapers:  scraperModule,
-		pipeline:  pipelineModule,
+		backup:        backupModule,
+		proposals:     proposalModule,
+		notifications: notifyModule,
+		logger:        logger,
+		mongoDB:       mongoClient,
+		scrapers:      scraperModule,
+		pipeline:      pipelineModule,
 		server: &http.Server{
 			Addr:              ":" + strconv.Itoa(cfg.HTTP.Port),
 			Handler:           router,
@@ -208,6 +223,9 @@ func (a *Application) Run(ctx context.Context) (runErr error) {
 		}
 		if a.proposals != nil {
 			trackers.Go(func() { a.proposals.Run(trackerCtx) })
+		}
+		if a.notifications != nil {
+			trackers.Go(func() { a.notifications.Run(trackerCtx) })
 		}
 		trackers.Wait()
 	}()

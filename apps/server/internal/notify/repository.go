@@ -1,0 +1,696 @@
+package notify
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+const (
+	settingsDocID           = "current"
+	pipelineRunsCollection  = "pipeline_runs"
+	topicsCollection        = "topics"
+	trendsCollection        = "trends"
+	keywordsCollection      = "scraper_keywords"
+	proposalsCollection     = "keyword_proposals"
+	scraperRunsCollection   = "scraper_runs"
+	backupRunsCollection    = "backup_runs"
+	digestTopTrendsLimit    = 5
+	hotTrendsQueryLimit     = 100
+)
+
+// SettingsStore persists the single notification_settings document.
+type SettingsStore interface {
+	GetSettings(ctx context.Context) (Settings, error)
+	UpdateSettings(ctx context.Context, expectedRevision int64, update SettingsUpdate, updatedAt time.Time) (Settings, error)
+	RecordDelivery(ctx context.Context, sentAt *time.Time, errText *string, errAt *time.Time) error
+	RecordDigestSlot(ctx context.Context, slot time.Time) error
+	RecordNotifiedTrends(ctx context.Context, trends map[string]string) error
+}
+
+// SummaryReader performs read-only queries across operational collections for digests and alerts.
+type SummaryReader interface {
+	BuildDigest(ctx context.Context, now time.Time) (DigestSummary, error)
+	GetPipelineFailure(ctx context.Context, runID string) (*FailureAlert, error)
+	GetScraperFailure(ctx context.Context, runID string) (*FailureAlert, error)
+	GetBackupFailure(ctx context.Context, runID string) (*FailureAlert, error)
+	IsLivePipelineRun(ctx context.Context, runID string) (bool, error)
+	ListLiveHotTrends(ctx context.Context) ([]NewTrendAlert, error)
+}
+
+// Repository implements SettingsStore and SummaryReader on MongoDB.
+type Repository struct {
+	database *mongo.Database
+	settings *mongo.Collection
+}
+
+var (
+	_ SettingsStore = (*Repository)(nil)
+	_ SummaryReader = (*Repository)(nil)
+)
+
+// NewRepository binds the notification repository to a MongoDB database without I/O.
+func NewRepository(database *mongo.Database) (*Repository, error) {
+	if database == nil {
+		return nil, errors.New("MongoDB database is required")
+	}
+	return &Repository{
+		database: database,
+		settings: database.Collection(SettingsCollection),
+	}, nil
+}
+
+type storedSettings struct {
+	ID                 string            `bson:"_id"`
+	EmailEnabled       bool              `bson:"email_enabled"`
+	EmailRecipients    []string          `bson:"email_recipients"`
+	TelegramEnabled    bool              `bson:"telegram_enabled"`
+	TelegramChatIDs    []string          `bson:"telegram_chat_ids"`
+	OnAutoApprove      bool              `bson:"on_auto_approve"`
+	OnAlerts           bool              `bson:"on_alerts"`
+	OnNewTrend         bool              `bson:"on_new_trend"`
+	Digest             DigestSchedule    `bson:"digest"`
+	LastDigestSlot     *time.Time        `bson:"last_digest_slot,omitempty"`
+	LastNotifiedTrends map[string]string `bson:"last_notified_trends,omitempty"`
+	LastSentAt         *time.Time        `bson:"last_sent_at,omitempty"`
+	LastError          *string           `bson:"last_error,omitempty"`
+	LastErrorAt        *time.Time        `bson:"last_error_at,omitempty"`
+	Revision           int64             `bson:"revision"`
+	UpdatedAt          time.Time         `bson:"updated_at"`
+}
+
+// GetSettings loads the stored settings document or returns DefaultSettings when absent.
+func (r *Repository) GetSettings(ctx context.Context) (Settings, error) {
+	var doc storedSettings
+	err := r.settings.FindOne(ctx, bson.M{"_id": settingsDocID}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return DefaultSettings(), nil
+	}
+	if err != nil {
+		return Settings{}, classifyMongoError(ctx, "read notification settings", err)
+	}
+	return doc.toModel(), nil
+}
+
+// UpdateSettings updates editable settings using compare-and-swap on revision.
+func (r *Repository) UpdateSettings(ctx context.Context, expectedRevision int64, update SettingsUpdate, updatedAt time.Time) (Settings, error) {
+	updatedAt = updatedAt.UTC()
+	if expectedRevision == 0 {
+		doc := storedSettings{
+			ID:                 settingsDocID,
+			EmailEnabled:       update.EmailEnabled,
+			EmailRecipients:    nonNilStrings(update.EmailRecipients),
+			TelegramEnabled:    update.TelegramEnabled,
+			TelegramChatIDs:    nonNilStrings(update.TelegramChatIDs),
+			OnAutoApprove:      update.OnAutoApprove,
+			OnAlerts:           update.OnAlerts,
+			OnNewTrend:         update.OnNewTrend,
+			Digest:             update.Digest,
+			LastNotifiedTrends: map[string]string{},
+			Revision:           1,
+			UpdatedAt:          updatedAt,
+		}
+		_, err := r.settings.InsertOne(ctx, doc)
+		if err == nil {
+			return doc.toModel(), nil
+		}
+		if mongo.IsDuplicateKeyError(err) {
+			// A background delivery may have seeded the document at revision 0; fall through to CAS update on revision 0.
+			return r.casUpdateSettings(ctx, 0, update, updatedAt)
+		}
+		return Settings{}, classifyMongoError(ctx, "insert notification settings", err)
+	}
+	return r.casUpdateSettings(ctx, expectedRevision, update, updatedAt)
+}
+
+// casUpdateSettings performs an atomic revision-checked update on notification_settings.
+func (r *Repository) casUpdateSettings(ctx context.Context, expectedRevision int64, update SettingsUpdate, updatedAt time.Time) (Settings, error) {
+	var updated storedSettings
+	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
+	err := r.settings.FindOneAndUpdate(ctx, bson.M{
+		"_id":      settingsDocID,
+		"revision": expectedRevision,
+	}, bson.M{
+		"$set": bson.M{
+			"email_enabled":    update.EmailEnabled,
+			"email_recipients": nonNilStrings(update.EmailRecipients),
+			"telegram_enabled": update.TelegramEnabled,
+			"telegram_chat_ids": nonNilStrings(update.TelegramChatIDs),
+			"on_auto_approve":  update.OnAutoApprove,
+			"on_alerts":        update.OnAlerts,
+			"on_new_trend":     update.OnNewTrend,
+			"digest":           update.Digest,
+			"updated_at":       updatedAt,
+		},
+		"$inc": bson.M{"revision": int64(1)},
+	}, opts).Decode(&updated)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return Settings{}, ErrRevisionConflict
+	}
+	if err != nil {
+		return Settings{}, classifyMongoError(ctx, "update notification settings", err)
+	}
+	return updated.toModel(), nil
+}
+
+// RecordDelivery stores the latest delivery timestamp and clears or records the latest error.
+func (r *Repository) RecordDelivery(ctx context.Context, sentAt *time.Time, errText *string, errAt *time.Time) error {
+	setFields := bson.M{}
+	unsetFields := bson.M{}
+	if sentAt != nil {
+		t := sentAt.UTC()
+		setFields["last_sent_at"] = t
+	}
+	if errText != nil && strings.TrimSpace(*errText) != "" {
+		msg := strings.TrimSpace(*errText)
+		setFields["last_error"] = msg
+		if errAt != nil {
+			setFields["last_error_at"] = errAt.UTC()
+		}
+	} else if sentAt != nil {
+		unsetFields["last_error"] = ""
+		unsetFields["last_error_at"] = ""
+	}
+	if len(setFields) == 0 && len(unsetFields) == 0 {
+		return nil
+	}
+	update := bson.M{"$setOnInsert": defaultInsertFields()}
+	if len(setFields) > 0 {
+		update["$set"] = setFields
+	}
+	if len(unsetFields) > 0 {
+		update["$unset"] = unsetFields
+	}
+	_, err := r.settings.UpdateOne(ctx, bson.M{"_id": settingsDocID}, update, options.UpdateOne().SetUpsert(true))
+	if err != nil {
+		return classifyMongoError(ctx, "record notification delivery", err)
+	}
+	return nil
+}
+
+// RecordDigestSlot persists the last scheduled digest slot processed.
+func (r *Repository) RecordDigestSlot(ctx context.Context, slot time.Time) error {
+	_, err := r.settings.UpdateOne(ctx, bson.M{"_id": settingsDocID}, bson.M{
+		"$set":         bson.M{"last_digest_slot": slot.UTC()},
+		"$setOnInsert": defaultInsertFields("last_digest_slot"),
+	}, options.UpdateOne().SetUpsert(true))
+	if err != nil {
+		return classifyMongoError(ctx, "record digest slot", err)
+	}
+	return nil
+}
+
+// RecordNotifiedTrends persists the map of live trend IDs already notified to prevent duplicates.
+func (r *Repository) RecordNotifiedTrends(ctx context.Context, trends map[string]string) error {
+	if trends == nil {
+		trends = map[string]string{}
+	}
+	_, err := r.settings.UpdateOne(ctx, bson.M{"_id": settingsDocID}, bson.M{
+		"$set":         bson.M{"last_notified_trends": trends},
+		"$setOnInsert": defaultInsertFields("last_notified_trends"),
+	}, options.UpdateOne().SetUpsert(true))
+	if err != nil {
+		return classifyMongoError(ctx, "record notified trends", err)
+	}
+	return nil
+}
+
+// BuildDigest aggregates operational status from MongoDB for the scheduled digest.
+func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSummary, error) {
+	now = now.UTC()
+	since24h := now.Add(-24 * time.Hour)
+	summary := DigestSummary{
+		GeneratedAt:   now,
+		TopTrends:     []DigestTopicTrend{},
+		ScraperIssues: []DigestScraperIssue{},
+	}
+
+	// 1. Latest live pipeline run.
+	var latestRun struct {
+		ID          string     `bson:"_id"`
+		Status      string     `bson:"status"`
+		RequestedAt time.Time  `bson:"requested_at"`
+		StartedAt   *time.Time `bson:"started_at"`
+		FinishedAt  *time.Time `bson:"finished_at"`
+	}
+	err := r.database.Collection(pipelineRunsCollection).FindOne(
+		ctx,
+		bson.M{"namespace": nil},
+		options.FindOne().SetSort(bson.D{{Key: "requested_at", Value: -1}}),
+	).Decode(&latestRun)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return DigestSummary{}, classifyMongoError(ctx, "read latest pipeline run", err)
+	}
+	if err == nil {
+		summary.LatestRunID = latestRun.ID
+		summary.LatestRunStatus = latestRun.Status
+		at := latestRun.RequestedAt.UTC()
+		if latestRun.FinishedAt != nil {
+			at = latestRun.FinishedAt.UTC()
+		} else if latestRun.StartedAt != nil {
+			at = latestRun.StartedAt.UTC()
+		}
+		summary.LatestRunAt = &at
+	}
+
+	// 2. Active live topics.
+	activeTopics, err := r.database.Collection(topicsCollection).CountDocuments(ctx, bson.M{
+		"namespace":        nil,
+		"hidden":           nil,
+		"lifecycle_status": bson.M{"$ne": "ARCHIVED"},
+	})
+	if err != nil {
+		return DigestSummary{}, classifyMongoError(ctx, "count active topics", err)
+	}
+	summary.ActiveTopics = activeTopics
+
+	// 3. Live open trends and top 5.
+	trendCursor, err := r.database.Collection(trendsCollection).Find(
+		ctx,
+		bson.M{
+			"namespace":    nil,
+			"dismissed_by": nil,
+			"status":       bson.M{"$nin": []string{"ENDED", "DISMISSED"}},
+		},
+		options.Find().SetSort(bson.D{{Key: "latest_score.score", Value: -1}, {Key: "updated_at", Value: -1}}),
+	)
+	if err != nil {
+		return DigestSummary{}, classifyMongoError(ctx, "list open trends", err)
+	}
+	var trendDocs []storedTrendRow
+	if err := trendCursor.All(ctx, &trendDocs); err != nil {
+		return DigestSummary{}, classifyMongoError(ctx, "decode open trends", err)
+	}
+	summary.OpenTrends = int64(len(trendDocs))
+	for _, doc := range trendDocs {
+		switch doc.Status {
+		case "RISING":
+			summary.RisingTrends++
+		case "PEAKED":
+			summary.PeakedTrends++
+		}
+		if len(summary.TopTrends) < digestTopTrendsLimit {
+			summary.TopTrends = append(summary.TopTrends, DigestTopicTrend{
+				ID:         doc.ID,
+				Title:      doc.displayTitle(),
+				Status:     doc.Status,
+				TrendScore: doc.scoreValue(),
+			})
+		}
+	}
+
+	// 4. Keywords & pending live proposals.
+	kwColl := r.database.Collection(keywordsCollection)
+	if summary.ActiveKeywords, err = kwColl.CountDocuments(ctx, bson.M{"is_active": true}); err != nil {
+		return DigestSummary{}, classifyMongoError(ctx, "count active keywords", err)
+	}
+	if summary.ActivatedKeywords24h, err = kwColl.CountDocuments(ctx, bson.M{"activated_at": bson.M{"$gte": since24h}}); err != nil {
+		return DigestSummary{}, classifyMongoError(ctx, "count activated keywords", err)
+	}
+	if summary.ArchivedKeywords24h, err = kwColl.CountDocuments(ctx, bson.M{"archived_at": bson.M{"$gte": since24h}}); err != nil {
+		return DigestSummary{}, classifyMongoError(ctx, "count archived keywords", err)
+	}
+	if summary.PendingProposals, err = r.database.Collection(proposalsCollection).CountDocuments(ctx, bson.M{
+		"namespace": nil,
+		"status":    "PENDING",
+	}); err != nil {
+		return DigestSummary{}, classifyMongoError(ctx, "count pending proposals", err)
+	}
+
+	// 5. Latest run per scraper source; report failures or degraded/auth-required health.
+	issues, err := r.latestScraperIssues(ctx)
+	if err != nil {
+		return DigestSummary{}, err
+	}
+	summary.ScraperIssues = issues
+	return summary, nil
+}
+
+// latestScraperIssues checks the most recent run of each scraper source for failure or health issues.
+func (r *Repository) latestScraperIssues(ctx context.Context) ([]DigestScraperIssue, error) {
+	pipeline := mongo.Pipeline{
+		{{Key: "$sort", Value: bson.D{{Key: "requested_at", Value: -1}}}},
+		{{Key: "$group", Value: bson.M{
+			"_id":           "$source",
+			"status":        bson.M{"$first": "$status"},
+			"health_status": bson.M{"$first": "$health_status"},
+			"error":         bson.M{"$first": "$error"},
+		}}},
+	}
+	cursor, err := r.database.Collection(scraperRunsCollection).Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, classifyMongoError(ctx, "aggregate scraper status", err)
+	}
+	var rows []struct {
+		Source string  `bson:"_id"`
+		Status string  `bson:"status"`
+		Health *string `bson:"health_status"`
+		Error  *struct {
+			Code    string `bson:"code"`
+			Message string `bson:"message"`
+		} `bson:"error"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, classifyMongoError(ctx, "decode scraper status", err)
+	}
+	issues := make([]DigestScraperIssue, 0)
+	for _, row := range rows {
+		health := ""
+		if row.Health != nil {
+			health = *row.Health
+		}
+		badStatus := row.Status == "FAILED" || row.Status == "UNKNOWN"
+		badHealth := health == "AUTH_REQUIRED" || health == "UNHEALTHY" || health == "DEGRADED"
+		if !badStatus && !badHealth {
+			continue
+		}
+		msg := ""
+		if row.Error != nil {
+			msg = strings.TrimSpace(row.Error.Message)
+			if msg == "" {
+				msg = row.Error.Code
+			}
+		}
+		issues = append(issues, DigestScraperIssue{
+			Source:  row.Source,
+			Status:  row.Status,
+			Health:  health,
+			Message: msg,
+		})
+	}
+	sort.Slice(issues, func(i, j int) bool { return issues[i].Source < issues[j].Source })
+	return issues, nil
+}
+
+// GetPipelineFailure returns alert details for a live failed/unknown pipeline run, or nil if ignored.
+func (r *Repository) GetPipelineFailure(ctx context.Context, runID string) (*FailureAlert, error) {
+	var doc struct {
+		ID         string     `bson:"_id"`
+		Namespace  *string    `bson:"namespace"`
+		Status     string     `bson:"status"`
+		FinishedAt *time.Time `bson:"finished_at"`
+		UpdatedAt  time.Time  `bson:"updated_at"`
+		Error      *struct {
+			Code    string `bson:"code"`
+			Message string `bson:"message"`
+		} `bson:"error"`
+		Steps []struct {
+			Name   string `bson:"name"`
+			Status string `bson:"status"`
+		} `bson:"steps"`
+	}
+	err := r.database.Collection(pipelineRunsCollection).FindOne(ctx, bson.M{"_id": runID}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classifyMongoError(ctx, "read failed pipeline run", err)
+	}
+	// Backtest runs carry a non-nil namespace and must not page operators.
+	if doc.Namespace != nil && *doc.Namespace != "" {
+		return nil, nil
+	}
+	if doc.Status != "FAILED" && doc.Status != "UNKNOWN" {
+		return nil, nil
+	}
+	alert := &FailureAlert{
+		Kind:       "pipeline",
+		RunID:      doc.ID,
+		Status:     doc.Status,
+		OccurredAt: doc.UpdatedAt.UTC(),
+	}
+	if doc.FinishedAt != nil {
+		alert.OccurredAt = doc.FinishedAt.UTC()
+	}
+	for _, step := range doc.Steps {
+		if step.Status == "FAILED" || step.Status == "UNKNOWN" {
+			alert.FailedStep = step.Name
+			break
+		}
+	}
+	if doc.Error != nil {
+		alert.ErrorCode = doc.Error.Code
+		alert.Message = doc.Error.Message
+	}
+	return alert, nil
+}
+
+// GetScraperFailure returns alert details for a failed/unhealthy/auth-required scraper run, or nil if healthy.
+func (r *Repository) GetScraperFailure(ctx context.Context, runID string) (*FailureAlert, error) {
+	var doc struct {
+		ID         string     `bson:"_id"`
+		Source     string     `bson:"source"`
+		Status     string     `bson:"status"`
+		Health     *string    `bson:"health_status"`
+		FinishedAt *time.Time `bson:"finished_at"`
+		UpdatedAt  time.Time  `bson:"updated_at"`
+		Error      *struct {
+			Code    string `bson:"code"`
+			Message string `bson:"message"`
+		} `bson:"error"`
+	}
+	err := r.database.Collection(scraperRunsCollection).FindOne(ctx, bson.M{"_id": runID}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classifyMongoError(ctx, "read scraper run", err)
+	}
+	health := ""
+	if doc.Health != nil {
+		health = *doc.Health
+	}
+	badStatus := doc.Status == "FAILED" || doc.Status == "UNKNOWN"
+	badHealth := health == "AUTH_REQUIRED" || health == "UNHEALTHY"
+	if !badStatus && !badHealth {
+		return nil, nil
+	}
+	statusLabel := doc.Status
+	if badHealth && !badStatus {
+		statusLabel = health
+	}
+	alert := &FailureAlert{
+		Kind:       "scraper",
+		RunID:      doc.ID,
+		Source:     doc.Source,
+		Status:     statusLabel,
+		OccurredAt: doc.UpdatedAt.UTC(),
+	}
+	if doc.FinishedAt != nil {
+		alert.OccurredAt = doc.FinishedAt.UTC()
+	}
+	if doc.Error != nil {
+		alert.ErrorCode = doc.Error.Code
+		alert.Message = doc.Error.Message
+	} else if badHealth {
+		alert.Message = fmt.Sprintf("Scraper reported health status %s", health)
+	}
+	return alert, nil
+}
+
+// GetBackupFailure returns alert details for a failed backup or restore run, or nil otherwise.
+func (r *Repository) GetBackupFailure(ctx context.Context, runID string) (*FailureAlert, error) {
+	var doc struct {
+		ID         string     `bson:"_id"`
+		Status     string     `bson:"status"`
+		Trigger    string     `bson:"trigger"`
+		FinishedAt *time.Time `bson:"finished_at"`
+		UpdatedAt  time.Time  `bson:"updated_at"`
+		Error      *struct {
+			Code    string `bson:"code"`
+			Message string `bson:"message"`
+		} `bson:"error"`
+	}
+	err := r.database.Collection(backupRunsCollection).FindOne(ctx, bson.M{"_id": runID}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classifyMongoError(ctx, "read backup run", err)
+	}
+	if doc.Status != "FAILED" {
+		return nil, nil
+	}
+	alert := &FailureAlert{
+		Kind:       "backup",
+		RunID:      doc.ID,
+		Status:     doc.Status,
+		OccurredAt: doc.UpdatedAt.UTC(),
+	}
+	if doc.FinishedAt != nil {
+		alert.OccurredAt = doc.FinishedAt.UTC()
+	}
+	if doc.Error != nil {
+		alert.ErrorCode = doc.Error.Code
+		alert.Message = doc.Error.Message
+	}
+	return alert, nil
+}
+
+// IsLivePipelineRun reports whether runID belongs to the live namespace (namespace == nil).
+func (r *Repository) IsLivePipelineRun(ctx context.Context, runID string) (bool, error) {
+	count, err := r.database.Collection(pipelineRunsCollection).CountDocuments(ctx, bson.M{
+		"_id":       runID,
+		"namespace": nil,
+	})
+	if err != nil {
+		return false, classifyMongoError(ctx, "check live pipeline run", err)
+	}
+	return count > 0, nil
+}
+
+// ListLiveHotTrends returns live undismissed trends currently in RISING or PEAKED state.
+func (r *Repository) ListLiveHotTrends(ctx context.Context) ([]NewTrendAlert, error) {
+	cursor, err := r.database.Collection(trendsCollection).Find(
+		ctx,
+		bson.M{
+			"namespace":    nil,
+			"dismissed_by": nil,
+			"status":       bson.M{"$in": []string{"RISING", "PEAKED"}},
+		},
+		options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}}).SetLimit(hotTrendsQueryLimit),
+	)
+	if err != nil {
+		return nil, classifyMongoError(ctx, "list live hot trends", err)
+	}
+	var docs []storedTrendRow
+	if err := cursor.All(ctx, &docs); err != nil {
+		return nil, classifyMongoError(ctx, "decode live hot trends", err)
+	}
+	alerts := make([]NewTrendAlert, 0, len(docs))
+	for _, doc := range docs {
+		summary := ""
+		if doc.Analysis != nil && doc.Analysis.Summary != nil {
+			summary = *doc.Analysis.Summary
+		}
+		alerts = append(alerts, NewTrendAlert{
+			ID:         doc.ID,
+			TopicID:    doc.TopicID,
+			Title:      doc.displayTitle(),
+			Status:     doc.Status,
+			Summary:    summary,
+			TrendScore: doc.scoreValue(),
+		})
+	}
+	return alerts, nil
+}
+
+type storedTrendRow struct {
+	ID            string  `bson:"_id"`
+	TopicID       string  `bson:"topic_id"`
+	Title         string  `bson:"title"`
+	TitleOverride *string `bson:"title_override"`
+	Status        string  `bson:"status"`
+	Analysis      *struct {
+		Title   *string `bson:"title"`
+		Summary *string `bson:"summary"`
+	} `bson:"analysis"`
+	LatestScore *struct {
+		Score *float64 `bson:"score"`
+	} `bson:"latest_score"`
+}
+
+func (t storedTrendRow) displayTitle() string {
+	if t.TitleOverride != nil && strings.TrimSpace(*t.TitleOverride) != "" {
+		return strings.TrimSpace(*t.TitleOverride)
+	}
+	if t.Analysis != nil && t.Analysis.Title != nil && strings.TrimSpace(*t.Analysis.Title) != "" {
+		return strings.TrimSpace(*t.Analysis.Title)
+	}
+	return strings.TrimSpace(t.Title)
+}
+
+func (t storedTrendRow) scoreValue() *float64 {
+	if t.LatestScore == nil || t.LatestScore.Score == nil {
+		return nil
+	}
+	v := *t.LatestScore.Score
+	return &v
+}
+
+func (d storedSettings) toModel() Settings {
+	defaults := DefaultSettings()
+	digest := d.Digest
+	if digest.AnchorTime == "" {
+		digest = defaults.Digest
+	}
+	if digest.IntervalMinutes == 0 {
+		digest.IntervalMinutes = defaults.Digest.IntervalMinutes
+	}
+	if digest.Timezone == "" {
+		digest.Timezone = defaults.Digest.Timezone
+	}
+	notified := d.LastNotifiedTrends
+	if notified == nil {
+		notified = map[string]string{}
+	}
+	return Settings{
+		EmailEnabled:       d.EmailEnabled,
+		EmailRecipients:    nonNilStrings(d.EmailRecipients),
+		TelegramEnabled:    d.TelegramEnabled,
+		TelegramChatIDs:    nonNilStrings(d.TelegramChatIDs),
+		OnAutoApprove:      d.OnAutoApprove,
+		OnAlerts:           d.OnAlerts,
+		OnNewTrend:         d.OnNewTrend,
+		Digest:             digest,
+		LastDigestSlot:     utcPtr(d.LastDigestSlot),
+		LastNotifiedTrends: notified,
+		LastSentAt:         utcPtr(d.LastSentAt),
+		LastError:          d.LastError,
+		LastErrorAt:        utcPtr(d.LastErrorAt),
+		Revision:           d.Revision,
+		UpdatedAt:          d.UpdatedAt.UTC(),
+	}
+}
+
+func defaultInsertFields(exclude ...string) bson.M {
+	defaults := DefaultSettings()
+	fields := bson.M{
+		"email_enabled":        defaults.EmailEnabled,
+		"email_recipients":     defaults.EmailRecipients,
+		"telegram_enabled":     defaults.TelegramEnabled,
+		"telegram_chat_ids":    defaults.TelegramChatIDs,
+		"on_auto_approve":      defaults.OnAutoApprove,
+		"on_alerts":            defaults.OnAlerts,
+		"on_new_trend":         defaults.OnNewTrend,
+		"digest":               defaults.Digest,
+		"last_notified_trends": defaults.LastNotifiedTrends,
+		"revision":             int64(0),
+		"updated_at":           time.Now().UTC(),
+	}
+	for _, key := range exclude {
+		delete(fields, key)
+	}
+	return fields
+}
+
+func nonNilStrings(in []string) []string {
+	if in == nil {
+		return []string{}
+	}
+	out := make([]string, len(in))
+	copy(out, in)
+	return out
+}
+
+func utcPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+func classifyMongoError(ctx context.Context, op string, err error) error {
+	if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return fmt.Errorf("%w: %s: %v", ErrDatabaseUnavailable, op, err)
+}

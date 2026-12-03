@@ -211,6 +211,14 @@ services:
       # redirect URIs must include AUTH_PUBLIC_URL + /api/v1/admin/backup/drive/callback.
       BACKUP_DRIVE_CLIENT_ID: ${BACKUP_DRIVE_CLIENT_ID:-}
       BACKUP_DRIVE_CLIENT_SECRET: ${BACKUP_DRIVE_CLIENT_SECRET:-}
+      # Operational notifications over Email (SMTP) and Telegram (plan v0.9 section 3.16). Optional; empty disables the channel.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      NOTIFY_REQUEST_TIMEOUT: ${NOTIFY_REQUEST_TIMEOUT:-10s}
     depends_on:
       server-bootstrap:
         condition: service_completed_successfully

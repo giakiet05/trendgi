@@ -35,7 +35,8 @@ describe('event mapping', () => {
     expect(keys({ type: 'scraper.run', id: 's', source: 'news' })).toEqual([['scraper'], ['overview']]);
     expect(keys({ type: 'pipeline.schedule' })).toEqual([['pipeline']]);
     expect(keys({ type: 'analytics' })).toEqual([['analytics']]);
-    expect(keys({ type: 'resync' })).toEqual([['pipeline'], ['scraper'], ['analytics'], ['backend'], ['overview']]);
+    expect(keys({ type: 'notify.settings' })).toEqual([['notifications']]);
+    expect(keys({ type: 'resync' })).toEqual([['pipeline'], ['scraper'], ['analytics'], ['backend'], ['overview'], ['notifications']]);
     expect(keys({ type: 'unknown' })).toEqual([]);
   });
 
@@ -70,7 +71,7 @@ describe('event stream', () => {
     spy.mockClear();
     source.emit({ type: 'ready' });
     expect(screen.getByText('live')).toBeTruthy();
-    expect(spy.mock.calls.map(call => call[0]?.queryKey)).toEqual([['pipeline'], ['scraper'], ['analytics'], ['backend'], ['overview']]);
+    expect(spy.mock.calls.map(call => call[0]?.queryKey)).toEqual([['pipeline'], ['scraper'], ['analytics'], ['backend'], ['overview'], ['notifications']]);
     expect(reader).toHaveBeenCalledTimes(1);
     unmount();
     expect(source.closed).toBe(true);
