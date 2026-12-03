@@ -61,7 +61,10 @@ export function policyInput(policy: KeywordPolicy): KeywordPolicyInput {
   };
 }
 
-/** Admin form for the keyword expiry, archive, renewal and LLM auto-approve policy (ADR-0033, ADR-0041). */
+/**
+ * Admin settings for keyword proposals: LLM auto-approve on top for quick access, followed by
+ * expiry, archive and renewal policy (ADR-0033, ADR-0041). Both panels save together against the same revision.
+ */
 export function KeywordPolicyPanel() {
   const { mode } = usePreferences(), client = useQueryClient();
   const query = useQuery({ queryKey: ['keyword-policy', mode], queryFn: ({ signal }) => proposalApi(mode).policy(signal) });
@@ -80,31 +83,11 @@ export function KeywordPolicyPanel() {
     set({ auto_approve_sources: next });
   };
   const validSources = Boolean(draft && draft.auto_approve_sources.length > 0);
-  return <Panel title="Expiry & archive policy" description="Pending proposals and topic keywords expire to Archive so old events stop flooding the lists or using crawl time. Optionally enable LLM auto-approve to approve high-scoring live proposals on the same batch schedule.">
-    <QueryState query={query}>{draft && <form onSubmit={event => { event.preventDefault(); if (validSources) save.mutate(); }}>
-      <div className="form-grid">
-        {numberFields.map(field => <Field key={field.key} label={field.label} hint={field.hint}>
-          <input type="number" min={field.min} max={field.max} required value={draft[field.key]}
-            onChange={event => set({ [field.key]: Number(event.target.value) } as Partial<KeywordPolicyInput>)}/>
-        </Field>)}
-        <Field label="Default user keyword TTL (hours)" hint="Pre-filled when adding or restoring a USER keyword. Leave blank for no expiry.">
-          <input type="number" min={1} max={8760} placeholder="No expiry" value={draft.user_keyword_default_ttl_hours ?? ''}
-            onChange={event => set({ user_keyword_default_ttl_hours: event.target.value === '' ? null : Number(event.target.value) })}/>
-        </Field>
-        <Field label="Action when a keyword expires" hint="Archive stops crawling and hides it in the Archive tab; Notify only flags it.">
-          <select value={draft.action} onChange={event => set({ action: event.target.value as ExpiryAction })}>
-            <option value="ARCHIVE">Archive</option><option value="NOTIFY">Notify</option>
-          </select>
-        </Field>
-      </div>
-      <label className="check-field"><input type="checkbox" checked={draft.expire_proposals_when_topic_inactive}
-        onChange={event => set({ expire_proposals_when_topic_inactive: event.target.checked })}/><span>Expire pending proposals when their topic is no longer active</span></label>
-      <label className="check-field"><input type="checkbox" checked={draft.sweep_enabled}
-        onChange={event => set({ sweep_enabled: event.target.checked })}/><span>Run the expiry sweep</span></label>
-
-      <hr/>
-      <h3>LLM auto-approve</h3>
-      <p className="muted">When enabled, after each completed live processing run the server automatically approves PENDING live proposals that the LLM recommended (APPROVE) at or above the score threshold, reusing the same caps and TTL. Backtest proposals are never auto-approved, and each batch sends one grouped notification.</p>
+  return <QueryState query={query}>{draft && <form onSubmit={event => { event.preventDefault(); if (validSources) save.mutate(); }}>
+    <Panel
+      title="LLM auto-approve"
+      description="When enabled, after each completed live processing run the server automatically approves PENDING live proposals recommended by the LLM (APPROVE) at or above the score threshold, reusing the caps and TTL below. Backtest proposals are never auto-approved, and each batch sends one grouped notification."
+    >
       <label className="check-field"><input type="checkbox" checked={draft.auto_approve}
         onChange={event => set({ auto_approve: event.target.checked })}/><span>Enable LLM auto-approve for live proposals</span></label>
       <div className="form-grid">
@@ -125,10 +108,37 @@ export function KeywordPolicyPanel() {
         </Field>
       </div>
       {!validSources && <Notice>Choose at least one default source for auto-approve.</Notice>}
+    </Panel>
 
+    <Panel title="Expiry & archive policy" description="Pending proposals and topic keywords expire to Archive so old events stop flooding the lists or using crawl time. Archived items can be restored, or are permanently deleted after their retention window.">
+      <div className="form-grid">
+        {numberFields.map(field => <Field key={field.key} label={field.label} hint={field.hint}>
+          <input type="number" min={field.min} max={field.max} required value={draft[field.key]}
+            onChange={event => set({ [field.key]: Number(event.target.value) } as Partial<KeywordPolicyInput>)}/>
+        </Field>)}
+        <Field label="Default user keyword TTL (hours)" hint="Pre-filled when adding or restoring a USER keyword. Leave blank for no expiry.">
+          <input type="number" min={1} max={8760} placeholder="No expiry" value={draft.user_keyword_default_ttl_hours ?? ''}
+            onChange={event => set({ user_keyword_default_ttl_hours: event.target.value === '' ? null : Number(event.target.value) })}/>
+        </Field>
+        <Field label="Action when a keyword expires" hint="Archive stops crawling and hides it in the Archive tab; Notify only flags it.">
+          <select value={draft.action} onChange={event => set({ action: event.target.value as ExpiryAction })}>
+            <option value="ARCHIVE">Archive</option><option value="NOTIFY">Notify</option>
+          </select>
+        </Field>
+      </div>
+      <label className="check-field"><input type="checkbox" checked={draft.expire_proposals_when_topic_inactive}
+        onChange={event => set({ expire_proposals_when_topic_inactive: event.target.checked })}/><span>Expire pending proposals when their topic is no longer active</span></label>
+      <label className="check-field"><input type="checkbox" checked={draft.sweep_enabled}
+        onChange={event => set({ sweep_enabled: event.target.checked })}/><span>Run the expiry sweep</span></label>
+    </Panel>
+
+    <div className="save-bar" role="region" aria-label="Save policy bar">
       {saved && <Notice success>Policy saved.</Notice>}
       <ErrorBox error={save.error}/>
-      <div className="form-actions"><Button type="submit" busy={save.isPending} disabled={!validSources}><Save size={15}/>Save policy</Button></div>
-    </form>}</QueryState>
-  </Panel>;
+      <div className="save-bar-main">
+        <span className="save-bar-summary muted">Applies to LLM auto-approve and the 15-minute expiry sweep.</span>
+        <div className="save-bar-actions"><Button type="submit" busy={save.isPending} disabled={!validSources}><Save size={15}/>Save policy</Button></div>
+      </div>
+    </div>
+  </form>}</QueryState>;
 }
