@@ -12,6 +12,7 @@ from openai.types.decision import Decision
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import Judgement
 from trend_processor.processing.trend_analysis import (
+    ON_STORY_DRIFT_MIN,
     ON_STORY_QUESTION,
     PROMPT_VERSION,
     TREND_INSTRUCTIONS,
@@ -22,7 +23,9 @@ from trend_processor.processing.trend_analysis import (
     TrendEvidencePost,
     TrendInput,
     clean_items,
+    off_story_probability,
     render_trend_evidence,
+    resolve_on_story,
     trend_identity_of,
 )
 from trend_processor.steps.analyze_topics import needs_analysis
@@ -129,12 +132,38 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertIsNone(locked_identity({**ok, "title": None}, run_id="r1", evaluated_at=at))
 
     def test_render_evidence_with_locked_story(self) -> None:
-        """A trend named at opening sends its story, so the model keeps the name and writes developments (ADR-0027)."""
+        """A trend named at opening sends its story, plus `current_title` only once the headline evolved."""
 
-        rendered = render_trend_evidence(replace(TREND, identity={"title": "Chung kết Olympia 2026", "summary": "Bốn thí sinh tranh tài."}))
+        locked = replace(TREND, identity={"title": "Chung kết Olympia 2026", "summary": "Bốn thí sinh tranh tài."})
+        rendered = render_trend_evidence(locked)
         self.assertIn("Locked trend story (named when the trend opened): Chung kết Olympia 2026", rendered)
         self.assertIn("Locked story summary: Bốn thí sinh tranh tài.", rendered)
+        self.assertNotIn("Current trend headline", rendered)
         self.assertNotEqual(rendered, render_trend_evidence(TREND))
+
+        same_current = render_trend_evidence(replace(locked, current_title="Chung kết Olympia 2026"))
+        self.assertNotIn("Current trend headline", same_current)
+        evolved = render_trend_evidence(replace(locked, current_title="Đoàn Lê Anh Đức vô địch Olympia 2026"))
+        self.assertIn("Current trend headline (keep if no major new development): Đoàn Lê Anh Đức vô địch Olympia 2026", evolved)
+
+    def test_resolve_on_story_uses_combined_off_story_threshold(self) -> None:
+        """Borderline argmax DRIFTED stays ON_STORY; combined DRIFTED + ABSORBED >= 0.70 selects the stronger off-story label."""
+
+        borderline_olympia = Judgement("OK", "DRIFTED", 0.47, {"ON_STORY": 0.43, "DRIFTED": 0.47, "ABSORBED": 0.10})
+        borderline_tie = Judgement("OK", "DRIFTED", 0.47, {"ON_STORY": 0.47, "DRIFTED": 0.47, "ABSORBED": 0.06})
+        split_off_story = Judgement("OK", "DRIFTED", 0.50, {"ON_STORY": 0.05, "DRIFTED": 0.50, "ABSORBED": 0.45})
+        clear_drifted = Judgement("OK", "DRIFTED", 0.76, {"ON_STORY": 0.04, "DRIFTED": 0.76, "ABSORBED": 0.20})
+        clear_absorbed = Judgement("OK", "ABSORBED", 0.60, {"ON_STORY": 0.30, "DRIFTED": 0.10, "ABSORBED": 0.60})
+
+        self.assertEqual(resolve_on_story(borderline_olympia), "ON_STORY")
+        self.assertEqual(resolve_on_story(borderline_tie), "ON_STORY")
+        self.assertEqual(resolve_on_story(split_off_story), "DRIFTED")
+        self.assertEqual(resolve_on_story(clear_drifted), "DRIFTED")
+        self.assertEqual(resolve_on_story(clear_absorbed), "ABSORBED")
+        self.assertAlmostEqual(off_story_probability(clear_drifted.probabilities), 0.96)
+        self.assertIsNone(resolve_on_story(Judgement("REFUSED")))
+        self.assertIsNone(resolve_on_story(None))
+        self.assertEqual(ON_STORY_DRIFT_MIN, 0.70)
 
     def test_requests_and_successful_result(self) -> None:
         """Decisions gets sentiment and risk; Responses gets strict schema, effort, store=False, no temperature."""

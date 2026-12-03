@@ -1,0 +1,869 @@
+{
+  "summary": {
+    "topic": {
+      "outputs": 38,
+      "title_length_ok": {
+        "pass": 34,
+        "of": 38
+      },
+      "title_has_primary": {
+        "pass": 19,
+        "of": 19
+      },
+      "entities_complete": {
+        "pass": 19,
+        "of": 19
+      },
+      "list_counts_ok": {
+        "pass": 36,
+        "of": 36
+      }
+    },
+    "trend": {
+      "outputs": 19,
+      "title_length_ok": {
+        "pass": 18,
+        "of": 19
+      },
+      "title_has_primary": {
+        "pass": 13,
+        "of": 13
+      },
+      "entities_complete": {
+        "pass": 9,
+        "of": 13
+      },
+      "list_counts_ok": {
+        "pass": 19,
+        "of": 19
+      }
+    }
+  },
+  "items": [
+    {
+      "item_id": "00775b5d-f76a-5a57-ab23-cf39e75b19da",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "0413dc0f-f689-5b84-aa03-e5750b9e454c",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "08483ec1-872f-513b-964a-76e525273d9e",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "0e589210-873c-57e9-bcfc-1d85f0154c77",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "14650cf2-1dad-5710-ad57-703157ead6d6",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1afcb8b1-0ef3-5f1c-a428-659691f78003",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "1f258d75-1a12-5fd7-ab42-c3b2f99475eb",
+      "kind": "topic",
+      "label": "a2_prison_escape",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "23a12e01-6941-5fe0-8340-16daa9f3eae1",
+      "kind": "topic",
+      "label": "halloween",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2514be63-7509-5829-b2a3-bb58cb0d6719",
+      "kind": "topic",
+      "label": "france_unrest",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2523116f-bd8d-5993-b397-55eda25e6fda",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "35983a6c-cfc9-5225-ae10-80b11f7efc56",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "38d7de09-6c4a-55ee-8ae0-7783c6f034c8",
+      "kind": "topic",
+      "label": "ecco",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3fdabc36-8095-5d0c-b190-455eba8cb36d",
+      "kind": "topic",
+      "label": "iphone_duo",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4bb6c1df-9e7d-58a2-8912-4af3ce6bac00",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "4c24365a-f0f5-5891-9fd8-6f6ba0aab6ba",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "603fa4f7-09e2-526a-8e6f-ba65048eefbf",
+      "kind": "topic",
+      "label": "quan_nha_haha",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "7f6134f2-4c07-5f3f-8c88-da24aaca1ef2",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "859b81c6-84c0-5103-8134-4204679572e3",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "8678c9fb-9a56-5261-bd5c-ea982d84c748",
+      "kind": "topic",
+      "label": "binance_hack",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "889a2f31-38b4-5bdc-b723-ff0a7061bfcf",
+      "kind": "topic",
+      "label": "us_midterms",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "9061ff29-d410-5df9-926b-95cf4a433213",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 6,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "96c9eb5a-a3e7-5104-a0c0-f5626d8b40b8",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "99c11fb6-6f19-526f-af6c-a4348de0d218",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a85024bf-781f-5824-824f-d0e5b13b32e4",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b40320be-a53c-5de2-9cfb-d017c9c33a0b",
+      "kind": "topic",
+      "label": "bigbang",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "b6997119-8843-5c86-909d-3ba572339a93",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ba07523d-4fdf-5c98-84ce-e6f46f036cb2",
+      "kind": "topic",
+      "label": "halloween",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bdf5c862-57ba-537f-8cb4-542da7315974",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "c229c457-f875-5c36-8370-8bb5599f236d",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 0,
+        "search_queries": 0
+      },
+      "list_counts_ok": null
+    },
+    {
+      "item_id": "c4e92d57-dae2-591a-84b7-bd6bd3b33a69",
+      "kind": "topic",
+      "label": "california_fitness",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "d2b32dad-6bb5-5bf0-92c2-b4e9ce9d10a7",
+      "kind": "topic",
+      "label": "us_midterms",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "e055f95e-c329-500c-8cbb-0d1e7220eab2",
+      "kind": "topic",
+      "label": "organ_donation",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "e2dc378d-6a1f-5c8a-bd5c-1c8b32e84954",
+      "kind": "topic",
+      "label": "laos_na_visit",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "e364333b-122d-5c10-a4a0-c18202a3bfbe",
+      "kind": "topic",
+      "label": "france_unrest",
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 4,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ec7005c4-9c47-5d96-998c-1a49299605cb",
+      "kind": "topic",
+      "label": "halloween",
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "eca1e9cd-1aa4-5c9a-9757-0ffdbff56b97",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ef99ccaa-71b2-5b34-ae89-23c474786d38",
+      "kind": "topic",
+      "label": "olympia",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "f32e394e-69c7-5875-a6ad-256bdb5ccb5f",
+      "kind": "topic",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_points": 5,
+        "search_queries": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a906a135-19b7-590d-be31-fc0aac03db0d",
+      "kind": "trend",
+      "label": "california_fitness",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 7,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "2e6352a1-39e2-5b51-8288-5b4f6f5da5dc",
+      "kind": "trend",
+      "label": "bigbang",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "fbc39439-e960-5c7f-a182-50cf6c7acdc7",
+      "kind": "trend",
+      "label": "organ_donation",
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 6,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "e6428c04-f9ae-549f-81cd-db39f1cc7c7f",
+      "kind": "trend",
+      "label": "iphone_duo",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bdd99723-be2c-5ce7-9ade-c5a3206a7e9e",
+      "kind": "trend",
+      "label": "olympia",
+      "title_syllables": 14,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "cb999f92-71ad-54ba-bb82-1195208caca9",
+      "kind": "trend",
+      "label": "halloween",
+      "title_syllables": 8,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "bc349570-1b78-52be-937a-0fb673780b75",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 7,
+      "title_length_ok": false,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 5,
+        "entities": 8,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "39b13340-74ec-5d44-9796-1917fc440b38",
+      "kind": "trend",
+      "label": "binance_hack",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "hack"
+      ],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6f1d4093-cc36-5e39-bc55-aaa68be2c9e4",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 12,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 4,
+        "entities": 6,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "3a4a4128-c91e-56e0-ae41-00ce4de4223e",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 5,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "db553ebb-c8e2-504e-bf70-3e4b61aa21c9",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 9,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 5,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "a369761a-b146-5b03-8581-f86be78a5d98",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "381a081d-b78a-5dac-a118-6c8c8fb3c497",
+      "kind": "trend",
+      "label": "a2_prison_escape",
+      "title_syllables": 14,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Khánh Hoà"
+      ],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 7,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "ac71a9a6-ec7e-5299-a322-bdab0e8794e4",
+      "kind": "trend",
+      "label": "ecco",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 5,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "40b09915-2a26-56ba-8611-57ebde2be217",
+      "kind": "trend",
+      "label": "us_midterms",
+      "title_syllables": 13,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 8,
+        "recommendations": 4
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "13a35fdd-f636-5f78-8ef2-a3fb0bcbb3e7",
+      "kind": "trend",
+      "label": null,
+      "title_syllables": 14,
+      "title_length_ok": true,
+      "title_has_primary": null,
+      "missing_entities": null,
+      "list_counts": {
+        "key_events": 4,
+        "entities": 4,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "427bb563-d1e8-55f2-86aa-87181dfb7707",
+      "kind": "trend",
+      "label": "laos_na_visit",
+      "title_syllables": 11,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [],
+      "list_counts": {
+        "key_events": 5,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "02c6d5d2-0e6d-5241-8a2f-d374fb587428",
+      "kind": "trend",
+      "label": "us_midterms",
+      "title_syllables": 15,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Trump"
+      ],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 8,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    },
+    {
+      "item_id": "6573f2c5-25a3-5673-ad44-95916b5e266c",
+      "kind": "trend",
+      "label": "shark_binh_trial",
+      "title_syllables": 10,
+      "title_length_ok": true,
+      "title_has_primary": true,
+      "missing_entities": [
+        "Shark Bình"
+      ],
+      "list_counts": {
+        "key_events": 4,
+        "entities": 5,
+        "recommendations": 3
+      },
+      "list_counts_ok": true
+    }
+  ]
+}

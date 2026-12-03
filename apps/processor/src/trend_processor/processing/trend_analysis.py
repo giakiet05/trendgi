@@ -28,9 +28,17 @@ LLM_MAX_RETRIES = 6
 # v3: a trend keeps the story it was named after when it opened (ADR-0027).
 # v4 (ADR-0039): whether the evidence still follows the locked story is the Decisions question `on_story`,
 # no longer a sentence the Responses call writes into `summary`.
-PROMPT_VERSION = "trend-analysis-v4"
+# v5 (plan v0.9 3.10, 3.17): calibrated `on_story` threshold, evolving trend headline gated on `ON_STORY`,
+# and clearer event-progression criteria so follow-up stages of the same event stay `ON_STORY`.
+PROMPT_VERSION = "trend-analysis-v5"
 SCHEMA_VERSION = 2
 ON_STORY_LEVELS = ("ON_STORY", "DRIFTED", "ABSORBED")
+OFF_STORY_LEVELS = frozenset({"DRIFTED", "ABSORBED"})
+# Minimum combined P(DRIFTED) + P(ABSORBED) to classify a trend analysis as off-story; below this, stay ON_STORY.
+ON_STORY_DRIFT_MIN = 0.70
+# High-confidence single-run threshold to end an open trend as STORY_DRIFTED; otherwise require a streak.
+ON_STORY_END_MIN = 0.85
+ON_STORY_END_STREAK = 2
 SENTIMENT_LEVELS = ("POSITIVE", "NEUTRAL", "NEGATIVE")
 RISK_LEVELS = ("LOW", "MEDIUM", "HIGH")
 KEYWORDS_SHOWN = 10
@@ -79,11 +87,15 @@ ON_STORY_QUESTION = {
     "instructions": (
         "The input describes a Vietnamese social media trend with a locked trend story: the story it was named after "
         "when it opened. Judge whether the current evidence posts still follow that locked story. New developments, "
-        "reactions and follow-ups of the same story still count as following it."
+        "outcomes, next stages, reactions, and follow-ups of the same overarching event, competition, or incident "
+        "(for example, moving from qualifiers/finalists to the final match and winner) still count as ON_STORY, "
+        "even when the locked opening title named an earlier stage."
     ),
     "choices": [
-        {"value": "ON_STORY", "description": "Most evidence posts are about the locked story or its developments."},
-        {"value": "DRIFTED", "description": "The posts are now mainly about a different story; the locked story is barely present."},
+        {"value": "ON_STORY", "description": (
+            "Most evidence posts are about the locked story, its next stages, outcomes, reactions, or direct follow-ups.")},
+        {"value": "DRIFTED", "description": (
+            "The posts are now mainly about a different, unrelated story or incident; the locked story is barely present.")},
         {"value": "ABSORBED", "description": (
             "The locked story is still present but only as a minor part of a broader subject, as if it was merged into a "
             "wider topic of the same kind.")},
@@ -93,15 +105,20 @@ ON_STORY_QUESTION = {
 TREND_INSTRUCTIONS = (
     "You analyze trending topics on Vietnamese social media for communications and public-opinion analysts. "
     "Read the topic context, surge metrics, and chronological evidence posts, then write in Vietnamese: "
-    "`title`, a concise readable trend headline (at most 12 words, no hashtags, no quotes); "
+    "`title`, a concise, natural Vietnamese news-style trend headline (around 8 to 20 syllables, no hashtags, "
+    "no quotes) that always clearly names the overarching event or primary entity of the story (such as the "
+    "competition, election, brand, institution, or incident name from the topic) together with the key development "
+    "— never narrow the headline to a single side figure or sub-detail that hides what main event is happening; "
     "`summary`, two to four sentences summarizing what is happening and why attention surged; "
-    "`key_events`, three to five concise chronological developments supported strictly by the posts; "
+    "`key_events`, three to five concise chronological developments supported strictly by the evidence posts; "
     "`entities`, up to eight key people, organizations, brands, or places named in the posts; "
     "and `recommendations`, two to four practical monitoring or communication actions for analysts. "
-    "When a locked trend story is given, the trend is that story: return the locked title unchanged as `title`, "
-    "and write `summary` and `key_events` about how that story has developed since the trend opened. "
-    "Write only what the evidence says about that story; whether the evidence still follows it is judged separately. "
-    "Rely strictly on the provided evidence; do not invent facts, dates, or names."
+    "When a locked trend story is given, the trend tracks that story's evolution: write `title` as an updated "
+    "headline that still names the overarching event/primary entity and reflects the latest major development "
+    "(or keep the current headline unchanged when there is no significant new development, to avoid redundant "
+    "paraphrasing), and write `summary` and `key_events` about how that story has developed since the trend opened. "
+    "Write only what the evidence posts say about that story; whether the evidence still follows it is judged separately. "
+    "Rely strictly on the provided evidence posts; do not invent facts, dates, or names."
 )
 
 
@@ -148,6 +165,7 @@ class TrendInput:
         dynamics: Spread numbers from EVALUATE_TRENDS (`processing.dynamics`), or None.
         identity: Story locked at the analysis that opened the trend (`title`, `summary`), or None while the
             trend is still being named (ADR-0027).
+        current_title: Latest displayed trend headline when it has already evolved past `identity.title`, or None.
     """
 
     trend_id: str
@@ -164,6 +182,7 @@ class TrendInput:
     waves: Sequence[Mapping[str, object]] = ()
     dynamics: Mapping[str, object] | None = None
     identity: Mapping[str, object] | None = None
+    current_title: str | None = None
 
 
 @dataclass(frozen=True)
@@ -203,6 +222,47 @@ class TrendAnalyzer(Protocol):
         """
 
 
+def off_story_probability(probabilities: Mapping[str, float] | None) -> float:
+    """Return the combined probability that a trend analysis has drifted or been absorbed (`P(DRIFTED) + P(ABSORBED)`).
+
+    Args:
+        probabilities: Choice probabilities from the `on_story` Decisions answer, or None.
+
+    Returns:
+        Sum in `[0, 1]`, or `0.0` when probabilities are missing.
+    """
+
+    if not probabilities:
+        return 0.0
+    return float(probabilities.get("DRIFTED", 0.0)) + float(probabilities.get("ABSORBED", 0.0))
+
+
+def resolve_on_story(judgement: Judgement | None, *, drift_min: float = ON_STORY_DRIFT_MIN) -> str | None:
+    """Apply the calibrated off-story probability threshold to an `on_story` Decisions judgement.
+
+    Raw argmax labels borderline follow-ups (e.g. P(DRIFTED)=0.47 vs P(ON_STORY)=0.43) as DRIFTED.
+    Requiring combined P(DRIFTED) + P(ABSORBED) >= `drift_min` keeps uncertain cases ON_STORY while
+    still catching split off-story probability mass.
+
+    Args:
+        judgement: `on_story` judgement, or None when the question was not asked.
+        drift_min: Minimum combined off-story probability required to return `DRIFTED` or `ABSORBED`.
+
+    Returns:
+        `ON_STORY`, `DRIFTED`, `ABSORBED`, or None when not asked or refused.
+    """
+
+    if judgement is None or judgement.status != "OK":
+        return None
+    if not judgement.probabilities:
+        return judgement.choice
+    p_drifted = float(judgement.probabilities.get("DRIFTED", 0.0))
+    p_absorbed = float(judgement.probabilities.get("ABSORBED", 0.0))
+    if p_drifted + p_absorbed < drift_min:
+        return "ON_STORY"
+    return "ABSORBED" if p_absorbed > p_drifted else "DRIFTED"
+
+
 def trend_identity_of(settings: LLMSettings) -> AnalyzerIdentity:
     """Build the trend analyzer identity from LLM settings without contacting the provider."""
 
@@ -226,6 +286,10 @@ def render_trend_evidence(trend: TrendInput) -> str:
         lines.append(f"Locked trend story (named when the trend opened): {trend.identity.get('title')}")
         if trend.identity.get("summary"):
             lines.append(f"Locked story summary: {clip_text(str(trend.identity['summary']), SUMMARY_MAX_CHARS)}")
+        current = clip_text(trend.current_title, TITLE_MAX_CHARS) if trend.current_title and trend.current_title.strip() else ""
+        locked = clip_text(str(trend.identity.get("title") or ""), TITLE_MAX_CHARS)
+        if current and current != locked:
+            lines.append(f"Current trend headline (keep if no major new development): {current}")
     lines.extend(lifecycle_lines(trend))
     if trend.detection:
         z = trend.detection.get("z")

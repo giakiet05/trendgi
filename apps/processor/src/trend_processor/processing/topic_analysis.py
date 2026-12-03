@@ -21,7 +21,8 @@ from trend_processor.config import LLMSettings
 LLM_MAX_RETRIES = 6
 # v6 (ADR-0039): the description no longer judges whether the posts share a subject; code empties
 # `key_points` and `search_queries` of flagged topics from the Decisions answers instead.
-PROMPT_VERSION = "topic-analysis-v6"
+# v7 (plan v0.9 3.17): umbrella-subject topic naming with `previous_name` stability and natural Vietnamese length.
+PROMPT_VERSION = "topic-analysis-v7"
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "NOISE")
@@ -85,13 +86,17 @@ DESCRIBE_INSTRUCTIONS = (
     "You analyze clusters of Vietnamese social media and news posts produced by automatic topic clustering. "
     "Read the keywords, platform mix, and sample posts (each tagged with selection role, source, and date when known) "
     "and write in clear, natural Vietnamese:\n"
-    "- `name`: a short, specific readable topic name (at most 10 words, no hashtags, no quotes).\n"
+    "- `name`: a concise, specific, natural Vietnamese umbrella topic name (around 8 to 20 syllables, no hashtags, "
+    "no quotes) naming the overarching event or subject rather than one narrow sub-headline. Include the main named "
+    "entity when posts center on a specific event or subject. When a `Current topic name` is given at the end of the "
+    "input, keep it unchanged if it still accurately covers the main subject of the posts; only rename when the "
+    "current name is inaccurate or too narrow.\n"
     "- `summary`: 4 to 6 concrete, informative sentences explaining specifically what happened or what subject is "
-    "being discussed. Name concrete people, organizations, locations, figures, or dates mentioned in the posts, and "
-    "explain the main angles, debates, or reactions across platforms. Avoid vague filler openings like "
-    "'Các bài đăng xoay quanh...' or 'Nhóm bài viết nói về...'.\n"
+    "being discussed. Focus on the main subject (if unrelated side topics appear, do not list them). Name concrete "
+    "people, organizations, locations, figures, or dates mentioned in the posts, and explain the main angles, debates, "
+    "or reactions across platforms. Avoid vague filler openings like 'Các bài đăng xoay quanh...' or 'Nhóm bài viết nói về...'.\n"
     "- `key_points`: 3 to 5 concise, non-overlapping Vietnamese bullet points capturing the most important facts, "
-    "sub-topics, developments, or community perspectives present in the posts.\n"
+    "developments, or community perspectives of the main subject present in the posts.\n"
     "- `search_queries`: 1 to 3 short Vietnamese search queries (2 to 6 words each, no hashtags) that would find more "
     "posts about the same specific subject on social media search.\n"
     "Ground every statement strictly in the provided posts; never invent facts or figures. "
@@ -142,6 +147,7 @@ class TopicInput:
         channels: Distinct channels among members with a known author, or None when unknown.
         top_channel_counts: Member counts of the largest channels, largest first.
         posts_per_day: `(dd/mm, count)` of members by UTC+7 publication day, oldest first.
+        previous_name: Existing topic name from the prior analysis, or None for a new topic.
     """
 
     topic_id: str
@@ -152,6 +158,7 @@ class TopicInput:
     channels: int | None = None
     top_channel_counts: Sequence[int] = ()
     posts_per_day: Sequence[tuple[str, int]] = ()
+    previous_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -288,6 +295,27 @@ def render_evidence(topic: TopicInput) -> str:
     return "\n".join([*lines, f"Sample posts:\n{posts}"])
 
 
+def render_describe_input(topic: TopicInput, evidence: str | None = None) -> str:
+    """Render the Responses input, appending `previous_name` after the shared evidence prefix.
+
+    Keeping `previous_name` out of `render_evidence` leaves the Decisions call (`coherence`, `scope`)
+    unbiased by the earlier name while preserving the shared prefix for OpenAI prompt caching.
+
+    Args:
+        topic: Evidence about the topic, including optional `previous_name`.
+        evidence: Pre-rendered `render_evidence(topic)` to avoid rebuilding it; computed when None.
+
+    Returns:
+        Plain-text input for the Responses call (and cache key).
+    """
+
+    base = render_evidence(topic) if evidence is None else evidence
+    previous = _clip(topic.previous_name, NAME_MAX_CHARS) if topic.previous_name and topic.previous_name.strip() else ""
+    if not previous:
+        return base
+    return f"{base}\nCurrent topic name (keep unless inaccurate or too narrow for the posts): {previous}"
+
+
 def judgement_from(answer: object | None) -> Judgement:
     """Convert one Decisions answer into a judgement.
 
@@ -413,13 +441,14 @@ class OpenAITopicAnalyzer:
 
         client = self._get_client()
         evidence = render_evidence(topic)
+        describe_input = render_describe_input(topic, evidence)
         decision = client.decisions.create(model=self._settings.model, input=evidence, questions=QUESTIONS)
         answers = {answer.name: answer for answer in decision.answers}
         # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
         response = client.responses.parse(
             model=self._settings.model,
             instructions=DESCRIBE_INSTRUCTIONS,
-            input=evidence,
+            input=describe_input,
             text_format=TopicDescription,
             reasoning={"effort": self._settings.reasoning_effort},
             max_output_tokens=self._settings.max_output_tokens,
