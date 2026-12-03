@@ -506,3 +506,21 @@ type TopicAnalysisRecord struct {
 	Flagged     *bool   `json:"flagged" bson:"flagged"`
 	Model       *string `json:"model" bson:"model"`
 }
+
+// TrendAnalysisRecord is one LLM analysis of a trend, kept in `trend_analyses` after `trends.analysis` is
+// overwritten (plan v0.9 3.17), so the dashboard can render the story timeline across runs.
+type TrendAnalysisRecord struct {
+	RunID       string `json:"run_id" bson:"run_id"`
+	EvaluatedAt string `json:"evaluated_at" bson:"-"`
+	// Reason is why the trend was analyzed: "new or changed" or "requested".
+	Reason          string   `json:"reason" bson:"reason"`
+	Status          string   `json:"status" bson:"status"`
+	ModelTitle      *string  `json:"model_title" bson:"model_title"`
+	Title           *string  `json:"title" bson:"title"`
+	Summary         *string  `json:"summary" bson:"summary"`
+	KeyEvents       []string `json:"key_events" bson:"key_events"`
+	SentimentChoice *string  `json:"sentiment_choice" bson:"sentiment_choice"`
+	Risk            *string  `json:"risk" bson:"risk"`
+	OnStory         *string  `json:"on_story" bson:"on_story"`
+	Model           *string  `json:"model" bson:"model"`
+}

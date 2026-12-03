@@ -38,6 +38,7 @@ type Repository struct {
 	observations      *mongo.Collection
 	actions           *mongo.Collection
 	analyses          *mongo.Collection
+	trendAnalyses     *mongo.Collection
 	// now is the clock for manual actions; tests replace it.
 	now func() time.Time
 	// newID generates manual action IDs (UUID v7).
@@ -55,8 +56,9 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 		trends:      database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
 		documents: database.Collection("item_documents"), items: database.Collection("content_items"),
 		observations: database.Collection("item_observations"), actions: database.Collection(ManualActionsCollection),
-		analyses: database.Collection(TopicAnalysesCollection),
-		now:      func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
+		analyses:      database.Collection(TopicAnalysesCollection),
+		trendAnalyses: database.Collection(TrendAnalysesCollection),
+		now:           func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
 		newID:    newActionID,
 	}, nil
 }
@@ -977,7 +979,10 @@ func (r *Repository) ListActions(ctx context.Context, subjectID string) ([]Manua
 // TopicAnalysesCollection holds one record per LLM analysis of a topic; the Processor writes it.
 const TopicAnalysesCollection = "topic_analyses"
 
-// maxTopicAnalyses bounds `GET /topics/:id/analyses`; a topic analyzed every 6-hour run for 30 days has 120.
+// TrendAnalysesCollection holds one record per LLM analysis of a trend; the Processor writes it.
+const TrendAnalysesCollection = "trend_analyses"
+
+// maxTopicAnalyses bounds `GET /topics/:id/analyses` and `GET /trends/:id/analyses`; a subject analyzed every 6-hour run for 30 days has 120.
 const maxTopicAnalyses = 200
 
 // ListTopicAnalyses returns the analysis history of one topic, oldest first.
@@ -1006,6 +1011,39 @@ func (r *Repository) ListTopicAnalyses(ctx context.Context, topicID string) ([]T
 	}
 	if err := cursor.Err(); err != nil {
 		return nil, classify(ctx, "iterate topic analyses", err)
+	}
+	return analyses, nil
+}
+
+// ListTrendAnalyses returns the analysis history of one trend, oldest first.
+//
+// @param trendID the trend.
+// @returns the analyses (empty when the trend has none or does not exist), or a classified database error.
+func (r *Repository) ListTrendAnalyses(ctx context.Context, trendID string) ([]TrendAnalysisRecord, error) {
+	cursor, err := r.trendAnalyses.Find(ctx, bson.M{"trend_id": trendID},
+		options.Find().SetSort(bson.D{{Key: "evaluated_at", Value: 1}, {Key: "_id", Value: 1}}).SetLimit(maxTopicAnalyses))
+	if err != nil {
+		return nil, classify(ctx, "find trend analyses", err)
+	}
+	defer func() { _ = cursor.Close(ctx) }()
+	analyses := []TrendAnalysisRecord{}
+	for cursor.Next(ctx) {
+		var stored struct {
+			TrendAnalysisRecord `bson:",inline"`
+			EvaluatedAt         time.Time `bson:"evaluated_at"`
+		}
+		if err := cursor.Decode(&stored); err != nil {
+			return nil, classify(ctx, "decode trend analysis", err)
+		}
+		analysis := stored.TrendAnalysisRecord
+		analysis.EvaluatedAt = format(stored.EvaluatedAt)
+		if analysis.KeyEvents == nil {
+			analysis.KeyEvents = []string{}
+		}
+		analyses = append(analyses, analysis)
+	}
+	if err := cursor.Err(); err != nil {
+		return nil, classify(ctx, "iterate trend analyses", err)
 	}
 	return analyses, nil
 }

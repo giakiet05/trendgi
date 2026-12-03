@@ -1,4 +1,5 @@
 import { LifecycleTimeline, SpreadPanel } from './dynamics';
+import { StoryTimeline } from './story-timeline';
 import { ArrowRight, Ban, Check, Download, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 import { RecordRow } from '../../components/records';
@@ -297,6 +298,7 @@ export function TrendDetailPage() {
       <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<><TopicAtOpenNote trend={trend} topic={topic}/><div className="related-topic"><small>RELATED TOPIC</small><Link to={`/admin/topics/${trend.topic_id}`}><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={16}/></Link></div></>}/>
     </div>
     <LifecycleTimeline trend={trend}/>
+    <StoryTimeline trendId={trend.id}/>
     <SpreadPanel dynamics={trend.dynamics}/>
     {(trend.waves?.length ?? 0) > 0 && <Panel title="Waves" description={`Each time the topic heated up again within this trend. Current 24h share: ${shareText(trend.share_24h)}`}><WaveList trend={trend}/></Panel>}
     <Panel title="Evidence" description="Posts selected as evidence for this episode."><EvidenceCards items={data.items.filter(item => trend.evidence_ids.includes(item.id))}/></Panel>

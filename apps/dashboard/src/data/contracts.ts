@@ -115,6 +115,8 @@ export interface Trend { id: string; topic_id: string; title: string; status: Tr
 export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
 export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; scope: string | null; coherence: string | null; flagged: boolean | null; model: string | null }
+/** One LLM analysis of a trend, kept after a newer one replaces it (plan v0.9 3.17). */
+export interface TrendAnalysisRecord { run_id: string; evaluated_at: string; reason: string; status: string; model_title: string | null; title: string | null; summary: string | null; key_events: string[]; sentiment_choice: string | null; risk: string | null; on_story: string | null; model: string | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */
