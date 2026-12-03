@@ -7,6 +7,7 @@ import { ApiError } from '../data/client';
 import { sourceNames, type PageMeta, type Source } from '../data/contracts';
 import { ago, date, number } from '../lib/format';
 import { usePreferences } from '../app/context';
+import { useT } from '../lib/i18n';
 
 export const statusNames: Record<string, string> = { CONFIRMED: 'Confirmed', FALSE_ALARM: 'False alarm', HIDDEN: 'Hidden', RISING: 'Rising', PEAKED: 'Peaked', FALLING: 'Falling', CANDIDATE: 'Candidate', ENDED: 'Ended', DISMISSED: 'Dismissed', ARCHIVED: 'Archived', INSUFFICIENT_DATA: 'Insufficient data', LOW_POTENTIAL: 'Low potential', STABLE_TOPIC: 'Stable', POTENTIAL_TOPIC: 'Potential topic', PAUSE_REQUESTED: 'Pausing', PAUSED: 'Paused', RESUME_REQUESTED: 'Resuming', CANCEL_REQUESTED: 'Cancelling', CANCELLED: 'Cancelled', QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed', UNKNOWN: 'Unknown', HEALTHY: 'Healthy', DEGRADED: 'Degraded', DOWN: 'Down', READY: 'Ready', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable', LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', COHERENT: 'Coherent', MIXED: 'Mixed', INCOHERENT: 'Incoherent', ON_STORY: 'On story', DRIFTED: 'Drifted', ABSORBED: 'Absorbed', RIDE: 'Should ride', CAUTIOUS: 'Cautious', AVOID: 'Avoid', MONITOR: 'Monitor', WATCH: 'Watch closely', INTERVENE: 'Intervene', EVENT: 'Event', GENERAL: 'General', COMMERCIAL: 'Commercial', CHITCHAT: 'Chit-chat', NOISE: 'Noise', TRUE: 'Sufficient data', FALSE: 'Insufficient', INCREASING: 'Rising', STABLE: 'Stable', USER: 'User', TOPIC: 'Topic', PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', EXPIRED: 'Expired', SUCCEEDED: 'Succeeded', SKIPPED: 'Skipped', ACTIVE: 'Active' };
 
@@ -38,8 +39,8 @@ function statusIcon(value: string | null | undefined, tone: Tone): ReactNode {
 
 /** Render a status as icon plus label, so color is never the only carrier; unknown strings are preserved. */
 export function Badge({ value, children }: { value?: string | null; children?: ReactNode }) {
-  const tone = toneOf(value);
-  return <span className={`badge ${tone}`}>{statusIcon(value, tone)}{children || (value ? statusNames[value] || value : 'Not available')}</span>;
+  const tone = toneOf(value), t = useT();
+  return <span className={`badge ${tone}`}>{statusIcon(value, tone)}{children || (value ? t(statusNames[value] || value) : t('Not available'))}</span>;
 }
 
 /** Relative time ("2 h ago") with the absolute UTC+7 timestamp on hover and for assistive technology. */
@@ -49,7 +50,10 @@ export function Time({ value, empty = '—' }: { value: string | null | undefine
 }
 
 /** Keep synthetic and live data sources visible at the section level. */
-export function DataBadge({ live = false }: { live?: boolean }) { return <span className={`data-badge ${live ? 'live' : ''}`}>{live ? <Database size={12}/> : <FlaskConical size={12}/>} {live ? 'Live API' : 'Demo data'}</span>; }
+export function DataBadge({ live = false }: { live?: boolean }) {
+  const t = useT();
+  return <span className={`data-badge ${live ? 'live' : ''}`}>{live ? <Database size={12}/> : <FlaskConical size={12}/>} {t(live ? 'Live API' : 'Demo data')}</span>;
+}
 
 /** Render a consistent source mark without relying on color alone. */
 export function SourceBadge({ source }: { source: Source }) { return <span className="source-badge"><span className={`source-mark ${source}`} aria-hidden="true">{source === 'news' ? <Rss size={16}/> : <img src={`/platforms/${source}.svg`} alt="" width="16" height="16"/>}</span>{sourceNames[source]}</span>; }
@@ -80,13 +84,17 @@ export function Notice({ children, success = false }: { children: ReactNode; suc
 
 /** Bound a query view so failures never render empty or fabricated success data. */
 export function QueryState({ query, children }: { query: Pick<UseQueryResult<unknown>, 'isPending' | 'error' | 'refetch'>; children: ReactNode }) {
-  if (query.isPending) return <div className="loading" role="status"><LoaderCircle className="spin" size={22}/>Loading data…</div>;
+  const t = useT();
+  if (query.isPending) return <div className="loading" role="status"><LoaderCircle className="spin" size={22}/>{t('Loading data…')}</div>;
   if (query.error) return <ErrorBox error={query.error} retry={() => { void query.refetch(); }}/>;
   return <>{children}</>;
 }
 
 /** Render an honest empty state with an optional working next action. */
-export function Empty({ title = 'Not available', description = 'Try changing the filters or check again later.', action }: { title?: string; description?: string; action?: ReactNode }) { return <div className="empty"><Database size={28}/><h3>{title}</h3><p>{description}</p>{action}</div>; }
+export function Empty({ title = 'Not available', description = 'Try changing the filters or check again later.', action }: { title?: string; description?: string; action?: ReactNode }) {
+  const t = useT();
+  return <div className="empty"><Database size={28}/><h3>{t(title)}</h3><p>{t(description)}</p>{action}</div>;
+}
 
 /** Frame section content with a concise heading and optional action. */
 export function Panel({ title, description, action, children, className = '' }: { title?: string; description?: string; action?: ReactNode; children: ReactNode; className?: string }) { return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{title}</h2>{description && <p>{description}</p>}</div>{action}</div>}{children}</section>; }
@@ -113,7 +121,10 @@ export function Stat({ label, value, detail, note, change, icon }: { label: stri
 }
 
 /** Paginate against the reported total, including an empty out-of-range page. */
-export function Pagination({ page, onPage }: { page: PageMeta; onPage: (number: number) => void }) { return <div className="pagination"><span>{number(page.total_items)} records · Page {page.number}/{Math.max(1, page.total_pages)}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>Previous</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>Next<ChevronRight size={16}/></Button></div></div>; }
+export function Pagination({ page, onPage }: { page: PageMeta; onPage: (number: number) => void }) {
+  const t = useT();
+  return <div className="pagination"><span>{t('{count} records · Page {page}/{total}', { count: number(page.total_items), page: page.number, total: Math.max(1, page.total_pages) })}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>{t('Previous')}</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>{t('Next')}<ChevronRight size={16}/></Button></div></div>;
+}
 
 /** Rows per page of the client-side analytical lists. */
 export const PAGE_SIZE = 10;

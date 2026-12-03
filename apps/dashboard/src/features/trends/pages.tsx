@@ -9,6 +9,7 @@ import { sources, type Item, type Topic, type Trend, type TrendAnalysis, type Tr
 import { Badge, BackLink, Button, Empty, ErrorBox, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState, statusNames, toneOf } from '../../components/ui';
 import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, trendSortOptions, type SortOptions } from '../analytics/filters';
 import { ActionHistory, dismissReasons, EditControls, ReasonModal, reasonName } from '../analytics/manual-actions';
@@ -243,15 +244,16 @@ export function TrendReview({ trend }: { trend: Trend }) {
  * @param topic Its topic now, if loaded.
  */
 export function TopicAtOpenNote({ trend, topic }: { trend: Trend; topic?: Topic }) {
+  const t = useT();
   const opened = trend.topic_at_open;
   if (!opened) return null;
   const now = topic?.category_override?.value ?? topic?.analysis?.scope ?? null;
   const drifted = Boolean(opened.scope && now && opened.scope !== now);
   return <div className="topic-at-open">
-    <small>TOPIC WHEN THE TREND OPENED</small>
+    <small>{t('TOPIC WHEN THE TREND OPENED')}</small>
     <span>{opened.name ?? '—'}</span>
-    <div className="badge-row">{opened.scope ? <Badge value={opened.scope}/> : <span className="muted">Not analyzed yet</span>}{drifted && <><span className="muted">now</span><Badge value={now ?? undefined}/></>}</div>
-    {drifted && <p className="panel-note">The topic changed after this trend opened, so its current name and summary may describe something else.</p>}
+    <div className="badge-row">{opened.scope ? <Badge value={opened.scope}/> : <span className="muted">{t('Not analyzed yet')}</span>}{drifted && <><span className="muted">{t('now')}</span><Badge value={now ?? undefined}/></>}</div>
+    {drifted && <p className="panel-note">{t('The topic changed after this trend opened, so its current name and summary may describe something else.')}</p>}
   </div>;
 }
 
@@ -265,80 +267,80 @@ const stanceHeadings: Record<string, string> = {
 };
 
 export function SuggestedActionsSection({ analysis }: { analysis: TrendAnalysis }) {
-  const [tab, setTab] = useState<'marketing' | 'social_management'>('marketing');
+  const [tab, setTab] = useState<'marketing' | 'social_management'>('marketing'), t = useT();
   const guidance = analysis.guidance;
   const hasGuidance = Boolean(guidance && (guidance.marketing || guidance.social_management));
   if (!hasGuidance) {
     if (!analysis.recommendations.length) return null;
-    return <><h3 className="section-label">Suggested actions</h3><ul className="clean-list action-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>;
+    return <><h3 className="section-label">{t('Suggested actions')}</h3><ul className="clean-list action-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>;
   }
   const active = tab === 'marketing' ? guidance?.marketing : guidance?.social_management;
   const stance = active?.stance ?? null;
   const tone = toneOf(stance);
   const confidence = stance && active?.probabilities ? active.probabilities[stance as keyof typeof active.probabilities] : undefined;
   return <div className="guidance-section">
-    <h3 className="section-label">Suggested actions</h3>
+    <h3 className="section-label">{t('Suggested actions')}</h3>
     <div className="step-tabs sub-tabs" role="tablist" aria-label="Suggested action audiences">
-      <button type="button" role="tab" aria-selected={tab === 'marketing'} className={tab === 'marketing' ? 'selected' : ''} onClick={() => setTab('marketing')}>Marketing</button>
-      <button type="button" role="tab" aria-selected={tab === 'social_management'} className={tab === 'social_management' ? 'selected' : ''} onClick={() => setTab('social_management')}>Social management</button>
+      <button type="button" role="tab" aria-selected={tab === 'marketing'} className={tab === 'marketing' ? 'selected' : ''} onClick={() => setTab('marketing')}>{t('Marketing')}</button>
+      <button type="button" role="tab" aria-selected={tab === 'social_management'} className={tab === 'social_management' ? 'selected' : ''} onClick={() => setTab('social_management')}>{t('Social management')}</button>
     </div>
     {active ? <div className="guidance-box" role="tabpanel">
       {(stance || active.rationale) && <div className={`guidance-callout tone-${tone}`}>
         {stance && <div className="guidance-callout-head">
-          <strong>{stanceHeadings[stance] ?? statusNames[stance] ?? stance}</strong>
-          {confidence != null && <small>{Math.round(confidence * 100)}% confidence</small>}
+          <strong>{t(stanceHeadings[stance] ?? statusNames[stance] ?? stance)}</strong>
+          {confidence != null && <small>{t('{pct}% confidence', { pct: Math.round(confidence * 100) })}</small>}
         </div>}
         {active.rationale && <p className="body-copy guidance-rationale">{active.rationale}</p>}
       </div>}
       {active.actions.length > 0 && <ul className="clean-list action-list">{active.actions.map(text => <li key={text}>{text}</li>)}</ul>}
-    </div> : <p className="muted">No guidance available for this audience.</p>}
+    </div> : <p className="muted">{t('No guidance available for this audience.')}</p>}
   </div>;
 }
 
 export function TrendDetailPage() {
-  const { id } = useParams(), { data, query } = useAnalytics();
+  const { id } = useParams(), { data, query } = useAnalytics(), t = useT();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
-  const trend = data.trends.find(t => t.id === id);
-  if (!trend) return <><BackLink to="/admin/trends">Trends</BackLink><Empty title="Trend not found" description="The trend may have been archived, or it belonged to a demo dataset that was reset."/></>;
-  const latest = trend.observations.at(-1), detection = latest?.detection, topic = data.topics.find(t => t.id === trend.topic_id);
+  const trend = data.trends.find(item => item.id === id);
+  if (!trend) return <><BackLink to="/admin/trends">{t('Trends')}</BackLink><Empty title="Trend not found" description="The trend may have been archived, or it belonged to a demo dataset that was reset."/></>;
+  const latest = trend.observations.at(-1), detection = latest?.detection, topic = data.topics.find(item => item.id === trend.topic_id);
   const activeSources = Object.values(latest?.sources || {}).filter(v => v > 0).length;
   const surpriseSeries = trend.observations.map(o => ({ at: o.at, z: o.detection?.z ?? null }));
   const analysis = trend.analysis, odds = analysis ? riskOdds(analysis) : '', storyOdds = analysis ? onStoryOdds(analysis) : '';
   const topicScope = topic?.category_override?.value ?? topic?.analysis?.scope ?? null;
   return <>
-    <BackLink to="/admin/trends">Trends</BackLink>
-    <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={analysis}/><LabelBadge trend={trend}/></div>}/>
+    <BackLink to="/admin/trends">{t('Trends')}</BackLink>
+    <PageHeading title={trendTitle(trend, topic)} description={t('Last observed {time} (UTC+7)', { time: date(trend.updated_at) })} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={analysis}/><LabelBadge trend={trend}/></div>}/>
     <div className="trend-topic-banner">
-      <span className="trend-topic-label">Topic</span>
+      <span className="trend-topic-label">{t('Topic')}</span>
       <Link to={`/admin/topics/${trend.topic_id}`} className="trend-topic-link"><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={14}/></Link>
       {topicScope && <Badge value={topicScope}/>}
     </div>
     <TrendReview trend={trend}/>
     <div className="stats-grid">
-      <Stat label="Unusual activity" value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'How far above the usual level for this hour on earlier days (z-score)'}/>
-      <Stat label={`Posts in the last ${detection?.window_hours ?? 6}h`} value={number(latest?.items)} note={detection?.expected != null ? `Usual for this time: ${formatDecimal(detection.expected)}` : undefined} detail={detection?.expected == null ? 'Not a total over the full history' : undefined}/>
-      <Stat label="Spread" value={detection ? `${number(detection.channels)} channels` : `${activeSources} / ${sources.length} sources`} detail={`${activeSources} / ${sources.length} platforms in the latest window`}/>
-      <Stat label="Risk level" value={<Badge value={analysis?.risk}/>} detail={analysis ? (analysis.risk ? 'From the analysis' : 'Risk undecided') : 'Not analyzed yet'}/>
+      <Stat label={t('Unusual activity')} value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'How far above the usual level for this hour on earlier days (z-score)'}/>
+      <Stat label={t('Posts in the last {hours}h', { hours: detection?.window_hours ?? 6 })} value={number(latest?.items)} note={detection?.expected != null ? t('Usual for this time: {value}', { value: formatDecimal(detection.expected) }) : undefined} detail={detection?.expected == null ? 'Not a total over the full history' : undefined}/>
+      <Stat label={t('Spread')} value={detection ? t('{count} channels', { count: number(detection.channels) }) : `${activeSources} / ${sources.length}`} detail={t('{count} platforms in the latest window', { count: activeSources })}/>
+      <Stat label={t('Risk level')} value={<Badge value={analysis?.risk}/>} detail={analysis ? t(analysis.risk ? 'From the analysis' : 'Risk undecided') : t('Not analyzed yet')}/>
     </div>
     <div className="two-col wide-left">
-      <Panel title="Unusual activity across windows" description="How far each window rose above its usual level (z-score); gaps are windows without enough baseline history."><TimelineChart data={surpriseSeries} series={[{ key: 'z', label: 'Unusual activity' }]}/><div className="status-timeline">{trend.observations.map(o => <div key={o.at}><Badge value={o.status}/><small>{date(o.at)}</small></div>)}</div></Panel>
-      <Panel title="Source distribution" description={trend.episode ? 'Posts over the whole episode' : 'Posts in the latest window'}><SourceChart counts={trendActivity(trend).sources}/><div className="panel-note">Collection covers selected channels and keywords, not whole platforms.</div></Panel>
+      <Panel title={t('Unusual activity across windows')} description={t('How far each window rose above its usual level (z-score); gaps are windows without enough baseline history.')}><TimelineChart data={surpriseSeries} series={[{ key: 'z', label: t('Unusual activity') }]}/><div className="status-timeline">{trend.observations.map(o => <div key={o.at}><Badge value={o.status}/><small>{date(o.at)}</small></div>)}</div></Panel>
+      <Panel title={t('Source distribution')} description={t(trend.episode ? 'Posts over the whole episode' : 'Posts in the latest window')}><SourceChart counts={trendActivity(trend).sources}/><div className="panel-note">{t('Collection covers selected channels and keywords, not whole platforms.')}</div></Panel>
     </div>
     <div className="two-col wide-left">
-      <Panel title="Summary and analysis" description={analysis ? `${analysis.model} · ${date(analysis.generated_at)}` : undefined}>{analysis ? <>
-        {analysis.summary ? <p className="body-copy analysis-summary">{analysis.summary}</p> : <p className="muted">The model returned no summary for this trend.</p>}
+      <Panel title={t('Summary and analysis')} description={analysis ? `${analysis.model} · ${date(analysis.generated_at)}` : undefined}>{analysis ? <>
+        {analysis.summary ? <p className="body-copy analysis-summary">{analysis.summary}</p> : <p className="muted">{t('The model returned no summary for this trend.')}</p>}
         {analysis.sentiment && <div className="sentiment-block">
           <div className="sentiment-bar">{Object.entries(analysis.sentiment).map(([key, value]) => <span key={key} className={key} style={{ width: `${value * 100}%` }}/>)}</div>
           <div className="sentiment-labels">
-            <span><i className="dot positive"/>Positive <strong>{number(Math.round(analysis.sentiment.positive * 100))}%</strong></span>
-            <span><i className="dot neutral"/>Neutral <strong>{number(Math.round(analysis.sentiment.neutral * 100))}%</strong></span>
-            <span><i className="dot negative"/>Negative <strong>{number(Math.round(analysis.sentiment.negative * 100))}%</strong></span>
+            <span><i className="dot positive"/>{t('Positive')} <strong>{number(Math.round(analysis.sentiment.positive * 100))}%</strong></span>
+            <span><i className="dot neutral"/>{t('Neutral')} <strong>{number(Math.round(analysis.sentiment.neutral * 100))}%</strong></span>
+            <span><i className="dot negative"/>{t('Negative')} <strong>{number(Math.round(analysis.sentiment.negative * 100))}%</strong></span>
           </div>
         </div>}
-        {odds && <div className="detail-pair"><span>Risk probabilities</span><span>{odds}</span></div>}
-        {(analysis.on_story || storyOdds) && <div className="detail-pair"><span>Story alignment</span><span className="badge-row">{analysis.on_story && <Badge value={analysis.on_story}/>}{storyOdds && <small className="muted">{storyOdds}</small>}</span></div>}
-        {(analysis.key_events?.length ?? 0) > 0 && <><h3 className="section-label">Key events</h3><ul className="clean-list event-list">{(analysis.key_events ?? []).map(event => <li key={event}>{event}</li>)}</ul></>}
-        {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">Entities</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
+        {odds && <div className="detail-pair"><span>{t('Risk probabilities')}</span><span>{odds}</span></div>}
+        {(analysis.on_story || storyOdds) && <div className="detail-pair"><span>{t('Story alignment')}</span><span className="badge-row">{analysis.on_story && <Badge value={analysis.on_story}/>}{storyOdds && <small className="muted">{storyOdds}</small>}</span></div>}
+        {(analysis.key_events?.length ?? 0) > 0 && <><h3 className="section-label">{t('Key events')}</h3><ul className="clean-list event-list">{(analysis.key_events ?? []).map(event => <li key={event}>{event}</li>)}</ul></>}
+        {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">{t('Entities')}</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
         <SuggestedActionsSection analysis={analysis}/>
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
       <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<TopicAtOpenNote trend={trend} topic={topic}/>}/>
@@ -346,9 +348,9 @@ export function TrendDetailPage() {
     <LifecycleTimeline trend={trend}/>
     <StoryTimeline trendId={trend.id}/>
     <SpreadPanel dynamics={trend.dynamics}/>
-    {(trend.waves?.length ?? 0) > 0 && <Panel title="Waves" description={`Each time the topic heated up again within this trend. Current 24h share: ${shareText(trend.share_24h)}`}><WaveList trend={trend}/></Panel>}
-    <Panel title="Evidence" description="Posts selected as evidence for this episode."><EvidenceCards items={data.items.filter(item => trend.evidence_ids.includes(item.id))}/></Panel>
+    {(trend.waves?.length ?? 0) > 0 && <Panel title={t('Waves')} description={`Each time the topic heated up again within this trend. Current 24h share: ${shareText(trend.share_24h)}`}><WaveList trend={trend}/></Panel>}
+    <Panel title={t('Evidence')} description={t('Posts selected as evidence for this episode.')}><EvidenceCards items={data.items.filter(item => trend.evidence_ids.includes(item.id))}/></Panel>
     <ActionHistory subjectId={trend.id}/>
-    <Panel title="Other episodes of this topic"><TrendTable trends={data.trends.filter(t => t.topic_id === trend.topic_id && t.id !== trend.id)} topics={topic ? [topic] : undefined} compact empty={{ title: 'No other episodes' }}/></Panel>
+    <Panel title={t('Other episodes of this topic')}><TrendTable trends={data.trends.filter(item => item.topic_id === trend.topic_id && item.id !== trend.id)} topics={topic ? [topic] : undefined} compact empty={{ title: 'No other episodes' }}/></Panel>
   </>;
 }
