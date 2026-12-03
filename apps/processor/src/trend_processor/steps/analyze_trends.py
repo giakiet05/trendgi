@@ -24,12 +24,14 @@ from trend_processor.processing.manual import (
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
 from trend_processor.processing.trend_analysis import (
+    ON_STORY_DRIFT_MIN,
     TrendAnalyzer,
     TrendAnalyzerResult,
     TrendEvidencePost,
     TrendInput,
     build_trend_analyzer,
     render_trend_evidence,
+    resolve_on_story,
     trend_identity_of,
 )
 from trend_processor.steps.analyze_topics import needs_analysis
@@ -49,13 +51,15 @@ from trend_processor.worker.schemas import JobInput
 logger = logging.getLogger("trend_processor.steps.analyze_trends")
 
 
-def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdentity, *, run_id: str) -> dict:
+def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdentity, *, run_id: str,
+                            drift_min: float = ON_STORY_DRIFT_MIN) -> dict:
     """Build the stored `trends.analysis` document.
 
     Args:
         result: Trend analyzer outcome.
         identity: Analyzer identity.
         run_id: Run that produced the analysis.
+        drift_min: Minimum combined P(DRIFTED) + P(ABSORBED) to label `on_story` as off-story.
 
     Returns:
         Document stored on `trends.analysis`; refused sentiment or risk stays None, and `on_story` is None when the
@@ -82,7 +86,7 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
         "sentiment_choice": sentiment_j.choice,
         "risk": risk_j.choice,
         "risk_probabilities": risk_j.probabilities,
-        "on_story": on_story_j.choice if on_story_j else None,
+        "on_story": resolve_on_story(on_story_j, drift_min=drift_min),
         "on_story_probabilities": on_story_j.probabilities if on_story_j else {},
         "judgement_status": {"sentiment": sentiment_j.status, "risk": risk_j.status,
                              **({"on_story": on_story_j.status} if on_story_j else {})},
@@ -134,7 +138,8 @@ def trend_history_record(trend: dict, stored: dict, *, model_title: str | None, 
 
     # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
     keep = ("title", "summary", "key_events", "entities", "description_status", "incomplete_reason", "judgement_status",
-            "sentiment_choice", "risk", "on_story", "identity_key", "model", "prompt_version", "identity_locked_run_id", "generated_at", "usage")
+            "sentiment_choice", "risk", "on_story", "on_story_probabilities", "identity_key", "model", "prompt_version",
+            "identity_locked_run_id", "generated_at", "usage")
     return {"trend_id": trend["_id"], "topic_id": trend.get("topic_id"), "run_id": run_id, "evaluated_at": evaluated_at,
             "namespace": namespace, "reason": reason, "status": trend.get("status"), "model_title": model_title,
             **{key: stored.get(key) for key in keep}}
@@ -233,8 +238,12 @@ class AnalyzeTrendsStep:
                 stored = trend_analysis_document(result, identity, run_id=run_id)
                 story, trend_set = trend.get("identity"), {"analysis": stored}
                 if story:
-                    # The story is fixed at the analysis that opened the trend; later analyses only add developments.
-                    stored["title"] = story["title"]
+                    # Evolve the displayed headline only while evidence stays ON_STORY; keep it frozen on drift/absorption
+                    # or refusal while `trends.identity` remains anchored at the opening story (plan v0.9 3.17, ADR-0027).
+                    if stored.get("on_story") == "ON_STORY" and stored.get("description_status") == "OK" and stored.get("title"):
+                        trend_set["title"] = stored["title"]
+                    else:
+                        stored["title"] = trend.get("title") or story["title"]
                 else:
                     story = locked_identity(stored, run_id=run_id, evaluated_at=job_input.evaluated_at)
                     if story:
@@ -309,6 +318,7 @@ class AnalyzeTrendsStep:
             waves=trend.get("waves") or (),
             dynamics=trend.get("dynamics"),
             identity={"title": story.get("title"), "summary": story.get("summary")} if story else None,
+            current_title=trend.get("title") if story else None,
         )
 
     def _get_analyzer(self, settings: LLMSettings) -> TrendAnalyzer:

@@ -42,6 +42,7 @@ from trend_processor.processing.topic_analysis import (
     TopicInput,
     build_analyzer,
     identity_of,
+    render_describe_input,
     render_evidence,
 )
 from trend_processor.steps.base import StepContext, StepResult
@@ -265,7 +266,7 @@ class AnalyzeTopicsStep:
 
             def analyze(entry: tuple[dict, str]) -> tuple[AnalyzerResult, bool]:
                 topic_input = self._input(db, entry[0], run_id)
-                return cache.analyze(TOPIC_KIND, identity.key, render_evidence(topic_input), lambda: analyzer.analyze(topic_input),
+                return cache.analyze(TOPIC_KIND, identity.key, render_describe_input(topic_input), lambda: analyzer.analyze(topic_input),
                                      encode_topic, decode_topic, fresh=entry[1] == "requested")
 
             results = ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint)
@@ -491,6 +492,7 @@ class AnalyzeTopicsStep:
             if doc_id in docs and docs[doc_id].get("analysis_text")
         ]
         channels, top_counts, per_day = cls._spread(db, topic["_id"], run_id)
+        previous_name = (topic.get("analysis") or {}).get("name")
         return TopicInput(
             topic["_id"],
             [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],
@@ -500,6 +502,7 @@ class AnalyzeTopicsStep:
             channels=channels,
             top_channel_counts=top_counts,
             posts_per_day=per_day,
+            previous_name=previous_name,
         )
 
     @classmethod

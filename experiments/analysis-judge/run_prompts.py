@@ -89,40 +89,45 @@ def topic_input(data: Mapping[str, Any]) -> Any:
     return TopicInput(topic_id=data["topic_id"], keywords=[tuple(pair) for pair in data["keywords"]], size=data["size"],
                       sources=data["sources"], posts=posts, channels=data.get("channels"),
                       top_channel_counts=tuple(data.get("top_channel_counts") or ()),
-                      posts_per_day=[tuple(pair) for pair in data.get("posts_per_day") or ()])
+                      posts_per_day=[tuple(pair) for pair in data.get("posts_per_day") or ()],
+                      previous_name=data.get("previous_name"))
 
 
-def trend_input(data: Mapping[str, Any]) -> Any:
-    """Rebuild a `TrendInput` from its dumped form, in naming mode (no locked story)."""
+def trend_input(data: Mapping[str, Any], *, keep_identity: bool = False) -> Any:
+    """Rebuild a `TrendInput` from its dumped form, in naming mode (`keep_identity=False`) or follow-up mode."""
 
     from trend_processor.processing.trend_analysis import TrendEvidencePost, TrendInput
 
     data = revive(data)
+    extra = {"current_title": data.get("current_title") if keep_identity else None} if "current_title" in TrendInput.__dataclass_fields__ else {}
     return TrendInput(trend_id=data["trend_id"], topic_name=data["topic_name"], topic_summary=data.get("topic_summary"),
                       topic_scope=data.get("topic_scope"), keywords=[tuple(pair) for pair in data["keywords"]],
                       status=data["status"], created_at=data.get("created_at"), detection=data.get("detection"),
                       sources=data.get("sources") or {}, posts=[TrendEvidencePost(**post) for post in data["posts"]],
-                      wave=data.get("wave"), waves=data.get("waves") or (), dynamics=data.get("dynamics"), identity=None)
+                      wave=data.get("wave"), waves=data.get("waves") or (), dynamics=data.get("dynamics"),
+                      identity=data.get("identity") if keep_identity else None, **extra)
 
 
 class Runner:
     """Rebuild inputs, verify their rendering, and call the analyzers."""
 
-    def __init__(self, llm: Any, topic_analyzer: Any, trend_analyzer: Any) -> None:
+    def __init__(self, llm: Any, topic_analyzer: Any, trend_analyzer: Any, *, keep_identity: bool = False) -> None:
         """Keep the LLM settings and analyzers.
 
         Args:
             llm: Processor `LLMSettings`.
             topic_analyzer: Topic analyzer (OpenAI in production runs).
             trend_analyzer: Trend analyzer.
+            keep_identity: Preserve locked trend `identity` and `current_title` (follow-up mode) instead of naming mode.
         """
 
         self._llm = llm
         self._topics = topic_analyzer
         self._trends = trend_analyzer
+        self._keep_identity = keep_identity
 
     @staticmethod
-    def prepare(record: Mapping[str, Any]) -> tuple[Any, str]:
+    def prepare(record: Mapping[str, Any], *, keep_identity: bool = False) -> tuple[Any, str]:
         """Rebuild one record's input, check it equals the dumped one, and render it with the current prompt code.
 
         The check compares inputs, not rendered text, so it holds for any prompt version: a new prompt may render
@@ -136,14 +141,23 @@ class Runner:
         """
 
         from dump_inputs import to_json
-        from trend_processor.processing.topic_analysis import render_evidence
+        from trend_processor.processing import topic_analysis
         from trend_processor.processing.trend_analysis import render_trend_evidence
 
         if record["kind"] == "topic":
-            built, expected = topic_input(record["input"]), dict(record["input"])
-            rendered = render_evidence(built)
+            built = topic_input(record["input"])
+            expected = {"previous_name": None, **record["input"]}
+            render_fn = getattr(topic_analysis, "render_describe_input", topic_analysis.render_evidence)
+            rendered = render_fn(built)
         else:
-            built, expected = trend_input(record["input"]), {**record["input"], "identity": None}
+            built = trend_input(record["input"], keep_identity=keep_identity)
+            has_current_title = hasattr(built, "current_title")
+            if keep_identity:
+                expected = ({"current_title": None, **record["input"]} if has_current_title
+                            else {k: v for k, v in record["input"].items() if k != "current_title"})
+            else:
+                expected = ({**record["input"], "identity": None, "current_title": None} if has_current_title
+                            else {k: v for k, v in record["input"].items() if k != "current_title"} | {"identity": None})
             rendered = render_trend_evidence(built)
         if to_json(built) != expected:
             raise ValueError(f"{record['kind']} {record['item_id']}: rebuilt input differs from the dump")
@@ -159,7 +173,7 @@ class Runner:
         from trend_processor.steps.analyze_topics import analysis_document
         from trend_processor.steps.analyze_trends import trend_analysis_document
 
-        built, _ = self.prepare(record)
+        built, _ = self.prepare(record, keep_identity=self._keep_identity)
         if record["kind"] == "topic":
             result = self._topics.analyze(built)
             document = analysis_document(result, self._topics.identity, run_id="replay", flag_min=self._llm.incoherent_flag_min)
@@ -225,20 +239,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--output", required=True, help="JSONL file the outputs are appended to")
     parser.add_argument("--noise-sample", type=int, default=15, help="unlabeled topics to include")
     parser.add_argument("--kind", choices=("topic", "trend"), help="run only topics or only trends")
+    parser.add_argument("--trend-mode", choices=("naming", "followup"), default="naming",
+                        help="naming strips locked identity; followup keeps locked identity for trends that have one")
     parser.add_argument("--limit", type=int, help="run at most this many pending items (trial runs)")
     parser.add_argument("--dry-run", action="store_true", help="verify inputs and report sizes without calling the API")
     args = parser.parse_args(argv)
+    keep_identity = args.trend_mode == "followup"
 
     with open(args.inputs, encoding="utf-8") as handle:
         records = [json.loads(line) for line in handle if line.strip()]
     selected = [record for record in select_items(records, args.noise_sample) if not args.kind or record["kind"] == args.kind]
+    if keep_identity:
+        selected = [record for record in selected if record["kind"] == "trend" and record["input"].get("identity")]
     finished = done_ids(args.output)
     pending = [record for record in selected if record["item_id"] not in finished][: args.limit]
 
     try:
         sizes = Counter()
         for record in pending:
-            _, rendered = Runner.prepare(record)
+            _, rendered = Runner.prepare(record, keep_identity=keep_identity)
             sizes[f"{record['kind']} items"] += 1
             sizes[f"{record['kind']} evidence chars"] += len(rendered)
     except ValueError:
@@ -256,7 +275,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if llm is None:
         logger.error("no LLM provider configured in this environment")
         return 1
-    runner = Runner(llm, build_analyzer(llm), build_trend_analyzer(llm))
+    runner = Runner(llm, build_analyzer(llm), build_trend_analyzer(llm), keep_identity=keep_identity)
     with open(args.output, "a", encoding="utf-8") as out:
         counts = run_all(pending, runner.run, out, llm.concurrency)
     logger.info("run finished: %s", dict(counts))

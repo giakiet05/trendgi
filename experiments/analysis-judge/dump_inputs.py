@@ -45,7 +45,8 @@ logging.basicConfig(level=logging.INFO, format='{"time":"%(asctime)s","level":"%
 logger = logging.getLogger("dump_inputs")
 
 TOPIC_FIELDS = ("name", "summary", "key_points", "search_queries", "scope", "coherence", "flagged", "prompt_version")
-TREND_FIELDS = ("title", "summary", "key_events", "entities", "recommendations", "sentiment", "risk", "on_story", "prompt_version")
+TREND_FIELDS = ("title", "summary", "key_events", "entities", "recommendations", "sentiment", "risk",
+                "on_story", "on_story_probabilities", "prompt_version")
 
 
 def to_json(value: Any) -> Any:
@@ -186,12 +187,19 @@ class Dumper:
             if not topic.get("analysis"):
                 continue
             latest = self._db["topic_analyses"].find_one({"topic_id": topic["_id"]}, sort=[("evaluated_at", -1)],
-                                                         projection={"run_id": 1})
+                                                         projection={"run_id": 1, "evaluated_at": 1})
             run_id = latest["run_id"] if latest else topic.get("last_run_id")
             if not run_id:
                 logger.warning("topic %s has no run to rebuild its input from, skipped", topic["_id"])
                 continue
-            topic_input = AnalyzeTopicsStep._input(self._db, topic, run_id)
+            previous = None
+            if latest and latest.get("evaluated_at") is not None:
+                prior = self._db["topic_analyses"].find_one(
+                    {"topic_id": topic["_id"], "evaluated_at": {"$lt": latest["evaluated_at"]}},
+                    sort=[("evaluated_at", -1)], projection={"name": 1},
+                )
+                previous = prior.get("name") if prior else None
+            topic_input = dataclasses.replace(AnalyzeTopicsStep._input(self._db, topic, run_id), previous_name=previous)
             labeling = self._labeling(topic["_id"], run_id)
             yield {"item_id": topic["_id"], "kind": "topic", "namespace": namespace, "run_id": run_id,
                    **labeling, "card_label": card_label("topic", labeling), "flagged": bool(topic["analysis"].get("flagged")),
@@ -221,7 +229,7 @@ class Dumper:
             observation = (self._db["trend_observations"].find_one({"trend_id": trend["_id"], "run_id": run_id})
                            or self._db["trend_observations"].find_one({"trend_id": trend["_id"]}, sort=[("run_id", -1)]) or {})
             trend_input = AnalyzeTrendsStep._input(self._db, trend, topic, observation, run_id)
-            naming = dataclasses.replace(trend_input, identity=None)
+            naming = dataclasses.replace(trend_input, identity=None, current_title=None)
             output = stored_output(trend["analysis"], TREND_FIELDS)
             if output is not None:
                 output["model_title"] = latest.get("model_title") if latest else None

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from trend_processor.steps.analyze_topics import history_record
 from trend_processor.steps.analyze_trends import trend_history_record
-from trend_processor.steps.evaluate_trends import topic_at_open
+from trend_processor.steps.evaluate_trends import off_story_streak, topic_at_open
 
 T = datetime(2026, 11, 3, 11, tzinfo=timezone.utc)
 
@@ -47,11 +47,21 @@ class TrendHistoryRecordTests(unittest.TestCase):
         """The trend record keeps the same statuses as the topic record."""
 
         stored = {"title": "T", "description_status": "REFUSED", "incomplete_reason": None,
+                  "on_story": "DRIFTED", "on_story_probabilities": {"ON_STORY": 0.04, "DRIFTED": 0.76, "ABSORBED": 0.20},
                   "judgement_status": {"sentiment": "OK", "risk": "OK"}}
         record = trend_history_record({"_id": "trend-1", "topic_id": "topic-1", "status": "CANDIDATE"}, stored, model_title="T",
                                       run_id="run-1", evaluated_at=T, namespace=None, reason="new or changed")
         self.assertEqual((record["description_status"], record["incomplete_reason"], record["judgement_status"]),
                          ("REFUSED", None, {"sentiment": "OK", "risk": "OK"}))
+        self.assertEqual(record["on_story_probabilities"], {"ON_STORY": 0.04, "DRIFTED": 0.76, "ABSORBED": 0.20})
+
+    def test_off_story_streak_counts_leading_drifted_or_absorbed(self) -> None:
+        """Consecutive leading DRIFTED/ABSORBED labels are counted; ON_STORY or None breaks the streak."""
+
+        self.assertEqual(off_story_streak(["DRIFTED", "ABSORBED", "ON_STORY"]), 2)
+        self.assertEqual(off_story_streak(["DRIFTED", None, "DRIFTED"]), 1)
+        self.assertEqual(off_story_streak(["ON_STORY", "DRIFTED", "DRIFTED"]), 0)
+        self.assertEqual(off_story_streak([]), 0)
 
 
 class TopicAtOpenTests(unittest.TestCase):

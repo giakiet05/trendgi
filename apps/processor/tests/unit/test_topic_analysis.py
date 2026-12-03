@@ -142,6 +142,14 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("search_queries", responded["instructions"])
         self.assertIn("key_points", responded["instructions"])
 
+        with_prev = TopicInput("topic-1", TOPIC.keywords, TOPIC.size, TOPIC.sources, TOPIC.posts,
+                               previous_name="Diễn biến giá vàng trong nước")
+        prev_client = FakeClient(decision(coherence), response(parsed=described))
+        OpenAITopicAnalyzer(self.settings, prev_client).analyze(with_prev)
+        self.assertNotIn("Current topic name", prev_client.calls["decisions"]["input"])
+        self.assertTrue(prev_client.calls["responses"]["input"].startswith(prev_client.calls["decisions"]["input"]))
+        self.assertIn("Current topic name", prev_client.calls["responses"]["input"])
+
     def test_refusals_and_incomplete_output(self) -> None:
         """A refused question or description is recorded per part; a truncated response is INCOMPLETE."""
 
@@ -225,7 +233,7 @@ class PolicyTests(unittest.TestCase):
         stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
         self.assertIsNone(stored["flagged"])
         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
-                         (self.identity.key, "r", "topic-analysis-v6"))
+                         (self.identity.key, "r", "topic-analysis-v7"))
         for noise_scope in ("NOISE", "COMMERCIAL", "CHITCHAT"):
             noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
             self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
@@ -251,6 +259,21 @@ class PolicyTests(unittest.TestCase):
 
         self.assertNotIn("no shared subject", DESCRIBE_INSTRUCTIONS)
         self.assertNotIn("empty list", DESCRIBE_INSTRUCTIONS)
+
+    def test_previous_name_only_sent_to_responses(self) -> None:
+        """`previous_name` is appended after the shared evidence prefix for Responses, leaving Decisions unbiased."""
+
+        from trend_processor.processing.topic_analysis import render_describe_input
+
+        topic = TopicInput("topic-4", [("olympia", 0.5)], 80, {"news": 80}, ["Chung kết Olympia 2026"],
+                           previous_name="Chung kết Đường lên đỉnh Olympia 2026")
+        evidence = render_evidence(topic)
+        describe = render_describe_input(topic, evidence)
+        self.assertNotIn("Current topic name", evidence)
+        self.assertTrue(describe.startswith(evidence))
+        self.assertIn("Current topic name (keep unless inaccurate or too narrow for the posts): Chung kết Đường lên đỉnh Olympia 2026", describe)
+        self.assertEqual(render_describe_input(TopicInput("topic-5", [("x", 1.0)], 10, {"news": 10}, ["Bài 1"])),
+                         render_evidence(TopicInput("topic-5", [("x", 1.0)], 10, {"news": 10}, ["Bài 1"])))
 
     def test_only_coherent_unflagged_events_propose_keywords(self) -> None:
         """Proposals need COHERENT, flagged exactly False, scope EVENT and at least one query."""
