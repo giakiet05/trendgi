@@ -65,26 +65,24 @@ x-processing-environment: &processing-environment
   # shared_items chosen by the v0.4 round 0b backtest (reports/detect-series-v4-matching); centroid is the v0.3 matcher.
   PROCESSING_TOPIC_MATCH_MODE: shared_items
   PROCESSING_TOPIC_MATCH_MIN_OVERLAP: "0.2"
-  # Two-sided continuation floor (ADR-0042): 0 disables it (set 0.25 with valley_carve).
-  PROCESSING_TOPIC_MATCH_MIN_TOPIC_SHARE: "0"
-  # v0.7 round 3: split parts holding this share of their topic's posts join it when their centred cosine with
-  # the part that kept it reaches the second value (lab: join 0.5 + cos 0.5). 0 keeps matching one-to-one.
+  # Two-sided continuation floor (ADR-0042): chosen by topic-trend-research & confirmed on bt-66k-v09-valley-carve.
+  PROCESSING_TOPIC_MATCH_MIN_TOPIC_SHARE: "0.25"
+  # v0.7 round 3 + ADR-0042: split parts join their topic when centred cosine >= 0.55 and top-term lexical cosine >= 0.30.
   PROCESSING_TOPIC_JOIN_MIN_OVERLAP: "0.5"
-  PROCESSING_TOPIC_JOIN_MIN_COS: "0.4"
-  # Lexical split-join guard (ADR-0042): 0 disables it (set 0.30 with valley_carve).
-  PROCESSING_TOPIC_JOIN_MIN_LEX_COS: "0"
+  PROCESSING_TOPIC_JOIN_MIN_COS: "0.55"
+  PROCESSING_TOPIC_JOIN_MIN_LEX_COS: "0.30"
   # Merge guard (v0.7 T5, ADR-0026): backtests bt-66k-v07r5/r6 cut swallowed topics by ~30% at 30 posts / 0.3.
   PROCESSING_TOPIC_GUARD_MIN_ITEMS: "30"
   PROCESSING_TOPIC_GUARD_MIN_SHARE: "0.3"
   # Trend rule of the merge guard (plan v0.9 3.5); 0 leaves it off until a value is chosen.
   PROCESSING_TOPIC_GUARD_TREND_MIN_ITEMS: "0"
-  # Drop tiny unmoved remnants of guarded clusters below this size to outliers (ADR-0042); 0 keeps remnants (set 15 with valley_carve).
-  PROCESSING_TOPIC_GUARD_DROP_REMNANT_BELOW: "0"
+  # Drop tiny unmoved remnants of guarded clusters below this size to outliers (ADR-0042).
+  PROCESSING_TOPIC_GUARD_DROP_REMNANT_BELOW: "15"
   # Encoder profile seeded into the processing configuration (trend_contracts/embedding_profiles.json);
   # change it later in the dashboard form. Empty leaves the worker default.
   PROCESSING_EMBEDDING_PROFILE: "e5-large"
-  # Clustering method (ADR-0042): "hdbscan" (legacy UMAP+HDBSCAN) or "valley_carve" (two-scale density-valley graph clustering).
-  PROCESSING_CLUSTERING_METHOD: "hdbscan"
+  # Clustering method (ADR-0042): promoted to "valley_carve" after bt-66k-v09-valley-carve (+9.09 pts over bt-66k-v08-episode).
+  PROCESSING_CLUSTERING_METHOD: "valley_carve"
   # Clustering options of plan v0.8 3.3/3.4 (ADR-0036); see experiments/lab/reports/v08-content for the measurements.
   PROCESSING_REDUCTION: "umap"
   PROCESSING_BURST_MODE: "off"
