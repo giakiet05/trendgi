@@ -1,0 +1,36 @@
+{
+  "container_limits": {
+    "cpus": 4,
+    "memory": "3g",
+    "memory_swap": "3g"
+  },
+  "config": "VC-coh58-hardT25",
+  "flat_run58": {
+    "corpus": "flat-corpus",
+    "run_idx": 58,
+    "n_docs": 11445,
+    "block_size": 512,
+    "n_clusters": 40,
+    "n_outliers": 2246,
+    "time_features_s": 1.01,
+    "time_graph_s": 13.96,
+    "time_cluster_s": 3.02,
+    "time_total_s": 17.99,
+    "peak_rss_mb": 595.5,
+    "cgroup_peak_mb": 801.3
+  },
+  "full_run57": {
+    "corpus": "full-corpus",
+    "run_idx": 57,
+    "n_docs": 19904,
+    "block_size": 512,
+    "n_clusters": 101,
+    "n_outliers": 1109,
+    "time_features_s": 1.68,
+    "time_graph_s": 23.43,
+    "time_cluster_s": 3.01,
+    "time_total_s": 28.12,
+    "peak_rss_mb": 826.0,
+    "cgroup_peak_mb": 960.1
+  }
+}

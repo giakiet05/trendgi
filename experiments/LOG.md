@@ -172,6 +172,22 @@ Chạy lại MATCH trên cụm `flat-mcs50` (42 tiêu chí, không phát hiện;
 
 Luật nối hai chiều (cụm phải giữ ít nhất τ phần topic cũ mới được nối tiếp; [json](lab/runs/rematch-two-sided-flat-mcs50.json)), `flat-mcs50`, 42 tiêu chí: τ 0 (deploy) 77,78%, τ 0,2 77,78%, τ 0,3 75,40%, τ 0,5 69,84%. ECCO không còn cướp ID topic lao động nhưng đổi ID mỗi run rồi bị nhập lại; BIGBANG coverage tụt xuống 0,09–0,27. Dừng theo luật ngắt mạch (2 hướng MATCH không đạt). Chi tiết ở mục 8.
 
+## Gom cụm đa tỷ lệ: Two-Scale Density-Valley Graph Clustering + SmartMatch
+
+Chi tiết, phân tích âm tính (Waves 1–4) và kế hoạch tích hợp ADR-0042: [lab/reports/topic-trend-research/REPORT.md](lab/reports/topic-trend-research/REPORT.md), mục tiêu nghiệm thu: [GOAL.md](lab/reports/topic-trend-research/GOAL.md). Chạy offline trong Docker `thesis-processor:v09-groups` (không gọi LLM, không cài package mới, khớp 100% báo cáo Mongo ở cả `flat-mcs100` và `flat-mcs50`). Trung bình 3 seed (`42 / 43 / 44`), đủ 59 run (`20/10 17:00 → 04/11 05:00 UTC`), 55 tiêu chí.
+
+Kết luận: **`VC-coh58-hardT25` đạt 10/10 tiêu chí lab của `GOAL.md`** (vượt mốc stretch `≥ 82%`). Bỏ UMAP 5D chuyển sang đồ thị lai chính xác **1024-D Window-Centered Cosine + Sparse TF-IDF (`keyword_tokens`) SNN**, kết hợp **Two-Scale Density-Valley Carving** (Louvain thô `0,8` bảo vệ 7 nhãn lớn `frag=1` + CPM cục bộ `0,02` chỉ đục sự kiện con qua thung lũng conductance `≤ 0,070`, cohesion `≥ 0,81`) và 2 điều chỉnh `MATCH_TOPICS` (`min_topic_share=0,25`, lexical split-join `0,55/0,30`). Không đổi schema DB/Dashboard. Trên container giới hạn `--cpus=4 --memory=3g`, cửa sổ lớn nhất `19.904` bài chạy cold-start **`28,12s`**, RAM đỉnh **`826 MB` RSS** (`960 MB` cgroup peak). Chờ Kiệt duyệt tích hợp + chạy 1 series xác nhận cuối có LLM (~2,7–3,0M input token).
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | Dương tính giả | 7 nhãn nhỏ purity | ECCO purity | Lượt LLM (59 run) | Report |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 03/12/2026 | `flat-mcs100` | mốc phẳng (UMAP + HDBSCAN 100) | 70,91 | 3,67/14 | 0,7055 | 3,67 `[3,5,3]` | 0,3/7 | 0,073 | 472,3 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | `flat-mcs50` | phẳng, mcs 50 | 74,55 | 4,33/14 | 0,6721 | 6,00 `[7,6,5]` | 0,7/7 | 0,030 | 722,7 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | `ABL-coarse-only-stdM` | bỏ UMAP, Louvain thô lai, bỏ Carving & SmartMatch | 75,76 | 6,00/14 | 0,8742 | 6,67 `[5,8,7]` | 1,7/7 | 0,187 | 513,0 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | `ABL-vc-stdM` | + Density-Valley Carving (`coh 0,58`), giữ `MATCH` cũ | 82,42 | 6,67/14 | 0,8674 | 2,67 `[2,3,3]` | 5,0/7 | 0,876 | 503,0 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | `ABL-emb-only` | đủ Carving + SmartMatch, bỏ TF-IDF (`w_lex=0`) | 83,03 | 7,33/14 | 0,8596 | 4,33 `[4,4,5]` | 4,3/7 | 0,817 | 534,0 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | **`VC-coh58-hardT25`** | **Hybrid SNN + Valley Carving + SmartMatch (chính xác toàn ma trận)** | **84,24** | **7,33/14** | **0,8670** | **2,67 `[2,3,3]`** | **6,0/7** | **0,876** | **546,3** (`1,16×`) | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json), [báo cáo](lab/reports/topic-trend-research/REPORT.md) |
+| 03/12/2026 | `full-VC-coh58-hardT25` | tập 34k đầy đủ không giảm mẫu (Learjet 1 trend / 3/3 seed, 0 orphan) | **78,18** | **6,00/14** | **0,8694** | 20,00 `[18,23,19]` | 3,7/7 | 0,652 | 750,0 (`-16%` vs mcs50) | [json](lab/reports/topic-trend-research/results/full_corpus_3seeds.json), [bench](lab/reports/topic-trend-research/results/homeserver_benchmark.json) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
