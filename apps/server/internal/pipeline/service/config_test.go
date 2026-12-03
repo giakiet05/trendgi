@@ -121,12 +121,16 @@ func TestConfigNeedsProcessing(t *testing.T) {
 }
 
 func TestWithEnvironmentFillsNewFieldsAndScore(t *testing.T) {
-	weight, alpha := 0.2, 0.01
-	env := model.ProcessingParameters{ComposeRecipe: "v3", KeywordReviewMode: "LLM_ASSISTED", Reduction: "umap", BurstMode: "off",
-		BurstAlpha: &alpha, Score: model.ScoreParameters{WE: &weight}}
+	weight, alpha, topicShare, lexCos := 0.2, 0.01, 0.25, 0.30
+	dropRemnant := int64(15)
+	env := model.ProcessingParameters{ComposeRecipe: "v3", KeywordReviewMode: "LLM_ASSISTED", ClusteringMethod: "valley_carve",
+		Reduction: "umap", BurstMode: "off", BurstAlpha: &alpha, TopicMatchMinTopicShare: &topicShare,
+		TopicJoinMinLexCos: &lexCos, TopicGuardDropRemnantBelow: &dropRemnant, Score: model.ScoreParameters{WE: &weight}}
 	stored := model.ProcessingParameters{KeywordReviewMode: "MANUAL", MinClusterSize: 80}
 	got := withEnvironment(stored, env)
-	if got.ComposeRecipe != "v3" || got.KeywordReviewMode != "MANUAL" || got.Reduction != "umap" || got.BurstAlpha == nil ||
+	if got.ComposeRecipe != "v3" || got.KeywordReviewMode != "MANUAL" || got.ClusteringMethod != "valley_carve" ||
+		got.Reduction != "umap" || got.BurstAlpha == nil || got.TopicMatchMinTopicShare == nil ||
+		got.TopicJoinMinLexCos == nil || got.TopicGuardDropRemnantBelow == nil ||
 		got.Score.WE == nil || got.MinClusterSize != 80 {
 		t.Fatalf("got %+v", got)
 	}

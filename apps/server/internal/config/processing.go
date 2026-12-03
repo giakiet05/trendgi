@@ -33,10 +33,15 @@ type ProcessingConfig struct {
 	TopicMatchMode string
 	// TopicMatchMinOverlap is the minimum share of a cluster's items from a topic in shared_items mode.
 	TopicMatchMinOverlap float64
+	// TopicMatchMinTopicShare requires a continuing cluster to hold at least this share of the topic's previous
+	// items (ADR-0042); nil or 0 disables the two-sided continuation floor.
+	TopicMatchMinTopicShare *float64
 	// TopicJoinMinOverlap lets split parts join their topic (optional; nil or 0 = one-to-one matching).
 	TopicJoinMinOverlap *float64
 	// TopicJoinMinCos is the optional cosine guard of the join; nil leaves the worker default.
 	TopicJoinMinCos *float64
+	// TopicJoinMinLexCos is the optional lexical top-term cosine guard of the join (ADR-0042); nil disables it.
+	TopicJoinMinLexCos *float64
 	// TopicGuardMinItems turns on the merge guard (v0.7 T5, ADR-0026): a cluster holding at least this many
 	// items, and TopicGuardMinShare of the cluster, from each of two or more topics hands their items back.
 	// nil or 0 leaves the guard off; nil TopicGuardMinShare leaves the worker default (0.3).
@@ -45,12 +50,16 @@ type ProcessingConfig struct {
 	// TopicGuardTrendMinItems lets a topic with an open trend reclaim at least this many of its items from a
 	// cluster another topic took, whatever their share (plan v0.9 3.5); nil or 0 leaves the rule off.
 	TopicGuardTrendMinItems *int64
+	// TopicGuardDropRemnantBelow drops unmoved remnants of a guarded cluster below this count to outliers (ADR-0042).
+	TopicGuardDropRemnantBelow *int64
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
 	// EmbeddingProfile is the encoder profile of the seeded configuration (plan v0.8 3.18); empty leaves
 	// the worker's default profile. Later changes are made in the dashboard form.
 	EmbeddingProfile string
+	// ClusteringMethod selects "hdbscan" (default) or "valley_carve" (ADR-0042); empty leaves the worker default.
+	ClusteringMethod string
 	// Reduction, BurstMode, BurstAlpha and BurstWindowHours seed the clustering options of plan v0.8 3.3 and 3.4;
 	// empty or nil leaves the worker defaults (UMAP, burst pass off, 0.01, 48 hours).
 	Reduction        string
@@ -208,6 +217,14 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			cfg.CoverageStart = &start
 		}
 	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_MATCH_MIN_TOPIC_SHARE", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value < 0 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_MATCH_MIN_TOPIC_SHARE must be a number in [0, 1]: %q", raw))
+		} else {
+			cfg.TopicMatchMinTopicShare = &value
+		}
+	}
 	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_JOIN_MIN_OVERLAP", ""); raw != "" {
 		value, parseErr := strconv.ParseFloat(raw, 64)
 		if parseErr != nil || math.IsNaN(value) || value < 0 || value > 1 {
@@ -222,6 +239,21 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			p.fail(fmt.Errorf("PROCESSING_TOPIC_JOIN_MIN_COS must be a number in [-1, 1]: %q", raw))
 		} else {
 			cfg.TopicJoinMinCos = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_JOIN_MIN_LEX_COS", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value < 0 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_JOIN_MIN_LEX_COS must be a number in [0, 1]: %q", raw))
+		} else {
+			cfg.TopicJoinMinLexCos = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_CLUSTERING_METHOD", ""); raw != "" {
+		if raw != "hdbscan" && raw != "valley_carve" {
+			p.fail(fmt.Errorf("PROCESSING_CLUSTERING_METHOD must be hdbscan or valley_carve: %q", raw))
+		} else {
+			cfg.ClusteringMethod = raw
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_EMBEDDING_PROFILE", ""); raw != "" {
@@ -298,6 +330,14 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			p.fail(fmt.Errorf("PROCESSING_TOPIC_GUARD_TREND_MIN_ITEMS must be a whole number in [0, 5000]: %q", raw))
 		} else {
 			cfg.TopicGuardTrendMinItems = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_TOPIC_GUARD_DROP_REMNANT_BELOW", ""); raw != "" {
+		value, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || value < 0 || value > 5000 {
+			p.fail(fmt.Errorf("PROCESSING_TOPIC_GUARD_DROP_REMNANT_BELOW must be a whole number in [0, 5000]: %q", raw))
+		} else {
+			cfg.TopicGuardDropRemnantBelow = &value
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_DETECTION_GENERAL_END_ANALYSES", ""); raw != "" {

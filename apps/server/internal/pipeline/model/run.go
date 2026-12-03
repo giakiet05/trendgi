@@ -421,10 +421,15 @@ type ProcessingParameters struct {
 	// the worker then matches by centroid.
 	TopicMatchMode       string  `bson:"topic_match_mode,omitempty" json:"topic_match_mode,omitempty"`
 	TopicMatchMinOverlap float64 `bson:"topic_match_min_overlap,omitempty" json:"topic_match_min_overlap,omitempty"`
+	// TopicMatchMinTopicShare requires a continuing cluster to hold at least this share of the topic's previous
+	// items (ADR-0042); nil or 0 disables the two-sided continuation floor.
+	TopicMatchMinTopicShare *float64 `bson:"topic_match_min_topic_share,omitempty" json:"topic_match_min_topic_share,omitempty"`
 	// TopicJoinMinOverlap lets split parts of a topic join it (shared_items, v0.7 round 3); 0 or nil keeps
 	// matching one-to-one. TopicJoinMinCos is the join's cosine guard; nil leaves the worker default (0.5).
 	TopicJoinMinOverlap *float64 `bson:"topic_join_min_overlap,omitempty" json:"topic_join_min_overlap,omitempty"`
 	TopicJoinMinCos     *float64 `bson:"topic_join_min_cos,omitempty" json:"topic_join_min_cos,omitempty"`
+	// TopicJoinMinLexCos is the lexical top-term cosine guard of the split join (ADR-0042); nil disables it.
+	TopicJoinMinLexCos *float64 `bson:"topic_join_min_lex_cos,omitempty" json:"topic_join_min_lex_cos,omitempty"`
 	// TopicGuardMinItems and TopicGuardMinShare configure the merge guard (shared_items, v0.7 T5, ADR-0026);
 	// nil or 0 items leaves it off, nil share leaves the worker default (0.3).
 	TopicGuardMinItems *int64   `bson:"topic_guard_min_items,omitempty" json:"topic_guard_min_items,omitempty"`
@@ -432,6 +437,8 @@ type ProcessingParameters struct {
 	// TopicGuardTrendMinItems lets a topic with an open trend reclaim its posts from a cluster another topic
 	// took, whatever their share (plan v0.9 3.5); nil or 0 leaves the rule off.
 	TopicGuardTrendMinItems *int64 `bson:"topic_guard_trend_min_items,omitempty" json:"topic_guard_trend_min_items,omitempty"`
+	// TopicGuardDropRemnantBelow drops unmoved remnants of a guarded cluster below this count to outliers (ADR-0042).
+	TopicGuardDropRemnantBelow *int64 `bson:"topic_guard_drop_remnant_below,omitempty" json:"topic_guard_drop_remnant_below,omitempty"`
 	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
@@ -439,6 +446,8 @@ type ProcessingParameters struct {
 	// ComposeRecipe names how the run composes its embedding text from document parts (plan v0.8 3.19,
 	// ADR-0035); empty leaves the worker's default recipe.
 	ComposeRecipe string `bson:"compose_recipe,omitempty" json:"compose_recipe,omitempty"`
+	// ClusteringMethod selects "hdbscan" (default) or "valley_carve" (ADR-0042); empty leaves HDBSCAN.
+	ClusteringMethod string `bson:"clustering_method,omitempty" json:"clustering_method,omitempty"`
 	// Reduction is umap, pca or none (plan v0.8 3.3); empty leaves UMAP.
 	Reduction string `bson:"reduction,omitempty" json:"reduction,omitempty"`
 	// BurstMode turns the second, small-cluster HDBSCAN on ("on") or off (plan v0.8 3.4, ADR-0036); empty leaves it off.

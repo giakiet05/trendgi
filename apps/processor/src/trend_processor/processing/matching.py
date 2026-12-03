@@ -203,6 +203,49 @@ def centred(vector: np.ndarray, mean: np.ndarray) -> np.ndarray:
     return shifted / norm if norm else shifted
 
 
+def top_term_weights(docs_tokens: Sequence[str | None], top_n: int = 30) -> dict[str, float]:
+    """Build an L2-normalized top-term frequency map from stored keyword tokens (ADR-0042).
+
+    Args:
+        docs_tokens: Stored `keyword_tokens` strings per document (None where absent).
+        top_n: Maximum distinct terms retained per cluster.
+
+    Returns:
+        L2-normalized `{term: weight}` dictionary; empty when no tokens are present.
+    """
+
+    counts: Counter[str] = Counter()
+    for encoded in docs_tokens:
+        if not encoded:
+            continue
+        for part in encoded.split():
+            if part != "|":
+                counts[part] += 1
+    if not counts:
+        return {}
+    top = counts.most_common(top_n)
+    norm = float(np.sqrt(sum(count * count for _, count in top)))
+    return {term: count / norm for term, count in top} if norm > 0 else {}
+
+
+def lexical_cosine(first: Mapping[str, float] | None, second: Mapping[str, float] | None) -> float:
+    """Compute the cosine dot product between two L2-normalized sparse term weight maps.
+
+    Args:
+        first: First normalized term map (or None).
+        second: Second normalized term map (or None).
+
+    Returns:
+        Dot product in `[0, 1]`, or `0.0` when either map is empty.
+    """
+
+    if not first or not second:
+        return 0.0
+    if len(first) > len(second):
+        first, second = second, first
+    return float(sum(weight * second[term] for term, weight in first.items() if term in second))
+
+
 def join_split_clusters(
     pairs: Sequence[tuple[int, float, int, str]],
     chosen: Mapping[int, str],
@@ -211,14 +254,16 @@ def join_split_clusters(
     *,
     join_min_overlap: float,
     join_min_cos: float | None,
+    join_min_lex_cos: float | None = None,
+    cluster_lex: Mapping[int, Mapping[str, float]] | None = None,
 ) -> dict[int, str]:
     """Let clusters left unmatched by the one-to-one pass join the topic they split from.
 
     A cluster joins a topic another cluster already continued when at least `join_min_overlap` of its
     items were the topic's members and, with `join_min_cos`, its centroid has at least that cosine with
-    the centroid of the cluster that kept the topic, both centred on the mean centroid of the run. The
-    cosine guard stops a topic from snowballing over loosely related clusters (v0.7 round 2: without it
-    BIGBANG swallowed film news and Olympia a football topic).
+    the centroid of the cluster that kept the topic, both centred on the mean centroid of the run.
+    When `join_min_lex_cos` is set (ADR-0042), the joining cluster must also share at least that top-term
+    lexical cosine with the kept cluster so distinct carved events are not pulled back into broad containers.
 
     Args:
         pairs: `shared_item_pairs` output, best first.
@@ -227,6 +272,8 @@ def join_split_clusters(
         centroids: L2-normalized centroid per cluster label; required with `join_min_cos`.
         join_min_overlap: Minimum share of the cluster's items from the topic, in (0, 1].
         join_min_cos: Minimum centred cosine with the kept cluster; None disables the guard.
+        join_min_lex_cos: Minimum lexical top-term cosine with the kept cluster; None disables it.
+        cluster_lex: Normalized top-term weight map per cluster label; used with `join_min_lex_cos`.
 
     Returns:
         Topic ID per joining cluster label.
@@ -249,6 +296,9 @@ def join_split_clusters(
         if mean is not None and centroids is not None and float(
                 centred(centroids[label], mean) @ centred(centroids[primary[topic_id]], mean)) < join_min_cos:
             continue
+        if join_min_lex_cos is not None and join_min_lex_cos > 0.0 and cluster_lex is not None:
+            if lexical_cosine(cluster_lex.get(label), cluster_lex.get(primary[topic_id])) < join_min_lex_cos:
+                continue
         joins[label] = topic_id
     return joins
 
@@ -259,16 +309,21 @@ def match_by_shared_items(
     *,
     min_overlap: float,
     run_id: str,
+    min_topic_share: float = 0.0,
     join_min_overlap: float | None = None,
     join_min_cos: float | None = None,
+    join_min_lex_cos: float | None = None,
     centroids: Mapping[int, np.ndarray] | None = None,
+    cluster_lex: Mapping[int, Mapping[str, float]] | None = None,
     recency: Mapping[str, str] | None = None,
 ) -> list[Match]:
     """Greedily pair clusters and topics by the content items they share.
 
     `shared(C, T)` counts the items of cluster C that were members of topic T at T's latest
     appearance; `overlap = shared / |C|`. Pairs below `min_overlap` are dropped so a large new cluster
-    that happens to hold a few old items cannot take the topic. Remaining pairs are taken by descending
+    that happens to hold a few old items cannot take the topic. When `min_topic_share > 0` (ADR-0042),
+    one-to-one continuation also requires `shared / |T| >= min_topic_share`, preventing a small newly
+    carved event from hijacking a broad container topic's ID. Remaining pairs are taken by descending
     `shared` (absolute count), so when a topic splits, the part keeping most of its old items keeps
     the ID; ties break on overlap, then label, then topic ID. Each cluster and topic is used at most once.
 
@@ -277,9 +332,12 @@ def match_by_shared_items(
         topic_items: Content item IDs per candidate topic at its latest appearance before this run.
         min_overlap: Minimum share of a cluster's items that must come from the topic, in (0, 1].
         run_id: Pipeline run ID used for new topic IDs.
+        min_topic_share: Minimum share of a topic's previous items required to continue its ID; 0 disables it.
         join_min_overlap: When set, clusters left over may join a continued topic (`join_split_clusters`).
         join_min_cos: Cosine guard of the join; None disables it.
+        join_min_lex_cos: Lexical top-term cosine guard of the join; None disables it.
         centroids: Cluster centroids, required when `join_min_cos` is set.
+        cluster_lex: Normalized top-term maps per cluster label, used when `join_min_lex_cos` is set.
         recency: Topic recency for `item_owners`; None keeps the smallest-topic-ID rule.
 
     Returns:
@@ -294,12 +352,16 @@ def match_by_shared_items(
     chosen: dict[int, str] = {}
     primary: dict[str, int] = {}
     overlap_of = {(label, topic_id): overlap for _count, overlap, label, topic_id in pairs}
-    for _count, _overlap, label, topic_id in pairs:
-        if label not in chosen and topic_id not in primary:
-            chosen[label] = topic_id
-            primary[topic_id] = label
+    for count, _overlap, label, topic_id in pairs:
+        if label in chosen or topic_id in primary:
+            continue
+        if min_topic_share > 0.0 and count / max(len(topic_items[topic_id]), 1) < min_topic_share:
+            continue
+        chosen[label] = topic_id
+        primary[topic_id] = label
     joins = join_split_clusters(pairs, chosen, primary, centroids, join_min_overlap=join_min_overlap,
-                                join_min_cos=join_min_cos) if join_min_overlap else {}
+                                join_min_cos=join_min_cos, join_min_lex_cos=join_min_lex_cos,
+                                cluster_lex=cluster_lex) if join_min_overlap else {}
     matches = []
     for label in labels:
         topic_id = chosen.get(label) or joins.get(label)
@@ -374,7 +436,7 @@ def guard_merged_clusters(
         target = chosen[label]
         # A trending topic that lost the cluster takes its items back even when nothing else qualifies:
         # the topic that won may be a container far below min_items (or the share rule may be off).
-        if len(merged) < 2 and not (merged - {target}) & trending:
+        if len(merged) < 2 and not (trend_min_items > 0 and (merged - {target}) & trending):
             continue
         moved = {item: owner[item] for item in sorted(items) if owner.get(item) in merged and owner[item] != target}
         if moved:
