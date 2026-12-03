@@ -5151,6 +5151,16 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .keywords-table td { vertical-align:top; }
 .keywords-table .row-actions { flex-wrap:nowrap; justify-content:flex-end; }
 .sub-tabs { margin-bottom:14px; }
+.trend-topic-banner { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:-8px 0 16px; padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2, var(--surface)); }
+.trend-topic-label { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); }
+.trend-topic-link { display:inline-flex; align-items:center; gap:6px; font-weight:600; color:var(--text); text-decoration:none; }
+.trend-topic-link:hover { color:var(--primary); text-decoration:underline; }
+.guidance-section { margin-top:16px; }
+.guidance-section .step-tabs { padding:0; }
+.guidance-section .step-tabs button { display:inline-flex; align-items:center; gap:6px; }
+.guidance-box { display:flex; flex-direction:column; gap:8px; }
+.guidance-header { display:flex; align-items:center; gap:8px; }
+.guidance-rationale { margin:0; color:var(--text); }
 
 /* Trend story timeline (plan v0.9 3.17): vertical progression across LLM analyses. */
 .story-timeline { list-style:none; margin:0; padding:4px 0; }

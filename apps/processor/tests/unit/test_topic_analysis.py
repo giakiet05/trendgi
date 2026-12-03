@@ -275,6 +275,43 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(render_describe_input(TopicInput("topic-5", [("x", 1.0)], 10, {"news": 10}, ["Bài 1"])),
                          render_evidence(TopicInput("topic-5", [("x", 1.0)], 10, {"news": 10}, ["Bài 1"])))
 
+    def test_non_vietnamese_cluster_filter(self) -> None:
+        """Foreign-language clusters are detected deterministically while Vietnamese clusters (even with English keywords) pass."""
+
+        from trend_processor.processing.topic_analysis import is_non_vietnamese_cluster
+        from trend_processor.steps.analyze_topics import non_vietnamese_analysis_document
+
+        french_posts = [
+            "Manifestations à Paris contre la réforme en France",
+            "Des affrontements éclatent dans les rues de Paris",
+            "Paris protests escalate across several districts",
+            "Émeutes et blocages en France ce week-end",
+            "Breaking: police deploy tear gas in Paris",
+        ]
+        flagged, ratio = is_non_vietnamese_cluster(french_posts)
+        self.assertTrue(flagged)
+        self.assertEqual(ratio, 0.0)
+
+        mixed_vi_posts = [
+            "BIGBANG Hanoi concert day 1 #cosmos",
+            "Vé concert BIGBANG ở Hà Nội đang tăng mạnh",
+            "Fan Việt đổ về sân vận động xem đêm diễn",
+            "Review đêm diễn cực cháy tại Mỹ Đình",
+            "Check-in concert quá đã luôn mọi người ơi",
+        ]
+        flagged_vi, ratio_vi = is_non_vietnamese_cluster(mixed_vi_posts)
+        self.assertFalse(flagged_vi)
+        self.assertGreaterEqual(ratio_vi, 0.8)
+
+        # Too few posts never trigger the filter.
+        self.assertFalse(is_non_vietnamese_cluster(french_posts[:3])[0])
+
+        stored = non_vietnamese_analysis_document(self.identity, run_id="r-nv", vi_ratio=0.05)
+        self.assertEqual((stored["flagged"], stored["scope"], stored["non_vietnamese"], stored["description_status"]),
+                         (True, "NOISE", True, "SKIPPED_NON_VIETNAMESE"))
+        self.assertEqual((stored["key_points"], stored["search_queries"], stored["usage"]["input_tokens"]), ([], [], 0))
+        self.assertFalse(proposes_keywords(stored))
+
     def test_only_coherent_unflagged_events_propose_keywords(self) -> None:
         """Proposals need COHERENT, flagged exactly False, scope EVENT and at least one query."""
 

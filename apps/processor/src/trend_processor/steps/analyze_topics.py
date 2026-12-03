@@ -42,6 +42,7 @@ from trend_processor.processing.topic_analysis import (
     TopicInput,
     build_analyzer,
     identity_of,
+    is_non_vietnamese_cluster,
     render_describe_input,
     render_evidence,
 )
@@ -109,6 +110,47 @@ def needs_analysis(analysis: dict | None, identity: AnalyzerIdentity, run_id: st
     if analyzed_run == run_id:
         return False
     return jaccard(members(analyzed_run), members(run_id)) < threshold
+
+
+NON_VI_SAMPLE_LIMIT = 100
+
+
+def non_vietnamese_analysis_document(identity: AnalyzerIdentity, *, run_id: str, vi_ratio: float) -> dict:
+    """Build a deterministic flagged NOISE analysis for a non-Vietnamese cluster (0 LLM tokens, plan v0.9 3.18).
+
+    Args:
+        identity: Current analyzer identity (stored so normal re-analysis policy applies when members change).
+        run_id: Run that evaluated the cluster.
+        vi_ratio: Observed fraction of cluster posts containing Vietnamese-distinctive characters.
+
+    Returns:
+        Stored `topics.analysis` document with `flagged=True`, `scope='NOISE'`, and `non_vietnamese=True`.
+    """
+
+    return {
+        "name": None,
+        "summary": None,
+        "key_points": [],
+        "description_status": "SKIPPED_NON_VIETNAMESE",
+        "incomplete_reason": None,
+        "coherence": None,
+        "coherence_probabilities": {},
+        "coherence_confidence": None,
+        "scope": "NOISE",
+        "scope_probabilities": {},
+        "judgement_status": {},
+        "flagged": True,
+        "non_vietnamese": True,
+        "vietnamese_char_ratio": round(vi_ratio, 4),
+        "identity_key": identity.key,
+        "model": identity.model,
+        "reasoning_effort": identity.reasoning_effort,
+        "prompt_version": identity.prompt_version,
+        "analyzed_run_id": run_id,
+        "analyzed_at": datetime.now(timezone.utc),
+        "usage": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0},
+        "search_queries": [],
+    }
 
 
 def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run_id: str, flag_min: float) -> dict:
@@ -220,7 +262,8 @@ class AnalyzeTopicsStep:
                 resumes with the topics not analyzed yet.
         """
 
-        counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
+        counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0,
+                  "topics_skipped_non_vietnamese": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
                   "keyword_proposals_created": 0, "keyword_proposals_reviewed": 0, "keyword_reviews_failed": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
         if job_input.parameters.analysis_mode == "none":
@@ -260,7 +303,21 @@ class AnalyzeTopicsStep:
                         # Retry after a crash, or check whether an expired live keyword is eligible for renewal (plan v0.9 3.13).
                         counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id, job_input.parameters.topic_namespace)
                     continue
-                work.append((topic, "requested" if requested else "new" if not analysis else "members changed"))
+                reason = "requested" if requested else "new" if not analysis else "members changed"
+                non_vi, vi_ratio = self._check_non_vietnamese(db, topic["_id"], run_id)
+                if non_vi:
+                    stored = non_vietnamese_analysis_document(identity, run_id=run_id, vi_ratio=vi_ratio)
+                    db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
+                    db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, history_record(
+                        topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
+                        namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
+                    clear_reanalysis(db[TOPICS], topic)
+                    counts["topics_skipped_non_vietnamese"] += 1
+                    counts["topics_flagged"] += 1
+                    logger.info("topic skipped as non-vietnamese", extra={"run_id": run_id, "step": "ANALYZE_TOPICS",
+                                                                          "topic_id": topic["_id"], "vi_ratio": round(vi_ratio, 4)})
+                    continue
+                work.append((topic, reason))
 
             cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
 
@@ -531,6 +588,18 @@ class AnalyzeTopicsStep:
                 days[local.replace(hour=0, minute=0, second=0, microsecond=0)] += 1
         per_day = [(day.strftime("%d/%m"), count) for day, count in sorted(days.items())]
         return (len(per_channel) or None), [count for _channel, count in per_channel.most_common()], per_day
+
+    @staticmethod
+    def _check_non_vietnamese(db: Database, topic_id: str, run_id: str) -> tuple[bool, float]:
+        """Sample member document texts of one topic in this run and check whether it is non-Vietnamese."""
+
+        doc_ids = [row["document_id"] for row in db[ASSIGNMENTS].find(
+            {"run_id": run_id, "topic_id": topic_id}, projection={"document_id": 1}, limit=NON_VI_SAMPLE_LIMIT)]
+        if not doc_ids:
+            return False, 1.0
+        texts = [row.get("analysis_text") or "" for row in db[DOCUMENTS].find(
+            {"_id": {"$in": doc_ids}}, projection={"analysis_text": 1})]
+        return is_non_vietnamese_cluster(texts)
 
     def _get_analyzer(self, settings: LLMSettings) -> TopicAnalyzer:
         """Build the analyzer on first use."""

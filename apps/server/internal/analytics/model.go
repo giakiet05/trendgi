@@ -160,6 +160,20 @@ type SentimentBreakdown struct {
 	Negative float64 `json:"negative" bson:"negative"`
 }
 
+// AudienceGuidance holds one audience's Decisions stance, rationale, and concrete actions (plan v0.9 3.20).
+type AudienceGuidance struct {
+	Stance        *string            `json:"stance" bson:"stance"`
+	Probabilities map[string]float64 `json:"probabilities" bson:"probabilities"`
+	Rationale     *string            `json:"rationale" bson:"rationale"`
+	Actions       []string           `json:"actions" bson:"actions"`
+}
+
+// TrendGuidance separates actionable guidance for marketing teams and social/public-opinion managers.
+type TrendGuidance struct {
+	Marketing        *AudienceGuidance `json:"marketing" bson:"marketing"`
+	SocialManagement *AudienceGuidance `json:"social_management" bson:"social_management"`
+}
+
 // TrendAnalysis is the ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, timeline,
 // entities, actionable recommendations (Responses API) and sentiment/risk probabilities (Decisions API).
 type TrendAnalysis struct {
@@ -178,8 +192,10 @@ type TrendAnalysis struct {
 	// OnStoryProbabilities holds the Decisions API probability distribution for OnStory; empty when unjudged.
 	OnStoryProbabilities map[string]float64 `json:"on_story_probabilities"`
 	Recommendations      []string           `json:"recommendations"`
-	Model             string             `json:"model"`
-	GeneratedAt       string             `json:"generated_at"`
+	// Guidance separates Marketing and Social Management stances, rationales, and actions (plan v0.9 3.20); null on older analyses.
+	Guidance    *TrendGuidance `json:"guidance"`
+	Model       string         `json:"model"`
+	GeneratedAt string         `json:"generated_at"`
 }
 
 // Trend is one attention episode of a topic.

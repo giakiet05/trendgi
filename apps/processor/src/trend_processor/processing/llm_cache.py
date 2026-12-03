@@ -110,11 +110,11 @@ def encode_trend(result: TrendAnalyzerResult) -> dict | None:
         Storable mapping, or None when the answer is incomplete or refused and must not be reused.
     """
 
-    on_story = [result.on_story.status] if result.on_story is not None else []
-    if not _complete([result.description_status, result.sentiment.status, result.risk.status, *on_story]):
+    optional = [j.status for j in (result.on_story, result.marketing_stance, result.social_management_stance) if j is not None]
+    if not _complete([result.description_status, result.sentiment.status, result.risk.status, *optional]):
         return None
     data = asdict(result)
-    for name in ("key_events", "entities", "recommendations"):
+    for name in ("key_events", "entities", "recommendations", "marketing_actions", "social_management_actions"):
         data[name] = list(getattr(result, name))
     return data
 
@@ -135,6 +135,12 @@ def decode_trend(data: Mapping[str, object]) -> TrendAnalyzerResult:
         recommendations=tuple(data.get("recommendations") or ()), incomplete_reason=data.get("incomplete_reason"),
         sentiment=_judgement(data["sentiment"]), risk=_judgement(data["risk"]), usage=dict(ZERO_USAGE),
         on_story=_judgement(data["on_story"]) if data.get("on_story") else None,
+        marketing_stance=_judgement(data["marketing_stance"]) if data.get("marketing_stance") else None,
+        social_management_stance=_judgement(data["social_management_stance"]) if data.get("social_management_stance") else None,
+        marketing_rationale=data.get("marketing_rationale"),
+        marketing_actions=tuple(data.get("marketing_actions") or ()),
+        social_management_rationale=data.get("social_management_rationale"),
+        social_management_actions=tuple(data.get("social_management_actions") or ()),
     )
 
 

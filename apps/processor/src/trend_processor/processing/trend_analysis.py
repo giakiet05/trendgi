@@ -8,7 +8,7 @@ the Vietnamese trend briefing under a strict JSON schema.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Protocol
 
@@ -30,8 +30,10 @@ LLM_MAX_RETRIES = 6
 # no longer a sentence the Responses call writes into `summary`.
 # v5 (plan v0.9 3.10, 3.17): calibrated `on_story` threshold, evolving trend headline gated on `ON_STORY`,
 # and clearer event-progression criteria so follow-up stages of the same event stay `ON_STORY`.
-PROMPT_VERSION = "trend-analysis-v5"
-SCHEMA_VERSION = 2
+# v6 (plan v0.9 3.20): Decisions judges `marketing_stance` (RIDE/CAUTIOUS/AVOID) and `social_management_stance`
+# (MONITOR/WATCH/INTERVENE); Responses writes separate rationale and concrete actions per audience.
+PROMPT_VERSION = "trend-analysis-v6"
+SCHEMA_VERSION = 3
 ON_STORY_LEVELS = ("ON_STORY", "DRIFTED", "ABSORBED")
 OFF_STORY_LEVELS = frozenset({"DRIFTED", "ABSORBED"})
 # Minimum combined P(DRIFTED) + P(ABSORBED) to classify a trend analysis as off-story; below this, stay ON_STORY.
@@ -41,15 +43,19 @@ ON_STORY_END_MIN = 0.85
 ON_STORY_END_STREAK = 2
 SENTIMENT_LEVELS = ("POSITIVE", "NEUTRAL", "NEGATIVE")
 RISK_LEVELS = ("LOW", "MEDIUM", "HIGH")
+MARKETING_STANCES = ("RIDE", "CAUTIOUS", "AVOID")
+SOCIAL_MANAGEMENT_STANCES = ("MONITOR", "WATCH", "INTERVENE")
 KEYWORDS_SHOWN = 10
 POST_CHARS = 600
 TITLE_MAX_CHARS = 120
 SUMMARY_MAX_CHARS = 1500
+RATIONALE_MAX_CHARS = 500
 ITEM_MAX_CHARS = 300
 ENTITY_MAX_CHARS = 80
 MAX_KEY_EVENTS = 6
 MAX_ENTITIES = 10
-MAX_RECOMMENDATIONS = 5
+MAX_GUIDANCE_ACTIONS = 4
+MAX_RECOMMENDATIONS = 8
 
 TREND_QUESTIONS = [
     {
@@ -78,6 +84,38 @@ TREND_QUESTIONS = [
             {"value": "HIGH", "description": "Severe crisis, scandal, public-safety incident, unrest, legal/regulatory probe or intense backlash."},
         ],
     },
+    {
+        "type": "choice",
+        "name": "marketing_stance",
+        "instructions": (
+            "Judge whether Vietnamese marketing and brand communications teams should engage with this trend "
+            "(considering brand safety, audience sentiment, and commercial relevance)."
+        ),
+        "choices": [
+            {"value": "RIDE", "description": (
+                "Safe, upbeat, cultural, sports, entertainment, or product trend that brands can actively ride with creative content.")},
+            {"value": "CAUTIOUS", "description": (
+                "Mixed sentiment, consumer issue, or mild debate; only careful, indirect, or strictly vetted brand messaging is appropriate.")},
+            {"value": "AVOID", "description": (
+                "Tragedy, crime, public-safety incident, political/legal controversy, or severe crisis where brands should stay away for brand safety.")},
+        ],
+    },
+    {
+        "type": "choice",
+        "name": "social_management_stance",
+        "instructions": (
+            "Judge what level of attention Vietnamese public-opinion analysts, community moderators, or social "
+            "management teams should give this trend."
+        ),
+        "choices": [
+            {"value": "MONITOR", "description": (
+                "Routine entertainment, sports, or benign public interest with minimal social risk; passive monitoring is enough.")},
+            {"value": "WATCH", "description": (
+                "Notable consumer complaints, rumors, policy debate, or localized incident requiring closer tracking and fact-checking.")},
+            {"value": "INTERVENE", "description": (
+                "Public-safety threat, active scam/misinformation, intense public backlash, or major legal/policy crisis requiring warnings or official response.")},
+        ],
+    },
 ]
 
 # Asked only when the trend has a locked story (ADR-0027); before that there is no story to follow.
@@ -103,8 +141,9 @@ ON_STORY_QUESTION = {
 }
 
 TREND_INSTRUCTIONS = (
-    "You analyze trending topics on Vietnamese social media for communications and public-opinion analysts. "
-    "Read the topic context, surge metrics, and chronological evidence posts, then write in Vietnamese: "
+    "You analyze trending topics on Vietnamese social media for marketing/communications teams and social/public-opinion "
+    "managers. Read the topic context, surge metrics, chronological evidence posts, and the scored audience stances at "
+    "the end of the input (when present), then write in Vietnamese: "
     "`title`, a concise, natural Vietnamese news-style trend headline (around 8 to 20 syllables, no hashtags, "
     "no quotes) that always clearly names the overarching event or primary entity of the story (such as the "
     "competition, election, brand, institution, or incident name from the topic) together with the key development "
@@ -112,7 +151,15 @@ TREND_INSTRUCTIONS = (
     "`summary`, two to four sentences summarizing what is happening and why attention surged; "
     "`key_events`, three to five concise chronological developments supported strictly by the evidence posts; "
     "`entities`, up to eight key people, organizations, brands, or places named in the posts; "
-    "and `recommendations`, two to four practical monitoring or communication actions for analysts. "
+    "`marketing_rationale`, 1 to 2 clear Vietnamese sentences explaining why marketing/brand teams should adopt the "
+    "scored marketing stance (RIDE, CAUTIOUS, or AVOID); "
+    "`marketing_actions`, 2 to 4 concrete Vietnamese actions for marketers aligned with that stance (content angles, "
+    "formats, priority platforms if RIDE/CAUTIOUS; explicit brand-safety guardrails and what to avoid if CAUTIOUS/AVOID); "
+    "`social_management_rationale`, 1 to 2 clear Vietnamese sentences explaining why public-opinion/social managers "
+    "should adopt the scored social management stance (MONITOR, WATCH, or INTERVENE); "
+    "and `social_management_actions`, 2 to 4 concrete Vietnamese actions for social/public-opinion managers "
+    "(misinformation checks, public-safety warnings, consumer/policy response points, or specific hotspot tracking — "
+    "never vague filler like 'tiếp tục theo dõi diễn biến'). "
     "When a locked trend story is given, the trend tracks that story's evolution: write `title` as an updated "
     "headline that still names the overarching event/primary entity and reflects the latest major development "
     "(or keep the current headline unchanged when there is no significant new development, to avoid redundant "
@@ -125,7 +172,7 @@ TREND_INSTRUCTIONS = (
 # Pydantic sends this docstring to the model as the schema description, so it addresses the model.
 # Length and count limits are applied after parsing: strict schemas do not support length keywords.
 class TrendDescription(BaseModel):
-    """Vietnamese briefing of one open social media trend."""
+    """Vietnamese briefing and audience-specific action guidance of one open social media trend."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -133,7 +180,10 @@ class TrendDescription(BaseModel):
     summary: str
     key_events: list[str]
     entities: list[str]
-    recommendations: list[str]
+    marketing_rationale: str
+    marketing_actions: list[str]
+    social_management_rationale: str
+    social_management_actions: list[str]
 
 
 @dataclass(frozen=True)
@@ -201,6 +251,12 @@ class TrendAnalyzerResult:
     usage: dict[str, int]
     # None when the trend had no locked story, so the question was not asked.
     on_story: Judgement | None = None
+    marketing_stance: Judgement | None = None
+    social_management_stance: Judgement | None = None
+    marketing_rationale: str | None = None
+    marketing_actions: tuple[str, ...] = ()
+    social_management_rationale: str | None = None
+    social_management_actions: tuple[str, ...] = ()
 
 
 class TrendAnalyzer(Protocol):
@@ -362,17 +418,34 @@ class OpenAITrendAnalyzer:
         questions = [*TREND_QUESTIONS, ON_STORY_QUESTION] if trend.identity else TREND_QUESTIONS
         decision = client.decisions.create(model=self._settings.model, input=evidence, questions=questions)
         answers = {answer.name: answer for answer in decision.answers}
+        marketing_j = judgement_from(answers.get("marketing_stance"))
+        social_j = judgement_from(answers.get("social_management_stance"))
+        # Append the Decisions verdicts after the shared evidence prefix (ADR-0039), keeping prompt-cache prefix intact.
+        briefing_input = evidence
+        stance_parts = []
+        if marketing_j.choice:
+            stance_parts.append(f"marketing_stance={marketing_j.choice}")
+        if social_j.choice:
+            stance_parts.append(f"social_management_stance={social_j.choice}")
+        if stance_parts:
+            briefing_input = f"{evidence}\nScored audience stances: {'; '.join(stance_parts)}"
         # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
         response = client.responses.parse(
             model=self._settings.model,
             instructions=TREND_INSTRUCTIONS,
-            input=evidence,
+            input=briefing_input,
             text_format=TrendDescription,
             reasoning={"effort": self._settings.reasoning_effort},
             max_output_tokens=self._settings.max_output_tokens,
             store=False,
         )
-        status, title, summary, key_events, entities, recommendations, reason = self._briefing(response)
+        (status, title, summary, key_events, entities, m_rat, m_act, s_rat, s_act, reason) = self._briefing(response)
+        # Keep flat `recommendations` populated for backwards compatibility with older consumers.
+        recommendations = clean_items(
+            [*(f"[Marketing] {item}" for item in m_act), *(f"[Quản lý xã hội] {item}" for item in s_act)],
+            limit=MAX_RECOMMENDATIONS,
+            max_chars=ITEM_MAX_CHARS,
+        )
         return TrendAnalyzerResult(
             description_status=status,
             title=title,
@@ -385,12 +458,21 @@ class OpenAITrendAnalyzer:
             risk=judgement_from(answers.get("risk")),
             usage=sum_usage(decision.usage, response.usage),
             on_story=judgement_from(answers.get("on_story")) if trend.identity else None,
+            marketing_stance=marketing_j,
+            social_management_stance=social_j,
+            marketing_rationale=m_rat,
+            marketing_actions=m_act,
+            social_management_rationale=s_rat,
+            social_management_actions=s_act,
         )
 
     @staticmethod
     def _briefing(
         response: object,
-    ) -> tuple[str, str | None, str | None, tuple[str, ...], tuple[str, ...], tuple[str, ...], str | None]:
+    ) -> tuple[
+        str, str | None, str | None, tuple[str, ...], tuple[str, ...],
+        str | None, tuple[str, ...], str | None, tuple[str, ...], str | None,
+    ]:
         """Read the parsed briefing, a refusal, or an incomplete response."""
 
         for output in response.output:
@@ -398,19 +480,22 @@ class OpenAITrendAnalyzer:
                 continue
             for item in output.content:
                 if item.type == "refusal":
-                    return "REFUSED", None, None, (), (), (), None
+                    return "REFUSED", None, None, (), (), None, (), None, (), None
         if response.status == "incomplete":
             details = response.incomplete_details
-            return "INCOMPLETE", None, None, (), (), (), details.reason if details else None
+            return "INCOMPLETE", None, None, (), (), None, (), None, (), (details.reason if details else None)
         parsed = response.output_parsed
         if parsed is None or not parsed.summary.strip():
-            return "INCOMPLETE", None, None, (), (), (), "empty_output"
+            return "INCOMPLETE", None, None, (), (), None, (), None, (), "empty_output"
         title = clip_text(parsed.title, TITLE_MAX_CHARS) if parsed.title.strip() else None
         summary = clip_text(parsed.summary, SUMMARY_MAX_CHARS)
         key_events = clean_items(parsed.key_events, limit=MAX_KEY_EVENTS, max_chars=ITEM_MAX_CHARS)
         entities = clean_items(parsed.entities, limit=MAX_ENTITIES, max_chars=ENTITY_MAX_CHARS)
-        recommendations = clean_items(parsed.recommendations, limit=MAX_RECOMMENDATIONS, max_chars=ITEM_MAX_CHARS)
-        return "OK", title, summary, key_events, entities, recommendations, None
+        m_rat = clip_text(parsed.marketing_rationale, RATIONALE_MAX_CHARS) if parsed.marketing_rationale.strip() else None
+        m_act = clean_items(parsed.marketing_actions, limit=MAX_GUIDANCE_ACTIONS, max_chars=ITEM_MAX_CHARS)
+        s_rat = clip_text(parsed.social_management_rationale, RATIONALE_MAX_CHARS) if parsed.social_management_rationale.strip() else None
+        s_act = clean_items(parsed.social_management_actions, limit=MAX_GUIDANCE_ACTIONS, max_chars=ITEM_MAX_CHARS)
+        return "OK", title, summary, key_events, entities, m_rat, m_act, s_rat, s_act, None
 
     def _get_client(self) -> object:
         """Create the OpenAI client on first use (the SDK reads `OPENAI_API_KEY` itself)."""

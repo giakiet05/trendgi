@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { RecordRow } from '../../components/records';
 import { Link, useParams } from 'react-router';
 import { dismissTrendAction, labelTrendAction, restoreTrendAction, trendLabelsCsvUrl, useAnalytics, useAnalyticsAction } from '../../data/analytics-api';
-import { sources, type Item, type Topic, type Trend, type TrendLabelValue, type TrendStatus } from '../../data/contracts';
+import { sources, type Item, type Topic, type Trend, type TrendAnalysis, type TrendLabelValue, type TrendStatus } from '../../data/contracts';
 import { Badge, BackLink, Button, Empty, ErrorBox, PAGE_SIZE, PageHeading, Pagination, Panel, Stat, SourceBadge, pageMeta, QueryState, statusNames } from '../../components/ui';
 import { SourceChart, TimelineChart } from '../../components/charts';
 import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format';
@@ -255,6 +255,35 @@ export function TopicAtOpenNote({ trend, topic }: { trend: Trend; topic?: Topic 
   </div>;
 }
 
+export function SuggestedActionsSection({ analysis }: { analysis: TrendAnalysis }) {
+  const [tab, setTab] = useState<'marketing' | 'social_management'>('marketing');
+  const guidance = analysis.guidance;
+  const hasGuidance = Boolean(guidance && (guidance.marketing || guidance.social_management));
+  if (!hasGuidance) {
+    if (!analysis.recommendations.length) return null;
+    return <><h3 className="section-label">Suggested actions</h3><ul className="clean-list action-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>;
+  }
+  const active = tab === 'marketing' ? guidance?.marketing : guidance?.social_management;
+  const stance = active?.stance ?? null;
+  const confidence = stance && active?.probabilities ? active.probabilities[stance as keyof typeof active.probabilities] : undefined;
+  return <div className="guidance-section">
+    <h3 className="section-label">Suggested actions</h3>
+    <div className="step-tabs sub-tabs" role="tablist" aria-label="Suggested action audiences">
+      <button type="button" role="tab" aria-selected={tab === 'marketing'} className={tab === 'marketing' ? 'selected' : ''} onClick={() => setTab('marketing')}>
+        Marketing {guidance?.marketing?.stance && <Badge value={guidance.marketing.stance}/>}
+      </button>
+      <button type="button" role="tab" aria-selected={tab === 'social_management'} className={tab === 'social_management' ? 'selected' : ''} onClick={() => setTab('social_management')}>
+        Social management {guidance?.social_management?.stance && <Badge value={guidance.social_management.stance}/>}
+      </button>
+    </div>
+    {active ? <div className="guidance-box" role="tabpanel">
+      {stance && <div className="guidance-header"><Badge value={stance}/>{confidence != null && <small className="muted">{Math.round(confidence * 100)}% confidence</small>}</div>}
+      {active.rationale && <p className="body-copy guidance-rationale">{active.rationale}</p>}
+      {active.actions.length > 0 && <ul className="clean-list action-list">{active.actions.map(text => <li key={text}>{text}</li>)}</ul>}
+    </div> : <p className="muted">No guidance available for this audience.</p>}
+  </div>;
+}
+
 export function TrendDetailPage() {
   const { id } = useParams(), { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
@@ -264,9 +293,15 @@ export function TrendDetailPage() {
   const activeSources = Object.values(latest?.sources || {}).filter(v => v > 0).length;
   const surpriseSeries = trend.observations.map(o => ({ at: o.at, z: o.detection?.z ?? null }));
   const analysis = trend.analysis, odds = analysis ? riskOdds(analysis) : '', storyOdds = analysis ? onStoryOdds(analysis) : '';
+  const topicScope = topic?.category_override?.value ?? topic?.analysis?.scope ?? null;
   return <>
     <BackLink to="/admin/trends">Trends</BackLink>
     <PageHeading title={trendTitle(trend, topic)} description={`Last observed ${date(trend.updated_at)} (UTC+7)`} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={analysis}/><LabelBadge trend={trend}/></div>}/>
+    <div className="trend-topic-banner">
+      <span className="trend-topic-label">Topic</span>
+      <Link to={`/admin/topics/${trend.topic_id}`} className="trend-topic-link"><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={14}/></Link>
+      {topicScope && <Badge value={topicScope}/>}
+    </div>
     <TrendReview trend={trend}/>
     <div className="stats-grid">
       <Stat label="Unusual activity" value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'How far above the usual level for this hour on earlier days (z-score)'}/>
@@ -293,9 +328,9 @@ export function TrendDetailPage() {
         {(analysis.on_story || storyOdds) && <div className="detail-pair"><span>Story alignment</span><span className="badge-row">{analysis.on_story && <Badge value={analysis.on_story}/>}{storyOdds && <small className="muted">{storyOdds}</small>}</span></div>}
         {(analysis.key_events?.length ?? 0) > 0 && <><h3 className="section-label">Key events</h3><ul className="clean-list event-list">{(analysis.key_events ?? []).map(event => <li key={event}>{event}</li>)}</ul></>}
         {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">Entities</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
-        {analysis.recommendations.length > 0 && <><h3 className="section-label">Suggested actions</h3><ul className="clean-list action-list">{analysis.recommendations.map(text => <li key={text}>{text}</li>)}</ul></>}
+        <SuggestedActionsSection analysis={analysis}/>
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
-      <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<><TopicAtOpenNote trend={trend} topic={topic}/><div className="related-topic"><small>RELATED TOPIC</small><Link to={`/admin/topics/${trend.topic_id}`}><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={16}/></Link></div></>}/>
+      <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<TopicAtOpenNote trend={trend} topic={topic}/>}/>
     </div>
     <LifecycleTimeline trend={trend}/>
     <StoryTimeline trendId={trend.id}/>
