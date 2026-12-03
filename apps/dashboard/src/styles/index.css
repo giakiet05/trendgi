@@ -5151,6 +5151,24 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .keywords-table td { vertical-align:top; }
 .keywords-table .row-actions { flex-wrap:nowrap; justify-content:flex-end; }
 .sub-tabs { margin-bottom:14px; }
+.trend-topic-banner { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:-8px 0 16px; padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2, var(--surface)); }
+.trend-topic-label { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); }
+.trend-topic-link { display:inline-flex; align-items:center; gap:6px; font-weight:600; color:var(--text); text-decoration:none; }
+.trend-topic-link:hover { color:var(--primary); text-decoration:underline; }
+.guidance-section { margin-top:16px; }
+.guidance-section .step-tabs { padding:0; }
+.guidance-section .step-tabs button { display:inline-flex; align-items:center; gap:6px; }
+.guidance-box { display:flex; flex-direction:column; gap:10px; }
+.guidance-callout { padding:12px 14px; border-radius:10px; border:1px solid var(--border); border-left-width:4px; background:var(--surface-2, var(--surface)); display:flex; flex-direction:column; gap:6px; }
+.guidance-callout.tone-green { background:rgba(22, 163, 74, 0.08); border-color:rgba(22, 163, 74, 0.28); border-left-color:#16a34a; }
+.guidance-callout.tone-amber { background:rgba(217, 119, 6, 0.09); border-color:rgba(217, 119, 6, 0.30); border-left-color:#d97706; }
+.guidance-callout.tone-red { background:rgba(220, 38, 38, 0.08); border-color:rgba(220, 38, 38, 0.28); border-left-color:#dc2626; }
+.guidance-callout-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13.5px; }
+.guidance-callout.tone-green .guidance-callout-head strong { color:#15803d; }
+.guidance-callout.tone-amber .guidance-callout-head strong { color:#b45309; }
+.guidance-callout.tone-red .guidance-callout-head strong { color:#b91c1c; }
+.guidance-callout-head small { color:var(--muted); font-size:12px; }
+.guidance-rationale { margin:0; color:var(--text); }
 
 /* Trend story timeline (plan v0.9 3.17): vertical progression across LLM analyses. */
 .story-timeline { list-style:none; margin:0; padding:4px 0; }

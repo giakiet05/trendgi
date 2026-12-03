@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Protocol
@@ -38,6 +39,14 @@ KEY_POINT_MAX_CHARS = 320
 MAX_SEARCH_QUERIES = 3
 # Same bounds as the server's keyword normalization, so a proposed query can become a scraper keyword unchanged.
 QUERY_MAX_RUNES = 200
+# Plan v0.9 3.18: deterministic non-Vietnamese cluster filter (0 LLM tokens).
+# Characters distinctive to Vietnamese (excluding accents shared with French/Spanish like é, è, ê, à, ô).
+_VI_DISTINCTIVE_RE = re.compile(
+    r"[ăâđơưĂÂĐƠƯảãạẳẵặẩẫậẻẽẹểễệỉĩịỏõọổỗộởỡợủũụửữựỷỹỵẢÃẠẲẴẶẨẪẬẺẼẸỂỄỆỈĨỊỎÕỌỔỖỘỞỠỢỦŨỤỬỮỰỶỸỴ]"
+)
+# Verified on bt-66k-v09-prompt-v7-v5: foreign clusters scored 0.029-0.125; lowest Vietnamese cluster scored 0.724.
+NON_VIETNAMESE_MIN_RATIO = 0.30
+NON_VIETNAMESE_MIN_SAMPLE = 5
 
 QUESTIONS = [
     {
@@ -246,6 +255,43 @@ class TopicAnalyzer(Protocol):
         Raises:
             openai.APIError: The provider failed after the SDK's own retries.
         """
+
+
+def vietnamese_char_ratio(texts: Sequence[str]) -> float:
+    """Return the fraction of non-empty texts containing Vietnamese-distinctive characters.
+
+    Args:
+        texts: Sampled document texts belonging to one cluster.
+
+    Returns:
+        Fraction in `[0, 1]`, or `1.0` when no non-empty texts are provided.
+    """
+
+    non_empty = [text for text in texts if text and text.strip()]
+    if not non_empty:
+        return 1.0
+    hits = sum(1 for text in non_empty if _VI_DISTINCTIVE_RE.search(text))
+    return hits / len(non_empty)
+
+
+def is_non_vietnamese_cluster(texts: Sequence[str], *, min_ratio: float = NON_VIETNAMESE_MIN_RATIO,
+                              min_sample: int = NON_VIETNAMESE_MIN_SAMPLE) -> tuple[bool, float]:
+    """Detect predominantly foreign-language clusters deterministically before calling the LLM (plan v0.9 3.18).
+
+    Args:
+        texts: Sampled document texts of the cluster.
+        min_ratio: Minimum fraction of texts with Vietnamese-distinctive characters to treat as Vietnamese.
+        min_sample: Minimum non-empty texts required before flagging a cluster as non-Vietnamese.
+
+    Returns:
+        `(is_non_vietnamese, vietnamese_char_ratio)`.
+    """
+
+    non_empty = [text for text in texts if text and text.strip()]
+    ratio = vietnamese_char_ratio(non_empty)
+    if len(non_empty) < min_sample:
+        return False, ratio
+    return ratio < min_ratio, ratio
 
 
 def identity_of(settings: LLMSettings) -> AnalyzerIdentity:

@@ -87,6 +87,22 @@ export interface TrendScore { score: number | null; burst: number | null; veloci
 export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
 /** Decisions API verdict on whether a trend's evidence still matches its locked story (ADR-0039). */
 export type TrendOnStory = 'ON_STORY' | 'DRIFTED' | 'ABSORBED';
+/** Decisions API marketing engagement stance (plan v0.9 3.20). */
+export type MarketingStance = 'RIDE' | 'CAUTIOUS' | 'AVOID';
+/** Decisions API social/public-opinion management stance (plan v0.9 3.20). */
+export type SocialManagementStance = 'MONITOR' | 'WATCH' | 'INTERVENE';
+/** One audience's scored stance, rationale, and concrete actions (plan v0.9 3.20). */
+export interface AudienceGuidance<S extends string = string> {
+  stance: S | null;
+  probabilities?: Partial<Record<S, number>>;
+  rationale: string | null;
+  actions: string[];
+}
+/** Audience-split action guidance for Marketing and Social Management teams. */
+export interface TrendGuidance {
+  marketing?: AudienceGuidance<MarketingStance> | null;
+  social_management?: AudienceGuidance<SocialManagementStance> | null;
+}
 /** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment, risk and story alignment probabilities. */
 export interface TrendAnalysis {
   title?: string | null;
@@ -102,6 +118,8 @@ export interface TrendAnalysis {
   on_story?: TrendOnStory | null;
   on_story_probabilities?: Partial<Record<TrendOnStory, number>>;
   recommendations: string[];
+  /** Audience-specific Marketing and Social Management guidance (plan v0.9 3.20); null on older analyses. */
+  guidance?: TrendGuidance | null;
   generated_at: string;
   model: string;
 }

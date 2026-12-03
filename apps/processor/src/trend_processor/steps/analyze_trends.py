@@ -67,6 +67,7 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
     """
 
     sentiment_j, risk_j, on_story_j = result.sentiment, result.risk, result.on_story
+    marketing_j, social_j = result.marketing_stance, result.social_management_stance
     sentiment = None
     if sentiment_j.status == "OK":
         sentiment = {
@@ -80,6 +81,20 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
         "key_events": list(result.key_events),
         "entities": list(result.entities),
         "recommendations": list(result.recommendations),
+        "guidance": {
+            "marketing": {
+                "stance": marketing_j.choice if marketing_j else None,
+                "probabilities": marketing_j.probabilities if marketing_j else {},
+                "rationale": result.marketing_rationale,
+                "actions": list(result.marketing_actions),
+            },
+            "social_management": {
+                "stance": social_j.choice if social_j else None,
+                "probabilities": social_j.probabilities if social_j else {},
+                "rationale": result.social_management_rationale,
+                "actions": list(result.social_management_actions),
+            },
+        },
         "description_status": result.description_status,
         "incomplete_reason": result.incomplete_reason,
         "sentiment": sentiment,
@@ -88,8 +103,13 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
         "risk_probabilities": risk_j.probabilities,
         "on_story": resolve_on_story(on_story_j, drift_min=drift_min),
         "on_story_probabilities": on_story_j.probabilities if on_story_j else {},
-        "judgement_status": {"sentiment": sentiment_j.status, "risk": risk_j.status,
-                             **({"on_story": on_story_j.status} if on_story_j else {})},
+        "judgement_status": {
+            "sentiment": sentiment_j.status,
+            "risk": risk_j.status,
+            **({"marketing_stance": marketing_j.status} if marketing_j else {}),
+            **({"social_management_stance": social_j.status} if social_j else {}),
+            **({"on_story": on_story_j.status} if on_story_j else {}),
+        },
         "identity_key": identity.key,
         "model": identity.model,
         "reasoning_effort": identity.reasoning_effort,

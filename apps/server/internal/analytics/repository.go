@@ -132,8 +132,9 @@ type storedTrendAnalysis struct {
 	OnStory              *string            `bson:"on_story"`
 	OnStoryProbabilities map[string]float64 `bson:"on_story_probabilities"`
 	Recommendations      []string           `bson:"recommendations"`
-	Model             string              `bson:"model"`
-	GeneratedAt       time.Time           `bson:"generated_at"`
+	Guidance             *TrendGuidance     `bson:"guidance"`
+	Model                string             `bson:"model"`
+	GeneratedAt          time.Time          `bson:"generated_at"`
 }
 
 type storedTrend struct {
@@ -673,6 +674,35 @@ func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
 		AnalyzedAt: format(stored.AnalyzedAt)}
 }
 
+// normalizeAudienceGuidance ensures empty slices/maps serialize as []/{} instead of null.
+func normalizeAudienceGuidance(stored *AudienceGuidance) *AudienceGuidance {
+	if stored == nil {
+		return nil
+	}
+	probs := stored.Probabilities
+	if probs == nil {
+		probs = map[string]float64{}
+	}
+	actions := stored.Actions
+	if actions == nil {
+		actions = []string{}
+	}
+	return &AudienceGuidance{
+		Stance: stored.Stance, Probabilities: probs, Rationale: stored.Rationale, Actions: actions,
+	}
+}
+
+// normalizeTrendGuidance converts stored guidance for the API; nil stays nil for older analyses.
+func normalizeTrendGuidance(stored *TrendGuidance) *TrendGuidance {
+	if stored == nil || (stored.Marketing == nil && stored.SocialManagement == nil) {
+		return nil
+	}
+	return &TrendGuidance{
+		Marketing:        normalizeAudienceGuidance(stored.Marketing),
+		SocialManagement: normalizeAudienceGuidance(stored.SocialManagement),
+	}
+}
+
 // trendAnalysis converts a stored trend analysis for the API; nil stays nil and empty slices serialize as [].
 func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 	if stored == nil {
@@ -702,7 +732,8 @@ func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 		Title: stored.Title, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
 		Sentiment: stored.Sentiment, SentimentChoice: stored.SentimentChoice, Risk: stored.Risk, RiskProbabilities: riskProbs,
 		OnStory: stored.OnStory, OnStoryProbabilities: onStoryProbs,
-		Recommendations: recommendations, Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
+		Recommendations: recommendations, Guidance: normalizeTrendGuidance(stored.Guidance),
+		Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
 	}
 }
 
