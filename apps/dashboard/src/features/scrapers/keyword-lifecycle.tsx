@@ -1,5 +1,6 @@
 import type { Keyword, KeywordPolicy, KeywordProposal, KeywordStopReason } from '../../data/contracts';
 import { Time } from '../../components/ui';
+import { useT } from '../../lib/i18n';
 
 /** Readable names of the expiry sweep's stop reasons (ADR-0033, plan v0.9 3.13). */
 export const stopReasonNames: Record<KeywordStopReason, string> = {
@@ -132,9 +133,9 @@ export function keywordLifecycleLines(keyword: Keyword): string[] {
 
 /** Lifecycle notes under a keyword's status badge: stop or flag reason, crawl statistics and last hit. */
 export function KeywordLifecycle({ keyword }: { keyword: Keyword }) {
-  const lines = keywordLifecycleLines(keyword);
+  const t = useT(), lines = keywordLifecycleLines(keyword);
   return <>
     {lines.map(line => <small className="block muted" key={line}>{line}</small>)}
-    {keyword.last_hit_at && <small className="block muted">Last hit <Time value={keyword.last_hit_at}/></small>}
+    {keyword.last_hit_at && <small className="block muted">{t('Last hit')} <Time value={keyword.last_hit_at}/></small>}
   </>;
 }

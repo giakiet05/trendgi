@@ -5169,6 +5169,10 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .guidance-callout.tone-red .guidance-callout-head strong { color:#b91c1c; }
 .guidance-callout-head small { color:var(--muted); font-size:12px; }
 .guidance-rationale { margin:0; color:var(--text); }
+.lang-toggle { display:inline-flex; align-items:center; gap:4px; height:32px; padding:0 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--muted); font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+.lang-toggle:hover { border-color:var(--primary); color:var(--text); }
+.lang-toggle .active { color:var(--primary); }
+.lang-toggle .lang-sep { opacity:0.45; font-weight:400; }
 
 /* Trend story timeline (plan v0.9 3.17): vertical progression across LLM analyses. */
 .story-timeline { list-style:none; margin:0; padding:4px 0; }

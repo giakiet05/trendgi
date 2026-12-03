@@ -7,6 +7,7 @@ import { ApiError } from '../data/client';
 import { sourceNames, type PageMeta, type Source } from '../data/contracts';
 import { ago, date, number } from '../lib/format';
 import { usePreferences } from '../app/context';
+import { useT } from '../lib/i18n';
 
 export const statusNames: Record<string, string> = { CONFIRMED: 'Confirmed', FALSE_ALARM: 'False alarm', HIDDEN: 'Hidden', RISING: 'Rising', PEAKED: 'Peaked', FALLING: 'Falling', CANDIDATE: 'Candidate', ENDED: 'Ended', DISMISSED: 'Dismissed', ARCHIVED: 'Archived', INSUFFICIENT_DATA: 'Insufficient data', LOW_POTENTIAL: 'Low potential', STABLE_TOPIC: 'Stable', POTENTIAL_TOPIC: 'Potential topic', PAUSE_REQUESTED: 'Pausing', PAUSED: 'Paused', RESUME_REQUESTED: 'Resuming', CANCEL_REQUESTED: 'Cancelling', CANCELLED: 'Cancelled', QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed', UNKNOWN: 'Unknown', HEALTHY: 'Healthy', DEGRADED: 'Degraded', DOWN: 'Down', READY: 'Ready', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable', LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', COHERENT: 'Coherent', MIXED: 'Mixed', INCOHERENT: 'Incoherent', ON_STORY: 'On story', DRIFTED: 'Drifted', ABSORBED: 'Absorbed', RIDE: 'Should ride', CAUTIOUS: 'Cautious', AVOID: 'Avoid', MONITOR: 'Monitor', WATCH: 'Watch closely', INTERVENE: 'Intervene', EVENT: 'Event', GENERAL: 'General', COMMERCIAL: 'Commercial', CHITCHAT: 'Chit-chat', NOISE: 'Noise', TRUE: 'Sufficient data', FALSE: 'Insufficient', INCREASING: 'Rising', STABLE: 'Stable', USER: 'User', TOPIC: 'Topic', PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', EXPIRED: 'Expired', SUCCEEDED: 'Succeeded', SKIPPED: 'Skipped', ACTIVE: 'Active' };
 
@@ -38,18 +39,28 @@ function statusIcon(value: string | null | undefined, tone: Tone): ReactNode {
 
 /** Render a status as icon plus label, so color is never the only carrier; unknown strings are preserved. */
 export function Badge({ value, children }: { value?: string | null; children?: ReactNode }) {
-  const tone = toneOf(value);
-  return <span className={`badge ${tone}`}>{statusIcon(value, tone)}{children || (value ? statusNames[value] || value : 'Not available')}</span>;
+  const tone = toneOf(value), t = useT();
+  return <span className={`badge ${tone}`}>{statusIcon(value, tone)}{children || (value ? t(statusNames[value] || value) : t('Not available'))}</span>;
 }
 
 /** Relative time ("2 h ago") with the absolute UTC+7 timestamp on hover and for assistive technology. */
 export function Time({ value, empty = '—' }: { value: string | null | undefined; empty?: string }) {
-  if (!value || Number.isNaN(Date.parse(value))) return <span className="muted">{empty}</span>;
-  return <time dateTime={value} title={date(value)} aria-label={date(value)}>{ago(value)}</time>;
+  const t = useT();
+  if (!value || Number.isNaN(Date.parse(value))) return <span className="muted">{t(empty)}</span>;
+  const rel = ago(value);
+  const localized = rel === 'just now' ? t('just now')
+    : rel.endsWith(' min ago') ? t('{n} min ago', { n: rel.replace(' min ago', '') })
+    : rel.endsWith(' h ago') ? t('{n} h ago', { n: rel.replace(' h ago', '') })
+    : / days? ago$/.test(rel) ? t('{n} days ago', { n: rel.replace(/ days? ago$/, '') })
+    : rel;
+  return <time dateTime={value} title={date(value)} aria-label={date(value)}>{localized}</time>;
 }
 
 /** Keep synthetic and live data sources visible at the section level. */
-export function DataBadge({ live = false }: { live?: boolean }) { return <span className={`data-badge ${live ? 'live' : ''}`}>{live ? <Database size={12}/> : <FlaskConical size={12}/>} {live ? 'Live API' : 'Demo data'}</span>; }
+export function DataBadge({ live = false }: { live?: boolean }) {
+  const t = useT();
+  return <span className={`data-badge ${live ? 'live' : ''}`}>{live ? <Database size={12}/> : <FlaskConical size={12}/>} {t(live ? 'Live API' : 'Demo data')}</span>;
+}
 
 /** Render a consistent source mark without relying on color alone. */
 export function SourceBadge({ source }: { source: Source }) { return <span className="source-badge"><span className={`source-mark ${source}`} aria-hidden="true">{source === 'news' ? <Rss size={16}/> : <img src={`/platforms/${source}.svg`} alt="" width="16" height="16"/>}</span>{sourceNames[source]}</span>; }
@@ -61,18 +72,23 @@ export function Button({ children, variant = 'primary', busy = false, className 
 
 /** Link a label and hint directly to the nested native form control. */
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  const t = useT();
   const generated=useId(),control=isValidElement<{id?:string;'aria-describedby'?:string}>(children)?children:null,id=control?.props.id||generated;
-  return <div className="field"><label htmlFor={id}>{label}</label>{control?cloneElement(control,{id,'aria-describedby':hint?`${id}-hint`:control.props['aria-describedby']}):children}{hint&&<small id={`${id}-hint`}>{hint}</small>}</div>;
+  return <div className="field"><label htmlFor={id}>{t(label)}</label>{control?cloneElement(control,{id,'aria-describedby':hint?`${id}-hint`:control.props['aria-describedby']}):children}{hint&&<small id={`${id}-hint`}>{t(hint)}</small>}</div>;
 }
 
 /** Display a checkbox as a compact explicit boolean control. */
-export function CheckField({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) { return <label className="check-field"><input type="checkbox" checked={value} disabled={disabled} onChange={event => onChange(event.target.checked)}/><span>{label}</span></label>; }
+export function CheckField({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  const t = useT();
+  return <label className="check-field"><input type="checkbox" checked={value} disabled={disabled} onChange={event => onChange(event.target.checked)}/><span>{t(label)}</span></label>;
+}
 
 /** Display safe field errors and correlation IDs from either data provider. */
 export function ErrorBox({ error, retry, message }: { error: unknown; retry?: () => void; message?: string }) {
+  const t = useT();
   if (!error) return null;
   const api = error instanceof ApiError ? error : undefined;
-  return <div className="notice error" role="alert"><AlertCircle size={18}/><div><strong>{api?.code === 'CONFIG_REVISION_CONFLICT' ? 'Configuration changed' : 'Request failed'}</strong><p>{message || (api&&errorMessages[api.code] ? errorMessages[api.code] : error instanceof Error ? error.message : 'An error occurred. Try again.')}</p>{api?.details?.map((detail, index) => <p key={index}><code>{detail.field}</code>: {detail.message}</p>)}{api?.requestId && <small>Request ID: {api.requestId}</small>}{api && <small className="block">{api.code}</small>}{retry && <Button variant="secondary" onClick={retry}>Try again</Button>}</div></div>;
+  return <div className="notice error" role="alert"><AlertCircle size={18}/><div><strong>{t(api?.code === 'CONFIG_REVISION_CONFLICT' ? 'Configuration changed' : 'Request failed')}</strong><p>{message ? t(message) : (api&&errorMessages[api.code] ? t(errorMessages[api.code]) : error instanceof Error ? t(error.message) : t('An error occurred. Try again.'))}</p>{api?.details?.map((detail, index) => <p key={index}><code>{detail.field}</code>: {detail.message}</p>)}{api?.requestId && <small>{t('Request ID')}: {api.requestId}</small>}{api && <small className="block">{api.code}</small>}{retry && <Button variant="secondary" onClick={retry}>{t('Try again')}</Button>}</div></div>;
 }
 
 /** Render contextual information, including demo and scheduler boundaries. */
@@ -80,21 +96,28 @@ export function Notice({ children, success = false }: { children: ReactNode; suc
 
 /** Bound a query view so failures never render empty or fabricated success data. */
 export function QueryState({ query, children }: { query: Pick<UseQueryResult<unknown>, 'isPending' | 'error' | 'refetch'>; children: ReactNode }) {
-  if (query.isPending) return <div className="loading" role="status"><LoaderCircle className="spin" size={22}/>Loading data…</div>;
+  const t = useT();
+  if (query.isPending) return <div className="loading" role="status"><LoaderCircle className="spin" size={22}/>{t('Loading data…')}</div>;
   if (query.error) return <ErrorBox error={query.error} retry={() => { void query.refetch(); }}/>;
   return <>{children}</>;
 }
 
 /** Render an honest empty state with an optional working next action. */
-export function Empty({ title = 'Not available', description = 'Try changing the filters or check again later.', action }: { title?: string; description?: string; action?: ReactNode }) { return <div className="empty"><Database size={28}/><h3>{title}</h3><p>{description}</p>{action}</div>; }
+export function Empty({ title = 'Not available', description = 'Try changing the filters or check again later.', action }: { title?: string; description?: string; action?: ReactNode }) {
+  const t = useT();
+  return <div className="empty"><Database size={28}/><h3>{t(title)}</h3><p>{t(description)}</p>{action}</div>;
+}
 
 /** Frame section content with a concise heading and optional action. */
-export function Panel({ title, description, action, children, className = '' }: { title?: string; description?: string; action?: ReactNode; children: ReactNode; className?: string }) { return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{title}</h2>{description && <p>{description}</p>}</div>{action}</div>}{children}</section>; }
+export function Panel({ title, description, action, children, className = '' }: { title?: string; description?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  const t = useT();
+  return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{t(title)}</h2>{description && <p>{t(description)}</p>}</div>{action}</div>}{children}</section>;
+}
 
 /** Render a page heading; live data is the normal case, so only synthetic demo data is flagged. */
 export function PageHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
-  const { mode } = usePreferences();
-  return <div className="page-heading"><div><div className="heading-line"><h1>{title}</h1>{mode === 'demo' && <DataBadge/>}</div><p>{description}</p></div><div className="page-actions">{action}</div></div>;
+  const { mode } = usePreferences(), t = useT();
+  return <div className="page-heading"><div><div className="heading-line"><h1>{t(title)}</h1>{mode === 'demo' && <DataBadge/>}</div><p>{t(description)}</p></div><div className="page-actions">{action}</div></div>;
 }
 
 /**
@@ -104,16 +127,21 @@ export function PageHeading({ title, description, action }: { title: string; des
  * Missing values (`null` or the "Not available" placeholder) render as a small dash instead of large text.
  */
 export function Stat({ label, value, detail, note, change, icon }: { label: string; value: ReactNode; detail?: string; note?: ReactNode; change?: string; icon?: ReactNode }) {
+  const t = useT();
   const missing = value == null || value === 'Not available';
+  const tip = detail ? t(detail) : undefined;
   return <div className="stat">
-    <span className="stat-label">{icon}{label}{detail && <span className="info-tip" title={detail} aria-label={detail} role="img"><Info size={13}/></span>}</span>
-    <div className={`stat-value ${missing ? 'missing' : ''}`}>{missing ? '—' : value}</div>
-    {(note || change) && <div className="stat-detail">{change && <span className="stat-change">{change.startsWith('-') ? <ArrowDownRight size={14}/> : <ArrowUpRight size={14}/>} {change}</span>}{note}</div>}
+    <span className="stat-label">{icon}{t(label)}{tip && <span className="info-tip" title={tip} aria-label={tip} role="img"><Info size={13}/></span>}</span>
+    <div className={`stat-value ${missing ? 'missing' : ''}`}>{missing ? '—' : typeof value === 'string' ? t(value) : value}</div>
+    {(note || change) && <div className="stat-detail">{change && <span className="stat-change">{change.startsWith('-') ? <ArrowDownRight size={14}/> : <ArrowUpRight size={14}/>} {change}</span>}{typeof note === 'string' ? t(note) : note}</div>}
   </div>;
 }
 
 /** Paginate against the reported total, including an empty out-of-range page. */
-export function Pagination({ page, onPage }: { page: PageMeta; onPage: (number: number) => void }) { return <div className="pagination"><span>{number(page.total_items)} records · Page {page.number}/{Math.max(1, page.total_pages)}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>Previous</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>Next<ChevronRight size={16}/></Button></div></div>; }
+export function Pagination({ page, onPage }: { page: PageMeta; onPage: (number: number) => void }) {
+  const t = useT();
+  return <div className="pagination"><span>{t('{count} records · Page {page}/{total}', { count: number(page.total_items), page: page.number, total: Math.max(1, page.total_pages) })}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>{t('Previous')}</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>{t('Next')}<ChevronRight size={16}/></Button></div></div>;
+}
 
 /** Rows per page of the client-side analytical lists. */
 export const PAGE_SIZE = 10;
@@ -123,9 +151,13 @@ export function pageMeta(total: number, page: number, size = PAGE_SIZE): PageMet
 
 /** Manage focus, dismissal, and labelling through Radix's accessible dialog. */
 export function Modal({ open, onOpenChange, title, description, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; description: string; children: ReactNode }) {
+  const t = useT();
   const returnFocus=useRef<HTMLElement|null>(null);
-  return <Dialog.Root open={open} onOpenChange={onOpenChange}><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content" onOpenAutoFocus={()=>{returnFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;}} onCloseAutoFocus={event=>{event.preventDefault();if(returnFocus.current?.isConnected)returnFocus.current.focus();}}><div className="dialog-heading"><div><Dialog.Title>{title}</Dialog.Title><Dialog.Description>{description}</Dialog.Description></div><Dialog.Close asChild><Button variant="ghost" aria-label="Close"><X size={20}/></Button></Dialog.Close></div>{children}</Dialog.Content></Dialog.Portal></Dialog.Root>;
+  return <Dialog.Root open={open} onOpenChange={onOpenChange}><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content" onOpenAutoFocus={()=>{returnFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;}} onCloseAutoFocus={event=>{event.preventDefault();if(returnFocus.current?.isConnected)returnFocus.current.focus();}}><div className="dialog-heading"><div><Dialog.Title>{t(title)}</Dialog.Title><Dialog.Description>{t(description)}</Dialog.Description></div><Dialog.Close asChild><Button variant="ghost" aria-label={t('Close')}><X size={20}/></Button></Dialog.Close></div>{children}</Dialog.Content></Dialog.Portal></Dialog.Root>;
 }
 
 /** Return an in-app detail breadcrumb with native link semantics. */
-export function BackLink({ to, children }: { to: string; children: ReactNode }) { return <Link to={to} className="back-link"><ChevronLeft size={15}/>{children}</Link>; }
+export function BackLink({ to, children }: { to: string; children: ReactNode }) {
+  const t = useT();
+  return <Link to={to} className="back-link"><ChevronLeft size={15}/>{typeof children === 'string' ? t(children) : children}</Link>;
+}

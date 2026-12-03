@@ -7,6 +7,7 @@ import { Badge, BackLink, Button, Empty, Field, PageHeading, Pagination, Panel, 
 import { currentVersion, pipelineApi } from '../../data/pipeline-api';
 import { sourceNames, sources, type DocumentDetail, type DocumentParts, type ItemDocument, type RawObservation } from '../../data/contracts';
 import { date, number, pageNumber, safeLink } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
 
 const partNames: Record<string, string> = { title: 'Title', text: 'Text', transcript: 'Transcript', ocr: 'Text in images (OCR)', tags: 'Tags' };
@@ -14,7 +15,7 @@ const DOCUMENT_PAGE_SIZE = 20;
 
 /** Filterable list of analysis documents. */
 export function DocumentsPage() {
-  const { mode } = usePreferences(), filters = useFilters(), api = pipelineApi(mode);
+  const t = useT(), { mode } = usePreferences(), filters = useFilters(), api = pipelineApi(mode);
   const runId = filters.params.get('run_id') || undefined;
   const summary = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => api.summary(signal) });
   // Default to the current version so superseded documents are not listed twice; a run filter shows that run's own version.
@@ -27,16 +28,16 @@ export function DocumentsPage() {
     <PageHeading title="Analysis documents" description="Cleaned and composed text sent to embedding and clustering. Raw observations stay unchanged."/>
     <Panel>
       <div className="filters">
-        <Field label="Search text"><input className="search-field" placeholder="Words in the analysis text…" maxLength={100} value={filters.params.get('q') || ''} onChange={e => filters.set('q', e.target.value)}/></Field>
-        <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">All sources</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>
-        <Field label="Flag"><select value={filters.params.get('flag') || ''} onChange={e => filters.set('flag', e.target.value)}><option value="">Any</option><option value="empty_text">Empty text</option><option value="short_text">Short text</option></select></Field>
-        <Field label="Version"><select value={versionParam} onChange={e => filters.set('version', e.target.value)}><option value="all">All versions</option>{summary.data?.documents.map(v => <option key={v.version} value={v.version}>{v.version}</option>)}</select></Field>
+        <Field label="Search text"><input className="search-field" placeholder={t('Words in the analysis text…')} maxLength={100} value={filters.params.get('q') || ''} onChange={e => filters.set('q', e.target.value)}/></Field>
+        <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">{t('All sources')}</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>
+        <Field label="Flag"><select value={filters.params.get('flag') || ''} onChange={e => filters.set('flag', e.target.value)}><option value="">{t('Any')}</option><option value="empty_text">{t('Empty text')}</option><option value="short_text">{t('Short text')}</option></select></Field>
+        <Field label="Version"><select value={versionParam} onChange={e => filters.set('version', e.target.value)}><option value="all">{t('All versions')}</option>{summary.data?.documents.map(v => <option key={v.version} value={v.version}>{v.version}</option>)}</select></Field>
       </div>
-      {runId && <div className="row-actions"><span className="muted">Built by run <code>{runId.slice(-8)}</code></span><Button variant="secondary" onClick={() => filters.set('run_id', '')}><X size={14}/>Clear run filter</Button></div>}
+      {runId && <div className="row-actions"><span className="muted">{t('Built by run')} <code>{runId.slice(-8)}</code></span><Button variant="secondary" onClick={() => filters.set('run_id', '')}><X size={14}/>{t('Clear run filter')}</Button></div>}
       <QueryState query={documents}>{documents.data && (documents.data.items.length ? <>
-        <div className="table-wrap"><table><thead><tr><th>Analysis text</th><th>Source</th><th>Characters</th><th>Flags</th><th>Collected</th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>{t('Analysis text')}</th><th>{t('Source')}</th><th>{t('Characters')}</th><th>{t('Flags')}</th><th>{t('Collected')}</th></tr></thead><tbody>
           {documents.data.items.map(doc => <RecordRow key={doc.id} to={`/admin/processing/documents/${doc.id}`}>
-            <td><Link className="record-title clamp-3" to={`/admin/processing/documents/${doc.id}`}>{doc.analysis_text || '(empty text)'}</Link><small>{doc.text_parts.map(p => partNames[p.part]).join(' + ') || 'No usable parts'} · {doc.preprocessing_version}</small></td>
+            <td><Link className="record-title clamp-3" to={`/admin/processing/documents/${doc.id}`}>{doc.analysis_text || t('(empty text)')}</Link><small>{doc.text_parts.map(p => t(partNames[p.part])).join(' + ') || t('No usable parts')} · {doc.preprocessing_version}</small></td>
             <td><SourceBadge source={doc.source}/></td>
             <td>{number(doc.char_length)}</td>
             <td><Flags document={doc}/></td>
@@ -51,8 +52,9 @@ export function DocumentsPage() {
 
 /** Flag badges, or a neutral marker when nothing needs attention. */
 function Flags({ document }: { document: ItemDocument }) {
-  if (!document.flags.empty_text && !document.flags.short_text) return <span className="muted">None</span>;
-  return <>{document.flags.empty_text && <Badge value="EMPTY_TEXT">Empty text</Badge>}{document.flags.short_text && <Badge value="SHORT_TEXT">Short text</Badge>}</>;
+  const t = useT();
+  if (!document.flags.empty_text && !document.flags.short_text) return <span className="muted">{t('None')}</span>;
+  return <>{document.flags.empty_text && <Badge value="EMPTY_TEXT">{t('Empty text')}</Badge>}{document.flags.short_text && <Badge value="SHORT_TEXT">{t('Short text')}</Badge>}</>;
 }
 
 /** One document with full provenance back to the raw observations. */
@@ -88,13 +90,13 @@ function rawPart(part: string, observation: RawObservation | undefined): string 
 
 /** Render the loaded document detail. */
 function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
-  const { document: doc, item, observations } = detail;
+  const t = useT(), { document: doc, item, observations } = detail;
   const byId = new Map(observations.map(o => [o.id, o]));
   const url = item ? safeLink(item.canonical_url) : undefined;
   return <>
     <div className="stats-grid">
       <Stat label="Source" value={<SourceBadge source={doc.source}/>} detail={item ? item.content_type : 'Item not found'}/>
-      <Stat label="Characters" value={number(doc.char_length)} note={`Version ${doc.preprocessing_version}`}/>
+      <Stat label="Characters" value={number(doc.char_length)} note={`${t('Version')} ${doc.preprocessing_version}`}/>
       <Stat label="Flags" value={<Flags document={doc}/>} detail="Flags never remove a document"/>
       <Stat label="Observations" value={number(item?.observation_count ?? observations.length)} detail="Times this item was collected"/>
     </div>
@@ -104,46 +106,46 @@ function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
       </Panel>
       <Panel title="Build">
         <dl className="definition-list">
-          <dt>Document ID</dt><dd><code>{doc.id}</code></dd>
-          <dt>Built by run</dt><dd>{doc.built_by_run_id ? <Link className="text-link" to={`/admin/processing/runs/${doc.built_by_run_id}`}>{doc.built_by_run_id.slice(-8)}</Link> : 'Unknown'}</dd>
-          <dt>Built at</dt><dd>{date(doc.built_at)}</dd>
-          <dt>Main observation</dt><dd><code>{doc.observation_id}</code></dd>
-          <dt>Published</dt><dd>{date(doc.published_at)}</dd>
-          <dt>Collected</dt><dd>{date(doc.collected_at)}</dd>
+          <dt>{t('Document ID')}</dt><dd><code>{doc.id}</code></dd>
+          <dt>{t('Built by run')}</dt><dd>{doc.built_by_run_id ? <Link className="text-link" to={`/admin/processing/runs/${doc.built_by_run_id}`}>{doc.built_by_run_id.slice(-8)}</Link> : t('Unknown')}</dd>
+          <dt>{t('Built at')}</dt><dd>{date(doc.built_at)}</dd>
+          <dt>{t('Main observation')}</dt><dd><code>{doc.observation_id}</code></dd>
+          <dt>{t('Published')}</dt><dd>{date(doc.published_at)}</dd>
+          <dt>{t('Collected')}</dt><dd>{date(doc.collected_at)}</dd>
         </dl>
       </Panel>
     </div>
     {doc.parts && <Panel title="Content parts" description="Cleaned but uncut parts. A compose recipe chooses which of them a run embeds and how long each may be (ADR-0035).">
-      <div className="table-wrap"><table><thead><tr><th>Part</th><th>Characters</th><th>Cleaned text</th></tr></thead><tbody>
+      <div className="table-wrap"><table><thead><tr><th>{t('Part')}</th><th>{t('Characters')}</th><th>{t('Cleaned text')}</th></tr></thead><tbody>
         {documentPartRows(doc.parts).map(row => <tr key={row.part}>
-          <td>{partNames[row.part] ?? row.part}</td><td className="muted">{number(row.text.length)}</td><td><span className="clamp-3">{row.text}</span></td>
+          <td>{t(partNames[row.part] ?? row.part)}</td><td className="muted">{number(row.text.length)}</td><td><span className="clamp-3">{row.text}</span></td>
         </tr>)}
       </tbody></table></div>
     </Panel>}
     <Panel title="Text provenance" description="Each part of the analysis text and the raw value it came from. A transcript may come from an older observation when the latest attempt failed.">
-      {doc.text_parts.length ? <div className="table-wrap"><table><thead><tr><th>Part</th><th>Observation</th><th>Raw value</th></tr></thead><tbody>
+      {doc.text_parts.length ? <div className="table-wrap"><table><thead><tr><th>{t('Part')}</th><th>{t('Observation')}</th><th>{t('Raw value')}</th></tr></thead><tbody>
         {doc.text_parts.map(part => { const raw = rawPart(part.part, byId.get(part.observation_id)); return <tr key={part.part}>
-          <td>{partNames[part.part] ?? part.part}{part.observation_id !== doc.observation_id && <small>From an older observation</small>}{part.truncated && <small>Cut to fit the length budget{part.chars ? ` (${part.chars} characters kept)` : ''}</small>}</td>
+          <td>{t(partNames[part.part] ?? part.part)}{part.observation_id !== doc.observation_id && <small>{t('From an older observation')}</small>}{part.truncated && <small>{t('Cut to fit the length budget')}{part.chars ? ` (${t('{count} characters kept', { count: part.chars })})` : ''}</small>}</td>
           <td><code>{part.observation_id.slice(-12)}</code></td>
-          <td><span className="clamp-3">{raw ?? 'Observation not in the latest 50'}</span></td>
+          <td><span className="clamp-3">{raw ?? t('Observation not in the latest 50')}</span></td>
         </tr>; })}
       </tbody></table></div> : <Empty title="No contributing parts"/>}
     </Panel>
     {item && <Panel title="Content item" description="Stable identity across repeated collections.">
       <dl className="definition-list">
-        <dt>External ID</dt><dd><code>{item.external_id}</code></dd>
-        <dt>Canonical URL</dt><dd>{url ? <a className="text-link" href={url} target="_blank" rel="noreferrer">{item.canonical_url}</a> : item.canonical_url}</dd>
-        <dt>Author ID</dt><dd>{item.author_external_id ?? 'Not observed'}</dd>
-        <dt>Published</dt><dd>{date(item.published_at)}</dd>
-        <dt>First / last seen</dt><dd>{date(item.first_seen_at)} · {date(item.last_seen_at)}</dd>
+        <dt>{t('External ID')}</dt><dd><code>{item.external_id}</code></dd>
+        <dt>{t('Canonical URL')}</dt><dd>{url ? <a className="text-link" href={url} target="_blank" rel="noreferrer">{item.canonical_url}</a> : item.canonical_url}</dd>
+        <dt>{t('Author ID')}</dt><dd>{item.author_external_id ?? t('Not observed')}</dd>
+        <dt>{t('Published')}</dt><dd>{date(item.published_at)}</dd>
+        <dt>{t('First / last seen')}</dt><dd>{date(item.first_seen_at)} · {date(item.last_seen_at)}</dd>
       </dl>
     </Panel>}
     <Panel title="Observation history" description="Raw observations of this item, newest first (up to 50). Metrics stay here; they are not copied into the document.">
-      {observations.length ? <div className="table-wrap"><table><thead><tr><th>Collected</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Transcript</th><th>Discovery</th><th>Kafka</th></tr></thead><tbody>
+      {observations.length ? <div className="table-wrap"><table><thead><tr><th>{t('Collected')}</th><th>{t('Views')}</th><th>{t('Likes')}</th><th>{t('Comments')}</th><th>{t('Shares')}</th><th>{t('Transcript')}</th><th>{t('Discovery')}</th><th>Kafka</th></tr></thead><tbody>
         {observations.map(o => <tr key={o.id}>
-          <td className="nowrap">{date(o.collected_at)}{o.id === doc.observation_id && <small>Used for title and text</small>}</td>
+          <td className="nowrap">{date(o.collected_at)}{o.id === doc.observation_id && <small>{t('Used for title and text')}</small>}</td>
           <td>{number(o.metrics?.views)}</td><td>{number(o.metrics?.likes)}</td><td>{number(o.metrics?.comments)}</td><td>{number(o.metrics?.shares)}</td>
-          <td>{o.transcript ? <Badge value={o.transcript.status === 'SUCCESS' ? 'COMPLETED' : o.transcript.status === 'FAILED' ? 'FAILED' : 'UNKNOWN'}>{o.transcript.status}</Badge> : <span className="muted">Not collected</span>}</td>
+          <td>{o.transcript ? <Badge value={o.transcript.status === 'SUCCESS' ? 'COMPLETED' : o.transcript.status === 'FAILED' ? 'FAILED' : 'UNKNOWN'}>{o.transcript.status}</Badge> : <span className="muted">{t('Not collected')}</span>}</td>
           <td>{o.discovery.method}<small>{o.discovery.query ?? o.discovery.target ?? o.discovery.scope}</small></td>
           <td><code>{o.kafka.topic}:{o.kafka.partition}:{o.kafka.offset}</code></td>
         </tr>)}

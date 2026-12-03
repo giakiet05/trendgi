@@ -3,6 +3,7 @@ import type { TopicAnalysisRecord } from '../../data/contracts';
 import { Badge, Empty, Panel, QueryState } from '../../components/ui';
 import { usePreferences } from '../../app/context';
 import { date, number } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 
 /** Readable reason a topic was analyzed again. */
 const reasonText: Record<string, string> = { new: 'New topic', 'members changed': 'Posts changed', requested: 'Requested by a user' };
@@ -21,16 +22,17 @@ export function scopeChanges(analyses: TopicAnalysisRecord[]): Set<number> {
 
 /** Rows of the history table, oldest first; a scope change is marked on the row where it happened. */
 function HistoryRows({ analyses }: { analyses: TopicAnalysisRecord[] }) {
+  const t = useT();
   if (!analyses.length) return <Empty title="No analysis history" description="Analyses are recorded from v0.7 on; topics analyzed earlier only show their latest analysis."/>;
   const changed = scopeChanges(analyses);
-  return <div className="table-wrap"><table><thead><tr><th>Evaluated</th><th>Name</th><th>Scope</th><th>Coherence</th><th>Posts</th><th>Why</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th>{t('Evaluated')}</th><th>{t('Name')}</th><th>{t('Scope')}</th><th>{t('Coherence')}</th><th>{t('Posts')}</th><th>{t('Why')}</th></tr></thead><tbody>
     {analyses.map((analysis, index) => <tr key={analysis.run_id} className={changed.has(index) ? 'scope-changed' : undefined}>
       <td className="nowrap">{date(analysis.evaluated_at)}</td>
       <td>{analysis.name ?? <span className="muted">—</span>}</td>
-      <td className="nowrap"><Badge value={analysis.scope ?? undefined}/>{changed.has(index) && <small className="muted"> changed</small>}</td>
+      <td className="nowrap"><Badge value={analysis.scope ?? undefined}/>{changed.has(index) && <small className="muted"> {t('changed')}</small>}</td>
       <td><Badge value={analysis.coherence ?? undefined}/></td>
       <td>{number(analysis.member_count)}</td>
-      <td className="muted">{reasonText[analysis.reason] ?? analysis.reason}</td>
+      <td className="muted">{t(reasonText[analysis.reason] ?? analysis.reason)}</td>
     </tr>)}
   </tbody></table></div>;
 }

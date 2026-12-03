@@ -5,6 +5,7 @@ import { usePreferences } from '../../app/context';
 import { proposalApi } from '../../data/proposal-api';
 import { keywordSources, sourceNames, type ExpiryAction, type KeywordPolicy, type KeywordPolicyInput, type KeywordSource } from '../../data/contracts';
 import { Button, ErrorBox, Field, Notice, Panel, QueryState } from '../../components/ui';
+import { useT } from '../../lib/i18n';
 
 /** Required numeric policy fields with their labels and bounds (the server validates the same ranges). */
 const numberFields: {
@@ -66,7 +67,7 @@ export function policyInput(policy: KeywordPolicy): KeywordPolicyInput {
  * expiry, archive and renewal policy (ADR-0033, ADR-0041). Both panels save together against the same revision.
  */
 export function KeywordPolicyPanel() {
-  const { mode } = usePreferences(), client = useQueryClient();
+  const t = useT(), { mode } = usePreferences(), client = useQueryClient();
   const query = useQuery({ queryKey: ['keyword-policy', mode], queryFn: ({ signal }) => proposalApi(mode).policy(signal) });
   const [draft, setDraft] = useState<KeywordPolicyInput | null>(null), [saved, setSaved] = useState(false);
   useEffect(() => { if (query.data) setDraft(policyInput(query.data)); }, [query.data]);
@@ -89,14 +90,14 @@ export function KeywordPolicyPanel() {
       description="When enabled, after each completed live processing run the server automatically approves PENDING live proposals recommended by the LLM (APPROVE) at or above the score threshold, reusing the caps and TTL below. Backtest proposals are never auto-approved, and each batch sends one grouped notification."
     >
       <label className="check-field"><input type="checkbox" checked={draft.auto_approve}
-        onChange={event => set({ auto_approve: event.target.checked })}/><span>Enable LLM auto-approve for live proposals</span></label>
+        onChange={event => set({ auto_approve: event.target.checked })}/><span>{t('Enable LLM auto-approve for live proposals')}</span></label>
       <div className="form-grid">
         <Field label="Auto-approve minimum LLM score" hint="Score 0-100 from Decisions review (default 80). Below this stays PENDING for human review.">
           <input type="number" min={0} max={100} required value={draft.auto_approve_min_score}
             onChange={event => set({ auto_approve_min_score: Number(event.target.value) })}/>
         </Field>
         <Field label="Default sources for auto-approve" hint="At least one scraper source must stay selected.">
-          <fieldset className="source-choices" aria-label="Default sources for auto-approve">
+          <fieldset className="source-choices" aria-label={t('Default sources for auto-approve')}>
             {keywordSources.map(source => (
               <label className="check-field" key={source}>
                 <input type="checkbox" checked={draft.auto_approve_sources.includes(source)}
@@ -107,7 +108,7 @@ export function KeywordPolicyPanel() {
           </fieldset>
         </Field>
       </div>
-      {!validSources && <Notice>Choose at least one default source for auto-approve.</Notice>}
+      {!validSources && <Notice>{t('Choose at least one default source for auto-approve.')}</Notice>}
     </Panel>
 
     <Panel title="Expiry & archive policy" description="Pending proposals and topic keywords expire to Archive so old events stop flooding the lists or using crawl time. Archived items can be restored, or are permanently deleted after their retention window.">
@@ -117,27 +118,27 @@ export function KeywordPolicyPanel() {
             onChange={event => set({ [field.key]: Number(event.target.value) } as Partial<KeywordPolicyInput>)}/>
         </Field>)}
         <Field label="Default user keyword TTL (hours)" hint="Pre-filled when adding or restoring a USER keyword. Leave blank for no expiry.">
-          <input type="number" min={1} max={8760} placeholder="No expiry" value={draft.user_keyword_default_ttl_hours ?? ''}
+          <input type="number" min={1} max={8760} placeholder={t('No expiry')} value={draft.user_keyword_default_ttl_hours ?? ''}
             onChange={event => set({ user_keyword_default_ttl_hours: event.target.value === '' ? null : Number(event.target.value) })}/>
         </Field>
         <Field label="Action when a keyword expires" hint="Archive stops crawling and hides it in the Archive tab; Notify only flags it.">
           <select value={draft.action} onChange={event => set({ action: event.target.value as ExpiryAction })}>
-            <option value="ARCHIVE">Archive</option><option value="NOTIFY">Notify</option>
+            <option value="ARCHIVE">{t('Archive')}</option><option value="NOTIFY">{t('Notify')}</option>
           </select>
         </Field>
       </div>
       <label className="check-field"><input type="checkbox" checked={draft.expire_proposals_when_topic_inactive}
-        onChange={event => set({ expire_proposals_when_topic_inactive: event.target.checked })}/><span>Expire pending proposals when their topic is no longer active</span></label>
+        onChange={event => set({ expire_proposals_when_topic_inactive: event.target.checked })}/><span>{t('Expire pending proposals when their topic is no longer active')}</span></label>
       <label className="check-field"><input type="checkbox" checked={draft.sweep_enabled}
-        onChange={event => set({ sweep_enabled: event.target.checked })}/><span>Run the expiry sweep</span></label>
+        onChange={event => set({ sweep_enabled: event.target.checked })}/><span>{t('Run the expiry sweep')}</span></label>
     </Panel>
 
-    <div className="save-bar" role="region" aria-label="Save policy bar">
-      {saved && <Notice success>Policy saved.</Notice>}
+    <div className="save-bar" role="region" aria-label={t('Save policy bar')}>
+      {saved && <Notice success>{t('Policy saved.')}</Notice>}
       <ErrorBox error={save.error}/>
       <div className="save-bar-main">
-        <span className="save-bar-summary muted">Applies to LLM auto-approve and the 15-minute expiry sweep.</span>
-        <div className="save-bar-actions"><Button type="submit" busy={save.isPending} disabled={!validSources}><Save size={15}/>Save policy</Button></div>
+        <span className="save-bar-summary muted">{t('Applies to LLM auto-approve and the 15-minute expiry sweep.')}</span>
+        <div className="save-bar-actions"><Button type="submit" busy={save.isPending} disabled={!validSources}><Save size={15}/>{t('Save policy')}</Button></div>
       </div>
     </div>
   </form>}</QueryState>;
