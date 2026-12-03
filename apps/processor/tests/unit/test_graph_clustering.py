@@ -135,6 +135,39 @@ class GraphClusteringTests(unittest.TestCase):
         self.assertEqual(len(cpm_communities(adj)), 0)
         self.assertEqual(len(valley_carve_cluster(adj, feats)), 0)
 
+    def test_cluster_documents_consolidates_copied_story_without_losing_small_event(self) -> None:
+        """The production graph path joins 30 copied posts to 100 originals and keeps a 22-post event separate."""
+
+        rng = np.random.default_rng(73)
+        dim = 16
+        parent_center = np.eye(1, dim, 0, dtype=np.float32)[0]
+        parent = parent_center + rng.normal(0.0, 0.025, size=(100, dim)).astype(np.float32)
+        copy_center = parent_center * 0.92
+        copy_center[1] = np.sqrt(1.0 - 0.92**2)
+        copies = np.repeat(copy_center[None, :], 30, axis=0)
+        event = np.repeat(np.eye(1, dim, 2, dtype=np.float32), 22, axis=0)
+        background = [np.eye(1, dim, axis, dtype=np.float32)
+                      + rng.normal(0.0, 0.025, size=(100, dim)).astype(np.float32) for axis in range(3, 8)]
+        embeddings = np.vstack([parent, copies, event, *background])
+        embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
+        texts = ([f"Organ donation law report {index}" for index in range(100)]
+                 + ["Repeated clarification of organ donation law"] * 30
+                 + [f"ECCO factory closure report {index}" for index in range(22)]
+                 + [f"Unrelated background {axis} report {index}" for axis in range(5) for index in range(100)])
+        tokens = (["organ_donation tissue law"] * 130 + ["ecco factory closure"] * 22
+                  + [f"background_{axis} subject_{axis} report_{axis}" for axis in range(5) for _ in range(100)])
+
+        result = cluster_documents(texts, embeddings, _params(clustering_method="valley_carve"), tokens=tokens)
+
+        parent_label = result.labels[0]
+        event_label = result.labels[130]
+        self.assertGreaterEqual(parent_label, 0)
+        self.assertGreaterEqual(event_label, 0)
+        self.assertEqual(set(result.labels[:130]), {parent_label})
+        self.assertEqual(set(result.labels[130:152]), {event_label})
+        self.assertNotEqual(parent_label, event_label)
+        self.assertEqual(len(result.labels), len(texts))
+
 
 class SmartMatchTests(unittest.TestCase):
     """Tests for two-sided continuation floor, lexical split-join guard, remnant drop, and guard bugfix."""
