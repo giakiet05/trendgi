@@ -18,6 +18,7 @@ type ClusterMap struct {
 	RunID            string            `json:"run_id" bson:"run_id"`
 	ClusteringMethod string            `json:"clustering_method" bson:"clustering_method"`
 	Projection       string            `json:"projection" bson:"projection"`
+	Projections      []string          `json:"projections,omitempty" bson:"projections"`
 	TotalDocuments   int               `json:"total_documents" bson:"total_documents"`
 	SampledDocuments int               `json:"sampled_documents" bson:"sampled_documents"`
 	MaxPoints        int               `json:"max_points" bson:"max_points"`
@@ -30,14 +31,21 @@ type ClusterMap struct {
 
 // MapPoint identifies a sampled document and its original macro membership.
 type MapPoint struct {
-	DocumentID  string  `json:"document_id" bson:"document_id"`
-	X           float64 `json:"x" bson:"x"`
-	Y           float64 `json:"y" bson:"y"`
-	Label       int     `json:"label" bson:"label"`
-	CoarseLabel *int    `json:"coarse_label,omitempty" bson:"coarse_label"`
-	Carved      bool    `json:"carved" bson:"carved"`
-	Source      string  `json:"source" bson:"source"`
-	Preview     string  `json:"preview" bson:"preview"`
+	Positions   map[string]MapPosition `json:"positions,omitempty" bson:"positions"`
+	DocumentID  string                 `json:"document_id" bson:"document_id"`
+	X           float64                `json:"x" bson:"x"`
+	Y           float64                `json:"y" bson:"y"`
+	Label       int                    `json:"label" bson:"label"`
+	CoarseLabel *int                   `json:"coarse_label,omitempty" bson:"coarse_label"`
+	Carved      bool                   `json:"carved" bson:"carved"`
+	Source      string                 `json:"source" bson:"source"`
+	Preview     string                 `json:"preview" bson:"preview"`
+}
+
+// MapPosition is a display coordinate of the same document under a named projection.
+type MapPosition struct {
+	X float64 `json:"x" bson:"x"`
+	Y float64 `json:"y" bson:"y"`
 }
 
 // MapKeyword is a c-TF-IDF term with its stored weight.

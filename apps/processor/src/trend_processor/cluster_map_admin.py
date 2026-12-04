@@ -1,9 +1,18 @@
 """Backfill stored run maps without LLM calls or changes to analytics collections."""
 
+import copy
+import hashlib
+from collections.abc import MutableMapping
+from types import SimpleNamespace
+
+import numpy as np
 from pymongo.database import Database
 
 from trend_processor.config import Settings
-from trend_processor.processing.cluster_map import build_cluster_map
+from trend_processor.processing.cluster_map import (
+    build_cluster_map,
+    project_coordinates,
+)
 from trend_processor.processing.embedding import identity_of
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
 from trend_processor.storage.processing import (
@@ -14,7 +23,7 @@ from trend_processor.storage.processing import (
 from trend_processor.worker.schemas import ProcessingParameters
 
 
-def backfill_cluster_map(db: Database, settings: Settings, run_id: str, *, replay_stages: bool = False, projection: str = "pca_2d") -> dict:
+def backfill_cluster_map(db: Database, settings: Settings, run_id: str, *, replay_stages: bool = False, projection: str = "umap_2d") -> dict:
     """Build and upsert a stored run's map; replay lineage only when final partitions agree.
 
     Args:
@@ -66,3 +75,67 @@ def backfill_cluster_map(db: Database, settings: Settings, run_id: str, *, repla
                                seed=params.seed, stages=stages, projection=projection)
     write_run_cluster_map(db, result)
     return result
+
+
+def upgrade_cluster_map_projections(db: Database, settings: Settings, run_id: str, *,
+                                    cache: MutableMapping[str, dict[str, np.ndarray]] | None = None) -> dict:
+    """Add display layouts to an existing map, preserving every document and all metadata.
+
+    Args:
+        db: Database with the original map and its stored embeddings.
+        settings: Encoder identity configuration only; no encoder or LLM is invoked.
+        run_id: Run whose frozen map is upgraded without replaying clustering.
+        cache: Optional batch cache keyed by exact ordered vectors and projection seed.
+
+    Returns:
+        Updated map with UMAP preferred and the original layout retained exactly.
+
+    Raises:
+        ValueError: The original map/run or required embedding identity is missing or inconsistent.
+        RuntimeError: Another writer changed the original map before the atomic update.
+        Exception: Stored vectors are unavailable or MongoDB cannot read/write the artifact.
+    """
+    original = db["run_cluster_maps"].find_one({"_id": run_id})
+    if original is None:
+        raise ValueError("cluster map not found")
+    names = {"pca_2d", "umap_2d"}
+    if names.issubset(original.get("projections", [])) and all(
+        names.issubset(point.get("positions", {})) for point in original["points"]
+    ):
+        return original
+    run = db["pipeline_runs"].find_one({"_id": run_id})
+    if run is None:
+        raise ValueError("run not found")
+    params = ProcessingParameters.model_validate(run["parameters"])
+    identities = {cluster["identity_key"] for cluster in db["run_clusters"].find({"run_id": run_id}, {"identity_key": 1})
+                  if cluster.get("identity_key")}
+    if len(identities) > 1:
+        raise ValueError("stored run clusters have inconsistent embedding identities")
+    identity = next(iter(identities)) if identities else identity_of(require_embedding(settings, params)).key
+    documents = [SimpleNamespace(id=point["document_id"]) for point in original["points"]]
+    vectors = load_matrix(db, documents, vector_key(identity, params.compose_recipe))
+    digest = hashlib.sha256(str((params.seed, vectors.shape, vectors.dtype.str)).encode())
+    digest.update(vectors.tobytes())
+    key = digest.hexdigest()
+    layouts = cache.get(key) if cache is not None else None
+    if layouts is None:
+        layouts = project_coordinates(vectors, params.seed, run_id=run_id)
+        if cache is not None and "umap_2d" in layouts:
+            cache[key] = layouts
+    layouts = dict(layouts)
+    # Preserve a previously displayed layout exactly, including its rounding and orientation.
+    layouts[original["projection"]] = np.asarray([[point["x"], point["y"]] for point in original["points"]]).reshape(-1, 2)
+    updated = copy.deepcopy(original)
+    updated["projection"] = "umap_2d" if "umap_2d" in layouts else "pca_2d"
+    updated["projections"] = list(layouts)
+    for index, point in enumerate(updated["points"]):
+        point["positions"] = {name: {"x": round(float(xy[index, 0]), 4), "y": round(float(xy[index, 1]), 4)}
+                              for name, xy in layouts.items()}
+        point.update(point["positions"][updated["projection"]])
+    result = db["run_cluster_maps"].update_one(
+        {"_id": run_id, "projection": original["projection"], "points": original["points"]},
+        {"$set": {name: updated[name] for name in ("projection", "projections", "points")}},
+    )
+    if result.matched_count != 1:
+        raise RuntimeError("cluster map changed during projection upgrade")
+    return updated

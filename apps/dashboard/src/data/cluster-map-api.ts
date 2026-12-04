@@ -1,10 +1,16 @@
 import { ApiError, request } from './client';
 import type { DataMode } from './contracts';
 
+/** Supported display layouts; neither changes stored cluster memberships. */
+export type MapProjection = 'umap_2d' | 'pca_2d';
+/** Coordinates of one frozen document in a named layout. */
+export interface MapPosition { x: number; y: number }
+
 /** A sampled document; macro lineage is absent on unreplayed historical maps. */
 export interface ClusterMapPoint {
   document_id: string; x: number; y: number; label: number; coarse_label?: number;
   carved: boolean; source: string; preview: string;
+  positions?: Partial<Record<MapProjection, MapPosition>>;
 }
 /** Matching can split one cluster among several topics. */
 export interface ClusterMapTopic {
@@ -20,6 +26,7 @@ export interface ClusterMapCluster {
 export interface RunClusterMap {
   metadata_basis?: string; evaluated_at?: string; matching_status?: string; analysis_status?: string; trends_status?: string;
   run_id: string; clustering_method: string; projection: string; total_documents: number;
+  projections?: MapProjection[];
   sampled_documents: number; lineage_available: boolean; clusters: ClusterMapCluster[];
   macro_clusters?: { label: number; size: number; sampled_size: number; sources: Record<string, number> }[];
   points: ClusterMapPoint[];

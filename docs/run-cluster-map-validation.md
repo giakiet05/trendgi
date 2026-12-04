@@ -7,7 +7,7 @@ Implemented from [the handoff](HANDOFF-run-cluster-map.md), based on `dev` at `9
 - Optional map generation follows `write_run_clusters` in `CLUSTER_DOCUMENTS`. Projection/storage failures log a warning without failing the clustering step.
 - Macro labels and carved flags follow document positions through fragment consolidation and BERTopic renumbering. A final cluster can retain several macro origins. Stage capture does not change clustering RNG or traversal.
 - Sampling has a hard 2,500-point cap. Clusters of at most 80 members have priority and are retained completely when their combined population fits. Otherwise capacity is allocated proportionally within that tier; remaining capacity is shared proportionally among large clusters and outliers. Full counts remain separate from sampled counts.
-- PCA is the default display projection. UMAP is available for backfill with PCA fallback. Neither projection affects processing, matching or trends.
+- UMAP is the default display projection. Maps save both PCA and UMAP coordinates for the same sampled posts; the Dashboard switches between them locally without another request. UMAP failures fall back to PCA. Neither projection affects processing, matching or trends.
 - The API returns actual run-scoped topic assignments, including clusters split among topics. Names/coherence/scope come from `topic_analyses` at or before the run evaluation time and recorded no later than its finish. Reused analyses identify their original run. Current names, manual overrides and analyses do not replace missing historical records; the fallback is this run's cluster keywords. Trend state comes from this exact run's `trend_observations`.
 - Matching/analysis/trend metadata becomes available after the corresponding step completes. Active-run maps refresh every five seconds.
 
@@ -19,6 +19,10 @@ The map supports Macro/Final views, zoom/pan/reset, hover, selection, carved hig
 
 Counts use explicit `posts`/`post` in EN and `bài` in VI; `#` separates cluster IDs from population sizes. Outliers are named separately and excluded from cluster totals. The Open visualization action sits inside the clustering step header beside the navigation controls. Layout, labels and colors support EN/VI and light/dark themes without added frontend dependencies.
 
+The visualization workspace places the searchable cluster directory on the left, the map in the center and a narrower detail panel on the right. Directory and details scroll independently within the workspace. Container queries move details below the directory/map on narrower panels and stack all three on phones. The canvas observes both dimensions of its container. Shared Dashboard dimensions use rem units with a 90% root font size, reducing typography and spacing across pages while retaining viewport-relative widths and responsive breakpoints.
+
+Compact-layout validation (2026-12-04): Docker typecheck, ESLint, all 269 Dashboard tests across 40 files and the production build passed. Component coverage verifies sidebar search/selection, topic links, retained selection and a single map request. The deployed Dashboard returned HTTP 200 and passed its container health check. Configuration/history hashes stayed identical; only the Dashboard container identity/start time changed, with Server, Processor and scraper containers unchanged. The chat's browser connection was unavailable, so desktop/mobile visual rendering and independent scrolling have not been verified interactively for this layout.
+
 ## Backfill
 
 Execute inside the configured Processor container with the updated source:
@@ -27,9 +31,16 @@ Execute inside the configured Processor container with the updated source:
 python -m trend_processor backfill-cluster-map --run-id <run_id>
 python -m trend_processor backfill-cluster-map --run-id <run_id> --replay-stages
 python -m trend_processor backfill-cluster-map --run-id <run_id> --projection umap_2d
+python -m trend_processor backfill-cluster-map --run-id <run_id> --update-projections
 ```
 
 Backfill reads stored labels/vectors and writes only `run_cluster_maps`. It prefers the encoder recorded on run centroids over today's worker default. Replay invokes neither the encoder nor LLM: it recomputes clustering and must reproduce the stored partition up to a bijective label renumbering, including identical outliers, before writing lineage.
+
+`--update-projections` upgrades an existing map using only its sampled documents' stored vectors. It preserves the original projection exactly, all previews, labels, macro lineage, population counts and creation time. The write is conditional on the original map remaining unchanged. It never replays clustering or calls an encoder/LLM; it cannot be combined with `--replay-stages`.
+
+Projection selector validation (2026-12-04): Dashboard typecheck, lint, 268 tests and production build passed in Docker. Processor's full 397-test unit suite and the real-Mongo clustering/map integration test passed; Ruff passed for the changed Python files. Server pipeline packages passed against a disposable MongoDB, including dual-layout BSON/JSON serialization; `go vet` and the server build passed. Browser verification confirmed UMAP as the initial selection, local switching to PCA and back, and retention of the selected cluster across both clustering stages.
+
+The local historical upgrade verified all 1,027 maps and 2,305,165 sampled documents: both coordinate layouts are available, UMAP is the default, and semantic BSON fingerprints excluding display coordinates remained identical. Pipeline-run metadata hashes, processing configuration/history, and scraper container identities/start times/statuses remained unchanged. Only Server, Dashboard and Processor were recreated with the new images; all three passed health checks. No clustering replay, encoder call or LLM analysis was performed for this upgrade.
 
 Preserve the historical worker's numeric runtime/thread settings. Forcing BLAS to one thread changed the first verification partition; the worker's unchanged defaults reproduced it exactly. Missing historical text/vector snapshots, overwritten analysis history or code drift can prevent full historical reconstruction. A final-only map remains valid when lineage cannot be verified.
 
