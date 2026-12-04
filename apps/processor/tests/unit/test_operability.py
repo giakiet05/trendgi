@@ -78,6 +78,35 @@ class ConfigTests(unittest.TestCase):
                                    "--dry-run"]), 0)
             self.assertTrue(run.call_args.kwargs["dry_run"])
 
+    def test_projection_upgrade_uses_the_frozen_map_without_rebuilding_clustering(self) -> None:
+        """The CLI upgrade dispatches only the display-coordinate operation."""
+        from types import SimpleNamespace
+
+        settings = SimpleNamespace(mongo=SimpleNamespace(database="test"))
+        with patch("trend_processor.config.Settings.from_env", return_value=settings), \
+             patch("trend_processor.storage.mongo.connect"), \
+             patch("trend_processor.cluster_map_admin.upgrade_cluster_map_projections",
+                   return_value={"sampled_documents": 2, "lineage_available": True}) as upgrade, \
+             patch("trend_processor.cluster_map_admin.backfill_cluster_map") as rebuild, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["backfill-cluster-map", "--run-id", "run", "--update-projections"]), 0)
+            self.assertEqual(upgrade.call_args.args[1:], (settings, "run"))
+            rebuild.assert_not_called()
+
+    def test_projection_upgrade_rejects_clustering_replay(self) -> None:
+        """Display-only upgrades reject replay before either operation can change stored data."""
+        from types import SimpleNamespace
+
+        settings = SimpleNamespace(mongo=SimpleNamespace(database="test"))
+        with patch("trend_processor.config.Settings.from_env", return_value=settings), \
+             patch("trend_processor.storage.mongo.connect"), \
+             patch("trend_processor.cluster_map_admin.upgrade_cluster_map_projections") as upgrade, \
+             patch("trend_processor.cluster_map_admin.backfill_cluster_map") as rebuild, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["backfill-cluster-map", "--run-id", "run", "--update-projections", "--replay-stages"]), 1)
+            upgrade.assert_not_called()
+            rebuild.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

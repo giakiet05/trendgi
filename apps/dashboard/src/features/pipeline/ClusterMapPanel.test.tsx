@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders, queryClient } from '../../app/context';
@@ -30,6 +30,47 @@ describe('ClusterMapPanel', () => {
    mount(); expect(screen.getByRole('status')).toHaveTextContent('Loading cluster map');
    expect(await screen.findByText('No cluster map is available for this run.')).toBeInTheDocument();
    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+ });
+ it('defaults to UMAP and switches locally while preserving cluster selection across stages', async () => {
+   vi.mocked(getClusterMap).mockClear();
+   vi.mocked(getClusterMap).mockResolvedValue({ ...data, projections: ['pca_2d', 'umap_2d'], points: data.points.map(point => ({ ...point, positions: { pca_2d: { x: point.x, y: point.y }, umap_2d: { x: 0.8, y: -0.6 } } })) });
+   mount();
+   const select = await screen.findByRole('combobox', { name: 'Projection' });
+   expect(select).toHaveValue('umap_2d');
+   fireEvent.click(screen.getByRole('button', { name: /Cluster #0 · 2 posts/ }));
+   fireEvent.change(select, { target: { value: 'pca_2d' } });
+   expect(select).toHaveValue('pca_2d');
+   expect(screen.getByRole('heading', { name: 'ECCO factory' })).toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button', { name: 'Stage 1 (Louvain Macro)' }));
+   expect(select).toHaveValue('pca_2d');
+   expect(screen.getByRole('button', { name: 'Macro cluster #3 · 2 posts' })).toHaveAttribute('aria-pressed', 'true');
+   fireEvent.change(select, { target: { value: 'umap_2d' } });
+   fireEvent.click(screen.getByRole('button', { name: 'Stage 2 (Final)' }));
+   expect(screen.getByRole('button', { name: /Cluster #0 · 2 posts/ })).toHaveAttribute('aria-pressed', 'true');
+   expect(select).toHaveValue('umap_2d');
+   expect(getClusterMap).toHaveBeenCalledTimes(1);
+   setLocale('vi');
+   expect(await screen.findByRole('combobox', { name: 'Phép chiếu' })).toHaveValue('umap_2d');
+ });
+ it('uses PCA honestly for legacy maps with no UMAP coordinates', async () => {
+   vi.mocked(getClusterMap).mockResolvedValue(data); mount();
+   expect(await screen.findByRole('combobox', { name: 'Projection' })).toHaveValue('pca_2d');
+   expect(screen.getByRole('option', { name: 'UMAP' })).toBeDisabled();
+   expect(screen.getByText('UMAP is unavailable for this map. Showing PCA.')).toBeInTheDocument();
+ });
+ it('searches and selects from the cluster sidebar while preserving map and topic context', async () => {
+   vi.mocked(getClusterMap).mockClear();
+   vi.mocked(getClusterMap).mockResolvedValue(data); mount();
+   const directory = await screen.findByRole('complementary', { name: 'Clusters' });
+   expect(screen.getByRole('region', { name: 'Cluster Map' })).toContainElement(screen.getByLabelText('Cluster map canvas'));
+   fireEvent.change(within(directory).getByRole('searchbox'), { target: { value: 'ECCO' } });
+   fireEvent.click(within(directory).getByRole('button', { name: /Cluster #0 · 2 posts/ }));
+   const details = screen.getByRole('complementary', { name: 'Selected cluster' });
+   expect(within(details).getByRole('link', { name: 'ECCO factory' })).toHaveAttribute('href', '/admin/topics/topic');
+   fireEvent.change(within(directory).getByRole('searchbox'), { target: { value: '' } });
+   expect(within(directory).getByRole('button', { name: /Cluster #0 · 2 posts/ })).toHaveAttribute('aria-pressed', 'true');
+   expect(within(details).getByRole('heading', { name: 'ECCO factory' })).toBeInTheDocument();
+   expect(getClusterMap).toHaveBeenCalledTimes(1);
  });
  it('switches stages without moving points, selects clusters and links real topics/trends', async () => {
    vi.mocked(getClusterMap).mockResolvedValue(data); mount();
