@@ -13,6 +13,49 @@ from trend_processor.storage.processing import EligibleDocument, write_run_clust
 logger = logging.getLogger(__name__)
 
 
+def project_coordinates(vectors: np.ndarray, seed: int, *, run_id: str = "") -> dict[str, np.ndarray]:
+    """Compute display-only PCA/UMAP layouts without labels or external model calls.
+
+    Args:
+        vectors: Finite sampled embedding matrix, in frozen document order.
+        seed: Reproducible UMAP seed.
+        run_id: Logging context for a failed UMAP projection.
+
+    Returns:
+        Normalized coordinate matrices. PCA remains available if UMAP fails.
+
+    Raises:
+        ValueError: The matrix is not two-dimensional or contains nonfinite values.
+    """
+    if vectors.ndim != 2 or not np.isfinite(vectors).all():
+        raise ValueError("projection requires finite two-dimensional embeddings")
+    count = len(vectors)
+    zero = np.zeros((count, 2), dtype=float)
+    if count < 2 or np.all(vectors == vectors[0]):
+        return {"pca_2d": zero.copy(), "umap_2d": zero.copy()}
+    from sklearn.decomposition import PCA
+    dimensions = min(2, vectors.shape[1], count)
+    pca = zero.copy()
+    pca[:, :dimensions] = PCA(n_components=dimensions, svd_solver="full").fit_transform(vectors)
+    layouts = {"pca_2d": pca}
+    if count >= 4:
+        try:
+            from umap import UMAP
+            xy = UMAP(n_components=2, n_neighbors=min(15, count - 1), init="random",
+                      random_state=seed, n_jobs=1, metric="cosine").fit_transform(vectors)
+            if not np.isfinite(xy).all():
+                raise ValueError("nonfinite UMAP coordinates")
+            layouts["umap_2d"] = xy
+        except Exception:
+            logger.warning("cluster map UMAP failed; falling back to PCA", extra={"run_id": run_id}, exc_info=True)
+    for xy in layouts.values():
+        xy -= (xy.max(axis=0) + xy.min(axis=0)) / 2
+        extent = float(np.abs(xy).max())
+        if extent:
+            xy /= extent
+    return layouts
+
+
 def sample_indices(labels: list[int], seed: int, max_points: int = 2500) -> np.ndarray:
     """Return deterministic stratified indices, prioritizing clusters of at most 80 members.
 
@@ -52,7 +95,7 @@ def sample_indices(labels: list[int], seed: int, max_points: int = 2500) -> np.n
 
 def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings: np.ndarray, labels: list[int],
                       clusters: list[dict], *, method: str, seed: int, stages: dict | None = None,
-                      max_points: int = 2500, projection: str = "pca_2d") -> dict:
+                      max_points: int = 2500, projection: str = "umap_2d") -> dict:
     """Project a run sample and preserve lineage by document position through merges and renumbering.
 
     Args:
@@ -65,7 +108,7 @@ def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings
         seed: Reproducible sampling and projection seed.
         stages: Optional per-document coarse_labels and carved arrays.
         max_points: Hard sample cap.
-        projection: pca_2d or umap_2d; UMAP failures fall back to PCA.
+        projection: Preferred default layout; both layouts are saved when possible. UMAP failures use PCA.
 
     Returns:
         BSON-compatible run_cluster_maps document with full-population cluster counts.
@@ -87,33 +130,17 @@ def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings
             raise ValueError("stage metadata must align with documents")
     indices = sample_indices(labels, seed, max_points)
     vectors = embeddings[indices]
-    xy = np.zeros((len(indices), 2), dtype=float)
-    actual_projection = "pca_2d"
-    if len(indices) > 1 and not np.all(vectors == vectors[0]):
-        if projection == "umap_2d" and len(indices) >= 4:
-            try:
-                from umap import UMAP
-                xy = UMAP(n_components=2, n_neighbors=min(15, len(indices) - 1), init="random",
-                          random_state=seed, n_jobs=1, metric="cosine").fit_transform(vectors)
-                if not np.isfinite(xy).all():
-                    raise ValueError("nonfinite UMAP coordinates")
-                actual_projection = "umap_2d"
-            except Exception:
-                logger.warning("cluster map UMAP failed; falling back to PCA", extra={"run_id": run_id}, exc_info=True)
-        if actual_projection == "pca_2d":
-            from sklearn.decomposition import PCA
-            dimensions = min(2, vectors.shape[1], len(vectors))
-            xy[:, :dimensions] = PCA(n_components=dimensions, svd_solver="full").fit_transform(vectors)
-        xy -= (xy.max(axis=0) + xy.min(axis=0)) / 2
-        extent = float(np.abs(xy).max())
-        if extent:
-            xy /= extent
+    layouts = project_coordinates(vectors, seed, run_id=run_id)
+    actual_projection = projection if projection in layouts else "pca_2d"
+    xy = layouts[actual_projection]
     points = []
     for position, index in enumerate(indices):
         document = documents[index]
         point = {"document_id": document.id, "x": round(float(xy[position, 0]), 4),
                  "y": round(float(xy[position, 1]), 4), "label": int(labels[index]),
-                 "source": document.source, "preview": document.text[:120]}
+                 "source": document.source, "preview": document.text[:120],
+                 "positions": {name: {"x": round(float(coords[position, 0]), 4),
+                                      "y": round(float(coords[position, 1]), 4)} for name, coords in layouts.items()}}
         if "coarse_labels" in stages:
             point.update(coarse_label=int(stages["coarse_labels"][index]), carved=bool(stages["carved"][index]))
         points.append(point)
@@ -147,6 +174,7 @@ def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings
             macros.append({"label": label, "size": len(members), "sources": sources,
                            "sampled_size": sum(p.get("coarse_label") == label for p in points)})
     return {"_id": run_id, "run_id": run_id, "clustering_method": method, "projection": actual_projection,
+            "projections": list(layouts),
             "total_documents": len(documents), "sampled_documents": len(points), "max_points": max_points,
             "lineage_available": "coarse_labels" in stages, "created_at": datetime.now(timezone.utc),
             "clusters": summaries, "macro_clusters": macros, "points": points}

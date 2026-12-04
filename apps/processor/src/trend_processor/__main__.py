@@ -36,7 +36,8 @@ def _parser() -> argparse.ArgumentParser:
     cluster_map = commands.add_parser("backfill-cluster-map", help="Build a display map from stored vectors; no LLM calls.")
     cluster_map.add_argument("--run-id", required=True)
     cluster_map.add_argument("--replay-stages", action="store_true", help="Replay clustering and verify membership before recording macro lineage.")
-    cluster_map.add_argument("--projection", choices=["pca_2d", "umap_2d"], default="pca_2d")
+    cluster_map.add_argument("--projection", choices=["pca_2d", "umap_2d"], default="umap_2d")
+    cluster_map.add_argument("--update-projections", action="store_true", help="Add both layouts to an existing map without changing metadata or replaying clustering.")
 
     local = commands.add_parser("preprocess-jsonl", help="Preprocess a raw-event JSONL file in plain Python (no Spark/Kafka/MongoDB).")
     local.add_argument("input", type=Path)
@@ -215,14 +216,22 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(level)
     args = _parser().parse_args(argv)
     if args.command == "backfill-cluster-map":
-        from trend_processor.cluster_map_admin import backfill_cluster_map
+        from trend_processor.cluster_map_admin import (
+            backfill_cluster_map,
+            upgrade_cluster_map_projections,
+        )
         from trend_processor.config import Settings
         from trend_processor.storage.mongo import connect
         try:
             settings = Settings.from_env()
             with connect(settings.mongo) as client:
-                result = backfill_cluster_map(client[settings.mongo.database], settings, args.run_id,
-                                              replay_stages=args.replay_stages, projection=args.projection)
+                if args.update_projections:
+                    if args.replay_stages:
+                        raise ValueError("updating projections cannot replay clustering")
+                    result = upgrade_cluster_map_projections(client[settings.mongo.database], settings, args.run_id)
+                else:
+                    result = backfill_cluster_map(client[settings.mongo.database], settings, args.run_id,
+                                                  replay_stages=args.replay_stages, projection=args.projection)
             print(json.dumps({"run_id": args.run_id, "sampled_documents": result["sampled_documents"],
                               "lineage_available": result["lineage_available"]}))
             return EXIT_OK
