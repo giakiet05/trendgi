@@ -1,6 +1,7 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart, Bar } from 'recharts';
 import { date, day, number } from '../lib/format';
 import { sources, sourceNames, type Source, type TopicDay } from '../data/contracts';
+import { useT } from '../lib/i18n';
 
 /** One stable color per source, shared by every chart so a source reads the same everywhere. */
 export const palette: Record<Source, string> = { threads: '#6366f1', tiktok: '#0891b2', youtube: '#dc2626', news: '#d97706', facebook: '#2563eb' };
@@ -16,7 +17,10 @@ export function TimelineChart({ data, series, height = 240 }: { data: object[]; 
 export function SourceChart({ counts }: { counts: Partial<Record<Source, number>> }) { return <div className="source-distribution">{sources.map(source => <div key={source}><div className="source-distribution-label"><span><i style={{ background: palette[source] }}/>{sourceNames[source]}</span><strong>{number(counts[source])}</strong></div><div className="bar-track"><span style={{ background: palette[source], width: counts[source] == null ? '0%' : `${Math.max(1, (counts[source]! / Math.max(1, ...Object.values(counts).filter((v): v is number => v != null))) * 100)}%` }}/></div></div>)}</div>; }
 
 /** Render a small scoped activity histogram with accessible descriptive text. */
-export function ActivityBars({ data }: { data: { at: string; items: number }[] }) { return <div className="chart" style={{ height: 165 }} role="img" aria-label="Items per observation window"><ResponsiveContainer width="100%" height="100%" minWidth={0}><BarChart data={data}><XAxis dataKey="at" tickFormatter={value => date(String(value))} tick={{ fontSize: 10, fill: 'var(--muted)' }} axisLine={false} tickLine={false} minTickGap={24}/><Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10 }} labelFormatter={value => date(String(value))}/><Bar dataKey="items" name="Item" fill="#3b82f6" radius={[2,2,0,0]} isAnimationActive={false}/></BarChart></ResponsiveContainer></div>; }
+export function ActivityBars({ data }: { data: { at: string; items: number }[] }) {
+  const t = useT();
+  return <div className="chart" style={{ height: 165 }} role="img" aria-label={t('Items per observation window')}><ResponsiveContainer width="100%" height="100%" minWidth={0}><BarChart data={data}><XAxis dataKey="at" tickFormatter={value => date(String(value))} tick={{ fontSize: 10, fill: 'var(--muted)' }} axisLine={false} tickLine={false} minTickGap={24}/><Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10 }} labelFormatter={value => date(String(value))}/><Bar dataKey="items" name={t('Item')} fill="#3b82f6" radius={[2,2,0,0]} isAnimationActive={false}/></BarChart></ResponsiveContainer></div>;
+}
 
 /** Total of a partial per-source count map. */
 export function total(counts: Partial<Record<Source, number>>): number { return sources.reduce((sum, source) => sum + (counts[source] ?? 0), 0); }
@@ -26,10 +30,11 @@ export function total(counts: Partial<Record<Source, number>>): number { return 
  * The accessible label lists every non-zero share, so color is never the only carrier.
  */
 export function SourceMix({ counts }: { counts: Partial<Record<Source, number>> }) {
+  const t = useT();
   const sum = total(counts);
   const parts = sources.filter(source => (counts[source] ?? 0) > 0);
   const label = parts.map(source => `${sourceNames[source]} ${Math.round((counts[source]! / sum) * 100)}%`).join(', ');
-  if (!sum) return <span className="muted text-xs">No posts</span>;
+  if (!sum) return <span className="muted text-xs">{t('No posts')}</span>;
   return <div className="source-mix" role="img" aria-label={label} title={label}>{parts.map(source => <span key={source} style={{ background: palette[source], width: `${(counts[source]! / sum) * 100}%` }}/>)}</div>;
 }
 

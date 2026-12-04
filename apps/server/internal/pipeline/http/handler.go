@@ -31,6 +31,7 @@ type Service interface {
 	Summary(context.Context) (model.RunSummary, error)
 	ListDocuments(context.Context, model.DocumentListOptions) (model.Page[model.ItemDocument], error)
 	GetDocument(context.Context, string) (model.DocumentDetail, error)
+	GetClusterMap(context.Context, string) (model.ClusterMap, error)
 	PreviewOffsetReset(context.Context, string, *time.Time) (model.OffsetReset, error)
 	CreateOffsetReset(context.Context, string, *time.Time, string) (model.OffsetReset, error)
 	ListOffsetResets(context.Context) ([]model.OffsetReset, error)
@@ -70,6 +71,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	group.GET("/runs", h.ListRuns)
 	group.POST("/runs", h.CreateRun)
 	group.GET("/runs/:run_id", h.GetRun)
+	group.GET("/runs/:run_id/cluster-map", h.GetClusterMap)
 	for _, action := range []string{model.ActionPause, model.ActionResume, model.ActionCancel, model.ActionRetry} {
 		group.POST("/runs/:run_id/"+action, func(c *gin.Context) { h.control(c, action) })
 	}
@@ -419,6 +421,8 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 	case errors.As(err, &validation):
 		httpserver.WriteError(c, http.StatusUnprocessableEntity, httpserver.ErrorCodeValidationFailed, "The request contains invalid values.",
 			[]httpserver.ErrorDetail{{Field: validation.Field, Message: validation.Message}})
+	case errors.Is(err, model.ErrClusterMapNotFound):
+		httpserver.WriteError(c, http.StatusNotFound, "CLUSTER_MAP_NOT_FOUND", "No cluster map is available for this run.", nil)
 	case errors.Is(err, model.ErrInvalidID):
 		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "The identifier must be a canonical UUID.", nil)
 	case errors.Is(err, model.ErrInvalidCommandID):
@@ -553,6 +557,7 @@ type BacktestResponse struct {
 
 // newBacktestResponse adds progress counters to a series.
 func newBacktestResponse(series model.BacktestSeries) BacktestResponse {
+	series.Overrides = overridesOrEmpty(series.Overrides)
 	return BacktestResponse{BacktestSeries: series, Total: series.Total(), Completed: series.Completed()}
 }
 
@@ -611,4 +616,14 @@ func (h *Handler) controlBacktest(c *gin.Context, action string) {
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusAccepted, newBacktestResponse(series))
+}
+
+// GetClusterMap serves a bounded stored map; older runs receive a specific 404 envelope.
+func (h *Handler) GetClusterMap(c *gin.Context) {
+	result, err := h.service.GetClusterMap(c.Request.Context(), c.Param("run_id"))
+	if err != nil {
+		h.writeError(c, "get cluster map failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, result)
 }

@@ -9,6 +9,7 @@ from datetime import timezone
 from bson.binary import Binary
 
 from trend_processor.config import Settings
+from trend_processor.processing.cluster_map import persist_cluster_map
 from trend_processor.processing.clustering import Cluster, Reducer, cluster_documents
 from trend_processor.processing.embedding import identity_of, to_binary
 from trend_processor.steps.base import StepContext, StepResult
@@ -26,8 +27,9 @@ logger = logging.getLogger("trend_processor.steps.cluster_documents")
 
 
 # Display names of the clustering phases reported by `cluster_documents`.
-PHASE_NAMES = {"umap": "UMAP reduction", "hdbscan": "HDBSCAN clustering", "merge": "cluster merge", "keywords": "c-TF-IDF keywords",
-               "validity": "cluster validity scores"}
+PHASE_NAMES = {"umap": "UMAP reduction", "hdbscan": "HDBSCAN clustering", "merge": "cluster merge",
+               "graph": "hybrid SNN graph", "valley_carve": "density-valley clustering",
+               "keywords": "c-TF-IDF keywords", "validity": "cluster validity scores"}
 # Warning thresholds: share of documents left as outliers, and share held by the largest cluster.
 OUTLIER_WARN_SHARE = 0.3
 LARGEST_WARN_SHARE = 0.25
@@ -102,7 +104,8 @@ class ClusterDocumentsStep:
             context.checkpoint()
             started = time.perf_counter()
             log = {"run_id": run_id, "step": "CLUSTER_DOCUMENTS"}
-            logger.info("clustering started", extra={**log, "documents": len(documents), "umap_neighbors": params.umap_neighbors,
+            logger.info("clustering started", extra={**log, "documents": len(documents), "clustering_method": params.clustering_method,
+                                                     "umap_neighbors": params.umap_neighbors,
                                                      "umap_components": params.umap_components, "min_cluster_size": params.min_cluster_size,
                                                      "min_samples": params.min_samples, "seed": params.seed,
                                                      "keyword_tokens_stored": stored_tokens})
@@ -125,6 +128,9 @@ class ClusterDocumentsStep:
             # The encoder travels with each centroid, so lab replays never compare centroids of different models.
             encoder = {"identity_key": identity.key, "embedding_model": identity.label}
             write_run_clusters(db, run_id, [{**cluster_row(cluster, documents), **encoder} for cluster in result.clusters], labels)
+            persist_cluster_map(db, run_id, documents, embeddings, result.labels,
+                                [cluster_row(cluster, documents) for cluster in result.clusters],
+                                method=params.clustering_method, seed=params.seed, stages=result.stages)
         counts = {"documents_clustered": len(documents), "clusters": len(result.clusters),
                   "outliers": sum(1 for label in result.labels if label < 0),
                   "keyword_tokens_segmented": len(documents) - stored_tokens, **result.validity}

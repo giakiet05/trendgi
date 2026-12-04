@@ -72,5 +72,40 @@ class MergeGuardTests(unittest.TestCase):
         self.assertEqual(guard_merged_clusters(cluster, topics, {0: "labour"}, recency={"labour": "3", "old": "1"},
                                                min_items=10, min_share=0.3), {})
 
+    def test_trending_topic_reclaims_items_below_the_share(self) -> None:
+        """A container swallowing a trending event hands the event back although its share is small."""
+
+        cluster = {0: items("w", 425) | items("p", 173)}
+        topics = {"traffic": items("w", 425), "plane": items("p", 173)}
+        recent = {"traffic": "2", "plane": "2"}
+        self.assertEqual(guard_merged_clusters(cluster, topics, {0: "traffic"}, recency=recent, min_items=30, min_share=0.3), {})
+        guarded = guard_merged_clusters(cluster, topics, {0: "traffic"}, recency=recent, min_items=30, min_share=0.3,
+                                        trending={"plane"}, trend_min_items=20)
+        self.assertEqual(guarded, {0: dict.fromkeys(sorted(items("p", 173)), "plane")})
+
+    def test_trending_topic_alone_reclaims_from_a_topic_that_does_not_qualify(self) -> None:
+        """The topic that won need not qualify; the share rule may even be off."""
+
+        cluster = {0: items("o", 50) | items("j", 28) | items("n", 70)}
+        topics = {"old": items("o", 50), "learjet": items("j", 28)}
+        recent = {"old": "1", "learjet": "2"}
+        for min_items in (0, 60):
+            guarded = guard_merged_clusters(cluster, topics, {0: "old"}, recency=recent, min_items=min_items, min_share=0.3,
+                                            trending={"learjet"}, trend_min_items=20)
+            self.assertEqual(guarded, {0: dict.fromkeys(sorted(items("j", 28)), "learjet")})
+
+    def test_trend_rule_limits(self) -> None:
+        """Too few items, a topic without a trend, a trending topic that kept the cluster, or the rule off: nothing moves."""
+
+        cluster = {0: items("o", 50) | items("j", 15)}
+        topics = {"old": items("o", 50), "learjet": items("j", 15)}
+        recent = {"old": "1", "learjet": "2"}
+        kwargs = {"recency": recent, "min_items": 60, "min_share": 0.3}
+        self.assertEqual(guard_merged_clusters(cluster, topics, {0: "old"}, trending={"learjet"}, trend_min_items=20, **kwargs), {})
+        self.assertEqual(guard_merged_clusters(cluster, topics, {0: "old"}, trending={"other"}, trend_min_items=10, **kwargs), {})
+        self.assertEqual(guard_merged_clusters(cluster, topics, {0: "learjet"}, trending={"learjet"}, trend_min_items=10, **kwargs), {})
+        self.assertEqual(guard_merged_clusters(cluster, topics, {0: "old"}, trending={"learjet"}, trend_min_items=0, **kwargs), {})
+
+
 if __name__ == "__main__":
     unittest.main()

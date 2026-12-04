@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders, queryClient } from '../../app/context';
 import { describeSchedule } from '../../data/schedule-api';
 import type { IngestSchedule } from '../../data/contracts';
-import { IngestScheduleBar } from './schedule';
+import { IngestScheduleCard } from './schedule';
+import { daySlots, intervalLabel } from '../../components/schedule-card';
 
 const stored: IngestSchedule = { revision: 4, enabled: true, anchor_time: '01:00', interval_minutes: 360, timezone: 'Asia/Ho_Chi_Minh', updated_at: '2026-11-24T00:00:00Z', next_run_at: '2026-11-24T12:00:00Z' };
 type Call = { url: string; method: string; body: Record<string, unknown> | undefined };
@@ -32,33 +33,60 @@ describe('schedule description', () => {
   });
 });
 
-describe('automatic ingest bar', () => {
+describe('run times of a day', () => {
+  it('lists the anchor and every interval until midnight', () => {
+    expect(daySlots('00:00', 360)).toEqual(['00:00', '06:00', '12:00', '18:00']);
+    expect(daySlots('22:30', 60)).toEqual(['22:30', '23:30']);
+    expect(daySlots('03:00', 1440)).toEqual(['03:00']);
+    expect(daySlots('3:00', 60)).toEqual([]);
+    expect(daySlots('03:00', 0)).toEqual([]);
+    expect(intervalLabel(1440)).toBe('Once a day');
+    expect(intervalLabel(60)).toBe('1 hour');
+    expect(intervalLabel(90)).toBe('90 minutes');
+  });
+});
+
+describe('automatic ingest card', () => {
   it('turns the schedule off with the loaded revision and keeps the slots', async () => {
     const calls = backend();
-    render(<AppProviders><IngestScheduleBar/></AppProviders>);
+    render(<AppProviders><IngestScheduleCard/></AppProviders>);
     const toggle = await screen.findByRole('switch', { name: 'Automatic ingest on' });
-    expect(screen.getByText(/Every 6 h from 01:00/)).toBeTruthy();
+    expect(screen.getByText('01:00, 07:00, 13:00, 19:00')).toBeTruthy();
     fireEvent.click(toggle);
     await waitFor(() => expect(calls.some(call => call.method === 'PUT')).toBe(true));
     expect(calls.find(call => call.method === 'PUT')!.body).toEqual({ expected_revision: 4, enabled: false, anchor_time: '01:00', interval_minutes: 360, timezone: 'Asia/Ho_Chi_Minh' });
     await screen.findByText(/Off: no INGEST run starts on its own/);
+    expect(screen.getByText('01:00, 07:00, 13:00, 19:00')).toBeTruthy();
   });
 
-  it('saves a new first run and interval from the form', async () => {
+  it('shows the run times and next run, and saves edited times only with Save', async () => {
     const calls = backend();
-    render(<AppProviders><IngestScheduleBar/></AppProviders>);
-    fireEvent.click(await screen.findByRole('button', { name: /Edit schedule/ }));
-    fireEvent.change(screen.getByLabelText('First run each day'), { target: { value: '02:30' } });
+    render(<AppProviders><IngestScheduleCard/></AppProviders>);
+    const first = await screen.findByLabelText('First run each day');
+    expect(screen.getByText('01:00, 07:00, 13:00, 19:00')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Save schedule/ })).toBeNull();
+    fireEvent.change(first, { target: { value: '02:30' } });
     fireEvent.change(screen.getByLabelText('Repeat every'), { target: { value: '180' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
+    expect(calls.some(call => call.method === 'PUT')).toBe(false);
+    expect(screen.getByText('02:30, 05:30, 08:30, 11:30, 14:30, 17:30, 20:30, 23:30')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Save schedule/ }));
     await waitFor(() => expect(calls.some(call => call.method === 'PUT')).toBe(true));
     expect(calls.find(call => call.method === 'PUT')!.body).toMatchObject({ expected_revision: 4, enabled: true, anchor_time: '02:30', interval_minutes: 180 });
-    await screen.findByText(/Every 3 h from 02:30/);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Save schedule/ })).toBeNull());
+  });
+
+  it('cancels edited times without saving', async () => {
+    const calls = backend();
+    render(<AppProviders><IngestScheduleCard/></AppProviders>);
+    fireEvent.change(await screen.findByLabelText('First run each day'), { target: { value: '03:00' } });
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/ }));
+    expect((screen.getByLabelText('First run each day') as HTMLInputElement).value).toBe('01:00');
+    expect(calls.some(call => call.method === 'PUT')).toBe(false);
   });
 
   it('says that demo mode schedules nothing', () => {
     localStorage.setItem('thesis.dashboard.mode', 'demo');
-    render(<AppProviders><IngestScheduleBar/></AppProviders>);
+    render(<AppProviders><IngestScheduleCard/></AppProviders>);
     expect(screen.getByText(/switch to live data to see the schedule/)).toBeTruthy();
   });
 });

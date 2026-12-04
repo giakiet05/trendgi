@@ -5,6 +5,7 @@ import { Button, Empty, ErrorBox, Field, Modal, Panel, QueryState } from '../../
 import { date } from '../../lib/format';
 import { PencilLine, Sparkles } from 'lucide-react';
 import { usePreferences } from '../../app/context';
+import { useT } from '../../lib/i18n';
 
 /** Choices of the topic Hide dialog as `[value, label]`. */
 export const hideReasons: readonly (readonly [HideReason, string])[] = [['SPAM', 'Spam'], ['DUPLICATE', 'Duplicate'], ['OUT_OF_SCOPE', 'Out of scope'], ['OTHER', 'Other']];
@@ -38,16 +39,17 @@ export function ReasonModal<R extends string>({ title, description, reasons, con
   title: string; description: string; reasons: readonly (readonly [R, string])[]; confirmLabel: string; busy: boolean; error: unknown;
   onConfirm: (reason: R, note: string) => void; onClose: () => void;
 }) {
+  const t = useT();
   const [reason, setReason] = useState<R>(reasons[0][0]), [note, setNote] = useState('');
   return <Modal open onOpenChange={open => { if (!open) onClose(); }} title={title} description={description}>
     <div className="form-grid">
-      <Field label="Reason"><select value={reason} onChange={event => setReason(event.target.value as R)}>{reasons.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+      <Field label="Reason"><select value={reason} onChange={event => setReason(event.target.value as R)}>{reasons.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field>
       <Field label="Note" hint="Optional. Kept in the action history."><textarea rows={3} maxLength={500} value={note} onChange={event => setNote(event.target.value)}/></Field>
     </div>
     {Boolean(error) && <ErrorBox error={error}/>}
     <div className="form-actions">
-      <Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
-      <Button variant="danger" busy={busy} onClick={() => onConfirm(reason, note)}>{confirmLabel}</Button>
+      <Button variant="secondary" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
+      <Button variant="danger" busy={busy} onClick={() => onConfirm(reason, note)}>{t(confirmLabel)}</Button>
     </div>
   </Modal>;
 }
@@ -66,12 +68,13 @@ export function stateText(value: unknown): string {
 
 /** Rows of the action history table, newest first as returned by the backend. */
 function ActionRows({ actions }: { actions: ManualAction[] }) {
+  const t = useT();
   if (!actions.length) return <Empty title="No manual actions" description="Hide, dismiss and label actions on this record appear here."/>;
-  return <div className="table-wrap"><table><thead><tr><th>When</th><th>Action</th><th>Reason</th><th>Note</th><th>Before</th><th>After</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th>{t('When')}</th><th>{t('Action')}</th><th>{t('Reason')}</th><th>{t('Note')}</th><th>{t('Before')}</th><th>{t('After')}</th></tr></thead><tbody>
     {actions.map(action => <tr key={action.id}>
       <td className="nowrap">{date(action.at)}</td>
-      <td>{actionNames[action.action.toUpperCase()] ?? action.action}</td>
-      <td>{reasonName(action.reason)}</td>
+      <td>{t(actionNames[action.action.toUpperCase()] ?? action.action)}</td>
+      <td>{t(reasonName(action.reason))}</td>
       <td>{action.note || <span className="muted">—</span>}</td>
       <td className="muted">{stateText(action.before)}</td>
       <td>{stateText(action.after)}</td>
@@ -98,20 +101,21 @@ export function ActionHistory({ subjectId }: { subjectId: string }) {
  * @param requestedAt Pending reanalysis request time, if any.
  */
 export function EditControls({ collection, id, shown, override, requestedAt }: { collection: 'topics' | 'trends'; id: string; shown: string; override?: string | null; requestedAt?: string | null }) {
+  const t = useT();
   const rename = useAnalyticsAction(), reanalyze = useAnalyticsAction();
   const [open, setOpen] = useState(false), [value, setValue] = useState('');
   const noun = collection === 'topics' ? 'name' : 'title';
   return <>
-    <Button variant="secondary" onClick={() => { setValue(override ?? shown); rename.reset(); setOpen(true); }}><PencilLine size={13}/>Rename</Button>
-    <Button variant="secondary" disabled={Boolean(requestedAt) || reanalyze.isPending} busy={reanalyze.isPending} title={requestedAt ? `Requested ${date(requestedAt)}; runs on the next pipeline run.` : undefined}
-      onClick={() => reanalyze.mutate(reanalyzeAction(collection, id))}><Sparkles size={13}/>{requestedAt ? 'Reanalysis requested' : 'Reanalyze'}</Button>
+    <Button variant="secondary" onClick={() => { setValue(override ?? shown); rename.reset(); setOpen(true); }}><PencilLine size={13}/>{t('Rename')}</Button>
+    <Button variant="secondary" disabled={Boolean(requestedAt) || reanalyze.isPending} busy={reanalyze.isPending} title={requestedAt ? t('Requested {time}; runs on the next pipeline run.', { time: date(requestedAt) }) : undefined}
+      onClick={() => reanalyze.mutate(reanalyzeAction(collection, id))}><Sparkles size={13}/>{t(requestedAt ? 'Reanalysis requested' : 'Reanalyze')}</Button>
     <ErrorBox error={reanalyze.error}/>
-    <Modal open={open} onOpenChange={setOpen} title={`Rename this ${collection === 'topics' ? 'topic' : 'trend'}`} description={`Your ${noun} is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.`}>
+    <Modal open={open} onOpenChange={setOpen} title={collection === 'topics' ? 'Rename this topic' : 'Rename this trend'} description={collection === 'topics' ? 'Your name is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.' : 'Your title is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.'}>
       <Field label={`New ${noun}`}><input value={value} maxLength={160} onChange={e => setValue(e.target.value)}/></Field>
       <ErrorBox error={rename.error}/>
       <div className="form-actions">
-        {override && <Button variant="secondary" disabled={rename.isPending} onClick={() => rename.mutate(renameAction(collection, id, null), { onSuccess: () => setOpen(false) })}>Use the generated {noun}</Button>}
-        <Button busy={rename.isPending} disabled={!value.trim()} onClick={() => rename.mutate(renameAction(collection, id, value), { onSuccess: () => setOpen(false) })}>Save {noun}</Button>
+        {override && <Button variant="secondary" disabled={rename.isPending} onClick={() => rename.mutate(renameAction(collection, id, null), { onSuccess: () => setOpen(false) })}>{t(`Use the generated ${noun}`)}</Button>}
+        <Button busy={rename.isPending} disabled={!value.trim()} onClick={() => rename.mutate(renameAction(collection, id, value), { onSuccess: () => setOpen(false) })}>{t(`Save ${noun}`)}</Button>
       </div>
     </Modal>
   </>;

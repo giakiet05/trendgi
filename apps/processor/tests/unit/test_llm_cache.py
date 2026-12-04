@@ -92,6 +92,15 @@ class CodecTests(unittest.TestCase):
         decoded = decode_trend(encode_trend(result))
         self.assertEqual(decoded, TrendAnalyzerResult(**{**result.__dict__, "usage": ZERO}))
 
+    def test_trend_on_story_round_trip(self) -> None:
+        """The on_story judgement survives; a refused one keeps the answer out of the cache (ADR-0039)."""
+
+        result = TrendAnalyzerResult(**{**trend_result().__dict__, "on_story": Judgement("OK", "ON_STORY", 0.8, {"ON_STORY": 0.8})})
+        self.assertEqual(decode_trend(encode_trend(result)), TrendAnalyzerResult(**{**result.__dict__, "usage": ZERO}))
+        self.assertIsNone(decode_trend(encode_trend(trend_result())).on_story)
+        refused = TrendAnalyzerResult(**{**trend_result().__dict__, "on_story": Judgement("REFUSED")})
+        self.assertIsNone(encode_trend(refused))
+
     def test_incomplete_or_refused_is_not_encoded(self) -> None:
         """A truncated description or a refused judgement must be retried, not reused."""
 

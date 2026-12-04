@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -12,6 +13,121 @@ import (
 // memoryBacktests keeps backtest series in memory with the repository's revision check.
 type memoryBacktests struct {
 	series map[string]model.BacktestSeries
+}
+
+// TestBacktestFreezesConfigurationAcrossTicksAndRestart verifies that live changes cannot alter a stored series.
+func TestBacktestFreezesConfigurationAcrossTicksAndRestart(t *testing.T) {
+	t.Parallel()
+	h, config := configHarness(t)
+	store := &memoryBacktests{series: map[string]model.BacktestSeries{}}
+	h.service.options.Backtests = store
+	ctx := context.Background()
+	weight := 0.25
+	h.service.options.Processing.Score.WE = &weight
+	sources := []string{"threads", "news"}
+	series, err := h.service.CreateBacktest(ctx, "frozen-series", h.now.Add(-12*time.Hour), h.now, 6,
+		map[string]any{"analysis_mode": "none", "data_sources": sources, "seed": 9.0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources[0] = "youtube"
+	if series.Parameters == nil || series.Parameters.AnalysisMode != "none" || series.ConfigRevision != 1 || len(series.Overrides) != 3 ||
+		series.Parameters.TopicNamespace != "" || config.config.Parameters.AnalysisMode != "" || config.config.Parameters.DataSources != nil {
+		t.Fatalf("unexpected snapshot/provenance or changed live config: %+v %+v", series, config.config)
+	}
+	if _, err := h.service.UpdateConfig(ctx, 1, map[string]any{"min_cluster_size": 250.0, "detection.z_threshold": 12.0, "analysis_mode": "topics_only"}, "live changed"); err != nil {
+		t.Fatal(err)
+	}
+	weight = 0.9
+	for tick := range 3 {
+		if tick == 1 {
+			// Recreate the service using the same durable stores, as after a server restart.
+			restarted := newHarnessWith(t, h.service.options.Processing)
+			restarted.service.runs, restarted.service.options.Config, restarted.service.options.Backtests = h.store, config, store
+			h.service = restarted.service
+		}
+		if err := h.service.advanceBacktests(ctx); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+		run := h.store.runs[store.series[series.ID].ActiveRunID]
+		if run.Parameters.MinClusterSize != 100 || run.Parameters.Detection.ZThreshold != 6 || run.Parameters.Seed != 9 ||
+			run.Parameters.AnalysisMode != "none" || *run.Parameters.Score.WE != 0.25 ||
+			!reflect.DeepEqual(run.Parameters.DataSources, []string{"news", "threads"}) || run.ConfigRevision != 1 || len(run.Overrides) != 3 {
+			t.Fatalf("tick %d changed parameters/provenance: %+v", tick, run)
+		}
+		// A caller mutating one returned run cannot affect the pinned parameters of future ticks.
+		run.Parameters.Detection.ZThreshold = 50
+		run.Parameters.DataSources[0] = "facebook"
+		h.finish(run.ID, model.RunCompleted)
+	}
+}
+
+// TestLegacyBacktestPinsPriorRunOrCurrentConfigurationOnce covers upgrades of series without a snapshot.
+func TestLegacyBacktestPinsPriorRunOrCurrentConfigurationOnce(t *testing.T) {
+	t.Parallel()
+	for _, priorRun := range []bool{false, true} {
+		t.Run(map[bool]string{false: "no-prior-run", true: "prior-run"}[priorRun], func(t *testing.T) {
+			h, store := withBacktests(t)
+			ctx := context.Background()
+			from := h.now.Add(-6 * time.Hour)
+			legacy := model.BacktestSeries{ID: "legacy", Name: "legacy-series", From: from, To: h.now, StepHours: 6,
+				Status: model.BacktestRunning, NextAt: &from, ParameterOverrides: map[string]any{"seed": int64(17)}, Revision: 1}
+			wantSeed := int64(17)
+			if priorRun {
+				previous := model.NewRun("prior", "prior-command", model.KindEvaluate, nil, &from, processingParameters(), h.now)
+				previous.Status, previous.ConfigRevision = model.RunCompleted, 7
+				previous.Parameters.Seed, previous.Parameters.TopicNamespace = 23, legacy.Name
+				previous.Overrides = []model.ConfigChange{{Key: "seed", Before: 42.0, After: 23.0}}
+				h.store.runs[previous.ID], legacy.RunIDs, wantSeed = previous, []string{previous.ID}, 23
+			}
+			store.series[legacy.ID] = legacy
+			for tick := range 2 {
+				if err := h.service.advanceBacktests(ctx); err != nil {
+					t.Fatal(err)
+				}
+				pinned := store.series[legacy.ID]
+				run := h.store.runs[pinned.ActiveRunID]
+				if pinned.Parameters == nil || pinned.Parameters.TopicNamespace != "" || run.Parameters.Seed != wantSeed ||
+					(priorRun && (pinned.ConfigRevision != 7 || run.ConfigRevision != 7 || len(run.Overrides) != 1)) {
+					t.Fatalf("legacy snapshot tick %d: %+v %+v", tick, pinned, run)
+				}
+				h.service.options.Processing.Seed = 999
+				h.finish(run.ID, model.RunCompleted)
+			}
+		})
+	}
+}
+
+// TestBacktestRetryRetainsFrozenConfiguration checks that retry and following ticks preserve the original parameters.
+func TestBacktestRetryRetainsFrozenConfiguration(t *testing.T) {
+	t.Parallel()
+	h, store := withBacktests(t)
+	ctx := context.Background()
+	series, err := h.service.CreateBacktest(ctx, "frozen-retry", h.now.Add(-6*time.Hour), h.now, 6, map[string]any{"analysis_mode": "none"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.service.advanceBacktests(ctx); err != nil {
+		t.Fatal(err)
+	}
+	failedID := store.series[series.ID].ActiveRunID
+	h.finish(failedID, model.RunFailed)
+	if err := h.service.advanceBacktests(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.service.options.Processing.AnalysisMode = "full"
+	retried, err := h.service.ControlBacktest(ctx, series.ID, BacktestRetry)
+	if err != nil || retried.ActiveRunID != failedID || h.store.runs[failedID].Parameters.AnalysisMode != "none" {
+		t.Fatalf("retry changed snapshot: %+v %v", retried, err)
+	}
+	h.finish(failedID, model.RunCompleted)
+	if err := h.service.advanceBacktests(ctx); err != nil {
+		t.Fatal(err)
+	}
+	next := h.store.runs[store.series[series.ID].ActiveRunID]
+	if next.ID == failedID || next.Parameters.AnalysisMode != "none" {
+		t.Fatalf("next tick changed snapshot: %+v", next)
+	}
 }
 
 func (m *memoryBacktests) Create(_ context.Context, series model.BacktestSeries) error {

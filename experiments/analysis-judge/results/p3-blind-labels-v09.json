@@ -1,0 +1,121 @@
+{
+  "dataset": "bt-66k-v09-valley-carve-dedup",
+  "annotated_at": "2026-12-03",
+  "blind": true,
+  "labels": [
+    {
+      "item_id": "02c6d5d2-0e6d-5241-8a2f-d374fb587428",
+      "expected_sentiment": "NEUTRAL",
+      "expected_risk": "MEDIUM",
+      "rationale": "Coverage consists mostly of factual news updates and polls on the US midterm elections, carrying moderate geopolitical and market-monitoring relevance."
+    },
+    {
+      "item_id": "13a35fdd-f636-5f78-8ef2-a3fb0bcbb3e7",
+      "expected_sentiment": "POSITIVE",
+      "expected_risk": "LOW",
+      "rationale": "Posts enthusiastically highlight Vietnam's first domestically designed VGC v1.0 security chip as a strategic technological breakthrough with minimal crisis risk."
+    },
+    {
+      "item_id": "2e6352a1-39e2-5b51-8288-5b4f6f5da5dc",
+      "expected_sentiment": "POSITIVE",
+      "expected_risk": "LOW",
+      "rationale": "Fan posts are overwhelmingly excited and celebratory about BIGBANG's Hanoi concert, representing routine entertainment with negligible risk."
+    },
+    {
+      "item_id": "381a081d-b78a-5dac-a118-6c8c8fb3c497",
+      "expected_sentiment": "NEGATIVE",
+      "expected_risk": "HIGH",
+      "rationale": "Reports focus on an active police manhunt for an armed, dangerous escaped prisoner from A2 prison with urgent public-safety warnings."
+    },
+    {
+      "item_id": "39b13340-74ec-5d44-9796-1917fc440b38",
+      "expected_sentiment": "NEGATIVE",
+      "expected_risk": "HIGH",
+      "rationale": "Posts express alarm over a $6.3B Binance hack, withdrawal suspension, crypto sell-off, and FBI investigation, signaling a severe financial and cybersecurity crisis."
+    },
+    {
+      "item_id": "3a4a4128-c91e-56e0-ae41-00ce4de4223e",
+      "expected_sentiment": "POSITIVE",
+      "expected_risk": "LOW",
+      "rationale": "Audience posts are overwhelmingly enthusiastic and emotional in praising HIEUTHUHAI's Day 3 concert, with no meaningful crisis risk."
+    },
+    {
+      "item_id": "40b09915-2a26-56ba-8611-57ebde2be217",
+      "expected_sentiment": "NEUTRAL",
+      "expected_risk": "MEDIUM",
+      "rationale": "Posts are predominantly political news reporting and mixed commentary on the US midterms and Trump's campaign, warranting monitoring for policy and market impact."
+    },
+    {
+      "item_id": "427bb563-d1e8-55f2-86aa-87181dfb7707",
+      "expected_sentiment": "POSITIVE",
+      "expected_risk": "LOW",
+      "rationale": "Official media coverage warmly emphasizes Vietnam-Laos friendship and parliamentary cooperation during a routine, benign diplomatic visit."
+    },
+    {
+      "item_id": "6573f2c5-25a3-5673-ad44-95916b5e266c",
+      "expected_sentiment": "NEGATIVE",
+      "expected_risk": "HIGH",
+      "rationale": "Posts center on a major criminal fraud trial involving Mr Pips, Shark Binh, and 188 defendants facing severe sentences alongside public scam warnings."
+    },
+    {
+      "item_id": "6f1d4093-cc36-5e39-bc55-aaa68be2c9e4",
+      "expected_sentiment": "POSITIVE",
+      "expected_risk": "LOW",
+      "rationale": "TikTok reactions uniformly praise Truc Nhan's Tan Mui album showcase as fun and impressive, constituting routine entertainment."
+    },
+    {
+      "item_id": "a369761a-b146-5b03-8581-f86be78a5d98",
+      "expected_sentiment": "NEGATIVE",
+      "expected_risk": "MEDIUM",
+      "rationale": "Posts report multiple local theft and armed river-robbery incidents and subsequent police arrests in HCMC and Dong Nai, representing localized crime worth monitoring."
+    },
+    {
+      "item_id": "a906a135-19b7-590d-be31-fc0aac03db0d",
+      "expected_sentiment": "NEGATIVE",
+      "expected_risk": "HIGH",
+      "rationale": "Abrupt mass closures of California Fitness branches triggered widespread member anxiety over lost prepaid packages, debt allegations, and organized legal complaints."
+    },
+    {
+      "item_id": "ac71a9a6-ec7e-5299-a322-bdab0e8794e4",
+      "expected_sentiment": "NEUTRAL",
+      "expected_risk": "MEDIUM",
+      "rationale": "Reactions are mixed between sadness over 1,600 pre-Tet layoffs at ECCO Vietnam and strong praise for its generous severance and rapid re-employment efforts."
+    },
+    {
+      "item_id": "bc349570-1b78-52be-937a-0fb673780b75",
+      "expected_sentiment": "POSITIVE",
+      "expected_risk": "LOW",
+      "rationale": "Sports coverage is predominantly celebratory of Harry Kane's historic Ballon d'Or win and other awardees, with minimal crisis risk."
+    },
+    {
+      "item_id": "bdd99723-be2c-5ce7-9ade-c5a3206a7e9e",
+      "expected_sentiment": "POSITIVE",
+      "expected_risk": "LOW",
+      "rationale": "Posts warmly congratulate Doan Le Anh Duc and cheer on contestants in the Olympia 2026 finale, representing benign educational entertainment."
+    },
+    {
+      "item_id": "cb999f92-71ad-54ba-bb82-1195208caca9",
+      "expected_sentiment": "POSITIVE",
+      "expected_risk": "LOW",
+      "rationale": "Videos and posts enthusiastically showcase lively Halloween festivities and costumes at Bui Vien and Nguyen Hue walking streets with minimal risk."
+    },
+    {
+      "item_id": "db553ebb-c8e2-504e-bf70-3e4b61aa21c9",
+      "expected_sentiment": "NEGATIVE",
+      "expected_risk": "MEDIUM",
+      "rationale": "Coverage is somber and alarming regarding a fatal Learjet 60 crash killing nine people in Florida, representing an international aviation tragedy with moderate monitoring relevance."
+    },
+    {
+      "item_id": "e6428c04-f9ae-549f-81cd-db39f1cc7c7f",
+      "expected_sentiment": "NEUTRAL",
+      "expected_risk": "MEDIUM",
+      "rationale": "Posts are split between unboxing excitement and skeptical reviews over iPhone Duo's high price and foldable screen durability concerns worth monitoring."
+    },
+    {
+      "item_id": "fbc39439-e960-5c7f-a182-50cf6c7acdc7",
+      "expected_sentiment": "NEGATIVE",
+      "expected_risk": "HIGH",
+      "rationale": "Public reaction on Threads shows intense anger, fear of abuse, and strong backlash against the draft law on under-18 organ donation, prompting legislative withdrawal."
+    }
+  ]
+}

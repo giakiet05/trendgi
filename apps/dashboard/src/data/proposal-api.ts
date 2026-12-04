@@ -9,16 +9,22 @@ export interface ProposalApi {
   list(query: ListQuery, signal?: AbortSignal): Promise<Page<KeywordProposal>>;
   approve(id: string, sources: KeywordSource[], revision: number): Promise<KeywordProposal>;
   reject(id: string, revision: number): Promise<KeywordProposal>;
+  /** Move an expired (archived) live proposal back to PENDING with a fresh TTL. */
+  restore(id: string, revision: number): Promise<KeywordProposal>;
   /** Read the keyword expiry and review policy. */
   policy(signal?: AbortSignal): Promise<KeywordPolicy>;
   /** Replace the policy with compare-and-set on its revision. */
   updatePolicy(input: KeywordPolicyInput, revision: number): Promise<KeywordPolicy>;
 }
 
-/** Defaults the server seeds (plan v0.8 Q5, Q12); demo mode keeps its own copy in memory. */
-export const defaultKeywordPolicy: KeywordPolicyInput = { proposal_ttl_hours: 24, expire_proposals_when_topic_inactive: true, keyword_ttl_days: 7,
-  keyword_after_topic_inactive_hours: 24, keyword_max_empty_crawls: 4, action: 'DISABLE', delete_after_days: 7, max_keywords_per_topic: 3, max_topic_keywords: 30,
-  sweep_enabled: true };
+/** Defaults the server seeds (plan v0.9 3.13, 3.14); demo mode keeps its own copy in memory. */
+export const defaultKeywordPolicy: KeywordPolicyInput = {
+  proposal_ttl_hours: 24, expire_proposals_when_topic_inactive: true, keyword_ttl_hours: 24,
+  user_keyword_default_ttl_hours: null, keyword_after_topic_inactive_hours: 24, keyword_max_empty_crawls: 4,
+  action: 'ARCHIVE', keyword_archive_retention_days: 7, proposal_archive_retention_days: 7,
+  renewal_min_natural_items: 3, max_keywords_per_topic: 3, max_topic_keywords: 30, sweep_enabled: true,
+  auto_approve: false, auto_approve_min_score: 80, auto_approve_sources: ['threads', 'tiktok', 'youtube', 'facebook'],
+};
 let demoPolicy: KeywordPolicy = { ...defaultKeywordPolicy, revision: 0, updated_at: new Date(0).toISOString() };
 
 const root = '/api/v1/admin/keyword-proposals';
@@ -30,6 +36,7 @@ const live: ProposalApi = {
   list: (query, signal) => requestPage(`${root}?${queryString(query)}`, signal),
   approve: (id, sources, revision) => resource(`${root}/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ sources, expected_revision: revision }) }),
   reject: (id, revision) => resource(`${root}/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ expected_revision: revision }) }),
+  restore: (id, revision) => resource(`${root}/${encodeURIComponent(id)}/restore`, { method: 'POST', body: JSON.stringify({ expected_revision: revision }) }),
   policy: signal => resource(`${root}/policy`, { signal }),
   updatePolicy: (input, revision) => resource(`${root}/policy`, { method: 'PUT', body: JSON.stringify({ ...input, expected_revision: revision }) }),
 };
@@ -48,13 +55,27 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
     const now = new Date().toISOString();
     proposal.keywords = sources.map(source => {
       const existing = state.keywords.find(keyword => keyword.source === source && keyword.query === proposal.query);
-      if (existing) return { source, keyword_id: existing.id, created: false };
-      const keyword = { id: uuid(), source, query: proposal.query, is_active: true, origin: { type: 'TOPIC' as const, topic_id: proposal.topic_id }, created_at: now, updated_at: now };
+      if (existing) {
+        if (!existing.is_active) {
+          existing.is_active = true;
+          existing.activated_at = now;
+          existing.archived_at = null;
+          existing.disabled_at = null;
+          existing.disabled_reason = null;
+          existing.flagged_reason = null;
+          existing.empty_crawls = 0;
+          existing.updated_at = now;
+          return { source, keyword_id: existing.id, created: false, reactivated: true };
+        }
+        return { source, keyword_id: existing.id, created: false, reactivated: false };
+      }
+      const keyword = { id: uuid(), source, query: proposal.query, is_active: true, activated_at: now, origin: { type: 'TOPIC' as const, topic_id: proposal.topic_id, topic_name: proposal.topic_name }, created_at: now, updated_at: now };
       state.keywords.push(keyword);
-      return { source, keyword_id: keyword.id, created: true };
+      return { source, keyword_id: keyword.id, created: true, reactivated: false };
     });
     proposal.status = status;
     proposal.decided_at = now;
+    proposal.decided_by = 'ADMIN';
     proposal.revision += 1;
     result = structuredClone(proposal);
   });
@@ -63,7 +84,9 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
 
 const demo: ProposalApi = {
   list: async query => {
-    const items = demoSnapshot().proposals.filter(proposal => !query['filter[status]'] || proposal.status === query['filter[status]']);
+    // Like the server: without `filter[namespace]` only live proposals (no namespace) are listed (ADR-0038).
+    const namespace = query['filter[namespace]'] || null;
+    const items = demoSnapshot().proposals.filter(proposal => (proposal.namespace ?? null) === namespace && (!query['filter[status]'] || proposal.status === query['filter[status]']));
     if (query.sort !== '-review_score') return demoPage(items, query, '-created_at');
     // Highest LLM score first, unreviewed last, then newest first (the server's order).
     const ranked = [...items].sort((a, b) => (b.review?.score ?? -1) - (a.review?.score ?? -1) || b.created_at.localeCompare(a.created_at));
@@ -75,6 +98,22 @@ const demo: ProposalApi = {
     return decide(id, revision, 'APPROVED', sources);
   },
   reject: async (id, revision) => decide(id, revision, 'REJECTED'),
+  restore: async (id, revision) => {
+    let result: KeywordProposal | undefined;
+    updateDemo(state => {
+      const proposal = state.proposals.find(entry => entry.id === id);
+      if (!proposal) throw new ApiError('KEYWORD_PROPOSAL_NOT_FOUND', 'The keyword proposal was not found.', [], undefined, 404);
+      if (proposal.revision === revision + 1 && proposal.status === 'PENDING') { result = structuredClone(proposal); return; }
+      if (proposal.revision !== revision || proposal.status !== 'EXPIRED') throw new ApiError('KEYWORD_PROPOSAL_CONFLICT', 'The keyword proposal cannot be restored.', [], undefined, 409);
+      proposal.status = 'PENDING';
+      proposal.decided_at = null;
+      proposal.expired_reason = null;
+      proposal.restored_at = new Date().toISOString();
+      proposal.revision += 1;
+      result = structuredClone(proposal);
+    });
+    return result!;
+  },
   policy: async () => structuredClone(demoPolicy),
   updatePolicy: async (input, revision) => {
     if (revision !== demoPolicy.revision) throw new ApiError('KEYWORD_PROPOSAL_CONFLICT', 'The keyword policy changed; reload and try again.', [], undefined, 409);

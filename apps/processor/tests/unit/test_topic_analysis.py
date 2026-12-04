@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from openai.lib._pydantic import to_strict_json_schema
 from openai.types.decision import Decision
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import (
+    DESCRIBE_INSTRUCTIONS,
     QUESTIONS,
     AnalyzerIdentity,
     AnalyzerResult,
@@ -29,7 +31,12 @@ from trend_processor.steps.analyze_topics import (
     needs_analysis,
     proposes_keywords,
 )
-from trend_processor.storage.processing import proposal_id
+from trend_processor.storage.processing import (
+    KEYWORD_PROPOSALS,
+    SCRAPER_KEYWORDS,
+    proposal_id,
+    propose_keywords,
+)
 
 ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "4000",
        "LLM_TIMEOUT_SECONDS": "120", "LLM_REANALYZE_JACCARD": "0.7", "LLM_INCOHERENT_FLAG_MIN": "0.5"}
@@ -135,6 +142,14 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("search_queries", responded["instructions"])
         self.assertIn("key_points", responded["instructions"])
 
+        with_prev = TopicInput("topic-1", TOPIC.keywords, TOPIC.size, TOPIC.sources, TOPIC.posts,
+                               previous_name="Diễn biến giá vàng trong nước")
+        prev_client = FakeClient(decision(coherence), response(parsed=described))
+        OpenAITopicAnalyzer(self.settings, prev_client).analyze(with_prev)
+        self.assertNotIn("Current topic name", prev_client.calls["decisions"]["input"])
+        self.assertTrue(prev_client.calls["responses"]["input"].startswith(prev_client.calls["decisions"]["input"]))
+        self.assertIn("Current topic name", prev_client.calls["responses"]["input"])
+
     def test_refusals_and_incomplete_output(self) -> None:
         """A refused question or description is recorded per part; a truncated response is INCOMPLETE."""
 
@@ -218,10 +233,84 @@ class PolicyTests(unittest.TestCase):
         stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
         self.assertIsNone(stored["flagged"])
         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
-                         (self.identity.key, "r", "topic-analysis-v5"))
+                         (self.identity.key, "r", "topic-analysis-v7"))
         for noise_scope in ("NOISE", "COMMERCIAL", "CHITCHAT"):
             noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
             self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
+
+    def test_flagged_topics_keep_no_lists(self) -> None:
+        """Decisions, not the description prompt, decide that a flagged topic keeps no key points or queries (ADR-0039)."""
+
+        def result(coherence: Judgement, scope: str = "EVENT") -> AnalyzerResult:
+            return AnalyzerResult("OK", "Tên", "Tóm tắt", None, coherence, Judgement("OK", scope, 0.9, {scope: 0.9}), {},
+                                  ("bão yagi",), ("Ý chính",))
+
+        incoherent = Judgement("OK", "INCOHERENT", 0.7, {"INCOHERENT": 0.7})
+        coherent = Judgement("OK", "COHERENT", 0.9, {"INCOHERENT": 0.02})
+        for flagged in (result(incoherent), result(coherent, "NOISE")):
+            stored = analysis_document(flagged, self.identity, run_id="r", flag_min=0.5)
+            self.assertEqual((stored["flagged"], stored["key_points"], stored["search_queries"]), (True, [], []))
+        for kept in (result(coherent), result(Judgement("REFUSED"))):
+            stored = analysis_document(kept, self.identity, run_id="r", flag_min=0.5)
+            self.assertEqual((stored["key_points"], stored["search_queries"]), (["Ý chính"], ["bão yagi"]))
+
+    def test_description_prompt_does_not_judge_coherence(self) -> None:
+        """The Responses instructions only ask for writing; coherence is the Decisions question."""
+
+        self.assertNotIn("no shared subject", DESCRIBE_INSTRUCTIONS)
+        self.assertNotIn("empty list", DESCRIBE_INSTRUCTIONS)
+
+    def test_previous_name_only_sent_to_responses(self) -> None:
+        """`previous_name` is appended after the shared evidence prefix for Responses, leaving Decisions unbiased."""
+
+        from trend_processor.processing.topic_analysis import render_describe_input
+
+        topic = TopicInput("topic-4", [("olympia", 0.5)], 80, {"news": 80}, ["Chung kết Olympia 2026"],
+                           previous_name="Chung kết Đường lên đỉnh Olympia 2026")
+        evidence = render_evidence(topic)
+        describe = render_describe_input(topic, evidence)
+        self.assertNotIn("Current topic name", evidence)
+        self.assertTrue(describe.startswith(evidence))
+        self.assertIn("Current topic name (keep unless inaccurate or too narrow for the posts): Chung kết Đường lên đỉnh Olympia 2026", describe)
+        self.assertEqual(render_describe_input(TopicInput("topic-5", [("x", 1.0)], 10, {"news": 10}, ["Bài 1"])),
+                         render_evidence(TopicInput("topic-5", [("x", 1.0)], 10, {"news": 10}, ["Bài 1"])))
+
+    def test_non_vietnamese_cluster_filter(self) -> None:
+        """Foreign-language clusters are detected deterministically while Vietnamese clusters (even with English keywords) pass."""
+
+        from trend_processor.processing.topic_analysis import is_non_vietnamese_cluster
+        from trend_processor.steps.analyze_topics import non_vietnamese_analysis_document
+
+        french_posts = [
+            "Manifestations à Paris contre la réforme en France",
+            "Des affrontements éclatent dans les rues de Paris",
+            "Paris protests escalate across several districts",
+            "Émeutes et blocages en France ce week-end",
+            "Breaking: police deploy tear gas in Paris",
+        ]
+        flagged, ratio = is_non_vietnamese_cluster(french_posts)
+        self.assertTrue(flagged)
+        self.assertEqual(ratio, 0.0)
+
+        mixed_vi_posts = [
+            "BIGBANG Hanoi concert day 1 #cosmos",
+            "Vé concert BIGBANG ở Hà Nội đang tăng mạnh",
+            "Fan Việt đổ về sân vận động xem đêm diễn",
+            "Review đêm diễn cực cháy tại Mỹ Đình",
+            "Check-in concert quá đã luôn mọi người ơi",
+        ]
+        flagged_vi, ratio_vi = is_non_vietnamese_cluster(mixed_vi_posts)
+        self.assertFalse(flagged_vi)
+        self.assertGreaterEqual(ratio_vi, 0.8)
+
+        # Too few posts never trigger the filter.
+        self.assertFalse(is_non_vietnamese_cluster(french_posts[:3])[0])
+
+        stored = non_vietnamese_analysis_document(self.identity, run_id="r-nv", vi_ratio=0.05)
+        self.assertEqual((stored["flagged"], stored["scope"], stored["non_vietnamese"], stored["description_status"]),
+                         (True, "NOISE", True, "SKIPPED_NON_VIETNAMESE"))
+        self.assertEqual((stored["key_points"], stored["search_queries"], stored["usage"]["input_tokens"]), ([], [], 0))
+        self.assertFalse(proposes_keywords(stored))
 
     def test_only_coherent_unflagged_events_propose_keywords(self) -> None:
         """Proposals need COHERENT, flagged exactly False, scope EVENT and at least one query."""
@@ -240,6 +329,102 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(proposal_id("bão yagi"), proposal_id("bão yagi"))
         self.assertNotEqual(proposal_id("bão yagi"), proposal_id("bão yagi 2"))
         self.assertEqual(proposal_id("bão yagi")[14], "5")
+
+    def test_proposals_keep_the_run_namespace(self) -> None:
+        """Live runs store namespace None and backtest series their own, so only live proposals reach the queue (ADR-0038)."""
+
+        db = FakeProposalDatabase(crawled={"giá vàng"})
+        created_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        live = propose_keywords(db, topic_id="t1", topic_name="Bão", coherence="COHERENT", queries=["bão yagi", "giá vàng"],
+                                run_id="r1", namespace=None, created_at=created_at)
+        backtest = propose_keywords(db, topic_id="t2", topic_name="Lũ", coherence="COHERENT", queries=["lũ quét"],
+                                    run_id="r2", namespace="bt-series", created_at=created_at)
+        self.assertEqual((live, backtest), (1, 1))
+        self.assertEqual(db.proposals[proposal_id("bão yagi")]["namespace"], None)
+        self.assertEqual(db.proposals[proposal_id("lũ quét")]["namespace"], "bt-series")
+        self.assertNotIn(proposal_id("giá vàng"), db.proposals)
+
+    def test_renewal_requires_natural_items_and_skips_manual_or_rejected(self) -> None:
+        """Expired keywords renew on live runs only with enough organic items; manual stops and rejections stay blocked."""
+
+        created_at = datetime(2026, 12, 2, tzinfo=timezone.utc)
+        db = FakeProposalDatabase(
+            crawled=set(),
+            keyword_rows=[
+                {"query": "expired-ok", "is_active": False, "disabled_reason": "TTL"},
+                {"query": "expired-manual", "is_active": False, "disabled_reason": "MANUAL"},
+                {"query": "still-active", "is_active": True},
+            ],
+            existing_proposals={
+                proposal_id("expired-ok"): {"_id": proposal_id("expired-ok"), "query": "expired-ok", "status": "APPROVED", "revision": 1, "review": {"score": 80}},
+                proposal_id("rejected-q"): {"_id": proposal_id("rejected-q"), "query": "rejected-q", "status": "REJECTED", "revision": 1},
+            },
+        )
+        # Too few natural items: renewal is blocked.
+        low = propose_keywords(db, topic_id="t1", topic_name="T1", coherence="COHERENT",
+                               queries=["expired-ok", "expired-manual", "still-active", "rejected-q"],
+                               run_id="r1", namespace=None, created_at=created_at, natural_items_count=2, min_natural_items=3)
+        self.assertEqual(low, 0)
+        self.assertEqual(db.proposals[proposal_id("expired-ok")]["status"], "APPROVED")
+
+        # Backtest run never renews even with enough natural items.
+        bt = propose_keywords(db, topic_id="t1", topic_name="T1", coherence="COHERENT",
+                              queries=["expired-ok"], run_id="r2", namespace="bt-series",
+                              created_at=created_at, natural_items_count=5, min_natural_items=3)
+        self.assertEqual(bt, 0)
+
+        # Live run with enough organic items reopens APPROVED -> PENDING as a renewal.
+        ok = propose_keywords(db, topic_id="t1", topic_name="T1", coherence="COHERENT",
+                              queries=["expired-ok", "expired-manual", "still-active", "rejected-q"],
+                              run_id="r3", namespace=None, created_at=created_at, natural_items_count=5, min_natural_items=3)
+        self.assertEqual(ok, 1)
+        renewed = db.proposals[proposal_id("expired-ok")]
+        self.assertEqual(renewed["status"], "PENDING")
+        self.assertTrue(renewed["is_renewal"])
+        self.assertEqual(renewed["natural_items_count"], 5)
+        self.assertEqual(renewed["revision"], 2)
+        self.assertNotIn("review", renewed)
+        self.assertEqual(db.proposals[proposal_id("rejected-q")]["status"], "REJECTED")
+
+
+class FakeProposalDatabase:
+    """Minimal `scraper_keywords` and `keyword_proposals` stand-in for `propose_keywords`."""
+
+    def __init__(self, crawled: set[str], keyword_rows: list[dict] | None = None,
+                 existing_proposals: dict[str, dict] | None = None) -> None:
+        """Store the crawled queries and an optional set of existing keywords and proposals."""
+
+        self.crawled = crawled
+        self.keyword_rows = keyword_rows if keyword_rows is not None else [{"query": q, "is_active": True} for q in crawled]
+        self.proposals: dict[str, dict] = dict(existing_proposals or {})
+
+    def __getitem__(self, name: str) -> SimpleNamespace:
+        """Return the fake collection of one name."""
+
+        if name == SCRAPER_KEYWORDS:
+            return SimpleNamespace(find=lambda query, projection: [r for r in self.keyword_rows if r["query"] in query["query"]["$in"]])
+        if name == KEYWORD_PROPOSALS:
+            return SimpleNamespace(update_one=self._update)
+        raise KeyError(name)
+
+    def _update(self, query: dict, update: dict, upsert: bool = False) -> SimpleNamespace:
+        """Emulate Mongo `$set`/`$unset`/`$inc` updates and `$setOnInsert` upserts."""
+
+        pid = query["_id"]
+        existing = self.proposals.get(pid)
+        if not upsert:
+            if existing is None or (query.get("status") and existing.get("status") != query["status"]):
+                return SimpleNamespace(modified_count=0, upserted_id=None)
+            existing.update(update.get("$set", {}))
+            for field in update.get("$unset", {}):
+                existing.pop(field, None)
+            for field, delta in update.get("$inc", {}).items():
+                existing[field] = existing.get(field, 0) + delta
+            return SimpleNamespace(modified_count=1, upserted_id=None)
+        if existing is not None:
+            return SimpleNamespace(modified_count=0, upserted_id=None)
+        self.proposals[pid] = dict(update["$setOnInsert"])
+        return SimpleNamespace(modified_count=0, upserted_id=pid)
 
 
 if __name__ == "__main__":

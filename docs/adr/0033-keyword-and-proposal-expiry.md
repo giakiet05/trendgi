@@ -65,3 +65,12 @@
 - Proposal `EXPIRED` vẫn giữ index unique theo query, nên query đó không bao giờ được đề xuất lại. Muốn cào lại thì admin thêm keyword USER.
 - Vòng quét chỉ đọc `topics`, `pipeline_runs`, `scraper_runs`, `item_observations`, `content_items`, và chỉ ghi `keyword_proposals`, `scraper_keywords`. Processor không ghi trạng thái, đúng ADR-0014.
 - Luật lượt cào rỗng cần lịch chạy thật (scraper và processing) mới có dữ liệu. Trên stack local không bật lịch thì chỉ các luật TTL và topic không còn ACTIVE có tác dụng.
+
+## Bổ sung v0.9 (02/12/2026 — mục 3.13)
+
+- **TTL tính theo giờ & mặc định 24h:** `keyword_ttl_days` đổi sang `keyword_ttl_hours` (mặc định `24`), đọc migrate tự động từ `keyword_ttl_days * 24` nếu tài liệu cũ chưa có trường mới. Bổ sung `user_keyword_default_ttl_hours` (tuỳ chọn, rỗng = không hạn) cho USER keyword.
+- **Vòng đời Archive → Restore → Delete sau N ngày:**
+  - `action` gom về `ARCHIVE` (mặc định; tài liệu cũ `DISABLE`/`DELETE` tự quy đổi sang `ARCHIVE`) và `NOTIFY`.
+  - Keyword hết TTL/topic ngủ/cào trống/bị thay thế (hoặc admin chủ động Archive) được gắn `archived_at`, ẩn vào tab **Archive** trên giao diện Scrapers, có nút **Restore** (`POST /scrapers/:source/keywords/:id/restore`, reset `activated_at` và cấp lại default TTL nếu USER keyword đã quá hạn), và tự xoá sau `keyword_archive_retention_days` (mặc định `7`, `0` = không tự xoá). Keyword tắt tay (`MANUAL`) vẫn ở danh sách chính và không bị tự xoá.
+  - Proposal hết hạn (`EXPIRED`) ẩn vào tab **Archive** trên trang Proposals, có nút **Restore** (`POST /keyword-proposals/:id/restore`, đưa về `PENDING` và reset TTL từ `restored_at`), và tự xoá sau `proposal_archive_retention_days` (mặc định `7`, `0` = không tự xoá). Proposal `REJECTED` và `APPROVED` không bao giờ bị tự xoá.
+- **Gia hạn theo tín hiệu tự nhiên:** Processor chỉ đề xuất lại query của keyword đã hết hạn/archived trên run live khi topic còn ít nhất `renewal_min_natural_items` (mặc định `3`) bài có `discovery.scope == "seed"`; duyệt lại proposal sẽ tự bật lại (`reactivated = true`) bản ghi keyword cũ thay vì giữ nguyên trạng thái tắt.

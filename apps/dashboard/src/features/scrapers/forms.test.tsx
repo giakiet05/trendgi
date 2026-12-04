@@ -19,16 +19,17 @@ beforeEach(()=>{queryClient.clear();localStorage.clear();localStorage.setItem('t
 describe('source-specific forms',()=>{
   it.each(['threads','tiktok'] as const)('saves a normalized %s handle without channel metadata',async source=>{const done=vi.fn(),user=userEvent.setup();mount(<SeedForm source={source} done={done}/>);await user.type(screen.getByLabelText('Profile handle'),'@NEW_CHANNEL');await user.type(screen.getByLabelText('Display name'),'New channel');await user.click(screen.getByRole('button',{name:'Add seed'}));await waitFor(()=>expect(done).toHaveBeenCalled());const seed=demoSnapshot().seeds.find(s=>s.source===source&&s.target_key==='new_channel');expect(seed?.channel_config).toBeNull();});
   it('provides YouTube fields and rejects a malformed channel ID',async()=>{const done=vi.fn(),user=userEvent.setup();mount(<SeedForm source="youtube" done={done}/>);await user.type(screen.getByLabelText('YouTube channel ID'),'invalid');await user.type(screen.getByLabelText('Display name'),'YouTube demo');await user.click(screen.getByRole('button',{name:'Add seed'}));expect(await screen.findByRole('alert')).toHaveTextContent(/channel ID/i);expect(done).not.toHaveBeenCalled();await user.clear(screen.getByLabelText('YouTube channel ID'));await user.type(screen.getByLabelText('YouTube channel ID'),'UC'+'x'.repeat(22));await user.type(screen.getByLabelText('Group (optional)'),'news');await user.click(screen.getByRole('button',{name:'Add seed'}));await waitFor(()=>expect(done).toHaveBeenCalled());expect(demoSnapshot().seeds.find(s=>s.target_key==='UC'+'x'.repeat(22))?.channel_config).toEqual({group:'news'});});
+  it('saves a pasted Facebook Group link as groups/<id>',async()=>{const done=vi.fn(),user=userEvent.setup();mount(<SeedForm source="facebook" done={done}/>);await user.type(screen.getByLabelText('Page or Group'),'https://www.facebook.com/groups/1179298712550391/?ref=share');await user.type(screen.getByLabelText('Display name'),'Giá vàng hôm nay');await user.click(screen.getByRole('button',{name:'Add seed'}));await waitFor(()=>expect(done).toHaveBeenCalled());expect(demoSnapshot().seeds.find(s=>s.source==='facebook'&&s.target_key==='groups/1179298712550391')?.channel_config).toBeNull();});
   it('requires complete News publisher and RSS configuration',async()=>{const done=vi.fn(),user=userEvent.setup();mount(<SeedForm source="news" done={done}/>);await user.type(screen.getByLabelText('Publisher key'),'CUSTOM_NEWS');await user.type(screen.getByLabelText('Display name'),'Custom News');await user.type(screen.getByLabelText('Publisher ID'),'example.org');await user.type(screen.getByLabelText('RSS feed URLs'),'https://example.org/rss');await user.click(screen.getByRole('button',{name:'Add seed'}));await waitFor(()=>expect(done).toHaveBeenCalled());expect(demoSnapshot().seeds.find(s=>s.target_key==='custom_news')?.channel_config?.feed_urls).toEqual(['https://example.org/rss']);});
   it('retains Topic provenance after editing a keyword',async()=>{const original=demoSnapshot().keywords.find(k=>k.origin.type==='TOPIC')!,done=vi.fn(),user=userEvent.setup();mount(<KeywordForm source={original.source} keyword={original} done={done}/>);await user.clear(screen.getByLabelText('Keyword'));await user.type(screen.getByLabelText('Keyword'),'NEW  TOPIC');await user.click(screen.getByRole('button',{name:'Save keyword'}));await waitFor(()=>expect(done).toHaveBeenCalled());const saved=demoSnapshot().keywords.find(k=>k.id===original.id);expect(saved?.query).toBe('new topic');expect(saved?.origin).toEqual(original.origin);});
 });
 
 describe('config editing',()=>{
-  it('saves the schedule target scope and offers News no keyword scope',async()=>{
+  it('saves the schedule target scope with the schedule card and offers News no keyword scope',async()=>{
     const user=userEvent.setup();
     const {unmount}=mount(<ConfigForm config={structuredClone(demoSnapshot().configs.find(c=>c.source==='threads')!)}/>);
     await user.selectOptions(screen.getByLabelText('Collect targets'),'KEYWORDS');
-    await user.click(screen.getByRole('button',{name:'Save configuration'}));
+    await user.click(screen.getByRole('button',{name:'Save schedule'}));
     await waitFor(()=>expect(demoSnapshot().configs.find(c=>c.source==='threads')?.schedule.target_scope).toBe('KEYWORDS'));
     unmount();
     mount(<ConfigForm config={structuredClone(demoSnapshot().configs.find(c=>c.source==='news')!)}/>);
@@ -40,25 +41,62 @@ describe('config editing',()=>{
     mount(<ConfigForm config={config}/>);
     await user.selectOptions(screen.getByLabelText('Download images'),'false');
     await user.selectOptions(screen.getByLabelText('Fetch video transcripts'),'false');
-    await user.click(screen.getByRole('button',{name:'Save configuration'}));
+    await user.click(screen.getByRole('button',{name:'Save parameters'}));
     await waitFor(()=>expect(demoSnapshot().configs.find(c=>c.source==='youtube')?.runtime_overrides).toEqual({download_images:false,fetch_transcript:false}));
     expect(screen.getByLabelText('Download images')).toHaveValue('false');
     await user.selectOptions(screen.getByLabelText('Download images'),'');
     await user.selectOptions(screen.getByLabelText('Fetch video transcripts'),'');
-    await user.click(screen.getByRole('button',{name:'Save configuration'}));
+    await user.click(screen.getByRole('button',{name:'Save parameters'}));
     await waitFor(()=>expect(demoSnapshot().configs.find(c=>c.source==='youtube')?.runtime_overrides).toBeNull());
   });
-  it('disables unchanged saves and resets schedule and overrides without writing',async()=>{
+  it('disables unchanged saves and resets parameters without writing',async()=>{
     const user=userEvent.setup(),original=structuredClone(demoSnapshot().configs[0]);
     mount(<ConfigForm config={original}/>);
-    const save=screen.getByRole('button',{name:'Save configuration'}),interval=screen.getByLabelText('Interval (minutes)'),limit=screen.getByLabelText('Items per seed');
+    const save=screen.getByRole('button',{name:'Save parameters'}),limit=screen.getByLabelText('Items per seed');
     expect(save).toBeDisabled();
     await waitFor(()=>expect(limit).toHaveAttribute('placeholder','100'));
-    await user.type(limit,'200');await user.clear(interval);await user.type(interval,'45');expect(save).toBeEnabled();
+    await user.type(limit,'200');expect(save).toBeEnabled();
     await user.click(screen.getByRole('button',{name:'Reset changes'}));
-    expect(interval).toHaveValue(30);expect(limit).toHaveValue(null);expect(save).toBeDisabled();
+    expect(limit).toHaveValue(null);expect(save).toBeDisabled();
     expect(demoSnapshot().configs[0]).toEqual(original);
     await user.type(limit,'0100');await user.clear(limit);expect(save).toBeDisabled();
+  });
+  it('shows schedule Save and Cancel only after a change and cancels without writing',async()=>{
+    const user=userEvent.setup(),original=structuredClone(demoSnapshot().configs[0]);
+    mount(<ConfigForm config={original}/>);
+    expect(screen.queryByRole('button',{name:'Save schedule'})).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText('First run each day'));await user.type(screen.getByLabelText('First run each day'),'0130');
+    expect(screen.getByRole('button',{name:'Save schedule'})).toBeVisible();
+    await user.click(screen.getByRole('button',{name:'Cancel'}));
+    expect(screen.queryByRole('button',{name:'Save schedule'})).not.toBeInTheDocument();
+    expect(screen.getByLabelText('First run each day')).toHaveValue(original.schedule.anchor_time);
+    expect(demoSnapshot().configs[0]).toEqual(original);
+  });
+  it('saves the schedule without the parameter draft and then saves the draft without a conflict',async()=>{
+    const user=userEvent.setup(),original=structuredClone(demoSnapshot().configs[0]);
+    mount(<ConfigForm config={original}/>);
+    await user.type(screen.getByLabelText('Items per seed'),'200');
+    await user.clear(screen.getByLabelText('First run each day'));await user.type(screen.getByLabelText('First run each day'),'0130');
+    await user.click(screen.getByRole('button',{name:'Save schedule'}));
+    await waitFor(()=>expect(demoSnapshot().configs[0].schedule.anchor_time).toBe('01:30'));
+    expect(demoSnapshot().configs[0].runtime_overrides).toEqual(original.runtime_overrides);
+    expect(demoSnapshot().configs[0].revision).toBe(original.revision+1);
+    expect(screen.getByLabelText('Items per seed')).toHaveValue(200);
+    await user.click(screen.getByRole('button',{name:'Save parameters'}));
+    await waitFor(()=>expect(demoSnapshot().configs[0].revision).toBe(original.revision+2));
+    expect(demoSnapshot().configs[0].runtime_overrides).toEqual({seed_item_limit:200});
+    expect(demoSnapshot().configs[0].schedule.anchor_time).toBe('01:30');
+  });
+  it('saves the schedule and scraper switches on click',async()=>{
+    const user=userEvent.setup(),original=structuredClone(demoSnapshot().configs[0]);
+    mount(<ConfigForm config={original}/>);
+    await user.click(screen.getByRole('switch',{name:'Collection schedule on'}));
+    await waitFor(()=>expect(demoSnapshot().configs[0].schedule.is_enabled).toBe(!original.schedule.is_enabled));
+    await waitFor(()=>expect(screen.getByRole('switch',{name:'Enable scraper'})).toBeEnabled());
+    await user.click(screen.getByRole('switch',{name:'Enable scraper'}));
+    await waitFor(()=>expect(demoSnapshot().configs[0].is_enabled).toBe(!original.is_enabled));
+    expect(demoSnapshot().configs[0].revision).toBe(original.revision+2);
+    expect(demoSnapshot().configs[0].schedule.is_enabled).toBe(!original.schedule.is_enabled);
   });
   it('keeps Clear overrides distinct from resetting the saved draft',async()=>{
     const user=userEvent.setup();updateDemo(s=>{s.configs[0].runtime_overrides={seed_item_limit:200};});
@@ -66,7 +104,7 @@ describe('config editing',()=>{
     await waitFor(()=>expect(screen.getByLabelText('Items per seed')).toHaveAccessibleDescription('Default 100 · saved 200'));
     await user.click(screen.getByRole('button',{name:'Clear overrides'}));expect(screen.getByLabelText('Items per seed')).toHaveValue(null);
     await user.click(screen.getByRole('button',{name:'Reset changes'}));expect(screen.getByLabelText('Items per seed')).toHaveValue(200);
-    expect(screen.getByRole('button',{name:'Save configuration'})).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Save parameters'})).toBeDisabled();
   });
   it('does not invent defaults after a scraper API failure',async()=>{
     vi.spyOn(scraperApi('demo'),'runtimeConfig').mockRejectedValueOnce(new ApiError('SCRAPER_UNAVAILABLE','Unavailable'));
@@ -75,8 +113,8 @@ describe('config editing',()=>{
     expect(screen.getByRole('alert')).toHaveTextContent('SCRAPER_UNAVAILABLE');
     expect(screen.getByLabelText('Items per seed')).toHaveAttribute('placeholder','Unavailable');
   });
-  it('keeps omitted overrides null and stores an explicit zero delay',async()=>{const user=userEvent.setup();mount(<ConfigForm config={structuredClone(demoSnapshot().configs[0])}/>);await user.type(screen.getByLabelText('Target delay (seconds)'),'0');await user.click(screen.getByRole('button',{name:'Save configuration'}));expect(await screen.findByRole('status')).toHaveTextContent('Saved revision 2');expect(demoSnapshot().configs[0].runtime_overrides).toEqual({target_delay_seconds:0});});
-  it('keeps the unsaved draft when reconciling a revision conflict',async()=>{const user=userEvent.setup();mount(<ConfigForm config={structuredClone(demoSnapshot().configs[0])}/>);const interval=screen.getByLabelText('Interval (minutes)');await user.clear(interval);await user.type(interval,'45');act(()=>updateDemo(s=>{s.configs[0].revision++;}));await user.click(screen.getByRole('button',{name:'Save configuration'}));expect(await screen.findByRole('alert')).toHaveTextContent('CONFIG_REVISION_CONFLICT');expect(interval).toHaveValue(45);await user.click(screen.getByRole('button',{name:'Load latest configuration'}));await user.click(await screen.findByRole('button',{name:'Keep draft and use latest revision'}));expect(interval).toHaveValue(45);await user.click(screen.getByRole('button',{name:'Save configuration'}));await waitFor(()=>expect(demoSnapshot().configs[0].revision).toBe(3));expect(demoSnapshot().configs[0].schedule.interval_minutes).toBe(45);});
+  it('keeps omitted overrides null and stores an explicit zero delay',async()=>{const user=userEvent.setup();mount(<ConfigForm config={structuredClone(demoSnapshot().configs[0])}/>);await user.type(screen.getByLabelText('Target delay (seconds)'),'0');await user.click(screen.getByRole('button',{name:'Save parameters'}));expect(await screen.findByText('Saved revision 2.')).toBeVisible();expect(demoSnapshot().configs[0].runtime_overrides).toEqual({target_delay_seconds:0});});
+  it('keeps the unsaved draft when reconciling a revision conflict',async()=>{const user=userEvent.setup();mount(<ConfigForm config={structuredClone(demoSnapshot().configs[0])}/>);const limit=screen.getByLabelText('Items per seed');await user.type(limit,'45');act(()=>updateDemo(s=>{s.configs[0].revision++;}));await user.click(screen.getByRole('button',{name:'Save parameters'}));expect(await screen.findByRole('alert')).toHaveTextContent('CONFIG_REVISION_CONFLICT');expect(limit).toHaveValue(45);await user.click(screen.getByRole('button',{name:'Load latest configuration'}));await user.click(await screen.findByRole('button',{name:'Keep draft and use latest revision'}));expect(limit).toHaveValue(45);await user.click(screen.getByRole('button',{name:'Save parameters'}));await waitFor(()=>expect(demoSnapshot().configs[0].revision).toBe(3));expect(demoSnapshot().configs[0].runtime_overrides).toEqual({seed_item_limit:45});});
 });
 
 describe('manual command idempotency',()=>{

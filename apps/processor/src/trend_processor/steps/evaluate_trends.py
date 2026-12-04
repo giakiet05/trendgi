@@ -49,6 +49,12 @@ from trend_processor.processing.signals import (
     window_index,
 )
 from trend_processor.processing.topic_status import ARCHIVED, topic_status
+from trend_processor.processing.trend_analysis import (
+    OFF_STORY_LEVELS,
+    ON_STORY_END_MIN,
+    ON_STORY_END_STREAK,
+    off_story_probability,
+)
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import OBSERVATIONS, connect
 from trend_processor.storage.observations import latest_interactions
@@ -58,10 +64,12 @@ from trend_processor.storage.processing import (
     TOPIC_ANALYSES,
     TOPIC_OBSERVATIONS,
     TOPICS,
+    TREND_ANALYSES,
     TREND_OBSERVATIONS,
     TRENDS,
     collection_start,
     item_channels,
+    population_collection_start,
 )
 from trend_processor.worker.schemas import (
     DetectionParameters,
@@ -100,6 +108,8 @@ class TrendState:
         container_at_open: Whether the topic counted as a container when the trend opened, under the run's
             `container_rule`; None on trends that predate the field, which fall back to `scope_before_open`.
         latest_score: Stored TrendScore fields before this run; kept when the topic has no documents in this run.
+        on_story: Calibrated `on_story` label from the latest prior trend analysis, or None.
+        on_story_probabilities: Raw `on_story` choice probabilities from the latest prior trend analysis, or None.
     """
 
     id: str
@@ -111,6 +121,8 @@ class TrendState:
     scope_before_open: str | None = None
     container_at_open: bool | None = None
     latest_score: dict | None = None
+    on_story: str | None = None
+    on_story_probabilities: dict[str, float] | None = None
 
     @property
     def container(self) -> bool:
@@ -154,8 +166,10 @@ def trends_before_run(db: Database, run_id: str, namespace: str | None = None
         status = row["status_before"] if mine else row["status"]
         streak = row["inactive_streak_before"] if mine else row.get("inactive_streak", 0)
         lifecycle = LifecycleState.from_document((row.get("lifecycle_before") or {}) if mine else row)
+        analysis = row.get("analysis") or {}
         state = TrendState(row["_id"], row["topic_id"], status, streak, _aware(row.get("created_at")), lifecycle,
-                           row.get("scope_before_open"), row.get("container_at_open"), row.get("latest_score"))
+                           row.get("scope_before_open"), row.get("container_at_open"), row.get("latest_score"),
+                           analysis.get("on_story"), analysis.get("on_story_probabilities"))
         if status in OPEN_TREND_STATUSES:
             open_by_topic[row["topic_id"]] = state
         elif status in CLOSED_TREND_STATUSES:
@@ -301,6 +315,48 @@ def general_streaks(db: Database, topic_ids: list[str], evaluated_at: datetime, 
         {"$project": {"scopes": {"$slice": ["$scopes", limit]}}},
     ]
     return {row["_id"]: general_streak(row["scopes"]) for row in db[TOPIC_ANALYSES].aggregate(pipeline)}
+
+
+def off_story_streak(labels: list[str | None]) -> int:
+    """Count consecutive off-story (`DRIFTED`/`ABSORBED`) labels at the start of a newest-first list.
+
+    Args:
+        labels: `on_story` labels of a trend's latest analyses, newest first.
+
+    Returns:
+        Number of consecutive latest analyses marked `DRIFTED` or `ABSORBED`.
+    """
+
+    streak = 0
+    for label in labels:
+        if label not in OFF_STORY_LEVELS:
+            break
+        streak += 1
+    return streak
+
+
+def off_story_streaks(db: Database, trend_ids: list[str], evaluated_at: datetime, limit: int) -> dict[str, int]:
+    """Return how many of each trend's latest prior analyses were `DRIFTED`/`ABSORBED` in a row, at most `limit`.
+
+    Args:
+        db: Processor database.
+        trend_ids: Open trends currently marked off-story.
+        evaluated_at: Evaluation time T; only earlier analyses count (ANALYZE_TRENDS runs after this step).
+        limit: Maximum analyses read per trend.
+
+    Returns:
+        Consecutive off-story count per trend ID.
+    """
+
+    if not trend_ids:
+        return {}
+    pipeline = [
+        {"$match": {"trend_id": {"$in": trend_ids}, "evaluated_at": {"$lt": evaluated_at}}},
+        {"$sort": {"evaluated_at": -1}},
+        {"$group": {"_id": "$trend_id", "labels": {"$push": "$on_story"}}},
+        {"$project": {"labels": {"$slice": ["$labels", limit]}}},
+    ]
+    return {row["_id"]: off_story_streak(row["labels"]) for row in db[TREND_ANALYSES].aggregate(pipeline)}
 
 
 def window_series(members: list[Member], evaluated_at: datetime, params: ProcessingParameters) -> list[int]:
@@ -453,7 +509,11 @@ class EvaluateTrendsStep:
             medians = interaction_medians(members)
             active_sources = set(db[RUN_DOCUMENTS].distinct("source", {"run_id": run_id}))
             seed_channels = {channel.channel for channel in channels.values() if channel.seed and channel.channel}
-            coverage_start = params.coverage_start or collection_start(db) or evaluated_at
+            filtered = params.data_sources is not None or params.discovery_scope != "all"
+            observed_start = None if params.coverage_start else (
+                population_collection_start(db, sources=params.data_sources,
+                                            seed_only=params.discovery_scope == "seed_only") if filtered else collection_start(db))
+            coverage_start = params.coverage_start or observed_start or evaluated_at
             namespace = params.topic_namespace
             open_trends, closed_topics, ended_trends = trends_before_run(db, run_id, namespace)
             v2 = params.lifecycle.mode == "v2"
@@ -465,6 +525,9 @@ class EvaluateTrendsStep:
                                                                             "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1,
                                                                             "analysis.name": 1, "analysis.summary": 1,
                                                                             "hidden": 1, "category_override": 1, "trend_blocked_until": 1})}
+            if params.analysis_mode == "none":
+                # A replay must not inherit LLM gates or descriptions from a previous full run.
+                names = {topic_id: {**topic, "analysis": None} for topic_id, topic in names.items()}
             published = self._published(db, run_id)
             totals = {hours: window_totals(published, evaluated_at, hours, params.detection.baseline_days)
                       for hours in params.detection.windows_hours or (params.trend_window_hours,)}
@@ -472,7 +535,13 @@ class EvaluateTrendsStep:
             general_end = params.detection.general_end_analyses
             streaks = general_streaks(db, sorted(topic_id for topic_id in open_trends
                                                  if (names.get(topic_id, {}).get("analysis") or {}).get("scope") == GENERAL_SCOPE),
-                                      evaluated_at, general_end) if general_end > 1 else {}
+                                      evaluated_at, general_end) if general_end > 1 and params.analysis_mode != "none" else {}
+            drift_streaks = off_story_streaks(
+                db,
+                sorted(trend.id for trend in open_trends.values() if trend.on_story in OFF_STORY_LEVELS),
+                evaluated_at,
+                ON_STORY_END_STREAK,
+            ) if params.analysis_mode != "none" else {}
             context.checkpoint()
             baseline = classify_signals({topic_id: window_series(members.get(topic_id, []), evaluated_at, params)
                                          for topic_id in topic_ids})
@@ -498,6 +567,16 @@ class EvaluateTrendsStep:
                 # GENERAL again: the event left and the container is no trend (ADR-0027, lab drift-v07).
                 state_before = open_trends.get(topic_id)
                 drifted = scope_blocked and not scope_ends and state_before is not None and state_before.container
+                # End an open trend when its own story drifted with high confidence or on consecutive off-story runs (plan v0.9 3.10).
+                story_drifted = (
+                    params.analysis_mode != "none"
+                    and state_before is not None
+                    and state_before.on_story in OFF_STORY_LEVELS
+                    and (
+                        off_story_probability(state_before.on_story_probabilities) >= ON_STORY_END_MIN
+                        or drift_streaks.get(state_before.id, 0) >= ON_STORY_END_STREAK
+                    )
+                )
                 detection = detect_windows(members.get(topic_id, []), evaluated_at=evaluated_at,
                                            trend_window_hours=params.trend_window_hours, params=params.detection,
                                            totals=totals, flagged=analysis.get("flagged"), scope=scope)
@@ -515,6 +594,10 @@ class EvaluateTrendsStep:
                     member_times = [_aware(member.published_at) for member in members.get(topic_id, [])]
                     share, pre_trend = lifecycle_shares(member_times, published, evaluated_at)
                     ended = ended_trends.get(topic_id) if state is None and topic_id in members and gate.may_open and not scope_blocked else None
+                    if ended is not None and params.analysis_mode != "none" and ended.on_story in OFF_STORY_LEVELS:
+                        # Do not revive a trend whose last analysis already drifted off its locked story (plan v0.9 3.10).
+                        counts["trends_revive_blocked_drifted"] += 1
+                        ended = None
                     previous = state or ended
                     if previous is not None:
                         before = previous.lifecycle or _from_v1(previous, member_times, published, evaluated_at, share)
@@ -541,6 +624,12 @@ class EvaluateTrendsStep:
                     # The topic was re-analyzed as GENERAL while its trend was open (topic drift, plan v0.7 T3).
                     status, reasons = "ENDED", ["SCOPE_GENERAL" if scope_ends else "TOPIC_DRIFTED"]
                     counts["trends_ended_scope_general" if scope_ends else "trends_ended_topic_drifted"] += 1
+                    if lifecycle is not None:
+                        lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
+                elif story_drifted and state is not None and status in OPEN_TREND_STATUSES:
+                    # The trend's evidence drifted off its locked story even if the topic stayed EVENT (plan v0.9 3.10).
+                    status, reasons = "ENDED", ["STORY_DRIFTED"]
+                    counts["trends_ended_story_drifted"] += 1
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
                 elif state is not None and status in OPEN_TREND_STATUSES and topic_archived(names.get(topic_id), evaluated_at):
@@ -608,7 +697,8 @@ class EvaluateTrendsStep:
                                                                                          "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace,
-                                                                                         **container_fields(db, topic_id, evaluated_at, params.detection),
+                                                                                         **({"scope_before_open": None, "container_at_open": False}
+                                                                                            if params.analysis_mode == "none" else container_fields(db, topic_id, evaluated_at, params.detection)),
                                                                                          "topic_at_open": topic_at_open(topic, scope)}}, upsert=True))
                     else:
                         # Never overwrite a trend a user dismissed while this run was evaluating.

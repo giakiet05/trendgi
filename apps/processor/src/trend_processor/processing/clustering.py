@@ -61,6 +61,7 @@ class ClusteringResult:
         clusters: Clusters ordered by label.
         labels: Label per input document; -1 marks an outlier.
         skipped_reason: Set when too few documents made clustering impossible.
+        stages: Optional per-document macro labels and carved flags in original input order.
         validity: Cluster quality counters from `cluster_validity` (scores times 1000); empty when not computable.
     """
 
@@ -68,6 +69,7 @@ class ClusteringResult:
     labels: list[int]
     skipped_reason: str | None = None
     validity: dict[str, int] = field(default_factory=dict)
+    stages: dict = field(default_factory=dict)
 
 
 def normalize(vector: np.ndarray) -> np.ndarray:
@@ -97,6 +99,10 @@ def too_few_documents(count: int, params: ProcessingParameters) -> bool:
         True when clustering must be skipped.
     """
 
+    if params.clustering_method == "valley_carve":
+        from trend_processor.processing.graph_clustering import ValleyCarveConfig
+
+        return count < max(ValleyCarveConfig().min_sub_size, 2)
     return count < max(params.min_cluster_size, params.umap_neighbors + 1, params.umap_components + 2)
 
 
@@ -324,6 +330,34 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         report(name, time.perf_counter() - started)
         started = time.perf_counter()
 
+    if params.clustering_method == "valley_carve":
+        from trend_processor.processing.graph_clustering import (
+            ValleyCarveConfig,
+            build_hybrid_knn_graph,
+            build_run_features,
+            valley_carve_cluster,
+        )
+        from trend_processor.processing.story_fragments import (
+            merge_repeated_story_fragments,
+        )
+
+        vc_cfg = ValleyCarveConfig()
+        features = build_run_features(embeddings, texts, tokens, min_df=vc_cfg.min_df, max_df=vc_cfg.max_df,
+                                      max_features=vc_cfg.max_features)
+        adj = build_hybrid_knn_graph(features, k=vc_cfg.k, lexical_weight=vc_cfg.lexical_weight,
+                                     sim_min=vc_cfg.sim_min, graph_mode=vc_cfg.graph_mode,
+                                     snn_power=vc_cfg.snn_power, block_size=vc_cfg.block_size)
+        phase_done("graph")
+        stages: dict = {}
+        labels = valley_carve_cluster(adj, features, seed=params.seed, config=vc_cfg, stages=stages)
+        labels = merge_repeated_story_fragments(labels, features, texts)
+        phase_done("valley_carve")
+        result = describe(texts, embeddings, labels, params, tokens)
+        phase_done("keywords")
+        validity = cluster_validity(None, embeddings, result.labels, params.seed)
+        phase_done("validity")
+        return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity, stages)
+
     reduced = (reducer or reduce)(embeddings, params)
     phase_done("umap")
     raw = cluster(reduced, params)
@@ -337,7 +371,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
     return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity)
 
 
-def cluster_validity(reduced: np.ndarray, embeddings: np.ndarray, labels: Sequence[int], seed: int,
+def cluster_validity(reduced: np.ndarray | None, embeddings: np.ndarray, labels: Sequence[int], seed: int,
                      max_points: int = VALIDITY_SAMPLE) -> dict[str, int]:
     """Score the partition without labels: silhouette and DBCV (thesis proposal, plan v0.8 section 3.3).
 
@@ -372,11 +406,12 @@ def cluster_validity(reduced: np.ndarray, embeddings: np.ndarray, labels: Sequen
     from hdbscan.validity import validity_index
     from sklearn.metrics import silhouette_score
 
-    scores = {
+    scores: dict[str, Callable[[], float]] = {
         "silhouette_milli": lambda: silhouette_score(embeddings[clustered], labels[clustered], metric="cosine"),
-        "silhouette_reduced_milli": lambda: silhouette_score(reduced[clustered], labels[clustered], metric="euclidean"),
-        "dbcv_milli": lambda: validity_index(np.asarray(reduced[indices], dtype=np.float64), sample),
     }
+    if reduced is not None:
+        scores["silhouette_reduced_milli"] = lambda: silhouette_score(reduced[clustered], labels[clustered], metric="euclidean")
+        scores["dbcv_milli"] = lambda: validity_index(np.asarray(reduced[indices], dtype=np.float64), sample)
     for name, compute in scores.items():
         try:
             value = float(compute())

@@ -40,9 +40,13 @@ TREND_OBSERVATIONS = "trend_observations"
 TREND_ANALYSES = "trend_analyses"
 RUN_DOCUMENTS = "run_documents"
 RUN_CLUSTERS = "run_clusters"
+RUN_CLUSTER_MAPS = "run_cluster_maps"
 KEYWORD_PROPOSALS = "keyword_proposals"
 # Owned by the server; the processor only reads it to skip queries that are already crawled.
 SCRAPER_KEYWORDS = "scraper_keywords"
+# Owned by the server; the processor reads renewal thresholds when re-proposing expired keywords.
+KEYWORD_POLICY = "keyword_policy"
+DEFAULT_RENEWAL_MIN_NATURAL_ITEMS = 3
 PROPOSAL_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "urn:trend-processor:keyword-proposal")
 
 LOOKUP_BATCH = 1000
@@ -59,6 +63,7 @@ def ensure_processing_indexes(db: Database) -> None:
         pymongo.errors.PyMongoError: Index creation failed.
     """
 
+    db[RUN_CLUSTER_MAPS].create_indexes([IndexModel([("run_id", ASCENDING)], name="run", unique=True)])
     db[TOPICS].create_indexes([
         IndexModel([("identity_key", ASCENDING), ("last_seen_at", ASCENDING)], name="identity_recent"),
         IndexModel([("last_evaluated_at", ASCENDING)], name="last_evaluated"),
@@ -110,9 +115,53 @@ def proposal_id(query: str) -> str:
     return str(uuid.uuid5(PROPOSAL_NAMESPACE, query))
 
 
+def renewal_min_natural_items(db: Database, *, default: int = DEFAULT_RENEWAL_MIN_NATURAL_ITEMS) -> int:
+    """Read the minimum seed/RSS items needed to propose renewing an expired keyword from `keyword_policy`.
+
+    Args:
+        db: Processor database (shared with the server).
+        default: Fallback threshold when the policy document or field is absent.
+
+    Returns:
+        Non-negative threshold of organic items required for keyword renewal.
+    """
+
+    doc = db[KEYWORD_POLICY].find_one({"_id": "current"}, projection={"renewal_min_natural_items": 1})
+    value = (doc or {}).get("renewal_min_natural_items")
+    if isinstance(value, int) and value >= 0:
+        return value
+    return default
+
+
+def count_natural_items(db: Database, topic_id: str, run_id: str) -> int:
+    """Count topic members discovered organically from seed channels or RSS (not keyword search).
+
+    Args:
+        db: Processor database.
+        topic_id: Topic to inspect.
+        run_id: Run whose topic assignments define the current window.
+
+    Returns:
+        Count of distinct content items with at least one `seed` discovery observation.
+    """
+
+    rows = list(db[ASSIGNMENTS].find({"run_id": run_id, "topic_id": topic_id}, projection={"content_item_id": 1}))
+    item_ids = sorted({row["content_item_id"] for row in rows})
+    if not item_ids:
+        return 0
+    return sum(1 for info in item_discovery(db, item_ids).values() if info.seed)
+
+
 def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coherence: str, queries: Sequence[str],
-                     run_id: str, created_at: datetime) -> int:
-    """Insert PENDING keyword proposals for queries that are neither crawled nor proposed before.
+                     run_id: str, namespace: str | None, created_at: datetime,
+                     natural_items_count: int | None = None,
+                     min_natural_items: int = DEFAULT_RENEWAL_MIN_NATURAL_ITEMS) -> int:
+    """Insert PENDING keyword proposals or re-open live APPROVED ones whose keywords expired (plan v0.9 3.13).
+
+    Active keywords and manually disabled (`MANUAL`) keywords are never proposed. Expired/archived keywords
+    are proposed as renewals only on live runs when the topic still has at least `min_natural_items` organic
+    seed/RSS items, preventing keyword-only feedback loops. Rejected and already-pending/expired proposals
+    are never overwritten.
 
     Args:
         db: Processor database (shared with the server).
@@ -121,10 +170,15 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
         coherence: Coherence level of the topic.
         queries: Normalized search queries.
         run_id: Run that produced them.
+        namespace: Topic namespace of the run; a backtest series stores its own, live data stores None. Only live
+            proposals can be approved or renewed (ADR-0038).
         created_at: Creation time.
+        natural_items_count: Organic seed/RSS items in the topic for this run; stored on the proposal and checked
+            against `min_natural_items` for renewals.
+        min_natural_items: Minimum organic items required to propose renewing an expired keyword.
 
     Returns:
-        Number of proposals created; existing proposals of any status are left untouched.
+        Number of proposals inserted or re-opened for renewal.
 
     Raises:
         pymongo.errors.PyMongoError: A read or write failed.
@@ -132,15 +186,51 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
 
     if not queries:
         return 0
-    crawled = {row["query"] for row in db[SCRAPER_KEYWORDS].find({"query": {"$in": list(queries)}}, projection={"query": 1})}
+    rows = list(db[SCRAPER_KEYWORDS].find(
+        {"query": {"$in": list(queries)}},
+        projection={"query": 1, "is_active": 1, "disabled_reason": 1},
+    ))
+    blocked: set[str] = set()
+    seen_in_keywords: set[str] = set()
+    for row in rows:
+        q = row["query"]
+        seen_in_keywords.add(q)
+        if row.get("is_active", True) or row.get("disabled_reason") == "MANUAL":
+            blocked.add(q)
+    expired_queries = seen_in_keywords - blocked
     created = 0
     for query in queries:
-        if query in crawled:
+        if query in blocked:
             continue
+        pid = proposal_id(query)
+        is_renewal = query in expired_queries
+        if is_renewal:
+            if namespace is not None:
+                continue
+            if natural_items_count is None or natural_items_count < min_natural_items:
+                continue
+            reopened = db[KEYWORD_PROPOSALS].update_one(
+                {"_id": pid, "status": "APPROVED"},
+                {
+                    "$set": {
+                        "status": "PENDING", "topic_id": topic_id, "topic_name": topic_name, "coherence": coherence,
+                        "created_by_run_id": run_id, "namespace": None, "created_at": created_at,
+                        "is_renewal": True, "natural_items_count": natural_items_count,
+                    },
+                    "$unset": {"decided_at": "", "expired_reason": "", "restored_at": "", "review": "", "keywords": ""},
+                    "$inc": {"revision": 1},
+                },
+            )
+            if reopened.modified_count:
+                created += 1
+                continue
         document = {"topic_id": topic_id, "query": query, "status": "PENDING", "topic_name": topic_name, "coherence": coherence,
-                    "created_by_run_id": run_id, "created_at": created_at, "revision": 0}
+                    "created_by_run_id": run_id, "namespace": namespace, "created_at": created_at, "revision": 0,
+                    "is_renewal": is_renewal}
+        if natural_items_count is not None:
+            document["natural_items_count"] = natural_items_count
         try:
-            result = db[KEYWORD_PROPOSALS].update_one({"_id": proposal_id(query)}, {"$setOnInsert": document}, upsert=True)
+            result = db[KEYWORD_PROPOSALS].update_one({"_id": pid}, {"$setOnInsert": document}, upsert=True)
         except DuplicateKeyError:
             # A concurrent writer inserted the same query between the match and the insert; it already exists.
             continue
@@ -170,7 +260,43 @@ class EligibleDocument:
     keyword_tokens: str | None = None
 
 
-def eligible_documents(db: Database, *, version: str, start: datetime, end: datetime) -> list[EligibleDocument]:
+def population_filter(db: Database, *, version: str, start: datetime, end: datetime,
+                      sources: Sequence[str] | None, seed_only: bool) -> tuple[dict, dict[str, int]]:
+    """Build document filters and exclusion counters for a retrospective corpus population.
+
+    Args:
+        db: Processor database.
+        version: Preprocessing version.
+        start: Start of the publication window.
+        end: Evaluation time bounding publication dates; discovery uses all stored evidence.
+        sources: Allowed platforms, or None for all.
+        seed_only: Require at least one seed observation; mixed discovery remains eligible.
+
+    Returns:
+        Additional document query and sequential source/discovery exclusion counts.
+    """
+
+    counts = {"documents_excluded_source": 0, "documents_excluded_discovery": 0}
+    if sources is None and not seed_only:
+        return {}, counts
+    window = {"preprocessing_version": version, "published_at": {"$gte": start, "$lte": end}}
+    selected = {} if sources is None else {"source": {"$in": list(sources)}}
+    before = db[DOCUMENTS].count_documents(window)
+    after_sources = db[DOCUMENTS].count_documents({**window, **selected}) if sources is not None else before
+    counts["documents_excluded_source"] = before - after_sources
+    if seed_only:
+        observed = {"discovery.scope": "seed", **selected}
+        rows = db[OBSERVATIONS].aggregate([
+            {"$match": observed},
+            {"$group": {"_id": "$content_item_id"}},
+        ])
+        selected["content_item_id"] = {"$in": [row["_id"] for row in rows]}
+        counts["documents_excluded_discovery"] = after_sources - db[DOCUMENTS].count_documents({**window, **selected})
+    return selected, counts
+
+
+def eligible_documents(db: Database, *, version: str, start: datetime, end: datetime,
+                       population: dict | None = None) -> list[EligibleDocument]:
     """Return documents of one version published in `[start, end]` without excluding flags, ordered by ID.
 
     Args:
@@ -178,6 +304,7 @@ def eligible_documents(db: Database, *, version: str, start: datetime, end: date
         version: Preprocessing version.
         start: Earliest publication time (T - cluster window).
         end: Evaluation time T.
+        population: Additional source and discovery population query, or None for all.
 
     Returns:
         Eligible documents; older or junk-flagged documents stay stored but are excluded.
@@ -186,14 +313,15 @@ def eligible_documents(db: Database, *, version: str, start: datetime, end: date
     # `$ne: True` keeps documents built before a flag existed eligible for that flag.
     flags = {f"flags.{name}": {"$ne": True} for name in EXCLUDING_FLAGS}
     cursor = db[DOCUMENTS].find(
-        {"preprocessing_version": version, **flags, "published_at": {"$gte": start, "$lte": end}},
+        {"preprocessing_version": version, **flags, "published_at": {"$gte": start, "$lte": end}, **(population or {})},
         projection={"content_item_id": 1, "source": 1, "published_at": 1, "analysis_text": 1},
     ).sort("_id", ASCENDING)
     return [EligibleDocument(row["_id"], row["content_item_id"], row["source"], row["published_at"], row["analysis_text"])
             for row in cursor]
 
 
-def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: datetime) -> dict[str, int]:
+def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: datetime,
+                         population: dict | None = None) -> dict[str, int]:
     """Count documents of the window that each excluding flag removes (a document can carry several flags).
 
     Args:
@@ -201,6 +329,7 @@ def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: da
         version: Preprocessing version.
         start: Earliest publication time (T - cluster window).
         end: Evaluation time T.
+        population: Additional source and discovery population query, or None for all.
 
     Returns:
         Count per flag name, including zeros.
@@ -208,7 +337,7 @@ def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: da
 
     group = {"_id": None, **{name: {"$sum": {"$cond": [{"$eq": [f"$flags.{name}", True]}, 1, 0]}} for name in EXCLUDING_FLAGS}}
     rows = list(db[DOCUMENTS].aggregate([
-        {"$match": {"preprocessing_version": version, "published_at": {"$gte": start, "$lte": end}}},
+        {"$match": {"preprocessing_version": version, "published_at": {"$gte": start, "$lte": end}, **(population or {})}},
         {"$group": group},
     ]))
     return {name: int(rows[0][name]) if rows else 0 for name in EXCLUDING_FLAGS}
@@ -613,3 +742,40 @@ def collection_start(db: Database) -> datetime | None:
     if isinstance(value, str):
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     return value
+
+
+def population_collection_start(db: Database, *, sources: Sequence[str] | None, seed_only: bool) -> datetime | None:
+    """Return earliest valid observation of the filtered sources/discovery in the stored corpus.
+
+    Args:
+        db: Processor database.
+        sources: Allowed platforms, or None for all; history outside the cluster window counts.
+        seed_only: Count only seed evidence when seed discovery defines the population.
+
+    Returns:
+        Earliest qualifying observation, or None when coverage is unavailable.
+    """
+
+    match = {} if sources is None else {"source": {"$in": list(sources)}}
+    if seed_only:
+        match["discovery.scope"] = "seed"
+    rows = list(db[OBSERVATIONS].aggregate([
+        {"$match": match},
+        {"$set": {"_observed_at": {"$convert": {"input": "$collected_at", "to": "date", "onError": None, "onNull": None}}}},
+        {"$match": {"_observed_at": {"$ne": None}}},
+        {"$group": {"_id": None, "start": {"$min": "$_observed_at"}}},
+    ]))
+    return rows[0]["start"] if rows else None
+
+
+def write_run_cluster_map(db: Database, artifact: dict) -> None:
+    """Replace a display artifact idempotently by run ID.
+
+    Args:
+        db: Processor database.
+        artifact: Complete map with `_id` equal to `run_id`.
+
+    Raises:
+        pymongo.errors.PyMongoError: The write could not be completed.
+    """
+    db[RUN_CLUSTER_MAPS].replace_one({"_id": artifact["run_id"]}, artifact, upsert=True)

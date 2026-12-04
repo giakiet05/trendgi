@@ -1,0 +1,1386 @@
+{
+  "name": "flat-mcs50-s43",
+  "namespace": null,
+  "labeled_set": "trend-labels-20261127",
+  "parameters": {
+    "first": {
+      "baseline_windows": 12,
+      "burst_alpha": 0.01,
+      "burst_mode": "off",
+      "burst_window_hours": 48,
+      "cluster_selection_method": null,
+      "cluster_window_hours": 168,
+      "compose_recipe": "v3",
+      "coverage_start": "2026-10-20T00:00:00Z",
+      "detection.baseline_days": 3,
+      "detection.baseline_mode": "share",
+      "detection.container_min_probability": 0.7,
+      "detection.container_min_streak": 2,
+      "detection.container_rule": "latest",
+      "detection.general_end_analyses": 2,
+      "detection.general_scope": "block",
+      "detection.general_z_threshold": 10.0,
+      "detection.min_baseline_total": 50,
+      "detection.min_channels": 3,
+      "detection.min_items": 10,
+      "detection.windows_hours": [],
+      "detection.z_threshold": 6.0,
+      "embedding_profile": null,
+      "keyword_review_mode": "MANUAL",
+      "lifecycle.candidate_max_hours": 24,
+      "lifecycle.change_ratio": 1.5,
+      "lifecycle.dip_ratio": 0.67,
+      "lifecycle.end_factor": 2.0,
+      "lifecycle.end_peak_fraction": 0.15,
+      "lifecycle.falling_windows_to_end": 2,
+      "lifecycle.min_channels_spread": 3,
+      "lifecycle.min_items_enough_data": 10,
+      "lifecycle.mode": "v2",
+      "lifecycle.revive_days": 7,
+      "lifecycle.rise_ratio": 1.5,
+      "lifecycle.stable_observations": 3,
+      "max_item_age_hours": 720,
+      "min_cluster_size": 50,
+      "min_samples": 5,
+      "query_relevance_min": 0.21,
+      "reduction": null,
+      "score.k_b": 2.0,
+      "score.k_e": null,
+      "score.k_v": 2.0,
+      "score.n_star": 10.0,
+      "score.rho": 0.5,
+      "score.w_b": 0.4,
+      "score.w_c": null,
+      "score.w_e": null,
+      "score.w_s": 0.3,
+      "score.w_v": 0.3,
+      "seed": 43,
+      "topic_guard_min_items": 30,
+      "topic_guard_min_share": 0.3,
+      "topic_join_min_cos": 0.4,
+      "topic_join_min_overlap": 0.5,
+      "topic_match_min_overlap": 0.2,
+      "topic_match_mode": "shared_items",
+      "topic_match_threshold": 0.75,
+      "topic_namespace": "flat-mcs50-s43",
+      "trend_window_hours": 6,
+      "umap_components": 5,
+      "umap_neighbors": 10
+    },
+    "changed": {}
+  },
+  "parameter_overrides": {},
+  "preprocessing_versions": [
+    "v3"
+  ],
+  "runs": 59,
+  "first_evaluated_at": "2026-10-20T17:00:00Z",
+  "last_evaluated_at": "2026-11-04T05:00:00Z",
+  "labels": {
+    "documents": 68028,
+    "unsure_dropped": 538,
+    "by_label": {
+      "a2_prison_escape": 155,
+      "bigbang": 3754,
+      "binance_hack": 156,
+      "california_fitness": 641,
+      "ecco": 40,
+      "france_unrest": 1035,
+      "halloween": 1100,
+      "iphone_duo": 1185,
+      "laos_na_visit": 64,
+      "noise": 54034,
+      "olympia": 1336,
+      "organ_donation": 3184,
+      "quan_nha_haha": 399,
+      "shark_binh_trial": 222,
+      "us_midterms": 185
+    }
+  },
+  "pairs": 473497,
+  "detection_measured": false,
+  "expectations_met": {
+    "met": 34,
+    "checked": 42,
+    "percent": 80.95,
+    "labels_all_met": 7
+  },
+  "false_positives": {
+    "count": null,
+    "unknown": null,
+    "trends": null
+  },
+  "partition": {
+    "pairs": 206023,
+    "ari": 0.6865,
+    "nmi": 0.8024
+  },
+  "trends_by_label": {
+    "organ_donation": {
+      "pairs": 43245,
+      "main_topic": "754f9f0b-0de0-5275-918a-9d8cb39681d7",
+      "coverage": 0.9172,
+      "purity": 0.9264,
+      "fragments": 1,
+      "clustered_share": 0.9385,
+      "onset": "2026-10-21T11:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.7",
+          "value": 0.9172,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.9264,
+          "met": true
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 3,
+      "checked": 3,
+      "all_met": true
+    },
+    "iphone_duo": {
+      "pairs": 22141,
+      "main_topic": "6672a0ab-3718-5f03-a31e-c04fd8b71881",
+      "coverage": 0.9367,
+      "purity": 0.749,
+      "fragments": 1,
+      "clustered_share": 0.9594,
+      "onset": "2026-10-21T11:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.7",
+          "value": 0.9367,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.749,
+          "met": true
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 3,
+      "checked": 3,
+      "all_met": true
+    },
+    "bigbang": {
+      "pairs": 66683,
+      "main_topic": "66569495-1529-514f-ae79-d88fe2e3e55e",
+      "coverage": 0.6011,
+      "purity": 0.863,
+      "fragments": 1,
+      "clustered_share": 0.8014,
+      "onset": "2026-10-24T05:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.6011,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.8",
+          "value": 0.863,
+          "met": true
+        },
+        {
+          "check": "fragments",
+          "target": "<= 3",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 12h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 3,
+      "checked": 3,
+      "all_met": true
+    },
+    "california_fitness": {
+      "pairs": 10890,
+      "main_topic": "c6744542-1234-51f5-808f-23dd830db0f1",
+      "coverage": 0.8474,
+      "purity": 0.7093,
+      "fragments": 1,
+      "clustered_share": 0.8736,
+      "onset": "2026-10-23T17:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.5",
+          "value": 0.8474,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.6",
+          "value": 0.7093,
+          "met": true
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "opened before 2026-11-03T17:00:00Z",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 3,
+      "checked": 3,
+      "all_met": true
+    },
+    "halloween": {
+      "pairs": 15904,
+      "main_topic": "2ac63461-e839-5147-b569-efc588605b54",
+      "coverage": 0.9332,
+      "purity": 0.8767,
+      "fragments": 1,
+      "clustered_share": 0.9479,
+      "onset": "2026-10-30T11:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.7",
+          "value": 0.9332,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.8767,
+          "met": true
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 3,
+      "checked": 3,
+      "all_met": true
+    },
+    "olympia": {
+      "pairs": 14655,
+      "main_topic": "9ba7e30d-07e5-5d5a-a227-4228379e7a39",
+      "coverage": 0.9508,
+      "purity": 0.8047,
+      "fragments": 1,
+      "clustered_share": 0.9761,
+      "onset": "2026-10-31T23:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.7",
+          "value": 0.9508,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.8047,
+          "met": true
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 3,
+      "checked": 3,
+      "all_met": true
+    },
+    "a2_prison_escape": {
+      "pairs": 1723,
+      "main_topic": "cf1446bb-1aec-51b7-93d7-15109a948a7d",
+      "coverage": 0.9095,
+      "purity": 0.1165,
+      "fragments": 1,
+      "clustered_share": 0.9246,
+      "onset": "2026-10-20T17:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.9095,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.1165,
+          "met": false
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 2,
+      "checked": 3,
+      "all_met": false
+    },
+    "us_midterms": {
+      "pairs": 1040,
+      "main_topic": "001df7ef-490b-51fe-8f76-0d6c837548fb",
+      "coverage": 0.8144,
+      "purity": 0.0766,
+      "fragments": 1,
+      "clustered_share": 0.9587,
+      "onset": "2026-11-02T17:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.8144,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.0766,
+          "met": false
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 2,
+      "checked": 3,
+      "all_met": false
+    },
+    "laos_na_visit": {
+      "pairs": 205,
+      "main_topic": "446e9633-c9ad-5918-98cc-118d567de3b2",
+      "coverage": 0.8439,
+      "purity": 0.3295,
+      "fragments": 1,
+      "clustered_share": 0.9659,
+      "onset": "2026-11-02T17:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.8439,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.3295,
+          "met": false
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 2,
+      "checked": 3,
+      "all_met": false
+    },
+    "shark_binh_trial": {
+      "pairs": 3287,
+      "main_topic": "cf1446bb-1aec-51b7-93d7-15109a948a7d",
+      "coverage": 0.8871,
+      "purity": 0.2167,
+      "fragments": 1,
+      "clustered_share": 0.9261,
+      "onset": "2026-10-25T17:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.8871,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.2167,
+          "met": false
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 2,
+      "checked": 3,
+      "all_met": false
+    },
+    "quan_nha_haha": {
+      "pairs": 6816,
+      "main_topic": "6124ede6-dbd8-5809-9d73-0f3fd14eee64",
+      "coverage": 0.4343,
+      "purity": 0.3443,
+      "fragments": 2,
+      "clustered_share": 0.9005,
+      "onset": "2026-10-21T17:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.4343,
+          "met": false
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.3443,
+          "met": false
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 2,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 24h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 1,
+      "checked": 3,
+      "all_met": false
+    },
+    "ecco": {
+      "pairs": 166,
+      "main_topic": "17342da5-e520-5a81-a485-40cb39d6b903",
+      "coverage": 0.9518,
+      "purity": 0.0337,
+      "fragments": 1,
+      "clustered_share": 1.0,
+      "onset": "2026-11-01T17:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.9518,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.6",
+          "value": 0.0337,
+          "met": false
+        },
+        {
+          "check": "fragments",
+          "target": "<= 1",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 12h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 2,
+      "checked": 3,
+      "all_met": false
+    },
+    "binance_hack": {
+      "pairs": 2184,
+      "main_topic": "70a18331-c915-5da6-bafe-1b369762c724",
+      "coverage": 0.918,
+      "purity": 0.2188,
+      "fragments": 1,
+      "clustered_share": 0.9643,
+      "onset": "2026-10-29T17:00:00Z",
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.918,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.6",
+          "value": 0.2188,
+          "met": false
+        },
+        {
+          "check": "fragments",
+          "target": "<= 1",
+          "value": 1,
+          "met": true
+        },
+        {
+          "check": "detection",
+          "target": "delay <= 12h",
+          "value": null,
+          "met": null
+        }
+      ],
+      "met": 2,
+      "checked": 3,
+      "all_met": false
+    },
+    "france_unrest": {
+      "pairs": 17084,
+      "main_topic": "cf4b1def-625a-55be-91db-18e3526af67f",
+      "coverage": 0.9366,
+      "purity": 0.8193,
+      "fragments": 1,
+      "clustered_share": 0.9595,
+      "onset": null,
+      "detection": {
+        "detected": false,
+        "trend_id": null,
+        "opened_at": null,
+        "delay_hours": null
+      },
+      "checks": [
+        {
+          "check": "coverage",
+          "target": ">= 0.6",
+          "value": 0.9366,
+          "met": true
+        },
+        {
+          "check": "purity",
+          "target": ">= 0.7",
+          "value": 0.8193,
+          "met": true
+        },
+        {
+          "check": "fragments",
+          "target": "<= 2",
+          "value": 1,
+          "met": true
+        }
+      ],
+      "met": 3,
+      "checked": 3,
+      "all_met": true
+    }
+  },
+  "stored_trends": [],
+  "per_run": [
+    {
+      "run_id": "01a235dd-7400-7543-82c8-d2ef574595df",
+      "evaluated_at": "2026-10-20T17:00:00Z",
+      "population": 3169,
+      "unsure_dropped": 26,
+      "unclustered": 502,
+      "trend_documents": 643,
+      "trend_unclustered": 82,
+      "ari": 0.8504,
+      "nmi": 0.7941
+    },
+    {
+      "run_id": "01a235dd-df81-7710-a0b8-3748a0453582",
+      "evaluated_at": "2026-10-20T23:00:00Z",
+      "population": 3172,
+      "unsure_dropped": 26,
+      "unclustered": 442,
+      "trend_documents": 650,
+      "trend_unclustered": 87,
+      "ari": 0.8427,
+      "nmi": 0.7748
+    },
+    {
+      "run_id": "01a235dd-eaca-75e5-b630-bd6959b3a381",
+      "evaluated_at": "2026-10-21T05:00:00Z",
+      "population": 3277,
+      "unsure_dropped": 27,
+      "unclustered": 578,
+      "trend_documents": 678,
+      "trend_unclustered": 79,
+      "ari": 0.8513,
+      "nmi": 0.8046
+    },
+    {
+      "run_id": "01a235dd-f8b2-711c-a008-164a6c49daf0",
+      "evaluated_at": "2026-10-21T11:00:00Z",
+      "population": 3355,
+      "unsure_dropped": 28,
+      "unclustered": 660,
+      "trend_documents": 708,
+      "trend_unclustered": 72,
+      "ari": 0.8923,
+      "nmi": 0.8419
+    },
+    {
+      "run_id": "01a235de-07a6-7452-9480-016f2cd101bd",
+      "evaluated_at": "2026-10-21T17:00:00Z",
+      "population": 3453,
+      "unsure_dropped": 29,
+      "unclustered": 625,
+      "trend_documents": 762,
+      "trend_unclustered": 94,
+      "ari": 0.8432,
+      "nmi": 0.8252
+    },
+    {
+      "run_id": "01a235de-17b3-7111-89ba-9592288ae544",
+      "evaluated_at": "2026-10-21T23:00:00Z",
+      "population": 3526,
+      "unsure_dropped": 32,
+      "unclustered": 609,
+      "trend_documents": 812,
+      "trend_unclustered": 111,
+      "ari": 0.8338,
+      "nmi": 0.8157
+    },
+    {
+      "run_id": "01a235de-2785-70c0-a9dd-8cdbc0cb1ed5",
+      "evaluated_at": "2026-10-22T05:00:00Z",
+      "population": 3764,
+      "unsure_dropped": 36,
+      "unclustered": 661,
+      "trend_documents": 947,
+      "trend_unclustered": 118,
+      "ari": 0.8513,
+      "nmi": 0.8403
+    },
+    {
+      "run_id": "01a235de-356b-7569-8255-bb2d0002634b",
+      "evaluated_at": "2026-10-22T11:00:00Z",
+      "population": 4004,
+      "unsure_dropped": 47,
+      "unclustered": 828,
+      "trend_documents": 1066,
+      "trend_unclustered": 101,
+      "ari": 0.8897,
+      "nmi": 0.8643
+    },
+    {
+      "run_id": "01a235de-4338-74b8-b9df-3499b31c62fb",
+      "evaluated_at": "2026-10-22T17:00:00Z",
+      "population": 4165,
+      "unsure_dropped": 51,
+      "unclustered": 790,
+      "trend_documents": 1174,
+      "trend_unclustered": 80,
+      "ari": 0.8983,
+      "nmi": 0.8816
+    },
+    {
+      "run_id": "01a235de-571c-71d0-9a66-556ba4f921c9",
+      "evaluated_at": "2026-10-22T23:00:00Z",
+      "population": 4226,
+      "unsure_dropped": 52,
+      "unclustered": 815,
+      "trend_documents": 1212,
+      "trend_unclustered": 81,
+      "ari": 0.8997,
+      "nmi": 0.8819
+    },
+    {
+      "run_id": "01a235de-6ad8-71fe-bd0f-741f9d72644a",
+      "evaluated_at": "2026-10-23T05:00:00Z",
+      "population": 4402,
+      "unsure_dropped": 55,
+      "unclustered": 814,
+      "trend_documents": 1321,
+      "trend_unclustered": 75,
+      "ari": 0.8962,
+      "nmi": 0.8873
+    },
+    {
+      "run_id": "01a235de-7eb4-71d7-8516-31c20a35b9df",
+      "evaluated_at": "2026-10-23T11:00:00Z",
+      "population": 4701,
+      "unsure_dropped": 57,
+      "unclustered": 695,
+      "trend_documents": 1481,
+      "trend_unclustered": 98,
+      "ari": 0.8823,
+      "nmi": 0.8768
+    },
+    {
+      "run_id": "01a235de-95af-7062-a203-f25f0e6831a7",
+      "evaluated_at": "2026-10-23T17:00:00Z",
+      "population": 4912,
+      "unsure_dropped": 61,
+      "unclustered": 890,
+      "trend_documents": 1651,
+      "trend_unclustered": 141,
+      "ari": 0.8719,
+      "nmi": 0.8576
+    },
+    {
+      "run_id": "01a235de-b007-777b-a033-9f2cf8779e20",
+      "evaluated_at": "2026-10-23T23:00:00Z",
+      "population": 4961,
+      "unsure_dropped": 61,
+      "unclustered": 889,
+      "trend_documents": 1677,
+      "trend_unclustered": 175,
+      "ari": 0.8487,
+      "nmi": 0.8461
+    },
+    {
+      "run_id": "01a235de-c819-75b5-be21-41e69e422f12",
+      "evaluated_at": "2026-10-24T05:00:00Z",
+      "population": 5138,
+      "unsure_dropped": 66,
+      "unclustered": 1028,
+      "trend_documents": 1792,
+      "trend_unclustered": 238,
+      "ari": 0.8215,
+      "nmi": 0.8394
+    },
+    {
+      "run_id": "01a235de-df70-7082-9731-a8e81cdeff68",
+      "evaluated_at": "2026-10-24T11:00:00Z",
+      "population": 5419,
+      "unsure_dropped": 71,
+      "unclustered": 1037,
+      "trend_documents": 2004,
+      "trend_unclustered": 111,
+      "ari": 0.9195,
+      "nmi": 0.8857
+    },
+    {
+      "run_id": "01a235de-f8a2-718b-8760-7dc327876ae9",
+      "evaluated_at": "2026-10-24T17:00:00Z",
+      "population": 5931,
+      "unsure_dropped": 86,
+      "unclustered": 965,
+      "trend_documents": 2456,
+      "trend_unclustered": 196,
+      "ari": 0.6267,
+      "nmi": 0.7795
+    },
+    {
+      "run_id": "01a235df-14fb-7201-be51-8a49c8068375",
+      "evaluated_at": "2026-10-24T23:00:00Z",
+      "population": 6082,
+      "unsure_dropped": 84,
+      "unclustered": 1063,
+      "trend_documents": 2578,
+      "trend_unclustered": 237,
+      "ari": 0.5827,
+      "nmi": 0.7553
+    },
+    {
+      "run_id": "01a235df-2a8e-7279-b926-71c8a598b2e0",
+      "evaluated_at": "2026-10-25T05:00:00Z",
+      "population": 6368,
+      "unsure_dropped": 89,
+      "unclustered": 1159,
+      "trend_documents": 2773,
+      "trend_unclustered": 302,
+      "ari": 0.5444,
+      "nmi": 0.7569
+    },
+    {
+      "run_id": "01a235df-47a8-76d7-be27-658bbdcb1e16",
+      "evaluated_at": "2026-10-25T11:00:00Z",
+      "population": 6621,
+      "unsure_dropped": 88,
+      "unclustered": 1169,
+      "trend_documents": 2967,
+      "trend_unclustered": 270,
+      "ari": 0.5269,
+      "nmi": 0.7649
+    },
+    {
+      "run_id": "01a235df-5f69-7641-bbf7-dc99a119fa17",
+      "evaluated_at": "2026-10-25T17:00:00Z",
+      "population": 6837,
+      "unsure_dropped": 93,
+      "unclustered": 1070,
+      "trend_documents": 3154,
+      "trend_unclustered": 287,
+      "ari": 0.4935,
+      "nmi": 0.7572
+    },
+    {
+      "run_id": "01a235df-7e2b-764b-ae00-a56a48fc6254",
+      "evaluated_at": "2026-10-25T23:00:00Z",
+      "population": 6939,
+      "unsure_dropped": 94,
+      "unclustered": 1280,
+      "trend_documents": 3227,
+      "trend_unclustered": 336,
+      "ari": 0.4659,
+      "nmi": 0.7391
+    },
+    {
+      "run_id": "01a235df-9bf3-72b0-a461-6d6ee7d5b9d3",
+      "evaluated_at": "2026-10-26T05:00:00Z",
+      "population": 7200,
+      "unsure_dropped": 97,
+      "unclustered": 1481,
+      "trend_documents": 3393,
+      "trend_unclustered": 428,
+      "ari": 0.457,
+      "nmi": 0.7393
+    },
+    {
+      "run_id": "01a235df-b3dd-777a-ad69-aac20632692c",
+      "evaluated_at": "2026-10-26T11:00:00Z",
+      "population": 7490,
+      "unsure_dropped": 102,
+      "unclustered": 1307,
+      "trend_documents": 3538,
+      "trend_unclustered": 464,
+      "ari": 0.47,
+      "nmi": 0.7554
+    },
+    {
+      "run_id": "01a235df-cba8-76f4-8955-931f94bdef38",
+      "evaluated_at": "2026-10-26T17:00:00Z",
+      "population": 7699,
+      "unsure_dropped": 108,
+      "unclustered": 1595,
+      "trend_documents": 3678,
+      "trend_unclustered": 531,
+      "ari": 0.4455,
+      "nmi": 0.7331
+    },
+    {
+      "run_id": "01a235df-eb39-72aa-aa44-548467e43f03",
+      "evaluated_at": "2026-10-26T23:00:00Z",
+      "population": 7760,
+      "unsure_dropped": 110,
+      "unclustered": 1281,
+      "trend_documents": 3698,
+      "trend_unclustered": 390,
+      "ari": 0.467,
+      "nmi": 0.7554
+    },
+    {
+      "run_id": "01a235e0-0366-7452-bf1b-b1fb0c473d70",
+      "evaluated_at": "2026-10-27T05:00:00Z",
+      "population": 8041,
+      "unsure_dropped": 115,
+      "unclustered": 1495,
+      "trend_documents": 3819,
+      "trend_unclustered": 528,
+      "ari": 0.4495,
+      "nmi": 0.7328
+    },
+    {
+      "run_id": "01a235e0-1dab-7243-a392-3734deb951a5",
+      "evaluated_at": "2026-10-27T11:00:00Z",
+      "population": 8350,
+      "unsure_dropped": 120,
+      "unclustered": 1440,
+      "trend_documents": 3948,
+      "trend_unclustered": 629,
+      "ari": 0.4508,
+      "nmi": 0.7341
+    },
+    {
+      "run_id": "01a235e0-4280-769a-9e6e-d5e3bf3776c3",
+      "evaluated_at": "2026-10-27T17:00:00Z",
+      "population": 8564,
+      "unsure_dropped": 124,
+      "unclustered": 1422,
+      "trend_documents": 4073,
+      "trend_unclustered": 652,
+      "ari": 0.471,
+      "nmi": 0.7485
+    },
+    {
+      "run_id": "01a235e0-66ff-77d1-852d-006286bd878b",
+      "evaluated_at": "2026-10-27T23:00:00Z",
+      "population": 8620,
+      "unsure_dropped": 124,
+      "unclustered": 1533,
+      "trend_documents": 4100,
+      "trend_unclustered": 600,
+      "ari": 0.477,
+      "nmi": 0.7558
+    },
+    {
+      "run_id": "01a235e0-89ea-73fa-a03e-3d92a8f047a3",
+      "evaluated_at": "2026-10-28T05:00:00Z",
+      "population": 8797,
+      "unsure_dropped": 127,
+      "unclustered": 1578,
+      "trend_documents": 4181,
+      "trend_unclustered": 507,
+      "ari": 0.4699,
+      "nmi": 0.7492
+    },
+    {
+      "run_id": "01a235e0-aed0-705d-943e-403d1165b535",
+      "evaluated_at": "2026-10-28T11:00:00Z",
+      "population": 9137,
+      "unsure_dropped": 133,
+      "unclustered": 1556,
+      "trend_documents": 4362,
+      "trend_unclustered": 471,
+      "ari": 0.48,
+      "nmi": 0.753
+    },
+    {
+      "run_id": "01a235e0-d486-70a7-9bd0-acbe2b34b530",
+      "evaluated_at": "2026-10-28T17:00:00Z",
+      "population": 9337,
+      "unsure_dropped": 135,
+      "unclustered": 1578,
+      "trend_documents": 4472,
+      "trend_unclustered": 694,
+      "ari": 0.4653,
+      "nmi": 0.7397
+    },
+    {
+      "run_id": "01a235e0-f983-74ff-ae4b-ce3fd1b2a383",
+      "evaluated_at": "2026-10-28T23:00:00Z",
+      "population": 9341,
+      "unsure_dropped": 132,
+      "unclustered": 1356,
+      "trend_documents": 4457,
+      "trend_unclustered": 252,
+      "ari": 0.9175,
+      "nmi": 0.8883
+    },
+    {
+      "run_id": "01a235e1-1ff9-743e-b17d-b6a9b8bda04f",
+      "evaluated_at": "2026-10-29T05:00:00Z",
+      "population": 9423,
+      "unsure_dropped": 131,
+      "unclustered": 1105,
+      "trend_documents": 4427,
+      "trend_unclustered": 236,
+      "ari": 0.9135,
+      "nmi": 0.8818
+    },
+    {
+      "run_id": "01a235e1-49e3-7400-9fb7-fcdfa9ef0b5d",
+      "evaluated_at": "2026-10-29T11:00:00Z",
+      "population": 9509,
+      "unsure_dropped": 124,
+      "unclustered": 1841,
+      "trend_documents": 4427,
+      "trend_unclustered": 720,
+      "ari": 0.7084,
+      "nmi": 0.8259
+    },
+    {
+      "run_id": "01a235e1-70cc-7174-976d-85af14f939bf",
+      "evaluated_at": "2026-10-29T17:00:00Z",
+      "population": 9620,
+      "unsure_dropped": 129,
+      "unclustered": 1540,
+      "trend_documents": 4471,
+      "trend_unclustered": 630,
+      "ari": 0.712,
+      "nmi": 0.8167
+    },
+    {
+      "run_id": "01a235e1-9aa6-7710-abcd-1cd5134461cc",
+      "evaluated_at": "2026-10-29T23:00:00Z",
+      "population": 9622,
+      "unsure_dropped": 128,
+      "unclustered": 1207,
+      "trend_documents": 4460,
+      "trend_unclustered": 330,
+      "ari": 0.8715,
+      "nmi": 0.8729
+    },
+    {
+      "run_id": "01a235e1-c5ab-74a2-ad1b-259398a68cab",
+      "evaluated_at": "2026-10-30T05:00:00Z",
+      "population": 9765,
+      "unsure_dropped": 130,
+      "unclustered": 1324,
+      "trend_documents": 4502,
+      "trend_unclustered": 298,
+      "ari": 0.8924,
+      "nmi": 0.8843
+    },
+    {
+      "run_id": "01a235e1-f000-76fa-b772-e66c80eceae1",
+      "evaluated_at": "2026-10-30T11:00:00Z",
+      "population": 9841,
+      "unsure_dropped": 139,
+      "unclustered": 1867,
+      "trend_documents": 4493,
+      "trend_unclustered": 847,
+      "ari": 0.6635,
+      "nmi": 0.8254
+    },
+    {
+      "run_id": "01a235e2-0f91-7021-ad80-7dff939b67cb",
+      "evaluated_at": "2026-10-30T17:00:00Z",
+      "population": 10008,
+      "unsure_dropped": 148,
+      "unclustered": 1968,
+      "trend_documents": 4557,
+      "trend_unclustered": 698,
+      "ari": 0.6753,
+      "nmi": 0.8269
+    },
+    {
+      "run_id": "01a235e2-4279-7171-bc07-9a277e6feb8a",
+      "evaluated_at": "2026-10-30T23:00:00Z",
+      "population": 10028,
+      "unsure_dropped": 149,
+      "unclustered": 1934,
+      "trend_documents": 4567,
+      "trend_unclustered": 597,
+      "ari": 0.7423,
+      "nmi": 0.8422
+    },
+    {
+      "run_id": "01a235e2-708d-7432-8f05-b7c8738c9acc",
+      "evaluated_at": "2026-10-31T05:00:00Z",
+      "population": 10193,
+      "unsure_dropped": 153,
+      "unclustered": 1919,
+      "trend_documents": 4606,
+      "trend_unclustered": 639,
+      "ari": 0.7071,
+      "nmi": 0.8321
+    },
+    {
+      "run_id": "01a235e2-8ee8-719d-86d1-674e192bc5a2",
+      "evaluated_at": "2026-10-31T11:00:00Z",
+      "population": 10287,
+      "unsure_dropped": 152,
+      "unclustered": 1335,
+      "trend_documents": 4585,
+      "trend_unclustered": 259,
+      "ari": 0.9043,
+      "nmi": 0.89
+    },
+    {
+      "run_id": "01a235e2-bf1a-7127-afa2-f7207a2dc213",
+      "evaluated_at": "2026-10-31T17:00:00Z",
+      "population": 10207,
+      "unsure_dropped": 145,
+      "unclustered": 2011,
+      "trend_documents": 4409,
+      "trend_unclustered": 610,
+      "ari": 0.7464,
+      "nmi": 0.8577
+    },
+    {
+      "run_id": "01a235e2-effa-76af-bd96-9810574b2e21",
+      "evaluated_at": "2026-10-31T23:00:00Z",
+      "population": 10187,
+      "unsure_dropped": 146,
+      "unclustered": 1765,
+      "trend_documents": 4358,
+      "trend_unclustered": 434,
+      "ari": 0.7972,
+      "nmi": 0.8662
+    },
+    {
+      "run_id": "01a235e3-0dd5-7192-ae86-d04eb0275060",
+      "evaluated_at": "2026-11-01T05:00:00Z",
+      "population": 10536,
+      "unsure_dropped": 154,
+      "unclustered": 1619,
+      "trend_documents": 4600,
+      "trend_unclustered": 315,
+      "ari": 0.869,
+      "nmi": 0.8771
+    },
+    {
+      "run_id": "01a235e3-3f5f-73e3-9fe7-cb264b456961",
+      "evaluated_at": "2026-11-01T11:00:00Z",
+      "population": 10893,
+      "unsure_dropped": 169,
+      "unclustered": 1342,
+      "trend_documents": 4816,
+      "trend_unclustered": 225,
+      "ari": 0.9086,
+      "nmi": 0.8941
+    },
+    {
+      "run_id": "01a235e3-7361-775a-8864-42ae17fa6d42",
+      "evaluated_at": "2026-11-01T17:00:00Z",
+      "population": 11164,
+      "unsure_dropped": 180,
+      "unclustered": 1883,
+      "trend_documents": 4933,
+      "trend_unclustered": 436,
+      "ari": 0.8532,
+      "nmi": 0.8682
+    },
+    {
+      "run_id": "01a235e3-ab10-76fb-a6cf-24f1374638db",
+      "evaluated_at": "2026-11-01T23:00:00Z",
+      "population": 11155,
+      "unsure_dropped": 183,
+      "unclustered": 1721,
+      "trend_documents": 4921,
+      "trend_unclustered": 422,
+      "ari": 0.8592,
+      "nmi": 0.8676
+    },
+    {
+      "run_id": "01a235e3-e18c-72a6-874c-aad7f40a2ca0",
+      "evaluated_at": "2026-11-02T05:00:00Z",
+      "population": 11314,
+      "unsure_dropped": 193,
+      "unclustered": 2132,
+      "trend_documents": 5041,
+      "trend_unclustered": 497,
+      "ari": 0.8222,
+      "nmi": 0.8435
+    },
+    {
+      "run_id": "01a235e4-03db-7490-9248-00675146554b",
+      "evaluated_at": "2026-11-02T11:00:00Z",
+      "population": 11518,
+      "unsure_dropped": 196,
+      "unclustered": 1551,
+      "trend_documents": 5230,
+      "trend_unclustered": 386,
+      "ari": 0.8753,
+      "nmi": 0.8706
+    },
+    {
+      "run_id": "01a235e4-3b6f-7563-ac47-d830e6754ac3",
+      "evaluated_at": "2026-11-02T17:00:00Z",
+      "population": 11749,
+      "unsure_dropped": 199,
+      "unclustered": 1820,
+      "trend_documents": 5416,
+      "trend_unclustered": 394,
+      "ari": 0.8591,
+      "nmi": 0.8627
+    },
+    {
+      "run_id": "01a235e4-62d4-701e-a530-13fbaa40b0a1",
+      "evaluated_at": "2026-11-02T23:00:00Z",
+      "population": 11745,
+      "unsure_dropped": 199,
+      "unclustered": 1795,
+      "trend_documents": 5429,
+      "trend_unclustered": 433,
+      "ari": 0.846,
+      "nmi": 0.8536
+    },
+    {
+      "run_id": "01a235e4-993e-717b-ad65-8fdc7206c64d",
+      "evaluated_at": "2026-11-03T05:00:00Z",
+      "population": 11791,
+      "unsure_dropped": 207,
+      "unclustered": 1804,
+      "trend_documents": 5533,
+      "trend_unclustered": 372,
+      "ari": 0.8647,
+      "nmi": 0.8693
+    },
+    {
+      "run_id": "01a235e4-d2f5-71b6-9fcb-45b895ee3d32",
+      "evaluated_at": "2026-11-03T11:00:00Z",
+      "population": 11899,
+      "unsure_dropped": 207,
+      "unclustered": 2066,
+      "trend_documents": 5612,
+      "trend_unclustered": 435,
+      "ari": 0.8407,
+      "nmi": 0.8572
+    },
+    {
+      "run_id": "01a235e5-0ea4-7375-ade3-e84b66f5da13",
+      "evaluated_at": "2026-11-03T17:00:00Z",
+      "population": 12085,
+      "unsure_dropped": 210,
+      "unclustered": 1866,
+      "trend_documents": 5746,
+      "trend_unclustered": 474,
+      "ari": 0.8351,
+      "nmi": 0.859
+    },
+    {
+      "run_id": "01a235e5-355b-713a-a092-b26e2b3666b7",
+      "evaluated_at": "2026-11-03T23:00:00Z",
+      "population": 12098,
+      "unsure_dropped": 210,
+      "unclustered": 1968,
+      "trend_documents": 5741,
+      "trend_unclustered": 530,
+      "ari": 0.8168,
+      "nmi": 0.8574
+    },
+    {
+      "run_id": "01a235e5-6fcc-7020-8458-be75eb58040f",
+      "evaluated_at": "2026-11-04T05:00:00Z",
+      "population": 12102,
+      "unsure_dropped": 208,
+      "unclustered": 1961,
+      "trend_documents": 5691,
+      "trend_unclustered": 495,
+      "ari": 0.8534,
+      "nmi": 0.8651
+    }
+  ],
+  "thresholds": {
+    "x_points": 5,
+    "y_false_positives": 2
+  }
+}

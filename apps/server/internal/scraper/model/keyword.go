@@ -16,9 +16,14 @@ const (
 )
 
 // KeywordOrigin preserves provenance; TopicID is nil for user-created keywords.
+//
+// TopicName is the topic's name when the keyword was approved (plan v0.9 section 3.8): topics are renamed by
+// later analyses, while the keyword keeps the context it was approved in. Keywords approved before v0.9 have
+// no stored name; listing fills it from the topic's current name.
 type KeywordOrigin struct {
-	Type    KeywordOriginType `bson:"type"`
-	TopicID *string           `bson:"topic_id"`
+	Type      KeywordOriginType `bson:"type"`
+	TopicID   *string           `bson:"topic_id"`
+	TopicName *string           `bson:"topic_name,omitempty"`
 }
 
 // KeywordStopReason explains why the expiry sweep flagged or disabled a keyword.
@@ -35,6 +40,8 @@ const (
 	KeywordStopReplaced KeywordStopReason = "REPLACED"
 	// KeywordStopManual marks a keyword an admin turned off.
 	KeywordStopManual KeywordStopReason = "MANUAL"
+	// KeywordStopArchived marks a keyword an admin explicitly moved to the archive.
+	KeywordStopArchived KeywordStopReason = "ARCHIVED"
 )
 
 // ScraperKeyword is one normalized search query owned by a single source.
@@ -53,6 +60,8 @@ type ScraperKeyword struct {
 	ActivatedAt *time.Time `bson:"activated_at,omitempty"`
 	// ExpiresAt is an explicit end of life; for USER keywords it is the only expiry rule.
 	ExpiresAt *time.Time `bson:"expires_at,omitempty"`
+	// ArchivedAt marks when the keyword moved to the archive (plan v0.9 3.13); nil means active or manually disabled in the main list.
+	ArchivedAt *time.Time `bson:"archived_at,omitempty"`
 	// DisabledAt and DisabledReason record the sweep (or admin) turning the keyword off.
 	DisabledAt     *time.Time        `bson:"disabled_at,omitempty"`
 	DisabledReason KeywordStopReason `bson:"disabled_reason,omitempty"`
@@ -100,6 +109,7 @@ const (
 type KeywordListOptions struct {
 	IsActive   *bool
 	Origin     *KeywordOriginType
+	Archived   *bool
 	PageNumber int64
 	PageSize   int64
 	Sort       KeywordSort

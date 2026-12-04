@@ -45,6 +45,20 @@ func (r *fakeKeywordRepository) Replace(_ context.Context, source model.Source, 
 	return r.keyword, r.err
 }
 
+// Archive records source/ID and returns the configured keyword or error.
+func (r *fakeKeywordRepository) Archive(_ context.Context, source model.Source, id string, _ time.Time) (model.ScraperKeyword, error) {
+	r.calls++
+	r.source, r.id = source, id
+	return r.keyword, r.err
+}
+
+// Restore records source/ID and returns the configured keyword or error.
+func (r *fakeKeywordRepository) Restore(_ context.Context, source model.Source, id string, _ time.Time, _ *time.Duration) (model.ScraperKeyword, error) {
+	r.calls++
+	r.source, r.id = source, id
+	return r.keyword, r.err
+}
+
 // TestKeywordNormalization verifies Unicode length and canonical search queries.
 func TestKeywordNormalization(t *testing.T) {
 	for _, test := range []struct {
@@ -178,4 +192,94 @@ func newKeywordTestService(t *testing.T, repository KeywordRepository) *KeywordS
 		t.Fatal(err)
 	}
 	return service
+}
+
+// fakeTopicNames answers topic name lookups from a fixed map and records the requested IDs.
+type fakeTopicNames struct {
+	names     map[string]string
+	requested []string
+	err       error
+}
+
+// TopicNames returns the known names of the requested topics.
+func (f *fakeTopicNames) TopicNames(_ context.Context, topicIDs []string) (map[string]string, error) {
+	f.requested = append(f.requested, topicIDs...)
+	if f.err != nil {
+		return nil, f.err
+	}
+	found := map[string]string{}
+	for _, id := range topicIDs {
+		if name, ok := f.names[id]; ok {
+			found[id] = name
+		}
+	}
+	return found, nil
+}
+
+// TestListKeywordsFillsMissingTopicNames checks that stored names win, older TOPIC keywords get the
+// current name once per topic, and user keywords or unknown topics stay without a name.
+func TestListKeywordsFillsMissingTopicNames(t *testing.T) {
+	stored, old, gone := "Bão Yagi", "topic-old", "topic-gone"
+	storedID := "topic-stored"
+	repository := &fakeKeywordRepository{page: model.KeywordPage{Items: []model.ScraperKeyword{
+		{ID: "a", Origin: model.KeywordOrigin{Type: model.KeywordOriginTopic, TopicID: &storedID, TopicName: &stored}},
+		{ID: "b", Origin: model.KeywordOrigin{Type: model.KeywordOriginTopic, TopicID: &old}},
+		{ID: "c", Origin: model.KeywordOrigin{Type: model.KeywordOriginTopic, TopicID: &old}},
+		{ID: "d", Origin: model.KeywordOrigin{Type: model.KeywordOriginTopic, TopicID: &gone}},
+		{ID: "e", Origin: model.KeywordOrigin{Type: model.KeywordOriginUser}},
+	}, TotalItems: 5}}
+	topics := &fakeTopicNames{names: map[string]string{old: "Giá vàng", storedID: "Renamed later"}}
+	service := newKeywordTestService(t, repository).WithTopicNames(topics)
+	page, err := service.ListKeywords(context.Background(), model.SourceThreads, model.KeywordListOptions{PageNumber: 1, PageSize: 10, Sort: "query"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := func(i int) string {
+		if page.Items[i].Origin.TopicName == nil {
+			return "<nil>"
+		}
+		return *page.Items[i].Origin.TopicName
+	}
+	if got := []string{name(0), name(1), name(2), name(3), name(4)}; strings.Join(got, "|") != "Bão Yagi|Giá vàng|Giá vàng|<nil>|<nil>" {
+		t.Fatalf("topic names = %v", got)
+	}
+	if strings.Join(topics.requested, ",") != old+","+gone {
+		t.Fatalf("looked up %v, want only topics without a stored name, once each", topics.requested)
+	}
+}
+
+// TestListKeywordsReportsTopicNameFailure checks that a failed lookup fails the list instead of hiding names.
+func TestListKeywordsReportsTopicNameFailure(t *testing.T) {
+	topicID := "topic-1"
+	repository := &fakeKeywordRepository{page: model.KeywordPage{Items: []model.ScraperKeyword{
+		{ID: "a", Origin: model.KeywordOrigin{Type: model.KeywordOriginTopic, TopicID: &topicID}},
+	}, TotalItems: 1}}
+	service := newKeywordTestService(t, repository).WithTopicNames(&fakeTopicNames{err: model.ErrDatabaseUnavailable})
+	if _, err := service.ListKeywords(context.Background(), model.SourceThreads, model.KeywordListOptions{PageNumber: 1, PageSize: 10, Sort: "query"}); !errors.Is(err, model.ErrDatabaseUnavailable) {
+		t.Fatalf("err = %v, want database unavailable", err)
+	}
+}
+
+type fakeDefaultTTL struct{ hours *int }
+
+func (f fakeDefaultTTL) UserKeywordDefaultTTLHours(context.Context) (*int, error) { return f.hours, nil }
+
+// TestArchiveAndRestoreKeyword validates source/ID checks and forwards default TTL on restore.
+func TestArchiveAndRestoreKeyword(t *testing.T) {
+	id := "019c0000-0000-7000-8000-000000000001"
+	repository := &fakeKeywordRepository{keyword: model.ScraperKeyword{ID: id, Source: model.SourceThreads, Query: "a"}}
+	hours := 72
+	service := newKeywordTestService(t, repository).WithDefaultTTL(fakeDefaultTTL{hours: &hours})
+	if _, err := service.ArchiveKeyword(context.Background(), model.SourceThreads, id); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if _, err := service.RestoreKeyword(context.Background(), model.SourceThreads, id); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if _, err := service.RestoreKeyword(context.Background(), model.SourceNews, id); !errors.Is(err, model.ErrSourceCapabilityUnsupported) {
+		t.Fatalf("news restore = %v", err)
+	}
+	if _, err := service.ArchiveKeyword(context.Background(), model.SourceThreads, "bad-id"); !errors.Is(err, model.ErrInvalidKeywordID) {
+		t.Fatalf("invalid id archive = %v", err)
+	}
 }

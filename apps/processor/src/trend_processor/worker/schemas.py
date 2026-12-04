@@ -224,6 +224,9 @@ class ProcessingParameters(Closed):
     trend_window_hours: int = Field(ge=1, strict=True)
     baseline_windows: int = Field(ge=1, strict=True)
     coverage_start: datetime | None = None
+    analysis_mode: Literal["none", "topics_only", "full"] = "full"
+    data_sources: list[Literal["threads", "tiktok", "youtube", "news", "facebook"]] | None = None
+    discovery_scope: Literal["all", "seed_only"] = "all"
     min_cluster_size: int = Field(ge=2, strict=True)
     min_samples: int = Field(ge=1, strict=True)
     umap_neighbors: int = Field(ge=2, strict=True)
@@ -234,16 +237,27 @@ class ProcessingParameters(Closed):
     # "shared_items" (share of a cluster's content items that were the topic's members, v0.4 round 0b).
     topic_match_mode: Literal["centroid", "shared_items"] = "centroid"
     topic_match_min_overlap: float = Field(default=0.2, gt=0, le=1)
+    # Two-sided continuation floor (ADR-0042): a cluster carrying less than this share of a topic's previous
+    # members cannot inherit that topic's ID, stopping small events from hijacking container IDs; 0 disables it.
+    topic_match_min_topic_share: float = Field(default=0.0, ge=0, le=1)
     # shared_items only (v0.7 round 3): a cluster left over by the one-to-one pass joins the topic it split
     # from when at least this share of its items were the topic's members; 0 keeps matching one-to-one.
     topic_join_min_overlap: float = Field(default=0.0, ge=0, le=1)
     # Minimum centred cosine between a joining cluster and the cluster that kept the topic; None disables it.
     topic_join_min_cos: float | None = Field(default=0.5, ge=-1, le=1)
+    # Minimum lexical top-term cosine between a joining cluster and the kept cluster (ADR-0042); None disables it.
+    topic_join_min_lex_cos: float | None = Field(default=None, ge=0, le=1)
     # shared_items only (v0.7 T5, ADR-0026): a cluster holding at least this many items, and
     # `topic_guard_min_share` of the cluster, from each of two or more topics hands their items back
     # instead of giving the whole cluster to one topic; 0 disables the merge guard.
     topic_guard_min_items: int = Field(default=0, ge=0, strict=True)
     topic_guard_min_share: float = Field(default=0.3, gt=0, le=1)
+    # Merge guard trend rule (plan v0.9 section 3.5): a topic with an open trend that owns at least this many
+    # items of a cluster another topic took gets them back, whatever its share; 0 disables the rule.
+    topic_guard_trend_min_items: int = Field(default=0, ge=0, strict=True)
+    # When the merge guard leaves fewer than this many unmoved remnant documents in a cluster, drop them to
+    # outliers instead of creating a tiny residual topic (ADR-0042); 0 keeps remnants.
+    topic_guard_drop_remnant_below: int = Field(default=0, ge=0, strict=True)
     # Separates topic spaces sharing one database (lab backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Named encoder from trend_contracts/embedding_profiles.json (plan v0.8 3.18); None keeps the worker default.
@@ -255,6 +269,9 @@ class ProcessingParameters(Closed):
     keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
+    # Clustering algorithm (ADR-0042): "hdbscan" (UMAP + HDBSCAN, default) or "valley_carve" (two-scale
+    # density-valley graph clustering on centered 1024-D embeddings + sparse TF-IDF SNN graph).
+    clustering_method: Literal["hdbscan", "valley_carve"] = "hdbscan"
     # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.
     cluster_selection_method: Literal["eom", "leaf"] | None = None
     # Dimension reduction before HDBSCAN (plan v0.8 3.3): UMAP to `umap_components` dimensions (default), PCA to
@@ -270,6 +287,15 @@ class ProcessingParameters(Closed):
     lifecycle: LifecycleParameters
     # Runs created before v0.3 carry no detection block; they get the plan's starting values.
     detection: DetectionParameters = Field(default_factory=DetectionParameters)
+
+    @field_validator("data_sources")
+    @classmethod
+    def _distinct_sources(cls, value: list[str] | None) -> list[str] | None:
+        """Return all sources or a nonempty distinct subset; invalid subsets raise ValueError."""
+
+        if value is not None and (not value or len(value) != len(set(value))):
+            raise ValueError("data_sources must be null or a nonempty list of distinct sources")
+        return value
 
     @field_validator("compose_recipe")
     @classmethod

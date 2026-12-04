@@ -22,7 +22,8 @@ function backend(state: DemoState, history: ManualAction[] = []) {
     const data = url.startsWith('/api/v1/admin/system/info') ? { mode: 'production' }
       : url.startsWith('/api/v1/admin/analytics/snapshot') ? { topics: state.topics, trends: state.trends, items: state.items, updated_at: state.updated_at }
         : url.startsWith('/api/v1/admin/analytics/actions') ? history
-          : {};
+          : url.endsWith('/analyses') ? []
+            : {};
     return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
   }));
   return calls;

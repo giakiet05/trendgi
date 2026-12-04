@@ -11,6 +11,9 @@ import (
 	scrapermodel "github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 )
 
+// backtestSeries is the namespace of a backtest proposal in the sweep tests.
+var backtestSeries = "bt-series"
+
 // sweepNow is the fixed clock of the sweep tests.
 var sweepNow = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 
@@ -30,19 +33,30 @@ func (f *fakePolicies) Replace(_ context.Context, expected int64, policy model.P
 	return policy, nil
 }
 
-// fakePending keeps pending proposals and records expiries.
+// fakePending keeps pending and expired proposals and records expiries and deletes.
 type fakePending struct {
-	items   []model.KeywordProposal
-	expired map[string]model.ExpiredReason
+	items        []model.KeywordProposal
+	expiredItems []model.KeywordProposal
+	expired      map[string]model.ExpiredReason
+	deleted      []string
 }
 
 func (f *fakePending) PendingProposals(context.Context) ([]model.KeywordProposal, error) {
 	return f.items, nil
 }
 
+func (f *fakePending) ExpiredProposals(context.Context) ([]model.KeywordProposal, error) {
+	return f.expiredItems, nil
+}
+
 func (f *fakePending) Decide(_ context.Context, id string, _ int64, decision model.Decision) (model.KeywordProposal, error) {
 	f.expired[id] = decision.ExpiredReason
 	return model.KeywordProposal{ID: id, Status: decision.Status}, nil
+}
+
+func (f *fakePending) Delete(_ context.Context, id string) error {
+	f.deleted = append(f.deleted, id)
+	return nil
 }
 
 // fakeLifecycle keeps keywords and records saves and deletes.
@@ -123,6 +137,8 @@ func TestSweepExpiresPendingProposals(t *testing.T) {
 		{ID: "newest", TopicID: "t3", CreatedByRunID: "r2", CreatedAt: sweepNow.Add(-1 * time.Hour)},
 		{ID: "fresh", TopicID: "t4", CreatedByRunID: "r2", CreatedAt: sweepNow.Add(-1 * time.Hour)},
 		{ID: "unknown-topic", TopicID: "t9", CreatedByRunID: "r2", CreatedAt: sweepNow.Add(-1 * time.Hour)},
+		// A backtest proposal past every limit stays as it is: the sweep only manages live proposals (ADR-0038).
+		{ID: "backtest", TopicID: "t1", CreatedByRunID: "r0", Namespace: &backtestSeries, CreatedAt: sweepNow.Add(-90 * time.Hour)},
 	}}
 	activity := &fakeActivity{lastSeen: map[string]time.Time{
 		"t1": sweepNow, "t2": sweepNow.Add(-30 * time.Hour), "t3": sweepNow.Add(-time.Hour), "t4": sweepNow.Add(-23 * time.Hour),
@@ -164,7 +180,7 @@ func TestSweepDisablesTopicKeywordsByRule(t *testing.T) {
 	// Both shared keywords hit in crawl "d" only.
 	activity := &fakeActivity{processed: &processed, crawls: crawls, hits: map[string]int64{"d": 2},
 		lastSeen: map[string]time.Time{"t1": sweepNow, "t2": sweepNow.Add(-49 * time.Hour)}}
-	sweeper := newTestSweeper(t, nil, &fakePending{expired: map[string]model.ExpiredReason{}}, keywords, activity)
+	sweeper := newTestSweeper(t, func(p *model.Policy) { p.KeywordTTLHours = 7 * 24 }, &fakePending{expired: map[string]model.ExpiredReason{}}, keywords, activity)
 
 	result, err := sweeper.Sweep(context.Background())
 	if err != nil {
@@ -201,7 +217,7 @@ func TestSweepCountsEmptyCrawlStreak(t *testing.T) {
 	keywords := &fakeLifecycle{saved: map[string]scrapermodel.ScraperKeyword{}, items: []scrapermodel.ScraperKeyword{keyword}}
 	activity := &fakeActivity{processed: &processed, crawls: crawls, hits: map[string]int64{"a": 1},
 		lastSeen: map[string]time.Time{"t1": sweepNow}}
-	sweeper := newTestSweeper(t, nil, &fakePending{expired: map[string]model.ExpiredReason{}}, keywords, activity)
+	sweeper := newTestSweeper(t, func(p *model.Policy) { p.KeywordTTLHours = 7 * 24 }, &fakePending{expired: map[string]model.ExpiredReason{}}, keywords, activity)
 
 	if _, err := sweeper.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
@@ -232,24 +248,37 @@ func TestSweepNotifyFlagsWithoutDisabling(t *testing.T) {
 	}
 }
 
-func TestSweepDeletesOnlySweepDisabledKeywordsAfterWait(t *testing.T) {
+func TestSweepDeletesOnlyArchivedKeywordsAfterRetention(t *testing.T) {
 	longAgo := sweepNow.Add(-8 * 24 * time.Hour)
 	recent := sweepNow.Add(-24 * time.Hour)
 	expired := topicKeyword("expired", "t1", longAgo)
-	expired.IsActive, expired.DisabledAt, expired.DisabledReason = false, &longAgo, scrapermodel.KeywordStopTTL
+	expired.IsActive, expired.ArchivedAt, expired.DisabledAt, expired.DisabledReason = false, &longAgo, &longAgo, scrapermodel.KeywordStopTTL
 	waiting := topicKeyword("waiting", "t1", longAgo)
-	waiting.IsActive, waiting.DisabledAt, waiting.DisabledReason = false, &recent, scrapermodel.KeywordStopTTL
+	waiting.IsActive, waiting.ArchivedAt, waiting.DisabledAt, waiting.DisabledReason = false, &recent, &recent, scrapermodel.KeywordStopTTL
 	manual := topicKeyword("manual", "t1", longAgo)
 	manual.IsActive, manual.DisabledAt, manual.DisabledReason = false, &longAgo, scrapermodel.KeywordStopManual
 	keywords := &fakeLifecycle{saved: map[string]scrapermodel.ScraperKeyword{}, items: []scrapermodel.ScraperKeyword{expired, waiting, manual}}
-	sweeper := newTestSweeper(t, func(p *model.Policy) { p.Action = model.ActionDelete },
-		&fakePending{expired: map[string]model.ExpiredReason{}}, keywords, &fakeActivity{})
+	oldDecided := sweepNow.Add(-8 * 24 * time.Hour)
+	recentDecided := sweepNow.Add(-24 * time.Hour)
+	pending := &fakePending{
+		expired: map[string]model.ExpiredReason{},
+		expiredItems: []model.KeywordProposal{
+			{ID: "prop-old", Status: model.StatusExpired, DecidedAt: &oldDecided},
+			{ID: "prop-recent", Status: model.StatusExpired, DecidedAt: &recentDecided},
+			{ID: "prop-bt", Status: model.StatusExpired, DecidedAt: &oldDecided, Namespace: &backtestSeries},
+		},
+	}
+	sweeper := newTestSweeper(t, nil, pending, keywords, &fakeActivity{})
 
-	if _, err := sweeper.Sweep(context.Background()); err != nil {
+	res, err := sweeper.Sweep(context.Background())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(keywords.deleted) != 1 || keywords.deleted[0] != "expired" {
-		t.Fatalf("deleted = %v", keywords.deleted)
+	if len(keywords.deleted) != 1 || keywords.deleted[0] != "expired" || res.KeywordsDeleted != 1 {
+		t.Fatalf("deleted keywords = %v, result = %+v", keywords.deleted, res)
+	}
+	if len(pending.deleted) != 1 || pending.deleted[0] != "prop-old" || res.ProposalsDeleted != 1 {
+		t.Fatalf("deleted proposals = %v, result = %+v", pending.deleted, res)
 	}
 }
 
@@ -269,17 +298,49 @@ func TestSweepDoesNothingWhenDisabled(t *testing.T) {
 func TestUpdatePolicyValidatesAndChecksRevision(t *testing.T) {
 	sweeper := newTestSweeper(t, nil, &fakePending{}, &fakeLifecycle{}, &fakeActivity{})
 	bad := model.DefaultPolicy()
-	bad.Action = "ARCHIVE"
+	bad.Action = "UNKNOWN"
 	if _, err := sweeper.UpdatePolicy(context.Background(), 0, bad); err == nil {
 		t.Fatal("invalid action must fail")
 	}
 	good := model.DefaultPolicy()
-	good.KeywordTTLDays = 3
+	good.KeywordTTLHours = 48
 	stored, err := sweeper.UpdatePolicy(context.Background(), 0, good)
-	if err != nil || stored.Revision != 1 || stored.KeywordTTLDays != 3 {
+	if err != nil || stored.Revision != 1 || stored.KeywordTTLHours != 48 {
 		t.Fatalf("stored = %+v, err = %v", stored, err)
 	}
 	if _, err := sweeper.UpdatePolicy(context.Background(), 0, good); err == nil {
 		t.Fatal("stale revision must conflict")
+	}
+}
+
+func TestSweepDefault24HourTTLArchivesAndRestoredProposalResetsTTL(t *testing.T) {
+	restoredRecently := sweepNow.Add(-2 * time.Hour)
+	pending := &fakePending{
+		expired: map[string]model.ExpiredReason{},
+		items: []model.KeywordProposal{
+			{ID: "restored", TopicID: "t1", CreatedAt: sweepNow.Add(-72 * time.Hour), RestoredAt: &restoredRecently},
+		},
+	}
+	keywords := &fakeLifecycle{
+		saved: map[string]scrapermodel.ScraperKeyword{},
+		items: []scrapermodel.ScraperKeyword{
+			topicKeyword("expired-24h", "t1", sweepNow.Add(-25*time.Hour)),
+			topicKeyword("fresh-12h", "t1", sweepNow.Add(-12*time.Hour)),
+		},
+	}
+	sweeper := newTestSweeper(t, nil, pending, keywords, &fakeActivity{lastSeen: map[string]time.Time{"t1": sweepNow}})
+	result, err := sweeper.Sweep(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending.expired) != 0 {
+		t.Fatalf("restored proposal must not expire early: %v", pending.expired)
+	}
+	saved, ok := keywords.saved["expired-24h"]
+	if !ok || saved.IsActive || saved.ArchivedAt == nil || saved.DisabledReason != scrapermodel.KeywordStopTTL || result.KeywordsDisabled != 1 {
+		t.Fatalf("24h keyword = %+v, result = %+v", saved, result)
+	}
+	if _, ok := keywords.saved["fresh-12h"]; ok {
+		t.Fatal("12h keyword must remain active")
 	}
 }

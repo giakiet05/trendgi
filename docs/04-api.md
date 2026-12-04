@@ -565,3 +565,52 @@ Scheduling and Bearer-token validation remain pending. Processor and analytical 
 Contract public/private, bảng trạng thái, acknowledgment và lỗi được quy định tại [scraper-run-control.md](scraper-run-control.md). Mỗi public action nhận body đóng `{"expected_control_revision":0}` và trả `202` cùng snapshot. `SCRAPER_CONTROL_CONFLICT` là lỗi `409` khi state/revision đã thay đổi. Run thêm `control_revision`, `control_action`, `control_requested_at`, `acknowledged_control_revision`; private snapshot thêm `snapshot_revision`, `control_revision`.
 
 Private `PUT /internal/polls/{poll_id}/control` nhận `{"action":"pause","control_revision":1}`. `PAUSED` và `CANCELLED` chỉ xuất hiện sau xác nhận của execution; disable config không dừng run hiện tại. Cancellation không tự tạo source health và không đổi raw event schema.
+
+## Backtest Series Configuration — added 2026-12-03
+
+`POST /api/v1/admin/pipeline/backtests` creates a series in dev mode. The existing `parameters` object accepts flat overrides validated against the fields returned by `GET /api/v1/admin/pipeline/config`.
+
+```json
+{
+  "name": "nov-seed-only",
+  "from": "2026-11-01T00:00:00Z",
+  "to": "2026-11-04T00:00:00Z",
+  "step_hours": 6,
+  "parameters": {
+    "analysis_mode": "none",
+    "data_sources": ["news", "facebook"],
+    "discovery_scope": "seed_only",
+    "min_cluster_size": 50,
+    "detection.z_threshold": 6
+  }
+}
+```
+
+| Field inside `parameters` | Accepted values | Omitted value |
+| --- | --- | --- |
+| `analysis_mode` | `none`, `topics_only`, `full` | Inherit the current Processing configuration; older configuration defaults to `full`. |
+| `data_sources` | A nonempty list of distinct source names: `threads`, `tiktok`, `youtube`, `news`, `facebook` | Inherit the current Processing configuration; absent source filtering means all sources. |
+| `discovery_scope` | `all`, `seed_only` | Inherit the current Processing configuration; older configuration defaults to `all`. |
+
+The dashboard sends explicit analysis and data selections, defaulting new series to `none`, all sources and `all` discovery. The mode controls LLM calls only: `topics_only` still computes trends, while skipping trend LLM briefings; `none` also ignores stored LLM topic judgements during detection. Explicit user controls remain effective.
+
+`seed_only` requires seed discovery evidence in the stored corpus. An item with both seed and expanded discovery qualifies; missing seed provenance does not. Source and discovery filters apply before embedding/clustering and to the population used by trend calculations. Historical windows continue to use `published_at`, including backfilled posts collected later; this is not causal replay.
+
+Creation returns `201` in the standard success envelope. Series responses retain `parameter_overrides` and add `parameters` (the complete effective Processing snapshot), `config_revision`, and `overrides` (before/after differences). Every run copies this snapshot and its provenance. Live config changes, pause/resume and server restarts do not change it. Legacy series without a snapshot pin one once when continued, preferring the last prior run's parameters.
+
+Config field metadata supports `kind: "multiselect"` for `data_sources`; `options` enumerates valid source names and config values contain arrays. Invalid modes, sources, empty/duplicate source lists and invalid numeric overrides return `422 VALIDATION_FAILED`. Production rejects backtest routes with `403 DEV_MODE_REQUIRED`.
+
+The snapshot fixes Processing parameters, not the input corpus or the worker environment. Warm-up and cached-only embedding execution are deferred.
+
+### Processing run cluster map
+
+`GET /api/v1/admin/pipeline/runs/{run_id}/cluster-map` uses the existing pipeline route authorization and success/error envelopes. It is read-only; a canonical UUID is required.
+
+- `200`: `data` contains `run_id`, `clustering_method`, `projection`, `created_at`, `total_documents`, `sampled_documents`, `max_points`, `lineage_available`, `points`, `clusters`, and `macro_clusters`. Read-time metadata includes `metadata_basis="run"`, `evaluated_at`, `matching_status`, `analysis_status`, and `trends_status`.
+- Points contain `document_id`, finite `x`/`y` in `[-1,1]`, final `label`, `source`, preview of at most 120 characters, and optional `coarse_label`/`carved` lineage. Coordinates are display-only and identical between stage views.
+- Cluster statistics describe the complete population; `sampled_size` describes only displayed points. `coarse_labels` preserves all origins after fragment merges. `coarse_label` is null when the cluster has several origins or historical lineage is unavailable.
+- `topics` lists actual post-matching owners with `topic_id`, historical `topic_name`, member count `size`, and optional open `trend_id`/`trend_state`. Names/coherence/scope come from the latest `topic_analyses` record at or before the run evaluation time and recorded no later than the run finish; reused analyses retain their original `analysis_run_id`. Current Topic names, analyses and manual overrides are never substituted into a historical view. Missing history uses this run's cluster keywords and `name_source="keywords"`. Trend state comes from `trend_observations` of this exact run. Incomplete matching/analysis/evaluation phases do not expose later-phase metadata. A single owner is also exposed in the cluster's corresponding convenience fields. A split cluster never claims one owner.
+- `404 CLUSTER_MAP_NOT_FOUND`: no saved map, including historical runs before backfill; Dashboard presents a quiet empty state.
+- Invalid identifiers and storage errors use the existing pipeline `400`/`503` mappings.
+
+Maps retain at most 2,500 points. Clusters with at most 80 members are retained completely when their combined population fits the budget; otherwise the budget is allocated proportionally within this priority tier. Remaining capacity is allocated proportionally among large clusters and outliers. Sampling uses the run seed and is reproducible. Historical backfill without replay exposes final membership only. `--replay-stages` must reproduce the exact stored partition (up to a bijective renumbering, including identical outliers) before writing lineage.

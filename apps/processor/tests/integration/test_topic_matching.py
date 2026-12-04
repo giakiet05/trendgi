@@ -22,6 +22,7 @@ from trend_processor.storage.processing import (
     RUN_CLUSTERS,
     RUN_DOCUMENTS,
     TOPICS,
+    TRENDS,
     embedding_id,
     ensure_processing_indexes,
     selected_documents,
@@ -209,6 +210,40 @@ class TopicMatchingIntegrationTests(unittest.TestCase):
         self.seed_run("plain-2", later, {0: (labour + laos + fresh, labour_vec)})
         self.match("plain-2", later, topic_namespace="series-plain")
         self.assertEqual(len({self.topic_of("plain-2", item) for item in labour + laos}), 1)
+
+    def test_trending_topic_reclaims_items_from_a_container(self) -> None:
+        """A container swallowing an event with an open trend hands the event back below the share (plan v0.9 3.5)."""
+
+        guard = {"topic_namespace": "series-trend-guard", "topic_guard_min_items": 30, "topic_guard_min_share": 0.3,
+                 "topic_guard_trend_min_items": 10}
+        traffic_vec, plane_vec = (np.array(vector, dtype=np.float32) for vector in ([1, 0, 0, 0], [0, 1, 0, 0]))
+        traffic, plane = item_ids("traffic", 90), item_ids("plane", 20)
+        self.seed_run("tguard-1", T, {0: (traffic, traffic_vec), 1: (plane, plane_vec)})
+        self.match("tguard-1", T, **guard)
+        traffic_topic, plane_topic = self.topic_of("tguard-1", "traffic-0"), self.topic_of("tguard-1", "plane-0")
+        later = T + timedelta(hours=6)
+        mixed = (3 * traffic_vec + plane_vec) / np.linalg.norm(3 * traffic_vec + plane_vec)
+        self.seed_run("tguard-2", later, {0: (traffic + plane, mixed)})
+        self.seed_texts(traffic, "tai nạn giao thông xe tải", traffic_vec)
+        self.seed_texts(plane, "máy bay rơi learjet florida", plane_vec)
+
+        # No open trend: 20 of 110 items (0.18) is below the share rule, so the container takes everything.
+        self.match("tguard-2", later, **guard)
+        self.assertEqual({self.topic_of("tguard-2", item) for item in plane}, {traffic_topic})
+
+        self.db[TRENDS].insert_one({"_id": "trend-plane", "topic_id": plane_topic, "status": "CANDIDATE",
+                                    "namespace": "series-trend-guard", "created_by_run_id": "tguard-1", "created_at": T})
+        try:
+            for attempt in range(2):
+                counts = self.match("tguard-2", later, **guard)
+                self.assertEqual(counts["clusters_guarded"], 1, attempt)
+                self.assertEqual({self.topic_of("tguard-2", item) for item in plane}, {plane_topic}, attempt)
+                self.assertEqual({self.topic_of("tguard-2", item) for item in traffic}, {traffic_topic}, attempt)
+            # The rule off: the trend does not matter.
+            self.match("tguard-2", later, **{**guard, "topic_guard_trend_min_items": 0})
+            self.assertEqual({self.topic_of("tguard-2", item) for item in plane}, {traffic_topic})
+        finally:
+            self.db[TRENDS].delete_one({"_id": "trend-plane"})
 
     def test_selected_documents_load_only_current_keyword_tokens(self) -> None:
         """Tokens of the current version are loaded; stale or missing ones come back None (plan v0.7 3.12)."""

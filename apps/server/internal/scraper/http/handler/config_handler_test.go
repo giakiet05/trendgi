@@ -367,3 +367,45 @@ func discardTestLogger() *slog.Logger {
 func testPointer[T any](value T) *T {
 	return &value
 }
+
+// TestReplaceScheduleRoute checks that PUT /schedule saves only the schedule and keeps the stored overrides.
+func TestReplaceScheduleRoute(t *testing.T) {
+	repository := &fakeConfigRepository{config: testConfig()}
+	router := newConfigTestRouter(t, repository)
+
+	recorder := performConfigRequest(t, router, http.MethodPut, "/api/v1/admin/scrapers/threads/schedule",
+		`{"expected_revision":4,"schedule":{"is_enabled":false,"timezone":"Asia/Ho_Chi_Minh","anchor_time":"02:00","interval_minutes":120,"target_scope":"SEEDS"}}`, "application/json")
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+	replacement := repository.replaceCall.replacement
+	if repository.replaceCall.count != 1 || repository.replaceCall.revision != 4 || !replacement.IsEnabled ||
+		replacement.RuntimeOverrides == nil || *replacement.RuntimeOverrides.SeedItemLimit != 100 {
+		t.Fatalf("schedule save changed parameters: %+v", repository.replaceCall)
+	}
+	if replacement.Schedule != (model.Schedule{IsEnabled: false, Timezone: "Asia/Ho_Chi_Minh", AnchorTime: "02:00", IntervalMinutes: 120, TargetScope: model.RunTargetsSeeds}) {
+		t.Fatalf("unexpected schedule: %+v", replacement.Schedule)
+	}
+}
+
+// TestReplaceScheduleRouteRejectsBadBodies checks missing fields, unknown fields and stale revisions.
+func TestReplaceScheduleRouteRejectsBadBodies(t *testing.T) {
+	for _, test := range []struct {
+		name, body string
+		status     int
+	}{
+		{"missing revision", `{"schedule":{"is_enabled":true,"timezone":"Asia/Ho_Chi_Minh","anchor_time":"02:00","interval_minutes":120}}`, http.StatusUnprocessableEntity},
+		{"missing schedule", `{"expected_revision":4}`, http.StatusUnprocessableEntity},
+		{"parameters are not accepted", `{"expected_revision":4,"schedule":{"is_enabled":true,"timezone":"Asia/Ho_Chi_Minh","anchor_time":"02:00","interval_minutes":120},"runtime_overrides":null}`, http.StatusUnprocessableEntity},
+		{"stale revision", `{"expected_revision":3,"schedule":{"is_enabled":true,"timezone":"Asia/Ho_Chi_Minh","anchor_time":"02:00","interval_minutes":120}}`, http.StatusConflict},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repository := &fakeConfigRepository{config: testConfig()}
+			recorder := performConfigRequest(t, newConfigTestRouter(t, repository), http.MethodPut, "/api/v1/admin/scrapers/threads/schedule", test.body, "application/json")
+			if recorder.Code != test.status || repository.replaceCall.count != 0 {
+				t.Fatalf("status = %d (want %d), replace calls = %d: %s", recorder.Code, test.status, repository.replaceCall.count, recorder.Body.String())
+			}
+		})
+	}
+}

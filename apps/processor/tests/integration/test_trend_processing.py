@@ -343,9 +343,9 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(self.db[KEYWORD_PROPOSALS].count_documents({}), 4)
         self.assertIsNone(self.db[KEYWORD_PROPOSALS].find_one({"query": CRAWLED_QUERY}))
         own = self.db[KEYWORD_PROPOSALS].find_one({"query": f"chủ đề {gold}"})
-        self.assertEqual({key: own[key] for key in ("_id", "topic_id", "status", "coherence", "created_by_run_id", "revision")},
+        self.assertEqual({key: own[key] for key in ("_id", "topic_id", "status", "coherence", "created_by_run_id", "namespace", "revision")},
                          {"_id": proposal_id(f"chủ đề {gold}"), "topic_id": gold, "status": "PENDING", "coherence": "COHERENT",
-                          "created_by_run_id": first, "revision": 0})
+                          "created_by_run_id": first, "namespace": None, "revision": 0})
         self.assertTrue(own["topic_name"].startswith("Chủ đề "))
         self.assertTrue(self.db[KEYWORD_PROPOSALS].index_information()["query_unique"]["unique"])
         self.assertEqual((counts["analyze"]["llm_cache_hits"], counts["trend_analyze"]["llm_cache_hits"]), (0, 0))

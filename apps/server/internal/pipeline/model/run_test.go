@@ -168,7 +168,7 @@ func TestProcessingParametersSplitJoin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal json: %v", err)
 	}
-	for _, key := range []string{"topic_join_min_overlap", "topic_join_min_cos", "general_end_analyses", "topic_guard_min_items", "topic_guard_min_share"} {
+	for _, key := range []string{"topic_join_min_overlap", "topic_join_min_cos", "general_end_analyses", "topic_guard_min_items", "topic_guard_min_share", "topic_guard_trend_min_items"} {
 		if strings.Contains(string(encoded), key) {
 			t.Fatalf("unset %s must be omitted: %s", key, encoded)
 		}
@@ -177,13 +177,14 @@ func TestProcessingParametersSplitJoin(t *testing.T) {
 	overlap := 0.5
 	params.TopicJoinMinOverlap, params.TopicJoinMinCos, params.Detection.GeneralEndAnalyses = &overlap, &cos, 2
 	guardItems, guardShare := int64(30), 0.3
-	params.TopicGuardMinItems, params.TopicGuardMinShare = &guardItems, &guardShare
+	guardTrend := int64(10)
+	params.TopicGuardMinItems, params.TopicGuardMinShare, params.TopicGuardTrendMinItems = &guardItems, &guardShare, &guardTrend
 	encoded, err = json.Marshal(params)
 	if err != nil {
 		t.Fatalf("marshal json: %v", err)
 	}
 	for _, want := range []string{`"topic_join_min_overlap":0.5`, `"topic_join_min_cos":0.5`, `"general_end_analyses":2`,
-		`"topic_guard_min_items":30`, `"topic_guard_min_share":0.3`} {
+		`"topic_guard_min_items":30`, `"topic_guard_min_share":0.3`, `"topic_guard_trend_min_items":10`} {
 		if !strings.Contains(string(encoded), want) {
 			t.Fatalf("missing %s: %s", want, encoded)
 		}

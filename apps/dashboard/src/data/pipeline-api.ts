@@ -2,14 +2,14 @@ import { ApiError, queryString, request, requestPage } from './client';
 import { controlDemoRun, createDemoRun } from './demo-pipeline';
 import { demoSnapshot, updateDemo } from './demo-store';
 import { demoPage, type ListQuery } from './scraper-api';
-import type { DataMode, DocumentDetail, Item, ItemDocument, KafkaBacklog, Page, PipelineAction, PipelineCriteria, PipelineKind, PipelineRun, PipelineSummary, RawObservation } from './contracts';
+import type { ConfigValue, DataMode, DocumentDetail, Item, ItemDocument, KafkaBacklog, Page, PipelineAction, PipelineCriteria, PipelineKind, PipelineRun, PipelineSummary, RawObservation } from './contracts';
 
 /** PipelineApi: the Backend owns runs; the dashboard starts and controls them through it. */
 export interface PipelineApi {
   summary(signal?: AbortSignal): Promise<PipelineSummary>;
   runs(query: ListQuery, signal?: AbortSignal): Promise<Page<PipelineRun>>;
   run(id: string, signal?: AbortSignal): Promise<PipelineRun>;
-  create(kind: PipelineKind, criteria: PipelineCriteria | null, key: string, evaluatedAt?: string | null, parameters?: Record<string, number | string>): Promise<PipelineRun>;
+  create(kind: PipelineKind, criteria: PipelineCriteria | null, key: string, evaluatedAt?: string | null, parameters?: Record<string, ConfigValue>): Promise<PipelineRun>;
   control(id: string, action: PipelineAction, revision: number): Promise<PipelineRun>;
   documents(query: ListQuery, signal?: AbortSignal): Promise<Page<ItemDocument>>;
   document(id: string, signal?: AbortSignal): Promise<DocumentDetail>;

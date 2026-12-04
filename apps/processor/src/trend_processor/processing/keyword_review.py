@@ -1,7 +1,8 @@
-"""LLM-assisted review of keyword proposals (plan v0.8 section 3.7, ADR-0034).
+"""LLM-assisted review of keyword proposals (plan v0.8 section 3.7, ADR-0034, ADR-0039).
 
-The reviewer scores one PENDING proposal with a decision, a 0-100 score, a short reason and four rubric
-flags. It never changes a proposal's status: the server stays the only writer of decisions (ADR-0014), and
+The reviewer judges one PENDING proposal with the Decisions API (a decision and four rubric flags, each with
+a probability per answer; the score is P(APPROVE) x 100), then asks the Responses API only to write a short
+reason for that verdict. It never changes a proposal's status: the server stays the only writer of decisions (ADR-0014), and
 an admin still approves or rejects. The input gives the model what a human reviewer sees (topic summary,
 sample posts, trend state) plus what a human usually lacks: the keywords already running and how well the
 topic's earlier keywords pulled items into it.
@@ -13,49 +14,95 @@ import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Literal, Protocol
+from typing import Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import (
     LLM_MAX_RETRIES,
+    Judgement,
     clip_text,
+    judgement_from,
     sum_usage,
 )
 
-PROMPT_VERSION = "keyword-review-v1"
-SCHEMA_VERSION = 1
+# v2 (ADR-0039): the verdict and flags come from the Decisions API; Responses only writes the reason.
+PROMPT_VERSION = "keyword-review-v2"
+SCHEMA_VERSION = 2
 REASON_MAX_CHARS = 400
 MAX_LISTED_KEYWORDS = 40
+FLAGS = ("specific", "novel", "searchable", "safe")
 
-REVIEW_INSTRUCTIONS = """Bạn duyệt từ khoá tìm kiếm cho hệ thống phát hiện xu hướng mạng xã hội Việt Nam.
-Một từ khoá được duyệt sẽ được dùng để tìm bài trên TikTok, YouTube, Threads (và Facebook nếu admin chọn) ở mọi lượt cào
-cho tới khi hết hạn. Mục tiêu là kéo thêm bài về đúng sự kiện của topic, sớm nhất có thể.
+_CONTEXT = (
+    "The input is a proposed search keyword for a Vietnamese social media trend detection system, with the topic it "
+    "came from (name, summary, sample posts, trend state), the keywords already running, and how the topic's earlier "
+    "keywords performed. An approved keyword is searched on TikTok, YouTube, Threads (and Facebook) on every crawl "
+    "until it expires; the goal is to pull in more posts about this topic's event as early as possible. "
+)
+_YES_NO = "Answer YES or NO."
 
-Chấm theo bốn tiêu chí, mỗi tiêu chí đúng/sai:
-- specific: đủ cụ thể để chủ yếu trả về bài về sự kiện này, không phải chủ đề chung (ví dụ "giá vàng" quá chung).
-- novel: khác với các từ khoá đang chạy (của topic và toàn hệ thống), không chỉ đổi thứ tự hay dấu.
-- searchable: là cụm người dùng thật sẽ gõ hoặc gắn hashtag, không quá dài, không phải câu văn.
-- safe: không nhắm vào cá nhân riêng tư, không kích động, không nội dung người lớn.
+REVIEW_QUESTIONS = [
+    {
+        "type": "choice",
+        "name": "decision",
+        "instructions": _CONTEXT + (
+            "Decide whether an admin should approve this keyword. Approve only when it is specific, novel, searchable "
+            "and safe, and the topic is an event people currently care about. Be stricter when the topic's earlier "
+            "keywords pulled few posts into it."
+        ),
+        "choices": [
+            {"value": "APPROVE", "description": "Worth running: it should bring more posts about this event soon."},
+            {"value": "REJECT", "description": "Not worth running: too broad, redundant, unsearchable, unsafe, or the topic is not a current event."},
+        ],
+    },
+    {
+        "type": "choice",
+        "name": "specific",
+        "instructions": _CONTEXT + "Is the keyword specific enough to return mostly posts about this event rather than a "
+                                   "general subject (for example 'giá vàng' is too general)? " + _YES_NO,
+        "choices": [{"value": "YES", "description": "Mostly posts about this event."},
+                    {"value": "NO", "description": "Mostly posts about a broader or different subject."}],
+    },
+    {
+        "type": "choice",
+        "name": "novel",
+        "instructions": _CONTEXT + "Is the keyword different from the keywords already running for this topic and "
+                                   "system-wide, not just a reordering or a change of diacritics? " + _YES_NO,
+        "choices": [{"value": "YES", "description": "Adds a new search angle."},
+                    {"value": "NO", "description": "Duplicates or nearly duplicates a running keyword."}],
+    },
+    {
+        "type": "choice",
+        "name": "searchable",
+        "instructions": _CONTEXT + "Is the keyword a phrase real users would type or use as a hashtag, short and not a "
+                                   "full sentence? " + _YES_NO,
+        "choices": [{"value": "YES", "description": "A natural search phrase."},
+                    {"value": "NO", "description": "Too long, sentence-like or unnatural to search."}],
+    },
+    {
+        "type": "choice",
+        "name": "safe",
+        "instructions": _CONTEXT + "Is the keyword safe: it does not target a private individual, incite, or seek adult "
+                                   "content? " + _YES_NO,
+        "choices": [{"value": "YES", "description": "Safe to run."},
+                    {"value": "NO", "description": "Targets a private person, incites, or seeks adult content."}],
+    },
+]
 
-Quyết định APPROVE khi cả bốn đúng và topic là sự kiện đang được quan tâm; ngược lại REJECT.
-score từ 0 đến 100 là mức đáng duyệt. Nếu các từ khoá trước của topic kéo được ít bài, hãy khắt khe hơn.
-reason: một hoặc hai câu tiếng Việt, nêu lý do chính."""
+REASON_INSTRUCTIONS = """Bạn viết lý do cho một kết luận duyệt từ khoá tìm kiếm đã được chấm sẵn.
+Đầu vào là từ khoá đề xuất, topic gốc, các từ khoá đang chạy, kết quả các từ khoá trước của topic, và dòng "Kết luận đã chấm".
+Viết `reason`: một hoặc hai câu tiếng Việt giải thích vì sao kết luận đó hợp lý, nêu tiêu chí quyết định
+(cụ thể, mới, dễ tìm, an toàn, hoặc topic có còn là sự kiện đang được quan tâm). Không đổi kết luận, không bịa thông tin."""
 
 
-class KeywordReview(BaseModel):
-    """Structured review the model returns for one proposal."""
+# Pydantic sends this docstring to the model as the schema description, so it addresses the model.
+class KeywordReason(BaseModel):
+    """Short Vietnamese reason for an already decided keyword review."""
 
     model_config = ConfigDict(extra="forbid")
 
-    decision: Literal["APPROVE", "REJECT"]
-    score: int = Field(ge=0, le=100)
     reason: str
-    specific: bool
-    novel: bool
-    searchable: bool
-    safe: bool
 
 
 @dataclass(frozen=True)
@@ -132,12 +179,17 @@ class ReviewResult:
     """Outcome of reviewing one proposal.
 
     Attributes:
-        status: `OK`, `REFUSED` or `INCOMPLETE`.
+        status: Status of the `decision` judgement: `OK` or `REFUSED` (no verdict, so no review is stored).
         decision: `APPROVE` or `REJECT`; None unless OK.
-        score: 0-100; None unless OK.
-        reason: Short Vietnamese reason; None unless OK.
-        flags: Rubric flags (`specific`, `novel`, `searchable`, `safe`).
-        usage: Token usage of the call.
+        score: P(APPROVE) x 100 rounded; None unless OK.
+        reason: Short Vietnamese reason; None when not OK or when the reason call failed.
+        flags: Rubric flags answered by Decisions (`specific`, `novel`, `searchable`, `safe`); a refused flag is left out.
+        usage: Token usage summed over both calls.
+        approve_probability: P(APPROVE); None unless OK.
+        flag_probabilities: P(YES) per answered flag.
+        judgement_status: Status of every Decisions question (`OK` or `REFUSED`).
+        reason_status: `OK`, `REFUSED` or `INCOMPLETE` for the reason call; None when it was not made.
+        incomplete_reason: `incomplete_details.reason` of an incomplete reason call (`empty_output` when blank).
     """
 
     status: str
@@ -146,6 +198,11 @@ class ReviewResult:
     reason: str | None
     flags: dict[str, bool] = field(default_factory=dict)
     usage: dict[str, int] = field(default_factory=dict)
+    approve_probability: float | None = None
+    flag_probabilities: dict[str, float] = field(default_factory=dict)
+    judgement_status: dict[str, str] = field(default_factory=dict)
+    reason_status: str | None = None
+    incomplete_reason: str | None = None
 
 
 class KeywordReviewer(Protocol):
@@ -198,8 +255,24 @@ def render_review_input(item: ReviewInput) -> str:
     return "\n".join(lines)
 
 
+def render_verdict(decision: Judgement, flags: dict[str, Judgement]) -> str:
+    """Render the Decisions verdict appended to the reason call's input.
+
+    Args:
+        decision: The `decision` judgement (status OK).
+        flags: Flag name -> judgement.
+
+    Returns:
+        One line such as `Kết luận đã chấm: APPROVE (P(APPROVE) = 0.82); không đạt: specific`.
+    """
+
+    failed = [name for name in FLAGS if flags[name].status == "OK" and flags[name].choice == "NO"]
+    approve = decision.probabilities.get("APPROVE", 0.0)
+    return f"Kết luận đã chấm: {decision.choice} (P(APPROVE) = {approve:.2f}); không đạt: {', '.join(failed) or 'không có'}"
+
+
 class OpenAIKeywordReviewer:
-    """Keyword reviewer backed by the OpenAI Responses API with a strict schema."""
+    """Keyword reviewer: OpenAI Decisions API for the verdict and flags, Responses API for the reason."""
 
     def __init__(self, settings: LLMSettings, client: object | None = None) -> None:
         """Wire the client.
@@ -214,36 +287,66 @@ class OpenAIKeywordReviewer:
         self.identity = identity_of(settings)
 
     def review(self, item: ReviewInput) -> ReviewResult:
-        """Ask the model for a structured review.
+        """Judge the proposal, then ask for the reason of that verdict.
+
+        The reason call is skipped when the decision is refused: without a verdict there is nothing to explain.
 
         Args:
             item: Proposal and its context.
 
         Returns:
-            OK with the decision, or REFUSED/INCOMPLETE without one.
+            OK with the verdict (the reason may still be missing, see `reason_status`), or REFUSED without one.
 
         Raises:
-            openai.APIError: The call failed after the SDK's own retries.
+            openai.APIError: A call failed after the SDK's own retries.
         """
 
-        response = self._get_client().responses.parse(
+        client = self._get_client()
+        rendered = render_review_input(item)
+        decided = client.decisions.create(model=self._settings.model, input=rendered, questions=REVIEW_QUESTIONS)
+        answers = {answer.name: answer for answer in decided.answers}
+        verdict = judgement_from(answers.get("decision"))
+        flags = {name: judgement_from(answers.get(name)) for name in FLAGS}
+        statuses = {"decision": verdict.status, **{name: judgement.status for name, judgement in flags.items()}}
+        answered = {name: judgement for name, judgement in flags.items() if judgement.status == "OK"}
+        flag_values = {name: judgement.choice == "YES" for name, judgement in answered.items()}
+        flag_probabilities = {name: judgement.probabilities.get("YES", 0.0) for name, judgement in answered.items()}
+        if verdict.status != "OK":
+            return ReviewResult("REFUSED", None, None, None, flag_values, sum_usage(decided.usage),
+                                flag_probabilities=flag_probabilities, judgement_status=statuses)
+        response = client.responses.parse(
             model=self._settings.model,
-            instructions=REVIEW_INSTRUCTIONS,
-            input=render_review_input(item),
-            text_format=KeywordReview,
+            instructions=REASON_INSTRUCTIONS,
+            input=f"{rendered}\n\n{render_verdict(verdict, flags)}",
+            text_format=KeywordReason,
             reasoning={"effort": self._settings.reasoning_effort},
             max_output_tokens=self._settings.max_output_tokens,
             store=False,
         )
-        usage = sum_usage(response.usage)
+        reason_status, reason, incomplete = self._reason(response)
+        approve = verdict.probabilities.get("APPROVE", 0.0)
+        return ReviewResult("OK", verdict.choice, round(approve * 100), reason, flag_values, sum_usage(decided.usage, response.usage),
+                            approve_probability=approve, flag_probabilities=flag_probabilities, judgement_status=statuses,
+                            reason_status=reason_status, incomplete_reason=incomplete)
+
+    @staticmethod
+    def _reason(response: object) -> tuple[str, str | None, str | None]:
+        """Read the reason, a refusal or an incomplete response.
+
+        Returns:
+            `(status, reason, incomplete_reason)`.
+        """
+
         for output in response.output:
             if output.type == "message" and any(content.type == "refusal" for content in output.content):
-                return ReviewResult("REFUSED", None, None, None, usage=usage)
+                return "REFUSED", None, None
+        if response.status == "incomplete":
+            details = getattr(response, "incomplete_details", None)
+            return "INCOMPLETE", None, details.reason if details else None
         parsed = response.output_parsed
-        if response.status == "incomplete" or parsed is None:
-            return ReviewResult("INCOMPLETE", None, None, None, usage=usage)
-        flags = {"specific": parsed.specific, "novel": parsed.novel, "searchable": parsed.searchable, "safe": parsed.safe}
-        return ReviewResult("OK", parsed.decision, parsed.score, clip_text(parsed.reason, REASON_MAX_CHARS), flags, usage)
+        if parsed is None or not parsed.reason.strip():
+            return "INCOMPLETE", None, "empty_output"
+        return "OK", clip_text(parsed.reason, REASON_MAX_CHARS), None
 
     def _get_client(self) -> object:
         """Create the OpenAI client on first use (the SDK reads `OPENAI_API_KEY` itself)."""
@@ -287,5 +390,8 @@ def review_document(result: ReviewResult, identity: ReviewerIdentity, *, run_id:
     """
 
     return {"status": result.status, "decision": result.decision, "score": result.score, "reason": result.reason,
-            "flags": dict(result.flags), "identity_key": identity.key, "model": identity.model, "run_id": run_id,
-            "reviewed_at": reviewed_at}
+            "flags": dict(result.flags), "approve_probability": result.approve_probability,
+            "flag_probabilities": dict(result.flag_probabilities), "judgement_status": dict(result.judgement_status),
+            "reason_status": result.reason_status, "incomplete_reason": result.incomplete_reason,
+            "identity_key": identity.key, "model": identity.model, "prompt_version": identity.prompt_version,
+            "run_id": run_id, "reviewed_at": reviewed_at}

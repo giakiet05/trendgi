@@ -20,11 +20,13 @@ from trend_processor.processing.matching import (
     guard_merged_clusters,
     match_by_shared_items,
     match_clusters,
+    top_term_weights,
 )
 from trend_processor.processing.topic_status import status_filters
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
+from trend_processor.steps.evaluate_trends import trends_before_run
 from trend_processor.storage.mongo import ITEMS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
@@ -122,36 +124,50 @@ def match_run(db: Database, clusters: list[dict], documents: list[EligibleDocume
         item_of = {document.id: document.content_item_id for document in documents}
         cluster_items = {cluster["label"]: {item_of[document_id] for document_id in cluster["members"] if document_id in item_of}
                          for cluster in clusters}
+        cluster_lex = None
+        if params.topic_join_min_lex_cos:
+            tokens_of = {document.id: document.keyword_tokens for document in documents}
+            cluster_lex = {cluster["label"]: top_term_weights([tokens_of.get(doc_id) for doc_id in cluster["members"]])
+                           for cluster in clusters}
         # An item listed by several topics counts for the one that held it most recently (run IDs are UUIDv7), so
         # matching no longer depends on random topic IDs (plan v0.7 section 3.11, lab match-v07-owner).
         recency = {candidate.id: candidate.member_run_id for candidate in candidates if candidate.member_run_id}
         return match_by_shared_items(cluster_items, topic_members(db, candidates), recency=recency,
                                      min_overlap=params.topic_match_min_overlap, run_id=run_id,
+                                     min_topic_share=params.topic_match_min_topic_share,
                                      join_min_overlap=params.topic_join_min_overlap or None,
                                      join_min_cos=params.topic_join_min_cos,
-                                     centroids={cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters})
+                                     join_min_lex_cos=params.topic_join_min_lex_cos,
+                                     centroids={cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters},
+                                     cluster_lex=cluster_lex)
     return match_clusters({cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters}, candidates,
                           threshold=params.topic_match_threshold, run_id=run_id)
 
 
 def guard_run(db: Database, clusters: list[dict], documents: list[EligibleDocument], candidates: list[CandidateTopic],
-              matches: list[Match], params: ProcessingParameters) -> dict[int, dict[str, str]]:
-    """Apply the merge guard (`topic_guard_min_items`, shared_items mode only) to this run's matches.
+              matches: list[Match], params: ProcessingParameters, run_id: str) -> dict[int, dict[str, str]]:
+    """Apply the merge guard (`topic_guard_min_items`, `topic_guard_trend_min_items`; shared_items only) to this run's matches.
 
     Args:
-        db: Processor database (read for previous members).
+        db: Processor database (read for previous members and, with the trend rule, open trends).
         clusters: Run clusters with `members` (document IDs).
         documents: Kept documents of the run.
         candidates: Candidate topics.
         matches: Matching decisions, one per cluster.
         params: Run parameters.
+        run_id: Current run; open trends are read as they were before it.
 
     Returns:
         Topic per handed-back content item, per guarded cluster label; empty when the guard is off.
     """
 
-    if params.topic_match_mode != "shared_items" or params.topic_guard_min_items <= 0:
+    if params.topic_match_mode != "shared_items" or (params.topic_guard_min_items <= 0 and params.topic_guard_trend_min_items <= 0):
         return {}
+    trending: set[str] = set()
+    if params.topic_guard_trend_min_items > 0:
+        # Trends this run has not evaluated yet, or their state before it on a retry (plan v0.9 section 3.5).
+        open_by_topic, _closed, _ended = trends_before_run(db, run_id, params.topic_namespace)
+        trending = set(open_by_topic)
     item_of = {document.id: document.content_item_id for document in documents}
     cluster_items = {cluster["label"]: {item_of[document_id] for document_id in cluster["members"] if document_id in item_of}
                      for cluster in clusters}
@@ -159,7 +175,8 @@ def guard_run(db: Database, clusters: list[dict], documents: list[EligibleDocume
     recency = {candidate.id: candidate.member_run_id for candidate in candidates if candidate.member_run_id}
     return guard_merged_clusters(cluster_items, topic_members(db, candidates), {match.label: match.topic_id for match in matches},
                                  recency=recency, min_items=params.topic_guard_min_items,
-                                 min_share=params.topic_guard_min_share)
+                                 min_share=params.topic_guard_min_share, trending=trending,
+                                 trend_min_items=params.topic_guard_trend_min_items)
 
 
 def guard_evidence(clusters: list[dict], documents: list[EligibleDocument], assigned: dict[str, str]) -> dict[str, dict]:
@@ -224,12 +241,12 @@ def guard_descriptions(clusters: list[dict], documents: list[EligibleDocument], 
         """Return the c-TF-IDF group of a document."""
 
         if document_id in guarded_docs:
-            return f"topic:{assigned[document_id]}"
+            return f"topic:{assigned[document_id]}" if document_id in assigned else "outliers"
         return f"cluster:{cluster_of[document_id]}" if document_id in cluster_of else "outliers"
 
     keywords = group_keywords([document.text for document in documents], [group(document.id) for document in documents],
                               tokens=[document.keyword_tokens for document in documents])
-    touched = sorted({assigned[document_id] for document_id in guarded_docs})
+    touched = sorted({assigned[document_id] for document_id in guarded_docs if document_id in assigned})
     fields = {}
     for topic_id in touched:
         terms = [{"term": term, "weight": round(weight, 6)} for term, weight in keywords.get(f"topic:{topic_id}", [])]
@@ -296,6 +313,39 @@ def topic_centroid(clusters: list[dict]) -> bytes:
     return to_binary(mean / norm if norm else mean)
 
 
+def _assign_documents(clusters: list[dict], documents: list[EligibleDocument], matches: list[Match],
+                      guarded: dict[int, dict[str, str]], drop_remnant_below: int = 0) -> dict[str, str]:
+    """Compute final topic ID per clustered document after applying merge guard and optional remnant drop.
+
+    Args:
+        clusters: Run clusters with `label` and `members` (document IDs).
+        documents: Kept documents of the run.
+        matches: Matching decisions aligned with `clusters`.
+        guarded: Handed-back item-to-topic map per guarded cluster label.
+        drop_remnant_below: Drop unmoved remnant documents of a guarded cluster when fewer than this count.
+
+    Returns:
+        Mapping from assigned document ID to final topic ID (dropped remnants are omitted).
+    """
+
+    item_of = {document.id: document.content_item_id for document in documents}
+    topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}
+    assigned: dict[str, str] = {}
+    for cluster in clusters:
+        label = cluster["label"]
+        moved = guarded.get(label, {})
+        default_topic = topic_of[label]
+        remnant_count = sum(1 for doc_id in cluster["members"] if item_of.get(doc_id) not in moved)
+        drop_remnant = bool(moved) and drop_remnant_below > 0 and remnant_count < drop_remnant_below
+        for doc_id in cluster["members"]:
+            item_id = item_of.get(doc_id)
+            if item_id in moved:
+                assigned[doc_id] = moved[item_id]
+            elif not drop_remnant:
+                assigned[doc_id] = default_topic
+    return assigned
+
+
 class MatchTopicsStep:
     """Match run clusters to existing topics and record which topic every document joined.
 
@@ -329,15 +379,16 @@ class MatchTopicsStep:
         with connect(target) as client:
             db = client[target.database]
             clusters = run_clusters(db, run_id)
-            documents = selected_documents(db, run_id, kept_only=True, with_text=False)
+            documents = selected_documents(db, run_id, kept_only=True, with_text=bool(params.topic_join_min_lex_cos))
             candidates = candidate_topics(db, identity_key=identity.key, evaluated_at=evaluated_at, run_id=run_id, params=params)
             matches = match_run(db, clusters, documents, candidates, params, run_id)
-            guarded = guard_run(db, clusters, documents, candidates, matches, params)
+            guarded = guard_run(db, clusters, documents, candidates, matches, params, run_id)
             context.checkpoint()
             described = self._describe_guarded(db, run_id, vector_key(identity.key, params.compose_recipe), clusters, documents,
-                                               matches, guarded)
+                                               matches, guarded, drop_remnant_below=params.topic_guard_drop_remnant_below)
             kept = self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id,
-                               params.topic_namespace, guarded, described, embedding_model=identity.label)
+                               params.topic_namespace, guarded, described, embedding_model=identity.label,
+                               drop_remnant_below=params.topic_guard_drop_remnant_below)
         for cluster, match in zip(clusters, matches, strict=True):
             name = ", ".join(entry["term"] for entry in cluster["keywords"][:TOPIC_NAME_KEYWORDS]) or f"cluster {cluster['label']}"
             message = "cluster became a new topic" if match.is_new else (
@@ -361,7 +412,8 @@ class MatchTopicsStep:
 
     @staticmethod
     def _describe_guarded(db: Database, run_id: str, identity_key: str, clusters: list[dict], documents: list[EligibleDocument],
-                          matches: list[Match], guarded: dict[int, dict[str, str]]) -> dict[str, dict]:
+                          matches: list[Match], guarded: dict[int, dict[str, str]],
+                          drop_remnant_below: int = 0) -> dict[str, dict]:
         """Load texts and vectors only when the merge guard moved items, then describe the touched topics.
 
         Args:
@@ -372,6 +424,7 @@ class MatchTopicsStep:
             documents: Kept documents of the run (without text).
             matches: Matching decisions, one per cluster.
             guarded: Handed-back items per guarded cluster label.
+            drop_remnant_below: Drop unmoved remnants of a guarded cluster below this count.
 
         Returns:
             `guard_descriptions` per topic ID; empty when nothing was guarded.
@@ -379,11 +432,9 @@ class MatchTopicsStep:
 
         if not guarded:
             return {}
-        item_of = {document.id: document.content_item_id for document in documents}
-        topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}
-        assigned = {document_id: guarded.get(cluster["label"], {}).get(item_of.get(document_id), topic_of[cluster["label"]])
-                    for cluster in clusters for document_id in cluster["members"]}
-        touched = {assigned[document_id] for cluster in clusters if cluster["label"] in guarded for document_id in cluster["members"]}
+        assigned = _assign_documents(clusters, documents, matches, guarded, drop_remnant_below=drop_remnant_below)
+        touched = {assigned[document_id] for cluster in clusters if cluster["label"] in guarded
+                   for document_id in cluster["members"] if document_id in assigned}
         members = sorted(document_id for document_id, topic_id in assigned.items() if topic_id in touched)
         embeddings = load_embeddings(db[EMBEDDINGS], members, identity_key)
         with_text = selected_documents(db, run_id, kept_only=True, with_text=True)
@@ -393,7 +444,8 @@ class MatchTopicsStep:
     def _write(db: Database, documents: list[EligibleDocument], clusters: list[dict], matches: list[Match],
                candidates: list[CandidateTopic], identity_key: str, evaluated_at: datetime, run_id: str,
                namespace: str | None, guarded: dict[int, dict[str, str]] | None = None,
-               described: dict[str, dict] | None = None, embedding_model: str = "") -> int:
+               described: dict[str, dict] | None = None, embedding_model: str = "",
+               drop_remnant_below: int = 0) -> int:
         """Upsert topics, replace this run's assignments and point kept items at their topic (None for outliers).
 
         New topics record their encoder twice: `identity_key` (hash that MATCH filters on) and
@@ -418,15 +470,16 @@ class MatchTopicsStep:
         for cluster, match in zip(clusters, matches, strict=True):
             if match.joined:
                 joined[match.topic_id].append(cluster)
-        item_of = {document.id: document.content_item_id for document in documents}
-        topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}
-        assigned = {document_id: guarded.get(cluster["label"], {}).get(item_of.get(document_id), topic_of[cluster["label"]])
-                    for cluster in clusters for document_id in cluster["members"]}
+        assigned = _assign_documents(clusters, documents, matches, guarded, drop_remnant_below=drop_remnant_below)
         final = guard_evidence(clusters, documents, assigned) if guarded else {}
         topic_ops = []
+        written: set[str] = set()
         for cluster, match in zip(clusters, matches, strict=True):
             if match.joined:
                 continue
+            if guarded and match.topic_id not in final:
+                continue
+            written.add(match.topic_id)
             parts = joined.get(match.topic_id, [])
             fields = {**topic_fields(cluster, match, parts), "centroid": Binary(topic_centroid([cluster, *parts])),
                       "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now, **final.get(match.topic_id, {}),
@@ -442,7 +495,6 @@ class MatchTopicsStep:
                 topic_ops.append(UpdateOne({"_id": match.topic_id}, {
                     "$set": {**fields, "centroid_before": Binary(to_binary(before[match.topic_id].centroid)),
                              "previous_run_id": before[match.topic_id].member_run_id}}))
-        written = {match.topic_id for match in matches}
         kept_only = sorted(topic_id for topic_id in final if topic_id not in written and topic_id in before)
         for topic_id in kept_only:
             topic_ops.append(UpdateOne({"_id": topic_id}, {"$set": {

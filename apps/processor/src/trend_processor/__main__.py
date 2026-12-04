@@ -33,6 +33,11 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="trend-processor", description="Run the job worker or process JSONL exports.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("serve", help="Run the private job worker used by the Backend pipeline.")
+    cluster_map = commands.add_parser("backfill-cluster-map", help="Build a display map from stored vectors; no LLM calls.")
+    cluster_map.add_argument("--run-id", required=True)
+    cluster_map.add_argument("--replay-stages", action="store_true", help="Replay clustering and verify membership before recording macro lineage.")
+    cluster_map.add_argument("--projection", choices=["pca_2d", "umap_2d"], default="pca_2d")
+
     local = commands.add_parser("preprocess-jsonl", help="Preprocess a raw-event JSONL file in plain Python (no Spark/Kafka/MongoDB).")
     local.add_argument("input", type=Path)
     local.add_argument("--output", type=Path, required=True, help="New directory for items, documents and report.")
@@ -57,6 +62,10 @@ def _parser() -> argparse.ArgumentParser:
                                          help="Record the readable embedding model on topics and run clusters written before v0.8.")
     backfill_model.add_argument("--confirm-database", required=True, help=confirm_help)
     backfill_model.add_argument("--dry-run", action="store_true", help="Count without writing.")
+    backfill_namespace = commands.add_parser("backfill-proposal-namespace",
+                                             help="Add the creating run's namespace to keyword proposals written before ADR-0038.")
+    backfill_namespace.add_argument("--confirm-database", required=True, help=confirm_help)
+    backfill_namespace.add_argument("--dry-run", action="store_true", help="Count without writing.")
     embed_corpus = commands.add_parser("embed-corpus",
                                        help="Encode every eligible document of a window with one profile before a backtest series.")
     embed_corpus.add_argument("--profile", required=True, help=profile_help)
@@ -205,6 +214,21 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_INVALID
     configure_logging(level)
     args = _parser().parse_args(argv)
+    if args.command == "backfill-cluster-map":
+        from trend_processor.cluster_map_admin import backfill_cluster_map
+        from trend_processor.config import Settings
+        from trend_processor.storage.mongo import connect
+        try:
+            settings = Settings.from_env()
+            with connect(settings.mongo) as client:
+                result = backfill_cluster_map(client[settings.mongo.database], settings, args.run_id,
+                                              replay_stages=args.replay_stages, projection=args.projection)
+            print(json.dumps({"run_id": args.run_id, "sampled_documents": result["sampled_documents"],
+                              "lineage_available": result["lineage_available"]}))
+            return EXIT_OK
+        except Exception:
+            logger.exception("cluster map backfill failed", extra={"run_id": args.run_id})
+            return EXIT_FAILED
     if args.command == "preprocess-jsonl":
         return _preprocess_jsonl(args)
     if args.command == "replay-jsonl":
@@ -217,6 +241,8 @@ def main(argv: list[str] | None = None) -> int:
         return _import_transcripts(args)
     if args.command in ("backfill-embedding-model", "embed-corpus", "rekey-topics"):
         return _embedding_admin(args)
+    if args.command == "backfill-proposal-namespace":
+        return _backfill_proposal_namespace(args)
     return _serve()
 
 
@@ -268,6 +294,38 @@ def _embedding_admin(args: argparse.Namespace) -> int:
         return EXIT_FAILED
     _print({"command": args.command, "database": settings.mongo.database, "dry_run": args.dry_run,
             "profile": getattr(args, "profile", None), "result": result})
+    return EXIT_OK
+
+
+def _backfill_proposal_namespace(args: argparse.Namespace) -> int:
+    """Add the creating run's namespace to keyword proposals that lack it (ADR-0038).
+
+    Args:
+        args: Parsed `backfill-proposal-namespace` arguments.
+
+    Returns:
+        0 success, 1 MongoDB failure, 2 invalid settings or an unconfirmed database.
+    """
+
+    from trend_processor.config import Settings
+    from trend_processor.proposal_backfill import backfill_proposal_namespace
+    from trend_processor.storage.mongo import connect
+
+    try:
+        settings = Settings.from_env()
+        if args.confirm_database != settings.mongo.database:
+            raise ValueError(f"--confirm-database {args.confirm_database!r} does not match the configured database "
+                             f"{settings.mongo.database!r}")
+    except (ValueError, KeyError) as error:
+        logger.error("invalid backfill-proposal-namespace command: %s", error)
+        return EXIT_INVALID
+    try:
+        with connect(settings.mongo) as client:
+            result = backfill_proposal_namespace(client[settings.mongo.database], dry_run=args.dry_run)
+    except Exception:
+        logger.exception("backfill-proposal-namespace failed")
+        return EXIT_FAILED
+    _print({"command": args.command, "database": settings.mongo.database, "dry_run": args.dry_run, "result": result})
     return EXIT_OK
 
 

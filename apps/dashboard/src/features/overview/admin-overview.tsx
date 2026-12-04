@@ -18,25 +18,28 @@ import { trendScore } from '../trends/pages';
 import { explainCode } from '../runs/error-codes';
 import { useSummaries } from '../scrapers/hooks';
 import { date, elapsed, number } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 
 const HOUR = 3_600_000;
 const OPEN_TRENDS = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING'] as const;
 
 /** One headline figure. */
 function Kpi({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
-  return <div className="kpi"><span>{label}</span><strong>{value}</strong>{children && <small>{children}</small>}</div>;
+  const t = useT();
+  return <div className="kpi"><span>{t(label)}</span><strong>{value}</strong>{children && <small>{children}</small>}</div>;
 }
 
 /** Change of the last 24 hours against the 24 hours before, as a signed percentage. */
 function Delta({ now, before }: { now: number; before: number }) {
-  if (!before) return <>{now ? 'no posts the day before' : 'no posts yet'}</>;
+  const t = useT();
+  if (!before) return <>{t(now ? 'no posts the day before' : 'no posts yet')}</>;
   const change = Math.round(((now - before) / before) * 100);
-  return <><span className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '▲' : '▼'} {Math.abs(change)}%</span> vs previous 24 h</>;
+  return <><span className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '▲' : '▼'} {Math.abs(change)}%</span> {t('vs previous 24 h')}</>;
 }
 
 /** Headline numbers: collection, documents, active topics and open trends, and the Kafka backlog. */
 function Headline({ overview, pipeline, schedule }: { overview: Overview; pipeline?: PipelineSummary; schedule?: IngestSchedule }) {
-  const { mode } = usePreferences();
+  const { mode } = usePreferences(), t = useT();
   const live = useQuery({ queryKey: ['analytics', 'snapshot', null], queryFn: ({ signal }) => fetchAnalytics(signal, null), enabled: mode === 'hybrid' });
   const version = pipeline ? currentVersion(pipeline) : null;
   const documents = pipeline?.documents.find(entry => entry.version === version);
@@ -45,44 +48,45 @@ function Headline({ overview, pipeline, schedule }: { overview: Overview; pipeli
   const open = OPEN_TRENDS.map(status => [status, trends.filter(trend => trend.status === status).length] as const).filter(([, count]) => count > 0);
   const topTrend = trends.filter(trend => (OPEN_TRENDS as readonly string[]).includes(trend.status) && trendScore(trend) !== null)
     .sort((a, b) => trendScore(b)! - trendScore(a)!)[0];
-  return <section className="overview-kpis" aria-label="Headline numbers">
+  return <section className="overview-kpis" aria-label={t('Headline numbers')}>
     <Kpi label="Posts collected · 24 h" value={number(overview.posts.last_24h)}><Delta now={overview.posts.last_24h} before={overview.posts.previous_24h}/></Kpi>
-    <Kpi label="Posts collected · 7 days" value={number(overview.posts.last_7d)}>by scraper runs started in the window</Kpi>
-    <Kpi label={`Documents${version ? ` (${version})` : ''}`} value={documents ? number(documents.documents) : '—'}>{documents ? `${number(documents.short_text)} short · ${number(documents.empty_text)} empty` : 'none built yet'}</Kpi>
-    <Kpi label="Active topics" value={topicCounts ? number(topicCounts.ACTIVE) : '—'}>{topicCounts ? inactiveTopicsLabel(topicCounts) : mode === 'demo' ? 'live data only' : 'live namespace'}</Kpi>
+    <Kpi label="Posts collected · 7 days" value={number(overview.posts.last_7d)}>{t('by scraper runs started in the window')}</Kpi>
+    <Kpi label={version ? `${t('Documents')} (${version})` : 'Documents'} value={documents ? number(documents.documents) : '—'}>{documents ? t('{short} short · {empty} empty', { short: number(documents.short_text), empty: number(documents.empty_text) }) : t('none built yet')}</Kpi>
+    <Kpi label="Active topics" value={topicCounts ? number(topicCounts.ACTIVE) : '—'}>{topicCounts ? t(inactiveTopicsLabel(topicCounts)) : t(mode === 'demo' ? 'live data only' : 'live namespace')}</Kpi>
     <Kpi label="Open trends" value={live.data ? number(open.reduce((sum, [, count]) => sum + count, 0)) : '—'}>
-      {open.length ? <span className="kpi-chips">{open.map(([status, count]) => <Badge key={status} value={status}>{`${count} ${status.toLowerCase()}`}</Badge>)}</span> : 'none open'}
-      {topTrend && <span className="block">Top: <Link className="text-link" to={`/admin/trends/${topTrend.id}`}>{topTrend.title}</Link> · {Math.round(trendScore(topTrend)!)}</span>}
+      {open.length ? <span className="kpi-chips">{open.map(([status, count]) => <Badge key={status} value={status}>{`${count} ${t(status.toLowerCase())}`}</Badge>)}</span> : t('none open')}
+      {topTrend && <span className="block">{t('Top')}: <Link className="text-link" to={`/admin/trends/${topTrend.id}`}>{topTrend.title}</Link> · {Math.round(trendScore(topTrend)!)}</span>}
     </Kpi>
     <Kpi label="Kafka backlog" value={pipeline?.backlog.available ? number(pipeline.backlog.pending) : '—'}>
-      {schedule?.enabled && schedule.next_run_at ? <>next ingest <Time value={schedule.next_run_at}/></> : 'automatic ingest off'}
-      {pipeline && pipeline.backlog.expired > 0 && <> · <span className="down">{number(pipeline.backlog.expired)} expired</span></>}
+      {schedule?.enabled && schedule.next_run_at ? <>{t('next ingest')} <Time value={schedule.next_run_at}/></> : t('automatic ingest off')}
+      {pipeline && pipeline.backlog.expired > 0 && <> · <span className="down">{t('{count} expired', { count: number(pipeline.backlog.expired) })}</span></>}
     </Kpi>
   </section>;
 }
 
 /** One part of the system in the health strip. */
 function HealthCell({ tone, title, children, to }: { tone: Tone; title: string; children: ReactNode; to: string }) {
-  return <Link className="health-cell" to={to}><span className="health-title"><span className={`health-dot ${tone}`}/>{title}</span><span className="health-body">{children}</span></Link>;
+  const t = useT();
+  return <Link className="health-cell" to={to}><span className="health-title"><span className={`health-dot ${tone}`}/>{t(title)}</span><span className="health-body">{children}</span></Link>;
 }
 
 /** Service, configuration and latest run of every scraper, processing and the ingest schedule, one cell each. */
 function HealthStrip({ summaries, pipeline, schedule }: { summaries?: ScraperSummary[]; pipeline?: PipelineSummary; schedule?: IngestSchedule }) {
-  const last = pipeline?.active_run ?? pipeline?.latest_run;
-  return <Panel title="Health" description="Every part in one line: is it up, what did it do last, when does it run next." action={<Link className="text-link" to="/admin/scrapers">Scrapers <ArrowRight size={14}/></Link>}>
+  const t = useT(), last = pipeline?.active_run ?? pipeline?.latest_run;
+  return <Panel title="Health" description="Every part in one line: is it up, what did it do last, when does it run next." action={<Link className="text-link" to="/admin/scrapers">{t('Scrapers')} <ArrowRight size={14}/></Link>}>
     <div className="health-strip">
       {(summaries ?? []).map(item => { const health = sourceHealth(item), run = item.last_run;
         return <HealthCell key={item.source} tone={health.tone} title={sourceNames[item.source]} to={`/admin/scrapers/${item.source}`}>
-          <span>{health.label}</span>
-          <span>{run ? <>Last <Time value={run.started_at ?? run.requested_at}/></> : 'No run yet'}{item.next_run_at && <> · next <Time value={item.next_run_at}/></>}</span>
+          <span>{t(health.label)}</span>
+          <span>{run ? <>{t('Last')} <Time value={run.started_at ?? run.requested_at}/></> : t('No run yet')}{item.next_run_at && <> · {t('next')} <Time value={item.next_run_at}/></>}</span>
         </HealthCell>; })}
       <HealthCell tone={last ? toneOf(last.status) : 'neutral'} title="Processor" to={last ? `/admin/processing/runs/${last.id}` : '/admin/processing'}>
-        <span>{last ? `${pipelineKindNames[last.kind]} · ${last.status.toLowerCase().replaceAll('_', ' ')}` : 'No run yet'}</span>
+        <span>{last ? `${t(pipelineKindNames[last.kind])} · ${t(last.status.toLowerCase().replaceAll('_', ' '))}` : t('No run yet')}</span>
         <span>{last ? <><Time value={last.requested_at}/>{last.started_at && <> · {elapsed(last.started_at, last.finished_at)}</>}</> : ''}</span>
       </HealthCell>
       <HealthCell tone={schedule ? (schedule.enabled ? 'green' : 'neutral') : 'neutral'} title="Automatic ingest" to="/admin/processing">
-        <span>{schedule ? (schedule.enabled ? `On · ${describeSchedule(schedule).toLowerCase()}` : 'Off') : 'Server only'}</span>
-        <span>{schedule?.enabled && schedule.next_run_at ? <>Next <Time value={schedule.next_run_at}/></> : ''}</span>
+        <span>{schedule ? (schedule.enabled ? `${t('On')} · ${describeSchedule(schedule).toLowerCase()}` : t('Off')) : t('Server only')}</span>
+        <span>{schedule?.enabled && schedule.next_run_at ? <>{t('Next')} <Time value={schedule.next_run_at}/></> : ''}</span>
       </HealthCell>
     </div>
   </Panel>;
@@ -119,31 +123,33 @@ export function issuesOf(overview: Overview, summaries: ScraperSummary[] = [], p
 
 /** The attention list; says so plainly when nothing needs a hand. */
 function NeedsAttention({ issues }: { issues: Issue[] }) {
+  const t = useT();
   return <Panel title="Needs attention" description="What went wrong in the last 24 hours, and what it means.">
     {issues.length ? <ul className="issues">{issues.map(issue => <li key={issue.key}>
       <span className={`issue-icon ${issue.tone}`}>{issue.tone === 'red' ? <CircleAlert size={16}/> : <TriangleAlert size={16}/>}</span>
-      <div><strong>{issue.title}</strong>{issue.detail && <span>{issue.detail}</span>}</div>
-      <Link className="text-link" to={issue.to}>{issue.action}</Link>
-    </li>)}</ul> : <p className="muted all-good">Nothing failed in the last 24 hours.</p>}
+      <div><strong>{issue.title}</strong>{issue.detail && <span>{t(issue.detail)}</span>}</div>
+      <Link className="text-link" to={issue.to}>{t(issue.action)}</Link>
+    </li>)}</ul> : <p className="muted all-good">{t('Nothing failed in the last 24 hours.')}</p>}
   </Panel>;
 }
 
 /** Stacked bars of posts collected per local day for the last 14 days, by source. */
 function PostsPerDay({ series, now }: { series: DayPosts[]; now: number }) {
+  const t = useT();
   const days = Array.from({ length: 14 }, (_, index) => localDay(now - (13 - index) * 24 * HOUR));
   const totals = days.map(day => sources.reduce((sum, source) => sum + (series.find(entry => entry.day === day && entry.source === source)?.posts ?? 0), 0));
   const max = Math.max(1, ...totals);
   return <Panel title="Posts collected per day" description="Last 14 days by source (UTC+7), counted from scraper runs.">
     <div className="chart-legend">{sources.map(source => <span key={source}><i style={{ background: palette[source] }}/>{sourceNames[source]}</span>)}</div>
     <div className="day-bars" role="img" aria-label={days.map((day, index) => `${day}: ${totals[index]} posts`).join(', ')}>
-      {days.map((day, index) => <div key={day} className="day-bar" title={`${day}: ${number(totals[index])} posts`}>
+      {days.map((day, index) => <div key={day} className="day-bar" title={`${day}: ${number(totals[index])} ${t('posts')}`}>
         <div className="day-stack" style={{ height: `${(totals[index] / max) * 100}%` }}>
           {sources.map(source => { const posts = series.find(entry => entry.day === day && entry.source === source)?.posts ?? 0;
             return posts ? <span key={source} style={{ flexGrow: posts, background: palette[source] }}/> : null; })}
         </div>
       </div>)}
     </div>
-    <div className="day-axis">{days.map((day, index) => <span key={day}>{index === days.length - 1 ? 'today' : index % 2 === 0 ? day.slice(8) + '/' + day.slice(5, 7) : ''}</span>)}</div>
+    <div className="day-axis">{days.map((day, index) => <span key={day}>{index === days.length - 1 ? t('today') : index % 2 === 0 ? day.slice(8) + '/' + day.slice(5, 7) : ''}</span>)}</div>
   </Panel>;
 }
 
@@ -157,14 +163,15 @@ function barTone(run: OverviewRun): string {
 
 /** One lane per scraper and one for processing; each run is a bar placed by its start and end within 24 hours. */
 function Timeline({ runs, now }: { runs: OverviewRun[]; now: number }) {
+  const t = useT();
   const from = now - 24 * HOUR;
   const lanes: [string, OverviewRun[]][] = [...sources.map(source => [sourceNames[source], runs.filter(run => run.type === 'scraper' && run.source === source)] as [string, OverviewRun[]]),
-    ['Processing', runs.filter(run => run.type === 'pipeline')]];
+    [t('Processing'), runs.filter(run => run.type === 'pipeline')]];
   const place = (run: OverviewRun) => {
     const start = Math.max(from, Date.parse(run.started_at ?? run.requested_at)), end = run.finished_at ? Date.parse(run.finished_at) : now;
     return { left: `${((start - from) / (24 * HOUR)) * 100}%`, width: `max(4px, ${(Math.max(0, end - start) / (24 * HOUR)) * 100}%)` };
   };
-  return <Panel title="Runs in the last 24 hours" description="Each bar is one run, coloured by its outcome; select a bar to open it." action={<Link className="text-link" to="/admin/processing">All runs <ArrowRight size={14}/></Link>}>
+  return <Panel title="Runs in the last 24 hours" description="Each bar is one run, coloured by its outcome; select a bar to open it." action={<Link className="text-link" to="/admin/processing">{t('All runs')} <ArrowRight size={14}/></Link>}>
     <div className="timeline">
       {lanes.map(([label, laneRuns]) => <div key={label} className="timeline-lane">
         <span>{label}</span>
@@ -172,20 +179,21 @@ function Timeline({ runs, now }: { runs: OverviewRun[]; now: number }) {
           <Link key={run.id} className={`timeline-bar ${barTone(run)}`} style={place(run)} to={run.type === 'scraper' ? `/admin/scrapers/runs/${run.id}` : `/admin/processing/runs/${run.id}`}
             title={`${label} · ${run.status.toLowerCase()} · ${date(run.started_at ?? run.requested_at)}`}/>)}</div>
       </div>)}
-      <div className="timeline-axis"><span>24 h ago</span><span>18 h</span><span>12 h</span><span>6 h</span><span>now</span></div>
+      <div className="timeline-axis"><span>{t('24 h ago')}</span><span>18 h</span><span>12 h</span><span>6 h</span><span>{t('now')}</span></div>
     </div>
   </Panel>;
 }
 
 /** Scraper and processing runs together, newest first. */
 function RecentRuns({ runs }: { runs: OverviewRun[] }) {
+  const t = useT();
   return <Panel title="Recent runs" description="Scraper and processing runs together, newest first.">
-    <div className="table-wrap"><table><thead><tr><th>What</th><th>Run</th><th>Status</th><th className="numeric">Output</th><th className="numeric">Duration</th><th>When</th></tr></thead><tbody>
+    <div className="table-wrap"><table><thead><tr><th>{t('What')}</th><th>{t('Run')}</th><th>{t('Status')}</th><th className="numeric">{t('Output')}</th><th className="numeric">{t('Duration')}</th><th>{t('When')}</th></tr></thead><tbody>
       {runs.slice(0, 8).map(run => <tr key={run.id}>
-        <td>{run.type === 'scraper' && run.source ? <SourceBadge source={run.source}/> : <strong>Processing</strong>}<small className="block muted">{run.type === 'pipeline' ? `${pipelineKindNames[run.kind as keyof typeof pipelineKindNames] ?? run.kind} · ` : ''}{run.trigger.toLowerCase()}</small></td>
+        <td>{run.type === 'scraper' && run.source ? <SourceBadge source={run.source}/> : <strong>{t('Processing')}</strong>}<small className="block muted">{run.type === 'pipeline' ? `${t(pipelineKindNames[run.kind as keyof typeof pipelineKindNames] ?? run.kind)} · ` : ''}{t(run.trigger.toLowerCase())}</small></td>
         <td><Link className="record-title mono" to={run.type === 'scraper' ? `/admin/scrapers/runs/${run.id}` : `/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link></td>
         <td><Badge value={run.status}/></td>
-        <td className="numeric">{run.type === 'scraper' ? `${number(run.posts ?? 0)} posts` : run.failed_step ? stepLabel(run.failed_step) : '—'}</td>
+        <td className="numeric">{run.type === 'scraper' ? `${number(run.posts ?? 0)} ${t('posts')}` : run.failed_step ? t(stepLabel(run.failed_step)) : '—'}</td>
         <td className="numeric muted">{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
         <td className="muted nowrap"><Time value={run.requested_at}/></td>
       </tr>)}
@@ -199,7 +207,7 @@ function RecentRuns({ runs }: { runs: OverviewRun[] }) {
  * Everything updates from server events; nothing polls.
  */
 export function AdminOverview() {
-  const { mode } = usePreferences(), summaries = useSummaries();
+  const { mode } = usePreferences(), summaries = useSummaries(), t = useT();
   const overview = useQuery({ queryKey: ['overview', mode], queryFn: ({ signal }) => fetchOverview(mode, signal) });
   const pipeline = useQuery({ queryKey: ['pipeline', mode, 'summary'], queryFn: ({ signal }) => pipelineApi(mode).summary(signal) });
   const schedule = useQuery({ queryKey: ['pipeline', mode, 'schedule'], queryFn: ({ signal }) => scheduleApi(mode).get(signal), enabled: mode !== 'demo' });
@@ -215,7 +223,7 @@ export function AdminOverview() {
         <PostsPerDay series={overview.data.posts_per_day} now={now}/>
       </div>
       <Timeline runs={overview.data.runs} now={now}/>
-      <Panel title="Sources" description="Every signal written out; select a source to configure it." action={<Link className="text-link" to="/admin/scrapers">Manage sources <ArrowRight size={14}/></Link>}>
+      <Panel title="Sources" description="Every signal written out; select a source to configure it." action={<Link className="text-link" to="/admin/scrapers">{t('Manage sources')} <ArrowRight size={14}/></Link>}>
         <QueryState query={summaries}>{summaries.data && <ScraperCards items={summaries.data}/>}</QueryState>
       </Panel>
       <RecentRuns runs={overview.data.runs}/>

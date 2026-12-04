@@ -1,0 +1,319 @@
+{
+  "generated_at": "2026-12-02T00:40:10.096838+00:00",
+  "namespaces": {
+    "live": {
+      "calls": {
+        "ANALYZE_TOPICS responses": {
+          "api": {
+            "calls": 4,
+            "OK": 4,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 4,
+            "OK": 4,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TOPICS decisions.coherence": {
+          "api": {
+            "calls": 4,
+            "OK": 4,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 4,
+            "OK": 4,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TOPICS decisions.scope": {
+          "api": {
+            "calls": 4,
+            "OK": 4,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 4,
+            "OK": 4,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        }
+      },
+      "run_counters": {
+        "runs": 41,
+        "topics_refused": 0,
+        "topics_incomplete": 0,
+        "topics_analyzed": 4,
+        "trends_refused": 0,
+        "trends_incomplete": 0,
+        "trends_analyzed": 0,
+        "llm_cache_hits": 0,
+        "keyword_proposals_reviewed": 0,
+        "keyword_reviews_failed": 0
+      },
+      "model_prompt": {
+        "gpt-6-luna / topic-analysis-v5": 4
+      }
+    },
+    "bt-66k-v08-episode": {
+      "calls": {
+        "ANALYZE_TOPICS responses": {
+          "api": {
+            "calls": 557,
+            "OK": 557,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 566,
+            "OK": 566,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TOPICS decisions.coherence": {
+          "api": {
+            "calls": 557,
+            "OK": 557,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 566,
+            "OK": 566,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TOPICS decisions.scope": {
+          "api": {
+            "calls": 557,
+            "OK": 557,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 566,
+            "OK": 566,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TRENDS responses": {
+          "api": {
+            "calls": 50,
+            "OK": 50,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 50,
+            "OK": 50,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TRENDS decisions.sentiment": {
+          "api": {
+            "calls": 50,
+            "OK": 50,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 50,
+            "OK": 50,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TRENDS decisions.risk": {
+          "api": {
+            "calls": 50,
+            "OK": 50,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 50,
+            "OK": 50,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        }
+      },
+      "run_counters": {
+        "runs": 59,
+        "keyword_proposals_reviewed": 0,
+        "topics_refused": 0,
+        "topics_analyzed": 566,
+        "keyword_reviews_failed": 0,
+        "topics_incomplete": 0,
+        "llm_cache_hits": 9,
+        "trends_analyzed": 50,
+        "trends_refused": 0,
+        "trends_incomplete": 0
+      },
+      "model_prompt": {
+        "gpt-6-luna / topic-analysis-v5": 566,
+        "gpt-6-luna / trend-analysis-v3": 50
+      }
+    },
+    "all": {
+      "calls": {
+        "ANALYZE_TOPICS responses": {
+          "api": {
+            "calls": 4888,
+            "OK": 4888,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 7025,
+            "OK": 7025,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TOPICS decisions.coherence": {
+          "api": {
+            "calls": 4888,
+            "OK": 4888,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 7025,
+            "OK": 7025,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TOPICS decisions.scope": {
+          "api": {
+            "calls": 4888,
+            "OK": 4888,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 7025,
+            "OK": 7025,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TRENDS responses": {
+          "api": {
+            "calls": 151,
+            "OK": 151,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 272,
+            "OK": 272,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TRENDS decisions.sentiment": {
+          "api": {
+            "calls": 151,
+            "OK": 151,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 272,
+            "OK": 272,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        },
+        "ANALYZE_TRENDS decisions.risk": {
+          "api": {
+            "calls": 151,
+            "OK": 151,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "all": {
+            "calls": 272,
+            "OK": 272,
+            "REFUSED": 0,
+            "INCOMPLETE": 0,
+            "ok_rate": 1.0
+          },
+          "incomplete_reasons": {}
+        }
+      },
+      "run_counters": {
+        "runs": 842,
+        "topics_refused": 0,
+        "topics_incomplete": 0,
+        "topics_analyzed": 7795,
+        "trends_refused": 0,
+        "trends_incomplete": 0,
+        "trends_analyzed": 632,
+        "llm_cache_hits": 2265,
+        "keyword_proposals_reviewed": 0,
+        "keyword_reviews_failed": 0
+      },
+      "model_prompt": {
+        "gpt-6-luna / topic-analysis-v5": 7025,
+        "gpt-6-luna / trend-analysis-v3": 272
+      }
+    }
+  }
+}

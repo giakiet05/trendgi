@@ -1,0 +1,228 @@
+{
+  "status": "draft 2026-12-02, pending Kiệt review",
+  "drafted_by": "claude-opus-5-5 (coding agent), read from texts.jsonl of the labeled posts only; no topics, trends or analyses were read",
+  "plan": "docs/v0.9.0-plan.md section 3.4 step 1",
+  "fields": {
+    "canonical_title": "Reference headline a good title would paraphrase (Vietnamese). Guidance for the judge, not an exact-match target.",
+    "must_mention": "Entities with aliases (matched case-insensitively after Unicode NFC). The first entry is the primary entity: the title or name must contain one of its aliases. Every entry should appear in the summary.",
+    "key_facts": "Facts the label's posts establish; coverage counts how many the output states. Each fact has an id so verdicts can cite it.",
+    "off_topic": "Directions the output must not drift into (same broad subject, different story).",
+    "scope": "Expected topic scope from the topic Decisions question: EVENT or GENERAL."
+  },
+  "cards": {
+    "organ_donation": {
+      "canonical_title": "Tranh cãi dự thảo luật cho người dưới 18 tuổi hiến mô, tạng",
+      "must_mention": [
+        {"name": "hiến mô, tạng", "aliases": ["hiến tạng", "hiến mô", "ghép tạng", "hiến mô, tạng"]},
+        {"name": "dưới 18 tuổi", "aliases": ["dưới 18 tuổi", "dưới 18", "trẻ em", "người chưa thành niên"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Dự thảo Luật Hiến, lấy, ghép mô, bộ phận cơ thể người và hiến, lấy xác (sửa đổi) đề xuất cho người dưới 18 tuổi hiến mô, tạng."},
+        {"id": "f2", "fact": "Đề xuất gây tranh cãi lớn: phụ huynh và chuyên gia lo trẻ bị ép buộc, nguy cơ mua bán tạng."},
+        {"id": "f3", "fact": "Bộ trưởng Y tế Đào Hồng Lan giải trình tại họp báo ngày 27/10, khẳng định không ép buộc ai."},
+        {"id": "f4", "fact": "Ngày 01/11 Chính phủ bỏ đề xuất cho người dưới 18 tuổi đăng ký hiến mô, bộ phận cơ thể, hiến xác; chỉ giữ hiến mô tái sinh cho người thân trong trường hợp đặc biệt."},
+        {"id": "f5", "fact": "Ngày 02/11 Quốc hội thảo luận dự án luật; đại biểu đòi cơ chế bảo vệ để tình cảm gia đình không thành sức ép."}
+      ],
+      "off_topic": ["vận động hiến tạng hay câu chuyện người hiến tạng nói chung, không gắn với dự thảo cho người dưới 18 tuổi", "các dự án luật khác trong cùng kỳ họp Quốc hội"],
+      "scope": "EVENT"
+    },
+    "iphone_duo": {
+      "canonical_title": "iPhone Duo ra mắt tại Việt Nam, cháy hàng và lùm xùm nứt màn hình gập",
+      "must_mention": [
+        {"name": "iPhone Duo", "aliases": ["iphone duo"]},
+        {"name": "Apple", "aliases": ["apple"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "iPhone Duo là iPhone màn hình gập đầu tiên của Apple."},
+        {"id": "f2", "fact": "Mở đặt cọc tại Việt Nam giữa tháng 10 và cháy hàng sau vài phút; giá chợ đen chênh tới khoảng 20 triệu đồng."},
+        {"id": "f3", "fact": "Máy được giao tới người dùng Việt Nam ngày 23/10."},
+        {"id": "f4", "fact": "Người dùng báo màn hình gập bị nứt, sọc; iFixit tháo máy tìm nguyên nhân."},
+        {"id": "f5", "fact": "Apple thừa nhận sự cố màn hình và cam kết đổi máy mới cho khách bị lỗi."}
+      ],
+      "off_topic": ["điện thoại gập hay smartphone nói chung (Samsung Galaxy Z Fold...) khi không so với iPhone Duo", "các sản phẩm Apple khác"],
+      "scope": "EVENT"
+    },
+    "bigbang": {
+      "canonical_title": "BIGBANG diễn hai đêm concert XX: COSMOS tại sân Mỹ Đình, Hà Nội",
+      "must_mention": [
+        {"name": "BIGBANG", "aliases": ["bigbang", "big bang"]},
+        {"name": "Mỹ Đình", "aliases": ["mỹ đình", "hà nội"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "BIGBANG diễn hai đêm 24 và 25/10 tại sân vận động Mỹ Đình, Hà Nội, trong world tour 2026-2027 XX: COSMOS."},
+        {"id": "f2", "fact": "Trước concert: săn vé, phe vé, pass vé; khách sạn quanh Mỹ Đình cạn phòng."},
+        {"id": "f3", "fact": "Đêm diễn có G-Dragon, Taeyang, Daesung; fan kể cảm xúc, ký ức thanh xuân."},
+        {"id": "f4", "fact": "Khoảng 90.000 khán giả; du lịch Hà Nội ước thu khoảng 750 tỷ đồng."}
+      ],
+      "off_topic": ["concert khác (Anh Trai Vượt Ngàn Chông Gai, Mắt Nhắm Mắt Mở...)", "K-pop nói chung không gắn với BIGBANG"],
+      "scope": "EVENT"
+    },
+    "california_fitness": {
+      "canonical_title": "California Fitness & Yoga đóng cửa hàng loạt cơ sở, hội viên lo mất tiền",
+      "must_mention": [
+        {"name": "California Fitness & Yoga", "aliases": ["california fitness", "california", "cali fitness"]},
+        {"name": "hội viên", "aliases": ["hội viên"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Chuỗi California Fitness & Yoga đóng cửa hoặc tạm dừng hàng loạt cơ sở từ tháng 7 tới tháng 10/2026."},
+        {"id": "f2", "fact": "CEO Dane Fort xin lỗi hội viên, hứa phương án tái cơ cấu trong 30 ngày."},
+        {"id": "f3", "fact": "Hội viên đã trả trước thẻ hàng chục tới hàng trăm triệu lo mất tiền; chuỗi đề xuất thu thêm phí khiến hội viên phản ứng."},
+        {"id": "f4", "fact": "Huấn luyện viên, nhân viên bị nợ lương nhiều tháng."},
+        {"id": "f5", "fact": "Đầu tháng 11 cả nước chỉ còn một phòng tập California hoạt động."}
+      ],
+      "off_topic": ["phòng gym hay thị trường fitness nói chung", "quảng cáo phòng tập khác chỉ nhắc khách của California"],
+      "scope": "EVENT"
+    },
+    "halloween": {
+      "canonical_title": "Giới trẻ hoá trang đón Halloween trên phố Nguyễn Huệ, Bùi Viện và Hà Nội",
+      "must_mention": [
+        {"name": "Halloween", "aliases": ["halloween"]},
+        {"name": "Việt Nam", "aliases": ["việt nam", "tp.hcm", "tphcm", "tp hcm", "sài gòn", "hà nội", "nguyễn huệ", "bùi viện"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Tối 30 và 31/10 giới trẻ đổ về phố đi bộ Nguyễn Huệ và phố Tây Bùi Viện (TP.HCM) hoá trang đón Halloween, đông nghẹt dù mưa."},
+        {"id": "f2", "fact": "Hà Nội cũng có giới trẻ và khách Tây hoá trang, quán cafe chi tiền trang trí."},
+        {"id": "f3", "fact": "Có nhạc hội, sự kiện Halloween và hàng hoá mùa lễ (bí ngô, đồ hoá trang)."}
+      ],
+      "off_topic": ["Halloween ở nước ngoài hay của người nổi tiếng quốc tế", "quảng cáo đồ Halloween chung chung", "game hay phim kinh dị tặng dịp Halloween"],
+      "scope": "EVENT"
+    },
+    "olympia": {
+      "canonical_title": "Đoàn Lê Anh Đức vô địch chung kết Đường lên đỉnh Olympia 2026",
+      "must_mention": [
+        {"name": "Olympia", "aliases": ["olympia", "đường lên đỉnh"]},
+        {"name": "Đoàn Lê Anh Đức", "aliases": ["anh đức", "đoàn lê anh đức"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Chung kết Đường lên đỉnh Olympia năm thứ 26 (2026) diễn ra ngày 01/11 với 4 thí sinh và các điểm cầu truyền hình ở địa phương."},
+        {"id": "f2", "fact": "Đoàn Lê Anh Đức (THPT Chuyên Hà Nội - Amsterdam) vô địch."},
+        {"id": "f3", "fact": "Nguyễn Huy Quang Minh (Hưng Yên) giành Á quân; Lý Thái Dương (Phú Thọ) dẫn đầu sau phần Khởi động."},
+        {"id": "f4", "fact": "Sau chung kết có tranh luận trên mạng về cử chỉ của thí sinh."}
+      ],
+      "off_topic": ["các cuộc thi tuần, tháng, quý Olympia năm khác", "kỳ thi học sinh giỏi hay olympic môn học"],
+      "scope": "EVENT"
+    },
+    "a2_prison_escape": {
+      "canonical_title": "Truy bắt 4 phạm nhân trốn Trại giam A2 ở Khánh Hoà",
+      "must_mention": [
+        {"name": "Trại giam A2", "aliases": ["trại giam a2", "trại a2", "a2"]},
+        {"name": "Khánh Hoà", "aliases": ["khánh hoà", "khánh hòa"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Bốn phạm nhân trốn khỏi Trại giam A2 (Khánh Hoà) khoảng ngày 21-22/10."},
+        {"id": "f2", "fact": "Hàng trăm cảnh sát lập chốt, vây ráp vùng rừng núi hiểm trở; phạm nhân Võ Hoàng Duy bị bắt ngày 29/10."},
+        {"id": "f3", "fact": "Công an làm việc với người tung tin sai rằng 2 phạm nhân đã vượt biên."},
+        {"id": "f4", "fact": "Rạng sáng 03/11 bắt được phạm nhân thứ ba Lữ Văn Toàn."},
+        {"id": "f5", "fact": "Phạm nhân cuối cùng Hồ Văn Tình còn lẩn trốn; lực lượng vây ráp núi Cây Cày, phát loa kêu gọi ra đầu thú."}
+      ],
+      "off_topic": ["các vụ án hình sự khác ở Khánh Hoà", "tin an ninh trật tự tổng hợp"],
+      "scope": "EVENT"
+    },
+    "us_midterms": {
+      "canonical_title": "Bầu cử giữa nhiệm kỳ Mỹ 2026: cuộc đua giành Quốc hội",
+      "must_mention": [
+        {"name": "bầu cử giữa nhiệm kỳ Mỹ", "aliases": ["bầu cử giữa nhiệm kỳ", "bầu cử giữa kỳ", "midterm"]},
+        {"name": "Trump", "aliases": ["trump"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Ngày bỏ phiếu bầu cử giữa nhiệm kỳ Mỹ là 03/11/2026, quyết định quyền kiểm soát Hạ viện và Thượng viện."},
+        {"id": "f2", "fact": "Đảng Dân chủ được dự báo có lợi thế; ông Trump dọa dùng quyền phủ quyết nếu Dân chủ nắm Quốc hội."},
+        {"id": "f3", "fact": "Elon Musk và giới siêu giàu chi tiền kỷ lục cho chiến dịch."},
+        {"id": "f4", "fact": "Tỷ lệ ủng hộ ông Trump ở mức thấp trước ngày bầu cử."}
+      ],
+      "off_topic": ["chính trị Mỹ không gắn với cuộc bầu cử (Iran, Nga, Epstein...)", "bầu cử ở nước khác", "thị trường crypto"],
+      "scope": "EVENT"
+    },
+    "laos_na_visit": {
+      "canonical_title": "Chủ tịch Quốc hội Lào Sonexay Siphandone thăm chính thức Việt Nam",
+      "must_mention": [
+        {"name": "Chủ tịch Quốc hội Lào", "aliases": ["quốc hội lào", "sonexay siphandone", "xỏn-xay xi-phăn-đon", "lào"]},
+        {"name": "Sonexay Siphandone", "aliases": ["sonexay siphandone", "xỏn-xay xi-phăn-đon", "sonexay"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Chủ tịch Quốc hội Lào Sonexay Siphandone và Phu nhân đến Hà Nội ngày 02/11, thăm chính thức Việt Nam."},
+        {"id": "f2", "fact": "Ngày 03/11 Chủ tịch Quốc hội Trần Thanh Mẫn chủ trì lễ đón và hội đàm."},
+        {"id": "f3", "fact": "Lãnh đạo Đảng, Nhà nước (Tổng Bí thư, Chủ tịch nước Tô Lâm, Thủ tướng Lê Minh Hưng, Thường trực Ban Bí thư Trần Cẩm Tú) tiếp."},
+        {"id": "f4", "fact": "Hai bên nhất trí tăng cường hợp tác nghị viện, gắn kết chiến lược Việt Nam - Lào, Quốc hội điện tử."}
+      ],
+      "off_topic": ["hoạt động đối ngoại với nước khác", "các phiên họp Quốc hội Việt Nam không liên quan chuyến thăm"],
+      "scope": "EVENT"
+    },
+    "shark_binh_trial": {
+      "canonical_title": "Xét xử Shark Bình và Mr Pips trong vụ lừa đảo gần 1.600 tỷ đồng",
+      "must_mention": [
+        {"name": "Mr Pips", "aliases": ["mr pips", "mr. pips", "phó đức nam", "shark bình", "nguyễn hoà bình", "nguyễn hòa bình"]},
+        {"name": "Shark Bình", "aliases": ["shark bình", "nguyễn hoà bình", "nguyễn hòa bình"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Từ 26/10 toà xét xử Phó Đức Nam (Mr Pips) và 187 đồng phạm về lừa đảo chiếm đoạt hơn 1.500 tỷ đồng của hơn 900 nhà đầu tư."},
+        {"id": "f2", "fact": "Shark Bình (Nguyễn Hoà Bình) bị xét xử về vai trò ví Ngân Lượng; câu khai \"Bị cáo đi tù là chắc rồi\" gây chú ý."},
+        {"id": "f3", "fact": "Bạn gái Mr Pips khai cất giữ 78 kg vàng và 1,7 triệu USD; gia đình rút 145 tỷ tẩu tán."},
+        {"id": "f4", "fact": "Mẹ Mr Pips nói con bị tâm thần, luật sư đề nghị giám định tâm thần."},
+        {"id": "f5", "fact": "Ngày 04/11 Viện kiểm sát đề nghị án chung thân cho Mr Pips và Mr Hunter (Lê Khắc Ngọ), 9-10 năm tù cho Shark Bình."}
+      ],
+      "off_topic": ["các vụ án lừa đảo hay đại án kinh tế khác", "đầu tư chứng khoán, forex nói chung"],
+      "scope": "EVENT"
+    },
+    "quan_nha_haha": {
+      "canonical_title": "Chương trình thực tế Quán Nhà Haha chặng Huế",
+      "must_mention": [
+        {"name": "Quán Nhà Haha", "aliases": ["quán nhà haha", "nhà haha"]},
+        {"name": "dàn khách mời", "aliases": ["jun phạm", "ngọc thanh tâm", "quốc thiên"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Quán Nhà Haha là chương trình thực tế phát sóng theo tập, các tập cuối tháng 10 đầu tháng 11 ở chặng Huế."},
+        {"id": "f2", "fact": "Dàn khách mời gồm Jun Phạm, Ngọc Thanh Tâm, Quốc Thiên."},
+        {"id": "f3", "fact": "Các khoảnh khắc lan truyền: Jun Phạm xúc động nhắc người cha quá cố, món cơm hến Huế, các đoạn hát và hậu trường."}
+      ],
+      "off_topic": ["chương trình thực tế khác cùng dàn sao", "du lịch Huế không gắn với chương trình"],
+      "scope": "GENERAL"
+    },
+    "ecco": {
+      "canonical_title": "ECCO Việt Nam giải thể nhà máy giày, hơn 1.600 công nhân mất việc",
+      "must_mention": [
+        {"name": "ECCO", "aliases": ["ecco"]},
+        {"name": "công nhân", "aliases": ["công nhân", "người lao động", "lao động"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Công ty TNHH ECCO Việt Nam (nhà máy giày ở KCN Bàu Bàng, TP.HCM, thuộc tập đoàn Đan Mạch) giải thể, ngừng sản xuất từ 14 giờ ngày 02/11."},
+        {"id": "f2", "fact": "Khoảng 1.611 (hơn 1.600) lao động bị ảnh hưởng."},
+        {"id": "f3", "fact": "Công ty trả đủ lương tháng 11, có lương tháng 13, cam kết giải quyết đủ quyền lợi."},
+        {"id": "f4", "fact": "Ít nhất 12 doanh nghiệp đến tận nơi tuyển dụng công nhân ECCO."}
+      ],
+      "off_topic": ["chính sách bảo hiểm thất nghiệp nói chung", "thị trường việc làm, lương thưởng Tết nói chung", "doanh nghiệp khác cắt giảm lao động"],
+      "scope": "EVENT"
+    },
+    "binance_hack": {
+      "canonical_title": "Binance bị hack 6,3 tỷ USD, thị trường tiền số chao đảo",
+      "must_mention": [
+        {"name": "Binance", "aliases": ["binance"]},
+        {"name": "hack", "aliases": ["hack", "tin tặc", "tấn công mạng", "hacker"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Ngày 29-30/10 Binance bị hack, mất khoảng 6,3 tỷ USD từ ví nóng, vụ hack tiền số lớn nhất lịch sử."},
+        {"id": "f2", "fact": "Bitcoin và thị trường tiền số giảm mạnh sau tin vụ hack."},
+        {"id": "f3", "fact": "Binance tạm ngừng rút tiền; Tether và Circle phong toả hơn 2 tỷ USD stablecoin liên quan."},
+        {"id": "f4", "fact": "Binance dùng quỹ dự phòng bù khoảng 90-95% thiệt hại, mở lại rút tiền; khoảng 3,6 tỷ USD bị rút ròng."},
+        {"id": "f5", "fact": "FBI quy cho nhóm hacker Triều Tiên; Triều Tiên phản bác."}
+      ],
+      "off_topic": ["giá Bitcoin, crypto nói chung không nhắc vụ hack", "phân tích kỹ thuật, quyền chọn, ETF không gắn với Binance"],
+      "scope": "EVENT"
+    },
+    "france_unrest": {
+      "canonical_title": "Làn sóng biểu tình, bạo loạn kéo dài ở Pháp",
+      "must_mention": [
+        {"name": "Pháp", "aliases": ["pháp", "paris"]},
+        {"name": "biểu tình", "aliases": ["biểu tình", "bạo loạn", "đình công"]}
+      ],
+      "key_facts": [
+        {"id": "f1", "fact": "Phong trào bắt đầu từ 17/9 với học sinh vùng ngoại ô, lan thành biểu tình, bạo loạn khắp Pháp; bất mãn về giáo dục, chi phí sinh hoạt, dịch vụ công."},
+        {"id": "f2", "fact": "Hàng nghìn người bị bắt, nhiều cảnh sát bị thương; có cướp phá cửa hàng."},
+        {"id": "f3", "fact": "Pháp áp giới nghiêm ở trung tâm Paris, tái áp dụng cuối tháng 10."},
+        {"id": "f4", "fact": "Bạo loạn ảnh hưởng kinh doanh, ngành hàng xa xỉ, bán lẻ và người Việt ở Pháp; làn sóng lan sang các nước châu Âu."}
+      ],
+      "off_topic": ["chính trị Pháp không gắn với biểu tình", "biểu tình ở nước ngoài châu Âu"],
+      "scope": "EVENT"
+    }
+  }
+}

@@ -24,12 +24,14 @@ from trend_processor.processing.manual import (
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
 from trend_processor.processing.trend_analysis import (
+    ON_STORY_DRIFT_MIN,
     TrendAnalyzer,
     TrendAnalyzerResult,
     TrendEvidencePost,
     TrendInput,
     build_trend_analyzer,
     render_trend_evidence,
+    resolve_on_story,
     trend_identity_of,
 )
 from trend_processor.steps.analyze_topics import needs_analysis
@@ -49,19 +51,23 @@ from trend_processor.worker.schemas import JobInput
 logger = logging.getLogger("trend_processor.steps.analyze_trends")
 
 
-def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdentity, *, run_id: str) -> dict:
+def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdentity, *, run_id: str,
+                            drift_min: float = ON_STORY_DRIFT_MIN) -> dict:
     """Build the stored `trends.analysis` document.
 
     Args:
         result: Trend analyzer outcome.
         identity: Analyzer identity.
         run_id: Run that produced the analysis.
+        drift_min: Minimum combined P(DRIFTED) + P(ABSORBED) to label `on_story` as off-story.
 
     Returns:
-        Document stored on `trends.analysis`; refused sentiment or risk stays None.
+        Document stored on `trends.analysis`; refused sentiment or risk stays None, and `on_story` is None when the
+        trend had no locked story (the question is only asked then) or the answer was refused.
     """
 
-    sentiment_j, risk_j = result.sentiment, result.risk
+    sentiment_j, risk_j, on_story_j = result.sentiment, result.risk, result.on_story
+    marketing_j, social_j = result.marketing_stance, result.social_management_stance
     sentiment = None
     if sentiment_j.status == "OK":
         sentiment = {
@@ -75,13 +81,35 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
         "key_events": list(result.key_events),
         "entities": list(result.entities),
         "recommendations": list(result.recommendations),
+        "guidance": {
+            "marketing": {
+                "stance": marketing_j.choice if marketing_j else None,
+                "probabilities": marketing_j.probabilities if marketing_j else {},
+                "rationale": result.marketing_rationale,
+                "actions": list(result.marketing_actions),
+            },
+            "social_management": {
+                "stance": social_j.choice if social_j else None,
+                "probabilities": social_j.probabilities if social_j else {},
+                "rationale": result.social_management_rationale,
+                "actions": list(result.social_management_actions),
+            },
+        },
         "description_status": result.description_status,
         "incomplete_reason": result.incomplete_reason,
         "sentiment": sentiment,
         "sentiment_choice": sentiment_j.choice,
         "risk": risk_j.choice,
         "risk_probabilities": risk_j.probabilities,
-        "judgement_status": {"sentiment": sentiment_j.status, "risk": risk_j.status},
+        "on_story": resolve_on_story(on_story_j, drift_min=drift_min),
+        "on_story_probabilities": on_story_j.probabilities if on_story_j else {},
+        "judgement_status": {
+            "sentiment": sentiment_j.status,
+            "risk": risk_j.status,
+            **({"marketing_stance": marketing_j.status} if marketing_j else {}),
+            **({"social_management_stance": social_j.status} if social_j else {}),
+            **({"on_story": on_story_j.status} if on_story_j else {}),
+        },
         "identity_key": identity.key,
         "model": identity.model,
         "reasoning_effort": identity.reasoning_effort,
@@ -128,8 +156,10 @@ def trend_history_record(trend: dict, stored: dict, *, model_title: str | None, 
         The record, without `_id`.
     """
 
-    keep = ("title", "summary", "key_events", "entities", "description_status", "sentiment_choice", "risk",
-            "identity_key", "model", "prompt_version", "identity_locked_run_id", "generated_at", "usage")
+    # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
+    keep = ("title", "summary", "key_events", "entities", "description_status", "incomplete_reason", "judgement_status",
+            "sentiment_choice", "risk", "on_story", "on_story_probabilities", "identity_key", "model", "prompt_version",
+            "identity_locked_run_id", "generated_at", "usage")
     return {"trend_id": trend["_id"], "topic_id": trend.get("topic_id"), "run_id": run_id, "evaluated_at": evaluated_at,
             "namespace": namespace, "reason": reason, "status": trend.get("status"), "model_title": model_title,
             **{key: stored.get(key) for key in keep}}
@@ -173,6 +203,8 @@ class AnalyzeTrendsStep:
 
         counts = {"trends_analyzed": 0, "trends_identity_locked": 0, "trends_reused": 0, "trends_reanalysis_requested": 0, "trends_skipped_manual": 0, "trends_refused": 0, "trends_incomplete": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
+        if job_input.parameters.analysis_mode != "full":
+            return StepResult(counts, {"skipped_reason": "ANALYSIS_MODE_" + job_input.parameters.analysis_mode.upper()})
         llm = self._settings.llm
         if llm is None:
             return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
@@ -226,8 +258,12 @@ class AnalyzeTrendsStep:
                 stored = trend_analysis_document(result, identity, run_id=run_id)
                 story, trend_set = trend.get("identity"), {"analysis": stored}
                 if story:
-                    # The story is fixed at the analysis that opened the trend; later analyses only add developments.
-                    stored["title"] = story["title"]
+                    # Evolve the displayed headline only while evidence stays ON_STORY; keep it frozen on drift/absorption
+                    # or refusal while `trends.identity` remains anchored at the opening story (plan v0.9 3.17, ADR-0027).
+                    if stored.get("on_story") == "ON_STORY" and stored.get("description_status") == "OK" and stored.get("title"):
+                        trend_set["title"] = stored["title"]
+                    else:
+                        stored["title"] = trend.get("title") or story["title"]
                 else:
                     story = locked_identity(stored, run_id=run_id, evaluated_at=job_input.evaluated_at)
                     if story:
@@ -302,6 +338,7 @@ class AnalyzeTrendsStep:
             waves=trend.get("waves") or (),
             dynamics=trend.get("dynamics"),
             identity={"title": story.get("title"), "summary": story.get("summary")} if story else None,
+            current_title=trend.get("title") if story else None,
         )
 
     def _get_analyzer(self, settings: LLMSettings) -> TrendAnalyzer:

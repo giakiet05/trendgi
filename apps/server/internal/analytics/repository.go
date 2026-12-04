@@ -38,6 +38,7 @@ type Repository struct {
 	observations      *mongo.Collection
 	actions           *mongo.Collection
 	analyses          *mongo.Collection
+	trendAnalyses     *mongo.Collection
 	// now is the clock for manual actions; tests replace it.
 	now func() time.Time
 	// newID generates manual action IDs (UUID v7).
@@ -55,8 +56,9 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 		trends:      database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
 		documents: database.Collection("item_documents"), items: database.Collection("content_items"),
 		observations: database.Collection("item_observations"), actions: database.Collection(ManualActionsCollection),
-		analyses: database.Collection(TopicAnalysesCollection),
-		now:      func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
+		analyses:      database.Collection(TopicAnalysesCollection),
+		trendAnalyses: database.Collection(TrendAnalysesCollection),
+		now:           func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
 		newID:    newActionID,
 	}, nil
 }
@@ -125,11 +127,14 @@ type storedTrendAnalysis struct {
 	Entities          []string            `bson:"entities"`
 	Sentiment         *SentimentBreakdown `bson:"sentiment"`
 	SentimentChoice   *string             `bson:"sentiment_choice"`
-	Risk              *string             `bson:"risk"`
-	RiskProbabilities map[string]float64  `bson:"risk_probabilities"`
-	Recommendations   []string            `bson:"recommendations"`
-	Model             string              `bson:"model"`
-	GeneratedAt       time.Time           `bson:"generated_at"`
+	Risk                 *string            `bson:"risk"`
+	RiskProbabilities    map[string]float64 `bson:"risk_probabilities"`
+	OnStory              *string            `bson:"on_story"`
+	OnStoryProbabilities map[string]float64 `bson:"on_story_probabilities"`
+	Recommendations      []string           `bson:"recommendations"`
+	Guidance             *TrendGuidance     `bson:"guidance"`
+	Model                string             `bson:"model"`
+	GeneratedAt          time.Time          `bson:"generated_at"`
 }
 
 type storedTrend struct {
@@ -669,6 +674,35 @@ func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
 		AnalyzedAt: format(stored.AnalyzedAt)}
 }
 
+// normalizeAudienceGuidance ensures empty slices/maps serialize as []/{} instead of null.
+func normalizeAudienceGuidance(stored *AudienceGuidance) *AudienceGuidance {
+	if stored == nil {
+		return nil
+	}
+	probs := stored.Probabilities
+	if probs == nil {
+		probs = map[string]float64{}
+	}
+	actions := stored.Actions
+	if actions == nil {
+		actions = []string{}
+	}
+	return &AudienceGuidance{
+		Stance: stored.Stance, Probabilities: probs, Rationale: stored.Rationale, Actions: actions,
+	}
+}
+
+// normalizeTrendGuidance converts stored guidance for the API; nil stays nil for older analyses.
+func normalizeTrendGuidance(stored *TrendGuidance) *TrendGuidance {
+	if stored == nil || (stored.Marketing == nil && stored.SocialManagement == nil) {
+		return nil
+	}
+	return &TrendGuidance{
+		Marketing:        normalizeAudienceGuidance(stored.Marketing),
+		SocialManagement: normalizeAudienceGuidance(stored.SocialManagement),
+	}
+}
+
 // trendAnalysis converts a stored trend analysis for the API; nil stays nil and empty slices serialize as [].
 func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 	if stored == nil {
@@ -690,10 +724,16 @@ func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 	if riskProbs == nil {
 		riskProbs = map[string]float64{}
 	}
+	onStoryProbs := stored.OnStoryProbabilities
+	if onStoryProbs == nil {
+		onStoryProbs = map[string]float64{}
+	}
 	return &TrendAnalysis{
 		Title: stored.Title, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
 		Sentiment: stored.Sentiment, SentimentChoice: stored.SentimentChoice, Risk: stored.Risk, RiskProbabilities: riskProbs,
-		Recommendations: recommendations, Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
+		OnStory: stored.OnStory, OnStoryProbabilities: onStoryProbs,
+		Recommendations: recommendations, Guidance: normalizeTrendGuidance(stored.Guidance),
+		Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
 	}
 }
 
@@ -970,7 +1010,10 @@ func (r *Repository) ListActions(ctx context.Context, subjectID string) ([]Manua
 // TopicAnalysesCollection holds one record per LLM analysis of a topic; the Processor writes it.
 const TopicAnalysesCollection = "topic_analyses"
 
-// maxTopicAnalyses bounds `GET /topics/:id/analyses`; a topic analyzed every 6-hour run for 30 days has 120.
+// TrendAnalysesCollection holds one record per LLM analysis of a trend; the Processor writes it.
+const TrendAnalysesCollection = "trend_analyses"
+
+// maxTopicAnalyses bounds `GET /topics/:id/analyses` and `GET /trends/:id/analyses`; a subject analyzed every 6-hour run for 30 days has 120.
 const maxTopicAnalyses = 200
 
 // ListTopicAnalyses returns the analysis history of one topic, oldest first.
@@ -999,6 +1042,39 @@ func (r *Repository) ListTopicAnalyses(ctx context.Context, topicID string) ([]T
 	}
 	if err := cursor.Err(); err != nil {
 		return nil, classify(ctx, "iterate topic analyses", err)
+	}
+	return analyses, nil
+}
+
+// ListTrendAnalyses returns the analysis history of one trend, oldest first.
+//
+// @param trendID the trend.
+// @returns the analyses (empty when the trend has none or does not exist), or a classified database error.
+func (r *Repository) ListTrendAnalyses(ctx context.Context, trendID string) ([]TrendAnalysisRecord, error) {
+	cursor, err := r.trendAnalyses.Find(ctx, bson.M{"trend_id": trendID},
+		options.Find().SetSort(bson.D{{Key: "evaluated_at", Value: 1}, {Key: "_id", Value: 1}}).SetLimit(maxTopicAnalyses))
+	if err != nil {
+		return nil, classify(ctx, "find trend analyses", err)
+	}
+	defer func() { _ = cursor.Close(ctx) }()
+	analyses := []TrendAnalysisRecord{}
+	for cursor.Next(ctx) {
+		var stored struct {
+			TrendAnalysisRecord `bson:",inline"`
+			EvaluatedAt         time.Time `bson:"evaluated_at"`
+		}
+		if err := cursor.Decode(&stored); err != nil {
+			return nil, classify(ctx, "decode trend analysis", err)
+		}
+		analysis := stored.TrendAnalysisRecord
+		analysis.EvaluatedAt = format(stored.EvaluatedAt)
+		if analysis.KeyEvents == nil {
+			analysis.KeyEvents = []string{}
+		}
+		analyses = append(analyses, analysis)
+	}
+	if err := cursor.Err(); err != nil {
+		return nil, classify(ctx, "iterate trend analyses", err)
 	}
 	return analyses, nil
 }

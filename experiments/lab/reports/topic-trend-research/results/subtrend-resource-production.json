@@ -1,0 +1,97 @@
+{
+  "corpus": "full-corpus",
+  "run_index": 57,
+  "run_id": "01a23596-34af-7011-a91c-8542568d40fb",
+  "evaluated_at": "2026-11-03T23:00:00+00:00",
+  "n_docs": 19904,
+  "embedding_dimensions": 1024,
+  "seed": 42,
+  "cold_start": true,
+  "cached_graph": false,
+  "config": {
+    "k": 20,
+    "lexical_weight": 0.35,
+    "sim_min": 0.35,
+    "graph_mode": "snn",
+    "snn_power": 1.0,
+    "block_size": 512,
+    "min_df": 3,
+    "max_df": 0.35,
+    "max_features": 30000,
+    "coarse_res": 0.8,
+    "coarse_merge_emb": 0.82,
+    "coarse_merge_lex": 0.48,
+    "coarse_merge_cond": 0.01,
+    "sub_gamma_cpm": 0.02,
+    "sub_min_micro": 8,
+    "sub_merge_cond": 0.1,
+    "sub_merge_emb": 0.62,
+    "sub_merge_lex": 0.22,
+    "min_sub_size": 18,
+    "max_carve_share": 0.8,
+    "min_sub_cohesion": 0.81,
+    "max_cond_r": 0.07,
+    "max_emb_r": 0.88,
+    "max_lex_r": 0.48,
+    "min_coarse_keep": 75,
+    "min_coarse_cohesion": 0.58,
+    "keep_remainder_min_size": 60,
+    "min_remainder_cohesion": 0.45
+  },
+  "optional_merge": {
+    "source": "production",
+    "min_emb": 0.79,
+    "min_lex": 0.25,
+    "min_duplicate_share": 0.5
+  },
+  "n_clusters_before_optional_merge": 96,
+  "n_clusters": 93,
+  "n_outliers": 2108,
+  "graph_nnz": 545712,
+  "tfidf_shape": [
+    19904,
+    30000
+  ],
+  "timings_seconds": {
+    "load_window": 0.576549,
+    "features": 1.541468,
+    "graph": 12.72474,
+    "valley_carve": 1.87402,
+    "optional_merge": 0.455696,
+    "pipeline_total": 16.595924,
+    "process_until_report": 20.208296
+  },
+  "peak_rss_bytes": 701042688,
+  "peak_rss_mib": 668.566,
+  "cgroup_memory": {
+    "version": 2,
+    "peak_bytes": 784076800,
+    "current_bytes": 541712384,
+    "limit_bytes": 3221225472
+  },
+  "source": {
+    "sha256": "f919aa3c47221d9b7e309466c6816555b8d8b689a6a32cd118017191dab10e9a",
+    "files": {
+      "benchmark": {
+        "path": "/work/scripts/benchmark_subtrend.py",
+        "sha256": "499129de03a909c12e485aac19e2a2a97581b786af538914cf8068c3442ce57f"
+      },
+      "production_entrypoint": {
+        "path": "/src/trend_processor/processing/clustering.py",
+        "sha256": "4ec31e6644f5c353c34211faa662fd593463b2e0396d65c227759e8c32d4bbca"
+      },
+      "production_graph": {
+        "path": "/src/trend_processor/processing/graph_clustering.py",
+        "sha256": "2aef88e6d5fd5e6b4d21ee2c8ff8d8398d03735824845f45ee36f06563b8e592"
+      },
+      "production_keywords": {
+        "path": "/src/trend_processor/processing/keywords.py",
+        "sha256": "42e71bc586796e5802c84b1bc6ebf3ac988e8d230d741c30e242f7a13ac42b49"
+      },
+      "production_merge": {
+        "path": "/src/trend_processor/processing/story_fragments.py",
+        "sha256": "26b4e3934fdabc6376b638a8159b01ae8c43e07b570c294c6ccdca580cbf02f6"
+      }
+    }
+  }
+}

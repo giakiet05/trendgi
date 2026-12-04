@@ -34,6 +34,7 @@ Mỗi dòng là một thí nghiệm đã chấm bằng bộ nhãn trend `trend-l
 | 01/12/2026 | `bt-66k-v08-base2` | code v0.8; override về đúng tham số v07r8 | 63,64 | 4/14 | 0,7547 | 0/12 | Trùng v07r8 mọi số đo: code v0.8 không đổi kết quả | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-base2.json) |
 | 01/12/2026 | `bt-66k-v08-notx-r2` | như base2, recipe `v3-notx` (bỏ transcript) | 63,64 | 4/14 | **0,8324** | 4/14 | ARI +0,078 nhưng 4 trend ngoài bộ nhãn; luật từ chối. Tốn 2,6M input token LLM | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-notx-r2.json) |
 | 01/12/2026 | `bt-66k-v08-episode` | như base2; TrendScore theo cả đợt, bằng chứng trend lấy từ bài của đợt | **69,09** | 6/14 | **0,8659** | 1/12 | Cụm khác base2 vì REPROCESS đổi text v3 của 103 bài (xem dưới); đây là mốc `v3` mới. Tốn 2,61M input token LLM | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v08-episode.json) |
+| 03/12/2026 | `bt-66k-v09-valley-carve` | như episode; `clustering_method=valley_carve`, `min_topic_share=0,25`, `join_cos=0,55`, `join_lex_cos=0,30`, `drop_remnant=15` (ADR-0042) | **78,18** | 6/14 | **0,8690** | 6/22 | **Vượt mốc +9,09 điểm %** (39,6 phút); ECCO `0,861/0,711/1` mở đúng `03/11 05:00Z` (*"ECCO Việt Nam giải thể nhà máy Bàu Bàng"*); cả 6 "FP" đều là sự kiện thật ngoài bộ 14 nhãn (Learjet 60, Harry Kane QBV, Trúc Nhân, HIEUTHUHAI, vụ cây xăng, chip VGC v1.0). Tốn 3,01M + 0,28M input token LLM | [json](ground-truth/sets/trend-labels-20261127/reports/bt-66k-v09-valley-carve.json), [báo cáo](lab/reports/topic-trend-research/REPORT.md) |
 
 - Ba series đầu không tốn token LLM, vì mọi lượt phân tích đều trúng `llm_analysis_cache`.
 - `bt-66k-v08-notx-r2` tốn 2,60M input và 0,31M output token (563 lượt phân tích topic, 52 lượt phân tích trend). Đổi recipe làm thành viên topic thay đổi, nên bằng chứng gửi LLM khác và cache trượt.
@@ -69,6 +70,124 @@ Chi tiết và kết luận: [lab/reports/v08-content/REPORT.md](lab/reports/v08
 | 01/12/2026 | `v08-burst-a01` | burst bật, α 0,01 | 73,81 | 3/14 | 0,8526 | 0,8698 | [json](lab/runs/v08-burst-a01/trend-report.json) |
 | 01/12/2026 | `v08-burst-a02` | burst bật, α 0,02 | 73,81 | 3/14 | 0,8526 | 0,8698 | [json](lab/runs/v08-burst-a02/trend-report.json) |
 | 01/12/2026 | `v08-burst2-a01` | burst bật (luật tách khỏi cụm cha), α 0,01 | 73,81 | 3/14 | 0,8525 | 0,8695 | [json](lab/runs/v08-burst2-a01/trend-report.json) |
+
+## Gom cụm hai tầng (plan v0.9 3.6.4)
+
+Chi tiết và kết luận: [lab/reports/two-stage-clustering/REPORT.md](lab/reports/two-stage-clustering/REPORT.md). Trung bình 3 seed trên run cuối của `bt-66k-v08-episode`; không có NMI, có ARI so với gom cụm đầy đủ cùng seed. Kết luận: không biến thể nào đạt luật. `k3000-day-posts` ngang `full` trong nhiễu seed; hai tầng chỉ có lợi từ khoảng 150k bài mỗi cửa sổ (`full` OOM ở 300k, hai tầng chạy tới 500k). Tạm gác ngày 02/12/2026, không đưa vào pipeline.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ARI vs full | Nhãn tụt | Report |
+|---|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `full` | mốc: gom cụm đầy đủ, config `bt-66k-v08-episode` | 76,19 | 4/14 | 0,8757 | 1,000 | – | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `sample30` | fit trên mẫu 30% (3.6.3) | 70,64 | 5/14 | 0,8482 | 0,501 | california_fitness | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k3000-day-posts` | hai tầng, k 3000, partition ngày, trọng số posts | 74,60 | 5/14 | 0,8400 | 0,462 | halloween | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k10000-day-posts` | hai tầng, k 10000, partition ngày, posts | 72,22 | 4,33/14 | 0,8024 | 0,457 | olympia | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k10000-random-posts` | hai tầng, k 10000, partition ngẫu nhiên, posts | 73,81 | 3,67/14 | 0,8016 | 0,484 | california_fitness, olympia | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k1000-day-posts` | hai tầng, k 1000, partition ngày, posts | 66,67 | 3,67/14 | 0,5933 | 0,363 | 3 nhãn | [json](two-stage-clustering/results/quality.json) |
+| 02/12/2026 | `k3000-day-repeat` | hai tầng, k 3000, partition ngày, lặp centroid | 42,06 | 0/14 | 0,1719 | 0,046 | 4 nhãn | [json](two-stage-clustering/results/quality.json) |
+
+## Gom cụm theo ngày (UMAP + HDBSCAN từng ngày, nối cụm qua ngày)
+
+Chi tiết và kết luận: [lab/reports/daily-hdbscan/REPORT.md](lab/reports/daily-hdbscan/REPORT.md). Trung bình 3 seed trên cùng cửa sổ với lab hai tầng (run cuối của `bt-66k-v08-episode`); nối cụm bằng cosine đã center. Kết luận: ECCO và Learjet vẫn không có cụm riêng (độ thuần lên khoảng 0,44 / 0,37 so với 0,14 / 0,03 của `full`). `d30-cc0.85-asg` đạt luật, thêm `us_midterms` và `france_unrest` đạt đủ ở 3/3 seed. Chi phí đo trên dữ liệu thật 19.276 và 33.652 bài (series chỉ có vector cho 33.652 bài, không đủ 66k): tầng A chậm hơn `full` 1,5–1,8 lần, ít RAM hơn khoảng 260 MB; nối bằng cosine khoảng 2 s. Tạm gác ngày 02/12/2026, không đưa vào pipeline.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ARI vs full | Nhãn tụt | Report |
+|---|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `full` | mốc: gom cụm đầy đủ, config `bt-66k-v08-episode` | 76,19 | 4/14 | 0,8757 | 1,000 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d30-cc0.85-asg` | theo ngày mcs 30, nối cosine center ≥ 0,85, gán outlier ≥ 0,55 | 76,98 | 6/14 | 0,8517 | 0,508 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d15-cc0.85-asg` | theo ngày mcs 15, nối ≥ 0,85, gán outlier | 76,19 | 6,33/14 | 0,8703 | 0,523 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d30-cc0.9-asg` | theo ngày mcs 30, nối ≥ 0,9, gán outlier | 72,22 | 6/14 | 0,8408 | 0,508 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d30-hdb-asg` | theo ngày mcs 30, HDBSCAN trên centroid, gán outlier | 72,22 | 5/14 | 0,8794 | 0,518 | – | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d15-hdb-asg` | theo ngày mcs 15, HDBSCAN trên centroid | 73,81 | 5,33/14 | 0,8331 | 0,513 | halloween, olympia | [json](daily-hdbscan/results/quality.json) |
+| 02/12/2026 | `d50-cc0.85-asg` | theo ngày mcs 50, nối ≥ 0,85 | 65,87 | 4,67/14 | 0,7943 | 0,473 | california_fitness | [json](daily-hdbscan/results/quality.json) |
+
+## Tỷ lệ tuân thủ lược đồ JSON (plan v0.9 P2)
+
+Script và cách đọc: [structured-output/README.md](structured-output/README.md). Không chấm bằng bộ nhãn; đếm mọi lời gọi LLM thật tới API (bỏ cache hit) theo lịch sử `topic_analyses`/`trend_analyses`. Kết luận: 0 REFUSED, 0 INCOMPLETE ở mọi lời gọi, model `gpt-6-luna`, prompt `topic-analysis-v5`, `trend-analysis-v3`. Chấm keyword chưa có lời gọi nào để đếm.
+
+| Ngày | Tập | Lời gọi | Gọi API | OK | REFUSED | INCOMPLETE | Tỷ lệ OK | Report |
+|---|---|---|---|---|---|---|---|---|
+| 02/12/2026 | local, mọi series | ANALYZE_TOPICS Responses / Decisions coherence / scope | 4.888 mỗi loại | 4.888 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
+| 02/12/2026 | local, mọi series | ANALYZE_TRENDS Responses / Decisions sentiment / risk | 151 mỗi loại | 151 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
+| 02/12/2026 | local, `bt-66k-v08-episode` | ANALYZE_TOPICS / ANALYZE_TRENDS | 557 / 50 | 557 / 50 | 0 | 0 | 100% | [json](structured-output/results/local.json) |
+| 02/12/2026 | homeserver live (v0.8.1, 41 run) | ANALYZE_TOPICS | 96 | 96 | 0 | 0 | 100% | [json](structured-output/results/homeserver.json) |
+
+## Merge guard theo trend (plan v0.9 3.5)
+
+Replay MATCH_TOPICS ở mức từng bài trên cụm đã lưu của `bt-66k-v08-notx-r2`, không gọi LLM; baseline replay khớp 99,21% assignment đã lưu. Trend mở lấy từ series gốc nên không đo phát hiện trend và dương tính giả. Chi tiết ở [topic-rematch](topic-rematch/README.md).
+
+| Ngày | Cấu hình | Lượt trend mồ côi / 122 | % kỳ vọng đạt (42) | ARI | Ghi chú | Report |
+|---|---|---|---|---|---|---|
+| 02/12/2026 | baseline (guard 30 bài / 0,3) | 10 | 71,43% | 0,8339 | | [json](topic-rematch/results/bt-66k-v08-notx-r2.json) |
+| 02/12/2026 | A: `topic_guard_min_share` 0,2 | 10 | 71,43% | 0,8357 | không cứu trend nào | [json](topic-rematch/results/bt-66k-v08-notx-r2.json) |
+| 02/12/2026 | C: `topic_guard_trend_min_items` 10 | 2 | 71,43% | 0,8359 | `a2` purity −0,05, `laos` coverage −0,04, không tiêu chí nào trượt | [json](topic-rematch/results/bt-66k-v08-notx-r2.json) |
+| 02/12/2026 | C: `topic_guard_trend_min_items` 20 | 6 | 71,43% | 0,8357 | | [json](topic-rematch/results/bt-66k-v08-notx-r2.json) |
+
+## Chất lượng analysis (plan v0.9 3.4)
+
+Script, cách đọc và chi tiết: [analysis-judge/README.md](analysis-judge/README.md). Check tất định theo reference card của 14 trend (card còn là nháp chờ Kiệt duyệt), chưa có điểm judge.
+
+| Ngày | Tập | Prompt | Output | Title có thực thể chính | Đủ thực thể | Title 8–20 âm tiết | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | analysis đã lưu của 3 series v0.8 | `topic-analysis-v5` | 261 topic (35 có card) | 35/35 | 33/35 | 228/261 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
+| 02/12/2026 | analysis đã lưu của 3 series v0.8 | `trend-analysis-v3` | 38 trend (33 có card) | 29/33 | 26/33 | 33/38 | [json](analysis-judge/results/checks-stored-topic-v5-trend-v3.json) |
+| 02/12/2026 | replay trên dump 3 series (bên A) | `topic-analysis-v6` | 86 topic (35 có card) | 35/35 | 33/35 | 70/86 | [json](analysis-judge/results/checks-replay-topic-v6-trend-v4.json) |
+| 02/12/2026 | replay trên dump 3 series (bên A), chế độ đặt tên | `trend-analysis-v4` | 38 trend (33 có card) | 29/33 | 22/33 | 37/38 | [json](analysis-judge/results/checks-replay-topic-v6-trend-v4.json) |
+
+| 02/12/2026 | replay trên dump 3 series (bên B, âm tính) | `topic-analysis-v7` | 86 topic (35 có card) | 34/35 | 33/35 | 81/86 | [json](analysis-judge/results/checks-replay-topic-v7-trend-v5.json) |
+| 02/12/2026 | replay trên dump 3 series (bên B, âm tính), chế độ đặt tên | `trend-analysis-v5` | 38 trend (33 có card) | 22/33 | 19/33 | 38/38 | [json](analysis-judge/results/checks-replay-topic-v7-trend-v5.json) |
+
+Hàng đã lưu và hàng replay khác evidence, không so trực tiếp. Topic chỉ chấm theo card khi nhãn đa số trùng nhãn tracked (xem README).
+
+## Sự kiện nhỏ bị gộp: ca ECCO (plan v0.9 3.4, 3.5)
+
+Chi tiết và kết luận: [lab/reports/ecco-small-events/REPORT.md](lab/reports/ecco-small-events/REPORT.md). Chuỗi lab 9 run (02/11 05:00 → 04/11 05:00 UTC), seed 42, base `01a21817` + recipe `v3`, không phát hiện trend (42 tiêu chí). Kết luận: burst pass làm tệ hơn; `min_cluster_size` 50 cho ECCO cụm riêng mà giữ trend lớn. Chuỗi đầy đủ 3 seed (bảng dưới): mcs 50 không qua luật chọn.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `ecco-base` | mốc: mcs 100, burst tắt | 69,05 | 4/14 | 0,860 | 0,10 | [json](lab/runs/ecco-base/trend-report.json) |
+| 02/12/2026 | `ecco-burst48` | burst, cửa sổ 48h, α 0,005 | 57,14 | 2/14 | 0,719 | 0,06 | [json](lab/runs/ecco-burst48/trend-report.json) |
+| 02/12/2026 | `ecco-burst24` | burst, cửa sổ 24h, α 0,005 | 61,90 | 2/14 | 0,649 | 0,50 | [json](lab/runs/ecco-burst24/trend-report.json) |
+| 02/12/2026 | `ecco-mcs50` | mcs 50 | 73,81 | 5/14 | 0,858 | 0,42 | [json](lab/runs/ecco-mcs50/trend-report.json) |
+| 02/12/2026 | `ecco-mcs30` | mcs 30 | 71,43 | 4/14 | 0,773 | 0,44 | [json](lab/runs/ecco-mcs30/trend-report.json) |
+
+Chuỗi đầy đủ (59 run, 20/10 17:00 → 04/11 05:00 UTC), 3 seed, có phát hiện trend không LLM (55 tiêu chí). Trung bình 3 seed; dương tính giả là tổng mỗi seed.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | ARI | Dương tính giả | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `mcs100-s42/43/44` | mốc | 66,66 | 0,61–0,71 | 10 / 11 / 10 | 0,02–0,03 | [s42](lab/runs/mcs100-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs75-s42/43/44` | mcs 75 | 64,85 | 0,59–0,72 | 12 / 16 / 12 | 0,02–0,10 | [s42](lab/runs/mcs75-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs60-s42/43/44` | mcs 60 | 62,43 | 0,65–0,71 | 14 / 15 / 17 | 0,37–0,43 | [s42](lab/runs/mcs60-s42/trend-report-detect.json) |
+| 02/12/2026 | `mcs50-s42/43/44` | mcs 50 | 69,09 | 0,61–0,69 | 19 / 20 / 17 | 0,37–0,43 | [s42](lab/runs/mcs50-s42/trend-report-detect.json) |
+
+Không cấu hình nào qua luật X = 5, Y = 2. mcs 50 tách ECCO và Quán Nhà Haha ổn định qua 3 seed nhưng dương tính giả tăng và ECCO không được phát hiện sớm hơn.
+
+Khối lượng phẳng (bài nền chặn 900/ngày, giữ mọi bài trend; lab đã khôi phục), cùng chuỗi đầy đủ, 3 seed:
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | ARI | Dương tính giả | ECCO purity | Report |
+|---|---|---|---|---|---|---|---|
+| 02/12/2026 | `flat-mcs100-s42/43/44` | khối lượng phẳng, mcs 100 | 70,91 | 0,67–0,75 | 3 / 5 / 3 | 0,02–0,12 | [s42](lab/runs/flat-mcs100-s42/trend-report-detect.json) |
+| 02/12/2026 | `flat-mcs50-s42/43/44` | khối lượng phẳng, mcs 50 | 74,55 | 0,63–0,70 | 7 / 6 / 5 | 0,03 | [s42](lab/runs/flat-mcs50-s42/trend-report-detect.json) |
+
+Ở mcs 50 khối lượng phẳng, HDBSCAN tách ECCO (cụm 33/64, 39/71) nhưng MATCH nhập lại topic cũ. Chi tiết ở mục 6 của báo cáo.
+
+Chạy lại MATCH trên cụm `flat-mcs50` (42 tiêu chí, không phát hiện; [json](lab/runs/rematch-flat-mcs50.json)): đã lưu 79,36%, như deploy 77,78%, join 0,9 80,16%, cos 0,6 80,16%, không nhập 80,95%. Bỏ nhập cho ECCO topic riêng mỗi run nhưng cụm ECCO nối tiếp ID của topic lao động (20/173 bài chung), BIGBANG vỡ, ARI giảm khoảng 0,15. Chi tiết ở mục 7 của báo cáo.
+
+Luật nối hai chiều (cụm phải giữ ít nhất τ phần topic cũ mới được nối tiếp; [json](lab/runs/rematch-two-sided-flat-mcs50.json)), `flat-mcs50`, 42 tiêu chí: τ 0 (deploy) 77,78%, τ 0,2 77,78%, τ 0,3 75,40%, τ 0,5 69,84%. ECCO không còn cướp ID topic lao động nhưng đổi ID mỗi run rồi bị nhập lại; BIGBANG coverage tụt xuống 0,09–0,27. Dừng theo luật ngắt mạch (2 hướng MATCH không đạt). Chi tiết ở mục 8.
+
+## Gom cụm đa tỷ lệ: Two-Scale Density-Valley Graph Clustering + SmartMatch
+
+Chi tiết, phân tích âm tính (Waves 1–4) và kế hoạch tích hợp ADR-0042: [lab/reports/topic-trend-research/REPORT.md](lab/reports/topic-trend-research/REPORT.md), mục tiêu nghiệm thu: [GOAL.md](lab/reports/topic-trend-research/GOAL.md). Chạy offline trong Docker `thesis-processor:v09-groups` (không gọi LLM, không cài package mới, khớp 100% báo cáo Mongo ở cả `flat-mcs100` và `flat-mcs50`). Trung bình 3 seed (`42 / 43 / 44`), đủ 59 run (`20/10 17:00 → 04/11 05:00 UTC`), 55 tiêu chí.
+
+Kết luận: **`VC-coh58-hardT25` đạt 10/10 tiêu chí lab của `GOAL.md`** (vượt mốc stretch `≥ 82%`). Bỏ UMAP 5D chuyển sang đồ thị lai chính xác **1024-D Window-Centered Cosine + Sparse TF-IDF (`keyword_tokens`) SNN**, kết hợp **Two-Scale Density-Valley Carving** (Louvain thô `0,8` bảo vệ 7 nhãn lớn `frag=1` + CPM cục bộ `0,02` chỉ đục sự kiện con qua thung lũng conductance `≤ 0,070`, cohesion `≥ 0,81`) và 2 điều chỉnh `MATCH_TOPICS` (`min_topic_share=0,25`, lexical split-join `0,55/0,30`). Không đổi schema DB/Dashboard. Trên container giới hạn `--cpus=4 --memory=3g`, cửa sổ lớn nhất `19.904` bài chạy cold-start **`28,12s`**, RAM đỉnh **`826 MB` RSS** (`960 MB` cgroup peak). Chờ Kiệt duyệt tích hợp + chạy 1 series xác nhận cuối có LLM (~2,7–3,0M input token).
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | Dương tính giả | 7 nhãn nhỏ purity | ECCO purity | Lượt LLM (59 run) | Report |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 03/12/2026 | `flat-mcs100` | mốc phẳng (UMAP + HDBSCAN 100) | 70,91 | 3,67/14 | 0,7055 | 3,67 `[3,5,3]` | 0,3/7 | 0,073 | 472,3 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | `flat-mcs50` | phẳng, mcs 50 | 74,55 | 4,33/14 | 0,6721 | 6,00 `[7,6,5]` | 0,7/7 | 0,030 | 722,7 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | `ABL-coarse-only-stdM` | bỏ UMAP, Louvain thô lai, bỏ Carving & SmartMatch | 75,76 | 6,00/14 | 0,8742 | 6,67 `[5,8,7]` | 1,7/7 | 0,187 | 513,0 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | `ABL-vc-stdM` | + Density-Valley Carving (`coh 0,58`), giữ `MATCH` cũ | 82,42 | 6,67/14 | 0,8674 | 2,67 `[2,3,3]` | 5,0/7 | 0,876 | 503,0 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | `ABL-emb-only` | đủ Carving + SmartMatch, bỏ TF-IDF (`w_lex=0`) | 83,03 | 7,33/14 | 0,8596 | 4,33 `[4,4,5]` | 4,3/7 | 0,817 | 534,0 | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json) |
+| 03/12/2026 | **`VC-coh58-hardT25`** | **Hybrid SNN + Valley Carving + SmartMatch (chính xác toàn ma trận)** | **84,24** | **7,33/14** | **0,8670** | **2,67 `[2,3,3]`** | **6,0/7** | **0,876** | **546,3** (`1,16×`) | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json), [báo cáo](lab/reports/topic-trend-research/REPORT.md) |
+| 03/12/2026 | `full-VC-coh58-hardT25` | tập 34k đầy đủ không giảm mẫu (Learjet 1 trend / 3/3 seed, 0 orphan) | **78,18** | **6,00/14** | **0,8694** | 20,00 `[18,23,19]` | 3,7/7 | 0,652 | 750,0 (`-16%` vs mcs50) | [json](lab/reports/topic-trend-research/results/full_corpus_3seeds.json), [bench](lab/reports/topic-trend-research/results/homeserver_benchmark.json) |
 
 ## Thí nghiệm trước v0.8
 

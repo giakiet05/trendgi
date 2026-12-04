@@ -9,6 +9,7 @@ import { activeRun, backupApi, progressText, stepNames, type BackupRun, type Bac
 import type { RunLogEntry } from '../../data/contracts';
 import { useAuth } from '../../data/auth-api';
 import { date, elapsed } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 import { resultText } from './backup';
 
 /** Refetch period while a run is active, in case the live event stream is down (same idea as v0.8 V3). */
@@ -49,7 +50,7 @@ export function BackupRunPage() {
 
 /** Heading, step table and log of a loaded run. */
 function RunBody({ run }: { run: BackupRun }) {
-  const { mode } = usePreferences(), { isAdmin } = useAuth(), client = useQueryClient();
+  const t = useT(), { mode } = usePreferences(), { isAdmin } = useAuth(), client = useQueryClient();
   const [step, setStep] = useState<BackupStep | null>(null);
   const active = activeRun(run);
   const cancel = useMutation({ mutationFn: () => backupApi(mode).cancel(run.id), onSuccess: () => { void client.invalidateQueries({ queryKey: ['backup'] }); } });
@@ -57,20 +58,20 @@ function RunBody({ run }: { run: BackupRun }) {
   const progress = useMemo(() => latestProgress(log.lines), [log.lines]);
   const shown = step ? log.lines.filter(line => line.step === step) : log.lines;
   return <>
-    <PageHeading title={`${triggerNames[run.trigger]} run · ${run.id.slice(-8)}`} description={`Created ${date(run.created_at)}${run.restore?.backup ? ` · backup ${run.restore.backup}` : ''}`}
-      action={active && isAdmin && <Button variant="danger" busy={cancel.isPending} disabled={run.cancel_requested} onClick={() => cancel.mutate()}><Square size={14}/>{run.cancel_requested ? 'Stopping after this step…' : 'Cancel'}</Button>}/>
+    <PageHeading title={`${t(triggerNames[run.trigger])} ${t('run')} · ${run.id.slice(-8)}`} description={`${t('Created')} ${date(run.created_at)}${run.restore?.backup ? ` · ${t('backup')} ${run.restore.backup}` : ''}`}
+      action={active && isAdmin && <Button variant="danger" busy={cancel.isPending} disabled={run.cancel_requested} onClick={() => cancel.mutate()}><Square size={14}/>{t(run.cancel_requested ? 'Stopping after this step…' : 'Cancel')}</Button>}/>
     {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
     <ErrorBox error={cancel.error}/>
     <Panel title="Steps" description="Select a step to show only its log lines." action={<span className="row-actions"><Badge value={run.status}/>{run.started_at && <span className="muted text-sm">{elapsed(run.started_at, run.finished_at)}</span>}</span>}>
-      <div className="table-wrap"><table className="backup-steps"><thead><tr><th>Step</th><th>Status</th><th>Duration</th><th>Result or progress</th></tr></thead>
+      <div className="table-wrap"><table className="backup-steps"><thead><tr><th>{t('Step')}</th><th>{t('Status')}</th><th>{t('Duration')}</th><th>{t('Result or progress')}</th></tr></thead>
         <tbody>{run.step_states.map(state => <tr key={state.type} className={state.type === step ? 'selected' : ''} onClick={() => setStep(current => current === state.type ? null : state.type)}>
-          <td><button className="text-link" aria-pressed={state.type === step}>{stepNames[state.type]}</button></td>
+          <td><button className="text-link" aria-pressed={state.type === step}>{t(stepNames[state.type])}</button></td>
           <td><Badge value={state.status}/></td>
           <td>{state.started_at ? elapsed(state.started_at, state.finished_at ?? null) : '—'}</td>
-          <td className="text-sm">{state.error ?? (state.status === 'RUNNING' ? <span className="progress">{progress[state.type] ?? 'Working…'}</span> : resultText(state.result))}</td>
+          <td className="text-sm">{state.error ?? (state.status === 'RUNNING' ? <span className="progress">{progress[state.type] ?? t('Working…')}</span> : resultText(state.result))}</td>
         </tr>)}</tbody></table></div>
     </Panel>
-    <Panel title={step ? `Log · ${stepNames[step]}` : 'Log'} action={step && <Button variant="secondary" onClick={() => setStep(null)}>All steps</Button>}>
+    <Panel title={step ? `${t('Log')} · ${t(stepNames[step])}` : 'Log'} action={step && <Button variant="secondary" onClick={() => setStep(null)}>{t('All steps')}</Button>}>
       <LogViewer lines={shown} error={log.error} loading={log.loading} active={active} fileName={`backup-${run.id}${step ? `-${step.toLowerCase()}` : ''}`} emptyText={step ? 'No log line for this step yet.' : 'No log line yet.'}/>
     </Panel>
   </>;

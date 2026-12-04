@@ -12,7 +12,10 @@ from openai.types.decision import Decision
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import Judgement
 from trend_processor.processing.trend_analysis import (
+    ON_STORY_DRIFT_MIN,
+    ON_STORY_QUESTION,
     PROMPT_VERSION,
+    TREND_INSTRUCTIONS,
     TREND_QUESTIONS,
     OpenAITrendAnalyzer,
     TrendAnalyzerResult,
@@ -20,7 +23,9 @@ from trend_processor.processing.trend_analysis import (
     TrendEvidencePost,
     TrendInput,
     clean_items,
+    off_story_probability,
     render_trend_evidence,
+    resolve_on_story,
     trend_identity_of,
 )
 from trend_processor.steps.analyze_topics import needs_analysis
@@ -50,12 +55,16 @@ TREND = TrendInput(
 )
 
 
-def decision(sentiment: dict | None = None, risk: dict | None = None) -> Decision:
-    """Build a real SDK `Decision` with sentiment and risk answers (or refusals)."""
+def decision(sentiment: dict | None = None, risk: dict | None = None, on_story: dict | None = None,
+             marketing_stance: dict | None = None, social_management_stance: dict | None = None) -> Decision:
+    """Build a real SDK `Decision` with trend judgements (or refusals) and an optional on_story answer."""
 
     answers = [
         sentiment or {"type": "refusal", "name": "sentiment"},
         risk or {"type": "refusal", "name": "risk"},
+        marketing_stance or {"type": "refusal", "name": "marketing_stance"},
+        social_management_stance or {"type": "refusal", "name": "social_management_stance"},
+        *([on_story] if on_story else []),
     ]
     return Decision.model_validate({"answers": answers, "model": "gpt-6-luna", "usage": USAGE})
 
@@ -101,7 +110,11 @@ class TrendAnalysisTests(unittest.TestCase):
         """`TrendDescription` satisfies strict Structured Outputs without unsupported constraints."""
 
         schema = to_strict_json_schema(TrendDescription)
-        self.assertEqual(set(schema["required"]), {"title", "summary", "key_events", "entities", "recommendations"})
+        self.assertEqual(
+            set(schema["required"]),
+            {"title", "summary", "key_events", "entities", "marketing_rationale", "marketing_actions",
+             "social_management_rationale", "social_management_actions"},
+        )
         self.assertFalse(schema["additionalProperties"])
 
     def test_render_evidence_includes_context_metrics_and_chronological_posts(self) -> None:
@@ -126,12 +139,38 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertIsNone(locked_identity({**ok, "title": None}, run_id="r1", evaluated_at=at))
 
     def test_render_evidence_with_locked_story(self) -> None:
-        """A trend named at opening sends its story, so the model keeps the name and writes developments (ADR-0027)."""
+        """A trend named at opening sends its story, plus `current_title` only once the headline evolved."""
 
-        rendered = render_trend_evidence(replace(TREND, identity={"title": "Chung kết Olympia 2026", "summary": "Bốn thí sinh tranh tài."}))
+        locked = replace(TREND, identity={"title": "Chung kết Olympia 2026", "summary": "Bốn thí sinh tranh tài."})
+        rendered = render_trend_evidence(locked)
         self.assertIn("Locked trend story (named when the trend opened): Chung kết Olympia 2026", rendered)
         self.assertIn("Locked story summary: Bốn thí sinh tranh tài.", rendered)
+        self.assertNotIn("Current trend headline", rendered)
         self.assertNotEqual(rendered, render_trend_evidence(TREND))
+
+        same_current = render_trend_evidence(replace(locked, current_title="Chung kết Olympia 2026"))
+        self.assertNotIn("Current trend headline", same_current)
+        evolved = render_trend_evidence(replace(locked, current_title="Đoàn Lê Anh Đức vô địch Olympia 2026"))
+        self.assertIn("Current trend headline (keep if no major new development): Đoàn Lê Anh Đức vô địch Olympia 2026", evolved)
+
+    def test_resolve_on_story_uses_combined_off_story_threshold(self) -> None:
+        """Borderline argmax DRIFTED stays ON_STORY; combined DRIFTED + ABSORBED >= 0.70 selects the stronger off-story label."""
+
+        borderline_olympia = Judgement("OK", "DRIFTED", 0.47, {"ON_STORY": 0.43, "DRIFTED": 0.47, "ABSORBED": 0.10})
+        borderline_tie = Judgement("OK", "DRIFTED", 0.47, {"ON_STORY": 0.47, "DRIFTED": 0.47, "ABSORBED": 0.06})
+        split_off_story = Judgement("OK", "DRIFTED", 0.50, {"ON_STORY": 0.05, "DRIFTED": 0.50, "ABSORBED": 0.45})
+        clear_drifted = Judgement("OK", "DRIFTED", 0.76, {"ON_STORY": 0.04, "DRIFTED": 0.76, "ABSORBED": 0.20})
+        clear_absorbed = Judgement("OK", "ABSORBED", 0.60, {"ON_STORY": 0.30, "DRIFTED": 0.10, "ABSORBED": 0.60})
+
+        self.assertEqual(resolve_on_story(borderline_olympia), "ON_STORY")
+        self.assertEqual(resolve_on_story(borderline_tie), "ON_STORY")
+        self.assertEqual(resolve_on_story(split_off_story), "DRIFTED")
+        self.assertEqual(resolve_on_story(clear_drifted), "DRIFTED")
+        self.assertEqual(resolve_on_story(clear_absorbed), "ABSORBED")
+        self.assertAlmostEqual(off_story_probability(clear_drifted.probabilities), 0.96)
+        self.assertIsNone(resolve_on_story(Judgement("REFUSED")))
+        self.assertIsNone(resolve_on_story(None))
+        self.assertEqual(ON_STORY_DRIFT_MIN, 0.70)
 
     def test_requests_and_successful_result(self) -> None:
         """Decisions gets sentiment and risk; Responses gets strict schema, effort, store=False, no temperature."""
@@ -142,26 +181,40 @@ class TrendAnalysisTests(unittest.TestCase):
         risk = {"type": "choice", "name": "risk", "choice": "LOW", "confidence": 0.91,
                 "probabilities": [{"value": "LOW", "probability": 0.91}, {"value": "MEDIUM", "probability": 0.07},
                                   {"value": "HIGH", "probability": 0.02}]}
+        m_stance = {"type": "choice", "name": "marketing_stance", "choice": "RIDE", "confidence": 0.88,
+                    "probabilities": [{"value": "RIDE", "probability": 0.88}, {"value": "CAUTIOUS", "probability": 0.10},
+                                      {"value": "AVOID", "probability": 0.02}]}
+        s_stance = {"type": "choice", "name": "social_management_stance", "choice": "MONITOR", "confidence": 0.92,
+                    "probabilities": [{"value": "MONITOR", "probability": 0.92}, {"value": "WATCH", "probability": 0.07},
+                                      {"value": "INTERVENE", "probability": 0.01}]}
         described = TrendDescription(
             title="Chung kết Olympia 2026 bùng nổ chúc mừng nhà vô địch",
             summary="Lượt thảo luận tăng vọt khi chung kết Olympia 2026 khép lại với chiến thắng của Đoàn Lê Anh Đức.",
             key_events=["Sáng 1/11 diễn ra trận chung kết.", "Sáng 1/11 diễn ra trận chung kết.", "  ", "Đoàn Lê Anh Đức vô địch."],
             entities=["Đoàn Lê Anh Đức", "Olympia 2026", "olympia 2026"],
-            recommendations=["Theo dõi nội dung tích cực từ cộng đồng học sinh."],
+            marketing_rationale="Sự kiện giáo dục tích cực, an toàn thương hiệu và giàu cảm xúc chúc mừng.",
+            marketing_actions=["Làm video ngắn chúc mừng nỗ lực học tập trên TikTok."],
+            social_management_rationale="Không có rủi ro khủng hoảng xã hội, chỉ cần theo dõi thông thường.",
+            social_management_actions=["Đối chiếu đáp án câu hỏi trước khi chia sẻ lại."],
         )
-        client = FakeClient(decision(sentiment, risk), response(parsed=described))
+        client = FakeClient(decision(sentiment, risk, marketing_stance=m_stance, social_management_stance=s_stance),
+                            response(parsed=described))
         analyzer = OpenAITrendAnalyzer(self.settings, client)
         result = analyzer.analyze(TREND)
 
         decided, responded = client.calls["decisions"], client.calls["responses"]
-        self.assertEqual((decided["model"], [q["name"] for q in decided["questions"]]), ("gpt-6-luna", ["sentiment", "risk"]))
-        self.assertEqual(decided["input"], responded["input"])
+        self.assertEqual((decided["model"], [q["name"] for q in decided["questions"]]),
+                         ("gpt-6-luna", ["sentiment", "risk", "marketing_stance", "social_management_stance"]))
+        self.assertTrue(responded["input"].startswith(decided["input"]))
+        self.assertIn("Scored audience stances: marketing_stance=RIDE; social_management_stance=MONITOR", responded["input"])
         self.assertEqual((responded["text_format"], responded["reasoning"], responded["store"], responded["max_output_tokens"]),
                          (TrendDescription, {"effort": "low"}, False, 4000))
         self.assertNotIn("temperature", responded)
         self.assertEqual(result.description_status, "OK")
         self.assertEqual(result.key_events, ("Sáng 1/11 diễn ra trận chung kết.", "Đoàn Lê Anh Đức vô địch."))
         self.assertEqual(result.entities, ("Đoàn Lê Anh Đức", "Olympia 2026"))
+        self.assertEqual(result.marketing_stance.choice, "RIDE")
+        self.assertEqual(result.social_management_stance.choice, "MONITOR")
         self.assertEqual(result.usage, {"input_tokens": 2300, "cached_tokens": 500, "output_tokens": 220, "reasoning_tokens": 80})
 
         stored = trend_analysis_document(result, analyzer.identity, run_id="run-1")
@@ -169,6 +222,9 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertEqual(stored["sentiment"], {"positive": 0.78, "neutral": 0.17, "negative": 0.05})
         self.assertEqual(stored["risk"], "LOW")
         self.assertEqual(stored["risk_probabilities"]["LOW"], 0.91)
+        self.assertEqual(stored["guidance"]["marketing"]["stance"], "RIDE")
+        self.assertEqual(stored["guidance"]["social_management"]["stance"], "MONITOR")
+        self.assertEqual(stored["guidance"]["marketing"]["actions"], ["Làm video ngắn chúc mừng nỗ lực học tập trên TikTok."])
         self.assertEqual(stored["analyzed_run_id"], "run-1")
 
     def test_refusal_and_incomplete_responses_leave_fields_null_or_empty(self) -> None:
@@ -180,11 +236,50 @@ class TrendAnalysisTests(unittest.TestCase):
         stored = trend_analysis_document(refused, trend_identity_of(self.settings), run_id="run-1")
         self.assertIsNone(stored["sentiment"])
         self.assertIsNone(stored["risk"])
-        self.assertEqual(stored["judgement_status"], {"sentiment": "REFUSED", "risk": "REFUSED"})
+        self.assertEqual(stored["judgement_status"], {"sentiment": "REFUSED", "risk": "REFUSED",
+                                                      "marketing_stance": "REFUSED", "social_management_stance": "REFUSED"})
 
         incomplete_client = FakeClient(decision(), response(incomplete="max_output_tokens"))
         incomplete = OpenAITrendAnalyzer(self.settings, incomplete_client).analyze(TREND)
         self.assertEqual((incomplete.description_status, incomplete.incomplete_reason), ("INCOMPLETE", "max_output_tokens"))
+
+    def test_on_story_is_asked_only_for_locked_trends(self) -> None:
+        """A trend with a locked story gets the on_story question; its answer and status are stored (ADR-0039)."""
+
+        on_story = {"type": "choice", "name": "on_story", "choice": "ABSORBED", "confidence": 0.6,
+                    "probabilities": [{"value": "ON_STORY", "probability": 0.3}, {"value": "DRIFTED", "probability": 0.1},
+                                      {"value": "ABSORBED", "probability": 0.6}]}
+        locked = replace(TREND, identity={"title": "Chung kết Olympia 2026", "summary": "Bốn thí sinh tranh tài."})
+        client = FakeClient(decision(on_story=on_story), response(refusal=True))
+        analyzer = OpenAITrendAnalyzer(self.settings, client)
+        result = analyzer.analyze(locked)
+        self.assertEqual([q["name"] for q in client.calls["decisions"]["questions"]],
+                         ["sentiment", "risk", "marketing_stance", "social_management_stance", "on_story"])
+        self.assertEqual((result.on_story.choice, result.on_story.probabilities["ABSORBED"]), ("ABSORBED", 0.6))
+        stored = trend_analysis_document(result, analyzer.identity, run_id="run-1")
+        self.assertEqual((stored["on_story"], stored["on_story_probabilities"]["ON_STORY"], stored["judgement_status"]["on_story"]),
+                         ("ABSORBED", 0.3, "OK"))
+
+        unlocked_client = FakeClient(decision(), response(refusal=True))
+        unlocked = OpenAITrendAnalyzer(self.settings, unlocked_client).analyze(TREND)
+        self.assertEqual([q["name"] for q in unlocked_client.calls["decisions"]["questions"]],
+                         ["sentiment", "risk", "marketing_stance", "social_management_stance"])
+        self.assertIsNone(unlocked.on_story)
+        stored = trend_analysis_document(unlocked, analyzer.identity, run_id="run-1")
+        self.assertEqual((stored["on_story"], stored["on_story_probabilities"]), (None, {}))
+        self.assertNotIn("on_story", stored["judgement_status"])
+
+        refused = OpenAITrendAnalyzer(self.settings, FakeClient(decision(), response(refusal=True))).analyze(locked)
+        self.assertEqual(refused.on_story.status, "REFUSED")
+
+    def test_briefing_prompt_does_not_judge_the_story(self) -> None:
+        """Drift is the Decisions question; the briefing prompt only writes, and covers Marketing + Social Management."""
+
+        self.assertNotIn("say so plainly", TREND_INSTRUCTIONS)
+        self.assertIn("marketing_stance", [q["name"] for q in TREND_QUESTIONS])
+        self.assertIn("social_management_stance", [q["name"] for q in TREND_QUESTIONS])
+        self.assertEqual([choice["value"] for choice in ON_STORY_QUESTION["choices"]], ["ON_STORY", "DRIFTED", "ABSORBED"])
+        self.assertTrue(all(choice["description"] for choice in ON_STORY_QUESTION["choices"]))
 
     def test_clean_items_and_reanalysis_policy(self) -> None:
         """List normalization deduplicates case-insensitively and re-analysis follows identity and Jaccard."""
@@ -200,7 +295,7 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertFalse(needs_analysis(doc, identity, "run-1", lambda _: set(), 0.7))
         self.assertFalse(needs_analysis(doc, identity, "run-2", lambda r: {"a", "b", "c"} if r == "run-1" else {"a", "b", "c", "d"}, 0.7))
         self.assertTrue(needs_analysis(doc, identity, "run-2", lambda r: {"a", "b"} if r == "run-1" else {"c", "d"}, 0.7))
-        self.assertEqual([q["name"] for q in TREND_QUESTIONS], ["sentiment", "risk"])
+        self.assertEqual([q["name"] for q in TREND_QUESTIONS], ["sentiment", "risk", "marketing_stance", "social_management_stance"])
 
 
 if __name__ == "__main__":

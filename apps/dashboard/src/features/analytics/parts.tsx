@@ -5,6 +5,7 @@ import { RecordCard } from '../../components/records';
 import { Badge, Empty, Panel, SourceBadge } from '../../components/ui';
 import type { Item, Topic, TopicAnalysis, TopicDetection, TopicKeyword, TopicStatus, TopicTab, Trend, TrendAnalysis } from '../../data/contracts';
 import { date, excerpt, itemTitle, number, percent, safeLink } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 
 /** Readable topic title: the LLM name when the topic has been analyzed, otherwise its top keywords. */
 export function topicTitle(topic: Pick<Topic, 'name' | 'analysis'> & { name_override?: string | null }): string { return topic.name_override || topic.analysis?.name || topic.name; }
@@ -48,7 +49,8 @@ export function noiseReason(topic: Pick<Topic, 'analysis' | 'category_override'>
 
 /** Cluster quality badge for a dedicated table column (Coherent, Mixed, Incoherent, or Not analyzed). */
 export function QualityBadge({ analysis }: { analysis?: TopicAnalysis | null }) {
-  if (!analysis?.coherence) return <span className="muted">Not analyzed</span>;
+  const t = useT();
+  if (!analysis?.coherence) return <span className="muted">{t('Not analyzed')}</span>;
   const value = analysis.flagged && analysis.coherence !== 'INCOHERENT' ? 'INCOHERENT' : analysis.coherence;
   return <span title={coherenceOdds(analysis)}><Badge value={value}/></span>;
 }
@@ -73,6 +75,28 @@ export function riskOdds(analysis: Pick<TrendAnalysis, 'risk_probabilities'>): s
   const p = analysis.risk_probabilities;
   if (!p || !Object.keys(p).length) return '';
   return `Low ${percent(p.LOW ?? null)} · medium ${percent(p.MEDIUM ?? null)} · high ${percent(p.HIGH ?? null)}`;
+}
+
+/**
+ * Format story alignment probabilities into one readable line for tooltips and the trend analysis panel.
+ * @param analysis Trend analysis payload containing logprob-derived on_story probabilities.
+ * @returns One-line probability summary, or an empty string when no probabilities were recorded.
+ */
+export function onStoryOdds(analysis: Pick<TrendAnalysis, 'on_story_probabilities'>): string {
+  const p = analysis.on_story_probabilities;
+  if (!p || !Object.keys(p).length) return '';
+  return `On story ${percent(p.ON_STORY ?? null)} · drifted ${percent(p.DRIFTED ?? null)} · absorbed ${percent(p.ABSORBED ?? null)}`;
+}
+
+/**
+ * Warn when a trend's evidence drifted away from or was absorbed out of its locked story (ADR-0039);
+ * on-story or unjudged trends stay silent to avoid visual noise.
+ * @param analysis Trend analysis payload containing the on_story verdict and probabilities.
+ */
+export function OnStoryBadge({ analysis }: { analysis?: Pick<TrendAnalysis, 'on_story' | 'on_story_probabilities'> | null }) {
+  if (!analysis?.on_story || analysis.on_story === 'ON_STORY') return null;
+  const odds = onStoryOdds(analysis);
+  return <span className="on-story-badge" title={odds || undefined}><Badge value={analysis.on_story}/></span>;
 }
 
 /** Coherence probabilities in one line, for tooltips and the analysis panel. */
@@ -119,6 +143,7 @@ function observedMetrics(item: Item): [string, number][] {
 
 /** Show posts as cards with their opening text, author and only the metrics that were observed. */
 export function EvidenceCards({ items, empty = 'No posts available' }: { items: Item[]; empty?: string }) {
+  const t = useT();
   if (!items.length) return <Empty title={empty} description="The snapshot contains no posts for this selection."/>;
   return <div className="evidence-grid">{items.map(item => {
     const metrics = observedMetrics(item), link = safeLink(item.url);
@@ -127,8 +152,8 @@ export function EvidenceCards({ items, empty = 'No posts available' }: { items: 
       <Link className="evidence-title" to={`/admin/items/${item.id}`}>{item.title?.trim() ? itemTitle(item) : excerpt(item.text, 180) || itemTitle(item)}</Link>
       {item.title && item.text && <p className="clamp-3">{item.text}</p>}
       <div className="evidence-author">{item.author}</div>
-      {metrics.length > 0 && <div className="evidence-metrics">{metrics.map(([label, value]) => <span key={label}>{label} <strong>{number(value)}</strong></span>)}</div>}
-      {link && <a className="evidence-link" href={link} target="_blank" rel="noreferrer">Open original <ExternalLink size={12}/></a>}
+      {metrics.length > 0 && <div className="evidence-metrics">{metrics.map(([label, value]) => <span key={label}>{t(label)} <strong>{number(value)}</strong></span>)}</div>}
+      {link && <a className="evidence-link" href={link} target="_blank" rel="noreferrer">{t('Open original')} <ExternalLink size={12}/></a>}
     </RecordCard>;
   })}</div>;
 }
@@ -168,31 +193,32 @@ export function DetectionPanel({ detection, checkedAt, fallback, footer }: {
   fallback?: { status?: TopicStatus; items?: number; note?: string };
   footer?: ReactNode;
 }) {
+  const t = useT();
   if (!checkedAt) {
     return <Panel title="Trend screening"><Empty title="Not screened yet" description="No trend evaluation has been recorded yet."/>{footer}</Panel>;
   }
   if (!detection) {
-    return <Panel title="Trend screening" description={`Checked ${date(checkedAt)} · recorded before v0.3 detection`}>
-      {fallback?.status && <div className="detail-pair"><span>Result</span><Badge value={fallback.status}/></div>}
-      <div className="detail-pair"><span>Posts in the latest window</span><strong>{number(fallback?.items)}</strong></div>
+    return <Panel title="Trend screening" description={t('Checked {time} · recorded before v0.3 detection', { time: date(checkedAt) })}>
+      {fallback?.status && <div className="detail-pair"><span>{t('Result')}</span><Badge value={fallback.status}/></div>}
+      <div className="detail-pair"><span>{t('Posts in the latest window')}</span><strong>{number(fallback?.items)}</strong></div>
       {fallback?.note && <p className="panel-note">{fallback.note}</p>}
       {footer}
     </Panel>;
   }
   const tone = detection.decision === 'TRUE' ? 'RISING' : detection.decision === 'FALSE' ? 'STABLE' : 'UNKNOWN';
-  return <Panel title="Trend screening" description={`Checked ${date(checkedAt)} · compared to this hour on earlier days`} action={<Badge value={tone}>{detectionLabels[detection.decision]}</Badge>}>
+  return <Panel title="Trend screening" description={t('Checked {time} · compared to this hour on earlier days', { time: date(checkedAt) })} action={<Badge value={tone}>{t(detectionLabels[detection.decision])}</Badge>}>
     <div className="detection-metrics">
-      <div className="metric-tile"><span>Posts (last {detection.window_hours}h)</span><strong>{number(detection.items)}</strong></div>
-      <div className="metric-tile"><span>Usual for this hour</span><strong>{formatDecimal(detection.expected)}</strong></div>
-      <div className={`metric-tile ${detection.decision === 'TRUE' ? 'highlight' : ''}`}><span>Unusual activity (z)</span><strong>{formatDecimal(detection.z)}</strong></div>
-      <div className="metric-tile"><span>Independent channels</span><strong>{number(detection.channels)}</strong></div>
+      <div className="metric-tile"><span>{t('Posts (last {hours}h)', { hours: detection.window_hours })}</span><strong>{number(detection.items)}</strong></div>
+      <div className="metric-tile"><span>{t('Usual for this hour')}</span><strong>{formatDecimal(detection.expected)}</strong></div>
+      <div className={`metric-tile ${detection.decision === 'TRUE' ? 'highlight' : ''}`}><span>{t('Unusual activity (z)')}</span><strong>{formatDecimal(detection.z)}</strong></div>
+      <div className="metric-tile"><span>{t('Independent channels')}</span><strong>{number(detection.channels)}</strong></div>
     </div>
     <div className="baseline-strip">
-      <span>Same window, 1–{detection.baseline_windows.length} days earlier</span>
-      <div className="baseline-values">{detection.baseline_windows.map((value, idx) => <span className="baseline-pill" key={idx}>{value == null ? 'insufficient data' : number(value)}</span>)}</div>
+      <span>{t('Same window, 1–{days} days earlier', { days: detection.baseline_windows.length })}</span>
+      <div className="baseline-values">{detection.baseline_windows.map((value, idx) => <span className="baseline-pill" key={idx}>{value == null ? t('insufficient data') : number(value)}</span>)}</div>
     </div>
-    <div className="gate-row">{Object.entries(detection.gates).map(([gate, value]) => <Badge key={gate} value={value === 'TRUE' ? 'COMPLETED' : value === 'FALSE' ? 'FAILED' : 'UNKNOWN'}>{gateNames[gate] ?? gate}</Badge>)}</div>
-    {detection.reasons.length > 0 && <ul className="detection-reasons">{detection.reasons.map(reason => <li key={reason}>{detectionReasons[reason] ?? reason}</li>)}</ul>}
+    <div className="gate-row">{Object.entries(detection.gates).map(([gate, value]) => <Badge key={gate} value={value === 'TRUE' ? 'COMPLETED' : value === 'FALSE' ? 'FAILED' : 'UNKNOWN'}>{t(gateNames[gate] ?? gate)}</Badge>)}</div>
+    {detection.reasons.length > 0 && <ul className="detection-reasons">{detection.reasons.map(reason => <li key={reason}>{t(detectionReasons[reason] ?? reason)}</li>)}</ul>}
     {footer}
   </Panel>;
 }

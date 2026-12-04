@@ -1,6 +1,6 @@
 # ADR-0034: LLM chấm keyword proposal, người vẫn duyệt (LLM_ASSISTED)
 
-> Status: Accepted<br>
+> Status: Accepted, sửa bởi [ADR-0038](0038-proposals-belong-to-live-data.md) (2026-12-01): proposal và review chỉ thuộc live; proposal của backtest chỉ xem, không duyệt được; sửa bởi [ADR-0039](0039-decisions-judge-responses-write.md) (2026-12-02): kết luận và cờ do Decisions chấm, `score` = P(APPROVE) × 100, Responses chỉ viết lý do<br>
 > Date: 2026-11-30<br>
 > Thay: Q3 của [ADR-0014](0014-keyword-proposals-from-topics.md) (mọi proposal chỉ người duyệt)<br>
 > Liên quan: [ADR-0033](0033-keyword-and-proposal-expiry.md) (hạn dùng, trần), [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.7, Q2, Q12

@@ -374,3 +374,53 @@ func validTestReplacement() model.ConfigReplacement {
 func testPointer[T any](value T) *T {
 	return &value
 }
+
+// TestReplaceScheduleKeepsParameters checks that a schedule save keeps the stored enabled state and
+// runtime overrides and writes against the expected revision.
+func TestReplaceScheduleKeepsParameters(t *testing.T) {
+	overrides := &model.RuntimeOverrides{SeedItemLimit: testPointer(50)}
+	repository := &fakeConfigRepository{config: model.ScraperConfig{Source: model.SourceThreads, IsEnabled: false, Revision: 6, RuntimeOverrides: overrides,
+		Schedule: model.Schedule{IsEnabled: false, Timezone: "Asia/Ho_Chi_Minh", AnchorTime: "00:00", IntervalMinutes: 360}}}
+	schedule := model.Schedule{IsEnabled: true, Timezone: "Asia/Ho_Chi_Minh", AnchorTime: "01:30", IntervalMinutes: 180, TargetScope: model.RunTargetsSeeds}
+	if _, err := newTestConfigService(t, repository).ReplaceSchedule(context.Background(), model.SourceThreads, 6, schedule); err != nil {
+		t.Fatal(err)
+	}
+	want := model.ConfigReplacement{IsEnabled: false, Schedule: schedule, RuntimeOverrides: overrides}
+	if repository.replaceCalls != 1 || repository.revision != 6 || !reflect.DeepEqual(repository.replacement, want) {
+		t.Fatalf("replace = %d at %d with %+v, want %+v", repository.replaceCalls, repository.revision, repository.replacement, want)
+	}
+}
+
+// TestReplaceScheduleRejectsStaleAndInvalid checks the revision conflict and validation paths, none of which write.
+func TestReplaceScheduleRejectsStaleAndInvalid(t *testing.T) {
+	valid := model.Schedule{IsEnabled: true, Timezone: "Asia/Ho_Chi_Minh", AnchorTime: "06:00", IntervalMinutes: 30}
+	for _, test := range []struct {
+		name     string
+		source   model.Source
+		revision int64
+		schedule model.Schedule
+		want     error
+		field    string
+	}{
+		{name: "stale revision", source: model.SourceThreads, revision: 5, schedule: valid, want: model.ErrConfigRevisionConflict},
+		{name: "unknown source", source: "instagram", revision: 6, schedule: valid, want: model.ErrScraperNotFound},
+		{name: "zero revision", source: model.SourceThreads, revision: 0, schedule: valid, field: "expected_revision"},
+		{name: "bad anchor", source: model.SourceThreads, revision: 6, schedule: model.Schedule{Timezone: "Asia/Ho_Chi_Minh", AnchorTime: "6:00", IntervalMinutes: 30}, field: "schedule.anchor_time"},
+		{name: "news keywords", source: model.SourceNews, revision: 6, schedule: model.Schedule{Timezone: "Asia/Ho_Chi_Minh", AnchorTime: "06:00", IntervalMinutes: 30, TargetScope: model.RunTargetsKeywords}, field: "schedule.target_scope"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repository := &fakeConfigRepository{config: model.ScraperConfig{Source: test.source, Revision: 6}}
+			_, err := newTestConfigService(t, repository).ReplaceSchedule(context.Background(), test.source, test.revision, test.schedule)
+			if test.want != nil && !errors.Is(err, test.want) {
+				t.Fatalf("err = %v, want %v", err, test.want)
+			}
+			var validation *model.ValidationError
+			if test.field != "" && (!errors.As(err, &validation) || validation.Field != test.field) {
+				t.Fatalf("err = %v, want validation of %s", err, test.field)
+			}
+			if repository.replaceCalls != 0 {
+				t.Fatal("a rejected schedule reached Replace")
+			}
+		})
+	}
+}

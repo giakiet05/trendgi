@@ -42,6 +42,8 @@ from trend_processor.processing.topic_analysis import (
     TopicInput,
     build_analyzer,
     identity_of,
+    is_non_vietnamese_cluster,
+    render_describe_input,
     render_evidence,
 )
 from trend_processor.steps.base import StepContext, StepResult
@@ -54,8 +56,10 @@ from trend_processor.storage.processing import (
     TOPIC_ANALYSES,
     TOPICS,
     TRENDS,
+    count_natural_items,
     item_channels,
     propose_keywords,
+    renewal_min_natural_items,
 )
 from trend_processor.worker.schemas import JobInput
 
@@ -108,6 +112,47 @@ def needs_analysis(analysis: dict | None, identity: AnalyzerIdentity, run_id: st
     return jaccard(members(analyzed_run), members(run_id)) < threshold
 
 
+NON_VI_SAMPLE_LIMIT = 100
+
+
+def non_vietnamese_analysis_document(identity: AnalyzerIdentity, *, run_id: str, vi_ratio: float) -> dict:
+    """Build a deterministic flagged NOISE analysis for a non-Vietnamese cluster (0 LLM tokens, plan v0.9 3.18).
+
+    Args:
+        identity: Current analyzer identity (stored so normal re-analysis policy applies when members change).
+        run_id: Run that evaluated the cluster.
+        vi_ratio: Observed fraction of cluster posts containing Vietnamese-distinctive characters.
+
+    Returns:
+        Stored `topics.analysis` document with `flagged=True`, `scope='NOISE'`, and `non_vietnamese=True`.
+    """
+
+    return {
+        "name": None,
+        "summary": None,
+        "key_points": [],
+        "description_status": "SKIPPED_NON_VIETNAMESE",
+        "incomplete_reason": None,
+        "coherence": None,
+        "coherence_probabilities": {},
+        "coherence_confidence": None,
+        "scope": "NOISE",
+        "scope_probabilities": {},
+        "judgement_status": {},
+        "flagged": True,
+        "non_vietnamese": True,
+        "vietnamese_char_ratio": round(vi_ratio, 4),
+        "identity_key": identity.key,
+        "model": identity.model,
+        "reasoning_effort": identity.reasoning_effort,
+        "prompt_version": identity.prompt_version,
+        "analyzed_run_id": run_id,
+        "analyzed_at": datetime.now(timezone.utc),
+        "usage": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0},
+        "search_queries": [],
+    }
+
+
 def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run_id: str, flag_min: float) -> dict:
     """Build the stored `topics.analysis` record.
 
@@ -120,21 +165,25 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
     Returns:
         Analysis record; `flagged` is True when the cluster is likely incoherent or has a noise scope
         (`NOISE`, or `COMMERCIAL`/`CHITCHAT` before v5), and None when coherence was refused and scope is not noise.
+        A flagged topic keeps no `key_points` or `search_queries` (ADR-0039: the Decisions answers judge, the
+        description only writes).
     """
 
     coherence, scope = result.coherence, result.scope
     incoherent = coherence.probabilities.get("INCOHERENT", 0.0) >= flag_min if coherence.status == "OK" else None
     noise_scope = scope.status == "OK" and scope.choice in NOISE_SCOPES
     flagged = True if noise_scope else incoherent
+    keep_lists = flagged is not True
     return {
-        "name": result.name, "summary": result.summary, "key_points": list(result.key_points),
+        "name": result.name, "summary": result.summary, "key_points": list(result.key_points) if keep_lists else [],
         "description_status": result.description_status, "incomplete_reason": result.incomplete_reason,
         "coherence": coherence.choice, "coherence_probabilities": coherence.probabilities,
         "coherence_confidence": coherence.confidence, "scope": scope.choice, "scope_probabilities": scope.probabilities,
         "judgement_status": {"coherence": coherence.status, "scope": scope.status}, "flagged": flagged,
         "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
         "prompt_version": identity.prompt_version, "analyzed_run_id": run_id,
-        "analyzed_at": datetime.now(timezone.utc), "usage": result.usage, "search_queries": list(result.search_queries),
+        "analyzed_at": datetime.now(timezone.utc), "usage": result.usage,
+        "search_queries": list(result.search_queries) if keep_lists else [],
     }
 
 
@@ -156,8 +205,10 @@ def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: date
         The record, without `_id`.
     """
 
+    # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
     keep = ("name", "summary", "scope", "scope_probabilities", "coherence", "coherence_probabilities", "flagged",
-            "description_status", "identity_key", "model", "prompt_version", "analyzed_at", "usage")
+            "description_status", "incomplete_reason", "judgement_status", "identity_key", "model", "prompt_version",
+            "analyzed_at", "usage")
     return {"topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace,
             "reason": reason, "member_count": int(topic.get("size", 0)), **{key: stored.get(key) for key in keep}}
 
@@ -211,9 +262,12 @@ class AnalyzeTopicsStep:
                 resumes with the topics not analyzed yet.
         """
 
-        counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
+        counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0,
+                  "topics_skipped_non_vietnamese": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
                   "keyword_proposals_created": 0, "keyword_proposals_reviewed": 0, "keyword_reviews_failed": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
+        if job_input.parameters.analysis_mode == "none":
+            return StepResult(counts, {"skipped_reason": "ANALYSIS_MODE_NONE"})
         llm = self._settings.llm
         if llm is None:
             return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
@@ -245,17 +299,31 @@ class AnalyzeTopicsStep:
                 if not requested and not needs_analysis(analysis, identity, run_id, members(topic["_id"]), llm.reanalyze_jaccard):
                     counts["topics_reused"] += 1
                     self._count(counts, analysis)
-                    if analysis.get("analyzed_run_id") == run_id:
-                        # A retry after a crash between storing the analysis and proposing; proposals are idempotent.
-                        counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id)
+                    if analysis.get("analyzed_run_id") == run_id or job_input.parameters.topic_namespace is None:
+                        # Retry after a crash, or check whether an expired live keyword is eligible for renewal (plan v0.9 3.13).
+                        counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id, job_input.parameters.topic_namespace)
                     continue
-                work.append((topic, "requested" if requested else "new" if not analysis else "members changed"))
+                reason = "requested" if requested else "new" if not analysis else "members changed"
+                non_vi, vi_ratio = self._check_non_vietnamese(db, topic["_id"], run_id)
+                if non_vi:
+                    stored = non_vietnamese_analysis_document(identity, run_id=run_id, vi_ratio=vi_ratio)
+                    db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
+                    db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, history_record(
+                        topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
+                        namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
+                    clear_reanalysis(db[TOPICS], topic)
+                    counts["topics_skipped_non_vietnamese"] += 1
+                    counts["topics_flagged"] += 1
+                    logger.info("topic skipped as non-vietnamese", extra={"run_id": run_id, "step": "ANALYZE_TOPICS",
+                                                                          "topic_id": topic["_id"], "vi_ratio": round(vi_ratio, 4)})
+                    continue
+                work.append((topic, reason))
 
             cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
 
             def analyze(entry: tuple[dict, str]) -> tuple[AnalyzerResult, bool]:
                 topic_input = self._input(db, entry[0], run_id)
-                return cache.analyze(TOPIC_KIND, identity.key, render_evidence(topic_input), lambda: analyzer.analyze(topic_input),
+                return cache.analyze(TOPIC_KIND, identity.key, render_describe_input(topic_input), lambda: analyzer.analyze(topic_input),
                                      encode_topic, decode_topic, fresh=entry[1] == "requested")
 
             results = ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint)
@@ -267,7 +335,7 @@ class AnalyzeTopicsStep:
                     topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
                     namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
                 clear_reanalysis(db[TOPICS], topic)
-                counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id)
+                counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id, job_input.parameters.topic_namespace)
                 counts["topics_analyzed"] += 1
                 logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
                                                      "topic_name": stored.get("name"), "scope": stored.get("scope"), "reason": reason, "cache_hit": cache_hit,
@@ -305,7 +373,7 @@ class AnalyzeTopicsStep:
         """
 
         by_id = {topic["_id"]: topic for topic in topics}
-        pending = list(db[KEYWORD_PROPOSALS].find({"status": "PENDING", "review": {"$exists": False}, "topic_id": {"$in": sorted(by_id)}},
+        pending = list(db[KEYWORD_PROPOSALS].find({"status": "PENDING", "namespace": None, "review": {"$exists": False}, "topic_id": {"$in": sorted(by_id)}},
                                                   projection={"topic_id": 1, "query": 1}).sort("_id", 1))
         if not pending:
             return
@@ -360,16 +428,20 @@ class AnalyzeTopicsStep:
         return self._reviewer
 
     @staticmethod
-    def _propose(db: Database, topic_id: str, analysis: dict, run_id: str) -> int:
-        """Write keyword proposals of one eligible analysis and return how many were created."""
+    def _propose(db: Database, topic_id: str, analysis: dict, run_id: str, namespace: str | None) -> int:
+        """Write keyword proposals (or live renewals gated on organic seed items) and return how many were created."""
 
         if not proposes_keywords(analysis):
             return 0
+        natural = count_natural_items(db, topic_id, run_id)
+        min_natural = renewal_min_natural_items(db)
         created = propose_keywords(db, topic_id=topic_id, topic_name=analysis.get("name"), coherence=analysis["coherence"],
-                                   queries=analysis["search_queries"], run_id=run_id, created_at=datetime.now(timezone.utc))
+                                   queries=analysis["search_queries"], run_id=run_id, namespace=namespace,
+                                   created_at=datetime.now(timezone.utc),
+                                   natural_items_count=natural, min_natural_items=min_natural)
         if created:
             logger.info("keyword proposals created", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id,
-                                                           "proposals": created})
+                                                           "proposals": created, "natural_items": natural})
         return created
 
     @staticmethod
@@ -477,6 +549,7 @@ class AnalyzeTopicsStep:
             if doc_id in docs and docs[doc_id].get("analysis_text")
         ]
         channels, top_counts, per_day = cls._spread(db, topic["_id"], run_id)
+        previous_name = (topic.get("analysis") or {}).get("name")
         return TopicInput(
             topic["_id"],
             [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],
@@ -486,6 +559,7 @@ class AnalyzeTopicsStep:
             channels=channels,
             top_channel_counts=top_counts,
             posts_per_day=per_day,
+            previous_name=previous_name,
         )
 
     @classmethod
@@ -514,6 +588,18 @@ class AnalyzeTopicsStep:
                 days[local.replace(hour=0, minute=0, second=0, microsecond=0)] += 1
         per_day = [(day.strftime("%d/%m"), count) for day, count in sorted(days.items())]
         return (len(per_channel) or None), [count for _channel, count in per_channel.most_common()], per_day
+
+    @staticmethod
+    def _check_non_vietnamese(db: Database, topic_id: str, run_id: str) -> tuple[bool, float]:
+        """Sample member document texts of one topic in this run and check whether it is non-Vietnamese."""
+
+        doc_ids = [row["document_id"] for row in db[ASSIGNMENTS].find(
+            {"run_id": run_id, "topic_id": topic_id}, projection={"document_id": 1}, limit=NON_VI_SAMPLE_LIMIT)]
+        if not doc_ids:
+            return False, 1.0
+        texts = [row.get("analysis_text") or "" for row in db[DOCUMENTS].find(
+            {"_id": {"$in": doc_ids}}, projection={"analysis_text": 1})]
+        return is_non_vietnamese_cluster(texts)
 
     def _get_analyzer(self, settings: LLMSettings) -> TopicAnalyzer:
         """Build the analyzer on first use."""

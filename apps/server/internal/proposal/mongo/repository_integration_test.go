@@ -55,6 +55,18 @@ func TestRepositoryListAndDecide(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A backtest proposal is listed only under its own namespace (ADR-0038).
+	if _, err := database.Collection(Collection).InsertOne(ctx, bson.M{"_id": "bt", "topic_id": "t", "query": "qbt", "status": "PENDING",
+		"coherence": "COHERENT", "created_by_run_id": "r", "namespace": "bt-series", "created_at": start, "revision": int32(0)}); err != nil {
+		t.Fatal(err)
+	}
+	series, err := repository.List(ctx, model.ListOptions{Namespace: "bt-series", PageNumber: 1, PageSize: 10})
+	if err != nil || series.TotalItems != 1 || series.Items[0].Namespace == nil || *series.Items[0].Namespace != "bt-series" {
+		t.Fatalf("series page: %+v %v", series, err)
+	}
+	if pending, err := repository.PendingProposals(ctx); err != nil || len(pending) != 2 {
+		t.Fatalf("pending for the sweep must be live only: %+v %v", pending, err)
+	}
 	page, err := repository.List(ctx, model.ListOptions{Status: model.StatusPending, PageNumber: 1, PageSize: 10})
 	if err != nil || page.TotalItems != 2 || page.Items[0].ID != "p1" || page.Items[0].TopicName != "" {
 		t.Fatalf("pending page: %+v %v", page, err)

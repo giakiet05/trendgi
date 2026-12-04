@@ -20,6 +20,10 @@ type KeywordService interface {
 	CreateKeyword(context.Context, model.Source, model.KeywordReplacement) (model.ScraperKeyword, error)
 	// ReplaceKeyword updates mutable values without changing provenance.
 	ReplaceKeyword(context.Context, model.Source, string, model.KeywordReplacement) (model.ScraperKeyword, error)
+	// ArchiveKeyword moves a keyword into the archive, stopping collection.
+	ArchiveKeyword(context.Context, model.Source, string) (model.ScraperKeyword, error)
+	// RestoreKeyword activates an archived keyword and resets its TTL.
+	RestoreKeyword(context.Context, model.Source, string) (model.ScraperKeyword, error)
 }
 
 // KeywordHandler serves source-scoped keyword list, create, and replace routes.
@@ -81,6 +85,36 @@ func (h *KeywordHandler) Create(c *gin.Context) {
 // Replace updates a keyword identified by both the source and UUIDv7 path ID.
 func (h *KeywordHandler) Replace(c *gin.Context) {
 	h.writeKeyword(c, true)
+}
+
+// Archive moves a keyword into the archive, hiding it from the active list.
+func (h *KeywordHandler) Archive(c *gin.Context) {
+	source := model.Source(c.Param("source"))
+	if err := model.ValidateKeywordSource(source); err != nil {
+		writeScraperError(c, h.logger, "archive keyword failed", source, err)
+		return
+	}
+	keyword, err := h.service.ArchiveKeyword(c.Request.Context(), source, c.Param("keyword_id"))
+	if err != nil {
+		writeScraperError(c, h.logger, "archive keyword failed", source, err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, dto.NewKeywordResponse(keyword))
+}
+
+// Restore reactivates an archived keyword and resets its TTL from now.
+func (h *KeywordHandler) Restore(c *gin.Context) {
+	source := model.Source(c.Param("source"))
+	if err := model.ValidateKeywordSource(source); err != nil {
+		writeScraperError(c, h.logger, "restore keyword failed", source, err)
+		return
+	}
+	keyword, err := h.service.RestoreKeyword(c.Request.Context(), source, c.Param("keyword_id"))
+	if err != nil {
+		writeScraperError(c, h.logger, "restore keyword failed", source, err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, dto.NewKeywordResponse(keyword))
 }
 
 // writeKeyword shares strict decoding and error/response mapping for POST and PUT.

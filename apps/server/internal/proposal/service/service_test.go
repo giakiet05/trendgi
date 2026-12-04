@@ -53,6 +53,23 @@ func (f *fakeProposals) Decide(_ context.Context, id string, expected int64, dec
 	return item, nil
 }
 
+func (f *fakeProposals) Restore(_ context.Context, id string, expected int64, now time.Time) (model.KeywordProposal, error) {
+	item, ok := f.items[id]
+	if !ok {
+		return item, model.ErrProposalNotFound
+	}
+	if item.Status != model.StatusExpired || item.Revision != expected {
+		return item, model.ErrDecisionConflict
+	}
+	item.Status = model.StatusPending
+	item.DecidedAt = nil
+	item.ExpiredReason = ""
+	item.RestoredAt = &now
+	item.Revision++
+	f.items[id] = item
+	return item, nil
+}
+
 // fakeKeywords enforces the unique source/query rule of scraper_keywords.
 type fakeKeywords struct {
 	items     map[string]scrapermodel.ScraperKeyword
@@ -80,13 +97,18 @@ func (f *fakeKeywords) FindByQuery(_ context.Context, source scrapermodel.Source
 	return keyword, nil
 }
 
+func (f *fakeKeywords) SaveLifecycle(_ context.Context, keyword scrapermodel.ScraperKeyword) error {
+	f.items[key(keyword.Source, keyword.Query)] = keyword
+	return nil
+}
+
 func newService(t *testing.T) (*Service, *fakeProposals, *fakeKeywords) {
 	t.Helper()
 	proposals := &fakeProposals{items: map[string]model.KeywordProposal{proposalID: {
 		ID: proposalID, TopicID: "topic-1", Query: "bão yagi", Status: model.StatusPending, TopicName: "Bão Yagi", Coherence: "COHERENT",
 	}}}
 	keywords := &fakeKeywords{items: map[string]scrapermodel.ScraperKeyword{
-		key(scrapermodel.SourceTikTok, "bão yagi"): {ID: "existing-tiktok", Source: scrapermodel.SourceTikTok, Query: "bão yagi"},
+		key(scrapermodel.SourceTikTok, "bão yagi"): {ID: "existing-tiktok", Source: scrapermodel.SourceTikTok, Query: "bão yagi", IsActive: true},
 	}}
 	svc, err := New(proposals, keywords, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -108,6 +130,9 @@ func TestApproveCreatesTopicKeywordsAndLinksExisting(t *testing.T) {
 	created := keywords.items[key(scrapermodel.SourceThreads, "bão yagi")]
 	if !created.IsActive || created.Origin.Type != scrapermodel.KeywordOriginTopic || created.Origin.TopicID == nil || *created.Origin.TopicID != "topic-1" {
 		t.Fatalf("keyword not created with topic origin: %+v", created)
+	}
+	if created.Origin.TopicName == nil || *created.Origin.TopicName != "Bão Yagi" {
+		t.Fatalf("keyword does not keep the topic name of the approval: %+v", created.Origin)
 	}
 	want := []model.LinkedKeyword{{Source: scrapermodel.SourceThreads, KeywordID: created.ID, Created: true},
 		{Source: scrapermodel.SourceTikTok, KeywordID: "existing-tiktok", Created: false}}
@@ -173,5 +198,69 @@ func TestInputValidationAndErrors(t *testing.T) {
 	}
 	if _, err := New(nil, keywords, slog.Default()); err == nil {
 		t.Fatal("nil repository accepted")
+	}
+}
+
+func TestBacktestProposalsCannotBeDecided(t *testing.T) {
+	svc, proposals, keywords := newService(t)
+	series := "bt-66k-v08-episode"
+	item := proposals.items[proposalID]
+	item.Namespace = &series
+	proposals.items[proposalID] = item
+	if _, err := svc.Approve(context.Background(), proposalID, []scrapermodel.Source{scrapermodel.SourceThreads}, 0); !errors.Is(err, model.ErrNotLive) {
+		t.Fatalf("approving a backtest proposal: %v", err)
+	}
+	if _, err := svc.Reject(context.Background(), proposalID, 0); !errors.Is(err, model.ErrNotLive) {
+		t.Fatalf("rejecting a backtest proposal: %v", err)
+	}
+	if _, ok := keywords.items[key(scrapermodel.SourceThreads, "bão yagi")]; ok || proposals.decided != 0 {
+		t.Fatalf("a backtest proposal changed live state: keywords=%v decided=%d", keywords.items, proposals.decided)
+	}
+}
+
+func TestApproveReactivatesArchivedOrDisabledKeyword(t *testing.T) {
+	svc, _, keywords := newService(t)
+	past := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
+	keywords.items[key(scrapermodel.SourceTikTok, "bão yagi")] = scrapermodel.ScraperKeyword{
+		ID: "existing-tiktok", Source: scrapermodel.SourceTikTok, Query: "bão yagi",
+		IsActive: false, ArchivedAt: &past, DisabledAt: &past, DisabledReason: scrapermodel.KeywordStopTTL,
+		EmptyCrawls: 4, ItemsIntoTopic: 12,
+	}
+	decided, err := svc.Approve(context.Background(), proposalID, []scrapermodel.Source{scrapermodel.SourceTikTok}, 0)
+	if err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if len(decided.Keywords) != 1 || decided.Keywords[0].Created || !decided.Keywords[0].Reactivated {
+		t.Fatalf("linked = %+v, want reactivated=true", decided.Keywords)
+	}
+	got := keywords.items[key(scrapermodel.SourceTikTok, "bão yagi")]
+	if !got.IsActive || got.ArchivedAt != nil || got.DisabledAt != nil || got.DisabledReason != "" || got.EmptyCrawls != 0 || got.ActivatedAt == nil || got.ItemsIntoTopic != 12 {
+		t.Fatalf("reactivated keyword = %+v", got)
+	}
+}
+
+func TestRestoreExpiredProposalAndIdempotentReplay(t *testing.T) {
+	svc, proposals, _ := newService(t)
+	expiredAt := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	item := proposals.items[proposalID]
+	item.Status = model.StatusExpired
+	item.DecidedAt = &expiredAt
+	item.ExpiredReason = model.ExpiredTTL
+	item.Revision = 1
+	proposals.items[proposalID] = item
+
+	restored, err := svc.Restore(context.Background(), proposalID, 1)
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if restored.Status != model.StatusPending || restored.Revision != 2 || restored.RestoredAt == nil || restored.ExpiredReason != "" {
+		t.Fatalf("restored = %+v", restored)
+	}
+	replay, err := svc.Restore(context.Background(), proposalID, 1)
+	if err != nil || replay.Status != model.StatusPending || replay.Revision != 2 {
+		t.Fatalf("replay = %+v, err = %v", replay, err)
+	}
+	if _, err := svc.Restore(context.Background(), proposalID, 2); !errors.Is(err, model.ErrDecisionConflict) {
+		t.Fatalf("restoring pending proposal = %v, want conflict", err)
 	}
 }

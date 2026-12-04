@@ -77,6 +77,22 @@ func (a *Activity) ProcessedUntil(ctx context.Context) (*time.Time, error) {
 	return run.StartedAt, nil
 }
 
+// IsLivePipelineRun reports whether runID is a completed live processing run without a backtest topic namespace.
+func (a *Activity) IsLivePipelineRun(ctx context.Context, runID string) (bool, error) {
+	count, err := a.database.Collection(pipelineRunsCollection).CountDocuments(ctx, bson.M{
+		"_id": runID,
+		"$or": bson.A{
+			bson.M{"parameters.topic_namespace": bson.M{"$exists": false}},
+			bson.M{"parameters.topic_namespace": nil},
+			bson.M{"parameters.topic_namespace": ""},
+		},
+	})
+	if err != nil {
+		return false, classify(ctx, "check live pipeline run", err)
+	}
+	return count > 0, nil
+}
+
 // FinishedCrawls returns completed runs of a source that finished in (after, until], oldest first.
 func (a *Activity) FinishedCrawls(ctx context.Context, source scrapermodel.Source, after time.Time, until time.Time) ([]model.Crawl, error) {
 	cursor, err := a.database.Collection(scraperRunsCollection).Find(ctx, bson.M{
@@ -134,15 +150,28 @@ func isoString(value time.Time) string {
 	return value.UTC().Format("2006-01-02T15:04:05")
 }
 
-// PendingProposals returns every PENDING proposal, oldest first.
+// PendingProposals returns every live PENDING proposal, oldest first.
 func (r *Repository) PendingProposals(ctx context.Context) ([]model.KeywordProposal, error) {
-	cursor, err := r.collection.Find(ctx, bson.M{"status": model.StatusPending}, options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}))
+	cursor, err := r.collection.Find(ctx, bson.M{"status": model.StatusPending, "namespace": nil}, options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}))
 	if err != nil {
 		return nil, classify(ctx, "list pending keyword proposals", err)
 	}
 	items := []model.KeywordProposal{}
 	if err := cursor.All(ctx, &items); err != nil {
 		return nil, classify(ctx, "decode pending keyword proposals", err)
+	}
+	return items, nil
+}
+
+// ExpiredProposals returns every live EXPIRED (archived) proposal, oldest decided first, for retention cleanup.
+func (r *Repository) ExpiredProposals(ctx context.Context) ([]model.KeywordProposal, error) {
+	cursor, err := r.collection.Find(ctx, bson.M{"status": model.StatusExpired, "namespace": nil}, options.Find().SetSort(bson.D{{Key: "decided_at", Value: 1}, {Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, classify(ctx, "list expired keyword proposals", err)
+	}
+	items := []model.KeywordProposal{}
+	if err := cursor.All(ctx, &items); err != nil {
+		return nil, classify(ctx, "decode expired keyword proposals", err)
 	}
 	return items, nil
 }

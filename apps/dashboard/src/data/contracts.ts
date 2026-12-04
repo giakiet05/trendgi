@@ -22,22 +22,24 @@ export interface ScraperRun { control_revision?: number; control_action?: string
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
 export interface Seed { id: string; source: Source; target_key: string; display_name: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
-/** Why the expiry sweep stopped or flagged a keyword (ADR-0033). */
-export type KeywordStopReason = 'TTL' | 'TOPIC_INACTIVE' | 'EMPTY_CRAWLS' | 'REPLACED' | 'MANUAL';
-export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: { type: 'USER' | 'TOPIC'; topic_id: string | null }; created_at: string; updated_at: string; activated_at?: string | null; expires_at?: string | null; disabled_at?: string | null; disabled_reason?: KeywordStopReason | null; flagged_reason?: KeywordStopReason | null; last_hit_at?: string | null; empty_crawls?: number; items_into_topic?: number }
+/** Why the expiry sweep or an admin stopped or flagged a keyword (ADR-0033, plan v0.9 3.13). */
+export type KeywordStopReason = 'TTL' | 'TOPIC_INACTIVE' | 'EMPTY_CRAWLS' | 'REPLACED' | 'MANUAL' | 'ARCHIVED';
+/** Who supplied a keyword; `topic_name` is the topic's name at approval, or its current name for keywords approved before v0.9. */
+export interface KeywordOrigin { type: 'USER' | 'TOPIC'; topic_id: string | null; topic_name?: string | null }
+export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: KeywordOrigin; created_at: string; updated_at: string; activated_at?: string | null; expires_at?: string | null; archived_at?: string | null; disabled_at?: string | null; disabled_reason?: KeywordStopReason | null; flagged_reason?: KeywordStopReason | null; last_hit_at?: string | null; empty_crawls?: number; items_into_topic?: number }
 export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'is_active' | 'channel_config'>;
 export type KeywordInput = Pick<Keyword, 'query' | 'is_active'> & { expires_at?: string | null };
 /** Sources that accept keyword searches (News crawls feeds only). */
 export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
-/** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve or reject it. */
-export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; created_at: string; revision: number; decided_at: string | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
-/** LLM assessment of a pending proposal in LLM_ASSISTED mode (ADR-0034); admins still decide. */
+/** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve, reject or restore it. */
+export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; namespace?: string | null; created_at: string; restored_at?: string | null; is_renewal?: boolean; natural_items_count?: number | null; revision: number; decided_at: string | null; decided_by?: 'ADMIN' | 'LLM' | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean; reactivated?: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
+/** LLM assessment of a pending proposal in LLM_ASSISTED mode (ADR-0034). */
 export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>; model: string }
-export type ExpiryAction = 'NOTIFY' | 'DISABLE' | 'DELETE';
-/** Admin-editable expiry and review policy of keyword proposals and scraper keywords (`/keyword-proposals/policy`, ADR-0033). */
-export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_days: number; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; delete_after_days: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; revision: number; updated_at: string }
+export type ExpiryAction = 'NOTIFY' | 'ARCHIVE';
+/** Admin-editable expiry, archive, renewal and LLM auto-approve policy (`/keyword-proposals/policy`, ADR-0033, ADR-0041). */
+export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_hours: number; user_keyword_default_ttl_hours: number | null; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; keyword_archive_retention_days: number; proposal_archive_retention_days: number; renewal_min_natural_items: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; auto_approve: boolean; auto_approve_min_score: number; auto_approve_sources: KeywordSource[]; revision: number; updated_at: string }
 export type KeywordPolicyInput = Omit<KeywordPolicy, 'revision' | 'updated_at'>;
 export interface PageMeta { number: number; size: number; total_items: number; total_pages: number }
 export interface Page<T> { items: T[]; page: PageMeta }
@@ -83,7 +85,25 @@ export interface TrendEpisode { items: number; sources: Partial<Record<Item['sou
 export interface TrendScore { score: number | null; burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
 export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
-/** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment and risk probabilities. */
+/** Decisions API verdict on whether a trend's evidence still matches its locked story (ADR-0039). */
+export type TrendOnStory = 'ON_STORY' | 'DRIFTED' | 'ABSORBED';
+/** Decisions API marketing engagement stance (plan v0.9 3.20). */
+export type MarketingStance = 'RIDE' | 'CAUTIOUS' | 'AVOID';
+/** Decisions API social/public-opinion management stance (plan v0.9 3.20). */
+export type SocialManagementStance = 'MONITOR' | 'WATCH' | 'INTERVENE';
+/** One audience's scored stance, rationale, and concrete actions (plan v0.9 3.20). */
+export interface AudienceGuidance<S extends string = string> {
+  stance: S | null;
+  probabilities?: Partial<Record<S, number>>;
+  rationale: string | null;
+  actions: string[];
+}
+/** Audience-split action guidance for Marketing and Social Management teams. */
+export interface TrendGuidance {
+  marketing?: AudienceGuidance<MarketingStance> | null;
+  social_management?: AudienceGuidance<SocialManagementStance> | null;
+}
+/** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment, risk and story alignment probabilities. */
 export interface TrendAnalysis {
   title?: string | null;
   summary: string | null;
@@ -94,7 +114,12 @@ export interface TrendAnalysis {
   sentiment_choice?: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE' | null;
   risk: 'LOW' | 'MEDIUM' | 'HIGH' | null;
   risk_probabilities?: Partial<Record<'LOW' | 'MEDIUM' | 'HIGH', number>>;
+  /** Story alignment verdict on locked trends; null on first analysis or pre-ADR-0039 analyses. */
+  on_story?: TrendOnStory | null;
+  on_story_probabilities?: Partial<Record<TrendOnStory, number>>;
   recommendations: string[];
+  /** Audience-specific Marketing and Social Management guidance (plan v0.9 3.20); null on older analyses. */
+  guidance?: TrendGuidance | null;
   generated_at: string;
   model: string;
 }
@@ -108,6 +133,8 @@ export interface Trend { id: string; topic_id: string; title: string; status: Tr
 export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
 export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; scope: string | null; coherence: string | null; flagged: boolean | null; model: string | null }
+/** One LLM analysis of a trend, kept after a newer one replaces it (plan v0.9 3.17). */
+export interface TrendAnalysisRecord { run_id: string; evaluated_at: string; reason: string; status: string; model_title: string | null; title: string | null; summary: string | null; key_events: string[]; sentiment_choice: string | null; risk: string | null; on_story: string | null; model: string | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */
@@ -167,7 +194,7 @@ export interface OffsetReset { id: string; requested_at: string; target: 'time' 
 /** Status of a backtest series. */
 export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 /** A backtest series: EVALUATE runs at past times in its own topic namespace (`name`). */
-export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, number | string>; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
+export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, ConfigValue>; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
 /** Severity of a stored run log line (INFO and above are stored). */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
 /** One log line of a pipeline or scraper run (ADR-0021). */
@@ -177,9 +204,11 @@ export interface RunLogPage { items: RunLogEntry[]; next: string }
 /** Filters of the run log endpoints. */
 export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }
 /** One editable processing parameter with its accepted range (v0.5 round 2). */
-export interface ConfigField { key: string; group: 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum'; min?: number; max?: number; options?: string[] }
+export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[] }
+/** A typed editable processing parameter, including a nonempty source selection. */
+export type ConfigValue = number | string | string[];
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
-export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, number | string | null> }
+export interface ProcessingConfig { revision: number; updated_at: string; note: string; parameters: Record<string, unknown>; fields: ConfigField[]; values: Record<string, ConfigValue | null> }
 /** Automatic INGEST schedule owned by the server (v0.6 round 0); `next_run_at` is null while disabled. */
 export interface IngestSchedule { revision: number; enabled: boolean; anchor_time: string; interval_minutes: number; timezone: string; updated_at: string; next_run_at: string | null }
 /** One analytics reset (v0.6 round 1, dev mode): its scope and the documents each collection lost. */

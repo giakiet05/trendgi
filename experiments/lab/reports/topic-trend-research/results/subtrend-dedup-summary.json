@@ -1,0 +1,2083 @@
+{
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "corpora": {
+    "full": {
+      "baseline": {
+        "expectations_percent": [
+          78.18,
+          81.82,
+          74.55
+        ],
+        "expectations_mean": 78.1833,
+        "all_met_mean": 6,
+        "ari": [
+          0.8684,
+          0.8709,
+          0.8688
+        ],
+        "ari_mean": 0.869367,
+        "fp": [
+          18,
+          23,
+          19
+        ],
+        "fp_mean": 20,
+        "small_purity_mean": 3.6666666666666665,
+        "ecco_purity": [
+          0.6597,
+          0.6461,
+          0.6513
+        ],
+        "organ_trends": [
+          3,
+          3,
+          4
+        ],
+        "organ_max_simultaneous": [
+          2,
+          2,
+          3
+        ],
+        "organ_coverage": [
+          0.8916,
+          0.8919,
+          0.8875
+        ],
+        "organ_purity": [
+          0.9259,
+          0.9257,
+          0.9282
+        ],
+        "learjet_trends": [
+          1,
+          1,
+          1
+        ],
+        "learjet_orphan_runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "production": {
+        "expectations_percent": [
+          78.18,
+          81.82,
+          74.55
+        ],
+        "expectations_mean": 78.1833,
+        "all_met_mean": 6,
+        "ari": [
+          0.8824,
+          0.885,
+          0.8838
+        ],
+        "ari_mean": 0.883733,
+        "fp": [
+          18,
+          23,
+          19
+        ],
+        "fp_mean": 20,
+        "small_purity_mean": 3.6666666666666665,
+        "ecco_purity": [
+          0.6597,
+          0.6461,
+          0.6513
+        ],
+        "organ_trends": [
+          1,
+          1,
+          1
+        ],
+        "organ_max_simultaneous": [
+          1,
+          1,
+          1
+        ],
+        "organ_coverage": [
+          0.9377,
+          0.9385,
+          0.9371
+        ],
+        "organ_purity": [
+          0.9276,
+          0.9274,
+          0.9297
+        ],
+        "learjet_trends": [
+          1,
+          1,
+          1
+        ],
+        "learjet_orphan_runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "non_organ_labels": {
+        "42": {
+          "small_labels": {
+            "ecco": {
+              "before": {
+                "cov": 0.9458,
+                "pur": 0.6597,
+                "frag": 1,
+                "delay": 36.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9458,
+                "pur": 0.6597,
+                "frag": 1,
+                "delay": 36.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "laos_na_visit": {
+              "before": {
+                "cov": 0.7268,
+                "pur": 0.5731,
+                "frag": 1,
+                "delay": 0.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity"
+                ]
+              },
+              "after": {
+                "cov": 0.7268,
+                "pur": 0.5731,
+                "frag": 1,
+                "delay": 0.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity"
+                ]
+              }
+            },
+            "a2_prison_escape": {
+              "before": {
+                "cov": 0.8143,
+                "pur": 0.8381,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.8143,
+                "pur": 0.8381,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "binance_hack": {
+              "before": {
+                "cov": 0.7953,
+                "pur": 0.8782,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "fragments"
+                ]
+              },
+              "after": {
+                "cov": 0.7953,
+                "pur": 0.8782,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "fragments"
+                ]
+              }
+            },
+            "shark_binh_trial": {
+              "before": {
+                "cov": 0.833,
+                "pur": 0.3111,
+                "frag": 1,
+                "delay": 42.0,
+                "opened_at": "2026-10-27T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.833,
+                "pur": 0.3111,
+                "frag": 1,
+                "delay": 42.0,
+                "opened_at": "2026-10-27T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              }
+            },
+            "us_midterms": {
+              "before": {
+                "cov": 0.3288,
+                "pur": 0.6813,
+                "frag": 3,
+                "delay": 12.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "purity",
+                  "fragments"
+                ]
+              },
+              "after": {
+                "cov": 0.3288,
+                "pur": 0.6813,
+                "frag": 3,
+                "delay": 12.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "purity",
+                  "fragments"
+                ]
+              }
+            },
+            "quan_nha_haha": {
+              "before": {
+                "cov": 0.4896,
+                "pur": 0.8997,
+                "frag": 2,
+                "delay": 306.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.4896,
+                "pur": 0.8997,
+                "frag": 2,
+                "delay": 306.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              }
+            }
+          },
+          "large_labels": {
+            "bigbang": {
+              "before": {
+                "cov": 0.9178,
+                "pur": 0.8463,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9178,
+                "pur": 0.8463,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "olympia": {
+              "before": {
+                "cov": 0.9355,
+                "pur": 0.9159,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9355,
+                "pur": 0.9159,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "iphone_duo": {
+              "before": {
+                "cov": 0.9719,
+                "pur": 0.7119,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9719,
+                "pur": 0.7119,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "halloween": {
+              "before": {
+                "cov": 0.8286,
+                "pur": 0.89,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8286,
+                "pur": 0.89,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "france_unrest": {
+              "before": {
+                "cov": 0.8657,
+                "pur": 0.8035,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8657,
+                "pur": 0.8035,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "california_fitness": {
+              "before": {
+                "cov": 0.7917,
+                "pur": 0.8068,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.7917,
+                "pur": 0.8068,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            }
+          }
+        },
+        "43": {
+          "small_labels": {
+            "ecco": {
+              "before": {
+                "cov": 0.9458,
+                "pur": 0.6461,
+                "frag": 1,
+                "delay": 36.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9458,
+                "pur": 0.6461,
+                "frag": 1,
+                "delay": 36.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "laos_na_visit": {
+              "before": {
+                "cov": 0.7268,
+                "pur": 0.5753,
+                "frag": 2,
+                "delay": 0.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity"
+                ]
+              },
+              "after": {
+                "cov": 0.7268,
+                "pur": 0.5753,
+                "frag": 2,
+                "delay": 0.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity"
+                ]
+              }
+            },
+            "a2_prison_escape": {
+              "before": {
+                "cov": 0.8062,
+                "pur": 0.8398,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.8062,
+                "pur": 0.8398,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "binance_hack": {
+              "before": {
+                "cov": 0.7981,
+                "pur": 0.8768,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "fragments"
+                ]
+              },
+              "after": {
+                "cov": 0.7981,
+                "pur": 0.8768,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "fragments"
+                ]
+              }
+            },
+            "shark_binh_trial": {
+              "before": {
+                "cov": 0.8132,
+                "pur": 0.2513,
+                "frag": 2,
+                "delay": 42.0,
+                "opened_at": "2026-10-27T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.8132,
+                "pur": 0.2513,
+                "frag": 2,
+                "delay": 42.0,
+                "opened_at": "2026-10-27T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              }
+            },
+            "us_midterms": {
+              "before": {
+                "cov": 0.6029,
+                "pur": 0.5763,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity"
+                ]
+              },
+              "after": {
+                "cov": 0.6029,
+                "pur": 0.5763,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity"
+                ]
+              }
+            },
+            "quan_nha_haha": {
+              "before": {
+                "cov": 0.4937,
+                "pur": 0.9036,
+                "frag": 2,
+                "delay": 306.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.4937,
+                "pur": 0.9036,
+                "frag": 2,
+                "delay": 306.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              }
+            }
+          },
+          "large_labels": {
+            "bigbang": {
+              "before": {
+                "cov": 0.9165,
+                "pur": 0.9292,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9165,
+                "pur": 0.9292,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "olympia": {
+              "before": {
+                "cov": 0.9346,
+                "pur": 0.9167,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9346,
+                "pur": 0.9167,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "iphone_duo": {
+              "before": {
+                "cov": 0.9723,
+                "pur": 0.7081,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9723,
+                "pur": 0.7081,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "halloween": {
+              "before": {
+                "cov": 0.8283,
+                "pur": 0.8906,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8283,
+                "pur": 0.8906,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "france_unrest": {
+              "before": {
+                "cov": 0.8671,
+                "pur": 0.804,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8671,
+                "pur": 0.804,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "california_fitness": {
+              "before": {
+                "cov": 0.7882,
+                "pur": 0.8106,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.7882,
+                "pur": 0.8106,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            }
+          }
+        },
+        "44": {
+          "small_labels": {
+            "ecco": {
+              "before": {
+                "cov": 0.9337,
+                "pur": 0.6513,
+                "frag": 1,
+                "delay": 36.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9337,
+                "pur": 0.6513,
+                "frag": 1,
+                "delay": 36.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "laos_na_visit": {
+              "before": {
+                "cov": 0.6732,
+                "pur": 0.5726,
+                "frag": 3,
+                "delay": 0.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "fragments"
+                ]
+              },
+              "after": {
+                "cov": 0.6732,
+                "pur": 0.5726,
+                "frag": 3,
+                "delay": 0.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "fragments"
+                ]
+              }
+            },
+            "a2_prison_escape": {
+              "before": {
+                "cov": 0.8828,
+                "pur": 0.8408,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.8828,
+                "pur": 0.8408,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "binance_hack": {
+              "before": {
+                "cov": 0.7848,
+                "pur": 0.1591,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "fragments"
+                ]
+              },
+              "after": {
+                "cov": 0.7848,
+                "pur": 0.1591,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "fragments"
+                ]
+              }
+            },
+            "shark_binh_trial": {
+              "before": {
+                "cov": 0.8512,
+                "pur": 0.3159,
+                "frag": 1,
+                "delay": 42.0,
+                "opened_at": "2026-10-27T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.8512,
+                "pur": 0.3159,
+                "frag": 1,
+                "delay": 42.0,
+                "opened_at": "2026-10-27T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              }
+            },
+            "us_midterms": {
+              "before": {
+                "cov": 0.3375,
+                "pur": 0.661,
+                "frag": 3,
+                "delay": 12.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "purity",
+                  "fragments"
+                ]
+              },
+              "after": {
+                "cov": 0.3375,
+                "pur": 0.661,
+                "frag": 3,
+                "delay": 12.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "purity",
+                  "fragments"
+                ]
+              }
+            },
+            "quan_nha_haha": {
+              "before": {
+                "cov": 0.4946,
+                "pur": 0.8963,
+                "frag": 2,
+                "delay": 306.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.4946,
+                "pur": 0.8963,
+                "frag": 2,
+                "delay": 306.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              }
+            }
+          },
+          "large_labels": {
+            "bigbang": {
+              "before": {
+                "cov": 0.9164,
+                "pur": 0.9278,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9164,
+                "pur": 0.9278,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "olympia": {
+              "before": {
+                "cov": 0.9339,
+                "pur": 0.9191,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9339,
+                "pur": 0.9191,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "iphone_duo": {
+              "before": {
+                "cov": 0.9681,
+                "pur": 0.7154,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9681,
+                "pur": 0.7154,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "halloween": {
+              "before": {
+                "cov": 0.8283,
+                "pur": 0.8903,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8283,
+                "pur": 0.8903,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "france_unrest": {
+              "before": {
+                "cov": 0.8657,
+                "pur": 0.8032,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8657,
+                "pur": 0.8032,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "california_fitness": {
+              "before": {
+                "cov": 0.7918,
+                "pur": 0.8064,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.7918,
+                "pur": 0.8064,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "flat": {
+      "baseline": {
+        "expectations_percent": [
+          85.45,
+          83.64,
+          83.64
+        ],
+        "expectations_mean": 84.2433,
+        "all_met_mean": 7.3333,
+        "ari": [
+          0.8658,
+          0.8681,
+          0.8672
+        ],
+        "ari_mean": 0.867033,
+        "fp": [
+          2,
+          3,
+          3
+        ],
+        "fp_mean": 2.6667,
+        "small_purity_mean": 6,
+        "ecco_purity": [
+          0.882,
+          0.882,
+          0.8626
+        ],
+        "organ_trends": [
+          3,
+          3,
+          3
+        ],
+        "organ_max_simultaneous": [
+          2,
+          2,
+          2
+        ],
+        "organ_coverage": [
+          0.8919,
+          0.8995,
+          0.898
+        ],
+        "organ_purity": [
+          0.9469,
+          0.9444,
+          0.9461
+        ],
+        "learjet_trends": [
+          0,
+          0,
+          0
+        ],
+        "learjet_orphan_runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "production": {
+        "expectations_percent": [
+          85.45,
+          83.64,
+          83.64
+        ],
+        "expectations_mean": 84.2433,
+        "all_met_mean": 7.3333,
+        "ari": [
+          0.8782,
+          0.8784,
+          0.878
+        ],
+        "ari_mean": 0.8782,
+        "fp": [
+          2,
+          3,
+          3
+        ],
+        "fp_mean": 2.6667,
+        "small_purity_mean": 6,
+        "ecco_purity": [
+          0.882,
+          0.882,
+          0.8626
+        ],
+        "organ_trends": [
+          1,
+          1,
+          1
+        ],
+        "organ_max_simultaneous": [
+          1,
+          1,
+          1
+        ],
+        "organ_coverage": [
+          0.9328,
+          0.9333,
+          0.9334
+        ],
+        "organ_purity": [
+          0.9483,
+          0.946,
+          0.9476
+        ],
+        "learjet_trends": [
+          0,
+          0,
+          0
+        ],
+        "learjet_orphan_runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "non_organ_labels": {
+        "42": {
+          "small_labels": {
+            "ecco": {
+              "before": {
+                "cov": 0.9458,
+                "pur": 0.882,
+                "frag": 1,
+                "delay": 24.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9458,
+                "pur": 0.882,
+                "frag": 1,
+                "delay": 24.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "laos_na_visit": {
+              "before": {
+                "cov": 0.6732,
+                "pur": 0.7797,
+                "frag": 2,
+                "delay": 18.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.6732,
+                "pur": 0.7797,
+                "frag": 2,
+                "delay": 18.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "a2_prison_escape": {
+              "before": {
+                "cov": 0.8358,
+                "pur": 0.8426,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.8358,
+                "pur": 0.8426,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "binance_hack": {
+              "before": {
+                "cov": 0.8448,
+                "pur": 0.844,
+                "frag": 1,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8448,
+                "pur": 0.844,
+                "frag": 1,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "shark_binh_trial": {
+              "before": {
+                "cov": 0.9081,
+                "pur": 0.3161,
+                "frag": 1,
+                "delay": 42.0,
+                "opened_at": "2026-10-27T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9081,
+                "pur": 0.3161,
+                "frag": 1,
+                "delay": 42.0,
+                "opened_at": "2026-10-27T11:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              }
+            },
+            "us_midterms": {
+              "before": {
+                "cov": 0.599,
+                "pur": 0.7399,
+                "frag": 2,
+                "delay": -144.0,
+                "opened_at": "2026-10-27T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage"
+                ]
+              },
+              "after": {
+                "cov": 0.599,
+                "pur": 0.7399,
+                "frag": 2,
+                "delay": -144.0,
+                "opened_at": "2026-10-27T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage"
+                ]
+              }
+            },
+            "quan_nha_haha": {
+              "before": {
+                "cov": 0.4925,
+                "pur": 0.8715,
+                "frag": 2,
+                "delay": null,
+                "opened_at": null,
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.4925,
+                "pur": 0.8715,
+                "frag": 2,
+                "delay": null,
+                "opened_at": null,
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              }
+            }
+          },
+          "large_labels": {
+            "bigbang": {
+              "before": {
+                "cov": 0.9149,
+                "pur": 0.9391,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9149,
+                "pur": 0.9391,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "olympia": {
+              "before": {
+                "cov": 0.9319,
+                "pur": 0.9483,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9319,
+                "pur": 0.9483,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "iphone_duo": {
+              "before": {
+                "cov": 0.971,
+                "pur": 0.7588,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.971,
+                "pur": 0.7588,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "halloween": {
+              "before": {
+                "cov": 0.8305,
+                "pur": 0.9267,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8305,
+                "pur": 0.9267,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "france_unrest": {
+              "before": {
+                "cov": 0.8667,
+                "pur": 0.8415,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8667,
+                "pur": 0.8415,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "california_fitness": {
+              "before": {
+                "cov": 0.7876,
+                "pur": 0.8279,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.7876,
+                "pur": 0.8279,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            }
+          }
+        },
+        "43": {
+          "small_labels": {
+            "ecco": {
+              "before": {
+                "cov": 0.9458,
+                "pur": 0.882,
+                "frag": 1,
+                "delay": 24.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9458,
+                "pur": 0.882,
+                "frag": 1,
+                "delay": 24.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "laos_na_visit": {
+              "before": {
+                "cov": 0.6732,
+                "pur": 0.7886,
+                "frag": 2,
+                "delay": 18.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.6732,
+                "pur": 0.7886,
+                "frag": 2,
+                "delay": 18.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "a2_prison_escape": {
+              "before": {
+                "cov": 0.8601,
+                "pur": 0.8425,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.8601,
+                "pur": 0.8425,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "binance_hack": {
+              "before": {
+                "cov": 0.8301,
+                "pur": 0.8883,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "fragments"
+                ]
+              },
+              "after": {
+                "cov": 0.8301,
+                "pur": 0.8883,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "fragments"
+                ]
+              }
+            },
+            "shark_binh_trial": {
+              "before": {
+                "cov": 0.9103,
+                "pur": 0.3254,
+                "frag": 1,
+                "delay": null,
+                "opened_at": null,
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9103,
+                "pur": 0.3254,
+                "frag": 1,
+                "delay": null,
+                "opened_at": null,
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              }
+            },
+            "us_midterms": {
+              "before": {
+                "cov": 0.5808,
+                "pur": 0.7384,
+                "frag": 2,
+                "delay": -144.0,
+                "opened_at": "2026-10-27T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage"
+                ]
+              },
+              "after": {
+                "cov": 0.5808,
+                "pur": 0.7384,
+                "frag": 2,
+                "delay": -144.0,
+                "opened_at": "2026-10-27T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage"
+                ]
+              }
+            },
+            "quan_nha_haha": {
+              "before": {
+                "cov": 0.4925,
+                "pur": 0.8688,
+                "frag": 2,
+                "delay": null,
+                "opened_at": null,
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.4925,
+                "pur": 0.8688,
+                "frag": 2,
+                "delay": null,
+                "opened_at": null,
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              }
+            }
+          },
+          "large_labels": {
+            "bigbang": {
+              "before": {
+                "cov": 0.9145,
+                "pur": 0.9365,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9145,
+                "pur": 0.9365,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "olympia": {
+              "before": {
+                "cov": 0.934,
+                "pur": 0.9463,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.934,
+                "pur": 0.9463,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "iphone_duo": {
+              "before": {
+                "cov": 0.9688,
+                "pur": 0.756,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9688,
+                "pur": 0.756,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "halloween": {
+              "before": {
+                "cov": 0.8345,
+                "pur": 0.9271,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8345,
+                "pur": 0.9271,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "france_unrest": {
+              "before": {
+                "cov": 0.8672,
+                "pur": 0.841,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8672,
+                "pur": 0.841,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "california_fitness": {
+              "before": {
+                "cov": 0.784,
+                "pur": 0.8309,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.784,
+                "pur": 0.8309,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            }
+          }
+        },
+        "44": {
+          "small_labels": {
+            "ecco": {
+              "before": {
+                "cov": 0.9458,
+                "pur": 0.8626,
+                "frag": 1,
+                "delay": 24.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9458,
+                "pur": 0.8626,
+                "frag": 1,
+                "delay": 24.0,
+                "opened_at": "2026-11-02T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "laos_na_visit": {
+              "before": {
+                "cov": 0.6732,
+                "pur": 0.7886,
+                "frag": 2,
+                "delay": 18.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.6732,
+                "pur": 0.7886,
+                "frag": 2,
+                "delay": 18.0,
+                "opened_at": "2026-11-03T11:00:00Z",
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "a2_prison_escape": {
+              "before": {
+                "cov": 0.841,
+                "pur": 0.8484,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.841,
+                "pur": 0.8484,
+                "frag": 1,
+                "delay": 324.0,
+                "opened_at": "2026-11-03T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "binance_hack": {
+              "before": {
+                "cov": 0.7962,
+                "pur": 0.9133,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "fragments"
+                ]
+              },
+              "after": {
+                "cov": 0.7962,
+                "pur": 0.9133,
+                "frag": 2,
+                "delay": 12.0,
+                "opened_at": "2026-10-30T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "fragments"
+                ]
+              }
+            },
+            "shark_binh_trial": {
+              "before": {
+                "cov": 0.8448,
+                "pur": 0.412,
+                "frag": 1,
+                "delay": 228.0,
+                "opened_at": "2026-11-04T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.8448,
+                "pur": 0.412,
+                "frag": 1,
+                "delay": 228.0,
+                "opened_at": "2026-11-04T05:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "purity",
+                  "detection"
+                ]
+              }
+            },
+            "us_midterms": {
+              "before": {
+                "cov": 0.4356,
+                "pur": 0.7933,
+                "frag": 2,
+                "delay": -144.0,
+                "opened_at": "2026-10-27T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage"
+                ]
+              },
+              "after": {
+                "cov": 0.4356,
+                "pur": 0.7933,
+                "frag": 2,
+                "delay": -144.0,
+                "opened_at": "2026-10-27T17:00:00Z",
+                "all_met": false,
+                "missed": [
+                  "coverage"
+                ]
+              }
+            },
+            "quan_nha_haha": {
+              "before": {
+                "cov": 0.4944,
+                "pur": 0.8626,
+                "frag": 2,
+                "delay": null,
+                "opened_at": null,
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.4944,
+                "pur": 0.8626,
+                "frag": 2,
+                "delay": null,
+                "opened_at": null,
+                "all_met": false,
+                "missed": [
+                  "coverage",
+                  "detection"
+                ]
+              }
+            }
+          },
+          "large_labels": {
+            "bigbang": {
+              "before": {
+                "cov": 0.9142,
+                "pur": 0.9405,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9142,
+                "pur": 0.9405,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "olympia": {
+              "before": {
+                "cov": 0.9349,
+                "pur": 0.9446,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.9349,
+                "pur": 0.9446,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "iphone_duo": {
+              "before": {
+                "cov": 0.9716,
+                "pur": 0.7584,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              },
+              "after": {
+                "cov": 0.9716,
+                "pur": 0.7584,
+                "frag": 1,
+                "all_met": false,
+                "missed": [
+                  "detection"
+                ]
+              }
+            },
+            "halloween": {
+              "before": {
+                "cov": 0.831,
+                "pur": 0.9273,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.831,
+                "pur": 0.9273,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "france_unrest": {
+              "before": {
+                "cov": 0.8662,
+                "pur": 0.8411,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.8662,
+                "pur": 0.8411,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            },
+            "california_fitness": {
+              "before": {
+                "cov": 0.7874,
+                "pur": 0.8256,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              },
+              "after": {
+                "cov": 0.7874,
+                "pur": 0.8256,
+                "frag": 1,
+                "all_met": true,
+                "missed": []
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "required_checks": {
+    "full_one_organ_trend_each_seed": true,
+    "full_one_simultaneous_organ_trend": true,
+    "full_all_13_other_labels_exactly_preserved": true,
+    "full_organ_coverage_and_purity_improved": true,
+    "full_all_seven_large_labels_fragment_one": true,
+    "full_every_seed_expectations_preserved": true,
+    "full_production_research_label_parity_177_runs": true,
+    "flat_one_organ_trend_each_seed": true,
+    "flat_one_simultaneous_organ_trend": true,
+    "flat_all_13_other_labels_exactly_preserved": true,
+    "flat_organ_coverage_and_purity_improved": true,
+    "flat_all_seven_large_labels_fragment_one": true,
+    "flat_every_seed_expectations_preserved": true,
+    "flat_production_research_label_parity_177_runs": true,
+    "flat_expectations_mean_at_least_84_24": true,
+    "flat_all_met_mean_at_least_7_33": true,
+    "flat_ari_mean_at_least_0_865": true,
+    "flat_false_positives_mean_at_most_3": true,
+    "flat_small_purity_mean_at_least_6": true,
+    "flat_ecco_purity_every_seed_at_least_0_85": true,
+    "full_learjet_one_trend_and_no_orphans_each_seed": true,
+    "full_ecco_mean_purity_at_least_0_65": true,
+    "resource_19904_docs_under_35_seconds": true,
+    "resource_rss_and_cgroup_peak_under_one_decimal_GB": true,
+    "production_report_hashes_match_current_source": true,
+    "all_three_seed_merge_audits_have_no_known_label_dilution": true
+  },
+  "scope": "Clean offline replay; fixed matching/trend simulator; no LLM or existing database mutation.",
+  "merge_audits": {
+    "42": {
+      "full": {
+        "satellite_merges": 56,
+        "families": 3,
+        "label_dilution_flags": 0
+      },
+      "flat": {
+        "satellite_merges": 39,
+        "families": 3,
+        "label_dilution_flags": 0
+      }
+    },
+    "43": {
+      "full": {
+        "satellite_merges": 56,
+        "families": 3,
+        "label_dilution_flags": 0
+      },
+      "flat": {
+        "satellite_merges": 42,
+        "families": 3,
+        "label_dilution_flags": 0
+      }
+    },
+    "44": {
+      "full": {
+        "satellite_merges": 58,
+        "families": 3,
+        "label_dilution_flags": 0
+      },
+      "flat": {
+        "satellite_merges": 45,
+        "families": 3,
+        "label_dilution_flags": 0
+      }
+    }
+  },
+  "resource": {
+    "corpus": "full-corpus",
+    "run_index": 57,
+    "run_id": "01a23596-34af-7011-a91c-8542568d40fb",
+    "evaluated_at": "2026-11-03T23:00:00+00:00",
+    "n_docs": 19904,
+    "embedding_dimensions": 1024,
+    "seed": 42,
+    "cold_start": true,
+    "cached_graph": false,
+    "config": {
+      "k": 20,
+      "lexical_weight": 0.35,
+      "sim_min": 0.35,
+      "graph_mode": "snn",
+      "snn_power": 1.0,
+      "block_size": 512,
+      "min_df": 3,
+      "max_df": 0.35,
+      "max_features": 30000,
+      "coarse_res": 0.8,
+      "coarse_merge_emb": 0.82,
+      "coarse_merge_lex": 0.48,
+      "coarse_merge_cond": 0.01,
+      "sub_gamma_cpm": 0.02,
+      "sub_min_micro": 8,
+      "sub_merge_cond": 0.1,
+      "sub_merge_emb": 0.62,
+      "sub_merge_lex": 0.22,
+      "min_sub_size": 18,
+      "max_carve_share": 0.8,
+      "min_sub_cohesion": 0.81,
+      "max_cond_r": 0.07,
+      "max_emb_r": 0.88,
+      "max_lex_r": 0.48,
+      "min_coarse_keep": 75,
+      "min_coarse_cohesion": 0.58,
+      "keep_remainder_min_size": 60,
+      "min_remainder_cohesion": 0.45
+    },
+    "optional_merge": {
+      "source": "production",
+      "min_emb": 0.79,
+      "min_lex": 0.25,
+      "min_duplicate_share": 0.5
+    },
+    "n_clusters_before_optional_merge": 96,
+    "n_clusters": 93,
+    "n_outliers": 2108,
+    "graph_nnz": 545712,
+    "tfidf_shape": [
+      19904,
+      30000
+    ],
+    "timings_seconds": {
+      "load_window": 0.576549,
+      "features": 1.541468,
+      "graph": 12.72474,
+      "valley_carve": 1.87402,
+      "optional_merge": 0.455696,
+      "pipeline_total": 16.595924,
+      "process_until_report": 20.208296
+    },
+    "peak_rss_bytes": 701042688,
+    "peak_rss_mib": 668.566,
+    "cgroup_memory": {
+      "version": 2,
+      "peak_bytes": 784076800,
+      "current_bytes": 541712384,
+      "limit_bytes": 3221225472
+    },
+    "source": {
+      "sha256": "f919aa3c47221d9b7e309466c6816555b8d8b689a6a32cd118017191dab10e9a",
+      "files": {
+        "benchmark": {
+          "path": "/work/scripts/benchmark_subtrend.py",
+          "sha256": "499129de03a909c12e485aac19e2a2a97581b786af538914cf8068c3442ce57f"
+        },
+        "production_entrypoint": {
+          "path": "/src/trend_processor/processing/clustering.py",
+          "sha256": "4ec31e6644f5c353c34211faa662fd593463b2e0396d65c227759e8c32d4bbca"
+        },
+        "production_graph": {
+          "path": "/src/trend_processor/processing/graph_clustering.py",
+          "sha256": "2aef88e6d5fd5e6b4d21ee2c8ff8d8398d03735824845f45ee36f06563b8e592"
+        },
+        "production_keywords": {
+          "path": "/src/trend_processor/processing/keywords.py",
+          "sha256": "42e71bc586796e5802c84b1bc6ebf3ac988e8d230d741c30e242f7a13ac42b49"
+        },
+        "production_merge": {
+          "path": "/src/trend_processor/processing/story_fragments.py",
+          "sha256": "26b4e3934fdabc6376b638a8159b01ae8c43e07b570c294c6ccdca580cbf02f6"
+        }
+      }
+    }
+  },
+  "strict_handoff_caveats": {
+    "every_full_corpus_seed_ecco_purity_at_least_0_65": false,
+    "baseline_full_ecco_purity": [
+      0.6597,
+      0.6461,
+      0.6513
+    ],
+    "explanation": "Seed 43 is 0.6461 before and after. A per-seed >=0.65 interpretation already fails baseline; do not round it into a pass. Learjet purity is preserved, not re-certified as clean by an LLM."
+  },
+  "required_checks_passed": true
+}

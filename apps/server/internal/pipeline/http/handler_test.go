@@ -25,6 +25,7 @@ const (
 
 // fakeService records calls and returns canned results or a fixed error.
 type fakeService struct {
+	clusterMap    model.ClusterMap
 	err           error
 	created       bool
 	kind          model.Kind
@@ -320,6 +321,29 @@ func TestOffsetResetRoutes(t *testing.T) {
 	}
 }
 
+// TestBacktestSnapshotResponse preserves the frozen configuration and an array-valued override list on the wire.
+func TestBacktestSnapshotResponse(t *testing.T) {
+	t.Parallel()
+	series := model.BacktestSeries{ID: "frozen-series", StepHours: 6, ConfigRevision: 4,
+		Parameters: &model.ProcessingParameters{AnalysisMode: "none", DataSources: []string{"news"}, DiscoveryScope: "seed_only"}}
+	data, err := json.Marshal(newBacktestResponse(series))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response struct {
+		ConfigRevision int64                      `json:"config_revision"`
+		Parameters     model.ProcessingParameters `json:"parameters"`
+		Overrides      []model.ConfigChange       `json:"overrides"`
+	}
+	if err := json.Unmarshal(data, &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.ConfigRevision != 4 || response.Parameters.AnalysisMode != "none" || response.Parameters.DiscoveryScope != "seed_only" ||
+		len(response.Parameters.DataSources) != 1 || response.Parameters.DataSources[0] != "news" || response.Overrides == nil || len(response.Overrides) != 0 {
+		t.Fatalf("unexpected snapshot response: %s", data)
+	}
+}
+
 // TestBacktestRoutes verifies the dev-only gate, defaults, progress and error mapping of backtest series.
 func TestBacktestRoutes(t *testing.T) {
 	t.Parallel()
@@ -452,5 +476,34 @@ func TestDevToolRoutes(t *testing.T) {
 	headers := map[string]string{"X-Test-Dev-Mode": "1", "Idempotency-Key": commandID}
 	if status, _ = serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/dev/recluster", `{}`, headers); status != http.StatusAccepted || service.reclusterAt != nil || service.commandID != commandID {
 		t.Fatalf("recluster: %d %+v", status, service)
+	}
+}
+
+// GetClusterMap supplies map fixtures for pipeline tests.
+func (f *fakeService) GetClusterMap(context.Context, string) (model.ClusterMap, error) {
+	if f.err != nil {
+		return model.ClusterMap{}, f.err
+	}
+	if f.clusterMap.RunID == "" {
+		return model.ClusterMap{}, model.ErrClusterMapNotFound
+	}
+	return f.clusterMap, nil
+}
+
+// TestClusterMapEndpoint verifies the public success and legacy-empty error envelopes.
+func TestClusterMapEndpoint(t *testing.T) {
+	fixture := model.ClusterMap{RunID: runID, Clusters: []model.MapCluster{{Label: 0, TopicID: "topic", TopicName: "ECCO"}}}
+	status, body := serve(t, &fakeService{clusterMap: fixture}, "GET", "/api/v1/admin/pipeline/runs/"+runID+"/cluster-map", "", nil)
+	if status != 200 || body["success"] != true {
+		t.Fatalf("success: %d %+v", status, body)
+	}
+	data := body["data"].(map[string]any)
+	cluster := data["clusters"].([]any)[0].(map[string]any)
+	if cluster["topic_id"] != "topic" || cluster["topic_name"] != "ECCO" {
+		t.Fatalf("missing enrichment: %+v", cluster)
+	}
+	status, body = serve(t, &fakeService{}, "GET", "/api/v1/admin/pipeline/runs/"+runID+"/cluster-map", "", nil)
+	if status != 404 || body["error"].(map[string]any)["code"] != "CLUSTER_MAP_NOT_FOUND" {
+		t.Fatalf("empty: %d %+v", status, body)
 	}
 }
