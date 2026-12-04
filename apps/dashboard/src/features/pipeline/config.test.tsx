@@ -17,13 +17,13 @@ const config: ProcessingConfig = { revision: 3, updated_at: '2026-11-23T10:00:00
 type Call = { url: string; method: string; body: unknown };
 
 /** Answer config calls and record requests. */
-function backend() {
+function backend(value: ProcessingConfig = config) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const data = url.endsWith('/config/history') ? [{ id: 'h', revision: 3, changes: [{ key: 'min_cluster_size', before: 80, after: 100 }], note: 'tune', at: '2026-11-23T10:00:00Z' }]
-      : url.endsWith('/config') && init?.method === 'PUT' ? { ...config, revision: 4, values: { ...config.values, 'detection.z_threshold': 7.5 } }
-        : url.endsWith('/config') ? config : url.startsWith('/api/v1/admin/system/info') ? { mode: 'production' } : {};
+      : url.endsWith('/config') && init?.method === 'PUT' ? { ...value, revision: 4, values: { ...value.values, 'detection.z_threshold': 7.5 } }
+        : url.endsWith('/config') ? value : url.startsWith('/api/v1/admin/system/info') ? { mode: 'production' } : {};
     return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
   }));
   return calls;
@@ -40,6 +40,22 @@ describe('configuration values', () => {
     expect(overrideValues([{ key: 'detection.z_threshold', value: '8' }, { key: 'lifecycle.mode', value: 'v1' }], fields))
       .toEqual({ parameters: { 'detection.z_threshold': 8, 'lifecycle.mode': 'v1' }, invalid: null });
     expect(overrideValues([{ key: 'min_cluster_size', value: 'x' }], fields).invalid).toBe('Minimum cluster size');
+  });
+
+  it('keeps untouched unavailable numbers and enums unset without manufacturing changes', () => {
+    for (const kind of ['integer', 'number', 'enum']) {
+      expect(changedValues({ optional: null }, { optional: '' }, { optional: kind })).toEqual({ changes: {}, invalid: null });
+      expect(changedValues({}, { optional: '' }, { optional: kind })).toEqual({ changes: {}, invalid: null });
+    }
+  });
+
+  it('distinguishes an explicit zero from null and still rejects cleared stored numbers', () => {
+    const kinds = { guard: 'integer' };
+    expect(changedValues({ guard: null }, { guard: '0' }, kinds)).toEqual({ changes: { guard: 0 }, invalid: null });
+    expect(changedValues({ guard: null }, { guard: '5' }, kinds)).toEqual({ changes: { guard: 5 }, invalid: null });
+    expect(changedValues({ guard: 0 }, { guard: '0' }, kinds)).toEqual({ changes: {}, invalid: null });
+    for (const stored of [0, 5]) expect(changedValues({ guard: stored }, { guard: '' }, kinds).invalid).toBe('guard');
+    for (const text of ['invalid', ' ']) expect(changedValues({ guard: null }, { guard: text }, kinds).invalid).toBe('guard');
   });
 
   it('parses nonempty selections and compares them without depending on order', () => {
@@ -87,6 +103,34 @@ describe('configuration page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save as revision 4/ }));
     await waitFor(() => expect(calls.some(c => c.method === 'PUT')).toBe(true));
     expect(calls.find(c => c.method === 'PUT')!.body).toEqual({ expected_revision: 3, changes: { 'detection.z_threshold': 7.5 }, note: 'stricter' });
+    await screen.findByText('Revision 4');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+
+  it('opens a legacy null guard cleanly and discards edits without any write', async () => {
+    const guard: ConfigField = { key: 'topic_guard_trend_min_items', group: 'matching', label: 'Merge guard trend posts', description: '', kind: 'integer', min: 0, max: 5000 };
+    const calls = backend({ ...config, fields: [...fields, guard], values: { ...config.values, [guard.key]: null } });
+    mount();
+    const input = await screen.findByLabelText(/Merge guard trend posts/);
+    expect(input).toHaveValue(null);
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    fireEvent.change(input, { target: { value: '0' } });
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toHaveTextContent('1 change: Merge guard trend posts');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(input).toHaveValue(null);
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    expect(calls.some(call => call.method !== 'GET')).toBe(false);
+  });
+
+  it('omits untouched null fields when saving a real edit to another field', async () => {
+    const guard: ConfigField = { key: 'topic_guard_trend_min_items', group: 'matching', label: 'Merge guard trend posts', description: '', kind: 'integer', min: 0, max: 5000 };
+    const calls = backend({ ...config, fields: [...fields, guard], values: { ...config.values, [guard.key]: null } });
+    mount();
+    fireEvent.change(await screen.findByLabelText(/z threshold/), { target: { value: '7.5' } });
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toHaveTextContent('1 change: z threshold');
+    fireEvent.click(screen.getByRole('button', { name: 'Save as revision 4' }));
+    await waitFor(() => expect(calls.some(call => call.method === 'PUT')).toBe(true));
+    expect(calls.find(call => call.method === 'PUT')!.body).toEqual({ expected_revision: 3, changes: { 'detection.z_threshold': 7.5 }, note: '' });
     await screen.findByText('Revision 4');
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });

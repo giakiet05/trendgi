@@ -25,6 +25,7 @@ export function configApi(mode: DataMode): ConfigApi { return mode === 'demo' ? 
 
 /**
  * Keep only values that differ from the current ones, converting numeric text to numbers.
+ * An untouched empty input for an unavailable stored value stays unset; it never becomes zero.
  *
  * @param current Current values from the server.
  * @param draft Edited values, as typed.
@@ -36,8 +37,8 @@ export function changedValues(current: Record<string, ConfigValue | null>, draft
   for (const [key, text] of Object.entries(draft)) {
     const kind = kinds[key];
     if (!kind) continue;
+    if (text === '' && current[key] == null) continue;
     if (kind === 'multiselect') {
-      if (text === '' && current[key] == null) continue;
       const value = selectionValue(text);
       if (!value) return { changes: {}, invalid: key };
       if (JSON.stringify([...value].sort()) !== JSON.stringify(Array.isArray(current[key]) ? [...current[key]].sort() : current[key])) changes[key] = value;
