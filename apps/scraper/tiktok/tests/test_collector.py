@@ -5,11 +5,14 @@ import unittest
 from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
+from patchright.sync_api import Error as PatchrightError
+from patchright.sync_api import TimeoutError as PatchrightTimeoutError
 from test_parser_config import sample_item
-from tiktok_scraper.collector import collect_keyword, collect_profile
+from tiktok_scraper.collector import _collect, collect_keyword, collect_profile
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import (
     AccessDeniedError,
+    BrowserError,
     CrawlTimeoutError,
     TargetUnavailableError,
 )
@@ -33,6 +36,66 @@ class CollectorTests(unittest.TestCase):
         capture.items = {str(item["id"]): item for item in items}
         capture.failure = failure
         return capture
+
+    @patch("tiktok_scraper.collector.discover_links")
+    def test_driver_failures_keep_safe_public_error_and_log_the_original_type(self, discovery: MagicMock) -> None:
+        """Keep timeout/closed-page/general exceptions observable without leaking their raw messages."""
+
+        failures = [PatchrightTimeoutError("Locator.evaluate: Timeout 30000ms exceeded. secret-sentinel"),
+                    PatchrightError("Page.wait_for_timeout: Target page, context or browser has been closed secret-sentinel"),
+                    PatchrightError("secret-sentinel")]
+        for failure in failures:
+            with self.subTest(error=type(failure).__name__):
+                discovery.side_effect = failure
+                with self.assertLogs("scraper.tiktok", "WARNING") as logs, self.assertRaises(BrowserError) as raised:
+                    collect_profile(self.page, "linhbarbie", self.settings, poll_id="poll-example")
+                self.assertEqual(raised.exception.code, "BROWSER_FAILED")
+                self.assertEqual(str(raised.exception), "TikTok collection browser operation failed")
+                self.assertIsNone(raised.exception.__cause__)
+                self.assertTrue(raised.exception.__suppress_context__)
+                diagnostic = logs.records[0].browser_diagnostic
+                self.assertEqual(diagnostic["exception_type"], type(failure).__name__)
+                self.assertEqual(logs.records[0].poll_id, "poll-example")
+                self.assertTrue(diagnostic["stack"])
+                self.assertNotIn("secret-sentinel", str(diagnostic))
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links")
+    def test_diagnostic_probe_failure_does_not_discard_partial_items(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Preserve confirmed observations and the original public outcome when the page is unobservable."""
+
+        capture_type.return_value = self._capture([sample_item("123", "linhbarbie")])
+        self.page.locator.return_value.evaluate.side_effect = PatchrightError("probe-secret")
+
+        def interrupted(*args, **kwargs):
+            """Stream one valid response item before a driver failure."""
+
+            kwargs["on_references"]([("linhbarbie", "123")])
+            raise PatchrightError("Page.evaluate: Execution context was destroyed; original-secret")
+
+        discovery.side_effect = interrupted
+        with self.assertLogs("scraper.tiktok", "WARNING") as logs, self.assertRaises(BrowserError) as raised:
+            collect_profile(self.page, "linhbarbie", self.settings)
+        self.assertEqual([event["external_id"] for event in raised.exception.events], ["123"])
+        self.assertEqual(self.page.remove_listener.call_count, 4)
+        diagnostic = logs.records[0].browser_diagnostic
+        self.assertEqual(diagnostic["exception_message"], "Execution context was destroyed")
+        self.assertEqual(diagnostic["browser"]["probe_status"], "unavailable")
+        self.assertNotIn("probe-secret", str(diagnostic))
+
+    @patch("tiktok_scraper.collector.discover_links", side_effect=PatchrightError("Page crashed"))
+    def test_diagnostic_time_does_not_change_the_original_budget_outcome(self, discovery: MagicMock) -> None:
+        """Keep BROWSER_FAILED when observation consumes the last part of an otherwise valid budget."""
+
+        with patch("time.monotonic", return_value=0) as clock:
+            def probe(*args, **kwargs):
+                """Advance beyond the deadline after the collection exception has occurred."""
+
+                clock.return_value = 2
+
+            with patch("tiktok_scraper.collector.log_browser_failure", side_effect=probe), self.assertRaises(BrowserError) as raised:
+                _collect(self.page, self.settings, Deadline(1), 10, username="linhbarbie")
+        self.assertEqual(raised.exception.code, "BROWSER_FAILED")
 
     @patch("tiktok_scraper.collector._collect", return_value=[])
     def test_seed_and_keyword_have_independent_limits_and_deadlines(self, collect: MagicMock) -> None:

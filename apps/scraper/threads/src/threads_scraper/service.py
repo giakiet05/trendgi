@@ -22,6 +22,7 @@ from scraper_shared.api.commands import (
 from scraper_shared.api.enrichment import validate_image_storage
 from scraper_shared.batches import PollBatches
 from scraper_shared.control import PollCancelled, controlled_sleep
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.validation import validate_raw_post, validate_source_health
@@ -156,7 +157,7 @@ class ThreadsScraperService:
             batches.add(event)
 
         try:
-            with self._browser_factory(settings, deadline) as page:
+            with failure_scope("threads", "collection", poll_id=poll_id), self._browser_factory(settings, deadline) as page:
                 for index, name in enumerate(names):
                     deadline.remaining()
                     if index and settings.delay_seconds:
@@ -199,10 +200,11 @@ class ThreadsScraperService:
             batches.flush()
             raise
         except BrowserError as error:
+            log_failure(error, source="threads", stage="collection", poll_id=poll_id)
             fatal = error
             failed = len(names) - completed
             log_event(
-                self._logger, logging.ERROR, "browser_failed", source=Source.THREADS,
+                self._logger, logging.ERROR, "collection_failed", source=Source.THREADS,
                 poll_id=poll_id, error_code=error.code,
             )
 

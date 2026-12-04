@@ -22,6 +22,7 @@ from scraper_shared.api.schemas import (
     PollState,
 )
 from scraper_shared.control import PollCancelled, PollControl
+from scraper_shared.diagnostics import failure_scope
 from scraper_shared.kafka import PublishError
 from scraper_shared.outcomes import PollExecutionError, PollOutcome
 
@@ -235,8 +236,9 @@ class PollManager:
                             with current.control.condition:
                                 current.control.start()
                                 current.started_at = _utc_now()
-                            return self._service.run_poll(None, None, poll_id=current.poll_id,
-                                                          command=current.command, progress=update_progress)
+                            with failure_scope(self._source, "poll", poll_id=current.poll_id):
+                                return self._service.run_poll(None, None, poll_id=current.poll_id,
+                                                              command=current.command, progress=update_progress)
 
                     result = await asyncio.to_thread(execute)
                 except PollCancelled:

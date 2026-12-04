@@ -24,9 +24,9 @@ from enum import StrEnum
 from typing import Callable, Protocol
 
 from playwright.sync_api import Page
-from scraper_shared.logging import log_event
 from trend_contracts import Source
 
+from tiktok_scraper.challenge_observation import log_unidentified_challenge
 from tiktok_scraper.config import DEFAULT_CAPTCHA_API_URLS, ScraperSettings
 from tiktok_scraper.engine import PlaywrightError
 from tiktok_scraper.errors import BrowserError
@@ -699,7 +699,7 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
         if kind is None:
             if not challenge_present():
                 return True
-            log_event(LOGGER, logging.WARNING, "captcha_layout_unknown", source=Source.TIKTOK, error_code="CAPTCHA_LAYOUT_UNKNOWN")
+            log_unidentified_challenge(page, tuple(layout.identifier for layout in LAYOUTS.values()))
             return False
         try:
             answer_challenge(page, kind, api, sampler)

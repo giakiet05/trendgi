@@ -21,6 +21,7 @@ from scraper_shared.api.commands import (
 from scraper_shared.api.enrichment import poll_transcripts, validate_image_storage
 from scraper_shared.batches import PollBatches
 from scraper_shared.control import PollCancelled
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.outcomes import PollExecutionError
@@ -285,10 +286,10 @@ class TikTokScraperService:
                     try:
                         found = (
                             collect_keyword(controller.page, keywords[name], settings, poll_deadline=deadline,
-                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush, transcripts=transcripts)
+                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush, transcripts=transcripts, poll_id=poll_id)
                             if name in keywords else
                             collect_profile(controller.page, name, settings, poll_deadline=deadline,
-                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush, transcripts=transcripts)
+                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush, transcripts=transcripts, poll_id=poll_id)
                         )
                         for event in found:
                             validate_raw_post(event)
@@ -372,7 +373,7 @@ class TikTokScraperService:
             except BrowserError as error:
                 fatal = error
                 log_event(
-                    self._logger, logging.ERROR, "browser_failed", source=Source.TIKTOK,
+                    self._logger, logging.ERROR, "collection_failed", source=Source.TIKTOK,
                     poll_id=poll_id, error_code=error.code,
                 )
             finally:
@@ -380,12 +381,14 @@ class TikTokScraperService:
                 save_report()
 
         try:
-            self._browser_runtime.run(deadline, collect)
+            with failure_scope("tiktok", "collection", poll_id=poll_id):
+                self._browser_runtime.run(deadline, collect)
         except BrowserError as error:
+            log_failure(error, source="tiktok", stage="collection", poll_id=poll_id)
             fatal = error
             failed = len(names) - completed
             log_event(
-                self._logger, logging.ERROR, "browser_failed", source=Source.TIKTOK,
+                self._logger, logging.ERROR, "collection_failed", source=Source.TIKTOK,
                 poll_id=poll_id, error_code=error.code,
             )
 
