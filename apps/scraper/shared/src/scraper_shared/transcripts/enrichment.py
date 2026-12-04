@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable
 
+from scraper_shared.diagnostics import copy_diagnostic_context
 from scraper_shared.logging import log_event
 from scraper_shared.transcripts.models import (
     TextClient,
@@ -105,7 +106,7 @@ class TranscriptEnricher:
                 self.enrich(event, metadata, deadline)
             return
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="transcript") as pool:
-            futures = [pool.submit(self.enrich, event, metadata, deadline) for event, metadata in items]
+            futures = [pool.submit(copy_diagnostic_context().run, self.enrich, event, metadata, deadline) for event, metadata in items]
         for future in futures:
             future.result()
 

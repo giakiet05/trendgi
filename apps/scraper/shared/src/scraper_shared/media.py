@@ -18,6 +18,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 from trend_contracts.contracts import MediaReference, RawPostEvent
 
+from scraper_shared.diagnostics import copy_diagnostic_context, log_failure
 from scraper_shared.storage import ObjectStore, S3ObjectStore, S3Settings, StorageError
 
 
@@ -58,7 +59,8 @@ def public_image_url(url: str) -> None:
         raise MediaError("MEDIA_URL_REJECTED")
     try:
         addresses = socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)
-    except OSError:
+    except OSError as failure:
+        log_failure(failure, stage="media", error_code="MEDIA_DNS_FAILED")
         raise MediaError("MEDIA_DNS_FAILED", retryable=True) from None
     if not addresses or any(not ipaddress.ip_address(address[4][0]).is_global for address in addresses):
         raise MediaError("MEDIA_URL_REJECTED")
@@ -129,10 +131,13 @@ class HTTPImageDownloader:
                     raise MediaError("MEDIA_INVALID_IMAGE")
                 return bytes(data), detected
         except HTTPError as error:
+            log_failure(error, stage="media", error_code="MEDIA_HTTP_" + str(error.code))
             raise MediaError("MEDIA_HTTP_" + str(error.code), retryable=error.code in {408, 429} or error.code >= 500) from None
-        except (URLError, TimeoutError, OSError):
+        except (URLError, TimeoutError, OSError) as failure:
+            log_failure(failure, stage="media", error_code="MEDIA_DOWNLOAD_FAILED")
             raise MediaError("MEDIA_DOWNLOAD_FAILED", retryable=True) from None
-        except ValueError:
+        except ValueError as failure:
+            log_failure(failure, stage="media", error_code="MEDIA_INVALID_RESPONSE")
             raise MediaError("MEDIA_INVALID_RESPONSE") from None
 
 
@@ -184,10 +189,12 @@ class MediaArchiver:
                 })
                 return result, len(data) if uploaded else 0
             except MediaError as error:
+                log_failure(error, stage="media", error_code=error.code, timeout_seconds=self.settings.timeout_seconds)
                 failure = error.code
                 if not error.retryable:
                     break
             except StorageError as error:
+                log_failure(error, stage="media", error_code="MEDIA_STORAGE_FAILED", timeout_seconds=self.settings.timeout_seconds)
                 failure = "MEDIA_STORAGE_FAILED"
                 if not error.retryable:
                     break
@@ -204,7 +211,7 @@ class MediaArchiver:
         unique = {reference["original_url"]: reference for reference in references}
         results = {}
         with ThreadPoolExecutor(max_workers=self.settings.workers, thread_name_prefix="media") as pool:
-            futures = {url: pool.submit(self._archive, reference, deadline) for url, reference in unique.items()}
+            futures = {url: pool.submit(copy_diagnostic_context().run, self._archive, reference, deadline) for url, reference in unique.items()}
             for url, future in futures.items():
                 results[url] = future.result()
         for reference in references:

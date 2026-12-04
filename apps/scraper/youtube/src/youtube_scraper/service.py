@@ -18,6 +18,7 @@ from scraper_shared.api.commands import (
 from scraper_shared.api.enrichment import poll_transcripts, validate_image_storage
 from scraper_shared.batches import PollBatches
 from scraper_shared.control import PollCancelled, controlled_sleep
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
@@ -160,10 +161,11 @@ class YouTubeScraperService:
                     controlled_sleep(deadline.timeout(settings.delay_seconds), self._sleep)
                     deadline.remaining()
                 try:
-                    found = (
-                        collect_keyword(client, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, transcripts=transcripts)
-                        if name in keywords else collect_seed(client, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, transcripts=transcripts)
-                    )
+                    with failure_scope("youtube", "collection", poll_id=poll_id, target_id=name):
+                        found = (
+                            collect_keyword(client, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, transcripts=transcripts)
+                            if name in keywords else collect_seed(client, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, transcripts=transcripts)
+                        )
                 except YouTubeError as error:
                     for event in error.events:
                         validate_raw_post(event)
@@ -185,6 +187,7 @@ class YouTubeScraperService:
             batches.flush()
             raise
         except YouTubeError as error:
+            log_failure(error, source="youtube", stage="collection", poll_id=poll_id)
             fatal = error
             failed = len(names) - completed
             log_event(self._logger, logging.ERROR, "collection_failed", source=Source.YOUTUBE, poll_id=poll_id, error_code=error.code)

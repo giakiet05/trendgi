@@ -12,6 +12,7 @@ from typing import Any, Callable, Iterator, TypeVar
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Page
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.logging import log_event
 from trend_contracts import Source
 
@@ -63,6 +64,7 @@ def navigate(page: Page, url: str, settings: ScraperSettings, budget: Deadline) 
     try:
         response = page.goto(url, wait_until="domcontentloaded", timeout=budget.timeout(settings.browser_timeout_seconds) * 1000)
     except PlaywrightError as failure:
+        log_failure(failure, source="tiktok", stage="navigation", page=page, timeout_seconds=settings.browser_timeout_seconds)
         try:
             budget.remaining()
         except CrawlTimeoutError as error:
@@ -122,33 +124,75 @@ def solve_automatically(page: Page, settings: ScraperSettings, budget: Deadline)
     )
 
 
-def check_page_access(page: Page, settings: ScraperSettings, budget: Deadline) -> None:
-    """Clear a challenge with the solver API, then a human when configured, else raise."""
+def wait_for_manual_verification(page: Page, settings: ScraperSettings, budget: Deadline, until: float) -> None:
+    """Wait for external verification within the shared recovery and collection deadlines.
 
-    if not trusted_url(page.url):
-        raise BrowserError("TikTok page origin is not trusted", code="UNEXPECTED_ORIGIN")
-    if page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
-        # Event name kept from the manual-only era so challenge counts stay comparable across releases.
-        log_event(logging.getLogger("scraper.tiktok"), logging.WARNING, "manual_verification_required", source=Source.TIKTOK, error_code="CHALLENGE_REQUIRED")
-        if solve_automatically(page, settings, budget):
-            log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "automatic_verification_completed", source=Source.TIKTOK)
-        else:
-            if settings.headless or not settings.challenge_wait_seconds:
-                raise ChallengeRequiredError("TikTok requires verification and the solver could not clear it")
-            page.bring_to_front()
-            until = time.monotonic() + settings.challenge_wait_seconds
-            while page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
-                if time.monotonic() >= until:
-                    raise ChallengeRequiredError("TikTok verification was not completed within its wait budget")
-                budget.wait(page, min(0.5, max(0.001, until - time.monotonic())))
+    Args:
+        page: Existing visible browser page; no challenge controls are operated.
+        settings: Manual-wait and browser timeout configuration.
+        budget: Target or poll deadline, including cancellation checkpoints.
+        until: Monotonic deadline shared by every challenge in this recovery episode.
+    Raises:
+        ChallengeRequiredError: Manual verification is disabled or its deadline expires.
+        CrawlTimeoutError: The target or poll deadline expires first.
+    """
+
+    if settings.headless or not settings.challenge_wait_seconds:
+        raise ChallengeRequiredError("TikTok requires manual verification in a visible session")
+    budget.remaining()
+    if time.monotonic() >= until:
+        raise ChallengeRequiredError("TikTok verification was not completed within its wait budget")
+    page.bring_to_front()
+    while True:
+        budget.remaining()
+        remaining = until - time.monotonic()
+        if remaining <= 0:
+            raise ChallengeRequiredError("TikTok verification was not completed within its wait budget")
+        if not page_has_challenge(page, min(remaining, budget.timeout(settings.browser_timeout_seconds))):
             log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "manual_verification_completed", source=Source.TIKTOK)
-        if settings.pacing_enabled:
-            # Rest after any cleared challenge: an immediate burst re-triggers it.
-            wait_with_jitter(page, budget, settings.challenge_pause_min_seconds, settings.challenge_pause_max_seconds)
-            if page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)) and not solve_automatically(page, settings, budget):
-                raise ChallengeRequiredError("TikTok verification is still required after recovery")
-    if "/login" in urlsplit(page.url).path.lower() or visible_element(page, 'input[type="password"]:visible', budget.timeout(0.25)):
-        raise AuthRequiredError("TikTok requires manual login in the persistent session")
+            return
+        budget.wait(page, min(0.5, max(0.001, until - time.monotonic())))
+
+
+def check_page_access(page: Page, settings: ScraperSettings, budget: Deadline) -> None:
+    """Recover access with a bounded manual fallback, including repeated challenges.
+
+    Args:
+        page: Existing trusted source page.
+        settings: Browser, recovery and manual-wait configuration.
+        budget: Current target or poll deadline.
+    Raises:
+        BrowserError: The origin is untrusted or access cannot be recovered in budget.
+    """
+
+    with failure_scope("tiktok", "auth", page=page):
+        if not trusted_url(page.url):
+            raise BrowserError("TikTok page origin is not trusted", code="UNEXPECTED_ORIGIN")
+        if page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
+            until = time.monotonic() + settings.challenge_wait_seconds
+            # Preserve the existing initial and post-recovery solver opportunities;
+            # repeated manual challenges must not grant additional automatic attempts.
+            automatic_checks = 2
+            while True:
+                budget.remaining()
+                # Keep the legacy event name so challenge counts remain comparable.
+                log_event(logging.getLogger("scraper.tiktok"), logging.WARNING, "manual_verification_required", source=Source.TIKTOK, error_code="CHALLENGE_REQUIRED")
+                solved = False
+                if automatic_checks:
+                    automatic_checks -= 1
+                    solved = solve_automatically(page, settings, budget)
+                if solved:
+                    log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "automatic_verification_completed", source=Source.TIKTOK)
+                else:
+                    wait_for_manual_verification(page, settings, budget, until)
+                if not settings.pacing_enabled:
+                    break
+                # Rest after any cleared challenge: an immediate burst re-triggers it.
+                wait_with_jitter(page, budget, settings.challenge_pause_min_seconds, settings.challenge_pause_max_seconds)
+                if not page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
+                    break
+        if "/login" in urlsplit(page.url).path.lower() or visible_element(page, 'input[type="password"]:visible', budget.timeout(0.25)):
+            raise AuthRequiredError("TikTok requires manual login in the persistent session")
 
 
 def launch_options(settings: ScraperSettings, timeout_seconds: float) -> dict[str, Any]:
@@ -184,10 +228,13 @@ def open_browser(settings: ScraperSettings, budget: Deadline) -> Iterator[Page]:
     """Lock one profile across processes and close its browser after the bounded poll."""
 
     settings.session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stage, page = "launch", None
+    started_at = time.monotonic()
     with (settings.session_dir / ".scraper.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        except BlockingIOError as failure:
+            log_failure(failure, source="tiktok", stage="launch", error_code="SESSION_IN_USE")
             raise BrowserError("TikTok session is already in use", code="SESSION_IN_USE") from None
         try:
             with sync_playwright(settings.browser_engine) as playwright:
@@ -196,10 +243,19 @@ def open_browser(settings: ScraperSettings, budget: Deadline) -> Iterator[Page]:
                 )
                 try:
                     context.set_default_timeout(settings.browser_timeout_seconds * 1000)
-                    yield context.pages[0] if context.pages else context.new_page()
+                    page = context.pages[0] if context.pages else context.new_page()
+                    stage = "collection"
+                    started_at = time.monotonic()
+                    yield page
                 finally:
-                    context.close()
-        except PlaywrightError:
+                    try:
+                        context.close()
+                    except PlaywrightError:
+                        stage = "cleanup"
+                        raise
+        except PlaywrightError as failure:
+            log_failure(failure, source="tiktok", stage=stage, page=page, started_at=started_at,
+                        timeout_seconds=settings.browser_timeout_seconds)
             try:
                 budget.remaining()
             except CrawlTimeoutError as error:
@@ -278,7 +334,8 @@ class PersistentBrowserRuntime:
         lock_file = (self._settings.session_dir / ".scraper.lock").open("a")
         try:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        except BlockingIOError as failure:
+            log_failure(failure, source="tiktok", stage="launch", error_code="SESSION_IN_USE")
             lock_file.close()
             raise BrowserError("TikTok session is already in use", code="SESSION_IN_USE") from None
         self._lock_file = lock_file
@@ -292,7 +349,8 @@ class PersistentBrowserRuntime:
             self._playwright = playwright
             self._context = context
             self._page = context.pages[0] if context.pages else context.new_page()
-        except PlaywrightError:
+        except PlaywrightError as failure:
+            log_failure(failure, source="tiktok", stage="launch", page=self._page, timeout_seconds=self._settings.browser_timeout_seconds)
             self._close_resources()
             raise BrowserError("TikTok persistent browser could not start") from None
 
@@ -302,7 +360,8 @@ class PersistentBrowserRuntime:
         self._ensure_started(budget)
         try:
             return operation(self._page)
-        except PlaywrightError:
+        except PlaywrightError as failure:
+            log_failure(failure, source="tiktok", stage="collection", page=self._page)
             self._close_resources()
             raise BrowserError("TikTok browser disconnected during collection") from None
 
@@ -312,7 +371,8 @@ class PersistentBrowserRuntime:
         if self._context is not None:
             try:
                 self._context.close()
-            except PlaywrightError:
+            except PlaywrightError as failure:
+                log_failure(failure, source="tiktok", stage="cleanup", page=self._page)
                 log_event(
                     self._logger, logging.WARNING, "browser_close_failed",
                     source=Source.TIKTOK, error_code="BROWSER_CLOSE_FAILED",
@@ -320,7 +380,8 @@ class PersistentBrowserRuntime:
         if self._playwright is not None:
             try:
                 self._playwright.stop()
-            except PlaywrightError:
+            except PlaywrightError as failure:
+                log_failure(failure, source="tiktok", stage="cleanup", page=self._page)
                 log_event(
                     self._logger, logging.WARNING, "playwright_stop_failed",
                     source=Source.TIKTOK, error_code="BROWSER_CLOSE_FAILED",

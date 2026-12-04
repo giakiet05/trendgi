@@ -10,14 +10,17 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid7
 
+from patchright.sync_api import Error as PatchrightError
 from scraper_shared.api.routes import ApiRuntime
 from test_parser_config import sample_item
 from test_service import FakePublisher, fake_browser
 from tiktok_scraper.api.app import _lifespan, app
 from tiktok_scraper.api.worker import PollManager
+from tiktok_scraper.browser import check_page_access
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import ChallengeRequiredError, TargetUnavailableError
 from tiktok_scraper.parser import utc_now, video_event
+from tiktok_scraper.responses import TikTokItemCapture
 from tiktok_scraper.service import TikTokScraperService
 from trend_contracts import Source
 
@@ -132,6 +135,32 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((snapshot["state"], snapshot["error"]["code"]), ("FAILED", "CHALLENGE_REQUIRED"))
         self.assertEqual(self.publisher.health[-1]["status"], "DOWN")
 
+    async def test_browser_diagnostic_is_retained_without_exposing_the_raw_exception(self) -> None:
+        """Exercise real collector/service/worker logging and preserve unattempted target state."""
+
+        logger = logging.getLogger("scraper.tiktok")
+        self.manager._logger = self.service._logger = logger
+        failure = PatchrightError("Page.wait_for_timeout: Target page, context or browser has been closed; cookie=private-sentinel")
+        with patch("tiktok_scraper.collector.discover_links", side_effect=failure):
+            code, accepted = await request("POST", "/internal/polls", {
+                "command_id": str(uuid7()), "targets": [target("vtv24news"), target("keyword:topic")]})
+            self.assertEqual(code, 202)
+            await self.manager._queue.join()
+        _code, snapshot = await request("GET", "/internal/polls/" + accepted["poll_id"])
+        _code, logs = await request("GET", "/internal/polls/" + accepted["poll_id"] + "/logs")
+        self.assertEqual(snapshot["error"], {"code": "BROWSER_FAILED", "message": "TikTok collection browser operation failed"})
+        diagnostics = [entry for entry in logs["entries"] if entry["message"] == "browser_failure_diagnostic"]
+        self.assertEqual(len(diagnostics), 1)
+        self.assertEqual(diagnostics[0]["poll_id"], accepted["poll_id"])
+        self.assertEqual(diagnostics[0]["fields"]["browser_diagnostic"]["driver_operation"], "Page.wait_for_timeout")
+        self.assertNotIn("private-sentinel", json.dumps(snapshot))
+        self.assertNotIn("private-sentinel", json.dumps(logs))
+        report = self.service._settings.report_root / accepted["poll_id"] / "target-outcomes.jsonl"
+        outcomes = [json.loads(line) for line in report.read_text().splitlines()]
+        self.assertEqual([entry["state"] for entry in outcomes], ["FAILED", "NOT_ATTEMPTED"])
+        self.assertEqual(len(outcomes[0]["attempts"]), 1)
+        self.assertEqual(outcomes[1]["attempts"], [])
+
     async def test_unverified_search_retains_partial_result_in_failed_snapshot(self) -> None:
         """Expose the new fatal code and acknowledged counts through the unchanged poll API."""
 
@@ -147,6 +176,66 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((snapshot["state"], snapshot["error"]["code"]), ("FAILED", "SEARCH_RESULTS_UNVERIFIED"))
         self.assertEqual((snapshot["result"]["health_status"], snapshot["result"]["items_published"]), ("DEGRADED", 1))
         self.assertEqual(snapshot["result"]["targets_failed"], 4)
+
+    async def test_repeated_manual_verification_resumes_or_preserves_partial_data(self) -> None:
+        """Exercise real access/collector/service/worker behavior through both recovery outcomes."""
+
+        self.service._settings = replace(
+            self.service._settings, captcha_solver="none", headless=False, challenge_wait_seconds=0.05,
+            pacing_enabled=True, max_age_hours=0, fetch_transcript=False,
+        )
+        logger = logging.getLogger("scraper.tiktok")
+        previous_level = logger.level
+        logger.setLevel(logging.INFO)
+        self.addCleanup(logger.setLevel, previous_level)
+        self.manager._logger = self.service._logger = logger
+        for cleared in [True, False]:
+            with self.subTest(cleared=cleared):
+                capture = TikTokItemCapture("/fixture")
+                item = sample_item()
+                capture.items = {str(item["id"]): item}
+                references = [("vtv24news", str(item["id"]))]
+
+                def discover(page, settings, budget, *args, **kwargs):
+                    """Stream one valid item before encountering external verification on the seed."""
+
+                    kwargs["on_references"](references)
+                    if kwargs.get("username"):
+                        page.url = "https://www.tiktok.com/@vtv24news"
+                        check_page_access(page, settings, budget)
+                    return references
+
+                states = iter([True, False, True, False, False] if cleared else [True, False, True])
+                with patch("tiktok_scraper.collector.TikTokItemCapture", return_value=capture), \
+                        patch("tiktok_scraper.collector.discover_links", side_effect=discover) as discovery, \
+                        patch("tiktok_scraper.browser.page_has_challenge", side_effect=lambda *args: next(states, True)), \
+                        patch("tiktok_scraper.browser.solve_automatically", return_value=False), \
+                        patch("tiktok_scraper.browser.visible_element", return_value=False), \
+                        patch("tiktok_scraper.browser.wait_with_jitter"), \
+                        patch("tiktok_scraper.browsing.BrowsingController.before_target"):
+                    code, accepted = await request("POST", "/internal/polls", {
+                        "command_id": str(uuid7()), "targets": [target("vtv24news"), target("keyword:topic")]})
+                    self.assertEqual(code, 202)
+                    await self.manager._queue.join()
+                _code, snapshot = await request("GET", "/internal/polls/" + accepted["poll_id"])
+                _code, logs = await request("GET", "/internal/polls/" + accepted["poll_id"] + "/logs")
+                report = self.service._settings.report_root / accepted["poll_id"] / "target-outcomes.jsonl"
+                outcomes = [json.loads(line) for line in report.read_text().splitlines()]
+                self.assertEqual(snapshot["result"]["items_published"], 1)
+                self.assertIn(str(item["id"]), [event["external_id"] for event in self.publisher.raw])
+                messages = [entry["message"] for entry in logs["entries"]]
+                if cleared:
+                    self.assertEqual(snapshot["state"], "COMPLETED")
+                    self.assertEqual(discovery.call_count, 2)
+                    self.assertEqual([entry["state"] for entry in outcomes], ["COMPLETE", "COMPLETE"])
+                    self.assertEqual(messages.count("manual_verification_completed"), 2)
+                else:
+                    self.assertEqual((snapshot["state"], snapshot["error"]["code"]), ("FAILED", "CHALLENGE_REQUIRED"))
+                    self.assertEqual(snapshot["result"]["health_status"], "DEGRADED")
+                    self.assertEqual(discovery.call_count, 1)
+                    self.assertEqual([entry["state"] for entry in outcomes], ["PARTIAL", "NOT_ATTEMPTED"])
+                    self.assertEqual(outcomes[0]["attempts"][0]["item_count"], 1)
+                    self.assertEqual(outcomes[1]["attempts"], [])
 
     async def test_invalid_and_conflicting_commands_keep_shared_error_codes(self) -> None:
         """Reject invalid targets, conflicting replays, and nonexistent poll IDs."""

@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 import patchright.sync_api as patchright_api
 from patchright.sync_api import Page
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.logging import log_event
 from trend_contracts import Source
 
@@ -159,12 +160,17 @@ def check_access(page: Page, settings: ScraperSettings) -> PageState:
     @raises TargetUnavailableError: For removed, private or mistyped targets.
     """
 
-    state = classify(snapshot(page))
-    if settings.auth_mode == "session" and state is not PageState.AUTH_REQUIRED and (
-            state in {PageState.LOGIN_PROMPT, PageState.WALLED} or not has_session(page)):
-        raise AuthRequiredError("The Facebook account session is no longer signed in", code="SESSION_EXPIRED")
-    raise_for_state(state)
-    return state
+    with failure_scope("facebook", "auth", page=page):
+        observed = snapshot(page)
+        state = classify(observed)
+    # The legacy public code groups checkpoints with login; diagnostics can be more precise.
+    diagnostic_code = "CHALLENGE_REQUIRED" if urlsplit(observed.url).path.lower().startswith(("/checkpoint", "/two_step_verification")) else None
+    with failure_scope("facebook", "auth", page=page, error_code=diagnostic_code):
+        if settings.auth_mode == "session" and state is not PageState.AUTH_REQUIRED and (
+                state in {PageState.LOGIN_PROMPT, PageState.WALLED} or not has_session(page)):
+            raise AuthRequiredError("The Facebook account session is no longer signed in", code="SESSION_EXPIRED")
+        raise_for_state(state)
+        return state
 
 
 def dismiss_login_prompt(page: Page, budget: Deadline) -> bool:
@@ -205,6 +211,7 @@ def navigate(page: Page, url: str, settings: ScraperSettings, budget: Deadline, 
     try:
         response = page.goto(url, wait_until="domcontentloaded", timeout=budget.timeout(settings.browser_timeout_seconds) * 1000)
     except PlaywrightError as failure:
+        log_failure(failure, source="facebook", stage="navigation", page=page, timeout_seconds=settings.browser_timeout_seconds)
         budget.remaining()
         match = re.search(r"net::(ERR_[A-Z_]+)", str(failure))
         raise TargetUnavailableError("Navigation did not complete", code=f"NAVIGATION_{match[1]}" if match else "NAVIGATION_FAILED") from None
@@ -361,14 +368,16 @@ class PersistentBrowserRuntime:
             try:
                 if not self._page.is_closed():
                     return
-            except PlaywrightError:
+            except PlaywrightError as failure:
+                log_failure(failure, source="facebook", stage="launch", page=self._page)
                 pass
         self._close_resources()
         self._settings.session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         lock_file = (self._settings.session_dir / ".scraper.lock").open("a")
         try:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        except BlockingIOError as failure:
+            log_failure(failure, source="facebook", stage="launch", error_code="SESSION_IN_USE")
             lock_file.close()
             raise BrowserError("Facebook session is already in use", code="SESSION_IN_USE") from None
         self._lock_file = lock_file
@@ -381,7 +390,9 @@ class PersistentBrowserRuntime:
             context.set_default_timeout(self._settings.browser_timeout_seconds * 1000)
             self._context = context
             self._page = context.pages[0] if context.pages else context.new_page()
-        except PlaywrightError:
+        except PlaywrightError as failure:
+            log_failure(failure, source="facebook", stage="launch", page=self._page,
+                        timeout_seconds=self._settings.browser_timeout_seconds)
             self._close_resources()
             raise BrowserError("Facebook persistent browser could not start") from None
 
@@ -391,7 +402,8 @@ class PersistentBrowserRuntime:
         self._ensure_started(budget)
         try:
             return operation(self._page)
-        except PlaywrightError:
+        except PlaywrightError as failure:
+            log_failure(failure, source="facebook", stage="collection", page=self._page)
             self._close_resources()
             try:
                 budget.remaining()
@@ -405,12 +417,14 @@ class PersistentBrowserRuntime:
         if self._context is not None:
             try:
                 self._context.close()
-            except PlaywrightError:
+            except PlaywrightError as failure:
+                log_failure(failure, source="facebook", stage="cleanup", page=self._page)
                 log_event(self._logger, logging.WARNING, "browser_close_failed", source=Source.FACEBOOK, error_code="BROWSER_CLOSE_FAILED")
         if self._playwright is not None:
             try:
                 self._playwright.stop()
-            except PlaywrightError:
+            except PlaywrightError as failure:
+                log_failure(failure, source="facebook", stage="cleanup", page=self._page)
                 log_event(self._logger, logging.WARNING, "playwright_stop_failed", source=Source.FACEBOOK, error_code="BROWSER_CLOSE_FAILED")
         if self._lock_file is not None:
             fcntl.flock(self._lock_file, fcntl.LOCK_UN)

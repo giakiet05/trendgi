@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 
 from trend_contracts import Source
 
+from scraper_shared.diagnostics import safe_target
+
 
 class JsonFormatter(logging.Formatter):
     """Format an operational event as one JSON line without content payloads."""
@@ -26,7 +28,7 @@ class JsonFormatter(logging.Formatter):
         for field in ("target_id", "error_code", "item_count", "response_count", "http_status",
                       "application_code", "invalid_response_count", "empty_response_count", "response_item_count",
                       "response_candidate_count", "browsing_action_count", "browsing_scroll_count", "captcha_kind",
-                      "attempt", "provider_message"):
+                      "attempt", "provider_message", "browser_diagnostic", "failure_diagnostic"):
             value = getattr(record, field, None)
             if value is not None:
                 payload[field] = value
@@ -74,5 +76,5 @@ def log_event(
     logger.log(
         level,
         event,
-        extra={"source": source, "poll_id": poll_id, "target_id": target_id, "error_code": error_code, "item_count": item_count},
+        extra={"source": source, "poll_id": poll_id, "target_id": safe_target(target_id), "error_code": error_code, "item_count": item_count},
     )

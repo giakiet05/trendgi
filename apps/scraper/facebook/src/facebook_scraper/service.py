@@ -19,6 +19,7 @@ from scraper_shared.api.commands import (
 from scraper_shared.api.enrichment import validate_image_storage
 from scraper_shared.batches import PollBatches
 from scraper_shared.control import PollCancelled, controlled_sleep
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.validation import validate_source_health
@@ -260,11 +261,12 @@ class FacebookScraperService:
                     controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
                     deadline.remaining()
                 try:
-                    found = (collect_keyword(page, keywords[name], settings, poll_deadline=deadline, sampler=self._sampler,
-                                             on_event=remember, on_batch=batches.flush, poll_id=poll_id)
-                             if name in keywords else
-                             collect_page(page, name, settings, poll_deadline=deadline, sampler=self._sampler,
-                                          on_event=remember, on_batch=batches.flush, poll_id=poll_id))
+                    with failure_scope("facebook", "collection", poll_id=poll_id, target_id=name):
+                        found = (collect_keyword(page, keywords[name], settings, poll_deadline=deadline, sampler=self._sampler,
+                                                 on_event=remember, on_batch=batches.flush, poll_id=poll_id)
+                                 if name in keywords else
+                                 collect_page(page, name, settings, poll_deadline=deadline, sampler=self._sampler,
+                                              on_event=remember, on_batch=batches.flush, poll_id=poll_id))
                 except (TargetUnavailableError, CrawlTimeoutError) as error:
                     for event in error.events:
                         remember(event)
@@ -283,11 +285,13 @@ class FacebookScraperService:
                           target_id=name, item_count=len(found))
 
         try:
-            self._runtime.run(deadline, collect)
+            with failure_scope("facebook", "collection", poll_id=poll_id):
+                self._runtime.run(deadline, collect)
         except PollCancelled:
             batches.flush()
             raise
         except BrowserError as error:
+            log_failure(error, source="facebook", stage="collection", poll_id=poll_id)
             fatal = error
             failed = len(names) - completed
             log_event(self._logger, logging.ERROR, "poll_stopped", source=Source.FACEBOOK, poll_id=poll_id, error_code=error.code)
