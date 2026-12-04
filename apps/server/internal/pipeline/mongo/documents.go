@@ -29,6 +29,7 @@ var observationProjection = bson.M{
 
 // DocumentRepository serves read-only queries over Processor-written collections.
 type DocumentRepository struct {
+	database     *mongo.Database
 	documents    *mongo.Collection
 	items        *mongo.Collection
 	observations *mongo.Collection
@@ -40,6 +41,7 @@ func NewDocumentRepository(database *mongo.Database) (*DocumentRepository, error
 		return nil, errors.New("MongoDB database is required")
 	}
 	return &DocumentRepository{
+		database:     database,
 		documents:    database.Collection(documentsCollection),
 		items:        database.Collection(itemsCollection),
 		observations: database.Collection(observationsCollection),

@@ -40,6 +40,7 @@ TREND_OBSERVATIONS = "trend_observations"
 TREND_ANALYSES = "trend_analyses"
 RUN_DOCUMENTS = "run_documents"
 RUN_CLUSTERS = "run_clusters"
+RUN_CLUSTER_MAPS = "run_cluster_maps"
 KEYWORD_PROPOSALS = "keyword_proposals"
 # Owned by the server; the processor only reads it to skip queries that are already crawled.
 SCRAPER_KEYWORDS = "scraper_keywords"
@@ -62,6 +63,7 @@ def ensure_processing_indexes(db: Database) -> None:
         pymongo.errors.PyMongoError: Index creation failed.
     """
 
+    db[RUN_CLUSTER_MAPS].create_indexes([IndexModel([("run_id", ASCENDING)], name="run", unique=True)])
     db[TOPICS].create_indexes([
         IndexModel([("identity_key", ASCENDING), ("last_seen_at", ASCENDING)], name="identity_recent"),
         IndexModel([("last_evaluated_at", ASCENDING)], name="last_evaluated"),
@@ -764,3 +766,16 @@ def population_collection_start(db: Database, *, sources: Sequence[str] | None, 
         {"$group": {"_id": None, "start": {"$min": "$_observed_at"}}},
     ]))
     return rows[0]["start"] if rows else None
+
+
+def write_run_cluster_map(db: Database, artifact: dict) -> None:
+    """Replace a display artifact idempotently by run ID.
+
+    Args:
+        db: Processor database.
+        artifact: Complete map with `_id` equal to `run_id`.
+
+    Raises:
+        pymongo.errors.PyMongoError: The write could not be completed.
+    """
+    db[RUN_CLUSTER_MAPS].replace_one({"_id": artifact["run_id"]}, artifact, upsert=True)

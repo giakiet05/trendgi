@@ -33,6 +33,11 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="trend-processor", description="Run the job worker or process JSONL exports.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("serve", help="Run the private job worker used by the Backend pipeline.")
+    cluster_map = commands.add_parser("backfill-cluster-map", help="Build a display map from stored vectors; no LLM calls.")
+    cluster_map.add_argument("--run-id", required=True)
+    cluster_map.add_argument("--replay-stages", action="store_true", help="Replay clustering and verify membership before recording macro lineage.")
+    cluster_map.add_argument("--projection", choices=["pca_2d", "umap_2d"], default="pca_2d")
+
     local = commands.add_parser("preprocess-jsonl", help="Preprocess a raw-event JSONL file in plain Python (no Spark/Kafka/MongoDB).")
     local.add_argument("input", type=Path)
     local.add_argument("--output", type=Path, required=True, help="New directory for items, documents and report.")
@@ -209,6 +214,21 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_INVALID
     configure_logging(level)
     args = _parser().parse_args(argv)
+    if args.command == "backfill-cluster-map":
+        from trend_processor.cluster_map_admin import backfill_cluster_map
+        from trend_processor.config import Settings
+        from trend_processor.storage.mongo import connect
+        try:
+            settings = Settings.from_env()
+            with connect(settings.mongo) as client:
+                result = backfill_cluster_map(client[settings.mongo.database], settings, args.run_id,
+                                              replay_stages=args.replay_stages, projection=args.projection)
+            print(json.dumps({"run_id": args.run_id, "sampled_documents": result["sampled_documents"],
+                              "lineage_available": result["lineage_available"]}))
+            return EXIT_OK
+        except Exception:
+            logger.exception("cluster map backfill failed", extra={"run_id": args.run_id})
+            return EXIT_FAILED
     if args.command == "preprocess-jsonl":
         return _preprocess_jsonl(args)
     if args.command == "replay-jsonl":

@@ -24,7 +24,11 @@ from trend_processor.processing.matching import (
 )
 from trend_processor.steps.match_topics import _assign_documents
 from trend_processor.storage.processing import EligibleDocument
-from trend_processor.worker.schemas import LifecycleParameters, ProcessingParameters, ScoreParameters
+from trend_processor.worker.schemas import (
+    LifecycleParameters,
+    ProcessingParameters,
+    ScoreParameters,
+)
 
 
 def _params(**overrides: object) -> ProcessingParameters:
@@ -92,6 +96,10 @@ class GraphClusteringTests(unittest.TestCase):
         self.assertEqual(adj.diagonal().sum(), 0.0)
 
         labels = valley_carve_cluster(adj, feats, seed=42, config=ValleyCarveConfig(k=15, block_size=64))
+        stages = {}
+        recorded = valley_carve_cluster(adj, feats, seed=42, config=ValleyCarveConfig(k=15, block_size=64), stages=stages)
+        np.testing.assert_array_equal(labels, recorded)
+        self.assertEqual(len(stages["coarse_labels"]), len(labels))
         lbl_a = set(labels[:90].tolist()) - {-1}
         lbl_b = set(labels[90:160].tolist()) - {-1}
         lbl_c = set(labels[160:].tolist()) - {-1}

@@ -60,6 +60,7 @@ func TestResetAnalyticsScopesAgainstMongo(t *testing.T) {
 	insert(t, database, "trends", bson.M{"_id": "tr-live", "namespace": nil}, bson.M{"_id": "tr-series", "namespace": "series-a"})
 	insert(t, database, "topic_assignments", bson.M{"run_id": "live-run"}, bson.M{"run_id": "series-run"})
 	insert(t, database, "run_documents", bson.M{"run_id": "live-run"}, bson.M{"run_id": "series-run"})
+	insert(t, database, "run_cluster_maps", bson.M{"_id": "live-run", "run_id": "live-run"}, bson.M{"_id": "series-run", "run_id": "series-run"})
 	insert(t, database, "topic_analyses", bson.M{"run_id": "live-run", "topic_id": "t-live"}, bson.M{"run_id": "series-run", "topic_id": "t-series"})
 	insert(t, database, "trend_analyses", bson.M{"run_id": "live-run", "trend_id": "tr-live"}, bson.M{"run_id": "series-run", "trend_id": "tr-series"})
 	insert(t, database, "keyword_proposals", bson.M{"topic_id": "t-live"}, bson.M{"topic_id": "t-series"})
@@ -75,7 +76,7 @@ func TestResetAnalyticsScopesAgainstMongo(t *testing.T) {
 	}
 	first := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
 	reset, err := repo.ResetAnalytics(ctx, "r1", false, first)
-	if err != nil || reset.Deleted["topics"] != 1 || reset.Deleted["trends"] != 1 || reset.Deleted["topic_assignments"] != 1 || reset.Deleted["manual_actions"] != 1 ||
+	if err != nil || reset.Deleted["run_cluster_maps"] != 1 || reset.Deleted["topics"] != 1 || reset.Deleted["trends"] != 1 || reset.Deleted["topic_assignments"] != 1 || reset.Deleted["manual_actions"] != 1 ||
 		reset.Deleted["topic_analyses"] != 1 || reset.Deleted["trend_analyses"] != 1 {
 		t.Fatalf("live reset = %+v %v", reset, err)
 	}
@@ -84,14 +85,14 @@ func TestResetAnalyticsScopesAgainstMongo(t *testing.T) {
 			t.Fatalf("%s: series data must stay", collection)
 		}
 	}
-	if count(t, database, "run_documents", bson.M{"run_id": "series-run"}) != 1 || count(t, database, "topic_analyses", bson.M{"run_id": "series-run"}) != 1 || count(t, database, "trend_analyses", bson.M{"run_id": "series-run"}) != 1 || count(t, database, "keyword_proposals", bson.M{}) != 1 || count(t, database, "manual_actions", bson.M{}) != 1 {
+	if count(t, database, "run_cluster_maps", bson.M{"run_id": "series-run"}) != 1 || count(t, database, "run_documents", bson.M{"run_id": "series-run"}) != 1 || count(t, database, "topic_analyses", bson.M{"run_id": "series-run"}) != 1 || count(t, database, "trend_analyses", bson.M{"run_id": "series-run"}) != 1 || count(t, database, "keyword_proposals", bson.M{}) != 1 || count(t, database, "manual_actions", bson.M{}) != 1 {
 		t.Fatal("series rows must stay")
 	}
 	second := first.Add(time.Hour)
 	if _, err := repo.ResetAnalytics(ctx, "r2", true, second); err != nil {
 		t.Fatal(err)
 	}
-	for _, collection := range []string{"topics", "trends", "topic_assignments", "topic_analyses", "trend_analyses", "run_documents", "keyword_proposals", "manual_actions"} {
+	for _, collection := range []string{"run_cluster_maps", "topics", "trends", "topic_assignments", "topic_analyses", "trend_analyses", "run_documents", "keyword_proposals", "manual_actions"} {
 		if n := count(t, database, collection, bson.M{}); n != 0 {
 			t.Fatalf("%s left %d after a full reset", collection, n)
 		}
