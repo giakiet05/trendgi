@@ -11,6 +11,7 @@ from scraper_shared.validation import validate_raw_post
 from trend_contracts import RawPostEvent, Source
 
 from tiktok_scraper.config import ScraperSettings
+from tiktok_scraper.diagnostics import log_browser_failure
 from tiktok_scraper.discovery import discover_links
 from tiktok_scraper.engine import PlaywrightError
 from tiktok_scraper.errors import BrowserError, TargetUnavailableError
@@ -31,6 +32,7 @@ def _collect(
     sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None,
+    poll_id: str | None = None,
 ) -> list[RawPostEvent]:
     """Collect capped response items, preserving earlier records on timeout or item failure.
 
@@ -132,19 +134,25 @@ def _collect(
             raise TargetUnavailableError("TikTok exposed no parseable video data",
                                          code="INVALID_RESULTS_RESPONSE" if capture.invalid_response_count else "TARGET_UNAVAILABLE")
     except BrowserError as error:
+        log_browser_failure(page, settings, error, operation="collect_profile" if username else "collect_keyword",
+                            target=target, poll_id=poll_id, response=capture.summary())
         if error.code == "EMPTY_RESULTS_OBSERVED" and capture.items:
             error = TargetUnavailableError("TikTok search state contradicted its item response", code="RESULTS_STATE_INCONSISTENT")
         error.events = list(events.values())
         raise error
-    except PlaywrightError:
+    except PlaywrightError as failure:
         try:
             budget.remaining()
         except BrowserError as error:
-            error.events = list(events.values())
-            raise error from None
-        error = BrowserError("TikTok collection browser operation failed")
-        error.events = list(events.values())
-        raise error from None
+            public_error = error
+        else:
+            public_error = BrowserError("TikTok collection browser operation failed")
+        # Probe only after deciding the original outcome: a diagnostic timeout
+        # must not turn a browser failure into an expired target/poll budget.
+        log_browser_failure(page, settings, failure, operation="collect_profile" if username else "collect_keyword",
+                            target=target, poll_id=poll_id, response=capture.summary())
+        public_error.events = list(events.values())
+        raise public_error from None
     finally:
         page.remove_listener("response", response_handler)
         page.remove_listener("request", capture.request_started)
@@ -162,21 +170,21 @@ def collect_profile(
     page: Page, username: str, settings: ScraperSettings, *,
     poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
-    transcripts: TranscriptEnricher | None = None,
+    transcripts: TranscriptEnricher | None = None, poll_id: str | None = None,
 ) -> list[RawPostEvent]:
     """Collect one seed using its own limit and the earlier seed/poll deadline."""
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
-    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts)
+    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts, poll_id=poll_id)
 
 
 def collect_keyword(
     page: Page, query: str, settings: ScraperSettings, *,
     poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
-    transcripts: TranscriptEnricher | None = None,
+    transcripts: TranscriptEnricher | None = None, poll_id: str | None = None,
 ) -> list[RawPostEvent]:
     """Collect one query using an independent ceiling and the earlier keyword/poll deadline."""
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
-    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts)
+    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts, poll_id=poll_id)

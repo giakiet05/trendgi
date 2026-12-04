@@ -1,12 +1,15 @@
 """Adapt the experiment's urllib YouTube client with safe errors and bounded requests."""
 
 import json
+import time
 from contextlib import AbstractContextManager
 from http.client import HTTPException
 from typing import BinaryIO, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from scraper_shared.diagnostics import log_failure
 
 from youtube_scraper.errors import (
     CrawlTimeoutError,
@@ -88,8 +91,12 @@ class YouTubeApiClient:
         if endpoint not in {"channels", "playlistItems", "videos", "search"}:
             raise ValueError("Unsupported YouTube API endpoint")
         request = Request(f"{API_ROOT}/{endpoint}?{urlencode({**params, 'key': self._api_key})}", headers={"Accept": "application/json"})  # noqa: S310 - fixed https API_ROOT and an allow-listed endpoint
+        started_at = time.monotonic()
+        stage = "navigation"
+        http_status = None
         try:
             with self._opener.open(request, timeout=deadline.timeout(self._timeout_seconds)) as response:
+                http_status = getattr(response, "status", None)
                 chunks = []
                 while True:
                     deadline.remaining()
@@ -98,18 +105,27 @@ class YouTubeApiClient:
                         break
                     chunks.append(chunk)
                 deadline.remaining()
+                stage = "parse"
                 payload = json.loads(b"".join(chunks))
         except HTTPError as error:
             failure = _http_failure(error)
+            log_failure(error, source="youtube", stage=stage, error_code=failure.code,
+                        started_at=started_at, timeout_seconds=self._timeout_seconds)
             raise failure from None
-        except (URLError, TimeoutError, OSError, HTTPException):
+        except (URLError, TimeoutError, OSError, HTTPException) as failure:
+            log_failure(failure, source="youtube", stage=stage, error_code="REQUEST_FAILED",
+                        started_at=started_at, timeout_seconds=self._timeout_seconds)
             try:
                 deadline.remaining()
             except CrawlTimeoutError as error:
                 raise error from None
             raise TargetUnavailableError("YouTube API request did not complete", code="REQUEST_FAILED") from None
-        except (ValueError, UnicodeError):
+        except (ValueError, UnicodeError) as failure:
+            log_failure(failure, source="youtube", stage="parse", error_code="INVALID_API_RESPONSE",
+                        started_at=started_at, timeout_seconds=self._timeout_seconds, http_status=http_status)
             raise TargetUnavailableError("YouTube API returned invalid JSON", code="INVALID_API_RESPONSE") from None
         if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
+            log_failure(TargetUnavailableError("Invalid items collection", code="INVALID_API_RESPONSE"),
+                        source="youtube", stage="parse", started_at=started_at)
             raise TargetUnavailableError("YouTube API returned an invalid items collection", code="INVALID_API_RESPONSE")
         return payload

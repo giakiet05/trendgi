@@ -18,6 +18,7 @@ from scraper_shared.api.commands import (
     prepare_command,
 )
 from scraper_shared.control import checkpoint
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.kafka import PublishError
 from scraper_shared.logging import log_event
 from scraper_shared.outcomes import PollExecutionError
@@ -211,6 +212,7 @@ class NewsScraperService:
                         seen.add(identity)
                         records.append(event)
             except ValueError as error:
+                log_failure(error, source="news", stage="parse", poll_id=poll_id, target_id=feed.url, error_code="INVALID_EVENT")
                 failure = PollExecutionError("News feed events failed validation.")
                 failure.code, failure.outcome = "INVALID_EVENT", outcome(acknowledged)
                 raise failure from error
@@ -220,6 +222,7 @@ class NewsScraperService:
             try:
                 acknowledged += self._publisher.publish_raw_posts(records)
             except PublishError as error:
+                log_failure(error, source="news", stage="publish", poll_id=poll_id, target_id=feed.url, error_code="PUBLISH_FAILED")
                 acknowledged += error.acknowledged_count
                 notify()
                 failure = PollExecutionError("Kafka could not confirm all News feed items.")
@@ -230,6 +233,7 @@ class NewsScraperService:
                 try:
                     _append_jsonl(output_dir / "raw-news.jsonl", records)
                 except OSError as error:
+                    log_failure(error, source="news", stage="output", poll_id=poll_id, target_id=feed.url, error_code="OUTPUT_WRITE_FAILED")
                     failure = PollExecutionError("News could not write its diagnostic mirror.")
                     failure.code, failure.outcome = "OUTPUT_WRITE_FAILED", outcome(acknowledged)
                     raise failure from error
@@ -240,7 +244,8 @@ class NewsScraperService:
             checkpoint()
             seed = seeds[name]
             try:
-                feed_urls = discover_feed_urls(seed, settings.http_timeout_seconds)
+                with failure_scope("news", "discovery", poll_id=poll_id, target_id=name, timeout_seconds=settings.http_timeout_seconds):
+                    feed_urls = discover_feed_urls(seed, settings.http_timeout_seconds)
             except (OSError, ValueError, ElementTree.ParseError) as error:
                 publishers_failed += 1
                 log_event(self._logger, logging.ERROR, "publisher_failed", source="news", poll_id=poll_id,
@@ -248,8 +253,9 @@ class NewsScraperService:
                 continue
             feeds_discovered += len(feed_urls)
             checkpoint()
-            result = collect_publisher(seed, feed_urls, settings.limit_per_feed, settings.http_timeout_seconds,
-                                       settings.workers, self._logger, poll_id, on_feed=publish_feed)
+            with failure_scope("news", "collection", poll_id=poll_id, target_id=name):
+                result = collect_publisher(seed, feed_urls, settings.limit_per_feed, settings.http_timeout_seconds,
+                                           settings.workers, self._logger, poll_id, on_feed=publish_feed)
             feed_failures += result.feed_failures
             checkpoint()
             if result.feeds_collected == 0:

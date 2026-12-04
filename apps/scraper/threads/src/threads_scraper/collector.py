@@ -11,6 +11,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from scraper_shared.control import finish_item
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.logging import log_event
 from scraper_shared.recency import (
     is_older,
@@ -71,10 +72,12 @@ def complete_card_media(page: Page, card: dict, budget: Deadline, *, poll_id: st
             next_button.click(timeout=budget.timeout(10) * 1000)
             budget.wait(detail, 0.5)
     except (PlaywrightError, TargetUnavailableError, CrawlTimeoutError) as error:
+        log_failure(error, source="threads", stage="media", poll_id=poll_id, target_id=card.get("shortcode"), page=detail)
         log_event(logging.getLogger("scraper.threads"), logging.WARNING, "media_gallery_incomplete",
                   source=Source.THREADS, poll_id=poll_id, target_id=card.get("shortcode"), error_code=getattr(error, "code", "MEDIA_GALLERY_UNAVAILABLE"))
     finally:
-        detail.close()
+        with failure_scope("threads", "cleanup", poll_id=poll_id, target_id=card.get("shortcode"), page=detail):
+            detail.close()
     return result
 
 
@@ -90,12 +93,13 @@ def collect_profile(
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
     try:
-        page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
-        navigate(page, f"https://www.threads.com/@{quote(username, safe='._')}?hl=en", budget.timeout(settings.browser_timeout_seconds))
-        budget.wait(page, 2.5)
-        check_page_access(page)
-        profile = profile_metadata(page.title(), page.locator("body").inner_text(timeout=budget.timeout(settings.browser_timeout_seconds) * 1000))
-        return _collect_cards(page, settings, budget, settings.seed_limit, username=username, profile=profile, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
+        with failure_scope("threads", "collection", poll_id=poll_id, target_id=username, page=page, timeout_seconds=settings.seed_timeout_seconds):
+            page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
+            navigate(page, f"https://www.threads.com/@{quote(username, safe='._')}?hl=en", budget.timeout(settings.browser_timeout_seconds))
+            budget.wait(page, 2.5)
+            check_page_access(page)
+            profile = profile_metadata(page.title(), page.locator("body").inner_text(timeout=budget.timeout(settings.browser_timeout_seconds) * 1000))
+            return _collect_cards(page, settings, budget, settings.seed_limit, username=username, profile=profile, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
     except PlaywrightTimeoutError:
         try:
             budget.remaining()
@@ -119,11 +123,12 @@ def collect_keyword(
     if settings.search_sort == "recent":
         parameters["filter"] = "recent"
     try:
-        page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
-        navigate(page, f"https://www.threads.com/search?{urlencode(parameters)}", budget.timeout(settings.browser_timeout_seconds))
-        budget.wait(page, 2.5)
-        check_page_access(page)
-        return _collect_cards(page, settings, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
+        with failure_scope("threads", "collection", poll_id=poll_id, target_id=f"keyword:{query}", page=page, timeout_seconds=settings.keyword_timeout_seconds):
+            page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
+            navigate(page, f"https://www.threads.com/search?{urlencode(parameters)}", budget.timeout(settings.browser_timeout_seconds))
+            budget.wait(page, 2.5)
+            check_page_access(page)
+            return _collect_cards(page, settings, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
     except PlaywrightTimeoutError:
         try:
             budget.remaining()
@@ -171,7 +176,8 @@ def _collect_cards(
                 if card.get("shortcode") in skipped_old:
                     continue
                 author = username if username is not None else str(card.get("username") or "")
-                event = card_event(card, author, profile or {}, observed_at=observed_at, query=query)
+                with failure_scope("threads", "parse", poll_id=poll_id, target_id=target_id):
+                    event = card_event(card, author, profile or {}, observed_at=observed_at, query=query)
                 if event is None or event["external_id"] in events:
                     continue
                 if is_older(event.get("published_at"), cutoff):

@@ -17,6 +17,11 @@ from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
 from scraper_shared.control import PollCancelled, checkpoint
+from scraper_shared.diagnostics import (
+    copy_diagnostic_context,
+    failure_scope,
+    log_failure,
+)
 from scraper_shared.logging import log_event
 from trend_contracts import RawPostEvent
 
@@ -155,8 +160,10 @@ def collect_feed(
 ) -> FeedResult:
     """Fetch one feed and map its items through the proven experiment parser."""
 
-    body = fetch(feed_url, timeout, MAX_FEED_BYTES, publisher.publisher_id)
-    items_seen, events = parse_feed_events(publisher, feed_url, body, limit_per_feed)
+    with failure_scope("news", "navigation", target_id=publisher.publisher_id, timeout_seconds=timeout):
+        body = fetch(feed_url, timeout, MAX_FEED_BYTES, publisher.publisher_id)
+    with failure_scope("news", "parse", target_id=publisher.publisher_id):
+        items_seen, events = parse_feed_events(publisher, feed_url, body, limit_per_feed)
     return FeedResult(feed_url, items_seen, events)
 
 
@@ -188,7 +195,7 @@ def collect_publisher(
             except PollCancelled:
                 break
             futures = {
-                executor.submit(collect_feed, publisher, url, limit_per_feed, timeout, fetch): url
+                executor.submit(copy_diagnostic_context().run, collect_feed, publisher, url, limit_per_feed, timeout, fetch): url
                 for url in feed_urls[offset:offset + workers]
             }
             for future in as_completed(futures):
@@ -196,6 +203,8 @@ def collect_publisher(
                 try:
                     result = future.result()
                 except (OSError, ValueError, ElementTree.ParseError) as error:
+                    log_failure(error, source="news", stage="collection", poll_id=poll_id,
+                                target_id=publisher.publisher_id, error_code="FEED_FAILED", timeout_seconds=timeout)
                     failures += 1
                     log_event(logger, logging.ERROR, "feed_failed", source="news", poll_id=poll_id,
                               target_id=feed_url, error_code=type(error).__name__)

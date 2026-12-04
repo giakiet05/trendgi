@@ -7,6 +7,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from scraper_shared.diagnostics import log_failure
 from scraper_shared.transcripts.models import TranscriptError, TranscriptSettings
 
 
@@ -96,9 +97,12 @@ class SubtitleHttpClient:
                 return b"".join(chunks).decode("utf-8-sig")
         except HTTPError as error:
             code = {403: "ACCESS_DENIED", 429: "RATE_LIMITED", 401: "LOGIN_REQUIRED"}.get(error.code, "HTTP_ERROR")
+            log_failure(error, stage="transcript", error_code=code, timeout_seconds=self.settings.socket_timeout_seconds)
             error.close()
             raise TranscriptError(code) from None
-        except (URLError, TimeoutError, OSError):
+        except (URLError, TimeoutError, OSError) as failure:
+            log_failure(failure, stage="transcript", error_code="NETWORK_ERROR", timeout_seconds=self.settings.socket_timeout_seconds)
             raise TranscriptError("NETWORK_ERROR") from None
-        except UnicodeDecodeError:
+        except UnicodeDecodeError as failure:
+            log_failure(failure, stage="transcript", error_code="INVALID_TEXT_ENCODING")
             raise TranscriptError("INVALID_TEXT_ENCODING") from None

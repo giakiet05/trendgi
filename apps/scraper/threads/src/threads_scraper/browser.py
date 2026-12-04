@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, sync_playwright
+from scraper_shared.diagnostics import failure_scope, log_failure
 
 from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import (
@@ -26,12 +27,13 @@ from threads_scraper.timeouts import Deadline
 def check_page_access(page: Page) -> None:
     """Reject security checkpoints or login redirects using safe static errors."""
 
-    path = urlsplit(page.url).path.lower()
-    challenge = page.locator('iframe[src*="captcha"], iframe[src*="challenge"]').count() > 0
-    if challenge or any(part in path for part in ("/challenge", "/checkpoint", "/two_factor")):
-        raise ChallengeRequiredError("Threads requires account-owner verification")
-    if "/login" in path or page.locator('input[type="password"]').count():
-        raise AuthRequiredError("Threads session requires authentication")
+    with failure_scope("threads", "auth", page=page):
+        path = urlsplit(page.url).path.lower()
+        challenge = page.locator('iframe[src*="captcha"], iframe[src*="challenge"]').count() > 0
+        if challenge or any(part in path for part in ("/challenge", "/checkpoint", "/two_factor")):
+            raise ChallengeRequiredError("Threads requires account-owner verification")
+        if "/login" in path or page.locator('input[type="password"]').count():
+            raise AuthRequiredError("Threads session requires authentication")
 
 
 def navigate(page: Page, url: str, timeout: float) -> None:
@@ -39,13 +41,18 @@ def navigate(page: Page, url: str, timeout: float) -> None:
 
     if urlsplit(url).hostname not in {"www.threads.com", "threads.com", "www.threads.net", "threads.net"}:
         raise ValueError("Only Threads navigation URLs are allowed")
-    response = page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
+    with failure_scope("threads", "navigation", page=page, timeout_seconds=timeout):
+        response = page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
     if response is None:
         raise TargetUnavailableError("Threads navigation returned no response")
     if response.status == 429:
-        raise RateLimitedError("Threads rate limited this poll")
+        error = RateLimitedError("Threads rate limited this poll")
+        log_failure(error, source="threads", stage="navigation", page=page, timeout_seconds=timeout, http_status=429)
+        raise error
     if response.status >= 400:
-        raise TargetUnavailableError("Threads page returned an unsuccessful HTTP status")
+        error = TargetUnavailableError("Threads page returned an unsuccessful HTTP status")
+        log_failure(error, source="threads", stage="navigation", page=page, timeout_seconds=timeout, http_status=response.status)
+        raise error
 
 
 def session_is_authenticated(page: Page, username: str) -> bool:
@@ -132,6 +139,9 @@ def open_browser(settings: ScraperSettings, deadline: Deadline | None = None) ->
 
     settings.session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     budget = deadline or Deadline.after(settings.poll_timeout_seconds)
+    page = None
+    stage = "launch"
+    started_at = time.monotonic()
     try:
         with sync_playwright() as playwright:
             context = playwright.chromium.launch_persistent_context(
@@ -142,15 +152,28 @@ def open_browser(settings: ScraperSettings, deadline: Deadline | None = None) ->
             try:
                 context.set_default_timeout(settings.browser_timeout_seconds * 1000)
                 page = context.pages[0] if context.pages else context.new_page()
+                stage = "auth"
+                started_at = time.monotonic()
                 ensure_authenticated(page, settings, budget)
                 (settings.session_dir / ".authenticated").write_text("confirmed\n", encoding="utf-8")
+                stage = "collection"
+                started_at = time.monotonic()
                 yield page
             finally:
-                context.close()
-    except PlaywrightError:
+                try:
+                    context.close()
+                except PlaywrightError:
+                    stage = "cleanup"
+                    raise
+    except PlaywrightError as failure:
+        log_failure(failure, source="threads", stage=stage, page=page, started_at=started_at,
+                    timeout_seconds=settings.login_timeout_seconds if stage == "auth" else settings.browser_timeout_seconds)
         try:
             budget.remaining()
         except CrawlTimeoutError as error:
             raise error from None
         # Playwright's diagnostic text can include fill arguments; do not propagate it.
         raise BrowserError("Threads browser operation failed; manual inspection may be required") from None
+    except BrowserError as failure:
+        log_failure(failure, source="threads", stage=stage, page=page, started_at=started_at)
+        raise

@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timezone
 from typing import Callable, Protocol
 
+from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.logging import log_event
 from scraper_shared.recency import is_older, published_cutoff
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
@@ -38,20 +39,21 @@ def collect_seed(
     newest first, paging stops after the first page that reaches the cutoff.
     """
 
-    budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
-    channels = client.get("channels", {"part": "snippet,contentDetails", "id": channel_id}, budget).get("items", [])
-    if len(channels) != 1 or not isinstance(channels[0], dict) or channels[0].get("id") != channel_id:
-        raise TargetUnavailableError("Configured YouTube channel was not found")
-    details = channels[0].get("contentDetails", {})
-    playlists = details.get("relatedPlaylists", {}) if isinstance(details, dict) else {}
-    uploads = playlists.get("uploads") if isinstance(playlists, dict) else None
-    if not isinstance(uploads, str) or not uploads:
-        raise TargetUnavailableError("Configured YouTube channel has no uploads playlist")
-    return _collect_pages(
-        client, "playlistItems", {"part": "contentDetails", "playlistId": uploads},
-        budget, settings.seed_limit, channel_id=channel_id, on_event=on_event, on_batch=on_batch, transcripts=transcripts,
-        cutoff=published_cutoff(settings.max_age_hours),
-    )
+    with failure_scope("youtube", "collection", target_id=channel_id, timeout_seconds=settings.seed_timeout_seconds):
+        budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
+        channels = client.get("channels", {"part": "snippet,contentDetails", "id": channel_id}, budget).get("items", [])
+        if len(channels) != 1 or not isinstance(channels[0], dict) or channels[0].get("id") != channel_id:
+            raise TargetUnavailableError("Configured YouTube channel was not found")
+        details = channels[0].get("contentDetails", {})
+        playlists = details.get("relatedPlaylists", {}) if isinstance(details, dict) else {}
+        uploads = playlists.get("uploads") if isinstance(playlists, dict) else None
+        if not isinstance(uploads, str) or not uploads:
+            raise TargetUnavailableError("Configured YouTube channel has no uploads playlist")
+        return _collect_pages(
+            client, "playlistItems", {"part": "contentDetails", "playlistId": uploads},
+            budget, settings.seed_limit, channel_id=channel_id, on_event=on_event, on_batch=on_batch, transcripts=transcripts,
+            cutoff=published_cutoff(settings.max_age_hours),
+        )
 
 
 def collect_keyword(
@@ -64,16 +66,17 @@ def collect_keyword(
     The search is limited to videos published after the `max_age_hours` cutoff (`publishedAfter`).
     """
 
-    budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
-    params = {"part": "snippet", "q": query, "type": "video", "order": settings.search_order}
-    if settings.search_region:
-        params["regionCode"] = settings.search_region
-    if settings.search_language:
-        params["relevanceLanguage"] = settings.search_language
-    cutoff = published_cutoff(settings.max_age_hours)
-    if cutoff is not None:
-        params["publishedAfter"] = rfc3339(cutoff)
-    return _collect_pages(client, "search", params, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, transcripts=transcripts)
+    with failure_scope("youtube", "collection", target_id=f"keyword:{query}", timeout_seconds=settings.keyword_timeout_seconds):
+        budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
+        params = {"part": "snippet", "q": query, "type": "video", "order": settings.search_order}
+        if settings.search_region:
+            params["regionCode"] = settings.search_region
+        if settings.search_language:
+            params["relevanceLanguage"] = settings.search_language
+        cutoff = published_cutoff(settings.max_age_hours)
+        if cutoff is not None:
+            params["publishedAfter"] = rfc3339(cutoff)
+        return _collect_pages(client, "search", params, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, transcripts=transcripts)
 
 
 def rfc3339(value: datetime) -> str:
@@ -137,7 +140,8 @@ def _collect_pages(
                     try:
                         event = video_event(video, channel_id, observed_at, query=query)
                         validate_raw_post(event)
-                    except (ValueError, TypeError, KeyError, AttributeError):
+                    except (ValueError, TypeError, KeyError, AttributeError) as failure:
+                        log_failure(failure, source="youtube", stage="parse", target_id=target, error_code="INVALID_VIDEO_DATA")
                         raise TargetUnavailableError("YouTube video did not match the event contract", code="INVALID_VIDEO_DATA") from None
                     if event["external_id"] not in events and event["external_id"] not in {item[0]["external_id"] for item in fresh}:
                         fresh.append((event, video))

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from threading import local
 from typing import Protocol
 
+from scraper_shared.diagnostics import log_failure
+
 
 class StorageError(RuntimeError):
     """Report an object-store failure without leaking SDK request credentials."""
@@ -90,7 +92,8 @@ class S3ObjectStore:
         try:
             with closing(self._client(time.monotonic() + 20)) as client:
                 client.head_bucket(Bucket=self.bucket)
-        except Exception:
+        except Exception as failure:
+            log_failure(failure, stage="media", error_code="MEDIA_BUCKET_UNAVAILABLE")
             raise StorageError("Media bucket is unavailable") from None
 
     def put(self, key: str, data: bytes, mime_type: str, deadline: float) -> bool:
@@ -119,8 +122,10 @@ class S3ObjectStore:
         except ClientError as error:
             status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
             code = error.response.get("Error", {}).get("Code", "")
+            log_failure(error, stage="media", error_code="MEDIA_STORAGE_FAILED", http_status=status)
             raise StorageError("Media object could not be confirmed", retryable=status >= 500 or code in {"RequestTimeout", "SlowDown", "InternalError", "ConditionalRequestConflict", "409"}) from None
         except StorageError:
             raise
-        except Exception:
+        except Exception as failure:
+            log_failure(failure, stage="media", error_code="MEDIA_STORAGE_FAILED")
             raise StorageError("Media object could not be confirmed") from None
