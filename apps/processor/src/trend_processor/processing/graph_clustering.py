@@ -737,6 +737,7 @@ def valley_carve_cluster(
     *,
     seed: int = 42,
     config: ValleyCarveConfig = ValleyCarveConfig(),
+    stages: dict | None = None,
 ) -> np.ndarray:
     """Partition a hybrid SNN graph via Coarse Louvain plus density-valley sub-event carving.
 
@@ -745,6 +746,7 @@ def valley_carve_cluster(
         features: Window-centered embeddings and sparse TF-IDF features.
         seed: Random seed for Louvain and local CPM sweeps.
         config: `ValleyCarveConfig` thresholds.
+        stages: Optional output dictionary populated with per-document coarse labels and carved flags.
 
     Returns:
         Integer cluster label per document (`-1` marks an outlier).
@@ -770,6 +772,12 @@ def valley_carve_cluster(
             merge_lex_cos=config.coarse_merge_lex,
         )
 
+    coarse_labels = np.full(n, -1, dtype=int)
+    carved = np.zeros(n, dtype=bool)
+    for coarse_id, group in enumerate(sorted(coarse_groups, key=lambda g: -len(g))):
+        coarse_labels[group] = coarse_id
+    if stages is not None:
+        stages.update(coarse_labels=coarse_labels, carved=carved)
     labels = np.full(n, -1, dtype=int)
     next_id = 0
 
@@ -861,6 +869,7 @@ def valley_carve_cluster(
             continue
 
         for grp in carved_groups:
+            carved[grp] = True
             labels[grp] = next_id
             next_id += 1
 

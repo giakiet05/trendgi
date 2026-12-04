@@ -773,3 +773,8 @@ func TestScheduledIngestRunsOncePerSlot(t *testing.T) {
 		t.Fatalf("next slot while the first run is active: %v", err)
 	}
 }
+
+// GetClusterMap supplies map fixtures for pipeline tests.
+func (noDocuments) GetClusterMap(context.Context, string) (model.ClusterMap, error) {
+	return model.ClusterMap{}, model.ErrClusterMapNotFound
+}

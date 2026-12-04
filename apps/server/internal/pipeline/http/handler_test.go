@@ -25,6 +25,7 @@ const (
 
 // fakeService records calls and returns canned results or a fixed error.
 type fakeService struct {
+	clusterMap    model.ClusterMap
 	err           error
 	created       bool
 	kind          model.Kind
@@ -475,5 +476,34 @@ func TestDevToolRoutes(t *testing.T) {
 	headers := map[string]string{"X-Test-Dev-Mode": "1", "Idempotency-Key": commandID}
 	if status, _ = serve(t, service, http.MethodPost, "/api/v1/admin/pipeline/dev/recluster", `{}`, headers); status != http.StatusAccepted || service.reclusterAt != nil || service.commandID != commandID {
 		t.Fatalf("recluster: %d %+v", status, service)
+	}
+}
+
+// GetClusterMap supplies map fixtures for pipeline tests.
+func (f *fakeService) GetClusterMap(context.Context, string) (model.ClusterMap, error) {
+	if f.err != nil {
+		return model.ClusterMap{}, f.err
+	}
+	if f.clusterMap.RunID == "" {
+		return model.ClusterMap{}, model.ErrClusterMapNotFound
+	}
+	return f.clusterMap, nil
+}
+
+// TestClusterMapEndpoint verifies the public success and legacy-empty error envelopes.
+func TestClusterMapEndpoint(t *testing.T) {
+	fixture := model.ClusterMap{RunID: runID, Clusters: []model.MapCluster{{Label: 0, TopicID: "topic", TopicName: "ECCO"}}}
+	status, body := serve(t, &fakeService{clusterMap: fixture}, "GET", "/api/v1/admin/pipeline/runs/"+runID+"/cluster-map", "", nil)
+	if status != 200 || body["success"] != true {
+		t.Fatalf("success: %d %+v", status, body)
+	}
+	data := body["data"].(map[string]any)
+	cluster := data["clusters"].([]any)[0].(map[string]any)
+	if cluster["topic_id"] != "topic" || cluster["topic_name"] != "ECCO" {
+		t.Fatalf("missing enrichment: %+v", cluster)
+	}
+	status, body = serve(t, &fakeService{}, "GET", "/api/v1/admin/pipeline/runs/"+runID+"/cluster-map", "", nil)
+	if status != 404 || body["error"].(map[string]any)["code"] != "CLUSTER_MAP_NOT_FOUND" {
+		t.Fatalf("empty: %d %+v", status, body)
 	}
 }

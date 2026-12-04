@@ -601,3 +601,16 @@ Creation returns `201` in the standard success envelope. Series responses retain
 Config field metadata supports `kind: "multiselect"` for `data_sources`; `options` enumerates valid source names and config values contain arrays. Invalid modes, sources, empty/duplicate source lists and invalid numeric overrides return `422 VALIDATION_FAILED`. Production rejects backtest routes with `403 DEV_MODE_REQUIRED`.
 
 The snapshot fixes Processing parameters, not the input corpus or the worker environment. Warm-up and cached-only embedding execution are deferred.
+
+### Processing run cluster map
+
+`GET /api/v1/admin/pipeline/runs/{run_id}/cluster-map` uses the existing pipeline route authorization and success/error envelopes. It is read-only; a canonical UUID is required.
+
+- `200`: `data` contains `run_id`, `clustering_method`, `projection`, `created_at`, `total_documents`, `sampled_documents`, `max_points`, `lineage_available`, `points`, `clusters`, and `macro_clusters`. Read-time metadata includes `metadata_basis="run"`, `evaluated_at`, `matching_status`, `analysis_status`, and `trends_status`.
+- Points contain `document_id`, finite `x`/`y` in `[-1,1]`, final `label`, `source`, preview of at most 120 characters, and optional `coarse_label`/`carved` lineage. Coordinates are display-only and identical between stage views.
+- Cluster statistics describe the complete population; `sampled_size` describes only displayed points. `coarse_labels` preserves all origins after fragment merges. `coarse_label` is null when the cluster has several origins or historical lineage is unavailable.
+- `topics` lists actual post-matching owners with `topic_id`, historical `topic_name`, member count `size`, and optional open `trend_id`/`trend_state`. Names/coherence/scope come from the latest `topic_analyses` record at or before the run evaluation time and recorded no later than the run finish; reused analyses retain their original `analysis_run_id`. Current Topic names, analyses and manual overrides are never substituted into a historical view. Missing history uses this run's cluster keywords and `name_source="keywords"`. Trend state comes from `trend_observations` of this exact run. Incomplete matching/analysis/evaluation phases do not expose later-phase metadata. A single owner is also exposed in the cluster's corresponding convenience fields. A split cluster never claims one owner.
+- `404 CLUSTER_MAP_NOT_FOUND`: no saved map, including historical runs before backfill; Dashboard presents a quiet empty state.
+- Invalid identifiers and storage errors use the existing pipeline `400`/`503` mappings.
+
+Maps retain at most 2,500 points. Clusters with at most 80 members are retained completely when their combined population fits the budget; otherwise the budget is allocated proportionally within this priority tier. Remaining capacity is allocated proportionally among large clusters and outliers. Sampling uses the run seed and is reproducible. Historical backfill without replay exposes final membership only. `--replay-stages` must reproduce the exact stored partition (up to a bijective renumbering, including identical outliers) before writing lineage.

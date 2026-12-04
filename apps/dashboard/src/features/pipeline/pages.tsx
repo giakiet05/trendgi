@@ -20,6 +20,7 @@ import { fallbackPollInterval, useLiveState, useNow } from '../../data/live-even
 import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type ConfigValue, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
 import { date, elapsed, number, pageNumber } from '../../lib/format';
+import { ClusterMapPanel } from './ClusterMapPanel';
 import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
 
@@ -288,20 +289,21 @@ function chunks<T>(items: T[], size: number): T[][] {
 type RunSelection = { view: 'summary' } | { view: 'log' } | { view: 'step'; step: PipelineStep };
 
 /** Render the loaded run: a step sidebar beside the summary, the full log or one step (GitHub Actions layout). */
-function RunView({ run }: { run: PipelineRun }) {
+export function RunView({ run }: { run: PipelineRun }) {
   const t = useT();
   // Re-render every second while the run is active so running durations count up without a request.
   useNow(isActiveRun(run.status));
   const steps = runSteps(run);
   const [params, setParams] = useSearchParams();
   const wanted = params.get('step');
+  const visualization = params.get('view') === 'visualization' || wanted === 'visualization';
   const current = steps.find(step => step.name === wanted);
   const selection: RunSelection = wanted === 'log' ? { view: 'log' } : current ? { view: 'step', step: current } : { view: 'summary' };
   /** Open a step, the full log (`log`) or the summary (null); kept in the URL so it survives reloads and can be shared. */
-  const open = (value: string | null) => setParams(current => { const next = new URLSearchParams(current); if (value) next.set('step', value); else next.delete('step'); return next; });
+  const open = (value: string | null) => setParams(current => { const next = new URLSearchParams(current); next.delete('view'); if (value) next.set('step', value); else next.delete('step'); return next; });
   const index = selection.view === 'step' ? steps.indexOf(selection.step) : -1;
   useEffect(() => {
-    if (index < 0) return;
+    if (visualization || index < 0) return;
     /** Arrow keys move between steps unless the reader is typing. */
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -312,7 +314,14 @@ function RunView({ run }: { run: PipelineRun }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  /** Switch the outer view without discarding the selected pipeline step. */
+  function openView(map: boolean) { setParams(current => { const next = new URLSearchParams(current); if (map) next.set('view', 'visualization'); else next.delete('view'); if (next.get('step') === 'visualization') next.delete('step'); return next; }); }
   return <>
+    <div className="step-tabs run-tabs" role="tablist" aria-label={t('Run views')}>
+      <button type="button" role="tab" aria-selected={!visualization} onClick={() => openView(false)}>{t('Pipeline run')}</button>
+      <button type="button" role="tab" aria-selected={visualization} onClick={() => openView(true)}>{t('Visualization')}</button>
+    </div>
+    <section role="tabpanel" aria-label={t('Pipeline run')} hidden={visualization}>
     <Controls run={run}/>
     {(stepCounts(run, 'SEAL_INPUT')?.expired_records ?? 0) > 0 && <Notice>{t('{count} events had already left Kafka retention when this run sealed its input; they were skipped and cannot be recovered.', { count: number(stepCounts(run, 'SEAL_INPUT')!.expired_records) })}</Notice>}
     <div className="run-layout">
@@ -335,6 +344,10 @@ function RunView({ run }: { run: PipelineRun }) {
           onMove={offset => { const next = steps[index + offset]; if (next) open(next.name); }}/>}
       </div>
     </div>
+    </section>
+    <section role="tabpanel" aria-label={t('Visualization')} hidden={!visualization}>
+      {visualization && (steps.some(step => step.name === 'CLUSTER_DOCUMENTS' && step.status === 'COMPLETED') ? <ClusterMapPanel key={run.id} runId={run.id} run={run}/> : <Panel title="Visualization"><p>{t('The map becomes available after clustering completes.')}</p></Panel>)}
+    </section>
   </>;
 }
 
@@ -442,9 +455,12 @@ function StepView({ run, step, index, total, onMove }: { run: PipelineRun; step:
           <div><dt>{t('Attempts')}</dt><dd>{step.attempts.length}</dd></div>
         </dl>
       </div>
-      <div className="step-view-move">
-        <Button variant="secondary" disabled={index === 0} onClick={() => onMove(-1)} title={t('Previous step (←)')}><ChevronLeft size={15}/>{t('Previous')}</Button>
-        <Button variant="secondary" disabled={index === total - 1} onClick={() => onMove(1)} title={t('Next step (→)')}>{t('Next')}<ChevronRight size={15}/></Button>
+      <div className="step-view-actions">
+        <div className="step-view-move">
+          <Button variant="secondary" disabled={index === 0} onClick={() => onMove(-1)} title={t('Previous step (←)')}><ChevronLeft size={15}/>{t('Previous')}</Button>
+          <Button variant="secondary" disabled={index === total - 1} onClick={() => onMove(1)} title={t('Next step (→)')}>{t('Next')}<ChevronRight size={15}/></Button>
+        </div>
+        {step.name === 'CLUSTER_DOCUMENTS' && step.status === 'COMPLETED' && <Link className="button secondary step-visualization-link" to={`?step=${step.name}&view=visualization`}>{t('Open visualization')}</Link>}
       </div>
     </header>
     <div className="step-counters" aria-label={t('Counters')}>

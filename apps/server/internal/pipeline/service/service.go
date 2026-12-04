@@ -37,6 +37,7 @@ type DocumentReader interface {
 	Summary(context.Context) (model.Summary, error)
 	ListDocuments(context.Context, model.DocumentListOptions) (model.Page[model.ItemDocument], error)
 	GetDocument(context.Context, string) (model.DocumentDetail, error)
+	GetClusterMap(context.Context, string) (model.ClusterMap, error)
 }
 
 // Worker is the private Processor job API.

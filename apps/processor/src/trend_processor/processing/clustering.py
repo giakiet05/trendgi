@@ -61,6 +61,7 @@ class ClusteringResult:
         clusters: Clusters ordered by label.
         labels: Label per input document; -1 marks an outlier.
         skipped_reason: Set when too few documents made clustering impossible.
+        stages: Optional per-document macro labels and carved flags in original input order.
         validity: Cluster quality counters from `cluster_validity` (scores times 1000); empty when not computable.
     """
 
@@ -68,6 +69,7 @@ class ClusteringResult:
     labels: list[int]
     skipped_reason: str | None = None
     validity: dict[str, int] = field(default_factory=dict)
+    stages: dict = field(default_factory=dict)
 
 
 def normalize(vector: np.ndarray) -> np.ndarray:
@@ -335,7 +337,9 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
             build_run_features,
             valley_carve_cluster,
         )
-        from trend_processor.processing.story_fragments import merge_repeated_story_fragments
+        from trend_processor.processing.story_fragments import (
+            merge_repeated_story_fragments,
+        )
 
         vc_cfg = ValleyCarveConfig()
         features = build_run_features(embeddings, texts, tokens, min_df=vc_cfg.min_df, max_df=vc_cfg.max_df,
@@ -344,14 +348,15 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
                                      sim_min=vc_cfg.sim_min, graph_mode=vc_cfg.graph_mode,
                                      snn_power=vc_cfg.snn_power, block_size=vc_cfg.block_size)
         phase_done("graph")
-        labels = valley_carve_cluster(adj, features, seed=params.seed, config=vc_cfg)
+        stages: dict = {}
+        labels = valley_carve_cluster(adj, features, seed=params.seed, config=vc_cfg, stages=stages)
         labels = merge_repeated_story_fragments(labels, features, texts)
         phase_done("valley_carve")
         result = describe(texts, embeddings, labels, params, tokens)
         phase_done("keywords")
         validity = cluster_validity(None, embeddings, result.labels, params.seed)
         phase_done("validity")
-        return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity)
+        return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity, stages)
 
     reduced = (reducer or reduce)(embeddings, params)
     phase_done("umap")
