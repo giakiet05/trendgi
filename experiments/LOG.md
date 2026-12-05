@@ -189,6 +189,16 @@ Kết luận: **`VC-coh58-hardT25` đạt 10/10 tiêu chí lab của `GOAL.md`**
 | 03/12/2026 | **`VC-coh58-hardT25`** | **Hybrid SNN + Valley Carving + SmartMatch (chính xác toàn ma trận)** | **84,24** | **7,33/14** | **0,8670** | **2,67 `[2,3,3]`** | **6,0/7** | **0,876** | **546,3** (`1,16×`) | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json), [báo cáo](lab/reports/topic-trend-research/REPORT.md) |
 | 03/12/2026 | `full-VC-coh58-hardT25` | tập 34k đầy đủ không giảm mẫu (Learjet 1 trend / 3/3 seed, 0 orphan) | **78,18** | **6,00/14** | **0,8694** | 20,00 `[18,23,19]` | 3,7/7 | 0,652 | 750,0 (`-16%` vs mcs50) | [json](lab/reports/topic-trend-research/results/full_corpus_3seeds.json), [bench](lab/reports/topic-trend-research/results/homeserver_benchmark.json) |
 
+## Danh tính topic khi tách cụm và topic trùng (plan v0.9.1 3.7)
+
+Replay matcher từng run trên lịch sử đã lưu, không LLM. Không chạy lại series, nên không có % kỳ vọng hay ARI mới. Cột "Đổi" đếm số cụm mà quyết định match bị đổi.
+
+| Ngày | Thí nghiệm | Bộ | Đổi | Chạm nhãn | Ghi chú | Report |
+|---|---|---|---|---|---|---|
+| 05/12/2026 | anchor, chênh lệch tối thiểu 1 | v7-v5 | 19/2.233 | Shark Bình (sai) | nhiễu do sample ngẫu nhiên; bỏ | [báo cáo](topic-identity-anchors/REPORT.md) |
+| 05/12/2026 | **anchor ≥ 2× và hơn ≥ 3** | prod 13 run / v7-v5 / valley-carve | **2/356 · 2/2.233 · 2/2.296** | không | prod: Thân Nhơn giữ `c0f6ee9f`, đúng ca lỗi | [báo cáo](topic-identity-anchors/REPORT.md) |
+| 05/12/2026 | **absorbed share ≥ 0,5 + cos ≥ 0,93** | prod / v7-v5 | **16 lượt (9 topic) · 38 lượt (18 topic)** | n/a | có Shark Thủy, Quán Nhà Haha; chỉ xét share thì 58/182 lượt, ẩn nhầm sự kiện nhỏ | [báo cáo](topic-identity-anchors/REPORT.md) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.

@@ -1,0 +1,607 @@
+{
+  "runs": [
+    {
+      "run_id": "01a23556-fded-769e-8e65-a7f715ee0607",
+      "active_candidates_not_seen": 1,
+      "absorbed": [
+        {
+          "topic_id": "5a54f122-2c19-5383-b2eb-ef953a0596fa",
+          "name": null,
+          "items": 122,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.9754,
+          "centred_cos": 0.152
+        }
+      ]
+    },
+    {
+      "run_id": "01a236a0-94f1-7746-be30-59dc03a45ec2",
+      "active_candidates_not_seen": 1,
+      "absorbed": [
+        {
+          "topic_id": "5a54f122-2c19-5383-b2eb-ef953a0596fa",
+          "name": null,
+          "items": 122,
+          "absorbed_into": "bf66fef7-b06d-5089-83c6-f1e090af3948",
+          "into_name": "Tin tức rời rạc về giao thông, thời tiết và đời sống",
+          "share": 0.8197,
+          "centred_cos": 0.45
+        }
+      ]
+    },
+    {
+      "run_id": "01a237ea-2bed-7b5b-b306-dd91553258c3",
+      "active_candidates_not_seen": 2,
+      "absorbed": [
+        {
+          "topic_id": "5a54f122-2c19-5383-b2eb-ef953a0596fa",
+          "name": null,
+          "items": 122,
+          "absorbed_into": "bf66fef7-b06d-5089-83c6-f1e090af3948",
+          "into_name": "Tin tức rời rạc về giao thông, thời tiết và đời sống",
+          "share": 0.8197,
+          "centred_cos": 0.445
+        },
+        {
+          "topic_id": "c5b0fcf2-a452-5cbe-a7bf-6b212c1b1b45",
+          "name": "Các tin tức và nội dung rời rạc",
+          "items": 104,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.5288,
+          "centred_cos": 0.042
+        }
+      ]
+    },
+    {
+      "run_id": "01a23933-c2ea-78e5-b274-f5e3fbff64d1",
+      "active_candidates_not_seen": 2,
+      "absorbed": [
+        {
+          "topic_id": "5a54f122-2c19-5383-b2eb-ef953a0596fa",
+          "name": null,
+          "items": 122,
+          "absorbed_into": "bf66fef7-b06d-5089-83c6-f1e090af3948",
+          "into_name": "Tin tức rời rạc về giao thông, thời tiết và đời sống",
+          "share": 0.7541,
+          "centred_cos": 0.411
+        },
+        {
+          "topic_id": "c5b0fcf2-a452-5cbe-a7bf-6b212c1b1b45",
+          "name": "Các tin tức và nội dung rời rạc",
+          "items": 104,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.8077,
+          "centred_cos": 0.248
+        }
+      ]
+    },
+    {
+      "run_id": "01a23a7d-59eb-7491-a100-1b8333105c7d",
+      "active_candidates_not_seen": 1,
+      "absorbed": [
+        {
+          "topic_id": "c5b0fcf2-a452-5cbe-a7bf-6b212c1b1b45",
+          "name": "Các tin tức và nội dung rời rạc",
+          "items": 104,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.7596,
+          "centred_cos": -0.325
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bc6-f0ea-7b2c-8a50-591fdae5ba85",
+      "active_candidates_not_seen": 3,
+      "absorbed": [
+        {
+          "topic_id": "c5b0fcf2-a452-5cbe-a7bf-6b212c1b1b45",
+          "name": "Các tin tức và nội dung rời rạc",
+          "items": 104,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.7308,
+          "centred_cos": 0.397
+        },
+        {
+          "topic_id": "c94e3882-6b02-5f99-b6fe-6fec4281f815",
+          "name": "Các vụ án và tranh chấp riêng lẻ",
+          "items": 59,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.7966,
+          "centred_cos": -0.514
+        },
+        {
+          "topic_id": "da9b6502-81e7-5540-af17-c64fe7657a91",
+          "name": "Các tin tức rời rạc nhiều chủ đề",
+          "items": 165,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.7697,
+          "centred_cos": 0.622
+        }
+      ]
+    },
+    {
+      "run_id": "01a23d10-87ee-7859-8912-0bb332e03765",
+      "active_candidates_not_seen": 2,
+      "absorbed": [
+        {
+          "topic_id": "c94e3882-6b02-5f99-b6fe-6fec4281f815",
+          "name": "Các vụ án và tranh chấp riêng lẻ",
+          "items": 59,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.661,
+          "centred_cos": -0.779
+        },
+        {
+          "topic_id": "da9b6502-81e7-5540-af17-c64fe7657a91",
+          "name": "Các tin tức rời rạc nhiều chủ đề",
+          "items": 165,
+          "absorbed_into": "16b8acf6-65e1-59be-8fdd-ae44f2cdd150",
+          "into_name": "Cụm bài đăng không đồng nhất",
+          "share": 0.6667,
+          "centred_cos": -0.053
+        }
+      ]
+    },
+    {
+      "run_id": "01a23e5a-1ef3-7142-8435-8bea4642f236",
+      "active_candidates_not_seen": 2,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23f1f-4d55-76af-af37-97fd4ab13c3e",
+      "active_candidates_not_seen": 5,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23fda-a65c-7a82-92e5-5f1137fdd361",
+      "active_candidates_not_seen": 9,
+      "absorbed": [
+        {
+          "topic_id": "88c88fc1-d913-5a56-916f-fb4f2b681acb",
+          "name": "Xét xử Shark Thủy trong vụ lừa đảo hơn 8.400 tỷ đồng",
+          "items": 167,
+          "absorbed_into": "37551015-3abb-550f-b1ff-595b369580f8",
+          "into_name": "Xét xử Shark Thủy trong vụ lừa đảo hàng nghìn tỉ đồng",
+          "share": 0.7305,
+          "centred_cos": 0.942
+        },
+        {
+          "topic_id": "b3ed6c69-93c1-5b34-9be3-06f8e04984f8",
+          "name": "Tiến độ các dự án giao thông và hạ tầng đường bộ",
+          "items": 209,
+          "absorbed_into": "af65ddc3-130a-5a29-9514-50ae8d267d18",
+          "into_name": "Tiến độ các dự án giao thông trọng điểm tại Việt Nam",
+          "share": 0.9856,
+          "centred_cos": 0.883
+        }
+      ]
+    },
+    {
+      "run_id": "01a24124-0c09-7165-b3b9-bfb5290bbe33",
+      "active_candidates_not_seen": 15,
+      "absorbed": [
+        {
+          "topic_id": "107c832d-2fca-5efe-b3ae-a8577b66acde",
+          "name": "Ca mắc đậu mùa khỉ mới tại miền Bắc và miền Trung",
+          "items": 50,
+          "absorbed_into": "f5a6ae15-618d-559d-ba95-2054d3cc152f",
+          "into_name": "Tin sức khỏe về ung thư và các ca bệnh đáng chú ý",
+          "share": 1.0,
+          "centred_cos": 0.783
+        },
+        {
+          "topic_id": "2e7464e2-4df1-5177-89be-04f850f1b258",
+          "name": "Show thực tế Quán Nhà Haha ở Cao Bằng và Huế",
+          "items": 26,
+          "absorbed_into": "27680086-d57f-5831-83cf-11146b17e918",
+          "into_name": "Chương trình thực tế Quán Nhà Haha",
+          "share": 0.8846,
+          "centred_cos": 0.974
+        },
+        {
+          "topic_id": "30a76a3b-7d8e-51f2-88bb-23405f7c7da5",
+          "name": "Hai cô gái bị xử phạt vì nhảy múa giữa đường đèo Mã Pì Lèng",
+          "items": 19,
+          "absorbed_into": "1e9df004-d3b4-5308-8ecd-849adf44f2ab",
+          "into_name": "CSGT xử lý nhiều vi phạm giao thông cuối tháng 11",
+          "share": 1.0,
+          "centred_cos": 0.762
+        },
+        {
+          "topic_id": "4ad562d2-9c42-5c56-97cb-1ec0b5148cb1",
+          "name": "Tin tức và xu hướng điện thoại thông minh",
+          "items": 180,
+          "absorbed_into": "9173748f-977d-5891-93bd-48ede303af60",
+          "into_name": "AI, thiết bị số và các xu hướng công nghệ mới",
+          "share": 0.9111,
+          "centred_cos": 0.909
+        },
+        {
+          "topic_id": "826d62a6-c3ac-5bd8-aa72-ca6ef592fdc5",
+          "name": "Các vụ tai nạn giao thông liên hoàn cuối tháng 11, đầu tháng 12",
+          "items": 38,
+          "absorbed_into": "1e9df004-d3b4-5308-8ecd-849adf44f2ab",
+          "into_name": "CSGT xử lý nhiều vi phạm giao thông cuối tháng 11",
+          "share": 0.9737,
+          "centred_cos": 0.799
+        },
+        {
+          "topic_id": "88c88fc1-d913-5a56-916f-fb4f2b681acb",
+          "name": "Xét xử Shark Thủy trong vụ lừa đảo hơn 8.400 tỷ đồng",
+          "items": 167,
+          "absorbed_into": "37551015-3abb-550f-b1ff-595b369580f8",
+          "into_name": "Xét xử Shark Thủy trong vụ lừa đảo hàng nghìn tỉ đồng",
+          "share": 0.6168,
+          "centred_cos": 0.959
+        },
+        {
+          "topic_id": "b2750c93-f880-5f37-af9a-49782def142f",
+          "name": "Thực phẩm, cây cối và thói quen ảnh hưởng sức khỏe",
+          "items": 201,
+          "absorbed_into": "f5a6ae15-618d-559d-ba95-2054d3cc152f",
+          "into_name": "Tin sức khỏe về ung thư và các ca bệnh đáng chú ý",
+          "share": 0.6816,
+          "centred_cos": 0.767
+        },
+        {
+          "topic_id": "b3ed6c69-93c1-5b34-9be3-06f8e04984f8",
+          "name": "Tiến độ các dự án giao thông và hạ tầng đường bộ",
+          "items": 209,
+          "absorbed_into": "af65ddc3-130a-5a29-9514-50ae8d267d18",
+          "into_name": "Tiến độ các dự án giao thông trọng điểm tại Việt Nam",
+          "share": 0.8804,
+          "centred_cos": 0.972
+        }
+      ]
+    },
+    {
+      "run_id": "01a2426d-c88e-7a26-a009-9bed12a0c3e5",
+      "active_candidates_not_seen": 27,
+      "absorbed": [
+        {
+          "topic_id": "107c832d-2fca-5efe-b3ae-a8577b66acde",
+          "name": "Ca mắc đậu mùa khỉ mới tại miền Bắc và miền Trung",
+          "items": 50,
+          "absorbed_into": "f5a6ae15-618d-559d-ba95-2054d3cc152f",
+          "into_name": "Tin sức khỏe về ung thư và các ca bệnh đáng chú ý",
+          "share": 0.74,
+          "centred_cos": 0.775
+        },
+        {
+          "topic_id": "27363e29-68cc-5b30-96e1-b93d61dd347b",
+          "name": "Cảnh báo lừa đảo qua tài khoản và chuyển tiền nhầm",
+          "items": 28,
+          "absorbed_into": "c02dc1e3-6ba1-500b-8d68-263efe58c57e",
+          "into_name": "Các vụ án lừa đảo và hoạt động triệt phá của công an",
+          "share": 1.0,
+          "centred_cos": 0.825
+        },
+        {
+          "topic_id": "2a281f29-1a7d-53a3-8065-ddb2c35f6c71",
+          "name": "Diễn biến vòng 9 và lịch đấu vòng 10 V-League 2026-2027",
+          "items": 38,
+          "absorbed_into": "c6c8dd5a-8548-5db4-b2f8-005880df42ba",
+          "into_name": "U17 Việt Nam tại World Cup U17 Qatar 2026",
+          "share": 0.9211,
+          "centred_cos": 0.913
+        },
+        {
+          "topic_id": "2adee4ac-e8ca-5d73-9ec5-0e962b576a59",
+          "name": "Tàu ngầm hạt nhân Perm mang tên lửa Zircon",
+          "items": 30,
+          "absorbed_into": "dc0e4e6e-1d17-57ac-b8e0-2e61b4aef4d4",
+          "into_name": "Diễn biến xung đột Nga–Ukraine và căng thẳng quốc tế",
+          "share": 0.8333,
+          "centred_cos": 0.779
+        },
+        {
+          "topic_id": "2e7464e2-4df1-5177-89be-04f850f1b258",
+          "name": "Show thực tế Quán Nhà Haha ở Cao Bằng và Huế",
+          "items": 26,
+          "absorbed_into": "27680086-d57f-5831-83cf-11146b17e918",
+          "into_name": "Chương trình thực tế Quán Nhà Haha",
+          "share": 0.8462,
+          "centred_cos": 0.974
+        },
+        {
+          "topic_id": "30a76a3b-7d8e-51f2-88bb-23405f7c7da5",
+          "name": "Hai cô gái bị xử phạt vì nhảy múa giữa đường đèo Mã Pì Lèng",
+          "items": 19,
+          "absorbed_into": "1e9df004-d3b4-5308-8ecd-849adf44f2ab",
+          "into_name": "CSGT xử lý nhiều vi phạm giao thông cuối tháng 11",
+          "share": 0.9474,
+          "centred_cos": 0.769
+        },
+        {
+          "topic_id": "4904da2b-e369-5419-9f2f-f909b02e38f0",
+          "name": "Panchan Rina giải nghệ sau vụ hành hung bạn trai",
+          "items": 18,
+          "absorbed_into": "551bb42a-27a5-5e83-ad3d-7bad219e3dbe",
+          "into_name": "Đại hội Thể thao toàn quốc 2026 tại TP.HCM",
+          "share": 1.0,
+          "centred_cos": 0.71
+        },
+        {
+          "topic_id": "4ad562d2-9c42-5c56-97cb-1ec0b5148cb1",
+          "name": "Tin tức và xu hướng điện thoại thông minh",
+          "items": 180,
+          "absorbed_into": "9173748f-977d-5891-93bd-48ede303af60",
+          "into_name": "AI, thiết bị số và các xu hướng công nghệ mới",
+          "share": 0.8111,
+          "centred_cos": 0.916
+        },
+        {
+          "topic_id": "4bd914b1-dbcd-502e-bff4-d270c2ab52b6",
+          "name": "Luật Đất đai sửa đổi và các quy định áp dụng từ năm 2027",
+          "items": 37,
+          "absorbed_into": "6b31b769-b4ba-502f-bb09-5a8cd626341e",
+          "into_name": "Các dự án quy hoạch và diễn biến thị trường bất động sản",
+          "share": 1.0,
+          "centred_cos": 0.682
+        },
+        {
+          "topic_id": "826d62a6-c3ac-5bd8-aa72-ca6ef592fdc5",
+          "name": "Các vụ tai nạn giao thông liên hoàn cuối tháng 11, đầu tháng 12",
+          "items": 38,
+          "absorbed_into": "7df848f1-6dd2-5078-bb29-5e183f33ca31",
+          "into_name": "Xe đầu kéo tông liên hoàn 5 ô tô trên Quốc lộ 9",
+          "share": 0.9737,
+          "centred_cos": 0.997
+        },
+        {
+          "topic_id": "88c88fc1-d913-5a56-916f-fb4f2b681acb",
+          "name": "Xét xử Shark Thủy trong vụ lừa đảo hơn 8.400 tỷ đồng",
+          "items": 167,
+          "absorbed_into": "37551015-3abb-550f-b1ff-595b369580f8",
+          "into_name": "Xét xử Shark Thủy trong vụ lừa đảo hàng nghìn tỉ đồng",
+          "share": 0.6108,
+          "centred_cos": 0.958
+        },
+        {
+          "topic_id": "af65ddc3-130a-5a29-9514-50ae8d267d18",
+          "name": "Tiến độ các dự án giao thông trọng điểm tại Việt Nam",
+          "items": 373,
+          "absorbed_into": "6b31b769-b4ba-502f-bb09-5a8cd626341e",
+          "into_name": "Các dự án quy hoạch và diễn biến thị trường bất động sản",
+          "share": 0.7265,
+          "centred_cos": 0.857
+        },
+        {
+          "topic_id": "b3ed6c69-93c1-5b34-9be3-06f8e04984f8",
+          "name": "Tiến độ các dự án giao thông và hạ tầng đường bộ",
+          "items": 209,
+          "absorbed_into": "6b31b769-b4ba-502f-bb09-5a8cd626341e",
+          "into_name": "Các dự án quy hoạch và diễn biến thị trường bất động sản",
+          "share": 0.8373,
+          "centred_cos": 0.855
+        },
+        {
+          "topic_id": "c82fcda2-652d-59fd-a1e4-7e0945705594",
+          "name": "Ngày hội Cùng sinh viên sống xanh sống khỏe 2026",
+          "items": 20,
+          "absorbed_into": "3cec1deb-5d06-52b3-a626-5ae6ec8b2da2",
+          "into_name": "Chính sách bảo hiểm xã hội, y tế và quyền lợi người dân",
+          "share": 1.0,
+          "centred_cos": 0.575
+        },
+        {
+          "topic_id": "db700e57-e1f7-5975-b84f-61a0b4f51cbd",
+          "name": "Hội nghị Quân chính và Công an Trung ương năm 2026",
+          "items": 24,
+          "absorbed_into": "28e70fbb-c2e2-5707-8e33-71dadacf266f",
+          "into_name": "Chính phủ chuẩn hóa vị trí việc làm và quản lý biên chế",
+          "share": 1.0,
+          "centred_cos": 0.696
+        }
+      ]
+    },
+    {
+      "run_id": "01a243b7-5fac-76b2-8f5d-6b33ba2fa4d7",
+      "active_candidates_not_seen": 28,
+      "absorbed": [
+        {
+          "topic_id": "107c832d-2fca-5efe-b3ae-a8577b66acde",
+          "name": "Ca mắc đậu mùa khỉ mới tại miền Bắc và miền Trung",
+          "items": 50,
+          "absorbed_into": "f5a6ae15-618d-559d-ba95-2054d3cc152f",
+          "into_name": "Tin sức khỏe về ung thư và các ca bệnh đáng chú ý",
+          "share": 0.8,
+          "centred_cos": 0.76
+        },
+        {
+          "topic_id": "27363e29-68cc-5b30-96e1-b93d61dd347b",
+          "name": "Cảnh báo lừa đảo qua tài khoản và chuyển tiền nhầm",
+          "items": 28,
+          "absorbed_into": "8506168b-72c8-53c8-a7c5-a7c0a01a1209",
+          "into_name": "Công an xác minh chuyển nhầm và cảnh báo rủi ro tài khoản ngân hàng",
+          "share": 0.9286,
+          "centred_cos": 0.998
+        },
+        {
+          "topic_id": "2a281f29-1a7d-53a3-8065-ddb2c35f6c71",
+          "name": "Diễn biến vòng 9 và lịch đấu vòng 10 V-League 2026-2027",
+          "items": 38,
+          "absorbed_into": "69141877-ba9b-5e2a-af04-b5217edb727d",
+          "into_name": "Diễn biến V.League 2026-2027 vòng 9 và 10",
+          "share": 0.8684,
+          "centred_cos": 0.999
+        },
+        {
+          "topic_id": "2adee4ac-e8ca-5d73-9ec5-0e962b576a59",
+          "name": "Tàu ngầm hạt nhân Perm mang tên lửa Zircon",
+          "items": 30,
+          "absorbed_into": "dc0e4e6e-1d17-57ac-b8e0-2e61b4aef4d4",
+          "into_name": "Diễn biến xung đột Nga–Ukraine và căng thẳng quốc tế",
+          "share": 0.7667,
+          "centred_cos": 0.784
+        },
+        {
+          "topic_id": "2e7464e2-4df1-5177-89be-04f850f1b258",
+          "name": "Show thực tế Quán Nhà Haha ở Cao Bằng và Huế",
+          "items": 26,
+          "absorbed_into": "27680086-d57f-5831-83cf-11146b17e918",
+          "into_name": "Chương trình thực tế Quán Nhà Haha",
+          "share": 0.8462,
+          "centred_cos": 0.974
+        },
+        {
+          "topic_id": "30a76a3b-7d8e-51f2-88bb-23405f7c7da5",
+          "name": "Hai cô gái bị xử phạt vì nhảy múa giữa đường đèo Mã Pì Lèng",
+          "items": 19,
+          "absorbed_into": "1e9df004-d3b4-5308-8ecd-849adf44f2ab",
+          "into_name": "CSGT xử lý nhiều vi phạm giao thông cuối tháng 11",
+          "share": 0.9474,
+          "centred_cos": 0.802
+        },
+        {
+          "topic_id": "4904da2b-e369-5419-9f2f-f909b02e38f0",
+          "name": "Panchan Rina giải nghệ sau vụ hành hung bạn trai",
+          "items": 18,
+          "absorbed_into": "54a9ecfb-792a-509b-b2df-60d511d82981",
+          "into_name": "MMA tại Đại hội Thể thao toàn quốc 2026 và các câu chuyện võ thuật",
+          "share": 0.8889,
+          "centred_cos": 0.979
+        },
+        {
+          "topic_id": "4ad562d2-9c42-5c56-97cb-1ec0b5148cb1",
+          "name": "Tin tức và xu hướng điện thoại thông minh",
+          "items": 180,
+          "absorbed_into": "9173748f-977d-5891-93bd-48ede303af60",
+          "into_name": "AI, thiết bị số và các xu hướng công nghệ mới",
+          "share": 0.8,
+          "centred_cos": 0.906
+        },
+        {
+          "topic_id": "4bd914b1-dbcd-502e-bff4-d270c2ab52b6",
+          "name": "Luật Đất đai sửa đổi và các quy định áp dụng từ năm 2027",
+          "items": 37,
+          "absorbed_into": "6b31b769-b4ba-502f-bb09-5a8cd626341e",
+          "into_name": "Các dự án quy hoạch và diễn biến thị trường bất động sản",
+          "share": 0.973,
+          "centred_cos": 0.787
+        },
+        {
+          "topic_id": "7634b21c-2bf5-57a6-bfb0-05157063f028",
+          "name": "Quy định nghỉ hưu, lương hưu và bảo hiểm xã hội",
+          "items": 58,
+          "absorbed_into": "3cec1deb-5d06-52b3-a626-5ae6ec8b2da2",
+          "into_name": "Chính sách bảo hiểm xã hội, y tế và quyền lợi người dân",
+          "share": 0.9483,
+          "centred_cos": 0.682
+        },
+        {
+          "topic_id": "826d62a6-c3ac-5bd8-aa72-ca6ef592fdc5",
+          "name": "Các vụ tai nạn giao thông liên hoàn cuối tháng 11, đầu tháng 12",
+          "items": 38,
+          "absorbed_into": "7df848f1-6dd2-5078-bb29-5e183f33ca31",
+          "into_name": "Xe đầu kéo tông liên hoàn 5 ô tô trên Quốc lộ 9",
+          "share": 0.9737,
+          "centred_cos": 0.997
+        },
+        {
+          "topic_id": "88c88fc1-d913-5a56-916f-fb4f2b681acb",
+          "name": "Xét xử Shark Thủy trong vụ lừa đảo hơn 8.400 tỷ đồng",
+          "items": 167,
+          "absorbed_into": "37551015-3abb-550f-b1ff-595b369580f8",
+          "into_name": "Xét xử Shark Thủy trong vụ lừa đảo hàng nghìn tỉ đồng",
+          "share": 0.6108,
+          "centred_cos": 0.957
+        },
+        {
+          "topic_id": "af65ddc3-130a-5a29-9514-50ae8d267d18",
+          "name": "Tiến độ các dự án giao thông trọng điểm tại Việt Nam",
+          "items": 373,
+          "absorbed_into": "8dd422b8-eaeb-5711-9c76-3f91379631be",
+          "into_name": "Tiến độ các dự án giao thông và kết nối hạ tầng",
+          "share": 0.9142,
+          "centred_cos": 0.996
+        },
+        {
+          "topic_id": "b032d81c-fcc4-5a16-910d-9c2133a47abb",
+          "name": "Tin tức và hình ảnh đa dạng về idol K-pop",
+          "items": 31,
+          "absorbed_into": "c24e1a8f-6f80-5f40-80f8-cb8bcb82b0da",
+          "into_name": "Tin tức nghệ sĩ và đời sống showbiz đầu tháng 12",
+          "share": 1.0,
+          "centred_cos": 0.804
+        },
+        {
+          "topic_id": "b2750c93-f880-5f37-af9a-49782def142f",
+          "name": "Thực phẩm, cây cối và thói quen ảnh hưởng sức khỏe",
+          "items": 201,
+          "absorbed_into": "f5a6ae15-618d-559d-ba95-2054d3cc152f",
+          "into_name": "Tin sức khỏe về ung thư và các ca bệnh đáng chú ý",
+          "share": 0.6667,
+          "centred_cos": 0.769
+        },
+        {
+          "topic_id": "b3ed6c69-93c1-5b34-9be3-06f8e04984f8",
+          "name": "Tiến độ các dự án giao thông và hạ tầng đường bộ",
+          "items": 209,
+          "absorbed_into": "8dd422b8-eaeb-5711-9c76-3f91379631be",
+          "into_name": "Tiến độ các dự án giao thông và kết nối hạ tầng",
+          "share": 0.8134,
+          "centred_cos": 0.966
+        },
+        {
+          "topic_id": "c597b061-4a78-5510-bc1a-a6ec2fd78074",
+          "name": "Tin tức và hoạt động của ca sĩ Việt Nam",
+          "items": 246,
+          "absorbed_into": "c24e1a8f-6f80-5f40-80f8-cb8bcb82b0da",
+          "into_name": "Tin tức nghệ sĩ và đời sống showbiz đầu tháng 12",
+          "share": 0.9878,
+          "centred_cos": 0.892
+        },
+        {
+          "topic_id": "c82fcda2-652d-59fd-a1e4-7e0945705594",
+          "name": "Ngày hội Cùng sinh viên sống xanh sống khỏe 2026",
+          "items": 20,
+          "absorbed_into": "b836dca0-b8c2-50d3-bec0-c16e9f4907af",
+          "into_name": "Ngày hội Cùng sinh viên sống xanh sống khỏe 2026",
+          "share": 1.0,
+          "centred_cos": 0.996
+        },
+        {
+          "topic_id": "cbd0b367-9f95-5475-9606-a0af34d773c3",
+          "name": "Ngân hàng tự động thu phí SMS Banking từ tháng 12",
+          "items": 41,
+          "absorbed_into": "9688b040-0f9f-5a55-9bf5-78b4acd0be18",
+          "into_name": "Các ngân hàng Việt huy động vốn quốc tế và điều chỉnh lãi suất",
+          "share": 1.0,
+          "centred_cos": 0.84
+        },
+        {
+          "topic_id": "db700e57-e1f7-5975-b84f-61a0b4f51cbd",
+          "name": "Hội nghị Quân chính và Công an Trung ương năm 2026",
+          "items": 24,
+          "absorbed_into": "28e70fbb-c2e2-5707-8e33-71dadacf266f",
+          "into_name": "Chính phủ chuẩn hóa vị trí việc làm và quản lý biên chế",
+          "share": 1.0,
+          "centred_cos": 0.701
+        },
+        {
+          "topic_id": "e5892419-f47d-51d6-bc43-3f7adb3fa489",
+          "name": "Ô nhiễm không khí nghiêm trọng tại Hà Nội đầu tháng 12",
+          "items": 30,
+          "absorbed_into": "c24e1a8f-6f80-5f40-80f8-cb8bcb82b0da",
+          "into_name": "Tin tức nghệ sĩ và đời sống showbiz đầu tháng 12",
+          "share": 0.9667,
+          "centred_cos": -0.008
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "runs": 13,
+    "absorbed": 58,
+    "not_seen": 98
+  }
+}

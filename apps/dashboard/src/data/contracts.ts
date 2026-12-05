@@ -74,7 +74,9 @@ export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
 export interface TopicHidden { reason: HideReason; note: string; at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; joined_clusters?: number; embedding_model?: string | null }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; absorbed_into?: TopicAbsorbed | null; joined_clusters?: number; embedding_model?: string | null }
+/** Link from a duplicate topic to the topic its posts moved into when no run continued it (plan v0.9.1 3.7, ADR-0044). */
+export interface TopicAbsorbed { topic_id: string; run_id: string; share: number }
 /** Topic lifecycle (plan v0.7 section 3.1): ACTIVE seen in the last day, DORMANT up to eight days, ARCHIVED older. */
 export type TopicLifecycle = 'ACTIVE' | 'DORMANT' | 'ARCHIVED';
 /** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */

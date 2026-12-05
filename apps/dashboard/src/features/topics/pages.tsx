@@ -86,6 +86,20 @@ export function inactiveTopicsLabel(counts: Record<TopicLifecycle, number>): str
   return `${number(counts.DORMANT)} dormant · ${number(counts.ARCHIVED)} archived`;
 }
 
+/**
+ * Badge linking a duplicate topic to the topic its posts moved into (plan v0.9.1 3.7, ADR-0044).
+ * @param topic Topic shown on the detail page.
+ * @returns The link badge, or null when the topic is not marked absorbed.
+ */
+export function AbsorbedBadgeLink({ topic }: { topic: Topic }) {
+  const t = useT();
+  if (!topic.absorbed_into) return null;
+  const share = Math.round(topic.absorbed_into.share * 100);
+  return <Link className="badge-link" to={`/admin/topics/${topic.absorbed_into.topic_id}`}
+    title={t("{share}% of this topic's posts moved into another topic that covers the same story; open that topic.", { share })}>
+    <Badge value="DORMANT">{t('Merged into another topic')}</Badge></Link>;
+}
+
 /** Badge of a topic's open trend that links to the episode; nothing when the topic is not trending. */
 export function TrendBadgeLink({ trend }: { trend?: Trend }) {
   if (!trend) return null;
@@ -335,7 +349,7 @@ export function TopicDetailPage() {
   const latest = topic.observations.at(-1);
   return <>
     <BackLink to="/admin/topics">Topics</BackLink>
-    <PageHeading title={topicTitle(topic)} description={`${t('First discovered {time}', { time: date(topic.created_at) })}${topic.last_seen_at ? ` · ${t('last seen {time}', { time: date(topic.last_seen_at) })}` : ''}${topic.analysis?.name ? ` · ${t('keywords')}: ${topic.name}` : ''}${topic.embedding_model ? ` · embedding ${topic.embedding_model}` : ''}`} action={<div className="badge-row">{topicLifecycle(topic) !== 'ACTIVE' && <span title={t('No run has continued this topic for over a day (dormant) or eight days (archived).')}><Badge value={topicLifecycle(topic)}>{t(topicLifecycle(topic) === 'DORMANT' ? 'Dormant' : 'Archived')}</Badge></span>}<TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/><EditControls collection="topics" id={topic.id} shown={topicTitle(topic)} override={topic.name_override} requestedAt={topic.reanalyze_requested_at}/></div>}/>
+    <PageHeading title={topicTitle(topic)} description={`${t('First discovered {time}', { time: date(topic.created_at) })}${topic.last_seen_at ? ` · ${t('last seen {time}', { time: date(topic.last_seen_at) })}` : ''}${topic.analysis?.name ? ` · ${t('keywords')}: ${topic.name}` : ''}${topic.embedding_model ? ` · embedding ${topic.embedding_model}` : ''}`} action={<div className="badge-row">{topicLifecycle(topic) !== 'ACTIVE' && <span title={t('No run has continued this topic for over a day (dormant) or eight days (archived).')}><Badge value={topicLifecycle(topic)}>{t(topicLifecycle(topic) === 'DORMANT' ? 'Dormant' : 'Archived')}</Badge></span>}<AbsorbedBadgeLink topic={topic}/><TrendBadgeLink trend={openTrend}/><VisibilityControl topic={topic}/><EditControls collection="topics" id={topic.id} shown={topicTitle(topic)} override={topic.name_override} requestedAt={topic.reanalyze_requested_at}/></div>}/>
     <div className="stats-grid">
       <Stat label="Posts" value={number(topic.size)} detail="Members in the latest clustering run"/>
       <Stat label="Sources" value={`${sourcesWithPosts} / ${sources.length}`} detail="Platforms with at least one post"/>

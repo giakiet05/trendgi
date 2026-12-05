@@ -676,6 +676,8 @@ export const VI_EXTENDED: Record<string, string> = {
   "No rising trend": "Không có xu hướng đang tăng",
   "No run has continued any topic in the last day.": "Không có lần chạy nào tiếp tục chủ đề nào trong ngày qua.",
   "No run has continued this topic for over a day (dormant) or eight days (archived).": "Không có lần chạy nào tiếp tục chủ đề này hơn một ngày (tạm nghỉ) hoặc tám ngày (đã lưu trữ).",
+  "Merged into another topic": "Đã gộp vào chủ đề khác",
+  "{share}% of this topic's posts moved into another topic that covers the same story; open that topic.": "{share}% bài của chủ đề này đã chuyển sang một chủ đề khác cùng câu chuyện; mở chủ đề đó.",
   "No run matches the filters, or no run has been started yet.": "Không có lần chạy nào khớp bộ lọc, hoặc chưa có lần chạy nào được bắt đầu.",
   "No run yet": "Chưa có lần chạy nào",
   "No scraper run yet.": "Chưa có lần chạy scraper nào.",

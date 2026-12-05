@@ -1,0 +1,167 @@
+{
+  "runs": [
+    {
+      "run_id": "01a23556-fded-769e-8e65-a7f715ee0607",
+      "scheduled_for": "2026-12-02 06:00:00",
+      "clusters": 2,
+      "baseline_reproduces_stored": "2/2",
+      "changed": []
+    },
+    {
+      "run_id": "01a236a0-94f1-7746-be30-59dc03a45ec2",
+      "scheduled_for": "2026-12-02 12:00:00",
+      "clusters": 4,
+      "baseline_reproduces_stored": "4/4",
+      "changed": []
+    },
+    {
+      "run_id": "01a237ea-2bed-7b5b-b306-dd91553258c3",
+      "scheduled_for": "2026-12-02 18:00:00",
+      "clusters": 3,
+      "baseline_reproduces_stored": "3/3",
+      "changed": []
+    },
+    {
+      "run_id": "01a23933-c2ea-78e5-b274-f5e3fbff64d1",
+      "scheduled_for": "2026-12-03 00:00:00",
+      "clusters": 3,
+      "baseline_reproduces_stored": "3/3",
+      "changed": []
+    },
+    {
+      "run_id": "01a23a7d-59eb-7491-a100-1b8333105c7d",
+      "scheduled_for": "2026-12-03 06:00:00",
+      "clusters": 3,
+      "baseline_reproduces_stored": "2/3",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bc6-f0ea-7b2c-8a50-591fdae5ba85",
+      "scheduled_for": "2026-12-03 12:00:00",
+      "clusters": 2,
+      "baseline_reproduces_stored": "2/2",
+      "changed": []
+    },
+    {
+      "run_id": "01a23d10-87ee-7859-8912-0bb332e03765",
+      "scheduled_for": "2026-12-03 18:00:00",
+      "clusters": 2,
+      "baseline_reproduces_stored": "2/2",
+      "changed": []
+    },
+    {
+      "run_id": "01a23e5a-1ef3-7142-8435-8bea4642f236",
+      "scheduled_for": "2026-12-04 00:00:00",
+      "clusters": 3,
+      "baseline_reproduces_stored": "3/3",
+      "changed": []
+    },
+    {
+      "run_id": "01a23f1f-4d55-76af-af37-97fd4ab13c3e",
+      "scheduled_for": "None",
+      "clusters": 40,
+      "baseline_reproduces_stored": "40/40",
+      "changed": []
+    },
+    {
+      "run_id": "01a23fda-a65c-7a82-92e5-5f1137fdd361",
+      "scheduled_for": "2026-12-04 07:00:00",
+      "clusters": 62,
+      "baseline_reproduces_stored": "62/62",
+      "changed": [
+        {
+          "label": 29,
+          "size": 102,
+          "cluster_name_in_run": "Ông Thân Nhơn cứu người trước mũi tàu hỏa ở Đà Nẵng",
+          "baseline": {
+            "topic_id": "845c50ca-e5f0-5af4-afd5-e74bfb3cb4ef",
+            "existing": false,
+            "name_before": null,
+            "shared": 0,
+            "anchors_held": 0
+          },
+          "anchors": {
+            "topic_id": "c0f6ee9f-0d64-593a-bb2a-2d8b9100e4fd",
+            "existing": true,
+            "name_before": "Ông Thân Nhơn cứu người trước mũi tàu hỏa ở Đà Nẵng",
+            "shared": 40,
+            "anchors_held": 7
+          }
+        },
+        {
+          "label": 34,
+          "size": 77,
+          "cluster_name_in_run": "Vụ bé gái tử vong tại trường mầm non ở Sơn La",
+          "baseline": {
+            "topic_id": "c0f6ee9f-0d64-593a-bb2a-2d8b9100e4fd",
+            "existing": true,
+            "name_before": "Ông Thân Nhơn cứu người trước mũi tàu hỏa ở Đà Nẵng",
+            "shared": 45,
+            "anchors_held": 3
+          },
+          "anchors": {
+            "topic_id": "1e14ab16-7ec0-58db-8a4c-0da412bfbb0f",
+            "existing": false,
+            "name_before": null,
+            "shared": 0,
+            "anchors_held": 0
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "01a24124-0c09-7165-b3b9-bfb5290bbe33",
+      "scheduled_for": "2026-12-04 13:00:00",
+      "clusters": 73,
+      "baseline_reproduces_stored": "73/73",
+      "changed": []
+    },
+    {
+      "run_id": "01a2426d-c88e-7a26-a009-9bed12a0c3e5",
+      "scheduled_for": "2026-12-04 19:00:00",
+      "clusters": 76,
+      "baseline_reproduces_stored": "76/76",
+      "changed": []
+    },
+    {
+      "run_id": "01a243b7-5fac-76b2-8f5d-6b33ba2fa4d7",
+      "scheduled_for": "2026-12-05 01:00:00",
+      "clusters": 83,
+      "baseline_reproduces_stored": "83/83",
+      "changed": []
+    }
+  ],
+  "topic_changes": [
+    {
+      "run_id": "01a23fda-a65c-7a82-92e5-5f1137fdd361",
+      "topic_id": "c0f6ee9f-0d64-593a-bb2a-2d8b9100e4fd",
+      "topic_name": "Ông Thân Nhơn cứu người trước mũi tàu hỏa ở Đà Nẵng",
+      "topic_items": 101,
+      "anchors": 13,
+      "anchors_gt": null,
+      "topic_gt": null,
+      "baseline_cluster": {
+        "label": 34,
+        "size": 77,
+        "shared": 45,
+        "anchors_held": 3,
+        "name_in_run": "Vụ bé gái tử vong tại trường mầm non ở Sơn La",
+        "gt": null
+      },
+      "anchor_cluster": {
+        "label": 29,
+        "size": 102,
+        "shared": 40,
+        "anchors_held": 7,
+        "name_in_run": "Ông Thân Nhơn cứu người trước mũi tàu hỏa ở Đà Nẵng",
+        "gt": null
+      }
+    }
+  ],
+  "totals": {
+    "runs": 13,
+    "clusters": 356,
+    "changed_clusters": 2,
+    "reproduced": 355
+  }
+}
