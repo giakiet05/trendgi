@@ -141,6 +141,7 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 		EmbeddingProfile: cfg.EmbeddingProfile, KeywordReviewMode: cfg.KeywordReviewMode,
 		ComposeRecipe: cfg.ComposeRecipe, ClusteringMethod: cfg.ClusteringMethod, Reduction: cfg.Reduction,
 		BurstMode: cfg.BurstMode, BurstAlpha: cfg.BurstAlpha, BurstWindowHours: cfg.BurstWindowHours,
+		SourceMaxShare: cfg.SourceMaxShare,
 		Score: model.ScoreParameters{NStar: score("n_star"), KB: score("k_b"), KV: score("k_v"), Rho: score("rho"),
 			WB: score("w_b"), WV: score("w_v"), WS: score("w_s"), KE: score("k_e"), WC: score("w_c"), WE: score("w_e")},
 		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: cfg.MinItemsEnoughData, MinChannelsSpread: cfg.MinChannelsSpread,

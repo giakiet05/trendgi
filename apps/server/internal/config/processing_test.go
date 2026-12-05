@@ -83,6 +83,25 @@ func TestProcessingLoadsQueryRelevanceGate(t *testing.T) {
 	}
 }
 
+// TestProcessingLoadsSourceShareCap reads the per-source share cap (ADR-0045) and leaves it nil when unset.
+func TestProcessingLoadsSourceShareCap(t *testing.T) {
+	env := processingEnv()
+	cfg, err := loadProcessing(lookupFrom(env))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.SourceMaxShare != nil {
+		t.Fatalf("unset cap = %v", *cfg.SourceMaxShare)
+	}
+	env["PROCESSING_SOURCE_MAX_SHARE"] = "0.5"
+	if cfg, err = loadProcessing(lookupFrom(env)); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.SourceMaxShare == nil || *cfg.SourceMaxShare != 0.5 {
+		t.Fatalf("source share cap = %v", cfg.SourceMaxShare)
+	}
+}
+
 func TestProcessingRejectsInvalidValues(t *testing.T) {
 	cases := map[string]map[string]string{
 		"missing":                {"PROCESSING_TREND_WINDOW": ""},
@@ -99,6 +118,9 @@ func TestProcessingRejectsInvalidValues(t *testing.T) {
 		"coverage":               {"PROCESSING_COVERAGE_START": "yesterday"},
 		"relevance range":        {"PROCESSING_QUERY_RELEVANCE_MIN": "1.5"},
 		"relevance text":         {"PROCESSING_QUERY_RELEVANCE_MIN": "high"},
+		"source share low":       {"PROCESSING_SOURCE_MAX_SHARE": "0.1"},
+		"source share high":      {"PROCESSING_SOURCE_MAX_SHARE": "1.5"},
+		"source share text":      {"PROCESSING_SOURCE_MAX_SHARE": "half"},
 		"detection z":            {"PROCESSING_DETECTION_Z_THRESHOLD": "0"},
 		"detection mode":         {"PROCESSING_DETECTION_BASELINE_MODE": "hourly"},
 		"detection days":         {"PROCESSING_DETECTION_BASELINE_DAYS": "7"},
