@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -213,4 +214,42 @@ func newKeywordHTTPRouter(t *testing.T, repository scraperservice.KeywordReposit
 		t.Fatal(err)
 	}
 	return router
+}
+
+// DeleteFromSource records source/ID and returns the configured error.
+func (r *fakeKeywordRepository) DeleteFromSource(_ context.Context, source model.Source, id string) error {
+	r.calls++
+	r.source, r.id = source, id
+	return r.err
+}
+
+// TestKeywordHTTPDelete verifies 200 `{deleted: true}` on success, 404 for a missing keyword and 400 for a malformed ID.
+func TestKeywordHTTPDelete(t *testing.T) {
+	const id = "01963d6e-0000-7000-8000-000000000001"
+	repository := &fakeKeywordRepository{}
+	recorder := performConfigRequest(t, newKeywordHTTPRouter(t, repository), http.MethodDelete, "/api/v1/admin/scrapers/tiktok/keywords/"+id, "", "")
+	if recorder.Code != http.StatusOK || repository.source != model.SourceTikTok || repository.id != id || !strings.Contains(recorder.Body.String(), `"deleted":true`) {
+		t.Fatalf("delete: code=%d source=%q id=%q body=%q", recorder.Code, repository.source, repository.id, recorder.Body.String())
+	}
+	missing := &fakeKeywordRepository{err: model.ErrKeywordNotFound}
+	if recorder := performConfigRequest(t, newKeywordHTTPRouter(t, missing), http.MethodDelete, "/api/v1/admin/scrapers/tiktok/keywords/"+id, "", ""); recorder.Code != http.StatusNotFound {
+		t.Fatalf("missing keyword code = %d, want 404", recorder.Code)
+	}
+	malformed := &fakeKeywordRepository{}
+	if recorder := performConfigRequest(t, newKeywordHTTPRouter(t, malformed), http.MethodDelete, "/api/v1/admin/scrapers/tiktok/keywords/not-a-uuid", "", ""); recorder.Code < 400 || recorder.Code >= 500 || malformed.calls != 0 {
+		t.Fatalf("malformed ID code = %d calls = %d, want 4xx without repository call", recorder.Code, malformed.calls)
+	}
+}
+
+// TestKeywordHTTPListByTopic verifies filter[topic_id] reaches the repository and an empty value is rejected.
+func TestKeywordHTTPListByTopic(t *testing.T) {
+	repository := &fakeKeywordRepository{}
+	recorder := performConfigRequest(t, newKeywordHTTPRouter(t, repository), http.MethodGet, "/api/v1/admin/scrapers/threads/keywords?filter%5Btopic_id%5D=topic-1", "", "")
+	if recorder.Code != http.StatusOK || repository.options.TopicID == nil || *repository.options.TopicID != "topic-1" {
+		t.Fatalf("list by topic: code=%d options=%+v", recorder.Code, repository.options)
+	}
+	empty := &fakeKeywordRepository{}
+	if recorder := performConfigRequest(t, newKeywordHTTPRouter(t, empty), http.MethodGet, "/api/v1/admin/scrapers/threads/keywords?filter%5Btopic_id%5D=", "", ""); recorder.Code != http.StatusBadRequest && recorder.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("empty topic filter code = %d", recorder.Code)
+	}
 }

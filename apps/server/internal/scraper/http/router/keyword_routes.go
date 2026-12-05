@@ -22,5 +22,6 @@ func RegisterKeywordRoutes(sourceRoutes *gin.RouterGroup, handler *scraperhandle
 	keywords.PUT("/:keyword_id", handler.Replace)
 	keywords.POST("/:keyword_id/archive", handler.Archive)
 	keywords.POST("/:keyword_id/restore", handler.Restore)
+	keywords.DELETE("/:keyword_id", handler.Delete)
 	return nil
 }

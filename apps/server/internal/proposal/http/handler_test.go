@@ -24,6 +24,7 @@ type fakeService struct {
 	listed   model.ListOptions
 	sources  []scrapermodel.Source
 	expected int64
+	replace  []string
 	err      error
 }
 
@@ -34,8 +35,8 @@ func (f *fakeService) List(_ context.Context, options model.ListOptions) (model.
 		DecidedAt: &decided, Keywords: []model.LinkedKeyword{{Source: scrapermodel.SourceThreads, KeywordID: "k1", Created: true}}}}, TotalItems: 21}, f.err
 }
 
-func (f *fakeService) Approve(_ context.Context, id string, sources []scrapermodel.Source, expected int64) (model.KeywordProposal, error) {
-	f.sources, f.expected = sources, expected
+func (f *fakeService) ApproveReplacing(_ context.Context, id string, sources []scrapermodel.Source, expected int64, replace []string) (model.KeywordProposal, error) {
+	f.sources, f.expected, f.replace = sources, expected, replace
 	return model.KeywordProposal{ID: id, Status: model.StatusApproved, Revision: expected + 1}, f.err
 }
 
@@ -117,6 +118,13 @@ func TestApproveAndRejectRequests(t *testing.T) {
 	}
 	if payload["data"].(map[string]any)["keywords"] == nil {
 		t.Fatal("keywords must render as an empty list, not null")
+	}
+	if service.replace != nil {
+		t.Fatalf("replace without replace_queries = %v, want nil", service.replace)
+	}
+	status, _ = do(t, router, "POST", path+"/approve", `{"sources":["threads"],"expected_revision":0,"replace_queries":["lũ quét"]}`)
+	if status != 200 || len(service.replace) != 1 || service.replace[0] != "lũ quét" {
+		t.Fatalf("approve with replace_queries: %d %v", status, service.replace)
 	}
 	status, payload = do(t, router, "POST", path+"/reject", `{"expected_revision":4}`)
 	if status != 200 || payload["data"].(map[string]any)["revision"] != float64(5) || service.expected != 4 {

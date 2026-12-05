@@ -17,6 +17,12 @@ type KeywordRequest struct {
 	ExpiresAt *string `json:"expires_at"`
 }
 
+// DeletedResponse confirms a permanent deletion of the target with ID.
+type DeletedResponse struct {
+	ID      string `json:"id"`
+	Deleted bool   `json:"deleted"`
+}
+
 // KeywordOriginResponse exposes provenance with an explicit null user Topic ID.
 type KeywordOriginResponse struct {
 	Type    model.KeywordOriginType `json:"type"`
@@ -119,6 +125,12 @@ func ParseKeywordQuery(rawQuery string) (model.KeywordListOptions, error) {
 		case "filter[origin]":
 			origin := model.KeywordOriginType(value)
 			options.Origin = &origin
+		case "filter[topic_id]":
+			topicID := strings.TrimSpace(value)
+			if topicID == "" || len(topicID) > 64 {
+				return options, newRequestValidationError(key, "must be a topic ID")
+			}
+			options.TopicID = &topicID
 		case "filter[archived]":
 			if value != "true" && value != "false" {
 				return options, newRequestValidationError(key, "must be true or false")

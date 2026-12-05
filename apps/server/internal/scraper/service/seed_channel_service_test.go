@@ -220,3 +220,10 @@ func newSeedTestService(t *testing.T, repository SeedChannelRepository) *SeedCha
 
 // seedPointer returns an independent scalar pointer for optional test fields.
 func seedPointer[T any](value T) *T { return &value }
+
+// Delete records source/ID and returns the configured error.
+func (r *fakeSeedRepository) Delete(_ context.Context, source model.Source, id string) error {
+	r.calls++
+	r.source, r.id = source, id
+	return r.err
+}

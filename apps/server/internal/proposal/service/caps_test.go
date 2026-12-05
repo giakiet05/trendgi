@@ -69,3 +69,52 @@ func TestApproveOfARunningQueryIgnoresCaps(t *testing.T) {
 		t.Fatalf("linking a running query must pass: %v", err)
 	}
 }
+
+func TestApproveReplacingUsesAdminChoiceAtPerTopicCap(t *testing.T) {
+	svc, _, _ := newService(t)
+	lifecycle := &fakeLifecycle{saved: map[string]scrapermodel.ScraperKeyword{}, items: []scrapermodel.ScraperKeyword{
+		capKeyword("old", "topic-1", "bão số 3", 30), capKeyword("mid", "topic-1", "lũ quét", 20), capKeyword("new", "topic-1", "sạt lở", 10),
+	}}
+	svc.WithCaps(&fakePolicies{policy: model.DefaultPolicy()}, lifecycle)
+
+	if _, err := svc.ApproveReplacing(context.Background(), proposalID, []scrapermodel.Source{scrapermodel.SourceThreads}, 0, []string{"sạt lở"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(lifecycle.saved) != 1 || lifecycle.saved["new"].IsActive || lifecycle.saved["new"].DisabledReason != scrapermodel.KeywordStopReplaced {
+		t.Fatalf("saved = %v, want only the chosen query replaced", lifecycle.saved)
+	}
+}
+
+func TestApproveReplacingFillsWithOldestWhenChoiceIsNotEnough(t *testing.T) {
+	svc, _, _ := newService(t)
+	lifecycle := &fakeLifecycle{saved: map[string]scrapermodel.ScraperKeyword{}, items: []scrapermodel.ScraperKeyword{
+		capKeyword("old", "topic-1", "bão số 3", 30), capKeyword("mid", "topic-1", "lũ quét", 20), capKeyword("new", "topic-1", "sạt lở", 10),
+	}}
+	policy := model.DefaultPolicy()
+	policy.MaxKeywordsPerTopic = 2
+	svc.WithCaps(&fakePolicies{policy: policy}, lifecycle)
+
+	if _, err := svc.ApproveReplacing(context.Background(), proposalID, []scrapermodel.Source{scrapermodel.SourceThreads}, 0, []string{"sạt lở"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(lifecycle.saved) != 2 || lifecycle.saved["new"].IsActive || lifecycle.saved["old"].IsActive {
+		t.Fatalf("saved = %v, want the chosen and the oldest query replaced", lifecycle.saved)
+	}
+}
+
+func TestApproveReplacingRejectsQueryOfAnotherTopic(t *testing.T) {
+	svc, proposals, _ := newService(t)
+	lifecycle := &fakeLifecycle{saved: map[string]scrapermodel.ScraperKeyword{}, items: []scrapermodel.ScraperKeyword{
+		capKeyword("own", "topic-1", "bão số 3", 30), capKeyword("other", "topic-2", "iphone duo", 5),
+	}}
+	svc.WithCaps(&fakePolicies{policy: model.DefaultPolicy()}, lifecycle)
+
+	_, err := svc.ApproveReplacing(context.Background(), proposalID, []scrapermodel.Source{scrapermodel.SourceThreads}, 0, []string{"iphone duo"})
+	var validation *model.ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("err = %v, want a replace_queries validation error", err)
+	}
+	if proposals.items[proposalID].Status != model.StatusPending || len(lifecycle.saved) != 0 {
+		t.Fatal("a refused approval must change nothing")
+	}
+}

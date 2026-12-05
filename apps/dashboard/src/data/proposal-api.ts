@@ -7,7 +7,11 @@ import type { DataMode, KeywordPolicy, KeywordPolicyInput, KeywordProposal, Keyw
 /** ProposalApi: the Processor proposes keywords from topics; admins decide them through the Backend. */
 export interface ProposalApi {
   list(query: ListQuery, signal?: AbortSignal): Promise<Page<KeywordProposal>>;
-  approve(id: string, sources: KeywordSource[], revision: number): Promise<KeywordProposal>;
+  /**
+   * Approve for the chosen sources. `replace` names active queries of the topic to turn off first (the admin's
+   * choice when the topic is at its keyword cap); without it the server replaces the oldest ones.
+   */
+  approve(id: string, sources: KeywordSource[], revision: number, replace?: string[]): Promise<KeywordProposal>;
   reject(id: string, revision: number): Promise<KeywordProposal>;
   /** Move an expired (archived) live proposal back to PENDING with a fresh TTL. */
   restore(id: string, revision: number): Promise<KeywordProposal>;
@@ -34,7 +38,7 @@ async function resource<T>(path: string, init?: RequestInit): Promise<T> { retur
 
 const live: ProposalApi = {
   list: (query, signal) => requestPage(`${root}?${queryString(query)}`, signal),
-  approve: (id, sources, revision) => resource(`${root}/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ sources, expected_revision: revision }) }),
+  approve: (id, sources, revision, replace) => resource(`${root}/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ sources, expected_revision: revision, ...(replace?.length ? { replace_queries: replace } : {}) }) }),
   reject: (id, revision) => resource(`${root}/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ expected_revision: revision }) }),
   restore: (id, revision) => resource(`${root}/${encodeURIComponent(id)}/restore`, { method: 'POST', body: JSON.stringify({ expected_revision: revision }) }),
   policy: signal => resource(`${root}/policy`, { signal }),
@@ -82,6 +86,25 @@ function decide(id: string, revision: number, status: 'APPROVED' | 'REJECTED', s
   return result!;
 }
 
+/**
+ * Apply the per-topic keyword cap like the server before a demo approval: turn off the chosen active queries of
+ * the proposal's topic, then the oldest ones while the topic would still exceed `max_keywords_per_topic`.
+ */
+function replaceTopicQueries(proposal: KeywordProposal, chosen: string[]) {
+  updateDemo(state => {
+    const own = state.keywords.filter(keyword => keyword.is_active && keyword.origin.topic_id === proposal.topic_id);
+    if (own.some(keyword => keyword.query === proposal.query)) return;
+    const since = (query: string) => Math.min(...own.filter(keyword => keyword.query === query).map(keyword => Date.parse(keyword.activated_at ?? keyword.created_at)));
+    const queries = [...new Set(own.map(keyword => keyword.query))].sort((a, b) => since(a) - since(b) || a.localeCompare(b));
+    const unknown = chosen.find(query => !queries.includes(query));
+    if (unknown) throw new ApiError('VALIDATION_FAILED', 'Choose active keywords of this topic.', [{ field: 'replace_queries', message: `"${unknown}" is not an active keyword of this topic` }], undefined, 422);
+    const replaced = queries.filter(query => chosen.includes(query));
+    for (const query of queries) if (queries.length - replaced.length >= demoPolicy.max_keywords_per_topic && !replaced.includes(query)) replaced.push(query);
+    const now = new Date().toISOString();
+    for (const keyword of own) if (replaced.includes(keyword.query)) Object.assign(keyword, { is_active: false, archived_at: now, disabled_at: now, disabled_reason: 'REPLACED', flagged_reason: null, updated_at: now });
+  });
+}
+
 const demo: ProposalApi = {
   list: async query => {
     // Like the server: without `filter[namespace]` only live proposals (no namespace) are listed (ADR-0038).
@@ -93,8 +116,10 @@ const demo: ProposalApi = {
     const number = Math.max(1, Number(query['page[number]']) || 1), size = Math.max(1, Math.min(100, Number(query['page[size]']) || 20));
     return { items: ranked.slice((number - 1) * size, number * size), page: { number, size, total_items: ranked.length, total_pages: Math.ceil(ranked.length / size) } };
   },
-  approve: async (id, sources, revision) => {
+  approve: async (id, sources, revision, replace = []) => {
     if (!sources.length) throw new ApiError('VALIDATION_FAILED', 'Choose at least one source.', [{ field: 'sources', message: 'must contain at least one source' }], undefined, 422);
+    const proposal = demoSnapshot().proposals.find(entry => entry.id === id);
+    if (proposal?.status === 'PENDING' && proposal.revision === revision) replaceTopicQueries(proposal, replace);
     return decide(id, revision, 'APPROVED', sources);
   },
   reject: async (id, revision) => decide(id, revision, 'REJECTED'),
