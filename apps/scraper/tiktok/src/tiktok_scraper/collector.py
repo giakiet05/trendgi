@@ -25,6 +25,9 @@ from tiktok_scraper.responses import (
 )
 from tiktok_scraper.timeouts import Deadline
 
+# Consecutive newest videos older than the cutoff after which a profile's feed is past the window.
+OLD_VIDEO_STREAK = 5
+
 
 def _collect(
     page: Page, settings: ScraperSettings, budget: Deadline, limit: int, *,
@@ -54,8 +57,13 @@ def _collect(
     page.on("request", capture.request_started)
     page.on("requestfinished", capture.request_finished)
     page.on("requestfailed", capture.request_finished)
-    def stream_references(references: list[tuple[str, str]]) -> None:
-        """Emit observed response items while browser discovery is still in progress."""
+    def stream_references(references: list[tuple[str, str]]) -> bool:
+        """Emit observed response items while browser discovery is still in progress.
+
+        Returns:
+            True once the newest observed links end in `OLD_VIDEO_STREAK` videos older than the cutoff;
+            pinned old videos sit at the top of a profile, so only a trailing run means the feed went past it.
+        """
 
         if capture.failure is not None:
             raise capture.failure
@@ -83,6 +91,12 @@ def _collect(
                 on_event(event, budget.expires_at)
         if on_batch is not None:
             on_batch()
+        streak = 0
+        for _, video_id in reversed(references):
+            if video_id not in skipped_old:
+                break
+            streak += 1
+        return cutoff is not None and streak >= OLD_VIDEO_STREAK
 
     try:
         try:

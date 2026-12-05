@@ -2,8 +2,12 @@
 
 import json
 import logging
+import threading
 import time
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Protocol
 from uuid import uuid7
@@ -19,6 +23,7 @@ from scraper_shared.api.enrichment import poll_transcripts, validate_image_stora
 from scraper_shared.batches import PollBatches
 from scraper_shared.control import PollCancelled, controlled_sleep
 from scraper_shared.diagnostics import failure_scope, log_failure
+from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
@@ -89,8 +94,14 @@ class YouTubeScraperService:
         sleep: Callable[[float], None] = time.sleep,
         archiver: MediaArchiver | None = None,
         transcript_factory: Callable[[], TranscriptEnricher] | None = None,
+        ledger: TargetLedger | None = None,
     ) -> None:
-        """Bind settings and dependencies; do not contact YouTube or Kafka during construction."""
+        """Bind settings and dependencies; do not contact YouTube or Kafka during construction.
+
+        Args:
+            ledger: Last completed poll per channel; known channels only re-read recent videos. None reads
+                the full `max_age_hours` window every time.
+        """
 
         self._settings = settings
         self._seeds = seeds
@@ -101,6 +112,7 @@ class YouTubeScraperService:
         self._logger = logger
         self._keywords = keywords or {}
         self._sleep = sleep
+        self._ledger = ledger or TargetLedger(None)
 
     @property
     def target_names(self) -> set[str]:
@@ -138,59 +150,114 @@ class YouTubeScraperService:
         poll_id = poll_id or str(uuid7())
         deadline = Deadline.after(settings.poll_timeout_seconds)
         transcripts = poll_transcripts(self._transcript_factory, enabled=settings.fetch_transcript if command is not None else None)
+        started_at = datetime.now(timezone.utc)
         log_event(self._logger, logging.INFO, "poll_started", source=Source.YOUTUBE, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
         failed = completed = 0
+        completed_names: list[str] = []
         fatal: YouTubeError | None = None
         archiver = self._archiver if command is None or settings.download_images else None
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
                               make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), failed, count, None, batches.counts.snapshot()))
+        # Channels are collected by several threads; events, batches and counters are shared under one lock.
+        lock = threading.RLock()
 
         def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:
             """Deduplicate observations, stream bounded batches, and retain optional diagnostics."""
 
-            if target_deadline is not None:
-                batches.target_deadline = target_deadline
-            events.setdefault(event["external_id"], event if output_root is not None else None)
-            batches.add(event)
+            with lock:
+                if target_deadline is not None:
+                    batches.target_deadline = target_deadline
+                events.setdefault(event["external_id"], event if output_root is not None else None)
+                batches.add(event)
 
-        try:
-            for index, name in enumerate(names):
-                deadline.remaining()
+        def flush() -> None:
+            """Flush the shared batch while no other thread is adding to it."""
+
+            with lock:
+                batches.flush()
+
+        # Set by the first fatal error or cancellation so queued channels are skipped instead of spending quota.
+        stop = threading.Event()
+
+        def is_target_failure(error: YouTubeError) -> bool:
+            """Tell whether an error fails only its own target (the poll continues)."""
+
+            return isinstance(error, TargetUnavailableError) or (isinstance(error, CrawlTimeoutError) and error.code == "TARGET_TIMEOUT")
+
+        def collect(index: int, name: str) -> tuple[str, list[RawPostEvent] | None, YouTubeError | None] | None:
+            """Collect one channel or keyword; target failures are returned, fatal ones too after stopping the rest.
+
+            Returns:
+                None when the poll was already stopping and the target was not started.
+            """
+
+            if stop.is_set():
+                return None
+            try:
                 if index and settings.delay_seconds:
                     controlled_sleep(deadline.timeout(settings.delay_seconds), self._sleep)
-                    deadline.remaining()
-                try:
-                    with failure_scope("youtube", "collection", poll_id=poll_id, target_id=name):
-                        found = (
-                            collect_keyword(client, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, transcripts=transcripts)
-                            if name in keywords else collect_seed(client, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, transcripts=transcripts)
-                        )
-                except YouTubeError as error:
+                deadline.remaining()
+                with failure_scope("youtube", "collection", poll_id=poll_id, target_id=name):
+                    if name in keywords:
+                        return name, collect_keyword(client, keywords[name], settings, poll_deadline=deadline, on_event=remember,
+                                                     on_batch=flush, transcripts=transcripts), None
+                    window = self._ledger.max_age_hours(name, settings.max_age_hours)
+                    if window != settings.max_age_hours:
+                        self._logger.info("target_window", extra={"source": Source.YOUTUBE, "poll_id": poll_id,
+                                                                  "target_id": name, "window_hours": window})
+                    return name, collect_seed(client, name, replace(settings, max_age_hours=window), poll_deadline=deadline,
+                                              on_event=remember, on_batch=flush, transcripts=transcripts), None
+            except YouTubeError as error:
+                if not is_target_failure(error):
+                    stop.set()
+                return name, None, error
+            except BaseException:
+                stop.set()
+                raise
+
+        pool = ThreadPoolExecutor(max_workers=max(1, min(settings.workers, len(names))), thread_name_prefix="youtube")
+        try:
+            # Each task runs in a copy of this context so poll control (pause/cancel) and diagnostics apply to it.
+            futures = [pool.submit(copy_context().run, collect, index, name) for index, name in enumerate(names)]
+            first_fatal: YouTubeError | None = None
+            for future in as_completed(futures):
+                outcome = future.result()
+                if outcome is None:
+                    continue
+                name, found, error = outcome
+                if error is not None:
                     for event in error.events:
                         validate_raw_post(event)
                         remember(event)
-                    if not isinstance(error, TargetUnavailableError) and not (
-                        isinstance(error, CrawlTimeoutError) and error.code == "TARGET_TIMEOUT"
-                    ):
-                        raise
+                    if not is_target_failure(error):
+                        # Channels already running still finish and count; the error is raised once they have.
+                        first_fatal = first_fatal or error
+                        continue
                     failed += 1
                     log_event(self._logger, logging.WARNING, "target_failed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events))
-                else:
-                    for event in found:
-                        validate_raw_post(event)
-                        remember(event)
-                    deadline.remaining()
-                    completed += 1
-                    log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found))
+                    continue
+                for event in found or []:
+                    validate_raw_post(event)
+                    remember(event)
+                deadline.remaining()
+                completed += 1
+                completed_names.append(name)
+                log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found or []))
+            if first_fatal is not None:
+                raise first_fatal
         except PollCancelled:
-            batches.flush()
+            pool.shutdown(wait=True, cancel_futures=True)
+            flush()
             raise
         except YouTubeError as error:
+            pool.shutdown(wait=True, cancel_futures=True)
             log_failure(error, source="youtube", stage="collection", poll_id=poll_id)
             fatal = error
             failed = len(names) - completed
             log_event(self._logger, logging.ERROR, "collection_failed", source=Source.YOUTUBE, poll_id=poll_id, error_code=error.code)
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
         batches.flush()
         status = HealthStatus.DOWN if not completed and not events else (
             HealthStatus.DEGRADED if failed or fatal or batches.degraded else HealthStatus.HEALTHY
@@ -208,6 +275,8 @@ class YouTubeScraperService:
         result = batches.finish(health,
                                 lambda count: PollResult(poll_id, status, len(names), failed, count, output_dir, batches.counts.snapshot()))
         acknowledged = result.items_published
+        # Recorded only after delivery: a channel whose videos failed to publish keeps its full window.
+        self._ledger.record([name for name in completed_names if name not in keywords], started_at)
         log_event(self._logger, logging.INFO if status is HealthStatus.HEALTHY else logging.WARNING, "poll_completed", source=Source.YOUTUBE, poll_id=poll_id, item_count=acknowledged, error_code=fatal.code if fatal else None)
         if fatal:
             fatal.outcome = result

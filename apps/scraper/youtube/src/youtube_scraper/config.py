@@ -27,7 +27,9 @@ class ScraperSettings:
     keyword_timeout_seconds: float = 300
     poll_timeout_seconds: float = 3600
     request_timeout_seconds: float = 30
-    delay_seconds: float = 1
+    delay_seconds: float = 0
+    # Channels collected at the same time; the API quota is per request, so this only changes wall time.
+    workers: int = 4
     search_order: str = "date"
     search_region: str = "VN"
     search_language: str = "vi"
@@ -78,7 +80,8 @@ def load_settings() -> ScraperSettings:
         keyword_timeout_seconds=float(_number("YOUTUBE_KEYWORD_TIMEOUT_SECONDS", "300", 0.1)),
         poll_timeout_seconds=float(_number("YOUTUBE_POLL_TIMEOUT_SECONDS", "3600", 0.1)),
         request_timeout_seconds=float(_number("YOUTUBE_REQUEST_TIMEOUT_SECONDS", "30", 0.1)),
-        delay_seconds=float(_number("YOUTUBE_DELAY_SECONDS", "1", 0)),
+        delay_seconds=float(_number("YOUTUBE_DELAY_SECONDS", "0", 0)),
+        workers=int(_number("YOUTUBE_WORKERS", "4", 1, integer=True)),
         search_order=order, search_region=region, search_language=language,
         kafka_bootstrap_servers=bootstrap, kafka_client_id=client_id,
         kafka_delivery_timeout_seconds=float(_number("KAFKA_DELIVERY_TIMEOUT_SECONDS", "30", 0.1)),

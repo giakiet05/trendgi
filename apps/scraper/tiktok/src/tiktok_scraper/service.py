@@ -6,7 +6,8 @@ import json
 import logging
 import time
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Protocol, TypeVar
 from uuid import uuid7
@@ -22,6 +23,7 @@ from scraper_shared.api.enrichment import poll_transcripts, validate_image_stora
 from scraper_shared.batches import PollBatches
 from scraper_shared.control import PollCancelled
 from scraper_shared.diagnostics import failure_scope, log_failure
+from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.outcomes import PollExecutionError
@@ -154,8 +156,14 @@ class TikTokScraperService:
         keywords: dict[str, str] | None = None,
         archiver: MediaArchiver | None = None,
         transcript_factory: Callable[[], TranscriptEnricher] | None = None,
+        ledger: TargetLedger | None = None,
     ) -> None:
-        """Bind runtime dependencies while keeping seed and keyword polls independent."""
+        """Bind runtime dependencies while keeping seed and keyword polls independent.
+
+        Args:
+            ledger: Last completed poll per profile; known profiles only re-read recent videos. None reads
+                the full `max_age_hours` window every time.
+        """
 
         self._settings = settings
         self._seeds = seeds
@@ -172,6 +180,7 @@ class TikTokScraperService:
         )
         self._sleep = sleep
         self._sampler = sampler
+        self._ledger = ledger or TargetLedger(None)
 
     @property
     def target_names(self) -> set[str]:
@@ -219,6 +228,7 @@ class TikTokScraperService:
             raise ValueError("TikTok poll identity must be a safe path component")
         deadline = Deadline.after(settings.poll_timeout_seconds)
         transcripts = poll_transcripts(self._transcript_factory, enabled=settings.fetch_transcript if command is not None else None)
+        started_at = datetime.now(timezone.utc)
         log_event(self._logger, logging.INFO, "poll_started", source=Source.TIKTOK, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
         failed = 0
@@ -284,13 +294,18 @@ class TikTokScraperService:
                     save_report()
                     error: BrowserError | None = None
                     try:
-                        found = (
-                            collect_keyword(controller.page, keywords[name], settings, poll_deadline=deadline,
-                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush, transcripts=transcripts, poll_id=poll_id)
-                            if name in keywords else
-                            collect_profile(controller.page, name, settings, poll_deadline=deadline,
-                                            sampler=self._sampler, on_event=observe, on_batch=batches.flush, transcripts=transcripts, poll_id=poll_id)
-                        )
+                        if name in keywords:
+                            found = collect_keyword(controller.page, keywords[name], settings, poll_deadline=deadline,
+                                                    sampler=self._sampler, on_event=observe, on_batch=batches.flush,
+                                                    transcripts=transcripts, poll_id=poll_id)
+                        else:
+                            window = self._ledger.max_age_hours(name, settings.max_age_hours)
+                            if window != settings.max_age_hours:
+                                self._logger.info("target_window", extra={"source": Source.TIKTOK, "poll_id": poll_id,
+                                                                          "target_id": name, "window_hours": window})
+                            found = collect_profile(controller.page, name, replace(settings, max_age_hours=window),
+                                                    poll_deadline=deadline, sampler=self._sampler, on_event=observe,
+                                                    on_batch=batches.flush, transcripts=transcripts, poll_id=poll_id)
                         for event in found:
                             validate_raw_post(event)
                             observe(event)
@@ -412,6 +427,9 @@ class TikTokScraperService:
         result = batches.finish(health,
                                 lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
         acknowledged = result.items_published
+        # Recorded only after delivery: a profile whose videos failed to publish keeps its full window.
+        self._ledger.record([name for name, entry in report.items() if entry["state"] == "COMPLETE" and name not in keywords],
+                            started_at)
         log_event(
             self._logger, logging.INFO if health_status is HealthStatus.HEALTHY else logging.WARNING,
             "poll_completed", source=Source.TIKTOK, poll_id=poll_id,

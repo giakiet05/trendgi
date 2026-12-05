@@ -10,6 +10,7 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from scraper_shared.api.commands import runtime_defaults
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
+from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import configure_logging, log_event
 from scraper_shared.media import archive_from_environment
 from trend_contracts import Source
@@ -33,6 +34,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
     ))
     service = TikTokScraperService(
         settings, {}, publisher, logger, archiver=archive_from_environment(configured=True), transcript_factory=transcript_factory,
+        ledger=TargetLedger.from_environment(),
     )
     manager = None
     try:

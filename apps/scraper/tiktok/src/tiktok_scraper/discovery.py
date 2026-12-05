@@ -58,10 +58,14 @@ def discover_links(
     page: Page, settings: ScraperSettings, budget: Deadline, limit: int, *,
     username: str | None = None, query: str | None = None,
     sampler: DelaySampler = random_between,
-    on_references: Callable[[list[tuple[str, str]]], None] | None = None,
+    on_references: Callable[[list[tuple[str, str]]], bool | None] | None = None,
     response_check: Callable[[], None] | None = None,
 ) -> list[tuple[str, str]]:
-    """Return capped profile/search links or raise an explicit blocked/unobserved outcome."""
+    """Return capped profile/search links or raise an explicit blocked/unobserved outcome.
+
+    `on_references` receives the links observed so far after each scroll; returning True stops discovery
+    (the caller has seen enough, e.g. a run of videos older than the age cutoff).
+    """
 
     if (username is None) == (query is None):
         raise ValueError("Exactly one TikTok profile or keyword is required")
@@ -86,8 +90,7 @@ def discover_links(
             observed.setdefault(reference[1], reference)
             if len(observed) >= limit:
                 break
-        if on_references is not None:
-            on_references(list(observed.values()))
+        enough = bool(on_references(list(observed.values()))) if on_references is not None else False
         if query is not None and page_has_empty_results(page, query, budget.timeout(settings.browser_timeout_seconds)):
             budget.wait(page, settings.empty_confirm_seconds)
             check_page_access(page, settings, budget)
@@ -102,7 +105,7 @@ def discover_links(
                     )
         idle = idle + 1 if len(observed) == previous else 0
         budget.remaining()
-        reason = "ITEM_LIMIT_REACHED" if len(observed) >= limit else "MAX_SCROLLS" if scroll == settings.max_scrolls else "NO_NEW_LINKS_OBSERVED" if idle >= settings.no_progress_checks else None
+        reason = "ITEM_LIMIT_REACHED" if len(observed) >= limit else "OLDER_THAN_CUTOFF" if enough else "MAX_SCROLLS" if scroll == settings.max_scrolls else "NO_NEW_LINKS_OBSERVED" if idle >= settings.no_progress_checks else None
         if reason:
             log_event(logger, logging.INFO, "discovery_stopped", source=Source.TIKTOK, target_id=target, item_count=len(observed), error_code=reason)
             break

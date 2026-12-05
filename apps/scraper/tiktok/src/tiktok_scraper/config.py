@@ -36,12 +36,12 @@ class ScraperSettings:
     keyword_timeout_seconds: float = 300
     poll_timeout_seconds: float = 3600
     browser_timeout_seconds: float = 30
-    initial_wait_min_seconds: float = 3
-    initial_wait_max_seconds: float = 7
-    scroll_wait_min_seconds: float = 1.5
-    scroll_wait_max_seconds: float = 4
-    target_delay_min_seconds: float = 10
-    target_delay_max_seconds: float = 30
+    initial_wait_min_seconds: float = 1.5
+    initial_wait_max_seconds: float = 3
+    scroll_wait_min_seconds: float = 1
+    scroll_wait_max_seconds: float = 2
+    target_delay_min_seconds: float = 3
+    target_delay_max_seconds: float = 8
     scroll_delta_min: int = 700
     scroll_delta_max: int = 1400
     no_progress_checks: int = 6
@@ -58,7 +58,7 @@ class ScraperSettings:
     captcha_api_key: str = field(default="", repr=False)
     captcha_max_attempts: int = 3
     captcha_api_timeout_seconds: float = 20
-    pacing_enabled: bool = True
+    pacing_enabled: bool = False
     pause_min_seconds: float = 30
     pause_max_seconds: float = 60
     pacing_scroll_wait_min_seconds: float = 3
@@ -68,7 +68,7 @@ class ScraperSettings:
     batch_pause_min_seconds: float = 180
     batch_pause_max_seconds: float = 300
     recycle_tabs: bool = True
-    browsing_enabled: bool = True
+    browsing_enabled: bool = False
     browsing_action_min: int = 1
     browsing_action_max: int = 2
     browsing_scroll_min: int = 1
@@ -76,8 +76,8 @@ class ScraperSettings:
     browsing_wait_min_seconds: float = 3
     browsing_wait_max_seconds: float = 8
     browsing_budget_seconds: float = 45
-    challenge_pause_min_seconds: float = 60
-    challenge_pause_max_seconds: float = 120
+    challenge_pause_min_seconds: float = 20
+    challenge_pause_max_seconds: float = 40
     recovery_pause_min_seconds: float = 300
     recovery_pause_max_seconds: float = 600
     empty_target_threshold: int = 3
@@ -203,9 +203,9 @@ def load_settings() -> ScraperSettings:
         ("seed_limit", "100", 1, True), ("keyword_limit", "100", 1, True), ("max_age_hours", "168", 0, True),
         ("seed_timeout_seconds", "180", 0.1, False), ("keyword_timeout_seconds", "300", 0.1, False),
         ("poll_timeout_seconds", "3600", 0.1, False), ("browser_timeout_seconds", "30", 0.1, False),
-        ("initial_wait_min_seconds", "3", 0, False), ("initial_wait_max_seconds", "7", 0, False),
-        ("scroll_wait_min_seconds", "1.5", 0.01, False), ("scroll_wait_max_seconds", "4", 0.01, False),
-        ("target_delay_min_seconds", "10", 0, False), ("target_delay_max_seconds", "30", 0, False),
+        ("initial_wait_min_seconds", "1.5", 0, False), ("initial_wait_max_seconds", "3", 0, False),
+        ("scroll_wait_min_seconds", "1", 0.01, False), ("scroll_wait_max_seconds", "2", 0.01, False),
+        ("target_delay_min_seconds", "3", 0, False), ("target_delay_max_seconds", "8", 0, False),
         ("scroll_delta_min", "700", 1, True), ("scroll_delta_max", "1400", 1, True),
         ("no_progress_checks", "6", 1, True), ("max_scrolls", "200", 0, True),
         ("challenge_wait_seconds", "0", 0, False), ("session_setup_timeout_seconds", "300", 0.1, False),
@@ -217,7 +217,7 @@ def load_settings() -> ScraperSettings:
         ("browsing_scroll_min", "1", 0, True), ("browsing_scroll_max", "3", 0, True),
         ("browsing_wait_min_seconds", "3", 0, False), ("browsing_wait_max_seconds", "8", 0, False),
         ("browsing_budget_seconds", "45", 0.1, False),
-        ("challenge_pause_min_seconds", "60", 0, False), ("challenge_pause_max_seconds", "120", 0, False),
+        ("challenge_pause_min_seconds", "20", 0, False), ("challenge_pause_max_seconds", "40", 0, False),
         ("recovery_pause_min_seconds", "300", 0, False), ("recovery_pause_max_seconds", "600", 0, False),
         ("empty_target_threshold", "3", 1, True), ("empty_confirm_seconds", "1", 0.1, False),
         ("captcha_max_attempts", "3", 1, True), ("captcha_api_timeout_seconds", "20", 0.1, False),
@@ -247,9 +247,9 @@ def load_settings() -> ScraperSettings:
         headless=headless == "true", disable_gpu=disable_gpu == "true", **numeric,
         browser_engine=browser_engine, browser_channel=browser_channel, timezone_id=timezone_id,
         captcha_solver=captcha_solver, captcha_api_url=captcha_api_url, captcha_api_key=captcha_api_key,
-        pacing_enabled=_boolean("TIKTOK_PACING_ENABLED", True),
+        pacing_enabled=_boolean("TIKTOK_PACING_ENABLED", False),
         recycle_tabs=_boolean("TIKTOK_RECYCLE_TABS", True),
-        browsing_enabled=_boolean("TIKTOK_BROWSING_ENABLED", True),
+        browsing_enabled=_boolean("TIKTOK_BROWSING_ENABLED", False),
         report_root=Path(os.getenv("TIKTOK_REPORT_ROOT", "/app/tmp")),
         kafka_bootstrap_servers=bootstrap, kafka_client_id=client_id,
         kafka_delivery_timeout_seconds=float(_number("KAFKA_DELIVERY_TIMEOUT_SECONDS", "30", 0.1)),

@@ -156,8 +156,8 @@ class FeedPublicationTests(unittest.TestCase):
         self.assertEqual(len(self.publisher.batches), 1)
 
     def test_pause_and_cancel_drain_inflight_feeds_without_republication(self) -> None:
-        """Pause waits for both workers; cancelling it skips the next wave and health."""
-        urls = [f"https://example.com/feed/{index}" for index in range(3)]
+        """Pause stops new feeds while in-flight ones finish; cancel skips unstarted feeds and health."""
+        urls = [f"https://example.com/feed/{index}" for index in range(5)]
         control = PollControl()
         control.start()
         entered, release, first_ack = threading.Event(), threading.Event(), threading.Event()
@@ -166,10 +166,11 @@ class FeedPublicationTests(unittest.TestCase):
         calls, errors = [], []
 
         def collect(_publisher, url, *_args):
-            """Block the second worker while the first completed feed is published."""
+            """Let the first feed finish; hold every later feed until the test releases them."""
             calls.append(url)
-            if url == urls[1]:
-                entered.set()
+            if url != urls[0]:
+                if url == urls[1]:
+                    entered.set()
                 if not release.wait(5):
                     raise RuntimeError("test did not release in-flight feed")
             return FeedResult(url, 1, [article(url.rsplit("/", 1)[1], url)])
@@ -197,8 +198,9 @@ class FeedPublicationTests(unittest.TestCase):
                 release.set()
                 with control.condition:
                     self.assertTrue(control.condition.wait_for(lambda: control.state == "PAUSED", timeout=3))
+                    # The window refilled once after the first feed: feeds 0, 1 and 2 started, 3 and 4 never.
                     self.assertEqual(len(self.publisher.raw), 2)
-                    self.assertEqual(len(calls), 2)
+                    self.assertEqual(len(calls), 3)
                     control.request("cancel", 2)
             finally:
                 release.set()
@@ -208,5 +210,6 @@ class FeedPublicationTests(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertEqual(len(errors), 1)
         self.assertIsInstance(errors[0], PollCancelled)
-        self.assertEqual(len(self.publisher.batches), 2)
+        self.assertEqual(len(self.publisher.batches), 3)
+        self.assertEqual(calls, urls[:3])
         self.assertEqual(self.publisher.health, [])
