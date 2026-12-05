@@ -354,9 +354,35 @@ class TikTokScraperService:
                     suspicious = not seen and error.code not in {"HTTP_404", "HTTP_410"}
                     return False, suspicious
 
+            search_blocked = False
+
+            def block_search() -> None:
+                """Stop searching for the rest of the poll after recovery failed; profiles keep running.
+
+                A blocked search used to end the whole poll (SEARCH_RESULTS_UNVERIFIED) even when every profile
+                had been collected; with profiles in the poll the remaining keywords now fail on their own. A
+                keyword-only poll still ends with SEARCH_RESULTS_UNVERIFIED.
+                """
+
+                nonlocal search_blocked
+                if all(name in keywords for name in names):
+                    # Nothing but searches left to run: the poll itself is unverified.
+                    raise SearchResultsUnverifiedError("TikTok search could not be verified after recovery")
+                search_blocked = True
+                log_event(self._logger, logging.WARNING, "search_blocked", source=Source.TIKTOK, poll_id=poll_id,
+                          error_code="SEARCH_RESULTS_UNVERIFIED")
+
             try:
                 save_report()
                 for name in names:
+                    if search_blocked and name in keywords:
+                        report[name]["state"] = "FAILED"
+                        report[name]["attempts"].append({"started_at": utc_now(), "finished_at": utc_now(),
+                                                         "error_code": "SEARCH_RESULTS_UNVERIFIED", "item_count": 0})
+                        save_report()
+                        log_event(self._logger, logging.WARNING, "target_failed", source=Source.TIKTOK, poll_id=poll_id,
+                                  target_id=name, error_code="SEARCH_RESULTS_UNVERIFIED", item_count=0)
+                        continue
                     _, suspicious = attempt(name)
                     if suspicious:
                         consecutive.append(name)
@@ -364,7 +390,9 @@ class TikTokScraperService:
                         consecutive.clear()
                     if len(consecutive) >= settings.empty_target_threshold:
                         if recovery_used:
-                            raise SearchResultsUnverifiedError("TikTok search became unverified again after recovery")
+                            block_search()
+                            consecutive.clear()
+                            continue
                         recovery_used = True
                         controller.pause(sample_between(settings.recovery_pause_min_seconds,
                                          settings.recovery_pause_max_seconds, self._sampler), "SEARCH_RESULTS_UNVERIFIED")
@@ -373,7 +401,9 @@ class TikTokScraperService:
                         for index, suspect in enumerate(suspects):
                             success, suspicious = attempt(suspect, retry=True)
                             if index == 0 and not success:
-                                raise SearchResultsUnverifiedError("TikTok search could not be verified after recovery")
+                                block_search()
+                                consecutive.clear()
+                                break
                             if suspicious:
                                 consecutive.append(suspect)
                             else:

@@ -15,7 +15,7 @@ from tiktok_scraper.diagnostics import log_browser_failure
 from tiktok_scraper.discovery import discover_links
 from tiktok_scraper.engine import PlaywrightError, PlaywrightTimeoutError
 from tiktok_scraper.errors import BrowserError, TargetUnavailableError
-from tiktok_scraper.pacing import DelaySampler, random_between
+from tiktok_scraper.pacing import DelaySampler, random_between, sample_between
 from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.responses import (
     GENERAL_SEARCH_ITEMS_PATH,
@@ -27,6 +27,11 @@ from tiktok_scraper.timeouts import Deadline
 
 # Consecutive newest videos older than the cutoff after which a profile's feed is past the window.
 OLD_VIDEO_STREAK = 5
+# Share of discovered links without response details from which a target fails as DETAILS_INCOMPLETE.
+MISSING_DETAILS_SHARE = 0.2
+# Extra attempts of a keyword search answered with TikTok's soft-block error page, and the wait before each.
+SOFT_BLOCK_RETRIES = 2
+SOFT_BLOCK_WAIT_SECONDS = (5.0, 10.0)
 
 
 def _collect(
@@ -142,7 +147,12 @@ def _collect(
         if on_batch is not None:
             on_batch()
         budget.remaining()
-        if failures or (capture.last_response_invalid and events):
+        # The last links before the item limit are often rendered before their response is captured; a few
+        # missing details are logged, and only a larger share (a broken response or parser) fails the target.
+        if failures and events and failures < MISSING_DETAILS_SHARE * len(references):
+            log_event(logger, logging.WARNING, "details_partial", source=Source.TIKTOK, target_id=target, item_count=failures,
+                      error_code="DETAILS_INCOMPLETE")
+        elif failures or (capture.last_response_invalid and events):
             raise TargetUnavailableError("Some discovered TikTok videos had no valid response item", code="DETAILS_INCOMPLETE")
         if not events and not skipped_old:
             raise TargetUnavailableError("TikTok exposed no parseable video data",
@@ -150,6 +160,9 @@ def _collect(
     except BrowserError as error:
         log_browser_failure(page, settings, error, operation="collect_profile" if username else "collect_keyword",
                             target=target, poll_id=poll_id, response=capture.summary())
+        # TikTok's soft block: the page shows a server error and the search response is invalid, with no
+        # challenge yet. Reopening the search usually brings the challenge (which the solver clears) or results.
+        error.soft_blocked = bool(query is not None and not events and capture.invalid_response_count)
         if error.code == "EMPTY_RESULTS_OBSERVED" and capture.items:
             error = TargetUnavailableError("TikTok search state contradicted its item response", code="RESULTS_STATE_INCONSISTENT")
         error.events = list(events.values())
@@ -202,7 +215,24 @@ def collect_keyword(
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None, poll_id: str | None = None,
 ) -> list[RawPostEvent]:
-    """Collect one query using an independent ceiling and the earlier keyword/poll deadline."""
+    """Collect one query using an independent ceiling and the earlier keyword/poll deadline.
+
+    A search answered with TikTok's soft-block error page (invalid response, no videos, no challenge yet) is
+    opened again up to `SOFT_BLOCK_RETRIES` times after a short wait; the reopened page either shows results
+    or the challenge that `check_page_access` hands to the solver.
+    """
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
-    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts, poll_id=poll_id)
+    logger = logging.getLogger("scraper.tiktok")
+    retries = 0
+    while True:
+        try:
+            return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event,
+                            on_batch=on_batch, transcripts=transcripts, poll_id=poll_id)
+        except BrowserError as error:
+            if not getattr(error, "soft_blocked", False) or retries >= SOFT_BLOCK_RETRIES:
+                raise
+            retries += 1
+            log_event(logger, logging.WARNING, "search_soft_blocked", source=Source.TIKTOK, poll_id=poll_id,
+                      target_id=f"keyword:{query}", error_code=error.code)
+            budget.wait(page, sample_between(*SOFT_BLOCK_WAIT_SECONDS, sampler))
