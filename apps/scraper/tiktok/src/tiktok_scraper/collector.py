@@ -13,7 +13,7 @@ from trend_contracts import RawPostEvent, Source
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.diagnostics import log_browser_failure
 from tiktok_scraper.discovery import discover_links
-from tiktok_scraper.engine import PlaywrightError
+from tiktok_scraper.engine import PlaywrightError, PlaywrightTimeoutError
 from tiktok_scraper.errors import BrowserError, TargetUnavailableError
 from tiktok_scraper.pacing import DelaySampler, random_between
 from tiktok_scraper.parser import utc_now, video_event
@@ -146,7 +146,11 @@ def _collect(
         except BrowserError as error:
             public_error = error
         else:
-            public_error = BrowserError("TikTok collection browser operation failed")
+            public_error = (
+                TargetUnavailableError("TikTok browser operation exceeded its configured timeout", code="BROWSER_OPERATION_TIMEOUT")
+                if isinstance(failure, PlaywrightTimeoutError)
+                else BrowserError("TikTok collection browser operation failed")
+            )
         # Probe only after deciding the original outcome: a diagnostic timeout
         # must not turn a browser failure into an expired target/poll budget.
         log_browser_failure(page, settings, failure, operation="collect_profile" if username else "collect_keyword",

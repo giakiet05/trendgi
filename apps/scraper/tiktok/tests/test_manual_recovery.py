@@ -4,9 +4,10 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
+from patchright.sync_api import TimeoutError as PlaywrightTimeoutError
 from scraper_shared.control import PollCancelled, PollControl
 from test_browser_discovery import fake_page
-from tiktok_scraper.browser import check_page_access
+from tiktok_scraper.browser import check_page_access, wait_for_manual_verification
 from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.errors import ChallengeRequiredError, CrawlTimeoutError
 from tiktok_scraper.timeouts import Deadline
@@ -92,6 +93,47 @@ class ManualRecoveryTests(unittest.TestCase):
                     check_page_access(self.page, self.settings, Deadline.after(1, code))
                 self.assertEqual(raised.exception.code, code)
                 self.assertEqual(self.now, 1)
+
+    def test_observation_timeout_at_manual_deadline_requires_verification(self) -> None:
+        """Retain the actionable challenge code when the final DOM read times out."""
+
+        def observe(_page, timeout: float) -> bool:
+            """Simulate a blocked DOM read that consumes its bounded timeout."""
+
+            self.advance_milliseconds(timeout * 1000)
+            raise PlaywrightTimeoutError("Locator.inner_text: Timeout 0.125ms exceeded. private-sentinel")
+
+        with patch("tiktok_scraper.browser.page_has_challenge", side_effect=observe):
+            with self.assertLogs("scraper.tiktok", "WARNING") as logs, self.assertRaises(ChallengeRequiredError):
+                wait_for_manual_verification(self.page, self.settings, Deadline.after(30), until=5)
+        self.assertEqual(self.now, 5)
+        self.assertNotIn("manual_verification_completed", [record.getMessage() for record in logs.records])
+        self.assertNotIn("private-sentinel", str([getattr(record, "failure_diagnostic", None) for record in logs.records]))
+
+    def test_observation_timeout_keeps_target_and_poll_deadline_precedence(self) -> None:
+        """A stalled manual observation must not hide the earlier collection deadline."""
+
+        def observe(_page, timeout: float) -> bool:
+            """Simulate an unresponsive DOM throughout the bounded manual wait."""
+
+            self.advance_milliseconds(timeout * 1000)
+            raise PlaywrightTimeoutError("Locator.inner_text: Timeout 1000ms exceeded")
+
+        for code in ["TARGET_TIMEOUT", "POLL_TIMEOUT"]:
+            self.now = 0
+            self.page.bring_to_front.reset_mock()
+            with self.subTest(code=code), patch("tiktok_scraper.browser.page_has_challenge", side_effect=observe), self.assertRaises(CrawlTimeoutError) as raised:
+                wait_for_manual_verification(self.page, self.settings, Deadline.after(1, code), until=5)
+            self.assertEqual(raised.exception.code, code)
+
+    def test_observation_timeout_does_not_confirm_external_completion(self) -> None:
+        """Retry an unavailable observation and complete only after a successful clear read."""
+
+        with patch("tiktok_scraper.browser.page_has_challenge", side_effect=[PlaywrightTimeoutError("timeout"), False]), \
+                self.assertLogs("scraper.tiktok", "INFO") as logs:
+            wait_for_manual_verification(self.page, self.settings, Deadline.after(30), until=5)
+        self.assertEqual([record.getMessage() for record in logs.records].count("manual_verification_completed"), 1)
+        self.assertEqual(self.now, 0.5)
 
     def test_expired_shared_deadline_does_not_start_another_wait(self) -> None:
         """Do not grant a fresh manual window after the cooldown consumes it."""

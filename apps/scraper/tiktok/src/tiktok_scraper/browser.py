@@ -148,7 +148,16 @@ def wait_for_manual_verification(page: Page, settings: ScraperSettings, budget: 
         remaining = until - time.monotonic()
         if remaining <= 0:
             raise ChallengeRequiredError("TikTok verification was not completed within its wait budget")
-        if not page_has_challenge(page, min(remaining, budget.timeout(settings.browser_timeout_seconds))):
+        try:
+            pending = page_has_challenge(page, min(remaining, budget.timeout(settings.browser_timeout_seconds)))
+        except PlaywrightTimeoutError as error:
+            # A stalled observation cannot confirm that external verification succeeded.
+            log_failure(error, source="tiktok", stage="manual_verification", page=page)
+            budget.remaining()
+            if time.monotonic() >= until:
+                raise ChallengeRequiredError("TikTok verification was not completed within its wait budget") from None
+            pending = True
+        if not pending:
             log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "manual_verification_completed", source=Source.TIKTOK)
             return
         budget.wait(page, min(0.5, max(0.001, until - time.monotonic())))

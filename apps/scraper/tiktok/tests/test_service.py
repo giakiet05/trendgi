@@ -265,6 +265,19 @@ class ServiceTests(unittest.TestCase):
 
     @patch("tiktok_scraper.service.collect_keyword")
     @patch("tiktok_scraper.service.collect_profile")
+    def test_partial_operation_timeout_keeps_data_and_runs_next_target(self, profile: MagicMock, keyword: MagicMock) -> None:
+        """A DOM timeout stays target-local and retains confirmed observations."""
+
+        error = TargetUnavailableError("Browser operation timed out", code="BROWSER_OPERATION_TIMEOUT")
+        error.events = [self.event]
+        profile.side_effect = error
+        keyword.return_value = [self.event]
+        result = self.service.run_poll()
+        self.assertEqual((result.status, result.targets_failed, result.items_published), ("DEGRADED", 1, 1))
+        keyword.assert_called_once()
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    @patch("tiktok_scraper.service.collect_profile")
     def test_partial_target_timeout_keeps_data_and_runs_next_target(self, profile: MagicMock, keyword: MagicMock) -> None:
         """Mark partial collection DEGRADED without discarding observed records."""
 

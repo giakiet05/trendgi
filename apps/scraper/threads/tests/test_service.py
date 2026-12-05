@@ -17,6 +17,7 @@ from test_parser import sample_card
 from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import (
     AuthRequiredError,
+    BrowserOperationTimeoutError,
     ChallengeRequiredError,
     CrawlTimeoutError,
     RateLimitedError,
@@ -286,6 +287,18 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(result.status, HealthStatus.DEGRADED)
         self.assertEqual(result.items_published, 1)
         self.assertEqual(result.targets_failed, 1)
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_operation_timeout_preserves_partial_data_and_continues(self, collect) -> None:
+        """Retain one target's observations and collect the next target after a DOM timeout."""
+
+        error = BrowserOperationTimeoutError()
+        error.events = [card_event(sample_card(), "example", {})]
+        collect.side_effect = [error, [card_event(sample_card("other", "other"), "other", {})]]
+        result = self.service.run_poll()
+        self.assertEqual(result.status, HealthStatus.DEGRADED)
+        self.assertEqual((result.items_published, result.targets_failed), (2, 1))
+        self.assertEqual(collect.call_count, 2)
 
     @patch("threads_scraper.service.collect_profile")
     def test_target_timeout_preserves_partial_data_and_continues(self, collect) -> None:
