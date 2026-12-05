@@ -1,0 +1,160 @@
+package publication
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func ptr[T any](value T) *T { return &value }
+
+func TestVisible(t *testing.T) {
+	rules := DefaultRules()
+	hideRules := rules
+	hideRules.HighRisk = HighRiskHide
+	noArchive := rules
+	noArchive.ArchiveEnabled = false
+	base := Facts{Category: "EVENT", Mode: ModeAuto, Items: 50}
+	with := func(change func(*Facts)) Facts { facts := base; change(&facts); return facts }
+	cases := []struct {
+		name   string
+		facts  Facts
+		rules  Rules
+		want   Placement
+		reason string
+	}{
+		{"auto above threshold is ranked", base, rules, PlacementRanked, "rules"},
+		{"general topics rank too", with(func(f *Facts) { f.Category = "GENERAL" }), rules, PlacementRanked, "rules"},
+		{"noise never shows", with(func(f *Facts) { f.Category = "NOISE"; f.Mode = ModeApproved }), rules, PlacementHidden, "noise"},
+		{"unanalyzed never shows", with(func(f *Facts) { f.Category = "UNANALYZED" }), rules, PlacementHidden, "unanalyzed"},
+		{"hidden in admin wins over approval", with(func(f *Facts) { f.Hidden = true; f.Mode = ModeApproved }), rules, PlacementHidden, "hidden_in_admin"},
+		{"absorbed topic is hidden", with(func(f *Facts) { f.Absorbed = true }), rules, PlacementHidden, "absorbed"},
+		{"admin hide", with(func(f *Facts) { f.Mode = ModeHidden }), rules, PlacementHidden, "hidden_by_admin"},
+		{"approval beats drama and risk", with(func(f *Facts) { f.Mode = ModeApproved; f.Domain = ptr(DomainDrama); f.OpenTrendRisk = ptr("HIGH"); f.Items = 0 }), rules, PlacementRanked, "approved"},
+		{"drama always waits", with(func(f *Facts) { f.Domain = ptr(DomainDrama); f.OpenTrendRisk = ptr("LOW") }), rules, PlacementPending, "drama_review"},
+		{"high risk waits", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), rules, PlacementPending, "high_risk_review"},
+		{"high risk hidden when policy says so", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), hideRules, PlacementHidden, "high_risk_auto_hidden"},
+		{"medium risk follows rules", with(func(f *Facts) { f.OpenTrendRisk = ptr("MEDIUM") }), rules, PlacementRanked, "rules"},
+		{"exactly the threshold ranks", with(func(f *Facts) { f.Items = rules.MinItems }), rules, PlacementRanked, "rules"},
+		{"below threshold with trend goes to archive", with(func(f *Facts) { f.Items = 3; f.HadTrend = true }), rules, PlacementArchiveOnly, "below_min_items"},
+		{"below threshold without archive", with(func(f *Facts) { f.Items = 3; f.HadTrend = true }), noArchive, PlacementHidden, "below_min_items"},
+		{"below threshold without trend", with(func(f *Facts) { f.Items = 3 }), rules, PlacementHidden, "below_min_items"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Visible(tc.facts, tc.rules)
+			if got.Placement != tc.want || got.Reason != tc.reason {
+				t.Fatalf("Visible() = %+v, want %s/%s", got, tc.want, tc.reason)
+			}
+		})
+	}
+}
+
+func TestRankHot(t *testing.T) {
+	entries := RankHot(map[string]int64{"a": 10, "b": 30, "c": 10, "d": 0, "e": 5}, map[string]int64{"a": 40, "b": 20, "e": 1})
+	ids := []string{}
+	for _, e := range entries {
+		ids = append(ids, e.TopicID)
+	}
+	if !slices.Equal(ids, []string{"b", "a", "c", "e"}) {
+		t.Fatalf("order = %v, want b a c e (ties by id, zero items dropped)", ids)
+	}
+	if entries[0].Rank != 1 || entries[0].PreviousRank == nil || *entries[0].PreviousRank != 2 {
+		t.Fatalf("b = %+v, want rank 1 from 2", entries[0])
+	}
+	if entries[1].PreviousRank == nil || *entries[1].PreviousRank != 1 {
+		t.Fatalf("a previous rank = %v, want 1", entries[1].PreviousRank)
+	}
+	if entries[2].PreviousRank != nil {
+		t.Fatalf("c is new, previous rank = %v", *entries[2].PreviousRank)
+	}
+	if got := RankHot(map[string]int64{"x": 2}, nil); len(got) != 1 || got[0].PreviousRank != nil {
+		t.Fatalf("single evaluation = %+v", got)
+	}
+	if got := RankHot(map[string]int64{}, nil); len(got) != 0 {
+		t.Fatalf("empty = %+v", got)
+	}
+}
+
+func TestSlugAndShortID(t *testing.T) {
+	cases := map[string]string{
+		"Giá vàng nhẫn lập đỉnh":         "gia-vang-nhan-lap-dinh",
+		"Mưa lớn gây ngập TP.HCM":        "mua-lon-gay-ngap-tp-hcm",
+		"Đội tuyển Việt Nam – U23 (2026)": "doi-tuyen-viet-nam-u23-2026",
+		"  ***  ":                        "chu-de",
+		"ẢNH THẺ THẬP NIÊN 90":           "anh-the-thap-nien-90",
+	}
+	for name, want := range cases {
+		if got := Slug(name); got != want {
+			t.Errorf("Slug(%q) = %q, want %q", name, got, want)
+		}
+	}
+	if got := len(Slug(strings.Repeat("a b c ", 1) + "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v w x y z")); got > MaxSlugRunes+1 {
+		t.Errorf("slug length %d exceeds %d", got, MaxSlugRunes)
+	}
+	if got := ShortID("1A2B3C4D-5e6f-7a8b-9c0d-0e1f2a3b4c5d"); got != "1a2b3c4d" {
+		t.Errorf("ShortID = %q", got)
+	}
+	if !ValidShortID("1a2b3c4d") || ValidShortID("1a2b3c4") || ValidShortID("1a2b3c4z") || ValidShortID("../etc/x") {
+		t.Error("ValidShortID accepts or rejects the wrong values")
+	}
+}
+
+func TestPublicChannel(t *testing.T) {
+	minFollowers := int64(100_000)
+	if got := PublicChannel("news", "https://www.vnexpress.net/a.html", nil, nil, minFollowers); got != "vnexpress.net" {
+		t.Errorf("news = %q", got)
+	}
+	if got := PublicChannel("tiktok", "https://tiktok.com/x", ptr("Kênh lớn"), ptr(int64(250_000)), minFollowers); got != "Kênh lớn" {
+		t.Errorf("large channel = %q", got)
+	}
+	for _, followers := range []*int64{nil, ptr(int64(99_999))} {
+		if got := PublicChannel("facebook", "https://facebook.com/x", ptr("Nguyễn Văn A"), followers, minFollowers); got != "tài khoản công khai" {
+			t.Errorf("small or unknown account = %q", got)
+		}
+	}
+}
+
+func TestInteractionsAndEntities(t *testing.T) {
+	if Interactions(nil, nil) != nil {
+		t.Error("missing metrics must stay unknown, not zero")
+	}
+	if got := Interactions(ptr(int64(5)), nil, ptr(int64(2)), ptr(int64(0))); got == nil || *got != 7 {
+		t.Errorf("Interactions = %v", got)
+	}
+	kept := PublicEntities([]string{"TP.HCM", "Nguyễn Văn A", " Bình Thạnh ", ""}, "Mưa lớn gây ngập TP.HCM", []string{"Ngập sâu ở Bình Thạnh"})
+	if !slices.Equal(kept, []string{"TP.HCM", "Bình Thạnh"}) {
+		t.Errorf("PublicEntities = %v", kept)
+	}
+}
+
+func TestRulesValidate(t *testing.T) {
+	if err := DefaultRules().Validate(); err != nil {
+		t.Fatalf("defaults invalid: %v", err)
+	}
+	for _, rules := range []Rules{{MinItems: -1, HighRisk: HighRiskQueue}, {MinItems: 1, HighRisk: "MAYBE"}, {MinItems: 1, HighRisk: HighRiskHide, ChannelNameMinFollowers: -5}} {
+		if err := rules.Validate(); !errors.Is(err, ErrInvalidRules) {
+			t.Errorf("Validate(%+v) = %v, want ErrInvalidRules", rules, err)
+		}
+	}
+}
+
+func TestTopicRecordCategoryAndName(t *testing.T) {
+	topic := TopicRecord{Name: "vàng, giá"}
+	if topic.Category() != "UNANALYZED" || topic.DisplayName() != "vàng, giá" {
+		t.Fatalf("unanalyzed topic = %s / %s", topic.Category(), topic.DisplayName())
+	}
+	topic.Scope, topic.AnalysisName = ptr("EVENT"), ptr("Giá vàng tăng")
+	if topic.Category() != "EVENT" || topic.DisplayName() != "Giá vàng tăng" {
+		t.Fatalf("analyzed topic = %s / %s", topic.Category(), topic.DisplayName())
+	}
+	topic.NameOverride, topic.CategoryOverride = ptr("Giá vàng nhẫn lập đỉnh"), ptr("GENERAL")
+	if topic.Category() != "GENERAL" || topic.DisplayName() != "Giá vàng nhẫn lập đỉnh" {
+		t.Fatalf("overridden topic = %s / %s", topic.Category(), topic.DisplayName())
+	}
+	topic.CategoryOverride, topic.Scope = nil, ptr("COMMERCIAL")
+	if topic.Category() != "NOISE" {
+		t.Fatalf("commercial scope = %s", topic.Category())
+	}
+}
