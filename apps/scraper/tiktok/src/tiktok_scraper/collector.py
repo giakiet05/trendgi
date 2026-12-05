@@ -118,6 +118,13 @@ def _collect(
             if capture.failure is not None:
                 raise capture.failure from error
             raise
+        # Discovery stops as soon as the limit is reached, often while the response describing the last
+        # rendered links is still loading; give it the stall window so those links get their details.
+        try:
+            capture.check(page, budget, min(settings.browser_timeout_seconds, LOAD_MORE_STALL_SECONDS))
+        except TargetUnavailableError as error:
+            if error.code != "RESULTS_LOADING_TIMEOUT":
+                raise
         if capture.failure is not None:
             raise capture.failure
         for rank, (author, video_id) in enumerate(references, 1):
