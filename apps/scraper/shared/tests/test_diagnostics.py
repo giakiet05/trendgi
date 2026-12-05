@@ -122,6 +122,13 @@ class FailureDiagnosticTests(unittest.TestCase):
         self.assertEqual((operation, message), ('Locator.fill', 'Timeout 30000ms exceeded'))
         self.assertIsNone(safe_target('http://[invalid'))
 
+    def test_fractional_timeout_is_allowlisted_without_arbitrary_suffix(self) -> None:
+        """Normalize fractional driver timeouts without retaining call logs or secrets."""
+
+        error = RuntimeError('Locator.inner_text: Timeout 0.1251234567890123ms exceeded. private-sentinel')
+        self.assertEqual(safe_message(error), ('Locator.inner_text', 'Timeout 0.1251234567890123ms exceeded'))
+        self.assertEqual(safe_message(RuntimeError('Timeout 9999999999ms exceeded'))[1], 'Unrecognized message withheld')
+
     def test_thread_copy_preserves_existing_cooperative_control_boundaries(self) -> None:
         """Copy diagnostic correlation without exporting owner-only cancellation into workers."""
 

@@ -49,8 +49,9 @@ class CollectorTests(unittest.TestCase):
                 discovery.side_effect = failure
                 with self.assertLogs("scraper.tiktok", "WARNING") as logs, self.assertRaises(BrowserError) as raised:
                     collect_profile(self.page, "linhbarbie", self.settings, poll_id="poll-example")
-                self.assertEqual(raised.exception.code, "BROWSER_FAILED")
-                self.assertEqual(str(raised.exception), "TikTok collection browser operation failed")
+                timed_out = isinstance(failure, PatchrightTimeoutError)
+                self.assertEqual(raised.exception.code, "BROWSER_OPERATION_TIMEOUT" if timed_out else "BROWSER_FAILED")
+                self.assertEqual(isinstance(raised.exception, TargetUnavailableError), timed_out)
                 self.assertIsNone(raised.exception.__cause__)
                 self.assertTrue(raised.exception.__suppress_context__)
                 diagnostic = logs.records[0].browser_diagnostic

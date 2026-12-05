@@ -237,6 +237,61 @@ func TestRunDispatchFailures(t *testing.T) {
 	}
 }
 
+// TestContactLossWaitsForFrozenPollBudget verifies that collection remains tracked
+// through a temporary private API outage, then consumes the authoritative result.
+func TestContactLossWaitsForFrozenPollBudget(t *testing.T) {
+	s, repo, client, _, _, _ := runHarness(t)
+	run, _, err := s.CreateManual(context.Background(), model.SourceNews, runCommandID, model.RunTargetsAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seconds := 3600.0
+	run.Input.Options = &model.RuntimeOverrides{PollTimeoutSeconds: &seconds}
+	repo.run = run
+	s.now = func() time.Time { return run.RequestedAt.Add(5 * time.Minute) }
+	client.getError = model.ErrScraperUnavailable
+	found, err := s.GetRun(context.Background(), run.ID)
+	if err != nil || !found.Status.IsActive() || found.FinishedAt != nil {
+		t.Fatalf("unreachable poll must remain tracked: %#v %v", found, err)
+	}
+	now := s.now()
+	client.getError = nil
+	client.snapshot = model.PollSnapshot{PollID: runPollID, CommandID: runCommandID, Source: model.SourceNews,
+		State: model.RunCompleted, AcceptedAt: run.RequestedAt, FinishedAt: &now,
+		Result: &model.PollResult{HealthStatus: "HEALTHY", RunCounts: model.RunCounts{TargetsRequested: 1, ItemsPublished: 2811}}}
+	found, err = s.GetRun(context.Background(), run.ID)
+	if err != nil || found.Status != model.RunCompleted || found.Counts.ItemsPublished != 2811 {
+		t.Fatalf("confirmed completion was lost: %#v %v", found, err)
+	}
+}
+
+// TestContactExpiryBounds covers valid, legacy, and invalid frozen timeout values.
+func TestContactExpiryBounds(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		seconds float64
+		elapsed time.Duration
+		want    bool
+	}{
+		{"collecting", 3600, 5 * time.Minute, false},
+		{"grace", 3600, time.Hour, false},
+		{"exhausted", 3600, time.Hour + time.Minute, true},
+		{"invalid", -1, 2 * time.Minute, true},
+		{"oversized", 1e30, 2 * time.Minute, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, _, _, _, _, _ := runHarness(t)
+			now := time.Now().UTC()
+			run := model.ScraperRun{RequestedAt: now, UpdatedAt: now,
+				Input: model.PollInput{Options: &model.RuntimeOverrides{PollTimeoutSeconds: &test.seconds}}}
+			s.now = func() time.Time { return now.Add(test.elapsed) }
+			if got := s.contactExpired(run); got != test.want {
+				t.Fatalf("contactExpired = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
 // TestRunProgress checks temporary outages, lost snapshots, and terminal health.
 func TestRunProgress(t *testing.T) {
 	for _, test := range []struct {

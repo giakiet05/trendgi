@@ -23,7 +23,11 @@ from trend_contracts import RawPostEvent, Source
 
 from threads_scraper.browser import check_page_access, navigate
 from threads_scraper.config import ScraperSettings
-from threads_scraper.errors import CrawlTimeoutError, TargetUnavailableError
+from threads_scraper.errors import (
+    BrowserOperationTimeoutError,
+    CrawlTimeoutError,
+    TargetUnavailableError,
+)
 from threads_scraper.parser import card_event, profile_metadata, utc_now
 from threads_scraper.timeouts import Deadline
 
@@ -105,7 +109,7 @@ def collect_profile(
             budget.remaining()
         except CrawlTimeoutError as error:
             raise error from None
-        raise
+        raise BrowserOperationTimeoutError() from None
 
 
 def collect_keyword(
@@ -134,7 +138,7 @@ def collect_keyword(
             budget.remaining()
         except CrawlTimeoutError as error:
             raise error from None
-        raise
+        raise BrowserOperationTimeoutError() from None
 
 
 def _collect_cards(
@@ -227,13 +231,16 @@ def _collect_cards(
             # Experiment evidence showed new cards after several unchanged scrolls.
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             budget.wait(page, settings.scroll_wait_seconds)
-    except PlaywrightTimeoutError:
+    except PlaywrightTimeoutError as failure:
         try:
             budget.remaining()
         except CrawlTimeoutError as error:
             error.events = list(events.values())
             raise error from None
-        raise
+        log_failure(failure, source="threads", stage="collection", poll_id=poll_id, target_id=target_id, page=page)
+        error = BrowserOperationTimeoutError()
+        error.events = list(events.values())
+        raise error from None
     except CrawlTimeoutError as error:
         error.events = list(events.values())
         raise

@@ -80,7 +80,7 @@ def safe_message(error: Exception, *, unrecognized: str = "Unrecognized message 
     for needle, reason in _REASONS:
         if needle in first.lower():
             return operation, reason
-    timeout = re.search(r"\bTimeout ([0-9]{1,9})ms exceeded\b", first)
+    timeout = re.search(r"\bTimeout ([0-9]{1,9}(?:\.[0-9]{1,16})?)ms exceeded\b", first)
     if timeout:
         return operation, f"Timeout {timeout[1]}ms exceeded"
     network = re.search(r"\bnet::(ERR_[A-Z_]+)\b", first)

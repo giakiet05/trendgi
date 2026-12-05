@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from test_parser import sample_card
 from threads_scraper.collector import OLD_CARD_STREAK, collect_keyword, collect_profile
 from threads_scraper.config import (
@@ -20,6 +21,7 @@ from threads_scraper.config import (
     load_settings,
 )
 from threads_scraper.errors import (
+    BrowserOperationTimeoutError,
     CrawlTimeoutError,
     RateLimitedError,
     TargetUnavailableError,
@@ -127,6 +129,17 @@ class ConfigTests(unittest.TestCase):
 class CollectorTests(unittest.TestCase):
     """Check inactivity termination, ownership filtering, and continued scrolling."""
 
+    def test_operation_timeout_is_local_to_profile_or_keyword(self) -> None:
+        """A driver timeout must not terminate all remaining targets."""
+
+        self.page.goto.side_effect = PlaywrightTimeoutError("Page.goto: Timeout 30000ms exceeded. private-sentinel")
+        for collector in (collect_profile, collect_keyword):
+            with self.subTest(collector=collector.__name__), self.assertRaises(BrowserOperationTimeoutError) as raised:
+                collector(self.page, "example", self.settings)
+            self.assertEqual(raised.exception.code, "BROWSER_OPERATION_TIMEOUT")
+            self.assertEqual(raised.exception.events, [])
+            self.assertTrue(raised.exception.__suppress_context__)
+
     def setUp(self) -> None:
         """Provide an offline page double; age and relevance stops are covered by their own tests."""
 
@@ -195,6 +208,19 @@ class CollectorTests(unittest.TestCase):
                 self.assertEqual(stopped[0].poll_id, "poll-123")
                 self.assertEqual(stopped[0].target_id, "example" if collector is collect_profile else "keyword:example")
                 self.assertEqual(stopped[0].error_code, "NO_NEW_POSTS_OBSERVED")
+
+    def test_dom_timeout_preserves_partial_cards_and_original_diagnostic(self) -> None:
+        """Retain streamed cards and the driver cause before continuing another target."""
+
+        self.links.evaluate_all.side_effect = [[sample_card()], PlaywrightTimeoutError("Locator.evaluate_all: Timeout 30000ms exceeded. private-sentinel")]
+        observed = MagicMock()
+        with self.assertLogs("scraper.threads", "WARNING") as logs, self.assertRaises(BrowserOperationTimeoutError) as raised:
+            collect_profile(self.page, "example", self.settings, on_event=observed, poll_id="poll-timeout")
+        self.assertEqual([event["external_id"] for event in raised.exception.events], ["abc"])
+        observed.assert_called_once()
+        diagnostics = [record.failure_diagnostic for record in logs.records]
+        self.assertTrue(any(value["driver_operation"] == "Locator.evaluate_all" for value in diagnostics))
+        self.assertNotIn("private-sentinel", str(diagnostics))
 
     def test_target_timeout_preserves_partial_cards_and_clips_wait(self) -> None:
         """Stop in the active call, retaining observations collected before expiration."""
