@@ -348,7 +348,7 @@ func (s *RunService) reconcile(ctx context.Context, run model.ScraperRun) (model
 	if ctx.Err() != nil {
 		return run, ctx.Err()
 	}
-	if errors.Is(err, model.ErrPollNotFound) || s.now().Sub(run.UpdatedAt) >= s.options.UnavailableTimeout {
+	if errors.Is(err, model.ErrPollNotFound) || s.contactExpired(run) {
 		now := s.now().UTC().Truncate(time.Millisecond)
 		run.Status, run.FinishedAt, run.UpdatedAt = model.RunUnknown, &now, now
 		run.Error = &model.RunError{Code: "POLL_UNAVAILABLE", Message: "The scraper outcome could not be confirmed."}
@@ -356,6 +356,29 @@ func (s *RunService) reconcile(ctx context.Context, run model.ScraperRun) (model
 	}
 	s.deps.Logger.WarnContext(ctx, "scraper poll temporarily unavailable", "run_id", run.ID, "source", run.Source, "error", err)
 	return run, nil
+}
+
+// contactExpired bounds ambiguous contact loss by both the last snapshot and the
+// immutable execution budget. A transient outage must not finalize a poll that
+// can still be collecting; missing or invalid legacy budgets retain the old grace.
+// It returns true only after both deadlines, without changing scraper timeouts.
+func (s *RunService) contactExpired(run model.ScraperRun) bool {
+	until := run.UpdatedAt.Add(s.options.UnavailableTimeout)
+	if options := run.Input.Options; options != nil && options.PollTimeoutSeconds != nil {
+		seconds := *options.PollTimeoutSeconds
+		// Guard conversion to Duration; invalid legacy values retain the contact grace.
+		if seconds > 0 && seconds < float64(1<<63-1)/float64(time.Second) {
+			started := run.RequestedAt
+			if run.StartedAt != nil {
+				started = *run.StartedAt
+			}
+			executionUntil := started.Add(time.Duration(seconds * float64(time.Second))).Add(s.options.UnavailableTimeout)
+			if executionUntil.After(until) {
+				until = executionUntil
+			}
+		}
+	}
+	return !s.now().Before(until)
 }
 
 // apply updates mutable execution fields after the snapshot identity is verified.

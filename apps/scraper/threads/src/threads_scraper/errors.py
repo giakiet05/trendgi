@@ -43,3 +43,13 @@ class CrawlTimeoutError(BrowserError):
         super().__init__("Threads collection exceeded its configured time budget")
         self.code = code
         self.events: list[RawPostEvent] = []
+
+
+class BrowserOperationTimeoutError(CrawlTimeoutError):
+    """End one target after a driver timeout while retaining its partial observations."""
+
+    def __init__(self) -> None:
+        """Distinguish an operation timeout from exhausted target or poll budgets."""
+
+        super().__init__("BROWSER_OPERATION_TIMEOUT")
+        self.args = ("Threads browser operation exceeded its configured timeout",)
