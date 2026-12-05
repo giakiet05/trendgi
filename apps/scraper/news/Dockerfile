@@ -15,7 +15,7 @@ RUN uv pip install --system \
     /workspace/apps/scraper/shared \
     /workspace/apps/scraper/news
 
-RUN groupadd --gid 1000 scraper && useradd --create-home --uid 1000 --gid 1000 scraper && mkdir -p /app/tmp && chown scraper:scraper /app/tmp
+RUN groupadd --gid 1000 scraper && useradd --create-home --uid 1000 --gid 1000 scraper
 
 COPY apps/scraper/news/seeds.json /app/config/seeds.json
 

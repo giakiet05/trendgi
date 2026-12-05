@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import gzip
 import logging
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Callable
@@ -183,34 +183,22 @@ def collect_publisher(
 
     on_feed handles publication/deduplication and may raise a delivery error,
     which aborts collection without retry. Outstanding requests remain bounded
-    by workers and their existing timeouts; pause/cancel is checked before each new
-    feed starts, and the feeds already in flight are delivered before returning.
+    by workers and their existing timeouts; pause/cancel is acknowledged only
+    after the current wave has drained.
     """
 
     collected = failures = item_occurrences = 0
-    pending = iter(feed_urls)
     with ThreadPoolExecutor(max_workers=min(workers, len(feed_urls))) as executor:
-        futures: dict[Future[FeedResult], str] = {}
-
-        def submit_next() -> None:
-            """Start the next feed, if any, keeping at most `workers` requests in flight."""
-
-            url = next(pending, None)
-            if url is not None:
-                futures[executor.submit(copy_diagnostic_context().run, collect_feed, publisher, url, limit_per_feed, timeout, fetch)] = url
-
-        cancelled = False
-        try:
-            checkpoint()
-        except PollCancelled:
-            cancelled = True
-        if not cancelled:
-            for _ in range(workers):
-                submit_next()
-        # A sliding window instead of fixed waves: one slow feed no longer holds back the next ones.
-        while futures:
-            done, _ = wait(futures, return_when=FIRST_COMPLETED)
-            for future in done:
+        for offset in range(0, len(feed_urls), workers):
+            try:
+                checkpoint()
+            except PollCancelled:
+                break
+            futures = {
+                executor.submit(copy_diagnostic_context().run, collect_feed, publisher, url, limit_per_feed, timeout, fetch): url
+                for url in feed_urls[offset:offset + workers]
+            }
+            for future in as_completed(futures):
                 feed_url = futures.pop(future)
                 try:
                     result = future.result()
@@ -220,17 +208,10 @@ def collect_publisher(
                     failures += 1
                     log_event(logger, logging.ERROR, "feed_failed", source="news", poll_id=poll_id,
                               target_id=feed_url, error_code=type(error).__name__)
-                else:
-                    collected += 1
-                    item_occurrences += len(result.events)
-                    # Delivery errors must not be classified as fetch/parse failures.
-                    on_feed(result)
-                if not cancelled:
-                    try:
-                        checkpoint()
-                    except PollCancelled:
-                        cancelled = True
-                    else:
-                        submit_next()
+                    continue
+                collected += 1
+                item_occurrences += len(result.events)
+                # Delivery errors must not be classified as fetch/parse failures.
+                on_feed(result)
 
     return PublisherResult(publisher, len(feed_urls), collected, failures, item_occurrences)

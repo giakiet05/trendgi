@@ -156,8 +156,8 @@ class FeedPublicationTests(unittest.TestCase):
         self.assertEqual(len(self.publisher.batches), 1)
 
     def test_pause_and_cancel_drain_inflight_feeds_without_republication(self) -> None:
-        """Pause stops new feeds while in-flight ones finish; cancel skips unstarted feeds and health."""
-        urls = [f"https://example.com/feed/{index}" for index in range(5)]
+        """Pause waits for both workers; cancelling it skips the next wave and health."""
+        urls = [f"https://example.com/feed/{index}" for index in range(3)]
         control = PollControl()
         control.start()
         entered, release, first_ack = threading.Event(), threading.Event(), threading.Event()
@@ -166,11 +166,10 @@ class FeedPublicationTests(unittest.TestCase):
         calls, errors = [], []
 
         def collect(_publisher, url, *_args):
-            """Let the first feed finish; hold every later feed until the test releases them."""
+            """Block the second worker while the first completed feed is published."""
             calls.append(url)
-            if url != urls[0]:
-                if url == urls[1]:
-                    entered.set()
+            if url == urls[1]:
+                entered.set()
                 if not release.wait(5):
                     raise RuntimeError("test did not release in-flight feed")
             return FeedResult(url, 1, [article(url.rsplit("/", 1)[1], url)])
@@ -198,9 +197,8 @@ class FeedPublicationTests(unittest.TestCase):
                 release.set()
                 with control.condition:
                     self.assertTrue(control.condition.wait_for(lambda: control.state == "PAUSED", timeout=3))
-                    # The window refilled once after the first feed: feeds 0, 1 and 2 started, 3 and 4 never.
                     self.assertEqual(len(self.publisher.raw), 2)
-                    self.assertEqual(len(calls), 3)
+                    self.assertEqual(len(calls), 2)
                     control.request("cancel", 2)
             finally:
                 release.set()
@@ -210,57 +208,5 @@ class FeedPublicationTests(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertEqual(len(errors), 1)
         self.assertIsInstance(errors[0], PollCancelled)
-        self.assertEqual(len(self.publisher.batches), 3)
-        self.assertEqual(sorted(calls), urls[:3])
+        self.assertEqual(len(self.publisher.batches), 2)
         self.assertEqual(self.publisher.health, [])
-
-
-class LedgerTests(unittest.TestCase):
-    """A fully collected publisher only republishes recent articles (scraper speed-up, 05/12/2026)."""
-
-    setUp = fixtures.ServiceTests.setUp
-    service = fixtures.ServiceTests.service
-
-    def dated(self, name: str, published_at: str) -> dict:
-        """Return an article of the fixture feed published at an ISO time."""
-        event = article(name, self.seed.feed_urls[0])
-        event["published_at"] = published_at
-        return event
-
-    def test_known_publisher_skips_articles_older_than_its_window(self) -> None:
-        """First poll publishes everything; the next one only what is newer than the 24 h window."""
-        from scraper_shared.ledger import TargetLedger
-
-        old = self.dated("old", "2026-10-20T01:00:00Z")
-        new = self.dated("new", "2026-10-22T20:00:00Z")
-        undated = article("undated", self.seed.feed_urls[0])
-        feed = FeedResult(self.seed.feed_urls[0], 3, [old, new, undated])
-        with TemporaryDirectory() as directory, \
-                patch("news_scraper.service.discover_feed_urls", return_value=list(self.seed.feed_urls)), \
-                patch("news_scraper.collector.collect_feed", return_value=feed):
-            service = self.service()
-            service._ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
-            first = service.run_poll(poll_id="first")
-            second = service.run_poll(poll_id="second")
-        self.assertEqual(first.items_published, 3)
-        # The old article is skipped; an article without a date is always kept.
-        self.assertEqual(second.items_published, 2)
-        self.assertEqual({event["external_id"] for event in self.publisher.batches[-1]}, {new["external_id"], undated["external_id"]})
-
-    def test_publisher_with_a_failed_feed_keeps_its_full_window(self) -> None:
-        """A failed feed means its articles may be missing, so the publisher is not recorded."""
-        from scraper_shared.ledger import TargetLedger
-
-        urls = ["https://example.com/feed/1", "https://example.com/feed/2"]
-
-        def collect(_publisher, url, *_args):
-            if url == urls[1]:
-                raise OSError("feed down")
-            return FeedResult(url, 1, [self.dated("a", "2026-10-22T20:00:00Z")])
-
-        with TemporaryDirectory() as directory, patch("news_scraper.service.discover_feed_urls", return_value=urls), \
-                patch("news_scraper.collector.collect_feed", side_effect=collect):
-            service = self.service()
-            service._ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
-            service.run_poll(poll_id="only")
-            self.assertEqual(service._ledger.max_age_hours("example", 0), 0)

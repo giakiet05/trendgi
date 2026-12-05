@@ -20,10 +20,8 @@ from scraper_shared.api.commands import (
 from scraper_shared.control import checkpoint
 from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.kafka import PublishError
-from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.outcomes import PollExecutionError
-from scraper_shared.recency import is_older, published_cutoff
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from trend_contracts import (
     SOURCE_HEALTH_SCHEMA_VERSION,
@@ -132,14 +130,8 @@ class NewsScraperService:
         logger: logging.Logger,
         clock: Callable[[], datetime] = _utc_now,
         id_factory: Callable[[], str] = _new_id,
-        ledger: TargetLedger | None = None,
     ) -> None:
-        """Bind validated configuration and replaceable external boundaries.
-
-        Args:
-            ledger: Last fully collected poll per publisher. Articles carry no interactions to refresh, so a
-                known publisher only publishes items newer than its ledger window; None publishes every item.
-        """
+        """Bind validated configuration and replaceable external boundaries."""
 
         self._settings = settings
         self._seeds = seeds
@@ -147,7 +139,6 @@ class NewsScraperService:
         self._logger = logger
         self._clock = clock
         self._id_factory = id_factory
-        self._ledger = ledger or TargetLedger(None)
 
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing."""
@@ -184,10 +175,6 @@ class NewsScraperService:
             raise ValueError("At least one News publisher seed is required")
 
         poll_id = poll_id or self._id_factory()
-        started_at = self._clock()
-        complete_publishers: list[str] = []
-        cutoff: datetime | None = None
-        skipped_old = 0
         log_event(self._logger, logging.INFO, "poll_started", source="news", poll_id=poll_id)
         seen: set[str] = set()
         publishers_failed = feeds_discovered = feeds_collected = feed_failures = item_occurrences = 0
@@ -213,15 +200,12 @@ class NewsScraperService:
             delivery and diagnostic write failures stop the run with confirmed
             counters; ambiguous delivery is never retried inside this run.
             """
-            nonlocal acknowledged, feeds_collected, item_occurrences, skipped_old
+            nonlocal acknowledged, feeds_collected, item_occurrences
             feeds_collected += 1
             item_occurrences += len(feed.events)
             records: list[RawPostEvent] = []
             try:
                 for event in feed.events:
-                    if is_older(event.get("published_at"), cutoff):
-                        skipped_old += 1
-                        continue
                     validate_raw_post(event)
                     identity = event["external_id"]
                     if identity not in seen:
@@ -269,11 +253,6 @@ class NewsScraperService:
                 continue
             feeds_discovered += len(feed_urls)
             checkpoint()
-            window = self._ledger.max_age_hours(name, 0, started_at)
-            cutoff = published_cutoff(window, started_at)
-            if window:
-                self._logger.info("target_window", extra={"source": "news", "poll_id": poll_id, "target_id": name,
-                                                          "window_hours": window})
             with failure_scope("news", "collection", poll_id=poll_id, target_id=name):
                 result = collect_publisher(seed, feed_urls, settings.limit_per_feed, settings.http_timeout_seconds,
                                            settings.workers, self._logger, poll_id, on_feed=publish_feed)
@@ -281,8 +260,6 @@ class NewsScraperService:
             checkpoint()
             if result.feeds_collected == 0:
                 publishers_failed += 1
-            elif result.feed_failures == 0:
-                complete_publishers.append(name)
 
         checkpoint()
         if feeds_collected == 0:
@@ -313,10 +290,6 @@ class NewsScraperService:
             failure.code, failure.outcome = "PUBLISH_FAILED", outcome(acknowledged, status)
             raise failure from error
         result = outcome(acknowledged, status)
-        # Every feed of these publishers was delivered; a publisher with a failed feed keeps its full window.
-        self._ledger.record(complete_publishers, started_at)
-        if skipped_old:
-            log_event(self._logger, logging.INFO, "old_items_skipped", source="news", poll_id=poll_id, item_count=skipped_old)
         items_published = result.items_published
         log_event(
             self._logger,

@@ -9,7 +9,6 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from scraper_shared.api.commands import runtime_defaults
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
-from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import configure_logging
 from trend_contracts import Source
 
@@ -32,7 +31,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
             delivery_timeout_seconds=settings.kafka_delivery_timeout_seconds,
         )
     )
-    service = NewsScraperService(settings, {}, publisher, logger, ledger=TargetLedger.from_environment())
+    service = NewsScraperService(settings, {}, publisher, logger)
     manager = PollManager(service, logger, source=Source.NEWS)
     await manager.start()
     application.state.runtime = ApiRuntime(manager, publisher, Source.NEWS, runtime_defaults=runtime_defaults(Source.NEWS, settings))
