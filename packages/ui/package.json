@@ -1,0 +1,11 @@
+{
+  "name": "@thesis/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Design tokens and source palette shared by apps/dashboard and apps/web (ADR-0046).",
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./palette": "./palette.ts"
+  }
+}

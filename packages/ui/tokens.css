@@ -1,0 +1,62 @@
+/*
+ * Shared design tokens of the admin dashboard and the public site (ADR-0046).
+ * Only custom properties live here, so importing this file never restyles an element by itself.
+ * Light values sit on :root; dark values apply when <html data-theme="dark"> is set.
+ */
+:root {
+  --bg:#f5f7fa;
+  --radius:0.75rem;
+  --surface:#ffffff;
+  --surface-alt:#f8fafc;
+  --text:#111827;
+  --text-secondary:#334155;
+  --muted:#525d6d;
+  --border:#e2e8f0;
+  --border-subtle:#eef2f6;
+  --primary:#2563eb;
+  --primary-hover:#1d4ed8;
+  --primary-tint:#eff6ff;
+  --sidebar:#ffffff;
+  --danger:#b91c1c;
+  --shadow:0 0.0625rem 0.125rem rgb(15 23 42 / 4%),0 0.125rem 0.375rem rgb(15 23 42 / 3%);
+  /* Status badge tones, matching the dashboard's .badge.green/.amber/.red/.neutral. */
+  --tone-green-bg:#eaf3ed;
+  --tone-green-fg:#286446;
+  --tone-amber-bg:#f8f1df;
+  --tone-amber-fg:#805d1a;
+  --tone-red-bg:#fae9e5;
+  --tone-red-fg:#95473c;
+  --tone-neutral-bg:#f0f2ef;
+  --tone-neutral-fg:#5f6d63;
+  /* One stable color per source; keep in sync with sourcePalette in palette.ts. */
+  --source-threads:#6366f1;
+  --source-tiktok:#0891b2;
+  --source-youtube:#dc2626;
+  --source-news:#d97706;
+  --source-facebook:#2563eb;
+}
+
+:root[data-theme=dark] {
+  --bg:#111318;
+  --surface:#181c23;
+  --surface-alt:#1f242d;
+  --text:#f1f5f9;
+  --text-secondary:#cbd5e1;
+  --muted:#94a3b8;
+  --border:#2c3340;
+  --border-subtle:#232936;
+  --primary:#60a5fa;
+  --primary-hover:#93c5fd;
+  --primary-tint:#1b2c47;
+  --sidebar:#181c23;
+  --danger:#f87171;
+  --shadow:0 0.0625rem 0.125rem rgb(0 0 0 / 25%);
+  --tone-green-bg:#284333;
+  --tone-green-fg:#a5d4b7;
+  --tone-amber-bg:#493e27;
+  --tone-amber-fg:#e1c387;
+  --tone-red-bg:#4b2d28;
+  --tone-red-fg:#eeafa1;
+  --tone-neutral-bg:#303d35;
+  --tone-neutral-fg:#abbcaf;
+}

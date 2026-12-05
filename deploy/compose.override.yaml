@@ -35,7 +35,10 @@ services:
 
   dashboard:
     build:
-      context: ../apps/dashboard
+      context: ..
+      dockerfile: apps/dashboard/Dockerfile
+    x-ci:
+      watch: ["packages/ui/**"]
 
   processor:
     build:

@@ -1,20 +1,24 @@
+# Build context is the repository root: the dashboard imports packages/ui (ADR-0046).
+# Dockerfile.dockerignore keeps the context to apps/dashboard and packages/ui.
 FROM node:22-bookworm-slim AS dependencies
-WORKDIR /app
-COPY package.json package-lock.json ./
+WORKDIR /repo/apps/dashboard
+COPY apps/dashboard/package.json apps/dashboard/package-lock.json ./
 RUN npm ci --ignore-scripts --no-fund
 
-FROM dependencies AS test
-COPY . .
+FROM dependencies AS source
+COPY packages/ui /repo/packages/ui
+COPY apps/dashboard ./
+
+FROM source AS test
 CMD ["sh", "-c", "npm run typecheck && npm run lint && npm test"]
 
-FROM dependencies AS builder
-COPY . .
+FROM source AS builder
 RUN npm run build
 
 FROM nginx:stable-alpine AS production
 WORKDIR /app
-COPY --from=builder /app/dist /usr/share/nginx/html
-COPY nginx.conf.template start.sh ./
+COPY --from=builder /repo/apps/dashboard/dist /usr/share/nginx/html
+COPY apps/dashboard/nginx.conf.template apps/dashboard/start.sh ./
 RUN chmod 755 /app/start.sh
 ENV APP_DATA_MODE=hybrid
 ENV API_UPSTREAM=http://server:8080
