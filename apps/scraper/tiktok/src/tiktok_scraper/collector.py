@@ -15,7 +15,7 @@ from tiktok_scraper.diagnostics import log_browser_failure
 from tiktok_scraper.discovery import discover_links
 from tiktok_scraper.engine import PlaywrightError, PlaywrightTimeoutError
 from tiktok_scraper.errors import BrowserError, TargetUnavailableError
-from tiktok_scraper.pacing import DelaySampler, random_between
+from tiktok_scraper.pacing import DelaySampler, random_between, sample_between
 from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.responses import (
     GENERAL_SEARCH_ITEMS_PATH,
@@ -24,6 +24,18 @@ from tiktok_scraper.responses import (
     TikTokItemCapture,
 )
 from tiktok_scraper.timeouts import Deadline
+
+# Consecutive newest videos older than the cutoff after which a profile's feed is past the window.
+OLD_VIDEO_STREAK = 5
+# Share of discovered links without response details from which a target fails as DETAILS_INCOMPLETE. The
+# Top search surface also shows video links outside the result list (user cards, suggestions), which the
+# search response never describes; only a majority missing points at a broken response or parser.
+MISSING_DETAILS_SHARE = 0.5
+# Seconds a load-more request may stay unanswered before discovery treats the result list as exhausted.
+LOAD_MORE_STALL_SECONDS = 15.0
+# Extra attempts of a keyword search answered with TikTok's soft-block error page, and the wait before each.
+SOFT_BLOCK_RETRIES = 2
+SOFT_BLOCK_WAIT_SECONDS = (5.0, 10.0)
 
 
 def _collect(
@@ -54,8 +66,13 @@ def _collect(
     page.on("request", capture.request_started)
     page.on("requestfinished", capture.request_finished)
     page.on("requestfailed", capture.request_finished)
-    def stream_references(references: list[tuple[str, str]]) -> None:
-        """Emit observed response items while browser discovery is still in progress."""
+    def stream_references(references: list[tuple[str, str]]) -> bool:
+        """Emit observed response items while browser discovery is still in progress.
+
+        Returns:
+            True once the newest observed links end in `OLD_VIDEO_STREAK` videos older than the cutoff;
+            pinned old videos sit at the top of a profile, so only a trailing run means the feed went past it.
+        """
 
         if capture.failure is not None:
             raise capture.failure
@@ -83,18 +100,31 @@ def _collect(
                 on_event(event, budget.expires_at)
         if on_batch is not None:
             on_batch()
+        streak = 0
+        for _, video_id in reversed(references):
+            if video_id not in skipped_old:
+                break
+            streak += 1
+        return cutoff is not None and streak >= OLD_VIDEO_STREAK
 
     try:
         try:
             references = discover_links(
                 page, settings, budget, limit, username=username, query=query, sampler=sampler,
                 on_references=stream_references,
-                response_check=lambda: capture.check(page, budget, settings.browser_timeout_seconds),
+                response_check=lambda: capture.check(page, budget, min(settings.browser_timeout_seconds, LOAD_MORE_STALL_SECONDS)),
             )
         except TargetUnavailableError as error:
             if capture.failure is not None:
                 raise capture.failure from error
             raise
+        # Discovery stops as soon as the limit is reached, often while the response describing the last
+        # rendered links is still loading; give it the stall window so those links get their details.
+        try:
+            capture.check(page, budget, min(settings.browser_timeout_seconds, LOAD_MORE_STALL_SECONDS))
+        except TargetUnavailableError as error:
+            if error.code != "RESULTS_LOADING_TIMEOUT":
+                raise
         if capture.failure is not None:
             raise capture.failure
         for rank, (author, video_id) in enumerate(references, 1):
@@ -128,7 +158,12 @@ def _collect(
         if on_batch is not None:
             on_batch()
         budget.remaining()
-        if failures or (capture.last_response_invalid and events):
+        # The last links before the item limit are often rendered before their response is captured; a few
+        # missing details are logged, and only a larger share (a broken response or parser) fails the target.
+        if failures and events and failures < MISSING_DETAILS_SHARE * len(references):
+            log_event(logger, logging.WARNING, "details_partial", source=Source.TIKTOK, target_id=target, item_count=failures,
+                      error_code="DETAILS_INCOMPLETE")
+        elif failures or (capture.last_response_invalid and events):
             raise TargetUnavailableError("Some discovered TikTok videos had no valid response item", code="DETAILS_INCOMPLETE")
         if not events and not skipped_old:
             raise TargetUnavailableError("TikTok exposed no parseable video data",
@@ -136,6 +171,9 @@ def _collect(
     except BrowserError as error:
         log_browser_failure(page, settings, error, operation="collect_profile" if username else "collect_keyword",
                             target=target, poll_id=poll_id, response=capture.summary())
+        # TikTok's soft block: the page shows a server error and the search response is invalid, with no
+        # challenge yet. Reopening the search usually brings the challenge (which the solver clears) or results.
+        error.soft_blocked = bool(query is not None and not events and capture.invalid_response_count)
         if error.code == "EMPTY_RESULTS_OBSERVED" and capture.items:
             error = TargetUnavailableError("TikTok search state contradicted its item response", code="RESULTS_STATE_INCONSISTENT")
         error.events = list(events.values())
@@ -188,7 +226,24 @@ def collect_keyword(
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None, poll_id: str | None = None,
 ) -> list[RawPostEvent]:
-    """Collect one query using an independent ceiling and the earlier keyword/poll deadline."""
+    """Collect one query using an independent ceiling and the earlier keyword/poll deadline.
+
+    A search answered with TikTok's soft-block error page (invalid response, no videos, no challenge yet) is
+    opened again up to `SOFT_BLOCK_RETRIES` times after a short wait; the reopened page either shows results
+    or the challenge that `check_page_access` hands to the solver.
+    """
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.keyword_timeout_seconds)
-    return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts, poll_id=poll_id)
+    logger = logging.getLogger("scraper.tiktok")
+    retries = 0
+    while True:
+        try:
+            return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event,
+                            on_batch=on_batch, transcripts=transcripts, poll_id=poll_id)
+        except BrowserError as error:
+            if not getattr(error, "soft_blocked", False) or retries >= SOFT_BLOCK_RETRIES:
+                raise
+            retries += 1
+            log_event(logger, logging.WARNING, "search_soft_blocked", source=Source.TIKTOK, poll_id=poll_id,
+                      target_id=f"keyword:{query}", error_code=error.code)
+            budget.wait(page, sample_between(*SOFT_BLOCK_WAIT_SECONDS, sampler))

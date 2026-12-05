@@ -203,3 +203,32 @@ class RecoveryTests(unittest.TestCase):
                 self.service(1).run_poll()
         self.assertEqual(raised.exception.code, "PROGRESS_REPORT_FAILED")
         collect.assert_not_called()
+
+
+class MixedPollRecoveryTests(unittest.TestCase):
+    """A poll with profiles keeps collecting them when its searches cannot be verified."""
+
+    setUp = RecoveryTests.setUp
+    report = RecoveryTests.report
+
+    @patch("tiktok_scraper.service.collect_profile")
+    @patch("tiktok_scraper.service.collect_keyword")
+    def test_blocked_search_fails_remaining_keywords_but_profiles_still_run(self, search: MagicMock, profile: MagicMock) -> None:
+        """After recovery fails, later keywords fail as SEARCH_RESULTS_UNVERIFIED and the trailing profile is collected."""
+
+        search.side_effect = lambda *args, **kwargs: (_ for _ in ()).throw(empty_error())
+        profile.return_value = [self.event]
+        keywords = {f"keyword:topic {index}": f"topic {index}" for index in range(5)}
+        service = TikTokScraperService(self.settings, {"vtv24news": "vtv24news"}, self.publisher,
+                                       logging.getLogger("test.recovery"), browser_runtime=self.runtime, keywords=keywords,
+                                       sleep=self.waits.append, sampler=lambda minimum, maximum: minimum)
+        result = service.run_poll([*keywords, "vtv24news"])
+        self.assertEqual(result.items_published, 1)
+        self.assertEqual(result.targets_failed, 5)
+        profile.assert_called_once()
+        states = {entry["target_id"]: entry["state"] for entry in self.report()}
+        self.assertEqual(states["vtv24news"], "COMPLETE")
+        self.assertEqual(states["keyword:topic 4"], "FAILED")
+        # The last keyword was skipped after the block, not searched.
+        self.assertEqual(search.call_count, 4)
+

@@ -158,6 +158,29 @@ class ServiceTests(unittest.TestCase):
             browser_factory=lambda _settings, _deadline: self.context,
         )
 
+    def test_ledger_shortens_a_known_profile_only_after_delivery(self) -> None:
+        """A delivered profile gets the short window next poll; an undelivered poll records nothing."""
+
+        from scraper_shared.ledger import TargetLedger
+
+        windows = []
+
+        def collect(page, name, settings, **kwargs):
+            windows.append(settings.max_age_hours)
+            return [card_event(sample_card(), "example", {})]
+
+        with TemporaryDirectory() as directory:
+            self.service._ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
+            with patch("threads_scraper.service.collect_profile", side_effect=collect):
+                self.service.run_poll(["example"])
+                self.publisher.publish_raw_posts = MagicMock(side_effect=PublishError("down", acknowledged_count=0))
+                with self.assertRaises(PollExecutionError):
+                    self.service.run_poll(["other"])
+            ledger = TargetLedger(Path(directory) / "ledger.json")
+            self.assertEqual(ledger.max_age_hours("example", 168), 24)
+            self.assertEqual(ledger.max_age_hours("other", 168), 168)
+        self.assertEqual(windows, [168, 168])
+
     @patch("threads_scraper.service.collect_profile")
     def test_mirrors_and_publishes_the_same_events(self, collect) -> None:
         """Use API-supplied poll identity and acknowledge raw records before health."""

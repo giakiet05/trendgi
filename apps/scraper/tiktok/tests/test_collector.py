@@ -141,6 +141,82 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(collect_keyword(self.page, "topic", replace(self.settings, max_age_hours=168))), 1)
 
     @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links")
+    def test_profile_asks_discovery_to_stop_after_a_trailing_run_of_old_videos(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Pinned old videos at the top do not stop discovery; five old ones after the recent videos do."""
+
+        now = int(time.time())
+        pinned = [sample_item(f"{index}", "linhbarbie") for index in (101, 102, 103)]
+        recent = [{**sample_item(f"{index}", "linhbarbie"), "createTime": str(now - 3600)} for index in (201, 202)]
+        older = [sample_item(f"{index}", "linhbarbie") for index in range(301, 306)]
+        capture_type.return_value = self._capture(pinned + recent + older)
+        answers = []
+
+        def discover(page, settings, budget, limit, **kwargs):
+            references = [("linhbarbie", item["id"]) for item in pinned + recent + older]
+            for count in (3, 5, 9, 10):
+                answers.append(kwargs["on_references"](references[:count]))
+            return references
+
+        discovery.side_effect = discover
+        records = collect_profile(self.page, "linhbarbie", replace(self.settings, max_age_hours=168))
+        self.assertEqual(answers, [False, False, False, True])
+        self.assertEqual(sorted(record["external_id"] for record in records), ["201", "202"])
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links")
+    def test_a_few_missing_details_keep_the_target(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Below half missing the target succeeds with what it has; with most details missing it still fails."""
+
+        references = [("another", f"{index}") for index in range(1, 11)]
+        discovery.return_value = references
+        capture_type.return_value = self._capture([sample_item(f"{index}", "another") for index in range(1, 10)])
+        with self.assertLogs("scraper.tiktok", "WARNING") as logs:
+            records = collect_keyword(self.page, "topic", self.settings)
+        self.assertEqual(len(records), 9)
+        self.assertIn("details_partial", [record.getMessage() for record in logs.records])
+        capture_type.return_value = self._capture([sample_item(f"{index}", "another") for index in range(1, 5)])
+        with self.assertRaises(TargetUnavailableError) as raised:
+            collect_keyword(self.page, "topic", self.settings)
+        self.assertEqual(raised.exception.code, "DETAILS_INCOMPLETE")
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links")
+    def test_soft_blocked_search_is_reopened_and_then_collected(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """An invalid search response with no videos is retried; the second attempt returns results."""
+
+        blocked = self._capture([])
+        blocked.invalid_response_count = 1
+        ok = self._capture([sample_item("123", "another")])
+        capture_type.side_effect = [blocked, ok]
+        discovery.side_effect = [TargetUnavailableError("TikTok discovery exposed no validated video links"),
+                                 [("another", "123")]]
+        with patch("tiktok_scraper.collector.log_browser_failure"), self.assertLogs("scraper.tiktok", "WARNING") as logs:
+            records = collect_keyword(self.page, "topic", self.settings)
+        self.assertEqual([record["external_id"] for record in records], ["123"])
+        self.assertIn("search_soft_blocked", [record.getMessage() for record in logs.records])
+        self.assertEqual(discovery.call_count, 2)
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links", side_effect=TargetUnavailableError("no links"))
+    def test_soft_block_retries_are_bounded(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """A search that stays soft-blocked fails after the bounded retries; profiles are never retried."""
+
+        def blocked(*_args):
+            capture = self._capture([])
+            capture.invalid_response_count = 1
+            return capture
+
+        capture_type.side_effect = blocked
+        with patch("tiktok_scraper.collector.log_browser_failure"), self.assertRaises(TargetUnavailableError):
+            collect_keyword(self.page, "topic", self.settings)
+        self.assertEqual(discovery.call_count, 3)
+        discovery.reset_mock()
+        with patch("tiktok_scraper.collector.log_browser_failure"), self.assertRaises(TargetUnavailableError):
+            collect_profile(self.page, "linhbarbie", self.settings)
+        self.assertEqual(discovery.call_count, 1)
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
     @patch("tiktok_scraper.collector.discover_links", return_value=[("linhbarbie", "111")])
     def test_seed_with_only_old_videos_is_not_a_failure(self, discovery: MagicMock, capture_type: MagicMock) -> None:
         """Return no events instead of TARGET_UNAVAILABLE when every video is too old."""

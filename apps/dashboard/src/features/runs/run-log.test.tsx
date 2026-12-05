@@ -46,14 +46,44 @@ describe('target progress', () => {
       line(1, { kind: 'SCRAPER', target: 'a', message: 'target_completed' }),
       line(2, { kind: 'SCRAPER', target: 'b', level: 'WARNING', message: 'target_failed', fields: { error_code: 'CHALLENGE_REQUIRED' } }),
       line(3, { kind: 'SCRAPER', target: undefined, fields: { target_id: 'c' }, message: 'feed_started' }),
-      line(4, { kind: 'SCRAPER', target: 'b', message: 'target_completed' }),
+      line(4, { kind: 'SCRAPER', target: 'd', level: 'WARNING', message: 'target_timed_out', fields: { error_code: 'TARGET_TIMEOUT' } }),
       line(5, { kind: 'SCRAPER', target: undefined, message: 'poll_state_changed' }),
     ]);
     expect(progress).toEqual([
       { target: 'a', status: 'DONE', code: null, lines: 1 },
-      { target: 'b', status: 'FAILED', code: 'CHALLENGE_REQUIRED', lines: 2 },
+      { target: 'b', status: 'FAILED', code: 'CHALLENGE_REQUIRED', lines: 1 },
       { target: 'c', status: 'RUNNING', code: null, lines: 1 },
+      { target: 'd', status: 'FAILED', code: 'TARGET_TIMEOUT', lines: 1 },
     ]);
+  });
+
+  it('keeps a completed target done despite earlier warnings and shows their code', () => {
+    const progress = targetProgress([
+      line(1, { kind: 'SCRAPER', target: 'k', level: 'WARNING', message: 'video_failed', fields: { error_code: 'VIDEO_DATA_UNAVAILABLE' } }),
+      line(2, { kind: 'SCRAPER', target: 'k', level: 'WARNING', message: 'details_partial', fields: { error_code: 'DETAILS_INCOMPLETE' } }),
+      line(3, { kind: 'SCRAPER', target: 'k', message: 'target_completed' }),
+    ]);
+    expect(progress).toEqual([{ target: 'k', status: 'DONE', code: 'DETAILS_INCOMPLETE', lines: 3 }]);
+  });
+
+  it('lets the last terminal line win when a failed target is retried', () => {
+    const retried = targetProgress([
+      line(1, { kind: 'SCRAPER', target: 'r', level: 'WARNING', message: 'target_failed', fields: { error_code: 'EMPTY_RESULTS_OBSERVED' } }),
+      line(2, { kind: 'SCRAPER', target: 'r', message: 'target_completed' }),
+    ]);
+    expect(retried[0].status).toBe('DONE');
+    const failedAgain = targetProgress([
+      line(1, { kind: 'SCRAPER', target: 'r', message: 'target_completed' }),
+      line(2, { kind: 'SCRAPER', target: 'r', level: 'ERROR', message: 'collection_failed', fields: { error_code: 'BROWSER_FAILED' } }),
+    ]);
+    expect(failedAgain[0]).toMatchObject({ status: 'FAILED', code: 'BROWSER_FAILED' });
+  });
+
+  it('keeps a target with only warnings running until a terminal line arrives', () => {
+    const progress = targetProgress([
+      line(1, { kind: 'SCRAPER', target: 'w', level: 'WARNING', message: 'video_failed', fields: { error_code: 'VIDEO_DATA_UNAVAILABLE' } }),
+    ]);
+    expect(progress[0]).toMatchObject({ status: 'RUNNING', code: 'VIDEO_DATA_UNAVAILABLE' });
   });
 });
 

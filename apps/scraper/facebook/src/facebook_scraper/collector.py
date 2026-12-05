@@ -130,6 +130,10 @@ class TimelineCapture:
         return [item for body in bodies for item in parse_graphql_body(body)]
 
 
+# Consecutive posts older than the cutoff after which a Page or Group feed is past the window.
+OLD_POST_STREAK = 5
+
+
 class _Emitter:
     """Validate, age-filter, deduplicate and forward events of one target."""
 
@@ -143,6 +147,7 @@ class _Emitter:
         self.budget = budget
         self.events: dict[str, RawPostEvent] = {}
         self.skipped_old: set[str] = set()
+        self.old_streak = 0
         self.invalid = 0
 
     def emit(self, build: Callable[[], RawPostEvent]) -> bool:
@@ -166,7 +171,9 @@ class _Emitter:
             return False
         if is_older(event.get("published_at"), self.cutoff):
             self.skipped_old.add(key)
+            self.old_streak += 1
             return False
+        self.old_streak = 0
         self.events[key] = event
         if self.on_event is not None:
             self.on_event(event, self.budget.expires_at)
@@ -202,12 +209,14 @@ def _clear_overlay(page: Page, settings: ScraperSettings) -> None:
 
 
 def _scroll(page: Page, settings: ScraperSettings, budget: Deadline, sampler: DelaySampler, capture: TimelineCapture,
-            emit: Callable[[list[object]], int], full: Callable[[], bool], on_batch: Callable[[], None] | None) -> str:
+            emit: Callable[[list[object]], int], full: Callable[[], bool], on_batch: Callable[[], None] | None,
+            past_window: Callable[[], bool] = lambda: False) -> str:
     """Scroll a feed, emitting captured stories, until a stop condition.
 
     @param emit: Emits decoded objects and returns how many new posts were kept.
     @param full: Tells whether the target limit is reached.
-    @returns: Stop reason: LIMIT, LOGIN_WALL, NO_PROGRESS or MAX_SCROLLS.
+    @param past_window: Tells whether the feed already went past the age cutoff.
+    @returns: Stop reason: LIMIT, OLDER_THAN_CUTOFF, LOGIN_WALL, NO_PROGRESS or MAX_SCROLLS.
     @raises BrowserError: When the page becomes blocked (see ``check_access``).
     """
 
@@ -215,6 +224,8 @@ def _scroll(page: Page, settings: ScraperSettings, budget: Deadline, sampler: De
     for _ in range(settings.max_scrolls):
         if full():
             return "LIMIT"
+        if past_window():
+            return "OLDER_THAN_CUTOFF"
         page.mouse.move(640, 600)
         page.mouse.wheel(0, round(sampler(settings.scroll_delta_min, settings.scroll_delta_max)))
         _jitter(page, budget, settings.scroll_wait_min_seconds, settings.scroll_wait_max_seconds, sampler)
@@ -292,8 +303,11 @@ def collect_page(
             emit_stories(capture.drain())
             if state is PageState.LOGIN_PROMPT:
                 dismiss_login_prompt(page, budget)
+            # A feed is newest first apart from pinned posts at its top, so a run of old posts means the
+            # feed is past the window; scrolling further only finds older posts.
             stop_reason = _scroll(page, settings, budget, sampler, capture, emit_stories,
-                                  lambda: len(emitter.events) >= settings.seed_limit, on_batch)
+                                  lambda: len(emitter.events) >= settings.seed_limit, on_batch,
+                                  lambda: emitter.cutoff is not None and emitter.old_streak >= OLD_POST_STREAK)
             # error_code carries the stop reason; the shared formatter only emits allowlisted fields.
             logger.info("page_collection_stopped", extra={
                 "source": Source.FACEBOOK, "poll_id": poll_id, "target_id": seed, "item_count": len(emitter.events),

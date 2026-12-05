@@ -74,18 +74,21 @@ class TikTokItemCapture:
         self.response_candidate_count: int | None = None
         self.empty_response_count = 0
         self.last_response_invalid = False
-        self._pending: set[int] = set()
+        # Matching requests still open, by identity, with their start time and whether a response arrived.
+        self._pending: dict[int, float] = {}
+        self._responded: set[int] = set()
 
     def request_started(self, request: Request) -> None:
         """Track only matching public item requests while retaining no request contents."""
 
         if urlsplit(request.url).path == self.endpoint_path:
-            self._pending.add(id(request))
+            self._pending[id(request)] = time.monotonic()
 
     def request_finished(self, request: Request) -> None:
         """Release a completed or failed matching request from the bounded wait set."""
 
-        self._pending.discard(id(request))
+        self._pending.pop(id(request), None)
+        self._responded.discard(id(request))
 
     def check(self, page: Page, budget: Deadline, timeout: float) -> None:
         """Wait for existing item requests before another scroll; raise safe failures."""
@@ -103,10 +106,14 @@ class TikTokItemCapture:
     def summary(self) -> dict[str, int | None]:
         """Return allowlisted response evidence without URLs, headers, or raw JSON."""
 
+        now = time.monotonic()
         return {"response_count": self.response_count, "http_status": self.http_status,
                 "application_code": self.application_code, "invalid_response_count": self.invalid_response_count,
                 "empty_response_count": self.empty_response_count, "response_item_count": len(self.items),
-                "response_candidate_count": self.response_candidate_count}
+                "response_candidate_count": self.response_candidate_count,
+                "pending_request_count": len(self._pending),
+                "pending_responded_count": len(self._responded & self._pending.keys()),
+                "oldest_pending_seconds": round(now - min(self._pending.values()), 1) if self._pending else None}
 
     def observe(self, response: Response) -> None:
         """Process a matching response without allowing callback errors to stop Playwright."""
@@ -117,6 +124,10 @@ class TikTokItemCapture:
             return
         if path != self.endpoint_path:
             return
+        try:
+            self._responded.add(id(response.request))
+        except (AttributeError, TypeError):
+            pass
         self.response_count += 1
         self.http_status = response.status
         self.application_code = None

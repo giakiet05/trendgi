@@ -33,7 +33,7 @@ class ScraperSettings:
     poll_timeout_seconds: float = 3600
     no_progress_checks: int = 20
     scroll_wait_seconds: float = 1.5
-    delay_seconds: float = 4
+    delay_seconds: float = 1
     browser_timeout_seconds: float = 30
     login_timeout_seconds: float = 30
     headless: bool = True
@@ -117,7 +117,7 @@ def load_settings() -> ScraperSettings:
         poll_timeout_seconds=float(_number("THREADS_POLL_TIMEOUT_SECONDS", "3600", 0.1)),
         no_progress_checks=int(_number("THREADS_NO_PROGRESS_CHECKS", "20", 1, integer=True)),
         scroll_wait_seconds=float(_number("THREADS_SCROLL_WAIT_SECONDS", "1.5", 0.01)),
-        delay_seconds=float(_number("THREADS_DELAY_SECONDS", "4", 0)),
+        delay_seconds=float(_number("THREADS_DELAY_SECONDS", "1", 0)),
         browser_timeout_seconds=float(_number("THREADS_BROWSER_TIMEOUT_SECONDS", "30", 0.1)),
         login_timeout_seconds=float(_number("THREADS_LOGIN_TIMEOUT_SECONDS", "30", 0.1)),
         headless=headless == "true",

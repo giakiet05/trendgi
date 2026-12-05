@@ -160,7 +160,8 @@ class ConfigTests(unittest.TestCase):
 
         with patch.dict(os.environ, {}, clear=True):
             settings = load_settings()
-        self.assertTrue(settings.pacing_enabled and settings.recycle_tabs and settings.browsing_enabled)
+        # Crawl pacing and decoy browsing are off by default (scraper speed-up, 05/12/2026); tab recycling stays on.
+        self.assertEqual((settings.pacing_enabled, settings.recycle_tabs, settings.browsing_enabled), (False, True, False))
         self.assertEqual((settings.batch_target_count, settings.batch_active_seconds, settings.empty_target_threshold), (5, 900, 3))
         for key, value in (("TIKTOK_PACING_ENABLED", "yes"), ("TIKTOK_RECYCLE_TABS", "1"),
                            ("TIKTOK_EMPTY_TARGET_THRESHOLD", "0"), ("TIKTOK_BATCH_ACTIVE_SECONDS", "nan"),

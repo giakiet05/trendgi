@@ -194,9 +194,9 @@ def check_page_access(page: Page, settings: ScraperSettings, budget: Deadline) -
                     log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "automatic_verification_completed", source=Source.TIKTOK)
                 else:
                     wait_for_manual_verification(page, settings, budget, until)
-                if not settings.pacing_enabled:
+                if settings.challenge_pause_max_seconds <= 0:
                     break
-                # Rest after any cleared challenge: an immediate burst re-triggers it.
+                # Rest after any cleared challenge, with or without crawl pacing: an immediate burst re-triggers it.
                 wait_with_jitter(page, budget, settings.challenge_pause_min_seconds, settings.challenge_pause_max_seconds)
                 if not page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)):
                     break

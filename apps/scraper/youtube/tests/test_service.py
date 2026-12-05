@@ -155,6 +155,99 @@ class ServiceTests(unittest.TestCase):
             self.client, self.publisher, logging.getLogger("test.youtube.service"), keywords={"keyword:topic": "topic"},
         )
 
+    def test_channels_run_in_parallel_and_all_publish(self) -> None:
+        """Several channels are collected at once; every event is published exactly once."""
+
+        channels = [f"UC{index:022d}" for index in range(6)]
+        self.service._seeds = {channel: {"channel_id": channel} for channel in channels}
+        self.service._keywords = {}
+        self.service._settings = ScraperSettings(api_key="test-key", workers=3)
+        barrier = threading.Barrier(3, timeout=5)
+        active, peak, lock = [0], [0], threading.Lock()
+
+        def collect(client, channel, settings, **kwargs):
+            """Hold three channels at the barrier at the same time, then emit one video each."""
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            if channel in channels[:3]:
+                barrier.wait()
+            event = video_event(sample_video(int(channel[-6:]) + 1, channel), channel, utc_now())
+            kwargs["on_event"](event)
+            kwargs["on_batch"]()
+            with lock:
+                active[0] -= 1
+            return [event]
+
+        with patch("youtube_scraper.service.collect_seed", side_effect=collect):
+            result = self.service.run_poll()
+        self.assertEqual(peak[0], 3)
+        self.assertEqual((result.status, result.items_published, result.targets_failed), (HealthStatus.HEALTHY, 6, 0))
+        self.assertEqual(len({event["external_id"] for event in self.publisher.raw}), 6)
+
+    def test_fatal_error_in_parallel_keeps_partial_items_and_skips_unstarted_channels(self) -> None:
+        """A quota failure stops new channels; items already delivered stay published."""
+
+        channels = [f"UC{index:022d}" for index in range(8)]
+        self.service._seeds = {channel: {"channel_id": channel} for channel in channels}
+        self.service._keywords = {}
+        self.service._settings = ScraperSettings(api_key="test-key", workers=2)
+        started, failed = [], threading.Event()
+
+        def collect(client, channel, settings, **kwargs):
+            """Fail with a quota error on the second channel; the others finish only after it has failed."""
+            started.append(channel)
+            if channel == channels[1]:
+                # Released a moment after the error has propagated, so the stop flag is already set.
+                threading.Timer(0.2, failed.set).start()
+                error = YouTubeError("Quota exhausted", code="QUOTA_EXCEEDED")
+                error.events = []
+                raise error
+            self.assertTrue(failed.wait(5))
+            event = video_event(sample_video(int(channel[-6:]) + 1, channel), channel, utc_now())
+            return [event]
+
+        with patch("youtube_scraper.service.collect_seed", side_effect=collect):
+            with self.assertRaises(YouTubeError) as caught:
+                self.service.run_poll()
+        self.assertEqual(caught.exception.code, "QUOTA_EXCEEDED")
+        self.assertEqual(started, channels[:2])
+        self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.DEGRADED)
+
+    def test_ledger_shortens_known_channels_after_delivery(self) -> None:
+        """A completed channel is recorded, and the next poll asks for the shorter ledger window."""
+
+        from scraper_shared.ledger import TargetLedger
+
+        with TemporaryDirectory() as directory:
+            ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
+            self.service._ledger = ledger
+            self.service._keywords = {}
+            windows = []
+
+            def collect(client, channel, settings, **kwargs):
+                """Record the age window each poll asks for."""
+                windows.append(settings.max_age_hours)
+                return [video_event(sample_video(), channel, utc_now())]
+
+            with patch("youtube_scraper.service.collect_seed", side_effect=collect):
+                self.service.run_poll()
+                self.service.run_poll()
+        self.assertEqual(windows, [168, 24])
+
+    def test_failed_channel_is_not_recorded(self) -> None:
+        """A channel that failed keeps the full window next time."""
+
+        from scraper_shared.ledger import TargetLedger
+
+        with TemporaryDirectory() as directory:
+            ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
+            self.service._ledger = ledger
+            self.service._keywords = {}
+            with patch("youtube_scraper.service.collect_seed", side_effect=TargetUnavailableError("gone")):
+                self.service.run_poll()
+            self.assertEqual(ledger.max_age_hours(CHANNEL, 168), 168)
+
     @patch("youtube_scraper.service.collect_keyword")
     @patch("youtube_scraper.service.collect_seed")
     def test_seed_and_search_deduplicate_only_inside_one_poll(self, seed, search) -> None:
@@ -192,6 +285,8 @@ class ServiceTests(unittest.TestCase):
     def test_quota_and_poll_timeout_stop_remaining_targets_but_publish_partial(self, seed, search) -> None:
         """Expose fatal source errors only after preserving previously observed data."""
 
+        # One worker keeps the sequential order this test is about; parallel stopping is covered separately.
+        self.service._settings = ScraperSettings(api_key="test", workers=1)
         for error in (YouTubeError("Quota exhausted", code="QUOTA_EXCEEDED"), CrawlTimeoutError("POLL_TIMEOUT")):
             with self.subTest(code=error.code):
                 error.events = [video_event(sample_video(), CHANNEL, utc_now())]
@@ -248,7 +343,7 @@ class ServiceTests(unittest.TestCase):
 
             now[0] += seconds
 
-        self.service._settings = ScraperSettings(api_key="test", poll_timeout_seconds=1, delay_seconds=4)
+        self.service._settings = ScraperSettings(api_key="test", poll_timeout_seconds=1, delay_seconds=4, workers=1)
         self.service._sleep = advance
         seed.return_value = [video_event(sample_video(), CHANNEL, utc_now())]
         with patch("youtube_scraper.timeouts.time.monotonic", side_effect=lambda: now[0]):
