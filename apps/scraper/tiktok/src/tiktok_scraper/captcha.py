@@ -16,6 +16,7 @@ import logging
 import math
 import re
 import secrets
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,7 +24,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Callable, Protocol
 
-from playwright.sync_api import Page
+from playwright.sync_api import Frame, Page
 from trend_contracts import Source
 
 from tiktok_scraper.challenge_observation import log_unidentified_challenge
@@ -467,6 +468,18 @@ class InPageSolver:
         self._page = page
         self._layout_sizes = layout_sizes
 
+    def with_sizes(self, layout_sizes: Callable[[], tuple[float, float]]) -> "InPageSolver":
+        """Return a solver that measures the challenge already located by the caller.
+
+        Re-locating the layout to measure it can miss on a slow page and fail an attempt the caller
+        could answer, so the caller binds the sizes of the layout it found.
+
+        @param layout_sizes: Returns the rendered (ring, disc) widths of the located challenge.
+        @returns: A solver for the same page using ``layout_sizes``.
+        """
+
+        return InPageSolver(self._page, layout_sizes)
+
     @staticmethod
     def _data_url(b64: str) -> str:
         """Wrap a base64 image read from the page as a data URL of its real type."""
@@ -500,7 +513,7 @@ class InPageSolver:
         raise CaptchaSolverError("Local solver does not handle shapes challenges", code="CAPTCHA_KIND_UNSUPPORTED")
 
 
-def visible(page: Page, selector: str, timeout_seconds: float = 0.25) -> bool:
+def visible(page: Page | Frame, selector: str, timeout_seconds: float = 0.25) -> bool:
     """Return whether the first match is visible within a short bounded wait."""
 
     try:
@@ -510,16 +523,87 @@ def visible(page: Page, selector: str, timeout_seconds: float = 0.25) -> bool:
     return True
 
 
-def identify_captcha(page: Page) -> CaptchaKind | None:
-    """Return the visible challenge layout, or None when no known layout is on the page."""
+# Any element of a scope that the challenge renders into; used to skip frames without a challenge cheaply.
+KNOWN_LAYOUTS_SELECTOR = ", ".join(layout.identifier for layout in LAYOUTS.values())
+# How long a detected challenge may keep loading before its layout is declared unknown. The challenge
+# container (and its text) appears before the rotate images finish rendering; on a loaded host the gap
+# was observed above the old single 250 ms probe per layout (04/12/2026).
+LAYOUT_SETTLE_SECONDS = 10.0
+LAYOUT_SETTLE_POLL_SECONDS = 0.5
 
-    for kind, layout in LAYOUTS.items():
-        if visible(page, layout.identifier):
-            return kind
+# A Page or one of its child Frames: both expose locator() and evaluate() with the same semantics.
+Scope = Page | Frame
+
+
+def challenge_scopes(page: Page) -> list[Scope]:
+    """Return the page itself followed by its child frames, where TikTok may render the challenge.
+
+    @param page: Page that shows (or may show) a challenge.
+    @returns: Main page first, then every attached non-main frame.
+    """
+
+    scopes: list[Scope] = [page]
+    try:
+        main = page.main_frame
+        scopes.extend(frame for frame in page.frames if frame is not main and not frame.is_detached())
+    except PlaywrightError:
+        # A frame list that cannot be read leaves the main page, which the solver always covered.
+        pass
+    return scopes
+
+
+def locate_captcha(page: Page) -> tuple[CaptchaKind, Scope] | None:
+    """Find the visible challenge layout in the page or any child frame.
+
+    @param page: Page that shows (or may show) a challenge.
+    @returns: The layout kind and the scope (page or frame) holding it, or None when no known layout is visible.
+    """
+
+    for scope in challenge_scopes(page):
+        if not visible(scope, KNOWN_LAYOUTS_SELECTOR):
+            continue
+        for kind, layout in LAYOUTS.items():
+            if visible(scope, layout.identifier):
+                return kind, scope
     return None
 
 
-def element_box(page: Page, selector: str) -> dict[str, float]:
+def identify_captcha(page: Page) -> CaptchaKind | None:
+    """Return the visible challenge layout, or None when no known layout is on the page or its frames."""
+
+    found = locate_captcha(page)
+    return found[0] if found else None
+
+
+def settle_captcha(page: Page, budget: Deadline, settle_seconds: float,
+                   challenge_present: Callable[[], bool]) -> tuple[CaptchaKind, Scope] | None:
+    """Wait for a detected challenge to render a known layout, bounded by ``settle_seconds`` and the budget.
+
+    @param page: Page that currently shows a challenge.
+    @param budget: Collection deadline; every wait is bounded by it.
+    @param settle_seconds: Longest time to keep looking for a known layout.
+    @param challenge_present: Probe telling whether verification is still required.
+    @returns: The located layout, or None when none appeared in time or the challenge went away.
+    @raises CrawlTimeoutError: When the collection budget expires while waiting.
+    """
+
+    started = time.monotonic()
+    while True:
+        found = locate_captcha(page)
+        if found is not None:
+            waited = time.monotonic() - started
+            if waited >= LAYOUT_SETTLE_POLL_SECONDS:
+                # Evidence for the render race: how long the layout took to become identifiable.
+                LOGGER.info("captcha_layout_settled", extra={"source": Source.TIKTOK, "captcha_kind": found[0].value,
+                            "settle_seconds": round(waited, 2), "in_frame": found[1] is not page})
+            return found
+        remaining = settle_seconds - (time.monotonic() - started)
+        if remaining <= 0 or not challenge_present():
+            return None
+        budget.wait(page, min(LAYOUT_SETTLE_POLL_SECONDS, remaining))
+
+
+def element_box(page: Scope, selector: str) -> dict[str, float]:
     """Return the bounding box of a visible element or raise a solver error."""
 
     box = page.locator(selector).first.bounding_box()
@@ -528,7 +612,7 @@ def element_box(page: Page, selector: str) -> dict[str, float]:
     return box
 
 
-def image_base64(page: Page, selector: str) -> str:
+def image_base64(page: Scope, selector: str) -> str:
     """Read the image behind ``selector`` from inside the page and return its base64 bytes."""
 
     source = page.locator(selector).first.get_attribute("src")
@@ -576,17 +660,18 @@ def sample_or_zero(distance: float, sampler: DelaySampler, low: float, high: flo
 
 
 def drag_horizontal(page: Page, slider: str, distance: float, sampler: DelaySampler,
-                    reached: Callable[[], bool] | None = None) -> None:
+                    reached: Callable[[], bool] | None = None, scope: Scope | None = None) -> None:
     """Press the slider handle, move along a planned human-like path and release it.
 
-    @param page: Page that shows the challenge.
+    @param page: Page whose mouse performs the drag.
     @param slider: Selector of the drag handle.
     @param distance: Horizontal offset in CSS pixels.
     @param sampler: Bounded random source for jitter and pauses.
     @param reached: Optional early stop, checked after each move (the v2 puzzle reports the piece offset).
+    @param scope: Page or frame holding the slider; defaults to ``page``. Boxes are main-viewport coordinates.
     """
 
-    box = element_box(page, slider)
+    box = element_box(scope or page, slider)
     start_x = box["x"] + box["width"] / 2 + sampler(-3, 3)
     start_y = box["y"] + box["height"] / 2 + sampler(-3, 3)
     page.mouse.move(start_x - sampler(20, 60), start_y + sampler(-15, 15), steps=int(sampler(5, 12)))
@@ -610,7 +695,7 @@ ROTATION_JS = """element => {
 ROTATION_SLACK_PX = 12
 
 
-def relative_rotation(page: Page, layout: CaptchaLayout) -> float:
+def relative_rotation(page: Scope, layout: CaptchaLayout) -> float:
     """Return how far the disc has turned clockwise relative to the ring, 0 to 360 degrees.
 
     Rotate v2 turns both layers in opposite directions, so the slider's angle is inner minus outer.
@@ -621,7 +706,7 @@ def relative_rotation(page: Page, layout: CaptchaLayout) -> float:
     return (inner - outer) % 360
 
 
-def rotation_reached(page: Page, layout: CaptchaLayout, angle: float) -> Callable[[], bool]:
+def rotation_reached(page: Scope, layout: CaptchaLayout, angle: float) -> Callable[[], bool]:
     """Build the drag's stop check: the relative rotation has moved and reached ``angle``."""
 
     def reached() -> bool:
@@ -633,7 +718,7 @@ def rotation_reached(page: Page, layout: CaptchaLayout, angle: float) -> Callabl
     return reached
 
 
-def translate_x(page: Page, selector: str) -> float:
+def translate_x(page: Scope, selector: str) -> float:
     """Return the CSS translateX of an element's inline style, 0 when absent."""
 
     style = page.locator(selector).first.get_attribute("style") or ""
@@ -654,33 +739,46 @@ def click_proportional(page: Page, box: dict[str, float], point: tuple[float, fl
     page.wait_for_timeout(sampler(250, 600))
 
 
-def answer_challenge(page: Page, kind: CaptchaKind, api: CaptchaApi, sampler: DelaySampler) -> None:
-    """Fetch one challenge's images, ask the API and perform the answer on the page."""
+def answer_challenge(page: Page, kind: CaptchaKind, api: CaptchaApi, sampler: DelaySampler,
+                     scope: Scope | None = None) -> None:
+    """Fetch one challenge's images, ask the API and perform the answer on the page.
+
+    @param page: Page whose mouse performs the answer.
+    @param kind: Located challenge layout.
+    @param api: Solver answering the challenge.
+    @param sampler: Bounded random source for pointer jitter and pauses.
+    @param scope: Page or frame holding the challenge; defaults to ``page``.
+    """
 
     layout = LAYOUTS[kind]
+    scope = scope or page
     if kind in (CaptchaKind.ROTATE_V1, CaptchaKind.ROTATE_V2):
-        angle = api.rotate(image_base64(page, layout.first_image), image_base64(page, layout.second_image))
-        travel = element_box(page, layout.slide_bar)["width"] - element_box(page, layout.slider)["width"]
+        if isinstance(api, InPageSolver):
+            api = api.with_sizes(lambda: (element_box(scope, layout.first_image)["width"],
+                                          element_box(scope, layout.second_image)["width"]))
+        angle = api.rotate(image_base64(scope, layout.first_image), image_base64(scope, layout.second_image))
+        travel = element_box(scope, layout.slide_bar)["width"] - element_box(scope, layout.slider)["width"]
         if layout.rotation_tracked:
             drag_horizontal(page, layout.slider, travel * angle / 360 + ROTATION_SLACK_PX, sampler,
-                            rotation_reached(page, layout, angle))
+                            rotation_reached(scope, layout, angle), scope)
         else:
-            drag_horizontal(page, layout.slider, travel * angle / 360, sampler)
+            drag_horizontal(page, layout.slider, travel * angle / 360, sampler, scope=scope)
     elif kind in (CaptchaKind.PUZZLE_V1, CaptchaKind.PUZZLE_V2):
-        proportion = api.puzzle(image_base64(page, layout.first_image), image_base64(page, layout.second_image))
-        target = proportion * element_box(page, layout.first_image)["width"]
-        reached = (lambda: translate_x(page, layout.moving_piece) >= target) if layout.moving_piece else None
-        drag_horizontal(page, layout.slider, target, sampler, reached)
+        proportion = api.puzzle(image_base64(scope, layout.first_image), image_base64(scope, layout.second_image))
+        target = proportion * element_box(scope, layout.first_image)["width"]
+        reached = (lambda: translate_x(scope, layout.moving_piece) >= target) if layout.moving_piece else None
+        drag_horizontal(page, layout.slider, target, sampler, reached, scope)
     else:
-        first, second = api.shapes(image_base64(page, layout.first_image))
-        box = element_box(page, layout.first_image)
+        first, second = api.shapes(image_base64(scope, layout.first_image))
+        box = element_box(scope, layout.first_image)
         click_proportional(page, box, first, sampler)
         click_proportional(page, box, second, sampler)
-        page.locator(layout.submit).first.click()
+        scope.locator(layout.submit).first.click()
 
 
 def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int,
-                    challenge_present: Callable[[], bool], sampler: DelaySampler = random_between) -> bool:
+                    challenge_present: Callable[[], bool], sampler: DelaySampler = random_between,
+                    settle_seconds: float | None = None) -> bool:
     """Try to clear the visible challenge, refreshing it between failed attempts.
 
     @param page: Page that currently shows a challenge.
@@ -689,48 +787,58 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
     @param attempts: Maximum number of answered challenges before giving up.
     @param challenge_present: Probe telling whether verification is still required.
     @param sampler: Bounded random source for pointer jitter and pauses.
+    @param settle_seconds: Longest wait for a detected challenge to render a known layout, per attempt;
+        None uses ``LAYOUT_SETTLE_SECONDS``.
     @returns: True once the challenge is gone, False when every attempt failed or the layout is unknown.
     @raises CrawlTimeoutError: When the collection budget expires while solving.
     """
 
+    settle = LAYOUT_SETTLE_SECONDS if settle_seconds is None else settle_seconds
     for attempt in range(1, attempts + 1):
         budget.remaining()
-        kind = identify_captcha(page)
-        if kind is None:
+        found = settle_captcha(page, budget, settle, challenge_present)
+        if found is None:
             if not challenge_present():
                 return True
-            log_unidentified_challenge(page, tuple(layout.identifier for layout in LAYOUTS.values()))
+            log_unidentified_challenge(page, tuple(layout.identifier for layout in LAYOUTS.values()),
+                                       challenge_scopes(page)[1:])
             return False
+        kind, scope = found
+        in_frame = scope is not page
         try:
-            answer_challenge(page, kind, api, sampler)
+            answer_challenge(page, kind, api, sampler, scope)
         except (CaptchaSolverError, *PlaywrightError) as error:
             code = error.code if isinstance(error, CaptchaSolverError) else "CAPTCHA_PAGE_INTERACTION_FAILED"
             detail = error.provider_message if isinstance(error, CaptchaSolverError) else None
             LOGGER.warning("captcha_attempt_failed", extra={"source": Source.TIKTOK, "error_code": code,
-                           "captcha_kind": kind.value, "attempt": attempt, "provider_message": detail})
+                           "captcha_kind": kind.value, "attempt": attempt, "provider_message": detail,
+                           "in_frame": in_frame})
             if isinstance(error, CaptchaSolverError) and code.startswith("CAPTCHA_API_HTTP_4"):
                 return False  # A rejected key or quota will not succeed on retry.
         else:
             budget.wait(page, sampler(2.5, 4))
             if not challenge_present():
-                LOGGER.info("captcha_solved", extra={"source": Source.TIKTOK, "captcha_kind": kind.value, "attempt": attempt})
+                LOGGER.info("captcha_solved", extra={"source": Source.TIKTOK, "captcha_kind": kind.value,
+                            "attempt": attempt, "in_frame": in_frame})
                 return True
-            LOGGER.info("captcha_answer_rejected", extra={"source": Source.TIKTOK, "captcha_kind": kind.value, "attempt": attempt})
+            LOGGER.info("captcha_answer_rejected", extra={"source": Source.TIKTOK, "captcha_kind": kind.value,
+                        "attempt": attempt, "in_frame": in_frame})
         layout = LAYOUTS[kind]
-        if layout.refresh and visible(page, layout.refresh):
-            page.locator(layout.refresh).first.click()
+        if layout.refresh and visible(scope, layout.refresh):
+            scope.locator(layout.refresh).first.click()
         budget.wait(page, sampler(1.5, 3))
     return not challenge_present()
 
 
 def rotate_sizes(page: Page) -> tuple[float, float]:
-    """Return the rendered widths of the visible rotate challenge's ring and disc."""
+    """Return the rendered widths of the visible rotate challenge's ring and disc, in the page or a frame."""
 
-    kind = identify_captcha(page)
-    if kind is None or kind not in (CaptchaKind.ROTATE_V1, CaptchaKind.ROTATE_V2):
+    found = locate_captcha(page)
+    if found is None or found[0] not in (CaptchaKind.ROTATE_V1, CaptchaKind.ROTATE_V2):
         raise CaptchaSolverError("No rotate challenge is visible", code="CAPTCHA_KIND_UNSUPPORTED")
+    kind, scope = found
     layout = LAYOUTS[kind]
-    return element_box(page, layout.first_image)["width"], element_box(page, layout.second_image)["width"]
+    return element_box(scope, layout.first_image)["width"], element_box(scope, layout.second_image)["width"]
 
 
 def api_from_settings(settings: ScraperSettings, page: Page) -> CaptchaApi | None:

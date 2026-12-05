@@ -1,6 +1,7 @@
 """Exercise the CAPTCHA solver client and page interaction without contacting TikTok or a provider."""
 
 import base64
+import html
 import io
 import json
 import logging
@@ -15,6 +16,7 @@ from unittest.mock import MagicMock, patch
 
 from patchright.sync_api import sync_playwright as patchright_sync_playwright
 from playwright.sync_api import sync_playwright
+from scraper_shared.logging import JsonFormatter
 from tiktok_scraper.browser import check_page_access
 from tiktok_scraper.captcha import (
     CaptchaKind,
@@ -420,11 +422,15 @@ class SolverBrowserTests(unittest.TestCase):
         page.goto("https://www.tiktok.com/@fixture")
         return page
 
-    def solve(self, page: Any, api: FakeApi, attempts: int = 2) -> bool:
-        """Run the solver with a short budget and a container-visibility challenge probe."""
+    def solve(self, page: Any, api: FakeApi, attempts: int = 2, settle: float = 10) -> bool:
+        """Run the solver with a short budget and a container-visibility challenge probe (page or frames)."""
 
-        present = lambda: visible(page, ".captcha-verify-container, .captcha-disable-scroll")
-        return solve_challenge(page, api, Deadline.after(60), attempts, present, low)
+        def present() -> bool:
+            """Report a challenge container in the page or any of its frames."""
+
+            return any(visible(frame, ".captcha-verify-container, .captcha-disable-scroll", 0.1) for frame in page.frames)
+
+        return solve_challenge(page, api, Deadline.after(60), attempts, present, low, settle)
 
     def test_rotate_challenge_is_dragged_to_the_answered_angle(self) -> None:
         """Convert 90 degrees into a slider offset over the bar's free travel and clear the challenge."""
@@ -497,11 +503,76 @@ class SolverBrowserTests(unittest.TestCase):
         self.assertEqual(len(api.calls), 1)
 
     def test_unknown_layout_is_reported_not_guessed(self) -> None:
-        """Leave an unrecognised challenge to the human fallback."""
+        """Leave an unrecognised challenge to the human fallback, logging a payload-free DOM skeleton."""
 
-        page = self.load('<div class="captcha-verify-container"><p>new layout</p></div>', 0)
-        with self.assertLogs("scraper.tiktok", logging.WARNING):
-            self.assertFalse(self.solve(page, FakeApi()))
+        page = self.load('<div class="captcha-verify-container"><p>secret-text</p><img class="cap-new" '
+                         f'src="{IMAGE}" width="50" height="50"></div>', 0)
+        api = FakeApi()
+        with self.assertLogs("scraper.tiktok", logging.WARNING) as logs:
+            self.assertFalse(self.solve(page, api, settle=1))
+        self.assertEqual(api.calls, [])
+        record = next(record for record in logs.records if record.getMessage() == "captcha_layout_unknown")
+        skeleton = record.browser_diagnostic["page_skeleton"]
+        self.assertEqual(skeleton[0]["classes"], ["captcha-verify-container"])
+        self.assertEqual([child["tag"] for child in skeleton[0]["children"]], ["p", "img"])
+        self.assertEqual(skeleton[0]["children"][1]["natural"], [1, 1])
+        self.assertNotIn("secret-text", json.dumps(record.browser_diagnostic))
+        self.assertNotIn("base64", json.dumps(record.browser_diagnostic))
+        self.assertEqual(record.browser_diagnostic["frame_count"], 0)
+
+    def test_rotate_images_rendering_late_are_waited_for(self) -> None:
+        """Keep looking while the container is shown but the disc image is not rendered yet."""
+
+        delayed = ('<style id="delay">#inner{display:none}</style>' + ROTATE_V2 +
+                   "<script>setTimeout(() => document.getElementById('delay').remove(), 1500);</script>")
+        page = self.load(delayed, 90)
+        self.assertIsNone(identify_captcha(page))
+        api = FakeApi(angle=90)
+        with self.assertLogs("scraper.tiktok", logging.INFO) as logs:
+            self.assertTrue(self.solve(page, api, attempts=1))
+        self.assertEqual(len(api.calls), 1)
+        settled = next(record for record in logs.records if record.getMessage() == "captcha_layout_settled")
+        self.assertGreaterEqual(settled.settle_seconds, 0.5)
+        stdout = json.loads(JsonFormatter().format(settled))
+        self.assertEqual((stdout["captcha_kind"], stdout["in_frame"]), ("rotate_v2", False))
+        self.assertGreaterEqual(stdout["settle_seconds"], 0.5)
+
+    def test_in_page_solver_measures_the_located_challenge(self) -> None:
+        """Measure the layout already located instead of re-locating it, which can miss on a slow page."""
+
+        page = self.load(ROTATE_V2, 90)
+        measured: list[tuple[float, float]] = []
+
+        def fake_rotate(solver: InPageSolver, outer_b64: str, inner_b64: str) -> float:
+            """Record the sizes the solver would use and answer the fixture's angle."""
+
+            measured.append(solver._layout_sizes())
+            return 90.0
+
+        def relocate() -> tuple[float, float]:
+            """Stand for a re-location that misses the challenge."""
+
+            raise CaptchaSolverError("No rotate challenge is visible", code="CAPTCHA_KIND_UNSUPPORTED")
+
+        with patch.object(InPageSolver, "rotate", fake_rotate):
+            self.assertTrue(self.solve(page, InPageSolver(page, relocate), attempts=1))
+        self.assertEqual(measured, [(200, 120)])
+
+    def test_rotate_challenge_inside_a_frame_is_solved(self) -> None:
+        """Locate, read and drag a rotate challenge rendered in a child frame."""
+
+        inner = f"<html><body style='margin:0'><script>window.expected = 90;</script>{ROTATE_V2}</body></html>"
+        frame = (f'<iframe srcdoc="{html.escape(inner, quote=True)}" '
+                 'style="position:absolute;left:0;top:0;width:900px;height:700px;border:0"></iframe>')
+        page = self.load(frame, 0)
+        page.wait_for_function("() => document.querySelector('iframe').contentDocument?.querySelector('#handle')")
+        self.assertEqual(identify_captcha(page), CaptchaKind.ROTATE_V2)
+        api = FakeApi(angle=90)
+        with self.assertLogs("scraper.tiktok", logging.INFO) as logs:
+            self.assertTrue(self.solve(page, api, attempts=2))
+        self.assertEqual(api.calls[0], ("rotate", (PIXEL, PIXEL)))
+        solved = next(record for record in logs.records if record.getMessage() == "captcha_solved")
+        self.assertTrue(solved.in_frame)
 
 
 class PatchrightSolverBrowserTests(unittest.TestCase):

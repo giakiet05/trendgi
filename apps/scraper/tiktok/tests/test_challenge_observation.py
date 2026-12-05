@@ -27,7 +27,9 @@ class ChallengeObservationTests(unittest.TestCase):
         self.assertEqual(record.error_code, "CAPTCHA_LAYOUT_UNKNOWN")
         self.assertEqual(record.browser_diagnostic["probe_status"], "observed")
         self.assertFalse(record.browser_diagnostic["known_layout_visible"])
-        self.assertEqual(page.locator.return_value.evaluate.call_args.kwargs["timeout"], 250)
+        self.assertEqual(page.locator.return_value.evaluate.call_args_list[0].kwargs["timeout"], 250)
+        self.assertEqual(record.browser_diagnostic["page_skeleton"], "InvalidObservation")
+        self.assertEqual((record.browser_diagnostic["frame_count"], record.browser_diagnostic["frames"]), (0, []))
 
     def test_later_match_is_changed_observation_not_confirmed_unknown(self) -> None:
         """Do not retroactively declare the normal detector correct or select a new solver."""
@@ -83,10 +85,10 @@ class ChallengeObservationTests(unittest.TestCase):
             with self.subTest(observed=observed):
                 page, api = MagicMock(), MagicMock()
                 page.locator.return_value.evaluate.return_value = observed
-                with patch("tiktok_scraper.captcha.identify_captcha", return_value=None), \
+                with patch("tiktok_scraper.captcha.locate_captcha", return_value=None), \
                         patch("tiktok_scraper.captcha.answer_challenge") as answer, \
                         self.assertLogs("scraper.tiktok", "WARNING"):
-                    result = solve_challenge(page, api, Deadline.after(5), 3, lambda: True)
+                    result = solve_challenge(page, api, Deadline.after(5), 3, lambda: True, settle_seconds=0)
                 self.assertFalse(result)
                 answer.assert_not_called()
                 api.rotate.assert_not_called()

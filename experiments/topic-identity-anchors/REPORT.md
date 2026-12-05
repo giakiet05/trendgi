@@ -64,3 +64,16 @@ Chỉ xét share thì luật bắt cả các sự kiện nhỏ bị cụm rộng
 
 - `replay_anchors.py`, `replay-prod-20261205.json`, `replay-bt-66k-v09-prompt-v7-v5.json`, `replay-bt-66k-v09-valley-carve.json`
 - `replay_absorbed.py`, `absorbed-prod-20261205.json`, `absorbed-bt-66k-v09-prompt-v7-v5.json`
+
+## Kiểm chứng production (v0.9.4, 05/12/2026)
+
+- Lúc 06:19 UTC deploy v0.9.4 lên homeserver. Trước khi tag đã kiểm tra: không có scraper hay pipeline đang chạy, main CI xanh.
+- Sửa dữ liệu bằng `repair_off_story_content.py`. Dry-run tìm được đúng 1 trend: `697ccf96`, đã ENDED, đang mang tiêu đề Thân Nhơn nhưng summary của Sơn La. Sau khi apply, summary và entities quay về câu chuyện Thân Nhơn của run `01a23f1f`; verdict `DRIFTED` vẫn giữ. Bản `analysis` trước khi sửa nằm trong `repair-dryrun-prod-20261205.jsonl`.
+- Run live `01a24500` (07:00 UTC) chạy bằng v0.9.4, COMPLETED, không có log WARN/ERROR. Run này đánh dấu 5 topic bị hấp thụ, cả 5 đều là trùng thật:
+  - Quán Nhà Haha (26 bài, 0,81) → "Chương trình thực tế Quán Nhà Haha"
+  - Luật Đất đai 2027 → "Quy định mới của Luật Đất đai về cấp sổ đỏ từ 2027"
+  - tai nạn liên hoàn → "Xe đầu kéo tông liên hoàn 5 ô tô trên Quốc lộ 9"
+  - chuyển tiền nhầm → "Công an xác minh chuyển nhầm..."
+  - idol K-pop → "Khoảnh khắc và tin tức về thần tượng K-pop"
+- Shark Thủy 167 (`88c88fc1`) đã chuyển DORMANT theo lifecycle thường, vì quá 24 giờ không được nối tiếp.
+- Trend: chỉ còn một trend Thân Nhơn đang mở (`121553d6`, PEAKED, ON_STORY); `697ccf96` đã ENDED. Run này không có trend drift nào cần kết thúc.
