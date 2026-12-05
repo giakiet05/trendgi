@@ -113,6 +113,7 @@ class BrowserTests(unittest.TestCase):
         self.assertTrue(page_has_challenge(page, 1))
         page.locator.return_value.all.assert_not_called()
 
+    @patch("tiktok_scraper.captcha.LAYOUT_SETTLE_SECONDS", 0)
     @patch("tiktok_scraper.browser.page_has_challenge", return_value=True)
     def test_headless_challenge_never_attempts_manual_wait_or_solution(self, challenge: MagicMock) -> None:
         """Fail immediately with CHALLENGE_REQUIRED even if a headless wait was configured."""
