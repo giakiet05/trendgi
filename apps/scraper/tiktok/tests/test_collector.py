@@ -166,7 +166,7 @@ class CollectorTests(unittest.TestCase):
     @patch("tiktok_scraper.collector.TikTokItemCapture")
     @patch("tiktok_scraper.collector.discover_links")
     def test_a_few_missing_details_keep_the_target(self, discovery: MagicMock, capture_type: MagicMock) -> None:
-        """Below the missing-details share the target succeeds with what it has; above it, it still fails."""
+        """Below half missing the target succeeds with what it has; with most details missing it still fails."""
 
         references = [("another", f"{index}") for index in range(1, 11)]
         discovery.return_value = references
@@ -175,7 +175,7 @@ class CollectorTests(unittest.TestCase):
             records = collect_keyword(self.page, "topic", self.settings)
         self.assertEqual(len(records), 9)
         self.assertIn("details_partial", [record.getMessage() for record in logs.records])
-        capture_type.return_value = self._capture([sample_item(f"{index}", "another") for index in range(1, 8)])
+        capture_type.return_value = self._capture([sample_item(f"{index}", "another") for index in range(1, 5)])
         with self.assertRaises(TargetUnavailableError) as raised:
             collect_keyword(self.page, "topic", self.settings)
         self.assertEqual(raised.exception.code, "DETAILS_INCOMPLETE")

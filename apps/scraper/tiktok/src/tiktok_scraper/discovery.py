@@ -80,11 +80,20 @@ def discover_links(
     )
     observed = {}
     idle = 0
+    stalled = False
     for scroll in range(settings.max_scrolls + 1):
         page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
         check_page_access(page, settings, budget)
+        stalled = False
         if response_check is not None:
-            response_check()
+            try:
+                response_check()
+            except TargetUnavailableError as error:
+                # TikTok holds a load-more request open without answering once it stops serving more
+                # results; the links already on the page are still read, then discovery stops.
+                if error.code != "RESULTS_LOADING_TIMEOUT":
+                    raise
+                stalled = True
         previous = len(observed)
         for reference in read_video_links(page, username, budget.timeout(settings.browser_timeout_seconds)):
             observed.setdefault(reference[1], reference)
@@ -105,7 +114,7 @@ def discover_links(
                     )
         idle = idle + 1 if len(observed) == previous else 0
         budget.remaining()
-        reason = "ITEM_LIMIT_REACHED" if len(observed) >= limit else "OLDER_THAN_CUTOFF" if enough else "MAX_SCROLLS" if scroll == settings.max_scrolls else "NO_NEW_LINKS_OBSERVED" if idle >= settings.no_progress_checks else None
+        reason = "ITEM_LIMIT_REACHED" if len(observed) >= limit else "OLDER_THAN_CUTOFF" if enough else "LOAD_MORE_STALLED" if stalled else "MAX_SCROLLS" if scroll == settings.max_scrolls else "NO_NEW_LINKS_OBSERVED" if idle >= settings.no_progress_checks else None
         if reason:
             log_event(logger, logging.INFO, "discovery_stopped", source=Source.TIKTOK, target_id=target, item_count=len(observed), error_code=reason)
             break
@@ -122,5 +131,7 @@ def discover_links(
             max(settings.pacing_scroll_wait_max_seconds, settings.scroll_wait_max_seconds) if settings.pacing_enabled else settings.scroll_wait_max_seconds, sampler,
         )
     if not observed:
+        if stalled:
+            raise TargetUnavailableError("TikTok item request did not finish", code="RESULTS_LOADING_TIMEOUT")
         raise TargetUnavailableError("TikTok discovery exposed no validated video links")
     return list(observed.values())

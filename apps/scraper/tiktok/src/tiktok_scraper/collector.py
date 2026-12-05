@@ -27,8 +27,12 @@ from tiktok_scraper.timeouts import Deadline
 
 # Consecutive newest videos older than the cutoff after which a profile's feed is past the window.
 OLD_VIDEO_STREAK = 5
-# Share of discovered links without response details from which a target fails as DETAILS_INCOMPLETE.
-MISSING_DETAILS_SHARE = 0.2
+# Share of discovered links without response details from which a target fails as DETAILS_INCOMPLETE. The
+# Top search surface also shows video links outside the result list (user cards, suggestions), which the
+# search response never describes; only a majority missing points at a broken response or parser.
+MISSING_DETAILS_SHARE = 0.5
+# Seconds a load-more request may stay unanswered before discovery treats the result list as exhausted.
+LOAD_MORE_STALL_SECONDS = 15.0
 # Extra attempts of a keyword search answered with TikTok's soft-block error page, and the wait before each.
 SOFT_BLOCK_RETRIES = 2
 SOFT_BLOCK_WAIT_SECONDS = (5.0, 10.0)
@@ -108,7 +112,7 @@ def _collect(
             references = discover_links(
                 page, settings, budget, limit, username=username, query=query, sampler=sampler,
                 on_references=stream_references,
-                response_check=lambda: capture.check(page, budget, settings.browser_timeout_seconds),
+                response_check=lambda: capture.check(page, budget, min(settings.browser_timeout_seconds, LOAD_MORE_STALL_SECONDS)),
             )
         except TargetUnavailableError as error:
             if capture.failure is not None:
