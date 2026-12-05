@@ -22,6 +22,7 @@ from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.kafka import PublishError
 from scraper_shared.logging import log_event
 from scraper_shared.outcomes import PollExecutionError
+from scraper_shared.recency import is_older, published_cutoff
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from trend_contracts import (
     SOURCE_HEALTH_SCHEMA_VERSION,
@@ -175,6 +176,10 @@ class NewsScraperService:
             raise ValueError("At least one News publisher seed is required")
 
         poll_id = poll_id or self._id_factory()
+        # RSS feeds keep weeks of articles; Processing only reads the last cluster window, so older items
+        # are not republished every poll. Items without a parseable date are kept.
+        cutoff = published_cutoff(settings.max_age_hours, self._clock())
+        skipped_old = 0
         log_event(self._logger, logging.INFO, "poll_started", source="news", poll_id=poll_id)
         seen: set[str] = set()
         publishers_failed = feeds_discovered = feeds_collected = feed_failures = item_occurrences = 0
@@ -200,12 +205,15 @@ class NewsScraperService:
             delivery and diagnostic write failures stop the run with confirmed
             counters; ambiguous delivery is never retried inside this run.
             """
-            nonlocal acknowledged, feeds_collected, item_occurrences
+            nonlocal acknowledged, feeds_collected, item_occurrences, skipped_old
             feeds_collected += 1
             item_occurrences += len(feed.events)
             records: list[RawPostEvent] = []
             try:
                 for event in feed.events:
+                    if is_older(event.get("published_at"), cutoff):
+                        skipped_old += 1
+                        continue
                     validate_raw_post(event)
                     identity = event["external_id"]
                     if identity not in seen:
@@ -290,6 +298,8 @@ class NewsScraperService:
             failure.code, failure.outcome = "PUBLISH_FAILED", outcome(acknowledged, status)
             raise failure from error
         result = outcome(acknowledged, status)
+        if skipped_old:
+            log_event(self._logger, logging.INFO, "old_items_skipped", source="news", poll_id=poll_id, item_count=skipped_old)
         items_published = result.items_published
         log_event(
             self._logger,

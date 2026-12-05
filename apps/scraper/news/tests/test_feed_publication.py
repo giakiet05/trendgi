@@ -210,3 +210,55 @@ class FeedPublicationTests(unittest.TestCase):
         self.assertIsInstance(errors[0], PollCancelled)
         self.assertEqual(len(self.publisher.batches), 2)
         self.assertEqual(self.publisher.health, [])
+
+
+class MaxAgeTests(unittest.TestCase):
+    """NEWS_MAX_AGE_HOURS skips RSS items older than the window (the service clock is 2026-10-23 01:00 UTC)."""
+
+    setUp = fixtures.ServiceTests.setUp
+    service = fixtures.ServiceTests.service
+
+    def dated(self, name: str, published_at: str | None) -> dict:
+        """Return an article of the fixture feed with a publication time."""
+        event = article(name, self.seed.feed_urls[0])
+        event["published_at"] = published_at
+        return event
+
+    def poll(self, max_age_hours: int):
+        """Run one poll over a feed with an old, a recent and an undated article."""
+        feed = FeedResult(self.seed.feed_urls[0], 3, [self.dated("old", "2026-10-15T00:00:00Z"),
+                                                       self.dated("recent", "2026-10-22T00:00:00Z"),
+                                                       self.dated("undated", None)])
+        service = self.service()
+        service._settings = replace(self.settings, max_age_hours=max_age_hours)
+        with patch("news_scraper.service.discover_feed_urls", return_value=list(self.seed.feed_urls)), \
+                patch("news_scraper.collector.collect_feed", return_value=feed):
+            return service.run_poll()
+
+    def test_items_older_than_the_window_are_not_published(self) -> None:
+        """A 7-day window keeps the recent and the undated article and drops the 8-day-old one."""
+        result = self.poll(168)
+        self.assertEqual(result.items_published, 2)
+        self.assertEqual({event["external_id"] for event in self.publisher.raw},
+                         {"https://example.com/recent", "https://example.com/undated"})
+        # Occurrences still count every item the feed returned.
+        self.assertEqual(result.item_occurrences, 3)
+
+    def test_zero_publishes_every_item(self) -> None:
+        """NEWS_MAX_AGE_HOURS=0 disables the filter."""
+        self.assertEqual(self.poll(0).items_published, 3)
+
+
+class MaxAgeSettingTests(unittest.TestCase):
+    """The window comes from the environment with a 7-day default."""
+
+    def test_default_env_and_invalid_values(self) -> None:
+        from news_scraper.config import load_settings
+
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(load_settings().max_age_hours, 168)
+        with patch.dict("os.environ", {"NEWS_MAX_AGE_HOURS": "48"}, clear=True):
+            self.assertEqual(load_settings().max_age_hours, 48)
+        for value in ("-1", "week"):
+            with patch.dict("os.environ", {"NEWS_MAX_AGE_HOURS": value}, clear=True), self.assertRaises(ValueError):
+                load_settings()
