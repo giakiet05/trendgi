@@ -130,7 +130,7 @@ def decode_trend(data: Mapping[str, object]) -> TrendAnalyzerResult:
     """
 
     return TrendAnalyzerResult(
-        description_status=data["description_status"], title=data.get("title"), summary=data.get("summary"),
+        description_status=data["description_status"], development=data.get("development"), summary=data.get("summary"),
         key_events=tuple(data.get("key_events") or ()), entities=tuple(data.get("entities") or ()),
         recommendations=tuple(data.get("recommendations") or ()), incomplete_reason=data.get("incomplete_reason"),
         sentiment=_judgement(data["sentiment"]), risk=_judgement(data["risk"]), usage=dict(ZERO_USAGE),

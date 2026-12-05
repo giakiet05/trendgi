@@ -7,7 +7,8 @@ import unittest
 from trend_processor.steps.analyze_trends import keep_story_content, story_drift_ends
 
 PREVIOUS = {
-    "title": "Ông Thân Nhơn được khen thưởng", "summary": "Ông Thân Nhơn kéo bạn khỏi đường ray.", "key_events": ["cứu người"],
+    "title": "Ông Thân Nhơn được khen thưởng", "development": "Ông Thân Nhơn được khen thưởng",
+    "summary": "Ông Thân Nhơn kéo bạn khỏi đường ray.", "key_events": ["cứu người"],
     "entities": ["Thân Nhơn"], "recommendations": ["r"], "guidance": {"marketing": {"stance": "RIDE"}},
     "description_status": "OK", "incomplete_reason": None, "sentiment": {"positive": 0.9}, "sentiment_choice": "POSITIVE",
     "risk": "LOW", "risk_probabilities": {"LOW": 0.9}, "judgement_status": {"sentiment": "OK", "risk": "OK", "on_story": "OK"},
@@ -18,7 +19,8 @@ PREVIOUS = {
 def analysis(on_story: str | None, probabilities: dict[str, float] | None = None) -> dict:
     """A new analysis whose model output describes another story."""
 
-    return {"title": "Ông Thân Nhơn được khen thưởng", "summary": "Công an Sơn La tạm giữ giáo viên.", "key_events": ["tạm giữ"],
+    return {"title": "Ông Thân Nhơn được khen thưởng", "development": "Công an tạm giữ giáo viên",
+            "summary": "Công an Sơn La tạm giữ giáo viên.", "key_events": ["tạm giữ"],
             "entities": ["Sơn La"], "recommendations": ["x"], "guidance": {"marketing": {"stance": "AVOID"}},
             "description_status": "OK", "incomplete_reason": None, "sentiment": {"negative": 0.9}, "sentiment_choice": "NEGATIVE",
             "risk": "HIGH", "risk_probabilities": {"HIGH": 0.9},
@@ -33,20 +35,21 @@ class KeepStoryContentTests(unittest.TestCase):
         """Title, summary, entities, guidance, sentiment and risk stay; the verdict and run move on; the drift is kept aside."""
 
         stored = analysis("DRIFTED", {"DRIFTED": 1.0})
-        published = keep_story_content(stored, PREVIOUS, model_title="Vụ bé gái tử vong ở Sơn La", run_id="run-2")
+        published = keep_story_content(stored, PREVIOUS, run_id="run-2")
         self.assertEqual((published["summary"], published["entities"], published["risk"], published["guidance"]),
                          (PREVIOUS["summary"], PREVIOUS["entities"], "LOW", PREVIOUS["guidance"]))
         self.assertEqual((published["on_story"], published["on_story_probabilities"], published["analyzed_run_id"]),
                          ("DRIFTED", {"DRIFTED": 1.0}, "run-2"))
         self.assertEqual(published["content_run_id"], "run-1")
-        self.assertEqual(published["off_story_content"]["title"], "Vụ bé gái tử vong ở Sơn La")
+        self.assertEqual(published["off_story_content"]["development"], "Công an tạm giữ giáo viên")
+        self.assertEqual(published["development"], PREVIOUS["development"])
         self.assertEqual(published["off_story_content"]["entities"], ["Sơn La"])
 
     def test_on_story_analysis_is_published(self) -> None:
         """An on-story analysis replaces the content and names its own run."""
 
         stored = analysis("ON_STORY")
-        published = keep_story_content(stored, PREVIOUS, model_title="t", run_id="run-2")
+        published = keep_story_content(stored, PREVIOUS, run_id="run-2")
         self.assertEqual((published["summary"], published["content_run_id"], published["off_story_content"]),
                          (stored["summary"], "run-2", None))
 
@@ -54,13 +57,13 @@ class KeepStoryContentTests(unittest.TestCase):
         """Without a previous analysis the new one is published as it is."""
 
         stored = analysis("DRIFTED")
-        self.assertEqual(keep_story_content(stored, None, model_title="t", run_id="run-2")["summary"], stored["summary"])
+        self.assertEqual(keep_story_content(stored, None, run_id="run-2")["summary"], stored["summary"])
 
     def test_repeated_drift_keeps_the_original_content_run(self) -> None:
         """A second drifted analysis still shows the content of the last on-story run."""
 
-        first = keep_story_content(analysis("DRIFTED"), PREVIOUS, model_title="t", run_id="run-2")
-        second = keep_story_content({**analysis("ABSORBED"), "analyzed_run_id": "run-3"}, first, model_title="t", run_id="run-3")
+        first = keep_story_content(analysis("DRIFTED"), PREVIOUS, run_id="run-2")
+        second = keep_story_content({**analysis("ABSORBED"), "analyzed_run_id": "run-3"}, first, run_id="run-3")
         self.assertEqual((second["summary"], second["content_run_id"], second["on_story"]), (PREVIOUS["summary"], "run-1", "ABSORBED"))
 
 

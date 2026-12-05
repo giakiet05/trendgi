@@ -11,6 +11,7 @@ from openai.types.decision import Decision
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import (
     DESCRIBE_INSTRUCTIONS,
+    PROMPT_VERSION,
     QUESTIONS,
     AnalyzerIdentity,
     AnalyzerResult,
@@ -28,6 +29,7 @@ from trend_processor.processing.topic_analysis import (
 from trend_processor.steps.analyze_topics import (
     analysis_document,
     jaccard,
+    name_to_keep,
     needs_analysis,
     proposes_keywords,
 )
@@ -128,7 +130,7 @@ class AnalyzerTests(unittest.TestCase):
         result = OpenAITopicAnalyzer(self.settings, client).analyze(TOPIC)
         decided, responded = client.calls["decisions"], client.calls["responses"]
         self.assertEqual((decided["model"], [q["name"] for q in decided["questions"]]), ("gpt-6-luna", ["coherence", "scope"]))
-        self.assertEqual(decided["input"], responded["input"])
+        self.assertEqual(responded["input"], decided["input"] + "\nScored scope: EVENT", "shared prefix, then the scope")
         self.assertEqual((responded["text_format"], responded["reasoning"], responded["store"], responded["max_output_tokens"]),
                          (TopicDescription, {"effort": "low"}, False, 4000))
         self.assertNotIn("temperature", responded)
@@ -233,7 +235,7 @@ class PolicyTests(unittest.TestCase):
         stored = analysis_document(result(Judgement("REFUSED")), self.identity, run_id="r", flag_min=0.5)
         self.assertIsNone(stored["flagged"])
         self.assertEqual((stored["identity_key"], stored["analyzed_run_id"], stored["prompt_version"]),
-                         (self.identity.key, "r", "topic-analysis-v7"))
+                         (self.identity.key, "r", PROMPT_VERSION))
         for noise_scope in ("NOISE", "COMMERCIAL", "CHITCHAT"):
             noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
             self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
@@ -271,15 +273,59 @@ class PolicyTests(unittest.TestCase):
         describe = render_describe_input(topic, evidence)
         self.assertNotIn("Current topic name", evidence)
         self.assertTrue(describe.startswith(evidence))
-        self.assertIn("Current topic name (keep unless inaccurate or too narrow for the posts): Chung kết Đường lên đỉnh Olympia 2026", describe)
+        self.assertIn("Current topic name (keep unless inaccurate or breaking the naming rules): Chung kết Đường lên đỉnh Olympia 2026", describe)
         self.assertEqual(render_describe_input(TopicInput("topic-5", [("x", 1.0)], 10, {"news": 10}, ["Bài 1"])),
                          render_evidence(TopicInput("topic-5", [("x", 1.0)], 10, {"news": 10}, ["Bài 1"])))
+
+    def test_scored_scope_precedes_previous_name(self) -> None:
+        """The scored scope follows the shared evidence prefix and comes before the name to keep."""
+
+        from trend_processor.processing.topic_analysis import render_describe_input
+
+        topic = TopicInput("topic-6", [("vàng", 0.5)], 40, {"news": 40}, ["Giá vàng hôm nay"], previous_name="Giá vàng")
+        evidence = render_evidence(topic)
+        lines = render_describe_input(topic, evidence, "GENERAL").removeprefix(evidence).splitlines()
+        self.assertEqual(lines[1:], ["Scored scope: GENERAL",
+                                     "Current topic name (keep unless inaccurate or breaking the naming rules): Giá vàng"])
+        self.assertNotIn("Scored scope", render_describe_input(topic, evidence, None))
+
+    def test_analyzer_sends_scored_scope_to_description(self) -> None:
+        """The description call receives the scope the Decisions call just chose."""
+
+        client = SimpleNamespace(decisions=SimpleNamespace(create=lambda **_: decision()),
+                                 responses=SimpleNamespace(parse=lambda **kwargs: captured.update(kwargs) or response(
+                                     parsed=TopicDescription(name="Giá vàng", summary="Tóm tắt.", key_points=[], search_queries=[]))))
+        captured: dict = {}
+        OpenAITopicAnalyzer(LLMSettings.from_env(ENV), client=client).analyze(TOPIC)
+        self.assertIn("\nScored scope: EVENT", captured["input"])
+
+    def test_name_to_keep_only_from_current_prompt(self) -> None:
+        """Names written under older naming rules are not offered for keeping."""
+
+        self.assertEqual(name_to_keep({"name": "Giá vàng", "prompt_version": PROMPT_VERSION}), "Giá vàng")
+        self.assertIsNone(name_to_keep({"name": "Diễn biến giá vàng và thế giới", "prompt_version": "topic-analysis-v7"}))
+        self.assertIsNone(name_to_keep(None))
+
+    def test_instruction_examples_follow_the_rules(self) -> None:
+        """Every 'good' example in the instructions passes the mechanical naming checks."""
+
+        import re
+
+        from trend_processor.processing.naming_rules import name_violations
+
+        goods = re.findall(r"-> '([^']+)'", DESCRIBE_INSTRUCTIONS)
+        self.assertGreaterEqual(len(goods), 6)
+        for good in goods:
+            with self.subTest(name=good):
+                self.assertEqual(name_violations(good), ())
 
     def test_non_vietnamese_cluster_filter(self) -> None:
         """Foreign-language clusters are detected deterministically while Vietnamese clusters (even with English keywords) pass."""
 
         from trend_processor.processing.topic_analysis import is_non_vietnamese_cluster
-        from trend_processor.steps.analyze_topics import non_vietnamese_analysis_document
+        from trend_processor.steps.analyze_topics import (
+            non_vietnamese_analysis_document,
+        )
 
         french_posts = [
             "Manifestations à Paris contre la réforme en France",

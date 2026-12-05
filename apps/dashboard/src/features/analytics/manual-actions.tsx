@@ -99,23 +99,26 @@ export function ActionHistory({ subjectId }: { subjectId: string }) {
  * @param shown Name currently displayed.
  * @param override User-written name, if any.
  * @param requestedAt Pending reanalysis request time, if any.
+ * @param renameTopic Topic renamed instead of the record; a trend is named by its topic (plan v0.9.1 3.17).
  */
-export function EditControls({ collection, id, shown, override, requestedAt }: { collection: 'topics' | 'trends'; id: string; shown: string; override?: string | null; requestedAt?: string | null }) {
+export function EditControls({ collection, id, shown, override, requestedAt, renameTopic }: { collection: 'topics' | 'trends'; id: string; shown: string; override?: string | null; requestedAt?: string | null; renameTopic?: { id: string; override?: string | null } }) {
   const t = useT();
   const rename = useAnalyticsAction(), reanalyze = useAnalyticsAction();
   const [open, setOpen] = useState(false), [value, setValue] = useState('');
-  const noun = collection === 'topics' ? 'name' : 'title';
+  const renameCollection = renameTopic ? 'topics' : collection, renameId = renameTopic?.id ?? id;
+  const renameOverride = renameTopic ? renameTopic.override : override;
+  const noun = renameCollection === 'topics' ? 'name' : 'title';
   return <>
-    <Button variant="secondary" onClick={() => { setValue(override ?? shown); rename.reset(); setOpen(true); }}><PencilLine size={13}/>{t('Rename')}</Button>
+    <Button variant="secondary" onClick={() => { setValue(renameOverride ?? shown); rename.reset(); setOpen(true); }}><PencilLine size={13}/>{t('Rename')}</Button>
     <Button variant="secondary" disabled={Boolean(requestedAt) || reanalyze.isPending} busy={reanalyze.isPending} title={requestedAt ? t('Requested {time}; runs on the next pipeline run.', { time: date(requestedAt) }) : undefined}
       onClick={() => reanalyze.mutate(reanalyzeAction(collection, id))}><Sparkles size={13}/>{t(requestedAt ? 'Reanalysis requested' : 'Reanalyze')}</Button>
     <ErrorBox error={reanalyze.error}/>
-    <Modal open={open} onOpenChange={setOpen} title={collection === 'topics' ? 'Rename this topic' : 'Rename this trend'} description={collection === 'topics' ? 'Your name is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.' : 'Your title is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.'}>
+    <Modal open={open} onOpenChange={setOpen} title={renameTopic ? 'Rename this trend and its topic' : collection === 'topics' ? 'Rename this topic' : 'Rename this trend'} description={renameTopic ? 'A trend is named by its topic, so your name replaces the topic name everywhere and is kept when the LLM analyzes again. The change is kept in the history.' : collection === 'topics' ? 'Your name is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.' : 'Your title is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.'}>
       <Field label={`New ${noun}`}><input value={value} maxLength={160} onChange={e => setValue(e.target.value)}/></Field>
       <ErrorBox error={rename.error}/>
       <div className="form-actions">
-        {override && <Button variant="secondary" disabled={rename.isPending} onClick={() => rename.mutate(renameAction(collection, id, null), { onSuccess: () => setOpen(false) })}>{t(`Use the generated ${noun}`)}</Button>}
-        <Button busy={rename.isPending} disabled={!value.trim()} onClick={() => rename.mutate(renameAction(collection, id, value), { onSuccess: () => setOpen(false) })}>{t(`Save ${noun}`)}</Button>
+        {renameOverride && <Button variant="secondary" disabled={rename.isPending} onClick={() => rename.mutate(renameAction(renameCollection, renameId, null), { onSuccess: () => setOpen(false) })}>{t(`Use the generated ${noun}`)}</Button>}
+        <Button busy={rename.isPending} disabled={!value.trim()} onClick={() => rename.mutate(renameAction(renameCollection, renameId, value), { onSuccess: () => setOpen(false) })}>{t(`Save ${noun}`)}</Button>
       </div>
     </Modal>
   </>;
