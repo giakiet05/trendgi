@@ -34,7 +34,9 @@ func (f *fakeStore) SaveRules(_ context.Context, rules Rules) error {
 func (f *fakeStore) Topics(context.Context) ([]TopicRecord, error) {
 	return slices.Clone(f.topics), f.failWith
 }
-func (f *fakeStore) Trends(context.Context, []string) ([]TrendRecord, error) { return f.trends, f.failWith }
+func (f *fakeStore) Trends(context.Context, []string) ([]TrendRecord, error) {
+	return f.trends, f.failWith
+}
 func (f *fakeStore) Evaluations(context.Context, []string) (Evaluations, error) {
 	return f.evals, f.failWith
 }

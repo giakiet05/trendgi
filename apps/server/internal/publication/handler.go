@@ -23,6 +23,7 @@ type API interface {
 	Sitemap(ctx context.Context) ([]PublicSitemapEntry, error)
 	TodayStats(ctx context.Context) (PublicSourceStats, error)
 	AdminTopics(ctx context.Context, view AdminView) ([]AdminTopicRow, error)
+	AdminTopic(ctx context.Context, topicID string) (AdminTopicRow, error)
 	Summary(ctx context.Context) (AdminSummary, error)
 	Rules(ctx context.Context) (Rules, error)
 	SaveRules(ctx context.Context, rules Rules) (Rules, error)
@@ -48,6 +49,7 @@ func NewHandler(api API, logger *slog.Logger) (*Handler, error) {
 // RegisterAdminRoutes attaches the admin routes; the caller's group already enforces auth (reads: viewer, writes: admin).
 func (h *Handler) RegisterAdminRoutes(group *gin.RouterGroup) {
 	group.GET("/topics", h.adminTopics)
+	group.GET("/topics/:id", h.adminTopic)
 	group.GET("/summary", h.summary)
 	group.GET("/rules", h.rules)
 	group.PUT("/rules", h.saveRules)
@@ -200,6 +202,16 @@ func (h *Handler) adminTopics(c *gin.Context) {
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusOK, rows)
+}
+
+// adminTopic serves GET /topics/:id.
+func (h *Handler) adminTopic(c *gin.Context) {
+	row, err := h.api.AdminTopic(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, row)
 }
 
 // summary serves GET /summary.

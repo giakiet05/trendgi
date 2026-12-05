@@ -87,6 +87,8 @@ func TestAdminRoutes(t *testing.T) {
 		{http.MethodGet, "/api/v1/admin/publication/topics?view=pending", "", http.StatusOK},
 		{http.MethodGet, "/api/v1/admin/publication/topics?view=everything", "", http.StatusBadRequest},
 		{http.MethodGet, "/api/v1/admin/publication/summary", "", http.StatusOK},
+		{http.MethodGet, "/api/v1/admin/publication/topics/" + risky, "", http.StatusOK},
+		{http.MethodGet, "/api/v1/admin/publication/topics/missing", "", http.StatusNotFound},
 		{http.MethodGet, "/api/v1/admin/publication/rules", "", http.StatusOK},
 		{http.MethodPut, "/api/v1/admin/publication/rules", `{"min_items":-1,"high_risk":"QUEUE"}`, http.StatusBadRequest},
 		{http.MethodPut, "/api/v1/admin/publication/rules", `{"min_items":`, http.StatusBadRequest},

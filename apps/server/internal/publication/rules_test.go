@@ -31,7 +31,12 @@ func TestVisible(t *testing.T) {
 		{"hidden in admin wins over approval", with(func(f *Facts) { f.Hidden = true; f.Mode = ModeApproved }), rules, PlacementHidden, "hidden_in_admin"},
 		{"absorbed topic is hidden", with(func(f *Facts) { f.Absorbed = true }), rules, PlacementHidden, "absorbed"},
 		{"admin hide", with(func(f *Facts) { f.Mode = ModeHidden }), rules, PlacementHidden, "hidden_by_admin"},
-		{"approval beats drama and risk", with(func(f *Facts) { f.Mode = ModeApproved; f.Domain = ptr(DomainDrama); f.OpenTrendRisk = ptr("HIGH"); f.Items = 0 }), rules, PlacementRanked, "approved"},
+		{"approval beats drama and risk", with(func(f *Facts) {
+			f.Mode = ModeApproved
+			f.Domain = ptr(DomainDrama)
+			f.OpenTrendRisk = ptr("HIGH")
+			f.Items = 0
+		}), rules, PlacementRanked, "approved"},
 		{"drama always waits", with(func(f *Facts) { f.Domain = ptr(DomainDrama); f.OpenTrendRisk = ptr("LOW") }), rules, PlacementPending, "drama_review"},
 		{"high risk waits", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), rules, PlacementPending, "high_risk_review"},
 		{"high risk hidden when policy says so", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), hideRules, PlacementHidden, "high_risk_auto_hidden"},
@@ -79,11 +84,11 @@ func TestRankHot(t *testing.T) {
 
 func TestSlugAndShortID(t *testing.T) {
 	cases := map[string]string{
-		"Giá vàng nhẫn lập đỉnh":         "gia-vang-nhan-lap-dinh",
-		"Mưa lớn gây ngập TP.HCM":        "mua-lon-gay-ngap-tp-hcm",
+		"Giá vàng nhẫn lập đỉnh":          "gia-vang-nhan-lap-dinh",
+		"Mưa lớn gây ngập TP.HCM":         "mua-lon-gay-ngap-tp-hcm",
 		"Đội tuyển Việt Nam – U23 (2026)": "doi-tuyen-viet-nam-u23-2026",
-		"  ***  ":                        "chu-de",
-		"ẢNH THẺ THẬP NIÊN 90":           "anh-the-thap-nien-90",
+		"  ***  ":              "chu-de",
+		"ẢNH THẺ THẬP NIÊN 90": "anh-the-thap-nien-90",
 	}
 	for name, want := range cases {
 		if got := Slug(name); got != want {

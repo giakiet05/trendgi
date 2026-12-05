@@ -47,7 +47,7 @@ func TestMongoStore(t *testing.T) {
 	insert("topics",
 		bson.M{"_id": "live-active", "name": "kw", "created_at": t1, "last_seen_at": t2, "lifecycle_status": "ACTIVE",
 			"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "sources": bson.M{"news": int32(3)}, "representative_document_ids": bson.A{"doc-1", "doc-2"},
-			"analysis": bson.M{"name": "Giá vàng", "summary": "Tóm tắt", "key_points": bson.A{"Ý chính"}, "scope": "EVENT", "flagged": false},
+			"analysis":        bson.M{"name": "Giá vàng", "summary": "Tóm tắt", "key_points": bson.A{"Ý chính"}, "scope": "EVENT", "flagged": false},
 			"domain_override": bson.M{"value": "DRAMA"}, "hidden": bson.M{"reason": "SPAM", "at": t1}},
 		bson.M{"_id": "live-archived-with-trend", "name": "old", "created_at": t1, "last_seen_at": t1, "lifecycle_status": "ARCHIVED",
 			"absorbed_into": bson.M{"topic_id": "live-active", "run_id": "run-2", "share": 0.8}},

@@ -519,6 +519,21 @@ func (s *Service) AdminTopics(ctx context.Context, view AdminView) ([]AdminTopic
 	return rows, nil
 }
 
+// AdminTopic returns one topic's admin row, for the panel on the admin topic page.
+//
+// @returns ErrTopicNotFound when the topic is not a live candidate (for example a backtest topic).
+func (s *Service) AdminTopic(ctx context.Context, topicID string) (AdminTopicRow, error) {
+	snap, err := s.current(ctx)
+	if err != nil {
+		return AdminTopicRow{}, err
+	}
+	e, ok := snap.byID[topicID]
+	if !ok {
+		return AdminTopicRow{}, ErrTopicNotFound
+	}
+	return e.row(), nil
+}
+
 // Summary counts topics per state for the admin stat tiles.
 func (s *Service) Summary(ctx context.Context) (AdminSummary, error) {
 	snap, err := s.current(ctx)
