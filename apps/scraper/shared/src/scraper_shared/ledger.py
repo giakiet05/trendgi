@@ -89,15 +89,15 @@ class TargetLedger:
         """Return the entries, reading the file once; call with the lock held."""
 
         if self._entries is None:
-            self._entries = self._load()
+            self._entries = self._load(self.path) if self.path is not None else {}
         return self._entries
 
-    def _load(self) -> dict[str, datetime]:
+    @staticmethod
+    def _load(path: Path) -> dict[str, datetime]:
         """Read the JSON file into aware UTC times; an unreadable or corrupt file starts empty."""
 
-        assert self.path is not None
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         except (OSError, ValueError) as error:
@@ -147,8 +147,8 @@ class TargetLedger:
             started_at: Aware start time of the poll.
         """
 
-        names = list(targets)
-        if not self.enabled or not names:
+        names, path = list(targets), self.path
+        if path is None or not names:
             return
         with self._lock:
             entries = self._loaded()
@@ -160,18 +160,18 @@ class TargetLedger:
                 # Keep the most recent targets; seeds removed long ago are the ones dropped.
                 entries = self._entries = dict(sorted(entries.items(), key=lambda item: item[1], reverse=True)[:MAX_TARGETS])
             payload = {name: when.isoformat() for name, when in sorted(entries.items())}
-        self._write(payload)
+        self._write(path, payload)
 
-    def _write(self, payload: dict[str, str]) -> None:
+    @staticmethod
+    def _write(path: Path, payload: dict[str, str]) -> None:
         """Replace the file through a temporary file in the same directory."""
 
-        assert self.path is not None
         try:
-            with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=self.path.parent, delete=False,
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False,
                                              prefix=".ledger-", suffix=".tmp") as handle:
                 json.dump(payload, handle, separators=(",", ":"))
                 temporary = Path(handle.name)
-            os.replace(temporary, self.path)
+            os.replace(temporary, path)
         except OSError as error:
             logger.warning("target ledger not saved", extra={"error_code": "LEDGER_WRITE_FAILED",
                                                              "exception_type": type(error).__name__})

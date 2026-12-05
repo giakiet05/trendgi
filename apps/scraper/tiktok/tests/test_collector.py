@@ -141,6 +141,29 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(collect_keyword(self.page, "topic", replace(self.settings, max_age_hours=168))), 1)
 
     @patch("tiktok_scraper.collector.TikTokItemCapture")
+    @patch("tiktok_scraper.collector.discover_links")
+    def test_profile_asks_discovery_to_stop_after_a_trailing_run_of_old_videos(self, discovery: MagicMock, capture_type: MagicMock) -> None:
+        """Pinned old videos at the top do not stop discovery; five old ones after the recent videos do."""
+
+        now = int(time.time())
+        pinned = [sample_item(f"{index}", "linhbarbie") for index in (101, 102, 103)]
+        recent = [{**sample_item(f"{index}", "linhbarbie"), "createTime": str(now - 3600)} for index in (201, 202)]
+        older = [sample_item(f"{index}", "linhbarbie") for index in range(301, 306)]
+        capture_type.return_value = self._capture(pinned + recent + older)
+        answers = []
+
+        def discover(page, settings, budget, limit, **kwargs):
+            references = [("linhbarbie", item["id"]) for item in pinned + recent + older]
+            for count in (3, 5, 9, 10):
+                answers.append(kwargs["on_references"](references[:count]))
+            return references
+
+        discovery.side_effect = discover
+        records = collect_profile(self.page, "linhbarbie", replace(self.settings, max_age_hours=168))
+        self.assertEqual(answers, [False, False, False, True])
+        self.assertEqual(sorted(record["external_id"] for record in records), ["201", "202"])
+
+    @patch("tiktok_scraper.collector.TikTokItemCapture")
     @patch("tiktok_scraper.collector.discover_links", return_value=[("linhbarbie", "111")])
     def test_seed_with_only_old_videos_is_not_a_failure(self, discovery: MagicMock, capture_type: MagicMock) -> None:
         """Return no events instead of TARGET_UNAVAILABLE when every video is too old."""

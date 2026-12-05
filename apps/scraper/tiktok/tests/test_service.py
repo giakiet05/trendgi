@@ -223,6 +223,19 @@ class ServiceTests(unittest.TestCase):
         )
         self.event = video_event(sample_item(), "vtv24news", 1, utc_now())
 
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_ledger_shortens_a_completed_profile_on_the_next_poll(self, profile: MagicMock) -> None:
+        """A COMPLETE profile is recorded after delivery and then read with the short window."""
+
+        from scraper_shared.ledger import TargetLedger
+
+        profile.return_value = [self.event]
+        with TemporaryDirectory() as directory:
+            self.service._ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
+            self.service.run_poll(["vtv24news"])
+            self.service.run_poll(["vtv24news"])
+        self.assertEqual([call.args[2].max_age_hours for call in profile.call_args_list], [168, 24])
+
     @patch("tiktok_scraper.service.collect_keyword")
     @patch("tiktok_scraper.service.collect_profile")
     def test_seed_search_dedup_is_local_and_mirrors_match_publications(self, profile: MagicMock, keyword: MagicMock) -> None:

@@ -358,6 +358,27 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn("iphone%20duo%20%26%20test", page.goto.call_args.args[0])
         page.mouse.wheel.assert_not_called()
 
+    @patch("tiktok_scraper.discovery.read_video_links")
+    @patch("tiktok_scraper.discovery.check_page_access")
+    def test_caller_can_stop_discovery_once_it_has_seen_enough(self, access: MagicMock, links: MagicMock) -> None:
+        """`on_references` returning True ends discovery with OLDER_THAN_CUTOFF instead of scrolling on."""
+
+        links.side_effect = [[("vtv24news", str(index)) for index in range(count)] for count in (3, 6, 9, 12)]
+        page = fake_page()
+        settings = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0,
+                                   scroll_wait_min_seconds=0.01, scroll_wait_max_seconds=0.01, no_progress_checks=5)
+        seen = []
+
+        def enough(references: list) -> bool:
+            seen.append(len(references))
+            return len(references) >= 6
+
+        with self.assertLogs("scraper.tiktok", "INFO") as logs:
+            found = discover_links(page, settings, Deadline.after(10), 100, username="vtv24news",
+                                   sampler=lambda minimum, maximum: minimum, on_references=enough)
+        self.assertEqual((len(found), seen), (6, [3, 6]))
+        self.assertIn("OLDER_THAN_CUTOFF", [getattr(record, "error_code", None) for record in logs.records])
+
     @patch("tiktok_scraper.discovery.read_video_links", return_value=[("vtv24news", "123")])
     @patch("tiktok_scraper.discovery.check_page_access")
     def test_no_progress_stop_scrolls_inside_the_results_panel(self, access: MagicMock, links: MagicMock) -> None:
