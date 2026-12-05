@@ -20,6 +20,8 @@ type SeedChannelService interface {
 	CreateSeedChannel(context.Context, model.Source, model.SeedChannelReplacement) (model.SeedChannel, error)
 	// ReplaceSeedChannel replaces an existing seed under its owning source.
 	ReplaceSeedChannel(context.Context, model.Source, string, model.SeedChannelReplacement) (model.SeedChannel, error)
+	// DeleteSeedChannel permanently removes a seed under its owning source.
+	DeleteSeedChannel(context.Context, model.Source, string) error
 }
 
 // SeedChannelHandler serves source-specific seed list, create, and replace requests.
@@ -117,4 +119,16 @@ func (h *SeedChannelHandler) writeSeed(c *gin.Context, replace bool) {
 		c.Header("Location", "/api/v1/admin/scrapers/"+string(source)+"/seed-channels/"+seed.ID)
 	}
 	httpserver.WriteSuccess(c, status, dto.NewSeedChannelResponse(seed))
+}
+
+// Delete permanently removes a seed and answers `{id, deleted: true}`.
+func (h *SeedChannelHandler) Delete(c *gin.Context) {
+	source := model.Source(c.Param("source"))
+	seedID := c.Param("seed_channel_id")
+	if err := h.service.DeleteSeedChannel(c.Request.Context(), source, seedID); err != nil {
+		writeScraperError(c, h.logger, "delete seed channel failed", source, err)
+		return
+	}
+	h.logger.InfoContext(c.Request.Context(), "seed channel deleted", "source", source, "seed_channel_id", seedID)
+	httpserver.WriteSuccess(c, http.StatusOK, dto.DeletedResponse{ID: seedID, Deleted: true})
 }

@@ -129,7 +129,7 @@ class BrowserTests(unittest.TestCase):
         """Resume only after the externally cleared challenge is no longer visible."""
 
         page = fake_page()
-        check_page_access(page, ScraperSettings(captcha_solver="none", pacing_enabled=False, headless=False, challenge_wait_seconds=1), Deadline.after(10))
+        check_page_access(page, ScraperSettings(captcha_solver="none", challenge_pause_min_seconds=0, challenge_pause_max_seconds=0, headless=False, challenge_wait_seconds=1), Deadline.after(10))
         page.bring_to_front.assert_called_once()
         page.wait_for_timeout.assert_called_once()
 
@@ -357,6 +357,64 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(result, [("first", "123")])
         self.assertIn("iphone%20duo%20%26%20test", page.goto.call_args.args[0])
         page.mouse.wheel.assert_not_called()
+
+    @patch("tiktok_scraper.discovery.read_video_links")
+    @patch("tiktok_scraper.discovery.check_page_access")
+    def test_stalled_load_more_keeps_the_links_already_shown(self, access: MagicMock, links: MagicMock) -> None:
+        """An unanswered load-more request ends discovery with the visible links instead of failing it."""
+
+        links.side_effect = [[("another", "1"), ("another", "2")], [("another", "1"), ("another", "2"), ("another", "3")]]
+        page = fake_page()
+        settings = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0,
+                                   scroll_wait_min_seconds=0.01, scroll_wait_max_seconds=0.01, no_progress_checks=5)
+        checks = [None, TargetUnavailableError("TikTok item request did not finish", code="RESULTS_LOADING_TIMEOUT")]
+
+        def check() -> None:
+            outcome = checks.pop(0)
+            if outcome is not None:
+                raise outcome
+
+        with self.assertLogs("scraper.tiktok", "INFO") as logs:
+            found = discover_links(page, settings, Deadline.after(10), 100, query="topic",
+                                   sampler=lambda minimum, maximum: minimum, response_check=check)
+        self.assertEqual([video for _, video in found], ["1", "2", "3"])
+        self.assertIn("LOAD_MORE_STALLED", [getattr(record, "error_code", None) for record in logs.records])
+
+    @patch("tiktok_scraper.discovery.read_video_links", return_value=[])
+    @patch("tiktok_scraper.discovery.check_page_access")
+    def test_stall_before_any_link_is_still_a_loading_timeout(self, access: MagicMock, links: MagicMock) -> None:
+        """With nothing on the page, a stalled request remains RESULTS_LOADING_TIMEOUT."""
+
+        settings = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0)
+
+        def check() -> None:
+            raise TargetUnavailableError("TikTok item request did not finish", code="RESULTS_LOADING_TIMEOUT")
+
+        with self.assertRaises(TargetUnavailableError) as raised:
+            discover_links(fake_page(), settings, Deadline.after(10), 100, query="topic",
+                           sampler=lambda minimum, maximum: minimum, response_check=check)
+        self.assertEqual(raised.exception.code, "RESULTS_LOADING_TIMEOUT")
+
+    @patch("tiktok_scraper.discovery.read_video_links")
+    @patch("tiktok_scraper.discovery.check_page_access")
+    def test_caller_can_stop_discovery_once_it_has_seen_enough(self, access: MagicMock, links: MagicMock) -> None:
+        """`on_references` returning True ends discovery with OLDER_THAN_CUTOFF instead of scrolling on."""
+
+        links.side_effect = [[("vtv24news", str(index)) for index in range(count)] for count in (3, 6, 9, 12)]
+        page = fake_page()
+        settings = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0,
+                                   scroll_wait_min_seconds=0.01, scroll_wait_max_seconds=0.01, no_progress_checks=5)
+        seen = []
+
+        def enough(references: list) -> bool:
+            seen.append(len(references))
+            return len(references) >= 6
+
+        with self.assertLogs("scraper.tiktok", "INFO") as logs:
+            found = discover_links(page, settings, Deadline.after(10), 100, username="vtv24news",
+                                   sampler=lambda minimum, maximum: minimum, on_references=enough)
+        self.assertEqual((len(found), seen), (6, [3, 6]))
+        self.assertIn("OLDER_THAN_CUTOFF", [getattr(record, "error_code", None) for record in logs.records])
 
     @patch("tiktok_scraper.discovery.read_video_links", return_value=[("vtv24news", "123")])
     @patch("tiktok_scraper.discovery.check_page_access")

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
-import { demoSnapshot, resetDemo } from '../../data/demo-store';
+import { demoSnapshot, resetDemo, updateDemo } from '../../data/demo-store';
 import { setAnalyticsNamespace } from '../../data/namespace';
 import { proposalApi } from '../../data/proposal-api';
 import { KeywordProposalsPage } from './page';
@@ -43,7 +43,7 @@ describe('keyword proposals page', () => {
     expect(within(row).getByRole('link', { name: proposal.topic_name })).toHaveAttribute('href', `/admin/topics/${proposal.topic_id}`);
     await user.click(within(row).getByLabelText(`TikTok for ${proposal.query}`));
     await user.click(within(row).getByRole('button', { name: `Approve ${proposal.query}` }));
-    await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'youtube', 'facebook'], 0));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'youtube', 'facebook'], 0, []));
     expect(await screen.findByText(`Approved “${proposal.query}” for Threads, YouTube, Facebook.`)).toBeVisible();
     await waitFor(() => expect(screen.queryByText(proposal.query)).not.toBeInTheDocument());
   });
@@ -54,7 +54,30 @@ describe('keyword proposals page', () => {
     const row = (await screen.findByText(proposal.query)).closest('tr')!;
     expect(within(row).getByLabelText(`Facebook for ${proposal.query}`)).toBeChecked();
     await user.click(within(row).getByRole('button', { name: `Approve ${proposal.query}` }));
-    await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'tiktok', 'youtube', 'facebook'], 0));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'tiktok', 'youtube', 'facebook'], 0, []));
+  });
+
+  it('asks which keyword to replace when the topic is at its cap, preselecting the oldest', async () => {
+    const user = userEvent.setup(), proposal = demoSnapshot().proposals.find(p => p.status === 'PENDING')!, approve = vi.spyOn(proposalApi('demo'), 'approve');
+    const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+    updateDemo(state => {
+      state.keywords.push(...[['cũ nhất', 30], ['giữa', 20], ['mới nhất', 10]].map(([query, hoursAgo], index) => ({
+        id: `00000000-0000-7000-8000-00000000000${index}`, source: 'threads' as const, query: String(query), is_active: true,
+        origin: { type: 'TOPIC' as const, topic_id: proposal.topic_id, topic_name: proposal.topic_name }, created_at: at(Number(hoursAgo)), activated_at: at(Number(hoursAgo)), updated_at: at(1) })));
+    });
+    mount();
+    const row = (await screen.findByText(proposal.query)).closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: `Approve ${proposal.query}` }));
+    const dialog = await screen.findByRole('dialog', { name: 'Topic is at its keyword limit' });
+    expect(within(dialog).getByRole('checkbox', { name: /cũ nhất/ })).toBeChecked();
+    await user.click(within(dialog).getByRole('checkbox', { name: /cũ nhất/ }));
+    expect(within(dialog).getByRole('button', { name: 'Replace and approve' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('checkbox', { name: /mới nhất/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Replace and approve' }));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(proposal.id, ['threads', 'tiktok', 'youtube', 'facebook'], 0, ['mới nhất']));
+    const keywords = demoSnapshot().keywords;
+    expect(keywords.find(k => k.query === 'mới nhất')?.disabled_reason).toBe('REPLACED');
+    expect(keywords.find(k => k.query === 'cũ nhất')?.is_active).toBe(true);
   });
 
   it('disables approval without a source and rejects a proposal', async () => {

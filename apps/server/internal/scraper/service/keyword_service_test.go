@@ -283,3 +283,10 @@ func TestArchiveAndRestoreKeyword(t *testing.T) {
 		t.Fatalf("invalid id archive = %v", err)
 	}
 }
+
+// DeleteFromSource records source/ID and returns the configured error.
+func (r *fakeKeywordRepository) DeleteFromSource(_ context.Context, source model.Source, id string) error {
+	r.calls++
+	r.source, r.id = source, id
+	return r.err
+}

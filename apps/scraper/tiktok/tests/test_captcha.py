@@ -607,7 +607,8 @@ class CheckPageAccessSolverTests(unittest.TestCase):
     def test_solved_challenge_continues_even_headless(self) -> None:
         """A headless poll proceeds once the solver clears the challenge."""
 
-        settings = ScraperSettings(captcha_solver="sadcaptcha", captcha_api_key="k", pacing_enabled=False)
+        settings = ScraperSettings(captcha_solver="sadcaptcha", captcha_api_key="k", challenge_pause_min_seconds=0,
+                                   challenge_pause_max_seconds=0)
         with patch("tiktok_scraper.browser.page_has_challenge", return_value=True), \
                 patch("tiktok_scraper.browser.solve_challenge", return_value=True) as solver, \
                 patch("tiktok_scraper.browser.visible_element", return_value=False):

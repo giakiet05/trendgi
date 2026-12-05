@@ -32,6 +32,8 @@ type SeedChannelRepository interface {
 	// and created_at. Missing seeds return model.ErrSeedChannelNotFound; duplicate
 	// source/target pairs return model.ErrDuplicateSeedChannel.
 	Replace(ctx context.Context, source model.Source, id string, replacement model.SeedChannelReplacement) (model.SeedChannel, error)
+	// Delete permanently removes a seed of source; a missing seed returns model.ErrSeedChannelNotFound.
+	Delete(ctx context.Context, source model.Source, id string) error
 }
 
 // SeedChannelService validates source-specific seeds and delegates persistence.
@@ -94,9 +96,8 @@ func (s *SeedChannelService) ReplaceSeedChannel(ctx context.Context, source mode
 	if !source.IsValid() {
 		return model.SeedChannel{}, model.ErrScraperNotFound
 	}
-	parsedID, err := uuid.Parse(id)
-	if err != nil || parsedID.Version() != 7 || parsedID.Variant() != uuid.RFC4122 || parsedID.String() != id {
-		return model.SeedChannel{}, model.ErrInvalidSeedChannelID
+	if err := validateSeedChannelID(id); err != nil {
+		return model.SeedChannel{}, err
 	}
 	normalized, err := normalizeSeedChannel(source, replacement)
 	if err != nil {
@@ -107,6 +108,31 @@ func (s *SeedChannelService) ReplaceSeedChannel(ctx context.Context, source mode
 		return model.SeedChannel{}, fmt.Errorf("replace seed channel %q: %w", id, err)
 	}
 	return seed, nil
+}
+
+// DeleteSeedChannel permanently removes a seed so later runs no longer collect it.
+//
+// Items already collected from the channel stay. Returns ErrSeedChannelNotFound for a missing seed.
+func (s *SeedChannelService) DeleteSeedChannel(ctx context.Context, source model.Source, id string) error {
+	if !source.IsValid() {
+		return model.ErrScraperNotFound
+	}
+	if err := validateSeedChannelID(id); err != nil {
+		return err
+	}
+	if err := s.repository.Delete(ctx, source, id); err != nil {
+		return fmt.Errorf("delete seed channel %q: %w", id, err)
+	}
+	return nil
+}
+
+// validateSeedChannelID enforces canonical lowercase UUIDv7 syntax, returning ErrInvalidSeedChannelID otherwise.
+func validateSeedChannelID(id string) error {
+	parsedID, err := uuid.Parse(id)
+	if err != nil || parsedID.Version() != 7 || parsedID.Variant() != uuid.RFC4122 || parsedID.String() != id {
+		return model.ErrInvalidSeedChannelID
+	}
+	return nil
 }
 
 // normalizeSeedChannel returns an independent, validated copy of mutable input.

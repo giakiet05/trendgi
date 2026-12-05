@@ -527,8 +527,9 @@ def visible(page: Page | Frame, selector: str, timeout_seconds: float = 0.25) ->
 KNOWN_LAYOUTS_SELECTOR = ", ".join(layout.identifier for layout in LAYOUTS.values())
 # How long a detected challenge may keep loading before its layout is declared unknown. The challenge
 # container (and its text) appears before the rotate images finish rendering; on a loaded host the gap
-# was observed above the old single 250 ms probe per layout (04/12/2026).
-LAYOUT_SETTLE_SECONDS = 10.0
+# was observed above the old single 250 ms probe per layout (04/12/2026), and at 8.75 s in production on
+# 05/12/2026, so the wait leaves about twice that much headroom.
+LAYOUT_SETTLE_SECONDS = 20.0
 LAYOUT_SETTLE_POLL_SECONDS = 0.5
 
 # A Page or one of its child Frames: both expose locator() and evaluate() with the same semantics.

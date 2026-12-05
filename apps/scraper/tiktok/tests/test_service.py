@@ -203,7 +203,7 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(search.call_args.args[2].keyword_limit, 9)
                 service.run_poll(command=PollCommand(command_id=str(uuid7()), targets=command.targets))
                 self.assertEqual(profile.call_args.args[2].seed_limit, 100)
-                self.assertEqual(profile.call_args.args[2].target_delay_min_seconds, 10)
+                self.assertEqual(profile.call_args.args[2].target_delay_min_seconds, 3)
                 self.assertEqual(search.call_args.args[2].keyword_limit, 100)
             self.assertEqual((runtime.started, runtime.closed, runtime.operations), (1, 0, 2))
             self.assertEqual(service.target_names, set())
@@ -222,6 +222,19 @@ class ServiceTests(unittest.TestCase):
             keywords={"keyword:topic": "topic"},
         )
         self.event = video_event(sample_item(), "vtv24news", 1, utc_now())
+
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_ledger_shortens_a_completed_profile_on_the_next_poll(self, profile: MagicMock) -> None:
+        """A COMPLETE profile is recorded after delivery and then read with the short window."""
+
+        from scraper_shared.ledger import TargetLedger
+
+        profile.return_value = [self.event]
+        with TemporaryDirectory() as directory:
+            self.service._ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
+            self.service.run_poll(["vtv24news"])
+            self.service.run_poll(["vtv24news"])
+        self.assertEqual([call.args[2].max_age_hours for call in profile.call_args_list], [168, 24])
 
     @patch("tiktok_scraper.service.collect_keyword")
     @patch("tiktok_scraper.service.collect_profile")

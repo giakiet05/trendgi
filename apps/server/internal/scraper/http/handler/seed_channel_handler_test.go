@@ -286,3 +286,28 @@ func TestSeedHTTPRejectsNonJSONContent(t *testing.T) {
 		t.Fatalf("expected 400, got %d", recorder.Code)
 	}
 }
+
+// Delete records source/ID and returns the configured error.
+func (r *fakeSeedRepository) Delete(_ context.Context, source model.Source, id string) error {
+	r.calls++
+	r.source, r.id = source, id
+	return r.err
+}
+
+// TestSeedHTTPDelete verifies 200 `{deleted: true}` on success, 404 for a missing seed and 4xx for a malformed ID.
+func TestSeedHTTPDelete(t *testing.T) {
+	const id = "01963d6e-0000-7000-8000-000000000002"
+	repository := &fakeSeedRepository{}
+	recorder := performConfigRequest(t, newSeedHTTPRouter(t, repository), http.MethodDelete, "/api/v1/admin/scrapers/facebook/seed-channels/"+id, "", "")
+	if recorder.Code != http.StatusOK || repository.source != model.SourceFacebook || repository.id != id {
+		t.Fatalf("delete: code=%d source=%q id=%q", recorder.Code, repository.source, repository.id)
+	}
+	missing := &fakeSeedRepository{err: model.ErrSeedChannelNotFound}
+	if recorder := performConfigRequest(t, newSeedHTTPRouter(t, missing), http.MethodDelete, "/api/v1/admin/scrapers/facebook/seed-channels/"+id, "", ""); recorder.Code != http.StatusNotFound {
+		t.Fatalf("missing seed code = %d, want 404", recorder.Code)
+	}
+	malformed := &fakeSeedRepository{}
+	if recorder := performConfigRequest(t, newSeedHTTPRouter(t, malformed), http.MethodDelete, "/api/v1/admin/scrapers/facebook/seed-channels/bad", "", ""); recorder.Code < 400 || recorder.Code >= 500 || malformed.calls != 0 {
+		t.Fatalf("malformed ID code = %d calls = %d", recorder.Code, malformed.calls)
+	}
+}

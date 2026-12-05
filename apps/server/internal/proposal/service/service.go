@@ -76,16 +76,27 @@ func (s *Service) List(ctx context.Context, options model.ListOptions) (model.Pa
 // Returns validation errors, ErrInvalidID, ErrProposalNotFound, ErrNotLive, ErrDecisionConflict
 // or wrapped persistence errors.
 func (s *Service) Approve(ctx context.Context, id string, sources []scrapermodel.Source, expected int64) (model.KeywordProposal, error) {
-	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByAdmin)
+	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByAdmin, nil)
+}
+
+// ApproveReplacing approves like Approve, first turning off the topic's active queries in replace (the admin's
+// choice when the topic is at its keyword cap). An empty replace falls back to replacing the oldest queries.
+//
+// Returns the errors of Approve, and a `replace_queries` validation error when replace names a query that is
+// not an active keyword of the proposal's topic.
+func (s *Service) ApproveReplacing(ctx context.Context, id string, sources []scrapermodel.Source, expected int64, replace []string) (model.KeywordProposal, error) {
+	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByAdmin, replace)
 }
 
 // ApproveAsLLM approves one live pending proposal on behalf of LLM auto-approve (plan v0.9 3.14, ADR-0041).
 // It reuses the exact same validation, live-only guard, caps and keyword activation logic as Approve.
 func (s *Service) ApproveAsLLM(ctx context.Context, id string, sources []scrapermodel.Source, expected int64) (model.KeywordProposal, error) {
-	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByLLM)
+	return s.approveWithActor(ctx, id, sources, expected, model.DecidedByLLM, nil)
 }
 
-func (s *Service) approveWithActor(ctx context.Context, id string, sources []scrapermodel.Source, expected int64, actor string) (model.KeywordProposal, error) {
+// approveWithActor runs the shared approval: validation, caps (replacing the chosen or oldest topic queries),
+// keyword activation and the compare-and-set decision recorded under actor.
+func (s *Service) approveWithActor(ctx context.Context, id string, sources []scrapermodel.Source, expected int64, actor string, replace []string) (model.KeywordProposal, error) {
 	if err := validateID(id); err != nil {
 		return model.KeywordProposal{}, err
 	}
@@ -97,7 +108,7 @@ func (s *Service) approveWithActor(ctx context.Context, id string, sources []scr
 		return proposal, err
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
-	if err := s.enforceCaps(ctx, proposal, now); err != nil {
+	if err := s.enforceCaps(ctx, proposal, now, replace); err != nil {
 		return model.KeywordProposal{}, err
 	}
 	linked := make([]model.LinkedKeyword, 0, len(sources))

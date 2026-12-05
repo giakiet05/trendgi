@@ -24,7 +24,7 @@ class BrowsingTests(unittest.TestCase):
         self.page, self.runtime = MagicMock(), MagicMock()
         self.runtime.replace_page.return_value = MagicMock()
         self.logger = logging.getLogger("test.browsing")
-        self.settings = ScraperSettings(browsing_enabled=False, batch_target_count=2,
+        self.settings = ScraperSettings(pacing_enabled=True, browsing_enabled=False, batch_target_count=2,
             pause_min_seconds=2, pause_max_seconds=2,
             target_delay_min_seconds=0, target_delay_max_seconds=0,
             batch_pause_min_seconds=3, batch_pause_max_seconds=3)

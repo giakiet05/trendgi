@@ -20,7 +20,7 @@ import (
 // Service declares the proposal operations consumed by HTTP.
 type Service interface {
 	List(context.Context, model.ListOptions) (model.Page, error)
-	Approve(context.Context, string, []scrapermodel.Source, int64) (model.KeywordProposal, error)
+	ApproveReplacing(context.Context, string, []scrapermodel.Source, int64, []string) (model.KeywordProposal, error)
 	Reject(context.Context, string, int64) (model.KeywordProposal, error)
 	Restore(context.Context, string, int64) (model.KeywordProposal, error)
 }
@@ -167,11 +167,13 @@ func (h *Handler) List(c *gin.Context) {
 	httpserver.WritePage(c, http.StatusOK, items, httpserver.PageMeta{Number: query.PageNumber, Size: query.PageSize, TotalItems: page.TotalItems, TotalPages: pages})
 }
 
-// Approve accepts `{sources, expected_revision}` and creates active TOPIC keywords.
+// Approve accepts `{sources, expected_revision, replace_queries?}` and creates active TOPIC keywords;
+// replace_queries names the topic's active queries the admin chose to turn off when the topic is at its cap.
 func (h *Handler) Approve(c *gin.Context) {
 	var input struct {
 		Sources  []scrapermodel.Source `json:"sources"`
 		Expected *int64                `json:"expected_revision"`
+		Replace  []string              `json:"replace_queries"`
 	}
 	if err := httpserver.DecodeJSONBody(c.Request, &input); err != nil {
 		h.writeError(c, "decode keyword proposal approval failed", err)
@@ -181,7 +183,7 @@ func (h *Handler) Approve(c *gin.Context) {
 		h.writeError(c, "invalid keyword proposal approval", err)
 		return
 	}
-	proposal, err := h.service.Approve(c.Request.Context(), c.Param("proposal_id"), input.Sources, *input.Expected)
+	proposal, err := h.service.ApproveReplacing(c.Request.Context(), c.Param("proposal_id"), input.Sources, *input.Expected, input.Replace)
 	if err != nil {
 		h.writeError(c, "approve keyword proposal failed", err)
 		return

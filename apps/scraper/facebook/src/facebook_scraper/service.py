@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Protocol
 from uuid import uuid7
@@ -20,6 +21,7 @@ from scraper_shared.api.enrichment import validate_image_storage
 from scraper_shared.batches import PollBatches
 from scraper_shared.control import PollCancelled, controlled_sleep
 from scraper_shared.diagnostics import failure_scope, log_failure
+from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.validation import validate_source_health
@@ -116,6 +118,7 @@ class FacebookScraperService:
         sampler: DelaySampler = random_between,
         keywords: dict[str, str] | None = None,
         archiver: MediaArchiver | None = None,
+        ledger: TargetLedger | None = None,
     ) -> None:
         """Bind runtime dependencies; the browser lives for the whole service.
 
@@ -127,6 +130,8 @@ class FacebookScraperService:
         @param sampler: Injectable jitter source.
         @param keywords: CLI keyword targets.
         @param archiver: Optional image archiver (Facebook events carry no media yet).
+        @param ledger: Last completed poll per Page or Group; known ones only re-read recent posts. None
+            reads the full ``max_age_hours`` window every time.
         """
 
         self._settings = settings
@@ -137,6 +142,7 @@ class FacebookScraperService:
         self._runtime = browser_runtime or PersistentBrowserRuntime(settings, logger)
         self._sampler = sampler
         self._archiver = archiver
+        self._ledger = ledger or TargetLedger(None)
 
     @property
     def target_names(self) -> set[str]:
@@ -183,6 +189,22 @@ class FacebookScraperService:
                   error_code=None if signed_in else "SESSION_NOT_ESTABLISHED")
         return signed_in
 
+    def _page_settings(self, settings: ScraperSettings, name: str, poll_id: str) -> ScraperSettings:
+        """Return the settings of one Page or Group with the age window its ledger entry allows.
+
+        @param settings: Poll settings.
+        @param name: Seed target.
+        @param poll_id: Poll identity for the log line.
+        @returns: Settings whose ``max_age_hours`` is the ledger window.
+        """
+
+        window = self._ledger.max_age_hours(name, settings.max_age_hours)
+        if window == settings.max_age_hours:
+            return settings
+        self._logger.info("target_window", extra={"source": Source.FACEBOOK, "poll_id": poll_id, "target_id": name,
+                                                  "window_hours": window})
+        return replace(settings, max_age_hours=window)
+
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing.
 
@@ -228,6 +250,8 @@ class FacebookScraperService:
         if Path(poll_id).name != poll_id or poll_id in {".", ".."}:
             raise ValueError("Facebook poll identity must be a safe path component")
         deadline = Deadline.after(settings.poll_timeout_seconds)
+        started_at = datetime.now(timezone.utc)
+        completed_names: list[str] = []
         log_event(self._logger, logging.INFO, "poll_started", source=Source.FACEBOOK, poll_id=poll_id)
         events: dict[str, RawPostEvent | None] = {}
         failed = 0
@@ -265,8 +289,8 @@ class FacebookScraperService:
                         found = (collect_keyword(page, keywords[name], settings, poll_deadline=deadline, sampler=self._sampler,
                                                  on_event=remember, on_batch=batches.flush, poll_id=poll_id)
                                  if name in keywords else
-                                 collect_page(page, name, settings, poll_deadline=deadline, sampler=self._sampler,
-                                              on_event=remember, on_batch=batches.flush, poll_id=poll_id))
+                                 collect_page(page, name, self._page_settings(settings, name, poll_id), poll_deadline=deadline,
+                                              sampler=self._sampler, on_event=remember, on_batch=batches.flush, poll_id=poll_id))
                 except (TargetUnavailableError, CrawlTimeoutError) as error:
                     for event in error.events:
                         remember(event)
@@ -281,6 +305,7 @@ class FacebookScraperService:
                         remember(event)
                     raise
                 completed += 1
+                completed_names.append(name)
                 log_event(self._logger, logging.INFO, "target_completed", source=Source.FACEBOOK, poll_id=poll_id,
                           target_id=name, item_count=len(found))
 
@@ -310,6 +335,8 @@ class FacebookScraperService:
             _write_jsonl(output_dir / "raw-facebook.jsonl", [event for event in events.values() if event is not None])
             _write_jsonl(output_dir / "source-health.jsonl", [health])
         result = batches.finish(health, lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
+        # Recorded only after delivery: a Page whose posts failed to publish keeps its full window.
+        self._ledger.record([name for name in completed_names if name not in keywords], started_at)
         log_event(self._logger, logging.INFO if health_status is HealthStatus.HEALTHY else logging.WARNING,
                   "poll_completed", source=Source.FACEBOOK, poll_id=poll_id, item_count=result.items_published,
                   error_code=fatal.code if fatal else None)

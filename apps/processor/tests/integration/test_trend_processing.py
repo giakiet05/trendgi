@@ -225,9 +225,11 @@ class ProcessingIntegrationTests(unittest.TestCase):
             cls.counter += 1
             item_id = str(uuid.UUID(int=cls.counter))
             channel = cls.counter % channels
+            # "được cập nhật" carries Vietnamese-distinctive characters: "tin vàng số N" alone has none, so the
+            # non-Vietnamese cluster gate (plan v0.9 3.18) skipped the whole "vàng" topic.
             documents.append({"_id": f"doc-{cls.counter:04d}", "content_item_id": item_id, "preprocessing_version": PREPROCESSING_VERSION,
                               "source": "news", "published_at": published_at, "collected_at": published_at,
-                              "analysis_text": f"tin {word} số {cls.counter}", "flags": {"empty_text": False, "short_text": False}})
+                              "analysis_text": f"tin {word} số {cls.counter} được cập nhật", "flags": {"empty_text": False, "short_text": False}})
             observations.append({"_id": f"obs-{cls.counter:04d}", "content_item_id": item_id, "source": "news",
                                  "collected_at": (T1 - timedelta(days=5)).isoformat().replace("+00:00", "Z"),
                                  "author": {"external_id": f"{word}-{channel}", "username": None},

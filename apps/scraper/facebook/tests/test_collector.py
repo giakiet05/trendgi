@@ -448,3 +448,45 @@ def _replace(settings: ScraperSettings, **changes: object) -> ScraperSettings:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OldPostStopTests(unittest.TestCase):
+    """A run of posts older than the cutoff ends the scroll (scraper speed-up, 05/12/2026)."""
+
+    def test_emitter_counts_consecutive_old_posts_and_resets_on_a_new_one(self) -> None:
+        """Only an unbroken run of old posts counts; a kept post resets it."""
+
+        from datetime import datetime, timedelta, timezone
+
+        from facebook_scraper.collector import _Emitter
+
+        now = datetime.now(timezone.utc)
+        emitter = _Emitter("thanhnien", now - timedelta(hours=24), None, Deadline.after(10))
+
+        def post(key: str, hours: int) -> dict:
+            """Return a minimal valid post published `hours` ago."""
+            events = self.events_from_fixture()
+            return {**events[0], "external_id": key,
+                    "published_at": (now - timedelta(hours=hours)).isoformat().replace("+00:00", "Z")}
+
+        for index in range(3):
+            emitter.emit(lambda index=index: post(f"old-{index}", 48))
+        self.assertEqual(emitter.old_streak, 3)
+        self.assertTrue(emitter.emit(lambda: post("new", 1)))
+        self.assertEqual(emitter.old_streak, 0)
+
+    def events_from_fixture(self) -> list:
+        """Return events of the Page fixture (published long ago, so any recent cutoff drops them)."""
+
+        return collect_page(FakePage(page_documents()), "thanhnien", FAST, poll_deadline=Deadline.after(60), sampler=first_only)
+
+    def test_scroll_stops_once_the_feed_is_past_the_window(self) -> None:
+        """`_scroll` returns OLDER_THAN_CUTOFF before scrolling further when the predicate says so."""
+
+        from facebook_scraper.collector import _scroll
+
+        page = FakePage(page_documents())
+        reason = _scroll(page, FAST, Deadline.after(10), first_only, TimelineCapture(), lambda objects: 0,
+                         lambda: False, None, lambda: True)
+        self.assertEqual(reason, "OLDER_THAN_CUTOFF")
+        self.assertEqual(page.scrolls, 0)

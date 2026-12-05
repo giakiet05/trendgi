@@ -18,11 +18,16 @@ func (s *Service) WithCaps(policies PolicyStore, keywords LifecycleKeywords) *Se
 	return s
 }
 
-// enforceCaps checks the caps for approving a proposal and turns off the topic's oldest queries it replaces.
+// enforceCaps checks the caps for approving a proposal and turns off the topic queries it replaces.
 //
-// Nothing changes when the query already runs (the approval only links it) or when the system-wide cap refuses
-// the approval. Returns ErrKeywordCapReached in the latter case.
-func (s *Service) enforceCaps(ctx context.Context, proposal model.KeywordProposal, now time.Time) error {
+// chosen lists active queries of the proposal's topic the admin picked to replace; they are replaced even when
+// the topic is below its cap. When the topic is still at its cap after them, the oldest remaining queries are
+// replaced too, which is the whole rule for LLM auto-approve (chosen is nil).
+//
+// Nothing changes when the query already runs (the approval only links it), when the system-wide cap refuses
+// the approval, or when chosen names a query that is not an active query of the topic. Returns
+// ErrKeywordCapReached or a `replace_queries` validation error in those cases.
+func (s *Service) enforceCaps(ctx context.Context, proposal model.KeywordProposal, now time.Time, chosen []string) error {
 	if s.policies == nil || s.lifecycle == nil {
 		return nil
 	}
@@ -64,9 +69,26 @@ func (s *Service) enforceCaps(ctx context.Context, proposal model.KeywordProposa
 		}
 		return queries[i] < queries[j]
 	})
+	picked := map[string]bool{}
+	for _, query := range chosen {
+		if _, ok := own[query]; !ok {
+			return model.NewValidationError("replace_queries", fmt.Sprintf("%q is not an active keyword of this topic", query))
+		}
+		picked[query] = true
+	}
 	replaced := []string{}
-	for len(queries)-len(replaced) >= policy.MaxKeywordsPerTopic {
-		replaced = append(replaced, queries[len(replaced)])
+	for _, query := range queries {
+		if picked[query] {
+			replaced = append(replaced, query)
+		}
+	}
+	for _, query := range queries {
+		if len(queries)-len(replaced) < policy.MaxKeywordsPerTopic {
+			break
+		}
+		if !picked[query] {
+			replaced = append(replaced, query)
+		}
 	}
 	if len(global)-len(replaced)+1 > policy.MaxTopicKeywords {
 		return model.ErrKeywordCapReached
@@ -80,7 +102,7 @@ func (s *Service) enforceCaps(ctx context.Context, proposal model.KeywordProposa
 				return fmt.Errorf("replace keyword %q: %w", keyword.ID, err)
 			}
 		}
-		s.logger.InfoContext(ctx, "topic keyword replaced", "topic_id", proposal.TopicID, "replaced_query", query, "new_query", proposal.Query)
+		s.logger.InfoContext(ctx, "topic keyword replaced", "topic_id", proposal.TopicID, "replaced_query", query, "new_query", proposal.Query, "chosen", picked[query])
 	}
 	return nil
 }

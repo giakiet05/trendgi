@@ -7,7 +7,8 @@ import logging
 import random
 import time
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Protocol
 from uuid import uuid7
@@ -23,6 +24,7 @@ from scraper_shared.api.enrichment import validate_image_storage
 from scraper_shared.batches import PollBatches
 from scraper_shared.control import PollCancelled, controlled_sleep
 from scraper_shared.diagnostics import failure_scope, log_failure
+from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.validation import validate_raw_post, validate_source_health
@@ -94,8 +96,14 @@ class ThreadsScraperService:
         sleep: Callable[[float], None] = time.sleep,
         archiver: MediaArchiver | None = None,
         keywords: dict[str, str] | None = None,
+        ledger: TargetLedger | None = None,
     ) -> None:
-        """Bind runtime dependencies; browser lifetime remains inside each run_poll call."""
+        """Bind runtime dependencies; browser lifetime remains inside each run_poll call.
+
+        Args:
+            ledger: Last completed poll per profile; known profiles only re-read recent posts. None reads
+                the full `max_age_hours` window every time.
+        """
 
         self._settings = settings
         self._seeds = seeds
@@ -105,6 +113,7 @@ class ThreadsScraperService:
         self._logger = logger
         self._browser_factory = browser_factory
         self._sleep = sleep
+        self._ledger = ledger or TargetLedger(None)
 
     @property
     def target_names(self) -> set[str]:
@@ -139,6 +148,8 @@ class ThreadsScraperService:
             raise ValueError("Threads poll requires known nonempty targets")
         poll_id = poll_id or str(uuid7())
         deadline = Deadline.after(settings.poll_timeout_seconds)
+        started_at = datetime.now(timezone.utc)
+        completed_names: list[str] = []
         log_event(self._logger, logging.INFO, "poll_started", source=Source.THREADS, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
         failed = 0
@@ -164,10 +175,16 @@ class ThreadsScraperService:
                         controlled_sleep(deadline.timeout(random.uniform(settings.delay_seconds, settings.delay_seconds * 1.5)), self._sleep)  # noqa: S311 - pacing jitter, not security
                         deadline.remaining()
                     try:
-                        found = (
-                            collect_keyword(page, keywords[name], settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, poll_id=poll_id)
-                            if name in keywords else collect_profile(page, name, settings, poll_deadline=deadline, on_event=remember, on_batch=batches.flush, poll_id=poll_id)
-                        )
+                        if name in keywords:
+                            found = collect_keyword(page, keywords[name], settings, poll_deadline=deadline, on_event=remember,
+                                                    on_batch=batches.flush, poll_id=poll_id)
+                        else:
+                            window = self._ledger.max_age_hours(name, settings.max_age_hours)
+                            if window != settings.max_age_hours:
+                                self._logger.info("target_window", extra={"source": Source.THREADS, "poll_id": poll_id,
+                                                                          "target_id": name, "window_hours": window})
+                            found = collect_profile(page, name, replace(settings, max_age_hours=window), poll_deadline=deadline,
+                                                    on_event=remember, on_batch=batches.flush, poll_id=poll_id)
                         for event in found:
                             validate_raw_post(event)
                             remember(event)
@@ -191,6 +208,7 @@ class ThreadsScraperService:
                         )
                     else:
                         completed += 1
+                        completed_names.append(name)
                         log_event(
                             self._logger, logging.INFO, "target_completed", source=Source.THREADS,
                             poll_id=poll_id, target_id=name, item_count=len(found),
@@ -228,6 +246,8 @@ class ThreadsScraperService:
         result = batches.finish(health,
                                 lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
         acknowledged = result.items_published
+        # Recorded only after delivery: a profile whose posts failed to publish keeps its full window.
+        self._ledger.record([name for name in completed_names if name not in keywords], started_at)
         log_event(
             self._logger, logging.INFO if health_status is HealthStatus.HEALTHY else logging.WARNING,
             "poll_completed", source=Source.THREADS, poll_id=poll_id,

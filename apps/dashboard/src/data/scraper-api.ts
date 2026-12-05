@@ -17,12 +17,16 @@ export interface ScraperApi {
   saveSchedule(source: Source, revision: number, schedule: Schedule): Promise<ScraperConfig>;
   seeds(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Seed>>;
   saveSeed(source: Source, input: SeedInput, id?: string): Promise<Seed>;
+  /** Permanently delete a seed; later runs stop collecting it. */
+  deleteSeed(source: Source, id: string): Promise<void>;
   keywords(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Keyword>>;
   saveKeyword(source: Source, input: KeywordInput, id?: string): Promise<Keyword>;
   /** Move a keyword into the archive, stopping collection until restored or deleted. */
   archiveKeyword(source: Source, id: string): Promise<Keyword>;
   /** Reactivate an archived keyword and reset its TTL from now. */
   restoreKeyword(source: Source, id: string): Promise<Keyword>;
+  /** Permanently delete a keyword; it is no longer searched or listed. */
+  deleteKeyword(source: Source, id: string): Promise<void>;
   runs(query: ListQuery, signal?: AbortSignal): Promise<Page<ScraperRun>>;
   run(id: string, signal?: AbortSignal): Promise<ScraperRun>;
   control(id: string, action: RunControlAction, revision: number): Promise<ScraperRun>;
@@ -40,10 +44,12 @@ const live: ScraperApi = {
   saveSchedule: (source, revision, schedule) => resource(`${root}/${source}/schedule`, { method: 'PUT', body: JSON.stringify({ expected_revision: revision, schedule }) }),
   seeds: (source, query, signal) => requestPage(`${root}/${source}/seed-channels?${queryString(query)}`, signal),
   saveSeed: (source, input, id) => resource(`${root}/${source}/seed-channels${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
+  deleteSeed: async (source, id) => { await request(`${root}/${source}/seed-channels/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
   keywords: (source, query, signal) => requestPage(`${root}/${source}/keywords?${queryString(query)}`, signal),
   saveKeyword: (source, input, id) => resource(`${root}/${source}/keywords${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   archiveKeyword: (source, id) => resource(`${root}/${source}/keywords/${encodeURIComponent(id)}/archive`, { method: 'POST' }),
   restoreKeyword: (source, id) => resource(`${root}/${source}/keywords/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+  deleteKeyword: async (source, id) => { await request(`${root}/${source}/keywords/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
   runs: (query, signal) => requestPage(`${root}/runs?${queryString(query)}`, signal),
   run: (id, signal) => resource(`${root}/runs/${id}`, { signal }),
   control: (id, action, revision) => resource(`${root}/runs/${id}/${action}`, { method: 'POST', body: JSON.stringify({expected_control_revision:revision}) }),
@@ -123,6 +129,19 @@ const demo: ScraperApi = {
     });
     return result!;
   },
+  deleteSeed: async (source, id) => {
+    updateDemo(state => {
+      found(state.seeds.find(s => s.source === source && s.id === id), 'SEED_CHANNEL_NOT_FOUND');
+      state.seeds = state.seeds.filter(s => s.id !== id);
+    });
+  },
+  deleteKeyword: async (source, id) => {
+    if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
+    updateDemo(state => {
+      found(state.keywords.find(k => k.source === source && k.id === id), 'KEYWORD_NOT_FOUND');
+      state.keywords = state.keywords.filter(k => k.id !== id);
+    });
+  },
   keywords: async (source, query) => {
     if (source === 'news') throw new ApiError('SOURCE_CAPABILITY_UNSUPPORTED', 'News does not support keywords.');
     const state = demoSnapshot();
@@ -132,6 +151,7 @@ const demo: ScraperApi = {
       k.source === source &&
       (query['filter[is_active]'] === undefined || String(k.is_active) === query['filter[is_active]']) &&
       (!query['filter[origin]'] || k.origin.type === query['filter[origin]']) &&
+      (!query['filter[topic_id]'] || k.origin.topic_id === query['filter[topic_id]']) &&
       (query['filter[archived]'] === undefined || String(Boolean(k.archived_at)) === query['filter[archived]']),
     ), query, 'query');
   },

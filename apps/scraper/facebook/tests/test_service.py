@@ -1,5 +1,6 @@
 """Verify poll orchestration: ordering, failure isolation, poll-stopping errors and health."""
 
+import json
 import logging
 import tempfile
 import unittest
@@ -136,6 +137,31 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(sorted(item["external_id"] for item in self.publisher.raw), sorted(pid(x) for x in ["1", "baotuoitre", "k", "thanhnien"]))
         self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.HEALTHY)
         self.assertIn("last_success_at", self.publisher.health[-1])
+
+    def test_ledger_shortens_known_pages_and_skips_failed_and_keywords(self) -> None:
+        """A delivered Page gets the short window next poll; a failed Page and keywords keep the full one."""
+
+        from scraper_shared.ledger import TargetLedger
+
+        windows = []
+
+        def page(page, seed, settings, **kwargs):
+            windows.append((seed, settings.max_age_hours))
+            if seed == "baotuoitre":
+                raise TargetUnavailableError("gone", code="NO_POSTS_OBSERVED")
+            found = [event(seed)]
+            kwargs["on_event"](found[0], 0)
+            return found
+
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.make(keywords={})
+            service._ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
+            with mock.patch("facebook_scraper.service.collect_page", page):
+                service.run_poll()
+                service.run_poll()
+            stored = set(json.loads((Path(directory) / "ledger.json").read_text(encoding="utf-8")))
+        self.assertEqual(windows, [("thanhnien", 168), ("baotuoitre", 168), ("thanhnien", 24), ("baotuoitre", 168)])
+        self.assertEqual(stored, {"thanhnien"})
 
     def test_image_download_request_archives_and_text_posts_stay_healthy(self) -> None:
         """With download_images on, the archiver receives the batch; a post without images is COMPLETE, not degraded."""

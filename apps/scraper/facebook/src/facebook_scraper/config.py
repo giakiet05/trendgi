@@ -38,18 +38,18 @@ class ScraperSettings:
     keyword_timeout_seconds: float = 600
     poll_timeout_seconds: float = 3600
     browser_timeout_seconds: float = 30
-    initial_wait_min_seconds: float = 4
-    initial_wait_max_seconds: float = 7
-    scroll_wait_min_seconds: float = 2
-    scroll_wait_max_seconds: float = 4
+    initial_wait_min_seconds: float = 2
+    initial_wait_max_seconds: float = 3
+    scroll_wait_min_seconds: float = 1
+    scroll_wait_max_seconds: float = 2
     scroll_delta_min: int = 900
     scroll_delta_max: int = 1500
-    max_scrolls: int = 25
+    max_scrolls: int = 60
     no_progress_checks: int = 3
-    target_delay_min_seconds: float = 10
-    target_delay_max_seconds: float = 25
-    permalink_delay_min_seconds: float = 5
-    permalink_delay_max_seconds: float = 10
+    target_delay_min_seconds: float = 2
+    target_delay_max_seconds: float = 5
+    permalink_delay_min_seconds: float = 1.5
+    permalink_delay_max_seconds: float = 3
     auth_mode: AuthMode = "logged_out"
     keyword_search: KeywordSearch = "auto"
     login_timeout_seconds: float = 900
@@ -158,12 +158,12 @@ _NUMERIC = (
     ("seed_limit", "30", 1, True), ("keyword_limit", "20", 1, True), ("max_age_hours", "168", 0, True),
     ("seed_timeout_seconds", "180", 0.1, False), ("keyword_timeout_seconds", "600", 0.1, False),
     ("poll_timeout_seconds", "3600", 0.1, False), ("browser_timeout_seconds", "30", 0.1, False),
-    ("initial_wait_min_seconds", "4", 0, False), ("initial_wait_max_seconds", "7", 0, False),
-    ("scroll_wait_min_seconds", "2", 0.01, False), ("scroll_wait_max_seconds", "4", 0.01, False),
+    ("initial_wait_min_seconds", "2", 0, False), ("initial_wait_max_seconds", "3", 0, False),
+    ("scroll_wait_min_seconds", "1", 0.01, False), ("scroll_wait_max_seconds", "2", 0.01, False),
     ("scroll_delta_min", "900", 1, True), ("scroll_delta_max", "1500", 1, True),
-    ("max_scrolls", "25", 0, True), ("no_progress_checks", "3", 1, True),
-    ("target_delay_min_seconds", "10", 0, False), ("target_delay_max_seconds", "25", 0, False),
-    ("permalink_delay_min_seconds", "5", 0, False), ("permalink_delay_max_seconds", "10", 0, False),
+    ("max_scrolls", "60", 0, True), ("no_progress_checks", "3", 1, True),
+    ("target_delay_min_seconds", "2", 0, False), ("target_delay_max_seconds", "5", 0, False),
+    ("permalink_delay_min_seconds", "1.5", 0, False), ("permalink_delay_max_seconds", "3", 0, False),
     ("search_pages", "2", 1, True), ("login_timeout_seconds", "900", 1, False),
 )
 _RANGES = (

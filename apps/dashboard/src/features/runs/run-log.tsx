@@ -263,9 +263,14 @@ export function LogViewer({ lines, error, loading, active, groupOf, fileName, em
 /** Outcome of one scraper target, derived from its log lines. */
 export interface TargetProgress { target: string; status: 'DONE' | 'FAILED' | 'RUNNING'; code: string | null; lines: number }
 
+/** Log messages that end a target as failed; other warnings with a code (a missing video, partial details) do not. */
+const TARGET_FAILURES = new Set(['target_failed', 'target_timed_out', 'feed_failed', 'publisher_failed']);
+
 /**
- * Group scraper log lines by target: a target fails on a WARNING/ERROR line with an error code,
- * completes on `target_completed` or `feed_published`, and is running otherwise.
+ * Group scraper log lines by target. A target's outcome comes from its terminal lines, the last one winning:
+ * `target_completed` or `feed_published` mark it done (a retried target that failed first and then completed
+ * is done), a failure message or an ERROR line with a code marks it failed. A WARNING with a code only
+ * records that code, so a completed target can show `Done · DETAILS_INCOMPLETE`.
  *
  * @param lines Scraper run lines in write order.
  * @returns Targets in the order they first appeared.
@@ -275,11 +280,12 @@ export function targetProgress(lines: RunLogEntry[]): TargetProgress[] {
   for (const line of lines) {
     const target = line.target ?? (typeof line.fields?.target_id === 'string' ? line.fields.target_id : null);
     if (!target) continue;
-    const entry = byTarget.get(target) ?? { target, status: 'RUNNING' as const, code: null, lines: 0 };
+    const entry = byTarget.get(target) ?? { target, status: 'RUNNING' as TargetProgress['status'], code: null, lines: 0 };
     entry.lines += 1;
     const code = typeof line.fields?.error_code === 'string' ? line.fields.error_code : null;
-    if ((line.level === 'WARNING' || line.level === 'ERROR' || line.level === 'CRITICAL') && code) { entry.status = 'FAILED'; entry.code = code; }
-    else if (entry.status !== 'FAILED' && (line.message === 'target_completed' || line.message === 'feed_published')) entry.status = 'DONE';
+    if (code && line.level !== 'INFO' && line.level !== 'DEBUG') entry.code = code;
+    if (TARGET_FAILURES.has(line.message) || ((line.level === 'ERROR' || line.level === 'CRITICAL') && code)) entry.status = 'FAILED';
+    else if (line.message === 'target_completed' || line.message === 'feed_published') entry.status = 'DONE';
     byTarget.set(target, entry);
   }
   return [...byTarget.values()];
