@@ -15,8 +15,8 @@ Two matchers, chosen per run by `topic_match_mode`:
 from __future__ import annotations
 
 import uuid
-from collections import Counter
-from collections.abc import Mapping, Sequence, Set
+from collections import Counter, defaultdict
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass
 
 import numpy as np
@@ -303,6 +303,120 @@ def join_split_clusters(
     return joins
 
 
+# A split is ambiguous when another cluster holds at least this share of the leading cluster's shared items.
+SPLIT_ANCHOR_RATIO = 0.5
+# The contender takes the topic only with a decisive anchor lead: at least this many times the leader's anchors and
+# this many more. Anchors mix centroid representatives with a random sample, so near ties are noise (66k replay:
+# a 13-vs-10 lead moved a Shark Bình trial topic to an unrelated cluster).
+SPLIT_ANCHOR_MIN_FACTOR = 2.0
+SPLIT_ANCHOR_MIN_LEAD = 3
+
+
+def prefer_anchor_holders(
+    pairs: Sequence[tuple[int, float, int, str]],
+    cluster_items: Mapping[int, Set[str]],
+    topic_items: Mapping[str, Set[str]],
+    anchors: Mapping[str, Set[str]],
+    *,
+    min_topic_share: float = 0.0,
+    ratio: float = SPLIT_ANCHOR_RATIO,
+) -> list[tuple[int, float, int, str]]:
+    """Reorder `shared_item_pairs` so that, on an ambiguous split, the part holding the topic's anchors continues it.
+
+    A topic that mixed two stories splits into clusters of similar shared counts; the bare count then hands the ID
+    (and its analysis and trend) to whichever part is larger, even when the topic was named after the other one
+    (v0.9.1 plan 2.1, Thân Nhơn/Sơn La: 45 vs 40 shared items, all representatives in the 40). Anchors are the
+    representative and sample items of the topic's latest appearance, the evidence its name and analysis came from.
+    Among the clusters whose shared count reaches `ratio` of the leader's, the one with a decisive anchor lead
+    (`SPLIT_ANCHOR_MIN_FACTOR` times and `SPLIT_ANCHOR_MIN_LEAD` more than the leader) is moved ahead of it; clear
+    splits (one dominant part) and close anchor counts keep the count order.
+
+    Args:
+        pairs: `shared_item_pairs` output, best first.
+        cluster_items: Content item IDs per cluster label of this run.
+        topic_items: Content item IDs per candidate topic at its latest appearance.
+        anchors: Anchor content item IDs per candidate topic.
+        min_topic_share: Same one-to-one gate as `match_by_shared_items`; pairs failing it never lead or contend.
+        ratio: Share of the leader's shared count a cluster needs to contend.
+
+    Returns:
+        The pairs in matching order.
+    """
+
+    def eligible(count: int, topic_id: str) -> bool:
+        return min_topic_share <= 0.0 or count / max(len(topic_items.get(topic_id, ())), 1) >= min_topic_share
+
+    by_topic: dict[str, list[tuple[int, float, int, str]]] = defaultdict(list)
+    for pair in pairs:
+        if eligible(pair[0], pair[3]):
+            by_topic[pair[3]].append(pair)
+    promoted: dict[tuple[int, str], int] = {}
+    for topic_id, group in by_topic.items():
+        anchor_set = anchors.get(topic_id)
+        if len(group) < 2 or not anchor_set:
+            continue
+        leader = group[0]
+        held = {pair[2]: len(cluster_items[pair[2]] & anchor_set) for pair in group}
+        needed = max(SPLIT_ANCHOR_MIN_FACTOR * held[leader[2]], held[leader[2]] + SPLIT_ANCHOR_MIN_LEAD)
+        contenders = [pair for pair in group[1:] if pair[0] >= ratio * leader[0] and held[pair[2]] >= needed]
+        if contenders:
+            best = max(contenders, key=lambda pair: (held[pair[2]], pair[0], -pair[2]))
+            promoted[(best[2], topic_id)] = leader[0]
+    if not promoted:
+        return list(pairs)
+    return sorted(pairs, key=lambda pair: (-promoted.get((pair[2], pair[3]), pair[0]), (pair[2], pair[3]) not in promoted,
+                                           -pair[1], pair[2], pair[3]))
+
+
+# A topic no cluster continued counts as absorbed when at least this share of its latest items sit in one topic
+# that this run continued or created (v0.9.1 plan 3.7: Shark Thủy 167 -> 467, Quán Nhà Haha 26 -> 103) and both
+# centroids, centred on the run mean, are this alike. Prod replay of 2026-12-05: true duplicates scored 0.94-1.0,
+# small events swallowed by an unrelated broad cluster scored below 0.92 (air pollution -> showbiz: -0.01).
+ABSORBED_MIN_SHARE = 0.5
+ABSORBED_MIN_COS = 0.93
+
+
+def absorbed_topics(topic_items: Mapping[str, Set[str]], item_topic: Mapping[str, str], seen: Set[str],
+                    *, cosine: Callable[[str, str], float | None] | None = None, min_share: float = ABSORBED_MIN_SHARE,
+                    min_cos: float = ABSORBED_MIN_COS) -> dict[str, tuple[str, float]]:
+    """Find candidate topics this run did not continue whose items moved, mostly, into one topic of this run.
+
+    Such a topic still shows as ACTIVE for a day next to the topic that took its story, which reads as a duplicate.
+    Marking it is display state only: it stays a matching candidate, so a later cluster can still continue it
+    (retiring it from matching was measured in v0.7 round 2 and fragmented later runs).
+
+    Args:
+        topic_items: Content item IDs per candidate topic at its latest appearance before this run.
+        item_topic: Topic each content item was assigned to in this run.
+        seen: Topics written by this run (continued, joined or created).
+        cosine: Centred cosine between a candidate topic and a topic of this run, or None when unknown; None skips
+            the similarity check.
+        min_share: Minimum share of the topic's items held by one topic of this run.
+        min_cos: Minimum `cosine` for the topic to count as a duplicate of its holder.
+
+    Returns:
+        `(absorbing topic ID, share)` per absorbed topic ID.
+    """
+
+    absorbed: dict[str, tuple[str, float]] = {}
+    for topic_id in sorted(topic_items):
+        items = topic_items[topic_id]
+        if topic_id in seen or not items:
+            continue
+        holders = Counter(item_topic[item] for item in items if item in item_topic and item_topic[item] != topic_id)
+        if not holders:
+            continue
+        holder, count = min(holders.items(), key=lambda entry: (-entry[1], entry[0]))
+        share = count / len(items)
+        if share < min_share:
+            continue
+        similarity = cosine(topic_id, holder) if cosine is not None else None
+        if cosine is not None and (similarity is None or similarity < min_cos):
+            continue
+        absorbed[topic_id] = (holder, round(share, 4))
+    return absorbed
+
+
 def match_by_shared_items(
     cluster_items: Mapping[int, Set[str]],
     topic_items: Mapping[str, Set[str]],
@@ -316,6 +430,7 @@ def match_by_shared_items(
     centroids: Mapping[int, np.ndarray] | None = None,
     cluster_lex: Mapping[int, Mapping[str, float]] | None = None,
     recency: Mapping[str, str] | None = None,
+    anchors: Mapping[str, Set[str]] | None = None,
 ) -> list[Match]:
     """Greedily pair clusters and topics by the content items they share.
 
@@ -325,7 +440,8 @@ def match_by_shared_items(
     one-to-one continuation also requires `shared / |T| >= min_topic_share`, preventing a small newly
     carved event from hijacking a broad container topic's ID. Remaining pairs are taken by descending
     `shared` (absolute count), so when a topic splits, the part keeping most of its old items keeps
-    the ID; ties break on overlap, then label, then topic ID. Each cluster and topic is used at most once.
+    the ID unless `anchors` show the topic's own evidence went to a comparable part (v0.9.1 plan 3.7); ties
+    break on overlap, then label, then topic ID. Each cluster and topic is used at most once.
 
     Args:
         cluster_items: Content item IDs per cluster label of this run.
@@ -339,6 +455,8 @@ def match_by_shared_items(
         centroids: Cluster centroids, required when `join_min_cos` is set.
         cluster_lex: Normalized top-term maps per cluster label, used when `join_min_lex_cos` is set.
         recency: Topic recency for `item_owners`; None keeps the smallest-topic-ID rule.
+        anchors: Representative/sample content items per topic; on an ambiguous split the part holding more of
+            them continues the topic (`prefer_anchor_holders`). None keeps the shared-count order.
 
     Returns:
         One match per cluster, ordered by label; `similarity` holds the overlap.
@@ -349,6 +467,8 @@ def match_by_shared_items(
 
     labels = sorted(cluster_items)
     pairs = shared_item_pairs(cluster_items, topic_items, min_overlap=min_overlap, recency=recency)
+    if anchors:
+        pairs = prefer_anchor_holders(pairs, cluster_items, topic_items, anchors, min_topic_share=min_topic_share)
     chosen: dict[int, str] = {}
     primary: dict[str, int] = {}
     overlap_of = {(label, topic_id): overlap for _count, overlap, label, topic_id in pairs}

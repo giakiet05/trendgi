@@ -1,0 +1,1984 @@
+{
+  "runs": [
+    {
+      "run_id": "01a23bd6-14e2-73c1-a8a7-a8771a457beb",
+      "active_candidates_not_seen": 3,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bd6-6307-76c8-84c3-f2fbf5e17312",
+      "active_candidates_not_seen": 6,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bd6-a182-76ab-8356-83eba402b641",
+      "active_candidates_not_seen": 5,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bd6-f769-762c-a294-483339b4b275",
+      "active_candidates_not_seen": 6,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bd7-6ca2-7bbd-8632-f6b63f27232e",
+      "active_candidates_not_seen": 5,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bd7-c290-7a0c-841c-79234f73e5b1",
+      "active_candidates_not_seen": 7,
+      "absorbed": [
+        {
+          "topic_id": "2b84b0e0-1590-5890-a3b9-fb8a2cb6112b",
+          "name": "Chiến lược phát triển ngành cơ khí Việt Nam",
+          "items": 91,
+          "absorbed_into": "2a220ab6-d995-5ab3-ac27-b3cf576c7b9a",
+          "into_name": "iPhone Duo màn hình gập và đợt mở bán tại Việt Nam",
+          "share": 0.8791,
+          "centred_cos": 0.822
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bd8-37c4-767e-9cc9-38ebf81ef7e2",
+      "active_candidates_not_seen": 8,
+      "absorbed": [
+        {
+          "topic_id": "2b84b0e0-1590-5890-a3b9-fb8a2cb6112b",
+          "name": "Chiến lược phát triển ngành cơ khí Việt Nam",
+          "items": 91,
+          "absorbed_into": "2a220ab6-d995-5ab3-ac27-b3cf576c7b9a",
+          "into_name": "iPhone Duo màn hình gập và đợt mở bán tại Việt Nam",
+          "share": 0.8571,
+          "centred_cos": 0.822
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bd8-acea-7189-b488-514f81659495",
+      "active_candidates_not_seen": 9,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bd9-0ab3-741b-a705-cab2cf0978f3",
+      "active_candidates_not_seen": 8,
+      "absorbed": [
+        {
+          "topic_id": "2b84b0e0-1590-5890-a3b9-fb8a2cb6112b",
+          "name": "Chiến lược phát triển ngành cơ khí Việt Nam",
+          "items": 91,
+          "absorbed_into": "2a220ab6-d995-5ab3-ac27-b3cf576c7b9a",
+          "into_name": "iPhone Duo màn hình gập và đợt mở bán tại Việt Nam",
+          "share": 0.8352,
+          "centred_cos": 0.818
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bd9-58cc-7a65-a860-4840e65c8c2d",
+      "active_candidates_not_seen": 2,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bd9-ed40-726e-901f-fadf66e7b997",
+      "active_candidates_not_seen": 5,
+      "absorbed": [
+        {
+          "topic_id": "facb60ac-dde9-5ecc-853a-0619f949f0f5",
+          "name": "Tesla Roadster trình diễn khả năng bay bằng thruster khí nén",
+          "items": 26,
+          "absorbed_into": "4f291965-ab02-54f5-95ad-8bb07176f43e",
+          "into_name": "Elon Musk bàn sáp nhập Tesla và SpaceX",
+          "share": 0.8846,
+          "centred_cos": 0.866
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bda-6a3f-7caa-ab0e-81ca2f5408ed",
+      "active_candidates_not_seen": 6,
+      "absorbed": [
+        {
+          "topic_id": "facb60ac-dde9-5ecc-853a-0619f949f0f5",
+          "name": "Tesla Roadster trình diễn khả năng bay bằng thruster khí nén",
+          "items": 26,
+          "absorbed_into": "4f291965-ab02-54f5-95ad-8bb07176f43e",
+          "into_name": "Elon Musk bàn sáp nhập Tesla và SpaceX",
+          "share": 0.8462,
+          "centred_cos": 0.884
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bda-feb0-7116-9162-eeb306b34834",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "facb60ac-dde9-5ecc-853a-0619f949f0f5",
+          "name": "Tesla Roadster trình diễn khả năng bay bằng thruster khí nén",
+          "items": 26,
+          "absorbed_into": "4f291965-ab02-54f5-95ad-8bb07176f43e",
+          "into_name": "Elon Musk bàn sáp nhập Tesla và SpaceX",
+          "share": 0.7692,
+          "centred_cos": 0.842
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bdb-44fe-73db-ad7b-8baa50ef70df",
+      "active_candidates_not_seen": 13,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bdb-9af2-7413-b5a0-edccf13bf464",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "02d51be6-95c5-597c-a34f-3d9caf49088c",
+          "name": "Các clip showbiz của MZ News về nghệ sĩ Việt",
+          "items": 18,
+          "absorbed_into": "0f8800bc-d5be-5833-a2e9-cb5c11090ca9",
+          "into_name": "Tin giải trí về phim mới và chuyện nghệ sĩ",
+          "share": 0.9444,
+          "centred_cos": 0.776
+        },
+        {
+          "topic_id": "ecf8809a-a167-5ae1-9e3f-c689cc595652",
+          "name": "Concert Anh Trai Vượt Ngàn Chông Gai 2026",
+          "items": 29,
+          "absorbed_into": "43ea0199-fa4d-555b-99be-81476cdb69d6",
+          "into_name": "Concert Anh Trai Vượt Ngàn Chông Gai 2026 và tin âm nhạc Việt",
+          "share": 0.931,
+          "centred_cos": 0.873
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bdc-2793-7d03-947f-02ed03efec10",
+      "active_candidates_not_seen": 9,
+      "absorbed": [
+        {
+          "topic_id": "ecf8809a-a167-5ae1-9e3f-c689cc595652",
+          "name": "Concert Anh Trai Vượt Ngàn Chông Gai 2026",
+          "items": 29,
+          "absorbed_into": "e2d07c40-3ed3-50d5-8a4a-5f3329733596",
+          "into_name": "Concert Anh Trai Vượt Ngàn Chông Gai 2026",
+          "share": 0.7241,
+          "centred_cos": 0.995
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bdc-ac5a-7932-a5f7-af672f805241",
+      "active_candidates_not_seen": 8,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bdd-0a1a-7331-bd1a-9c8eb439059d",
+      "active_candidates_not_seen": 8,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bdd-7f49-787a-9876-f79eeb9042db",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "4f291965-ab02-54f5-95ad-8bb07176f43e",
+          "name": "Elon Musk bàn sáp nhập Tesla và SpaceX",
+          "items": 44,
+          "absorbed_into": "c27b421b-da02-5464-b2b3-870b9fbe862a",
+          "into_name": "Thị trường xe mới và xu hướng điện hóa ô tô",
+          "share": 0.5682,
+          "centred_cos": 0.989
+        },
+        {
+          "topic_id": "58b8310d-5967-5335-80cd-86bfc2f2f8f8",
+          "name": "NHNN yêu cầu ngân hàng giảm lãi suất tiền gửi và cho vay",
+          "items": 75,
+          "absorbed_into": "a6eaa4d6-9b75-59c8-8a99-1443f10dae01",
+          "into_name": "Diễn biến thị trường chứng khoán Việt Nam và VN-Index",
+          "share": 0.7733,
+          "centred_cos": 0.88
+        },
+        {
+          "topic_id": "e51f5169-c1f6-59e9-981a-477a0d5b65c4",
+          "name": "BIGBANG và những khoảnh khắc tại concert Singapore 2026",
+          "items": 32,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.9688,
+          "centred_cos": 0.85
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bde-1b93-75f3-958a-9a7b85a9780e",
+      "active_candidates_not_seen": 7,
+      "absorbed": [
+        {
+          "topic_id": "4f291965-ab02-54f5-95ad-8bb07176f43e",
+          "name": "Elon Musk bàn sáp nhập Tesla và SpaceX",
+          "items": 44,
+          "absorbed_into": "c27b421b-da02-5464-b2b3-870b9fbe862a",
+          "into_name": "Thị trường xe mới và xu hướng điện hóa ô tô",
+          "share": 0.5227,
+          "centred_cos": 0.988
+        },
+        {
+          "topic_id": "58b8310d-5967-5335-80cd-86bfc2f2f8f8",
+          "name": "NHNN yêu cầu ngân hàng giảm lãi suất tiền gửi và cho vay",
+          "items": 75,
+          "absorbed_into": "a6eaa4d6-9b75-59c8-8a99-1443f10dae01",
+          "into_name": "Diễn biến thị trường chứng khoán Việt Nam và VN-Index",
+          "share": 0.6667,
+          "centred_cos": 0.911
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bde-88ee-71f1-8e8e-e7bafd89cbf0",
+      "active_candidates_not_seen": 8,
+      "absorbed": [
+        {
+          "topic_id": "4f291965-ab02-54f5-95ad-8bb07176f43e",
+          "name": "Elon Musk bàn sáp nhập Tesla và SpaceX",
+          "items": 44,
+          "absorbed_into": "c27b421b-da02-5464-b2b3-870b9fbe862a",
+          "into_name": "Thị trường xe mới và xu hướng điện hóa ô tô",
+          "share": 0.5227,
+          "centred_cos": 0.988
+        },
+        {
+          "topic_id": "58b8310d-5967-5335-80cd-86bfc2f2f8f8",
+          "name": "NHNN yêu cầu ngân hàng giảm lãi suất tiền gửi và cho vay",
+          "items": 75,
+          "absorbed_into": "a6eaa4d6-9b75-59c8-8a99-1443f10dae01",
+          "into_name": "Diễn biến thị trường chứng khoán Việt Nam và VN-Index",
+          "share": 0.72,
+          "centred_cos": 0.901
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bde-dee4-72d3-bb1c-a146bcb36b57",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "4f291965-ab02-54f5-95ad-8bb07176f43e",
+          "name": "Elon Musk bàn sáp nhập Tesla và SpaceX",
+          "items": 44,
+          "absorbed_into": "c27b421b-da02-5464-b2b3-870b9fbe862a",
+          "into_name": "Thị trường xe mới và xu hướng điện hóa ô tô",
+          "share": 0.5,
+          "centred_cos": 0.988
+        },
+        {
+          "topic_id": "6a224a31-7822-5756-add2-871310186521",
+          "name": "Sao Mai 2026 và cuộc đua ở vòng chung kết toàn quốc",
+          "items": 23,
+          "absorbed_into": "0f8800bc-d5be-5833-a2e9-cb5c11090ca9",
+          "into_name": "Tin giải trí về phim mới và chuyện nghệ sĩ",
+          "share": 0.8696,
+          "centred_cos": 0.694
+        },
+        {
+          "topic_id": "bc9a047f-f3ad-53e2-997f-17b4e4cd93d0",
+          "name": "iPhone Duo mở bán tại Việt Nam và phản ứng thị trường",
+          "items": 39,
+          "absorbed_into": "2a220ab6-d995-5ab3-ac27-b3cf576c7b9a",
+          "into_name": "iPhone Duo màn hình gập và đợt mở bán tại Việt Nam",
+          "share": 0.9487,
+          "centred_cos": 0.835
+        },
+        {
+          "topic_id": "e51f5169-c1f6-59e9-981a-477a0d5b65c4",
+          "name": "BIGBANG và những khoảnh khắc tại concert Singapore 2026",
+          "items": 32,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.8125,
+          "centred_cos": 0.852
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bdf-6b79-76bc-92d7-7feeefae6a93",
+      "active_candidates_not_seen": 10,
+      "absorbed": []
+    },
+    {
+      "run_id": "01a23bdf-f04c-7390-8dc4-caf7c138ec15",
+      "active_candidates_not_seen": 8,
+      "absorbed": [
+        {
+          "topic_id": "ac24662b-89d9-5273-a513-4824d8f28df6",
+          "name": "Hợp long cầu đi bộ hình lá dừa qua sông Sài Gòn",
+          "items": 22,
+          "absorbed_into": "09020877-3d12-5c13-ab24-4c90bf8932c0",
+          "into_name": "Các dự án đô thị, bất động sản và hạ tầng tại Việt Nam",
+          "share": 0.9545,
+          "centred_cos": 0.627
+        },
+        {
+          "topic_id": "bc9a047f-f3ad-53e2-997f-17b4e4cd93d0",
+          "name": "iPhone Duo mở bán tại Việt Nam và phản ứng thị trường",
+          "items": 39,
+          "absorbed_into": "2b84b0e0-1590-5890-a3b9-fb8a2cb6112b",
+          "into_name": "Chiến lược phát triển ngành cơ khí Việt Nam",
+          "share": 0.8205,
+          "centred_cos": 0.838
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be0-9c2c-7122-8899-12707fbcbe91",
+      "active_candidates_not_seen": 6,
+      "absorbed": [
+        {
+          "topic_id": "a8339ec3-0406-5dc7-ab7c-824c99d27172",
+          "name": "CSGT xử lý vi phạm giao thông và tăng cường xử phạt",
+          "items": 36,
+          "absorbed_into": "1eda0255-4c9c-5dbf-b11c-733ed10445af",
+          "into_name": "Phiên tòa xét xử vụ án Mr Pips Phó Đức Nam",
+          "share": 1.0,
+          "centred_cos": 0.773
+        },
+        {
+          "topic_id": "ac24662b-89d9-5273-a513-4824d8f28df6",
+          "name": "Hợp long cầu đi bộ hình lá dừa qua sông Sài Gòn",
+          "items": 22,
+          "absorbed_into": "09020877-3d12-5c13-ab24-4c90bf8932c0",
+          "into_name": "Các dự án đô thị, bất động sản và hạ tầng tại Việt Nam",
+          "share": 0.9545,
+          "centred_cos": 0.631
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be1-1934-7afb-b69c-d9fb70f876bd",
+      "active_candidates_not_seen": 8,
+      "absorbed": [
+        {
+          "topic_id": "2b84b0e0-1590-5890-a3b9-fb8a2cb6112b",
+          "name": "Chiến lược phát triển ngành cơ khí Việt Nam",
+          "items": 54,
+          "absorbed_into": "8a78573f-6a97-5689-b2ee-661136084d4a",
+          "into_name": "Diễn biến giá dầu thế giới và giá xăng dầu trong nước",
+          "share": 0.6296,
+          "centred_cos": 0.97
+        },
+        {
+          "topic_id": "a8339ec3-0406-5dc7-ab7c-824c99d27172",
+          "name": "CSGT xử lý vi phạm giao thông và tăng cường xử phạt",
+          "items": 36,
+          "absorbed_into": "6883dcad-7e2e-5a6e-8901-4f36ee725dd7",
+          "into_name": "CSGT xử lý vi phạm và tăng cường phạt giao thông",
+          "share": 0.9722,
+          "centred_cos": 0.999
+        },
+        {
+          "topic_id": "ac24662b-89d9-5273-a513-4824d8f28df6",
+          "name": "Hợp long cầu đi bộ hình lá dừa qua sông Sài Gòn",
+          "items": 22,
+          "absorbed_into": "09020877-3d12-5c13-ab24-4c90bf8932c0",
+          "into_name": "Các dự án đô thị, bất động sản và hạ tầng tại Việt Nam",
+          "share": 0.9091,
+          "centred_cos": 0.595
+        },
+        {
+          "topic_id": "cc966a5a-8581-5ad9-b830-b5a93aecdb4a",
+          "name": "Kinh tế nhà nước, tư nhân và vai trò đảng viên",
+          "items": 31,
+          "absorbed_into": "8a78573f-6a97-5689-b2ee-661136084d4a",
+          "into_name": "Diễn biến giá dầu thế giới và giá xăng dầu trong nước",
+          "share": 0.9355,
+          "centred_cos": 0.97
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be1-bd46-7ec8-a8d9-00a7b59a4ab3",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "155945f2-bd6b-5582-8aaf-b19d706a82b1",
+          "name": "Vụ nam sinh lớp 12 hành hung cô giáo tại THPT Mạc Đĩnh Chi",
+          "items": 32,
+          "absorbed_into": "1eda0255-4c9c-5dbf-b11c-733ed10445af",
+          "into_name": "Phiên tòa xét xử vụ án Mr Pips Phó Đức Nam",
+          "share": 1.0,
+          "centred_cos": 0.722
+        },
+        {
+          "topic_id": "a8339ec3-0406-5dc7-ab7c-824c99d27172",
+          "name": "CSGT xử lý vi phạm giao thông và tăng cường xử phạt",
+          "items": 36,
+          "absorbed_into": "6883dcad-7e2e-5a6e-8901-4f36ee725dd7",
+          "into_name": "CSGT xử lý vi phạm và tăng cường phạt giao thông",
+          "share": 0.8889,
+          "centred_cos": 0.995
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be2-3276-7b05-8f52-7e6ebc9581a0",
+      "active_candidates_not_seen": 5,
+      "absorbed": [
+        {
+          "topic_id": "155945f2-bd6b-5582-8aaf-b19d706a82b1",
+          "name": "Vụ nam sinh lớp 12 hành hung cô giáo tại THPT Mạc Đĩnh Chi",
+          "items": 32,
+          "absorbed_into": "e067fe7d-fcb4-5c48-a9b8-edb8dad1a6bf",
+          "into_name": "Vây bắt hai người cầm kiếm cố thủ trên nóc nhà ở Thanh Hóa",
+          "share": 1.0,
+          "centred_cos": 0.999
+        },
+        {
+          "topic_id": "a8339ec3-0406-5dc7-ab7c-824c99d27172",
+          "name": "CSGT xử lý vi phạm giao thông và tăng cường xử phạt",
+          "items": 36,
+          "absorbed_into": "6883dcad-7e2e-5a6e-8901-4f36ee725dd7",
+          "into_name": "CSGT xử lý vi phạm và tăng cường phạt giao thông",
+          "share": 0.8611,
+          "centred_cos": 0.995
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be2-c6e5-7107-83ac-ce2edbc315be",
+      "active_candidates_not_seen": 4,
+      "absorbed": [
+        {
+          "topic_id": "155945f2-bd6b-5582-8aaf-b19d706a82b1",
+          "name": "Vụ nam sinh lớp 12 hành hung cô giáo tại THPT Mạc Đĩnh Chi",
+          "items": 32,
+          "absorbed_into": "e067fe7d-fcb4-5c48-a9b8-edb8dad1a6bf",
+          "into_name": "Vây bắt hai người cầm kiếm cố thủ trên nóc nhà ở Thanh Hóa",
+          "share": 1.0,
+          "centred_cos": 0.999
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be3-343d-74e8-905b-28472483f636",
+      "active_candidates_not_seen": 4,
+      "absorbed": [
+        {
+          "topic_id": "155945f2-bd6b-5582-8aaf-b19d706a82b1",
+          "name": "Vụ nam sinh lớp 12 hành hung cô giáo tại THPT Mạc Đĩnh Chi",
+          "items": 32,
+          "absorbed_into": "e067fe7d-fcb4-5c48-a9b8-edb8dad1a6bf",
+          "into_name": "Vây bắt hai người cầm kiếm cố thủ trên nóc nhà ở Thanh Hóa",
+          "share": 1.0,
+          "centred_cos": 0.775
+        },
+        {
+          "topic_id": "8a78573f-6a97-5689-b2ee-661136084d4a",
+          "name": "Diễn biến giá dầu thế giới và giá xăng dầu trong nước",
+          "items": 60,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.9167,
+          "centred_cos": 0.816
+        },
+        {
+          "topic_id": "bc9a047f-f3ad-53e2-997f-17b4e4cd93d0",
+          "name": "iPhone Duo mở bán tại Việt Nam và phản ứng thị trường",
+          "items": 42,
+          "absorbed_into": "2a220ab6-d995-5ab3-ac27-b3cf576c7b9a",
+          "into_name": "iPhone Duo màn hình gập và đợt mở bán tại Việt Nam",
+          "share": 0.9524,
+          "centred_cos": 0.813
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be3-f794-76f7-8d5e-5cbeec373197",
+      "active_candidates_not_seen": 5,
+      "absorbed": [
+        {
+          "topic_id": "9ffde99b-3856-5a62-9980-f18eb0450d64",
+          "name": "Cảnh báo lỗ hổng PHP và làn sóng tấn công mạng mới",
+          "items": 43,
+          "absorbed_into": "15d199ec-92d2-5a75-b150-dfcb571631aa",
+          "into_name": "Ứng dụng AI và chuyển đổi số trong kinh tế Việt Nam",
+          "share": 0.9302,
+          "centred_cos": 0.75
+        },
+        {
+          "topic_id": "a53ecad5-0167-54bf-9f64-1de594ff8080",
+          "name": "Cải cách vị trí việc làm và tổ chức hành chính",
+          "items": 46,
+          "absorbed_into": "34e3a5e7-1c1c-524c-9de8-0e3a171c0254",
+          "into_name": "Chính sách khám sức khỏe, việc làm và bảo hiểm y tế",
+          "share": 0.913,
+          "centred_cos": 0.999
+        },
+        {
+          "topic_id": "bc9a047f-f3ad-53e2-997f-17b4e4cd93d0",
+          "name": "iPhone Duo mở bán tại Việt Nam và phản ứng thị trường",
+          "items": 42,
+          "absorbed_into": "2a220ab6-d995-5ab3-ac27-b3cf576c7b9a",
+          "into_name": "iPhone Duo màn hình gập và đợt mở bán tại Việt Nam",
+          "share": 0.9048,
+          "centred_cos": 0.779
+        },
+        {
+          "topic_id": "fadd94eb-82c1-5b53-ac40-90773ace4099",
+          "name": "Chăm sóc da, mụn và lựa chọn sản phẩm dưỡng da",
+          "items": 18,
+          "absorbed_into": "27719e11-2846-5370-832c-e00b445c25ff",
+          "into_name": "Tin tức sức khỏe, bệnh tật và chăm sóc y tế",
+          "share": 0.9444,
+          "centred_cos": 0.589
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be4-a36a-7474-b05f-937e753499e9",
+      "active_candidates_not_seen": 7,
+      "absorbed": [
+        {
+          "topic_id": "8a78573f-6a97-5689-b2ee-661136084d4a",
+          "name": "Diễn biến giá dầu thế giới và giá xăng dầu trong nước",
+          "items": 60,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.7833,
+          "centred_cos": 0.829
+        },
+        {
+          "topic_id": "9ffde99b-3856-5a62-9980-f18eb0450d64",
+          "name": "Cảnh báo lỗ hổng PHP và làn sóng tấn công mạng mới",
+          "items": 43,
+          "absorbed_into": "15d199ec-92d2-5a75-b150-dfcb571631aa",
+          "into_name": "Ứng dụng AI và chuyển đổi số trong kinh tế Việt Nam",
+          "share": 0.9302,
+          "centred_cos": 0.754
+        },
+        {
+          "topic_id": "a53ecad5-0167-54bf-9f64-1de594ff8080",
+          "name": "Cải cách vị trí việc làm và tổ chức hành chính",
+          "items": 46,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.8696,
+          "centred_cos": 0.675
+        },
+        {
+          "topic_id": "bc9a047f-f3ad-53e2-997f-17b4e4cd93d0",
+          "name": "iPhone Duo mở bán tại Việt Nam và phản ứng thị trường",
+          "items": 42,
+          "absorbed_into": "2a220ab6-d995-5ab3-ac27-b3cf576c7b9a",
+          "into_name": "iPhone Duo màn hình gập và đợt mở bán tại Việt Nam",
+          "share": 0.8571,
+          "centred_cos": 0.775
+        },
+        {
+          "topic_id": "fadd94eb-82c1-5b53-ac40-90773ace4099",
+          "name": "Chăm sóc da, mụn và lựa chọn sản phẩm dưỡng da",
+          "items": 18,
+          "absorbed_into": "27719e11-2846-5370-832c-e00b445c25ff",
+          "into_name": "Tin tức sức khỏe, bệnh tật và chăm sóc y tế",
+          "share": 0.9444,
+          "centred_cos": 0.581
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be5-37dd-74e6-a263-44c327609ee6",
+      "active_candidates_not_seen": 9,
+      "absorbed": [
+        {
+          "topic_id": "6078817e-ca58-5e69-9f1f-f11b0bcbde3e",
+          "name": "Các vụ bạo lực học đường và an toàn trong trường học",
+          "items": 28,
+          "absorbed_into": "e4db49b8-996b-5d19-84a4-d17ea2fa225d",
+          "into_name": "Các vấn đề giáo dục và trường học cuối tháng 10",
+          "share": 1.0,
+          "centred_cos": 0.718
+        },
+        {
+          "topic_id": "8a78573f-6a97-5689-b2ee-661136084d4a",
+          "name": "Diễn biến giá dầu thế giới và giá xăng dầu trong nước",
+          "items": 60,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.7667,
+          "centred_cos": 0.787
+        },
+        {
+          "topic_id": "a53ecad5-0167-54bf-9f64-1de594ff8080",
+          "name": "Cải cách vị trí việc làm và tổ chức hành chính",
+          "items": 46,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.8696,
+          "centred_cos": 0.497
+        },
+        {
+          "topic_id": "bc9a047f-f3ad-53e2-997f-17b4e4cd93d0",
+          "name": "iPhone Duo mở bán tại Việt Nam và phản ứng thị trường",
+          "items": 42,
+          "absorbed_into": "2a220ab6-d995-5ab3-ac27-b3cf576c7b9a",
+          "into_name": "iPhone Duo màn hình gập và đợt mở bán tại Việt Nam",
+          "share": 0.8571,
+          "centred_cos": 0.823
+        },
+        {
+          "topic_id": "fadd94eb-82c1-5b53-ac40-90773ace4099",
+          "name": "Chăm sóc da, mụn và lựa chọn sản phẩm dưỡng da",
+          "items": 18,
+          "absorbed_into": "27719e11-2846-5370-832c-e00b445c25ff",
+          "into_name": "Tin tức sức khỏe, bệnh tật và chăm sóc y tế",
+          "share": 0.9444,
+          "centred_cos": 0.577
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be5-b4e7-7753-aa0c-0564d38360a5",
+      "active_candidates_not_seen": 11,
+      "absorbed": [
+        {
+          "topic_id": "6078817e-ca58-5e69-9f1f-f11b0bcbde3e",
+          "name": "Các vụ bạo lực học đường và an toàn trong trường học",
+          "items": 28,
+          "absorbed_into": "e4db49b8-996b-5d19-84a4-d17ea2fa225d",
+          "into_name": "Các vấn đề giáo dục và trường học cuối tháng 10",
+          "share": 0.7857,
+          "centred_cos": 0.725
+        },
+        {
+          "topic_id": "6883dcad-7e2e-5a6e-8901-4f36ee725dd7",
+          "name": "CSGT xử lý vi phạm và tăng cường phạt giao thông",
+          "items": 37,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.973,
+          "centred_cos": 0.992
+        },
+        {
+          "topic_id": "a53ecad5-0167-54bf-9f64-1de594ff8080",
+          "name": "Cải cách vị trí việc làm và tổ chức hành chính",
+          "items": 46,
+          "absorbed_into": "34e3a5e7-1c1c-524c-9de8-0e3a171c0254",
+          "into_name": "Chính sách khám sức khỏe, việc làm và bảo hiểm y tế",
+          "share": 0.8261,
+          "centred_cos": 0.995
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be6-60c2-72bc-94aa-36fd359f89a1",
+      "active_candidates_not_seen": 8,
+      "absorbed": [
+        {
+          "topic_id": "2bea98e1-458b-5916-a2e5-c55f59d008ed",
+          "name": "Các giải bóng đá quốc tế và đội tuyển Việt Nam",
+          "items": 35,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9714,
+          "centred_cos": 0.996
+        },
+        {
+          "topic_id": "6078817e-ca58-5e69-9f1f-f11b0bcbde3e",
+          "name": "Các vụ bạo lực học đường và an toàn trong trường học",
+          "items": 28,
+          "absorbed_into": "e4db49b8-996b-5d19-84a4-d17ea2fa225d",
+          "into_name": "Các vấn đề giáo dục và trường học cuối tháng 10",
+          "share": 0.7143,
+          "centred_cos": 0.566
+        },
+        {
+          "topic_id": "6883dcad-7e2e-5a6e-8901-4f36ee725dd7",
+          "name": "CSGT xử lý vi phạm và tăng cường phạt giao thông",
+          "items": 37,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.8919,
+          "centred_cos": 0.91
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be6-fcf8-761a-9fac-fd1951fa922e",
+      "active_candidates_not_seen": 6,
+      "absorbed": [
+        {
+          "topic_id": "2bea98e1-458b-5916-a2e5-c55f59d008ed",
+          "name": "Các giải bóng đá quốc tế và đội tuyển Việt Nam",
+          "items": 35,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.8571,
+          "centred_cos": 0.908
+        },
+        {
+          "topic_id": "6078817e-ca58-5e69-9f1f-f11b0bcbde3e",
+          "name": "Các vụ bạo lực học đường và an toàn trong trường học",
+          "items": 28,
+          "absorbed_into": "e4db49b8-996b-5d19-84a4-d17ea2fa225d",
+          "into_name": "Các vấn đề giáo dục và trường học cuối tháng 10",
+          "share": 0.6429,
+          "centred_cos": 0.673
+        },
+        {
+          "topic_id": "6883dcad-7e2e-5a6e-8901-4f36ee725dd7",
+          "name": "CSGT xử lý vi phạm và tăng cường phạt giao thông",
+          "items": 37,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.8649,
+          "centred_cos": 0.984
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be7-c823-713b-a37a-0c83bea8c880",
+      "active_candidates_not_seen": 6,
+      "absorbed": [
+        {
+          "topic_id": "2bea98e1-458b-5916-a2e5-c55f59d008ed",
+          "name": "Các giải bóng đá quốc tế và đội tuyển Việt Nam",
+          "items": 35,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9429,
+          "centred_cos": 0.978
+        },
+        {
+          "topic_id": "52b49c67-b42b-5798-a558-91bb08e075d7",
+          "name": "Sự kiện và hoạt động pickleball tại Việt Nam",
+          "items": 25,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.96,
+          "centred_cos": 0.802
+        },
+        {
+          "topic_id": "6883dcad-7e2e-5a6e-8901-4f36ee725dd7",
+          "name": "CSGT xử lý vi phạm và tăng cường phạt giao thông",
+          "items": 37,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.8649,
+          "centred_cos": 0.982
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be8-6464-7f25-86f8-6f242aa8b95a",
+      "active_candidates_not_seen": 7,
+      "absorbed": [
+        {
+          "topic_id": "2bea98e1-458b-5916-a2e5-c55f59d008ed",
+          "name": "Các giải bóng đá quốc tế và đội tuyển Việt Nam",
+          "items": 35,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9143,
+          "centred_cos": 0.9
+        },
+        {
+          "topic_id": "52b49c67-b42b-5798-a558-91bb08e075d7",
+          "name": "Sự kiện và hoạt động pickleball tại Việt Nam",
+          "items": 25,
+          "absorbed_into": "611ac5e6-0c27-5a70-afe5-f2c9426170fd",
+          "into_name": "Tin tức billiards và pickleball Việt Nam cuối tháng 10",
+          "share": 0.96,
+          "centred_cos": 0.995
+        },
+        {
+          "topic_id": "b894e19a-f08b-5767-becb-252f66e416e1",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 66,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 1.0,
+          "centred_cos": 0.94
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be9-3f23-74a5-be08-fbb7c5589807",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "50e178e5-9721-5379-865c-eccaf587fd1b",
+          "name": "Chăm sóc da, mụn và phục hồi hàng rào bảo vệ da",
+          "items": 19,
+          "absorbed_into": "27719e11-2846-5370-832c-e00b445c25ff",
+          "into_name": "Tin tức sức khỏe, bệnh tật và chăm sóc y tế",
+          "share": 0.8421,
+          "centred_cos": 0.555
+        },
+        {
+          "topic_id": "52b49c67-b42b-5798-a558-91bb08e075d7",
+          "name": "Sự kiện và hoạt động pickleball tại Việt Nam",
+          "items": 25,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.92,
+          "centred_cos": 0.8
+        },
+        {
+          "topic_id": "611ac5e6-0c27-5a70-afe5-f2c9426170fd",
+          "name": "Tin tức billiards và pickleball Việt Nam cuối tháng 10",
+          "items": 29,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9655,
+          "centred_cos": 0.813
+        },
+        {
+          "topic_id": "b894e19a-f08b-5767-becb-252f66e416e1",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 66,
+          "absorbed_into": "f75d15c9-b49b-5e7c-81f2-ee5f7921c95d",
+          "into_name": "Harry Kane giành Quả bóng vàng 2026",
+          "share": 0.9697,
+          "centred_cos": 0.999
+        },
+        {
+          "topic_id": "e067fe7d-fcb4-5c48-a9b8-edb8dad1a6bf",
+          "name": "Vây bắt hai người cầm kiếm cố thủ trên nóc nhà ở Thanh Hóa",
+          "items": 93,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.7312,
+          "centred_cos": 0.784
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bea-0273-7d37-8ae5-7e0149c65133",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "293c22a6-3ca0-5c5f-b75f-e7bf91ce3e50",
+          "name": "Jisoo ra mắt đĩa đơn Addicted",
+          "items": 23,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.913,
+          "centred_cos": 0.787
+        },
+        {
+          "topic_id": "50e178e5-9721-5379-865c-eccaf587fd1b",
+          "name": "Chăm sóc da, mụn và phục hồi hàng rào bảo vệ da",
+          "items": 19,
+          "absorbed_into": "27719e11-2846-5370-832c-e00b445c25ff",
+          "into_name": "Tin tức sức khỏe, bệnh tật và chăm sóc y tế",
+          "share": 0.8421,
+          "centred_cos": 0.552
+        },
+        {
+          "topic_id": "52b49c67-b42b-5798-a558-91bb08e075d7",
+          "name": "Sự kiện và hoạt động pickleball tại Việt Nam",
+          "items": 25,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.92,
+          "centred_cos": 0.798
+        },
+        {
+          "topic_id": "611ac5e6-0c27-5a70-afe5-f2c9426170fd",
+          "name": "Tin tức billiards và pickleball Việt Nam cuối tháng 10",
+          "items": 29,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9655,
+          "centred_cos": 0.811
+        },
+        {
+          "topic_id": "b894e19a-f08b-5767-becb-252f66e416e1",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 66,
+          "absorbed_into": "f75d15c9-b49b-5e7c-81f2-ee5f7921c95d",
+          "into_name": "Harry Kane giành Quả bóng vàng 2026",
+          "share": 0.9697,
+          "centred_cos": 0.999
+        },
+        {
+          "topic_id": "f935ddb8-5c18-5a02-b931-fd4bb434fbb9",
+          "name": "Fed giữ nguyên lãi suất trong cuộc họp tháng 10/2026",
+          "items": 36,
+          "absorbed_into": "c6fb8cd2-663f-59d3-b4a3-cecb0e5c7ce2",
+          "into_name": "Bitcoin giảm giá và dòng vốn ETF rút mạnh đầu tháng 11",
+          "share": 0.9722,
+          "centred_cos": 0.773
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bea-cd92-73b6-9da2-d0a581a6e2c7",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "293c22a6-3ca0-5c5f-b75f-e7bf91ce3e50",
+          "name": "Jisoo ra mắt đĩa đơn Addicted",
+          "items": 23,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.913,
+          "centred_cos": 0.785
+        },
+        {
+          "topic_id": "50e178e5-9721-5379-865c-eccaf587fd1b",
+          "name": "Chăm sóc da, mụn và phục hồi hàng rào bảo vệ da",
+          "items": 19,
+          "absorbed_into": "27719e11-2846-5370-832c-e00b445c25ff",
+          "into_name": "Tin tức sức khỏe, bệnh tật và chăm sóc y tế",
+          "share": 0.8421,
+          "centred_cos": 0.561
+        },
+        {
+          "topic_id": "611ac5e6-0c27-5a70-afe5-f2c9426170fd",
+          "name": "Tin tức billiards và pickleball Việt Nam cuối tháng 10",
+          "items": 29,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9655,
+          "centred_cos": 0.806
+        },
+        {
+          "topic_id": "b894e19a-f08b-5767-becb-252f66e416e1",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 66,
+          "absorbed_into": "f75d15c9-b49b-5e7c-81f2-ee5f7921c95d",
+          "into_name": "Harry Kane giành Quả bóng vàng 2026",
+          "share": 0.9697,
+          "centred_cos": 0.999
+        },
+        {
+          "topic_id": "e067fe7d-fcb4-5c48-a9b8-edb8dad1a6bf",
+          "name": "Vây bắt hai người cầm kiếm cố thủ trên nóc nhà ở Thanh Hóa",
+          "items": 93,
+          "absorbed_into": "1eda0255-4c9c-5dbf-b11c-733ed10445af",
+          "into_name": "Phiên tòa xét xử vụ án Mr Pips Phó Đức Nam",
+          "share": 0.5269,
+          "centred_cos": 0.494
+        },
+        {
+          "topic_id": "f935ddb8-5c18-5a02-b931-fd4bb434fbb9",
+          "name": "Fed giữ nguyên lãi suất trong cuộc họp tháng 10/2026",
+          "items": 36,
+          "absorbed_into": "c6fb8cd2-663f-59d3-b4a3-cecb0e5c7ce2",
+          "into_name": "Bitcoin giảm giá và dòng vốn ETF rút mạnh đầu tháng 11",
+          "share": 0.9167,
+          "centred_cos": 0.663
+        }
+      ]
+    },
+    {
+      "run_id": "01a23beb-4a97-7a72-ad50-4431ececbb46",
+      "active_candidates_not_seen": 9,
+      "absorbed": [
+        {
+          "topic_id": "293c22a6-3ca0-5c5f-b75f-e7bf91ce3e50",
+          "name": "Jisoo ra mắt đĩa đơn Addicted",
+          "items": 23,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.913,
+          "centred_cos": 0.791
+        },
+        {
+          "topic_id": "50e178e5-9721-5379-865c-eccaf587fd1b",
+          "name": "Chăm sóc da, mụn và phục hồi hàng rào bảo vệ da",
+          "items": 19,
+          "absorbed_into": "27719e11-2846-5370-832c-e00b445c25ff",
+          "into_name": "Tin tức sức khỏe, bệnh tật và chăm sóc y tế",
+          "share": 0.8421,
+          "centred_cos": 0.556
+        },
+        {
+          "topic_id": "611ac5e6-0c27-5a70-afe5-f2c9426170fd",
+          "name": "Tin tức billiards và pickleball Việt Nam cuối tháng 10",
+          "items": 29,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.8966,
+          "centred_cos": 0.8
+        },
+        {
+          "topic_id": "e067fe7d-fcb4-5c48-a9b8-edb8dad1a6bf",
+          "name": "Vây bắt hai người cầm kiếm cố thủ trên nóc nhà ở Thanh Hóa",
+          "items": 93,
+          "absorbed_into": "1eda0255-4c9c-5dbf-b11c-733ed10445af",
+          "into_name": "Phiên tòa xét xử vụ án Mr Pips Phó Đức Nam",
+          "share": 0.5161,
+          "centred_cos": 0.493
+        },
+        {
+          "topic_id": "f935ddb8-5c18-5a02-b931-fd4bb434fbb9",
+          "name": "Fed giữ nguyên lãi suất trong cuộc họp tháng 10/2026",
+          "items": 36,
+          "absorbed_into": "c6fb8cd2-663f-59d3-b4a3-cecb0e5c7ce2",
+          "into_name": "Bitcoin giảm giá và dòng vốn ETF rút mạnh đầu tháng 11",
+          "share": 0.8611,
+          "centred_cos": 0.768
+        }
+      ]
+    },
+    {
+      "run_id": "01a23beb-df02-7da0-aa40-6abd32216cfe",
+      "active_candidates_not_seen": 7,
+      "absorbed": [
+        {
+          "topic_id": "293c22a6-3ca0-5c5f-b75f-e7bf91ce3e50",
+          "name": "Jisoo ra mắt đĩa đơn Addicted",
+          "items": 23,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.8696,
+          "centred_cos": 0.791
+        },
+        {
+          "topic_id": "8be9d653-778f-5673-b89c-93c12076457e",
+          "name": "Nghi vấn thịt trâu Ấn Độ trong bếp bán trú Hoài Đức",
+          "items": 24,
+          "absorbed_into": "e4db49b8-996b-5d19-84a4-d17ea2fa225d",
+          "into_name": "Các vấn đề giáo dục và trường học cuối tháng 10",
+          "share": 1.0,
+          "centred_cos": 0.445
+        },
+        {
+          "topic_id": "f935ddb8-5c18-5a02-b931-fd4bb434fbb9",
+          "name": "Fed giữ nguyên lãi suất trong cuộc họp tháng 10/2026",
+          "items": 36,
+          "absorbed_into": "c6fb8cd2-663f-59d3-b4a3-cecb0e5c7ce2",
+          "into_name": "Bitcoin giảm giá và dòng vốn ETF rút mạnh đầu tháng 11",
+          "share": 0.8611,
+          "centred_cos": 0.783
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bec-d136-712e-9f2f-7fa3cb1bc01a",
+      "active_candidates_not_seen": 8,
+      "absorbed": [
+        {
+          "topic_id": "7423a9b9-4e9a-5ff0-890c-0053b89a5a1e",
+          "name": "An toàn thực phẩm và tiêu dùng bền vững",
+          "items": 98,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.898,
+          "centred_cos": 0.758
+        },
+        {
+          "topic_id": "87892596-c67a-5f56-b310-542b0ab37c83",
+          "name": "Patrick Stewart qua đời, khép lại sự nghiệp huyền thoại",
+          "items": 21,
+          "absorbed_into": "853ae3c0-9e17-5007-b8be-62aec4e0ded7",
+          "into_name": "Các màn trình diễn và ca khúc viral của nghệ sĩ Việt",
+          "share": 1.0,
+          "centred_cos": 0.665
+        },
+        {
+          "topic_id": "8be9d653-778f-5673-b89c-93c12076457e",
+          "name": "Nghi vấn thịt trâu Ấn Độ trong bếp bán trú Hoài Đức",
+          "items": 24,
+          "absorbed_into": "e4db49b8-996b-5d19-84a4-d17ea2fa225d",
+          "into_name": "Các vấn đề giáo dục và trường học cuối tháng 10",
+          "share": 0.9583,
+          "centred_cos": 0.376
+        },
+        {
+          "topic_id": "a008f2e5-ce5e-5f70-9036-f66932b15b0e",
+          "name": "Diễn biến vòng 5 và 6 V-League 2026/27",
+          "items": 39,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9487,
+          "centred_cos": 0.917
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bed-abf5-7eff-96e0-3089e332b433",
+      "active_candidates_not_seen": 9,
+      "absorbed": [
+        {
+          "topic_id": "7423a9b9-4e9a-5ff0-890c-0053b89a5a1e",
+          "name": "An toàn thực phẩm và tiêu dùng bền vững",
+          "items": 98,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.898,
+          "centred_cos": 0.822
+        },
+        {
+          "topic_id": "87892596-c67a-5f56-b310-542b0ab37c83",
+          "name": "Patrick Stewart qua đời, khép lại sự nghiệp huyền thoại",
+          "items": 21,
+          "absorbed_into": "853ae3c0-9e17-5007-b8be-62aec4e0ded7",
+          "into_name": "Các màn trình diễn và ca khúc viral của nghệ sĩ Việt",
+          "share": 1.0,
+          "centred_cos": 0.681
+        },
+        {
+          "topic_id": "8be9d653-778f-5673-b89c-93c12076457e",
+          "name": "Nghi vấn thịt trâu Ấn Độ trong bếp bán trú Hoài Đức",
+          "items": 24,
+          "absorbed_into": "e4db49b8-996b-5d19-84a4-d17ea2fa225d",
+          "into_name": "Các vấn đề giáo dục và trường học cuối tháng 10",
+          "share": 0.9583,
+          "centred_cos": 0.366
+        },
+        {
+          "topic_id": "a008f2e5-ce5e-5f70-9036-f66932b15b0e",
+          "name": "Diễn biến vòng 5 và 6 V-League 2026/27",
+          "items": 39,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9487,
+          "centred_cos": 0.762
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bee-4838-79c0-8f39-779919891ac6",
+      "active_candidates_not_seen": 12,
+      "absorbed": [
+        {
+          "topic_id": "80e7ac3d-5f9e-5b44-ae28-1152bb7e4287",
+          "name": "Tô Lâm dự lễ kỷ niệm 50 năm UEH",
+          "items": 91,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.6264,
+          "centred_cos": 0.601
+        },
+        {
+          "topic_id": "87892596-c67a-5f56-b310-542b0ab37c83",
+          "name": "Patrick Stewart qua đời, khép lại sự nghiệp huyền thoại",
+          "items": 21,
+          "absorbed_into": "853ae3c0-9e17-5007-b8be-62aec4e0ded7",
+          "into_name": "Các màn trình diễn và ca khúc viral của nghệ sĩ Việt",
+          "share": 1.0,
+          "centred_cos": 0.607
+        },
+        {
+          "topic_id": "8be9d653-778f-5673-b89c-93c12076457e",
+          "name": "Nghi vấn thịt trâu Ấn Độ trong bếp bán trú Hoài Đức",
+          "items": 24,
+          "absorbed_into": "e4db49b8-996b-5d19-84a4-d17ea2fa225d",
+          "into_name": "Các vấn đề giáo dục và trường học cuối tháng 10",
+          "share": 0.9583,
+          "centred_cos": 0.367
+        },
+        {
+          "topic_id": "a008f2e5-ce5e-5f70-9036-f66932b15b0e",
+          "name": "Diễn biến vòng 5 và 6 V-League 2026/27",
+          "items": 39,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9487,
+          "centred_cos": 0.758
+        },
+        {
+          "topic_id": "dda0c588-d968-5a5c-9d7e-ebb338418255",
+          "name": "Chuyến thăm Việt Nam của Thủ tướng Ba Lan Donald Tusk",
+          "items": 40,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.975,
+          "centred_cos": 0.683
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bee-fbe6-74b0-8bc4-525431fc65f1",
+      "active_candidates_not_seen": 12,
+      "absorbed": [
+        {
+          "topic_id": "a008f2e5-ce5e-5f70-9036-f66932b15b0e",
+          "name": "Diễn biến vòng 5 và 6 V-League 2026/27",
+          "items": 39,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9231,
+          "centred_cos": 0.933
+        },
+        {
+          "topic_id": "cfa09b59-091e-52a7-9536-99924ac979ae",
+          "name": "Khủng hoảng ghế HLV Michael Carrick tại Manchester United",
+          "items": 66,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 1.0,
+          "centred_cos": 0.918
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bef-c706-7b50-bf13-2e7de547ffe8",
+      "active_candidates_not_seen": 10,
+      "absorbed": [
+        {
+          "topic_id": "80e7ac3d-5f9e-5b44-ae28-1152bb7e4287",
+          "name": "Tô Lâm dự lễ kỷ niệm 50 năm UEH",
+          "items": 91,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.8791,
+          "centred_cos": 0.644
+        },
+        {
+          "topic_id": "cfa09b59-091e-52a7-9536-99924ac979ae",
+          "name": "Khủng hoảng ghế HLV Michael Carrick tại Manchester United",
+          "items": 66,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 1.0,
+          "centred_cos": 0.904
+        },
+        {
+          "topic_id": "dda0c588-d968-5a5c-9d7e-ebb338418255",
+          "name": "Chuyến thăm Việt Nam của Thủ tướng Ba Lan Donald Tusk",
+          "items": 40,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.9,
+          "centred_cos": 0.655
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bf0-827a-78c6-b168-8af86a37d6c2",
+      "active_candidates_not_seen": 13,
+      "absorbed": [
+        {
+          "topic_id": "00883f8c-1126-5734-a0aa-6e9b846764da",
+          "name": "Những câu chuyện tình yêu và mâu thuẫn hôn nhân",
+          "items": 138,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.9783,
+          "centred_cos": 0.743
+        },
+        {
+          "topic_id": "cfa09b59-091e-52a7-9536-99924ac979ae",
+          "name": "Khủng hoảng ghế HLV Michael Carrick tại Manchester United",
+          "items": 66,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9545,
+          "centred_cos": 0.905
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bf1-0754-736a-9d76-4388268b15bb",
+      "active_candidates_not_seen": 15,
+      "absorbed": [
+        {
+          "topic_id": "00883f8c-1126-5734-a0aa-6e9b846764da",
+          "name": "Những câu chuyện tình yêu và mâu thuẫn hôn nhân",
+          "items": 138,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.8841,
+          "centred_cos": 0.704
+        },
+        {
+          "topic_id": "624dafc2-d56c-58cf-9c68-440d3dbca5f5",
+          "name": "Doanh nghiệp Việt được vinh danh Thương hiệu quốc gia 2026",
+          "items": 98,
+          "absorbed_into": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "into_name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "share": 0.6224,
+          "centred_cos": 0.816
+        },
+        {
+          "topic_id": "cfa09b59-091e-52a7-9536-99924ac979ae",
+          "name": "Khủng hoảng ghế HLV Michael Carrick tại Manchester United",
+          "items": 66,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.8788,
+          "centred_cos": 0.892
+        }
+      ]
+    },
+    {
+      "run_id": "01a23c0b-bb3c-7046-b0da-e438801bc7e2",
+      "active_candidates_not_seen": 13,
+      "absorbed": [
+        {
+          "topic_id": "00883f8c-1126-5734-a0aa-6e9b846764da",
+          "name": "Những câu chuyện tình yêu và mâu thuẫn hôn nhân",
+          "items": 138,
+          "absorbed_into": "7c9ec581-33d1-5eeb-b1d8-66a4f230d91b",
+          "into_name": "Mâu thuẫn hôn nhân và những lựa chọn trong đời sống gia đình",
+          "share": 0.5797,
+          "centred_cos": 0.986
+        },
+        {
+          "topic_id": "624dafc2-d56c-58cf-9c68-440d3dbca5f5",
+          "name": "Doanh nghiệp Việt được vinh danh Thương hiệu quốc gia 2026",
+          "items": 98,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.7347,
+          "centred_cos": 0.748
+        },
+        {
+          "topic_id": "958d8cc0-8f07-51a2-9a0d-5b28175c492e",
+          "name": "Tấn công mạng vào hệ thống tủ lạnh siêu thị châu Âu",
+          "items": 34,
+          "absorbed_into": "15d199ec-92d2-5a75-b150-dfcb571631aa",
+          "into_name": "Ứng dụng AI và chuyển đổi số trong kinh tế Việt Nam",
+          "share": 0.8529,
+          "centred_cos": 0.697
+        },
+        {
+          "topic_id": "f75d15c9-b49b-5e7c-81f2-ee5f7921c95d",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 115,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.9826,
+          "centred_cos": 0.927
+        }
+      ]
+    },
+    {
+      "run_id": "01a23c0d-1300-704d-8ebe-66de2ceb2f53",
+      "active_candidates_not_seen": 18,
+      "absorbed": [
+        {
+          "topic_id": "00883f8c-1126-5734-a0aa-6e9b846764da",
+          "name": "Những câu chuyện tình yêu và mâu thuẫn hôn nhân",
+          "items": 138,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.6812,
+          "centred_cos": 0.741
+        },
+        {
+          "topic_id": "59e66874-5056-55c4-963f-4ff2356e13de",
+          "name": "Các vụ tìm kiếm và phát hiện thi thể tại sông hồ",
+          "items": 78,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.6154,
+          "centred_cos": 0.727
+        },
+        {
+          "topic_id": "5b44f9dc-4486-5b2f-8500-80e6e0dabab4",
+          "name": "SiuKay Halloween Festival 2026 tại Hà Nội",
+          "items": 83,
+          "absorbed_into": "853ae3c0-9e17-5007-b8be-62aec4e0ded7",
+          "into_name": "Các màn trình diễn và ca khúc viral của nghệ sĩ Việt",
+          "share": 0.9639,
+          "centred_cos": 0.756
+        },
+        {
+          "topic_id": "7c9ec581-33d1-5eeb-b1d8-66a4f230d91b",
+          "name": "Mâu thuẫn hôn nhân và những lựa chọn trong đời sống gia đình",
+          "items": 98,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.9592,
+          "centred_cos": 0.712
+        },
+        {
+          "topic_id": "f75d15c9-b49b-5e7c-81f2-ee5f7921c95d",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 115,
+          "absorbed_into": "6b20e765-9c1d-547a-bd55-0263b9820773",
+          "into_name": "Harry Kane giành Quả bóng vàng 2026",
+          "share": 0.6957,
+          "centred_cos": 0.994
+        },
+        {
+          "topic_id": "fb440e5c-15b2-5845-8329-1116c990e92b",
+          "name": "Cảnh báo phong tỏa tài khoản và siết giao dịch ngân hàng",
+          "items": 39,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 1.0,
+          "centred_cos": 0.813
+        }
+      ]
+    },
+    {
+      "run_id": "01a23c0e-2473-7ae8-ba85-bd7c3a9890f8",
+      "active_candidates_not_seen": 14,
+      "absorbed": [
+        {
+          "topic_id": "20e2b3d9-6919-5606-b436-6fa49378636a",
+          "name": "Vụ hai người cầm kiếm cố thủ trên nóc nhà ở Thanh Hóa",
+          "items": 19,
+          "absorbed_into": "505ed60d-f176-54d8-ae32-d303eca3e2b6",
+          "into_name": "Truy bắt phạm nhân trốn khỏi Trại giam A2 ở Khánh Hòa",
+          "share": 0.6316,
+          "centred_cos": 0.798
+        },
+        {
+          "topic_id": "2addf471-f25d-55d8-988e-b6a2f2fb5d11",
+          "name": "Động vật hoang dã và những câu chuyện về loài vật",
+          "items": 158,
+          "absorbed_into": "15d199ec-92d2-5a75-b150-dfcb571631aa",
+          "into_name": "Ứng dụng AI và chuyển đổi số trong kinh tế Việt Nam",
+          "share": 0.943,
+          "centred_cos": 0.51
+        },
+        {
+          "topic_id": "59e66874-5056-55c4-963f-4ff2356e13de",
+          "name": "Các vụ tìm kiếm và phát hiện thi thể tại sông hồ",
+          "items": 78,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.5897,
+          "centred_cos": 0.736
+        },
+        {
+          "topic_id": "5b44f9dc-4486-5b2f-8500-80e6e0dabab4",
+          "name": "SiuKay Halloween Festival 2026 tại Hà Nội",
+          "items": 83,
+          "absorbed_into": "badd1a6d-b5cc-5913-8087-97c4360a0ebc",
+          "into_name": "SiuKay Halloween Festival 2026 tại Hà Nội",
+          "share": 0.988,
+          "centred_cos": 1.0
+        },
+        {
+          "topic_id": "7c9ec581-33d1-5eeb-b1d8-66a4f230d91b",
+          "name": "Mâu thuẫn hôn nhân và những lựa chọn trong đời sống gia đình",
+          "items": 98,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.9388,
+          "centred_cos": 0.705
+        },
+        {
+          "topic_id": "f75d15c9-b49b-5e7c-81f2-ee5f7921c95d",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 115,
+          "absorbed_into": "6b20e765-9c1d-547a-bd55-0263b9820773",
+          "into_name": "Harry Kane giành Quả bóng vàng 2026",
+          "share": 0.6783,
+          "centred_cos": 0.994
+        },
+        {
+          "topic_id": "fb440e5c-15b2-5845-8329-1116c990e92b",
+          "name": "Cảnh báo phong tỏa tài khoản và siết giao dịch ngân hàng",
+          "items": 39,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 1.0,
+          "centred_cos": 0.656
+        }
+      ]
+    },
+    {
+      "run_id": "01a23c0e-e7be-7ec0-a5b8-d2913f0b4b8e",
+      "active_candidates_not_seen": 12,
+      "absorbed": [
+        {
+          "topic_id": "2addf471-f25d-55d8-988e-b6a2f2fb5d11",
+          "name": "Động vật hoang dã và những câu chuyện về loài vật",
+          "items": 158,
+          "absorbed_into": "d3c2fe6f-acfa-5e06-b0fd-b8874cc0ddf7",
+          "into_name": "Tin tức về động vật hoang dã và loài quý hiếm",
+          "share": 0.8861,
+          "centred_cos": 0.996
+        },
+        {
+          "topic_id": "59e66874-5056-55c4-963f-4ff2356e13de",
+          "name": "Các vụ tìm kiếm và phát hiện thi thể tại sông hồ",
+          "items": 78,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.5769,
+          "centred_cos": 0.685
+        },
+        {
+          "topic_id": "5b44f9dc-4486-5b2f-8500-80e6e0dabab4",
+          "name": "SiuKay Halloween Festival 2026 tại Hà Nội",
+          "items": 83,
+          "absorbed_into": "badd1a6d-b5cc-5913-8087-97c4360a0ebc",
+          "into_name": "SiuKay Halloween Festival 2026 tại Hà Nội",
+          "share": 0.9518,
+          "centred_cos": 1.0
+        },
+        {
+          "topic_id": "6b20e765-9c1d-547a-bd55-0263b9820773",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 82,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.7195,
+          "centred_cos": 0.907
+        },
+        {
+          "topic_id": "7c9ec581-33d1-5eeb-b1d8-66a4f230d91b",
+          "name": "Mâu thuẫn hôn nhân và những lựa chọn trong đời sống gia đình",
+          "items": 98,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.8163,
+          "centred_cos": 0.693
+        },
+        {
+          "topic_id": "dd2f85f7-eac8-5868-838a-f4bea4f1ed5a",
+          "name": "Tin tức và giải đấu thể thao cuối năm 2026",
+          "items": 131,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.6336,
+          "centred_cos": 0.804
+        },
+        {
+          "topic_id": "f75d15c9-b49b-5e7c-81f2-ee5f7921c95d",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 115,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.7739,
+          "centred_cos": 0.913
+        },
+        {
+          "topic_id": "fb440e5c-15b2-5845-8329-1116c990e92b",
+          "name": "Cảnh báo phong tỏa tài khoản và siết giao dịch ngân hàng",
+          "items": 39,
+          "absorbed_into": "1eda0255-4c9c-5dbf-b11c-733ed10445af",
+          "into_name": "Phiên tòa xét xử vụ án Mr Pips Phó Đức Nam",
+          "share": 0.9744,
+          "centred_cos": 0.571
+        }
+      ]
+    },
+    {
+      "run_id": "01a23c10-668b-766a-8dab-bb8a1dadb658",
+      "active_candidates_not_seen": 14,
+      "absorbed": [
+        {
+          "topic_id": "2addf471-f25d-55d8-988e-b6a2f2fb5d11",
+          "name": "Động vật hoang dã và những câu chuyện về loài vật",
+          "items": 158,
+          "absorbed_into": "d3c2fe6f-acfa-5e06-b0fd-b8874cc0ddf7",
+          "into_name": "Tin tức về động vật hoang dã và loài quý hiếm",
+          "share": 0.7848,
+          "centred_cos": 0.99
+        },
+        {
+          "topic_id": "59e66874-5056-55c4-963f-4ff2356e13de",
+          "name": "Các vụ tìm kiếm và phát hiện thi thể tại sông hồ",
+          "items": 78,
+          "absorbed_into": "0444202a-2950-5dc2-a3c5-0c6031db2596",
+          "into_name": "Các vụ tai nạn, hành hung và vụ việc được công an xác minh",
+          "share": 0.5,
+          "centred_cos": 0.704
+        },
+        {
+          "topic_id": "5b44f9dc-4486-5b2f-8500-80e6e0dabab4",
+          "name": "SiuKay Halloween Festival 2026 tại Hà Nội",
+          "items": 83,
+          "absorbed_into": "badd1a6d-b5cc-5913-8087-97c4360a0ebc",
+          "into_name": "SiuKay Halloween Festival 2026 tại Hà Nội",
+          "share": 0.9639,
+          "centred_cos": 1.0
+        },
+        {
+          "topic_id": "6b20e765-9c1d-547a-bd55-0263b9820773",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 82,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.6341,
+          "centred_cos": 0.819
+        },
+        {
+          "topic_id": "7c9ec581-33d1-5eeb-b1d8-66a4f230d91b",
+          "name": "Mâu thuẫn hôn nhân và những lựa chọn trong đời sống gia đình",
+          "items": 98,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.8061,
+          "centred_cos": 0.699
+        },
+        {
+          "topic_id": "8168c979-4e25-5e64-b4a8-763a8fe0be94",
+          "name": "Chương trình Sao Chọn khám phá ẩm thực các vùng miền",
+          "items": 19,
+          "absorbed_into": "638ae3d1-addc-5132-a09e-405d2b42d5a3",
+          "into_name": "Quán Nhà Haha khám phá ẩm thực và đời sống làng quê",
+          "share": 0.8947,
+          "centred_cos": 0.805
+        },
+        {
+          "topic_id": "853ae3c0-9e17-5007-b8be-62aec4e0ded7",
+          "name": "Các màn trình diễn và ca khúc viral của nghệ sĩ Việt",
+          "items": 324,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.8519,
+          "centred_cos": 0.883
+        },
+        {
+          "topic_id": "af2b3ca6-5a9c-5082-9036-e8c6e7016fe8",
+          "name": "Bầu cử giữa nhiệm kỳ Mỹ và cuộc đua quyền kiểm soát Quốc hội",
+          "items": 137,
+          "absorbed_into": "f2a2b07e-ce85-5c07-84b3-5ddc7419a8df",
+          "into_name": "Căng thẳng Mỹ-Iran và viện trợ tên lửa cho Ukraine",
+          "share": 0.9708,
+          "centred_cos": 0.68
+        },
+        {
+          "topic_id": "dd2f85f7-eac8-5868-838a-f4bea4f1ed5a",
+          "name": "Tin tức và giải đấu thể thao cuối năm 2026",
+          "items": 131,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.6183,
+          "centred_cos": 0.9
+        },
+        {
+          "topic_id": "fb440e5c-15b2-5845-8329-1116c990e92b",
+          "name": "Cảnh báo phong tỏa tài khoản và siết giao dịch ngân hàng",
+          "items": 39,
+          "absorbed_into": "1eda0255-4c9c-5dbf-b11c-733ed10445af",
+          "into_name": "Phiên tòa xét xử vụ án Mr Pips Phó Đức Nam",
+          "share": 0.9487,
+          "centred_cos": 0.601
+        }
+      ]
+    },
+    {
+      "run_id": "01a23c12-049e-7d10-b53f-14fcbd02cc41",
+      "active_candidates_not_seen": 13,
+      "absorbed": [
+        {
+          "topic_id": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "items": 226,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.9558,
+          "centred_cos": 0.773
+        },
+        {
+          "topic_id": "2addf471-f25d-55d8-988e-b6a2f2fb5d11",
+          "name": "Động vật hoang dã và những câu chuyện về loài vật",
+          "items": 158,
+          "absorbed_into": "d3c2fe6f-acfa-5e06-b0fd-b8874cc0ddf7",
+          "into_name": "Tin tức về động vật hoang dã và loài quý hiếm",
+          "share": 0.7658,
+          "centred_cos": 0.991
+        },
+        {
+          "topic_id": "50f495a0-45f5-5fec-90bf-b00782358ab9",
+          "name": "Concert Mắt Nhắm Mắt Mở Day 3 của HIEUTHUHAI",
+          "items": 26,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 1.0,
+          "centred_cos": 0.858
+        },
+        {
+          "topic_id": "6a9d6524-b9e3-5ef1-8b9e-db3a2a85031b",
+          "name": "Diễn biến giá nông sản và heo hơi đầu tháng 11",
+          "items": 35,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 1.0,
+          "centred_cos": 0.632
+        },
+        {
+          "topic_id": "6b20e765-9c1d-547a-bd55-0263b9820773",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 82,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.5732,
+          "centred_cos": 0.815
+        },
+        {
+          "topic_id": "8168c979-4e25-5e64-b4a8-763a8fe0be94",
+          "name": "Chương trình Sao Chọn khám phá ẩm thực các vùng miền",
+          "items": 19,
+          "absorbed_into": "638ae3d1-addc-5132-a09e-405d2b42d5a3",
+          "into_name": "Quán Nhà Haha khám phá ẩm thực và đời sống làng quê",
+          "share": 0.8421,
+          "centred_cos": 0.807
+        },
+        {
+          "topic_id": "af2b3ca6-5a9c-5082-9036-e8c6e7016fe8",
+          "name": "Bầu cử giữa nhiệm kỳ Mỹ và cuộc đua quyền kiểm soát Quốc hội",
+          "items": 137,
+          "absorbed_into": "4f813c96-a14d-54ea-8ab2-16d5b71556a9",
+          "into_name": "Bầu cử giữa nhiệm kỳ Mỹ 2026 và cuộc đua quyền kiểm soát Quốc hội",
+          "share": 0.927,
+          "centred_cos": 0.995
+        },
+        {
+          "topic_id": "db237a1d-a00e-5864-8e9b-a81bdfd4f5aa",
+          "name": "Sân bay Long Thành chuẩn bị khai thác thương mại từ 24/12",
+          "items": 68,
+          "absorbed_into": "09020877-3d12-5c13-ab24-4c90bf8932c0",
+          "into_name": "Các dự án đô thị, bất động sản và hạ tầng tại Việt Nam",
+          "share": 0.75,
+          "centred_cos": 0.212
+        },
+        {
+          "topic_id": "dd2f85f7-eac8-5868-838a-f4bea4f1ed5a",
+          "name": "Tin tức và giải đấu thể thao cuối năm 2026",
+          "items": 131,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.6031,
+          "centred_cos": 0.906
+        }
+      ]
+    },
+    {
+      "run_id": "01a23c13-8372-7c2e-90d6-cf4642c9add9",
+      "active_candidates_not_seen": 17,
+      "absorbed": [
+        {
+          "topic_id": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "items": 226,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.7212,
+          "centred_cos": 0.769
+        },
+        {
+          "topic_id": "50f495a0-45f5-5fec-90bf-b00782358ab9",
+          "name": "Concert Mắt Nhắm Mắt Mở Day 3 của HIEUTHUHAI",
+          "items": 26,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 1.0,
+          "centred_cos": 0.87
+        },
+        {
+          "topic_id": "599efeab-dc36-53d0-bcc8-1391d74015c0",
+          "name": "Ngô Bảo Ngọc rút khỏi Miss Grand International All Stars 2",
+          "items": 101,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.9604,
+          "centred_cos": 0.834
+        },
+        {
+          "topic_id": "6a9d6524-b9e3-5ef1-8b9e-db3a2a85031b",
+          "name": "Diễn biến giá nông sản và heo hơi đầu tháng 11",
+          "items": 35,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 1.0,
+          "centred_cos": 0.601
+        },
+        {
+          "topic_id": "6b20e765-9c1d-547a-bd55-0263b9820773",
+          "name": "Harry Kane giành Quả bóng vàng 2026",
+          "items": 82,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.5488,
+          "centred_cos": 0.816
+        },
+        {
+          "topic_id": "8168c979-4e25-5e64-b4a8-763a8fe0be94",
+          "name": "Chương trình Sao Chọn khám phá ẩm thực các vùng miền",
+          "items": 19,
+          "absorbed_into": "638ae3d1-addc-5132-a09e-405d2b42d5a3",
+          "into_name": "Quán Nhà Haha khám phá ẩm thực và đời sống làng quê",
+          "share": 0.8421,
+          "centred_cos": 0.813
+        },
+        {
+          "topic_id": "853ae3c0-9e17-5007-b8be-62aec4e0ded7",
+          "name": "Các màn trình diễn và ca khúc viral của nghệ sĩ Việt",
+          "items": 324,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.821,
+          "centred_cos": 0.884
+        },
+        {
+          "topic_id": "94f828b1-c64e-5bb4-ae35-08b1cca772fe",
+          "name": "Sao Mai 2026 bước vào Liveshow 5 với chủ đề Giao thoa",
+          "items": 28,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 1.0,
+          "centred_cos": 0.713
+        },
+        {
+          "topic_id": "af2b3ca6-5a9c-5082-9036-e8c6e7016fe8",
+          "name": "Bầu cử giữa nhiệm kỳ Mỹ và cuộc đua quyền kiểm soát Quốc hội",
+          "items": 137,
+          "absorbed_into": "4f813c96-a14d-54ea-8ab2-16d5b71556a9",
+          "into_name": "Bầu cử giữa nhiệm kỳ Mỹ 2026 và cuộc đua quyền kiểm soát Quốc hội",
+          "share": 0.8978,
+          "centred_cos": 0.994
+        },
+        {
+          "topic_id": "db237a1d-a00e-5864-8e9b-a81bdfd4f5aa",
+          "name": "Sân bay Long Thành chuẩn bị khai thác thương mại từ 24/12",
+          "items": 68,
+          "absorbed_into": "46226517-500e-5bc7-affc-1f9c841a2b5d",
+          "into_name": "Tiến độ sân bay Long Thành và các dự án hàng không Việt Nam",
+          "share": 0.9559,
+          "centred_cos": 0.985
+        },
+        {
+          "topic_id": "dd2f85f7-eac8-5868-838a-f4bea4f1ed5a",
+          "name": "Tin tức và giải đấu thể thao cuối năm 2026",
+          "items": 131,
+          "absorbed_into": "8f1c9fcc-683c-554f-9521-826ba75c4008",
+          "into_name": "Tin bóng đá trong nước và quốc tế",
+          "share": 0.5954,
+          "centred_cos": 0.906
+        },
+        {
+          "topic_id": "e6081d23-692d-58ac-bc0d-f9b374abf037",
+          "name": "Họp báo dự án hoa hậu năm 2027 của Kiều Khanh",
+          "items": 37,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 1.0,
+          "centred_cos": 0.666
+        },
+        {
+          "topic_id": "f3a299cc-a5e0-5532-976b-573c693dd23e",
+          "name": "Video ngắn về thần tượng K-pop và Blackpink",
+          "items": 26,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 1.0,
+          "centred_cos": 0.841
+        }
+      ]
+    },
+    {
+      "run_id": "01a23c14-6608-7082-b15b-49c95011e318",
+      "active_candidates_not_seen": 12,
+      "absorbed": [
+        {
+          "topic_id": "0aceaae2-1731-5a14-8e98-aa2c7453528f",
+          "name": "Tiêu dùng, bán lẻ và hoạt động thương mại cuối năm",
+          "items": 226,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.646,
+          "centred_cos": 0.679
+        },
+        {
+          "topic_id": "46226517-500e-5bc7-affc-1f9c841a2b5d",
+          "name": "Tiến độ sân bay Long Thành và các dự án hàng không Việt Nam",
+          "items": 88,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.5682,
+          "centred_cos": 0.267
+        },
+        {
+          "topic_id": "50f495a0-45f5-5fec-90bf-b00782358ab9",
+          "name": "Concert Mắt Nhắm Mắt Mở Day 3 của HIEUTHUHAI",
+          "items": 26,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 1.0,
+          "centred_cos": 0.871
+        },
+        {
+          "topic_id": "599efeab-dc36-53d0-bcc8-1391d74015c0",
+          "name": "Ngô Bảo Ngọc rút khỏi Miss Grand International All Stars 2",
+          "items": 101,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 0.9109,
+          "centred_cos": 0.836
+        },
+        {
+          "topic_id": "6a9d6524-b9e3-5ef1-8b9e-db3a2a85031b",
+          "name": "Diễn biến giá nông sản và heo hơi đầu tháng 11",
+          "items": 35,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.9714,
+          "centred_cos": 0.588
+        },
+        {
+          "topic_id": "80e7ac3d-5f9e-5b44-ae28-1152bb7e4287",
+          "name": "Tô Lâm dự lễ kỷ niệm 50 năm UEH",
+          "items": 66,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.6212,
+          "centred_cos": 0.059
+        },
+        {
+          "topic_id": "853ae3c0-9e17-5007-b8be-62aec4e0ded7",
+          "name": "Các màn trình diễn và ca khúc viral của nghệ sĩ Việt",
+          "items": 324,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.8056,
+          "centred_cos": 0.888
+        },
+        {
+          "topic_id": "94f828b1-c64e-5bb4-ae35-08b1cca772fe",
+          "name": "Sao Mai 2026 bước vào Liveshow 5 với chủ đề Giao thoa",
+          "items": 28,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 0.9643,
+          "centred_cos": 0.715
+        },
+        {
+          "topic_id": "af2b3ca6-5a9c-5082-9036-e8c6e7016fe8",
+          "name": "Bầu cử giữa nhiệm kỳ Mỹ và cuộc đua quyền kiểm soát Quốc hội",
+          "items": 137,
+          "absorbed_into": "4f813c96-a14d-54ea-8ab2-16d5b71556a9",
+          "into_name": "Bầu cử giữa nhiệm kỳ Mỹ 2026 và cuộc đua quyền kiểm soát Quốc hội",
+          "share": 0.8248,
+          "centred_cos": 0.992
+        },
+        {
+          "topic_id": "db237a1d-a00e-5864-8e9b-a81bdfd4f5aa",
+          "name": "Sân bay Long Thành chuẩn bị khai thác thương mại từ 24/12",
+          "items": 68,
+          "absorbed_into": "12d3d1a5-5182-51b2-8ae1-c7c303b9d704",
+          "into_name": "Kết quả kinh doanh và lợi nhuận doanh nghiệp Việt Nam",
+          "share": 0.75,
+          "centred_cos": 0.259
+        },
+        {
+          "topic_id": "e6081d23-692d-58ac-bc0d-f9b374abf037",
+          "name": "Họp báo dự án hoa hậu năm 2027 của Kiều Khanh",
+          "items": 37,
+          "absorbed_into": "7b20cf4c-de16-53ce-9e67-48db3279d012",
+          "into_name": "Tin tức đời tư và hoạt động của nghệ sĩ giải trí",
+          "share": 1.0,
+          "centred_cos": 0.668
+        },
+        {
+          "topic_id": "f3a299cc-a5e0-5532-976b-573c693dd23e",
+          "name": "Video ngắn về thần tượng K-pop và Blackpink",
+          "items": 26,
+          "absorbed_into": "b0112346-1be2-5499-8d96-29ac9e34aa15",
+          "into_name": "Concert BIGBANG tại Hà Nội và sức nóng ngày diễn",
+          "share": 1.0,
+          "centred_cos": 0.845
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "runs": 58,
+    "absorbed": 182,
+    "not_seen": 515
+  }
+}

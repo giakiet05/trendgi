@@ -85,8 +85,27 @@ type storedTopic struct {
 	ReanalyzeRequestedAt      *time.Time              `bson:"reanalyze_requested_at"`
 	LastSeenAt                time.Time               `bson:"last_seen_at"`
 	LifecycleStatus           *string                 `bson:"lifecycle_status"`
+	AbsorbedInto              *storedAbsorbed         `bson:"absorbed_into"`
 	JoinedClusters            int64                   `bson:"joined_clusters"`
 	EmbeddingModel            *string                 `bson:"embedding_model"`
+}
+
+// storedAbsorbed is the processor's `topics.absorbed_into` mark (ADR-0044).
+type storedAbsorbed struct {
+	TopicID string  `bson:"topic_id"`
+	RunID   string  `bson:"run_id"`
+	Share   float64 `bson:"share"`
+}
+
+// topicAbsorbed maps the stored absorbed mark to the API view; nil stays nil.
+//
+// @param stored the stored mark, or nil when the topic is not absorbed.
+// @returns the API view, or nil.
+func topicAbsorbed(stored *storedAbsorbed) *TopicAbsorbed {
+	if stored == nil {
+		return nil
+	}
+	return &TopicAbsorbed{TopicID: stored.TopicID, RunID: stored.RunID, Share: stored.Share}
 }
 
 type storedAnalysis struct {
@@ -281,7 +300,8 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
 			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride),
 			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt),
-			LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus, JoinedClusters: topic.JoinedClusters,
+			LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus, AbsorbedInto: topicAbsorbed(topic.AbsorbedInto),
+			JoinedClusters: topic.JoinedClusters,
 			EmbeddingModel: topic.EmbeddingModel})
 	}
 	byTrend := map[string][]TrendObservation{}

@@ -1,0 +1,546 @@
+{
+  "runs": [
+    {
+      "run_id": "01a23bd6-14e2-73c1-a8a7-a8771a457beb",
+      "scheduled_for": "None",
+      "clusters": 17,
+      "baseline_reproduces_stored": "17/17",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd6-6307-76c8-84c3-f2fbf5e17312",
+      "scheduled_for": "None",
+      "clusters": 13,
+      "baseline_reproduces_stored": "12/13",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd6-a182-76ab-8356-83eba402b641",
+      "scheduled_for": "None",
+      "clusters": 16,
+      "baseline_reproduces_stored": "16/16",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd6-f769-762c-a294-483339b4b275",
+      "scheduled_for": "None",
+      "clusters": 18,
+      "baseline_reproduces_stored": "18/18",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd7-6ca2-7bbd-8632-f6b63f27232e",
+      "scheduled_for": "None",
+      "clusters": 19,
+      "baseline_reproduces_stored": "19/19",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd7-c290-7a0c-841c-79234f73e5b1",
+      "scheduled_for": "None",
+      "clusters": 20,
+      "baseline_reproduces_stored": "20/20",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd8-37c4-767e-9cc9-38ebf81ef7e2",
+      "scheduled_for": "None",
+      "clusters": 20,
+      "baseline_reproduces_stored": "20/20",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd8-acea-7189-b488-514f81659495",
+      "scheduled_for": "None",
+      "clusters": 19,
+      "baseline_reproduces_stored": "19/19",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd9-0ab3-741b-a705-cab2cf0978f3",
+      "scheduled_for": "None",
+      "clusters": 19,
+      "baseline_reproduces_stored": "19/19",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd9-58cc-7a65-a860-4840e65c8c2d",
+      "scheduled_for": "None",
+      "clusters": 24,
+      "baseline_reproduces_stored": "23/24",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bd9-ed40-726e-901f-fadf66e7b997",
+      "scheduled_for": "None",
+      "clusters": 26,
+      "baseline_reproduces_stored": "25/26",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bda-6a3f-7caa-ab0e-81ca2f5408ed",
+      "scheduled_for": "None",
+      "clusters": 25,
+      "baseline_reproduces_stored": "25/25",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bda-feb0-7116-9162-eeb306b34834",
+      "scheduled_for": "None",
+      "clusters": 22,
+      "baseline_reproduces_stored": "21/22",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bdb-44fe-73db-ad7b-8baa50ef70df",
+      "scheduled_for": "None",
+      "clusters": 19,
+      "baseline_reproduces_stored": "19/19",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bdb-9af2-7413-b5a0-edccf13bf464",
+      "scheduled_for": "None",
+      "clusters": 23,
+      "baseline_reproduces_stored": "22/23",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bdc-2793-7d03-947f-02ed03efec10",
+      "scheduled_for": "None",
+      "clusters": 22,
+      "baseline_reproduces_stored": "21/22",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bdc-ac5a-7932-a5f7-af672f805241",
+      "scheduled_for": "None",
+      "clusters": 25,
+      "baseline_reproduces_stored": "24/25",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bdd-0a1a-7331-bd1a-9c8eb439059d",
+      "scheduled_for": "None",
+      "clusters": 24,
+      "baseline_reproduces_stored": "23/24",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bdd-7f49-787a-9876-f79eeb9042db",
+      "scheduled_for": "None",
+      "clusters": 25,
+      "baseline_reproduces_stored": "24/25",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bde-1b93-75f3-958a-9a7b85a9780e",
+      "scheduled_for": "None",
+      "clusters": 30,
+      "baseline_reproduces_stored": "27/30",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bde-88ee-71f1-8e8e-e7bafd89cbf0",
+      "scheduled_for": "None",
+      "clusters": 30,
+      "baseline_reproduces_stored": "25/30",
+      "changed": [
+        {
+          "label": 25,
+          "size": 31,
+          "cluster_name_in_run": null,
+          "baseline": {
+            "topic_id": "ce842823-f3f2-5339-a056-8bb2cc25df3d",
+            "existing": true,
+            "name_before": null,
+            "shared": 31,
+            "anchors_held": 1
+          },
+          "anchors": {
+            "topic_id": "cf527c6c-199d-5054-91b8-217cca10c5a0",
+            "existing": false,
+            "name_before": null,
+            "shared": 0,
+            "anchors_held": 0
+          }
+        },
+        {
+          "label": 26,
+          "size": 28,
+          "cluster_name_in_run": "Giải bóng chuyền VĐQG các câu lạc bộ 2026",
+          "baseline": {
+            "topic_id": "cf1571b5-d8fd-541e-b981-cb2d6447db71",
+            "existing": false,
+            "name_before": null,
+            "shared": 0,
+            "anchors_held": 0
+          },
+          "anchors": {
+            "topic_id": "ce842823-f3f2-5339-a056-8bb2cc25df3d",
+            "existing": true,
+            "name_before": null,
+            "shared": 28,
+            "anchors_held": 6
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "01a23bde-dee4-72d3-bb1c-a146bcb36b57",
+      "scheduled_for": "None",
+      "clusters": 29,
+      "baseline_reproduces_stored": "23/29",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bdf-6b79-76bc-92d7-7feeefae6a93",
+      "scheduled_for": "None",
+      "clusters": 30,
+      "baseline_reproduces_stored": "24/30",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bdf-f04c-7390-8dc4-caf7c138ec15",
+      "scheduled_for": "None",
+      "clusters": 29,
+      "baseline_reproduces_stored": "27/29",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be0-9c2c-7122-8899-12707fbcbe91",
+      "scheduled_for": "None",
+      "clusters": 31,
+      "baseline_reproduces_stored": "28/31",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be1-1934-7afb-b69c-d9fb70f876bd",
+      "scheduled_for": "None",
+      "clusters": 35,
+      "baseline_reproduces_stored": "33/35",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be1-bd46-7ec8-a8d9-00a7b59a4ab3",
+      "scheduled_for": "None",
+      "clusters": 31,
+      "baseline_reproduces_stored": "28/31",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be2-3276-7b05-8f52-7e6ebc9581a0",
+      "scheduled_for": "None",
+      "clusters": 35,
+      "baseline_reproduces_stored": "31/35",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be2-c6e5-7107-83ac-ce2edbc315be",
+      "scheduled_for": "None",
+      "clusters": 35,
+      "baseline_reproduces_stored": "31/35",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be3-343d-74e8-905b-28472483f636",
+      "scheduled_for": "None",
+      "clusters": 37,
+      "baseline_reproduces_stored": "33/37",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be3-f794-76f7-8d5e-5cbeec373197",
+      "scheduled_for": "None",
+      "clusters": 40,
+      "baseline_reproduces_stored": "37/40",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be4-a36a-7474-b05f-937e753499e9",
+      "scheduled_for": "None",
+      "clusters": 39,
+      "baseline_reproduces_stored": "35/39",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be5-37dd-74e6-a263-44c327609ee6",
+      "scheduled_for": "None",
+      "clusters": 35,
+      "baseline_reproduces_stored": "30/35",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be5-b4e7-7753-aa0c-0564d38360a5",
+      "scheduled_for": "None",
+      "clusters": 33,
+      "baseline_reproduces_stored": "30/33",
+      "changed": [
+        {
+          "label": 25,
+          "size": 64,
+          "cluster_name_in_run": "Triều cường gây ngập nhiều tuyến đường tại TP.HCM",
+          "baseline": {
+            "topic_id": "b057f2cf-e505-5928-88c5-d3638c7a802c",
+            "existing": true,
+            "name_before": null,
+            "shared": 52,
+            "anchors_held": 3
+          },
+          "anchors": {
+            "topic_id": "1ec61d0e-6aa3-5d7d-8703-1e771dfec0e6",
+            "existing": false,
+            "name_before": null,
+            "shared": 0,
+            "anchors_held": 0
+          }
+        },
+        {
+          "label": 28,
+          "size": 46,
+          "cluster_name_in_run": "Không khí lạnh gây mưa lớn kéo dài ở miền Trung cuối tháng 10",
+          "baseline": {
+            "topic_id": "ae9c3b03-bd3b-5b88-9cf5-d1ed56e9e5d1",
+            "existing": false,
+            "name_before": null,
+            "shared": 0,
+            "anchors_held": 0
+          },
+          "anchors": {
+            "topic_id": "b057f2cf-e505-5928-88c5-d3638c7a802c",
+            "existing": true,
+            "name_before": null,
+            "shared": 42,
+            "anchors_held": 7
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "01a23be6-60c2-72bc-94aa-36fd359f89a1",
+      "scheduled_for": "None",
+      "clusters": 41,
+      "baseline_reproduces_stored": "30/41",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be6-fcf8-761a-9fac-fd1951fa922e",
+      "scheduled_for": "None",
+      "clusters": 40,
+      "baseline_reproduces_stored": "35/40",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be7-c823-713b-a37a-0c83bea8c880",
+      "scheduled_for": "None",
+      "clusters": 40,
+      "baseline_reproduces_stored": "36/40",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be8-6464-7f25-86f8-6f242aa8b95a",
+      "scheduled_for": "None",
+      "clusters": 46,
+      "baseline_reproduces_stored": "40/46",
+      "changed": []
+    },
+    {
+      "run_id": "01a23be9-3f23-74a5-be08-fbb7c5589807",
+      "scheduled_for": "None",
+      "clusters": 42,
+      "baseline_reproduces_stored": "39/42",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bea-0273-7d37-8ae5-7e0149c65133",
+      "scheduled_for": "None",
+      "clusters": 48,
+      "baseline_reproduces_stored": "43/48",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bea-cd92-73b6-9da2-d0a581a6e2c7",
+      "scheduled_for": "None",
+      "clusters": 48,
+      "baseline_reproduces_stored": "41/48",
+      "changed": []
+    },
+    {
+      "run_id": "01a23beb-4a97-7a72-ad50-4431ececbb46",
+      "scheduled_for": "None",
+      "clusters": 47,
+      "baseline_reproduces_stored": "42/47",
+      "changed": []
+    },
+    {
+      "run_id": "01a23beb-df02-7da0-aa40-6abd32216cfe",
+      "scheduled_for": "None",
+      "clusters": 48,
+      "baseline_reproduces_stored": "41/48",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bec-d136-712e-9f2f-7fa3cb1bc01a",
+      "scheduled_for": "None",
+      "clusters": 47,
+      "baseline_reproduces_stored": "44/47",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bed-abf5-7eff-96e0-3089e332b433",
+      "scheduled_for": "None",
+      "clusters": 52,
+      "baseline_reproduces_stored": "47/52",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bee-4838-79c0-8f39-779919891ac6",
+      "scheduled_for": "None",
+      "clusters": 49,
+      "baseline_reproduces_stored": "42/49",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bee-fbe6-74b0-8bc4-525431fc65f1",
+      "scheduled_for": "None",
+      "clusters": 45,
+      "baseline_reproduces_stored": "42/45",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bef-c706-7b50-bf13-2e7de547ffe8",
+      "scheduled_for": "None",
+      "clusters": 50,
+      "baseline_reproduces_stored": "42/50",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bf0-827a-78c6-b168-8af86a37d6c2",
+      "scheduled_for": "None",
+      "clusters": 47,
+      "baseline_reproduces_stored": "44/47",
+      "changed": []
+    },
+    {
+      "run_id": "01a23bf1-0754-736a-9d76-4388268b15bb",
+      "scheduled_for": "None",
+      "clusters": 52,
+      "baseline_reproduces_stored": "45/52",
+      "changed": []
+    },
+    {
+      "run_id": "01a23c0b-bb3c-7046-b0da-e438801bc7e2",
+      "scheduled_for": "None",
+      "clusters": 60,
+      "baseline_reproduces_stored": "54/60",
+      "changed": []
+    },
+    {
+      "run_id": "01a23c0d-1300-704d-8ebe-66de2ceb2f53",
+      "scheduled_for": "None",
+      "clusters": 61,
+      "baseline_reproduces_stored": "55/61",
+      "changed": []
+    },
+    {
+      "run_id": "01a23c0e-2473-7ae8-ba85-bd7c3a9890f8",
+      "scheduled_for": "None",
+      "clusters": 65,
+      "baseline_reproduces_stored": "58/65",
+      "changed": []
+    },
+    {
+      "run_id": "01a23c0e-e7be-7ec0-a5b8-d2913f0b4b8e",
+      "scheduled_for": "None",
+      "clusters": 71,
+      "baseline_reproduces_stored": "63/71",
+      "changed": []
+    },
+    {
+      "run_id": "01a23c10-668b-766a-8dab-bb8a1dadb658",
+      "scheduled_for": "None",
+      "clusters": 76,
+      "baseline_reproduces_stored": "66/76",
+      "changed": []
+    },
+    {
+      "run_id": "01a23c12-049e-7d10-b53f-14fcbd02cc41",
+      "scheduled_for": "None",
+      "clusters": 89,
+      "baseline_reproduces_stored": "73/89",
+      "changed": []
+    },
+    {
+      "run_id": "01a23c13-8372-7c2e-90d6-cf4642c9add9",
+      "scheduled_for": "None",
+      "clusters": 87,
+      "baseline_reproduces_stored": "71/87",
+      "changed": []
+    },
+    {
+      "run_id": "01a23c14-6608-7082-b15b-49c95011e318",
+      "scheduled_for": "None",
+      "clusters": 87,
+      "baseline_reproduces_stored": "74/87",
+      "changed": []
+    }
+  ],
+  "topic_changes": [
+    {
+      "run_id": "01a23bde-88ee-71f1-8e8e-e7bafd89cbf0",
+      "topic_id": "ce842823-f3f2-5339-a056-8bb2cc25df3d",
+      "topic_name": "Giải bóng chuyền VĐQG các câu lạc bộ 2026",
+      "topic_items": 91,
+      "anchors": 12,
+      "anchors_gt": null,
+      "topic_gt": null,
+      "baseline_cluster": {
+        "label": 25,
+        "size": 31,
+        "shared": 31,
+        "anchors_held": 1,
+        "name_in_run": null,
+        "gt": null
+      },
+      "anchor_cluster": {
+        "label": 26,
+        "size": 28,
+        "shared": 28,
+        "anchors_held": 6,
+        "name_in_run": "Giải bóng chuyền VĐQG các câu lạc bộ 2026",
+        "gt": null
+      }
+    },
+    {
+      "run_id": "01a23be5-b4e7-7753-aa0c-0564d38360a5",
+      "topic_id": "b057f2cf-e505-5928-88c5-d3638c7a802c",
+      "topic_name": "Mưa lớn miền Trung và triều cường gây ngập ở Nam Bộ",
+      "topic_items": 108,
+      "anchors": 13,
+      "anchors_gt": null,
+      "topic_gt": "bigbang 1/108",
+      "baseline_cluster": {
+        "label": 25,
+        "size": 64,
+        "shared": 52,
+        "anchors_held": 3,
+        "name_in_run": "Triều cường gây ngập nhiều tuyến đường tại TP.HCM",
+        "gt": null
+      },
+      "anchor_cluster": {
+        "label": 28,
+        "size": 46,
+        "shared": 42,
+        "anchors_held": 7,
+        "name_in_run": "Không khí lạnh gây mưa lớn kéo dài ở miền Trung cuối tháng 10",
+        "gt": "bigbang 1/46"
+      }
+    }
+  ],
+  "totals": {
+    "runs": 58,
+    "clusters": 2233,
+    "changed_clusters": 4,
+    "reproduced": 1996
+  }
+}
