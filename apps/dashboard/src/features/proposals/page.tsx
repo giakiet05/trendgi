@@ -8,12 +8,13 @@ import { ApiError } from '../../data/client';
 import { keywordSources, sourceNames, type KeywordPolicy, type KeywordProposal, type KeywordSource, type ProposalReview, type ProposalStatus } from '../../data/contracts';
 import { useActiveNamespace } from '../../data/analytics-api';
 import { proposalApi } from '../../data/proposal-api';
-import { Badge, Button, Empty, ErrorBox, Field, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
+import { Badge, Button, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
 import { pageNumber } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
 import { archiveRetentionRemaining, proposalTtlInfo } from '../scrapers/keyword-lifecycle';
 import { KeywordPolicyPanel } from './policy';
+import { activeTopicQueries, fetchTopicKeywords, topicKeywordsKey, type ActiveTopicQuery } from '../scrapers/topic-keywords';
 
 const activeStatuses: ProposalStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
 
@@ -137,15 +138,30 @@ export function ReviewNote({ review }: { review: ProposalReview }) {
 function ProposalRow({ proposal, policy, readOnly, onDecided }: { proposal: KeywordProposal; policy?: KeywordPolicy; readOnly: boolean; onDecided: (message: string) => void }) {
   const t = useT(), { mode } = usePreferences(), client = useQueryClient();
   const [chosen, setChosen] = useState<KeywordSource[]>([...keywordSources]);
+  // Active queries of the topic when it is at its cap: the admin picks which ones the approval replaces.
+  const [atCap, setAtCap] = useState<ActiveTopicQuery[] | null>(null);
   /** Refresh proposals and keyword lists; a conflict means another decision already landed. */
   function settle() { void client.invalidateQueries({ queryKey: ['proposals', mode] }); void client.invalidateQueries({ queryKey: ['scraper', mode] }); }
-  const approve = useMutation({ mutationFn: () => proposalApi(mode).approve(proposal.id, chosen, proposal.revision),
-    onSuccess: decided => { onDecided(t('Approved “{query}” for {sources}.', { query: decided.query, sources: decided.keywords.map(keyword => sourceNames[keyword.source]).join(', ') })); settle(); },
+  const approve = useMutation({ mutationFn: (replace: string[]) => proposalApi(mode).approve(proposal.id, chosen, proposal.revision, replace),
+    onSuccess: (decided, replace) => {
+      setAtCap(null);
+      onDecided(t('Approved “{query}” for {sources}.', { query: decided.query, sources: decided.keywords.map(keyword => sourceNames[keyword.source]).join(', ') }) + (replace.length ? ` ${t('Replaced: {queries}.', { queries: replace.join(', ') })}` : ''));
+      settle();
+    },
     onError: error => { if (error instanceof ApiError && error.code === 'KEYWORD_PROPOSAL_CONFLICT') settle(); } });
+  const checkCap = useMutation({
+    mutationFn: () => client.fetchQuery({ queryKey: topicKeywordsKey(mode, proposal.topic_id), queryFn: ({ signal }) => fetchTopicKeywords(mode, proposal.topic_id, signal), staleTime: 0 }),
+    onSuccess: keywords => {
+      const active = activeTopicQueries(keywords), cap = policy?.max_keywords_per_topic ?? 3;
+      // A query the topic already searches is only linked, so the cap does not apply (same rule as the server).
+      if (active.length >= cap && !active.some(entry => entry.query === proposal.query)) setAtCap(active);
+      else approve.mutate([]);
+    },
+  });
   const reject = useMutation({ mutationFn: () => proposalApi(mode).reject(proposal.id, proposal.revision),
     onSuccess: decided => { onDecided(t('Rejected “{query}”. It will not be proposed again.', { query: decided.query })); settle(); },
     onError: error => { if (error instanceof ApiError && error.code === 'KEYWORD_PROPOSAL_CONFLICT') settle(); } });
-  const busy = approve.isPending || reject.isPending, pending = proposal.status === 'PENDING' && !readOnly;
+  const busy = approve.isPending || reject.isPending || checkCap.isPending, pending = proposal.status === 'PENDING' && !readOnly;
   const ttl = proposalTtlInfo(proposal, policy);
   return <tr>
     <td className="proposal-query-cell">
@@ -168,11 +184,46 @@ function ProposalRow({ proposal, policy, readOnly, onDecided }: { proposal: Keyw
     </td>
     <td>{pending
       ? <div className="proposal-actions">
-          <Button busy={approve.isPending} disabled={busy || chosen.length === 0} aria-label={`Approve ${proposal.query}`} onClick={() => { onDecided(''); approve.mutate(); }}><Check size={15}/>{t('Approve')}</Button>
+          <Button busy={approve.isPending || checkCap.isPending} disabled={busy || chosen.length === 0} aria-label={`Approve ${proposal.query}`} onClick={() => { onDecided(''); approve.reset(); checkCap.mutate(); }}><Check size={15}/>{t('Approve')}</Button>
           <Button variant="secondary" busy={reject.isPending} disabled={busy} aria-label={`Reject ${proposal.query}`} onClick={() => { onDecided(''); reject.mutate(); }}><X size={15}/>{t('Reject')}</Button>
         </div>
       : <><div className="badge-row"><Badge value={proposal.status}/>{proposal.status === 'APPROVED' && proposal.decided_by === 'LLM' && <Badge value="READY">{t('Approved by LLM')}</Badge>}</div>{proposal.expired_reason && <small className="block muted">{t(expiredReasons[proposal.expired_reason] ?? proposal.expired_reason)}</small>}<small className="block muted"><Time value={proposal.decided_at}/></small></>}
-      <ErrorBox error={approve.error ?? reject.error}/>
+      <ErrorBox error={atCap ? checkCap.error : approve.error ?? reject.error ?? checkCap.error}/>
+      {atCap && <ReplaceKeywordsModal proposal={proposal} active={atCap} cap={policy?.max_keywords_per_topic ?? 3} busy={approve.isPending} error={approve.error}
+        onCancel={() => setAtCap(null)} onConfirm={replace => approve.mutate(replace)}/>}
     </td>
   </tr>;
+}
+
+/**
+ * Choose which active queries of a topic at its keyword cap an approval replaces. The oldest ones are preselected,
+ * which is what the server and LLM auto-approve would replace without a choice.
+ *
+ * @param proposal Proposal being approved.
+ * @param active Active queries of its topic, oldest first.
+ * @param cap Policy `max_keywords_per_topic`.
+ * @param busy The approval is running.
+ * @param error Failure of the last approval attempt.
+ * @param onConfirm Approves, replacing the chosen queries.
+ * @param onCancel Closes without approving.
+ */
+function ReplaceKeywordsModal({ proposal, active, cap, busy, error, onConfirm, onCancel }: { proposal: KeywordProposal; active: ActiveTopicQuery[]; cap: number; busy: boolean; error: unknown; onConfirm: (replace: string[]) => void; onCancel: () => void }) {
+  const t = useT(), needed = active.length - cap + 1;
+  const [picked, setPicked] = useState<string[]>(active.slice(0, needed).map(entry => entry.query));
+  return <Modal open onOpenChange={open => { if (!open && !busy) onCancel(); }} title="Topic is at its keyword limit"
+    description={t('This topic already searches {count} keywords (limit {cap}). Choose {needed} to stop so “{query}” can run.', { count: active.length, cap, needed, query: proposal.query })}>
+    <fieldset className="replace-choices" aria-label={t('Keywords to replace')}>
+      {active.map(entry => <label className="check-field" key={entry.query}>
+        <input type="checkbox" checked={picked.includes(entry.query)} disabled={busy}
+          onChange={event => setPicked(previous => event.target.checked ? [...previous, entry.query] : previous.filter(query => query !== entry.query))}/>
+        <span><strong>{entry.query}</strong><small className="block muted">{entry.sources.map(source => sourceNames[source]).join(', ')} · {t('active since')} <Time value={entry.since}/></small></span>
+      </label>)}
+    </fieldset>
+    {picked.length < needed && <Notice>{t('Choose at least {needed} keywords to replace.', { needed })}</Notice>}
+    <ErrorBox error={error}/>
+    <div className="form-actions">
+      <Button variant="secondary" disabled={busy} onClick={onCancel}>{t('Cancel')}</Button>
+      <Button busy={busy} disabled={picked.length < needed} onClick={() => onConfirm(picked)}><Check size={15}/>{t('Replace and approve')}</Button>
+    </div>
+  </Modal>;
 }

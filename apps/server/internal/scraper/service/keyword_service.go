@@ -25,6 +25,8 @@ type KeywordRepository interface {
 	Archive(context.Context, model.Source, string, time.Time) (model.ScraperKeyword, error)
 	// Restore reactivates an archived keyword, resetting its TTL from now.
 	Restore(context.Context, model.Source, string, time.Time, *time.Duration) (model.ScraperKeyword, error)
+	// DeleteFromSource permanently removes a keyword of source; a missing keyword returns ErrKeywordNotFound.
+	DeleteFromSource(context.Context, model.Source, string) error
 }
 
 // DefaultTTLReader supplies the configured default USER keyword TTL in hours (nil when none).
@@ -202,6 +204,22 @@ func (s *KeywordService) RestoreKeyword(ctx context.Context, source model.Source
 		return model.ScraperKeyword{}, fmt.Errorf("restore keyword %q: %w", id, err)
 	}
 	return keyword, nil
+}
+
+// DeleteKeyword permanently removes a keyword so it is no longer searched or listed.
+//
+// Proposals that linked the keyword keep its ID as history. Returns ErrKeywordNotFound for a missing keyword.
+func (s *KeywordService) DeleteKeyword(ctx context.Context, source model.Source, id string) error {
+	if err := model.ValidateKeywordSource(source); err != nil {
+		return err
+	}
+	if err := validateKeywordID(id); err != nil {
+		return err
+	}
+	if err := s.repository.DeleteFromSource(ctx, source, id); err != nil {
+		return fmt.Errorf("delete keyword %q: %w", id, err)
+	}
+	return nil
 }
 
 // validateKeywordID enforces canonical lowercase UUIDv7 syntax.

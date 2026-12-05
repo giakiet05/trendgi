@@ -1,9 +1,8 @@
-import { RecordRow } from '../../components/records';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Link, useParams } from 'react-router';
-import { Archive, Pencil, Plus, Power, RefreshCw, RotateCcw } from 'lucide-react';
+import { Archive, Pencil, Plus, Power, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { proposalApi } from '../../data/proposal-api';
 import { scraperApi } from '../../data/scraper-api';
@@ -21,6 +20,7 @@ import { RunButton } from './run-button';
 import { KeywordForm, SeedForm } from './target-forms';
 import { archiveRetentionRemaining, KeywordLifecycle, keywordTtlInfo, stopReasonNames } from './keyword-lifecycle';
 import { RunHistory } from './runs';
+import { applyToEach, BulkBar, ConfirmDelete, useSelection, type BulkOutcome } from './bulk-actions';
 
 /** Show all configured sources while retaining explicit partial readiness failures. */
 export function ScrapersPage() {
@@ -92,6 +92,15 @@ function ArchivedKeywords({ source, policy }: { source: Source; policy?: Keyword
       void client.invalidateQueries({ queryKey: ['scraper', mode, source, 'keywords'] });
     },
   });
+  const [deleting, setDeleting] = useState<Keyword | null>(null);
+  const remove = useMutation({
+    mutationFn: (keyword: Keyword) => scraperApi(mode).deleteKeyword(source, keyword.id),
+    onSuccess: (_, keyword) => {
+      setDeleting(null);
+      setNotice(t('Deleted “{query}”.', { query: keyword.query }));
+      void client.invalidateQueries({ queryKey: ['scraper', mode, source, 'keywords'] });
+    },
+  });
   const retentionDays = policy?.keyword_archive_retention_days ?? 7;
   return <Panel title="Archived keywords" description={retentionDays > 0 ? t('Expired and archived keywords stay here for {days} days before automatic deletion. Restore one to re-enable it with a fresh TTL.', { days: retentionDays }) : 'Expired and archived keywords are kept here indefinitely. Restore one to re-enable it with a fresh TTL.'}>
     <div className="filters">
@@ -116,11 +125,14 @@ function ArchivedKeywords({ source, policy }: { source: Source; policy?: Keyword
           <td className="muted nowrap">{archiveRetentionRemaining(keyword.archived_at, retentionDays)}</td>
           <td><div className="row-actions">
             <Button variant="secondary" busy={restore.isPending} aria-label={`Restore ${keyword.query}`} onClick={() => { setNotice(''); restore.mutate(keyword); }}><RotateCcw size={14}/>{t('Restore')}</Button>
+            <Button variant="ghost" className="icon-button danger-icon" title={t('Delete')} aria-label={`Delete ${keyword.query}`} onClick={() => { setNotice(''); remove.reset(); setDeleting(keyword); }}><Trash2 size={15}/></Button>
           </div></td>
         </tr>)}</tbody>
       </table></div> : <Empty title="Archive is empty" description="Keywords whose TTL elapsed or that you archived appear here."/>}
       <Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/>
     </>}</QueryState>
+    <ConfirmDelete labels={deleting ? [deleting.query] : []} busy={remove.isPending} error={remove.error}
+      onCancel={() => setDeleting(null)} onConfirm={() => { if (deleting) remove.mutate(deleting); }}/>
   </Panel>;
 }
 
@@ -133,16 +145,35 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
     'filter[is_active]': filters.params.get('active') || undefined,
     'filter[origin]': kind === 'keywords' ? filters.params.get('origin') || undefined : undefined,
     'filter[archived]': kind === 'keywords' ? 'false' : undefined,
-    'page[number]': page, 'page[size]': 10,
+    'page[number]': page, 'page[size]': 25,
     sort: filters.params.get('sort') || (kind === 'seeds' ? 'display_name' : 'query'),
   };
   const query = useQuery({ queryKey: ['scraper', mode, source, kind, options], queryFn: async ({ signal }): Promise<Page<Seed | Keyword>> => kind === 'seeds' ? scraperApi(mode).seeds(source, options, signal) : scraperApi(mode).keywords(source, options, signal) });
+  /** Save one target with the given activation, keeping its other fields. */
+  const setActive = (item: Seed | Keyword, active: boolean): Promise<Seed | Keyword> => 'target_key' in item
+    ? scraperApi(mode).saveSeed(source, { target_key: item.target_key, display_name: item.display_name, channel_config: item.channel_config, is_active: active }, item.id)
+    : scraperApi(mode).saveKeyword(source, { query: item.query, is_active: active, expires_at: item.expires_at ?? null }, item.id);
+  /** Permanently delete one target. */
+  const remove = (item: Seed | Keyword): Promise<void> => 'target_key' in item ? scraperApi(mode).deleteSeed(source, item.id) : scraperApi(mode).deleteKeyword(source, item.id);
+  const refresh = () => { void client.invalidateQueries({ queryKey: ['scraper', mode, source] }); void client.invalidateQueries({ queryKey: ['scraper', mode, 'topic-keywords'] }); };
   const toggle = useMutation({
-    mutationFn: async (item: Seed | Keyword): Promise<Seed | Keyword> => 'target_key' in item
-      ? scraperApi(mode).saveSeed(source, { target_key: item.target_key, display_name: item.display_name, channel_config: item.channel_config, is_active: !item.is_active }, item.id)
-      : scraperApi(mode).saveKeyword(source, { query: item.query, is_active: !item.is_active, expires_at: item.expires_at ?? null }, item.id),
-    onSuccess: () => { void client.invalidateQueries({ queryKey: ['scraper', mode, source, kind] }); setNotice(t('Target status updated.')); },
+    mutationFn: (item: Seed | Keyword) => setActive(item, !item.is_active),
+    onSuccess: () => { refresh(); setNotice(t('Target status updated.')); },
   });
+  const items = query.data?.items ?? [], selection = useSelection(items.map(item => item.id));
+  const [deleting, setDeleting] = useState<(Seed | Keyword)[]>([]);
+  const bulk = useMutation({
+    mutationFn: ({ action, targets }: { action: 'enable' | 'disable' | 'delete'; targets: (Seed | Keyword)[] }): Promise<BulkOutcome> => action === 'delete'
+      ? applyToEach(targets, remove)
+      : applyToEach(targets.filter(item => item.is_active !== (action === 'enable')), item => setActive(item, action === 'enable')),
+    onSuccess: (outcome, { action }) => {
+      refresh();
+      if (!outcome.failed) { selection.clear(); setDeleting([]); }
+      setNotice(t(action === 'delete' ? 'Deleted {done} targets.' : 'Updated {done} targets.', { done: outcome.done }) + (outcome.failed ? ` ${t('{failed} failed.', { failed: outcome.failed })}` : ''));
+    },
+  });
+  const selectedItems = items.filter(item => selection.selected.has(item.id));
+  const labelOf = (item: Seed | Keyword) => 'target_key' in item ? item.display_name || item.target_key : item.query;
   const archive = useMutation({
     mutationFn: (keyword: Keyword) => scraperApi(mode).archiveKeyword(source, keyword.id),
     onSuccess: archived => { void client.invalidateQueries({ queryKey: ['scraper', mode, source, 'keywords'] }); setNotice(t('Archived “{query}”.', { query: archived.query })); },
@@ -154,11 +185,16 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
       {kind === 'keywords' && <Field label="Keyword origin"><select value={filters.params.get('origin') || ''} onChange={e => filters.set('origin', e.target.value)}><option value="">{t('All origins')}</option><option value="USER">{t('User')}</option><option value="TOPIC">{t('Topic')}</option></select></Field>}
       <Field label="Sort by"><select value={options.sort} onChange={e => filters.set('sort', e.target.value)}><option value={kind === 'seeds' ? 'display_name' : 'query'}>{t('Name A–Z')}</option><option value="-created_at">{t('Recently created')}</option><option value="-updated_at">{t('Recently updated')}</option></select></Field>
     </div>
-    <ErrorBox error={toggle.error ?? archive.error}/>
+    <ErrorBox error={toggle.error ?? archive.error ?? (deleting.length ? undefined : bulk.error ?? bulk.data?.error)}/>
     {notice && <Notice success>{notice}</Notice>}
+    <BulkBar count={selectedItems.length} busy={bulk.isPending} onClear={selection.clear}
+      onAction={action => { setNotice(''); if (action === 'delete') { bulk.reset(); setDeleting(selectedItems); } else bulk.mutate({ action, targets: selectedItems }); }}/>
     <QueryState query={query}>{query.data && <>
       {query.data.items.length ? <div className="table-wrap"><table className={kind === 'keywords' ? 'keywords-table' : undefined}>
         <thead><tr>
+          <th className="select-cell"><input type="checkbox" aria-label={t('Select all on this page')} checked={items.length > 0 && selectedItems.length === items.length}
+            ref={element => { if (element) element.indeterminate = selectedItems.length > 0 && selectedItems.length < items.length; }}
+            onChange={event => selection.setAll(event.target.checked)}/></th>
           <th>{t(kind === 'seeds' ? 'Seed channel' : 'Keyword')}</th>
           <th>{t(kind === 'seeds' ? 'Target key' : 'Origin')}</th>
           <th>{t('Status')}</th>
@@ -169,9 +205,11 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
         <tbody>{query.data.items.map(item => {
           const seed = 'target_key' in item ? item : null, keyword = 'query' in item ? item : null, label = seed?.display_name || keyword?.query || '';
           const ttl = keyword ? keywordTtlInfo(keyword, policy) : null;
-          return <RecordRow key={item.id} onOpen={() => setEditing(item)}>
+          // Only the Edit button opens the editor: a click on the row is for reading and selecting (Kiệt's request).
+          return <tr key={item.id} className={selection.selected.has(item.id) ? 'selected' : undefined}>
+            <td className="select-cell"><input type="checkbox" aria-label={`${t('Select')} ${label}`} checked={selection.selected.has(item.id)} onChange={event => selection.toggle(item.id, event.target.checked)}/></td>
             <td>
-              <button type="button" className="record-title record-title-button" onClick={() => setEditing(item)}>{label}</button>
+              <strong className="record-title">{label}</strong>
               {seed && <small>{seed.channel_config?.publisher_id || seed.channel_config?.group || t(source === 'facebook' ? isFacebookGroup(seed.target_key) ? 'Group' : 'Page' : 'Profile / channel')}</small>}
               {keyword?.origin.topic_id && <small className="block">{t('Topic')}: <Link className="inline-link" to={`/admin/topics/${keyword.origin.topic_id}`}>{keyword.origin.topic_name || t('Unnamed topic')}</Link></small>}
             </td>
@@ -186,12 +224,15 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
               <Button variant="ghost" className="icon-button" title={t('Edit')} aria-label={`Edit ${label}`} onClick={() => setEditing(item)}><Pencil size={15}/></Button>
               <Button variant="secondary" className={item.is_active ? 'disable-target' : 'enable-target'} disabled={toggle.isPending} aria-label={`${item.is_active ? 'Disable' : 'Enable'} ${label}`} onClick={() => { setNotice(''); toggle.mutate(item); }}><Power size={15}/>{t(item.is_active ? 'Disable' : 'Enable')}</Button>
               {keyword && <Button variant="ghost" className="icon-button" title={t('Archive')} aria-label={`Archive ${label}`} disabled={archive.isPending} onClick={() => { setNotice(''); archive.mutate(keyword); }}><Archive size={15}/></Button>}
+              <Button variant="ghost" className="icon-button danger-icon" title={t('Delete')} aria-label={`Delete ${label}`} disabled={bulk.isPending} onClick={() => { setNotice(''); bulk.reset(); setDeleting([item]); }}><Trash2 size={15}/></Button>
             </div></td>
-          </RecordRow>;
+          </tr>;
         })}</tbody>
       </table></div> : <Empty title={kind === 'seeds' ? 'No matching seeds' : 'No matching keywords'} description="Add a target or change the active-status filter."/>}
       <Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/>
     </>}</QueryState>
+    <ConfirmDelete labels={deleting.map(labelOf)} busy={bulk.isPending} error={bulk.error ?? bulk.data?.error}
+      onCancel={() => setDeleting([])} onConfirm={() => bulk.mutate({ action: 'delete', targets: deleting })}/>
     <Modal open={editing !== null} onOpenChange={open => { if (!open) setEditing(null); }} title={kind === 'seeds' ? editing === 'new' ? 'Add seed channel' : 'Edit seed channel' : editing === 'new' ? 'Add keyword' : 'Edit keyword'} description={`${sourceNames[source]} · ${t(mode === 'demo' ? 'Changes are stored in this browser’s demo data' : 'Saved through the live backend API')}`}>
       {editing && (kind === 'seeds' ? <SeedForm source={source} seed={editing === 'new' ? undefined : editing as Seed} done={saved => { setEditing(null); if (saved) setNotice(t('Seed channel saved.')); }}/> : <KeywordForm source={source} keyword={editing === 'new' ? undefined : editing as Keyword} done={saved => { setEditing(null); if (saved) setNotice(t('Keyword saved.')); }}/>)}
     </Modal>

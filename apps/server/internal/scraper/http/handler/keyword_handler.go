@@ -24,6 +24,8 @@ type KeywordService interface {
 	ArchiveKeyword(context.Context, model.Source, string) (model.ScraperKeyword, error)
 	// RestoreKeyword activates an archived keyword and resets its TTL.
 	RestoreKeyword(context.Context, model.Source, string) (model.ScraperKeyword, error)
+	// DeleteKeyword permanently removes a keyword.
+	DeleteKeyword(context.Context, model.Source, string) error
 }
 
 // KeywordHandler serves source-scoped keyword list, create, and replace routes.
@@ -115,6 +117,22 @@ func (h *KeywordHandler) Restore(c *gin.Context) {
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusOK, dto.NewKeywordResponse(keyword))
+}
+
+// Delete permanently removes a keyword and answers `{id, deleted: true}`.
+func (h *KeywordHandler) Delete(c *gin.Context) {
+	source := model.Source(c.Param("source"))
+	if err := model.ValidateKeywordSource(source); err != nil {
+		writeScraperError(c, h.logger, "delete keyword failed", source, err)
+		return
+	}
+	keywordID := c.Param("keyword_id")
+	if err := h.service.DeleteKeyword(c.Request.Context(), source, keywordID); err != nil {
+		writeScraperError(c, h.logger, "delete keyword failed", source, err)
+		return
+	}
+	h.logger.InfoContext(c.Request.Context(), "keyword deleted", "source", source, "keyword_id", keywordID)
+	httpserver.WriteSuccess(c, http.StatusOK, dto.DeletedResponse{ID: keywordID, Deleted: true})
 }
 
 // writeKeyword shares strict decoding and error/response mapping for POST and PUT.

@@ -89,6 +89,9 @@ func (r *KeywordRepository) List(ctx context.Context, source model.Source, query
 	if query.Origin != nil {
 		filter["origin.type"] = *query.Origin
 	}
+	if query.TopicID != nil {
+		filter["origin.topic_id"] = *query.TopicID
+	}
 	if query.Archived != nil {
 		if *query.Archived {
 			filter["archived_at"] = bson.M{"$ne": nil}
@@ -230,6 +233,19 @@ func (r *KeywordRepository) SaveLifecycle(ctx context.Context, keyword model.Scr
 // Delete removes one keyword; a missing keyword returns ErrKeywordNotFound.
 func (r *KeywordRepository) Delete(ctx context.Context, id string) error {
 	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		return classifyMongoError(ctx, "delete keyword", err)
+	}
+	if result.DeletedCount == 0 {
+		return model.ErrKeywordNotFound
+	}
+	return nil
+}
+
+// DeleteFromSource permanently removes one keyword of source; a keyword of another source or a missing one
+// returns ErrKeywordNotFound.
+func (r *KeywordRepository) DeleteFromSource(ctx context.Context, source model.Source, id string) error {
+	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": id, "source": source})
 	if err != nil {
 		return classifyMongoError(ctx, "delete keyword", err)
 	}

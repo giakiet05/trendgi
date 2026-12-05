@@ -20,5 +20,6 @@ func RegisterSeedChannelRoutes(sourceRoutes *gin.RouterGroup, handler *scraperha
 	seeds.GET("", handler.List)
 	seeds.POST("", handler.Create)
 	seeds.PUT("/:seed_channel_id", handler.Replace)
+	seeds.DELETE("/:seed_channel_id", handler.Delete)
 	return nil
 }

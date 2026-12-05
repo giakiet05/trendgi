@@ -107,9 +107,11 @@ const (
 
 // KeywordListOptions contains source-local filters, pagination, and sorting.
 type KeywordListOptions struct {
-	IsActive   *bool
-	Origin     *KeywordOriginType
-	Archived   *bool
+	IsActive *bool
+	Origin   *KeywordOriginType
+	Archived *bool
+	// TopicID keeps only TOPIC keywords proposed from this topic.
+	TopicID    *string
 	PageNumber int64
 	PageSize   int64
 	Sort       KeywordSort

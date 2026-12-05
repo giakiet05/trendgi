@@ -34,6 +34,19 @@ type SeedChannelRepository struct {
 
 var _ service.SeedChannelRepository = (*SeedChannelRepository)(nil)
 
+// Delete permanently removes one seed of source; a seed of another source or a missing one returns
+// ErrSeedChannelNotFound.
+func (r *SeedChannelRepository) Delete(ctx context.Context, source model.Source, id string) error {
+	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": id, "source": source})
+	if err != nil {
+		return classifyMongoError(ctx, "delete seed channel", err)
+	}
+	if result.DeletedCount == 0 {
+		return model.ErrSeedChannelNotFound
+	}
+	return nil
+}
+
 // NewSeedChannelRepository binds the seed collection without performing I/O.
 func NewSeedChannelRepository(database *mongo.Database) (*SeedChannelRepository, error) {
 	if database == nil {
