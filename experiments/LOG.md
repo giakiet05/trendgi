@@ -199,6 +199,12 @@ Replay matcher từng run trên lịch sử đã lưu, không LLM. Không chạy
 | 05/12/2026 | **anchor ≥ 2× và hơn ≥ 3** | prod 13 run / v7-v5 / valley-carve | **2/356 · 2/2.233 · 2/2.296** | không | prod: Thân Nhơn giữ `c0f6ee9f`, đúng ca lỗi | [báo cáo](topic-identity-anchors/REPORT.md) |
 | 05/12/2026 | **absorbed share ≥ 0,5 + cos ≥ 0,93** | prod / v7-v5 | **16 lượt (9 topic) · 38 lượt (18 topic)** | n/a | có Shark Thủy, Quán Nhà Haha; chỉ xét share thì 58/182 lượt, ẩn nhầm sự kiện nhỏ | [báo cáo](topic-identity-anchors/REPORT.md) |
 
+## Scraper TikTok: CAPTCHA solver (05/12/2026)
+
+| Ngày | Thí nghiệm | Kết quả | Report |
+|---|---|---|---|
+| 05/12 | Solver `local` không chạy với rotate v2 từ 04/12: layout render 3.9-5.8 s, code cũ chỉ dò một lần (~1.5 s). Sửa: settle 10 s, tìm cả iframe, đo layout đã định vị, diagnostic DOM | 3 probe homeserver (profile prod, chờ tay = 0): 3/3 challenge tự giải, 11/11 target, 78 item; local 3/3 target. Unit 188/188 | [tiktok-captcha-settle](tiktok-captcha-settle/REPORT.md) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
