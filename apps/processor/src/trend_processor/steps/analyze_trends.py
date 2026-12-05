@@ -23,8 +23,13 @@ from trend_processor.processing.manual import (
 )
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
+from trend_processor.processing.manual import USER
 from trend_processor.processing.trend_analysis import (
+    OFF_STORY_LEVELS,
     ON_STORY_DRIFT_MIN,
+    ON_STORY_END_MIN,
+    ON_STORY_END_STREAK,
+    off_story_probability,
     TrendAnalyzer,
     TrendAnalyzerResult,
     TrendEvidencePost,
@@ -36,7 +41,7 @@ from trend_processor.processing.trend_analysis import (
 )
 from trend_processor.steps.analyze_topics import needs_analysis
 from trend_processor.steps.base import StepContext, StepResult
-from trend_processor.steps.evaluate_trends import observation_id
+from trend_processor.steps.evaluate_trends import observation_id, off_story_streak
 from trend_processor.storage.mongo import DOCUMENTS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
@@ -165,6 +170,123 @@ def trend_history_record(trend: dict, stored: dict, *, model_title: str | None, 
             **{key: stored.get(key) for key in keep}}
 
 
+# Displayed content of a trend analysis; an off-story analysis must not publish another event's content under the trend.
+STORY_CONTENT_KEYS = ("title", "summary", "key_events", "entities", "recommendations", "guidance", "description_status",
+                      "incomplete_reason", "sentiment", "sentiment_choice", "risk", "risk_probabilities")
+# Model output of an off-story analysis kept on the trend for diagnosis (the full record stays in `trend_analyses`).
+OFF_STORY_DIAGNOSTIC_KEYS = ("title", "summary", "key_events", "entities")
+
+
+def keep_story_content(stored: dict, previous: dict | None, *, model_title: str | None, run_id: str) -> dict:
+    """Return the `trends.analysis` to publish, keeping the last on-story content when the new analysis drifted.
+
+    A `DRIFTED`/`ABSORBED` analysis describes evidence that left the trend's locked story (v0.9.1 plan 3.9): its
+    on-story verdict and probabilities are kept so lifecycle can act on them, but the displayed content (summary,
+    events, entities, guidance, sentiment, risk) stays the latest valid one. The drifted model output is kept under
+    `off_story_content` for diagnosis.
+
+    Args:
+        stored: The analysis document just built for this run.
+        previous: The trend's current `trends.analysis`, or None.
+        model_title: Title the model wrote in this run.
+        run_id: Run that produced `stored`.
+
+    Returns:
+        The document to store on `trends.analysis`; it carries `content_run_id`, the run whose content it shows.
+    """
+
+    if stored.get("on_story") not in OFF_STORY_LEVELS or not previous or not previous.get("summary"):
+        return {**stored, "content_run_id": run_id, "off_story_content": None}
+    kept = {key: previous.get(key) for key in STORY_CONTENT_KEYS}
+    judgements = {key: value for key, value in (previous.get("judgement_status") or {}).items() if key != "on_story"}
+    if "on_story" in (stored.get("judgement_status") or {}):
+        judgements["on_story"] = stored["judgement_status"]["on_story"]
+    diagnostic = {key: stored.get(key) for key in OFF_STORY_DIAGNOSTIC_KEYS} | {"title": model_title}
+    return {**stored, **kept, "judgement_status": judgements,
+            "content_run_id": previous.get("content_run_id") or previous.get("analyzed_run_id"),
+            "off_story_content": diagnostic}
+
+
+def story_drift_ends(analysis: dict, streak: int) -> bool:
+    """Decide whether an open trend ends as `STORY_DRIFTED` from its analysis of this run.
+
+    Same rule EVALUATE_TRENDS applies one run later (plan v0.9 3.10): a high-confidence off-story verdict, or
+    `ON_STORY_END_STREAK` off-story analyses in a row, the current one included.
+
+    Args:
+        analysis: The trend's `trends.analysis` written by this run.
+        streak: Consecutive off-story analyses up to and including this run.
+
+    Returns:
+        True when the trend ends now.
+    """
+
+    if analysis.get("on_story") not in OFF_STORY_LEVELS:
+        return False
+    return off_story_probability(analysis.get("on_story_probabilities")) >= ON_STORY_END_MIN or streak >= ON_STORY_END_STREAK
+
+
+def end_drifted_trends(db: Database, *, run_id: str, evaluated_at: datetime) -> list[str]:
+    """End, within this run, open trends whose analysis of this run drifted off their locked story.
+
+    EVALUATE_TRENDS runs before ANALYZE_TRENDS, so without this pass a drifted trend stayed open (and could sit
+    next to a second trend of the same story) until the next run. The pass reads stored state only, so a retried
+    step ends the same trends; a trend a user dismissed is never touched.
+
+    Args:
+        db: Processor database.
+        run_id: Current run.
+        evaluated_at: Evaluation time T of the run.
+
+    Returns:
+        IDs of the trends ended, in ID order.
+    """
+
+    candidates = list(db[TRENDS].find(
+        {"last_run_id": run_id, "status": {"$in": sorted(OPEN_TREND_STATUSES)}, "dismissed_by": {"$ne": USER},
+         "analysis.analyzed_run_id": run_id, "analysis.on_story": {"$in": sorted(OFF_STORY_LEVELS)}},
+        projection={"analysis": 1, "topic_id": 1}).sort("_id", 1))
+    if not candidates:
+        return []
+    streaks = off_story_streaks_through(db, [trend["_id"] for trend in candidates], evaluated_at, ON_STORY_END_STREAK)
+    ended = []
+    for trend in candidates:
+        if not story_drift_ends(trend["analysis"], streaks.get(trend["_id"], 0)):
+            continue
+        db[TRENDS].update_one({"_id": trend["_id"], "status": {"$in": sorted(OPEN_TREND_STATUSES)}, "dismissed_by": {"$ne": USER}},
+                              {"$set": {"status": "ENDED", "ended_at": evaluated_at, "dip_share": None,
+                                        "ended_by": {"reason": "STORY_DRIFTED", "run_id": run_id, "step": "ANALYZE_TRENDS"}}})
+        db[TREND_OBSERVATIONS].update_one({"_id": observation_id(run_id, trend["_id"])},
+                                          {"$set": {"status": "ENDED"}, "$addToSet": {"reasons": "STORY_DRIFTED"}})
+        logger.info("trend ended on story drift", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "trend_id": trend["_id"],
+                                                         "topic_id": trend.get("topic_id"), "on_story": trend["analysis"].get("on_story"),
+                                                         "streak": streaks.get(trend["_id"], 0)})
+        ended.append(trend["_id"])
+    return ended
+
+
+def off_story_streaks_through(db: Database, trend_ids: list[str], evaluated_at: datetime, limit: int) -> dict[str, int]:
+    """Return consecutive off-story analyses per trend up to and including evaluation time T, at most `limit`.
+
+    Args:
+        db: Processor database.
+        trend_ids: Trends to read.
+        evaluated_at: Evaluation time T of the current run.
+        limit: Maximum analyses read per trend.
+
+    Returns:
+        Consecutive off-story count per trend ID.
+    """
+
+    pipeline = [
+        {"$match": {"trend_id": {"$in": trend_ids}, "evaluated_at": {"$lte": evaluated_at}}},
+        {"$sort": {"evaluated_at": -1}},
+        {"$group": {"_id": "$trend_id", "labels": {"$push": "$on_story"}}},
+        {"$project": {"labels": {"$slice": ["$labels", limit]}}},
+    ]
+    return {row["_id"]: off_story_streak(row["labels"]) for row in db[TREND_ANALYSES].aggregate(pipeline)}
+
+
 def _aware(value: datetime | None) -> datetime | None:
     """Normalize stored naive timestamps to UTC."""
 
@@ -202,6 +324,7 @@ class AnalyzeTrendsStep:
         """
 
         counts = {"trends_analyzed": 0, "trends_identity_locked": 0, "trends_reused": 0, "trends_reanalysis_requested": 0, "trends_skipped_manual": 0, "trends_refused": 0, "trends_incomplete": 0,
+                  "trends_content_kept_off_story": 0, "trends_ended_story_drifted": 0,
                   "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
         if job_input.parameters.analysis_mode != "full":
             return StepResult(counts, {"skipped_reason": "ANALYSIS_MODE_" + job_input.parameters.analysis_mode.upper()})
@@ -270,6 +393,9 @@ class AnalyzeTrendsStep:
                         trend_set |= {"identity": story, "title": story["title"]}
                         counts["trends_identity_locked"] += 1
                 stored["identity_locked_run_id"] = story["run_id"] if story else None
+                published = keep_story_content(stored, trend.get("analysis"), model_title=result.title, run_id=run_id)
+                trend_set["analysis"] = published
+                counts["trends_content_kept_off_story"] += published["off_story_content"] is not None
                 db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": trend_set})
                 db[TREND_ANALYSES].replace_one({"_id": f"{trend['_id']}:{run_id}"}, trend_history_record(
                     trend, stored, model_title=result.title, run_id=run_id, evaluated_at=job_input.evaluated_at,
@@ -284,6 +410,8 @@ class AnalyzeTrendsStep:
                 counts["llm_cache_hits"] += cache_hit
                 self._count(counts, stored)
                 context.report_progress(counts)
+            context.checkpoint()
+            counts["trends_ended_story_drifted"] = len(end_drifted_trends(db, run_id=run_id, evaluated_at=job_input.evaluated_at))
         logger.info("trends analyzed", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "counts": counts})
         return StepResult(counts, {"identity_key": identity.key, "model": identity.model})
 

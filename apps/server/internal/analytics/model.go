@@ -90,11 +90,24 @@ type Topic struct {
 	// LifecycleStatus is ACTIVE, DORMANT or ARCHIVED (plan v0.7 section 3.1); null until a run with
 	// topic lifecycles has matched the topic's namespace.
 	LifecycleStatus *string `json:"lifecycle_status"`
+	// AbsorbedInto names the topic that took this topic's items when no cluster continued it (plan v0.9.1 3.7);
+	// null unless the processor marked the topic as an absorbed duplicate.
+	AbsorbedInto *TopicAbsorbed `json:"absorbed_into"`
 	// JoinedClusters counts the extra clusters of the latest run that joined the topic (split parts, v0.7 round 3).
 	JoinedClusters int64 `json:"joined_clusters"`
 	// EmbeddingModel is the readable `model@revision` whose vectors the topic's centroid uses (plan v0.8 3.18);
 	// null for topics created before v0.8 until backfill-embedding-model runs.
 	EmbeddingModel *string `json:"embedding_model"`
+}
+
+// TopicAbsorbed links a duplicate topic to the topic its items moved into (plan v0.9.1 3.7, ADR-0044).
+type TopicAbsorbed struct {
+	// TopicID is the topic that holds most of this topic's latest items.
+	TopicID string `json:"topic_id"`
+	// RunID is the run that marked the topic absorbed.
+	RunID string `json:"run_id"`
+	// Share is the fraction of this topic's latest items now in TopicID.
+	Share float64 `json:"share"`
 }
 
 // TopicAnalysis is the LLM view of a topic: a Vietnamese name, detailed summary and key points (Responses API)

@@ -17,12 +17,14 @@ from trend_processor.processing.embedding import from_binary, identity_of, to_bi
 from trend_processor.processing.matching import (
     CandidateTopic,
     Match,
+    absorbed_topics,
+    centred,
     guard_merged_clusters,
     match_by_shared_items,
     match_clusters,
     top_term_weights,
 )
-from trend_processor.processing.topic_status import status_filters
+from trend_processor.processing.topic_status import ACTIVE, DORMANT, status_filters
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
@@ -31,6 +33,7 @@ from trend_processor.storage.mongo import ITEMS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
     EMBEDDINGS,
+    RUN_CLUSTERS,
     TOPICS,
     EligibleDocument,
     load_embeddings,
@@ -104,6 +107,91 @@ def topic_members(db: Database, candidates: list[CandidateTopic]) -> dict[str, s
     return members
 
 
+def topic_anchors(db: Database, candidates: list[CandidateTopic]) -> dict[str, set[str]]:
+    """Return the anchor content items of each candidate topic: the representative and sample documents of the
+    clusters it took at its latest appearance before this run (the evidence its name and analysis came from).
+
+    Read from `run_clusters` of the member run rather than `topics`, which a retried MATCH_TOPICS already
+    overwrote with this run's evidence, so a retry matches the same way.
+
+    Args:
+        db: Processor database.
+        candidates: Candidate topics with their member runs.
+
+    Returns:
+        Anchor content item IDs per topic ID; topics without stored evidence are absent.
+    """
+
+    run_of = {candidate.id: candidate.member_run_id for candidate in candidates if candidate.member_run_id}
+    if not run_of:
+        return {}
+    evidence: dict[str, set[str]] = defaultdict(set)
+    for row in db[RUN_CLUSTERS].find({"run_id": {"$in": sorted(set(run_of.values()))}},
+                                     projection={"run_id": 1, "representative_document_ids": 1, "sample_document_ids": 1}):
+        evidence[row["run_id"]].update(row.get("representative_document_ids") or [], row.get("sample_document_ids") or [])
+    if not evidence:
+        return {}
+    anchors: dict[str, set[str]] = {}
+    for run_id, documents in evidence.items():
+        cursor = db[ASSIGNMENTS].find({"run_id": run_id, "document_id": {"$in": sorted(documents)}},
+                                      projection={"_id": 0, "topic_id": 1, "content_item_id": 1})
+        for row in cursor:
+            if run_of.get(row["topic_id"]) == run_id:
+                anchors.setdefault(row["topic_id"], set()).add(row["content_item_id"])
+    return anchors
+
+
+def mark_absorbed(db: Database, candidates: list[CandidateTopic], clusters: list[dict], *, run_id: str,
+                  evaluated_at: datetime) -> dict[str, tuple[str, float]]:
+    """Mark candidate topics whose story this run's assignments moved into another topic as absorbed (DORMANT).
+
+    Runs after this run's assignments are written, so it reads them back; the candidates' own members come from
+    their member runs, so a retry marks the same topics. Only display state changes (`lifecycle_status`,
+    `absorbed_into`); matching, assignments and trends are untouched, and continuing the topic later clears it.
+
+    Args:
+        db: Processor database.
+        candidates: Candidate topics of this run, with their centroids before this run.
+        clusters: Run clusters, whose mean centroid centres the similarity check.
+        run_id: Current run.
+        evaluated_at: Evaluation time T.
+
+    Returns:
+        `(absorbing topic ID, share)` per topic marked absorbed by this run.
+    """
+
+    item_topic = {row["content_item_id"]: row["topic_id"] for row in db[ASSIGNMENTS].find(
+        {"run_id": run_id}, projection={"_id": 0, "content_item_id": 1, "topic_id": 1})}
+    now_centroids = {row["_id"]: from_binary(bytes(row["centroid"])) for row in db[TOPICS].find(
+        {"last_run_id": run_id}, projection={"centroid": 1}) if row.get("centroid")}
+    seen = set(item_topic.values()) | set(now_centroids)
+    if not clusters or not candidates:
+        return {}
+    mean = np.mean(np.stack([from_binary(bytes(cluster["centroid"])) for cluster in clusters]), axis=0)
+    before = {candidate.id: candidate.centroid for candidate in candidates}
+
+    def cosine(topic_id: str, holder: str) -> float | None:
+        if topic_id not in before or holder not in now_centroids:
+            return None
+        return float(centred(before[topic_id], mean) @ centred(now_centroids[holder], mean))
+
+    marked: dict[str, tuple[str, float]] = {}
+    for topic_id, (holder, share) in absorbed_topics(topic_members(db, candidates), item_topic, seen, cosine=cosine).items():
+        # Only topics still shown as ACTIVE (or absorbed by an earlier attempt of this run): an older DORMANT or
+        # ARCHIVED topic whose items drifted elsewhere long ago is no duplicate and keeps its status.
+        result = db[TOPICS].update_one(
+            {"_id": topic_id, "last_run_id": {"$ne": run_id},
+             "$or": [{"lifecycle_status": {"$in": [ACTIVE, None]}}, {"absorbed_into.run_id": run_id}]},
+            {"$set": {"lifecycle_status": DORMANT,
+                      "absorbed_into": {"topic_id": holder, "run_id": run_id, "share": share, "evaluated_at": evaluated_at}}})
+        if not result.matched_count:
+            continue
+        marked[topic_id] = (holder, share)
+        logger.info("topic absorbed by another topic", extra={"run_id": run_id, "step": "MATCH_TOPICS", "topic_id": topic_id,
+                                                              "absorbed_into": holder, "share": share})
+    return marked
+
+
 def match_run(db: Database, clusters: list[dict], documents: list[EligibleDocument], candidates: list[CandidateTopic],
               params: ProcessingParameters, run_id: str) -> list[Match]:
     """Match this run's clusters to candidate topics with the run's `topic_match_mode`.
@@ -139,7 +227,7 @@ def match_run(db: Database, clusters: list[dict], documents: list[EligibleDocume
                                      join_min_cos=params.topic_join_min_cos,
                                      join_min_lex_cos=params.topic_join_min_lex_cos,
                                      centroids={cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters},
-                                     cluster_lex=cluster_lex)
+                                     cluster_lex=cluster_lex, anchors=topic_anchors(db, candidates))
     return match_clusters({cluster["label"]: from_binary(bytes(cluster["centroid"])) for cluster in clusters}, candidates,
                           threshold=params.topic_match_threshold, run_id=run_id)
 
@@ -389,6 +477,7 @@ class MatchTopicsStep:
             kept = self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id,
                                params.topic_namespace, guarded, described, embedding_model=identity.label,
                                drop_remnant_below=params.topic_guard_drop_remnant_below)
+            absorbed = mark_absorbed(db, candidates, clusters, run_id=run_id, evaluated_at=evaluated_at)
         for cluster, match in zip(clusters, matches, strict=True):
             name = ", ".join(entry["term"] for entry in cluster["keywords"][:TOPIC_NAME_KEYWORDS]) or f"cluster {cluster['label']}"
             message = "cluster became a new topic" if match.is_new else (
@@ -400,7 +489,7 @@ class MatchTopicsStep:
         counts = {"topics_created": sum(match.is_new for match in matches),
                   "topics_matched": sum(not match.is_new and not match.joined for match in matches),
                   "topics_joined": sum(match.joined for match in matches), "candidate_topics": len(candidates),
-                  "clusters_guarded": len(guarded), "topics_kept_by_guard": kept}
+                  "clusters_guarded": len(guarded), "topics_kept_by_guard": kept, "topics_absorbed": len(absorbed)}
         for label, moved in guarded.items():
             logger.info("merged cluster handed items back to their topics",
                         extra={"run_id": run_id, "step": "MATCH_TOPICS", "cluster": label,
@@ -482,7 +571,8 @@ class MatchTopicsStep:
             written.add(match.topic_id)
             parts = joined.get(match.topic_id, [])
             fields = {**topic_fields(cluster, match, parts), "centroid": Binary(topic_centroid([cluster, *parts])),
-                      "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now, **final.get(match.topic_id, {}),
+                      "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now, "absorbed_into": None,
+                      **final.get(match.topic_id, {}),
                       **described.get(match.topic_id, {})}
             if match.is_new:
                 topic_ops.append(UpdateOne({"_id": match.topic_id}, {
@@ -499,13 +589,15 @@ class MatchTopicsStep:
         for topic_id in kept_only:
             topic_ops.append(UpdateOne({"_id": topic_id}, {"$set": {
                 **final[topic_id], **described.get(topic_id, {}), "last_similarity": None, "joined_clusters": 0,
-                "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now,
+                "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now, "absorbed_into": None,
                 "centroid_before": Binary(to_binary(before[topic_id].centroid)), "previous_run_id": before[topic_id].member_run_id,
             }}))
         if topic_ops:
             db[TOPICS].bulk_write(topic_ops, ordered=False)
         for status, seen in status_filters(evaluated_at).items():
-            db[TOPICS].update_many({"namespace": namespace, "last_seen_at": seen, "lifecycle_status": {"$ne": status}},
+            # An absorbed topic is not shown as ACTIVE again until a cluster continues it (`mark_absorbed`).
+            absorbed_filter = {"absorbed_into": None} if status == ACTIVE else {}
+            db[TOPICS].update_many({"namespace": namespace, "last_seen_at": seen, "lifecycle_status": {"$ne": status}, **absorbed_filter},
                                    {"$set": {"lifecycle_status": status}})
         db[ASSIGNMENTS].delete_many({"run_id": run_id})
         rows = [InsertOne({"_id": f"{run_id}:{document.id}", "run_id": run_id, "topic_id": assigned[document.id],
