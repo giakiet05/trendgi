@@ -94,7 +94,6 @@ const firstSourceKey = dynamics ? asSourceKey(dynamics.first_source) : null;
           <p class="muted">Ghi nhận từ {formatDate(topic.created_at)} · cập nhật {formatDateTime(topic.last_seen_at)}</p>
           <div class="share" style="margin-top:12px">
             <button class="button" type="button" data-copy={siteOrigin + path}>Sao chép link</button>
-            <a class="button" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(siteOrigin + path)}`} target="_blank" rel="noopener">Chia sẻ Facebook</a>
           </div>
         </header>
 
@@ -105,7 +104,8 @@ const firstSourceKey = dynamics ? asSourceKey(dynamics.first_source) : null;
             <div class="kpi-note">thang 0 – 100</div></div>
           <div class="card kpi"><p class="kpi-label">Bài viết</p><p class="kpi-value">{formatCompact(topic.items)}</p><div class="kpi-note">{platforms}/5 nền tảng</div></div>
           <div class="card kpi"><p class="kpi-label">Lượt tương tác</p><p class="kpi-value">{topic.engagement && topic.engagement.posts_with_metrics > 0 && topic.engagement.interactions_total !== null ? formatCompact(topic.engagement.interactions_total) : '—'}</p><div class="kpi-note">{topic.engagement && topic.engagement.views_total !== null ? `${formatCompact(topic.engagement.views_total)} lượt xem` : (newsOnly ? 'báo chí không có số liệu' : 'chưa có số liệu')}</div></div>
-          <div class="card kpi"><p class="kpi-label">Sắc thái · Rủi ro</p><p class="kpi-value" style="font-size:18px">{topic.sentiment ? sentimentLabels[topic.sentiment] ?? '—' : '—'}</p><div class="kpi-note">Rủi ro: {topic.risk ? riskLabels[topic.risk] ?? topic.risk : 'chưa rõ'}</div></div>
+          <div class="card kpi"><p class="kpi-label">Sắc thái</p><p class="kpi-value" style="font-size:20px">{topic.sentiment ? sentimentLabels[topic.sentiment] ?? '—' : '—'}</p><div class="kpi-note">đánh giá tự động</div></div>
+          <div class="card kpi"><p class="kpi-label">Mức độ rủi ro</p><p class="kpi-value" style="font-size:20px">{topic.risk ? riskLabels[topic.risk] ?? topic.risk : '—'}</p><div class="kpi-note">rủi ro truyền thông</div></div>
         </div>
       </div>
 
@@ -118,7 +118,7 @@ const firstSourceKey = dynamics ? asSourceKey(dynamics.first_source) : null;
           </section>}
 
           {(hasGuidance || recs.length > 0) && <section class="card panel">
-            <h2>Gợi ý hành động (Suggested actions)</h2>
+            <h2>Gợi ý hành động</h2>
             {hasGuidance ? (
               <div class="guidance-widget">
                 <div class="guidance-tabs" role="tablist" aria-label="Đối tượng hành động">
