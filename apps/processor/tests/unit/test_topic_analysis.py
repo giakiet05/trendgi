@@ -11,6 +11,7 @@ from openai.types.decision import Decision
 from trend_processor.config import LLMSettings
 from trend_processor.processing.topic_analysis import (
     DESCRIBE_INSTRUCTIONS,
+    DOMAINS,
     PROMPT_VERSION,
     QUESTIONS,
     AnalyzerIdentity,
@@ -28,6 +29,7 @@ from trend_processor.processing.topic_analysis import (
 )
 from trend_processor.steps.analyze_topics import (
     analysis_document,
+    history_record,
     jaccard,
     name_to_keep,
     needs_analysis,
@@ -48,12 +50,15 @@ TOPIC = TopicInput("topic-1", [("giá vàng", 0.4), ("vàng", 0.3)], 120, {"tikt
                    ["Giá vàng   hôm nay tăng mạnh", "x" * 900])
 
 
-def decision(coherence: dict | None = None) -> Decision:
-    """Build a real SDK `Decision` with a coherence answer (or a refusal) and a scope answer."""
+def decision(coherence: dict | None = None, *, domain: bool = True) -> Decision:
+    """Build a real SDK `Decision` with a coherence answer (or a refusal), a scope answer and a domain answer."""
 
     answers = [coherence or {"type": "refusal", "name": "coherence"},
                {"type": "choice", "name": "scope", "choice": "EVENT", "confidence": 0.9,
                 "probabilities": [{"value": "EVENT", "probability": 0.9}, {"value": "GENERAL", "probability": 0.1}]}]
+    if domain:
+        answers.append({"type": "choice", "name": "domain", "choice": "ECONOMY", "confidence": 0.8,
+                        "probabilities": [{"value": "ECONOMY", "probability": 0.8}, {"value": "NEWS", "probability": 0.2}]})
     return Decision.model_validate({"answers": answers, "model": "gpt-6-luna", "usage": USAGE})
 
 
@@ -129,7 +134,7 @@ class AnalyzerTests(unittest.TestCase):
         client = FakeClient(decision(coherence), response(parsed=described))
         result = OpenAITopicAnalyzer(self.settings, client).analyze(TOPIC)
         decided, responded = client.calls["decisions"], client.calls["responses"]
-        self.assertEqual((decided["model"], [q["name"] for q in decided["questions"]]), ("gpt-6-luna", ["coherence", "scope"]))
+        self.assertEqual((decided["model"], [q["name"] for q in decided["questions"]]), ("gpt-6-luna", ["coherence", "scope", "domain"]))
         self.assertEqual(responded["input"], decided["input"] + "\nScored scope: EVENT", "shared prefix, then the scope")
         self.assertEqual((responded["text_format"], responded["reasoning"], responded["store"], responded["max_output_tokens"]),
                          (TopicDescription, {"effort": "low"}, False, 4000))
@@ -138,6 +143,7 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual((result.description_status, result.name), ("OK", "Giá vàng tăng"))
         self.assertEqual((result.coherence.choice, result.coherence.probabilities["INCOHERENT"]), ("MIXED", 0.15))
         self.assertEqual(result.scope.choice, "EVENT")
+        self.assertEqual((result.domain.choice, result.domain.probabilities), ("ECONOMY", {"ECONOMY": 0.8, "NEWS": 0.2}))
         self.assertEqual(result.usage, {"input_tokens": 1900, "cached_tokens": 300, "output_tokens": 150, "reasoning_tokens": 60})
         self.assertEqual(result.search_queries, ("giá vàng hôm nay", "vàng sjc", "vàng nhẫn"))
         self.assertEqual(result.key_points, ("Giá vàng SJC tăng mạnh đầu phiên", "Phản ứng người mua trên Threads"))
@@ -157,6 +163,8 @@ class AnalyzerTests(unittest.TestCase):
 
         refused = OpenAITopicAnalyzer(self.settings, FakeClient(decision(), response(refusal=True))).analyze(TOPIC)
         self.assertEqual((refused.coherence.status, refused.scope.status, refused.description_status), ("REFUSED", "OK", "REFUSED"))
+        no_domain = OpenAITopicAnalyzer(self.settings, FakeClient(decision(domain=False), response(refusal=True))).analyze(TOPIC)
+        self.assertEqual((no_domain.domain.status, no_domain.domain.choice), ("REFUSED", None), "a missing domain answer is a refusal")
         truncated = OpenAITopicAnalyzer(self.settings, FakeClient(decision(), response(incomplete="max_output_tokens"))).analyze(TOPIC)
         self.assertEqual((truncated.description_status, truncated.incomplete_reason, truncated.name, truncated.search_queries),
                          ("INCOMPLETE", "max_output_tokens", None, ()))
@@ -202,6 +210,9 @@ class AnalyzerTests(unittest.TestCase):
                          ("Ý 1", "Ý 2", "Ý 3", "Ý 4", "Ý 5"))
         for question in QUESTIONS:
             self.assertTrue(all(choice.get("description") for choice in question["choices"]))
+        domain_question = next(question for question in QUESTIONS if question["name"] == "domain")
+        self.assertEqual(tuple(choice["value"] for choice in domain_question["choices"]), DOMAINS)
+        self.assertEqual(len(DOMAINS), 8, "seven areas plus OTHER (plan v0.9.1 3.13)")
         self.assertEqual(judgement_from(None).status, "REFUSED")
 
 
@@ -239,6 +250,24 @@ class PolicyTests(unittest.TestCase):
         for noise_scope in ("NOISE", "COMMERCIAL", "CHITCHAT"):
             noise_res = AnalyzerResult("OK", "Tên", "Tóm tắt", None, low, Judgement("OK", noise_scope, 0.9, {noise_scope: 0.9}), {})
             self.assertTrue(analysis_document(noise_res, self.identity, run_id="r", flag_min=0.5)["flagged"])
+
+    def test_domain_is_stored_raw_with_probabilities(self) -> None:
+        """The raw domain answer is stored for every scope, NOISE included, and copied into the history (ADR-0047)."""
+
+        coherent = Judgement("OK", "COHERENT", 0.9, {"INCOHERENT": 0.02})
+        drama = Judgement("OK", "DRAMA", 0.7, {"DRAMA": 0.7, "ENTERTAINMENT": 0.3})
+        for scope in ("EVENT", "NOISE"):
+            result = AnalyzerResult("OK", "Tên", "Tóm tắt", None, coherent, Judgement("OK", scope, 0.9, {scope: 0.9}), {},
+                                    domain=drama)
+            stored = analysis_document(result, self.identity, run_id="r", flag_min=0.5)
+            self.assertEqual((stored["domain"], stored["domain_probabilities"], stored["judgement_status"]["domain"]),
+                             ("DRAMA", {"DRAMA": 0.7, "ENTERTAINMENT": 0.3}, "OK"))
+        history = history_record({"_id": "t1", "size": 3}, stored, run_id="r", evaluated_at=datetime(2026, 12, 6, tzinfo=timezone.utc),
+                                 namespace=None, reason="new")
+        self.assertEqual((history["domain"], history["domain_probabilities"]), ("DRAMA", {"DRAMA": 0.7, "ENTERTAINMENT": 0.3}))
+        legacy = AnalyzerResult("OK", "Tên", "Tóm tắt", None, coherent, Judgement("OK", "EVENT", 0.9, {"EVENT": 0.9}), {})
+        stored = analysis_document(legacy, self.identity, run_id="r", flag_min=0.5)
+        self.assertEqual((stored["domain"], stored["judgement_status"]["domain"]), (None, "REFUSED"))
 
     def test_flagged_topics_keep_no_lists(self) -> None:
         """Decisions, not the description prompt, decide that a flagged topic keeps no key points or queries (ADR-0039)."""
@@ -303,6 +332,8 @@ class PolicyTests(unittest.TestCase):
         """Names written under older naming rules are not offered for keeping."""
 
         self.assertEqual(name_to_keep({"name": "Giá vàng", "prompt_version": PROMPT_VERSION}), "Giá vàng")
+        self.assertEqual(name_to_keep({"name": "Giá vàng", "prompt_version": "topic-analysis-v8"}), "Giá vàng",
+                         "v9 only added the domain question, so v8 names follow the current naming rules")
         self.assertIsNone(name_to_keep({"name": "Diễn biến giá vàng và thế giới", "prompt_version": "topic-analysis-v7"}))
         self.assertIsNone(name_to_keep(None))
 

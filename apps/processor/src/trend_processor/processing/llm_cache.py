@@ -74,7 +74,7 @@ def encode_topic(result: AnalyzerResult) -> dict | None:
         Storable mapping, or None when the answer is incomplete or refused and must not be reused.
     """
 
-    if not _complete([result.description_status, result.coherence.status, result.scope.status]):
+    if not _complete([result.description_status, result.coherence.status, result.scope.status, result.domain.status]):
         return None
     data = asdict(result)
     data["search_queries"] = list(result.search_queries)
@@ -97,6 +97,7 @@ def decode_topic(data: Mapping[str, object]) -> AnalyzerResult:
         incomplete_reason=data.get("incomplete_reason"), coherence=_judgement(data["coherence"]),
         scope=_judgement(data["scope"]), usage=dict(ZERO_USAGE),
         search_queries=tuple(data.get("search_queries") or ()), key_points=tuple(data.get("key_points") or ()),
+        domain=_judgement(data["domain"]) if data.get("domain") else Judgement("REFUSED"),
     )
 
 

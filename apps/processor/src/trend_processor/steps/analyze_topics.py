@@ -35,7 +35,7 @@ from trend_processor.processing.manual import (
 )
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import (
-    PROMPT_VERSION,
+    NAMING_COMPATIBLE_VERSIONS,
     AnalyzerIdentity,
     AnalyzerResult,
     TopicAnalyzer,
@@ -117,16 +117,17 @@ def name_to_keep(analysis: dict | None) -> str | None:
     """Return the stored topic name the model is asked to keep, if it was written under the current naming rules.
 
     A name from an older prompt version follows older rules (v7 names were long umbrella names), so sending it as
-    `previous_name` would keep it forever; the model then names the topic afresh once under the new rules.
+    `previous_name` would keep it forever; the model then names the topic afresh once under the new rules. Versions
+    that only changed the Decisions questions (v9 added `domain`) keep the v8 naming rules, so their names are kept.
 
     Args:
         analysis: Stored `topics.analysis`, or None.
 
     Returns:
-        The stored name when it came from `PROMPT_VERSION`, otherwise None.
+        The stored name when it came from a naming-compatible prompt version, otherwise None.
     """
 
-    if not analysis or analysis.get("prompt_version") != PROMPT_VERSION:
+    if not analysis or analysis.get("prompt_version") not in NAMING_COMPATIBLE_VERSIONS:
         return None
     return analysis.get("name")
 
@@ -157,6 +158,8 @@ def non_vietnamese_analysis_document(identity: AnalyzerIdentity, *, run_id: str,
         "coherence_confidence": None,
         "scope": "NOISE",
         "scope_probabilities": {},
+        "domain": None,
+        "domain_probabilities": {},
         "judgement_status": {},
         "flagged": True,
         "non_vietnamese": True,
@@ -184,11 +187,13 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
     Returns:
         Analysis record; `flagged` is True when the cluster is likely incoherent or has a noise scope
         (`NOISE`, or `COMMERCIAL`/`CHITCHAT` before v5), and None when coherence was refused and scope is not noise.
+        `domain` keeps the model's raw answer even for NOISE topics, so a human category override to EVENT or
+        GENERAL shows a domain at once; readers drop the domain while the effective category is NOISE (ADR-0047).
         A flagged topic keeps no `key_points` or `search_queries` (ADR-0039: the Decisions answers judge, the
         description only writes).
     """
 
-    coherence, scope = result.coherence, result.scope
+    coherence, scope, domain = result.coherence, result.scope, result.domain
     incoherent = coherence.probabilities.get("INCOHERENT", 0.0) >= flag_min if coherence.status == "OK" else None
     noise_scope = scope.status == "OK" and scope.choice in NOISE_SCOPES
     flagged = True if noise_scope else incoherent
@@ -198,7 +203,9 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
         "description_status": result.description_status, "incomplete_reason": result.incomplete_reason,
         "coherence": coherence.choice, "coherence_probabilities": coherence.probabilities,
         "coherence_confidence": coherence.confidence, "scope": scope.choice, "scope_probabilities": scope.probabilities,
-        "judgement_status": {"coherence": coherence.status, "scope": scope.status}, "flagged": flagged,
+        "domain": domain.choice, "domain_probabilities": domain.probabilities,
+        "judgement_status": {"coherence": coherence.status, "scope": scope.status, "domain": domain.status},
+        "flagged": flagged,
         "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
         "prompt_version": identity.prompt_version, "analyzed_run_id": run_id,
         "analyzed_at": datetime.now(timezone.utc), "usage": result.usage,
@@ -225,7 +232,7 @@ def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: date
     """
 
     # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
-    keep = ("name", "summary", "scope", "scope_probabilities", "coherence", "coherence_probabilities", "flagged",
+    keep = ("name", "summary", "scope", "scope_probabilities", "domain", "domain_probabilities", "coherence", "coherence_probabilities", "flagged",
             "description_status", "incomplete_reason", "judgement_status", "identity_key", "model", "prompt_version",
             "analyzed_at", "usage")
     return {"topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace,
@@ -357,7 +364,7 @@ class AnalyzeTopicsStep:
                 counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id, job_input.parameters.topic_namespace)
                 counts["topics_analyzed"] += 1
                 logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
-                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"), "reason": reason, "cache_hit": cache_hit,
+                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"), "domain": stored.get("domain"), "reason": reason, "cache_hit": cache_hit,
                                                      "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
                 if stored.get("description_status") == "REFUSED" or "REFUSED" in (stored.get("judgement_status") or {}).values():
                     logger.warning("model refused part of a topic analysis", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
