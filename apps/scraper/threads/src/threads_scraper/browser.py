@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from scraper_shared.diagnostics import failure_scope, log_failure
 
 from threads_scraper.config import ScraperSettings
@@ -36,13 +37,39 @@ def check_page_access(page: Page) -> None:
             raise AuthRequiredError("Threads session requires authentication")
 
 
-def navigate(page: Page, url: str, timeout: float) -> None:
-    """Navigate to an allowed Threads page and expose bounded HTTP failure codes."""
+def navigate(page: Page, url: str, timeout: float, *, retry_delay_seconds: float = 2.0) -> None:
+    """Navigate to an allowed Threads page and isolate transient network errors per target.
+
+    @param page: Playwright page instance.
+    @param url: Destination URL on an allowlisted Threads host.
+    @param timeout: Navigation timeout in seconds.
+    @param retry_delay_seconds: Delay before retrying once on a transient ``net::ERR_*`` failure.
+    @raises ValueError: When the URL host is not allowlisted.
+    @raises RateLimitedError: On HTTP 429.
+    @raises TargetUnavailableError: On HTTP >= 400, empty response, or persistent ``net::ERR_*``.
+    """
 
     if urlsplit(url).hostname not in {"www.threads.com", "threads.com", "www.threads.net", "threads.net"}:
         raise ValueError("Only Threads navigation URLs are allowed")
-    with failure_scope("threads", "navigation", page=page, timeout_seconds=timeout):
-        response = page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
+    response = None
+    for attempt in range(2):
+        try:
+            with failure_scope("threads", "navigation", page=page, timeout_seconds=timeout):
+                response = page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
+            break
+        except PlaywrightTimeoutError:
+            raise
+        except PlaywrightError as failure:
+            match = re.search(r"net::(ERR_[A-Z_]+)", str(failure))
+            if match is None or page.is_closed():
+                raise
+            if attempt == 0:
+                if retry_delay_seconds > 0:
+                    time.sleep(min(retry_delay_seconds, max(0.0, timeout / 2)))
+                continue
+            error = TargetUnavailableError("Threads navigation failed due to a network error")
+            error.code = f"NAVIGATION_{match[1]}"
+            raise error from None
     if response is None:
         raise TargetUnavailableError("Threads navigation returned no response")
     if response.status == 429:

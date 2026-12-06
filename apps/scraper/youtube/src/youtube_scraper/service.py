@@ -216,10 +216,12 @@ class YouTubeScraperService:
                 stop.set()
                 raise
 
-        pool = ThreadPoolExecutor(max_workers=max(1, min(settings.workers, len(names))), thread_name_prefix="youtube")
+        seed_names = [name for name in names if name not in keywords]
+        keyword_names = [name for name in names if name in keywords]
+        pool = ThreadPoolExecutor(max_workers=max(1, min(settings.workers, len(seed_names) or 1)), thread_name_prefix="youtube")
         try:
             # Each task runs in a copy of this context so poll control (pause/cancel) and diagnostics apply to it.
-            futures = [pool.submit(copy_context().run, collect, index, name) for index, name in enumerate(names)]
+            futures = [pool.submit(copy_context().run, collect, index, name) for index, name in enumerate(seed_names)]
             first_fatal: YouTubeError | None = None
             for future in as_completed(futures):
                 outcome = future.result()
@@ -246,6 +248,34 @@ class YouTubeScraperService:
                 log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found or []))
             if first_fatal is not None:
                 raise first_fatal
+
+            # Keyword search uses YouTube's expensive search.list endpoint; run sequentially to avoid burst 429s.
+            for kw_index, name in enumerate(keyword_names):
+                outcome = collect(len(seed_names) + kw_index, name)
+                if outcome is None:
+                    continue
+                _, found, error = outcome
+                if error is not None:
+                    for event in error.events:
+                        validate_raw_post(event)
+                        remember(event)
+                    if error.code == "RATE_LIMITED" and completed > 0:
+                        remaining_keywords = len(keyword_names) - kw_index
+                        failed += remaining_keywords
+                        log_event(self._logger, logging.WARNING, "target_failed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events))
+                        break
+                    if not is_target_failure(error):
+                        raise error
+                    failed += 1
+                    log_event(self._logger, logging.WARNING, "target_failed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events))
+                    continue
+                for event in found or []:
+                    validate_raw_post(event)
+                    remember(event)
+                deadline.remaining()
+                completed += 1
+                completed_names.append(name)
+                log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found or []))
         except PollCancelled:
             pool.shutdown(wait=True, cancel_futures=True)
             flush()

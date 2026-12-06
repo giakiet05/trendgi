@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 from scraper_shared.validation import validate_raw_post
-from threads_scraper.browser import ensure_authenticated, open_browser
+from threads_scraper.browser import ensure_authenticated, navigate, open_browser
 from threads_scraper.collector import collect_keyword, collect_profile
 from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import (
@@ -18,6 +18,7 @@ from threads_scraper.errors import (
     BrowserError,
     ChallengeRequiredError,
     CrawlTimeoutError,
+    TargetUnavailableError,
 )
 from threads_scraper.timeouts import Deadline
 
@@ -251,3 +252,38 @@ class BrowserDomTests(unittest.TestCase):
                 self.assertEqual(events[0]["metrics"]["likes"], 7)
             finally:
                 browser.close()
+
+
+class NavigateNetworkResilienceTests(unittest.TestCase):
+    """Verify transient net::ERR_* errors retry once and degrade to TargetUnavailableError."""
+
+    def test_retries_once_on_transient_dns_error_and_succeeds(self) -> None:
+        """Recover when the second navigation attempt succeeds after ERR_NAME_NOT_RESOLVED."""
+
+        page = MagicMock()
+        page.is_closed.return_value = False
+        ok_response = MagicMock(status=200)
+        page.goto.side_effect = [PlaywrightError("Page.goto: net::ERR_NAME_NOT_RESOLVED"), ok_response]
+        navigate(page, "https://www.threads.com/@cotsonggenz.yan", 10.0, retry_delay_seconds=0.0)
+        self.assertEqual(page.goto.call_count, 2)
+
+    def test_persistent_dns_error_raises_target_unavailable_not_fatal_browser_error(self) -> None:
+        """Isolate persistent net::ERR_* to the failing target instead of killing the poll."""
+
+        page = MagicMock()
+        page.is_closed.return_value = False
+        page.goto.side_effect = PlaywrightError("Page.goto: net::ERR_NAME_NOT_RESOLVED")
+        with self.assertRaises(TargetUnavailableError) as raised:
+            navigate(page, "https://www.threads.com/@cotsonggenz.yan", 10.0, retry_delay_seconds=0.0)
+        self.assertEqual(raised.exception.code, "NAVIGATION_ERR_NAME_NOT_RESOLVED")
+        self.assertEqual(page.goto.call_count, 2)
+
+    def test_non_network_playwright_error_still_propagates(self) -> None:
+        """Do not swallow non-network browser errors as target unavailability."""
+
+        page = MagicMock()
+        page.is_closed.return_value = False
+        page.goto.side_effect = PlaywrightError("Page.goto: Target closed")
+        with self.assertRaises(PlaywrightError):
+            navigate(page, "https://www.threads.com/@cotsonggenz.yan", 10.0, retry_delay_seconds=0.0)
+        self.assertEqual(page.goto.call_count, 1)
