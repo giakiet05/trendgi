@@ -86,6 +86,16 @@
 - Model hay gom nhầm sang **Đời sống – Sức khỏe** (precision 0,76) khi topic mơ hồ.
 - Confidence dùng được làm tín hiệu soát: dưới 0,8 có 31% sai, trên 0,8 chỉ 1%. Bản này chưa làm gì với confidence. Nếu cần, có thể thêm hàng chờ "lĩnh vực chưa chắc" trên dashboard sau.
 
+## Backtest xem trên dashboard
+
+Series `bt-3d-v091-domain-sharecap-naming` (13 run, 6 giờ/run, 01/11 05:00 → 04/11 05:00 UTC) chạy trên image `local-topic-domain-b8021ec`. Mục đích là để Kiệt xem cùng lúc tên topic theo quy tắc mới (#165), trần nguồn 50% (#164) và lĩnh vực. Tham số giống `bt-66k-v09-prompt-v7-v5`, cộng `source_max_share: 0.5`, truyền bằng override của series. Config Mongo không đổi (vẫn revision 11).
+
+- **Token: 1.556.744 input, 132.211 output.** Ước trước khoảng 0,6M, thực tế gấp 2,6 lần: 275 lượt phân tích topic so với 197 của series 3 ngày cũ, không trúng cache (prompt v9 mới), và mỗi lượt tốn khoảng 5,4k token (Decisions + describe). Con số vẫn dưới mốc 2,6M Kiệt đặt.
+- **Kết quả:** 111 topic (46 EVENT, 59 GENERAL, 6 NOISE) và 13 trend. Lĩnh vực của 105 topic không phải NOISE: Thời sự 40, Kinh tế – TC 19, Giải trí 15, Đời sống – SK 13, Thể thao 9, Drama 4, Công nghệ 3, Khác 2. Không topic nào thiếu lĩnh vực.
+- **Tên topic:** 8/105 tên vi phạm quy tắc máy kiểm được. Có 5 nhãn GENERAL ghép bằng "và" ("Tình yêu và hôn nhân"...), "Tin thời sự", và 2 tên chính thức chứa dấu phẩy.
+- **Trần nguồn:** không cắt bài nào. Trong cửa sổ này news chỉ chiếm 42,8% document, dưới trần 50%, nên backtest này **không thể hiện được tác dụng của #164**.
+- **API sửa tay** (chạy trên stack thật): đặt DRAMA, nhận 422 với mã sai, reset về null. `analysis.domain` và scope không đổi.
+
 ## Giới hạn
 
 - Nhãn tay do một người gán và chưa được Kiệt duyệt. Ca giao thoa có thể có nhiều đáp án đúng, nên accuracy giao thoa chỉ mang tính tham khảo.

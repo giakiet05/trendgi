@@ -242,6 +242,7 @@ Kết luận: dữ liệu keyword giúp tăng mạnh chất lượng gom cụm v
 | Ngày | Thí nghiệm | Bộ | Kết quả | Token | Report |
 |---|---|---|---|---|---|
 | 06/12/2026 | Câu hỏi `domain` trong Decisions `topic-analysis-v9` (8 nhãn, 4 quy tắc) so với nhãn tay gán mù | 141 topic EVENT/GENERAL của v7-v5 | accuracy **91,5%** (không giao thoa 97,9%, giao thoa 78,3%); confidence ≥ 0,8 đúng 104/105; lỗi chủ yếu ECONOMY↔NEWS ở chính sách | 353k input | [báo cáo](topic-domain/REPORT.md) |
+| 06/12/2026 | Backtest `bt-3d-v091-domain-sharecap-naming` (13 run, image `local-topic-domain-b8021ec`) để xem lĩnh vực, tên #165 và trần #164 trên dashboard | 3 ngày 01–04/11 | 111 topic, 13 trend; lĩnh vực đủ cho 105/105 topic không NOISE; 8/105 tên vi phạm quy tắc; trần 50% không cắt (news 42,8%) | 1,56M input | [báo cáo](topic-domain/REPORT.md#backtest-xem-trên-dashboard) |
 
 ## Thí nghiệm trước v0.8
 
