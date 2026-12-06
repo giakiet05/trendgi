@@ -6,7 +6,12 @@ import unittest
 from datetime import datetime, timezone
 
 from trend_processor.steps.analyze_topics import apply_name_lock
-from trend_processor.steps.analyze_trends import MAX_STORY_EVENTS, merge_story_events, topic_display_name, trend_name
+from trend_processor.steps.analyze_trends import (
+    MAX_STORY_EVENTS,
+    merge_story_events,
+    topic_display_name,
+    trend_name,
+)
 
 TOPIC_NAME = "Concert BIGBANG tại Hà Nội"
 T1 = datetime(2026, 11, 3, 5, tzinfo=timezone.utc)

@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 from pydantic import ValidationError
-
 from trend_processor.config import LLMSettings
 from trend_processor.detection_backtest import load_series
 from trend_processor.steps.analyze_topics import AnalyzeTopicsStep

@@ -40,6 +40,13 @@ services:
     x-ci:
       watch: ["packages/ui/**"]
 
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    x-ci:
+      watch: ["packages/ui/**"]
+
   processor:
     build:
       context: ..

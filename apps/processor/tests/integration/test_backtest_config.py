@@ -15,7 +15,12 @@ from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.storage.mongo import DOCUMENTS, OBSERVATIONS, connect
 from trend_processor.storage.processing import (
-    ASSIGNMENTS, RUN_DOCUMENTS, TOPIC_ANALYSES, TOPIC_OBSERVATIONS, TOPICS, TRENDS,
+    ASSIGNMENTS,
+    RUN_DOCUMENTS,
+    TOPIC_ANALYSES,
+    TOPIC_OBSERVATIONS,
+    TOPICS,
+    TRENDS,
     population_collection_start,
 )
 from trend_processor.worker.schemas import JobInput

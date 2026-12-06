@@ -194,7 +194,9 @@ class ValleyCarveStrategy:
             build_run_features,
             valley_carve_cluster,
         )
-        from trend_processor.processing.story_fragments import merge_repeated_story_fragments
+        from trend_processor.processing.story_fragments import (
+            merge_repeated_story_fragments,
+        )
 
         vc = params.valley_carve
         config = valley_carve_config(vc)

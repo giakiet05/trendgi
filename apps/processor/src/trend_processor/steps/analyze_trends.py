@@ -17,26 +17,26 @@ from trend_processor.processing.llm_cache import (
     encode_trend,
 )
 from trend_processor.processing.manual import (
+    USER,
     clear_reanalysis,
     manual_gate,
     reanalysis_requested,
 )
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
-from trend_processor.processing.manual import USER
 from trend_processor.processing.trend_analysis import (
     MAX_PROMPT_COMMENTS,
     OFF_STORY_LEVELS,
     ON_STORY_DRIFT_MIN,
     ON_STORY_END_MIN,
     ON_STORY_END_STREAK,
-    off_story_probability,
     TrendAnalyzer,
     TrendAnalyzerResult,
     TrendComment,
     TrendEvidencePost,
     TrendInput,
     build_trend_analyzer,
+    off_story_probability,
     render_trend_evidence,
     resolve_on_story,
     trend_identity_of,
