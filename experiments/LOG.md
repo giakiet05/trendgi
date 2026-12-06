@@ -237,6 +237,12 @@ Kết luận: dữ liệu keyword giúp tăng mạnh chất lượng gom cụm v
 | 03/12/2026 | `ttl_7d` | 25.506 (24,2%) | **88,10** | 0,9434 | **76,19** | 0,7304 | 72,5% | 19,1% / 8,5% | 16,4% | 256,5 | [json](seed-vs-keyword/results.json) |
 | 03/12/2026 | `full` | 30.970 (37,6%) | 88,10 | **0,9492** | 76,19 | **0,7437** | 66,6% | 23,0% / 10,5% | 20,3% | 322,8 | [json](seed-vs-keyword/results.json), [báo cáo](seed-vs-keyword/REPORT.md) |
 
+## Phân loại lĩnh vực topic (plan v0.9.1 3.13)
+
+| Ngày | Thí nghiệm | Bộ | Kết quả | Token | Report |
+|---|---|---|---|---|---|
+| 06/12/2026 | Câu hỏi `domain` trong Decisions `topic-analysis-v9` (8 nhãn, 4 quy tắc) so với nhãn tay gán mù | 141 topic EVENT/GENERAL của v7-v5 | accuracy **91,5%** (không giao thoa 97,9%, giao thoa 78,3%); confidence ≥ 0,8 đúng 104/105; lỗi chủ yếu ECONOMY↔NEWS ở chính sách | 353k input | [báo cáo](topic-domain/REPORT.md) |
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.
