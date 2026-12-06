@@ -68,6 +68,15 @@ describe('DevelopmentList', () => {
     expect(screen.getAllByText(/^New ·/).length).toBe(2);
   });
 
+  it('lists the latest development first by default and the opening first in oldest order', () => {
+    const { container, unmount } = render(<DevelopmentList trend={{ story_events: EVENTS, observations: [], analysis: null }} analyses={ANALYSES}/>);
+    const firstText = () => container.querySelector('.development-row')?.textContent ?? '';
+    expect(firstText()).toContain('Doanh nghiệp đến tuyển dụng công nhân');
+    unmount();
+    const oldest = render(<DevelopmentList trend={{ story_events: EVENTS, observations: [], analysis: null }} analyses={ANALYSES} order="oldest"/>);
+    expect(oldest.container.querySelector('.development-row')?.textContent).toContain('ECCO thông báo giải thể nhà máy Bàu Bàng.');
+  });
+
   it('falls back to the latest key events of a trend analyzed before merging', () => {
     const legacy = { story_events: [], observations: [], analysis: { key_events: ['Ngày 2/11 ECCO thông báo giải thể.'] } } as never;
     render(<DevelopmentList trend={legacy} analyses={[]}/>);

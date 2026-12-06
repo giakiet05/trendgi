@@ -165,19 +165,21 @@ export function LabelBadge({ trend }: { trend: Pick<Trend, 'label'> }) {
 
 /**
  * Present a ranked collection with its TrendScore, posts vs usual baseline, and supporting sources.
- * A trend is named by its topic (plan v0.9.1 3.18), so there is no separate topic column; the topic's domain sits
- * next to the name, and the latest development is left for the detail page to keep the list easy to scan.
+ * A trend is named by its topic (plan v0.9.1 3.18), so there is no separate topic column; the topic's domain has its
+ * own column, and the latest development is left for the detail page to keep the list easy to scan.
  * @param topics When given, resolves the trend name from its topic and shows the topic's domain (when not compact).
  */
 export function TrendTable({ trends, topics, compact = false, empty }: { trends: Trend[]; topics?: Topic[]; compact?: boolean; empty?: { title: string; description?: string } }) {
   const t = useT();
   if (!trends.length) return <Empty title={empty?.title ?? 'No matching trends'} description={empty?.description}/>;
-  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>{t('Trend')}</th><th>{t('Status')}</th><th className="numeric">{t('Trend score')}</th>{!compact && <th>{t('Sources')}</th>}<th className="numeric" title={t('Posts over the whole episode')}>{t('Posts')}</th><th>{t('Updated')}</th></tr></thead><tbody>
+  const showDomain = Boolean(topics) && !compact;
+  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>{t('Trend')}</th>{showDomain && <th>{t('Domain')}</th>}<th>{t('Status')}</th><th className="numeric">{t('Trend score')}</th>{!compact && <th>{t('Sources')}</th>}<th className="numeric" title={t('Posts over the whole episode')}>{t('Posts')}</th><th>{t('Updated')}</th></tr></thead><tbody>
     {trends.map((trend, index) => {
       const activity = trendActivity(trend), topic = topics?.find(tp => tp.id === trend.topic_id);
       return <RecordRow key={trend.id} to={`/admin/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
-        <td className="topic-cell"><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link>{topic && !compact && <span className="domain-tag"><DomainBadge topic={topic}/></span>}</td>
+        <td className="topic-cell"><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link></td>
+        {showDomain && <td>{topic ? <DomainBadge topic={topic}/> : <span className="muted">—</span>}</td>}
         <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={trend.analysis}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><strong>{trendScore(trend) === null ? '—' : Math.round(trendScore(trend)!)}</strong></td>
         {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} ${t('posts')}`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}

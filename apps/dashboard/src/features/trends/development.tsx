@@ -1,6 +1,8 @@
+import { useState } from 'react';
+import { ArrowDownUp } from 'lucide-react';
 import { useTrendAnalyses } from '../../data/analytics-api';
 import type { StoryEvent, Trend, TrendAnalysisRecord, TrendObservation } from '../../data/contracts';
-import { Badge, Empty, Panel } from '../../components/ui';
+import { Badge, Button, Empty, Panel } from '../../components/ui';
 import { usePreferences } from '../../app/context';
 import { date } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -101,12 +103,16 @@ function DevelopmentRow({ entry }: { entry: DevelopmentEntry }) {
   </li>;
 }
 
+/** Display order of the development timeline. */
+export type DevelopmentOrder = 'newest' | 'oldest';
+
 /**
- * Merged development timeline of a trend, newest last; a list without the panel so it can be tested on its own.
+ * Merged development timeline of a trend; a list without the panel so it can be tested on its own.
  * @param trend Trend shown; its `story_events` and observations feed the timeline.
  * @param analyses Analysis history of the trend.
+ * @param order `newest` puts the latest development first (default); `oldest` reads the story from its start.
  */
-export function DevelopmentList({ trend, analyses }: { trend: Pick<Trend, 'story_events' | 'observations' | 'analysis'>; analyses: TrendAnalysisRecord[] }) {
+export function DevelopmentList({ trend, analyses, order = 'newest' }: { trend: Pick<Trend, 'story_events' | 'observations' | 'analysis'>; analyses: TrendAnalysisRecord[]; order?: DevelopmentOrder }) {
   const t = useT();
   const events = trend.story_events ?? [];
   if (!events.length) {
@@ -118,8 +124,9 @@ export function DevelopmentList({ trend, analyses }: { trend: Pick<Trend, 'story
       <ul className="clean-list event-list">{legacy.map(event => <li key={event}>{event}</li>)}</ul>
     </>;
   }
+  const entries = buildDevelopment(events, analyses, trend.observations);
   return <ol className="development-list">
-    {buildDevelopment(events, analyses, trend.observations).map(entry => <DevelopmentRow key={entry.key} entry={entry}/>)}
+    {(order === 'newest' ? entries.reverse() : entries).map(entry => <DevelopmentRow key={entry.key} entry={entry}/>)}
   </ol>;
 }
 
@@ -129,10 +136,16 @@ export function DevelopmentList({ trend, analyses }: { trend: Pick<Trend, 'story
  * @param trend Trend shown.
  */
 export function StoryDevelopment({ trend }: { trend: Trend }) {
-  const { mode } = usePreferences();
+  const { mode } = usePreferences(), t = useT();
+  const [order, setOrder] = useState<DevelopmentOrder>('newest');
   const query = useTrendAnalyses(trend.id);
   const analyses = mode === 'hybrid' ? query.data ?? [] : [];
-  return <Panel title="Development" description="Developments merged from every analysis of this trend, repeats removed, in time order. Analyses and status changes sit where they happened.">
-    <DevelopmentList trend={trend} analyses={analyses}/>
+  const toggle = (trend.story_events?.length ?? 0) > 1
+    ? <Button variant="secondary" onClick={() => setOrder(current => (current === 'newest' ? 'oldest' : 'newest'))}>
+        <ArrowDownUp size={13}/>{t(order === 'newest' ? 'Newest first' : 'Oldest first')}
+      </Button>
+    : undefined;
+  return <Panel title="Development" description="Developments merged from every analysis of this trend, repeats removed, in time order. Analyses and status changes sit where they happened." action={toggle}>
+    <DevelopmentList trend={trend} analyses={analyses} order={order}/>
   </Panel>;
 }
