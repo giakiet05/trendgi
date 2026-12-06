@@ -56,11 +56,9 @@ const pageHref = (num: number) => {
                   const dom = domainName(topic.domain);
                   const eng = topic.engagement;
                   const present = sourceKeys.filter(src => (topic.sources[src] ?? 0) > 0);
-                  const note = topic.development || topic.summary;
                   return <tr>
                     <td class="history-topic-cell">
                       <a class="lb-title" href={topicPath(topic)}>{topic.name}</a>
-                      {note && <p class="history-note">{note}</p>}
                       <div class="history-sources">
                         {present.map(src => <span class="dot" style={`background:${sourcePalette[src]}`} title={sourceLabelsVi[src]}></span>)}
                       </div>

@@ -233,7 +233,7 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 }
 
 .detail-kpis {
-  grid-template-columns:repeat(5, minmax(0, 1fr));
+  grid-template-columns:repeat(3, minmax(0, 1fr));
 }
 
 @media (max-width:900px) {
@@ -528,4 +528,5 @@ h2 { font-size: 18px; margin: 0 0 12px; }
   display:flex;
   align-items:center;
   gap:5px;
+  margin-top:4px;
 }
