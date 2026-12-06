@@ -86,7 +86,8 @@ x-processing-environment: &processing-environment
   PROCESSING_CLUSTERING_METHOD: "valley_carve"
   # valley_carve parameters (ADR-0042, ADR-0048), seeded into the processing configuration on first start and
   # snapshotted into every run; change them later in the dashboard form. The values are those valley_carve ran with
-  # when they were hard-coded. MIN_TOPIC_SIZE turns final clusters below it into outliers (plan v0.9.7 3.5).
+  # when they were hard-coded, except MIN_TOPIC_SIZE: final clusters below it become outliers (plan v0.9.7 3.5).
+  # 100 chosen for production on 06/12/2026; the 66k replay (experiments/lab/reports/min-topic-size) measured 18-50.
   PROCESSING_VALLEY_CARVE_K: "20"
   PROCESSING_VALLEY_CARVE_LEXICAL_WEIGHT: "0.35"
   PROCESSING_VALLEY_CARVE_SIM_MIN: "0.35"
@@ -115,7 +116,7 @@ x-processing-environment: &processing-environment
   PROCESSING_VALLEY_CARVE_MIN_COARSE_COHESION: "0.58"
   PROCESSING_VALLEY_CARVE_KEEP_REMAINDER_MIN_SIZE: "60"
   PROCESSING_VALLEY_CARVE_MIN_REMAINDER_COHESION: "0.45"
-  PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE: "18"
+  PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE: "100"
   PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_EMB: "0.79"
   PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_LEX: "0.25"
   PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_DUPLICATE_SHARE: "0.50"
