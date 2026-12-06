@@ -112,7 +112,7 @@ class TrendAnalysisTests(unittest.TestCase):
         schema = to_strict_json_schema(TrendDescription)
         self.assertEqual(
             set(schema["required"]),
-            {"title", "summary", "key_events", "entities", "marketing_rationale", "marketing_actions",
+            {"development", "summary", "key_events", "entities", "marketing_rationale", "marketing_actions",
              "social_management_rationale", "social_management_actions"},
         )
         self.assertFalse(schema["additionalProperties"])
@@ -128,18 +128,18 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertIn("Đoàn Lê Anh Đức giành vòng nguyệt quế.", rendered)
         self.assertNotIn("Locked trend story", rendered)
 
-    def test_locked_identity_needs_a_complete_titled_analysis(self) -> None:
-        """Only a complete analysis with a title names the trend; refused or incomplete ones leave it unnamed."""
+    def test_locked_identity_needs_a_complete_analysis_and_a_topic_name(self) -> None:
+        """The story is the topic name plus a complete analysis; refused, incomplete or unnamed ones lock nothing."""
 
         at = datetime(2026, 11, 1, 6, 0, tzinfo=timezone.utc)
-        ok = {"description_status": "OK", "title": "Chung kết Olympia", "summary": "Tóm tắt."}
-        self.assertEqual(locked_identity(ok, run_id="r1", evaluated_at=at),
-                         {"title": "Chung kết Olympia", "summary": "Tóm tắt.", "run_id": "r1", "locked_at": at})
-        self.assertIsNone(locked_identity({**ok, "description_status": "REFUSED"}, run_id="r1", evaluated_at=at))
-        self.assertIsNone(locked_identity({**ok, "title": None}, run_id="r1", evaluated_at=at))
+        ok = {"description_status": "OK", "title": None, "summary": "Tóm tắt."}
+        self.assertEqual(locked_identity(ok, "Chung kết Đường lên đỉnh Olympia 2026", run_id="r1", evaluated_at=at),
+                         {"title": "Chung kết Đường lên đỉnh Olympia 2026", "summary": "Tóm tắt.", "run_id": "r1", "locked_at": at})
+        self.assertIsNone(locked_identity({**ok, "description_status": "REFUSED"}, "Olympia", run_id="r1", evaluated_at=at))
+        self.assertIsNone(locked_identity(ok, None, run_id="r1", evaluated_at=at))
 
     def test_render_evidence_with_locked_story(self) -> None:
-        """A trend named at opening sends its story, plus `current_title` only once the headline evolved."""
+        """A trend with a locked story sends that story and no headline to keep."""
 
         locked = replace(TREND, identity={"title": "Chung kết Olympia 2026", "summary": "Bốn thí sinh tranh tài."})
         rendered = render_trend_evidence(locked)
@@ -147,11 +147,6 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertIn("Locked story summary: Bốn thí sinh tranh tài.", rendered)
         self.assertNotIn("Current trend headline", rendered)
         self.assertNotEqual(rendered, render_trend_evidence(TREND))
-
-        same_current = render_trend_evidence(replace(locked, current_title="Chung kết Olympia 2026"))
-        self.assertNotIn("Current trend headline", same_current)
-        evolved = render_trend_evidence(replace(locked, current_title="Đoàn Lê Anh Đức vô địch Olympia 2026"))
-        self.assertIn("Current trend headline (keep if no major new development): Đoàn Lê Anh Đức vô địch Olympia 2026", evolved)
 
     def test_resolve_on_story_uses_combined_off_story_threshold(self) -> None:
         """Borderline argmax DRIFTED stays ON_STORY; combined DRIFTED + ABSORBED >= 0.70 selects the stronger off-story label."""
@@ -188,7 +183,7 @@ class TrendAnalysisTests(unittest.TestCase):
                     "probabilities": [{"value": "MONITOR", "probability": 0.92}, {"value": "WATCH", "probability": 0.07},
                                       {"value": "INTERVENE", "probability": 0.01}]}
         described = TrendDescription(
-            title="Chung kết Olympia 2026 bùng nổ chúc mừng nhà vô địch",
+            development="Đoàn Lê Anh Đức giành vòng nguyệt quế",
             summary="Lượt thảo luận tăng vọt khi chung kết Olympia 2026 khép lại với chiến thắng của Đoàn Lê Anh Đức.",
             key_events=["Sáng 1/11 diễn ra trận chung kết.", "Sáng 1/11 diễn ra trận chung kết.", "  ", "Đoàn Lê Anh Đức vô địch."],
             entities=["Đoàn Lê Anh Đức", "Olympia 2026", "olympia 2026"],
@@ -232,7 +227,7 @@ class TrendAnalysisTests(unittest.TestCase):
 
         refused_client = FakeClient(decision(), response(refusal=True))
         refused = OpenAITrendAnalyzer(self.settings, refused_client).analyze(TREND)
-        self.assertEqual((refused.description_status, refused.title, refused.summary, refused.key_events), ("REFUSED", None, None, ()))
+        self.assertEqual((refused.description_status, refused.development, refused.summary, refused.key_events), ("REFUSED", None, None, ()))
         stored = trend_analysis_document(refused, trend_identity_of(self.settings), run_id="run-1")
         self.assertIsNone(stored["sentiment"])
         self.assertIsNone(stored["risk"])

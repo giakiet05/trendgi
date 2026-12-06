@@ -38,12 +38,15 @@ export interface TimelineEntry {
 }
 
 /**
- * Resolves the headline shown for a timeline step, preferring the model's fresh title over the locked trend title.
+ * Resolves the headline shown for a timeline step: the step's development line (plan v0.9.1 3.17), else the
+ * model's headline of older analyses, else the trend title.
  *
  * @param analysis One stored trend analysis record.
- * @returns The display headline, or null when neither title is present.
+ * @returns The display headline, or null when none is present.
  */
 export function stepHeadline(analysis: TrendAnalysisRecord): string | null {
+  const development = analysis.development?.trim();
+  if (development) return development;
   const fresh = analysis.model_title?.trim();
   if (fresh) return fresh;
   const locked = analysis.title?.trim();

@@ -81,7 +81,9 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
             "negative": sentiment_j.probabilities.get("NEGATIVE", 0.0),
         }
     return {
-        "title": result.title,
+        # Filled by the step with the trend's name, which is its topic's name (plan v0.9.1 3.17).
+        "title": None,
+        "development": result.development,
         "summary": result.summary,
         "key_events": list(result.key_events),
         "entities": list(result.entities),
@@ -126,32 +128,78 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
     }
 
 
-def locked_identity(stored: dict, *, run_id: str, evaluated_at: datetime) -> dict | None:
+def topic_display_name(topic: dict) -> str | None:
+    """Return the name a topic is shown under: a user's rename, else the LLM name, else its keyword name.
+
+    Args:
+        topic: Topic document with `name_override`, `analysis` and `name` when present.
+
+    Returns:
+        Stripped name, or None when the topic has no name at all.
+    """
+
+    for name in (topic.get("name_override"), (topic.get("analysis") or {}).get("name"), topic.get("name")):
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    return None
+
+
+def locked_identity(stored: dict, topic_name: str | None, *, run_id: str, evaluated_at: datetime) -> dict | None:
     """Return the story a trend keeps from its first complete analysis (ADR-0027).
+
+    The story is named by the topic name at that moment (plan v0.9.1 3.17) and summarized by that analysis.
 
     Args:
         stored: The `trends.analysis` document just built.
+        topic_name: Display name of the trend's topic now.
         run_id: Run that produced the analysis.
         evaluated_at: Evaluation time T of that run.
 
     Returns:
-        `trends.identity` (`title`, `summary`, `run_id`, `locked_at`), or None when the analysis has no usable
-        title (refused or incomplete), so a later analysis names the trend instead.
+        `trends.identity` (`title`, `summary`, `run_id`, `locked_at`), or None when the analysis is refused or
+        incomplete or the topic has no name, so a later analysis locks the story instead.
     """
 
-    if stored.get("description_status") != "OK" or not stored.get("title"):
+    if stored.get("description_status") != "OK" or not topic_name:
         return None
-    return {"title": stored["title"], "summary": stored.get("summary"), "run_id": run_id, "locked_at": evaluated_at}
+    return {"title": topic_name, "summary": stored.get("summary"), "run_id": run_id, "locked_at": evaluated_at}
 
 
-def trend_history_record(trend: dict, stored: dict, *, model_title: str | None, run_id: str, evaluated_at: datetime,
+def trend_name(trend: dict, stored: dict, topic: dict) -> tuple[str, bool]:
+    """Return the trend's name after this analysis: its topic's name when it was named, then locked (plan v0.9.1 3.17).
+
+    A trend takes its topic's name once, at the first analysis that is not off-story, and records that run in
+    `trends.name_locked_run_id`: a new trend at opening, an older trend (named by an LLM headline) at its first
+    such analysis after the upgrade. After that the name stays, even when the topic is renamed as its posts move on
+    to later developments; those go into `development`. A user's rename of the topic always wins. An off-story
+    verdict never names the trend, so another event's name cannot replace its own.
+
+    Args:
+        trend: Trend document as read by the step (`title`, `identity`, `name_locked_run_id`).
+        stored: The `trends.analysis` document just built.
+        topic: The trend's topic document (`name_override`, `analysis`, `name`).
+
+    Returns:
+        `(name, named_now)`; `named_now` is True when this analysis locked the topic's name on the trend.
+    """
+
+    override = topic.get("name_override")
+    if isinstance(override, str) and override.strip():
+        return override.strip(), False
+    current = trend.get("title") or (trend.get("identity") or {}).get("title") or trend["_id"]
+    if trend.get("name_locked_run_id") or stored.get("on_story") in OFF_STORY_LEVELS:
+        return current, False
+    name = topic_display_name(topic)
+    return (name, True) if name else (current, False)
+
+
+def trend_history_record(trend: dict, stored: dict, *, run_id: str, evaluated_at: datetime,
                          namespace: str | None, reason: str) -> dict:
     """Build the `trend_analyses` record of one analysis, kept after `trends.analysis` is overwritten.
 
     Args:
         trend: Trend document as read by the step.
-        stored: The `trends.analysis` document just written (its title is the locked one when the trend has a story).
-        model_title: Title the model wrote, which differs from `stored["title"]` when the story was already locked.
+        stored: The `trends.analysis` document just written; `title` is the trend's name at this analysis.
         run_id: Run that analyzed the trend.
         evaluated_at: Evaluation time T of that run.
         namespace: Topic namespace of the run (backtest series); None for live data.
@@ -162,22 +210,22 @@ def trend_history_record(trend: dict, stored: dict, *, model_title: str | None, 
     """
 
     # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
-    keep = ("title", "summary", "key_events", "entities", "description_status", "incomplete_reason", "judgement_status",
+    keep = ("title", "development", "summary", "key_events", "entities", "description_status", "incomplete_reason", "judgement_status",
             "sentiment_choice", "risk", "on_story", "on_story_probabilities", "identity_key", "model", "prompt_version",
             "identity_locked_run_id", "generated_at", "usage")
     return {"trend_id": trend["_id"], "topic_id": trend.get("topic_id"), "run_id": run_id, "evaluated_at": evaluated_at,
-            "namespace": namespace, "reason": reason, "status": trend.get("status"), "model_title": model_title,
+            "namespace": namespace, "reason": reason, "status": trend.get("status"),
             **{key: stored.get(key) for key in keep}}
 
 
 # Displayed content of a trend analysis; an off-story analysis must not publish another event's content under the trend.
-STORY_CONTENT_KEYS = ("title", "summary", "key_events", "entities", "recommendations", "guidance", "description_status",
+STORY_CONTENT_KEYS = ("title", "development", "summary", "key_events", "entities", "recommendations", "guidance", "description_status",
                       "incomplete_reason", "sentiment", "sentiment_choice", "risk", "risk_probabilities")
 # Model output of an off-story analysis kept on the trend for diagnosis (the full record stays in `trend_analyses`).
-OFF_STORY_DIAGNOSTIC_KEYS = ("title", "summary", "key_events", "entities")
+OFF_STORY_DIAGNOSTIC_KEYS = ("development", "summary", "key_events", "entities")
 
 
-def keep_story_content(stored: dict, previous: dict | None, *, model_title: str | None, run_id: str) -> dict:
+def keep_story_content(stored: dict, previous: dict | None, *, run_id: str) -> dict:
     """Return the `trends.analysis` to publish, keeping the last on-story content when the new analysis drifted.
 
     A `DRIFTED`/`ABSORBED` analysis describes evidence that left the trend's locked story (v0.9.1 plan 3.9): its
@@ -188,7 +236,6 @@ def keep_story_content(stored: dict, previous: dict | None, *, model_title: str 
     Args:
         stored: The analysis document just built for this run.
         previous: The trend's current `trends.analysis`, or None.
-        model_title: Title the model wrote in this run.
         run_id: Run that produced `stored`.
 
     Returns:
@@ -201,7 +248,7 @@ def keep_story_content(stored: dict, previous: dict | None, *, model_title: str 
     judgements = {key: value for key, value in (previous.get("judgement_status") or {}).items() if key != "on_story"}
     if "on_story" in (stored.get("judgement_status") or {}):
         judgements["on_story"] = stored["judgement_status"]["on_story"]
-    diagnostic = {key: stored.get(key) for key in OFF_STORY_DIAGNOSTIC_KEYS} | {"title": model_title}
+    diagnostic = {key: stored.get(key) for key in OFF_STORY_DIAGNOSTIC_KEYS}
     return {**stored, **kept, "judgement_status": judgements,
             "content_run_id": previous.get("content_run_id") or previous.get("analyzed_run_id"),
             "off_story_content": diagnostic}
@@ -337,12 +384,13 @@ class AnalyzeTrendsStep:
             db = client[target.database]
             trends = list(db[TRENDS].find(
                 {"last_run_id": run_id, "status": {"$in": sorted(OPEN_TREND_STATUSES)}},
-                projection={"topic_id": 1, "title": 1, "status": 1, "created_at": 1, "evidence_document_ids": 1, "analysis": 1,
+                projection={"topic_id": 1, "title": 1, "name_locked_run_id": 1, "status": 1, "created_at": 1, "evidence_document_ids": 1, "analysis": 1,
                             "wave": 1, "waves": 1, "dynamics": 1, "reanalyze_requested_at": 1, "identity": 1},
             ).sort("_id", 1))
             topic_ids = sorted({trend["topic_id"] for trend in trends})
             topics = {row["_id"]: row for row in db[TOPICS].find(
-                {"_id": {"$in": topic_ids}}, projection={"name": 1, "keywords": 1, "analysis": 1, "hidden": 1, "category_override": 1})}
+                {"_id": {"$in": topic_ids}}, projection={"name": 1, "name_override": 1, "keywords": 1, "analysis": 1, "hidden": 1,
+                                         "category_override": 1})}
             obs_ids = [observation_id(run_id, trend["_id"]) for trend in trends]
             observations = {row["trend_id"]: row for row in db[TREND_OBSERVATIONS].find(
                 {"_id": {"$in": obs_ids}}, projection={"trend_id": 1, "detection": 1, "sources": 1})}
@@ -379,26 +427,25 @@ class AnalyzeTrendsStep:
             # Results arrive in trend order, so every write happens in the same order as a sequential run.
             for (trend, reason), (result, cache_hit) in ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint):
                 stored = trend_analysis_document(result, identity, run_id=run_id)
-                story, trend_set = trend.get("identity"), {"analysis": stored}
-                if story:
-                    # Evolve the displayed headline only while evidence stays ON_STORY; keep it frozen on drift/absorption
-                    # or refusal while `trends.identity` remains anchored at the opening story (plan v0.9 3.17, ADR-0027).
-                    if stored.get("on_story") == "ON_STORY" and stored.get("description_status") == "OK" and stored.get("title"):
-                        trend_set["title"] = stored["title"]
-                    else:
-                        stored["title"] = trend.get("title") or story["title"]
-                else:
-                    story = locked_identity(stored, run_id=run_id, evaluated_at=job_input.evaluated_at)
+                topic_name = topic_display_name(topics.get(trend["topic_id"], {}))
+                # A trend is named by its topic (plan v0.9.1 3.17); `trends.identity` stays anchored at the opening story.
+                stored["title"], named_now = trend_name(trend, stored, topics.get(trend["topic_id"], {}))
+                story, trend_set = trend.get("identity"), {"analysis": stored, "title": stored["title"]}
+                if named_now:
+                    trend_set["name_locked_run_id"] = run_id
+                if not story:
+                    story = locked_identity(stored, topic_name, run_id=run_id, evaluated_at=job_input.evaluated_at)
                     if story:
-                        trend_set |= {"identity": story, "title": story["title"]}
+                        trend_set["identity"] = story
                         counts["trends_identity_locked"] += 1
                 stored["identity_locked_run_id"] = story["run_id"] if story else None
-                published = keep_story_content(stored, trend.get("analysis"), model_title=result.title, run_id=run_id)
+                # Kept off-story content must not bring back an older name than the one chosen above.
+                published = keep_story_content(stored, trend.get("analysis"), run_id=run_id) | {"title": stored["title"]}
                 trend_set["analysis"] = published
                 counts["trends_content_kept_off_story"] += published["off_story_content"] is not None
                 db[TRENDS].update_one({"_id": trend["_id"]}, {"$set": trend_set})
                 db[TREND_ANALYSES].replace_one({"_id": f"{trend['_id']}:{run_id}"}, trend_history_record(
-                    trend, stored, model_title=result.title, run_id=run_id, evaluated_at=job_input.evaluated_at,
+                    trend, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
                     namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
                 clear_reanalysis(db[TRENDS], trend)
                 counts["trends_analyzed"] += 1
@@ -441,7 +488,7 @@ class AnalyzeTrendsStep:
             story = None
 
         topic_analysis = topic.get("analysis") or {}
-        topic_name = topic_analysis.get("name") or topic.get("name") or trend.get("title") or trend["_id"]
+        topic_name = topic_display_name(topic) or trend.get("title") or trend["_id"]
         ids = list(dict.fromkeys(trend.get("evidence_document_ids", [])))
         rows = list(db[DOCUMENTS].find({"_id": {"$in": ids}}, projection={"analysis_text": 1, "published_at": 1, "source": 1}))
         order = {doc_id: idx for idx, doc_id in enumerate(ids)}
@@ -466,7 +513,6 @@ class AnalyzeTrendsStep:
             waves=trend.get("waves") or (),
             dynamics=trend.get("dynamics"),
             identity={"title": story.get("title"), "summary": story.get("summary")} if story else None,
-            current_title=trend.get("title") if story else None,
         )
 
     def _get_analyzer(self, settings: LLMSettings) -> TrendAnalyzer:

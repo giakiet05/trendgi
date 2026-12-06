@@ -172,7 +172,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
       const activity = trendActivity(trend), topic = topics?.find(tp => tp.id === trend.topic_id);
       return <RecordRow key={trend.id} to={`/admin/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
-        <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{t(trend.analysis ? 'Analysis available' : 'Not analyzed yet')}</small></td>
+        <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis?.development || t(trend.analysis ? 'Analysis available' : 'Not analyzed yet')}</small></td>
         {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">{t('Topic no longer listed')}</span>}</td>}
         <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={trend.analysis}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><strong>{trendScore(trend) === null ? '—' : Math.round(trendScore(trend)!)}</strong></td>
@@ -207,13 +207,15 @@ const labelChoices: { value: TrendLabelValue; text: string; icon: typeof Check }
  * Human review of a trend: Confirm / False alarm label toggles (clicking the active one clears it), and Dismiss or,
  * for a trend a user dismissed, Restore with the dismissal reason.
  * @param trend Trend shown on the detail page.
+ * @param topic The trend's topic, renamed by the rename control; without it the trend's own title is renamed.
  */
-export function TrendReview({ trend }: { trend: Trend }) {
+export function TrendReview({ trend, topic }: { trend: Trend; topic?: Topic }) {
   const t = useT();
   const label = useAnalyticsAction(), visibility = useAnalyticsAction(), [dismissing, setDismissing] = useState(false);
   const userDismissed = trend.dismissed_by === 'USER';
   return <Panel title="Review" description="Label the trend for evaluation, or dismiss it if it is not a real trend. Every action is kept in the history and can be undone.">
-    <div className="detail-pair"><span>{t('Title and analysis')}</span><div className="badge-row"><EditControls collection="trends" id={trend.id} shown={trendTitle(trend)} override={trend.title_override} requestedAt={trend.reanalyze_requested_at}/></div></div>
+    <div className="detail-pair"><span>{t('Title and analysis')}</span><div className="badge-row"><EditControls collection="trends" id={trend.id} shown={trendTitle(trend, topic)} override={trend.title_override} requestedAt={trend.reanalyze_requested_at}
+      renameTopic={topic ? { id: topic.id, override: topic.name_override } : undefined}/></div></div>
     <div className="detail-pair"><span>{t('Label')}</span><div className="badge-row" role="group" aria-label={t('Trend label')}>
       {labelChoices.map(({ value, text, icon: Icon }) => {
         const active = trend.label?.value === value;
@@ -311,13 +313,13 @@ export function TrendDetailPage() {
   const topicScope = topic?.category_override?.value ?? topic?.analysis?.scope ?? null;
   return <>
     <BackLink to="/admin/trends">{t('Trends')}</BackLink>
-    <PageHeading title={trendTitle(trend, topic)} description={t('Last observed {time} (UTC+7)', { time: date(trend.updated_at) })} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={analysis}/><LabelBadge trend={trend}/></div>}/>
+    <PageHeading title={trendTitle(trend, topic)} description={[analysis?.development, t('Last observed {time} (UTC+7)', { time: date(trend.updated_at) })].filter(Boolean).join(' · ')} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={analysis}/><LabelBadge trend={trend}/></div>}/>
     <div className="trend-topic-banner">
       <span className="trend-topic-label">{t('Topic')}</span>
       <Link to={`/admin/topics/${trend.topic_id}`} className="trend-topic-link"><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={14}/></Link>
       {topicScope && <Badge value={topicScope}/>}
     </div>
-    <TrendReview trend={trend}/>
+    <TrendReview trend={trend} topic={topic}/>
     <div className="stats-grid">
       <Stat label={t('Unusual activity')} value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'How far above the usual level for this hour on earlier days (z-score)'}/>
       <Stat label={t('Posts in the last {hours}h', { hours: detection?.window_hours ?? 6 })} value={number(latest?.items)} note={detection?.expected != null ? t('Usual for this time: {value}', { value: formatDecimal(detection.expected) }) : undefined} detail={detection?.expected == null ? 'Not a total over the full history' : undefined}/>

@@ -269,6 +269,10 @@ class ProcessingParameters(Closed):
     keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
+    # Largest share of a run's selected documents one platform may hold (ADR-0045); the excess is dropped by a
+    # stable per-item hash so the kept items stay the same across runs. None or 1 keeps every document; the server
+    # seeds 0.5 from PROCESSING_SOURCE_MAX_SHARE.
+    source_max_share: float | None = Field(default=None, gt=0, le=1)
     # Clustering algorithm (ADR-0042): "hdbscan" (UMAP + HDBSCAN, default) or "valley_carve" (two-scale
     # density-valley graph clustering on centered 1024-D embeddings + sparse TF-IDF SNN graph).
     clustering_method: Literal["hdbscan", "valley_carve"] = "hdbscan"
