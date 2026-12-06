@@ -23,6 +23,10 @@ class ScraperSettings:
     max_age_hours: int = 168
     download_images: bool = False
     fetch_transcript: bool = True
+    fetch_comments: bool = False
+    comments_per_target: int = 10
+    comments_per_post: int = 20
+    comment_author_salt: str = field(default="trend-comments-v1", repr=False)
     seed_timeout_seconds: float = 180
     keyword_timeout_seconds: float = 300
     poll_timeout_seconds: float = 3600
@@ -76,6 +80,9 @@ def load_settings() -> ScraperSettings:
         seed_limit=int(_number("YOUTUBE_SEED_LIMIT", "100", 1, integer=True)),
         keyword_limit=int(_number("YOUTUBE_KEYWORD_LIMIT", "100", 1, integer=True)),
         max_age_hours=int(_number("YOUTUBE_MAX_AGE_HOURS", "168", 0, integer=True)),
+        comments_per_target=int(_number("YOUTUBE_COMMENTS_PER_TARGET", "10", 1, integer=True)),
+        comments_per_post=int(_number("YOUTUBE_COMMENTS_PER_POST", "20", 1, integer=True)),
+        comment_author_salt=os.getenv("COMMENT_AUTHOR_SALT", "trend-comments-v1").strip() or "trend-comments-v1",
         seed_timeout_seconds=float(_number("YOUTUBE_SEED_TIMEOUT_SECONDS", "180", 0.1)),
         keyword_timeout_seconds=float(_number("YOUTUBE_KEYWORD_TIMEOUT_SECONDS", "300", 0.1)),
         poll_timeout_seconds=float(_number("YOUTUBE_POLL_TIMEOUT_SECONDS", "3600", 0.1)),

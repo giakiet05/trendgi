@@ -266,7 +266,7 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 		return PublicTopic{}, ErrTopicNotFound
 	}
 	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), KeyEvents: e.topic.KeyPoints,
-		Entities: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Evidence: []PublicEvidence{}, Related: s.related(snap, e)}
+		Entities: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: s.related(snap, e)}
 	if e.latest != nil {
 		if len(e.latest.KeyEvents) > 0 {
 			page.KeyEvents = e.latest.KeyEvents
@@ -298,7 +298,19 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 			Channel:      PublicChannel(item.Source, item.URL, item.DisplayName, item.Followers, snap.rules.ChannelNameMinFollowers),
 			Interactions: Interactions(item.Likes, item.Comments, item.Shares, item.Reposts)})
 	}
+	if reader, ok := s.store.(commentReader); ok {
+		comments, err := reader.TopComments(ctx, documents, 6)
+		if err != nil {
+			return PublicTopic{}, err
+		}
+		page.Comments = comments
+	}
 	return page, nil
+}
+
+// commentReader is optionally implemented by stores that read anonymized `item_comments` (plan v0.9.8 3.9).
+type commentReader interface {
+	TopComments(ctx context.Context, documentIDs []string, limit int) ([]PublicComment, error)
 }
 
 // link is the public link of an entry.

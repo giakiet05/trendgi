@@ -25,6 +25,7 @@ from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import AnalyzerIdentity
 from trend_processor.processing.manual import USER
 from trend_processor.processing.trend_analysis import (
+    MAX_PROMPT_COMMENTS,
     OFF_STORY_LEVELS,
     ON_STORY_DRIFT_MIN,
     ON_STORY_END_MIN,
@@ -32,6 +33,7 @@ from trend_processor.processing.trend_analysis import (
     off_story_probability,
     TrendAnalyzer,
     TrendAnalyzerResult,
+    TrendComment,
     TrendEvidencePost,
     TrendInput,
     build_trend_analyzer,
@@ -42,7 +44,8 @@ from trend_processor.processing.trend_analysis import (
 from trend_processor.steps.analyze_topics import needs_analysis
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.evaluate_trends import observation_id, off_story_streak
-from trend_processor.storage.mongo import DOCUMENTS, connect
+from trend_processor.storage.comments import comments_for_items
+from trend_processor.storage.mongo import COMMENTS, DOCUMENTS, connect
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
     LLM_ANALYSIS_CACHE,
@@ -557,13 +560,24 @@ class AnalyzeTrendsStep:
         topic_analysis = topic.get("analysis") or {}
         topic_name = topic_display_name(topic) or trend.get("title") or trend["_id"]
         ids = list(dict.fromkeys(trend.get("evidence_document_ids", [])))
-        rows = list(db[DOCUMENTS].find({"_id": {"$in": ids}}, projection={"analysis_text": 1, "published_at": 1, "source": 1}))
+        rows = list(db[DOCUMENTS].find({"_id": {"$in": ids}}, projection={"content_item_id": 1, "analysis_text": 1, "published_at": 1, "source": 1}))
         order = {doc_id: idx for idx, doc_id in enumerate(ids)}
         # Sort chronologically when dated so the model derives accurate key events; undated posts follow in original order.
         rows.sort(key=lambda row: (row.get("published_at") is None, _aware(row.get("published_at")) or datetime.max.replace(tzinfo=timezone.utc),
                                    order.get(row["_id"], 0)))
         posts = [TrendEvidencePost(_aware(row.get("published_at")), str(row.get("source") or "unknown"), row.get("analysis_text") or "")
                  for row in rows if row.get("analysis_text")]
+        item_ids = [row["content_item_id"] for row in rows if isinstance(row.get("content_item_id"), str)]
+        raw_comments = [
+            entry
+            for item_comments in comments_for_items(db[COMMENTS], item_ids).values()
+            for entry in item_comments
+        ]
+        raw_comments.sort(key=lambda c: (-(c.get("likes") or 0), str(c.get("external_id") or "")))
+        prompt_comments = [
+            TrendComment(source=str(c.get("source") or "unknown"), text=str(c.get("text") or ""), likes=c.get("likes"))
+            for c in raw_comments[:MAX_PROMPT_COMMENTS]
+        ]
         keywords = [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])]
         return TrendInput(
             trend_id=trend["_id"],
@@ -583,6 +597,7 @@ class AnalyzeTrendsStep:
             # Events this run added are left out, so a retried run sends the same input and hits the cache.
             story_events=[{"date": event.get("date"), "text": event.get("text")} for event in trend.get("story_events") or []
                           if event.get("first_seen_run_id") != run_id],
+            comments=prompt_comments,
         )
 
     def _get_analyzer(self, settings: LLMSettings) -> TrendAnalyzer:

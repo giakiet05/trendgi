@@ -42,6 +42,8 @@ const (
 	trendsCollection            = "trends"
 	documentsCollection         = "item_documents"
 	observationsCollection      = "item_observations"
+	commentsCollection          = "item_comments"
+	contentItemsCollection      = "content_items"
 	manualActionsCollection     = "manual_actions"
 	rulesCollection             = "public_site_config"
 	rulesDocumentID             = "rules"
@@ -490,4 +492,119 @@ var shortIDPattern = regexp.MustCompile(`^[0-9a-f]{1,32}$`)
 // ValidShortID reports whether a URL id can be a ShortID.
 func ValidShortID(value string) bool {
 	return len(value) == ShortIDLength && shortIDPattern.MatchString(value)
+}
+
+// TopComments loads up to `limit` anonymized top comments for the posts referenced by `documentIDs`
+// (plan v0.9.8 3.9, Decision #4). Author identities are never returned.
+func (s *MongoStore) TopComments(ctx context.Context, documentIDs []string, limit int) ([]PublicComment, error) {
+	result := []PublicComment{}
+	if len(documentIDs) == 0 || limit <= 0 {
+		return result, nil
+	}
+	docCursor, err := s.database.Collection(documentsCollection).Find(
+		ctx,
+		bson.M{"_id": bson.M{"$in": documentIDs}},
+		options.Find().SetProjection(bson.M{"content_item_id": 1}),
+	)
+	if err != nil {
+		return nil, unavailable("read comment documents", err)
+	}
+	var docs []struct {
+		ItemID string `bson:"content_item_id"`
+	}
+	if err := docCursor.All(ctx, &docs); err != nil {
+		return nil, unavailable("decode comment documents", err)
+	}
+	itemIDs := make([]string, 0, len(docs))
+	seenItem := map[string]bool{}
+	for _, d := range docs {
+		if d.ItemID != "" && !seenItem[d.ItemID] {
+			seenItem[d.ItemID] = true
+			itemIDs = append(itemIDs, d.ItemID)
+		}
+	}
+	if len(itemIDs) == 0 {
+		return result, nil
+	}
+	itemCursor, err := s.database.Collection(contentItemsCollection).Find(
+		ctx,
+		bson.M{"_id": bson.M{"$in": itemIDs}},
+		options.Find().SetProjection(bson.M{"canonical_url": 1}),
+	)
+	if err != nil {
+		return nil, unavailable("read comment item urls", err)
+	}
+	var itemRows []struct {
+		ID  string `bson:"_id"`
+		URL string `bson:"canonical_url"`
+	}
+	if err := itemCursor.All(ctx, &itemRows); err != nil {
+		return nil, unavailable("decode comment item urls", err)
+	}
+	urlByItem := make(map[string]string, len(itemRows))
+	for _, row := range itemRows {
+		urlByItem[row.ID] = row.URL
+	}
+	commentCursor, err := s.database.Collection(commentsCollection).Find(
+		ctx,
+		bson.M{"_id": bson.M{"$in": itemIDs}, "status": "SUCCESS"},
+	)
+	if err != nil {
+		return nil, unavailable("read item comments", err)
+	}
+	var rows []struct {
+		ID     string `bson:"_id"`
+		Source string `bson:"source"`
+		Items  []struct {
+			ExternalID  string  `bson:"external_id"`
+			Text        string  `bson:"text"`
+			Likes       *int64  `bson:"likes"`
+			PublishedAt *string `bson:"published_at"`
+		} `bson:"items"`
+	}
+	if err := commentCursor.All(ctx, &rows); err != nil {
+		return nil, unavailable("decode item comments", err)
+	}
+	seenID := map[string]bool{}
+	type rankedComment struct {
+		id      string
+		comment PublicComment
+	}
+	ranked := make([]rankedComment, 0)
+	for _, row := range rows {
+		for _, entry := range row.Items {
+			if entry.Text == "" || seenID[entry.ExternalID] {
+				continue
+			}
+			seenID[entry.ExternalID] = true
+			ranked = append(ranked, rankedComment{
+				id: entry.ExternalID,
+				comment: PublicComment{
+					Text:        entry.Text,
+					Source:      row.Source,
+					Likes:       entry.Likes,
+					PublishedAt: entry.PublishedAt,
+					URL:         urlByItem[row.ID],
+				},
+			})
+		}
+	}
+	for i := 0; i < len(ranked); i++ {
+		for j := i + 1; j < len(ranked); j++ {
+			li, lj := int64(-1), int64(-1)
+			if ranked[i].comment.Likes != nil {
+				li = *ranked[i].comment.Likes
+			}
+			if ranked[j].comment.Likes != nil {
+				lj = *ranked[j].comment.Likes
+			}
+			if lj > li || (lj == li && ranked[j].id < ranked[i].id) {
+				ranked[i], ranked[j] = ranked[j], ranked[i]
+			}
+		}
+	}
+	for i := 0; i < len(ranked) && i < limit; i++ {
+		result = append(result, ranked[i].comment)
+	}
+	return result, nil
 }

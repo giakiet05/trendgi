@@ -194,6 +194,8 @@ func validateRuntimeOverrides(source model.Source, overrides *model.RuntimeOverr
 		{"keyword_item_limit", overrides.KeywordItemLimit},
 		{"worker_count", overrides.WorkerCount},
 		{"item_limit_per_feed", overrides.ItemLimitPerFeed},
+		{"comments_per_target", overrides.CommentsPerTarget},
+		{"comments_per_post", overrides.CommentsPerPost},
 	}
 	for _, field := range positiveIntegers {
 		if field.value != nil && *field.value <= 0 {
@@ -243,6 +245,9 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 	case model.SourceThreads:
 		return rejectConfiguredOverrides(source,
 			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
+			overridePresence{"fetch_comments", overrides.FetchComments != nil},
+			overridePresence{"comments_per_target", overrides.CommentsPerTarget != nil},
+			overridePresence{"comments_per_post", overrides.CommentsPerPost != nil},
 			overridePresence{"request_timeout_seconds", overrides.RequestTimeoutSeconds != nil},
 			overridePresence{"target_delay_min_seconds", overrides.TargetDelayMinSeconds != nil},
 			overridePresence{"target_delay_max_seconds", overrides.TargetDelayMaxSeconds != nil},
@@ -251,6 +256,9 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 		)
 	case model.SourceTikTok:
 		return rejectConfiguredOverrides(source,
+			overridePresence{"fetch_comments", overrides.FetchComments != nil},
+			overridePresence{"comments_per_target", overrides.CommentsPerTarget != nil},
+			overridePresence{"comments_per_post", overrides.CommentsPerPost != nil},
 			overridePresence{"request_timeout_seconds", overrides.RequestTimeoutSeconds != nil},
 			overridePresence{"target_delay_seconds", overrides.TargetDelaySeconds != nil},
 			overridePresence{"worker_count", overrides.WorkerCount != nil},
@@ -259,6 +267,9 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 	case model.SourceFacebook:
 		return rejectConfiguredOverrides(source,
 			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
+			overridePresence{"fetch_comments", overrides.FetchComments != nil},
+			overridePresence{"comments_per_target", overrides.CommentsPerTarget != nil},
+			overridePresence{"comments_per_post", overrides.CommentsPerPost != nil},
 			overridePresence{"request_timeout_seconds", overrides.RequestTimeoutSeconds != nil},
 			overridePresence{"target_delay_seconds", overrides.TargetDelaySeconds != nil},
 			overridePresence{"worker_count", overrides.WorkerCount != nil},
@@ -275,6 +286,9 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 		return rejectConfiguredOverrides(source,
 			overridePresence{"download_images", overrides.DownloadImages != nil},
 			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
+			overridePresence{"fetch_comments", overrides.FetchComments != nil},
+			overridePresence{"comments_per_target", overrides.CommentsPerTarget != nil},
+			overridePresence{"comments_per_post", overrides.CommentsPerPost != nil},
 			overridePresence{"seed_item_limit", overrides.SeedItemLimit != nil},
 			overridePresence{"keyword_item_limit", overrides.KeywordItemLimit != nil},
 			overridePresence{"seed_timeout_seconds", overrides.SeedTimeoutSeconds != nil},

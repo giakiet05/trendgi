@@ -52,6 +52,8 @@ MARKETING_STANCES = ("RIDE", "CAUTIOUS", "AVOID")
 SOCIAL_MANAGEMENT_STANCES = ("MONITOR", "WATCH", "INTERVENE")
 KEYWORDS_SHOWN = 10
 POST_CHARS = 600
+COMMENT_CHARS = 200
+MAX_PROMPT_COMMENTS = 30
 DEVELOPMENT_MAX_CHARS = 200
 SUMMARY_MAX_CHARS = 1500
 RATIONALE_MAX_CHARS = 500
@@ -177,6 +179,8 @@ TREND_INSTRUCTIONS = (
     "When a locked trend story is given, the trend tracks that story's evolution: write `development`, `summary` "
     "and `key_events` about how that story has developed since the trend opened. "
     "Write only what the evidence posts say about that story; whether the evidence still follows it is judged separately. "
+    "When `Public reactions (top comments)` are present, use them to gauge public sentiment and audience concerns, "
+    "but do not treat unverified rumors in comments as confirmed facts. "
     "Rely strictly on the provided evidence posts; do not invent facts, dates, or names."
 )
 
@@ -219,6 +223,15 @@ class TrendEvidencePost:
 
 
 @dataclass(frozen=True)
+class TrendComment:
+    """One anonymized top comment sampled from a trend's evidence posts (plan v0.9.8 3.9)."""
+
+    source: str
+    text: str
+    likes: int | None = None
+
+
+@dataclass(frozen=True)
 class TrendInput:
     """Evidence about one open trend sent to both OpenAI calls.
 
@@ -256,6 +269,7 @@ class TrendInput:
     dynamics: Mapping[str, object] | None = None
     identity: Mapping[str, object] | None = None
     story_events: Sequence[Mapping[str, object]] = ()
+    comments: Sequence[TrendComment] = ()
 
 
 @dataclass(frozen=True)
@@ -384,6 +398,11 @@ def render_trend_evidence(trend: TrendInput) -> str:
     for index, post in enumerate(trend.posts, start=1):
         when = post.published_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if post.published_at else "undated"
         lines.append(f"[{index}] ({post.source}, {when}) {clip_text(post.text, POST_CHARS)}")
+    if trend.comments:
+        lines.append("Public reactions (top comments):")
+        for index, comment in enumerate(trend.comments[:MAX_PROMPT_COMMENTS], start=1):
+            likes = f", {comment.likes} likes" if comment.likes is not None else ""
+            lines.append(f"[C{index}] ({comment.source}{likes}) {clip_text(comment.text, COMMENT_CHARS)}")
     # Last, so the evidence prefix stays the same for the provider's prompt cache.
     lines.append("Story events already recorded:")
     recorded = list(trend.story_events)[-STORY_EVENTS_SHOWN:]

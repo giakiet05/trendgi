@@ -19,7 +19,7 @@ func TestRuntimeDefaults(t *testing.T) {
 			defaults := map[string]any{}
 			for _, field := range runtimeFields(source) {
 				defaults[field] = 10
-				if field == "download_images" || field == "fetch_transcript" {
+				if field == "download_images" || field == "fetch_transcript" || field == "fetch_comments" {
 					defaults[field] = false
 				}
 			}

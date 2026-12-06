@@ -88,6 +88,7 @@ const demo: ScraperApi = {
   runtimeConfig: async source => {
     const defaults:Record<string,number|boolean>=source==='news'?{request_timeout_seconds:20,worker_count:8,item_limit_per_feed:0}:{seed_item_limit:100,keyword_item_limit:100,seed_timeout_seconds:180,keyword_timeout_seconds:300,poll_timeout_seconds:3600,download_images:true};
     if(source==='tiktok'||source==='youtube')defaults.fetch_transcript=true;
+    if(source==='youtube'){defaults.fetch_comments=false;defaults.comments_per_target=10;defaults.comments_per_post=20;}
     if(source==='tiktok'||source==='facebook'){defaults.target_delay_min_seconds=10;defaults.target_delay_max_seconds=source==='tiktok'?30:25;}
     else if(source!=='news'){defaults.target_delay_seconds=source==='threads'?4:1;if(source==='youtube')defaults.request_timeout_seconds=30;}
     return {source,observed_at:new Date().toISOString(),defaults};

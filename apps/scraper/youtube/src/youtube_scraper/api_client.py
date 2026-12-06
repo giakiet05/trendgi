@@ -58,6 +58,8 @@ def _http_failure(error: HTTPError) -> YouTubeError:
         return YouTubeError("YouTube API quota is exhausted", code="QUOTA_EXCEEDED")
     if error.code == 401 or reasons & {"keyInvalid", "API_KEY_INVALID"}:
         return YouTubeError("YouTube API key is missing or invalid", code="API_KEY_INVALID")
+    if reasons & {"commentsDisabled"}:
+        return TargetUnavailableError("YouTube comments are disabled for this video", code="COMMENTS_DISABLED")
     if error.code == 403:
         return YouTubeError("YouTube API access is forbidden", code="API_FORBIDDEN")
     if error.code == 429:
@@ -123,7 +125,7 @@ class YouTubeApiClient:
 
         if not self._api_key:
             raise YouTubeError("Configure YOUTUBE_API_KEY before collection", code="API_KEY_MISSING")
-        if endpoint not in {"channels", "playlistItems", "videos", "search"}:
+        if endpoint not in {"channels", "playlistItems", "videos", "search", "commentThreads"}:
             raise ValueError("Unsupported YouTube API endpoint")
         request = Request(f"{API_ROOT}/{endpoint}?{urlencode({**params, 'key': self._api_key})}", headers={"Accept": "application/json"})  # noqa: S310 - fixed https API_ROOT and an allow-listed endpoint
         for attempt in range(self._rate_limit_retries + 1):

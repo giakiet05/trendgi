@@ -16,6 +16,7 @@ import { AnalyticsFilters, trendSortOptions, type SortOptions } from '../analyti
 import { DomainBadge, matchesDomain } from '../analytics/domains';
 import { ActionHistory, dismissReasons, EditControls, ReasonModal, reasonName } from '../analytics/manual-actions';
 import { DetectionPanel, EvidenceCards, formatDecimal, OnStoryBadge, onStoryOdds, riskOdds, topicTitle, trendTitle } from '../analytics/parts';
+import { EngagementCell, EngagementPanel, ScoreBreakdownPanel, TopCommentsPanel } from '../analytics/engagement';
 
 export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
 
@@ -173,7 +174,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
   const t = useT();
   if (!trends.length) return <Empty title={empty?.title ?? 'No matching trends'} description={empty?.description}/>;
   const showDomain = Boolean(topics) && !compact;
-  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>{t('Trend')}</th>{showDomain && <th>{t('Domain')}</th>}<th>{t('Status')}</th><th className="numeric">{t('Trend score')}</th>{!compact && <th>{t('Sources')}</th>}<th className="numeric" title={t('Posts over the whole episode')}>{t('Posts')}</th><th>{t('Updated')}</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>{t('Trend')}</th>{showDomain && <th>{t('Domain')}</th>}<th>{t('Status')}</th><th className="numeric">{t('Trend score')}</th><th className="numeric" title={t('Total interactions (and views) across episode posts')}>{t('Engagement')}</th>{!compact && <th>{t('Sources')}</th>}<th className="numeric" title={t('Posts over the whole episode')}>{t('Posts')}</th><th>{t('Updated')}</th></tr></thead><tbody>
     {trends.map((trend, index) => {
       const activity = trendActivity(trend), topic = topics?.find(tp => tp.id === trend.topic_id);
       return <RecordRow key={trend.id} to={`/admin/trends/${trend.id}`}>
@@ -182,6 +183,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
         {showDomain && <td>{topic ? <DomainBadge topic={topic}/> : <span className="muted">—</span>}</td>}
         <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={trend.analysis}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><strong>{trendScore(trend) === null ? '—' : Math.round(trendScore(trend)!)}</strong></td>
+        <td className="numeric"><EngagementCell engagement={trend.engagement}/></td>
         {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} ${t('posts')}`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}
         <td className="numeric">{number(activity.items)}</td>
         <td className="muted nowrap">{date(trend.updated_at)}</td>
@@ -343,6 +345,9 @@ export function TrendDetailPage() {
       <Panel title={t('Unusual activity across windows')} description={t('How far each window rose above its usual level (z-score); gaps are windows without enough baseline history.')}><TimelineChart data={surpriseSeries} series={[{ key: 'z', label: t('Unusual activity') }]}/><div className="status-timeline">{trend.observations.map(o => <div key={o.at}><Badge value={o.status}/><small>{date(o.at)}</small></div>)}</div></Panel>
       <Panel title={t('Source distribution')} description={t(trend.episode ? 'Posts over the whole episode' : 'Posts in the latest window')}><SourceChart counts={trendActivity(trend).sources}/><div className="panel-note">{t('Collection covers selected channels and keywords, not whole platforms.')}</div></Panel>
     </div>
+    <ScoreBreakdownPanel score={trend.latest_score ?? latest?.score} engagement={trend.engagement}/>
+    <EngagementPanel engagement={trend.engagement} items={data.items} scope="trend"/>
+    <TopCommentsPanel comments={trend.top_comments}/>
     <div className="two-col wide-left">
       <Panel title={t('Analysis')} description={analysis ? `${analysis.model} · ${date(analysis.generated_at)}` : undefined}>{analysis ? <>
         {analysis.sentiment && <div className="sentiment-block">

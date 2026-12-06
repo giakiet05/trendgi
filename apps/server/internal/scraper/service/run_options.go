@@ -67,5 +67,8 @@ func effectiveOptions(ctx context.Context, client PollClient, source model.Sourc
 	decimal(&merged.TargetDelayMaxSeconds, "target_delay_max_seconds")
 	boolean(&merged.DownloadImages, "download_images")
 	boolean(&merged.FetchTranscript, "fetch_transcript")
+	boolean(&merged.FetchComments, "fetch_comments")
+	integer(&merged.CommentsPerTarget, "comments_per_target")
+	integer(&merged.CommentsPerPost, "comments_per_post")
 	return &merged
 }

@@ -33,7 +33,7 @@ export function CollectionOptions({ source, values, defaults, saved, onChange }:
   return <div className="field-group">
     <h3 className="section-label with-icon"><Images size={15}/>{t('Optional content')}<span className="info-tip" title={explanation} aria-label={explanation} role="img"><Info size={13}/></span></h3>
     <div className="form-grid">{fields.map(field => <Field key={field}
-      label={field === 'download_images' ? 'Download images' : 'Fetch video transcripts'}
+      label={field === 'download_images' ? 'Download images' : field === 'fetch_transcript' ? 'Fetch video transcripts' : 'Fetch top comments'}
       hint={overrideHint(saved?.[field], defaults?.[field], flagLabel)}>
       <select value={values[field] ?? ''} onChange={event => onChange({ ...values, [field]: event.target.value })}>
         <option value="">{`${t('Default')} (${t(flagLabel(defaults?.[field]))})`}</option><option value="true">{t('On')}</option><option value="false">{t('Off')}</option>

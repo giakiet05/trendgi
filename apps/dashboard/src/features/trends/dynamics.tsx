@@ -63,7 +63,6 @@ export function SpreadPanel({ dynamics }: { dynamics: TrendDynamics | null | und
       <div><strong>{number(last?.channels)}</strong><span>{t('Channels in the latest window, {count} new', { count: number(last?.new_channels) })}</span></div>
       <div><strong>{percent(dynamics.outside_seed_share)}</strong><span>{t('Posts from channels outside the seed list')}</span></div>
       <div><strong>{percent(dynamics.top_channels_share)}</strong><span>{t('Posts from the 3 largest of {count} channels', { count: number(dynamics.channels) })}</span></div>
-      <div><strong>{t('Not measured')}</strong><span>{t('Engagement change (needs repeated crawls of the same posts)')}</span></div>
     </div>
     <h3 className="subheading">{t('Posts per window')}</h3>
     <ActivityBars data={dynamics.windows.map(w => ({ at: w.start, items: w.posts }))}/>
