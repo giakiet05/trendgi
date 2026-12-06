@@ -72,7 +72,7 @@ export function LoginPage() {
   const t = useT(), error = new URLSearchParams(window.location.search).get('error');
   const message = error ? reasons[error] ?? (error.startsWith('provider_') ? 'Google cancelled the sign-in.' : reasons.failed) : null;
   return <div className="fatal-error">
-    <h1>{t('Sign in to Socitrend')}</h1>
+    <h1>{t('Sign in to Trend Gì Admin')}</h1>
     {message && <Notice>{t(message)}</Notice>}
     <p>{t('Use a Google account an admin has added to the access list. Trend pages stay open without signing in.')}</p>
     <div className="row-actions"><a className="button primary" href={signInHref('/admin')}>{t('Sign in with Google')}</a><a className="text-link" href="/admin">{t('Back to overview')}</a><a className="text-link" href="/privacy">{t('Privacy policy')}</a></div>
