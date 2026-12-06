@@ -59,7 +59,7 @@ func Visible(facts Facts, rules Rules) Decision {
 		return Decision{PlacementPending, "drama_review"}
 	case facts.OpenTrendRisk != nil && *facts.OpenTrendRisk == "HIGH" && rules.HighRisk == HighRiskHide:
 		return Decision{PlacementHidden, "high_risk_auto_hidden"}
-	case facts.OpenTrendRisk != nil && *facts.OpenTrendRisk == "HIGH":
+	case facts.OpenTrendRisk != nil && *facts.OpenTrendRisk == "HIGH" && rules.HighRisk == HighRiskQueue:
 		return Decision{PlacementPending, "high_risk_review"}
 	}
 	return Decision{PlacementRanked, "rules"}

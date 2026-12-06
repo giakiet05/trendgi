@@ -127,8 +127,8 @@ func TestHotRankingAppliesRulesAndRanks(t *testing.T) {
 	for _, entry := range ranking.Entries {
 		names = append(names, entry.Name)
 	}
-	if !slices.Equal(names, []string{"Mưa lớn gây ngập TP.HCM", "Giá vàng nhẫn lập đỉnh"}) {
-		t.Fatalf("ranking = %v; HIGH risk and Drama must wait, the quiet topic stays off", names)
+	if !slices.Equal(names, []string{"Mưa lớn gây ngập TP.HCM", "Giá vàng nhẫn lập đỉnh", "Tai nạn liên hoàn trên cao tốc"}) {
+		t.Fatalf("ranking = %v; Drama must wait, the quiet topic stays off, HIGH risk publishes by default", names)
 	}
 	first := ranking.Entries[0]
 	if *first.Rank != 1 || *first.PreviousRank != 2 || first.Trend == nil || first.Trend.Status != "RISING" || first.Trend.Wave != 2 {
@@ -199,6 +199,7 @@ func TestPinnedTopicLeadsButKeepsRank(t *testing.T) {
 func TestApplyActions(t *testing.T) {
 	ctx := context.Background()
 	store := newFixture()
+	store.rules.HighRisk = HighRiskQueue
 	service := newTestService(t, store)
 	risky, drama, quiet := store.topics[2].ID, store.topics[3].ID, store.topics[4].ID
 
@@ -286,7 +287,7 @@ func TestTopicPage(t *testing.T) {
 	if err != nil || len(quietPage.Waves) != 1 || quietPage.Waves[0].EndedAt == nil {
 		t.Fatalf("archived topic page = %+v, %v", quietPage, err)
 	}
-	for _, short := range []string{"cccc3333", "dddd4444", "ffffffff", "../x"} {
+	for _, short := range []string{"dddd4444", "ffffffff", "../x"} {
 		if _, err := service.Topic(ctx, short); !errors.Is(err, ErrTopicNotFound) {
 			t.Errorf("Topic(%q) = %v, want not found", short, err)
 		}
@@ -304,11 +305,11 @@ func TestArchiveDaySitemapAndStats(t *testing.T) {
 	ctx := context.Background()
 	service := newTestService(t, newFixture())
 	archive, err := service.Archive(ctx, ArchiveFilter{}, 1)
-	if err != nil || archive.Total != 3 || archive.Entries[0].Name != "Mưa lớn gây ngập TP.HCM" {
+	if err != nil || archive.Total != 4 || archive.Entries[0].Name != "Mưa lớn gây ngập TP.HCM" {
 		t.Fatalf("archive featured = %+v, %v", archive, err)
 	}
 	recent, err := service.Archive(ctx, ArchiveFilter{Sort: "recent"}, 1)
-	if err != nil || recent.Total != 3 || recent.Entries[0].Name != "Giá vàng nhẫn lập đỉnh" {
+	if err != nil || recent.Total != 4 || recent.Entries[0].Name != "Tai nạn liên hoàn trên cao tốc" {
 		t.Fatalf("archive recent = %+v, %v", recent, err)
 	}
 	november, err := service.Archive(ctx, ArchiveFilter{Month: "2026-11"}, 1)
@@ -316,7 +317,7 @@ func TestArchiveDaySitemapAndStats(t *testing.T) {
 		t.Fatalf("archive november = %+v, %v", november, err)
 	}
 	activeOnly, err := service.Archive(ctx, ArchiveFilter{Status: "ACTIVE"}, 1)
-	if err != nil || activeOnly.Total != 2 {
+	if err != nil || activeOnly.Total != 3 {
 		t.Fatalf("archive active = %+v, %v", activeOnly, err)
 	}
 	endedOnly, err := service.Archive(ctx, ArchiveFilter{Status: "ENDED"}, 1)
@@ -328,11 +329,11 @@ func TestArchiveDaySitemapAndStats(t *testing.T) {
 		t.Fatalf("archive query = %+v, %v", searched, err)
 	}
 	day, err := service.Day(ctx, time.Date(2026, 12, 5, 0, 0, 0, 0, vietnam), 1)
-	if err != nil || day.Total != 2 {
+	if err != nil || day.Total != 3 {
 		t.Fatalf("day = %+v, %v", day, err)
 	}
 	sitemap, err := service.Sitemap(ctx)
-	if err != nil || len(sitemap) != 3 {
+	if err != nil || len(sitemap) != 4 {
 		t.Fatalf("sitemap = %+v, %v", sitemap, err)
 	}
 	stats, err := service.TodayStats(ctx)
