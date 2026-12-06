@@ -1,11 +1,12 @@
 ---
-/** Archive of every public topic that once trended, newest first; ?thang=yyyy-mm narrows to one month. */
+/** History of every public topic that once trended, newest first, presented as a scannable list. */
 import Base from '../layouts/Base.astro';
-import CardList from '../components/CardList.astro';
 import ErrorState from '../components/ErrorState.astro';
 import type { CardPage } from '../lib/api.ts';
-import { parseMonth, parsePage } from '../lib/routes.ts';
+import { parseMonth, parsePage, topicPath } from '../lib/routes.ts';
 import { api, log, readDevNamespace } from '../lib/server.ts';
+import { domainName, formatCompact, formatShort, statusLabels, statusTones } from '../lib/text.ts';
+import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
 const namespace = readDevNamespace(Astro.cookies);
 const month = parseMonth(Astro.url.searchParams.get('thang'));
@@ -14,19 +15,81 @@ let page: CardPage | null = null;
 try {
   page = await api.archive(month, pageNumber, namespace);
 } catch (error) {
-  log('error', 'archive page data failed', { path: Astro.url.pathname, error: String(error) });
+  log('error', 'history page data failed', { path: Astro.url.pathname, error: String(error) });
   Astro.response.status = 503;
 }
 Astro.response.headers.set('Cache-Control', namespace ? 'no-store' : 'public, s-maxage=600, stale-while-revalidate=1200');
-const heading = month ? `Xu hướng tháng ${month.slice(5)}/${month.slice(0, 4)}` : 'Lưu trữ xu hướng';
+const heading = month ? `Lịch sử tháng ${month.slice(5)}/${month.slice(0, 4)}` : 'Lịch sử xu hướng';
 const base = month ? `/luu-tru?thang=${month}` : '/luu-tru';
+const pageHref = (num: number) => {
+  const url = new URL(base, 'http://local');
+  if (num > 1) url.searchParams.set('trang', String(num)); else url.searchParams.delete('trang');
+  return url.pathname + url.search;
+};
 ---
-<Base title={heading} description="Mọi chủ đề từng nổi lên trên mạng xã hội Việt Nam, kèm diễn biến và số liệu." path={base} current="archive" noindex={pageNumber > 1}>
+<Base title={heading} description="Danh sách mọi chủ đề từng nổi lên trên mạng xã hội Việt Nam, kèm diễn biến và số liệu." path={base} current="archive" noindex={pageNumber > 1}>
   <section class="wrap hero">
     <h1>{heading}</h1>
-    <p class="lead">Các chủ đề từng thành xu hướng, mới nhất trước. Trang của mỗi chủ đề được giữ lại sau khi xu hướng kết thúc.</p>
+    <p class="lead">Các chủ đề từng thành xu hướng, mới nhất trước. Bấm vào từng dòng để xem diễn biến, phân rã điểm và biểu đồ chi tiết.</p>
   </section>
   <div class="wrap" style="padding-top:16px;padding-bottom:32px">
-    {page ? <CardList page={page} baseHref={base} empty="Chưa có chủ đề nào trong khoảng thời gian này."/> : <ErrorState/>}
+    {!page ? <ErrorState/> : page.entries.length === 0 ? (
+      <div class="card empty"><p>Chưa có chủ đề nào trong khoảng thời gian này.</p></div>
+    ) : (
+      <>
+        <section class="card panel">
+          <div class="table-wrap">
+            <table class="leaderboard-table history-table">
+              <thead>
+                <tr>
+                  <th>Chủ đề</th>
+                  <th>Lĩnh vực</th>
+                  <th>Trạng thái</th>
+                  <th class="num">Điểm</th>
+                  <th class="num">Tương tác</th>
+                  <th class="num">Bài viết</th>
+                  <th class="num">Cập nhật</th>
+                </tr>
+              </thead>
+              <tbody>
+                {page.entries.map(topic => {
+                  const dom = domainName(topic.domain);
+                  const eng = topic.engagement;
+                  const present = sourceKeys.filter(src => (topic.sources[src] ?? 0) > 0);
+                  const note = topic.development || topic.summary;
+                  return <tr>
+                    <td class="history-topic-cell">
+                      <a class="lb-title" href={topicPath(topic)}>{topic.name}</a>
+                      {note && <p class="history-note">{note}</p>}
+                      <div class="history-sources">
+                        {present.map(src => <span class="dot" style={`background:${sourcePalette[src]}`} title={sourceLabelsVi[src]}></span>)}
+                      </div>
+                    </td>
+                    <td>{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
+                    <td>{topic.trend ? <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span> : <span class="badge neutral">Đã kết thúc</span>}</td>
+                    <td class="num"><strong>{topic.score != null ? Math.round(topic.score) : '—'}</strong></td>
+                    <td class="num">
+                      {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
+                        <span class="lb-eng">
+                          <strong>{formatCompact(eng.interactions_total)}</strong>
+                          {eng.views_total != null && <small class="muted">{formatCompact(eng.views_total)} xem</small>}
+                        </span>
+                      ) : <span class="muted">—</span>}
+                    </td>
+                    <td class="num">{formatCompact(topic.items)}</td>
+                    <td class="num muted">{formatShort(topic.last_seen_at)}</td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {page.pages > 1 && <nav class="pager" aria-label="Phân trang">
+          {page.page > 1 ? <a class="button" href={pageHref(page.page - 1)} rel="prev">Trang trước</a> : <span></span>}
+          <span class="muted">Trang {page.page}/{page.pages} · {page.total} chủ đề</span>
+          {page.page < page.pages ? <a class="button" href={pageHref(page.page + 1)} rel="next">Trang sau</a> : <span></span>}
+        </nav>}
+      </>
+    )}
   </div>
 </Base>
