@@ -6,6 +6,16 @@
 
 Có một site public read-only tại `trendgi.io.vn` để có người dùng thật và traffic từ search. Admin quản lý được chủ đề nào xuất hiện trên site. Chưa làm kiếm tiền, tài khoản người dùng hay bản tin email.
 
+## Kết quả goal 06/12
+
+Phase 1–4 xong trên nhánh `feat/public-web` (commit local, chưa push). Khác với kế hoạch ban đầu:
+
+- `packages/ui` chỉ gồm token màu và palette nguồn; component React ở lại dashboard vì site public không dùng React, nên không cài `@astrojs/react`.
+- Thêm `GET /api/v1/admin/publication/topics/:id` cho panel trên trang chi tiết topic.
+- Test của `apps/web` dùng `node --test` có sẵn thay cho vitest và Playwright (chưa được duyệt). Kiểm thử giao diện làm bằng tay trên trình duyệt, chạy với server thật và dữ liệu minh họa.
+- Mã lĩnh vực (`NEWS`, `DRAMA`, `ECONOMY`, `TECH`, `ENTERTAINMENT`, `SPORTS`, `LIFESTYLE`) là tạm thời; mục 3.13 chốt mã chính thức thì sửa `apps/web/src/lib/text.ts` và `publication.DomainDrama` theo.
+- Service `web` nằm trong `deploy/compose.dev.yaml` với profile `web`, chưa có trong `compose.yaml` production.
+
 ## Phạm vi goal hiện tại (Kiệt chốt 06/12, Option A)
 
 - **Làm:** phase 1–4 bên dưới.

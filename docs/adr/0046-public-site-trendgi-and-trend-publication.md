@@ -27,8 +27,8 @@ Ba hướng kỹ thuật đã cân nhắc:
 Chọn **B**.
 
 1. **Brand và domain.** Site public mang tên **Trend Gì**, chạy ở `trendgi.io.vn`. Socitrend chỉ là tên hệ thống nội bộ và tên trong khóa luận.
-2. **`apps/web`**: Astro, chế độ SSR với adapter Node, các phần cần tương tác (chart, chia sẻ) làm bằng React island. Không có login. Mọi trang đều render HTML phía server.
-3. **`packages/ui`**: tách token CSS, font và các component nền (Badge, Panel, Button, chart nguồn) ra khỏi `apps/dashboard`. Dashboard import lại từ đây. **Giao diện admin không được đổi**, kiểm chứng bằng screenshot trước và sau khi tách.
+2. **`apps/web`**: Astro, chế độ SSR với adapter Node. Chart vẽ bằng SVG ngay trên server, nên không cần React island; script phía trình duyệt chỉ có nút đổi theme và nút sao chép link. Không có login. Mọi trang đều render HTML phía server.
+3. **`packages/ui`**: tách token màu (gồm màu badge và màu nguồn) và palette nguồn ra khỏi `apps/dashboard`. Dashboard import lại từ đây; component React giữ trong dashboard vì site public không dùng React. **Giao diện admin không được đổi**, kiểm chứng bằng screenshot trước và sau khi tách.
 4. **Đơn vị hiển thị là topic (chủ đề), không phải trend.**
    - Mỗi card và mỗi trang chi tiết là một topic.
    - Trend là trạng thái của topic ("Đang lên", "Đỉnh điểm", "Hạ nhiệt"), hiện bằng badge. Các đợt (wave) và các trend đã kết thúc hiện thành timeline bên trong trang chủ đề.
@@ -73,7 +73,7 @@ Chọn **B**.
 ## Hệ quả
 
 - Admin có thêm trang **Public site** (các tab Pending review, Live, Hidden, Rules) và một panel xuất bản trên trang chi tiết topic.
-- **Thêm dependency** (Kiệt duyệt 06/12): `astro`, `@astrojs/node`, `@astrojs/react`. Đây là framework chính của `apps/web`, chọn vì SEO cần render phía server. Next.js cũng làm được nhưng nặng hơn nhiều so với nhu cầu. Thêm một container Node nhỏ (khoảng 100–150 MB RAM).
+- **Thêm dependency** (Kiệt duyệt 06/12): `astro` 7.4.13 và `@astrojs/node` 11.1.14 (phát hành 18/11/2026, `npm audit` sạch). `@astrojs/react` đã được duyệt nhưng không cần dùng. Đây là framework chính của `apps/web`, chọn vì SEO cần render phía server. Next.js cũng làm được nhưng nặng hơn nhiều so với nhu cầu. Thêm một container Node nhỏ (khoảng 100–150 MB RAM).
 - **Không đụng pipeline:** processor, scraper và Kafka không đổi. Phần cần pipeline (metric "Tăng bất thường" ở 3.12, gán lĩnh vực ở 3.13) làm ở goal sau.
 - **Phụ thuộc mục 3.13:** chưa có `topic.domain` thì site ẩn chip và trang lĩnh vực, và luật Drama chưa có hiệu lực.
 - **Phụ thuộc mục 3.17:** field `development` đang nằm trên `feat/trend-topic-naming`. Chưa merge thì site để trống dòng diễn biến.
