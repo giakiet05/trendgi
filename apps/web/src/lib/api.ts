@@ -6,11 +6,23 @@
 /** Open trend state shown as a badge. */
 export interface TrendBadge { status: string; wave: number }
 
+/** Per-platform observed engagement metrics on the public site; null means unreported (e.g. News). */
+export interface PublicSourceEngagement { posts: number; posts_with_metrics: number; views: number | null; interactions: number | null }
+
+/** Aggregated observed engagement for one public topic (plan v0.9.8). */
+export interface PublicEngagement {
+  views_total: number | null;
+  interactions_total: number | null;
+  posts_total: number;
+  posts_with_metrics: number;
+  by_source: Record<string, PublicSourceEngagement>;
+}
+
 /** One topic in a ranking or list. */
 export interface TopicCard {
   short_id: string; slug: string; name: string; domain: string | null; rank: number | null; previous_rank: number | null;
-  pinned: boolean; items: number; sources: Record<string, number>; trend: TrendBadge | null; development: string | null;
-  summary: string | null; last_seen_at: string;
+  pinned: boolean; items: number; sources: Record<string, number>; engagement?: PublicEngagement | null;
+  trend: TrendBadge | null; development: string | null; summary: string | null; last_seen_at: string;
 }
 
 /** The "Hot nhất" ranking. */

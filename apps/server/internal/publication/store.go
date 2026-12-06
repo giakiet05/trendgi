@@ -139,14 +139,23 @@ type storedTopic struct {
 	DomainOverride *struct {
 		Value string `bson:"value"`
 	} `bson:"domain_override"`
-	Publication *Publication `bson:"publication"`
+	Publication *Publication      `bson:"publication"`
+	Engagement  *PublicEngagement `bson:"engagement"`
 }
 
 // record converts the stored projection.
 func (t storedTopic) record() TopicRecord {
+	var engagement *PublicEngagement
+	if t.Engagement != nil {
+		copied := *t.Engagement
+		if copied.BySource == nil {
+			copied.BySource = map[string]PublicSourceEngagement{}
+		}
+		engagement = &copied
+	}
 	record := TopicRecord{ID: t.ID, Name: t.Name, NameOverride: t.NameOverride, Sources: t.Sources, CreatedAt: t.CreatedAt,
 		LastSeenAt: t.LastSeenAt, Lifecycle: t.Lifecycle, DocumentIDs: t.RepresentativeIDs, Publication: t.Publication,
-		Hidden: len(t.Hidden) > 0}
+		Engagement: engagement, Hidden: len(t.Hidden) > 0}
 	if t.Sources == nil {
 		record.Sources = map[string]int64{}
 	}
@@ -181,7 +190,7 @@ func (t storedTopic) record() TopicRecord {
 var topicProjection = bson.M{"name": 1, "name_override": 1, "created_at": 1, "last_seen_at": 1, "sources": 1, "lifecycle_status": 1,
 	"keywords.term": 1, "representative_document_ids": 1, "analysis.name": 1, "analysis.summary": 1, "analysis.key_points": 1,
 	"analysis.scope": 1, "analysis.flagged": 1, "category_override.value": 1, "hidden": 1, "absorbed_into.topic_id": 1,
-	"analysis.domain": 1, "domain_override.value": 1, "publication": 1}
+	"analysis.domain": 1, "domain_override.value": 1, "publication": 1, "engagement": 1}
 
 // Topics reads live topics not yet archived, plus archived topics that once had a trend (for the archive).
 func (s *MongoStore) Topics(ctx context.Context) ([]TopicRecord, error) {

@@ -196,7 +196,7 @@ func optionalTime(t *time.Time) *string {
 func (e *entry) card() PublicTopicCard {
 	name := e.topic.DisplayName()
 	card := PublicTopicCard{ShortID: ShortID(e.topic.ID), Slug: Slug(name), Name: name, Domain: e.topic.Domain, Pinned: isPinned(e),
-		Items: e.items, Sources: e.topic.Sources, LastSeenAt: timeText(e.topic.LastSeenAt), Summary: e.topic.Summary}
+		Items: e.items, Sources: e.topic.Sources, Engagement: e.topic.Engagement, LastSeenAt: timeText(e.topic.LastSeenAt), Summary: e.topic.Summary}
 	if e.rank != nil {
 		rank := e.rank.Rank
 		card.Rank, card.PreviousRank = &rank, e.rank.PreviousRank

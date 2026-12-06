@@ -344,6 +344,7 @@ var allowedKeys = map[string]bool{
 	"created_at": true, "key_events": true, "entities": true, "sentiment": true, "waves": true, "number": true, "started_at": true,
 	"peak_at": true, "ended_at": true, "volume": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,
 	"url": true, "published_at": true, "interactions": true, "comments": true, "text": true, "likes": true, "related": true, "redirect_to": true, "kind": true, "evaluated_at": true,
+	"engagement": true, "views_total": true, "interactions_total": true, "posts_total": true, "posts_with_metrics": true, "by_source": true, "posts": true, "views": true,
 	"previous_evaluated_at": true, "entries": true, "page": true, "pages": true, "total": true, "date": true, "updated_at": true,
 	// Source keys appear as map keys under "sources".
 	"news": true, "tiktok": true, "youtube": true, "facebook": true, "threads": true,

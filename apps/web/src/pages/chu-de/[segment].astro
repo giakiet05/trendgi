@@ -12,7 +12,7 @@ import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
 import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
 import { api, log, siteOrigin } from '../../lib/server.ts';
 import { domainName, formatCompact, formatDate, formatDateTime, formatNumber, formatShort, rankMovement, sentimentLabels, statusLabels, statusTones } from '../../lib/text.ts';
-import { asSourceKey, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+import { asSourceKey, sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
 const parsed = parseTopicSegment(Astro.params.segment ?? '');
 let topic: TopicPage | null = null, failed = false;
@@ -33,6 +33,7 @@ else Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-wh
 const move = topic ? rankMovement(topic.rank, topic.previous_rank) : null;
 const domain = topic ? domainName(topic.domain) : null;
 const platforms = topic ? Object.values(topic.sources).filter(count => count > 0).length : 0;
+const engagementSources = topic?.engagement ? sourceKeys.filter(key => Boolean(topic.engagement?.by_source?.[key])) : [];
 const path = topic ? topicPath(topic) : Astro.url.pathname;
 ---
 {!topic
@@ -63,6 +64,7 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
           <div class="card kpi"><p class="kpi-label">Hạng Hot nhất</p><p class="kpi-value">{topic.rank !== null ? `#${topic.rank}` : '—'}</p>
             <div class="kpi-note">{move ? (move.tone === 'new' ? 'mới vào bảng' : `${move.text} so với lần trước`) : 'không trong bảng xếp hạng'}</div></div>
           <div class="card kpi"><p class="kpi-label">Bài viết</p><p class="kpi-value">{formatCompact(topic.items)}</p><div class="kpi-note">ở lần cập nhật gần nhất</div></div>
+          <div class="card kpi"><p class="kpi-label">Lượt tương tác</p><p class="kpi-value">{topic.engagement && topic.engagement.posts_with_metrics > 0 && topic.engagement.interactions_total !== null ? formatCompact(topic.engagement.interactions_total) : '—'}</p><div class="kpi-note">{topic.engagement && topic.engagement.views_total !== null ? `${formatCompact(topic.engagement.views_total)} lượt xem` : (topic.engagement && topic.engagement.posts_with_metrics === 0 ? 'báo chí không có chỉ số tương tác' : 'chưa có số liệu')}</div></div>
           <div class="card kpi"><p class="kpi-label">Nền tảng</p><p class="kpi-value">{platforms}<span class="muted">/5</span></p></div>
           <div class="card kpi"><p class="kpi-label">Sắc thái chủ đạo</p><p class="kpi-value" style="font-size:20px">{topic.sentiment ? sentimentLabels[topic.sentiment] ?? '—' : '—'}</p><div class="kpi-note">đánh giá tự động</div></div>
         </div>
@@ -127,6 +129,22 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
         </div>
         <aside class="side">
           <section class="card panel"><h2>Phân bố nền tảng</h2><SourceShares counts={topic.sources}/></section>
+          {topic.engagement && engagementSources.length > 0 && <section class="card panel">
+            <h2>Tương tác theo nền tảng</h2>
+            <div class="eng-list">
+              {engagementSources.map(key => {
+                const row = topic.engagement!.by_source[key]!;
+                return <div class="eng-row">
+                  <span class="eng-source"><span class="dot" style={`background:${sourcePalette[key]}`}></span> {sourceLabelsVi[key]}</span>
+                  <span class="eng-nums">
+                    <strong>{row.interactions !== null ? formatCompact(row.interactions) : '—'}</strong>
+                    <span class="muted">{row.views !== null ? ` · ${formatCompact(row.views)} xem` : ''}</span>
+                  </span>
+                </div>;
+              })}
+            </div>
+            <p class="note">Lượt xem TikTok thường cao hơn nhiều bậc so với các nền tảng khác; hãy so sánh riêng từng nền tảng. Báo chí không có số liệu tương tác.</p>
+          </section>}
           {topic.entities.length > 0 && <section class="card panel"><h2>Liên quan đến</h2><div class="chip-list">{topic.entities.map(entity => <span class="tag">{entity}</span>)}</div></section>}
           {topic.related.length > 0 && <section class="card panel"><h2>Chủ đề liên quan</h2><div class="related">{topic.related.map(link => <a href={topicPath(link)}>{link.name}</a>)}</div></section>}
         </aside>

@@ -9,6 +9,23 @@ type PublicTrendBadge struct {
 	Wave   int64  `json:"wave"`
 }
 
+// PublicSourceEngagement aggregates observed engagement metrics for one platform on the public site (plan v0.9.8).
+type PublicSourceEngagement struct {
+	Posts            int64  `json:"posts" bson:"posts"`
+	PostsWithMetrics int64  `json:"posts_with_metrics" bson:"posts_with_metrics"`
+	Views            *int64 `json:"views" bson:"views"`
+	Interactions     *int64 `json:"interactions" bson:"interactions"`
+}
+
+// PublicEngagement aggregates observed engagement totals and per-platform breakdown for a public topic.
+type PublicEngagement struct {
+	ViewsTotal        *int64                            `json:"views_total" bson:"views_total"`
+	InteractionsTotal *int64                            `json:"interactions_total" bson:"interactions_total"`
+	PostsTotal        int64                             `json:"posts_total" bson:"posts_total"`
+	PostsWithMetrics  int64                             `json:"posts_with_metrics" bson:"posts_with_metrics"`
+	BySource          map[string]PublicSourceEngagement `json:"by_source" bson:"by_source"`
+}
+
 // PublicTopicCard is one topic in a ranking or list.
 type PublicTopicCard struct {
 	ShortID      string            `json:"short_id"`
@@ -20,6 +37,7 @@ type PublicTopicCard struct {
 	Pinned       bool              `json:"pinned"`
 	Items        int64             `json:"items"`
 	Sources      map[string]int64  `json:"sources"`
+	Engagement   *PublicEngagement `json:"engagement"`
 	Trend        *PublicTrendBadge `json:"trend"`
 	Development  *string           `json:"development"`
 	Summary      *string           `json:"summary"`

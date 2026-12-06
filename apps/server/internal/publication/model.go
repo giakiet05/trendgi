@@ -140,6 +140,7 @@ type TopicRecord struct {
 	Lifecycle   *string
 	DocumentIDs []string
 	Publication *Publication
+	Engagement  *PublicEngagement
 }
 
 // DisplayName is the topic name admins see: manual override, then the LLM name, then the keyword name.
