@@ -190,6 +190,25 @@ type storedTrend struct {
 	LatestScore *TrendScore `bson:"latest_score"`
 	// Episode is written by EVALUATE_TRENDS since 01/12/2026; absent on older trends.
 	Episode *TrendEpisode `bson:"episode"`
+	// StoryEvents is written by ANALYZE_TRENDS since plan v0.9.1 3.18; absent on older trends.
+	StoryEvents []storedStoryEvent `bson:"story_events"`
+}
+
+// storedStoryEvent is one element of a trend's `story_events` array as the Processor writes it.
+type storedStoryEvent struct {
+	Date           *string   `bson:"date"`
+	Text           string    `bson:"text"`
+	FirstSeenRunID string    `bson:"first_seen_run_id"`
+	FirstSeenAt    time.Time `bson:"first_seen_at"`
+}
+
+// storyEvents converts stored story events, keeping their order; never nil, so the JSON is always an array.
+func storyEvents(stored []storedStoryEvent) []StoryEvent {
+	events := make([]StoryEvent, 0, len(stored))
+	for _, event := range stored {
+		events = append(events, StoryEvent{Date: event.Date, Text: event.Text, FirstSeenRunID: event.FirstSeenRunID, FirstSeenAt: format(event.FirstSeenAt)})
+	}
+	return events
 }
 
 // storedTrendWave is one element of a trend's `waves` array as the Processor writes it.
@@ -340,7 +359,7 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
 			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
 			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label),
-			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore, Episode: trend.Episode})
+			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore, Episode: trend.Episode, StoryEvents: storyEvents(trend.StoryEvents)})
 	}
 	if !latest.IsZero() {
 		value := format(latest)

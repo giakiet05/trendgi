@@ -300,6 +300,20 @@ type Trend struct {
 	Label *TrendLabel `json:"label"`
 	// TopicAtOpen is the topic as it was when the trend opened (plan v0.7 T3); null on older trends.
 	TopicAtOpen *TopicAtOpen `json:"topic_at_open"`
+	// StoryEvents is the trend's merged development timeline, oldest first (plan v0.9.1 3.18); empty on older trends.
+	StoryEvents []StoryEvent `json:"story_events"`
+}
+
+// StoryEvent is one development of a trend's story, recorded once by the analysis that first saw it.
+type StoryEvent struct {
+	// Date is the day the development happened (YYYY-MM-DD) per the evidence posts; null when they do not say.
+	Date *string `json:"date"`
+	// Text is one Vietnamese sentence describing the development.
+	Text string `json:"text"`
+	// FirstSeenRunID is the run whose analysis recorded the event.
+	FirstSeenRunID string `json:"first_seen_run_id"`
+	// FirstSeenAt is the evaluation time of that run (RFC 3339).
+	FirstSeenAt string `json:"first_seen_at"`
 }
 
 // TopicAtOpen is the snapshot of a trend's topic at opening: topics keep changing name and scope as

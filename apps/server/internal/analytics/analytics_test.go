@@ -203,7 +203,9 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 			"on_story":               "DRIFTED",
 			"on_story_probabilities": bson.M{"ON_STORY": 0.15, "DRIFTED": 0.7, "ABSORBED": 0.15},
 			"recommendations":        bson.A{"Theo dõi diễn biến thị trường."}, "model": "gpt-6-luna", "generated_at": t2},
-		"topic_at_open": bson.M{"name": "Giá vàng tăng", "summary": nil, "scope": "EVENT"}},
+		"topic_at_open": bson.M{"name": "Giá vàng tăng", "summary": nil, "scope": "EVENT"},
+		"story_events": bson.A{bson.M{"date": "2026-11-04", "text": "Giá SJC vượt 150 triệu.", "first_seen_run_id": "run-1", "first_seen_at": t1},
+			bson.M{"date": nil, "text": "Ngân hàng tăng bán vàng.", "first_seen_run_id": "run-2", "first_seen_at": t2}}},
 		// trend-b is a lifecycle v2 trend in its second wave; trend-a predates v2 and has no wave fields.
 		bson.M{"_id": "trend-b", "topic_id": "topic-b", "title": "có, mình", "status": "RISING", "created_at": t1, "updated_at": t1,
 			"evidence_document_ids": bson.A{}, "analysis": nil, "wave": int32(2), "share_24h": 0.031,
@@ -302,9 +304,16 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if open := trend.TopicAtOpen; open == nil || *open.Name != "Giá vàng tăng" || open.Summary != nil || *open.Scope != "EVENT" {
 		t.Fatalf("topic_at_open = %+v", trend.TopicAtOpen)
 	}
+	if events := trend.StoryEvents; len(events) != 2 || *events[0].Date != "2026-11-04" || events[0].FirstSeenRunID != "run-1" ||
+		events[0].FirstSeenAt != "2026-11-04T12:00:00Z" || events[1].Date != nil || events[1].Text != "Ngân hàng tăng bán vàng." {
+		t.Fatalf("story_events = %+v", trend.StoryEvents)
+	}
 	v2 := snapshot.Trends[1]
 	if v2.TopicAtOpen != nil {
 		t.Fatalf("a trend opened before v0.7 has no topic_at_open: %+v", v2.TopicAtOpen)
+	}
+	if v2.StoryEvents == nil || len(v2.StoryEvents) != 0 {
+		t.Fatalf("a trend without story events reads as an empty list: %+v", v2.StoryEvents)
 	}
 	// The analysis history lists one topic's analyses oldest first, with the time formatted.
 	insert("topic_analyses",
