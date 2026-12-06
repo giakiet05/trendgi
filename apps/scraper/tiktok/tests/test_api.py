@@ -253,24 +253,20 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LifespanTests(unittest.IsolatedAsyncioTestCase):
-    """Verify the API owns one retained browser for its entire lifespan."""
+    """Verify the API manages lazy browser startup and Kafka shutdown cleanly."""
 
     async def test_startup_and_shutdown_own_browser_and_kafka_lifecycles(self) -> None:
-        """Launch Chromium without navigation and close it only during API shutdown."""
+        """Keep Chromium closed while idle at startup and close Kafka during API shutdown."""
 
         # The app reads its settings from the environment; keep its profile and reports out of /app.
         scratch_env = {"TIKTOK_SESSION_DIR": f"{_scratch.name}/session", "TIKTOK_REPORT_ROOT": f"{_scratch.name}/reports"}
         with patch.dict(os.environ, scratch_env), patch("tiktok_scraper.api.app.KafkaPublisher") as publisher, \
                 patch("tiktok_scraper.browser.sync_playwright") as browser:
             publisher.return_value.is_ready.return_value = True
-            context = browser.return_value.start.return_value.chromium.launch_persistent_context.return_value
-            context.pages[0].is_closed.return_value = False
             async with app.router.lifespan_context(app):
                 code, _body = await request("GET", "/readyz")
                 self.assertEqual(code, 200)
-                browser.return_value.start.return_value.chromium.launch_persistent_context.assert_called_once()
-                context.close.assert_not_called()
-            context.close.assert_called_once()
+                browser.return_value.start.return_value.chromium.launch_persistent_context.assert_not_called()
             publisher.return_value.close.assert_called_once()
             del app.state.runtime
 

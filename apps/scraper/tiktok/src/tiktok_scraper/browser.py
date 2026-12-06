@@ -1,6 +1,7 @@
 """Manage persistent browsers, automated CAPTCHA solving and bounded human recovery."""
 
 import fcntl
+import gc
 import logging
 import re
 import threading
@@ -289,12 +290,10 @@ class PersistentBrowserRuntime:
         self._owner_thread_id: int | None = None
 
     def start(self) -> None:
-        """Launch Chromium on its owner thread and retain the profile lock."""
+        """Mark the runtime ready; Chromium launches lazily on each run() to avoid idle RAM bloat."""
 
         if self._closed:
             raise RuntimeError("TikTok browser runtime is closed")
-        budget = Deadline.after(self._settings.browser_timeout_seconds)
-        self._executor.submit(self._ensure_started, budget).result()
 
     def run(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
         """Execute one poll operation on the persistent context's owner thread."""
@@ -335,9 +334,11 @@ class PersistentBrowserRuntime:
         if self._page is not None:
             try:
                 if not self._page.is_closed():
+                    # A crashed renderer still reports is_closed() == False; probe JS execution.
+                    self._page.evaluate("1")
                     return
-            except PlaywrightError:
-                pass
+            except PlaywrightError as failure:
+                log_failure(failure, source="tiktok", stage="launch", page=self._page)
         self._close_resources()
         self._settings.session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         lock_file = (self._settings.session_dir / ".scraper.lock").open("a")
@@ -364,15 +365,22 @@ class PersistentBrowserRuntime:
             raise BrowserError("TikTok persistent browser could not start") from None
 
     def _execute(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
-        """Run an operation and recycle only a browser that has actually disconnected."""
+        """Launch Chromium for one operation and release it afterwards unless a challenge needs manual action."""
 
         self._ensure_started(budget)
+        keep_open = False
         try:
             return operation(self._page)
+        except ChallengeRequiredError:
+            keep_open = True
+            raise
         except PlaywrightError as failure:
             log_failure(failure, source="tiktok", stage="collection", page=self._page)
-            self._close_resources()
             raise BrowserError("TikTok browser disconnected during collection") from None
+        finally:
+            if not keep_open:
+                self._close_resources()
+                gc.collect()
 
     def _close_resources(self) -> None:
         """Best-effort close owned resources while always releasing the filesystem lock."""
