@@ -90,7 +90,7 @@ services:
   dashboard:
     build:
       context: ../..
-      dockerfile: apps/dashboard/Dockerfile
+      dockerfile: apps/admin-web/Dockerfile
     environment:
       APP_DATA_MODE: hybrid
       API_UPSTREAM: http://server:8080

@@ -1,13 +1,13 @@
-# Build context is the repository root: the dashboard imports packages/ui (ADR-0046).
-# Dockerfile.dockerignore keeps the context to apps/dashboard and packages/ui.
+# Build context is the repository root: the admin web imports packages/ui (ADR-0046).
+# Dockerfile.dockerignore keeps the context to apps/admin-web and packages/ui.
 FROM node:22-bookworm-slim AS dependencies
-WORKDIR /repo/apps/dashboard
-COPY apps/dashboard/package.json apps/dashboard/package-lock.json ./
+WORKDIR /repo/apps/admin-web
+COPY apps/admin-web/package.json apps/admin-web/package-lock.json ./
 RUN npm ci --ignore-scripts --no-fund
 
 FROM dependencies AS source
 COPY packages/ui /repo/packages/ui
-COPY apps/dashboard ./
+COPY apps/admin-web ./
 
 FROM source AS test
 CMD ["sh", "-c", "npm run typecheck && npm run lint && npm test"]
@@ -17,8 +17,8 @@ RUN npm run build
 
 FROM nginx:stable-alpine AS production
 WORKDIR /app
-COPY --from=builder /repo/apps/dashboard/dist /usr/share/nginx/html
-COPY apps/dashboard/nginx.conf.template apps/dashboard/start.sh ./
+COPY --from=builder /repo/apps/admin-web/dist /usr/share/nginx/html
+COPY apps/admin-web/nginx.conf.template apps/admin-web/start.sh ./
 RUN chmod 755 /app/start.sh
 ENV APP_DATA_MODE=hybrid
 ENV API_UPSTREAM=http://server:8080
