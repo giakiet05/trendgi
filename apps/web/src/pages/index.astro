@@ -1,0 +1,72 @@
+---
+/**
+ * Home: the "Hot nhất" ranking, filterable by source (?nen-tang=) and, once plan 3.13 ships, by domain chips.
+ * The "Tăng bất thường" tab appears when plan 3.12 provides its metric.
+ */
+import Base from '../layouts/Base.astro';
+import TopicCard from '../components/TopicCard.astro';
+import SourceShares from '../components/SourceShares.astro';
+import ErrorState from '../components/ErrorState.astro';
+import type { Ranking, SourceStats } from '../lib/api.ts';
+import { api, domainsEnabled, log } from '../lib/server.ts';
+import { domains, formatDateTime, formatLongDate } from '../lib/text.ts';
+import { asSourceKey, sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+
+const source = asSourceKey(Astro.url.searchParams.get('nen-tang'));
+let ranking: Ranking | null = null, stats: SourceStats | null = null;
+try {
+  [ranking, stats] = await Promise.all([api.hotRanking(source, null), api.todayStats()]);
+} catch (error) {
+  log('error', 'home page data failed', { path: Astro.url.pathname, error: String(error) });
+  Astro.response.status = 503;
+}
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+const [first, ...rest] = ranking?.entries ?? [];
+const updated = ranking?.evaluated_at ?? null;
+const filterHref = (key: string | null) => key ? `/?nen-tang=${key}` : '/';
+---
+<Base path="/" current="home" noindex={source !== null}>
+  <section class="wrap hero">
+    <p class="eyebrow">{updated ? `${formatLongDate(updated)} · cập nhật ${formatDateTime(updated).split(',')[0]}` : 'Xu hướng mạng xã hội Việt Nam'}</p>
+    <h1>Mạng xã hội Việt Nam đang bàn tán gì hôm nay?</h1>
+    <p class="lead">Tự động phát hiện từ TikTok, YouTube, Facebook, Threads và báo chí. Cập nhật mỗi 6 giờ, không cần nhập từ khóa.</p>
+    <nav class="chips" aria-label="Lọc theo nền tảng">
+      <a class="chip" href={filterHref(null)} aria-current={source === null ? 'true' : undefined}>Tất cả</a>
+      {sourceKeys.map(key => (
+        <a class="chip" href={filterHref(key)} aria-current={source === key ? 'true' : undefined}><span class="dot" style={`background:${sourcePalette[key]}`}></span>{sourceLabelsVi[key]}</a>
+      ))}
+    </nav>
+    {domainsEnabled && <nav class="chips" aria-label="Lọc theo lĩnh vực">
+      {domains.map(domain => <a class="chip" href={`/linh-vuc/${domain.slug}`}>{domain.name}</a>)}
+    </nav>}
+  </section>
+
+  <div class="wrap layout">
+    <div class="main">
+      <div class="section-head">
+        <nav class="tabs" aria-label="Bảng xếp hạng"><a class="tab" href="/" aria-current="page">Hot nhất</a></nav>
+        <span class="muted">Theo số bài ở lần cập nhật gần nhất · hạng so với lần trước</span>
+      </div>
+      {ranking === null ? <ErrorState/> : first === undefined
+        ? <div class="card empty"><h2>Chưa có chủ đề nào</h2><p>Hãy quay lại sau lần cập nhật tới.</p></div>
+        : <>
+          <TopicCard topic={first} featured/>
+          {rest.length > 0 && <>
+            <h2 class="sr-only">Các chủ đề tiếp theo</h2>
+            <div class="grid">{rest.map(topic => <TopicCard topic={topic}/>)}</div>
+          </>}
+        </>}
+    </div>
+    <aside class="side">
+      <section class="card panel">
+        <h2>Hôm nay theo nền tảng</h2>
+        {stats ? <SourceShares counts={stats.sources}/> : <p class="muted">Chưa có số liệu.</p>}
+        <p class="note">Số bài hệ thống thu thập trong ngày, không phải toàn bộ bài trên mỗi nền tảng.</p>
+      </section>
+      <section class="card panel">
+        <h2>Xem lại các ngày trước</h2>
+        <p class="muted">Mọi chủ đề đã từng nổi lên đều được lưu lại trong <a href="/luu-tru">trang lưu trữ</a>.</p>
+      </section>
+    </aside>
+  </div>
+</Base>

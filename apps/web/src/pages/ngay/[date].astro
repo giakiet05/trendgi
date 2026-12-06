@@ -1,0 +1,35 @@
+---
+/** Topics whose trend was active on one Vietnam calendar day: `/ngay/dd-mm-yyyy`. */
+import Base from '../../layouts/Base.astro';
+import CardList from '../../components/CardList.astro';
+import ErrorState from '../../components/ErrorState.astro';
+import type { CardPage } from '../../lib/api.ts';
+import { parseDaySegment, parsePage } from '../../lib/routes.ts';
+import { api, log } from '../../lib/server.ts';
+
+const segment = Astro.params.date ?? '';
+const date = parseDaySegment(segment);
+const pageNumber = parsePage(Astro.url.searchParams.get('trang'));
+let page: CardPage | null = null, failed = false;
+if (date) {
+  try {
+    page = await api.day(date, pageNumber);
+  } catch (error) {
+    failed = true;
+    log('error', 'day page data failed', { path: Astro.url.pathname, error: String(error) });
+  }
+}
+Astro.response.status = failed ? 503 : date ? 200 : 404;
+if (page) Astro.response.headers.set('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=1200');
+const label = date ? `${date.slice(8)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : '';
+const path = `/ngay/${segment}`;
+---
+<Base title={date ? `Xu hướng ngày ${label}` : 'Không tìm thấy trang'} description={`Mạng xã hội Việt Nam bàn tán gì ngày ${label}: các chủ đề nổi bật, diễn biến và số liệu.`} path={path} noindex={!page || page.total === 0 || pageNumber > 1}>
+  <section class="wrap hero">
+    <h1>{date ? `Ngày ${label} mạng xã hội bàn tán gì?` : 'Không tìm thấy trang'}</h1>
+    {date && <p class="lead">Các chủ đề có xu hướng hoạt động trong ngày, nhiều bài viết nhất trước.</p>}
+  </section>
+  <div class="wrap" style="padding-top:16px;padding-bottom:32px">
+    {failed ? <ErrorState/> : page ? <CardList page={page} baseHref={path} empty="Không có xu hướng nào được ghi nhận trong ngày này."/> : <div class="card empty"><p>Ngày không hợp lệ. <a href="/">Về trang chủ</a></p></div>}
+  </div>
+</Base>

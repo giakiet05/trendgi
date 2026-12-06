@@ -1,0 +1,23 @@
+---
+/** A paginated grid of topic cards with previous and next links that keep the other query values. */
+import TopicCard from './TopicCard.astro';
+import type { CardPage } from '../lib/api.ts';
+
+interface Props { page: CardPage; baseHref: string; pageParam?: string; empty: string }
+const { page, baseHref, pageParam = 'trang', empty } = Astro.props;
+const href = (number: number) => {
+  const url = new URL(baseHref, 'http://local');
+  if (number > 1) url.searchParams.set(pageParam, String(number)); else url.searchParams.delete(pageParam);
+  return url.pathname + url.search;
+};
+---
+{page.entries.length === 0
+  ? <div class="card empty"><p>{empty}</p></div>
+  : <>
+    <div class="grid">{page.entries.map(topic => <TopicCard topic={topic} showRank={false}/>)}</div>
+    {page.pages > 1 && <nav class="pager" aria-label="Phân trang">
+      {page.page > 1 ? <a class="button" href={href(page.page - 1)} rel="prev">Trang trước</a> : <span></span>}
+      <span class="muted">Trang {page.page}/{page.pages} · {page.total} chủ đề</span>
+      {page.page < page.pages ? <a class="button" href={href(page.page + 1)} rel="next">Trang sau</a> : <span></span>}
+    </nav>}
+  </>}

@@ -1,0 +1,31 @@
+---
+/** Archive of every public topic that once trended, newest first; ?thang=yyyy-mm narrows to one month. */
+import Base from '../layouts/Base.astro';
+import CardList from '../components/CardList.astro';
+import ErrorState from '../components/ErrorState.astro';
+import type { CardPage } from '../lib/api.ts';
+import { parseMonth, parsePage } from '../lib/routes.ts';
+import { api, log } from '../lib/server.ts';
+
+const month = parseMonth(Astro.url.searchParams.get('thang'));
+const pageNumber = parsePage(Astro.url.searchParams.get('trang'));
+let page: CardPage | null = null;
+try {
+  page = await api.archive(month, pageNumber);
+} catch (error) {
+  log('error', 'archive page data failed', { path: Astro.url.pathname, error: String(error) });
+  Astro.response.status = 503;
+}
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=1200');
+const heading = month ? `Xu hướng tháng ${month.slice(5)}/${month.slice(0, 4)}` : 'Lưu trữ xu hướng';
+const base = month ? `/luu-tru?thang=${month}` : '/luu-tru';
+---
+<Base title={heading} description="Mọi chủ đề từng nổi lên trên mạng xã hội Việt Nam, kèm diễn biến và số liệu." path={base} current="archive" noindex={pageNumber > 1}>
+  <section class="wrap hero">
+    <h1>{heading}</h1>
+    <p class="lead">Các chủ đề từng thành xu hướng, mới nhất trước. Trang của mỗi chủ đề được giữ lại sau khi xu hướng kết thúc.</p>
+  </section>
+  <div class="wrap" style="padding-top:16px;padding-bottom:32px">
+    {page ? <CardList page={page} baseHref={base} empty="Chưa có chủ đề nào trong khoảng thời gian này."/> : <ErrorState/>}
+  </div>
+</Base>
