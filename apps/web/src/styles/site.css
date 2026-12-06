@@ -128,3 +128,30 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 .site-footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .site-footer nav { display: flex; gap: 16px; flex-wrap: wrap; }
 .site-footer a { color: var(--text-secondary); }
+
+/* Per-platform engagement breakdown on public topic detail (plan v0.9.8). */
+.eng-list {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  margin-bottom:10px;
+}
+
+.eng-row {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:8px;
+  font-size:14px;
+}
+
+.eng-source {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+.eng-nums {
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}

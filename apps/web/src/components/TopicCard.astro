@@ -28,6 +28,9 @@ const Heading = featured ? 'h2' : 'h3';
     <span class="sources">
       {present.map(source => <span class="dot" style={`background:${sourcePalette[source]}`} title={sourceLabelsVi[source]}></span>)}
       <span>{formatCompact(topic.items)} bài</span>
+      {topic.engagement && topic.engagement.posts_with_metrics > 0 && topic.engagement.interactions_total !== null && (
+        <span title={`${topic.engagement.interactions_total.toLocaleString('vi-VN')} lượt tương tác`}>· {formatCompact(topic.engagement.interactions_total)} tương tác</span>
+      )}
     </span>
     <span>cập nhật {formatShort(topic.last_seen_at)}</span>
   </div>
