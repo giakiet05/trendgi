@@ -1,48 +1,123 @@
 ---
 /**
- * Home: the "Hot nhất" ranking, filterable by source (?nen-tang=) and, once plan 3.13 ships, by domain chips.
- * The "Tăng bất thường" tab appears when plan 3.12 provides its metric.
+ * Home / Overview: KPI summary, Trend Leaderboard (with TrendScore & engagement), featured/grid topic cards,
+ * and today's platform distribution.
  */
 import Base from '../layouts/Base.astro';
 import TopicCard from '../components/TopicCard.astro';
 import SourceShares from '../components/SourceShares.astro';
 import ErrorState from '../components/ErrorState.astro';
 import type { Ranking, SourceStats } from '../lib/api.ts';
-import { api, domainsEnabled, log } from '../lib/server.ts';
-import { domains, formatDateTime, formatLongDate } from '../lib/text.ts';
-import { asSourceKey, sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+import { topicPath } from '../lib/routes.ts';
+import { api, domainsEnabled, log, readDevNamespace } from '../lib/server.ts';
+import { domainName, domains, formatCompact, formatDateTime, formatLongDate, statusLabels, statusTones } from '../lib/text.ts';
 
-const source = asSourceKey(Astro.url.searchParams.get('nen-tang'));
+const namespace = readDevNamespace(Astro.cookies);
 let ranking: Ranking | null = null, stats: SourceStats | null = null;
 try {
-  [ranking, stats] = await Promise.all([api.hotRanking(source, null), api.todayStats()]);
+  [ranking, stats] = await Promise.all([api.hotRanking(null, null, namespace), api.todayStats(namespace)]);
 } catch (error) {
   log('error', 'home page data failed', { path: Astro.url.pathname, error: String(error) });
   Astro.response.status = 503;
 }
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-const [first, ...rest] = ranking?.entries ?? [];
+Astro.response.headers.set('Cache-Control', namespace ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600');
+const entries = ranking?.entries ?? [];
+const [first, ...rest] = entries;
 const updated = ranking?.evaluated_at ?? null;
-const filterHref = (key: string | null) => key ? `/?nen-tang=${key}` : '/';
+const risingCount = entries.filter(e => e.trend?.status === 'RISING').length;
+const totalPosts = entries.reduce((sum, e) => sum + e.items, 0);
+const totalInteractions = entries.reduce((sum, e) => sum + (e.engagement?.interactions_total ?? 0), 0);
+const totalViews = entries.reduce((sum, e) => sum + (e.engagement?.views_total ?? 0), 0);
+const hasInteractions = entries.some(e => (e.engagement?.posts_with_metrics ?? 0) > 0 && e.engagement?.interactions_total != null);
+const leaderboard = [...entries]
+  .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.items - a.items)
+  .slice(0, 10);
 ---
-<Base path="/" current="home" noindex={source !== null}>
+<Base path="/" current="home">
   <section class="wrap hero">
     <p class="eyebrow">{updated ? `${formatLongDate(updated)} · cập nhật ${formatDateTime(updated).split(',')[0]}` : 'Xu hướng mạng xã hội Việt Nam'}</p>
     <h1>Mạng xã hội Việt Nam đang bàn tán gì hôm nay?</h1>
     <p class="lead">Tự động phát hiện từ TikTok, YouTube, Facebook, Threads và báo chí. Cập nhật mỗi 6 giờ, không cần nhập từ khóa.</p>
-    <nav class="chips" aria-label="Lọc theo nền tảng">
-      <a class="chip" href={filterHref(null)} aria-current={source === null ? 'true' : undefined}>Tất cả</a>
-      {sourceKeys.map(key => (
-        <a class="chip" href={filterHref(key)} aria-current={source === key ? 'true' : undefined}><span class="dot" style={`background:${sourcePalette[key]}`}></span>{sourceLabelsVi[key]}</a>
-      ))}
-    </nav>
     {domainsEnabled && <nav class="chips" aria-label="Lọc theo lĩnh vực">
       {domains.map(domain => <a class="chip" href={`/linh-vuc/${domain.slug}`}>{domain.name}</a>)}
     </nav>}
   </section>
 
+  {ranking !== null && (
+    <div class="wrap">
+      <div class="kpis overview-kpis">
+        <div class="card kpi">
+          <p class="kpi-label">Xu hướng đang mở</p>
+          <p class="kpi-value">{formatCompact(entries.length)}</p>
+          <div class="kpi-note">chủ đề đang thu hút chú ý</div>
+        </div>
+        <div class="card kpi">
+          <p class="kpi-label">Đang lên mạnh</p>
+          <p class="kpi-value">{formatCompact(risingCount)}</p>
+          <div class="kpi-note">trạng thái Đang lên (RISING)</div>
+        </div>
+        <div class="card kpi">
+          <p class="kpi-label">Tổng bài viết</p>
+          <p class="kpi-value">{formatCompact(totalPosts)}</p>
+          <div class="kpi-note">trong các xu hướng đang mở</div>
+        </div>
+        <div class="card kpi">
+          <p class="kpi-label">Tổng tương tác</p>
+          <p class="kpi-value">{hasInteractions ? formatCompact(totalInteractions) : '—'}</p>
+          <div class="kpi-note">{totalViews > 0 ? `${formatCompact(totalViews)} lượt xem` : 'thích, bình luận, chia sẻ'}</div>
+        </div>
+      </div>
+    </div>
+  )}
+
   <div class="wrap layout">
     <div class="main">
+      {leaderboard.length > 0 && (
+        <section class="card panel" style="margin-bottom:20px">
+          <div class="section-head" style="margin-bottom:10px">
+            <h2 style="margin:0">Bảng xếp hạng TrendScore</h2>
+            <span class="muted">Xếp theo điểm TrendScore (bùng nổ, vận tốc, lan tỏa, độ phủ nền tảng và tương tác)</span>
+          </div>
+          <div class="table-wrap">
+            <table class="leaderboard-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Chủ đề</th>
+                  <th>Lĩnh vực</th>
+                  <th>Trạng thái</th>
+                  <th class="num">Điểm</th>
+                  <th class="num">Tương tác</th>
+                  <th class="num">Bài viết</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leaderboard.map((item, idx) => {
+                  const dom = domainName(item.domain);
+                  const eng = item.engagement;
+                  return <tr>
+                    <td class="muted num">{String(idx + 1).padStart(2, '0')}</td>
+                    <td><a class="lb-title" href={topicPath(item)}>{item.name}</a></td>
+                    <td>{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
+                    <td>{item.trend ? <span class:list={['badge', statusTones[item.trend.status] ?? 'neutral']}>{statusLabels[item.trend.status] ?? item.trend.status}</span> : <span class="muted">—</span>}</td>
+                    <td class="num"><strong>{item.score != null ? Math.round(item.score) : '—'}</strong></td>
+                    <td class="num">
+                      {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
+                        <span class="lb-eng">
+                          <strong>{formatCompact(eng.interactions_total)}</strong>
+                          {eng.views_total != null && <small class="muted">{formatCompact(eng.views_total)} xem</small>}
+                        </span>
+                      ) : <span class="muted">—</span>}
+                    </td>
+                    <td class="num">{formatCompact(item.items)}</td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <div class="section-head">
         <nav class="tabs" aria-label="Bảng xếp hạng"><a class="tab" href="/" aria-current="page">Hot nhất</a></nav>
         <span class="muted">Các chủ đề đang là xu hướng, xếp theo số bài ở lần cập nhật gần nhất · hạng so với lần trước</span>

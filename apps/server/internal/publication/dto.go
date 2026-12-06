@@ -26,6 +26,82 @@ type PublicEngagement struct {
 	BySource          map[string]PublicSourceEngagement `json:"by_source" bson:"by_source"`
 }
 
+// PublicScoreWeights records the TrendScore component weights used during evaluation.
+type PublicScoreWeights struct {
+	Burst      *float64 `json:"burst" bson:"burst"`
+	Velocity   *float64 `json:"velocity" bson:"velocity"`
+	Spread     *float64 `json:"spread" bson:"spread"`
+	Coverage   *float64 `json:"coverage" bson:"coverage"`
+	Engagement *float64 `json:"engagement" bson:"engagement"`
+}
+
+// PublicTrendScore is the 0-100 TrendScore and its five 0-1 components (B, V, S, C, E).
+type PublicTrendScore struct {
+	Score      *float64            `json:"score" bson:"score"`
+	Burst      *float64            `json:"burst" bson:"burst"`
+	Velocity   *float64            `json:"velocity" bson:"velocity"`
+	Spread     *float64            `json:"spread" bson:"spread"`
+	Coverage   *float64            `json:"coverage" bson:"coverage"`
+	Engagement *float64            `json:"engagement" bson:"engagement"`
+	Weights    *PublicScoreWeights `json:"weights,omitempty" bson:"weights"`
+}
+
+// PublicSentiment holds the sentiment probability distribution across positive, neutral and negative classes.
+type PublicSentiment struct {
+	Positive float64 `json:"positive" bson:"positive"`
+	Neutral  float64 `json:"neutral" bson:"neutral"`
+	Negative float64 `json:"negative" bson:"negative"`
+}
+
+// PublicAudienceGuidance holds one audience's stance, probabilities, rationale and concrete actions.
+type PublicAudienceGuidance struct {
+	Stance        *string            `json:"stance" bson:"stance"`
+	Probabilities map[string]float64 `json:"probabilities" bson:"probabilities"`
+	Rationale     *string            `json:"rationale" bson:"rationale"`
+	Actions       []string           `json:"actions" bson:"actions"`
+}
+
+// PublicGuidance separates Marketing and Social Management actionable guidance.
+type PublicGuidance struct {
+	Marketing        *PublicAudienceGuidance `json:"marketing" bson:"marketing"`
+	SocialManagement *PublicAudienceGuidance `json:"social_management" bson:"social_management"`
+}
+
+// PublicDynamicsWindow is one 6-hour activity window in a trend's spread timeline.
+type PublicDynamicsWindow struct {
+	Start       string `json:"start"`
+	Posts       int64  `json:"posts"`
+	Channels    int64  `json:"channels"`
+	NewChannels int64  `json:"new_channels"`
+}
+
+// PublicDynamics summarizes aggregate spread metrics without exposing individual small-channel handles.
+type PublicDynamics struct {
+	EvaluatedAt      string                 `json:"evaluated_at"`
+	WindowHours      int64                  `json:"window_hours"`
+	FirstPostAt      string                 `json:"first_post_at"`
+	FirstSource      string                 `json:"first_source"`
+	Posts            int64                  `json:"posts"`
+	Channels         int64                  `json:"channels"`
+	OutsideSeedShare *float64               `json:"outside_seed_share"`
+	TopChannelsShare *float64               `json:"top_channels_share"`
+	SourceShares     map[string]float64     `json:"source_shares"`
+	Windows          []PublicDynamicsWindow `json:"windows"`
+}
+
+// PublicDailyCount counts member posts on one local calendar day (YYYY-MM-DD, Asia/Ho_Chi_Minh) per source.
+type PublicDailyCount struct {
+	Date   string           `json:"date"`
+	Counts map[string]int64 `json:"counts"`
+}
+
+// PublicZPoint records the Poisson z-score and lifecycle status at one trend evaluation.
+type PublicZPoint struct {
+	At     string   `json:"at"`
+	Z      *float64 `json:"z"`
+	Status string   `json:"status"`
+}
+
 // PublicTopicCard is one topic in a ranking or list.
 type PublicTopicCard struct {
 	ShortID      string            `json:"short_id"`
@@ -36,6 +112,7 @@ type PublicTopicCard struct {
 	PreviousRank *int              `json:"previous_rank"`
 	Pinned       bool              `json:"pinned"`
 	Items        int64             `json:"items"`
+	Score        *float64          `json:"score"`
 	Sources      map[string]int64  `json:"sources"`
 	Engagement   *PublicEngagement `json:"engagement"`
 	Trend        *PublicTrendBadge `json:"trend"`
@@ -97,16 +174,24 @@ type PublicComment struct {
 // PublicTopic is the topic page.
 type PublicTopic struct {
 	PublicTopicCard
-	CreatedAt  string            `json:"created_at"`
-	KeyEvents  []string          `json:"key_events"`
-	Entities   []string          `json:"entities"`
-	Sentiment  *string           `json:"sentiment"`
-	Waves      []PublicWave      `json:"waves"`
-	Volume     []PublicPoint     `json:"volume"`
-	Evidence   []PublicEvidence  `json:"evidence"`
-	Comments   []PublicComment   `json:"comments"`
-	Related    []PublicTopicLink `json:"related"`
-	RedirectTo *PublicTopicLink  `json:"redirect_to"`
+	CreatedAt          string             `json:"created_at"`
+	KeyEvents          []string           `json:"key_events"`
+	Entities           []string           `json:"entities"`
+	Sentiment          *string            `json:"sentiment"`
+	SentimentBreakdown *PublicSentiment   `json:"sentiment_breakdown"`
+	Risk               *string            `json:"risk"`
+	LatestScore        *PublicTrendScore  `json:"latest_score"`
+	Guidance           *PublicGuidance    `json:"guidance"`
+	Recommendations    []string           `json:"recommendations"`
+	Dynamics           *PublicDynamics    `json:"dynamics"`
+	Waves              []PublicWave       `json:"waves"`
+	Volume             []PublicPoint      `json:"volume"`
+	Daily              []PublicDailyCount `json:"daily"`
+	ZSeries            []PublicZPoint     `json:"z_series"`
+	Evidence           []PublicEvidence   `json:"evidence"`
+	Comments           []PublicComment    `json:"comments"`
+	Related            []PublicTopicLink  `json:"related"`
+	RedirectTo         *PublicTopicLink   `json:"redirect_to"`
 }
 
 // PublicSitemapEntry is one public topic URL.

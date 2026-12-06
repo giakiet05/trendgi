@@ -162,7 +162,7 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("register analytics routes: %w", err))
 	}
 	// Public site Trend Gì (ADR-0046): admin publication routes behind auth, public read-only routes without.
-	publicationHandler, err := newPublicationHandler(mongoClient, logger)
+	publicationHandler, err := newPublicationHandler(mongoClient, logger, cfg.Mode == config.ModeDev)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
 	}
@@ -290,7 +290,7 @@ func closeMongoAfterBuildFailure(
 // newPublicationHandler builds the public site module over the application database.
 //
 // @returns a wrapped error naming the part that could not be built.
-func newPublicationHandler(client *mongodb.Client, logger *slog.Logger) (*publication.Handler, error) {
+func newPublicationHandler(client *mongodb.Client, logger *slog.Logger, devMode bool) (*publication.Handler, error) {
 	store, err := publication.NewMongoStore(client.Database())
 	if err != nil {
 		return nil, fmt.Errorf("build publication store: %w", err)
@@ -303,5 +303,6 @@ func newPublicationHandler(client *mongodb.Client, logger *slog.Logger) (*public
 	if err != nil {
 		return nil, fmt.Errorf("build publication handler: %w", err)
 	}
+	handler.SetDevMode(devMode)
 	return handler, nil
 }

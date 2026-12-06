@@ -7,10 +7,22 @@
 import '@thesis/ui/tokens.css';
 import '../styles/site.css';
 import { pageTitle, siteName, tagline } from '../lib/seo.ts';
-import { siteOrigin } from '../lib/server.ts';
+import { api, devMode, devNamespaceCookie, readDevNamespace, siteOrigin } from '../lib/server.ts';
 
 interface Props { title?: string; description?: string; path: string; jsonLd?: string; current?: 'home' | 'archive' | 'about'; noindex?: boolean; ogType?: string }
 const { title, description = tagline, path, jsonLd, current, noindex = false, ogType = 'website' } = Astro.props;
+const activeNamespace = readDevNamespace(Astro.cookies);
+let availableNamespaces: string[] = [];
+if (devMode) {
+  try {
+    availableNamespaces = await api.namespaces();
+  } catch {
+    availableNamespaces = [];
+  }
+  if (activeNamespace && !availableNamespaces.includes(activeNamespace)) {
+    availableNamespaces = [activeNamespace, ...availableNamespaces];
+  }
+}
 const fullTitle = pageTitle(title);
 const canonical = siteOrigin + (path === '/' ? '' : path);
 const nav = [
@@ -62,11 +74,28 @@ const nav = [
       <nav class="nav" aria-label="Điều hướng chính">
         {nav.map(item => <a href={item.href} aria-current={current === item.key ? 'page' : undefined}>{item.label}</a>)}
       </nav>
+      {devMode && (
+        <label class="dev-picker">
+          <span class="dev-tag">DEV</span>
+          <select id="dev-namespace-select" aria-label="Nguồn dữ liệu (Dev)" data-cookie={devNamespaceCookie}>
+            <option value="" selected={!activeNamespace}>Dữ liệu thật (Live)</option>
+            {availableNamespaces.map(ns => <option value={ns} selected={activeNamespace === ns}>{ns}</option>)}
+          </select>
+        </label>
+      )}
       <button class="icon-button" type="button" id="theme-toggle" aria-label="Đổi giao diện sáng hoặc tối">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
       </button>
     </div>
   </header>
+  {devMode && activeNamespace && (
+    <div class="dev-banner" role="status">
+      <div class="wrap">
+        <span>Chế độ Dev · Đang xem nguồn dữ liệu <strong>{activeNamespace}</strong> (không phải dữ liệu thật).</span>
+        <button type="button" class="dev-reset" id="dev-namespace-reset" data-cookie={devNamespaceCookie}>Về dữ liệu thật</button>
+      </div>
+    </div>
+  )}
   <main id="content">
     <slot/>
   </main>
@@ -86,6 +115,28 @@ const nav = [
       document.documentElement.setAttribute('data-theme', next);
       try { localStorage.setItem('trendgi.theme', next); } catch (error) { /* Private mode: the choice lasts for this page only. */ }
     });
+    (function () {
+      function setNamespace(cookieName, value) {
+        if (value) {
+          document.cookie = cookieName + '=' + encodeURIComponent(value) + '; path=/; SameSite=Lax';
+        } else {
+          document.cookie = cookieName + '=; path=/; max-age=0; SameSite=Lax';
+        }
+        window.location.reload();
+      }
+      var select = document.getElementById('dev-namespace-select');
+      if (select) {
+        select.addEventListener('change', function () {
+          setNamespace(select.getAttribute('data-cookie') || 'trendgi_namespace', select.value);
+        });
+      }
+      var reset = document.getElementById('dev-namespace-reset');
+      if (reset) {
+        reset.addEventListener('click', function () {
+          setNamespace(reset.getAttribute('data-cookie') || 'trendgi_namespace', '');
+        });
+      }
+    })();
   </script>
 </body>
 </html>

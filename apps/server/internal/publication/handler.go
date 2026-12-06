@@ -32,8 +32,14 @@ type API interface {
 
 // Handler serves the admin publication routes and the public read-only API.
 type Handler struct {
-	api    API
-	logger *slog.Logger
+	api     API
+	logger  *slog.Logger
+	devMode bool
+}
+
+// SetDevMode enables dev-only backtest namespace selection on the public API (ADR-0020).
+func (h *Handler) SetDevMode(enabled bool) {
+	h.devMode = enabled
 }
 
 // NewHandler builds the handler.
@@ -60,7 +66,7 @@ func (h *Handler) RegisterAdminRoutes(group *gin.RouterGroup) {
 
 // RegisterPublicRoutes attaches the public GET routes; they need no sign-in and return only allowlisted DTOs.
 func (h *Handler) RegisterPublicRoutes(group *gin.RouterGroup) {
-	group.Use(publicCache)
+	group.Use(publicCache, h.namespaceMiddleware)
 	group.GET("/rankings/hot", h.hotRanking)
 	group.GET("/rankings/rising", h.risingRanking)
 	group.GET("/topics/:shortId", h.topic)
@@ -68,6 +74,48 @@ func (h *Handler) RegisterPublicRoutes(group *gin.RouterGroup) {
 	group.GET("/days/:date", h.day)
 	group.GET("/sitemap", h.sitemap)
 	group.GET("/stats/today", h.todayStats)
+	group.GET("/namespaces", h.namespaces)
+}
+
+var namespacePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,64}$`)
+
+// namespaceMiddleware attaches an optional `?namespace=` filter in dev mode only; production ignores it.
+func (h *Handler) namespaceMiddleware(c *gin.Context) {
+	if h.devMode {
+		if ns := c.Query("namespace"); ns != "" {
+			if !namespacePattern.MatchString(ns) {
+				invalidQuery(c, "namespace must contain only letters, digits, dots, hyphens or underscores.")
+				c.Abort()
+				return
+			}
+			c.Header("Cache-Control", "no-store")
+			c.Request = c.Request.WithContext(WithNamespace(c.Request.Context(), ns))
+		}
+	}
+	c.Next()
+}
+
+// namespaces lists available backtest namespaces in dev mode; returns 404 in production.
+func (h *Handler) namespaces(c *gin.Context) {
+	if !h.devMode {
+		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCode("NOT_FOUND"), "Not found.", nil)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	type nsAPI interface {
+		Namespaces(ctx context.Context) ([]string, error)
+	}
+	reader, ok := h.api.(nsAPI)
+	if !ok {
+		httpserver.WriteSuccess(c, http.StatusOK, map[string]any{"namespaces": []string{}})
+		return
+	}
+	list, err := reader.Namespaces(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, map[string]any{"namespaces": list})
 }
 
 // publicCache lets proxies and the web app keep public responses for a minute.

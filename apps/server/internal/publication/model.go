@@ -138,6 +138,7 @@ type TopicRecord struct {
 	CreatedAt   time.Time
 	LastSeenAt  time.Time
 	Lifecycle   *string
+	LastRunID   string
 	DocumentIDs []string
 	Publication *Publication
 	Engagement  *PublicEngagement
@@ -187,7 +188,12 @@ type TrendRecord struct {
 	KeyEvents       []string
 	Entities        []string
 	SentimentChoice *string
+	Sentiment       *PublicSentiment
 	Risk            *string
+	Guidance        *PublicGuidance
+	Recommendations []string
+	LatestScore     *PublicTrendScore
+	Dynamics        *PublicDynamics
 	EvidenceIDs     []string
 	Dismissed       bool
 	FalseAlarm      bool

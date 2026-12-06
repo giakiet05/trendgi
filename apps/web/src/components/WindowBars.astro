@@ -1,0 +1,40 @@
+---
+/**
+ * Server-rendered SVG bar chart of posts per 6-hour window in `dynamics.windows`.
+ */
+import type { PublicDynamicsWindow } from '../lib/api.ts';
+import { formatNumber, formatShort } from '../lib/text.ts';
+
+interface Props { windows: PublicDynamicsWindow[] }
+const { windows } = Astro.props;
+const maxPosts = Math.max(1, ...windows.map(w => w.posts));
+const W = 560, H = 140, padL = 32, padR = 12, padT = 10, padB = 24;
+const plotW = W - padL - padR, plotH = H - padT - padB;
+const slot = windows.length > 0 ? plotW / windows.length : plotW;
+const barW = Math.max(10, Math.min(40, slot * 0.65));
+---
+{windows.length > 0 && (
+  <div class="svg-chart-wrap">
+    <svg class="svg-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Số bài viết qua ${windows.length} khung thời gian gần nhất`}>
+      {[0, maxPosts].map(tick => {
+        const y = padT + plotH - (tick / maxPosts) * plotH;
+        return <>
+          <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--border)" stroke-dasharray="3 4"/>
+          <text x={padL - 6} y={y + 4} text-anchor="end" class="chart-tick">{formatNumber(tick)}</text>
+        </>;
+      })}
+      {windows.map((w, i) => {
+        const x = padL + i * slot + (slot - barW) / 2;
+        const h = w.posts > 0 ? Math.max(3, (w.posts / maxPosts) * plotH) : 0;
+        const y = padT + plotH - h;
+        const showLabel = windows.length <= 8 || i % 2 === 0 || i === windows.length - 1;
+        return <g>
+          {h > 0 && <rect x={x} y={y} width={barW} height={h} rx="2" fill="var(--primary, #2563eb)">
+            <title>{`${formatShort(w.start)}: ${formatNumber(w.posts)} bài · ${formatNumber(w.channels)} kênh (${formatNumber(w.new_channels)} kênh mới)`}</title>
+          </rect>}
+          {showLabel && <text x={x + barW / 2} y={H - 6} text-anchor="middle" class="chart-tick">{formatShort(w.start)}</text>}
+        </g>;
+      })}
+    </svg>
+  </div>
+)}

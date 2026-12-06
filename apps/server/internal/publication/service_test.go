@@ -345,6 +345,11 @@ var allowedKeys = map[string]bool{
 	"peak_at": true, "ended_at": true, "volume": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,
 	"url": true, "published_at": true, "interactions": true, "comments": true, "text": true, "likes": true, "related": true, "redirect_to": true, "kind": true, "evaluated_at": true,
 	"engagement": true, "views_total": true, "interactions_total": true, "posts_total": true, "posts_with_metrics": true, "by_source": true, "posts": true, "views": true,
+	"score": true, "latest_score": true, "burst": true, "velocity": true, "spread": true, "coverage": true, "weights": true,
+	"sentiment_breakdown": true, "positive": true, "neutral": true, "negative": true, "risk": true,
+	"guidance": true, "marketing": true, "social_management": true, "stance": true, "probabilities": true, "rationale": true, "actions": true, "recommendations": true,
+	"dynamics": true, "window_hours": true, "first_post_at": true, "first_source": true, "channels": true, "outside_seed_share": true, "top_channels_share": true, "source_shares": true, "windows": true, "start": true, "new_channels": true,
+	"daily": true, "counts": true, "z_series": true, "z": true,
 	"previous_evaluated_at": true, "entries": true, "page": true, "pages": true, "total": true, "date": true, "updated_at": true,
 	// Source keys appear as map keys under "sources".
 	"news": true, "tiktok": true, "youtube": true, "facebook": true, "threads": true,
@@ -383,7 +388,7 @@ func TestPublicResponsesOnlyContainAllowlistedKeys(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range []string{"admin@example.com", "internal note", "MEDIUM", "risk", "guidance", "publication"} {
+		for _, secret := range []string{"admin@example.com", "internal note", "publication", "on_story"} {
 			if strings.Contains(string(raw), secret) {
 				t.Errorf("%s response leaks %q", name, secret)
 			}

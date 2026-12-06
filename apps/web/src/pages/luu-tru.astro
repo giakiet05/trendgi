@@ -5,18 +5,19 @@ import CardList from '../components/CardList.astro';
 import ErrorState from '../components/ErrorState.astro';
 import type { CardPage } from '../lib/api.ts';
 import { parseMonth, parsePage } from '../lib/routes.ts';
-import { api, log } from '../lib/server.ts';
+import { api, log, readDevNamespace } from '../lib/server.ts';
 
+const namespace = readDevNamespace(Astro.cookies);
 const month = parseMonth(Astro.url.searchParams.get('thang'));
 const pageNumber = parsePage(Astro.url.searchParams.get('trang'));
 let page: CardPage | null = null;
 try {
-  page = await api.archive(month, pageNumber);
+  page = await api.archive(month, pageNumber, namespace);
 } catch (error) {
   log('error', 'archive page data failed', { path: Astro.url.pathname, error: String(error) });
   Astro.response.status = 503;
 }
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=1200');
+Astro.response.headers.set('Cache-Control', namespace ? 'no-store' : 'public, s-maxage=600, stale-while-revalidate=1200');
 const heading = month ? `Xu hướng tháng ${month.slice(5)}/${month.slice(0, 4)}` : 'Lưu trữ xu hướng';
 const base = month ? `/luu-tru?thang=${month}` : '/luu-tru';
 ---

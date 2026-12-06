@@ -18,10 +18,64 @@ export interface PublicEngagement {
   by_source: Record<string, PublicSourceEngagement>;
 }
 
+/** TrendScore component weights used during evaluation. */
+export interface PublicScoreWeights { burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
+
+/** 0-100 TrendScore and its five 0-1 components (B, V, S, C, E). */
+export interface PublicTrendScore {
+  score: number | null;
+  burst: number | null;
+  velocity: number | null;
+  spread: number | null;
+  coverage: number | null;
+  engagement: number | null;
+  weights?: PublicScoreWeights | null;
+}
+
+/** Sentiment probability distribution across positive, neutral and negative classes. */
+export interface PublicSentiment { positive: number; neutral: number; negative: number }
+
+/** Actionable guidance for one audience (Marketing or Social Management). */
+export interface PublicAudienceGuidance {
+  stance: string | null;
+  probabilities?: Record<string, number>;
+  rationale: string | null;
+  actions: string[];
+}
+
+/** Audience-split actionable guidance for a trend. */
+export interface PublicGuidance {
+  marketing?: PublicAudienceGuidance | null;
+  social_management?: PublicAudienceGuidance | null;
+}
+
+/** One 6-hour activity window in a trend's spread timeline. */
+export interface PublicDynamicsWindow { start: string; posts: number; channels: number; new_channels: number }
+
+/** Aggregate spread metrics of a trend (without exposing individual small-channel handles). */
+export interface PublicDynamics {
+  evaluated_at: string;
+  window_hours: number;
+  first_post_at: string;
+  first_source: string;
+  posts: number;
+  channels: number;
+  outside_seed_share: number | null;
+  top_channels_share: number | null;
+  source_shares: Record<string, number>;
+  windows: PublicDynamicsWindow[];
+}
+
+/** Member posts on one local calendar day (YYYY-MM-DD, UTC+7) per source. */
+export interface PublicDailyCount { date: string; counts: Record<string, number> }
+
+/** Unusual activity (z-score) and lifecycle status at one evaluation. */
+export interface PublicZPoint { at: string; z: number | null; status: string }
+
 /** One topic in a ranking or list. */
 export interface TopicCard {
   short_id: string; slug: string; name: string; domain: string | null; rank: number | null; previous_rank: number | null;
-  pinned: boolean; items: number; sources: Record<string, number>; engagement?: PublicEngagement | null;
+  pinned: boolean; items: number; score?: number | null; sources: Record<string, number>; engagement?: PublicEngagement | null;
   trend: TrendBadge | null; development: string | null; summary: string | null; last_seen_at: string;
 }
 
@@ -42,8 +96,24 @@ export interface PublicComment { text: string; source: string; likes: number | n
 
 /** A topic page. */
 export interface TopicPage extends TopicCard {
-  created_at: string; key_events: string[]; entities: string[]; sentiment: string | null; waves: Wave[];
-  volume: { at: string; items: number }[]; evidence: Evidence[]; comments?: PublicComment[]; related: TopicLink[]; redirect_to: TopicLink | null;
+  created_at: string;
+  key_events: string[];
+  entities: string[];
+  sentiment: string | null;
+  sentiment_breakdown?: PublicSentiment | null;
+  risk?: string | null;
+  latest_score?: PublicTrendScore | null;
+  guidance?: PublicGuidance | null;
+  recommendations?: string[];
+  dynamics?: PublicDynamics | null;
+  waves: Wave[];
+  volume: { at: string; items: number }[];
+  daily?: PublicDailyCount[];
+  z_series?: PublicZPoint[];
+  evidence: Evidence[];
+  comments?: PublicComment[];
+  related: TopicLink[];
+  redirect_to: TopicLink | null;
 }
 
 /** A page of topic cards. */
@@ -74,12 +144,13 @@ export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Read-only client of the public API. */
 export interface PublicApi {
-  hotRanking(source?: string | null, domain?: string | null): Promise<Ranking>;
-  topic(shortId: string): Promise<TopicPage | null>;
-  archive(month: string | null, page: number): Promise<CardPage>;
-  day(date: string, page: number): Promise<CardPage>;
+  hotRanking(source?: string | null, domain?: string | null, namespace?: string | null): Promise<Ranking>;
+  topic(shortId: string, namespace?: string | null): Promise<TopicPage | null>;
+  archive(month: string | null, page: number, namespace?: string | null): Promise<CardPage>;
+  day(date: string, page: number, namespace?: string | null): Promise<CardPage>;
   sitemap(): Promise<SitemapEntry[]>;
-  todayStats(): Promise<SourceStats>;
+  todayStats(namespace?: string | null): Promise<SourceStats>;
+  namespaces(): Promise<string[]>;
 }
 
 /** Per-request timeout so a slow backend fails the page instead of hanging it. */
@@ -113,11 +184,15 @@ export function createPublicApi(baseUrl: string, fetcher: Fetcher = fetch): Publ
     return text ? `?${text}` : '';
   };
   return {
-    hotRanking: async (source, domain) => (await get<Ranking>(`/rankings/hot${query({ source, domain })}`))!,
-    topic: shortId => get<TopicPage>(`/topics/${encodeURIComponent(shortId)}`, true),
-    archive: async (month, page) => (await get<CardPage>(`/archive${query({ month, page })}`))!,
-    day: async (date, page) => (await get<CardPage>(`/days/${encodeURIComponent(date)}${query({ page })}`))!,
+    hotRanking: async (source, domain, namespace) => (await get<Ranking>(`/rankings/hot${query({ source, domain, namespace })}`))!,
+    topic: (shortId, namespace) => get<TopicPage>(`/topics/${encodeURIComponent(shortId)}${query({ namespace })}`, true),
+    archive: async (month, page, namespace) => (await get<CardPage>(`/archive${query({ month, page, namespace })}`))!,
+    day: async (date, page, namespace) => (await get<CardPage>(`/days/${encodeURIComponent(date)}${query({ page, namespace })}`))!,
     sitemap: async () => (await get<SitemapEntry[]>('/sitemap'))!,
-    todayStats: async () => (await get<SourceStats>('/stats/today'))!,
+    todayStats: async namespace => (await get<SourceStats>(`/stats/today${query({ namespace })}`))!,
+    namespaces: async () => {
+      const data = await get<{ namespaces?: string[] }>('/namespaces', true);
+      return Array.isArray(data?.namespaces) ? data.namespaces : [];
+    },
   };
 }

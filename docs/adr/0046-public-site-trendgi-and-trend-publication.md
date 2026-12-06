@@ -54,13 +54,13 @@ Chọn **B**.
    - Trend `DISMISSED` hoặc gắn nhãn `FALSE_ALARM` không hiện thành badge hay wave trên site, nhưng không làm ẩn topic.
 8. **Tên và nội dung không ghi đè.** Site hiện đúng tên topic mà admin đang thấy (`topic.name_override` nếu có, ngược lại là tên do LLM đặt) và story mới nhất. Admin chỉ có 3 việc: duyệt, ẩn, ghim. Chủ đề đọc thấy sai thì ẩn, không viết lại. Không thao tác nào của site public được sửa `topic.name`.
 9. **Phạm vi dữ liệu public.**
-   - **Cho xem:**
+   - **Cho xem (cập nhật 06/12/2026 theo yêu cầu của Kiệt):**
      - Định danh: tên, lĩnh vực, hạng và biến động hạng, trạng thái trend hiện tại, timeline các wave.
-     - Story: `development`, `summary`, `key_events`, `entities` (loại bỏ tên người).
-     - Sắc thái chủ đạo (`sentiment_choice`), ghi rõ là đánh giá tự động. Không hiện tỷ lệ phần trăm vì đó là xác suất của model (mục 3.16).
-     - Số liệu: số bài, số kênh, phân bố nguồn, chuỗi volume.
-     - 3–5 bài tiêu biểu: tiêu đề, nguồn, ngày, số tương tác, link gốc.
-   - **Không cho xem:** risk, guidance, recommendations, các thành phần của score, detection, on_story, mọi dữ liệu pipeline và cluster, nội dung thô (text, transcript, OCR, ảnh), comment.
+     - Story & hành động: `development`, `summary`, `key_events`, `entities` (loại bỏ tên người), `guidance` (Marketing & Quản trị xã hội: stance, độ tin cậy, rationale, actions), `recommendations`, `risk`.
+     - Sắc thái: `sentiment_choice` và `sentiment_breakdown` (tỷ lệ Tích cực / Trung lập / Tiêu cực), ghi rõ là đánh giá tự động.
+     - Số liệu & biểu đồ: `latest_score` (điểm TrendScore và phân rã `B, V, S, C, E` kèm trọng số), `engagement` (tổng tương tác/lượt xem tách theo nền tảng), `dynamics` (số kênh, bài đầu tiên, tỷ lệ ngoài seed, khung 6h — không lộ handle kênh nhỏ), `daily` theo nền tảng, chuỗi `z_series`, chuỗi `volume`.
+     - 3–5 bài tiêu biểu (tiêu đề, nguồn, ngày, số tương tác, link gốc) và bình luận nổi bật đã ẩn danh hoàn toàn người viết.
+   - **Không cho xem:** email/ghi chú admin, trạng thái `publication`, `on_story`, mọi dữ liệu pipeline và cluster, nội dung thô bài viết (text, transcript, OCR, ảnh), danh tính người bình luận.
    - **Tên kênh trong bài tiêu biểu:** báo thì hiện tên báo. Kênh mạng xã hội chỉ hiện tên khi `author.followers ≥ channel_name_min_followers`, còn lại ghi "tài khoản công khai".
 10. **Bảng xếp hạng.**
     - **"Hot nhất"** chỉ gồm topic có trend đang mở, xếp theo số bài ở lần đánh giá gần nhất (`topic_observations.items`). Biến động hạng so với lần đánh giá trước đó. Đây là khác biệt có chủ đích với mục 3.12 (BXH "Hot nhất" của admin gồm cả topic chưa thành trend).
