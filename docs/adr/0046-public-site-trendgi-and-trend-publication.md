@@ -77,7 +77,7 @@ Chọn **B**.
 - **Thêm dependency** (Kiệt duyệt 06/12): `astro` 7.4.13 và `@astrojs/node` 11.1.14 (phát hành 18/11/2026, `npm audit` sạch). `@astrojs/react` đã được duyệt nhưng không cần dùng. Đây là framework chính của `apps/web`, chọn vì SEO cần render phía server. Next.js cũng làm được nhưng nặng hơn nhiều so với nhu cầu. Thêm một container Node nhỏ (khoảng 100–150 MB RAM).
 - **Không đụng pipeline:** processor, scraper và Kafka không đổi. Phần cần pipeline (metric "Tăng bất thường" ở 3.12, gán lĩnh vực ở 3.13) làm ở goal sau.
 - **Phụ thuộc mục 3.13:** chưa có `topic.domain` thì site ẩn chip và trang lĩnh vực, và luật Drama chưa có hiệu lực.
-- **Phụ thuộc mục 3.17:** field `development` đang nằm trên `feat/trend-topic-naming`. Chưa merge thì site để trống dòng diễn biến.
+- **Mục 3.17 đã vào `dev` (PR #165, 06/12):** trend phân tích bằng `trend-analysis-v7` có `development`; trend phân tích trước đó để trống dòng diễn biến.
 - **Topic bị split hoặc absorb** sẽ đổi id hoặc biến mất. Topic bị absorb thì URL cũ trả 301 sang topic nhận. Trường hợp split chấp nhận tạo trang mới, chờ continuity của mục 3.7.
 - **Rủi ro nội dung:** tóm tắt LLM có thể sai. Giảm rủi ro bằng hàng chờ cho HIGH risk và Drama, nút ẩn trong admin, và dòng ghi chú "tóm tắt tự động" trên site.
 - Admin vẫn ở domain riêng (`admin.` hoặc domain hiện tại), có `noindex`. Site public không link sang admin.
