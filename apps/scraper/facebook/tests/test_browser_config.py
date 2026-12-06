@@ -10,8 +10,11 @@ from unittest import mock
 from facebook_scraper.browser import (
     PageSnapshot,
     PageState,
+    PersistentBrowserRuntime,
+    PlaywrightError,
     classify,
     launch_options,
+    navigate,
     raise_for_state,
 )
 from facebook_scraper.config import (
@@ -24,9 +27,11 @@ from facebook_scraper.config import (
 )
 from facebook_scraper.errors import (
     AuthRequiredError,
+    BrowserError,
     RateLimitedError,
     TargetUnavailableError,
 )
+from facebook_scraper.timeouts import Deadline
 
 
 def snap(url: str = "https://www.facebook.com/thanhnien", text: str = "", dialogs: tuple[bool, ...] = ()) -> PageSnapshot:
@@ -79,6 +84,49 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(options["timeout"], 12000)
         self.assertFalse(options["headless"])
         self.assertNotIn("channel", launch_options(ScraperSettings(browser_channel=""), 1))
+
+    def test_navigate_raises_page_crashed_instead_of_target_unavailable(self) -> None:
+        """Surface a crashed tab as BrowserError(PAGE_CRASHED) so the runtime recycles Chrome."""
+
+        class CrashedPage:
+            url = "https://www.facebook.com/"
+
+            def goto(self, *_args, **_kwargs):
+                raise PlaywrightError("Page.goto: Page crashed")
+
+            def is_closed(self) -> bool:
+                return False
+
+        with self.assertRaises(BrowserError) as raised:
+            navigate(CrashedPage(), "https://www.facebook.com/congdongvnexpress", ScraperSettings(), Deadline.after(10), allowed=lambda _u: True)
+        self.assertNotIsInstance(raised.exception, TargetUnavailableError)
+        self.assertEqual(raised.exception.code, "PAGE_CRASHED")
+
+    def test_runtime_recycles_on_page_crashed_and_probes_liveness(self) -> None:
+        """Close resources on PAGE_CRASHED and detect a crashed tab via evaluate probe."""
+
+        import logging
+
+        runtime = PersistentBrowserRuntime(ScraperSettings(), logging.getLogger("test.fb.runtime"))
+        fake_page = mock.MagicMock()
+        fake_page.is_closed.return_value = False
+        fake_page.evaluate.return_value = 1
+        runtime._page = fake_page
+        with mock.patch.object(runtime, "_close_resources") as close_mock:
+            with self.assertRaises(BrowserError):
+                runtime._execute(Deadline.after(10), lambda _p: (_ for _ in ()).throw(BrowserError("crashed", code="PAGE_CRASHED")))
+            close_mock.assert_called_once()
+
+        # When evaluate("1") raises PlaywrightError even though is_closed() is False, _ensure_started must recycle.
+        with tempfile.TemporaryDirectory() as directory:
+            runtime._settings = ScraperSettings(session_dir=Path(directory))
+            fake_page.evaluate.side_effect = PlaywrightError("Target closed")
+            runtime._page = fake_page
+            with mock.patch.object(runtime, "_close_resources") as close_mock, mock.patch("facebook_scraper.browser.patchright_api.sync_playwright") as pw_mock:
+                pw_mock.side_effect = PlaywrightError("stop after recycle check")
+                with self.assertRaises(BrowserError):
+                    runtime._ensure_started(Deadline.after(10))
+                self.assertGreaterEqual(close_mock.call_count, 1)
 
 
 class ConfigTests(unittest.TestCase):
