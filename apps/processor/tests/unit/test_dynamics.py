@@ -5,11 +5,19 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from trend_processor.processing.dynamics import DYNAMICS_WINDOWS, engagement_summary, trend_dynamics
+from trend_processor.processing.dynamics import (
+    DYNAMICS_WINDOWS,
+    engagement_summary,
+    trend_dynamics,
+)
 from trend_processor.processing.signals import Member, TopicSignals
 from trend_processor.processing.trend_analysis import TrendInput, lifecycle_lines
 from trend_processor.steps.evaluate_trends import _score_fields
-from trend_processor.storage.observations import ItemMetrics, latest_interactions, latest_metrics
+from trend_processor.storage.observations import (
+    ItemMetrics,
+    latest_interactions,
+    latest_metrics,
+)
 from trend_processor.worker.schemas import ScoreParameters
 
 T = datetime(2026, 11, 1, 12, tzinfo=timezone.utc)

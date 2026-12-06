@@ -162,10 +162,11 @@ func (s *MongoCommunityStore) ListFeedback(ctx context.Context, status string, l
 func (s *MongoCommunityStore) UpdateFeedbackStatus(ctx context.Context, id string, status FeedbackStatus, actor string, now time.Time) (FeedbackItem, error) {
 	setFields := bson.M{"status": status}
 	unsetFields := bson.M{}
-	if status == FeedbackStatusResolved {
+	switch status {
+	case FeedbackStatusResolved:
 		setFields["resolved_at"] = now
 		setFields["resolved_by"] = actor
-	} else if status == FeedbackStatusNew {
+	case FeedbackStatusNew:
 		unsetFields["resolved_at"] = ""
 		unsetFields["resolved_by"] = ""
 	}

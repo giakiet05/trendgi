@@ -242,9 +242,10 @@ func (s *Service) handleEvent(parentCtx context.Context, ev events.Event) {
 
 	switch ev.Type {
 	case events.TypePipelineRun:
-		if ev.Status == "FAILED" || ev.Status == "UNKNOWN" {
+		switch ev.Status {
+		case "FAILED", "UNKNOWN":
 			s.handlePipelineFailure(ctx, ev.ID)
-		} else if ev.Status == "COMPLETED" {
+		case "COMPLETED":
 			s.handlePipelineCompleted(ctx, ev.ID)
 		}
 	case events.TypeScraperRun:

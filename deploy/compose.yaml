@@ -299,6 +299,22 @@ services:
         condition: service_started
     networks: [backend]
 
+  # Public site Trend Gì (ADR-0046): Astro SSR reading only `/api/public/v1` over the backend network.
+  web:
+    image: ghcr.io/giakiet05/thesis-web:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      API_URL: http://server:8080/api/public/v1
+      SITE_URL: ${SITE_URL:-https://trendgi.io.vn}
+      APP_MODE: ${APP_MODE:-production}
+      DOMAINS_ENABLED: ${DOMAINS_ENABLED:-true}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+    ports: ["127.0.0.1:${WEB_PORT:-4321}:4321"]
+    depends_on:
+      server:
+        condition: service_started
+    networks: [backend]
+
   # Pipeline worker: the server dispatches one step job at a time over this private API.
   processor:
     image: ghcr.io/giakiet05/thesis-processor:${TAG:-main}

@@ -8,9 +8,15 @@ import unittest
 from urllib.error import HTTPError
 
 from scraper_shared.comments import hash_author, select_top_for_comments
-from trend_contracts import ContentType, DiscoveryMethod, DiscoveryScope, MetricMethod, RawPostEvent, Source
+from trend_contracts import (
+    ContentType,
+    DiscoveryMethod,
+    DiscoveryScope,
+    MetricMethod,
+    RawPostEvent,
+    Source,
+)
 from trend_contracts.validation import validate_raw_post
-
 from youtube_scraper.api_client import YouTubeApiClient
 from youtube_scraper.comments import YouTubeCommentEnricher, parse_comment_threads
 from youtube_scraper.errors import TargetUnavailableError, YouTubeError

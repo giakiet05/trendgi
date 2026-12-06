@@ -6,7 +6,6 @@ import unittest
 
 import numpy as np
 from scipy import sparse
-
 from trend_processor.processing.graph_clustering import RunFeatures
 from trend_processor.processing.story_fragments import merge_repeated_story_fragments
 
