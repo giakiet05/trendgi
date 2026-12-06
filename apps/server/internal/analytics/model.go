@@ -17,6 +17,46 @@ var ErrTopicNotFound = errors.New("topic not found")
 // ErrInvalidTopicCategory marks an unsupported manual category value.
 var ErrInvalidTopicCategory = errors.New("invalid topic category")
 
+// ErrInvalidTopicDomain marks an unsupported manual domain value.
+var ErrInvalidTopicDomain = errors.New("invalid topic domain")
+
+// TopicDomain is the subject area of a topic (plan v0.9.1 section 3.13, ADR-0047), independent of TopicCategory.
+type TopicDomain string
+
+// Domains chosen by Kiet on 06/12/2026: seven areas plus OTHER; codes match the processor and apps/web.
+const (
+	TopicDomainNews          TopicDomain = "NEWS"
+	TopicDomainDrama         TopicDomain = "DRAMA"
+	TopicDomainEconomy       TopicDomain = "ECONOMY"
+	TopicDomainTech          TopicDomain = "TECH"
+	TopicDomainEntertainment TopicDomain = "ENTERTAINMENT"
+	TopicDomainSports        TopicDomain = "SPORTS"
+	TopicDomainLifestyle     TopicDomain = "LIFESTYLE"
+	TopicDomainOther         TopicDomain = "OTHER"
+)
+
+// IsValid reports whether d is one of the eight domains.
+func (d TopicDomain) IsValid() bool {
+	switch d {
+	case TopicDomainNews, TopicDomainDrama, TopicDomainEconomy, TopicDomainTech, TopicDomainEntertainment,
+		TopicDomainSports, TopicDomainLifestyle, TopicDomainOther:
+		return true
+	}
+	return false
+}
+
+// TopicDomainOverride records a human override of the LLM-derived topic domain.
+type TopicDomainOverride struct {
+	Value     TopicDomain `json:"value"`
+	UpdatedAt string      `json:"updated_at"`
+}
+
+// TopicDomainUpdate is returned by `PATCH /api/v1/admin/analytics/topics/:id/domain`.
+type TopicDomainUpdate struct {
+	TopicID        string               `json:"topic_id"`
+	DomainOverride *TopicDomainOverride `json:"domain_override"`
+}
+
 // TopicCategory is a user-facing topic bucket used to separate events, general subjects, and noise.
 type TopicCategory string
 
@@ -79,6 +119,9 @@ type Topic struct {
 	Analysis *TopicAnalysis `json:"analysis"`
 	// CategoryOverride is a human review override (EVENT, GENERAL, NOISE); null when following the LLM.
 	CategoryOverride *TopicCategoryOverride `json:"category_override"`
+	// DomainOverride is a human domain override; null when following the LLM. Readers show no domain while the
+	// effective category is NOISE (ADR-0047).
+	DomainOverride *TopicDomainOverride `json:"domain_override"`
 	// Hidden is set when a user hid the topic; hidden topics are still returned and the dashboard filters them.
 	Hidden *TopicHidden `json:"hidden"`
 	// NameOverride is a user-written name shown instead of the generated one; null when none.
@@ -122,6 +165,10 @@ type TopicAnalysis struct {
 	CoherenceProbabilities map[string]float64 `json:"coherence_probabilities"`
 	// Scope is EVENT, GENERAL or NOISE (COMMERCIAL or CHITCHAT on analyses before topic-analysis-v5); null when the question was refused.
 	Scope *string `json:"scope"`
+	// Domain is the LLM's subject area (plan v0.9.1 3.13), stored for every scope; null on analyses before
+	// topic-analysis-v9 or when the question was refused.
+	Domain              *string            `json:"domain"`
+	DomainProbabilities map[string]float64 `json:"domain_probabilities"`
 	// Flagged marks a likely incoherent cluster (P(INCOHERENT) above the worker threshold); null when unknown.
 	Flagged    *bool  `json:"flagged"`
 	Model      string `json:"model"`
@@ -445,6 +492,8 @@ const (
 	ActionUnhide ActionKind = "unhide"
 	// ActionSetCategory sets or clears a topic category override.
 	ActionSetCategory ActionKind = "set_category"
+	// ActionSetDomain sets or clears a topic domain override.
+	ActionSetDomain ActionKind = "set_domain"
 	// ActionDismiss dismisses a trend.
 	ActionDismiss ActionKind = "dismiss"
 	// ActionRestore reverses ActionDismiss.
@@ -534,6 +583,7 @@ type TopicAnalysisRecord struct {
 	Name        *string `json:"name" bson:"name"`
 	Summary     *string `json:"summary" bson:"summary"`
 	Scope       *string `json:"scope" bson:"scope"`
+	Domain      *string `json:"domain" bson:"domain"`
 	Coherence   *string `json:"coherence" bson:"coherence"`
 	Flagged     *bool   `json:"flagged" bson:"flagged"`
 	Model       *string `json:"model" bson:"model"`

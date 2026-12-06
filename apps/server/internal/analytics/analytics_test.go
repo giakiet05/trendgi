@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +32,13 @@ func (f fakeReader) Snapshot(context.Context, string) (Snapshot, error) { return
 
 func (f fakeReader) SetTopicCategory(context.Context, string, *TopicCategory) (*TopicCategoryOverride, error) {
 	return nil, f.err
+}
+
+func (f fakeReader) SetTopicDomain(_ context.Context, _ string, domain *TopicDomain) (*TopicDomainOverride, error) {
+	if f.err != nil || domain == nil {
+		return nil, f.err
+	}
+	return &TopicDomainOverride{Value: *domain, UpdatedAt: "2026-12-06T00:00:00Z"}, nil
 }
 
 func (f fakeReader) HideTopic(_ context.Context, _ string, reason HideReason, note string) (*TopicHidden, error) {
@@ -162,6 +170,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		"lifecycle_status": "ACTIVE", "joined_clusters": int32(1),
 		"analysis": bson.M{"name": "Giá vàng tăng", "summary": "Bài viết về giá vàng.", "key_points": bson.A{"Giá SJC tăng mạnh."},
 			"coherence": "MIXED", "coherence_probabilities": bson.M{"COHERENT": 0.3, "MIXED": 0.6, "INCOHERENT": 0.1}, "scope": "EVENT", "flagged": false,
+			"domain": "ECONOMY", "domain_probabilities": bson.M{"ECONOMY": 0.9, "NEWS": 0.1},
 			"model": "gpt-6-luna", "analyzed_at": t2, "description_status": "OK"}},
 		bson.M{"_id": "topic-b", "name": "có, mình", "created_at": t1, "last_seen_at": t1, "size": int32(5), "keywords": bson.A{},
 			"last_run_id": "run-2", "analysis": nil, "namespace": nil},
@@ -246,7 +255,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if analysis := snapshot.Topics[0].Analysis; analysis == nil || *analysis.Name != "Giá vàng tăng" || *analysis.Coherence != "MIXED" ||
 		analysis.CoherenceProbabilities["MIXED"] != 0.6 || *analysis.Flagged || analysis.AnalyzedAt != "2026-11-04T18:00:00Z" ||
-		!slices.Equal(analysis.KeyPoints, []string{"Giá SJC tăng mạnh."}) {
+		!slices.Equal(analysis.KeyPoints, []string{"Giá SJC tăng mạnh."}) || *analysis.Domain != "ECONOMY" || analysis.DomainProbabilities["NEWS"] != 0.1 {
 		t.Fatalf("analysis = %+v", snapshot.Topics[0].Analysis)
 	}
 	if len(snapshot.Topics) != 2 || snapshot.Topics[1].Analysis != nil {
@@ -302,14 +311,14 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		bson.M{"_id": "topic-a:run-2", "topic_id": "topic-a", "run_id": "run-2", "evaluated_at": t2, "reason": "members changed",
 			"member_count": int32(26), "name": "Tin vàng", "scope": "GENERAL", "coherence": "MIXED", "flagged": false, "model": "gpt-6-luna"},
 		bson.M{"_id": "topic-a:run-1", "topic_id": "topic-a", "run_id": "run-1", "evaluated_at": t1, "reason": "new",
-			"member_count": int32(20), "name": "Giá vàng tăng", "scope": "EVENT", "coherence": "COHERENT", "flagged": false, "model": "gpt-6-luna"},
+			"member_count": int32(20), "name": "Giá vàng tăng", "scope": "EVENT", "domain": "ECONOMY", "coherence": "COHERENT", "flagged": false, "model": "gpt-6-luna"},
 		bson.M{"_id": "topic-b:run-2", "topic_id": "topic-b", "run_id": "run-2", "evaluated_at": t2, "reason": "new", "member_count": int32(5)})
 	history, err := repository.ListTopicAnalyses(ctx, "topic-a")
 	if err != nil {
 		t.Fatalf("list topic analyses: %v", err)
 	}
 	if len(history) != 2 || history[0].RunID != "run-1" || *history[0].Scope != "EVENT" || history[0].EvaluatedAt != "2026-11-04T12:00:00Z" ||
-		history[1].Reason != "members changed" || *history[1].Scope != "GENERAL" || history[1].MemberCount != 26 {
+		*history[0].Domain != "ECONOMY" || history[1].Domain != nil || history[1].Reason != "members changed" || *history[1].Scope != "GENERAL" || history[1].MemberCount != 26 {
 		t.Fatalf("topic analyses = %+v", history)
 	}
 	if none, err := repository.ListTopicAnalyses(ctx, "missing"); err != nil || none == nil || len(none) != 0 {
@@ -523,6 +532,13 @@ func TestManualActionHandlers(t *testing.T) {
 		{"label unknown value", fakeReader{}, http.MethodPut, "/trends/r/label", `{"value":"MAYBE"}`, http.StatusUnprocessableEntity, "VALIDATION_FAILED"},
 		{"label two objects", fakeReader{}, http.MethodPut, "/trends/r/label", `{"value":null}{}`, http.StatusBadRequest, "MALFORMED_REQUEST"},
 		{"label missing trend", fakeReader{err: ErrTrendNotFound}, http.MethodPut, "/trends/r/label", `{"value":"FALSE_ALARM"}`, http.StatusNotFound, "TREND_NOT_FOUND"},
+		{"set domain", fakeReader{}, http.MethodPatch, "/topics/t/domain", `{"domain":" drama "}`, http.StatusOK, ""},
+		{"clear domain", fakeReader{}, http.MethodPatch, "/topics/t/domain", `{"domain":null}`, http.StatusOK, ""},
+		{"domain unknown value", fakeReader{}, http.MethodPatch, "/topics/t/domain", `{"domain":"SHOWBIZ"}`, http.StatusUnprocessableEntity, "VALIDATION_FAILED"},
+		{"domain category value", fakeReader{}, http.MethodPatch, "/topics/t/domain", `{"domain":"EVENT"}`, http.StatusUnprocessableEntity, "VALIDATION_FAILED"},
+		{"domain unknown field", fakeReader{}, http.MethodPatch, "/topics/t/domain", `{"category":"EVENT"}`, http.StatusBadRequest, "MALFORMED_REQUEST"},
+		{"domain missing topic", fakeReader{err: ErrTopicNotFound}, http.MethodPatch, "/topics/t/domain", `{"domain":"NEWS"}`, http.StatusNotFound, "TOPIC_NOT_FOUND"},
+		{"domain database down", fakeReader{err: fmt.Errorf("x: %w", ErrDatabaseUnavailable)}, http.MethodPatch, "/topics/t/domain", `{"domain":"NEWS"}`, http.StatusServiceUnavailable, "DATABASE_UNAVAILABLE"},
 		{"actions", fakeReader{}, http.MethodGet, "/actions?subject_id=t", "", http.StatusOK, ""},
 		{"actions database down", fakeReader{err: fmt.Errorf("x: %w", ErrDatabaseUnavailable)}, http.MethodGet, "/actions", "", http.StatusServiceUnavailable, "DATABASE_UNAVAILABLE"},
 		{"topic analyses", fakeReader{}, http.MethodGet, "/topics/t/analyses", "", http.StatusOK, ""},
@@ -549,6 +565,14 @@ func TestManualActionHandlers(t *testing.T) {
 	if err := json.Unmarshal(hidden.Body.Bytes(), &hideBody); err != nil || hideBody.Data.TopicID != "t" || hideBody.Data.Hidden == nil ||
 		hideBody.Data.Hidden.Reason != HideReasonOutOfScope || hideBody.Data.Hidden.Note != "off topic" {
 		t.Fatalf("hide body = %s", hidden.Body.String())
+	}
+	domainSet := request(t, fakeReader{}, http.MethodPatch, "/api/v1/admin/analytics/topics/t/domain", `{"domain":"drama"}`)
+	var domainBody struct {
+		Data TopicDomainUpdate `json:"data"`
+	}
+	if err := json.Unmarshal(domainSet.Body.Bytes(), &domainBody); err != nil || domainBody.Data.TopicID != "t" || domainBody.Data.DomainOverride == nil ||
+		domainBody.Data.DomainOverride.Value != TopicDomainDrama {
+		t.Fatalf("domain body = %s", domainSet.Body.String())
 	}
 	if unhidden := request(t, fakeReader{}, http.MethodPost, "/api/v1/admin/analytics/topics/t/unhide", ""); !strings.Contains(unhidden.Body.String(), `"hidden":null`) {
 		t.Fatalf("unhide body = %s", unhidden.Body.String())
@@ -647,6 +671,37 @@ func TestManualActionsPersistState(t *testing.T) {
 	if _, err := repository.SetTopicCategory(ctx, "topic-x", nil); err != nil {
 		t.Fatalf("clear category: %v", err)
 	}
+	drama, invalidDomain := TopicDomainDrama, TopicDomain("SHOWBIZ")
+	if _, err := repository.SetTopicDomain(ctx, "topic-x", &invalidDomain); !errors.Is(err, ErrInvalidTopicDomain) {
+		t.Fatalf("set invalid domain = %v", err)
+	}
+	if _, err := repository.SetTopicDomain(ctx, "missing", &drama); !errors.Is(err, ErrTopicNotFound) {
+		t.Fatalf("set domain missing = %v", err)
+	}
+	var beforeDomain bson.M
+	if err := database.Collection("topics").FindOne(ctx, bson.M{"_id": "topic-x"}).Decode(&beforeDomain); err != nil {
+		t.Fatalf("read topic: %v", err)
+	}
+	domainOverride, err := repository.SetTopicDomain(ctx, "topic-x", &drama)
+	if err != nil || domainOverride == nil || domainOverride.Value != TopicDomainDrama {
+		t.Fatalf("set domain = %+v (%v)", domainOverride, err)
+	}
+	snapshot, err = repository.Snapshot(ctx, "")
+	if err != nil || snapshot.Topics[0].DomainOverride == nil || snapshot.Topics[0].DomainOverride.Value != TopicDomainDrama ||
+		snapshot.Topics[0].CategoryOverride != nil {
+		t.Fatalf("domain override in snapshot = %+v (%v)", snapshot.Topics, err)
+	}
+	var afterDomain bson.M
+	if err := database.Collection("topics").FindOne(ctx, bson.M{"_id": "topic-x"}).Decode(&afterDomain); err != nil {
+		t.Fatalf("read topic: %v", err)
+	}
+	delete(afterDomain, "domain_override")
+	if !reflect.DeepEqual(afterDomain, beforeDomain) {
+		t.Fatalf("set domain changed other fields: %v -> %v", beforeDomain, afterDomain)
+	}
+	if _, err := repository.SetTopicDomain(ctx, "topic-x", nil); err != nil {
+		t.Fatalf("clear domain: %v", err)
+	}
 
 	// Trend dismissal and restore.
 	if _, err := repository.DismissTrend(ctx, "trend-ended", DismissReasonFalseAlarm, ""); !errors.Is(err, ErrActionConflict) {
@@ -657,14 +712,14 @@ func TestManualActionsPersistState(t *testing.T) {
 	}
 	dismissed, err := repository.DismissTrend(ctx, "trend-x", DismissReasonNotAnEvent, "chit-chat")
 	if err != nil || dismissed.Status != TrendStatusDismissed || dismissed.Dismissal == nil || dismissed.Dismissal.StatusBefore != "RISING" ||
-		dismissed.TrendBlockedUntil == nil || *dismissed.TrendBlockedUntil != "2026-11-30T08:07:00Z" || dismissed.TopicID != "topic-x" {
+		dismissed.TrendBlockedUntil == nil || *dismissed.TrendBlockedUntil != "2026-11-30T08:10:00Z" || dismissed.TopicID != "topic-x" {
 		t.Fatalf("dismiss = %+v (%v)", dismissed, err)
 	}
 	var storedTopicDoc bson.M
 	if err := database.Collection("topics").FindOne(ctx, bson.M{"_id": "topic-x"}).Decode(&storedTopicDoc); err != nil {
 		t.Fatalf("read topic: %v", err)
 	}
-	if blocked, ok := storedTopicDoc["trend_blocked_until"].(bson.DateTime); !ok || !blocked.Time().Equal(base.Add(7*time.Minute+TrendBlockDuration)) {
+	if blocked, ok := storedTopicDoc["trend_blocked_until"].(bson.DateTime); !ok || !blocked.Time().Equal(base.Add(10*time.Minute+TrendBlockDuration)) {
 		t.Fatalf("trend_blocked_until = %v", storedTopicDoc["trend_blocked_until"])
 	}
 	if _, err := repository.DismissTrend(ctx, "trend-x", DismissReasonDuplicate, ""); !errors.Is(err, ErrActionConflict) {
@@ -747,9 +802,16 @@ func TestManualActionsPersistState(t *testing.T) {
 		}
 		return result
 	}
-	if want := []ActionKind{ActionSetCategory, ActionSetCategory, ActionUnhide, ActionHide, ActionHide}; !slices.Equal(kinds(topicActions), want) {
+	if want := []ActionKind{ActionSetDomain, ActionSetDomain, ActionSetCategory, ActionSetCategory, ActionUnhide, ActionHide, ActionHide}; !slices.Equal(kinds(topicActions), want) {
 		t.Fatalf("topic actions = %v", kinds(topicActions))
 	}
+	if cleared := topicActions[0]; cleared.Before["domain_override"] != "DRAMA" || cleared.After["domain_override"] != nil {
+		t.Fatalf("clear domain action = %+v", cleared)
+	}
+	if set := topicActions[1]; set.Before["domain_override"] != nil || set.After["domain_override"] != "DRAMA" {
+		t.Fatalf("set domain action = %+v", set)
+	}
+	topicActions = topicActions[2:]
 	if first := topicActions[4]; first.Subject != ActionSubjectTopic || first.Reason == nil || *first.Reason != "SPAM" || first.Note != "ads" ||
 		first.Before["hidden"] != nil || first.After["hidden"].(map[string]any)["reason"] != "SPAM" || len(first.ID) != 36 {
 		t.Fatalf("first hide = %+v", first)
@@ -772,18 +834,18 @@ func TestManualActionsPersistState(t *testing.T) {
 	}
 	dismiss := trendActions[3]
 	if dismiss.Before["status"] != "RISING" || dismiss.After["status"] != TrendStatusDismissed || dismiss.After["dismissed_by"] != DismissedByUser ||
-		dismiss.After["trend_blocked_until"] != "2026-11-30T08:07:00Z" || dismiss.Before["trend_blocked_until"] != nil ||
+		dismiss.After["trend_blocked_until"] != "2026-11-30T08:10:00Z" || dismiss.Before["trend_blocked_until"] != nil ||
 		dismiss.After["dismissal"].(map[string]any)["status_before"] != "RISING" {
 		t.Fatalf("dismiss action = %+v", dismiss)
 	}
-	if restore := trendActions[2]; restore.After["status"] != "RISING" || restore.Before["trend_blocked_until"] != "2026-11-30T08:07:00Z" || restore.After["dismissal"] != nil {
+	if restore := trendActions[2]; restore.After["status"] != "RISING" || restore.Before["trend_blocked_until"] != "2026-11-30T08:10:00Z" || restore.After["dismissal"] != nil {
 		t.Fatalf("restore action = %+v", restore)
 	}
 	if latest := trendActions[0]; latest.Before["label"].(map[string]any)["value"] != "CONFIRMED" || latest.After["label"] != nil {
 		t.Fatalf("clear label action = %+v", latest)
 	}
 	all, err := repository.ListActions(ctx, "")
-	if err != nil || len(all) != 10 {
+	if err != nil || len(all) != 12 {
 		t.Fatalf("all actions = %d (%v)", len(all), err)
 	}
 

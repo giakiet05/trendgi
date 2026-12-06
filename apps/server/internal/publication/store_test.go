@@ -47,8 +47,14 @@ func TestMongoStore(t *testing.T) {
 	insert("topics",
 		bson.M{"_id": "live-active", "name": "kw", "created_at": t1, "last_seen_at": t2, "lifecycle_status": "ACTIVE",
 			"keywords": bson.A{bson.M{"term": "vàng", "weight": 0.5}}, "sources": bson.M{"news": int32(3)}, "representative_document_ids": bson.A{"doc-1", "doc-2"},
-			"analysis":        bson.M{"name": "Giá vàng", "summary": "Tóm tắt", "key_points": bson.A{"Ý chính"}, "scope": "EVENT", "flagged": false},
+			"analysis":        bson.M{"name": "Giá vàng", "summary": "Tóm tắt", "key_points": bson.A{"Ý chính"}, "scope": "EVENT", "flagged": false, "domain": "ECONOMY"},
 			"domain_override": bson.M{"value": "DRAMA"}, "hidden": bson.M{"reason": "SPAM", "at": t1}},
+		bson.M{"_id": "live-llm-domain", "name": "bóng đá", "created_at": t1, "last_seen_at": t2, "lifecycle_status": "ACTIVE",
+			"analysis": bson.M{"name": "V-League", "scope": "GENERAL", "flagged": false, "domain": "SPORTS"}},
+		bson.M{"_id": "live-noise", "name": "bán hàng", "created_at": t1, "last_seen_at": t2, "lifecycle_status": "ACTIVE",
+			"analysis": bson.M{"name": "Bán hàng", "scope": "NOISE", "flagged": true, "domain": "LIFESTYLE"}},
+		bson.M{"_id": "live-legacy", "name": "cũ", "created_at": t1, "last_seen_at": t2, "lifecycle_status": "ACTIVE",
+			"analysis": bson.M{"name": "Topic cũ", "scope": "EVENT", "flagged": false}},
 		bson.M{"_id": "live-archived-with-trend", "name": "old", "created_at": t1, "last_seen_at": t1, "lifecycle_status": "ARCHIVED",
 			"absorbed_into": bson.M{"topic_id": "live-active", "run_id": "run-2", "share": 0.8}},
 		bson.M{"_id": "live-archived", "name": "gone", "created_at": t1, "last_seen_at": t1, "lifecycle_status": "ARCHIVED"},
@@ -98,8 +104,8 @@ func TestMongoStore(t *testing.T) {
 	}
 
 	topics, err := store.Topics(ctx)
-	if err != nil || len(topics) != 2 {
-		t.Fatalf("topics = %+v, %v (want the active topic and the archived one with a trend)", topics, err)
+	if err != nil || len(topics) != 5 {
+		t.Fatalf("topics = %+v, %v (want the four live topics and the archived one with a trend)", topics, err)
 	}
 	byID := map[string]TopicRecord{}
 	for _, topic := range topics {
@@ -108,6 +114,15 @@ func TestMongoStore(t *testing.T) {
 	active := byID["live-active"]
 	if active.DisplayName() != "Giá vàng" || active.Domain == nil || *active.Domain != "DRAMA" || !active.Hidden || active.Category() != "EVENT" {
 		t.Fatalf("active topic = %+v", active)
+	}
+	if sports := byID["live-llm-domain"]; sports.Domain == nil || *sports.Domain != "SPORTS" {
+		t.Fatalf("LLM domain = %+v", sports)
+	}
+	if noise := byID["live-noise"]; noise.Domain != nil || noise.Category() != "NOISE" {
+		t.Fatalf("a NOISE topic must carry no domain: %+v", noise)
+	}
+	if legacy := byID["live-legacy"]; legacy.Domain != nil || legacy.Category() != "EVENT" {
+		t.Fatalf("a topic analyzed before v9 stays unclassified: %+v", legacy)
 	}
 	if archived := byID["live-archived-with-trend"]; archived.AbsorbedInto == nil || *archived.AbsorbedInto != "live-active" {
 		t.Fatalf("absorbed topic = %+v", archived)
