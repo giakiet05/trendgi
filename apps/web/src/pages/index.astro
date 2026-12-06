@@ -123,7 +123,7 @@ const leaderboard = [...entries]
         <span class="muted">Các chủ đề đang là xu hướng, xếp theo số bài ở lần cập nhật gần nhất · hạng so với lần trước</span>
       </div>
       {ranking === null ? <ErrorState/> : first === undefined
-        ? <div class="card empty"><h2>Chưa có xu hướng nào đang diễn ra</h2><p>Hãy quay lại sau lần cập nhật tới, hoặc xem các xu hướng đã qua trong <a href="/luu-tru">trang lưu trữ</a>.</p></div>
+        ? <div class="card empty"><h2>Chưa có xu hướng nào đang diễn ra</h2><p>Hãy quay lại sau lần cập nhật tới, hoặc xem các xu hướng đã qua trong <a href="/luu-tru">trang lịch sử</a>.</p></div>
         : <>
           <TopicCard topic={first} featured/>
           {rest.length > 0 && <>
@@ -140,7 +140,7 @@ const leaderboard = [...entries]
       </section>
       <section class="card panel">
         <h2>Xem lại các ngày trước</h2>
-        <p class="muted">Mọi chủ đề đã từng nổi lên đều được lưu lại trong <a href="/luu-tru">trang lưu trữ</a>.</p>
+        <p class="muted">Mọi chủ đề đã từng nổi lên đều được lưu lại trong <a href="/luu-tru">trang lịch sử</a>.</p>
       </section>
     </aside>
   </div>
