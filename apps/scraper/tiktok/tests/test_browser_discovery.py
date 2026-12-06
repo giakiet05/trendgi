@@ -216,6 +216,8 @@ class BrowserTests(unittest.TestCase):
                 logging.getLogger("test.browser.engine"),
             )
             runtime.start()
+            playwright.assert_not_called()
+            runtime.run(Deadline.after(5), lambda _page: None)
             runtime.close()
         playwright.assert_called_once_with("patchright")
         kwargs = owner.chromium.launch_persistent_context.call_args.kwargs
@@ -263,8 +265,8 @@ class PersistentBrowserRuntimeTests(unittest.TestCase):
     """Keep one context on one owner thread across independent poll operations."""
 
     @patch("tiktok_scraper.browser.sync_playwright")
-    def test_context_survives_operations_and_closes_only_with_runtime(self, playwright: MagicMock) -> None:
-        """Reuse one page and thread across operations, including an actionable challenge."""
+    def test_context_closes_after_normal_run_and_stays_open_on_challenge(self, playwright: MagicMock) -> None:
+        """Close Chromium after normal runs to save idle RAM, but keep it open for manual challenge action."""
 
         owner = playwright.return_value.start.return_value
         context = owner.chromium.launch_persistent_context.return_value
@@ -276,16 +278,20 @@ class PersistentBrowserRuntimeTests(unittest.TestCase):
                 ScraperSettings(session_dir=Path(directory)), logging.getLogger("test.browser.runtime"),
             )
             runtime.start()
+            owner.chromium.launch_persistent_context.assert_not_called()
             thread_ids = [runtime.run(Deadline.after(5), lambda observed: (self.assertIs(observed, page), threading.get_ident())[1])]
+            self.assertEqual(context.close.call_count, 1)
             with self.assertRaises(ChallengeRequiredError):
                 runtime.run(Deadline.after(5), lambda observed: (_ for _ in ()).throw(ChallengeRequiredError("Verify")))
-            thread_ids.append(runtime.run(Deadline.after(5), lambda observed: threading.get_ident()))
+            # Challenge leaves browser open so operator can solve via noVNC.
+            self.assertEqual(context.close.call_count, 1)
+            thread_ids.append(runtime.run(Deadline.after(5), lambda observed: (self.assertIs(observed, page), threading.get_ident())[1]))
             self.assertEqual(len(set(thread_ids)), 1)
-            owner.chromium.launch_persistent_context.assert_called_once()
-            context.close.assert_not_called()
+            self.assertEqual(owner.chromium.launch_persistent_context.call_count, 2)
+            self.assertEqual(context.close.call_count, 2)
             runtime.close()
-        context.close.assert_called_once()
-        owner.stop.assert_called_once()
+        self.assertEqual(context.close.call_count, 2)
+        self.assertEqual(owner.stop.call_count, 2)
 
     @patch("tiktok_scraper.browser.sync_playwright")
     def test_disconnected_browser_is_recreated_for_the_next_poll(self, playwright: MagicMock) -> None:
@@ -326,11 +332,15 @@ class PersistentBrowserRuntimeTests(unittest.TestCase):
                 with self.assertRaises(BrowserError) as raised:
                     runtime.replace_page(old, Deadline.after(5))
                 self.assertEqual(raised.exception.code, "BROWSER_OWNER_THREAD_REQUIRED")
-                runtime.run(Deadline.after(5), lambda page: runtime.replace_page(page, Deadline.after(5)))
-                old.close.assert_called_once()
-                unrelated.close.assert_not_called()
-                context.close.assert_not_called()
-                runtime.run(Deadline.after(5), lambda page: self.assertIs(page, replacement))
+                def check_replace(page):
+                    replaced = runtime.replace_page(page, Deadline.after(5))
+                    self.assertIs(replaced, replacement)
+                    old.close.assert_called_once()
+                    unrelated.close.assert_not_called()
+                    context.close.assert_not_called()
+
+                runtime.run(Deadline.after(5), check_replace)
+                context.close.assert_called_once()
             finally:
                 runtime.close()
 
