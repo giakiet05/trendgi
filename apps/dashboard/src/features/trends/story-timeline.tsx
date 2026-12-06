@@ -22,9 +22,12 @@ const RECENT_VISIBLE_COUNT = 4;
 /** Chronological display order for the story timeline. */
 export type TimelineOrder = 'newest' | 'oldest';
 
-/** Change flags comparing one analysis record against the immediately preceding chronological record. */
+/**
+ * Change flags comparing one analysis record against the immediately preceding chronological record.
+ * Headline changes are not flagged: since plan v0.9.1 3.17 the headline is a development line that differs on
+ * nearly every analysis, so only status and story-alignment changes mark a step.
+ */
 export interface StoryStepChange {
-  titleChanged: boolean;
   onStoryChanged: boolean;
   statusChanged: boolean;
 }
@@ -54,21 +57,18 @@ export function stepHeadline(analysis: TrendAnalysisRecord): string | null {
 }
 
 /**
- * Detects which timeline steps introduced a new headline, status, or story-alignment verdict.
+ * Detects which timeline steps introduced a new status or story-alignment verdict.
  *
  * @param analyses Trend analysis history ordered oldest first.
  * @returns Parallel array of change flags for each step.
  */
 export function storyChanges(analyses: TrendAnalysisRecord[]): StoryStepChange[] {
   return analyses.map((analysis, index) => {
-    if (index === 0) return { titleChanged: false, onStoryChanged: false, statusChanged: false };
+    if (index === 0) return { onStoryChanged: false, statusChanged: false };
     const previous = analyses[index - 1];
-    const currentTitle = stepHeadline(analysis);
-    const previousTitle = stepHeadline(previous);
-    const titleChanged = Boolean(currentTitle && previousTitle && currentTitle !== previousTitle);
     const onStoryChanged = Boolean(analysis.on_story && previous.on_story && analysis.on_story !== previous.on_story);
     const statusChanged = Boolean(analysis.status && previous.status && analysis.status !== previous.status);
-    return { titleChanged, onStoryChanged, statusChanged };
+    return { onStoryChanged, statusChanged };
   });
 }
 
@@ -83,7 +83,7 @@ export function buildTimelineEntries(analyses: TrendAnalysisRecord[]): TimelineE
   return analyses.map((analysis, index) => {
     const change = changes[index];
     const milestone = index === 0 || index === analyses.length - 1 ||
-      change.titleChanged || change.onStoryChanged || change.statusChanged;
+      change.onStoryChanged || change.statusChanged;
     return { analysis, index, change, milestone };
   });
 }
@@ -118,9 +118,9 @@ export function selectVisibleEntries(
 function TimelineStep({ entry }: { entry: TimelineEntry }) {
   const t = useT();
   const { analysis, change, milestone } = entry;
-  const { titleChanged, onStoryChanged } = change;
+  const { onStoryChanged } = change;
   const drifted = analysis.on_story === 'DRIFTED' || analysis.on_story === 'ABSORBED';
-  const highlighted = titleChanged || onStoryChanged;
+  const highlighted = onStoryChanged;
   const dotClass = drifted ? 'story-dot drifted' : highlighted ? 'story-dot changed' : 'story-dot';
   const stepClass = drifted ? 'story-step drifted' : highlighted ? 'story-step changed' : 'story-step';
   const headline = stepHeadline(analysis);
@@ -163,7 +163,6 @@ function TimelineStep({ entry }: { entry: TimelineEntry }) {
       </div>
       <div className="story-step-title-row">
         <strong className="story-step-title">{headline ?? '—'}</strong>
-        {titleChanged && <span className="story-change-tag">{t('Headline updated')}</span>}
         {onStoryChanged && <span className="story-change-tag">{t('Alignment changed')}</span>}
       </div>
       {analysis.summary && <p className="story-step-summary">{analysis.summary}</p>}
@@ -207,7 +206,7 @@ export function StoryTimelineList({ analyses, order = 'newest' }: { analyses: Tr
 }
 
 /**
- * Panel showing the story timeline of a trend across LLM analyses (plan v0.9 3.17).
+ * Panel showing how a trend developed across LLM analyses, one development line per analysis (plan v0.9.1 3.17).
  * Defaults to newest first with a toggle to switch to oldest first; hybrid mode only.
  *
  * @param trendId Trend identifier.
@@ -223,8 +222,8 @@ export function StoryTimeline({ trendId }: { trendId: string }) {
       </Button>
     : undefined;
   return <Panel
-    title="Story timeline"
-    description="Key milestones from each LLM analysis of this trend. Repeated intermediate runs stay compact until clicked."
+    title="Development"
+    description="How this trend developed across LLM analyses. Repeated intermediate runs stay compact until clicked."
     action={toggle}
   >
     <QueryState query={query}>{query.data && <StoryTimelineList analyses={query.data} order={order}/>}</QueryState>
