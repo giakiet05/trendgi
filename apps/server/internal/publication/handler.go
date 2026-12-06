@@ -64,6 +64,7 @@ func (h *Handler) RegisterAdminRoutes(group *gin.RouterGroup) {
 	group.PUT("/rules", h.saveRules)
 	group.GET("/feedback", h.adminListFeedback)
 	group.POST("/feedback/:id/status", h.adminUpdateFeedbackStatus)
+	group.GET("/traffic", h.adminTraffic)
 	for _, action := range []Action{ActionApprove, ActionHide, ActionRestore, ActionPin, ActionUnpin} {
 		group.POST("/topics/:id/"+string(action), h.apply(action))
 	}

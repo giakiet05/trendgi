@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
 	"testing"
 	"time"
 )
@@ -65,6 +66,19 @@ func (f *fakeCommunityStore) ReadTrafficTotals(_ context.Context, day, month str
 	return today, total, nil
 }
 
+func (f *fakeCommunityStore) ReadTrafficHistory(_ context.Context, _ int64) ([]DailyTrafficRow, error) {
+	days := make([]string, 0, len(f.views))
+	for k := range f.views {
+		days = append(days, k)
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(days)))
+	rows := make([]DailyTrafficRow, 0, len(days))
+	for _, d := range days {
+		rows = append(rows, DailyTrafficRow{Date: d, Month: d[:7], Views: f.views[d]})
+	}
+	return rows, nil
+}
+
 func TestCommunityTrafficDedupBotAndExpiry(t *testing.T) {
 	store := newFakeCommunityStore()
 	svc := NewCommunityServiceWithStore(store, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -103,6 +117,16 @@ func TestCommunityTrafficDedupBotAndExpiry(t *testing.T) {
 	stats, err = svc.Stats(ctx)
 	if err != nil || stats.Online != 0 || stats.TodayViews != 2 {
 		t.Fatalf("expired stats = %+v, %v", stats, err)
+	}
+
+	// Admin traffic report aggregates daily and monthly views cleanly.
+	store.views["2026-11-30"] = 15
+	report, err := svc.AdminTraffic(ctx)
+	if err != nil || report.TotalViews != 17 || len(report.Daily) != 2 || len(report.Monthly) != 2 {
+		t.Fatalf("admin traffic report = %+v, %v", report, err)
+	}
+	if report.Monthly[0].Month != "2026-12" || report.Monthly[0].Views != 2 || report.Monthly[1].Month != "2026-11" || report.Monthly[1].Views != 15 {
+		t.Fatalf("monthly breakdown = %+v", report.Monthly)
 	}
 }
 
