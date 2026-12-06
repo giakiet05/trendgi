@@ -67,14 +67,17 @@ export type TopicCategory = 'EVENT' | 'GENERAL' | 'NOISE';
 export type TopicTab = TopicCategory | 'UNANALYZED';
 /** Human review override stored independently of `Topic.analysis` so pipeline runs never overwrite it. */
 export interface TopicCategoryOverride { value: TopicCategory; updated_at: string }
+/** Subject area of a topic (plan v0.9.1 3.13, ADR-0047): seven domains plus OTHER, independent of the category. */
+export type TopicDomain = 'NEWS' | 'DRAMA' | 'ECONOMY' | 'TECH' | 'ENTERTAINMENT' | 'SPORTS' | 'LIFESTYLE' | 'OTHER';
+export interface TopicDomainOverride { value: TopicDomain; updated_at: string }
 /** ANALYZE_TOPICS result: Vietnamese name, detailed summary, key points, coherence and scope with probabilities; `flagged` marks a likely junk cluster. */
-export interface TopicAnalysis { name: string | null; summary: string | null; key_points?: string[]; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; flagged: boolean | null; model: string; analyzed_at: string }
+export interface TopicAnalysis { name: string | null; summary: string | null; key_points?: string[]; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; domain?: TopicDomain | null; domain_probabilities?: Partial<Record<TopicDomain, number>>; flagged: boolean | null; model: string; analyzed_at: string }
 /** Why a human hid a topic from the topic lists. */
 export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
 export interface TopicHidden { reason: HideReason; note: string; at: string }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; absorbed_into?: TopicAbsorbed | null; joined_clusters?: number; embedding_model?: string | null }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; domain_override?: TopicDomainOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; absorbed_into?: TopicAbsorbed | null; joined_clusters?: number; embedding_model?: string | null }
 /** Link from a duplicate topic to the topic its posts moved into when no run continued it (plan v0.9.1 3.7, ADR-0044). */
 export interface TopicAbsorbed { topic_id: string; run_id: string; share: number }
 /** Topic lifecycle (plan v0.7 section 3.1): ACTIVE seen in the last day, DORMANT up to eight days, ARCHIVED older. */
@@ -137,7 +140,7 @@ export interface Trend { id: string; topic_id: string; title: string; status: Tr
 /** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */
 export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
-export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; scope: string | null; coherence: string | null; flagged: boolean | null; model: string | null }
+export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; scope: string | null; domain?: string | null; coherence: string | null; flagged: boolean | null; model: string | null }
 /** One LLM analysis of a trend, kept after a newer one replaces it (plan v0.9 3.17). */
 export interface TrendAnalysisRecord { run_id: string; evaluated_at: string; reason: string; status: string; model_title: string | null; title: string | null; development?: string | null; summary: string | null; key_events: string[]; sentiment_choice: string | null; risk: string | null; on_story: string | null; model: string | null }
 /** Why a human dismissed a trend. */

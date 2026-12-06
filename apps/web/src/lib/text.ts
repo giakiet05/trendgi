@@ -26,8 +26,12 @@ export const domains: readonly { code: string; name: string; slug: string }[] = 
   { code: 'LIFESTYLE', name: 'Đời sống – Sức khỏe', slug: 'doi-song-suc-khoe' },
 ];
 
+/** OTHER ("Khác", plan v0.9.1 section 3.13) names scattered topics: a card label, never a chip or a domain page. */
+const otherDomain = { code: 'OTHER', name: 'Khác' } as const;
+
 /** Vietnamese name of a domain code, or null when unknown. */
 export function domainName(code: string | null | undefined): string | null {
+  if (code === otherDomain.code) return otherDomain.name;
   return domains.find(domain => domain.code === code)?.name ?? null;
 }
 

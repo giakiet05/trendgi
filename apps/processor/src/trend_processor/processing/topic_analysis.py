@@ -1,4 +1,4 @@
-"""Analyze topics with an LLM: score coherence and scope (Decisions API), write a name and summary (Responses API).
+"""Analyze topics with an LLM: score coherence, scope and domain (Decisions API), write a name and summary (Responses API).
 
 The two calls share the same evidence but are independent: the Decisions API returns a probability
 per choice, which a threshold can be calibrated on, and never writes free text; the Responses API
@@ -25,10 +25,15 @@ LLM_MAX_RETRIES = 6
 # v7 (plan v0.9 3.17): umbrella-subject topic naming with `previous_name` stability and natural Vietnamese length.
 # v8 (plan v0.9.1 3.17): the topic name is also its trends' name; per-scope naming rules with bad -> good examples,
 # and the scored scope is passed to the description call. 66% of v7 names broke the mechanical rules.
-PROMPT_VERSION = "topic-analysis-v8"
+# v9 (plan v0.9.1 3.13, ADR-0047): a `domain` choice question joins the Decisions call; naming rules unchanged from v8.
+PROMPT_VERSION = "topic-analysis-v9"
+# Prompt versions whose names follow the current naming rules, so a stored name may be sent as `previous_name`.
+NAMING_COMPATIBLE_VERSIONS = frozenset({"topic-analysis-v8", PROMPT_VERSION})
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "NOISE")
+# Domains of plan v0.9.1 3.13 (Kiet, 06/12/2026): seven subject areas plus OTHER; codes match apps/web/src/lib/text.ts.
+DOMAINS = ("NEWS", "DRAMA", "ECONOMY", "TECH", "ENTERTAINMENT", "SPORTS", "LIFESTYLE", "OTHER")
 KEYWORDS_SHOWN = 10
 # v5: the subject sits in the title and first lines; long tails (transcripts, hashtags) mostly add noise.
 POST_CHARS = 400
@@ -89,6 +94,39 @@ QUESTIONS = [
             {"value": "NOISE", "description": (
                 "Not a public subject: sales, shop or service advertising; personal chit-chat or greetings; personal or "
                 "entertainment content such as vlogs, cooking or daily-life clips, or a series from a single creator.")},
+        ],
+    },
+    {
+        "type": "choice",
+        "name": "domain",
+        # v9 (plan v0.9.1 3.13): the tie-break rules are applied in order; a public figure facing the authorities is
+        # NEWS, their personal life or conflicts are DRAMA, their works or results are ENTERTAINMENT or SPORTS.
+        "instructions": (
+            "Classify the subject area of the main body of posts in this cluster, judged by what is happening rather "
+            "than by who is involved. When several areas fit, apply these rules in order: (1) if authorities act "
+            "(arrest, prosecution, trial, fine), choose NEWS, even for a celebrity; (2) if the focus is the personal "
+            "life or a conflict of a public figure (statements, romance, quarrels, boycotts, leaked clips), choose "
+            "DRAMA; (3) if the focus is a work or an achievement, choose ENTERTAINMENT or SPORTS; (4) otherwise choose "
+            "the area of the happening itself. Foreign news that belongs to a specialised area goes to that area "
+            "(European football is SPORTS, a Fed rate rise is ECONOMY)."
+        ),
+        "choices": [
+            {"value": "NEWS", "description": (
+                "Current affairs: accidents, disasters, crimes and police or court cases, policies and laws, "
+                "education, environment, politics and foreign affairs.")},
+            {"value": "DRAMA", "description": (
+                "Controversies, scandals, conflicts and the private life of public figures: artists, KOLs, streamers, "
+                "athletes.")},
+            {"value": "ECONOMY", "description": (
+                "Economy and finance: prices, gold, stocks, banks, real estate, crypto, companies and markets.")},
+            {"value": "TECH", "description": "Technology: devices and products, AI, apps, digital platforms."},
+            {"value": "ENTERTAINMENT", "description": (
+                "Entertainment works and professional activity: music videos, films, concerts, game shows, "
+                "online trends and memes.")},
+            {"value": "SPORTS", "description": "Sports: matches, tournaments, transfers, results."},
+            {"value": "LIFESTYLE", "description": (
+                "Everyday life and health: medicine and health care, food, travel, shopping, lifestyle.")},
+            {"value": "OTHER", "description": "Scattered posts that fit none of the areas above."},
         ],
     },
 ]
@@ -246,6 +284,8 @@ class AnalyzerResult:
         scope: Scope judgement.
         usage: Token usage summed over both calls.
         search_queries: Normalized Vietnamese search queries (at most three); empty unless the description succeeded.
+        key_points: Cleaned key points; empty unless the description succeeded.
+        domain: Domain judgement (plan v0.9.1 3.13); `REFUSED` when the answer is missing.
     """
 
     description_status: str
@@ -257,6 +297,7 @@ class AnalyzerResult:
     usage: dict[str, int]
     search_queries: tuple[str, ...] = ()
     key_points: tuple[str, ...] = ()
+    domain: Judgement = field(default_factory=lambda: Judgement("REFUSED"))
 
 
 class TopicAnalyzer(Protocol):
@@ -365,7 +406,7 @@ def render_evidence(topic: TopicInput) -> str:
 def render_describe_input(topic: TopicInput, evidence: str | None = None, scope: str | None = None) -> str:
     """Render the Responses input, appending the scored scope and `previous_name` after the shared evidence prefix.
 
-    Keeping both out of `render_evidence` leaves the Decisions call (`coherence`, `scope`) unbiased by the earlier
+    Keeping both out of `render_evidence` leaves the Decisions call (`coherence`, `scope`, `domain`) unbiased by the earlier
     name while preserving the shared prefix for OpenAI prompt caching. The scope is derived from the same evidence,
     so the cache key (rendered without it) still identifies the answer.
 
@@ -498,7 +539,7 @@ class OpenAITopicAnalyzer:
         self.identity = identity_of(settings)
 
     def analyze(self, topic: TopicInput) -> AnalyzerResult:
-        """Score coherence and scope, then write the name and summary.
+        """Score coherence, scope and domain, then write the name and summary.
 
         Args:
             topic: Evidence about the topic.
@@ -531,7 +572,7 @@ class OpenAITopicAnalyzer:
         key_points = clean_key_points(response.output_parsed.key_points) if status == "OK" else ()
         return AnalyzerResult(status, name, summary, reason, judgement_from(answers.get("coherence")),
                               judgement_from(answers.get("scope")), _usage(decision.usage, response.usage),
-                              queries, key_points)
+                              queries, key_points, judgement_from(answers.get("domain")))
 
     @staticmethod
     def _description(response: object) -> tuple[str, str | None, str | None, str | None]:

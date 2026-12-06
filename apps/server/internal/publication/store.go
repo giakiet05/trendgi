@@ -123,6 +123,8 @@ type storedTopic struct {
 		KeyPoints []string `bson:"key_points"`
 		Scope     *string  `bson:"scope"`
 		Flagged   *bool    `bson:"flagged"`
+		// Domain is the LLM subject area of plan v0.9.1 section 3.13 (ADR-0047); absent before topic-analysis-v9.
+		Domain *string `bson:"domain"`
 	} `bson:"analysis"`
 	CategoryOverride *struct {
 		Value string `bson:"value"`
@@ -131,8 +133,7 @@ type storedTopic struct {
 	AbsorbedInto *struct {
 		TopicID string `bson:"topic_id"`
 	} `bson:"absorbed_into"`
-	// Domain fields come from plan v0.9.1 section 3.13; absent until it ships.
-	Domain         *string `bson:"domain"`
+	// DomainOverride is the admin's domain choice (ADR-0047); it wins over `analysis.domain`.
 	DomainOverride *struct {
 		Value string `bson:"value"`
 	} `bson:"domain_override"`
@@ -143,7 +144,7 @@ type storedTopic struct {
 func (t storedTopic) record() TopicRecord {
 	record := TopicRecord{ID: t.ID, Name: t.Name, NameOverride: t.NameOverride, Sources: t.Sources, CreatedAt: t.CreatedAt,
 		LastSeenAt: t.LastSeenAt, Lifecycle: t.Lifecycle, DocumentIDs: t.RepresentativeIDs, Publication: t.Publication,
-		Hidden: len(t.Hidden) > 0, Domain: t.Domain}
+		Hidden: len(t.Hidden) > 0}
 	if t.Sources == nil {
 		record.Sources = map[string]int64{}
 	}
@@ -153,6 +154,7 @@ func (t storedTopic) record() TopicRecord {
 	if t.Analysis != nil {
 		record.AnalysisName, record.Summary, record.KeyPoints, record.Scope = t.Analysis.Name, t.Analysis.Summary, t.Analysis.KeyPoints, t.Analysis.Scope
 		record.Flagged = t.Analysis.Flagged != nil && *t.Analysis.Flagged
+		record.Domain = t.Analysis.Domain
 	}
 	if t.CategoryOverride != nil {
 		value := t.CategoryOverride.Value
@@ -166,6 +168,10 @@ func (t storedTopic) record() TopicRecord {
 		value := t.DomainOverride.Value
 		record.Domain = &value
 	}
+	// NOISE topics carry no domain (plan v0.9.1 3.13); the stored answer reappears if a human recategorizes the topic.
+	if record.Category() == "NOISE" {
+		record.Domain = nil
+	}
 	return record
 }
 
@@ -173,7 +179,7 @@ func (t storedTopic) record() TopicRecord {
 var topicProjection = bson.M{"name": 1, "name_override": 1, "created_at": 1, "last_seen_at": 1, "sources": 1, "lifecycle_status": 1,
 	"keywords.term": 1, "representative_document_ids": 1, "analysis.name": 1, "analysis.summary": 1, "analysis.key_points": 1,
 	"analysis.scope": 1, "analysis.flagged": 1, "category_override.value": 1, "hidden": 1, "absorbed_into.topic_id": 1,
-	"domain": 1, "domain_override.value": 1, "publication": 1}
+	"analysis.domain": 1, "domain_override.value": 1, "publication": 1}
 
 // Topics reads live topics not yet archived, plus archived topics that once had a trend (for the archive).
 func (s *MongoStore) Topics(ctx context.Context) ([]TopicRecord, error) {

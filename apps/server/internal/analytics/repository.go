@@ -59,35 +59,37 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 		analyses:      database.Collection(TopicAnalysesCollection),
 		trendAnalyses: database.Collection(TrendAnalysesCollection),
 		now:           func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
-		newID:    newActionID,
+		newID:         newActionID,
 	}, nil
 }
 
-type storedCategoryOverride struct {
+// storedOverride is a human `{value, updated_at}` override of a topic field (`category_override`, `domain_override`).
+type storedOverride struct {
 	Value     string    `bson:"value"`
 	UpdatedAt time.Time `bson:"updated_at"`
 }
 
 type storedTopic struct {
-	ID                        string                  `bson:"_id"`
-	Name                      string                  `bson:"name"`
-	CreatedAt                 time.Time               `bson:"created_at"`
-	Keywords                  []Keyword               `bson:"keywords"`
-	Size                      int64                   `bson:"size"`
-	Sources                   map[string]int64        `bson:"sources"`
-	LastRunID                 string                  `bson:"last_run_id"`
-	RepresentativeDocumentIDs []string                `bson:"representative_document_ids"`
-	SampleDocumentIDs         []string                `bson:"sample_document_ids"`
-	Analysis                  *storedAnalysis         `bson:"analysis"`
-	CategoryOverride          *storedCategoryOverride `bson:"category_override"`
-	Hidden                    *storedHidden           `bson:"hidden"`
-	NameOverride              *string                 `bson:"name_override"`
-	ReanalyzeRequestedAt      *time.Time              `bson:"reanalyze_requested_at"`
-	LastSeenAt                time.Time               `bson:"last_seen_at"`
-	LifecycleStatus           *string                 `bson:"lifecycle_status"`
-	AbsorbedInto              *storedAbsorbed         `bson:"absorbed_into"`
-	JoinedClusters            int64                   `bson:"joined_clusters"`
-	EmbeddingModel            *string                 `bson:"embedding_model"`
+	ID                        string           `bson:"_id"`
+	Name                      string           `bson:"name"`
+	CreatedAt                 time.Time        `bson:"created_at"`
+	Keywords                  []Keyword        `bson:"keywords"`
+	Size                      int64            `bson:"size"`
+	Sources                   map[string]int64 `bson:"sources"`
+	LastRunID                 string           `bson:"last_run_id"`
+	RepresentativeDocumentIDs []string         `bson:"representative_document_ids"`
+	SampleDocumentIDs         []string         `bson:"sample_document_ids"`
+	Analysis                  *storedAnalysis  `bson:"analysis"`
+	CategoryOverride          *storedOverride  `bson:"category_override"`
+	DomainOverride            *storedOverride  `bson:"domain_override"`
+	Hidden                    *storedHidden    `bson:"hidden"`
+	NameOverride              *string          `bson:"name_override"`
+	ReanalyzeRequestedAt      *time.Time       `bson:"reanalyze_requested_at"`
+	LastSeenAt                time.Time        `bson:"last_seen_at"`
+	LifecycleStatus           *string          `bson:"lifecycle_status"`
+	AbsorbedInto              *storedAbsorbed  `bson:"absorbed_into"`
+	JoinedClusters            int64            `bson:"joined_clusters"`
+	EmbeddingModel            *string          `bson:"embedding_model"`
 }
 
 // storedAbsorbed is the processor's `topics.absorbed_into` mark (ADR-0044).
@@ -115,6 +117,8 @@ type storedAnalysis struct {
 	Coherence              *string            `bson:"coherence"`
 	CoherenceProbabilities map[string]float64 `bson:"coherence_probabilities"`
 	Scope                  *string            `bson:"scope"`
+	Domain                 *string            `bson:"domain"`
+	DomainProbabilities    map[string]float64 `bson:"domain_probabilities"`
 	Flagged                *bool              `bson:"flagged"`
 	Model                  string             `bson:"model"`
 	AnalyzedAt             time.Time          `bson:"analyzed_at"`
@@ -140,21 +144,21 @@ type storedTopicObservation struct {
 }
 
 type storedTrendAnalysis struct {
-	Title             *string             `bson:"title"`
-	Development       *string             `bson:"development"`
-	Summary           *string             `bson:"summary"`
-	KeyEvents         []string            `bson:"key_events"`
-	Entities          []string            `bson:"entities"`
-	Sentiment         *SentimentBreakdown `bson:"sentiment"`
-	SentimentChoice   *string             `bson:"sentiment_choice"`
-	Risk                 *string            `bson:"risk"`
-	RiskProbabilities    map[string]float64 `bson:"risk_probabilities"`
-	OnStory              *string            `bson:"on_story"`
-	OnStoryProbabilities map[string]float64 `bson:"on_story_probabilities"`
-	Recommendations      []string           `bson:"recommendations"`
-	Guidance             *TrendGuidance     `bson:"guidance"`
-	Model                string             `bson:"model"`
-	GeneratedAt          time.Time          `bson:"generated_at"`
+	Title                *string             `bson:"title"`
+	Development          *string             `bson:"development"`
+	Summary              *string             `bson:"summary"`
+	KeyEvents            []string            `bson:"key_events"`
+	Entities             []string            `bson:"entities"`
+	Sentiment            *SentimentBreakdown `bson:"sentiment"`
+	SentimentChoice      *string             `bson:"sentiment_choice"`
+	Risk                 *string             `bson:"risk"`
+	RiskProbabilities    map[string]float64  `bson:"risk_probabilities"`
+	OnStory              *string             `bson:"on_story"`
+	OnStoryProbabilities map[string]float64  `bson:"on_story_probabilities"`
+	Recommendations      []string            `bson:"recommendations"`
+	Guidance             *TrendGuidance      `bson:"guidance"`
+	Model                string              `bson:"model"`
+	GeneratedAt          time.Time           `bson:"generated_at"`
 }
 
 type storedTrend struct {
@@ -300,7 +304,8 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
 			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride),
-			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt),
+			DomainOverride: topicDomainOverride(topic.DomainOverride),
+			Hidden:         topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt),
 			LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus, AbsorbedInto: topicAbsorbed(topic.AbsorbedInto),
 			JoinedClusters: topic.JoinedClusters,
 			EmbeddingModel: topic.EmbeddingModel})
@@ -630,43 +635,84 @@ func classify(ctx context.Context, operation string, err error) error {
 //
 // @returns the new override (nil when cleared); ErrTopicNotFound, ErrInvalidTopicCategory or a storage error.
 func (r *Repository) SetTopicCategory(ctx context.Context, topicID string, category *TopicCategory) (*TopicCategoryOverride, error) {
-	if topicID == "" {
-		return nil, ErrTopicNotFound
-	}
 	if category != nil && !category.IsValid() {
 		return nil, ErrInvalidTopicCategory
 	}
-	now := r.now()
-	update := bson.M{"$unset": bson.M{"category_override": ""}}
-	var override *TopicCategoryOverride
-	var after any
+	var value *string
 	if category != nil {
-		update = bson.M{"$set": bson.M{"category_override": storedCategoryOverride{Value: string(*category), UpdatedAt: now}}}
-		override = &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}
-		after = string(*category)
+		text := string(*category)
+		value = &text
+	}
+	now, err := r.setTopicOverride(ctx, topicID, "category_override", value, ActionSetCategory)
+	if err != nil || category == nil {
+		return nil, err
+	}
+	return &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}, nil
+}
+
+// SetTopicDomain persists or clears a human domain override on one topic (plan v0.9.1 3.13, ADR-0047) and records
+// a `set_domain` manual action. Only `domain_override` changes: identity, membership, `analysis` (so the category)
+// and trends are untouched.
+//
+// @returns the new override (nil when cleared); ErrTopicNotFound, ErrInvalidTopicDomain or a storage error.
+func (r *Repository) SetTopicDomain(ctx context.Context, topicID string, domain *TopicDomain) (*TopicDomainOverride, error) {
+	if domain != nil && !domain.IsValid() {
+		return nil, ErrInvalidTopicDomain
+	}
+	var value *string
+	if domain != nil {
+		text := string(*domain)
+		value = &text
+	}
+	now, err := r.setTopicOverride(ctx, topicID, "domain_override", value, ActionSetDomain)
+	if err != nil || domain == nil {
+		return nil, err
+	}
+	return &TopicDomainOverride{Value: *domain, UpdatedAt: format(now)}, nil
+}
+
+// setTopicOverride sets (value non-nil) or unsets one `{value, updated_at}` override field of a topic and records
+// the manual action with the previous and new values.
+//
+// @param field the topic field, `category_override` or `domain_override`.
+// @returns the write time; ErrTopicNotFound or a storage error.
+func (r *Repository) setTopicOverride(ctx context.Context, topicID, field string, value *string, action ActionKind) (time.Time, error) {
+	if topicID == "" {
+		return time.Time{}, ErrTopicNotFound
+	}
+	now := r.now()
+	update := bson.M{"$unset": bson.M{field: ""}}
+	var after any
+	if value != nil {
+		update = bson.M{"$set": bson.M{field: storedOverride{Value: *value, UpdatedAt: now}}}
+		after = *value
 	}
 	var previous storedTopic
 	err := r.topics.FindOneAndUpdate(ctx, bson.M{"_id": topicID}, update,
-		options.FindOneAndUpdate().SetProjection(bson.M{"category_override": 1}).SetReturnDocument(options.Before)).Decode(&previous)
+		options.FindOneAndUpdate().SetProjection(bson.M{field: 1}).SetReturnDocument(options.Before)).Decode(&previous)
 	if errors.Is(err, mongo.ErrNoDocuments) {
-		return nil, ErrTopicNotFound
+		return time.Time{}, ErrTopicNotFound
 	}
 	if err != nil {
-		return nil, classify(ctx, "set topic category override", err)
+		return time.Time{}, classify(ctx, "set topic "+field, err)
+	}
+	stored := previous.CategoryOverride
+	if field == "domain_override" {
+		stored = previous.DomainOverride
 	}
 	var before any
-	if previous.CategoryOverride != nil {
-		before = previous.CategoryOverride.Value
+	if stored != nil {
+		before = stored.Value
 	}
-	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: ActionSetCategory,
-		Before: bson.M{"category_override": before}, After: bson.M{"category_override": after}, At: now}); err != nil {
-		return nil, err
+	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: action,
+		Before: bson.M{field: before}, After: bson.M{field: after}, At: now}); err != nil {
+		return time.Time{}, err
 	}
-	return override, nil
+	return now, nil
 }
 
 // topicCategoryOverride converts a stored human category override for the API; nil stays nil.
-func topicCategoryOverride(stored *storedCategoryOverride) *TopicCategoryOverride {
+func topicCategoryOverride(stored *storedOverride) *TopicCategoryOverride {
 	if stored == nil {
 		return nil
 	}
@@ -675,6 +721,18 @@ func topicCategoryOverride(stored *storedCategoryOverride) *TopicCategoryOverrid
 		return nil
 	}
 	return &TopicCategoryOverride{Value: category, UpdatedAt: format(stored.UpdatedAt)}
+}
+
+// topicDomainOverride converts a stored human domain override for the API; nil and unknown values become nil.
+func topicDomainOverride(stored *storedOverride) *TopicDomainOverride {
+	if stored == nil {
+		return nil
+	}
+	domain := TopicDomain(stored.Value)
+	if !domain.IsValid() {
+		return nil
+	}
+	return &TopicDomainOverride{Value: domain, UpdatedAt: format(stored.UpdatedAt)}
 }
 
 // topicAnalysis converts a stored analysis for the API; nil stays nil.
@@ -690,8 +748,13 @@ func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
 	if keyPoints == nil {
 		keyPoints = []string{}
 	}
+	domainProbabilities := stored.DomainProbabilities
+	if domainProbabilities == nil {
+		domainProbabilities = map[string]float64{}
+	}
 	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, KeyPoints: keyPoints, Coherence: stored.Coherence,
-		CoherenceProbabilities: probabilities, Scope: stored.Scope, Flagged: stored.Flagged, Model: stored.Model,
+		CoherenceProbabilities: probabilities, Scope: stored.Scope, Domain: stored.Domain, DomainProbabilities: domainProbabilities,
+		Flagged: stored.Flagged, Model: stored.Model,
 		AnalyzedAt: format(stored.AnalyzedAt)}
 }
 

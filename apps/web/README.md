@@ -23,7 +23,7 @@ charts are SVG drawn on the server, and the only scripts are the theme switch an
 | --- | --- | --- |
 | `API_URL` | `http://server:8080/api/public/v1` | Public API on the internal Docker network |
 | `SITE_URL` | `https://trendgi.io.vn` | Origin used in canonical links, the sitemap and JSON-LD |
-| `DOMAINS_ENABLED` | unset | `true` shows domain chips and pages once topics carry a domain |
+| `DOMAINS_ENABLED` | unset (`true` in `deploy/compose.dev.yaml`) | `true` shows domain chips and pages; topics carry a domain from `topic-analysis-v9` (ADR-0047) |
 | `CONTACT_EMAIL` | unset | Shows the removal-request section on the privacy page |
 | `HOST`, `PORT` | `0.0.0.0`, `4321` in the image | Listen address |
 

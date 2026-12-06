@@ -131,14 +131,15 @@ type TopicRecord struct {
 	CategoryOverride *string
 	Hidden           bool
 	AbsorbedInto     *string
-	Domain           *string
-	Keywords         []string
-	Sources          map[string]int64
-	CreatedAt        time.Time
-	LastSeenAt       time.Time
-	Lifecycle        *string
-	DocumentIDs      []string
-	Publication      *Publication
+	// Domain is the effective domain: `domain_override`, then `analysis.domain`; nil for NOISE or unclassified topics.
+	Domain      *string
+	Keywords    []string
+	Sources     map[string]int64
+	CreatedAt   time.Time
+	LastSeenAt  time.Time
+	Lifecycle   *string
+	DocumentIDs []string
+	Publication *Publication
 }
 
 // DisplayName is the topic name admins see: manual override, then the LLM name, then the keyword name.

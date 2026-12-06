@@ -4,7 +4,7 @@ import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
 import { useDevMode } from './system-api';
 import { updateDemo } from './demo-store';
-import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCategory, TopicCategoryOverride, Trend, TrendAnalysisRecord, TrendLabelValue } from './contracts';
+import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCategory, TopicCategoryOverride, TopicDomain, TopicDomainOverride, Trend, TrendAnalysisRecord, TrendLabelValue } from './contracts';
 
 /** Topics, trend episodes and their evidence items in the UI contract shape. */
 export interface AnalyticsData { topics: Topic[]; trends: Trend[]; items: Item[]; updated_at: string | null }
@@ -49,6 +49,30 @@ export async function setTopicCategory(mode: DataMode, topicId: string, category
 }
 
 /**
+ * Set or clear a human domain override (plan v0.9.1 3.13, ADR-0047); only `domain_override` changes.
+ * @param mode Data mode: demo edits the local demo store, hybrid calls the backend.
+ * @param topicId Topic to edit.
+ * @param domain New domain, or null to follow the LLM again.
+ * @returns The stored override, or null when cleared.
+ * @throws ApiError when the backend rejects the request.
+ */
+export async function setTopicDomain(mode: DataMode, topicId: string, domain: TopicDomain | null): Promise<TopicDomainOverride | null> {
+  if (mode === 'demo') {
+    const override = domain ? { value: domain, updated_at: new Date().toISOString() } : null;
+    updateDemo(state => {
+      const target = state.topics.find(topic => topic.id === topicId);
+      if (target) target.domain_override = override;
+    });
+    return override;
+  }
+  const response = await request<{ topic_id: string; domain_override: TopicDomainOverride | null }>(
+    `/api/v1/admin/analytics/topics/${encodeURIComponent(topicId)}/domain`,
+    { method: 'PATCH', body: JSON.stringify({ domain }) },
+  );
+  return response.data.domain_override;
+}
+
+/**
  * Analytics data for the user pages: synthetic demo data in demo mode, the live snapshot in hybrid mode.
  * `data` is undefined while the live snapshot loads or failed; render `query` with QueryState then.
  */
@@ -73,6 +97,20 @@ export function useUpdateTopicCategory() {
       if (mode === 'hybrid') {
         client.setQueryData<AnalyticsData>(['analytics', 'snapshot', namespace], current =>
           current ? { ...current, topics: current.topics.map(topic => topic.id === topicId ? { ...topic, category_override: override } : topic) } : current);
+      }
+    },
+  });
+}
+
+/** Mutation that sets or clears a topic's domain override and patches the cached snapshot in hybrid mode. */
+export function useUpdateTopicDomain() {
+  const { mode } = usePreferences(), client = useQueryClient(), namespace = useActiveNamespace();
+  return useMutation({
+    mutationFn: ({ topicId, domain }: { topicId: string; domain: TopicDomain | null }) => setTopicDomain(mode, topicId, domain),
+    onSuccess: (override, { topicId }) => {
+      if (mode === 'hybrid') {
+        client.setQueryData<AnalyticsData>(['analytics', 'snapshot', namespace], current =>
+          current ? { ...current, topics: current.topics.map(topic => topic.id === topicId ? { ...topic, domain_override: override } : topic) } : current);
       }
     },
   });

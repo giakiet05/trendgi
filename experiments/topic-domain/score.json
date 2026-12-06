@@ -1,0 +1,186 @@
+{
+  "n": 141,
+  "accuracy": 0.915,
+  "intersect_n": 46,
+  "intersect_accuracy": 0.783,
+  "per_domain": {
+    "NEWS": {
+      "support": 46,
+      "precision": 0.896,
+      "recall": 0.935
+    },
+    "DRAMA": {
+      "support": 5,
+      "precision": 1.0,
+      "recall": 0.8
+    },
+    "ECONOMY": {
+      "support": 28,
+      "precision": 1.0,
+      "recall": 0.821
+    },
+    "TECH": {
+      "support": 7,
+      "precision": 0.857,
+      "recall": 0.857
+    },
+    "ENTERTAINMENT": {
+      "support": 22,
+      "precision": 0.957,
+      "recall": 1.0
+    },
+    "SPORTS": {
+      "support": 15,
+      "precision": 1.0,
+      "recall": 0.933
+    },
+    "LIFESTYLE": {
+      "support": 16,
+      "precision": 0.762,
+      "recall": 1.0
+    },
+    "OTHER": {
+      "support": 2,
+      "precision": 1.0,
+      "recall": 0.5
+    }
+  },
+  "confidence_buckets": {
+    "0.00-0.60": {
+      "n": 13,
+      "accuracy": 0.769
+    },
+    "0.60-0.80": {
+      "n": 23,
+      "accuracy": 0.652
+    },
+    "0.80-0.95": {
+      "n": 23,
+      "accuracy": 0.957
+    },
+    "0.95-1.00": {
+      "n": 82,
+      "accuracy": 1.0
+    }
+  },
+  "confusion": {
+    "NEWS": {
+      "NEWS": 43,
+      "LIFESTYLE": 3
+    },
+    "DRAMA": {
+      "DRAMA": 4,
+      "ENTERTAINMENT": 1
+    },
+    "ECONOMY": {
+      "NEWS": 3,
+      "ECONOMY": 23,
+      "TECH": 1,
+      "LIFESTYLE": 1
+    },
+    "TECH": {
+      "NEWS": 1,
+      "TECH": 6
+    },
+    "ENTERTAINMENT": {
+      "ENTERTAINMENT": 22
+    },
+    "SPORTS": {
+      "NEWS": 1,
+      "SPORTS": 14
+    },
+    "LIFESTYLE": {
+      "LIFESTYLE": 16
+    },
+    "OTHER": {
+      "LIFESTYLE": 1,
+      "OTHER": 1
+    }
+  },
+  "errors": [
+    {
+      "id": "04082690-7815-5b23-b782-2e37c4850373",
+      "gold": "ECONOMY",
+      "pred": "LIFESTYLE",
+      "name": "Du thuyền Villa Vie Odyssey dừng hoạt động ở Campuchia",
+      "confidence": 0.65
+    },
+    {
+      "id": "0d6c39c6-de02-5099-b310-018cbaa839f4",
+      "gold": "NEWS",
+      "pred": "LIFESTYLE",
+      "name": "Bạn đọc Dân trí chung tay giúp người khó khăn",
+      "confidence": 0.78
+    },
+    {
+      "id": "40dd7025-952f-5152-8eed-0b062579b182",
+      "gold": "DRAMA",
+      "pred": "ENTERTAINMENT",
+      "name": "Tin tức và câu chuyện showbiz trên kênh iHay TV",
+      "confidence": 0.68
+    },
+    {
+      "id": "4f291965-ab02-54f5-95ad-8bb07176f43e",
+      "gold": "ECONOMY",
+      "pred": "TECH",
+      "name": "Elon Musk bàn sáp nhập Tesla và SpaceX",
+      "confidence": 0.33
+    },
+    {
+      "id": "619d5845-470b-572b-9c62-015b2be91414",
+      "gold": "ECONOMY",
+      "pred": "NEWS",
+      "name": "Bộ Nội vụ yêu cầu báo cáo lương, thưởng Tết 2027",
+      "confidence": 0.66
+    },
+    {
+      "id": "862ad024-5068-5b75-9518-6b8fd1bcf58d",
+      "gold": "OTHER",
+      "pred": "LIFESTYLE",
+      "name": "Thông báo tạm ngưng hoạt động của quán và cửa hàng",
+      "confidence": 0.84
+    },
+    {
+      "id": "958d8cc0-8f07-51a2-9a0d-5b28175c492e",
+      "gold": "TECH",
+      "pred": "NEWS",
+      "name": "Tấn công mạng vào hệ thống tủ lạnh siêu thị châu Âu",
+      "confidence": 0.73
+    },
+    {
+      "id": "983dcc9c-4a67-5ee8-8f66-be9ee60b2424",
+      "gold": "ECONOMY",
+      "pred": "NEWS",
+      "name": "Giá điện và bảo đảm cung ứng điện tại Việt Nam",
+      "confidence": 0.65
+    },
+    {
+      "id": "c021679b-9f83-5f24-a8dc-ba9947621dce",
+      "gold": "NEWS",
+      "pred": "LIFESTYLE",
+      "name": "Karl Bushby hoàn thành hành trình đi bộ vòng quanh thế giới",
+      "confidence": 0.69
+    },
+    {
+      "id": "cff169e1-931b-5a87-94f1-40edcc9750cc",
+      "gold": "ECONOMY",
+      "pred": "NEWS",
+      "name": "Chính sách thuế mới và nghĩa vụ nộp thuế năm 2026",
+      "confidence": 0.71
+    },
+    {
+      "id": "d078aa9c-a9f7-5b4f-924a-604247483fb8",
+      "gold": "SPORTS",
+      "pred": "NEWS",
+      "name": "Các dự án sân vận động lớn tại Việt Nam",
+      "confidence": 0.47
+    },
+    {
+      "id": "db237a1d-a00e-5864-8e9b-a81bdfd4f5aa",
+      "gold": "NEWS",
+      "pred": "LIFESTYLE",
+      "name": "Sân bay Long Thành chuẩn bị khai thác thương mại từ 24/12",
+      "confidence": 0.27
+    }
+  ]
+}

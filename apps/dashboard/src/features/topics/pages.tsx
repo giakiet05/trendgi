@@ -16,6 +16,7 @@ import { ActionHistory, EditControls, hideReasons, ReasonModal, reasonName } fro
 import { AnalysisHistory } from './analysis-history';
 import { TopicScraperKeywords } from '../scrapers/topic-keywords';
 import { TopicPublicationPanel } from '../public-site/page';
+import { DomainBadge, DomainReview, matchesDomain } from '../analytics/domains';
 
 /** Status filter of the Topics tab: the status of the topic's open trend, or `NONE` for topics that are not trending. */
 const topicTrendOptions: SortOptions = [['', 'All topics'], ...openTrendStatuses.map(status => [status, `Trend: ${statusNames[status]}`] as const), ['NONE', 'Not trending']];
@@ -40,7 +41,8 @@ const tabHints: Record<TopicListTab, string> = {
  * Filter topics by search (name, LLM name and summary, keywords), source, open trend status and optional tab bucket,
  * then sort (largest first by default).
  * @param trends Trend episodes, used by the `status` param: an open trend status, or `NONE` for topics without an open trend.
- * @param params URL search params (`q`, `source`, `status`, `sort`, `tab`, `activity`). `tab=HIDDEN` keeps only hidden topics,
+ * @param params URL search params (`q`, `source`, `status`, `sort`, `tab`, `activity`, `domain`). `domain` keeps one
+ * effective domain or `UNCLASSIFIED` (plan v0.9.1 3.13). `tab=HIDDEN` keeps only hidden topics,
  * a category tab keeps only visible topics of that category, and no tab keeps every topic. `activity` keeps one lifecycle
  * status (`ALL` or missing keeps every status).
  */
@@ -55,7 +57,7 @@ export function filterTopics(topics: Topic[], trends: Trend[], params: URLSearch
     return status === 'NONE' ? !open : open?.status === status;
   };
   const selected = topics.filter(topic => searchKey(`${topic.name} ${topic.analysis?.name ?? ''} ${topic.analysis?.summary ?? ''} ${topic.keywords.map(k => k.term).join(' ')}`).includes(query)
-    && (!source || (topic.sources[source] ?? 0) > 0) && matchesTrend(topic) && matchesTab(topic)
+    && (!source || (topic.sources[source] ?? 0) > 0) && matchesTrend(topic) && matchesTab(topic) && matchesDomain(topic, params.get('domain'))
     && (!activity || activity === 'ALL' || topicLifecycle(topic) === activity));
   const sort = params.get('sort') || 'size';
   return selected.sort((a, b) => sort === 'name' ? topicTitle(a).localeCompare(topicTitle(b), 'vi')
@@ -198,6 +200,7 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
       return <RecordRow key={topic.id} to={`/admin/topics/${topic.id}`}>
         <td className="topic-cell">
           <Link className="record-title" to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link>
+          {!compact && !isNoise && <span className="domain-tag"><DomainBadge topic={topic}/></span>}
           {topic.analysis?.summary && <p className="topic-summary-line">{topic.analysis.summary}</p>}
           <KeywordChips keywords={topic.analysis?.name ? topic.keywords : topic.keywords.slice(3)} limit={4}/>
         </td>
@@ -266,7 +269,7 @@ export function TopicsPage() {
         ))}
       </div>
       <p className="tab-hint">{t(tabHints[activeTab])}</p>
-      <AnalyticsFilters {...filters} statusOptions={topicTrendOptions} sortOptions={topicSortOptions} dates={false} activity/>
+      <AnalyticsFilters {...filters} statusOptions={topicTrendOptions} sortOptions={topicSortOptions} dates={false} activity domain/>
       {data.topics.length ? (
         <TopicTable
           topics={filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
@@ -328,6 +331,7 @@ function AnalysisPanel({ topic }: { topic: Topic }) {
           <p className="category-hint">{t(activeHint)}</p>
         </div>
       </div>
+      <DomainReview topic={topic}/>
       {analysis && <>
         <div className="detail-pair"><span>{t('Coherence')}</span>{analysis.coherence ? <Badge value={analysis.coherence}/> : <span className="muted">—</span>}</div>
         <div className="detail-pair"><span>{t('Probabilities')}</span><span>{coherenceOdds(analysis)}</span></div>
