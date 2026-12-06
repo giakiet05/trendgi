@@ -81,7 +81,7 @@ class BackfillMapTests(unittest.TestCase):
 
         from test_graph_clustering import _params
         from trend_processor.cluster_map_admin import backfill_cluster_map
-        from trend_processor.processing.clustering import ClusteringResult
+        from trend_processor.processing.clustering_strategies import Partition
 
         params = _params(clustering_method="valley_carve")
         db = MagicMock()
@@ -95,7 +95,8 @@ class BackfillMapTests(unittest.TestCase):
              patch('trend_processor.cluster_map_admin.require_embedding'), \
              patch('trend_processor.cluster_map_admin.identity_of', return_value=SimpleNamespace(key="key")), \
              patch('trend_processor.cluster_map_admin.load_matrix', return_value=np.ones((1, 2))), \
-             patch('trend_processor.processing.clustering.cluster_documents', return_value=ClusteringResult([], [-1])):
+             patch('trend_processor.processing.clustering_strategies.ValleyCarveStrategy.replay_stages',
+                   return_value=Partition(np.asarray([-1]))):
             with self.assertRaisesRegex(ValueError, 'outliers differ'):
                 backfill_cluster_map(db, SimpleNamespace(), 'run', replay_stages=True)
         db.__getitem__.return_value.replace_one.assert_not_called()
@@ -163,7 +164,7 @@ class HistoricalIdentityTests(unittest.TestCase):
 
         from test_graph_clustering import _params
         from trend_processor.cluster_map_admin import backfill_cluster_map
-        from trend_processor.processing.clustering import ClusteringResult
+        from trend_processor.processing.clustering_strategies import Partition
 
         params = _params(clustering_method="valley_carve")
         run = {"parameters": params.model_dump(), "steps": [{"name": "CLUSTER_DOCUMENTS", "status": "COMPLETED"}]}
@@ -174,11 +175,11 @@ class HistoricalIdentityTests(unittest.TestCase):
         collections['run_documents'].find.return_value = [{"document_id": 'd', 'cluster_label': 0}]
         collections['run_clusters'].find.return_value.sort.return_value = [{"label": 0, "size": 1, "identity_key": 'historical-key', "keywords": [], "sources": {'news': 1}}]
         docs = [SimpleNamespace(id='d', source='news', text='sample', keyword_tokens='sample')]
-        replay = ClusteringResult([], [7], stages={'coarse_labels': [2], 'carved': [True]})
+        replay = Partition(np.asarray([7]), stages={'coarse_labels': [2], 'carved': [True]})
         with patch('trend_processor.cluster_map_admin.selected_documents', return_value=docs), \
              patch('trend_processor.cluster_map_admin.load_matrix', return_value=np.ones((1, 2))) as load, \
              patch('trend_processor.cluster_map_admin.require_embedding') as default_encoder, \
-             patch('trend_processor.processing.clustering.cluster_documents', return_value=replay):
+             patch('trend_processor.processing.clustering_strategies.ValleyCarveStrategy.replay_stages', return_value=replay):
             result = backfill_cluster_map(db, SimpleNamespace(), 'run', replay_stages=True)
         default_encoder.assert_not_called()
         self.assertIn('historical-key', load.call_args.args[2])

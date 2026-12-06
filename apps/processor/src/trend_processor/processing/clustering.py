@@ -1,6 +1,7 @@
-"""Cluster one evaluation window with BERTopic (UMAP + HDBSCAN + c-TF-IDF) on precomputed embeddings.
+"""Cluster one evaluation window on precomputed embeddings and describe the clusters with BERTopic c-TF-IDF.
 
-The configuration mirrors experiments/bertopic/bertopic.ipynb so experiment results transfer.
+The algorithm is a strategy picked by `clustering_method` (ADR-0048, `clustering_strategies`). The UMAP + HDBSCAN
+primitives below mirror experiments/bertopic/bertopic.ipynb so experiment results transfer.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from trend_processor.processing.clustering_strategies import Reducer, strategy_for
 from trend_processor.processing.keywords import (
     analyze_tokens,
     display_term,
@@ -87,9 +89,7 @@ def normalize(vector: np.ndarray) -> np.ndarray:
 
 
 def too_few_documents(count: int, params: ProcessingParameters) -> bool:
-    """Tell whether a window is too small to cluster.
-
-    UMAP needs more points than neighbors and components; HDBSCAN needs at least one possible cluster.
+    """Tell whether a window is too small for the run's clustering strategy.
 
     Args:
         count: Number of documents to cluster.
@@ -97,13 +97,12 @@ def too_few_documents(count: int, params: ProcessingParameters) -> bool:
 
     Returns:
         True when clustering must be skipped.
+
+    Raises:
+        ValueError: `params.clustering_method` has no registered strategy.
     """
 
-    if params.clustering_method == "valley_carve":
-        from trend_processor.processing.graph_clustering import ValleyCarveConfig
-
-        return count < max(ValleyCarveConfig().min_sub_size, 2)
-    return count < max(params.min_cluster_size, params.umap_neighbors + 1, params.umap_components + 2)
+    return count < strategy_for(params).min_documents(params)
 
 
 def reduce(embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:
@@ -293,20 +292,17 @@ def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
     return _clusters(model, final, embeddings, params)
 
 
-Reducer = Callable[[np.ndarray, ProcessingParameters], np.ndarray]
-
-
 def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: ProcessingParameters,
                       reducer: Reducer | None = None, on_phase: Callable[[str, float], None] | None = None,
                       tokens: Sequence[str | None] | None = None, ages_hours: Sequence[float] | None = None) -> ClusteringResult:
-    """Cluster documents and describe every cluster: reduce, cluster, merge, then describe.
+    """Cluster documents with the run's strategy (ADR-0048), then describe and score every cluster.
 
     Args:
         texts: Analysis texts in the same order as `embeddings`.
         embeddings: L2-normalized float32 matrix `(n, d)`.
-        params: Run parameters (UMAP, HDBSCAN and seed).
-        reducer: Replaces `reduce`, e.g. with a cached version in experiments; must return the same result.
-        on_phase: Called after each phase (`umap`, `hdbscan`, `merge`, `keywords`, `validity`) with its duration in seconds,
+        params: Run parameters; `clustering_method` picks the strategy.
+        reducer: Replaces `reduce` for HDBSCAN, e.g. with a cached version in experiments; must return the same result.
+        on_phase: Called after each phase (the strategy's phases, then `keywords`, `validity`) with its duration in seconds,
             so the caller can log and report progress during a long run.
         tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
         ages_hours: Hours from publication to T per text; the burst pass needs them.
@@ -315,7 +311,7 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         Clusters with keywords, representative and sampled members.
 
     Raises:
-        ValueError: `texts` and `embeddings` differ in length.
+        ValueError: `texts` and `embeddings` differ in length, or the clustering method is unknown.
     """
 
     if len(texts) != embeddings.shape[0]:
@@ -330,45 +326,14 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         report(name, time.perf_counter() - started)
         started = time.perf_counter()
 
-    if params.clustering_method == "valley_carve":
-        from trend_processor.processing.graph_clustering import (
-            ValleyCarveConfig,
-            build_hybrid_knn_graph,
-            build_run_features,
-            valley_carve_cluster,
-        )
-        from trend_processor.processing.story_fragments import (
-            merge_repeated_story_fragments,
-        )
-
-        vc_cfg = ValleyCarveConfig()
-        features = build_run_features(embeddings, texts, tokens, min_df=vc_cfg.min_df, max_df=vc_cfg.max_df,
-                                      max_features=vc_cfg.max_features)
-        adj = build_hybrid_knn_graph(features, k=vc_cfg.k, lexical_weight=vc_cfg.lexical_weight,
-                                     sim_min=vc_cfg.sim_min, graph_mode=vc_cfg.graph_mode,
-                                     snn_power=vc_cfg.snn_power, block_size=vc_cfg.block_size)
-        phase_done("graph")
-        stages: dict = {}
-        labels = valley_carve_cluster(adj, features, seed=params.seed, config=vc_cfg, stages=stages)
-        labels = merge_repeated_story_fragments(labels, features, texts)
-        phase_done("valley_carve")
-        result = describe(texts, embeddings, labels, params, tokens)
-        phase_done("keywords")
-        validity = cluster_validity(None, embeddings, result.labels, params.seed)
-        phase_done("validity")
-        return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity, stages)
-
-    reduced = (reducer or reduce)(embeddings, params)
-    phase_done("umap")
-    raw = cluster(reduced, params)
-    phase_done("hdbscan")
-    labels = merge(raw, embeddings, params, reduced, None if ages_hours is None else np.asarray(ages_hours, dtype=float))
-    phase_done("merge")
-    result = describe(texts, embeddings, labels, params, tokens)
+    partition = strategy_for(params).partition(
+        texts, embeddings, params, reducer=reducer, phase_done=phase_done, tokens=tokens,
+        ages_hours=None if ages_hours is None else np.asarray(ages_hours, dtype=float))
+    result = describe(texts, embeddings, partition.labels, params, tokens)
     phase_done("keywords")
-    validity = cluster_validity(reduced, embeddings, result.labels, params.seed)
+    validity = cluster_validity(partition.validity_space, embeddings, result.labels, params.seed)
     phase_done("validity")
-    return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity)
+    return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity, partition.stages)
 
 
 def cluster_validity(reduced: np.ndarray | None, embeddings: np.ndarray, labels: Sequence[int], seed: int,
