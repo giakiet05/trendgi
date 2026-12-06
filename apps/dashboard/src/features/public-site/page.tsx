@@ -8,6 +8,7 @@ import { fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, s
 import { sources, type Source } from '../../data/contracts';
 import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
 import { number } from '../../lib/format';
+import { domainLabel } from '../analytics/domains';
 import { useT } from '../../lib/i18n';
 import './public-site.css';
 
@@ -123,7 +124,7 @@ function TopicTable({ view }: { view: PublicationView }) {
   const current = rows.find(row => row.id === selected) ?? rows[0];
   const third: Record<PublicationView, string> = { pending: 'Why', live: 'Mode', hidden: 'Reason' };
   const thirdCell = (row: PublicationRow): ReactNode => {
-    if (view === 'pending') return <><Badge value={row.open_trend?.risk ?? undefined}>{t(reasonNames[row.decision.reason] ?? row.decision.reason)}</Badge>{row.domain && <small>{row.domain}</small>}</>;
+    if (view === 'pending') return <><Badge value={row.open_trend?.risk ?? undefined}>{t(reasonNames[row.decision.reason] ?? row.decision.reason)}</Badge>{row.domain && <small>{t(domainLabel(row.domain))}</small>}</>;
     if (view === 'live') return <>{row.publication?.pinned && <Pin size={13} aria-label={t('Pinned')}/>} {t(row.publication?.mode === 'APPROVED' ? 'Approved' : 'Auto')}</>;
     return <>{row.publication?.hidden_reason ?? '—'}<small>{row.publication?.by}</small></>;
   };

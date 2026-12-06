@@ -12,6 +12,7 @@ import { date, inPeriod, number, pageNumber, searchKey } from '../../lib/format'
 import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
 import { AnalyticsFilters, trendSortOptions, type SortOptions } from '../analytics/filters';
+import { DomainBadge, matchesDomain } from '../analytics/domains';
 import { ActionHistory, dismissReasons, EditControls, ReasonModal, reasonName } from '../analytics/manual-actions';
 import { DetectionPanel, EvidenceCards, formatDecimal, OnStoryBadge, onStoryOdds, riskOdds, topicTitle, trendTitle } from '../analytics/parts';
 
@@ -82,7 +83,8 @@ export const noTrendsYet = 'A trend needs several evaluations over consecutive 6
 /**
  * Filter only observed records; missing surprise values sort after real values (including negative z).
  * Without a `status` param only open episodes are kept; `status=ALL` keeps every lifecycle state and `status=USER_DISMISSED`
- * the trends a human dismissed. `label` keeps trends with that label (`NONE`: unlabelled).
+ * the trends a human dismissed. `label` keeps trends with that label (`NONE`: unlabelled). `domain` keeps trends whose
+ * topic currently has that domain, or `UNCLASSIFIED` (plan v0.9.1 3.13: a trend shows its topic's current domain).
  */
 export function filterTrends(trends: Trend[], items: Item[], params: URLSearchParams, topics?: Topic[]): Trend[] {
   const query = searchKey(params.get('q') || ''), status = params.get('status') || '', label = params.get('label') || '';
@@ -96,6 +98,7 @@ export function filterTrends(trends: Trend[], items: Item[], params: URLSearchPa
     const haystack = [displayTitle(trend), trend.title, trend.analysis?.summary ?? ''].join(' ');
     return searchKey(haystack).includes(query) && matchesStatus(trend) && matchesLabel(trend) &&
       (!params.get('source') || hasSource(trend, items, params.get('source')!)) &&
+      (!params.get('domain') || matchesDomain(topicById?.get(trend.topic_id), params.get('domain'))) &&
       (!params.get('risk') || (params.get('risk') === 'NONE' ? !trend.analysis : trend.analysis?.risk === params.get('risk'))) &&
       (!params.get('sentiment') || (params.get('sentiment') === 'NONE' ? !trend.analysis : sentimentOf(trend) === params.get('sentiment'))) &&
       inPeriod(latest?.at || trend.updated_at, params.get('from') || undefined, params.get('to') || undefined);
@@ -173,7 +176,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
       return <RecordRow key={trend.id} to={`/admin/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
         <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis?.development || t(trend.analysis ? 'Analysis available' : 'Not analyzed yet')}</small></td>
-        {showTopic && <td className="topic-link-cell">{topic ? <Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link> : <span className="muted">{t('Topic no longer listed')}</span>}</td>}
+        {showTopic && <td className="topic-link-cell">{topic ? <><Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link><span className="domain-tag"><DomainBadge topic={topic}/></span></> : <span className="muted">{t('Topic no longer listed')}</span>}</td>}
         <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={trend.analysis}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><strong>{trendScore(trend) === null ? '—' : Math.round(trendScore(trend)!)}</strong></td>
         {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} ${t('posts')}`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}
@@ -194,7 +197,7 @@ export function TrendsPage() {
     <PageHeading title="Trends" description="Which topics are drawing attention right now, and at which stage. Ended, dismissed and archived episodes are under the Status filter."
       action={live ? <a className="button secondary" href={trendLabelsCsvUrl} download><Download size={15}/>{t('Export labels')}</a> : undefined}/>
     <Panel>
-      <AnalyticsFilters {...filters} statusOptions={trendStatusOptions} risk sentiment labels sortOptions={trendSortOptions}/>
+      <AnalyticsFilters {...filters} statusOptions={trendStatusOptions} risk sentiment labels domain sortOptions={trendSortOptions}/>
       <TrendTable trends={results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)} topics={data.topics} empty={empty}/>
       <Pagination page={pageMeta(results.length, page)} onPage={value => filters.set('page', String(value))}/>
     </Panel>
@@ -318,6 +321,7 @@ export function TrendDetailPage() {
       <span className="trend-topic-label">{t('Topic')}</span>
       <Link to={`/admin/topics/${trend.topic_id}`} className="trend-topic-link"><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={14}/></Link>
       {topicScope && <Badge value={topicScope}/>}
+      {topic && <DomainBadge topic={topic}/>}
     </div>
     <TrendReview trend={trend} topic={topic}/>
     <div className="stats-grid">
