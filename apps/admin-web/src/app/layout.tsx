@@ -180,7 +180,7 @@ export function AppLayout() {
     <header className="topbar">
       <div className="brand-area">
         <button className="mobile-menu" aria-label={t('Open menu')} onClick={() => setMobile(true)}><Menu size={20}/></button>
-        <Link className="brand" to="/admin"><span className="brand-mark" aria-hidden="true"/>Socitrend</Link>
+        <Link className="brand" to="/admin"><span className="brand-mark" aria-hidden="true"/>Trend Gì Admin</Link>
       </div>
       <div className="topbar-right">
         {mode === 'hybrid' && principal && <LiveIndicator/>}

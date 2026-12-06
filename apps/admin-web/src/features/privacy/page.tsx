@@ -12,9 +12,9 @@ export const PRIVACY_UPDATED = '2026-11-30';
 export function PrivacyPage() {
   const t = useT();
   return <>
-    <PageHeading title="Privacy policy" description={t('Socitrend · last updated {date}', { date: PRIVACY_UPDATED })}/>
-    <Panel title="What Socitrend is">
-      <p className="body-copy">{t('Socitrend is a thesis project that detects trends in public social media posts. This dashboard shows the detected trends and lets the operators of this deployment run the system.')}</p>
+    <PageHeading title="Privacy policy" description={t('Trend Gì Admin · last updated {date}', { date: PRIVACY_UPDATED })}/>
+    <Panel title="What Trend Gì Admin is">
+      <p className="body-copy">{t('Trend Gì Admin is the operations dashboard that detects trends in public social media posts and lets operators run the system.')}</p>
     </Panel>
     <Panel title="Google sign-in">
       <ul className="body-copy">
