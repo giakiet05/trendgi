@@ -35,6 +35,8 @@ class ScraperSettings:
     http_timeout_seconds: float
     workers: int
     limit_per_feed: int
+    # Items published earlier than this many hours before the poll are not published; 0 keeps every item.
+    max_age_hours: int = 168
 
 
 def _positive_float(name: str, default: str) -> float:
@@ -79,6 +81,7 @@ def load_settings() -> ScraperSettings:
         http_timeout_seconds=_positive_float("NEWS_HTTP_TIMEOUT_SECONDS", "20"),
         workers=_integer("NEWS_WORKERS", "8", 1),
         limit_per_feed=_integer("NEWS_LIMIT_PER_FEED", "0", 0),
+        max_age_hours=_integer("NEWS_MAX_AGE_HOURS", "168", 0),
     )
 
 
