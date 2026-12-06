@@ -49,7 +49,7 @@ class TrendHistoryRecordTests(unittest.TestCase):
         stored = {"title": "T", "description_status": "REFUSED", "incomplete_reason": None,
                   "on_story": "DRIFTED", "on_story_probabilities": {"ON_STORY": 0.04, "DRIFTED": 0.76, "ABSORBED": 0.20},
                   "judgement_status": {"sentiment": "OK", "risk": "OK"}}
-        record = trend_history_record({"_id": "trend-1", "topic_id": "topic-1", "status": "CANDIDATE"}, stored, model_title="T",
+        record = trend_history_record({"_id": "trend-1", "topic_id": "topic-1", "status": "CANDIDATE"}, stored,
                                       run_id="run-1", evaluated_at=T, namespace=None, reason="new or changed")
         self.assertEqual((record["description_status"], record["incomplete_reason"], record["judgement_status"]),
                          ("REFUSED", None, {"sentiment": "OK", "risk": "OK"}))

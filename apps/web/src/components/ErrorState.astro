@@ -1,0 +1,9 @@
+---
+/** Shown when the backend cannot answer; the page sets a 503 status so search engines retry later. */
+interface Props { title?: string }
+const { title = 'Chưa tải được dữ liệu' } = Astro.props;
+---
+<div class="card empty" role="alert">
+  <h2>{title}</h2>
+  <p>Hệ thống đang bận hoặc đang cập nhật. Vui lòng thử lại sau ít phút.</p>
+</div>

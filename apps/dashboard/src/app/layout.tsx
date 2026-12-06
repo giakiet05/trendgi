@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, ChartNoAxesCombined, ChartPie, ChevronRight, Database, DatabaseBackup, FileText, FlaskConical, FlaskRound, History, Inbox, Layers3, LayoutDashboard, Lightbulb, LogIn, LogOut, Menu, Moon, Radio, Settings2, ShieldCheck, Sun, Tag, TriangleAlert, UserCog, Workflow, Wrench, type LucideIcon } from 'lucide-react';
+import { Bell, ChartNoAxesCombined, ChartPie, ChevronRight, Database, DatabaseBackup, FileText, FlaskConical, FlaskRound, Globe, History, Inbox, Layers3, LayoutDashboard, Lightbulb, LogIn, LogOut, Menu, Moon, Radio, Settings2, ShieldCheck, Sun, Tag, TriangleAlert, UserCog, Workflow, Wrench, type LucideIcon } from 'lucide-react';
 import { usePreferences } from './context';
 import { setLocale, useLocale, useT } from '../lib/i18n';
 import { Modal } from '../components/ui';
@@ -11,6 +11,8 @@ import { opsApi } from '../data/ops-api';
 import { useLiveEvents, useLiveState } from '../data/live-events';
 import { allowed, pageAccess, signInHref, useAuth, type Principal } from '../data/auth-api';
 import { AccessRequired } from '../features/system/access';
+import { usePublicationSummary } from '../data/publication-api';
+import '../features/public-site/nav-count.css';
 
 /** One sidebar link; `dev` links exist only in dev mode, `end` matches the path exactly. */
 interface NavItem { path: string; label: string; icon: LucideIcon; dev?: boolean; end?: boolean }
@@ -25,6 +27,7 @@ const sections: NavSection[] = [
     { path: '/admin/topics', label: 'Topics', icon: Layers3 },
     { path: '/admin/trends', label: 'Trends', icon: ChartNoAxesCombined },
     { path: '/admin/items', label: 'Items', icon: Database },
+    { path: '/admin/public', label: 'Public site', icon: Globe },
   ] },
   { title: 'Collection', items: [
     { path: '/admin/scrapers', label: 'Scrapers', icon: Radio },
@@ -48,6 +51,13 @@ const sections: NavSection[] = [
 /** Pages whose data comes from the selected namespace (live or one backtest series). */
 const analysisPaths = ['/admin/insights', '/admin/topics', '/admin/trends', '/admin/items'];
 
+/** Sidebar badge with the number of topics waiting for public site review; hidden when there are none. */
+function PendingReviewCount() {
+  const summary = usePublicationSummary(), t = useT();
+  const pending = summary.data?.pending ?? 0;
+  return pending > 0 ? <span className="nav-count" title={t('Pending review')}>{pending}</span> : null;
+}
+
 /** Render route-based navigation; dev-only links are hidden in production mode. */
 function Sidebar({ close }: { close?: () => void }) {
   const dev = useDevMode(), versions = useVersions(), { principal } = useAuth(), t = useT();
@@ -58,7 +68,7 @@ function Sidebar({ close }: { close?: () => void }) {
       {sections.filter(section => section.items.some(visible)).map((section, index) => <div className="side-section" key={section.title ?? index}>
         {section.title && <span className="side-section-title">{t(section.title)}</span>}
         {section.items.filter(visible).map(item => <NavLink onClick={close} key={item.path} to={item.path} end={item.end}>
-          <item.icon size={17}/><span>{t(item.label)}</span>{item.dev && <span className="dev-tag">dev</span>}<ChevronRight size={13} className="nav-chevron"/>
+          <item.icon size={17}/><span>{t(item.label)}</span>{item.dev && <span className="dev-tag">dev</span>}{item.path === '/admin/public' && <PendingReviewCount/>}<ChevronRight size={13} className="nav-chevron"/>
         </NavLink>)}
       </div>)}
     </nav>

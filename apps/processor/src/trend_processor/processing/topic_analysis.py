@@ -23,7 +23,9 @@ LLM_MAX_RETRIES = 6
 # v6 (ADR-0039): the description no longer judges whether the posts share a subject; code empties
 # `key_points` and `search_queries` of flagged topics from the Decisions answers instead.
 # v7 (plan v0.9 3.17): umbrella-subject topic naming with `previous_name` stability and natural Vietnamese length.
-PROMPT_VERSION = "topic-analysis-v7"
+# v8 (plan v0.9.1 3.17): the topic name is also its trends' name; per-scope naming rules with bad -> good examples,
+# and the scored scope is passed to the description call. 66% of v7 names broke the mechanical rules.
+PROMPT_VERSION = "topic-analysis-v8"
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "NOISE")
@@ -95,11 +97,30 @@ DESCRIBE_INSTRUCTIONS = (
     "You analyze clusters of Vietnamese social media and news posts produced by automatic topic clustering. "
     "Read the keywords, platform mix, and sample posts (each tagged with selection role, source, and date when known) "
     "and write in clear, natural Vietnamese:\n"
-    "- `name`: a concise, specific, natural Vietnamese umbrella topic name (around 8 to 20 syllables, no hashtags, "
-    "no quotes) naming the overarching event or subject rather than one narrow sub-headline. Include the main named "
-    "entity when posts center on a specific event or subject. When a `Current topic name` is given at the end of the "
-    "input, keep it unchanged if it still accurately covers the main subject of the posts; only rename when the "
-    "current name is inaccurate or too narrow.\n"
+    "- `name`: the Vietnamese topic name. It is also shown as the name of every trend of this topic, while the "
+    "developments go into the summary, so it must stay true for the whole life of the story.\n"
+    "  * When the `Scored scope` is EVENT (one specific story): name the main entity and the core happening, such as "
+    "'Concert BIGBANG tại Hà Nội'. Keep official names of competitions, shows, awards, laws and products complete "
+    "(write 'Chung kết Đường lên đỉnh Olympia 2026', never a shortened form); a name is short because extras are "
+    "dropped, not because of a word limit.\n"
+    "  * When the `Scored scope` is GENERAL or NOISE (many separate stories of one kind, or no public subject): write "
+    "a short category label of one to four words, such as 'Giá vàng', 'Bóng đá', 'Showbiz'. Without a scored scope, "
+    "decide from the posts.\n"
+    "  * Every name names exactly one thing: never join two subjects with 'và', never list items with commas, never "
+    "use ':'. Never start with 'Vụ', 'Các', 'Tin', 'Tin tức', 'Diễn biến', 'Không khí' or 'Nghi vấn'; name the "
+    "happening directly. Leave developments, figures, outcomes and judgements ('sức nóng', 'gây chú ý', "
+    "'9 người chết') out of the name. No hashtags, no quotes.\n"
+    "  * Examples, bad -> good: 'Concert BIGBANG tại Hà Nội và sức nóng ngày diễn' -> 'Concert BIGBANG tại Hà Nội'; "
+    "'iPhone Duo màn hình gập và đợt mở bán tại Việt Nam' -> 'iPhone Duo mở bán tại Việt Nam'; "
+    "'Vụ rơi máy bay Learjet 60 khiến 9 người chết ở Florida' -> 'Máy bay Learjet 60 rơi ở Florida'; "
+    "'Nghi vấn tấn công mạng Binance và biến động thị trường tiền số' -> 'Binance bị tấn công mạng'; "
+    "'Chuyến thăm chính thức Việt Nam của Chủ tịch Quốc hội Lào' -> 'Chủ tịch Quốc hội Lào thăm Việt Nam'; "
+    "'Phiên tòa xét xử vụ án Mr Pips Phó Đức Nam' -> 'Xét xử Mr Pips Phó Đức Nam'; "
+    "GENERAL: 'Diễn biến giá vàng trong nước và thế giới cuối tháng 10' -> 'Giá vàng'; "
+    "'Tin tức đời tư và hoạt động của nghệ sĩ giải trí' -> 'Showbiz'; "
+    "'Các vụ tai nạn, hành hung và vụ việc được công an xác minh' -> 'An ninh trật tự'.\n"
+    "  * When a `Current topic name` is given at the end of the input, keep it unchanged if it still accurately "
+    "covers the main subject of the posts and follows these rules; otherwise rename it.\n"
     "- `summary`: 4 to 6 concrete, informative sentences explaining specifically what happened or what subject is "
     "being discussed. Focus on the main subject (if unrelated side topics appear, do not list them). Name concrete "
     "people, organizations, locations, figures, or dates mentioned in the posts, and explain the main angles, debates, "
@@ -341,25 +362,29 @@ def render_evidence(topic: TopicInput) -> str:
     return "\n".join([*lines, f"Sample posts:\n{posts}"])
 
 
-def render_describe_input(topic: TopicInput, evidence: str | None = None) -> str:
-    """Render the Responses input, appending `previous_name` after the shared evidence prefix.
+def render_describe_input(topic: TopicInput, evidence: str | None = None, scope: str | None = None) -> str:
+    """Render the Responses input, appending the scored scope and `previous_name` after the shared evidence prefix.
 
-    Keeping `previous_name` out of `render_evidence` leaves the Decisions call (`coherence`, `scope`)
-    unbiased by the earlier name while preserving the shared prefix for OpenAI prompt caching.
+    Keeping both out of `render_evidence` leaves the Decisions call (`coherence`, `scope`) unbiased by the earlier
+    name while preserving the shared prefix for OpenAI prompt caching. The scope is derived from the same evidence,
+    so the cache key (rendered without it) still identifies the answer.
 
     Args:
         topic: Evidence about the topic, including optional `previous_name`.
         evidence: Pre-rendered `render_evidence(topic)` to avoid rebuilding it; computed when None.
+        scope: Scope chosen by the Decisions call (`EVENT`, `GENERAL`, `NOISE`), or None when not scored yet or refused.
 
     Returns:
-        Plain-text input for the Responses call (and cache key).
+        Plain-text input for the Responses call (and, without `scope`, the cache key).
     """
 
-    base = render_evidence(topic) if evidence is None else evidence
+    lines = [render_evidence(topic) if evidence is None else evidence]
+    if scope:
+        lines.append(f"Scored scope: {scope}")
     previous = _clip(topic.previous_name, NAME_MAX_CHARS) if topic.previous_name and topic.previous_name.strip() else ""
-    if not previous:
-        return base
-    return f"{base}\nCurrent topic name (keep unless inaccurate or too narrow for the posts): {previous}"
+    if previous:
+        lines.append(f"Current topic name (keep unless inaccurate or breaking the naming rules): {previous}")
+    return "\n".join(lines)
 
 
 def judgement_from(answer: object | None) -> Judgement:
@@ -487,9 +512,10 @@ class OpenAITopicAnalyzer:
 
         client = self._get_client()
         evidence = render_evidence(topic)
-        describe_input = render_describe_input(topic, evidence)
         decision = client.decisions.create(model=self._settings.model, input=evidence, questions=QUESTIONS)
         answers = {answer.name: answer for answer in decision.answers}
+        # The naming rules differ per scope (plan v0.9.1 3.17), so the description call sees the scored scope.
+        describe_input = render_describe_input(topic, evidence, judgement_from(answers.get("scope")).choice)
         # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
         response = client.responses.parse(
             model=self._settings.model,

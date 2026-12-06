@@ -27,21 +27,28 @@ describe('storyChanges, stepHeadline, and visibility', () => {
     expect(stepHeadline(record({ run_id: 'r3', model_title: null, title: null }))).toBeNull();
   });
 
-  it('marks steps where the headline, status, or on_story alignment changed', () => {
+  it('shows the development line of topic-named analyses (plan v0.9.1 3.17)', () => {
+    expect(stepHeadline(record({ run_id: 'r1', development: 'Anh Đức vô địch', model_title: null, title: 'Chung kết Đường lên đỉnh Olympia 2026' }))).toBe('Anh Đức vô địch');
+    expect(stepHeadline(record({ run_id: 'r2', development: ' ', model_title: null, title: 'Chung kết Đường lên đỉnh Olympia 2026' }))).toBe('Chung kết Đường lên đỉnh Olympia 2026');
+  });
+
+  it('marks steps where the status or on_story alignment changed, not the headline', () => {
     const history = [
-      record({ run_id: 'r1', status: 'CANDIDATE', model_title: '4 finalists enter Olympia', on_story: 'ON_STORY' }),
-      record({ run_id: 'r2', status: 'CANDIDATE', model_title: '4 finalists enter Olympia', on_story: 'ON_STORY' }),
-      record({ run_id: 'r3', status: 'PEAKED', model_title: 'Anh Duc wins Olympia', on_story: 'ON_STORY' }),
-      record({ run_id: 'r4', status: 'PEAKED', model_title: 'Unrelated news', on_story: 'DRIFTED' }),
+      record({ run_id: 'r1', status: 'CANDIDATE', development: '4 finalists enter Olympia', on_story: 'ON_STORY' }),
+      record({ run_id: 'r2', status: 'CANDIDATE', development: 'Finalists rehearse', on_story: 'ON_STORY' }),
+      record({ run_id: 'r3', status: 'PEAKED', development: 'Anh Duc wins Olympia', on_story: 'ON_STORY' }),
+      record({ run_id: 'r4', status: 'PEAKED', development: 'Fans celebrate', on_story: 'DRIFTED' }),
+      record({ run_id: 'r5', status: 'PEAKED', development: 'Hometown welcome', on_story: 'DRIFTED' }),
     ];
     expect(storyChanges(history)).toEqual([
-      { titleChanged: false, onStoryChanged: false, statusChanged: false },
-      { titleChanged: false, onStoryChanged: false, statusChanged: false },
-      { titleChanged: true, onStoryChanged: false, statusChanged: true },
-      { titleChanged: true, onStoryChanged: true, statusChanged: false },
+      { onStoryChanged: false, statusChanged: false },
+      { onStoryChanged: false, statusChanged: false },
+      { onStoryChanged: false, statusChanged: true },
+      { onStoryChanged: true, statusChanged: false },
+      { onStoryChanged: false, statusChanged: false },
     ]);
     const entries = buildTimelineEntries(history);
-    expect(entries.map(e => e.milestone)).toEqual([true, false, true, true]);
+    expect(entries.map(e => e.milestone)).toEqual([true, false, true, true, true]);
   });
 
   it('collapses middle entries when history exceeds six runs and respects newest/oldest order', () => {
@@ -78,7 +85,7 @@ describe('StoryTimelineList', () => {
     }));
     render(<StoryTimelineList analyses={history}/>);
     expect(screen.getByText('Anh Duc wins Olympia championship')).toBeTruthy();
-    expect(screen.getByText('Headline updated')).toBeTruthy();
+    expect(screen.queryByText('Headline updated')).toBeNull();
     expect(screen.getByText('Alignment changed')).toBeTruthy();
     expect(screen.getByText('Key events (2)')).toBeTruthy();
     const expandButton = screen.getByRole('button', { name: 'Show 3 earlier analyses' });

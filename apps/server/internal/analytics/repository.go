@@ -141,6 +141,7 @@ type storedTopicObservation struct {
 
 type storedTrendAnalysis struct {
 	Title             *string             `bson:"title"`
+	Development       *string             `bson:"development"`
 	Summary           *string             `bson:"summary"`
 	KeyEvents         []string            `bson:"key_events"`
 	Entities          []string            `bson:"entities"`
@@ -749,7 +750,7 @@ func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 		onStoryProbs = map[string]float64{}
 	}
 	return &TrendAnalysis{
-		Title: stored.Title, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
+		Title: stored.Title, Development: stored.Development, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
 		Sentiment: stored.Sentiment, SentimentChoice: stored.SentimentChoice, Risk: stored.Risk, RiskProbabilities: riskProbs,
 		OnStory: stored.OnStory, OnStoryProbabilities: onStoryProbs,
 		Recommendations: recommendations, Guidance: normalizeTrendGuidance(stored.Guidance),

@@ -187,14 +187,17 @@ type TrendGuidance struct {
 	SocialManagement *AudienceGuidance `json:"social_management" bson:"social_management"`
 }
 
-// TrendAnalysis is the ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, timeline,
+// TrendAnalysis is the ANALYZE_TRENDS LLM briefing: development line, summary, timeline,
 // entities, actionable recommendations (Responses API) and sentiment/risk probabilities (Decisions API).
 type TrendAnalysis struct {
-	Title     *string             `json:"title"`
-	Summary   *string             `json:"summary"`
-	KeyEvents []string            `json:"key_events"`
-	Entities  []string            `json:"entities"`
-	Sentiment *SentimentBreakdown `json:"sentiment"`
+	// Title is the trend's name at this analysis: its topic's name since plan v0.9.1 3.17, an LLM headline before.
+	Title *string `json:"title"`
+	// Development is one sentence on the latest development, shown under the name; null on analyses before v0.9.1.
+	Development *string             `json:"development"`
+	Summary     *string             `json:"summary"`
+	KeyEvents   []string            `json:"key_events"`
+	Entities    []string            `json:"entities"`
+	Sentiment   *SentimentBreakdown `json:"sentiment"`
 	// SentimentChoice is the winning sentiment (POSITIVE, NEUTRAL, NEGATIVE); null on analyses without it.
 	SentimentChoice   *string            `json:"sentiment_choice"`
 	Risk              *string            `json:"risk"`
@@ -542,10 +545,13 @@ type TrendAnalysisRecord struct {
 	RunID       string `json:"run_id" bson:"run_id"`
 	EvaluatedAt string `json:"evaluated_at" bson:"-"`
 	// Reason is why the trend was analyzed: "new or changed" or "requested".
-	Reason          string   `json:"reason" bson:"reason"`
-	Status          string   `json:"status" bson:"status"`
-	ModelTitle      *string  `json:"model_title" bson:"model_title"`
-	Title           *string  `json:"title" bson:"title"`
+	Reason string `json:"reason" bson:"reason"`
+	Status string `json:"status" bson:"status"`
+	// ModelTitle is the headline the model wrote; null since plan v0.9.1 3.17, when trends took their topic's name.
+	ModelTitle *string `json:"model_title" bson:"model_title"`
+	Title      *string `json:"title" bson:"title"`
+	// Development is the model's one-sentence latest development; null on analyses before plan v0.9.1 3.17.
+	Development     *string  `json:"development" bson:"development"`
 	Summary         *string  `json:"summary" bson:"summary"`
 	KeyEvents       []string `json:"key_events" bson:"key_events"`
 	SentimentChoice *string  `json:"sentiment_choice" bson:"sentiment_choice"`

@@ -190,7 +190,7 @@ class AnalysisCacheTests(unittest.TestCase):
 
         cache.analyze(TREND_KIND, "t1", "ev", run, encode_trend, decode_trend)
         result, hit = cache.analyze(TREND_KIND, "t1", "ev", run, encode_trend, decode_trend)
-        self.assertEqual((hit, len(calls), result.title, result.usage), (True, 1, "Tiêu đề", ZERO))
+        self.assertEqual((hit, len(calls), result.development, result.usage), (True, 1, "Tiêu đề", ZERO))
 
 
 if __name__ == "__main__":

@@ -187,7 +187,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	insert("trends", bson.M{"_id": "trend-a", "topic_id": "topic-a", "title": "vàng, giá", "status": "FALLING", "created_at": t1,
 		"updated_at": t2, "evidence_document_ids": bson.A{"doc-1", "doc-2"}, "pre_trend_share": 0.01,
 		"dynamics": bson.M{"posts": int32(26), "first_post_at": t1, "windows": bson.A{bson.M{"start": t1, "posts": int32(4)}}, "engagement_change": nil},
-		"analysis": bson.M{"title": "Giá vàng biến động mạnh", "summary": "Tóm tắt biến động giá vàng.",
+		"analysis": bson.M{"title": "Giá vàng biến động mạnh", "development": "SJC vượt mốc 90 triệu", "summary": "Tóm tắt biến động giá vàng.",
 			"key_events": bson.A{"Giá vàng tăng đầu phiên."}, "entities": bson.A{"SJC"},
 			"sentiment": bson.M{"positive": 0.2, "neutral": 0.5, "negative": 0.3}, "risk": "MEDIUM",
 			"risk_probabilities":     bson.M{"LOW": 0.2, "MEDIUM": 0.65, "HIGH": 0.15},
@@ -317,7 +317,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	insert("trend_analyses",
 		bson.M{"_id": "trend-a:run-2", "trend_id": "trend-a", "topic_id": "topic-a", "run_id": "run-2", "evaluated_at": t2,
-			"reason": "new or changed", "status": "PEAKED", "model_title": "Giá vàng lập đỉnh mới", "title": "Giá vàng tăng",
+			"reason": "new or changed", "status": "PEAKED", "model_title": "Giá vàng lập đỉnh mới", "title": "Giá vàng tăng", "development": "SJC lập đỉnh",
 			"summary": "SJC vượt mốc mới", "key_events": []string{"Vượt đỉnh"}, "sentiment_choice": "NEUTRAL", "risk": "MEDIUM",
 			"on_story": "ON_STORY", "model": "gpt-6-luna"},
 		bson.M{"_id": "trend-a:run-1", "trend_id": "trend-a", "topic_id": "topic-a", "run_id": "run-1", "evaluated_at": t1,
@@ -331,6 +331,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if len(trendHistory) != 2 || trendHistory[0].RunID != "run-1" || trendHistory[0].EvaluatedAt != "2026-11-04T12:00:00Z" ||
 		trendHistory[0].ModelTitle == nil || *trendHistory[0].ModelTitle != "Giá vàng tăng" || trendHistory[0].KeyEvents == nil ||
 		trendHistory[1].RunID != "run-2" || trendHistory[1].Status != "PEAKED" || *trendHistory[1].ModelTitle != "Giá vàng lập đỉnh mới" ||
+		trendHistory[0].Development != nil || trendHistory[1].Development == nil || *trendHistory[1].Development != "SJC lập đỉnh" ||
 		!slices.Equal(trendHistory[1].KeyEvents, []string{"Vượt đỉnh"}) || *trendHistory[1].OnStory != "ON_STORY" {
 		t.Fatalf("trend analyses = %+v", trendHistory)
 	}
@@ -345,7 +346,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	if len(v2.Observations) != 1 || v2.Observations[0].Wave != 2 || v2.Observations[0].Share24h == nil || *v2.Observations[0].Share24h != 0.031 {
 		t.Fatalf("v2 observations = %+v", v2.Observations)
 	}
-	if ta := trend.Analysis; ta == nil || *ta.Title != "Giá vàng biến động mạnh" || *ta.Risk != "MEDIUM" ||
+	if ta := trend.Analysis; ta == nil || *ta.Title != "Giá vàng biến động mạnh" || ta.Development == nil || *ta.Development != "SJC vượt mốc 90 triệu" || *ta.Risk != "MEDIUM" ||
 		ta.Sentiment == nil || ta.Sentiment.Neutral != 0.5 || ta.RiskProbabilities["MEDIUM"] != 0.65 ||
 		ta.OnStory == nil || *ta.OnStory != "DRIFTED" || ta.OnStoryProbabilities["DRIFTED"] != 0.7 ||
 		!slices.Equal(ta.Entities, []string{"SJC"}) || ta.GeneratedAt != "2026-11-04T18:00:00Z" {

@@ -56,14 +56,15 @@ export function QualityBadge({ analysis }: { analysis?: TopicAnalysis | null }) 
 }
 
 /**
- * Readable trend title: prefer the trend's own LLM headline, then its topic's LLM name, then the raw trend title.
+ * Readable trend title. A trend is named by its topic (plan v0.9.1 3.17): a user's topic rename wins, then an older
+ * user-written trend title, then the stored name of the trend, then its topic's LLM name, then the raw trend title.
  * @param trend Trend episode being rendered.
  * @param topic Optional parent topic of the trend.
  * @returns Display title for headings, tables, and filters.
  */
-export function trendTitle(trend: Pick<Trend, 'title' | 'analysis'> & { title_override?: string | null }, topic?: Pick<Topic, 'name' | 'analysis'>): string {
-  // A user-written title wins over the LLM, which never overwrites it (v0.5 round 4).
-  return trend.title_override || trend.analysis?.title || topic?.analysis?.name || trend.title;
+export function trendTitle(trend: Pick<Trend, 'title' | 'analysis'> & { title_override?: string | null }, topic?: Pick<Topic, 'name' | 'analysis'> & { name_override?: string | null }): string {
+  // User-written names win over the LLM, which never overwrites them (v0.5 round 4).
+  return topic?.name_override || trend.title_override || trend.analysis?.title || topic?.analysis?.name || trend.title;
 }
 
 /**

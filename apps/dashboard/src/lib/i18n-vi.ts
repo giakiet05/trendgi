@@ -1,6 +1,8 @@
 /** Extended Vietnamese UI dictionary for all Dashboard pages and components (plan v0.9 3.21). */
 export const VI_EXTENDED: Record<string, string> = {
   'Cluster': 'Cụm',
+  'Rename this trend and its topic': 'Đổi tên xu hướng và chủ đề của nó',
+  'A trend is named by its topic, so your name replaces the topic name everywhere and is kept when the LLM analyzes again. The change is kept in the history.': 'Xu hướng mang tên chủ đề của nó, nên tên bạn đặt sẽ thay tên chủ đề ở mọi nơi và được giữ nguyên khi LLM phân tích lại. Thay đổi này được lưu trong lịch sử.',
   'Run views': 'Các phần của lượt chạy',
   'Visualization': 'Trực quan hóa',
   'The map becomes available after clustering completes.': 'Bản đồ sẽ có sau khi gom cụm hoàn tất.',
@@ -455,7 +457,6 @@ export const VI_EXTENDED: Record<string, string> = {
   "Google sign-in": "Đăng nhập Google",
   "Group (optional)": "Nhóm (tùy chọn)",
   "Headline numbers": "Số liệu nổi bật",
-  "Headline updated": "Đã cập nhật số liệu nổi bật",
   "Health": "Tình trạng hệ thống",
   "Hide": "Ẩn",
   "Hide this topic from the category tabs": "Ẩn chủ đề này khỏi các tab danh mục",
@@ -516,7 +517,8 @@ export const VI_EXTENDED: Record<string, string> = {
   "Keep draft and use latest revision": "Giữ bản nháp và dùng phiên bản mới nhất",
   "Keep run": "Giữ lần chạy",
   "Keep running": "Tiếp tục chạy",
-  "Key milestones from each LLM analysis of this trend. Repeated intermediate runs stay compact until clicked.": "Các mốc chính từ mỗi lần LLM phân tích xu hướng này. Các lần chạy trung gian lặp lại được thu gọn cho đến khi nhấp vào.",
+  "Development": "Diễn biến",
+  "How this trend developed across LLM analyses. Repeated intermediate runs stay compact until clicked.": "Diễn biến của xu hướng qua từng lần LLM phân tích. Các lần chạy trung gian lặp lại được thu gọn cho đến khi nhấp vào.",
   "Keyword": "Từ khóa",
   "Keyword origin": "Nguồn gốc từ khóa",
   "Keyword proposal sections": "Các mục đề xuất từ khóa",

@@ -1,0 +1,24 @@
+---
+/** Share of posts per source as labelled bars; counts come from the topic or from today's totals. */
+import { sourceShares } from '../lib/chart.ts';
+import { formatNumber } from '../lib/text.ts';
+import { asSourceKey, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+
+interface Props { counts: Record<string, number> }
+const shares = sourceShares(Astro.props.counts)
+  .map(share => ({ ...share, key: asSourceKey(share.source) }))
+  .filter(share => share.key !== null);
+---
+{shares.length === 0
+  ? <p class="muted">Chưa có số liệu.</p>
+  : shares.map(share => (
+    <div class="share-row">
+      <div class="share-label">
+        <span><span class="dot" style={`background:${sourcePalette[share.key!]}`}></span> {sourceLabelsVi[share.key!]}</span>
+        <span class="muted">{share.percent}% · {formatNumber(share.count)} bài</span>
+      </div>
+      <div class="bar" role="img" aria-label={`${sourceLabelsVi[share.key!]} ${share.percent}%`}>
+        <span style={`width:${share.percent}%;background:${sourcePalette[share.key!]}`}></span>
+      </div>
+    </div>
+  ))}
