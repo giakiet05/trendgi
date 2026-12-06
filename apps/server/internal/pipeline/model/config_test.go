@@ -12,8 +12,8 @@ import (
 func deployDefaults() ProcessingParameters {
 	joinOverlap, joinCos, joinLexCos, topicShare := 0.5, 0.55, 0.30, 0.25
 	guardItems, guardShare, guardTrend, guardDrop := int64(30), 0.3, int64(0), int64(15)
-	burstAlpha, burstWindow := 0.01, int64(48)
-	return ProcessingParameters{EmbeddingProfile: "e5-large", KeywordReviewMode: "LLM_ASSISTED", ComposeRecipe: "v3", ClusteringMethod: "valley_carve", Reduction: "umap", BurstMode: "off", BurstAlpha: &burstAlpha, BurstWindowHours: &burstWindow, TopicMatchMinTopicShare: &topicShare, TopicJoinMinOverlap: &joinOverlap, TopicJoinMinCos: &joinCos, TopicJoinMinLexCos: &joinLexCos, TopicGuardMinItems: &guardItems, TopicGuardMinShare: &guardShare, TopicGuardTrendMinItems: &guardTrend, TopicGuardDropRemnantBelow: &guardDrop, MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12, MinClusterSize: 100,
+	burstAlpha, burstWindow, sourceShare := 0.01, int64(48), 0.5
+	return ProcessingParameters{SourceMaxShare: &sourceShare, EmbeddingProfile: "e5-large", KeywordReviewMode: "LLM_ASSISTED", ComposeRecipe: "v3", ClusteringMethod: "valley_carve", Reduction: "umap", BurstMode: "off", BurstAlpha: &burstAlpha, BurstWindowHours: &burstWindow, TopicMatchMinTopicShare: &topicShare, TopicJoinMinOverlap: &joinOverlap, TopicJoinMinCos: &joinCos, TopicJoinMinLexCos: &joinLexCos, TopicGuardMinItems: &guardItems, TopicGuardMinShare: &guardShare, TopicGuardTrendMinItems: &guardTrend, TopicGuardDropRemnantBelow: &guardDrop, MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12, MinClusterSize: 100,
 		MinSamples: 5, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42, TopicMatchThreshold: 0.75, TopicMatchMode: "shared_items", TopicMatchMinOverlap: 0.2,
 		Lifecycle: LifecycleParameters{MinItemsEnoughData: 10, MinChannelsSpread: 3, ChangeRatio: 1.5, StableObservations: 3, FallingWindowsToEnd: 2,
 			Mode: "v2", DipRatio: 0.67, RiseRatio: 1.5, EndFactor: 2, EndPeakFraction: 0.15, CandidateMaxHours: 24, ReviveDays: 7},
@@ -205,6 +205,26 @@ func TestContainerRuleChanges(t *testing.T) {
 		var validation *ValidationError
 		if _, _, err := ApplyConfigChanges(deployDefaults(), change); !errors.As(err, &validation) {
 			t.Errorf("%s: expected a validation error, got %v", name, err)
+		}
+	}
+}
+
+// TestSourceShareCapIsEditable lets the form set the per-source share cap (ADR-0045), turn it off with 1 and
+// rejects shares below 0.2.
+func TestSourceShareCapIsEditable(t *testing.T) {
+	t.Parallel()
+	values, err := ConfigValues(deployDefaults())
+	if err != nil || values["source_max_share"] != 0.5 {
+		t.Fatalf("form value: %+v %v", values["source_max_share"], err)
+	}
+	next, changes, err := ApplyConfigChanges(deployDefaults(), map[string]any{"source_max_share": 1.0})
+	if err != nil || next.SourceMaxShare == nil || *next.SourceMaxShare != 1 || len(changes) != 1 {
+		t.Fatalf("turn off: %+v %+v %v", next.SourceMaxShare, changes, err)
+	}
+	var validation *ValidationError
+	for _, value := range []any{0.1, 1.5, "half", nil} {
+		if _, _, err := ApplyConfigChanges(deployDefaults(), map[string]any{"source_max_share": value}); !errors.As(err, &validation) {
+			t.Errorf("%v: expected validation error, got %v", value, err)
 		}
 	}
 }

@@ -199,6 +199,16 @@ Replay matcher từng run trên lịch sử đã lưu, không LLM. Không chạy
 | 05/12/2026 | **anchor ≥ 2× và hơn ≥ 3** | prod 13 run / v7-v5 / valley-carve | **2/356 · 2/2.233 · 2/2.296** | không | prod: Thân Nhơn giữ `c0f6ee9f`, đúng ca lỗi | [báo cáo](topic-identity-anchors/REPORT.md) |
 | 05/12/2026 | **absorbed share ≥ 0,5 + cos ≥ 0,93** | prod / v7-v5 | **16 lượt (9 topic) · 38 lượt (18 topic)** | n/a | có Shark Thủy, Quán Nhà Haha; chỉ xét share thì 58/182 lượt, ẩn nhầm sự kiện nhỏ | [báo cáo](topic-identity-anchors/REPORT.md) |
 
+## Trần tỷ lệ nguồn ở SELECT_DOCUMENTS (ADR-0045)
+
+Lab replay 50 run của `bt-66k-v09-prompt-v7-v5` (mốc `sc-base`), không LLM, 42 tiêu chí. Bộ 66k có news 44%, prod 59%. Quyết định: bật trần 50% trên prod để cân bằng nguồn, chấp nhận điểm thấp hơn trên bộ nhãn lệch news.
+
+| Ngày | Thí nghiệm | Khác mốc | % kỳ vọng đạt | Nhãn đạt đủ | ARI | Ghi chú | Report |
+|---|---|---|---|---|---|---|---|
+| 05/12/2026 | `sc-base` / `sc-base-s43` | không trần, seed 42 / 43 | 83,33 / 83,33 | 9/14 / 9/14 | 0,8929 / 0,8920 | biên nhiễu ±2 tiêu chí (`us_midterms`, `binance_hack`) | [báo cáo](source-share-cap/REPORT.md) |
+| 05/12/2026 | `sc-cap35` / `sc-cap35-s43` | `source_max_share=0.35` | 78,57 / 76,19 | 8/14 / 9/14 | 0,8883 / 0,8811 | cắt 64k bài news+threads; `laos_na_visit` 0/3 cả 2 seed; điểm giảm vì bộ nhãn lệch news | [báo cáo](source-share-cap/REPORT.md) |
+| 05/12/2026 | `sc-cap45b` | `source_max_share=0.45` | 88,10 | 9/14 | 0,8924 | chỉ cắt 643 bài ở 3/50 run; +4,8 điểm là nhiễu `us_midterms` | [báo cáo](source-share-cap/REPORT.md) |
+
 ## Scraper TikTok: CAPTCHA solver (05/12/2026)
 
 | Ngày | Thí nghiệm | Kết quả | Report |
