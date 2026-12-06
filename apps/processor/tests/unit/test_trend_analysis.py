@@ -18,11 +18,13 @@ from trend_processor.processing.trend_analysis import (
     TREND_INSTRUCTIONS,
     TREND_QUESTIONS,
     OpenAITrendAnalyzer,
+    StoryEvent,
     TrendAnalyzerResult,
     TrendDescription,
     TrendEvidencePost,
     TrendInput,
     clean_items,
+    clean_new_events,
     off_story_probability,
     render_trend_evidence,
     resolve_on_story,
@@ -112,10 +114,31 @@ class TrendAnalysisTests(unittest.TestCase):
         schema = to_strict_json_schema(TrendDescription)
         self.assertEqual(
             set(schema["required"]),
-            {"development", "summary", "key_events", "entities", "marketing_rationale", "marketing_actions",
+            {"development", "summary", "key_events", "new_events", "entities", "marketing_rationale", "marketing_actions",
              "social_management_rationale", "social_management_actions"},
         )
         self.assertFalse(schema["additionalProperties"])
+
+    def test_render_evidence_ends_with_recorded_story_events(self) -> None:
+        """Recorded events come last, after the evidence posts, so the shared prefix is unchanged (plan v0.9.1 3.18)."""
+
+        empty = render_trend_evidence(TREND)
+        self.assertTrue(empty.endswith("Story events already recorded:\n(none yet)"))
+        recorded = render_trend_evidence(replace(TREND, story_events=[
+            {"date": "2026-11-01", "text": "Đoàn Lê Anh Đức vô địch."}, {"date": None, "text": "VTV phát lại trận đấu."}]))
+        self.assertTrue(recorded.startswith(empty.removesuffix("(none yet)")))
+        self.assertIn("- [2026-11-01] Đoàn Lê Anh Đức vô địch.", recorded)
+        self.assertIn("- [undated] VTV phát lại trận đấu.", recorded)
+
+    def test_new_events_are_cleaned(self) -> None:
+        """Only ISO dates are kept; empty and repeated texts are dropped; the list is bounded."""
+
+        events = [SimpleNamespace(date="2026-11-01", text="Anh Đức vô địch."), SimpleNamespace(date="1/11", text="VTV phát lại."),
+                  SimpleNamespace(date="", text="  "), SimpleNamespace(date="2026-11-02", text="anh đức vô địch.")]
+        self.assertEqual(clean_new_events(events), ({"date": "2026-11-01", "text": "Anh Đức vô địch."},
+                                                    {"date": None, "text": "VTV phát lại."}))
+        many = [SimpleNamespace(date="", text=f"Sự kiện {index}") for index in range(9)]
+        self.assertEqual(len(clean_new_events(many)), 5)
 
     def test_render_evidence_includes_context_metrics_and_chronological_posts(self) -> None:
         """Both OpenAI calls share one deterministic evidence block."""
@@ -186,6 +209,7 @@ class TrendAnalysisTests(unittest.TestCase):
             development="Đoàn Lê Anh Đức giành vòng nguyệt quế",
             summary="Lượt thảo luận tăng vọt khi chung kết Olympia 2026 khép lại với chiến thắng của Đoàn Lê Anh Đức.",
             key_events=["Sáng 1/11 diễn ra trận chung kết.", "Sáng 1/11 diễn ra trận chung kết.", "  ", "Đoàn Lê Anh Đức vô địch."],
+            new_events=[StoryEvent(date="2026-11-01", text="Đoàn Lê Anh Đức vô địch.")],
             entities=["Đoàn Lê Anh Đức", "Olympia 2026", "olympia 2026"],
             marketing_rationale="Sự kiện giáo dục tích cực, an toàn thương hiệu và giàu cảm xúc chúc mừng.",
             marketing_actions=["Làm video ngắn chúc mừng nỗ lực học tập trên TikTok."],
@@ -207,6 +231,7 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertNotIn("temperature", responded)
         self.assertEqual(result.description_status, "OK")
         self.assertEqual(result.key_events, ("Sáng 1/11 diễn ra trận chung kết.", "Đoàn Lê Anh Đức vô địch."))
+        self.assertEqual(result.new_events, ({"date": "2026-11-01", "text": "Đoàn Lê Anh Đức vô địch."},))
         self.assertEqual(result.entities, ("Đoàn Lê Anh Đức", "Olympia 2026"))
         self.assertEqual(result.marketing_stance.choice, "RIDE")
         self.assertEqual(result.social_management_stance.choice, "MONITOR")

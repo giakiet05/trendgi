@@ -7,6 +7,7 @@ the Vietnamese trend briefing under a strict JSON schema.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -34,8 +35,10 @@ LLM_MAX_RETRIES = 6
 # (MONITOR/WATCH/INTERVENE); Responses writes separate rationale and concrete actions per audience.
 # v7 (plan v0.9.1 3.17): a trend is named by its topic; the model writes `development`, one sentence on the latest
 # development, instead of a headline.
-PROMPT_VERSION = "trend-analysis-v7"
-SCHEMA_VERSION = 3
+# v8 (plan v0.9.1 3.18): the input lists the story events already recorded on the trend and the model returns only
+# `new_events`, each dated, so the trend page shows one merged development timeline instead of rewritten lists.
+PROMPT_VERSION = "trend-analysis-v8"
+SCHEMA_VERSION = 4
 ON_STORY_LEVELS = ("ON_STORY", "DRIFTED", "ABSORBED")
 OFF_STORY_LEVELS = frozenset({"DRIFTED", "ABSORBED"})
 # Minimum combined P(DRIFTED) + P(ABSORBED) to classify a trend analysis as off-story; below this, stay ON_STORY.
@@ -55,6 +58,9 @@ RATIONALE_MAX_CHARS = 500
 ITEM_MAX_CHARS = 300
 ENTITY_MAX_CHARS = 80
 MAX_KEY_EVENTS = 6
+MAX_NEW_EVENTS = 5
+# Recorded story events sent back to the model; older ones beyond this stay stored but are not shown to it.
+STORY_EVENTS_SHOWN = 40
 MAX_ENTITIES = 10
 MAX_GUIDANCE_ACTIONS = 4
 MAX_RECOMMENDATIONS = 8
@@ -151,6 +157,11 @@ TREND_INSTRUCTIONS = (
     "(for topic 'ECCO Việt Nam giải thể nhà máy Bàu Bàng': 'Hơn 1.600 lao động bị ảnh hưởng'); "
     "`summary`, two to four sentences summarizing what is happening and why attention surged; "
     "`key_events`, three to five concise chronological developments supported strictly by the evidence posts; "
+    "`new_events`, zero to five developments of the story supported by the evidence posts that are NOT already in the "
+    "`Story events already recorded` list at the end of the input (the same development in other words counts as "
+    "recorded, so return it only when the posts add a genuinely new fact), each with `date`, the day it happened "
+    "per the posts as YYYY-MM-DD (empty string when the posts do not say), and `text`, one concise Vietnamese "
+    "sentence; return an empty list when nothing new happened; "
     "`entities`, up to eight key people, organizations, brands, or places named in the posts; "
     "`marketing_rationale`, 1 to 2 natural Vietnamese sentences explaining why marketing/brand teams should follow "
     "the scored marketing stance — phrase the recommendation naturally in Vietnamese (e.g. 'Nên khai thác bắt trend vì...', "
@@ -171,6 +182,16 @@ TREND_INSTRUCTIONS = (
 
 
 # Pydantic sends this docstring to the model as the schema description, so it addresses the model.
+class StoryEvent(BaseModel):
+    """One dated development of the trend's story; `date` is YYYY-MM-DD, or empty when the posts do not say."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    date: str
+    text: str
+
+
+# Pydantic sends this docstring to the model as the schema description, so it addresses the model.
 # Length and count limits are applied after parsing: strict schemas do not support length keywords.
 class TrendDescription(BaseModel):
     """Vietnamese briefing and audience-specific action guidance of one open social media trend."""
@@ -180,6 +201,7 @@ class TrendDescription(BaseModel):
     development: str
     summary: str
     key_events: list[str]
+    new_events: list[StoryEvent]
     entities: list[str]
     marketing_rationale: str
     marketing_actions: list[str]
@@ -216,6 +238,7 @@ class TrendInput:
         dynamics: Spread numbers from EVALUATE_TRENDS (`processing.dynamics`), or None.
         identity: Story locked at the analysis that opened the trend (`title`: the topic name then, `summary`), or
             None before the first complete analysis (ADR-0027).
+        story_events: Events already recorded on the trend (`date`, `text`), oldest first (plan v0.9.1 3.18).
     """
 
     trend_id: str
@@ -232,6 +255,7 @@ class TrendInput:
     waves: Sequence[Mapping[str, object]] = ()
     dynamics: Mapping[str, object] | None = None
     identity: Mapping[str, object] | None = None
+    story_events: Sequence[Mapping[str, object]] = ()
 
 
 @dataclass(frozen=True)
@@ -256,6 +280,8 @@ class TrendAnalyzerResult:
     marketing_actions: tuple[str, ...] = ()
     social_management_rationale: str | None = None
     social_management_actions: tuple[str, ...] = ()
+    # Developments not yet recorded on the trend, as `{"date": "YYYY-MM-DD" | None, "text": ...}` (plan v0.9.1 3.18).
+    new_events: tuple[dict, ...] = ()
 
 
 class TrendAnalyzer(Protocol):
@@ -358,7 +384,43 @@ def render_trend_evidence(trend: TrendInput) -> str:
     for index, post in enumerate(trend.posts, start=1):
         when = post.published_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if post.published_at else "undated"
         lines.append(f"[{index}] ({post.source}, {when}) {clip_text(post.text, POST_CHARS)}")
+    # Last, so the evidence prefix stays the same for the provider's prompt cache.
+    lines.append("Story events already recorded:")
+    recorded = list(trend.story_events)[-STORY_EVENTS_SHOWN:]
+    if not recorded:
+        lines.append("(none yet)")
+    for event in recorded:
+        lines.append(f"- [{event.get('date') or 'undated'}] {event.get('text')}")
     return "\n".join(lines)
+
+
+DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def clean_new_events(events: Sequence[object], *, limit: int = MAX_NEW_EVENTS, max_chars: int = ITEM_MAX_CHARS) -> tuple[dict, ...]:
+    """Normalize the model's `new_events`: bound the text, keep only ISO dates, drop empty and repeated entries.
+
+    Args:
+        events: Parsed `StoryEvent` objects (anything with `date` and `text`).
+        limit: Maximum events kept.
+        max_chars: Maximum characters per event text.
+
+    Returns:
+        Events as `{"date": "YYYY-MM-DD" | None, "text": str}`, in the model's order.
+    """
+
+    cleaned: list[dict] = []
+    seen: set[str] = set()
+    for event in events:
+        text = clip_text(str(getattr(event, "text", "") or ""), max_chars)
+        if not text or text.casefold() in seen:
+            continue
+        seen.add(text.casefold())
+        day = str(getattr(event, "date", "") or "").strip()
+        cleaned.append({"date": day if DATE_PATTERN.match(day) else None, "text": text})
+        if len(cleaned) >= limit:
+            break
+    return tuple(cleaned)
 
 
 def clean_items(items: Sequence[str], *, limit: int, max_chars: int) -> tuple[str, ...]:
@@ -435,6 +497,8 @@ class OpenAITrendAnalyzer:
             store=False,
         )
         (status, development, summary, key_events, entities, m_rat, m_act, s_rat, s_act, reason) = self._briefing(response)
+        parsed = response.output_parsed if status == "OK" else None
+        new_events = clean_new_events(parsed.new_events) if parsed is not None else ()
         # Keep flat `recommendations` populated for backwards compatibility with older consumers.
         recommendations = clean_items(
             [*(f"[Marketing] {item}" for item in m_act), *(f"[Quản lý xã hội] {item}" for item in s_act)],
@@ -459,6 +523,7 @@ class OpenAITrendAnalyzer:
             marketing_actions=m_act,
             social_management_rationale=s_rat,
             social_management_actions=s_act,
+            new_events=new_events,
         )
 
     @staticmethod
