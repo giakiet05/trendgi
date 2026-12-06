@@ -304,5 +304,6 @@ func newPublicationHandler(client *mongodb.Client, logger *slog.Logger, devMode 
 		return nil, fmt.Errorf("build publication handler: %w", err)
 	}
 	handler.SetDevMode(devMode)
+	handler.SetCommunity(publication.NewCommunityService(client.Database(), logger))
 	return handler, nil
 }

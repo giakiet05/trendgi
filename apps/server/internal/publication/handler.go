@@ -33,9 +33,10 @@ type API interface {
 
 // Handler serves the admin publication routes and the public read-only API.
 type Handler struct {
-	api     API
-	logger  *slog.Logger
-	devMode bool
+	api       API
+	logger    *slog.Logger
+	devMode   bool
+	community *CommunityService
 }
 
 // SetDevMode enables dev-only backtest namespace selection on the public API (ADR-0020).
@@ -55,11 +56,14 @@ func NewHandler(api API, logger *slog.Logger) (*Handler, error) {
 
 // RegisterAdminRoutes attaches the admin routes; the caller's group already enforces auth (reads: viewer, writes: admin).
 func (h *Handler) RegisterAdminRoutes(group *gin.RouterGroup) {
+	group.Use(h.namespaceMiddleware)
 	group.GET("/topics", h.adminTopics)
 	group.GET("/topics/:id", h.adminTopic)
 	group.GET("/summary", h.summary)
 	group.GET("/rules", h.rules)
 	group.PUT("/rules", h.saveRules)
+	group.GET("/feedback", h.adminListFeedback)
+	group.POST("/feedback/:id/status", h.adminUpdateFeedbackStatus)
 	for _, action := range []Action{ActionApprove, ActionHide, ActionRestore, ActionPin, ActionUnpin} {
 		group.POST("/topics/:id/"+string(action), h.apply(action))
 	}
@@ -76,6 +80,9 @@ func (h *Handler) RegisterPublicRoutes(group *gin.RouterGroup) {
 	group.GET("/sitemap", h.sitemap)
 	group.GET("/stats/today", h.todayStats)
 	group.GET("/namespaces", h.namespaces)
+	group.GET("/traffic", h.trafficStats)
+	group.POST("/traffic/ping", h.trafficPing)
+	group.POST("/feedback", h.submitFeedback)
 }
 
 var namespacePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,64}$`)
