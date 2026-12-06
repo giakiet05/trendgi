@@ -7,7 +7,10 @@ const apiUrl = process.env.API_URL || 'http://server:8080/api/public/v1';
 /** Canonical origin of the site, used in canonical links, the sitemap and JSON-LD. */
 export const siteOrigin = (process.env.SITE_URL || 'https://trendgi.io.vn').replace(/\/+$/, '');
 
-/** Domain chips and pages wait for plan v0.9.1 section 3.13; switch on with DOMAINS_ENABLED=true once topics carry a domain. */
+/**
+ * Domain chips and pages (plan v0.9.1 section 3.13). Topics carry a domain from topic-analysis-v9 on; production turns
+ * this on with DOMAINS_ENABLED=true once enough topics were analyzed again, local compose.dev.yaml turns it on by default.
+ */
 export const domainsEnabled = process.env.DOMAINS_ENABLED === 'true';
 
 /** Address for removal requests on the privacy page; the section is hidden when unset. */

@@ -1,7 +1,7 @@
 ---
 /**
  * Domain page `/linh-vuc/<slug>`: the "Hot nhất" ranking of one domain (plan v0.9.1 section 3.13).
- * Answers 404 until DOMAINS_ENABLED=true, because topics carry no domain before 3.13 ships.
+ * Answers 404 unless DOMAINS_ENABLED=true; topics analyzed before topic-analysis-v9 carry no domain and are not listed.
  */
 import Base from '../../layouts/Base.astro';
 import TopicCard from '../../components/TopicCard.astro';

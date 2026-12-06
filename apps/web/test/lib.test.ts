@@ -4,7 +4,7 @@ import { createPublicApi, PublicApiError, type TopicPage } from '../src/lib/api.
 import { seriesShape, sourceShares } from '../src/lib/chart.ts';
 import { dayPath, parseDaySegment, parseMonth, parsePage, parseTopicSegment, topicPath } from '../src/lib/routes.ts';
 import { pageTitle, robotsTxt, sitemapXml, topicDescription, topicJsonLd } from '../src/lib/seo.ts';
-import { clip, domainName, formatCompact, formatDate, formatDateTime, formatLongDate, formatNumber, rankMovement } from '../src/lib/text.ts';
+import { clip, domainName, domains, formatCompact, formatDate, formatDateTime, formatLongDate, formatNumber, rankMovement } from '../src/lib/text.ts';
 
 /** A topic page as the API returns it. */
 function topic(overrides: Partial<TopicPage> = {}): TopicPage {
@@ -66,6 +66,8 @@ describe('text', () => {
     assert.ok(clipped.length <= 30 && clipped.endsWith('…') && !clipped.includes(' …'), clipped);
     assert.equal(domainName('SPORTS'), 'Thể thao');
     assert.equal(domainName('UNKNOWN'), null);
+    assert.equal(domainName('OTHER'), 'Khác');
+    assert.ok(!domains.some(domain => domain.code === 'OTHER'), 'OTHER gets no chip or domain page');
   });
 });
 
