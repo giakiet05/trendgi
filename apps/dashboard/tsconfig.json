@@ -4,6 +4,7 @@
     "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx",
     "strict": true, "noEmit": true, "skipLibCheck": true,
     "esModuleInterop": true, "allowImportingTsExtensions": true,
+    "paths": { "@thesis/ui/*": ["../../packages/ui/*"] },
     "noUnusedLocals": true, "noUnusedParameters": true,
     "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"]
   },

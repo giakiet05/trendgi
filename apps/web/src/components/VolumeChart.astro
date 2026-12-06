@@ -1,0 +1,26 @@
+---
+/** Posts per evaluation as an area chart rendered on the server. */
+import { seriesShape } from '../lib/chart.ts';
+import { formatDate, formatNumber } from '../lib/text.ts';
+
+interface Props { points: { at: string; items: number }[] }
+const { points } = Astro.props;
+const width = 720, height = 200;
+const shape = seriesShape(points.map(point => point.items), width, height, 10);
+const first = points[0], last = points[points.length - 1];
+const peak = points.reduce((max, point) => Math.max(max, point.items), 0);
+const label = points.length
+  ? `Số bài viết theo từng lần cập nhật từ ${formatDate(first.at)} đến ${formatDate(last.at)}, cao nhất ${formatNumber(peak)} bài, gần nhất ${formatNumber(last.items)} bài.`
+  : 'Chưa có số liệu.';
+---
+{points.length < 2
+  ? <p class="muted">Chưa đủ số liệu để vẽ biểu đồ.</p>
+  : <>
+    <svg class="chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="none">
+      <line x1="0" y1={height - 1} x2={width} y2={height - 1} stroke="var(--border)"></line>
+      <line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke="var(--border-subtle)"></line>
+      <polygon points={shape.area} fill="var(--primary)" fill-opacity="0.12"></polygon>
+      <polyline points={shape.line} fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+    </svg>
+    <div class="chart-axis"><span>{formatDate(first.at)}</span><span>Cao nhất {formatNumber(peak)} bài</span><span>{formatDate(last.at)}</span></div>
+  </>}

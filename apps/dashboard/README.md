@@ -191,7 +191,7 @@ decision; no historical ADR was rewritten.
 ## Verify in Docker
 
 ```sh
-docker build --target test -t thesis-dashboard-test apps/dashboard
+docker build -f apps/dashboard/Dockerfile --target test -t thesis-dashboard-test .
 docker run --rm --network none thesis-dashboard-test
 docker build -f apps/dashboard/Dockerfile.e2e \
   -t thesis-dashboard-e2e apps/dashboard

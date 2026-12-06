@@ -28,6 +28,23 @@ services:
   dashboard:
     profiles: ["dashboard"]
 
+  # Public site Trend Gì (ADR-0046), local only until it is deployed: http://localhost:4321.
+  # Start with `COMPOSE_PROFILES=dashboard,web docker compose up -d --build web`.
+  web:
+    profiles: ["web"]
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_URL: http://server:8080/api/public/v1
+      SITE_URL: http://localhost:${WEB_PORT:-4321}
+    ports: ["127.0.0.1:${WEB_PORT:-4321}:4321"]
+    networks: [backend]
+    depends_on:
+      server:
+        condition: service_started
+
+
   # Locally the backup goes to a volume folder (rclone accepts a plain path as remote) unless deploy/.env
   # sets BACKUP_REMOTE to a configured Drive remote. Started with the dashboard profile.
   backup:

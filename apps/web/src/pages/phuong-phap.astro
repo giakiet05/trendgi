@@ -1,0 +1,26 @@
+---
+/** Method page: how topics, rankings and summaries are produced, and their limits. */
+import Base from '../layouts/Base.astro';
+---
+<Base title="Phương pháp" description="Cách Trend Gì gom chủ đề, xếp hạng và tóm tắt, cùng các giới hạn của số liệu." path="/phuong-phap" current="about">
+  <article class="wrap hero" style="max-width:760px;padding-bottom:48px">
+    <h1>Phương pháp</h1>
+    <section class="card panel" style="margin-top:20px">
+      <h2>Gom chủ đề</h2>
+      <p class="prose">Các bài viết công khai được chuyển thành biểu diễn ngữ nghĩa và gom thành cụm. Mỗi cụm là một chủ đề, được đặt một tên ngắn và giữ tên đó suốt thời gian theo dõi.</p>
+    </section>
+    <section class="card panel" style="margin-top:16px">
+      <h2>Xếp hạng "Hot nhất"</h2>
+      <p class="prose">Chỉ những chủ đề đang là xu hướng, tức là vừa bùng lên rõ rệt so với mức bình thường của chính nó, mới có mặt trên bảng. Chúng được xếp theo số bài viết ở lần cập nhật gần nhất; mũi tên cho biết thứ hạng tăng hay giảm so với lần cập nhật trước, khoảng 6 giờ trước đó. Khi xu hướng kết thúc, chủ đề chuyển sang trang lưu trữ.</p>
+      <p class="note">Số bài là số bài hệ thống thu thập được, không phải tổng số bài trên các nền tảng.</p>
+    </section>
+    <section class="card panel" style="margin-top:16px">
+      <h2>Tóm tắt và sắc thái</h2>
+      <p class="prose">Tóm tắt, diễn biến chính và sắc thái chủ đạo được tạo tự động bằng mô hình ngôn ngữ từ các bài viết công khai, nên có thể chưa đầy đủ hoặc chưa chính xác. Sắc thái là đánh giá của mô hình về nội dung, không phải tỷ lệ người dùng tích cực hay tiêu cực.</p>
+    </section>
+    <section class="card panel" style="margin-top:16px">
+      <h2>Kiểm duyệt</h2>
+      <p class="prose">Chủ đề nhạy cảm hoặc liên quan tới người nổi tiếng được người kiểm duyệt xem trước khi hiển thị. Chủ đề có nội dung sai lệch sẽ bị ẩn.</p>
+    </section>
+  </article>
+</Base>

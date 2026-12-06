@@ -2,9 +2,10 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { date, day, number } from '../lib/format';
 import { sources, sourceNames, type Source, type TopicDay } from '../data/contracts';
 import { useT } from '../lib/i18n';
+import { sourcePalette } from '@thesis/ui/palette';
 
-/** One stable color per source, shared by every chart so a source reads the same everywhere. */
-export const palette: Record<Source, string> = { threads: '#6366f1', tiktok: '#0891b2', youtube: '#dc2626', news: '#d97706', facebook: '#2563eb' };
+/** One stable color per source, shared by every chart and with apps/web so a source reads the same everywhere. */
+export const palette: Readonly<Record<Source, string>> = sourcePalette;
 
 /** Plot observed values; connectNulls=false preserves gaps in unavailable data. */
 export function TimelineChart({ data, series, height = 240 }: { data: object[]; series: { key: string; label: string; color?: string }[]; height?: number }) {

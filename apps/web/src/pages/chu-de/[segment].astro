@@ -1,0 +1,128 @@
+---
+/**
+ * Topic page `/chu-de/<slug>-<shortId>`. A wrong slug or an absorbed topic answers 301 to the canonical URL;
+ * anything not public is 404.
+ */
+import Base from '../../layouts/Base.astro';
+import SourceShares from '../../components/SourceShares.astro';
+import VolumeChart from '../../components/VolumeChart.astro';
+import ErrorState from '../../components/ErrorState.astro';
+import type { TopicPage } from '../../lib/api.ts';
+import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
+import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
+import { api, log, siteOrigin } from '../../lib/server.ts';
+import { domainName, formatCompact, formatDate, formatDateTime, formatNumber, formatShort, rankMovement, sentimentLabels, statusLabels, statusTones } from '../../lib/text.ts';
+import { asSourceKey, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+
+const parsed = parseTopicSegment(Astro.params.segment ?? '');
+let topic: TopicPage | null = null, failed = false;
+if (parsed) {
+  try {
+    topic = await api.topic(parsed.shortId);
+  } catch (error) {
+    failed = true;
+    log('error', 'topic page data failed', { path: Astro.url.pathname, error: String(error) });
+  }
+}
+if (topic?.redirect_to) return Astro.redirect(topicPath(topic.redirect_to), 301);
+if (topic && parsed && parsed.slug !== topic.slug) return Astro.redirect(topicPath(topic), 301);
+if (failed) Astro.response.status = 503;
+else if (!topic) Astro.response.status = 404;
+else Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+
+const move = topic ? rankMovement(topic.rank, topic.previous_rank) : null;
+const domain = topic ? domainName(topic.domain) : null;
+const platforms = topic ? Object.values(topic.sources).filter(count => count > 0).length : 0;
+const path = topic ? topicPath(topic) : Astro.url.pathname;
+---
+{!topic
+  ? <Base title={failed ? 'Chưa tải được dữ liệu' : 'Không tìm thấy chủ đề'} path={path} noindex>
+      <div class="wrap" style="padding-top:32px;padding-bottom:32px">
+        {failed ? <ErrorState/> : <div class="card empty"><h1>Không tìm thấy chủ đề</h1><p>Chủ đề này không tồn tại hoặc không còn hiển thị. <a href="/">Về trang chủ</a></p></div>}
+      </div>
+    </Base>
+  : <Base title={topic.name} description={topicDescription(topic)} path={path} jsonLd={topicJsonLd(siteOrigin, topic)} ogType="article">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Đường dẫn"><a href="/">Hôm nay</a><span aria-hidden="true">/</span><span>{domain ?? 'Chủ đề'}</span></nav>
+        <header class="topic-head">
+          <div class="badges">
+            {topic.trend && <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span>}
+            {topic.trend && topic.trend.wave > 1 && <span class="badge blue">Đợt {topic.trend.wave}</span>}
+            {domain && <span class="badge neutral">{domain}</span>}
+          </div>
+          <h1>{topic.name}</h1>
+          {topic.development && <p class="development">{topic.development}</p>}
+          <p class="muted">Ghi nhận từ {formatDate(topic.created_at)} · cập nhật {formatDateTime(topic.last_seen_at)}</p>
+          <div class="share" style="margin-top:12px">
+            <button class="button" type="button" data-copy={siteOrigin + path}>Sao chép link</button>
+            <a class="button" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(siteOrigin + path)}`} target="_blank" rel="noopener">Chia sẻ Facebook</a>
+          </div>
+        </header>
+
+        <div class="kpis">
+          <div class="card kpi"><p class="kpi-label">Hạng Hot nhất</p><p class="kpi-value">{topic.rank !== null ? `#${topic.rank}` : '—'}</p>
+            <div class="kpi-note">{move ? (move.tone === 'new' ? 'mới vào bảng' : `${move.text} so với lần trước`) : 'không trong bảng xếp hạng'}</div></div>
+          <div class="card kpi"><p class="kpi-label">Bài viết</p><p class="kpi-value">{formatCompact(topic.items)}</p><div class="kpi-note">ở lần cập nhật gần nhất</div></div>
+          <div class="card kpi"><p class="kpi-label">Nền tảng</p><p class="kpi-value">{platforms}<span class="muted">/5</span></p></div>
+          <div class="card kpi"><p class="kpi-label">Sắc thái chủ đạo</p><p class="kpi-value" style="font-size:20px">{topic.sentiment ? sentimentLabels[topic.sentiment] ?? '—' : '—'}</p><div class="kpi-note">đánh giá tự động</div></div>
+        </div>
+      </div>
+
+      <div class="wrap layout">
+        <div class="main">
+          {topic.summary && <section class="card panel">
+            <h2>Chuyện gì đang xảy ra?</h2>
+            <p class="prose">{topic.summary}</p>
+            <p class="note">Tóm tắt tự động từ các bài viết công khai, có thể chưa đầy đủ. <a href="/phuong-phap">Cách chúng tôi tạo tóm tắt</a></p>
+          </section>}
+          <section class="card panel">
+            <h2>Mức độ thảo luận</h2>
+            <VolumeChart points={topic.volume}/>
+          </section>
+          {topic.waves.length > 0 && <section class="card panel">
+            <h2>Các đợt bùng lên</h2>
+            <div class="waves">
+              {[...topic.waves].reverse().map(wave => (
+                <div class:list={['wave', { ended: wave.status === 'ENDED' }]}>
+                  <strong>Đợt {wave.number} <span class:list={['badge', statusTones[wave.status] ?? 'neutral']}>{statusLabels[wave.status] ?? wave.status}</span></strong>
+                  <span class="muted">từ {formatShort(wave.started_at)}{wave.peak_at ? ` · đỉnh ${formatShort(wave.peak_at)}` : ''}{wave.ended_at ? ` · kết thúc ${formatShort(wave.ended_at)}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          </section>}
+          {topic.key_events.length > 0 && <section class="card panel">
+            <h2>Diễn biến chính</h2>
+            <ul class="events">{topic.key_events.map(event => <li>{event}</li>)}</ul>
+          </section>}
+          {topic.evidence.length > 0 && <section class="card panel">
+            <h2>Bài viết tiêu biểu</h2>
+            <div class="posts">
+              {topic.evidence.map(post => {
+                const key = asSourceKey(post.source);
+                return <a href={post.url} target="_blank" rel="nofollow noopener">
+                  <span style="flex:1;min-width:0">
+                    <span class="muted">{key && <span class="dot" style={`background:${sourcePalette[key]}`}></span>} {key ? sourceLabelsVi[key] : post.source} · {post.channel}</span>
+                    <p class="post-title">{post.title ?? 'Bài viết không có tiêu đề'}</p>
+                    <span class="muted">{post.published_at ? formatDate(post.published_at) : ''}{post.interactions !== null ? ` · ${formatNumber(post.interactions)} lượt tương tác` : ''}</span>
+                  </span>
+                </a>;
+              })}
+            </div>
+          </section>}
+        </div>
+        <aside class="side">
+          <section class="card panel"><h2>Phân bố nền tảng</h2><SourceShares counts={topic.sources}/></section>
+          {topic.entities.length > 0 && <section class="card panel"><h2>Liên quan đến</h2><div class="chip-list">{topic.entities.map(entity => <span class="tag">{entity}</span>)}</div></section>}
+          {topic.related.length > 0 && <section class="card panel"><h2>Chủ đề liên quan</h2><div class="related">{topic.related.map(link => <a href={topicPath(link)}>{link.name}</a>)}</div></section>}
+        </aside>
+      </div>
+      <script is:inline>
+        document.querySelectorAll('[data-copy]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            var text = button.getAttribute('data-copy');
+            if (!navigator.clipboard) return;
+            navigator.clipboard.writeText(text).then(function () { button.textContent = 'Đã sao chép'; }, function () { button.textContent = 'Không sao chép được'; });
+          });
+        });
+      </script>
+    </Base>}

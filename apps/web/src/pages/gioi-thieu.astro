@@ -1,0 +1,23 @@
+---
+/** About page. Never mentions the internal system or the thesis (ADR-0046). */
+import Base from '../layouts/Base.astro';
+---
+<Base title="Giới thiệu" description="Trend Gì tự động phát hiện chủ đề mạng xã hội Việt Nam đang bàn tán, cập nhật mỗi 6 giờ." path="/gioi-thieu" current="about">
+  <article class="wrap hero" style="max-width:760px;padding-bottom:48px">
+    <h1>Trend Gì là gì?</h1>
+    <p class="lead">Trend Gì cho bạn biết mạng xã hội Việt Nam đang bàn tán chuyện gì, mà không cần đoán trước từ khóa.</p>
+    <section class="card panel" style="margin-top:20px">
+      <h2>Trend Gì làm gì?</h2>
+      <p class="prose">Hệ thống thu thập bài viết công khai từ TikTok, YouTube, Facebook, Threads và báo điện tử, tự gom các bài cùng nói về một chuyện thành một chủ đề, rồi theo dõi chủ đề nào đang được bàn tán nhiều và chủ đề nào vừa bùng lên.</p>
+    </section>
+    <section class="card panel" style="margin-top:16px">
+      <h2>Bạn xem được gì?</h2>
+      <ul class="prose">
+        <li>Bảng xếp hạng chủ đề hot nhất, cập nhật mỗi 6 giờ.</li>
+        <li>Trang riêng cho từng chủ đề: chuyện gì đang xảy ra, các đợt bùng lên, phân bố nền tảng và bài viết tiêu biểu kèm liên kết về bài gốc.</li>
+        <li>Lưu trữ các chủ đề đã qua để xem lại.</li>
+      </ul>
+    </section>
+    <p class="note">Xem thêm <a href="/phuong-phap">phương pháp</a> và <a href="/quyen-rieng-tu">quyền riêng tư</a>.</p>
+  </article>
+</Base>

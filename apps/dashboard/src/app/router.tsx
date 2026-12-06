@@ -12,6 +12,7 @@ const Trend=lazy(()=>import('../features/trends/pages').then(m=>({default:m.Tren
 const Topics=lazy(()=>import('../features/topics/pages').then(m=>({default:m.TopicsPage})));
 const Topic=lazy(()=>import('../features/topics/pages').then(m=>({default:m.TopicDetailPage})));
 const Items=lazy(()=>import('../features/items/pages').then(m=>({default:m.ItemsPage})));
+const PublicSite=lazy(()=>import('../features/public-site/page').then(m=>({default:m.PublicSitePage})));
 const Item=lazy(()=>import('../features/items/pages').then(m=>({default:m.ItemDetailPage})));
 const Scrapers=lazy(()=>import('../features/scrapers/pages').then(m=>({default:m.ScrapersPage})));
 const Scraper=lazy(()=>import('../features/scrapers/pages').then(m=>({default:m.ScraperDetailPage})));
@@ -50,7 +51,7 @@ export const router=createBrowserRouter([{path:'/',element:<AppFrame/>,errorElem
   {path:'login',element:<Login/>},
   {path:'privacy',element:<Privacy/>},
   {path:'admin',element:<AdminOverview/>},
-  {path:'admin/insights',element:<UserOverview/>},{path:'admin/trends',element:<Trends/>},{path:'admin/trends/:id',element:<Trend/>},{path:'admin/topics',element:<Topics/>},{path:'admin/topics/:id',element:<Topic/>},{path:'admin/items',element:<Items/>},{path:'admin/items/:id',element:<Item/>},
+  {path:'admin/insights',element:<UserOverview/>},{path:'admin/trends',element:<Trends/>},{path:'admin/trends/:id',element:<Trend/>},{path:'admin/topics',element:<Topics/>},{path:'admin/topics/:id',element:<Topic/>},{path:'admin/items',element:<Items/>},{path:'admin/public',element:<PublicSite/>},{path:'admin/items/:id',element:<Item/>},
   {path:'admin/scrapers',element:<Scrapers/>},{path:'admin/scrapers/runs',element:<Runs/>},{path:'admin/scrapers/runs/:id',element:<Run/>},{path:'admin/scrapers/:source',element:<Scraper/>},
   {path:'admin/processing',element:<Pipeline/>},{path:'admin/processing/runs/:id',element:<PipelineRun/>},{path:'admin/processing/kafka',element:<KafkaInput/>},{path:'admin/processing/documents',element:<PipelineDocuments/>},{path:'admin/processing/documents/:id',element:<PipelineDocument/>},{path:'admin/processing/backtests',element:<Backtests/>},{path:'admin/processing/configuration',element:<ProcessingConfig/>},
   {path:'admin/keyword-proposals',element:<KeywordProposals/>},{path:'admin/system',element:<System/>},{path:'admin/system/access',element:<Access/>},{path:'admin/system/backup',element:<Backup/>},{path:'admin/system/backup/runs/:runId',element:<BackupRun/>},{path:'admin/system/notifications',element:<Notifications/>},{path:'admin/system/dev',element:<DevTools/>},

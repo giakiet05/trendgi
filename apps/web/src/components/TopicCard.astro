@@ -1,0 +1,34 @@
+---
+/** One topic in a ranking or list; `featured` renders the larger first card. */
+import type { TopicCard } from '../lib/api.ts';
+import { topicPath } from '../lib/routes.ts';
+import { domainName, formatCompact, formatShort, rankMovement, statusLabels, statusTones } from '../lib/text.ts';
+import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+
+interface Props { topic: TopicCard; featured?: boolean; showRank?: boolean }
+const { topic, featured = false, showRank = true } = Astro.props;
+const move = showRank ? rankMovement(topic.rank, topic.previous_rank) : null;
+const domain = domainName(topic.domain);
+const present = sourceKeys.filter(source => (topic.sources[source] ?? 0) > 0);
+const Heading = featured ? 'h2' : 'h3';
+---
+<a class:list={['card', 'topic-card', { featured }]} href={topicPath(topic)}>
+  <div class="badges">
+    {showRank && topic.rank !== null && <span class="rank">#{topic.rank}</span>}
+    {move && <span class:list={['move', move.tone]}>{move.text}</span>}
+    {topic.pinned && <span class="badge blue">Nổi bật</span>}
+    {topic.trend && <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span>}
+    {topic.trend && topic.trend.wave > 1 && <span class="badge blue">Đợt {topic.trend.wave}</span>}
+    {domain && <span class="badge neutral">{domain}</span>}
+  </div>
+  <Heading>{topic.name}</Heading>
+  {topic.development && <p class="development">{topic.development}</p>}
+  {topic.summary && <p class="summary">{topic.summary}</p>}
+  <div class="card-foot">
+    <span class="sources">
+      {present.map(source => <span class="dot" style={`background:${sourcePalette[source]}`} title={sourceLabelsVi[source]}></span>)}
+      <span>{formatCompact(topic.items)} bài</span>
+    </span>
+    <span>cập nhật {formatShort(topic.last_seen_at)}</span>
+  </div>
+</a>

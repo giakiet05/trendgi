@@ -1,0 +1,22 @@
+---
+/** Privacy page: what the site shows, what it stores about visitors, and third parties it loads. */
+import Base from '../layouts/Base.astro';
+import { contactEmail } from '../lib/server.ts';
+---
+<Base title="Quyền riêng tư" description="Trend Gì không có tài khoản người dùng, chỉ hiển thị số liệu tổng hợp và liên kết về bài gốc." path="/quyen-rieng-tu" current="about">
+  <article class="wrap hero" style="max-width:760px;padding-bottom:48px">
+    <h1>Quyền riêng tư</h1>
+    <section class="card panel" style="margin-top:20px">
+      <h2>Dữ liệu hiển thị</h2>
+      <p class="prose">Trend Gì chỉ hiển thị số liệu tổng hợp, tóm tắt cấp chủ đề và liên kết về bài viết gốc. Chúng tôi không đăng lại nội dung bài viết, bình luận hay hình ảnh. Tên kênh chỉ hiện với báo chí và các kênh lớn; tài khoản cá nhân được ghi chung là "tài khoản công khai".</p>
+    </section>
+    <section class="card panel" style="margin-top:16px">
+      <h2>Dữ liệu về bạn</h2>
+      <p class="prose">Trang không có tài khoản, không dùng cookie theo dõi. Lựa chọn giao diện sáng hoặc tối được lưu trong trình duyệt của bạn. Phông chữ được tải từ Google Fonts nên Google có thể nhận địa chỉ IP của bạn khi tải trang.</p>
+    </section>
+    {contactEmail && <section class="card panel" style="margin-top:16px">
+      <h2>Yêu cầu gỡ bỏ</h2>
+      <p class="prose">Nếu một chủ đề hoặc liên kết ảnh hưởng tới bạn, hãy gửi yêu cầu tới <a href={`mailto:${contactEmail}`}>{contactEmail}</a> để được xem xét và gỡ bỏ.</p>
+    </section>}
+  </article>
+</Base>
