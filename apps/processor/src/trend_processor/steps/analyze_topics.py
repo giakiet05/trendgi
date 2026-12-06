@@ -35,6 +35,7 @@ from trend_processor.processing.manual import (
 )
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import (
+    PROMPT_VERSION,
     AnalyzerIdentity,
     AnalyzerResult,
     TopicAnalyzer,
@@ -110,6 +111,24 @@ def needs_analysis(analysis: dict | None, identity: AnalyzerIdentity, run_id: st
     if analyzed_run == run_id:
         return False
     return jaccard(members(analyzed_run), members(run_id)) < threshold
+
+
+def name_to_keep(analysis: dict | None) -> str | None:
+    """Return the stored topic name the model is asked to keep, if it was written under the current naming rules.
+
+    A name from an older prompt version follows older rules (v7 names were long umbrella names), so sending it as
+    `previous_name` would keep it forever; the model then names the topic afresh once under the new rules.
+
+    Args:
+        analysis: Stored `topics.analysis`, or None.
+
+    Returns:
+        The stored name when it came from `PROMPT_VERSION`, otherwise None.
+    """
+
+    if not analysis or analysis.get("prompt_version") != PROMPT_VERSION:
+        return None
+    return analysis.get("name")
 
 
 NON_VI_SAMPLE_LIMIT = 100
@@ -549,7 +568,7 @@ class AnalyzeTopicsStep:
             if doc_id in docs and docs[doc_id].get("analysis_text")
         ]
         channels, top_counts, per_day = cls._spread(db, topic["_id"], run_id)
-        previous_name = (topic.get("analysis") or {}).get("name")
+        previous_name = name_to_keep(topic.get("analysis"))
         return TopicInput(
             topic["_id"],
             [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],

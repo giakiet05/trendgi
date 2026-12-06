@@ -693,7 +693,7 @@ class EvaluateTrendsStep:
                         trend_set |= {**lifecycle.to_document(), "lifecycle_before": prior.to_document() if prior else None}
                     if created:
                         trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": None, "inactive_streak_before": 0},
-                                                                        "$setOnInsert": {"topic_id": topic_id, "title": topic.get("name", topic_id),
+                                                                        "$setOnInsert": {"topic_id": topic_id, "title": topic_at_open(topic, scope)["name"] or topic_id,
                                                                                          "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace,

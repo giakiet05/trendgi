@@ -199,6 +199,14 @@ Replay matcher từng run trên lịch sử đã lưu, không LLM. Không chạy
 | 05/12/2026 | **anchor ≥ 2× và hơn ≥ 3** | prod 13 run / v7-v5 / valley-carve | **2/356 · 2/2.233 · 2/2.296** | không | prod: Thân Nhơn giữ `c0f6ee9f`, đúng ca lỗi | [báo cáo](topic-identity-anchors/REPORT.md) |
 | 05/12/2026 | **absorbed share ≥ 0,5 + cos ≥ 0,93** | prod / v7-v5 | **16 lượt (9 topic) · 38 lượt (18 topic)** | n/a | có Shark Thủy, Quán Nhà Haha; chỉ xét share thì 58/182 lượt, ẩn nhầm sự kiện nhỏ | [báo cáo](topic-identity-anchors/REPORT.md) |
 
+## Đặt tên trend theo topic (plan v0.9.1 3.17)
+
+Đổi tên 145 topic và 19 trend của `bt-66k-v09-prompt-v7-v5` bằng prompt mới, chỉ đọc Mongo. Không chấm bằng bộ nhãn; cột "Vi phạm" là tỷ lệ tên sai quy tắc máy kiểm được (`naming_rules`).
+
+| Ngày | Thí nghiệm | Bộ | Vi phạm v7 → mới | Token | Ghi chú | Report |
+|---|---|---|---|---|---|---|
+| 05/12/2026 | `topic-analysis-v8` (quy tắc + few-shot), `trend-analysis-v7` (`development` thay `title`) | v7-v5, 145 topic / 19 trend | **66% → 12%** (EVENT 36% → 13%, GENERAL 89% → 11%) | 457K in / 75K out | tên topic chạy theo diễn biến mới nhất (iPhone Duo, Binance); chọn A: trend khóa tên lúc đặt (`name_locked_run_id`) | [báo cáo](naming-style/REPORT.md) |
+
 ## Trần tỷ lệ nguồn ở SELECT_DOCUMENTS (ADR-0045)
 
 Lab replay 50 run của `bt-66k-v09-prompt-v7-v5` (mốc `sc-base`), không LLM, 42 tiêu chí. Bộ 66k có news 44%, prod 59%. Quyết định: bật trần 50% trên prod để cân bằng nguồn, chấp nhận điểm thấp hơn trên bộ nhãn lệch news.

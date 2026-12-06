@@ -27,6 +27,11 @@ describe('storyChanges, stepHeadline, and visibility', () => {
     expect(stepHeadline(record({ run_id: 'r3', model_title: null, title: null }))).toBeNull();
   });
 
+  it('shows the development line of topic-named analyses (plan v0.9.1 3.17)', () => {
+    expect(stepHeadline(record({ run_id: 'r1', development: 'Anh Đức vô địch', model_title: null, title: 'Chung kết Đường lên đỉnh Olympia 2026' }))).toBe('Anh Đức vô địch');
+    expect(stepHeadline(record({ run_id: 'r2', development: ' ', model_title: null, title: 'Chung kết Đường lên đỉnh Olympia 2026' }))).toBe('Chung kết Đường lên đỉnh Olympia 2026');
+  });
+
   it('marks steps where the headline, status, or on_story alignment changed', () => {
     const history = [
       record({ run_id: 'r1', status: 'CANDIDATE', model_title: '4 finalists enter Olympia', on_story: 'ON_STORY' }),

@@ -18,4 +18,12 @@ describe('rename and reanalyze (v0.5 round 4)', () => {
     expect(requested.trends[0].reanalyze_requested_at).toBeTruthy();
     expect(reanalyzeAction('topics', topic.id).path).toBe(`/api/v1/admin/analytics/topics/${encodeURIComponent(topic.id)}/reanalyze`);
   });
+
+  it('names a trend by its topic: a topic rename wins over every other name (plan v0.9.1 3.17)', () => {
+    const state = createDemoState(), trend = { ...state.trends[0], title_override: 'Tiêu đề cũ', analysis: null };
+    const topic = { ...state.topics[0], name_override: null };
+    expect(trendTitle(trend, topic)).toBe('Tiêu đề cũ');
+    expect(trendTitle({ ...trend, title_override: null, title: 'Concert BIGBANG tại Hà Nội' }, topic)).toBe(topic.analysis?.name ?? 'Concert BIGBANG tại Hà Nội');
+    expect(trendTitle(trend, { ...topic, name_override: 'BIGBANG Hà Nội' })).toBe('BIGBANG Hà Nội');
+  });
 });

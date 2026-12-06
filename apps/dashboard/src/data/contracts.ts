@@ -107,7 +107,10 @@ export interface TrendGuidance {
 }
 /** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment, risk and story alignment probabilities. */
 export interface TrendAnalysis {
+  /** The trend's name at this analysis: its topic's name since plan v0.9.1 3.17, an LLM headline before. */
   title?: string | null;
+  /** One sentence on the latest development, shown under the name; missing on analyses before plan v0.9.1 3.17. */
+  development?: string | null;
   summary: string | null;
   key_events?: string[];
   entities?: string[];
@@ -136,7 +139,7 @@ export interface TopicAtOpen { name: string | null; summary: string | null; scop
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
 export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; scope: string | null; coherence: string | null; flagged: boolean | null; model: string | null }
 /** One LLM analysis of a trend, kept after a newer one replaces it (plan v0.9 3.17). */
-export interface TrendAnalysisRecord { run_id: string; evaluated_at: string; reason: string; status: string; model_title: string | null; title: string | null; summary: string | null; key_events: string[]; sentiment_choice: string | null; risk: string | null; on_story: string | null; model: string | null }
+export interface TrendAnalysisRecord { run_id: string; evaluated_at: string; reason: string; status: string; model_title: string | null; title: string | null; development?: string | null; summary: string | null; key_events: string[]; sentiment_choice: string | null; risk: string | null; on_story: string | null; model: string | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */
