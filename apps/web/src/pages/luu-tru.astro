@@ -1,40 +1,134 @@
 ---
-/** History of every public topic that once trended, newest first, presented as a scannable list. */
+/**
+ * Explore page (`/luu-tru`): searchable, filterable list of every public topic that became a trend
+ * (both active and ended), with domain, status, sentiment, risk and sort controls.
+ */
 import Base from '../layouts/Base.astro';
 import ErrorState from '../components/ErrorState.astro';
 import type { CardPage } from '../lib/api.ts';
 import { parseMonth, parsePage, topicPath } from '../lib/routes.ts';
-import { api, log, readDevNamespace } from '../lib/server.ts';
-import { domainName, formatCompact, formatShort, statusLabels, statusTones } from '../lib/text.ts';
+import { api, domainsEnabled, log, readDevNamespace } from '../lib/server.ts';
+import { domainName, domains, formatCompact, formatShort, sentimentLabels, statusLabels, statusTones } from '../lib/text.ts';
 import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
 const namespace = readDevNamespace(Astro.cookies);
-const month = parseMonth(Astro.url.searchParams.get('thang'));
-const pageNumber = parsePage(Astro.url.searchParams.get('trang'));
+const sp = Astro.url.searchParams;
+const month = parseMonth(sp.get('thang'));
+const pageNumber = parsePage(sp.get('trang'));
+
+const validStatuses = new Set(['ACTIVE', 'CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED']);
+const validSentiments = new Set(['POSITIVE', 'NEUTRAL', 'NEGATIVE']);
+const validRisks = new Set(['LOW', 'MEDIUM', 'HIGH']);
+const validSorts = new Set(['featured', 'recent', 'score', 'interactions', 'items']);
+
+const q = (sp.get('q') ?? '').trim().slice(0, 100);
+const domainCode = domains.some(d => d.code === sp.get('domain')) ? sp.get('domain')! : '';
+const status = validStatuses.has(sp.get('status') ?? '') ? sp.get('status')! : '';
+const sentiment = validSentiments.has(sp.get('sentiment') ?? '') ? sp.get('sentiment')! : '';
+const risk = validRisks.has(sp.get('risk') ?? '') ? sp.get('risk')! : '';
+const sort = validSorts.has(sp.get('sort') ?? '') ? sp.get('sort')! : 'featured';
+const hasActiveFilter = Boolean(month || q || domainCode || status || sentiment || risk || sort !== 'featured');
+
 let page: CardPage | null = null;
 try {
-  page = await api.archive(month, pageNumber, namespace);
+  page = await api.archive(month, pageNumber, namespace, {
+    q: q || null,
+    domain: domainCode || null,
+    status: status || null,
+    sentiment: sentiment || null,
+    risk: risk || null,
+    sort: sort === 'featured' ? null : sort,
+  });
 } catch (error) {
-  log('error', 'history page data failed', { path: Astro.url.pathname, error: String(error) });
+  log('error', 'explore page data failed', { path: Astro.url.pathname, error: String(error) });
   Astro.response.status = 503;
 }
-Astro.response.headers.set('Cache-Control', namespace ? 'no-store' : 'public, s-maxage=600, stale-while-revalidate=1200');
-const heading = month ? `Lịch sử tháng ${month.slice(5)}/${month.slice(0, 4)}` : 'Lịch sử xu hướng';
-const base = month ? `/luu-tru?thang=${month}` : '/luu-tru';
+Astro.response.headers.set('Cache-Control', namespace || hasActiveFilter ? 'no-store' : 'public, s-maxage=600, stale-while-revalidate=1200');
+
+const heading = month ? `Khám phá tháng ${month.slice(5)}/${month.slice(0, 4)}` : 'Khám phá xu hướng';
+const riskLabels: Record<string, string> = { LOW: 'Thấp', MEDIUM: 'Trung bình', HIGH: 'Cao' };
+const riskTones: Record<string, string> = { LOW: 'green', MEDIUM: 'amber', HIGH: 'red' };
+const sentimentTones: Record<string, string> = { POSITIVE: 'green', NEUTRAL: 'neutral', NEGATIVE: 'red' };
+
 const pageHref = (num: number) => {
-  const url = new URL(base, 'http://local');
-  if (num > 1) url.searchParams.set('trang', String(num)); else url.searchParams.delete('trang');
-  return url.pathname + url.search;
+  const params = new URLSearchParams();
+  if (month) params.set('thang', month);
+  if (q) params.set('q', q);
+  if (domainCode) params.set('domain', domainCode);
+  if (status) params.set('status', status);
+  if (sentiment) params.set('sentiment', sentiment);
+  if (risk) params.set('risk', risk);
+  if (sort !== 'featured') params.set('sort', sort);
+  if (num > 1) params.set('trang', String(num));
+  const qs = params.toString();
+  return qs ? `/luu-tru?${qs}` : '/luu-tru';
 };
 ---
-<Base title={heading} description="Danh sách mọi chủ đề từng nổi lên trên mạng xã hội Việt Nam, kèm diễn biến và số liệu." path={base} current="archive" noindex={pageNumber > 1}>
+<Base title={heading} description="Khám phá và lọc toàn bộ các xu hướng đang diễn ra và đã qua trên mạng xã hội Việt Nam." path="/luu-tru" current="archive" noindex={pageNumber > 1 || hasActiveFilter}>
   <section class="wrap hero">
     <h1>{heading}</h1>
-    <p class="lead">Các chủ đề từng thành xu hướng, mới nhất trước. Bấm vào từng dòng để xem diễn biến, phân rã điểm và biểu đồ chi tiết.</p>
+    <p class="lead">Tra cứu toàn bộ xu hướng đang hoạt động và đã kết thúc. Lọc nhanh theo lĩnh vực, trạng thái, sắc thái hoặc mức độ rủi ro.</p>
   </section>
-  <div class="wrap" style="padding-top:16px;padding-bottom:32px">
+
+  <div class="wrap" style="padding-top:16px;padding-bottom:40px">
+    <form method="get" action="/luu-tru" class="card filter-bar" id="explore-filter-form" aria-label="Bộ lọc xu hướng">
+      {month && <input type="hidden" name="thang" value={month} />}
+      <div class="filter-search">
+        <input type="search" name="q" value={q} placeholder="Tìm theo tên chủ đề hoặc từ khóa..." aria-label="Tìm kiếm chủ đề" maxlength="100" />
+      </div>
+      <div class="filter-controls">
+        {domainsEnabled && (
+          <select name="domain" aria-label="Lĩnh vực" data-auto-submit>
+            <option value="">Tất cả lĩnh vực</option>
+            {domains.map(d => <option value={d.code} selected={domainCode === d.code}>{d.name}</option>)}
+          </select>
+        )}
+        <select name="status" aria-label="Trạng thái" data-auto-submit>
+          <option value="">Tất cả trạng thái</option>
+          <option value="ACTIVE" selected={status === 'ACTIVE'}>Đang diễn ra</option>
+          <option value="CANDIDATE" selected={status === 'CANDIDATE'}>Mới nổi</option>
+          <option value="RISING" selected={status === 'RISING'}>Đang lên</option>
+          <option value="PEAKED" selected={status === 'PEAKED'}>Đạt đỉnh</option>
+          <option value="FALLING" selected={status === 'FALLING'}>Đang hạ nhiệt</option>
+          <option value="ENDED" selected={status === 'ENDED'}>Đã kết thúc</option>
+        </select>
+        <select name="sentiment" aria-label="Sắc thái" data-auto-submit>
+          <option value="">Tất cả sắc thái</option>
+          <option value="POSITIVE" selected={sentiment === 'POSITIVE'}>Tích cực</option>
+          <option value="NEUTRAL" selected={sentiment === 'NEUTRAL'}>Trung lập</option>
+          <option value="NEGATIVE" selected={sentiment === 'NEGATIVE'}>Tiêu cực</option>
+        </select>
+        <select name="risk" aria-label="Mức độ rủi ro" data-auto-submit>
+          <option value="">Tất cả rủi ro</option>
+          <option value="LOW" selected={risk === 'LOW'}>Rủi ro thấp</option>
+          <option value="MEDIUM" selected={risk === 'MEDIUM'}>Rủi ro trung bình</option>
+          <option value="HIGH" selected={risk === 'HIGH'}>Rủi ro cao</option>
+        </select>
+        <select name="sort" aria-label="Sắp xếp" data-auto-submit>
+          <option value="featured" selected={sort === 'featured'}>Nổi bật nhất</option>
+          <option value="recent" selected={sort === 'recent'}>Mới nhất</option>
+          <option value="score" selected={sort === 'score'}>Điểm cao nhất</option>
+          <option value="interactions" selected={sort === 'interactions'}>Tương tác cao nhất</option>
+          <option value="items" selected={sort === 'items'}>Nhiều bài viết nhất</option>
+        </select>
+        <div class="filter-actions">
+          <button type="submit" class="button button-primary">Lọc</button>
+          {hasActiveFilter && <a class="button" href="/luu-tru">Xóa lọc</a>}
+        </div>
+      </div>
+    </form>
+
+    {page && (
+      <div class="explore-meta">
+        <span class="muted">Tìm thấy <strong>{page.total}</strong> chủ đề{page.pages > 1 ? ` · trang ${page.page}/${page.pages}` : ''}</span>
+      </div>
+    )}
+
     {!page ? <ErrorState/> : page.entries.length === 0 ? (
-      <div class="card empty"><p>Chưa có chủ đề nào trong khoảng thời gian này.</p></div>
+      <div class="card empty">
+        <p style="margin:0 0 12px">Không tìm thấy chủ đề nào khớp với bộ lọc hiện tại.</p>
+        {hasActiveFilter && <a class="button" href="/luu-tru">Đặt lại bộ lọc</a>}
+      </div>
     ) : (
       <>
         <section class="card panel">
@@ -42,9 +136,12 @@ const pageHref = (num: number) => {
             <table class="leaderboard-table history-table">
               <thead>
                 <tr>
+                  <th class="num">#</th>
                   <th>Chủ đề</th>
                   <th>Lĩnh vực</th>
                   <th>Trạng thái</th>
+                  <th>Sắc thái</th>
+                  <th>Rủi ro</th>
                   <th class="num">Điểm</th>
                   <th class="num">Tương tác</th>
                   <th class="num">Bài viết</th>
@@ -52,21 +149,25 @@ const pageHref = (num: number) => {
                 </tr>
               </thead>
               <tbody>
-                {page.entries.map(topic => {
+                {page.entries.map((topic, idx) => {
                   const dom = domainName(topic.domain);
                   const eng = topic.engagement;
                   const present = sourceKeys.filter(src => (topic.sources[src] ?? 0) > 0);
+                  const rankNum = (page!.page - 1) * 20 + idx + 1;
                   return <tr>
+                    <td class="muted num">{String(rankNum).padStart(2, '0')}</td>
                     <td class="history-topic-cell">
                       <a class="lb-title" href={topicPath(topic)}>{topic.name}</a>
                       <div class="history-sources">
                         {present.map(src => <span class="dot" style={`background:${sourcePalette[src]}`} title={sourceLabelsVi[src]}></span>)}
                       </div>
                     </td>
-                    <td>{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
-                    <td>{topic.trend ? <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span> : <span class="badge neutral">Đã kết thúc</span>}</td>
-                    <td class="num"><strong>{topic.score != null ? Math.round(topic.score) : '—'}</strong></td>
-                    <td class="num">
+                    <td class="nowrap">{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
+                    <td class="nowrap">{topic.trend ? <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span> : <span class="badge neutral">Đã kết thúc</span>}</td>
+                    <td class="nowrap">{topic.sentiment ? <span class:list={['badge', sentimentTones[topic.sentiment] ?? 'neutral']}>{sentimentLabels[topic.sentiment] ?? topic.sentiment}</span> : <span class="muted">—</span>}</td>
+                    <td class="nowrap">{topic.risk ? <span class:list={['badge', riskTones[topic.risk] ?? 'neutral']}>{riskLabels[topic.risk] ?? topic.risk}</span> : <span class="muted">—</span>}</td>
+                    <td class="num nowrap"><strong>{topic.score != null ? Math.round(topic.score) : '—'}</strong></td>
+                    <td class="num nowrap">
                       {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
                         <span class="lb-eng">
                           <strong>{formatCompact(eng.interactions_total)}</strong>
@@ -74,8 +175,8 @@ const pageHref = (num: number) => {
                         </span>
                       ) : <span class="muted">—</span>}
                     </td>
-                    <td class="num">{formatCompact(topic.items)}</td>
-                    <td class="num muted">{formatShort(topic.last_seen_at)}</td>
+                    <td class="num nowrap">{formatCompact(topic.items)}</td>
+                    <td class="num muted nowrap">{formatShort(topic.last_seen_at)}</td>
                   </tr>;
                 })}
               </tbody>
@@ -90,4 +191,13 @@ const pageHref = (num: number) => {
       </>
     )}
   </div>
+  <script is:inline>
+    (function () {
+      var form = document.getElementById('explore-filter-form');
+      if (!form) return;
+      form.querySelectorAll('select[data-auto-submit]').forEach(function (sel) {
+        sel.addEventListener('change', function () { form.submit(); });
+      });
+    })();
+  </script>
 </Base>

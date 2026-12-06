@@ -1,23 +1,26 @@
 ---
-/** About page. Never mentions the internal system or the thesis (ADR-0046). */
+/** About page. Focuses on user value without exposing internal mechanics or the thesis (ADR-0046). */
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Giới thiệu" description="Trend Gì tự động phát hiện chủ đề mạng xã hội Việt Nam đang bàn tán, cập nhật mỗi 6 giờ." path="/gioi-thieu" current="about">
-  <article class="wrap hero" style="max-width:760px;padding-bottom:48px">
+<Base title="Giới thiệu" description="Trend Gì tổng hợp và phân tích các xu hướng nổi bật từ mạng xã hội và báo chí Việt Nam." path="/gioi-thieu" current="about">
+  <article class="wrap hero" style="max-width:780px;padding-bottom:48px">
     <h1>Trend Gì là gì?</h1>
-    <p class="lead">Trend Gì cho bạn biết mạng xã hội Việt Nam đang bàn tán chuyện gì, mà không cần đoán trước từ khóa.</p>
+    <p class="lead">Nền tảng giúp bạn theo dõi và hiểu nhanh những chủ đề đang được quan tâm nhất trên mạng xã hội và báo chí Việt Nam.</p>
+
     <section class="card panel" style="margin-top:20px">
-      <h2>Trend Gì làm gì?</h2>
-      <p class="prose">Hệ thống thu thập bài viết công khai từ TikTok, YouTube, Facebook, Threads và báo điện tử, tự gom các bài cùng nói về một chuyện thành một chủ đề, rồi theo dõi chủ đề nào đang được bàn tán nhiều và chủ đề nào vừa bùng lên.</p>
-    </section>
-    <section class="card panel" style="margin-top:16px">
       <h2>Bạn xem được gì?</h2>
-      <ul class="prose">
-        <li>Bảng xếp hạng chủ đề hot nhất, cập nhật mỗi 6 giờ.</li>
-        <li>Trang riêng cho từng chủ đề: chuyện gì đang xảy ra, các đợt bùng lên, phân bố nền tảng và bài viết tiêu biểu kèm liên kết về bài gốc.</li>
-        <li>Lưu trữ các chủ đề đã qua để xem lại.</li>
+      <ul class="prose" style="padding-left:20px;display:flex;flex-direction:column;gap:8px">
+        <li><strong>Hôm nay</strong>: Bảng xếp hạng các chủ đề nổi bật, lọc trực tiếp theo từng lĩnh vực.</li>
+        <li><strong>Phân tích chi tiết</strong>: Tóm tắt câu chuyện, dòng thời gian diễn biến, trạng thái vòng đời, phân bố nền tảng, sắc thái, mức độ rủi ro và gợi ý hành động.</li>
+        <li><strong>Khám phá</strong>: Tra cứu, tìm kiếm và lọc toàn bộ các xu hướng đang diễn ra lẫn đã kết thúc.</li>
       </ul>
     </section>
-    <p class="note">Xem thêm <a href="/phuong-phap">phương pháp</a> và <a href="/quyen-rieng-tu">quyền riêng tư</a>.</p>
+
+    <section class="card panel" style="margin-top:16px">
+      <h2>Dữ liệu &amp; nguồn tin</h2>
+      <p class="prose">Trend Gì tổng hợp từ các bài viết công khai trên TikTok, YouTube, Facebook, Threads và báo điện tử. Trang chỉ hiển thị số liệu thống kê tổng hợp, bình luận đã ẩn danh và liên kết trực tiếp về bài viết gốc.</p>
+    </section>
+
+    <p class="note">Xem thêm chính sách <a href="/quyen-rieng-tu">quyền riêng tư</a>.</p>
   </article>
 </Base>

@@ -8,6 +8,7 @@ import '@thesis/ui/tokens.css';
 import '../styles/site.css';
 import { pageTitle, siteName, tagline } from '../lib/seo.ts';
 import { api, devMode, devNamespaceCookie, readDevNamespace, siteOrigin } from '../lib/server.ts';
+import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
 interface Props { title?: string; description?: string; path: string; jsonLd?: string; current?: 'home' | 'archive' | 'about'; noindex?: boolean; ogType?: string }
 const { title, description = tagline, path, jsonLd, current, noindex = false, ogType = 'website' } = Astro.props;
@@ -27,7 +28,7 @@ const fullTitle = pageTitle(title);
 const canonical = siteOrigin + (path === '/' ? '' : path);
 const nav = [
   { key: 'home', href: '/', label: 'Hôm nay' },
-  { key: 'archive', href: '/luu-tru', label: 'Lịch sử' },
+  { key: 'archive', href: '/luu-tru', label: 'Khám phá' },
   { key: 'about', href: '/gioi-thieu', label: 'Giới thiệu' },
 ] as const;
 ---
@@ -101,12 +102,38 @@ const nav = [
   </main>
   <footer class="site-footer">
     <div class="wrap">
-      <span>{siteName} · Dữ liệu tổng hợp tự động, chỉ hiển thị số liệu thống kê và liên kết về bài gốc.</span>
-      <nav aria-label="Liên kết cuối trang">
-        <a href="/gioi-thieu">Giới thiệu</a>
-        <a href="/phuong-phap">Phương pháp</a>
-        <a href="/quyen-rieng-tu">Quyền riêng tư</a>
-      </nav>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="logo" href="/">
+            <span class="logo-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg></span>
+            {siteName}
+          </a>
+          <p class="footer-desc">Nền tảng tổng hợp và phân tích xu hướng nổi bật từ mạng xã hội và báo chí Việt Nam.</p>
+          <div class="footer-platforms" aria-label="Nền tảng theo dõi">
+            {sourceKeys.map(src => (
+              <span class="footer-platform"><i class="dot" style={`background:${sourcePalette[src]}`}></i>{sourceLabelsVi[src]}</span>
+            ))}
+          </div>
+        </div>
+        <div class="footer-col">
+          <h3>Điều hướng</h3>
+          <nav aria-label="Điều hướng cuối trang">
+            <a href="/">Hôm nay</a>
+            <a href="/luu-tru">Khám phá</a>
+          </nav>
+        </div>
+        <div class="footer-col">
+          <h3>Thông tin</h3>
+          <nav aria-label="Thông tin dự án">
+            <a href="/gioi-thieu">Giới thiệu</a>
+            <a href="/quyen-rieng-tu">Quyền riêng tư</a>
+          </nav>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Dữ liệu tổng hợp tự động, chỉ hiển thị số liệu thống kê và liên kết về bài gốc.</span>
+        <span>© {new Date().getFullYear()} {siteName}</span>
+      </div>
     </div>
   </footer>
   <script is:inline>
