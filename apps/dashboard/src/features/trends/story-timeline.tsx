@@ -222,8 +222,8 @@ export function StoryTimeline({ trendId }: { trendId: string }) {
       </Button>
     : undefined;
   return <Panel
-    title="Development"
-    description="How this trend developed across LLM analyses. Repeated intermediate runs stay compact until clicked."
+    title="Analysis history"
+    description="Each LLM analysis of this trend as written, for checking the merged development. Repeated intermediate runs stay compact until clicked."
     action={toggle}
   >
     <QueryState query={query}>{query.data && <StoryTimelineList analyses={query.data} order={order}/>}</QueryState>

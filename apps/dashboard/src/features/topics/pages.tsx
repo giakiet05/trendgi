@@ -201,7 +201,6 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
         <td className="topic-cell">
           <Link className="record-title" to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link>
           {!compact && !isNoise && <span className="domain-tag"><DomainBadge topic={topic}/></span>}
-          {topic.analysis?.summary && <p className="topic-summary-line">{topic.analysis.summary}</p>}
           <KeywordChips keywords={topic.analysis?.name ? topic.keywords : topic.keywords.slice(3)} limit={4}/>
         </td>
         {!compact && <td>{isHidden ? <span title={topic.hidden?.note || undefined}><Badge value="HIDDEN">{t(reasonName(topic.hidden?.reason))}</Badge></span>

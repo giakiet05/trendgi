@@ -1,5 +1,6 @@
 import { LifecycleTimeline, SpreadPanel } from './dynamics';
 import { StoryTimeline } from './story-timeline';
+import { StoryDevelopment } from './development';
 import { ArrowRight, Ban, Check, Download, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 import { RecordRow } from '../../components/records';
@@ -164,19 +165,19 @@ export function LabelBadge({ trend }: { trend: Pick<Trend, 'label'> }) {
 
 /**
  * Present a ranked collection with its TrendScore, posts vs usual baseline, and supporting sources.
- * @param topics When given, resolves LLM fallback titles and (when not compact) links each episode back to its topic.
+ * A trend is named by its topic (plan v0.9.1 3.18), so there is no separate topic column; the topic's domain sits
+ * next to the name, and the latest development is left for the detail page to keep the list easy to scan.
+ * @param topics When given, resolves the trend name from its topic and shows the topic's domain (when not compact).
  */
 export function TrendTable({ trends, topics, compact = false, empty }: { trends: Trend[]; topics?: Topic[]; compact?: boolean; empty?: { title: string; description?: string } }) {
   const t = useT();
   if (!trends.length) return <Empty title={empty?.title ?? 'No matching trends'} description={empty?.description}/>;
-  const showTopic = Boolean(topics) && !compact;
-  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>{t('Trend')}</th>{showTopic && <th>{t('Topic')}</th>}<th>{t('Status')}</th><th className="numeric">{t('Trend score')}</th>{!compact && <th>{t('Sources')}</th>}<th className="numeric" title={t('Posts over the whole episode')}>{t('Posts')}</th><th>{t('Updated')}</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th className="rank-cell">#</th><th>{t('Trend')}</th><th>{t('Status')}</th><th className="numeric">{t('Trend score')}</th>{!compact && <th>{t('Sources')}</th>}<th className="numeric" title={t('Posts over the whole episode')}>{t('Posts')}</th><th>{t('Updated')}</th></tr></thead><tbody>
     {trends.map((trend, index) => {
       const activity = trendActivity(trend), topic = topics?.find(tp => tp.id === trend.topic_id);
       return <RecordRow key={trend.id} to={`/admin/trends/${trend.id}`}>
         <td className="rank-cell">{String(index + 1).padStart(2, '0')}</td>
-        <td><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link><small>{trend.analysis?.development || t(trend.analysis ? 'Analysis available' : 'Not analyzed yet')}</small></td>
-        {showTopic && <td className="topic-link-cell">{topic ? <><Link to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link><span className="domain-tag"><DomainBadge topic={topic}/></span></> : <span className="muted">{t('Topic no longer listed')}</span>}</td>}
+        <td className="topic-cell"><Link className="record-title" to={`/admin/trends/${trend.id}`}>{trendTitle(trend, topic)}</Link>{topic && !compact && <span className="domain-tag"><DomainBadge topic={topic}/></span>}</td>
         <td><div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={trend.analysis}/><LabelBadge trend={trend}/></div></td>
         <td className="numeric"><strong>{trendScore(trend) === null ? '—' : Math.round(trendScore(trend)!)}</strong></td>
         {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} ${t('posts')}`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}
@@ -316,13 +317,19 @@ export function TrendDetailPage() {
   const topicScope = topic?.category_override?.value ?? topic?.analysis?.scope ?? null;
   return <>
     <BackLink to="/admin/trends">{t('Trends')}</BackLink>
-    <PageHeading title={trendTitle(trend, topic)} description={[analysis?.development, t('Last observed {time} (UTC+7)', { time: date(trend.updated_at) })].filter(Boolean).join(' · ')} action={<div className="badge-row"><Badge value={trend.status}/><WaveBadge trend={trend}/><OnStoryBadge analysis={analysis}/><LabelBadge trend={trend}/></div>}/>
+    <PageHeading title={trendTitle(trend, topic)} description={[t('Opened {time}', { time: date(trend.created_at) }), analysis ? t('Last analysis {time}', { time: date(analysis.generated_at) }) : null, t('Last observed {time} (UTC+7)', { time: date(trend.updated_at) })].filter(Boolean).join(' · ')} action={<div className="badge-row"><Badge value={trend.status}/>{topic && <DomainBadge topic={topic}/>}<WaveBadge trend={trend}/><OnStoryBadge analysis={analysis}/><LabelBadge trend={trend}/></div>}/>
     <div className="trend-topic-banner">
       <span className="trend-topic-label">{t('Topic')}</span>
       <Link to={`/admin/topics/${trend.topic_id}`} className="trend-topic-link"><span>{topic ? topicTitle(topic) : trend.topic_id}</span><ArrowRight size={14}/></Link>
       {topicScope && <Badge value={topicScope}/>}
-      {topic && <DomainBadge topic={topic}/>}
     </div>
+    <Panel title="Now" description="The latest development and summary of the trend.">
+      {analysis ? <>
+        {analysis.development && <p className="trend-now-headline">{analysis.development}</p>}
+        {analysis.summary ? <p className="body-copy analysis-summary">{analysis.summary}</p> : <p className="muted">{t('The model returned no summary for this trend.')}</p>}
+      </> : <Empty title="Analysis unavailable" description="The trend has not been analyzed yet."/>}
+    </Panel>
+    <StoryDevelopment trend={trend}/>
     <TrendReview trend={trend} topic={topic}/>
     <div className="stats-grid">
       <Stat label={t('Unusual activity')} value={formatDecimal(detection?.z)} detail={detection?.z == null ? 'Not enough history to compare' : 'How far above the usual level for this hour on earlier days (z-score)'}/>
@@ -335,8 +342,7 @@ export function TrendDetailPage() {
       <Panel title={t('Source distribution')} description={t(trend.episode ? 'Posts over the whole episode' : 'Posts in the latest window')}><SourceChart counts={trendActivity(trend).sources}/><div className="panel-note">{t('Collection covers selected channels and keywords, not whole platforms.')}</div></Panel>
     </div>
     <div className="two-col wide-left">
-      <Panel title={t('Summary and analysis')} description={analysis ? `${analysis.model} · ${date(analysis.generated_at)}` : undefined}>{analysis ? <>
-        {analysis.summary ? <p className="body-copy analysis-summary">{analysis.summary}</p> : <p className="muted">{t('The model returned no summary for this trend.')}</p>}
+      <Panel title={t('Analysis')} description={analysis ? `${analysis.model} · ${date(analysis.generated_at)}` : undefined}>{analysis ? <>
         {analysis.sentiment && <div className="sentiment-block">
           <div className="sentiment-bar">{Object.entries(analysis.sentiment).map(([key, value]) => <span key={key} className={key} style={{ width: `${value * 100}%` }}/>)}</div>
           <div className="sentiment-labels">
@@ -347,7 +353,6 @@ export function TrendDetailPage() {
         </div>}
         {odds && <div className="detail-pair"><span>{t('Risk probabilities')}</span><span>{odds}</span></div>}
         {(analysis.on_story || storyOdds) && <div className="detail-pair"><span>{t('Story alignment')}</span><span className="badge-row">{analysis.on_story && <Badge value={analysis.on_story}/>}{storyOdds && <small className="muted">{storyOdds}</small>}</span></div>}
-        {(analysis.key_events?.length ?? 0) > 0 && <><h3 className="section-label">{t('Key events')}</h3><ul className="clean-list event-list">{(analysis.key_events ?? []).map(event => <li key={event}>{event}</li>)}</ul></>}
         {(analysis.entities?.length ?? 0) > 0 && <><h3 className="section-label">{t('Entities')}</h3><div className="keyword-chips">{(analysis.entities ?? []).map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
         <SuggestedActionsSection analysis={analysis}/>
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
