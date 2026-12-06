@@ -538,7 +538,7 @@ func (s *MongoStore) SetPublication(ctx context.Context, topicID string, next Pu
 	var previous struct {
 		Publication *Publication `bson:"publication"`
 	}
-	err := s.database.Collection(topicsCollection).FindOneAndUpdate(ctx, bson.M{"_id": topicID, "namespace": nil},
+	err := s.database.Collection(topicsCollection).FindOneAndUpdate(ctx, bson.M{"_id": topicID, "namespace": namespaceScope(ctx)},
 		bson.M{"$set": bson.M{"publication": next}},
 		options.FindOneAndUpdate().SetProjection(bson.M{"publication": 1}).SetReturnDocument(options.Before)).Decode(&previous)
 	if errors.Is(err, mongo.ErrNoDocuments) {

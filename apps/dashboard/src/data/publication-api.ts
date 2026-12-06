@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePreferences } from '../app/context';
+import { useActiveNamespace } from './analytics-api';
 import { request } from './client';
 
 /** Admin decision stored on a topic (`internal/publication.Publication`). */
@@ -33,21 +34,49 @@ export interface PublicationSummary {
 /** Rules that decide AUTO topics. */
 export interface PublicationRules { high_risk: 'QUEUE' | 'HIDE'; archive_enabled: boolean; channel_name_min_followers: number; updated_at?: string }
 
+/** User feedback category and review status from the public site. */
+export type FeedbackCategory = 'SUGGESTION' | 'BUG' | 'CONTENT' | 'OTHER';
+export type FeedbackStatus = 'NEW' | 'RESOLVED' | 'ARCHIVED';
+
+/** One public feedback item managed in the admin Public site Feedback tab. */
+export interface FeedbackItem {
+  id: string;
+  category: FeedbackCategory;
+  message: string;
+  page_path: string;
+  status: FeedbackStatus;
+  created_at: string;
+  resolved_at?: string;
+  resolved_by?: string;
+}
+
+/** Feedback list response with per-status summary counts. */
+export interface FeedbackListResponse {
+  items: FeedbackItem[];
+  total: number;
+  new_count: number;
+  resolved_count: number;
+}
+
 const base = '/api/v1/admin/publication';
 
+function nsQuery(namespace?: string | null, prefix: '?' | '&' = '?'): string {
+  return namespace ? `${prefix}namespace=${encodeURIComponent(namespace)}` : '';
+}
+
 /** Read one admin table. */
-export async function fetchPublicationTopics(view: PublicationView, signal?: AbortSignal): Promise<PublicationRow[]> {
-  return (await request<PublicationRow[]>(`${base}/topics?view=${view}`, { signal })).data;
+export async function fetchPublicationTopics(view: PublicationView, namespace?: string | null, signal?: AbortSignal): Promise<PublicationRow[]> {
+  return (await request<PublicationRow[]>(`${base}/topics?view=${view}${nsQuery(namespace, '&')}`, { signal })).data;
 }
 
 /** Read one topic's publication row. */
-export async function fetchPublicationTopic(topicId: string, signal?: AbortSignal): Promise<PublicationRow> {
-  return (await request<PublicationRow>(`${base}/topics/${encodeURIComponent(topicId)}`, { signal })).data;
+export async function fetchPublicationTopic(topicId: string, namespace?: string | null, signal?: AbortSignal): Promise<PublicationRow> {
+  return (await request<PublicationRow>(`${base}/topics/${encodeURIComponent(topicId)}${nsQuery(namespace)}`, { signal })).data;
 }
 
 /** Read the stat tile counts. */
-export async function fetchPublicationSummary(signal?: AbortSignal): Promise<PublicationSummary> {
-  return (await request<PublicationSummary>(`${base}/summary`, { signal })).data;
+export async function fetchPublicationSummary(namespace?: string | null, signal?: AbortSignal): Promise<PublicationSummary> {
+  return (await request<PublicationSummary>(`${base}/summary${nsQuery(namespace)}`, { signal })).data;
 }
 
 /** Read the publishing rules. */
@@ -65,8 +94,8 @@ export async function savePublicationRules(rules: PublicationRules): Promise<Pub
  * @param reason Required for `hide`, ignored otherwise.
  * @returns The topic's updated row.
  */
-export async function applyPublicationAction(topicId: string, action: PublicationAction, reason?: string): Promise<PublicationRow> {
-  return (await request<PublicationRow>(`${base}/topics/${encodeURIComponent(topicId)}/${action}`, {
+export async function applyPublicationAction(topicId: string, action: PublicationAction, reason?: string, namespace?: string | null): Promise<PublicationRow> {
+  return (await request<PublicationRow>(`${base}/topics/${encodeURIComponent(topicId)}/${action}${nsQuery(namespace)}`, {
     method: 'POST', body: action === 'hide' ? JSON.stringify({ reason }) : undefined,
   })).data;
 }
@@ -78,15 +107,29 @@ export function usePublicationLive(): boolean {
 
 /** Stat tile and sidebar counts, refreshed every minute like the server cache. */
 export function usePublicationSummary() {
-  const live = usePublicationLive();
-  return useQuery({ queryKey: ['publication', 'summary'], queryFn: ({ signal }) => fetchPublicationSummary(signal), enabled: live, refetchInterval: 60_000 });
+  const live = usePublicationLive(), namespace = useActiveNamespace();
+  return useQuery({ queryKey: ['publication', 'summary', namespace], queryFn: ({ signal }) => fetchPublicationSummary(namespace, signal), enabled: live, refetchInterval: 60_000 });
 }
 
 /** Admin action mutation that refreshes every publication query afterwards. */
 export function usePublicationAction() {
-  const client = useQueryClient();
+  const client = useQueryClient(), namespace = useActiveNamespace();
   return useMutation({
-    mutationFn: ({ topicId, action, reason }: { topicId: string; action: PublicationAction; reason?: string }) => applyPublicationAction(topicId, action, reason),
+    mutationFn: ({ topicId, action, reason }: { topicId: string; action: PublicationAction; reason?: string }) => applyPublicationAction(topicId, action, reason, namespace),
     onSettled: () => { void client.invalidateQueries({ queryKey: ['publication'] }); },
   });
+}
+
+/** List public user feedback items, optionally filtered by status. */
+export async function fetchPublicationFeedback(status?: FeedbackStatus | '', signal?: AbortSignal): Promise<FeedbackListResponse> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  return (await request<FeedbackListResponse>(`${base}/feedback${qs}`, { signal })).data;
+}
+
+/** Update the review status of one public feedback item. */
+export async function updatePublicationFeedbackStatus(id: string, status: FeedbackStatus): Promise<FeedbackItem> {
+  return (await request<FeedbackItem>(`${base}/feedback/${encodeURIComponent(id)}/status`, {
+    method: 'POST',
+    body: JSON.stringify({ status }),
+  })).data;
 }

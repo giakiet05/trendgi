@@ -3,8 +3,9 @@ import { ArrowDown, ArrowUp, ExternalLink, Pin } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../../data/auth-api';
-import { fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, savePublicationRules, usePublicationAction, usePublicationLive,
-  usePublicationSummary, type PublicationAction, type PublicationRow, type PublicationRules, type PublicationView } from '../../data/publication-api';
+import { useActiveNamespace } from '../../data/analytics-api';
+import { fetchPublicationFeedback, fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, savePublicationRules, updatePublicationFeedbackStatus, usePublicationAction, usePublicationLive,
+  usePublicationSummary, type FeedbackCategory, type FeedbackStatus, type PublicationAction, type PublicationRow, type PublicationRules, type PublicationView } from '../../data/publication-api';
 import { sources, type Source } from '../../data/contracts';
 import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
 import { number } from '../../lib/format';
@@ -15,13 +16,14 @@ import './public-site.css';
 /** Address of the public site the admin links to. */
 export const PUBLIC_SITE_URL = 'https://trendgi.io.vn';
 
-/** Tabs of the page: three topic tables plus the rules form. */
-type Tab = PublicationView | 'rules';
-const tabs: readonly (readonly [Tab, string])[] = [['pending', 'Pending review'], ['live', 'On the site'], ['hidden', 'Hidden'], ['rules', 'Rules']];
+/** Tabs of the page: three topic tables, user feedback inbox, plus the rules form. */
+type Tab = PublicationView | 'feedback' | 'rules';
+const tabs: readonly (readonly [Tab, string])[] = [['pending', 'Pending review'], ['live', 'On the site'], ['hidden', 'Hidden'], ['feedback', 'Feedback'], ['rules', 'Rules']];
 const tabHints: Record<Tab, string> = {
   pending: 'Topics whose open trend is HIGH risk, and every Drama topic, stay off the public site until an admin approves them.',
-  live: 'Exactly what visitors see in the "Hot nhất" ranking, in display order. Pinned topics stay on top until unpinned.',
+  live: 'Exactly what visitors see in the public ranking, in display order. Pinned topics stay on top until unpinned.',
   hidden: 'Topics an admin kept off the public site. Restore hands them back to the publishing rules.',
+  feedback: 'User feedback submitted from the public site Trend Gì. Mark items resolved or archived once handled.',
   rules: 'Only topics that became a trend are public: open trends are ranked, ended ones stay in the archive. Approved, hidden and pinned topics keep the admin decision.',
 };
 
@@ -117,8 +119,8 @@ function Preview({ row, view }: { row: PublicationRow; view: PublicationView }) 
 
 /** One topic table with a preview of the selected row. */
 function TopicTable({ view }: { view: PublicationView }) {
-  const t = useT();
-  const query = useQuery({ queryKey: ['publication', 'topics', view], queryFn: ({ signal }) => fetchPublicationTopics(view, signal) });
+  const t = useT(), namespace = useActiveNamespace();
+  const query = useQuery({ queryKey: ['publication', 'topics', view, namespace], queryFn: ({ signal }) => fetchPublicationTopics(view, namespace, signal) });
   const [selected, setSelected] = useState<string | null>(null);
   const rows = query.data ?? [];
   const current = rows.find(row => row.id === selected) ?? rows[0];
@@ -177,22 +179,120 @@ function RulesForm() {
   </div>}</QueryState>;
 }
 
+/** Admin inbox for user feedback submitted from the public site. */
+function FeedbackTab() {
+  const t = useT(), { isAdmin } = useAuth(), client = useQueryClient();
+  const [filter, setFilter] = useState<FeedbackStatus | ''>('');
+  const query = useQuery({
+    queryKey: ['publication', 'feedback', filter],
+    queryFn: ({ signal }) => fetchPublicationFeedback(filter, signal),
+  });
+  const update = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: FeedbackStatus }) => updatePublicationFeedbackStatus(id, status),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['publication', 'feedback'] }); },
+  });
+  const categoryLabels: Record<FeedbackCategory, string> = {
+    SUGGESTION: 'Suggestion',
+    BUG: 'Bug report',
+    CONTENT: 'Content',
+    OTHER: 'Other',
+  };
+  const statusBadge: Record<FeedbackStatus, string> = {
+    NEW: 'CANDIDATE',
+    RESOLVED: 'APPROVED',
+    ARCHIVED: 'HIDDEN',
+  };
+  const items = query.data?.items ?? [];
+  return <>
+    <div className="badge-row" style={{ marginBottom: 12 }}>
+      {([['', 'All'], ['NEW', 'New'], ['RESOLVED', 'Resolved'], ['ARCHIVED', 'Archived']] as const).map(([val, label]) => (
+        <Button key={val || 'all'} variant={filter === val ? 'primary' : 'secondary'} onClick={() => setFilter(val)}>
+          {t(label)}
+        </Button>
+      ))}
+    </div>
+    {update.error && <ErrorBox error={update.error}/>}
+    <QueryState query={query}>
+      {items.length === 0 ? <Empty title="No feedback yet" description="User submissions from Trend Gì will appear here."/> : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t('Category')}</th>
+                <th>{t('Message')}</th>
+                <th>{t('Page')}</th>
+                <th>{t('Status')}</th>
+                <th>{t('Submitted')}</th>
+                {isAdmin && <th aria-label={t('Actions')}/>}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map(item => (
+                <tr key={item.id}>
+                  <td className="nowrap"><Badge value="NEUTRAL">{t(categoryLabels[item.category] ?? item.category)}</Badge></td>
+                  <td style={{ whiteSpace: 'pre-wrap', maxWidth: 480 }}>{item.message}</td>
+                  <td className="nowrap"><code style={{ fontSize: 12 }}>{item.page_path}</code></td>
+                  <td className="nowrap"><Badge value={statusBadge[item.status]}>{t(item.status)}</Badge></td>
+                  <td className="nowrap"><Time value={item.created_at}/></td>
+                  {isAdmin && (
+                    <td className="nowrap">
+                      <div className="badge-row">
+                        {item.status !== 'RESOLVED' && (
+                          <Button variant="primary" disabled={update.isPending} onClick={() => update.mutate({ id: item.id, status: 'RESOLVED' })}>
+                            {t('Mark resolved')}
+                          </Button>
+                        )}
+                        {item.status === 'RESOLVED' && (
+                          <Button variant="secondary" disabled={update.isPending} onClick={() => update.mutate({ id: item.id, status: 'NEW' })}>
+                            {t('Reopen')}
+                          </Button>
+                        )}
+                        {item.status !== 'ARCHIVED' && (
+                          <Button variant="ghost" disabled={update.isPending} onClick={() => update.mutate({ id: item.id, status: 'ARCHIVED' })}>
+                            {t('Archive')}
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </QueryState>
+  </>;
+}
+
 /**
- * Public site management (ADR-0046): review queue, what visitors see, hidden topics and the publishing rules.
+ * Public site management (ADR-0046): review queue, what visitors see, hidden topics, user feedback and publishing rules.
  * Data lives on the server only, so demo mode shows a notice instead.
  */
 export function PublicSitePage() {
-  const t = useT(), live = usePublicationLive();
+  const t = useT(), live = usePublicationLive(), namespace = useActiveNamespace();
   const [params, setParams] = useSearchParams();
   const tab = (tabs.find(([value]) => value === params.get('tab'))?.[0] ?? 'pending') as Tab;
   const summary = usePublicationSummary();
+  const feedbackCounts = useQuery({
+    queryKey: ['publication', 'feedback', ''],
+    queryFn: ({ signal }) => fetchPublicationFeedback('', signal),
+    enabled: live,
+    refetchInterval: 60_000,
+  });
   const heading = <PageHeading title="Public site" description="Choose which topics appear on the public site Trend Gì. Topics follow the publishing rules; HIGH-risk and Drama topics wait here for review."
     action={<a className="button ghost" href={PUBLIC_SITE_URL} target="_blank" rel="noreferrer">{t('Open public site')}<ExternalLink size={14}/></a>}/>;
   if (!live) return <>{heading}<Notice>{t('Public site management works on live data only; switch to live data in System → Settings.')}</Notice></>;
   const counts = summary.data;
-  const tabCount: Partial<Record<Tab, number>> = counts ? { pending: counts.pending, live: counts.live, hidden: counts.hidden_by_admin } : {};
+  const tabCount: Partial<Record<Tab, number>> = counts ? {
+    pending: counts.pending,
+    live: counts.live,
+    hidden: counts.hidden_by_admin,
+    feedback: feedbackCounts.data?.new_count,
+  } : {};
   return <>
     {heading}
+    {namespace && <Notice>{t('Dev mode: managing public site preview for data source "{ns}".', { ns: namespace })}</Notice>}
     <div className="stats-grid">
       <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? t('{auto} auto · {approved} approved · {pinned} pinned', { auto: counts.auto, approved: counts.approved, pinned: counts.pinned }) : undefined}/>
       <Stat label="Pending review" value={counts ? number(counts.pending) : null} note={counts?.oldest_pending_since ? <>{t('Oldest since')} <Time value={counts.oldest_pending_since}/></> : undefined}/>
@@ -207,15 +307,15 @@ export function PublicSitePage() {
         </button>)}
       </div>
       <p className="tab-hint">{t(tabHints[tab])}</p>
-      {tab === 'rules' ? <RulesForm/> : <TopicTable key={tab} view={tab}/>}
+      {tab === 'rules' ? <RulesForm/> : tab === 'feedback' ? <FeedbackTab/> : <TopicTable key={tab} view={tab}/>}
     </Panel>
   </>;
 }
 
 /** Panel on the admin topic page: the topic's public placement and its actions. */
 export function TopicPublicationPanel({ topicId }: { topicId: string }) {
-  const t = useT(), live = usePublicationLive();
-  const query = useQuery({ queryKey: ['publication', 'topic', topicId], queryFn: ({ signal }) => fetchPublicationTopic(topicId, signal), enabled: live, retry: false });
+  const t = useT(), live = usePublicationLive(), namespace = useActiveNamespace();
+  const query = useQuery({ queryKey: ['publication', 'topic', topicId, namespace], queryFn: ({ signal }) => fetchPublicationTopic(topicId, namespace, signal), enabled: live, retry: false });
   if (!live) return null;
   const row = query.data;
   const view: PublicationView = row?.publication?.mode === 'HIDDEN' ? 'hidden' : row?.decision.placement === 'PENDING' ? 'pending' : 'live';
