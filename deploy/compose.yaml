@@ -53,6 +53,7 @@ x-processing-environment: &processing-environment
   # The first crawl (2026-11-03) backfilled posts published from about 2026-10-20.
   # Per environment: the homeserver sets PROCESSING_COVERAGE_START to its own first crawl window.
   PROCESSING_COVERAGE_START: ${PROCESSING_COVERAGE_START:-2026-10-20T00:00:00Z}
+  # HDBSCAN only; valley_carve ignores it and uses PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE below.
   # 100 since 15/11/2026: on the labeled set (document v3 with transcripts, five seeds) it raises
   # precision and F1 by about 0.03 at the same recall, mostly by separating bigbang from chit-chat
   # (experiments/ground-truth/README.md, "HDBSCAN parameters"). 150 and 200 gave identical F1.
@@ -83,7 +84,43 @@ x-processing-environment: &processing-environment
   PROCESSING_EMBEDDING_PROFILE: "e5-large"
   # Clustering method (ADR-0042): promoted to "valley_carve" after bt-66k-v09-valley-carve (+9.09 pts over bt-66k-v08-episode).
   PROCESSING_CLUSTERING_METHOD: "valley_carve"
-  # Clustering options of plan v0.8 3.3/3.4 (ADR-0036); see experiments/lab/reports/v08-content for the measurements.
+  # valley_carve parameters (ADR-0042, ADR-0048), seeded into the processing configuration on first start and
+  # snapshotted into every run; change them later in the dashboard form. The values are those valley_carve ran with
+  # when they were hard-coded, except MIN_TOPIC_SIZE: final clusters below it become outliers (plan v0.9.7 3.5).
+  # 100 chosen for production on 06/12/2026; the 66k replay (experiments/lab/reports/min-topic-size) measured 18-50.
+  PROCESSING_VALLEY_CARVE_K: "20"
+  PROCESSING_VALLEY_CARVE_LEXICAL_WEIGHT: "0.35"
+  PROCESSING_VALLEY_CARVE_SIM_MIN: "0.35"
+  PROCESSING_VALLEY_CARVE_GRAPH_MODE: "snn"
+  PROCESSING_VALLEY_CARVE_SNN_POWER: "1.0"
+  PROCESSING_VALLEY_CARVE_BLOCK_SIZE: "512"
+  PROCESSING_VALLEY_CARVE_MIN_DF: "3"
+  PROCESSING_VALLEY_CARVE_MAX_DF: "0.35"
+  PROCESSING_VALLEY_CARVE_MAX_FEATURES: "30000"
+  PROCESSING_VALLEY_CARVE_COARSE_RES: "0.8"
+  PROCESSING_VALLEY_CARVE_COARSE_MERGE_EMB: "0.82"
+  PROCESSING_VALLEY_CARVE_COARSE_MERGE_LEX: "0.48"
+  PROCESSING_VALLEY_CARVE_COARSE_MERGE_COND: "0.01"
+  PROCESSING_VALLEY_CARVE_SUB_GAMMA_CPM: "0.02"
+  PROCESSING_VALLEY_CARVE_SUB_MIN_MICRO: "8"
+  PROCESSING_VALLEY_CARVE_SUB_MERGE_COND: "0.10"
+  PROCESSING_VALLEY_CARVE_SUB_MERGE_EMB: "0.62"
+  PROCESSING_VALLEY_CARVE_SUB_MERGE_LEX: "0.22"
+  PROCESSING_VALLEY_CARVE_MIN_SUB_SIZE: "18"
+  PROCESSING_VALLEY_CARVE_MAX_CARVE_SHARE: "0.80"
+  PROCESSING_VALLEY_CARVE_MIN_SUB_COHESION: "0.81"
+  PROCESSING_VALLEY_CARVE_MAX_COND_R: "0.070"
+  PROCESSING_VALLEY_CARVE_MAX_EMB_R: "0.88"
+  PROCESSING_VALLEY_CARVE_MAX_LEX_R: "0.48"
+  PROCESSING_VALLEY_CARVE_MIN_COARSE_KEEP: "75"
+  PROCESSING_VALLEY_CARVE_MIN_COARSE_COHESION: "0.58"
+  PROCESSING_VALLEY_CARVE_KEEP_REMAINDER_MIN_SIZE: "60"
+  PROCESSING_VALLEY_CARVE_MIN_REMAINDER_COHESION: "0.45"
+  PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE: "100"
+  PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_EMB: "0.79"
+  PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_LEX: "0.25"
+  PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_DUPLICATE_SHARE: "0.50"
+  # HDBSCAN-only options of plan v0.8 3.3/3.4 (ADR-0036); see experiments/lab/reports/v08-content for the measurements.
   PROCESSING_REDUCTION: "umap"
   PROCESSING_BURST_MODE: "off"
   PROCESSING_BURST_ALPHA: "0.01"

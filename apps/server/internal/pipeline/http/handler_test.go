@@ -395,6 +395,16 @@ func TestConfigRoutes(t *testing.T) {
 	if code != http.StatusOK || data["revision"] != 3.0 || len(data["fields"].([]any)) != len(model.ConfigFields) || data["values"].(map[string]any)["min_cluster_size"] != 100.0 {
 		t.Fatalf("get config: %d %v", code, body)
 	}
+	visible := map[string]any{}
+	for _, raw := range data["fields"].([]any) {
+		f := raw.(map[string]any)
+		if when, ok := f["visible_when"].(map[string]any); ok {
+			visible[f["key"].(string)] = when["clustering_method"]
+		}
+	}
+	if visible["min_cluster_size"] != "hdbscan" || visible["valley_carve.min_topic_size"] != "valley_carve" || visible["seed"] != nil {
+		t.Fatalf("visible_when must scope method fields only: %v", visible)
+	}
 	code, body = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/config", `{"expected_revision":3,"changes":{"min_cluster_size":120},"note":"tune"}`, nil)
 	if code != http.StatusOK || service.expected != 3 || service.changes["min_cluster_size"] != 120.0 || service.note != "tune" {
 		t.Fatalf("put config: %d %v %+v", code, body, service)

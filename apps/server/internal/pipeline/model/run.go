@@ -462,6 +462,9 @@ type ProcessingParameters struct {
 	BurstAlpha *float64 `bson:"burst_alpha,omitempty" json:"burst_alpha,omitempty"`
 	// BurstWindowHours is the recent window the burst pass looks at; nil leaves the worker default (48).
 	BurstWindowHours *int64 `bson:"burst_window_hours,omitempty" json:"burst_window_hours,omitempty"`
+	// ValleyCarve holds the valley_carve parameters (ADR-0048); nil on runs created before v0.9.7, which ran with
+	// DefaultValleyCarveParameters.
+	ValleyCarve *ValleyCarveParameters `bson:"valley_carve,omitempty" json:"valley_carve,omitempty"`
 	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
 	KeywordReviewMode string `bson:"keyword_review_mode,omitempty" json:"keyword_review_mode,omitempty"`
 	// SourceMaxShare caps one platform's share of a run's selected documents (ADR-0045); 1 keeps every document

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 )
 
 // processingEnv returns a complete enabled Processing environment.
@@ -229,6 +231,50 @@ func TestProcessingLoadsValleyCarveAndSmartMatch(t *testing.T) {
 		bad[key] = value
 		if _, err := loadProcessing(lookupFrom(bad)); err == nil || !strings.Contains(err.Error(), key) {
 			t.Fatalf("%s=%s: err = %v", key, value, err)
+		}
+	}
+}
+
+// TestProcessingLoadsValleyCarveParameters defaults every PROCESSING_VALLEY_CARVE_* variable to the worker value,
+// reads set ones and names the variable of an invalid value (ADR-0048).
+func TestProcessingLoadsValleyCarveParameters(t *testing.T) {
+	cfg, err := loadProcessing(lookupFrom(processingEnv()))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.ValleyCarve != model.DefaultValleyCarveParameters() {
+		t.Fatalf("unset variables must keep the defaults: %+v", cfg.ValleyCarve)
+	}
+	env := processingEnv()
+	env["PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE"] = "50"
+	env["PROCESSING_VALLEY_CARVE_GRAPH_MODE"] = "mutual_snn"
+	env["PROCESSING_VALLEY_CARVE_LEXICAL_WEIGHT"] = "0.4"
+	cfg, err = loadProcessing(lookupFrom(env))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	want := model.DefaultValleyCarveParameters()
+	want.MinTopicSize, want.GraphMode, want.LexicalWeight = 50, "mutual_snn", 0.4
+	if cfg.ValleyCarve != want {
+		t.Fatalf("valley_carve = %+v", cfg.ValleyCarve)
+	}
+	for _, bad := range [][2]string{
+		{"PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE", "1"},
+		{"PROCESSING_VALLEY_CARVE_K", "20.5"},
+		{"PROCESSING_VALLEY_CARVE_K", "twenty"},
+		{"PROCESSING_VALLEY_CARVE_GRAPH_MODE", "dense"},
+		{"PROCESSING_VALLEY_CARVE_MAX_DF", "0"},
+		{"PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_DUPLICATE_SHARE", "1.5"},
+	} {
+		env := processingEnv()
+		env[bad[0]] = bad[1]
+		if _, err := loadProcessing(lookupFrom(env)); err == nil || !strings.Contains(err.Error(), bad[0]) {
+			t.Fatalf("%s=%s: err = %v", bad[0], bad[1], err)
+		}
+	}
+	for _, f := range model.ValleyCarveFields {
+		if name := ValleyCarveEnvName(f.Key); !strings.HasPrefix(name, "PROCESSING_VALLEY_CARVE_") || strings.ToUpper(name) != name {
+			t.Fatalf("%s: env name %s", f.Key, name)
 		}
 	}
 }

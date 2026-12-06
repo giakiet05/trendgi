@@ -189,6 +189,21 @@ Kết luận: **`VC-coh58-hardT25` đạt 10/10 tiêu chí lab của `GOAL.md`**
 | 03/12/2026 | **`VC-coh58-hardT25`** | **Hybrid SNN + Valley Carving + SmartMatch (chính xác toàn ma trận)** | **84,24** | **7,33/14** | **0,8670** | **2,67 `[2,3,3]`** | **6,0/7** | **0,876** | **546,3** (`1,16×`) | [json](lab/reports/topic-trend-research/results/flat_exact_3seeds.json), [báo cáo](lab/reports/topic-trend-research/REPORT.md) |
 | 03/12/2026 | `full-VC-coh58-hardT25` | tập 34k đầy đủ không giảm mẫu (Learjet 1 trend / 3/3 seed, 0 orphan) | **78,18** | **6,00/14** | **0,8694** | 20,00 `[18,23,19]` | 3,7/7 | 0,652 | 750,0 (`-16%` vs mcs50) | [json](lab/reports/topic-trend-research/results/full_corpus_3seeds.json), [bench](lab/reports/topic-trend-research/results/homeserver_benchmark.json) |
 
+## Ngưỡng kích thước topic của valley_carve (plan v0.9.7 3.7)
+
+Replay offline đường production ADR-0048 (đồ thị cache → carve → gộp fragment → `min_topic_size`) với simulator SmartMatch/trend cố định, không LLM. Trung bình 3 seed, 59 run.
+
+| Ngày | Bộ | min_topic_size | % kỳ vọng | Nhãn đạt đủ | ARI | Trend | Dương tính giả | Cụm/run | Ghi chú | Report |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 06/12/2026 | flat | 18 (mặc định) | 84,24 | 7,33 | 0,8782 | 17,0 | 2,67 | 30,9 | khớp subtrend-dedup | [báo cáo](lab/reports/min-topic-size/REPORT.md) |
+| 06/12/2026 | flat | 30 | 82,43 | 6,33 | 0,8710 | 17,0 | 2,67 | 27,5 | laos_na_visit hụt coverage | [json](lab/reports/min-topic-size/results.json) |
+| 06/12/2026 | flat | 40 | 80,61 | 6,00 | 0,8631 | 16,0 | 2,67 | 24,1 | mất trend riêng ECCO (3/3 seed) | [json](lab/reports/min-topic-size/results.json) |
+| 06/12/2026 | flat | 50 | 75,15 | 6,00 | 0,8580 | 15,7 | 2,33 | 22,2 | ECCO coverage 0,95 → 0,05 | [json](lab/reports/min-topic-size/results.json) |
+| 06/12/2026 | full | 18 (mặc định) | 78,18 | 6,00 | 0,8837 | 37,0 | 20,0 | 38,6 | | [json](lab/reports/min-topic-size/results.json) |
+| 06/12/2026 | full | 30 | 77,58 | 6,00 | 0,8784 | 36,3 | 19,3 | 33,0 | ECCO mở trễ 6 giờ | [json](lab/reports/min-topic-size/results.json) |
+| 06/12/2026 | full | 40 | 75,76 | 6,00 | 0,8698 | 33,0 | 16,0 | 28,7 | Binance trễ 6 giờ, Olympia trễ ~7 ngày | [json](lab/reports/min-topic-size/results.json) |
+| 06/12/2026 | full | 50 | 72,73 | 6,00 | 0,8658 | 31,0 | 15,0 | 26,1 | mất Halloween (3/3 seed) | [json](lab/reports/min-topic-size/results.json) |
+
 ## Danh tính topic khi tách cụm và topic trùng (plan v0.9.1 3.7)
 
 Replay matcher từng run trên lịch sử đã lưu, không LLM. Không chạy lại series, nên không có % kỳ vọng hay ARI mới. Cột "Đổi" đếm số cụm mà quyết định match bị đổi.

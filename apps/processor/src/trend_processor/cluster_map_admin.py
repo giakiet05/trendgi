@@ -13,6 +13,7 @@ from trend_processor.processing.cluster_map import (
     build_cluster_map,
     project_coordinates,
 )
+from trend_processor.processing.clustering_strategies import strategy_for
 from trend_processor.processing.embedding import identity_of
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
 from trend_processor.storage.processing import (
@@ -59,18 +60,17 @@ def backfill_cluster_map(db: Database, settings: Settings, run_id: str, *, repla
     identity_key = next(iter(identities)) if identities else identity_of(require_embedding(settings, params)).key
     embeddings = load_matrix(db, documents, vector_key(identity_key, params.compose_recipe))
     stages = {}
-    if replay_stages and params.clustering_method == "valley_carve":
-        from trend_processor.processing.clustering import cluster_documents
-        result = cluster_documents([d.text for d in documents], embeddings, params,
-                                   tokens=[d.keyword_tokens for d in documents])
+    replay = strategy_for(params).replay_stages([d.text for d in documents], embeddings, params,
+                                                tokens=[d.keyword_tokens for d in documents]) if replay_stages else None
+    if replay is not None:
         # Labels can be renumbered; require an exact bijection of memberships and identical outliers.
         forward, reverse = {}, {}
-        for stored, replay in zip(labels, result.labels, strict=True):
-            if (stored < 0) != (replay < 0):
+        for stored, replayed in zip(labels, replay.labels.tolist(), strict=True):
+            if (stored < 0) != (replayed < 0):
                 raise ValueError("replayed outliers differ from stored run; lineage refused")
-            if forward.setdefault(stored, replay) != replay or reverse.setdefault(replay, stored) != stored:
+            if forward.setdefault(stored, replayed) != replayed or reverse.setdefault(replayed, stored) != stored:
                 raise ValueError("replayed partition differs from stored run; lineage refused")
-        stages = result.stages
+        stages = replay.stages
     result = build_cluster_map(run_id, documents, embeddings, labels, clusters, method=params.clustering_method,
                                seed=params.seed, stages=stages, projection=projection)
     write_run_cluster_map(db, result)

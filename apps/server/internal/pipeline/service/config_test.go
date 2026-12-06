@@ -135,3 +135,21 @@ func TestWithEnvironmentFillsNewFieldsAndScore(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// TestWithEnvironmentFillsValleyCarveBlock gives a configuration seeded before v0.9.7 the environment's
+// valley_carve block (ADR-0048) as a copy, and never overrides a stored block.
+func TestWithEnvironmentFillsValleyCarveBlock(t *testing.T) {
+	block := model.DefaultValleyCarveParameters()
+	block.MinTopicSize = 50
+	env := model.ProcessingParameters{ValleyCarve: &block}
+	got := withEnvironment(model.ProcessingParameters{}, env)
+	if got.ValleyCarve == nil || got.ValleyCarve.MinTopicSize != 50 || got.ValleyCarve == env.ValleyCarve {
+		t.Fatalf("missing block must be copied from the environment: %+v", got.ValleyCarve)
+	}
+	stored := model.DefaultValleyCarveParameters()
+	stored.MinTopicSize = 30
+	kept := withEnvironment(model.ProcessingParameters{ValleyCarve: &stored}, env)
+	if kept.ValleyCarve.MinTopicSize != 30 {
+		t.Fatalf("a stored block must win over the environment: %+v", kept.ValleyCarve)
+	}
+}
