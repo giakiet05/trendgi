@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/auth"
@@ -18,7 +19,7 @@ import (
 type API interface {
 	HotRanking(ctx context.Context, source, domain string) (PublicRanking, error)
 	Topic(ctx context.Context, shortID string) (PublicTopic, error)
-	Archive(ctx context.Context, month string, page int) (PublicPage, error)
+	Archive(ctx context.Context, filter ArchiveFilter, page int) (PublicPage, error)
 	Day(ctx context.Context, day time.Time, page int) (PublicPage, error)
 	Sitemap(ctx context.Context) ([]PublicSitemapEntry, error)
 	TodayStats(ctx context.Context) (PublicSourceStats, error)
@@ -190,7 +191,14 @@ func pageNumber(c *gin.Context) (int, bool) {
 // monthPattern accepts YYYY-MM.
 var monthPattern = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
 
-// archive serves GET /archive?month=YYYY-MM&page=.
+var (
+	validArchiveStatuses   = map[string]bool{"": true, "ACTIVE": true, "CANDIDATE": true, "RISING": true, "PEAKED": true, "FALLING": true, "ENDED": true}
+	validArchiveSentiments = map[string]bool{"": true, "POSITIVE": true, "NEUTRAL": true, "NEGATIVE": true}
+	validArchiveRisks      = map[string]bool{"": true, "LOW": true, "MEDIUM": true, "HIGH": true}
+	validArchiveSorts      = map[string]bool{"": true, "featured": true, "recent": true, "score": true, "interactions": true, "items": true}
+)
+
+// archive serves GET /archive?month=YYYY-MM&q=&domain=&status=&sentiment=&risk=&sort=&page=.
 func (h *Handler) archive(c *gin.Context) {
 	month := c.Query("month")
 	page, ok := pageNumber(c)
@@ -198,7 +206,31 @@ func (h *Handler) archive(c *gin.Context) {
 		invalidQuery(c, "month must be YYYY-MM and page a positive number.")
 		return
 	}
-	result, err := h.api.Archive(c.Request.Context(), month, page)
+	domain := c.Query("domain")
+	status := c.Query("status")
+	sentiment := c.Query("sentiment")
+	risk := c.Query("risk")
+	sortBy := c.Query("sort")
+	query := strings.TrimSpace(c.Query("q"))
+	if len([]rune(query)) > 100 {
+		invalidQuery(c, "q must be at most 100 characters.")
+		return
+	}
+	if (domain != "" && !codePattern.MatchString(domain)) || !validArchiveStatuses[status] ||
+		!validArchiveSentiments[sentiment] || !validArchiveRisks[risk] || !validArchiveSorts[sortBy] {
+		invalidQuery(c, "invalid archive filter parameter.")
+		return
+	}
+	filter := ArchiveFilter{
+		Month:     month,
+		Query:     query,
+		Domain:    domain,
+		Status:    status,
+		Sentiment: sentiment,
+		Risk:      risk,
+		Sort:      sortBy,
+	}
+	result, err := h.api.Archive(c.Request.Context(), filter, page)
 	if err != nil {
 		h.fail(c, err)
 		return

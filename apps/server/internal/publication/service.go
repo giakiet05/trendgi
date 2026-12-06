@@ -167,15 +167,21 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 		}
 	}
 	current, previous := map[string]int64{}, map[string]int64{}
+	rankedEntries := []*entry{}
 	for _, e := range snap.entries {
 		if e.decision.Placement == PlacementRanked {
 			current[e.topic.ID] = evals.Current[e.topic.ID]
 			previous[e.topic.ID] = evals.Previous[e.topic.ID]
+			rankedEntries = append(rankedEntries, e)
 		}
 	}
+	prevRankByID := map[string]*int{}
 	for _, ranked := range RankHot(current, previous) {
-		e := snap.byID[ranked.TopicID]
-		rank := ranked
+		prevRankByID[ranked.TopicID] = ranked.PreviousRank
+	}
+	slices.SortStableFunc(rankedEntries, compareFeatured)
+	for idx, e := range rankedEntries {
+		rank := RankEntry{TopicID: e.topic.ID, Rank: idx + 1, PreviousRank: prevRankByID[e.topic.ID], Items: e.items}
 		e.rank = &rank
 		snap.ranked = append(snap.ranked, e)
 	}
@@ -184,6 +190,44 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 		return cmp.Compare(boolRank(!isPinned(a)), boolRank(!isPinned(b)))
 	})
 	return snap, nil
+}
+
+// statusTier groups trends into 3 priority tiers: 0 = PEAKED/RISING, 1 = CANDIDATE/FALLING, 2 = ENDED/none.
+func statusTier(e *entry) int {
+	if e.open == nil {
+		return 2
+	}
+	switch e.open.Status {
+	case "PEAKED", "RISING":
+		return 0
+	default:
+		return 1
+	}
+}
+
+// latestScoreOf returns a topic entry's latest TrendScore, or nil when absent.
+func latestScoreOf(e *entry) *float64 {
+	if e.latest == nil || e.latest.LatestScore == nil {
+		return nil
+	}
+	return e.latest.LatestScore.Score
+}
+
+// compareFeatured orders entries by status tier, then TrendScore desc, then items desc, then last_seen_at desc.
+func compareFeatured(a, b *entry) int {
+	if c := cmp.Compare(statusTier(a), statusTier(b)); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(scoreOrNeg(latestScoreOf(b)), scoreOrNeg(latestScoreOf(a))); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(b.items, a.items); c != 0 {
+		return c
+	}
+	if c := b.topic.LastSeenAt.Compare(a.topic.LastSeenAt); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.topic.ID, b.topic.ID)
 }
 
 // boolRank orders false before true.
@@ -222,11 +266,15 @@ func (e *entry) card() PublicTopicCard {
 		card.Trend = &PublicTrendBadge{Status: e.open.Status, Wave: max(1, int64(len(e.open.Waves)))}
 		card.Development = e.open.Development
 	}
-	if e.latest != nil && e.latest.Summary != nil {
-		card.Summary = e.latest.Summary
-	}
-	if e.latest != nil && e.latest.LatestScore != nil {
-		card.Score = e.latest.LatestScore.Score
+	if e.latest != nil {
+		if e.latest.Summary != nil {
+			card.Summary = e.latest.Summary
+		}
+		if e.latest.LatestScore != nil {
+			card.Score = e.latest.LatestScore.Score
+		}
+		card.Sentiment = e.latest.SentimentChoice
+		card.Risk = e.latest.Risk
 	}
 	return card
 }
@@ -285,16 +333,21 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 	if !e.decision.Placement.IsPublic() {
 		return PublicTopic{}, ErrTopicNotFound
 	}
-	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), KeyEvents: e.topic.KeyPoints,
-		Entities: []string{}, Recommendations: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Daily: []PublicDailyCount{},
+	keywords := e.topic.Keywords
+	if len(keywords) > 12 {
+		keywords = keywords[:12]
+	}
+	if keywords == nil {
+		keywords = []string{}
+	}
+	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), Keywords: keywords, KeyEvents: e.topic.KeyPoints,
+		Timeline: []PublicTimelineStep{}, Entities: []string{}, Recommendations: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Daily: []PublicDailyCount{},
 		ZSeries: []PublicZPoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: s.related(snap, e)}
 	if e.latest != nil {
 		if len(e.latest.KeyEvents) > 0 {
 			page.KeyEvents = e.latest.KeyEvents
 		}
-		page.Sentiment = e.latest.SentimentChoice
 		page.SentimentBreakdown = e.latest.Sentiment
-		page.Risk = e.latest.Risk
 		page.LatestScore = e.latest.LatestScore
 		page.Guidance = e.latest.Guidance
 		if len(e.latest.Recommendations) > 0 {
@@ -346,6 +399,11 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 				return PublicTopic{}, err
 			}
 			page.ZSeries = zSeries
+			timeline, err := reader.Timeline(ctx, e.latest.ID)
+			if err != nil {
+				return PublicTopic{}, err
+			}
+			page.Timeline = timeline
 		}
 	}
 	return page, nil
@@ -356,10 +414,11 @@ type commentReader interface {
 	TopComments(ctx context.Context, documentIDs []string, limit int) ([]PublicComment, error)
 }
 
-// detailReader is optionally implemented by stores that provide daily per-source counts and z-score history.
+// detailReader is optionally implemented by stores that provide daily per-source counts, z-score and timeline history.
 type detailReader interface {
 	DailyCounts(ctx context.Context, topicID, runID string) ([]PublicDailyCount, error)
 	ZSeries(ctx context.Context, trendID string) ([]PublicZPoint, error)
+	Timeline(ctx context.Context, trendID string) ([]PublicTimelineStep, error)
 }
 
 // link is the public link of an entry.
@@ -429,19 +488,21 @@ func paginate(cards []PublicTopicCard, page int) PublicPage {
 	return PublicPage{Entries: cards[start:min(start+pageSize, total)], Page: page, Pages: pages, Total: total}
 }
 
-// Archive lists public topics that had a trend, newest trend first, optionally limited to one month.
+// Archive lists public topics that had a trend, with optional filters and sorting.
 //
-// @param month "YYYY-MM" in Vietnam time, or "" for every month.
+// @param filter optional month, search query, domain, status, sentiment, risk and sort order.
 // @param page 1-based page number.
-func (s *Service) Archive(ctx context.Context, month string, page int) (PublicPage, error) {
+func (s *Service) Archive(ctx context.Context, filter ArchiveFilter, page int) (PublicPage, error) {
 	snap, err := s.current(ctx)
 	if err != nil {
 		return PublicPage{}, err
 	}
 	type dated struct {
+		entry *entry
 		card  PublicTopicCard
 		start time.Time
 	}
+	query := strings.ToLower(strings.TrimSpace(filter.Query))
 	rows := []dated{}
 	for _, e := range snap.entries {
 		if !e.decision.Placement.IsPublic() || len(e.trends) == 0 || !snap.rules.ArchiveEnabled {
@@ -453,17 +514,98 @@ func (s *Service) Archive(ctx context.Context, month string, page int) (PublicPa
 				start = trend.CreatedAt
 			}
 		}
-		if month != "" && start.In(vietnam).Format("2006-01") != month {
+		if filter.Month != "" && start.In(vietnam).Format("2006-01") != filter.Month {
 			continue
 		}
-		rows = append(rows, dated{e.card(), start})
+		if filter.Domain != "" && (e.topic.Domain == nil || *e.topic.Domain != filter.Domain) {
+			continue
+		}
+		if filter.Status != "" && !matchesPublicStatus(e, filter.Status) {
+			continue
+		}
+		card := e.card()
+		if filter.Sentiment != "" && (card.Sentiment == nil || *card.Sentiment != filter.Sentiment) {
+			continue
+		}
+		if filter.Risk != "" && (card.Risk == nil || *card.Risk != filter.Risk) {
+			continue
+		}
+		if query != "" && !matchesArchiveQuery(card.Name, e.topic.Keywords, query) {
+			continue
+		}
+		rows = append(rows, dated{e, card, start})
 	}
-	slices.SortStableFunc(rows, func(a, b dated) int { return b.start.Compare(a.start) })
+	slices.SortStableFunc(rows, func(a, b dated) int {
+		switch filter.Sort {
+		case "recent":
+			return b.start.Compare(a.start)
+		case "score":
+			as, bs := scoreOrNeg(a.card.Score), scoreOrNeg(b.card.Score)
+			if c := cmp.Compare(bs, as); c != 0 {
+				return c
+			}
+			return b.start.Compare(a.start)
+		case "interactions":
+			ai, bi := interactionsOrNeg(a.card.Engagement), interactionsOrNeg(b.card.Engagement)
+			if c := cmp.Compare(bi, ai); c != 0 {
+				return c
+			}
+			return b.start.Compare(a.start)
+		case "items":
+			if c := cmp.Compare(b.card.Items, a.card.Items); c != 0 {
+				return c
+			}
+			return b.start.Compare(a.start)
+		default: // "", "featured": unified status tier -> TrendScore -> items -> recency
+			return compareFeatured(a.entry, b.entry)
+		}
+	})
 	cards := make([]PublicTopicCard, 0, len(rows))
 	for _, row := range rows {
 		cards = append(cards, row.card)
 	}
 	return paginate(cards, page), nil
+}
+
+// matchesPublicStatus checks whether an entry fits a public Explore status filter.
+func matchesPublicStatus(e *entry, status string) bool {
+	switch status {
+	case "ACTIVE":
+		return e.open != nil
+	case "ENDED":
+		return e.open == nil
+	default:
+		return e.open != nil && e.open.Status == status
+	}
+}
+
+// matchesArchiveQuery checks whether a lowercased query appears in a topic name or its keywords.
+func matchesArchiveQuery(name string, keywords []string, query string) bool {
+	if strings.Contains(strings.ToLower(name), query) {
+		return true
+	}
+	for _, kw := range keywords {
+		if strings.Contains(strings.ToLower(kw), query) {
+			return true
+		}
+	}
+	return false
+}
+
+// scoreOrNeg returns the TrendScore or -1 when missing so unranked items sort last.
+func scoreOrNeg(score *float64) float64 {
+	if score == nil {
+		return -1
+	}
+	return *score
+}
+
+// interactionsOrNeg returns total interactions or -1 when unmeasured so unmeasured items sort last.
+func interactionsOrNeg(eng *PublicEngagement) int64 {
+	if eng == nil || eng.PostsWithMetrics == 0 || eng.InteractionsTotal == nil {
+		return -1
+	}
+	return *eng.InteractionsTotal
 }
 
 // Day lists public topics whose trend was active on a Vietnam calendar day, busiest first.

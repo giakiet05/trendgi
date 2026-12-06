@@ -72,11 +72,31 @@ export interface PublicDailyCount { date: string; counts: Record<string, number>
 /** Unusual activity (z-score) and lifecycle status at one evaluation. */
 export interface PublicZPoint { at: string; z: number | null; status: string }
 
+/** One chronological development snapshot of a trend. */
+export interface PublicTimelineStep {
+  at: string;
+  status: string;
+  development: string | null;
+  summary: string | null;
+  key_events: string[];
+}
+
 /** One topic in a ranking or list. */
 export interface TopicCard {
   short_id: string; slug: string; name: string; domain: string | null; rank: number | null; previous_rank: number | null;
-  pinned: boolean; items: number; score?: number | null; sources: Record<string, number>; engagement?: PublicEngagement | null;
+  pinned: boolean; items: number; score?: number | null; sentiment?: string | null; risk?: string | null;
+  sources: Record<string, number>; engagement?: PublicEngagement | null;
   trend: TrendBadge | null; development: string | null; summary: string | null; last_seen_at: string;
+}
+
+/** Optional filters for the Explore / Archive endpoint. */
+export interface ArchiveFilters {
+  q?: string | null;
+  domain?: string | null;
+  status?: string | null;
+  sentiment?: string | null;
+  risk?: string | null;
+  sort?: string | null;
 }
 
 /** The "Hot nhất" ranking. */
@@ -97,7 +117,9 @@ export interface PublicComment { text: string; source: string; likes: number | n
 /** A topic page. */
 export interface TopicPage extends TopicCard {
   created_at: string;
+  keywords?: string[];
   key_events: string[];
+  timeline?: PublicTimelineStep[];
   entities: string[];
   sentiment: string | null;
   sentiment_breakdown?: PublicSentiment | null;
@@ -146,7 +168,7 @@ export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 export interface PublicApi {
   hotRanking(source?: string | null, domain?: string | null, namespace?: string | null): Promise<Ranking>;
   topic(shortId: string, namespace?: string | null): Promise<TopicPage | null>;
-  archive(month: string | null, page: number, namespace?: string | null): Promise<CardPage>;
+  archive(month: string | null, page: number, namespace?: string | null, filters?: ArchiveFilters): Promise<CardPage>;
   day(date: string, page: number, namespace?: string | null): Promise<CardPage>;
   sitemap(): Promise<SitemapEntry[]>;
   todayStats(namespace?: string | null): Promise<SourceStats>;
@@ -186,7 +208,17 @@ export function createPublicApi(baseUrl: string, fetcher: Fetcher = fetch): Publ
   return {
     hotRanking: async (source, domain, namespace) => (await get<Ranking>(`/rankings/hot${query({ source, domain, namespace })}`))!,
     topic: (shortId, namespace) => get<TopicPage>(`/topics/${encodeURIComponent(shortId)}${query({ namespace })}`, true),
-    archive: async (month, page, namespace) => (await get<CardPage>(`/archive${query({ month, page, namespace })}`))!,
+    archive: async (month, page, namespace, filters) => (await get<CardPage>(`/archive${query({
+      month,
+      page,
+      namespace,
+      q: filters?.q,
+      domain: filters?.domain,
+      status: filters?.status,
+      sentiment: filters?.sentiment,
+      risk: filters?.risk,
+      sort: filters?.sort,
+    })}`))!,
     day: async (date, page, namespace) => (await get<CardPage>(`/days/${encodeURIComponent(date)}${query({ page, namespace })}`))!,
     sitemap: async () => (await get<SitemapEntry[]>('/sitemap'))!,
     todayStats: async namespace => (await get<SourceStats>(`/stats/today${query({ namespace })}`))!,

@@ -303,13 +303,29 @@ func TestTopicPage(t *testing.T) {
 func TestArchiveDaySitemapAndStats(t *testing.T) {
 	ctx := context.Background()
 	service := newTestService(t, newFixture())
-	archive, err := service.Archive(ctx, "", 1)
-	if err != nil || archive.Total != 3 || archive.Entries[0].Name != "Giá vàng nhẫn lập đỉnh" {
-		t.Fatalf("archive = %+v, %v", archive, err)
+	archive, err := service.Archive(ctx, ArchiveFilter{}, 1)
+	if err != nil || archive.Total != 3 || archive.Entries[0].Name != "Mưa lớn gây ngập TP.HCM" {
+		t.Fatalf("archive featured = %+v, %v", archive, err)
 	}
-	november, err := service.Archive(ctx, "2026-11", 1)
+	recent, err := service.Archive(ctx, ArchiveFilter{Sort: "recent"}, 1)
+	if err != nil || recent.Total != 3 || recent.Entries[0].Name != "Giá vàng nhẫn lập đỉnh" {
+		t.Fatalf("archive recent = %+v, %v", recent, err)
+	}
+	november, err := service.Archive(ctx, ArchiveFilter{Month: "2026-11"}, 1)
 	if err != nil || november.Total != 1 || november.Entries[0].Name != "Giá vàng miếng" {
 		t.Fatalf("archive november = %+v, %v", november, err)
+	}
+	activeOnly, err := service.Archive(ctx, ArchiveFilter{Status: "ACTIVE"}, 1)
+	if err != nil || activeOnly.Total != 2 {
+		t.Fatalf("archive active = %+v, %v", activeOnly, err)
+	}
+	endedOnly, err := service.Archive(ctx, ArchiveFilter{Status: "ENDED"}, 1)
+	if err != nil || endedOnly.Total != 1 || endedOnly.Entries[0].Name != "Giá vàng miếng" {
+		t.Fatalf("archive ended = %+v, %v", endedOnly, err)
+	}
+	searched, err := service.Archive(ctx, ArchiveFilter{Query: "vàng nhẫn"}, 1)
+	if err != nil || searched.Total != 1 || searched.Entries[0].Name != "Giá vàng nhẫn lập đỉnh" {
+		t.Fatalf("archive query = %+v, %v", searched, err)
 	}
 	day, err := service.Day(ctx, time.Date(2026, 12, 5, 0, 0, 0, 0, vietnam), 1)
 	if err != nil || day.Total != 2 {
@@ -341,7 +357,7 @@ func TestStorageErrorsPropagate(t *testing.T) {
 var allowedKeys = map[string]bool{
 	"short_id": true, "slug": true, "name": true, "domain": true, "rank": true, "previous_rank": true, "pinned": true, "items": true,
 	"sources": true, "trend": true, "status": true, "wave": true, "development": true, "summary": true, "last_seen_at": true,
-	"created_at": true, "key_events": true, "entities": true, "sentiment": true, "waves": true, "number": true, "started_at": true,
+	"created_at": true, "keywords": true, "key_events": true, "timeline": true, "entities": true, "sentiment": true, "waves": true, "number": true, "started_at": true,
 	"peak_at": true, "ended_at": true, "volume": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,
 	"url": true, "published_at": true, "interactions": true, "comments": true, "text": true, "likes": true, "related": true, "redirect_to": true, "kind": true, "evaluated_at": true,
 	"engagement": true, "views_total": true, "interactions_total": true, "posts_total": true, "posts_with_metrics": true, "by_source": true, "posts": true, "views": true,
@@ -380,7 +396,7 @@ func TestPublicResponsesOnlyContainAllowlistedKeys(t *testing.T) {
 	service := newTestService(t, store)
 	ranking, _ := service.HotRanking(ctx, "", "")
 	page, _ := service.Topic(ctx, "bbbb2222")
-	archive, _ := service.Archive(ctx, "", 1)
+	archive, _ := service.Archive(ctx, ArchiveFilter{}, 1)
 	sitemap, _ := service.Sitemap(ctx)
 	stats, _ := service.TodayStats(ctx)
 	for name, response := range map[string]any{"ranking": ranking, "topic": page, "archive": archive, "sitemap": sitemap, "stats": stats} {

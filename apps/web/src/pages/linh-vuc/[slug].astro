@@ -1,37 +1,13 @@
 ---
 /**
- * Domain page `/linh-vuc/<slug>`: the "Hot nhất" ranking of one domain (plan v0.9.1 section 3.13).
- * Answers 404 unless DOMAINS_ENABLED=true; topics analyzed before topic-analysis-v9 carry no domain and are not listed.
+ * Legacy domain route `/linh-vuc/<slug>`: redirects cleanly to the home page with the in-page domain filter selected.
  */
-import Base from '../../layouts/Base.astro';
-import TopicCard from '../../components/TopicCard.astro';
-import ErrorState from '../../components/ErrorState.astro';
-import type { Ranking } from '../../lib/api.ts';
-import { api, domainsEnabled, log, readDevNamespace } from '../../lib/server.ts';
+import { domainsEnabled } from '../../lib/server.ts';
 import { domains } from '../../lib/text.ts';
 
-const namespace = readDevNamespace(Astro.cookies);
 const domain = domains.find(item => item.slug === Astro.params.slug);
-let ranking: Ranking | null = null, failed = false;
 if (domainsEnabled && domain) {
-  try {
-    ranking = await api.hotRanking(null, domain.code, namespace);
-  } catch (error) {
-    failed = true;
-    log('error', 'domain page data failed', { path: Astro.url.pathname, error: String(error) });
-  }
+  return Astro.redirect(`/?linh-vuc=${encodeURIComponent(domain.slug)}`, 302);
 }
-if (namespace) Astro.response.headers.set('Cache-Control', 'no-store');
-Astro.response.status = failed ? 503 : ranking ? 200 : 404;
-const path = `/linh-vuc/${Astro.params.slug ?? ''}`;
+return Astro.redirect('/', 302);
 ---
-<Base title={domain && ranking ? `Xu hướng ${domain.name}` : 'Không tìm thấy trang'} description={domain ? `Chủ đề ${domain.name} đang được bàn tán nhiều nhất trên mạng xã hội Việt Nam.` : undefined} path={path} noindex={!ranking}>
-  <section class="wrap hero">
-    <h1>{domain && ranking ? `${domain.name} đang hot gì?` : 'Không tìm thấy trang'}</h1>
-  </section>
-  <div class="wrap" style="padding-top:16px;padding-bottom:32px">
-    {failed ? <ErrorState/> : !ranking ? <div class="card empty"><p><a href="/">Về trang chủ</a></p></div>
-      : ranking.entries.length === 0 ? <div class="card empty"><p>Chưa có chủ đề nào trong lĩnh vực này.</p></div>
-      : <div class="grid">{ranking.entries.map(topic => <TopicCard topic={topic}/>)}</div>}
-  </div>
-</Base>

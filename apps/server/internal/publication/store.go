@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -774,6 +775,53 @@ func (s *MongoStore) ZSeries(ctx context.Context, trendID string) ([]PublicZPoin
 			z = row.Detection.Z
 		}
 		result = append(result, PublicZPoint{At: timeText(row.ObservedAt), Z: z, Status: row.Status})
+	}
+	return result, nil
+}
+
+// Timeline returns the chronological development snapshots of a trend from `trend_analyses`, oldest first.
+func (s *MongoStore) Timeline(ctx context.Context, trendID string) ([]PublicTimelineStep, error) {
+	result := []PublicTimelineStep{}
+	if trendID == "" {
+		return result, nil
+	}
+	cursor, err := s.database.Collection("trend_analyses").Find(
+		ctx,
+		bson.M{"trend_id": trendID},
+		options.Find().SetSort(bson.D{{Key: "evaluated_at", Value: 1}, {Key: "_id", Value: 1}}).SetLimit(50).SetProjection(bson.M{
+			"evaluated_at": 1, "status": 1, "development": 1, "model_title": 1, "summary": 1, "key_events": 1,
+		}),
+	)
+	if err != nil {
+		return nil, unavailable("find trend timeline", err)
+	}
+	var rows []struct {
+		EvaluatedAt time.Time `bson:"evaluated_at"`
+		Status      string    `bson:"status"`
+		Development *string   `bson:"development"`
+		ModelTitle  *string   `bson:"model_title"`
+		Summary     *string   `bson:"summary"`
+		KeyEvents   []string  `bson:"key_events"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, unavailable("decode trend timeline", err)
+	}
+	for _, row := range rows {
+		headline := row.Development
+		if headline == nil || strings.TrimSpace(*headline) == "" {
+			headline = row.ModelTitle
+		}
+		events := row.KeyEvents
+		if events == nil {
+			events = []string{}
+		}
+		result = append(result, PublicTimelineStep{
+			At:          timeText(row.EvaluatedAt),
+			Status:      row.Status,
+			Development: headline,
+			Summary:     row.Summary,
+			KeyEvents:   events,
+		})
 	}
 	return result, nil
 }

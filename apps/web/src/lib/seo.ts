@@ -7,7 +7,7 @@ import { clip } from './text.ts';
 export const siteName = 'Trend Gì';
 
 /** Tagline used on the home page and as the default description. */
-export const tagline = 'Mạng xã hội Việt Nam đang bàn tán gì hôm nay? Xu hướng từ TikTok, YouTube, Facebook, Threads và báo chí, cập nhật mỗi 6 giờ.';
+export const tagline = 'Cập nhật liên tục các chủ đề nổi bật, diễn biến mới nhất và góc nhìn phân tích từ mạng xã hội & báo chí Việt Nam.';
 
 /** "<page> - Trend Gì", or the brand alone. */
 export function pageTitle(title?: string): string {
@@ -30,7 +30,7 @@ function xml(text: string): string {
  * @param origin Site origin without trailing slash, for example "https://trendgi.io.vn".
  */
 export function sitemapXml(origin: string, topics: readonly SitemapEntry[]): string {
-  const fixed = ['/', '/luu-tru', '/gioi-thieu', '/phuong-phap'].map(path => `  <url><loc>${xml(origin + (path === '/' ? '' : path))}</loc></url>`);
+  const fixed = ['/', '/luu-tru', '/gioi-thieu'].map(path => `  <url><loc>${xml(origin + (path === '/' ? '' : path))}</loc></url>`);
   const pages = topics.map(topic => `  <url><loc>${xml(origin + topicPath(topic))}</loc><lastmod>${xml(topic.updated_at)}</lastmod></url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...fixed, ...pages].join('\n')}\n</urlset>\n`;
 }

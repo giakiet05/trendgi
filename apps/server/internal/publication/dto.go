@@ -102,6 +102,15 @@ type PublicZPoint struct {
 	Status string   `json:"status"`
 }
 
+// PublicTimelineStep is one chronological development snapshot of a trend, excluding internal model metadata.
+type PublicTimelineStep struct {
+	At          string   `json:"at"`
+	Status      string   `json:"status"`
+	Development *string  `json:"development"`
+	Summary     *string  `json:"summary"`
+	KeyEvents   []string `json:"key_events"`
+}
+
 // PublicTopicCard is one topic in a ranking or list.
 type PublicTopicCard struct {
 	ShortID      string            `json:"short_id"`
@@ -113,6 +122,8 @@ type PublicTopicCard struct {
 	Pinned       bool              `json:"pinned"`
 	Items        int64             `json:"items"`
 	Score        *float64          `json:"score"`
+	Sentiment    *string           `json:"sentiment"`
+	Risk         *string           `json:"risk"`
 	Sources      map[string]int64  `json:"sources"`
 	Engagement   *PublicEngagement `json:"engagement"`
 	Trend        *PublicTrendBadge `json:"trend"`
@@ -175,11 +186,11 @@ type PublicComment struct {
 type PublicTopic struct {
 	PublicTopicCard
 	CreatedAt          string             `json:"created_at"`
-	KeyEvents          []string           `json:"key_events"`
-	Entities           []string           `json:"entities"`
-	Sentiment          *string            `json:"sentiment"`
+	Keywords           []string             `json:"keywords"`
+	KeyEvents          []string             `json:"key_events"`
+	Timeline           []PublicTimelineStep `json:"timeline"`
+	Entities           []string             `json:"entities"`
 	SentimentBreakdown *PublicSentiment   `json:"sentiment_breakdown"`
-	Risk               *string            `json:"risk"`
 	LatestScore        *PublicTrendScore  `json:"latest_score"`
 	Guidance           *PublicGuidance    `json:"guidance"`
 	Recommendations    []string           `json:"recommendations"`
@@ -192,6 +203,17 @@ type PublicTopic struct {
 	Comments           []PublicComment    `json:"comments"`
 	Related            []PublicTopicLink  `json:"related"`
 	RedirectTo         *PublicTopicLink   `json:"redirect_to"`
+}
+
+// ArchiveFilter filters and sorts the public Explore / Archive listing.
+type ArchiveFilter struct {
+	Month     string
+	Query     string
+	Domain    string
+	Status    string
+	Sentiment string
+	Risk      string
+	Sort      string
 }
 
 // PublicSitemapEntry is one public topic URL.
