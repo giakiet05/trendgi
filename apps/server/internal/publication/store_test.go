@@ -89,11 +89,11 @@ func TestMongoStore(t *testing.T) {
 	if err != nil || rules != DefaultRules() {
 		t.Fatalf("default rules = %+v, %v", rules, err)
 	}
-	saved := Rules{MinItems: 7, HighRisk: HighRiskHide, UpdatedAt: t2}
+	saved := Rules{HighRisk: HighRiskHide, ChannelNameMinFollowers: 7, UpdatedAt: t2}
 	if err := store.SaveRules(ctx, saved); err != nil {
 		t.Fatal(err)
 	}
-	if rules, err = store.Rules(ctx); err != nil || rules.MinItems != 7 || rules.HighRisk != HighRiskHide || !rules.UpdatedAt.Equal(t2) {
+	if rules, err = store.Rules(ctx); err != nil || rules.ChannelNameMinFollowers != 7 || rules.HighRisk != HighRiskHide || !rules.UpdatedAt.Equal(t2) {
 		t.Fatalf("saved rules = %+v, %v", rules, err)
 	}
 

@@ -15,6 +15,7 @@ Phase 1–4 xong trên nhánh `feat/public-web` (commit local, chưa push). Khá
 - Test của `apps/web` dùng `node --test` có sẵn thay cho vitest và Playwright (chưa được duyệt). Kiểm thử giao diện làm bằng tay trên trình duyệt, chạy với server thật và dữ liệu minh họa.
 - Mã lĩnh vực (`NEWS`, `DRAMA`, `ECONOMY`, `TECH`, `ENTERTAINMENT`, `SPORTS`, `LIFESTYLE`) là tạm thời; mục 3.13 chốt mã chính thức thì sửa `apps/web/src/lib/text.ts` và `publication.DomainDrama` theo.
 - Service `web` nằm trong `deploy/compose.dev.yaml` với profile `web`, chưa có trong `compose.yaml` production.
+- Sau khi xem bằng dữ liệu backtest `bt-66k-v09-prompt-v7-v5`, Kiệt chốt: **site chỉ hiện topic đã thành trend**. Trang chủ chỉ có topic có trend đang mở, lưu trữ chứa trend đã kết thúc, topic chưa từng là trend không có trang. Bỏ luôn `min_items`.
 
 ## Phạm vi goal hiện tại (Kiệt chốt 06/12, Option A)
 
@@ -64,7 +65,7 @@ Code nằm trong package mới `apps/server/internal/publication`, đăng ký ro
   ```
 
   Topic chưa có field này được coi là `AUTO`.
-- Thêm document config `public_site`: `min_items` (mặc định 20), `high_risk` (`QUEUE`), `archive_enabled` (true), `channel_name_min_followers` (mặc định 100000).
+- Thêm document config `public_site`: `high_risk` (`QUEUE`), `archive_enabled` (true), `channel_name_min_followers` (mặc định 100000).
 - Index cần thêm, sau khi kiểm tra index sẵn có: `{"publication.mode": 1}`, và index phục vụ đọc `topic_observations` mới nhất theo topic.
 
 ### Luật hiển thị và xếp hạng
@@ -108,7 +109,7 @@ DTO nằm trong `publication/dto.go` và chỉ chứa các field trong allowlist
 
 ### Test
 
-- Table-driven cho `Visible`: đủ mọi tổ hợp mode, NOISE, `topic.hidden`, absorbed, risk của trend đang mở, Drama, `min_items`.
+- Table-driven cho `Visible`: đủ mọi tổ hợp mode, NOISE, `topic.hidden`, absorbed, risk của trend đang mở, Drama, có hoặc không có trend đang mở.
 - Table-driven cho `RankHot`: hòa số bài, topic mới vào bảng, topic rơi khỏi bảng, chỉ có một lần đánh giá.
 - Test handler cho từng endpoint, gồm cả các ca lỗi: 404, `reason` rỗng, ghim quá 3 topic.
 - **Test chống lộ dữ liệu:** serialize DTO public của một topic có đủ risk, guidance, author, transcript, rồi assert không có key nào ngoài allowlist.

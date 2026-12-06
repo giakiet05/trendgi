@@ -15,8 +15,8 @@ type Facts struct {
 	Absorbed      bool
 	Domain        *string
 	Mode          Mode
-	Items         int64
 	OpenTrendRisk *string
+	HasOpenTrend  bool
 	HadTrend      bool
 }
 
@@ -26,12 +26,13 @@ type Decision struct {
 	Reason    string    `json:"reason"`
 }
 
-// Visible applies ADR-0046 section 7 to one topic.
+// Visible applies ADR-0046 section 7 to one topic: only topics that became a trend are ever public.
 //
-// Order matters: topics that are never public (noise, hidden in admin, absorbed, not analyzed) come first,
-// then the admin decision, then the review rules (Drama, HIGH risk), then the item threshold.
+// Order matters: topics that are never public (noise, not analyzed, hidden in admin, absorbed, hidden by an
+// admin, never a trend) come first; a topic whose trend ended goes to the archive; a topic with an open trend
+// is ranked unless it needs review (Drama, HIGH risk), which an admin approval skips.
 //
-// @param facts the topic's category, admin state, latest item count and open trend risk.
+// @param facts the topic's category, admin state and trend state.
 // @param rules the current public site rules.
 // @returns the placement and the reason code.
 func Visible(facts Facts, rules Rules) Decision {
@@ -46,6 +47,12 @@ func Visible(facts Facts, rules Rules) Decision {
 		return Decision{PlacementHidden, "absorbed"}
 	case facts.Mode == ModeHidden:
 		return Decision{PlacementHidden, "hidden_by_admin"}
+	case !facts.HadTrend && !facts.HasOpenTrend:
+		return Decision{PlacementHidden, "no_trend"}
+	case !facts.HasOpenTrend && rules.ArchiveEnabled:
+		return Decision{PlacementArchiveOnly, "trend_ended"}
+	case !facts.HasOpenTrend:
+		return Decision{PlacementHidden, "trend_ended"}
 	case facts.Mode == ModeApproved:
 		return Decision{PlacementRanked, "approved"}
 	case facts.Domain != nil && *facts.Domain == DomainDrama:
@@ -54,12 +61,8 @@ func Visible(facts Facts, rules Rules) Decision {
 		return Decision{PlacementHidden, "high_risk_auto_hidden"}
 	case facts.OpenTrendRisk != nil && *facts.OpenTrendRisk == "HIGH":
 		return Decision{PlacementPending, "high_risk_review"}
-	case facts.Items >= rules.MinItems:
-		return Decision{PlacementRanked, "rules"}
-	case facts.HadTrend && rules.ArchiveEnabled:
-		return Decision{PlacementArchiveOnly, "below_min_items"}
 	}
-	return Decision{PlacementHidden, "below_min_items"}
+	return Decision{PlacementRanked, "rules"}
 }
 
 // RankEntry is one topic's position in the "Hot nhất" ranking.
@@ -72,17 +75,17 @@ type RankEntry struct {
 
 // RankHot orders topics by item count at the latest evaluation and compares with the previous one.
 //
-// Ties keep a stable order by topic ID. A topic absent from the previous ranking has no PreviousRank
-// (shown as "new"). Topics with zero items are left out.
+// Ties keep a stable order by topic ID. Every current topic is ranked, a trend with no posts in the latest
+// window included (last). A topic with no posts in the previous evaluation has no PreviousRank (shown as "new").
 //
 // @param current item counts per topic at the latest evaluation, already limited to eligible topics.
-// @param previous item counts per topic at the previous evaluation (may be empty); ranked the same way.
+// @param previous item counts per topic at the previous evaluation (may be empty).
 // @returns the entries, best first.
 func RankHot(current, previous map[string]int64) []RankEntry {
-	order := func(counts map[string]int64) []string {
+	order := func(counts map[string]int64, keepZero bool) []string {
 		ids := make([]string, 0, len(counts))
 		for id, items := range counts {
-			if items > 0 {
+			if items > 0 || keepZero {
 				ids = append(ids, id)
 			}
 		}
@@ -92,10 +95,10 @@ func RankHot(current, previous map[string]int64) []RankEntry {
 		return ids
 	}
 	previousRank := map[string]int{}
-	for index, id := range order(previous) {
+	for index, id := range order(previous, false) {
 		previousRank[id] = index + 1
 	}
-	ids := order(current)
+	ids := order(current, true)
 	entries := make([]RankEntry, 0, len(ids))
 	for index, id := range ids {
 		entry := RankEntry{TopicID: id, Rank: index + 1, Items: current[id]}

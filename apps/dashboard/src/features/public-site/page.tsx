@@ -21,14 +21,14 @@ const tabHints: Record<Tab, string> = {
   pending: 'Topics whose open trend is HIGH risk, and every Drama topic, stay off the public site until an admin approves them.',
   live: 'Exactly what visitors see in the "Hot nhất" ranking, in display order. Pinned topics stay on top until unpinned.',
   hidden: 'Topics an admin kept off the public site. Restore hands them back to the publishing rules.',
-  rules: 'Rules decide AUTO topics. Approved, hidden and pinned topics keep the admin decision.',
+  rules: 'Only topics that became a trend are public: open trends are ranked, ended ones stay in the archive. Approved, hidden and pinned topics keep the admin decision.',
 };
 
 /** Readable text of a placement reason code from the server. */
 export const reasonNames: Record<string, string> = {
   rules: 'Publishing rules', approved: 'Approved by admin', drama_review: 'Drama topic', high_risk_review: 'HIGH risk trend',
   high_risk_auto_hidden: 'HIGH risk, hidden by rules', hidden_by_admin: 'Hidden by admin', hidden_in_admin: 'Topic hidden in Topics',
-  absorbed: 'Absorbed into another topic', noise: 'Noise topic', unanalyzed: 'Not analyzed yet', below_min_items: 'Below the minimum posts',
+  absorbed: 'Absorbed into another topic', noise: 'Noise topic', unanalyzed: 'Not analyzed yet', no_trend: 'Never became a trend', trend_ended: 'Trend ended',
 };
 
 /** Public URL of a topic page. */
@@ -158,9 +158,6 @@ function RulesForm() {
   const rules = draft ?? query.data;
   const change = (patch: Partial<PublicationRules>) => { if (rules) setDraft({ ...rules, ...patch }); };
   return <QueryState query={query}>{rules && <div className="form-grid publication-rules">
-    <Field label="Minimum posts to rank" hint="AUTO topics with fewer posts at the latest evaluation stay off the ranking but keep their archive page.">
-      <input type="number" min={0} max={100000} disabled={!isAdmin} value={rules.min_items} onChange={event => change({ min_items: Number(event.target.value) })}/>
-    </Field>
     <Field label="HIGH-risk trends" hint="Risk is never shown on the public site; it only decides whether a topic needs review.">
       <select disabled={!isAdmin} value={rules.high_risk} onChange={event => change({ high_risk: event.target.value as PublicationRules['high_risk'] })}>
         <option value="QUEUE">{t('Queue for review')}</option><option value="HIDE">{t('Hide automatically')}</option>

@@ -28,7 +28,7 @@ function row(overrides: Partial<PublicationRow> = {}): PublicationRow {
 }
 
 const summary: PublicationSummary = { live: 2, auto: 1, approved: 1, pinned: 1, pending: 1, oldest_pending_since: '2026-12-05T02:00:00Z', hidden_by_admin: 0, archive: 4, evaluated_at: '2026-12-05T07:00:00Z' };
-const rules: PublicationRules = { min_items: 20, high_risk: 'QUEUE', archive_enabled: true, channel_name_min_followers: 100000 };
+const rules: PublicationRules = { high_risk: 'QUEUE', archive_enabled: true, channel_name_min_followers: 100000 };
 const live = row({ id: 'bbbb2222-0000-5000-8000-000000000002', short_id: 'bbbb2222', slug: 'mua-lon', name: 'Mưa lớn gây ngập TP.HCM',
   decision: { placement: 'RANKED', reason: 'rules' }, rank: 1, previous_rank: 3, open_trend: { id: 't-2', status: 'RISING', risk: 'LOW' }, trend: { status: 'RISING', wave: 2 } });
 
@@ -92,11 +92,11 @@ describe('PublicSitePage', () => {
     expect(await screen.findByRole('button', { name: 'Mưa lớn gây ngập TP.HCM' })).toBeInTheDocument();
     expect(screen.getAllByText('#1').length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole('tab', { name: /Rules/ }));
-    const input = await screen.findByLabelText('Minimum posts to rank');
+    const input = await screen.findByLabelText('Show channel names from');
     await userEvent.clear(input);
-    await userEvent.type(input, '35');
+    await userEvent.type(input, '50000');
     await userEvent.click(screen.getByRole('button', { name: 'Save rules' }));
-    await waitFor(() => expect(calls.find(call => call.method === 'PUT')?.body).toMatchObject({ min_items: 35, high_risk: 'QUEUE' }));
+    await waitFor(() => expect(calls.find(call => call.method === 'PUT')?.body).toMatchObject({ channel_name_min_followers: 50000, high_risk: 'QUEUE' }));
   });
 
   it('hides actions from viewers', async () => {

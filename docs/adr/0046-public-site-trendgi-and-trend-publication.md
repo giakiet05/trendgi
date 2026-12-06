@@ -42,14 +42,15 @@ Chọn **B**.
 6. **Trạng thái xuất bản** lưu ở field `publication` trên document **`topics`**. Chỉ server được ghi field này, giống cách `hidden` và `category_override` đang làm:
    - `mode`: `AUTO` (mặc định), `APPROVED` hoặc `HIDDEN`; thêm cờ `pinned`, `hidden_reason`, `by`, `at`.
    - Mọi thao tác ghi vào `manual_actions` (subject `TOPIC`).
-   - Luật cho `AUTO` lưu ở document config `public_site` trong Mongo, chỉnh qua admin: `min_items`, `high_risk` (`QUEUE` hoặc `HIDE`), `archive_enabled`, `channel_name_min_followers`.
+   - Luật cho `AUTO` lưu ở document config `public_site` trong Mongo, chỉnh qua admin: `high_risk` (`QUEUE` hoặc `HIDE`), `archive_enabled`, `channel_name_min_followers`.
    - Đã kiểm tra: processor cập nhật topic bằng `$set` từng field, không ghi đè nguyên document, nên `publication` không bị mất sau mỗi run.
-7. **Luật hiển thị**, áp dụng ngay trong server:
-   - Không bao giờ hiện: topic `NOISE`, topic bị ẩn trong admin (`topic.hidden`), topic `HIDDEN`, topic đã bị absorb.
+7. **Luật hiển thị**, áp dụng ngay trong server. **Chỉ topic đã thành trend mới công khai** (Kiệt chốt 06/12): topic chưa từng có trend không bao giờ hiện, kể cả khi admin duyệt.
+   - Không bao giờ hiện: topic `NOISE`, topic chưa phân tích, topic bị ẩn trong admin (`topic.hidden`), topic `HIDDEN`, topic đã bị absorb, topic chưa từng có trend dùng được.
+   - Trend đã kết thúc (không còn trend đang mở): chỉ nằm trong lưu trữ (`archive_enabled`).
    - `APPROVED`: luôn hiện.
    - `AUTO` mà trend đang mở có `risk = HIGH`: vào hàng chờ duyệt (hoặc tự ẩn nếu `high_risk = HIDE`).
    - `AUTO` có lĩnh vực **Drama** (mục 3.13): luôn vào hàng chờ duyệt, bất kể risk, vì Drama gần như luôn gắn với người thật có tên.
-   - `AUTO` còn lại: lên BXH khi số bài trong cửa sổ ≥ `min_items`. Archive nhận mọi topic đủ điều kiện từng có trend.
+   - `AUTO` còn lại có trend đang mở: lên BXH. Không còn ngưỡng số bài: trend là chủ đề vừa bùng lên so với chính nó nên thường còn nhỏ, ngưỡng sẽ loại đúng những gì người xem muốn thấy.
    - Trend `DISMISSED` hoặc gắn nhãn `FALSE_ALARM` không hiện thành badge hay wave trên site, nhưng không làm ẩn topic.
 8. **Tên và nội dung không ghi đè.** Site hiện đúng tên topic mà admin đang thấy (`topic.name_override` nếu có, ngược lại là tên do LLM đặt) và story mới nhất. Admin chỉ có 3 việc: duyệt, ẩn, ghim. Chủ đề đọc thấy sai thì ẩn, không viết lại. Không thao tác nào của site public được sửa `topic.name`.
 9. **Phạm vi dữ liệu public.**
@@ -62,7 +63,7 @@ Chọn **B**.
    - **Không cho xem:** risk, guidance, recommendations, các thành phần của score, detection, on_story, mọi dữ liệu pipeline và cluster, nội dung thô (text, transcript, OCR, ảnh), comment.
    - **Tên kênh trong bài tiêu biểu:** báo thì hiện tên báo. Kênh mạng xã hội chỉ hiện tên khi `author.followers ≥ channel_name_min_followers`, còn lại ghi "tài khoản công khai".
 10. **Bảng xếp hạng.**
-    - **"Hot nhất"** xếp theo số bài của topic ở lần đánh giá gần nhất (`topic_observations.items`). Biến động hạng so với lần đánh giá trước đó. Tính được ngay từ dữ liệu sẵn có.
+    - **"Hot nhất"** chỉ gồm topic có trend đang mở, xếp theo số bài ở lần đánh giá gần nhất (`topic_observations.items`). Biến động hạng so với lần đánh giá trước đó. Đây là khác biệt có chủ đích với mục 3.12 (BXH "Hot nhất" của admin gồm cả topic chưa thành trend).
     - **"Tăng bất thường"** dùng metric của mục 3.12. Chưa có 3.12 thì tab này ẩn.
     - Cửa sổ đo chính thức chốt ở mục 3.12. Site luôn ghi rõ "cập nhật lúc" và khoảng thời gian.
 11. **URL ổn định cho SEO:**

@@ -31,7 +31,7 @@ export interface PublicationSummary {
 }
 
 /** Rules that decide AUTO topics. */
-export interface PublicationRules { min_items: number; high_risk: 'QUEUE' | 'HIDE'; archive_enabled: boolean; channel_name_min_followers: number; updated_at?: string }
+export interface PublicationRules { high_risk: 'QUEUE' | 'HIDE'; archive_enabled: boolean; channel_name_min_followers: number; updated_at?: string }
 
 const base = '/api/v1/admin/publication';
 

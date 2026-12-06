@@ -22,8 +22,8 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
     'Đúng những gì người xem thấy ở bảng "Hot nhất", theo thứ tự hiển thị. Chủ đề đã ghim nằm trên cùng cho tới khi bỏ ghim.',
   'Topics an admin kept off the public site. Restore hands them back to the publishing rules.':
     'Chủ đề admin đã giữ khỏi trang công khai. Khôi phục để trả chúng về luật xuất bản.',
-  'Rules decide AUTO topics. Approved, hidden and pinned topics keep the admin decision.':
-    'Luật quyết định các chủ đề AUTO. Chủ đề đã duyệt, đã ẩn và đã ghim giữ quyết định của admin.',
+  'Only topics that became a trend are public: open trends are ranked, ended ones stay in the archive. Approved, hidden and pinned topics keep the admin decision.':
+    'Chỉ chủ đề đã thành trend mới công khai: trend đang mở lên bảng xếp hạng, trend đã kết thúc nằm trong lưu trữ. Chủ đề đã duyệt, đã ẩn và đã ghim giữ quyết định của admin.',
   'Publishing rules': 'Luật xuất bản',
   'Approved by admin': 'Admin đã duyệt',
   'Drama topic': 'Chủ đề Drama',
@@ -32,7 +32,8 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
   'Topic hidden in Topics': 'Chủ đề đã bị ẩn ở trang Chủ đề',
   'Absorbed into another topic': 'Đã gộp vào chủ đề khác',
   'Noise topic': 'Chủ đề nhiễu',
-  'Below the minimum posts': 'Dưới số bài tối thiểu',
+  'Never became a trend': 'Chưa thành trend',
+  'Trend ended': 'Trend đã kết thúc',
   'New': 'Mới',
   'Approve': 'Duyệt',
   'Hide': 'Ẩn',
@@ -54,9 +55,6 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
   'Posts': 'Bài viết',
   'Last seen': 'Thấy lần cuối',
   'Preview': 'Xem trước',
-  'Minimum posts to rank': 'Số bài tối thiểu để xếp hạng',
-  'AUTO topics with fewer posts at the latest evaluation stay off the ranking but keep their archive page.':
-    'Chủ đề AUTO có ít bài hơn ở lần đánh giá gần nhất không lên bảng xếp hạng nhưng vẫn giữ trang lưu trữ.',
   'HIGH-risk trends': 'Trend rủi ro CAO',
   'Risk is never shown on the public site; it only decides whether a topic needs review.':
     'Rủi ro không bao giờ hiện trên trang công khai; nó chỉ quyết định chủ đề có cần duyệt hay không.',

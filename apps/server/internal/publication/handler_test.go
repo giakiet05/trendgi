@@ -90,9 +90,9 @@ func TestAdminRoutes(t *testing.T) {
 		{http.MethodGet, "/api/v1/admin/publication/topics/" + risky, "", http.StatusOK},
 		{http.MethodGet, "/api/v1/admin/publication/topics/missing", "", http.StatusNotFound},
 		{http.MethodGet, "/api/v1/admin/publication/rules", "", http.StatusOK},
-		{http.MethodPut, "/api/v1/admin/publication/rules", `{"min_items":-1,"high_risk":"QUEUE"}`, http.StatusBadRequest},
-		{http.MethodPut, "/api/v1/admin/publication/rules", `{"min_items":`, http.StatusBadRequest},
-		{http.MethodPut, "/api/v1/admin/publication/rules", `{"min_items":5,"high_risk":"HIDE","archive_enabled":true,"channel_name_min_followers":1000}`, http.StatusOK},
+		{http.MethodPut, "/api/v1/admin/publication/rules", `{"high_risk":"SOMETIMES"}`, http.StatusBadRequest},
+		{http.MethodPut, "/api/v1/admin/publication/rules", `{"high_risk":`, http.StatusBadRequest},
+		{http.MethodPut, "/api/v1/admin/publication/rules", `{"high_risk":"HIDE","archive_enabled":false,"channel_name_min_followers":1000}`, http.StatusOK},
 		{http.MethodPost, "/api/v1/admin/publication/topics/" + risky + "/hide", "", http.StatusBadRequest},
 		{http.MethodPost, "/api/v1/admin/publication/topics/" + risky + "/hide", `{"reason":"Chưa kiểm chứng"}`, http.StatusOK},
 		{http.MethodPost, "/api/v1/admin/publication/topics/" + risky + "/restore", "", http.StatusOK},
@@ -104,7 +104,7 @@ func TestAdminRoutes(t *testing.T) {
 			t.Errorf("%s %s = %d, want %d: %s", tc.method, tc.path, recorder.Code, tc.want, recorder.Body.String())
 		}
 	}
-	if store.rules.MinItems != 5 || store.rules.HighRisk != HighRiskHide || store.rules.UpdatedAt.IsZero() {
+	if store.rules.ArchiveEnabled || store.rules.HighRisk != HighRiskHide || store.rules.UpdatedAt.IsZero() {
 		t.Fatalf("saved rules = %+v", store.rules)
 	}
 }

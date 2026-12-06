@@ -136,7 +136,7 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 			}
 		}
 		facts := Facts{Category: topic.Category(), Hidden: topic.Hidden, Absorbed: topic.AbsorbedInto != nil, Domain: topic.Domain,
-			Mode: ModeOf(topic.Publication), Items: e.items, HadTrend: len(e.trends) > 0}
+			Mode: ModeOf(topic.Publication), HasOpenTrend: e.open != nil, HadTrend: len(e.trends) > 0}
 		if e.open != nil {
 			facts.OpenTrendRisk = e.open.Risk
 		}
@@ -593,7 +593,7 @@ func (s *Service) SaveRules(ctx context.Context, rules Rules) (Rules, error) {
 		return Rules{}, err
 	}
 	s.invalidate()
-	s.logger.InfoContext(ctx, "public site rules saved", "min_items", rules.MinItems, "high_risk", rules.HighRisk)
+	s.logger.InfoContext(ctx, "public site rules saved", "archive_enabled", rules.ArchiveEnabled, "high_risk", rules.HighRisk)
 	return rules, nil
 }
 

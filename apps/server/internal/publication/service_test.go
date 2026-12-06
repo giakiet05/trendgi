@@ -92,6 +92,8 @@ func newFixture() *fakeStore {
 			{ID: "t-risky", TopicID: risky.ID, Status: "PEAKED", CreatedAt: evaluatedAt.Add(-5 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("HIGH")},
 			{ID: "t-quiet-old", TopicID: quiet.ID, Status: "ENDED", CreatedAt: evaluatedAt.Add(-200 * time.Hour), UpdatedAt: evaluatedAt.Add(-150 * time.Hour)},
 			{ID: "t-dismissed", TopicID: vang.ID, Status: "DISMISSED", Dismissed: true, CreatedAt: evaluatedAt.Add(-3 * time.Hour), UpdatedAt: evaluatedAt},
+			{ID: "t-vang", TopicID: vang.ID, Status: "PEAKED", CreatedAt: evaluatedAt.Add(-8 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("LOW")},
+			{ID: "t-drama", TopicID: drama.ID, Status: "RISING", CreatedAt: evaluatedAt.Add(-4 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("LOW")},
 		},
 		evals: Evaluations{At: evaluatedAt, HasEvaluated: true, PreviousAt: ptr(evaluatedAt.Add(-6 * time.Hour)),
 			Current:  map[string]int64{vang.ID: 120, mua.ID: 300, risky.ID: 80, drama.ID: 60, quiet.ID: 4},
@@ -135,8 +137,8 @@ func TestHotRankingAppliesRulesAndRanks(t *testing.T) {
 	if first.Development == nil || *first.Development != "Đợt 2: mưa trở lại giờ tan tầm" || first.Slug != "mua-lon-gay-ngap-tp-hcm" {
 		t.Fatalf("first entry story = %+v", first)
 	}
-	if ranking.Entries[1].Trend != nil {
-		t.Fatal("a dismissed trend must not show as a badge")
+	if ranking.Entries[1].Trend == nil || ranking.Entries[1].Trend.Status != "PEAKED" {
+		t.Fatalf("badge = %+v, want the open PEAKED trend, never the dismissed one", ranking.Entries[1].Trend)
 	}
 	if ranking.EvaluatedAt == nil || *ranking.EvaluatedAt != "2026-12-05T07:00:00Z" {
 		t.Fatalf("evaluated at = %v", ranking.EvaluatedAt)
@@ -144,6 +146,34 @@ func TestHotRankingAppliesRulesAndRanks(t *testing.T) {
 	filtered, err := service.HotRanking(context.Background(), "youtube", "")
 	if err != nil || len(filtered.Entries) != 0 {
 		t.Fatalf("source filter = %+v, %v", filtered.Entries, err)
+	}
+}
+
+func TestTopicsThatNeverTrendedStayOff(t *testing.T) {
+	ctx := context.Background()
+	store := newFixture()
+	busy := topic("12345678-0000-5000-8000-000000000009", "Bản tin thời sự tổng hợp")
+	busy.Scope = ptr("GENERAL")
+	store.topics = append(store.topics, busy)
+	store.evals.Current[busy.ID] = 5000
+	service := newTestService(t, store)
+	ranking, err := service.HotRanking(ctx, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range ranking.Entries {
+		if entry.ShortID == "12345678" || entry.Trend == nil {
+			t.Fatalf("ranking has a topic without an open trend: %+v", entry)
+		}
+	}
+	if _, err := service.Topic(ctx, "12345678"); !errors.Is(err, ErrTopicNotFound) {
+		t.Fatalf("topic page of a topic that never trended = %v, want not found", err)
+	}
+	if _, err := service.Apply(ctx, busy.ID, ActionApprove, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Topic(ctx, "12345678"); !errors.Is(err, ErrTopicNotFound) {
+		t.Fatalf("approval must not publish a topic that never trended: %v", err)
 	}
 }
 
@@ -215,6 +245,7 @@ func TestPinLimit(t *testing.T) {
 	for i := range 4 {
 		extra := topic(strings.Repeat(string(rune('1'+i)), 8)+"-0000-5000-8000-000000000000", "Chủ đề phụ")
 		store.topics = append(store.topics, extra)
+		store.trends = append(store.trends, TrendRecord{ID: "t-extra-" + extra.ID, TopicID: extra.ID, Status: "RISING", CreatedAt: evaluatedAt, UpdatedAt: evaluatedAt})
 		store.evals.Current[extra.ID] = 50
 	}
 	service := newTestService(t, store)
@@ -273,7 +304,7 @@ func TestArchiveDaySitemapAndStats(t *testing.T) {
 	ctx := context.Background()
 	service := newTestService(t, newFixture())
 	archive, err := service.Archive(ctx, "", 1)
-	if err != nil || archive.Total != 2 || archive.Entries[0].Name != "Mưa lớn gây ngập TP.HCM" {
+	if err != nil || archive.Total != 3 || archive.Entries[0].Name != "Giá vàng nhẫn lập đỉnh" {
 		t.Fatalf("archive = %+v, %v", archive, err)
 	}
 	november, err := service.Archive(ctx, "2026-11", 1)
@@ -281,7 +312,7 @@ func TestArchiveDaySitemapAndStats(t *testing.T) {
 		t.Fatalf("archive november = %+v, %v", november, err)
 	}
 	day, err := service.Day(ctx, time.Date(2026, 12, 5, 0, 0, 0, 0, vietnam), 1)
-	if err != nil || day.Total != 1 {
+	if err != nil || day.Total != 2 {
 		t.Fatalf("day = %+v, %v", day, err)
 	}
 	sitemap, err := service.Sitemap(ctx)

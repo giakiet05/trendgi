@@ -45,10 +45,10 @@ const filterHref = (key: string | null) => key ? `/?nen-tang=${key}` : '/';
     <div class="main">
       <div class="section-head">
         <nav class="tabs" aria-label="Bảng xếp hạng"><a class="tab" href="/" aria-current="page">Hot nhất</a></nav>
-        <span class="muted">Theo số bài ở lần cập nhật gần nhất · hạng so với lần trước</span>
+        <span class="muted">Các chủ đề đang là xu hướng, xếp theo số bài ở lần cập nhật gần nhất · hạng so với lần trước</span>
       </div>
       {ranking === null ? <ErrorState/> : first === undefined
-        ? <div class="card empty"><h2>Chưa có chủ đề nào</h2><p>Hãy quay lại sau lần cập nhật tới.</p></div>
+        ? <div class="card empty"><h2>Chưa có xu hướng nào đang diễn ra</h2><p>Hãy quay lại sau lần cập nhật tới, hoặc xem các xu hướng đã qua trong <a href="/luu-tru">trang lưu trữ</a>.</p></div>
         : <>
           <TopicCard topic={first} featured/>
           {rest.length > 0 && <>

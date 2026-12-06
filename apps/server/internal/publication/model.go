@@ -73,11 +73,9 @@ const DomainDrama = "DRAMA"
 
 // Rules decide what AUTO topics do; stored as one document and edited from the admin Rules tab.
 type Rules struct {
-	// MinItems is the minimum number of posts in the latest evaluation for a topic to be ranked.
-	MinItems int64 `json:"min_items" bson:"min_items"`
 	// HighRisk decides AUTO topics whose open trend is HIGH risk.
 	HighRisk HighRiskPolicy `json:"high_risk" bson:"high_risk"`
-	// ArchiveEnabled keeps unranked topics that once had a trend on the archive pages.
+	// ArchiveEnabled keeps topics whose trend ended on the archive pages.
 	ArchiveEnabled bool `json:"archive_enabled" bson:"archive_enabled"`
 	// ChannelNameMinFollowers is the follower count from which a social channel's name is shown.
 	ChannelNameMinFollowers int64 `json:"channel_name_min_followers" bson:"channel_name_min_followers"`
@@ -87,7 +85,7 @@ type Rules struct {
 
 // DefaultRules are used until an admin saves rules (ADR-0046, public-web-plan phase 2).
 func DefaultRules() Rules {
-	return Rules{MinItems: 20, HighRisk: HighRiskQueue, ArchiveEnabled: true, ChannelNameMinFollowers: 100_000}
+	return Rules{HighRisk: HighRiskQueue, ArchiveEnabled: true, ChannelNameMinFollowers: 100_000}
 }
 
 // Validate checks every rule is in range.
@@ -95,8 +93,6 @@ func DefaultRules() Rules {
 // @returns a wrapped ErrInvalidRules naming the first invalid field.
 func (r Rules) Validate() error {
 	switch {
-	case r.MinItems < 0 || r.MinItems > 100_000:
-		return fmt.Errorf("%w: min_items must be between 0 and 100000", ErrInvalidRules)
 	case r.HighRisk != HighRiskQueue && r.HighRisk != HighRiskHide:
 		return fmt.Errorf("%w: high_risk must be QUEUE or HIDE", ErrInvalidRules)
 	case r.ChannelNameMinFollowers < 0:

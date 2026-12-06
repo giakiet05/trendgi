@@ -15,7 +15,7 @@ func TestVisible(t *testing.T) {
 	hideRules.HighRisk = HighRiskHide
 	noArchive := rules
 	noArchive.ArchiveEnabled = false
-	base := Facts{Category: "EVENT", Mode: ModeAuto, Items: 50}
+	base := Facts{Category: "EVENT", Mode: ModeAuto, HasOpenTrend: true, HadTrend: true}
 	with := func(change func(*Facts)) Facts { facts := base; change(&facts); return facts }
 	cases := []struct {
 		name   string
@@ -24,8 +24,12 @@ func TestVisible(t *testing.T) {
 		want   Placement
 		reason string
 	}{
-		{"auto above threshold is ranked", base, rules, PlacementRanked, "rules"},
-		{"general topics rank too", with(func(f *Facts) { f.Category = "GENERAL" }), rules, PlacementRanked, "rules"},
+		{"open trend is ranked", base, rules, PlacementRanked, "rules"},
+		{"general topic with an open trend ranks too", with(func(f *Facts) { f.Category = "GENERAL" }), rules, PlacementRanked, "rules"},
+		{"topic that never trended is hidden", with(func(f *Facts) { f.HasOpenTrend = false; f.HadTrend = false }), rules, PlacementHidden, "no_trend"},
+		{"approval does not publish a topic that never trended", with(func(f *Facts) { f.HasOpenTrend = false; f.HadTrend = false; f.Mode = ModeApproved }), rules, PlacementHidden, "no_trend"},
+		{"ended trend goes to the archive", with(func(f *Facts) { f.HasOpenTrend = false }), rules, PlacementArchiveOnly, "trend_ended"},
+		{"ended trend without archive", with(func(f *Facts) { f.HasOpenTrend = false }), noArchive, PlacementHidden, "trend_ended"},
 		{"noise never shows", with(func(f *Facts) { f.Category = "NOISE"; f.Mode = ModeApproved }), rules, PlacementHidden, "noise"},
 		{"unanalyzed never shows", with(func(f *Facts) { f.Category = "UNANALYZED" }), rules, PlacementHidden, "unanalyzed"},
 		{"hidden in admin wins over approval", with(func(f *Facts) { f.Hidden = true; f.Mode = ModeApproved }), rules, PlacementHidden, "hidden_in_admin"},
@@ -35,16 +39,11 @@ func TestVisible(t *testing.T) {
 			f.Mode = ModeApproved
 			f.Domain = ptr(DomainDrama)
 			f.OpenTrendRisk = ptr("HIGH")
-			f.Items = 0
 		}), rules, PlacementRanked, "approved"},
 		{"drama always waits", with(func(f *Facts) { f.Domain = ptr(DomainDrama); f.OpenTrendRisk = ptr("LOW") }), rules, PlacementPending, "drama_review"},
 		{"high risk waits", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), rules, PlacementPending, "high_risk_review"},
 		{"high risk hidden when policy says so", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), hideRules, PlacementHidden, "high_risk_auto_hidden"},
 		{"medium risk follows rules", with(func(f *Facts) { f.OpenTrendRisk = ptr("MEDIUM") }), rules, PlacementRanked, "rules"},
-		{"exactly the threshold ranks", with(func(f *Facts) { f.Items = rules.MinItems }), rules, PlacementRanked, "rules"},
-		{"below threshold with trend goes to archive", with(func(f *Facts) { f.Items = 3; f.HadTrend = true }), rules, PlacementArchiveOnly, "below_min_items"},
-		{"below threshold without archive", with(func(f *Facts) { f.Items = 3; f.HadTrend = true }), noArchive, PlacementHidden, "below_min_items"},
-		{"below threshold without trend", with(func(f *Facts) { f.Items = 3 }), rules, PlacementHidden, "below_min_items"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,8 +61,8 @@ func TestRankHot(t *testing.T) {
 	for _, e := range entries {
 		ids = append(ids, e.TopicID)
 	}
-	if !slices.Equal(ids, []string{"b", "a", "c", "e"}) {
-		t.Fatalf("order = %v, want b a c e (ties by id, zero items dropped)", ids)
+	if !slices.Equal(ids, []string{"b", "a", "c", "e", "d"}) {
+		t.Fatalf("order = %v, want b a c e d (ties by id, a trend with zero items last)", ids)
 	}
 	if entries[0].Rank != 1 || entries[0].PreviousRank == nil || *entries[0].PreviousRank != 2 {
 		t.Fatalf("b = %+v, want rank 1 from 2", entries[0])
@@ -138,7 +137,7 @@ func TestRulesValidate(t *testing.T) {
 	if err := DefaultRules().Validate(); err != nil {
 		t.Fatalf("defaults invalid: %v", err)
 	}
-	for _, rules := range []Rules{{MinItems: -1, HighRisk: HighRiskQueue}, {MinItems: 1, HighRisk: "MAYBE"}, {MinItems: 1, HighRisk: HighRiskHide, ChannelNameMinFollowers: -5}} {
+	for _, rules := range []Rules{{HighRisk: "MAYBE"}, {HighRisk: HighRiskHide, ChannelNameMinFollowers: -5}} {
 		if err := rules.Validate(); !errors.Is(err, ErrInvalidRules) {
 			t.Errorf("Validate(%+v) = %v, want ErrInvalidRules", rules, err)
 		}
