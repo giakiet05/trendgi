@@ -58,6 +58,30 @@ export interface FeedbackListResponse {
   resolved_count: number;
 }
 
+/** One Vietnam calendar day's recorded pageviews on Trend Gì. */
+export interface DailyTrafficRow {
+  date: string;
+  month: string;
+  views: number;
+}
+
+/** Aggregated recorded pageviews for one Vietnam calendar month on Trend Gì. */
+export interface MonthlyTrafficRow {
+  month: string;
+  views: number;
+  days: number;
+}
+
+/** Live online visitors plus daily and monthly traffic breakdown for the admin dashboard. */
+export interface AdminTrafficReport {
+  online: number;
+  today_views: number;
+  month_views: number;
+  total_views: number;
+  daily: DailyTrafficRow[];
+  monthly: MonthlyTrafficRow[];
+}
+
 const base = '/api/v1/admin/publication';
 
 function nsQuery(namespace?: string | null, prefix: '?' | '&' = '?'): string {
@@ -132,4 +156,9 @@ export async function updatePublicationFeedbackStatus(id: string, status: Feedba
     method: 'POST',
     body: JSON.stringify({ status }),
   })).data;
+}
+
+/** Read live online visitors and daily/monthly pageview history for the public site. */
+export async function fetchPublicationTraffic(signal?: AbortSignal): Promise<AdminTrafficReport> {
+  return (await request<AdminTrafficReport>(`${base}/traffic`, { signal })).data;
 }

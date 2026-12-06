@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../../data/auth-api';
 import { useActiveNamespace } from '../../data/analytics-api';
-import { fetchPublicationFeedback, fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, savePublicationRules, updatePublicationFeedbackStatus, usePublicationAction, usePublicationLive,
+import { fetchPublicationFeedback, fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, fetchPublicationTraffic, savePublicationRules, updatePublicationFeedbackStatus, usePublicationAction, usePublicationLive,
   usePublicationSummary, type FeedbackCategory, type FeedbackStatus, type PublicationAction, type PublicationRow, type PublicationRules, type PublicationView } from '../../data/publication-api';
 import { sources, type Source } from '../../data/contracts';
 import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
@@ -16,14 +16,15 @@ import './public-site.css';
 /** Address of the public site the admin links to. */
 export const PUBLIC_SITE_URL = 'https://trendgi.io.vn';
 
-/** Tabs of the page: three topic tables, user feedback inbox, plus the rules form. */
-type Tab = PublicationView | 'feedback' | 'rules';
-const tabs: readonly (readonly [Tab, string])[] = [['pending', 'Pending review'], ['live', 'On the site'], ['hidden', 'Hidden'], ['feedback', 'Feedback'], ['rules', 'Rules']];
+/** Tabs of the page: three topic tables, user feedback inbox, traffic stats, plus the rules form. */
+type Tab = PublicationView | 'feedback' | 'traffic' | 'rules';
+const tabs: readonly (readonly [Tab, string])[] = [['pending', 'Pending review'], ['live', 'On the site'], ['hidden', 'Hidden'], ['feedback', 'Feedback'], ['traffic', 'Traffic'], ['rules', 'Rules']];
 const tabHints: Record<Tab, string> = {
   pending: 'Topics whose open trend is HIGH risk, and every Drama topic, stay off the public site until an admin approves them.',
   live: 'Exactly what visitors see in the public ranking, in display order. Pinned topics stay on top until unpinned.',
   hidden: 'Topics an admin kept off the public site. Restore hands them back to the publishing rules.',
   feedback: 'User feedback submitted from the public site Trend Gì. Mark items resolved or archived once handled.',
+  traffic: 'Live active visitors and daily/monthly pageview counts on Trend Gì (bots and rapid F5 refreshes excluded).',
   rules: 'Only topics that became a trend are public: open trends are ranked, ended ones stay in the archive. Approved, hidden and pinned topics keep the admin decision.',
 };
 
@@ -265,8 +266,85 @@ function FeedbackTab() {
   </>;
 }
 
+/** Live online visitors plus daily and monthly pageview breakdown for Trend Gì. */
+function TrafficTab() {
+  const t = useT();
+  const query = useQuery({
+    queryKey: ['publication', 'traffic'],
+    queryFn: ({ signal }) => fetchPublicationTraffic(signal),
+    refetchInterval: 30_000,
+  });
+  const data = query.data;
+  const maxDaily = data?.daily.reduce((m, row) => Math.max(m, row.views), 0) ?? 0;
+  return <QueryState query={query}>
+    {data && <>
+      <div className="stats-grid" style={{ marginBottom: 16 }}>
+        <Stat label="Online now" value={number(data.online)} note={t('Active in last 3 minutes')}/>
+        <Stat label="Today" value={number(data.today_views)} note={t('Deduplicated pageviews')}/>
+        <Stat label="This month" value={number(data.month_views)}/>
+        <Stat label="All-time views" value={number(data.total_views)}/>
+      </div>
+      <div className="publication-layout">
+        <Panel title="Daily views" description="Most recent 60 days (Vietnam time).">
+          {data.daily.length === 0 ? <Empty title="No traffic recorded yet" description="Pageviews from Trend Gì will appear here."/> : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t('Date')}</th>
+                    <th>{t('Distribution')}</th>
+                    <th className="numeric">{t('Views')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.daily.map(row => {
+                    const pct = maxDaily > 0 ? Math.max(2, Math.round((row.views / maxDaily) * 100)) : 0;
+                    return <tr key={row.date}>
+                      <td className="nowrap"><strong>{row.date}</strong></td>
+                      <td style={{ width: '55%' }}>
+                        <div style={{ height: 8, borderRadius: 999, background: 'var(--border-subtle)', overflow: 'hidden' }}>
+                          <div style={{ width: `${pct}%`, height: '100%', background: 'var(--primary)', borderRadius: 999 }}/>
+                        </div>
+                      </td>
+                      <td className="numeric nowrap"><strong>{number(row.views)}</strong></td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+        <Panel title="Monthly views" description="Aggregated by calendar month.">
+          {data.monthly.length === 0 ? <Empty title="No monthly data yet" description="Monthly totals accumulate automatically."/> : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t('Month')}</th>
+                    <th className="numeric">{t('Active days')}</th>
+                    <th className="numeric">{t('Views')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.monthly.map(row => (
+                    <tr key={row.month}>
+                      <td className="nowrap"><strong>{row.month}</strong></td>
+                      <td className="numeric nowrap">{number(row.days)}</td>
+                      <td className="numeric nowrap"><strong>{number(row.views)}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      </div>
+    </>}
+  </QueryState>;
+}
+
 /**
- * Public site management (ADR-0046): review queue, what visitors see, hidden topics, user feedback and publishing rules.
+ * Public site management (ADR-0046): review queue, what visitors see, hidden topics, user feedback, traffic and publishing rules.
  * Data lives on the server only, so demo mode shows a notice instead.
  */
 export function PublicSitePage() {
@@ -307,7 +385,7 @@ export function PublicSitePage() {
         </button>)}
       </div>
       <p className="tab-hint">{t(tabHints[tab])}</p>
-      {tab === 'rules' ? <RulesForm/> : tab === 'feedback' ? <FeedbackTab/> : <TopicTable key={tab} view={tab}/>}
+      {tab === 'rules' ? <RulesForm/> : tab === 'feedback' ? <FeedbackTab/> : tab === 'traffic' ? <TrafficTab/> : <TopicTable key={tab} view={tab}/>}
     </Panel>
   </>;
 }
