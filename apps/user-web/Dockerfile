@@ -17,6 +17,8 @@ RUN npm run build
 
 FROM node:22-bookworm-slim AS production
 WORKDIR /app
+# Runtime executes `node` directly; strip unused package managers (and their npm CVEs) from the production image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/lib/node_modules/corepack /usr/local/bin/corepack /opt/yarn*
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321
 COPY --from=builder /repo/apps/user-web/package.json ./
 COPY --from=builder /repo/apps/user-web/node_modules ./node_modules
