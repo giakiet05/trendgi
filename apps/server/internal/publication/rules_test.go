@@ -11,6 +11,8 @@ func ptr[T any](value T) *T { return &value }
 
 func TestVisible(t *testing.T) {
 	rules := DefaultRules()
+	queueRules := rules
+	queueRules.HighRisk = HighRiskQueue
 	hideRules := rules
 	hideRules.HighRisk = HighRiskHide
 	noArchive := rules
@@ -41,7 +43,8 @@ func TestVisible(t *testing.T) {
 			f.OpenTrendRisk = ptr("HIGH")
 		}), rules, PlacementRanked, "approved"},
 		{"drama always waits", with(func(f *Facts) { f.Domain = ptr(DomainDrama); f.OpenTrendRisk = ptr("LOW") }), rules, PlacementPending, "drama_review"},
-		{"high risk waits", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), rules, PlacementPending, "high_risk_review"},
+		{"high risk publishes by default", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), rules, PlacementRanked, "rules"},
+		{"high risk waits when policy queues", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), queueRules, PlacementPending, "high_risk_review"},
 		{"high risk hidden when policy says so", with(func(f *Facts) { f.OpenTrendRisk = ptr("HIGH") }), hideRules, PlacementHidden, "high_risk_auto_hidden"},
 		{"medium risk follows rules", with(func(f *Facts) { f.OpenTrendRisk = ptr("MEDIUM") }), rules, PlacementRanked, "rules"},
 	}

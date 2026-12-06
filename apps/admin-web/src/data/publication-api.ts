@@ -32,7 +32,7 @@ export interface PublicationSummary {
 }
 
 /** Rules that decide AUTO topics. */
-export interface PublicationRules { high_risk: 'QUEUE' | 'HIDE'; archive_enabled: boolean; channel_name_min_followers: number; updated_at?: string }
+export interface PublicationRules { high_risk: 'PUBLISH' | 'QUEUE' | 'HIDE'; archive_enabled: boolean; channel_name_min_followers: number; updated_at?: string }
 
 /** User feedback category and review status from the public site. */
 export type FeedbackCategory = 'SUGGESTION' | 'BUG' | 'CONTENT' | 'OTHER';

@@ -62,6 +62,8 @@ func (p Placement) IsPublic() bool { return p == PlacementRanked || p == Placeme
 type HighRiskPolicy string
 
 const (
+	// HighRiskPublish publishes the topic immediately like lower-risk trends.
+	HighRiskPublish HighRiskPolicy = "PUBLISH"
 	// HighRiskQueue sends the topic to the review queue.
 	HighRiskQueue HighRiskPolicy = "QUEUE"
 	// HighRiskHide keeps the topic hidden without review.
@@ -85,7 +87,7 @@ type Rules struct {
 
 // DefaultRules are used until an admin saves rules (ADR-0046, public-web-plan phase 2).
 func DefaultRules() Rules {
-	return Rules{HighRisk: HighRiskQueue, ArchiveEnabled: true, ChannelNameMinFollowers: 100_000}
+	return Rules{HighRisk: HighRiskPublish, ArchiveEnabled: true, ChannelNameMinFollowers: 100_000}
 }
 
 // Validate checks every rule is in range.
@@ -93,8 +95,8 @@ func DefaultRules() Rules {
 // @returns a wrapped ErrInvalidRules naming the first invalid field.
 func (r Rules) Validate() error {
 	switch {
-	case r.HighRisk != HighRiskQueue && r.HighRisk != HighRiskHide:
-		return fmt.Errorf("%w: high_risk must be QUEUE or HIDE", ErrInvalidRules)
+	case r.HighRisk != HighRiskPublish && r.HighRisk != HighRiskQueue && r.HighRisk != HighRiskHide:
+		return fmt.Errorf("%w: high_risk must be PUBLISH, QUEUE or HIDE", ErrInvalidRules)
 	case r.ChannelNameMinFollowers < 0:
 		return fmt.Errorf("%w: channel_name_min_followers must not be negative", ErrInvalidRules)
 	}
