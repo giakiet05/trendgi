@@ -33,17 +33,17 @@ services:
       context: ../apps/server
       dockerfile: Dockerfile.backup
 
-  dashboard:
+  admin-web:
     build:
       context: ..
-      dockerfile: apps/dashboard/Dockerfile
+      dockerfile: apps/admin-web/Dockerfile
     x-ci:
       watch: ["packages/ui/**"]
 
-  web:
+  user-web:
     build:
       context: ..
-      dockerfile: apps/web/Dockerfile
+      dockerfile: apps/user-web/Dockerfile
     x-ci:
       watch: ["packages/ui/**"]
 

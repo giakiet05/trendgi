@@ -1,0 +1,13 @@
+# Context of Dockerfile is the repository root; send only admin-web and the shared UI package.
+**
+!apps/admin-web/**
+!packages/ui/**
+apps/admin-web/node_modules
+apps/admin-web/dist
+apps/admin-web/coverage
+apps/admin-web/test-results
+apps/admin-web/playwright-report
+apps/admin-web/tsconfig.tsbuildinfo
+apps/admin-web/.env
+apps/admin-web/.env.*
+!apps/admin-web/.env.example

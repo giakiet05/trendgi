@@ -286,8 +286,8 @@ services:
     environment: *server-environment
     networks: [backend, infra]
 
-  dashboard:
-    image: ghcr.io/giakiet05/thesis-dashboard:${TAG:-main}
+  admin-web:
+    image: ghcr.io/giakiet05/thesis-admin-web:${TAG:-main}
     restart: unless-stopped
     environment:
       APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
@@ -300,8 +300,8 @@ services:
     networks: [backend]
 
   # Public site Trend Gì (ADR-0046): Astro SSR reading only `/api/public/v1` over the backend network.
-  web:
-    image: ghcr.io/giakiet05/thesis-web:${TAG:-main}
+  user-web:
+    image: ghcr.io/giakiet05/thesis-user-web:${TAG:-main}
     restart: unless-stopped
     environment:
       API_URL: http://server:8080/api/public/v1

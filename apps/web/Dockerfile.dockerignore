@@ -1,9 +1,0 @@
-# Context of Dockerfile is the repository root; send only the site and the shared UI package.
-**
-!apps/web/**
-!packages/ui/**
-apps/web/node_modules
-apps/web/dist
-apps/web/.astro
-apps/web/.env
-apps/web/.env.*
