@@ -90,6 +90,30 @@ type TrafficStats struct {
 	MonthViews int64 `json:"month_views"`
 }
 
+// DailyTrafficRow is one Vietnam calendar day's recorded pageviews.
+type DailyTrafficRow struct {
+	Date  string `json:"date" bson:"_id"`
+	Month string `json:"month" bson:"month"`
+	Views int64  `json:"views" bson:"views"`
+}
+
+// MonthlyTrafficRow aggregates recorded pageviews for one Vietnam calendar month.
+type MonthlyTrafficRow struct {
+	Month string `json:"month"`
+	Views int64  `json:"views"`
+	Days  int    `json:"days"`
+}
+
+// AdminTrafficReport bundles live online count with daily and monthly history for the Admin Dashboard.
+type AdminTrafficReport struct {
+	Online     int                 `json:"online"`
+	TodayViews int64               `json:"today_views"`
+	MonthViews int64               `json:"month_views"`
+	TotalViews int64               `json:"total_views"`
+	Daily      []DailyTrafficRow   `json:"daily"`
+	Monthly    []MonthlyTrafficRow `json:"monthly"`
+}
+
 type trafficPingRequest struct {
 	SessionID string `json:"session_id"`
 	Path      string `json:"path"`
@@ -116,6 +140,7 @@ type CommunityStore interface {
 	UpdateFeedbackStatus(ctx context.Context, id string, status FeedbackStatus, actor string, now time.Time) (FeedbackItem, error)
 	IncrementTraffic(ctx context.Context, day, month string, now time.Time) error
 	ReadTrafficTotals(ctx context.Context, day, month string) (todayViews int64, monthViews int64, err error)
+	ReadTrafficHistory(ctx context.Context, limit int64) ([]DailyTrafficRow, error)
 }
 
 // MongoCommunityStore implements CommunityStore against MongoDB.
@@ -233,6 +258,28 @@ func (s *MongoCommunityStore) ReadTrafficTotals(ctx context.Context, day, month 
 		}
 	}
 	return todayViews, monthViews, nil
+}
+
+// ReadTrafficHistory returns daily traffic rows newest first, up to limit days.
+func (s *MongoCommunityStore) ReadTrafficHistory(ctx context.Context, limit int64) ([]DailyTrafficRow, error) {
+	cursor, err := s.db.Collection(trafficCollection).Find(
+		ctx,
+		bson.M{},
+		options.Find().SetSort(bson.D{{Key: "_id", Value: -1}}).SetLimit(limit).SetProjection(bson.M{"_id": 1, "month": 1, "views": 1}),
+	)
+	if err != nil {
+		return nil, unavailable("read public traffic history", err)
+	}
+	rows := []DailyTrafficRow{}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, unavailable("decode public traffic history", err)
+	}
+	for i := range rows {
+		if rows[i].Month == "" && len(rows[i].Date) >= 7 {
+			rows[i].Month = rows[i].Date[:7]
+		}
+	}
+	return rows, nil
 }
 
 // CommunityService coordinates public feedback (with anti-spam/anti-abuse guards) and live traffic counters.
@@ -561,6 +608,47 @@ func (s *CommunityService) UpdateFeedbackStatus(ctx context.Context, id string, 
 	return s.store.UpdateFeedbackStatus(ctx, id, status, actor, s.now().UTC())
 }
 
+// AdminTraffic returns live online count alongside daily and monthly view totals for the admin dashboard.
+func (s *CommunityService) AdminTraffic(ctx context.Context) (AdminTrafficReport, error) {
+	live, err := s.Stats(ctx)
+	if err != nil {
+		return AdminTrafficReport{}, err
+	}
+	report := AdminTrafficReport{
+		Online:     live.Online,
+		TodayViews: live.TodayViews,
+		MonthViews: live.MonthViews,
+		Daily:      []DailyTrafficRow{},
+		Monthly:    []MonthlyTrafficRow{},
+	}
+	if s.store == nil {
+		return report, nil
+	}
+	rows, err := s.store.ReadTrafficHistory(ctx, 365)
+	if err != nil {
+		return AdminTrafficReport{}, err
+	}
+	monthIdx := map[string]int{}
+	for _, row := range rows {
+		report.TotalViews += row.Views
+		if len(report.Daily) < 60 {
+			report.Daily = append(report.Daily, row)
+		}
+		month := row.Month
+		if month == "" && len(row.Date) >= 7 {
+			month = row.Date[:7]
+		}
+		if idx, ok := monthIdx[month]; ok {
+			report.Monthly[idx].Views += row.Views
+			report.Monthly[idx].Days++
+		} else {
+			monthIdx[month] = len(report.Monthly)
+			report.Monthly = append(report.Monthly, MonthlyTrafficRow{Month: month, Views: row.Views, Days: 1})
+		}
+	}
+	return report, nil
+}
+
 // SetCommunity attaches the optional CommunityService (feedback & traffic) to the publication handler.
 func (h *Handler) SetCommunity(community *CommunityService) {
 	h.community = community
@@ -672,4 +760,18 @@ func (h *Handler) adminUpdateFeedbackStatus(c *gin.Context) {
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusOK, updated)
+}
+
+// adminTraffic serves GET /api/v1/admin/publication/traffic.
+func (h *Handler) adminTraffic(c *gin.Context) {
+	if h.community == nil {
+		httpserver.WriteSuccess(c, http.StatusOK, AdminTrafficReport{Daily: []DailyTrafficRow{}, Monthly: []MonthlyTrafficRow{}})
+		return
+	}
+	report, err := h.community.AdminTraffic(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, report)
 }
