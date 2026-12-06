@@ -141,7 +141,8 @@ class FakeAnalyzer:
         return AnalyzerResult("OK", f"Chủ đề {topic.keywords[0][0]}", "Tóm tắt.", None, coherence,
                               Judgement("OK", "EVENT", 0.8, {"EVENT": 0.8}), {"input_tokens": 10, "cached_tokens": 0,
                                                                                  "output_tokens": 5, "reasoning_tokens": 0},
-                              (SHARED_QUERY, CRAWLED_QUERY, f"chủ đề {topic.topic_id}"))
+                              (SHARED_QUERY, CRAWLED_QUERY, f"chủ đề {topic.topic_id}"),
+                              domain=Judgement("OK", "NEWS", 0.9, {"NEWS": 0.9, "OTHER": 0.1}))
 
 
 class FakeTrendAnalyzer:
@@ -383,6 +384,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual((cached_trends["trends_analyzed"], cached_trends["llm_cache_hits"], cached_trends["llm_input_tokens"]), (1, 1, 0))
         self.assertEqual((len(self.analyzer.calls), len(self.trend_analyzer.calls)), calls_before)
         self.assertEqual(self.db[TOPICS].find_one({"_id": gold})["analysis"]["scope"], "EVENT")
+        self.assertEqual(self.db[TOPICS].find_one({"_id": gold})["analysis"]["domain"], "NEWS", "the domain answer is stored (ADR-0047)")
         self.assertEqual(self.db[TRENDS].find_one({"_id": gold_trend["_id"]})["analysis"]["risk"], "MEDIUM")
 
         # Retrying the same run reuses vectors and reproduces topics, assignments and observations. A junk-flagged
