@@ -464,6 +464,9 @@ type ProcessingParameters struct {
 	BurstWindowHours *int64 `bson:"burst_window_hours,omitempty" json:"burst_window_hours,omitempty"`
 	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
 	KeywordReviewMode string `bson:"keyword_review_mode,omitempty" json:"keyword_review_mode,omitempty"`
+	// SourceMaxShare caps one platform's share of a run's selected documents (ADR-0045); 1 keeps every document
+	// and nil leaves the worker default (no cap).
+	SourceMaxShare *float64 `bson:"source_max_share,omitempty" json:"source_max_share,omitempty"`
 	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
 	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
 	Score             ScoreParameters     `bson:"score" json:"score"`

@@ -52,6 +52,9 @@ type ProcessingConfig struct {
 	TopicGuardTrendMinItems *int64
 	// TopicGuardDropRemnantBelow drops unmoved remnants of a guarded cluster below this count to outliers (ADR-0042).
 	TopicGuardDropRemnantBelow *int64
+	// SourceMaxShare seeds the per-source share cap of SELECT_DOCUMENTS (ADR-0045); nil leaves the worker
+	// default (no cap). Later changes are made in the dashboard form.
+	SourceMaxShare *float64
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
@@ -284,6 +287,14 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			p.fail(fmt.Errorf("PROCESSING_BURST_ALPHA must be a number in (0, 1]: %q", raw))
 		} else {
 			cfg.BurstAlpha = &value
+		}
+	}
+	if raw := valueOrDefault(lookup, "PROCESSING_SOURCE_MAX_SHARE", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value < 0.2 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_SOURCE_MAX_SHARE must be a number in [0.2, 1]: %q", raw))
+		} else {
+			cfg.SourceMaxShare = &value
 		}
 	}
 	if raw := valueOrDefault(lookup, "PROCESSING_BURST_WINDOW_HOURS", ""); raw != "" {

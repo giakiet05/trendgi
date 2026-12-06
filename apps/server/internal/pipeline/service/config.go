@@ -82,6 +82,9 @@ func withEnvironment(stored, env model.ProcessingParameters) model.ProcessingPar
 	if stored.TopicGuardDropRemnantBelow == nil {
 		stored.TopicGuardDropRemnantBelow = env.TopicGuardDropRemnantBelow
 	}
+	if stored.SourceMaxShare == nil {
+		stored.SourceMaxShare = env.SourceMaxShare
+	}
 	return stored
 }
 
