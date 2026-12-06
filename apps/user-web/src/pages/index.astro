@@ -9,7 +9,8 @@ import SourceShares from '../components/SourceShares.astro';
 import ErrorState from '../components/ErrorState.astro';
 import type { Ranking, SourceStats } from '../lib/api.ts';
 import { topicPath } from '../lib/routes.ts';
-import { api, domainsEnabled, log, readDevNamespace } from '../lib/server.ts';
+import { homeJsonLd } from '../lib/seo.ts';
+import { api, domainsEnabled, log, readDevNamespace, siteOrigin } from '../lib/server.ts';
 import { domainName, domains, formatCompact, formatDateTime, formatLongDate, statusLabels, statusTones } from '../lib/text.ts';
 
 const namespace = readDevNamespace(Astro.cookies);
@@ -44,7 +45,7 @@ const clientMetrics = allEntries.map(e => ({
   interactions: (e.engagement?.posts_with_metrics ?? 0) > 0 && e.engagement?.interactions_total != null ? e.engagement.interactions_total : null,
 }));
 ---
-<Base path="/" current="home">
+<Base path="/" current="home" jsonLd={homeJsonLd(siteOrigin)}>
   <section class="wrap hero">
     <p class="eyebrow">{updated ? `${formatLongDate(updated)} · cập nhật ${formatDateTime(updated).split(',')[0]}` : 'Xu hướng mạng xã hội Việt Nam'}</p>
     <h1>Mạng xã hội Việt Nam đang bàn tán gì hôm nay?</h1>

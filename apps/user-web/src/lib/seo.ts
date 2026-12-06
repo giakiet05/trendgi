@@ -7,7 +7,7 @@ import { clip } from './text.ts';
 export const siteName = 'Trend Gì';
 
 /** Tagline used on the home page and as the default description. */
-export const tagline = 'Cập nhật liên tục các chủ đề nổi bật, diễn biến mới nhất và góc nhìn phân tích từ mạng xã hội & báo chí Việt Nam.';
+export const tagline = 'Trend Việt Nam hôm nay có gì hot? Cập nhật liên tục các chủ đề nổi bật, diễn biến mới nhất và góc nhìn phân tích từ mạng xã hội & báo chí.';
 
 /** "<page> - Trend Gì", or the brand alone. */
 export function pageTitle(title?: string): string {
@@ -55,5 +55,36 @@ export function topicJsonLd(origin: string, topic: TopicPage): string {
     ] },
   ];
   // "<" is escaped so a name containing "</script>" cannot end the tag.
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
+}
+
+/**
+ * JSON-LD for the home page: WebSite (with SearchAction & alternateName) and Organization
+ * so Google displays "Trend Gì" as the site name in search results.
+ * @param origin Site origin without trailing slash, for example "https://trendgi.io.vn".
+ * @returns A JSON string safe to embed in a script tag.
+ */
+export function homeJsonLd(origin: string): string {
+  const graph = [
+    {
+      '@type': 'WebSite',
+      name: siteName,
+      alternateName: ['TrendGi', 'Trend Gì Việt Nam', 'Trend Việt Nam'],
+      url: origin,
+      inLanguage: 'vi-VN',
+      description: tagline,
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${origin}/luu-tru?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+    {
+      '@type': 'Organization',
+      name: siteName,
+      url: origin,
+      logo: `${origin}/og-image.png`,
+    },
+  ];
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
 }
