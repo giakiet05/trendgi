@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
 import { changedValues, selectionValue } from '../../data/config-api';
 import type { ConfigField, ProcessingConfig } from '../../data/contracts';
-import { ConfigInput, overrideValues, ProcessingConfigPage } from './config';
+import { ConfigInput, fieldVisible, overrideValues, ProcessingConfigPage } from './config';
 
 const fields: ConfigField[] = [
   { key: 'min_cluster_size', group: 'clustering', label: 'Minimum cluster size', description: 'HDBSCAN', kind: 'integer', min: 2, max: 5000 },
@@ -170,6 +170,43 @@ describe('configuration page', () => {
     await act(async () => { await router.navigate('/admin/processing'); });
     fireEvent.click(await screen.findByRole('button', { name: 'Leave and discard' }));
     await screen.findByText('runs page');
+  });
+
+  it('shows the fields of the method chosen on the form and keeps hidden values when saving', async () => {
+    const methodFields: ConfigField[] = [
+      { key: 'clustering_method', group: 'clustering', label: 'Clustering method', description: '', kind: 'enum', options: ['hdbscan', 'valley_carve'] },
+      { ...fields[0], visible_when: { clustering_method: 'hdbscan' } },
+      { key: 'seed', group: 'clustering', label: 'Random seed', description: '', kind: 'integer', min: 0, max: 100 },
+      { key: 'valley_carve.min_topic_size', group: 'clustering', subgroup: 'valley_gates', label: 'Minimum topic size', description: '', kind: 'integer', min: 2, max: 5000, visible_when: { clustering_method: 'valley_carve' } },
+      { key: 'valley_carve.k', group: 'clustering', subgroup: 'valley_graph', label: 'Neighbours per post', description: '', kind: 'integer', min: 2, max: 200, visible_when: { clustering_method: 'valley_carve' } },
+      fields[1],
+    ];
+    const calls = backend({ ...config, fields: methodFields, values: { ...config.values, clustering_method: 'valley_carve', seed: 42, 'valley_carve.min_topic_size': 18, 'valley_carve.k': 20 } });
+    mount();
+    const gate = await screen.findByLabelText(/Minimum topic size/);
+    expect(screen.queryByLabelText(/Minimum cluster size/)).toBeNull();
+    expect(screen.getByLabelText(/Random seed/)).toBeTruthy();
+    expect(screen.getByText('valley_carve · Cluster gates').closest('details')).toHaveAttribute('open');
+    expect(screen.getByText('valley_carve · Graph').closest('details')).not.toHaveAttribute('open');
+    fireEvent.change(gate, { target: { value: '50' } });
+    fireEvent.change(screen.getByLabelText(/Clustering method/), { target: { value: 'hdbscan' } });
+    expect(screen.queryByLabelText(/Minimum topic size/)).toBeNull();
+    expect(screen.queryByText('valley_carve · Cluster gates')).toBeNull();
+    const size = screen.getByLabelText(/Minimum cluster size/);
+    expect(size).toHaveValue(100);
+    fireEvent.change(screen.getByLabelText(/Clustering method/), { target: { value: 'valley_carve' } });
+    expect(screen.getByLabelText(/Minimum topic size/)).toHaveValue(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Save as revision 4' }));
+    await waitFor(() => expect(calls.some(call => call.method === 'PUT')).toBe(true));
+    expect(calls.find(call => call.method === 'PUT')!.body).toEqual({ expected_revision: 3, changes: { 'valley_carve.min_topic_size': 50 }, note: '' });
+  });
+
+  it('decides visibility from the current form values', () => {
+    const field: ConfigField = { key: 'valley_carve.k', group: 'clustering', label: 'k', description: '', kind: 'integer', visible_when: { clustering_method: 'valley_carve' } };
+    expect(fieldVisible(field, { clustering_method: 'valley_carve' })).toBe(true);
+    expect(fieldVisible(field, { clustering_method: 'hdbscan' })).toBe(false);
+    expect(fieldVisible(field, {})).toBe(false);
+    expect(fieldVisible(fields[0], {})).toBe(true);
   });
 
   it('explains that demo mode has no server configuration', async () => {

@@ -15,11 +15,32 @@ export const configGroups: { id: ConfigField['group']; title: string; descriptio
   { id: 'data', title: 'Data selection', description: 'Which sources and discovery paths contribute to topics and trends.' },
   { id: 'keywords', title: 'Keyword proposals', description: 'How new keyword proposals are reviewed. Expiry and caps live in the policy on the Proposals page (ADR-0033, ADR-0034).' },
   { id: 'embedding', title: 'Embedding', description: 'Encoder profile of new runs. A different profile encodes the cluster window again, and existing topics are only continued after rekey-topics moves them to it.' },
-  { id: 'clustering', title: 'Clustering', description: 'Which documents are clustered and how HDBSCAN/UMAP group them.' },
+  { id: 'clustering', title: 'Clustering', description: 'Which documents are clustered and how the chosen method groups them. The fields follow the clustering method; the other method keeps its saved values.' },
   { id: 'matching', title: 'Topic matching', description: 'How new clusters continue existing topics (ADR-0018).' },
   { id: 'detection', title: 'Trend detection', description: 'When a topic opens a trend (seasonal z-score and scope gate).' },
   { id: 'lifecycle', title: 'Trend lifecycle', description: 'How an open trend moves between states and waves (ADR-0019).' },
 ];
+
+/** Collapsible sections inside a group (valley_carve parameters, plan v0.9.7 section 3.4), in display order. */
+export const configSubgroups: { id: string; title: string; open: boolean }[] = [
+  { id: 'valley_graph', title: 'valley_carve · Graph', open: false },
+  { id: 'valley_tfidf', title: 'valley_carve · TF-IDF', open: false },
+  { id: 'valley_coarse', title: 'valley_carve · Stage 1: coarse communities', open: true },
+  { id: 'valley_carve', title: 'valley_carve · Stage 2: carving events', open: true },
+  { id: 'valley_gates', title: 'valley_carve · Cluster gates', open: true },
+  { id: 'valley_fragment', title: 'valley_carve · Same-story fragments', open: false },
+];
+
+/**
+ * Tell whether the form shows a field for the values currently in the form, saved or not (ADR-0048).
+ *
+ * @param field Field description with its optional `visible_when` conditions.
+ * @param draft Current form values as typed, keyed by field key.
+ * @returns True when every condition holds or the field has none.
+ */
+export function fieldVisible(field: ConfigField, draft: Record<string, string>): boolean {
+  return Object.entries(field.visible_when ?? {}).every(([key, value]) => draft[key] === value);
+}
 
 /** Text shown in an input for a stored value. */
 function asText(value: ConfigValue | null | undefined): string { return value === null || value === undefined ? '' : Array.isArray(value) ? JSON.stringify(value) : String(value); }
@@ -86,9 +107,18 @@ function ConfigForm({ config }: { config: ProcessingConfig }) {
     <Panel title={t('Revision {rev}', { rev: config.revision })} description={`${t('Last changed {time}', { time: date(config.updated_at) })}${config.note ? ` · “${config.note}”` : ''}. ${t('The server checks the revision, so a change made elsewhere meanwhile is not overwritten.')}`}>
       <p className="muted">{t('LLM settings stay in the Processor environment. Embedding profiles are listed in trend_contracts/embedding_profiles.json; vectors of every profile stay cached, so switching back costs nothing.')}</p>
     </Panel>
-    {configGroups.map(group => <Panel key={group.id} title={group.title} description={group.description}>
-      <div className="form-grid">{config.fields.filter(f => f.group === group.id).map(f => <ConfigInput key={f.key} field={f} value={draft[f.key] ?? ''} onChange={value => setDraft({ ...draft, [f.key]: value })}/>)}</div>
-    </Panel>)}
+    {configGroups.map(group => {
+      // Hidden fields stay in the draft, so switching the method back shows (and saves) the values unchanged.
+      const shown = config.fields.filter(f => f.group === group.id && fieldVisible(f, draft));
+      const input = (f: ConfigField) => <ConfigInput key={f.key} field={f} value={draft[f.key] ?? ''} onChange={value => setDraft({ ...draft, [f.key]: value })}/>;
+      return <Panel key={group.id} title={group.title} description={group.description}>
+        <div className="form-grid">{shown.filter(f => !f.subgroup).map(input)}</div>
+        {configSubgroups.filter(sub => shown.some(f => f.subgroup === sub.id)).map(sub => <details key={sub.id} className="config-subgroup" open={sub.open}>
+          <summary>{t(sub.title)}</summary>
+          <div className="form-grid">{shown.filter(f => f.subgroup === sub.id).map(input)}</div>
+        </details>)}
+      </Panel>;
+    })}
     <ConfigHistory/>
     {dirty && <div className="save-bar" role="region" aria-label={t('Unsaved changes')}>
       <div className="save-bar-main">

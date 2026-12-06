@@ -214,7 +214,11 @@ export interface RunLogPage { items: RunLogEntry[]; next: string }
 /** Filters of the run log endpoints. */
 export interface RunLogQuery { after?: string; step?: string; target?: string; level?: 'WARNING' | 'ERROR'; limit?: number }
 /** One editable processing parameter with its accepted range (v0.5 round 2). */
-export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[] }
+/**
+ * One editable processing parameter. `visible_when` maps other keys to the value they must hold for the form to
+ * show this field (ADR-0048); `subgroup` names a collapsible section inside the group.
+ */
+export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; subgroup?: string; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
 /** A typed editable processing parameter, including a nonempty source selection. */
 export type ConfigValue = number | string | string[];
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
