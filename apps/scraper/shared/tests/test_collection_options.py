@@ -26,7 +26,7 @@ class CollectionOptionTests(unittest.TestCase):
         """Read existing env flags without adding transcript capability to Threads."""
 
         with patch.dict(os.environ, {'MEDIA_ARCHIVE_ENABLED': 'false', 'YOUTUBE_TRANSCRIPT_ENABLED': 'false'}, clear=True):
-            self.assertEqual(collection_defaults(Source.YOUTUBE), {'download_images': False, 'fetch_transcript': False})
+            self.assertEqual(collection_defaults(Source.YOUTUBE), {'download_images': False, 'fetch_transcript': False, 'fetch_comments': False})
             self.assertEqual(collection_defaults(Source.THREADS), {'download_images': False})
         with patch.dict(os.environ, {'MEDIA_ARCHIVE_ENABLED': 'invalid'}, clear=True), self.assertRaises(ValueError):
             collection_defaults(Source.TIKTOK)

@@ -76,8 +76,12 @@ export interface TopicAnalysis { name: string | null; summary: string | null; ke
 export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
 export interface TopicHidden { reason: HideReason; note: string; at: string }
+/** Per-platform observed engagement totals; views and interactions are null (never 0) when a platform reports none (plan v0.9.8 3.1). */
+export interface SourceEngagement { posts: number; posts_with_metrics: number; views: number | null; interactions: number | null }
+/** Precomputed engagement summary for a topic or trend episode (plan v0.9.8 3.1). */
+export interface EngagementSummary { views_total: number | null; interactions_total: number | null; posts_total: number; posts_with_metrics: number; by_source: Partial<Record<Source, SourceEngagement>>; top_item_ids: string[] }
 /** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; domain_override?: TopicDomainOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; absorbed_into?: TopicAbsorbed | null; joined_clusters?: number; embedding_model?: string | null }
+export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; domain_override?: TopicDomainOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; absorbed_into?: TopicAbsorbed | null; joined_clusters?: number; embedding_model?: string | null; engagement?: EngagementSummary | null }
 /** Link from a duplicate topic to the topic its posts moved into when no run continued it (plan v0.9.1 3.7, ADR-0044). */
 export interface TopicAbsorbed { topic_id: string; run_id: string; share: number }
 /** Topic lifecycle (plan v0.7 section 3.1): ACTIVE seen in the last day, DORMANT up to eight days, ARCHIVED older. */
@@ -87,7 +91,9 @@ export interface TrendObservation { at: string; status: TrendStatus; detection?:
 /** TrendScore 0-100 of docs/trend.md section 12 with its 0-1 components (plan v0.8 3.5); null where not computable. */
 /** Activity of a whole trend episode, from the window that opened it to the latest evaluation (01/12/2026). */
 export interface TrendEpisode { items: number; sources: Partial<Record<Item['source'], number>>; channels: number }
-export interface TrendScore { score: number | null; burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
+/** TrendScore component weights used during evaluation (plan v0.9.8 3.3). */
+export interface ScoreWeights { burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
+export interface TrendScore { score: number | null; burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null; weights?: ScoreWeights | null }
 /** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
 export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
 /** Decisions API verdict on whether a trend's evidence still matches its locked story (ADR-0039). */
@@ -136,7 +142,9 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null; story_events?: StoryEvent[] }
+/** One anonymized top comment sampled from a trend's evidence posts (plan v0.9.8 3.9, no author identity). */
+export interface TrendComment { id: string; item_id: string; source: Source; text: string; likes: number | null; published_at: string | null; url: string }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null; story_events?: StoryEvent[]; engagement?: EngagementSummary | null; top_comments?: TrendComment[] }
 /** One development of a trend's story, recorded once by the analysis that first saw it (plan v0.9.1 3.18); `date` is YYYY-MM-DD or null. */
 export interface StoryEvent { date: string | null; text: string; first_seen_run_id: string; first_seen_at: string }
 /** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */

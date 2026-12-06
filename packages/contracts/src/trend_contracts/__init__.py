@@ -4,6 +4,8 @@ from trend_contracts.contracts import (
     RAW_POST_SCHEMA_VERSION,
     SOURCE_HEALTH_SCHEMA_VERSION,
     Author,
+    CommentItem,
+    CommentSample,
     Content,
     ContentType,
     Discovery,
@@ -23,6 +25,8 @@ from trend_contracts.topics import RAW_TOPIC_BY_SOURCE, RAW_TOPICS, SOURCE_HEALT
 
 __all__ = [
     "Author",
+    "CommentItem",
+    "CommentSample",
     "Content",
     "ContentType",
     "Transcript",

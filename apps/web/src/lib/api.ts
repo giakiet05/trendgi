@@ -25,10 +25,13 @@ export interface Evidence { title: string | null; source: string; channel: strin
 /** Link to another topic. */
 export interface TopicLink { short_id: string; slug: string; name: string }
 
+/** One anonymized top comment sampled from a topic's posts (plan v0.9.8 3.9, no author identity). */
+export interface PublicComment { text: string; source: string; likes: number | null; published_at: string | null; url: string }
+
 /** A topic page. */
 export interface TopicPage extends TopicCard {
   created_at: string; key_events: string[]; entities: string[]; sentiment: string | null; waves: Wave[];
-  volume: { at: string; items: number }[]; evidence: Evidence[]; related: TopicLink[]; redirect_to: TopicLink | null;
+  volume: { at: string; items: number }[]; evidence: Evidence[]; comments?: PublicComment[]; related: TopicLink[]; redirect_to: TopicLink | null;
 }
 
 /** A page of topic cards. */

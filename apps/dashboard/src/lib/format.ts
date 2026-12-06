@@ -3,6 +3,17 @@ export function number(value: number | null | undefined): string {
   return value == null ? 'Not available' : new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(value);
 }
 
+/**
+ * Format large counts compactly for tables and summary cards (e.g. 12.4K, 1.5M), returning an em dash when null.
+ * @param value Observed count, or null/undefined when not reported.
+ * @returns Compact formatted count or em dash.
+ */
+export function compactNumber(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  if (Math.abs(value) < 1000) return new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+}
+
 /** Display a UTC timestamp in the chosen IANA timezone, preserving absence. */
 export function date(value: string | null | undefined): string {
   if (!value || Number.isNaN(Date.parse(value))) return 'Not available';

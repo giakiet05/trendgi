@@ -17,6 +17,7 @@ import { AnalysisHistory } from './analysis-history';
 import { TopicScraperKeywords } from '../scrapers/topic-keywords';
 import { TopicPublicationPanel } from '../public-site/page';
 import { DomainBadge, DomainReview, matchesDomain } from '../analytics/domains';
+import { EngagementPanel } from '../analytics/engagement';
 
 /** Status filter of the Topics tab: the status of the topic's open trend, or `NONE` for topics that are not trending. */
 const topicTrendOptions: SortOptions = [['', 'All topics'], ...openTrendStatuses.map(status => [status, `Trend: ${statusNames[status]}`] as const), ['NONE', 'Not trending']];
@@ -371,6 +372,7 @@ export function TopicDetailPage() {
       <Panel title="Source mix" description="Posts of this topic per platform."><SourceChart counts={topic.sources}/></Panel>
       <DetectionPanel detection={latest?.detection} checkedAt={latest?.at} fallback={latest ? { status: latest.status, items: latest.items, note: latest.coverage } : undefined}/>
     </div>
+    <EngagementPanel engagement={topic.engagement} items={data.items} scope="topic"/>
     <TopicScraperKeywords topicId={topic.id}/>
     <Panel title="Trend episodes"><TrendTable trends={data.trends.filter(t => t.topic_id === topic.id)} topics={[topic]} compact empty={{ title: 'No trend episodes', description: 'This topic has not been detected as trending.' }}/></Panel>
     <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(topic.representative_ids)}/></Panel>

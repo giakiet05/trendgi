@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 from pymongo.collection import Collection
 from pymongo.errors import BulkWriteError
@@ -170,6 +171,61 @@ def channel_signatures(collection: Collection, item_ids: Sequence[str]) -> dict[
 INTERACTION_FIELDS = ("likes", "comments", "shares", "reposts", "quotes", "saves")
 
 
+@dataclass(frozen=True)
+class ItemMetrics:
+    """Latest observed engagement totals for one content item (plan v0.9.8 3.1).
+
+    Attributes:
+        interactions: Sum of likes, comments, shares, reposts, quotes and saves; None when unreported.
+        views: View count; None when unreported.
+    """
+
+    interactions: float | None = None
+    views: int | None = None
+
+
+def latest_metrics(collection: Collection, item_ids: Sequence[str]) -> dict[str, ItemMetrics]:
+    """Return the latest observed interactions and views per content item (plan v0.8 3.5, v0.9.8 3.1).
+
+    Interactions are likes + comments + shares + reposts + quotes + saves; fields a source does not report are
+    skipped. Views are tracked separately so total interactions never include views. Items without any reported
+    metrics (News, failed reads) are omitted.
+
+    Args:
+        collection: `item_observations`.
+        item_ids: Items to look up.
+
+    Returns:
+        Latest `ItemMetrics` per content item ID; items without metrics are absent.
+    """
+
+    latest_int: dict[str, tuple[str, float]] = {}
+    latest_views: dict[str, tuple[str, int]] = {}
+    for offset in range(0, len(item_ids), 1000):
+        cursor = collection.find({"content_item_id": {"$in": list(item_ids[offset:offset + 1000])}, "metrics": {"$ne": None}},
+                                 projection={"content_item_id": 1, "collected_at": 1, "metrics": 1})
+        for row in cursor:
+            metrics = row["metrics"]
+            stamp = str(row.get("collected_at"))
+            item = row["content_item_id"]
+            values = [metrics.get(name) for name in INTERACTION_FIELDS]
+            values = [value for value in values if isinstance(value, int | float) and not isinstance(value, bool)]
+            if values and (item not in latest_int or stamp > latest_int[item][0]):
+                latest_int[item] = (stamp, float(sum(values)))
+            views = metrics.get("views")
+            if isinstance(views, int | float) and not isinstance(views, bool):
+                if item not in latest_views or stamp > latest_views[item][0]:
+                    latest_views[item] = (stamp, int(views))
+    all_items = set(latest_int) | set(latest_views)
+    return {
+        item: ItemMetrics(
+            interactions=latest_int[item][1] if item in latest_int else None,
+            views=latest_views[item][1] if item in latest_views else None,
+        )
+        for item in all_items
+    }
+
+
 def latest_interactions(collection: Collection, item_ids: Sequence[str]) -> dict[str, float]:
     """Return the interactions of each item's latest observation that reported metrics (plan v0.8 3.5).
 
@@ -184,17 +240,8 @@ def latest_interactions(collection: Collection, item_ids: Sequence[str]) -> dict
         Interactions per item; items without metrics (News, failed reads) are absent.
     """
 
-    latest: dict[str, tuple[str, float]] = {}
-    for offset in range(0, len(item_ids), 1000):
-        cursor = collection.find({"content_item_id": {"$in": list(item_ids[offset:offset + 1000])}, "metrics": {"$ne": None}},
-                                 projection={"content_item_id": 1, "collected_at": 1, "metrics": 1})
-        for row in cursor:
-            values = [row["metrics"].get(name) for name in INTERACTION_FIELDS]
-            values = [value for value in values if isinstance(value, int | float)]
-            if not values:
-                continue
-            stamp = str(row.get("collected_at"))
-            item = row["content_item_id"]
-            if item not in latest or stamp > latest[item][0]:
-                latest[item] = (stamp, float(sum(values)))
-    return {item: value for item, (_, value) in latest.items()}
+    return {
+        item: metrics.interactions
+        for item, metrics in latest_metrics(collection, item_ids).items()
+        if metrics.interactions is not None
+    }

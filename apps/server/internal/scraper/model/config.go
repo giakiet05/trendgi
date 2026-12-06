@@ -19,6 +19,9 @@ type RuntimeOverrides struct {
 	SeedItemLimit         *int     `bson:"seed_item_limit,omitempty"`
 	DownloadImages        *bool    `bson:"download_images,omitempty"`
 	FetchTranscript       *bool    `bson:"fetch_transcript,omitempty"`
+	FetchComments         *bool    `bson:"fetch_comments,omitempty"`
+	CommentsPerTarget     *int     `bson:"comments_per_target,omitempty"`
+	CommentsPerPost       *int     `bson:"comments_per_post,omitempty"`
 	KeywordItemLimit      *int     `bson:"keyword_item_limit,omitempty"`
 	SeedTimeoutSeconds    *float64 `bson:"seed_timeout_seconds,omitempty"`
 	KeywordTimeoutSeconds *float64 `bson:"keyword_timeout_seconds,omitempty"`

@@ -141,6 +141,9 @@ type Topic struct {
 	// EmbeddingModel is the readable `model@revision` whose vectors the topic's centroid uses (plan v0.8 3.18);
 	// null for topics created before v0.8 until backfill-embedding-model runs.
 	EmbeddingModel *string `json:"embedding_model"`
+	// Engagement aggregates views, interactions, per-platform breakdown and top posts (plan v0.9.8 3.1);
+	// null until the processor evaluates the topic with v0.9.8+.
+	Engagement *EngagementSummary `json:"engagement"`
 }
 
 // TopicAbsorbed links a duplicate topic to the topic its items moved into (plan v0.9.1 3.7, ADR-0044).
@@ -302,6 +305,23 @@ type Trend struct {
 	TopicAtOpen *TopicAtOpen `json:"topic_at_open"`
 	// StoryEvents is the trend's merged development timeline, oldest first (plan v0.9.1 3.18); empty on older trends.
 	StoryEvents []StoryEvent `json:"story_events"`
+	// Engagement aggregates views, interactions, per-platform breakdown and top posts of the episode (plan v0.9.8 3.1);
+	// null on trends evaluated before v0.9.8.
+	Engagement *EngagementSummary `json:"engagement"`
+	// TopComments lists up to 10 anonymized top comments from the trend's evidence posts (plan v0.9.8 3.9).
+	TopComments []TrendComment `json:"top_comments"`
+}
+
+// TrendComment is one anonymized top comment sampled from a trend's evidence posts (plan v0.9.8 3.9).
+// Author identity is never exposed.
+type TrendComment struct {
+	ID          string  `json:"id"`
+	ItemID      string  `json:"item_id"`
+	Source      string  `json:"source"`
+	Text        string  `json:"text"`
+	Likes       *int64  `json:"likes"`
+	PublishedAt *string `json:"published_at"`
+	URL         string  `json:"url"`
 }
 
 // StoryEvent is one development of a trend's story, recorded once by the analysis that first saw it.
@@ -351,14 +371,44 @@ type TrendObservation struct {
 	Score *TrendScore `json:"score"`
 }
 
-// TrendScore is the 0-100 ranking score of docs/trend.md section 12 and its components (each 0-1 or null).
-type TrendScore struct {
-	Score      *float64 `json:"score" bson:"score"`
+// ScoreWeights records the component weights used when computing a TrendScore (plan v0.9.8 3.3).
+type ScoreWeights struct {
 	Burst      *float64 `json:"burst" bson:"burst"`
 	Velocity   *float64 `json:"velocity" bson:"velocity"`
 	Spread     *float64 `json:"spread" bson:"spread"`
 	Coverage   *float64 `json:"coverage" bson:"coverage"`
 	Engagement *float64 `json:"engagement" bson:"engagement"`
+}
+
+// TrendScore is the 0-100 ranking score of docs/trend.md section 12 and its components (each 0-1 or null).
+type TrendScore struct {
+	Score      *float64      `json:"score" bson:"score"`
+	Burst      *float64      `json:"burst" bson:"burst"`
+	Velocity   *float64      `json:"velocity" bson:"velocity"`
+	Spread     *float64      `json:"spread" bson:"spread"`
+	Coverage   *float64      `json:"coverage" bson:"coverage"`
+	Engagement *float64      `json:"engagement" bson:"engagement"`
+	Weights    *ScoreWeights `json:"weights,omitempty" bson:"weights"`
+}
+
+// SourceEngagement aggregates post counts and observed engagement metrics for one platform (plan v0.9.8 3.1).
+// Views and Interactions are nil (never 0) when a platform reports no such metrics (e.g. News).
+type SourceEngagement struct {
+	Posts            int64  `json:"posts" bson:"posts"`
+	PostsWithMetrics int64  `json:"posts_with_metrics" bson:"posts_with_metrics"`
+	Views            *int64 `json:"views" bson:"views"`
+	Interactions     *int64 `json:"interactions" bson:"interactions"`
+}
+
+// EngagementSummary aggregates observed views, interactions, per-platform breakdown and top posts
+// for a topic or trend episode (plan v0.9.8 3.1).
+type EngagementSummary struct {
+	ViewsTotal        *int64                      `json:"views_total"`
+	InteractionsTotal *int64                      `json:"interactions_total"`
+	PostsTotal        int64                       `json:"posts_total"`
+	PostsWithMetrics  int64                       `json:"posts_with_metrics"`
+	BySource          map[string]SourceEngagement `json:"by_source"`
+	TopItemIDs        []string                    `json:"top_item_ids"`
 }
 
 // TrendEpisode is the activity of a whole trend episode, from the window that opened it to the latest evaluation.

@@ -65,6 +65,9 @@ type optionsPayload struct {
 	SeedItemLimit         *int     `json:"seed_item_limit,omitempty"`
 	DownloadImages        *bool    `json:"download_images,omitempty"`
 	FetchTranscript       *bool    `json:"fetch_transcript,omitempty"`
+	FetchComments         *bool    `json:"fetch_comments,omitempty"`
+	CommentsPerTarget     *int     `json:"comments_per_target,omitempty"`
+	CommentsPerPost       *int     `json:"comments_per_post,omitempty"`
 	KeywordItemLimit      *int     `json:"keyword_item_limit,omitempty"`
 	SeedTimeoutSeconds    *float64 `json:"seed_timeout_seconds,omitempty"`
 	KeywordTimeoutSeconds *float64 `json:"keyword_timeout_seconds,omitempty"`
@@ -98,6 +101,9 @@ func (c *Client) Submit(ctx context.Context, source model.Source, commandID stri
 		payload.Options = &optionsPayload{SeedItemLimit: v.SeedItemLimit, KeywordItemLimit: v.KeywordItemLimit, SeedTimeoutSeconds: v.SeedTimeoutSeconds, KeywordTimeoutSeconds: v.KeywordTimeoutSeconds, PollTimeoutSeconds: v.PollTimeoutSeconds, RequestTimeoutSeconds: v.RequestTimeoutSeconds, TargetDelaySeconds: v.TargetDelaySeconds, TargetDelayMinSeconds: v.TargetDelayMinSeconds, TargetDelayMaxSeconds: v.TargetDelayMaxSeconds, WorkerCount: v.WorkerCount, ItemLimitPerFeed: v.ItemLimitPerFeed}
 		payload.Options.DownloadImages = v.DownloadImages
 		payload.Options.FetchTranscript = v.FetchTranscript
+		payload.Options.FetchComments = v.FetchComments
+		payload.Options.CommentsPerTarget = v.CommentsPerTarget
+		payload.Options.CommentsPerPost = v.CommentsPerPost
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

@@ -66,6 +66,16 @@ type PublicTopicLink struct {
 	Name    string `json:"name"`
 }
 
+// PublicComment is one anonymized top comment shown on a public topic page (plan v0.9.8 3.9, Decision #4).
+// Author identity is never exposed.
+type PublicComment struct {
+	Text        string  `json:"text"`
+	Source      string  `json:"source"`
+	Likes       *int64  `json:"likes"`
+	PublishedAt *string `json:"published_at"`
+	URL         string  `json:"url"`
+}
+
 // PublicTopic is the topic page.
 type PublicTopic struct {
 	PublicTopicCard
@@ -76,6 +86,7 @@ type PublicTopic struct {
 	Waves      []PublicWave      `json:"waves"`
 	Volume     []PublicPoint     `json:"volume"`
 	Evidence   []PublicEvidence  `json:"evidence"`
+	Comments   []PublicComment   `json:"comments"`
 	Related    []PublicTopicLink `json:"related"`
 	RedirectTo *PublicTopicLink  `json:"redirect_to"`
 }

@@ -5237,3 +5237,136 @@ tr.selected { background:color-mix(in srgb, var(--primary) 7%, transparent); }
 .confirm-list li { overflow-wrap:anywhere; }
 .replace-choices { display:grid; gap:0.5rem; margin:0.5rem 0 0.75rem; padding:0; border:0; }
 .replace-choices .check-field { align-items:flex-start; padding:0.5rem 0.625rem; border:1px solid var(--border); border-radius:0.5rem; }
+
+/* Engagement display and TrendScore breakdown (plan v0.9.8 3.2, 3.3). */
+.engagement-cell {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:0.125rem;
+}
+
+.engagement-cell small {
+  margin-top:0;
+  white-space:nowrap;
+}
+
+.engagement-stats {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  margin-bottom:1.125rem;
+}
+
+.engagement-platform-table .engagement-bar-cell {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:0.25rem;
+}
+
+.engagement-platform-table .bar-track {
+  width:7rem;
+}
+
+.score-total-badge {
+  display:inline-flex;
+  align-items:baseline;
+  gap:0.4375rem;
+  padding:0.25rem 0.625rem;
+  border-radius:999px;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  font-size:0.75rem;
+  color:var(--muted);
+}
+
+.score-total-badge strong {
+  font-size:0.9375rem;
+  color:var(--primary);
+  font-variant-numeric:tabular-nums;
+}
+
+.score-breakdown {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:0.875rem;
+}
+
+.score-breakdown-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:0.75rem;
+  flex-wrap:wrap;
+  margin-bottom:0.3125rem;
+  font-size:0.8125rem;
+}
+
+.score-component-name {
+  display:inline-flex;
+  align-items:baseline;
+  gap:0.4375rem;
+  flex-wrap:wrap;
+}
+
+.score-code {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:1.375rem;
+  height:1.375rem;
+  border-radius:0.25rem;
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  font-size:0.75rem;
+  font-weight:650;
+  color:var(--text);
+}
+
+.score-component-meta {
+  display:inline-flex;
+  align-items:baseline;
+  gap:0.625rem;
+}
+
+@media (max-width:720px) {
+  .engagement-stats {
+    grid-template-columns:1fr;
+  }
+}
+
+/* Anonymized top comments list (plan v0.9.8 3.9). */
+.comment-list {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:0.75rem;
+}
+
+.comment-item {
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:0.875rem 1rem;
+  background:var(--surface);
+}
+
+.comment-meta {
+  display:flex;
+  align-items:center;
+  gap:0.625rem;
+  flex-wrap:wrap;
+  font-size:0.75rem;
+  margin-bottom:0.4375rem;
+}
+
+.comment-text {
+  margin:0;
+  font-size:0.8125rem;
+  line-height:1.7;
+  color:var(--text);
+  white-space:pre-line;
+}

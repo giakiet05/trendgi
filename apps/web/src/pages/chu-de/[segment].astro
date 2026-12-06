@@ -109,6 +109,21 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
               })}
             </div>
           </section>}
+          {(topic.comments?.length ?? 0) > 0 && <section class="card panel">
+            <h2>Bình luận nổi bật</h2>
+            <div class="posts">
+              {(topic.comments ?? []).map(comment => {
+                const key = asSourceKey(comment.source);
+                return <a href={comment.url} target="_blank" rel="nofollow noopener">
+                  <span style="flex:1;min-width:0">
+                    <span class="muted">{key && <span class="dot" style={`background:${sourcePalette[key]}`}></span>} {key ? sourceLabelsVi[key] : comment.source}{comment.likes !== null ? ` · ${formatNumber(comment.likes)} lượt thích` : ''}{comment.published_at ? ` · ${formatDate(comment.published_at)}` : ''}</span>
+                    <p class="post-title">{comment.text}</p>
+                  </span>
+                </a>;
+              })}
+            </div>
+            <p class="note">Bình luận công khai nổi bật đã được ẩn danh người viết.</p>
+          </section>}
         </div>
         <aside class="side">
           <section class="card panel"><h2>Phân bố nền tảng</h2><SourceShares counts={topic.sources}/></section>
