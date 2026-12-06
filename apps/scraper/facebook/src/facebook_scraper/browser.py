@@ -6,6 +6,7 @@ stops the poll instead of being worked around.
 """
 
 import fcntl
+import gc
 import logging
 import re
 import threading
@@ -351,14 +352,10 @@ class PersistentBrowserRuntime:
         self._owner_thread_id: int | None = None
 
     def start(self) -> None:
-        """Launch Chrome on its owner thread and retain the profile lock.
-
-        @raises BrowserError: When the profile is in use or Chrome cannot start.
-        """
+        """Mark the runtime ready; Chrome launches lazily on each run() to avoid idle RAM bloat."""
 
         if self._closed:
             raise RuntimeError("Facebook browser runtime is closed")
-        self._executor.submit(self._ensure_started, Deadline.after(self._settings.browser_timeout_seconds)).result()
 
     def run(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
         """Execute one poll operation on the persistent context's owner thread.
@@ -420,23 +417,21 @@ class PersistentBrowserRuntime:
             raise BrowserError("Facebook persistent browser could not start") from None
 
     def _execute(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
-        """Run an operation and recycle only a browser that has crashed or disconnected."""
+        """Launch Chrome for one operation and release it afterwards to keep idle memory low."""
 
         self._ensure_started(budget)
         try:
             return operation(self._page)
-        except BrowserError as failure:
-            if failure.code == "PAGE_CRASHED":
-                self._close_resources()
-            raise
         except PlaywrightError as failure:
             log_failure(failure, source="facebook", stage="collection", page=self._page)
-            self._close_resources()
             try:
                 budget.remaining()
             except CrawlTimeoutError as error:
                 raise error from None
             raise BrowserError("Facebook browser disconnected during collection") from None
+        finally:
+            self._close_resources()
+            gc.collect()
 
     def _close_resources(self) -> None:
         """Best-effort close owned resources while always releasing the filesystem lock."""
