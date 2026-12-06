@@ -136,7 +136,9 @@ export interface TrendAnalysis {
  * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
  * `share_24h` is the topic's latest 24h rolling share of collected documents.
  */
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null; story_events?: StoryEvent[] }
+/** One development of a trend's story, recorded once by the analysis that first saw it (plan v0.9.1 3.18); `date` is YYYY-MM-DD or null. */
+export interface StoryEvent { date: string | null; text: string; first_seen_run_id: string; first_seen_at: string }
 /** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */
 export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */

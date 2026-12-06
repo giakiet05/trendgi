@@ -213,6 +213,28 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
     }
 
 
+def apply_name_lock(stored: dict, topic: dict) -> dict:
+    """Keep a locked topic name over the name the model just wrote (plan v0.9.1 3.18).
+
+    A topic is locked when a trend opened on it: the trend is named by the topic, and topic names carry no
+    development (3.17), so a later rename would only swap the story's name for one of its developments. The
+    model's proposal is kept as `model_name` for comparison.
+
+    Args:
+        stored: The `topics.analysis` record just built.
+        topic: Topic document as read by the step (`name_lock` when locked).
+
+    Returns:
+        `stored` itself, with `name` set to the locked name and `model_name` added when the topic is locked.
+    """
+
+    locked = (topic.get("name_lock") or {}).get("name")
+    if isinstance(locked, str) and locked.strip():
+        stored["model_name"] = stored.get("name")
+        stored["name"] = locked.strip()
+    return stored
+
+
 def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: datetime, namespace: str | None, reason: str) -> dict:
     """Build the `topic_analyses` record of one analysis, kept after `topics.analysis` is overwritten.
 
@@ -232,7 +254,7 @@ def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: date
     """
 
     # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
-    keep = ("name", "summary", "scope", "scope_probabilities", "domain", "domain_probabilities", "coherence", "coherence_probabilities", "flagged",
+    keep = ("name", "model_name", "summary", "scope", "scope_probabilities", "domain", "domain_probabilities", "coherence", "coherence_probabilities", "flagged",
             "description_status", "incomplete_reason", "judgement_status", "identity_key", "model", "prompt_version",
             "analyzed_at", "usage")
     return {"topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace,
@@ -303,7 +325,7 @@ class AnalyzeTopicsStep:
             db = client[target.database]
             topics = list(db[TOPICS].find({"last_run_id": run_id}, projection={
                 "keywords": 1, "size": 1, "sources": 1, "representative_document_ids": 1, "sample_document_ids": 1, "analysis": 1,
-                "hidden": 1, "category_override": 1, "reanalyze_requested_at": 1,
+                "hidden": 1, "category_override": 1, "reanalyze_requested_at": 1, "name_lock": 1,
             }).sort("_id", 1))
 
             def members(topic_id: str) -> Callable[[str], set[str]]:
@@ -355,7 +377,7 @@ class AnalyzeTopicsStep:
             results = ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint)
             # Results arrive in topic order, so every write happens in the same order as a sequential run.
             for (topic, reason), (result, cache_hit) in results:
-                stored = analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min)
+                stored = apply_name_lock(analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min), topic)
                 db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
                 db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, history_record(
                     topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,

@@ -188,6 +188,7 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
   const isNoise = tab === 'NOISE', isHidden = tab === 'HIDDEN';
   return <div className="table-wrap"><table><thead><tr>
     <th>{t('Topic')}</th>
+    {!compact && !isNoise && <th>{t('Domain')}</th>}
     {!compact && <th>{t(isNoise || isHidden ? 'Reason' : 'Quality')}</th>}
     {!compact && <th>{t('Trend')}</th>}
     <th className="numeric">{t('Posts')}</th>
@@ -200,10 +201,9 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
       return <RecordRow key={topic.id} to={`/admin/topics/${topic.id}`}>
         <td className="topic-cell">
           <Link className="record-title" to={`/admin/topics/${topic.id}`}>{topicTitle(topic)}</Link>
-          {!compact && !isNoise && <span className="domain-tag"><DomainBadge topic={topic}/></span>}
-          {topic.analysis?.summary && <p className="topic-summary-line">{topic.analysis.summary}</p>}
           <KeywordChips keywords={topic.analysis?.name ? topic.keywords : topic.keywords.slice(3)} limit={4}/>
         </td>
+        {!compact && !isNoise && <td><DomainBadge topic={topic}/></td>}
         {!compact && <td>{isHidden ? <span title={topic.hidden?.note || undefined}><Badge value="HIDDEN">{t(reasonName(topic.hidden?.reason))}</Badge></span>
           : isNoise ? <Badge value="NOISE">{t(noiseReason(topic))}</Badge> : <QualityBadge analysis={topic.analysis}/>}</td>}
         {!compact && <td>{openTrend ? <TrendBadgeLink trend={openTrend}/> : <span className="muted">—</span>}</td>}
