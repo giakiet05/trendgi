@@ -76,6 +76,10 @@ func NewService(store Store, logger *slog.Logger) (*Service, error) {
 
 // current returns the cached snapshot or builds a new one when it expired.
 func (s *Service) current(ctx context.Context) (*snapshot, error) {
+	// Dev-mode backtest previews bypass the live snapshot cache so production data is never polluted.
+	if namespaceScope(ctx) != nil {
+		return s.build(ctx)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cached != nil && s.now().Before(s.expiry) {
@@ -87,6 +91,19 @@ func (s *Service) current(ctx context.Context) (*snapshot, error) {
 	}
 	s.cached, s.expiry = built, s.now().Add(snapshotTTL)
 	return built, nil
+}
+
+// namespaceReader is optionally implemented by stores that list backtest namespaces in dev mode.
+type namespaceReader interface {
+	Namespaces(ctx context.Context) ([]string, error)
+}
+
+// Namespaces returns available backtest namespaces for dev-mode data switching.
+func (s *Service) Namespaces(ctx context.Context) ([]string, error) {
+	if reader, ok := s.store.(namespaceReader); ok {
+		return reader.Namespaces(ctx)
+	}
+	return []string{}, nil
 }
 
 // invalidate drops the cached snapshot after an admin change.
@@ -208,6 +225,9 @@ func (e *entry) card() PublicTopicCard {
 	if e.latest != nil && e.latest.Summary != nil {
 		card.Summary = e.latest.Summary
 	}
+	if e.latest != nil && e.latest.LatestScore != nil {
+		card.Score = e.latest.LatestScore.Score
+	}
 	return card
 }
 
@@ -266,12 +286,21 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 		return PublicTopic{}, ErrTopicNotFound
 	}
 	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), KeyEvents: e.topic.KeyPoints,
-		Entities: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: s.related(snap, e)}
+		Entities: []string{}, Recommendations: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Daily: []PublicDailyCount{},
+		ZSeries: []PublicZPoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: s.related(snap, e)}
 	if e.latest != nil {
 		if len(e.latest.KeyEvents) > 0 {
 			page.KeyEvents = e.latest.KeyEvents
 		}
 		page.Sentiment = e.latest.SentimentChoice
+		page.SentimentBreakdown = e.latest.Sentiment
+		page.Risk = e.latest.Risk
+		page.LatestScore = e.latest.LatestScore
+		page.Guidance = e.latest.Guidance
+		if len(e.latest.Recommendations) > 0 {
+			page.Recommendations = e.latest.Recommendations
+		}
+		page.Dynamics = e.latest.Dynamics
 		page.Entities = PublicEntities(e.latest.Entities, page.Name, page.KeyEvents)
 	}
 	if page.KeyEvents == nil {
@@ -305,12 +334,32 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 		}
 		page.Comments = comments
 	}
+	if reader, ok := s.store.(detailReader); ok {
+		daily, err := reader.DailyCounts(ctx, e.topic.ID, e.topic.LastRunID)
+		if err != nil {
+			return PublicTopic{}, err
+		}
+		page.Daily = daily
+		if e.latest != nil {
+			zSeries, err := reader.ZSeries(ctx, e.latest.ID)
+			if err != nil {
+				return PublicTopic{}, err
+			}
+			page.ZSeries = zSeries
+		}
+	}
 	return page, nil
 }
 
 // commentReader is optionally implemented by stores that read anonymized `item_comments` (plan v0.9.8 3.9).
 type commentReader interface {
 	TopComments(ctx context.Context, documentIDs []string, limit int) ([]PublicComment, error)
+}
+
+// detailReader is optionally implemented by stores that provide daily per-source counts and z-score history.
+type detailReader interface {
+	DailyCounts(ctx context.Context, topicID, runID string) ([]PublicDailyCount, error)
+	ZSeries(ctx context.Context, trendID string) ([]PublicZPoint, error)
 }
 
 // link is the public link of an entry.

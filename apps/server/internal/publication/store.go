@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,6 +41,8 @@ const (
 	topicsCollection            = "topics"
 	topicObservationsCollection = "topic_observations"
 	trendsCollection            = "trends"
+	trendObservationsCollection = "trend_observations"
+	assignmentsCollection       = "topic_assignments"
 	documentsCollection         = "item_documents"
 	observationsCollection      = "item_observations"
 	commentsCollection          = "item_comments"
@@ -115,6 +118,7 @@ type storedTopic struct {
 	LastSeenAt   time.Time        `bson:"last_seen_at"`
 	Sources      map[string]int64 `bson:"sources"`
 	Lifecycle    *string          `bson:"lifecycle_status"`
+	LastRunID    string           `bson:"last_run_id"`
 	Keywords     []struct {
 		Term string `bson:"term"`
 	} `bson:"keywords"`
@@ -154,7 +158,7 @@ func (t storedTopic) record() TopicRecord {
 		engagement = &copied
 	}
 	record := TopicRecord{ID: t.ID, Name: t.Name, NameOverride: t.NameOverride, Sources: t.Sources, CreatedAt: t.CreatedAt,
-		LastSeenAt: t.LastSeenAt, Lifecycle: t.Lifecycle, DocumentIDs: t.RepresentativeIDs, Publication: t.Publication,
+		LastSeenAt: t.LastSeenAt, Lifecycle: t.Lifecycle, LastRunID: t.LastRunID, DocumentIDs: t.RepresentativeIDs, Publication: t.Publication,
 		Engagement: engagement, Hidden: len(t.Hidden) > 0}
 	if t.Sources == nil {
 		record.Sources = map[string]int64{}
@@ -187,18 +191,38 @@ func (t storedTopic) record() TopicRecord {
 }
 
 // topicProjection limits topic reads to the fields storedTopic decodes.
-var topicProjection = bson.M{"name": 1, "name_override": 1, "created_at": 1, "last_seen_at": 1, "sources": 1, "lifecycle_status": 1,
+var topicProjection = bson.M{"name": 1, "name_override": 1, "created_at": 1, "last_seen_at": 1, "sources": 1, "lifecycle_status": 1, "last_run_id": 1,
 	"keywords.term": 1, "representative_document_ids": 1, "analysis.name": 1, "analysis.summary": 1, "analysis.key_points": 1,
 	"analysis.scope": 1, "analysis.flagged": 1, "category_override.value": 1, "hidden": 1, "absorbed_into.topic_id": 1,
 	"analysis.domain": 1, "domain_override.value": 1, "publication": 1, "engagement": 1}
 
+// namespaceKey carries an optional dev-mode backtest namespace through request contexts.
+type namespaceKey struct{}
+
+// WithNamespace attaches a non-empty backtest namespace to ctx (dev mode only).
+func WithNamespace(ctx context.Context, namespace string) context.Context {
+	if namespace == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, namespaceKey{}, namespace)
+}
+
+// namespaceScope returns the MongoDB filter value for `namespace`: nil for live data, or the string name in dev mode.
+func namespaceScope(ctx context.Context) any {
+	if value, ok := ctx.Value(namespaceKey{}).(string); ok && value != "" {
+		return value
+	}
+	return nil
+}
+
 // Topics reads live topics not yet archived, plus archived topics that once had a trend (for the archive).
 func (s *MongoStore) Topics(ctx context.Context) ([]TopicRecord, error) {
+	scope := namespaceScope(ctx)
 	var withTrends []string
-	if err := s.database.Collection(trendsCollection).Distinct(ctx, "topic_id", bson.M{"namespace": nil}).Decode(&withTrends); err != nil {
+	if err := s.database.Collection(trendsCollection).Distinct(ctx, "topic_id", bson.M{"namespace": scope}).Decode(&withTrends); err != nil {
 		return nil, unavailable("list trend topics", err)
 	}
-	filter := bson.M{"namespace": nil, "$or": bson.A{
+	filter := bson.M{"namespace": scope, "$or": bson.A{
 		bson.M{"lifecycle_status": bson.M{"$ne": "ARCHIVED"}},
 		bson.M{"_id": bson.M{"$in": withTrends}},
 	}}
@@ -235,13 +259,34 @@ type storedTrend struct {
 		Value string `bson:"value"`
 	} `bson:"label"`
 	Analysis *struct {
-		Summary         *string  `bson:"summary"`
-		Development     *string  `bson:"development"`
-		KeyEvents       []string `bson:"key_events"`
-		Entities        []string `bson:"entities"`
-		SentimentChoice *string  `bson:"sentiment_choice"`
-		Risk            *string  `bson:"risk"`
+		Summary         *string          `bson:"summary"`
+		Development     *string          `bson:"development"`
+		KeyEvents       []string         `bson:"key_events"`
+		Entities        []string         `bson:"entities"`
+		SentimentChoice *string          `bson:"sentiment_choice"`
+		Sentiment       *PublicSentiment `bson:"sentiment"`
+		Risk            *string          `bson:"risk"`
+		Guidance        *PublicGuidance  `bson:"guidance"`
+		Recommendations []string         `bson:"recommendations"`
 	} `bson:"analysis"`
+	LatestScore *PublicTrendScore `bson:"latest_score"`
+	Dynamics    *struct {
+		EvaluatedAt      time.Time          `bson:"evaluated_at"`
+		WindowHours      int64              `bson:"window_hours"`
+		FirstPostAt      time.Time          `bson:"first_post_at"`
+		FirstSource      string             `bson:"first_source"`
+		Posts            int64              `bson:"posts"`
+		Channels         int64              `bson:"channels"`
+		OutsideSeedShare *float64           `bson:"outside_seed_share"`
+		TopChannelsShare *float64           `bson:"top_channels_share"`
+		SourceShares     map[string]float64 `bson:"source_shares"`
+		Windows          []struct {
+			Start       time.Time `bson:"start"`
+			Posts       int64     `bson:"posts"`
+			Channels    int64     `bson:"channels"`
+			NewChannels int64     `bson:"new_channels"`
+		} `bson:"windows"`
+	} `bson:"dynamics"`
 }
 
 // Trends reads live trends of the given topics, newest update first.
@@ -249,11 +294,13 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 	if len(topicIDs) == 0 {
 		return []TrendRecord{}, nil
 	}
-	cursor, err := s.database.Collection(trendsCollection).Find(ctx, bson.M{"namespace": nil, "topic_id": bson.M{"$in": topicIDs}},
+	cursor, err := s.database.Collection(trendsCollection).Find(ctx, bson.M{"namespace": namespaceScope(ctx), "topic_id": bson.M{"$in": topicIDs}},
 		options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}).SetProjection(bson.M{
 			"topic_id": 1, "status": 1, "created_at": 1, "updated_at": 1, "waves": 1, "evidence_document_ids": 1, "dismissed_by": 1,
-			"label.value": 1, "analysis.summary": 1, "analysis.development": 1, "analysis.key_events": 1, "analysis.entities": 1,
-			"analysis.sentiment_choice": 1, "analysis.risk": 1}))
+			"label.value": 1, "latest_score": 1, "dynamics": 1,
+			"analysis.summary": 1, "analysis.development": 1, "analysis.key_events": 1, "analysis.entities": 1,
+			"analysis.sentiment_choice": 1, "analysis.sentiment": 1, "analysis.risk": 1,
+			"analysis.guidance": 1, "analysis.recommendations": 1}))
 	if err != nil {
 		return nil, unavailable("find trends", err)
 	}
@@ -264,14 +311,33 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 	records := make([]TrendRecord, 0, len(stored))
 	for _, trend := range stored {
 		record := TrendRecord{ID: trend.ID, TopicID: trend.TopicID, Status: trend.Status, CreatedAt: trend.CreatedAt, UpdatedAt: trend.UpdatedAt,
-			EvidenceIDs: trend.EvidenceIDs, Dismissed: trend.DismissedBy != nil, FalseAlarm: trend.Label != nil && trend.Label.Value == "FALSE_ALARM"}
+			EvidenceIDs: trend.EvidenceIDs, LatestScore: trend.LatestScore, Dismissed: trend.DismissedBy != nil, FalseAlarm: trend.Label != nil && trend.Label.Value == "FALSE_ALARM"}
 		for _, wave := range trend.Waves {
 			record.Waves = append(record.Waves, WaveRecord{Wave: wave.Wave, StartedAt: wave.StartedAt, PeakAt: wave.PeakAt})
 		}
 		if trend.Analysis != nil {
 			a := trend.Analysis
 			record.Summary, record.Development, record.KeyEvents, record.Entities = a.Summary, a.Development, a.KeyEvents, a.Entities
-			record.SentimentChoice, record.Risk = a.SentimentChoice, a.Risk
+			record.SentimentChoice, record.Sentiment, record.Risk = a.SentimentChoice, a.Sentiment, a.Risk
+			record.Guidance, record.Recommendations = a.Guidance, a.Recommendations
+		}
+		if trend.Dynamics != nil {
+			d := trend.Dynamics
+			windows := make([]PublicDynamicsWindow, 0, len(d.Windows))
+			for _, w := range d.Windows {
+				windows = append(windows, PublicDynamicsWindow{Start: timeText(w.Start), Posts: w.Posts, Channels: w.Channels, NewChannels: w.NewChannels})
+			}
+			shares := d.SourceShares
+			if shares == nil {
+				shares = map[string]float64{}
+			}
+			record.Dynamics = &PublicDynamics{
+				EvaluatedAt: timeText(d.EvaluatedAt), WindowHours: d.WindowHours,
+				FirstPostAt: timeText(d.FirstPostAt), FirstSource: d.FirstSource,
+				Posts: d.Posts, Channels: d.Channels,
+				OutsideSeedShare: d.OutsideSeedShare, TopChannelsShare: d.TopChannelsShare,
+				SourceShares: shares, Windows: windows,
+			}
 		}
 		records = append(records, record)
 	}
@@ -614,6 +680,100 @@ func (s *MongoStore) TopComments(ctx context.Context, documentIDs []string, limi
 	}
 	for i := 0; i < len(ranked) && i < limit; i++ {
 		result = append(result, ranked[i].comment)
+	}
+	return result, nil
+}
+
+// Namespaces returns sorted distinct non-null backtest namespaces present in `topics` (dev mode only).
+func (s *MongoStore) Namespaces(ctx context.Context) ([]string, error) {
+	var raw []string
+	if err := s.database.Collection(topicsCollection).Distinct(ctx, "namespace", bson.M{"namespace": bson.M{"$type": "string", "$ne": ""}}).Decode(&raw); err != nil {
+		return nil, unavailable("list topic namespaces", err)
+	}
+	if raw == nil {
+		return []string{}, nil
+	}
+	slices.Sort(raw)
+	return raw, nil
+}
+
+// DailyCounts aggregates a topic's member posts per local calendar day (Asia/Ho_Chi_Minh) and source.
+func (s *MongoStore) DailyCounts(ctx context.Context, topicID, runID string) ([]PublicDailyCount, error) {
+	result := []PublicDailyCount{}
+	if topicID == "" || runID == "" {
+		return result, nil
+	}
+	cursor, err := s.database.Collection(assignmentsCollection).Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"topic_id": topicID, "run_id": runID, "published_at": bson.M{"$type": "date"}}}},
+		{{Key: "$group", Value: bson.M{
+			"_id": bson.M{
+				"date":   bson.M{"$dateToString": bson.M{"format": "%Y-%m-%d", "date": "$published_at", "timezone": "Asia/Ho_Chi_Minh"}},
+				"source": "$source",
+			},
+			"count": bson.M{"$sum": 1},
+		}}},
+		{{Key: "$sort", Value: bson.D{{Key: "_id.date", Value: 1}, {Key: "_id.source", Value: 1}}}},
+	})
+	if err != nil {
+		return nil, unavailable("aggregate daily counts", err)
+	}
+	var rows []struct {
+		ID struct {
+			Date   string `bson:"date"`
+			Source string `bson:"source"`
+		} `bson:"_id"`
+		Count int64 `bson:"count"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, unavailable("decode daily counts", err)
+	}
+	byDate := map[string]map[string]int64{}
+	order := []string{}
+	for _, row := range rows {
+		if _, ok := byDate[row.ID.Date]; !ok {
+			byDate[row.ID.Date] = map[string]int64{}
+			order = append(order, row.ID.Date)
+		}
+		byDate[row.ID.Date][row.ID.Source] = row.Count
+	}
+	for _, date := range order {
+		result = append(result, PublicDailyCount{Date: date, Counts: byDate[date]})
+	}
+	return result, nil
+}
+
+// ZSeries returns the chronological Poisson z-score and lifecycle status history of a trend.
+func (s *MongoStore) ZSeries(ctx context.Context, trendID string) ([]PublicZPoint, error) {
+	result := []PublicZPoint{}
+	if trendID == "" {
+		return result, nil
+	}
+	cursor, err := s.database.Collection(trendObservationsCollection).Find(
+		ctx,
+		bson.M{"trend_id": trendID},
+		options.Find().SetSort(bson.D{{Key: "observed_at", Value: 1}}).SetLimit(48).SetProjection(bson.M{
+			"observed_at": 1, "status": 1, "detection.z": 1,
+		}),
+	)
+	if err != nil {
+		return nil, unavailable("find trend z series", err)
+	}
+	var rows []struct {
+		ObservedAt time.Time `bson:"observed_at"`
+		Status     string    `bson:"status"`
+		Detection  *struct {
+			Z *float64 `bson:"z"`
+		} `bson:"detection"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, unavailable("decode trend z series", err)
+	}
+	for _, row := range rows {
+		var z *float64
+		if row.Detection != nil {
+			z = row.Detection.Z
+		}
+		result = append(result, PublicZPoint{At: timeText(row.ObservedAt), Z: z, Status: row.Status})
 	}
 	return result, nil
 }

@@ -7,19 +7,21 @@ import Base from '../../layouts/Base.astro';
 import TopicCard from '../../components/TopicCard.astro';
 import ErrorState from '../../components/ErrorState.astro';
 import type { Ranking } from '../../lib/api.ts';
-import { api, domainsEnabled, log } from '../../lib/server.ts';
+import { api, domainsEnabled, log, readDevNamespace } from '../../lib/server.ts';
 import { domains } from '../../lib/text.ts';
 
+const namespace = readDevNamespace(Astro.cookies);
 const domain = domains.find(item => item.slug === Astro.params.slug);
 let ranking: Ranking | null = null, failed = false;
 if (domainsEnabled && domain) {
   try {
-    ranking = await api.hotRanking(null, domain.code);
+    ranking = await api.hotRanking(null, domain.code, namespace);
   } catch (error) {
     failed = true;
     log('error', 'domain page data failed', { path: Astro.url.pathname, error: String(error) });
   }
 }
+if (namespace) Astro.response.headers.set('Cache-Control', 'no-store');
 Astro.response.status = failed ? 503 : ranking ? 200 : 404;
 const path = `/linh-vuc/${Astro.params.slug ?? ''}`;
 ---

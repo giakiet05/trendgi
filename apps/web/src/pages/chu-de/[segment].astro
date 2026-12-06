@@ -1,24 +1,29 @@
 ---
 /**
- * Topic page `/chu-de/<slug>-<shortId>`. A wrong slug or an absorbed topic answers 301 to the canonical URL;
- * anything not public is 404.
+ * Topic page `/chu-de/<slug>-<shortId>`. Full analytical view: KPIs, summary, suggested actions (Marketing &
+ * Social management), TrendScore breakdown (B, V, S, C, E), sentiment & risk, spread dynamics, daily/z/volume
+ * charts, per-platform engagement, anonymized top comments, and representative posts.
  */
 import Base from '../../layouts/Base.astro';
 import SourceShares from '../../components/SourceShares.astro';
 import VolumeChart from '../../components/VolumeChart.astro';
+import DailyBars from '../../components/DailyBars.astro';
+import ZChart from '../../components/ZChart.astro';
+import WindowBars from '../../components/WindowBars.astro';
 import ErrorState from '../../components/ErrorState.astro';
 import type { TopicPage } from '../../lib/api.ts';
 import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
 import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
-import { api, log, siteOrigin } from '../../lib/server.ts';
+import { api, log, readDevNamespace, siteOrigin } from '../../lib/server.ts';
 import { domainName, formatCompact, formatDate, formatDateTime, formatNumber, formatShort, rankMovement, sentimentLabels, statusLabels, statusTones } from '../../lib/text.ts';
 import { asSourceKey, sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
+const namespace = readDevNamespace(Astro.cookies);
 const parsed = parseTopicSegment(Astro.params.segment ?? '');
 let topic: TopicPage | null = null, failed = false;
 if (parsed) {
   try {
-    topic = await api.topic(parsed.shortId);
+    topic = await api.topic(parsed.shortId, namespace);
   } catch (error) {
     failed = true;
     log('error', 'topic page data failed', { path: Astro.url.pathname, error: String(error) });
@@ -28,13 +33,45 @@ if (topic?.redirect_to) return Astro.redirect(topicPath(topic.redirect_to), 301)
 if (topic && parsed && parsed.slug !== topic.slug) return Astro.redirect(topicPath(topic), 301);
 if (failed) Astro.response.status = 503;
 else if (!topic) Astro.response.status = 404;
-else Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+else Astro.response.headers.set('Cache-Control', namespace ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600');
 
 const move = topic ? rankMovement(topic.rank, topic.previous_rank) : null;
 const domain = topic ? domainName(topic.domain) : null;
 const platforms = topic ? Object.values(topic.sources).filter(count => count > 0).length : 0;
 const engagementSources = topic?.engagement ? sourceKeys.filter(key => Boolean(topic.engagement?.by_source?.[key])) : [];
 const path = topic ? topicPath(topic) : Astro.url.pathname;
+
+const riskLabels: Record<string, string> = { LOW: 'Thấp', MEDIUM: 'Trung bình', HIGH: 'Cao' };
+const riskTones: Record<string, string> = { LOW: 'green', MEDIUM: 'amber', HIGH: 'red' };
+const stanceHeadings: Record<string, string> = {
+  RIDE: 'Nên khai thác bắt trend',
+  CAUTIOUS: 'Cần cẩn trọng khi tham gia',
+  AVOID: 'Nên tránh để đảm bảo an toàn thương hiệu',
+  MONITOR: 'Theo dõi thông thường',
+  WATCH: 'Cần theo dõi sát',
+  INTERVENE: 'Cảnh báo sớm / cần can thiệp',
+};
+const stanceTones: Record<string, string> = {
+  RIDE: 'green', MONITOR: 'green', CAUTIOUS: 'amber', WATCH: 'amber', AVOID: 'red', INTERVENE: 'red',
+};
+
+const score = topic?.latest_score ?? null;
+const scoreRows = score ? [
+  { code: 'B', label: 'Độ bùng nổ', hint: 'Số bài trong đợt xu hướng so với mức nền', value: score.burst, weight: score.weights?.burst ?? null },
+  { code: 'V', label: 'Vận tốc tăng', hint: 'Mức tăng từ khung trước lên khung cao điểm nhất', value: score.velocity, weight: score.weights?.velocity ?? null },
+  { code: 'S', label: 'Độ lan tỏa', hint: 'Độ đa dạng kênh và mức lan ra ngoài nguồn gốc', value: score.spread, weight: score.weights?.spread ?? null },
+  { code: 'C', label: 'Độ phủ nền tảng', hint: 'Tỷ lệ nền tảng hoạt động có đề cập chủ đề', value: score.coverage, weight: score.weights?.coverage ?? null },
+  { code: 'E', label: 'Tương tác', hint: 'Trung bình log tương tác so với trung vị từng nền tảng', value: score.engagement, weight: score.weights?.engagement ?? null },
+] : [];
+const totalActiveWeight = scoreRows.reduce((sum, row) => sum + (row.value != null && row.weight != null ? row.weight : 0), 0);
+const newsOnly = Boolean(topic?.engagement && topic.engagement.posts_total > 0 && topic.engagement.posts_with_metrics === 0);
+
+const guidance = topic?.guidance ?? null;
+const hasGuidance = Boolean(guidance && (guidance.marketing || guidance.social_management));
+const recs = topic?.recommendations ?? [];
+const pct = (v: number | null | undefined) => v == null ? '—' : `${Math.round(v * 100)}%`;
+const dynamics = topic?.dynamics ?? null;
+const firstSourceKey = dynamics ? asSourceKey(dynamics.first_source) : null;
 ---
 {!topic
   ? <Base title={failed ? 'Chưa tải được dữ liệu' : 'Không tìm thấy chủ đề'} path={path} noindex>
@@ -50,6 +87,7 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
             {topic.trend && <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span>}
             {topic.trend && topic.trend.wave > 1 && <span class="badge blue">Đợt {topic.trend.wave}</span>}
             {domain && <span class="badge neutral">{domain}</span>}
+            {topic.risk && <span class:list={['badge', riskTones[topic.risk] ?? 'neutral']}>Rủi ro: {riskLabels[topic.risk] ?? topic.risk}</span>}
           </div>
           <h1>{topic.name}</h1>
           {topic.development && <p class="development">{topic.development}</p>}
@@ -60,13 +98,14 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
           </div>
         </header>
 
-        <div class="kpis">
+        <div class="kpis detail-kpis">
           <div class="card kpi"><p class="kpi-label">Hạng Hot nhất</p><p class="kpi-value">{topic.rank !== null ? `#${topic.rank}` : '—'}</p>
             <div class="kpi-note">{move ? (move.tone === 'new' ? 'mới vào bảng' : `${move.text} so với lần trước`) : 'không trong bảng xếp hạng'}</div></div>
-          <div class="card kpi"><p class="kpi-label">Bài viết</p><p class="kpi-value">{formatCompact(topic.items)}</p><div class="kpi-note">ở lần cập nhật gần nhất</div></div>
-          <div class="card kpi"><p class="kpi-label">Lượt tương tác</p><p class="kpi-value">{topic.engagement && topic.engagement.posts_with_metrics > 0 && topic.engagement.interactions_total !== null ? formatCompact(topic.engagement.interactions_total) : '—'}</p><div class="kpi-note">{topic.engagement && topic.engagement.views_total !== null ? `${formatCompact(topic.engagement.views_total)} lượt xem` : (topic.engagement && topic.engagement.posts_with_metrics === 0 ? 'báo chí không có chỉ số tương tác' : 'chưa có số liệu')}</div></div>
-          <div class="card kpi"><p class="kpi-label">Nền tảng</p><p class="kpi-value">{platforms}<span class="muted">/5</span></p></div>
-          <div class="card kpi"><p class="kpi-label">Sắc thái chủ đạo</p><p class="kpi-value" style="font-size:20px">{topic.sentiment ? sentimentLabels[topic.sentiment] ?? '—' : '—'}</p><div class="kpi-note">đánh giá tự động</div></div>
+          <div class="card kpi"><p class="kpi-label">Điểm TrendScore</p><p class="kpi-value">{score?.score != null ? Math.round(score.score) : '—'}</p>
+            <div class="kpi-note">thang 0 – 100</div></div>
+          <div class="card kpi"><p class="kpi-label">Bài viết</p><p class="kpi-value">{formatCompact(topic.items)}</p><div class="kpi-note">{platforms}/5 nền tảng</div></div>
+          <div class="card kpi"><p class="kpi-label">Lượt tương tác</p><p class="kpi-value">{topic.engagement && topic.engagement.posts_with_metrics > 0 && topic.engagement.interactions_total !== null ? formatCompact(topic.engagement.interactions_total) : '—'}</p><div class="kpi-note">{topic.engagement && topic.engagement.views_total !== null ? `${formatCompact(topic.engagement.views_total)} lượt xem` : (newsOnly ? 'báo chí không có số liệu' : 'chưa có số liệu')}</div></div>
+          <div class="card kpi"><p class="kpi-label">Sắc thái · Rủi ro</p><p class="kpi-value" style="font-size:18px">{topic.sentiment ? sentimentLabels[topic.sentiment] ?? '—' : '—'}</p><div class="kpi-note">Rủi ro: {topic.risk ? riskLabels[topic.risk] ?? topic.risk : 'chưa rõ'}</div></div>
         </div>
       </div>
 
@@ -77,10 +116,94 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
             <p class="prose">{topic.summary}</p>
             <p class="note">Tóm tắt tự động từ các bài viết công khai, có thể chưa đầy đủ. <a href="/phuong-phap">Cách chúng tôi tạo tóm tắt</a></p>
           </section>}
+
+          {(hasGuidance || recs.length > 0) && <section class="card panel">
+            <h2>Gợi ý hành động (Suggested actions)</h2>
+            {hasGuidance ? (
+              <div class="guidance-widget">
+                <div class="guidance-tabs" role="tablist" aria-label="Đối tượng hành động">
+                  <button type="button" role="tab" class="g-tab active" data-gtab="marketing" aria-selected="true">Marketing</button>
+                  <button type="button" role="tab" class="g-tab" data-gtab="social" aria-selected="false">Quản trị xã hội</button>
+                </div>
+                {(['marketing', 'social'] as const).map(tabKey => {
+                  const g = tabKey === 'marketing' ? guidance?.marketing : guidance?.social_management;
+                  const stance = g?.stance ?? null;
+                  const conf = stance && g?.probabilities ? g.probabilities[stance] : undefined;
+                  return <div class:list={['g-panel', { hidden: tabKey !== 'marketing' }]} data-gpanel={tabKey} role="tabpanel">
+                    {g ? <>
+                      {(stance || g.rationale) && <div class:list={['guidance-callout', stance ? `tone-${stanceTones[stance] ?? 'neutral'}` : 'tone-neutral']}>
+                        {stance && <div class="guidance-head">
+                          <strong>{stanceHeadings[stance] ?? stance}</strong>
+                          {conf != null && <small>{Math.round(conf * 100)}% độ tin cậy</small>}
+                        </div>}
+                        {g.rationale && <p class="prose" style="margin:6px 0 0">{g.rationale}</p>}
+                      </div>}
+                      {g.actions.length > 0 && <ul class="events">{g.actions.map(act => <li>{act}</li>)}</ul>}
+                    </> : <p class="muted">Chưa có khuyến nghị cho nhóm này.</p>}
+                  </div>;
+                })}
+              </div>
+            ) : (
+              <ul class="events">{recs.map(rec => <li>{rec}</li>)}</ul>
+            )}
+          </section>}
+
+          {score && <section class="card panel">
+            <div class="section-head" style="margin-bottom:10px">
+              <h2 style="margin:0">Phân rã TrendScore</h2>
+              <span class="score-pill">Điểm tổng <strong>{score.score != null ? Math.round(score.score) : '—'}</strong>/100</span>
+            </div>
+            <ul class="score-list">
+              {scoreRows.map(row => {
+                const p = row.value != null ? Math.round(row.value * 100) : null;
+                const eff = row.value != null && row.weight != null && totalActiveWeight > 0 ? Math.round((row.weight / totalActiveWeight) * 100) : null;
+                return <li>
+                  <div class="score-head">
+                    <span><code class="score-code">{row.code}</code> <strong>{row.label}</strong> <small class="muted">{row.hint}</small></span>
+                    <span class="score-meta">
+                      {row.weight != null && <small class="muted">trọng số {row.weight}{eff != null ? ` (${eff}%)` : ''}</small>}
+                      {p != null ? <strong>{p}%</strong> : <span class="muted">{row.code === 'E' ? 'Không đo được' : 'Chưa có'}</span>}
+                    </span>
+                  </div>
+                  <div class="bar-track"><span style={`width:${p != null ? Math.max(2, p) : 0}%`}></span></div>
+                  {row.code === 'E' && row.value == null && newsOnly && (
+                    <small class="muted">Chủ đề chỉ có báo chí không có chỉ số tương tác; E được loại ra thay vì tính là 0.</small>
+                  )}
+                </li>;
+              })}
+            </ul>
+          </section>}
+
+          {topic.daily && topic.daily.length > 0 && <section class="card panel">
+            <h2>Bài viết theo ngày & nền tảng</h2>
+            <DailyBars days={topic.daily}/>
+          </section>}
+
+          {topic.z_series && topic.z_series.length > 0 && <section class="card panel">
+            <h2>Mức độ bất thường qua các khung giờ (z-score)</h2>
+            <ZChart points={topic.z_series}/>
+            <p class="note">Đo mức tăng đột biến so với mức nền cùng khung giờ những ngày trước đó.</p>
+          </section>}
+
           <section class="card panel">
             <h2>Mức độ thảo luận</h2>
             <VolumeChart points={topic.volume}/>
           </section>
+
+          {dynamics && <section class="card panel">
+            <h2>Mức độ lan truyền</h2>
+            <div class="spread-grid">
+              <div><strong>{formatDateTime(dynamics.first_post_at)}</strong><span>Bài đầu tiên · {firstSourceKey ? sourceLabelsVi[firstSourceKey] : dynamics.first_source}</span></div>
+              <div><strong>{formatNumber(dynamics.channels)}</strong><span>Kênh độc lập tham gia</span></div>
+              <div><strong>{pct(dynamics.outside_seed_share)}</strong><span>Bài từ kênh ngoài danh sách nguồn gốc</span></div>
+              <div><strong>{pct(dynamics.top_channels_share)}</strong><span>Tỷ trọng của 3 kênh lớn nhất</span></div>
+            </div>
+            {dynamics.windows.length > 0 && <>
+              <h3 class="sub-h3">Số bài theo khung {dynamics.window_hours} giờ gần nhất</h3>
+              <WindowBars windows={dynamics.windows}/>
+            </>}
+          </section>}
+
           {topic.waves.length > 0 && <section class="card panel">
             <h2>Các đợt bùng lên</h2>
             <div class="waves">
@@ -92,10 +215,12 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
               ))}
             </div>
           </section>}
+
           {topic.key_events.length > 0 && <section class="card panel">
             <h2>Diễn biến chính</h2>
             <ul class="events">{topic.key_events.map(event => <li>{event}</li>)}</ul>
           </section>}
+
           {topic.evidence.length > 0 && <section class="card panel">
             <h2>Bài viết tiêu biểu</h2>
             <div class="posts">
@@ -111,6 +236,7 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
               })}
             </div>
           </section>}
+
           {(topic.comments?.length ?? 0) > 0 && <section class="card panel">
             <h2>Bình luận nổi bật</h2>
             <div class="posts">
@@ -127,7 +253,21 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
             <p class="note">Bình luận công khai nổi bật đã được ẩn danh người viết.</p>
           </section>}
         </div>
+
         <aside class="side">
+          {topic.sentiment_breakdown && <section class="card panel">
+            <h2>Phân bố sắc thái</h2>
+            <div class="sentiment-bar">
+              <span class="seg-pos" style={`width:${topic.sentiment_breakdown.positive * 100}%`}></span>
+              <span class="seg-neu" style={`width:${topic.sentiment_breakdown.neutral * 100}%`}></span>
+              <span class="seg-neg" style={`width:${topic.sentiment_breakdown.negative * 100}%`}></span>
+            </div>
+            <div class="sentiment-legend">
+              <span><i class="dot" style="background:#16a34a"></i> Tích cực <strong>{Math.round(topic.sentiment_breakdown.positive * 100)}%</strong></span>
+              <span><i class="dot" style="background:#94a3b8"></i> Trung lập <strong>{Math.round(topic.sentiment_breakdown.neutral * 100)}%</strong></span>
+              <span><i class="dot" style="background:#dc2626"></i> Tiêu cực <strong>{Math.round(topic.sentiment_breakdown.negative * 100)}%</strong></span>
+            </div>
+          </section>}
           <section class="card panel"><h2>Phân bố nền tảng</h2><SourceShares counts={topic.sources}/></section>
           {topic.engagement && engagementSources.length > 0 && <section class="card panel">
             <h2>Tương tác theo nền tảng</h2>
@@ -152,9 +292,23 @@ const path = topic ? topicPath(topic) : Astro.url.pathname;
       <script is:inline>
         document.querySelectorAll('[data-copy]').forEach(function (button) {
           button.addEventListener('click', function () {
-            var text = button.getAttribute('data-copy');
-            if (!navigator.clipboard) return;
-            navigator.clipboard.writeText(text).then(function () { button.textContent = 'Đã sao chép'; }, function () { button.textContent = 'Không sao chép được'; });
+            navigator.clipboard.writeText(button.getAttribute('data-copy') || '').then(function () {
+              button.textContent = 'Đã sao chép';
+              setTimeout(function () { button.textContent = 'Sao chép link'; }, 2000);
+            });
+          });
+        });
+        document.querySelectorAll('.g-tab').forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            var target = tab.getAttribute('data-gtab');
+            document.querySelectorAll('.g-tab').forEach(function (btn) {
+              var on = btn.getAttribute('data-gtab') === target;
+              btn.classList.toggle('active', on);
+              btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            document.querySelectorAll('.g-panel').forEach(function (panel) {
+              panel.classList.toggle('hidden', panel.getAttribute('data-gpanel') !== target);
+            });
           });
         });
       </script>

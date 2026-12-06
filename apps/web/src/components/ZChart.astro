@@ -1,0 +1,60 @@
+---
+/**
+ * Server-rendered SVG line chart of unusual activity (Poisson z-score) across trend evaluations.
+ * Missing z-scores preserve gaps rather than connecting across unobserved windows.
+ */
+import type { PublicZPoint } from '../lib/api.ts';
+import { formatShort, statusLabels } from '../lib/text.ts';
+
+interface Props { points: PublicZPoint[] }
+const { points } = Astro.props;
+const valid = points.map((p, i) => ({ ...p, i })).filter(p => p.z !== null && Number.isFinite(p.z));
+const maxZ = Math.max(3, ...valid.map(p => p.z!));
+const minZ = Math.min(0, ...valid.map(p => p.z!));
+const span = Math.max(1, maxZ - minZ);
+const W = 560, H = 180, padL = 36, padR = 14, padT = 14, padB = 26;
+const plotW = W - padL - padR, plotH = H - padT - padB;
+const xOf = (i: number) => points.length <= 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
+const yOf = (z: number) => padT + plotH - ((z - minZ) / span) * plotH;
+
+// Split into contiguous segments where z is non-null so unobserved windows stay gapped.
+const segments: string[] = [];
+let current: string[] = [];
+points.forEach((p, i) => {
+  if (p.z !== null && Number.isFinite(p.z)) {
+    current.push(`${xOf(i).toFixed(1)},${yOf(p.z).toFixed(1)}`);
+  } else if (current.length > 0) {
+    segments.push(current.join(' '));
+    current = [];
+  }
+});
+if (current.length > 0) segments.push(current.join(' '));
+const ticks = [minZ, (minZ + maxZ) / 2, maxZ];
+---
+{valid.length === 0 ? (
+  <p class="muted">Chưa đủ lịch sử nền để vẽ biểu đồ mức độ bất thường (z-score).</p>
+) : (
+  <div class="svg-chart-wrap">
+    <svg class="svg-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Mức độ bất thường (z-score) qua ${points.length} lần đánh giá`}>
+      {ticks.map(tick => {
+        const y = yOf(tick);
+        return <>
+          <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--border)" stroke-dasharray="3 4"/>
+          <text x={padL - 6} y={y + 4} text-anchor="end" class="chart-tick">{tick.toFixed(1)}</text>
+        </>;
+      })}
+      {segments.map(pts => <polyline points={pts} fill="none" stroke="var(--primary, #2563eb)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>)}
+      {valid.map(p => (
+        <circle cx={xOf(p.i)} cy={yOf(p.z!)} r="3.4" fill="var(--primary, #2563eb)">
+          <title>{`${formatShort(p.at)} · z = ${p.z!.toFixed(1)} · ${statusLabels[p.status] ?? p.status}`}</title>
+        </circle>
+      ))}
+      {points.length > 0 && (
+        <>
+          <text x={padL} y={H - 6} text-anchor="start" class="chart-tick">{formatShort(points[0].at)}</text>
+          {points.length > 1 && <text x={W - padR} y={H - 6} text-anchor="end" class="chart-tick">{formatShort(points[points.length - 1].at)}</text>}
+        </>
+      )}
+    </svg>
+  </div>
+)}
