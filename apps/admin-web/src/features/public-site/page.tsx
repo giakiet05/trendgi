@@ -164,7 +164,7 @@ function RulesForm() {
   return <QueryState query={query}>{rules && <div className="form-grid publication-rules">
     <Field label="HIGH-risk trends" hint="Risk is never shown on the public site; it only decides whether a topic needs review.">
       <select disabled={!isAdmin} value={rules.high_risk} onChange={event => change({ high_risk: event.target.value as PublicationRules['high_risk'] })}>
-        <option value="QUEUE">{t('Queue for review')}</option><option value="HIDE">{t('Hide automatically')}</option>
+        <option value="PUBLISH">{t('Publish automatically')}</option><option value="QUEUE">{t('Queue for review')}</option><option value="HIDE">{t('Hide automatically')}</option>
       </select>
     </Field>
     <Field label="Show channel names from" hint="Social channels below this follower count read as a public account. Press outlets always show their site.">

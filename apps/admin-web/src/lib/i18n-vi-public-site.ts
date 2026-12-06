@@ -58,6 +58,7 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
   'HIGH-risk trends': 'Trend rủi ro CAO',
   'Risk is never shown on the public site; it only decides whether a topic needs review.':
     'Rủi ro không bao giờ hiện trên trang công khai; nó chỉ quyết định chủ đề có cần duyệt hay không.',
+  'Publish automatically': 'Tự động hiển thị',
   'Queue for review': 'Đưa vào hàng chờ duyệt',
   'Hide automatically': 'Tự động ẩn',
   'Show channel names from': 'Hiện tên kênh từ',
