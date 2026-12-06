@@ -82,6 +82,14 @@ func withEnvironment(stored, env model.ProcessingParameters) model.ProcessingPar
 	if stored.TopicGuardDropRemnantBelow == nil {
 		stored.TopicGuardDropRemnantBelow = env.TopicGuardDropRemnantBelow
 	}
+	if stored.SourceMaxShare == nil {
+		stored.SourceMaxShare = env.SourceMaxShare
+	}
+	if stored.ValleyCarve == nil && env.ValleyCarve != nil {
+		// Configurations seeded before v0.9.7 have no valley_carve block (ADR-0048).
+		block := *env.ValleyCarve
+		stored.ValleyCarve = &block
+	}
 	return stored
 }
 

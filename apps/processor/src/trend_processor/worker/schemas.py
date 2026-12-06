@@ -212,6 +212,56 @@ class DetectionParameters(Closed):
         return value
 
 
+class ValleyCarveParameters(Closed):
+    """Parameters of valley_carve clustering (ADR-0042, ADR-0048), snapshotted into every run.
+
+    The first 28 fields mirror `ValleyCarveConfig` one to one; the `fragment_*` fields are the thresholds of
+    `merge_repeated_story_fragments`; `min_topic_size` turns final clusters smaller than it into outliers.
+    Defaults are the values production ran with before they became configurable, so runs without this block
+    replay unchanged.
+    """
+
+    # Hybrid kNN + SNN graph.
+    k: int = Field(default=20, ge=2, le=200, strict=True)
+    lexical_weight: float = Field(default=0.35, ge=0, le=1)
+    sim_min: float = Field(default=0.35, ge=0, le=1)
+    graph_mode: Literal["snn", "mutual_snn", "symmetric", "mutual"] = "snn"
+    snn_power: float = Field(default=1.0, gt=0, le=4)
+    block_size: int = Field(default=512, ge=16, le=8192, strict=True)
+    # TF-IDF vocabulary.
+    min_df: int = Field(default=3, ge=1, le=1000, strict=True)
+    max_df: float = Field(default=0.35, gt=0, le=1)
+    max_features: int = Field(default=30000, ge=100, le=1_000_000, strict=True)
+    # Stage 1: coarse Louvain + macro consolidation.
+    coarse_res: float = Field(default=0.8, gt=0, le=10)
+    coarse_merge_emb: float = Field(default=0.82, ge=0, le=1)
+    coarse_merge_lex: float = Field(default=0.48, ge=0, le=1)
+    coarse_merge_cond: float = Field(default=0.01, ge=0, le=1)
+    # Stage 2: local CPM + density-valley carving.
+    sub_gamma_cpm: float = Field(default=0.02, gt=0, le=1)
+    sub_min_micro: int = Field(default=8, ge=1, le=1000, strict=True)
+    sub_merge_cond: float = Field(default=0.10, ge=0, le=1)
+    sub_merge_emb: float = Field(default=0.62, ge=0, le=1)
+    sub_merge_lex: float = Field(default=0.22, ge=0, le=1)
+    min_sub_size: int = Field(default=18, ge=2, le=5000, strict=True)
+    max_carve_share: float = Field(default=0.80, gt=0, le=1)
+    min_sub_cohesion: float = Field(default=0.81, ge=0, le=1)
+    max_cond_r: float = Field(default=0.070, ge=0, le=1)
+    max_emb_r: float = Field(default=0.88, ge=0, le=1)
+    max_lex_r: float = Field(default=0.48, ge=0, le=1)
+    # Cohesion gates that keep or drop uncarved coarse clusters and carved remainders.
+    min_coarse_keep: int = Field(default=75, ge=2, le=100_000, strict=True)
+    min_coarse_cohesion: float = Field(default=0.58, ge=0, le=1)
+    keep_remainder_min_size: int = Field(default=60, ge=2, le=100_000, strict=True)
+    min_remainder_cohesion: float = Field(default=0.45, ge=0, le=1)
+    # Final size gate (plan v0.9.7 3.5): clusters with fewer documents become outliers.
+    min_topic_size: int = Field(default=18, ge=2, le=5000, strict=True)
+    # Same-story fragment consolidation (story_fragments.merge_repeated_story_fragments).
+    fragment_min_emb: float = Field(default=0.79, ge=0, le=1)
+    fragment_min_lex: float = Field(default=0.25, ge=0, le=1)
+    fragment_min_duplicate_share: float = Field(default=0.50, gt=0, le=1)
+
+
 class ProcessingParameters(Closed):
     """Processing parameters the Backend snapshots per run; retries reuse the same snapshot.
 
@@ -269,6 +319,10 @@ class ProcessingParameters(Closed):
     keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
     query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
+    # Largest share of a run's selected documents one platform may hold (ADR-0045); the excess is dropped by a
+    # stable per-item hash so the kept items stay the same across runs. None or 1 keeps every document; the server
+    # seeds 0.5 from PROCESSING_SOURCE_MAX_SHARE.
+    source_max_share: float | None = Field(default=None, gt=0, le=1)
     # Clustering algorithm (ADR-0042): "hdbscan" (UMAP + HDBSCAN, default) or "valley_carve" (two-scale
     # density-valley graph clustering on centered 1024-D embeddings + sparse TF-IDF SNN graph).
     clustering_method: Literal["hdbscan", "valley_carve"] = "hdbscan"
@@ -283,6 +337,8 @@ class ProcessingParameters(Closed):
     burst_mode: Literal["off", "on"] = "off"
     burst_alpha: float = Field(default=0.01, gt=0, le=1)
     burst_window_hours: int = Field(default=48, ge=1, le=168)
+    # valley_carve only (ADR-0048); runs created before v0.9.7 carry no block and get the former hard-coded values.
+    valley_carve: ValleyCarveParameters = Field(default_factory=ValleyCarveParameters)
     score: ScoreParameters
     lifecycle: LifecycleParameters
     # Runs created before v0.3 carry no detection block; they get the plan's starting values.

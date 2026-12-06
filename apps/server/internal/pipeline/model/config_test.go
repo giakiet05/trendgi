@@ -1,8 +1,11 @@
 package model
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -12,8 +15,8 @@ import (
 func deployDefaults() ProcessingParameters {
 	joinOverlap, joinCos, joinLexCos, topicShare := 0.5, 0.55, 0.30, 0.25
 	guardItems, guardShare, guardTrend, guardDrop := int64(30), 0.3, int64(0), int64(15)
-	burstAlpha, burstWindow := 0.01, int64(48)
-	return ProcessingParameters{EmbeddingProfile: "e5-large", KeywordReviewMode: "LLM_ASSISTED", ComposeRecipe: "v3", ClusteringMethod: "valley_carve", Reduction: "umap", BurstMode: "off", BurstAlpha: &burstAlpha, BurstWindowHours: &burstWindow, TopicMatchMinTopicShare: &topicShare, TopicJoinMinOverlap: &joinOverlap, TopicJoinMinCos: &joinCos, TopicJoinMinLexCos: &joinLexCos, TopicGuardMinItems: &guardItems, TopicGuardMinShare: &guardShare, TopicGuardTrendMinItems: &guardTrend, TopicGuardDropRemnantBelow: &guardDrop, MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12, MinClusterSize: 100,
+	burstAlpha, burstWindow, sourceShare := 0.01, int64(48), 0.5
+	return ProcessingParameters{SourceMaxShare: &sourceShare, EmbeddingProfile: "e5-large", KeywordReviewMode: "LLM_ASSISTED", ComposeRecipe: "v3", ClusteringMethod: "valley_carve", Reduction: "umap", BurstMode: "off", BurstAlpha: &burstAlpha, BurstWindowHours: &burstWindow, TopicMatchMinTopicShare: &topicShare, TopicJoinMinOverlap: &joinOverlap, TopicJoinMinCos: &joinCos, TopicJoinMinLexCos: &joinLexCos, TopicGuardMinItems: &guardItems, TopicGuardMinShare: &guardShare, TopicGuardTrendMinItems: &guardTrend, TopicGuardDropRemnantBelow: &guardDrop, MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12, MinClusterSize: 100,
 		MinSamples: 5, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42, TopicMatchThreshold: 0.75, TopicMatchMode: "shared_items", TopicMatchMinOverlap: 0.2,
 		Lifecycle: LifecycleParameters{MinItemsEnoughData: 10, MinChannelsSpread: 3, ChangeRatio: 1.5, StableObservations: 3, FallingWindowsToEnd: 2,
 			Mode: "v2", DipRatio: 0.67, RiseRatio: 1.5, EndFactor: 2, EndPeakFraction: 0.15, CandidateMaxHours: 24, ReviveDays: 7},
@@ -205,6 +208,108 @@ func TestContainerRuleChanges(t *testing.T) {
 		var validation *ValidationError
 		if _, _, err := ApplyConfigChanges(deployDefaults(), change); !errors.As(err, &validation) {
 			t.Errorf("%s: expected a validation error, got %v", name, err)
+		}
+	}
+}
+
+// TestSourceShareCapIsEditable lets the form set the per-source share cap (ADR-0045), turn it off with 1 and
+// rejects shares below 0.2.
+func TestSourceShareCapIsEditable(t *testing.T) {
+	t.Parallel()
+	values, err := ConfigValues(deployDefaults())
+	if err != nil || values["source_max_share"] != 0.5 {
+		t.Fatalf("form value: %+v %v", values["source_max_share"], err)
+	}
+	next, changes, err := ApplyConfigChanges(deployDefaults(), map[string]any{"source_max_share": 1.0})
+	if err != nil || next.SourceMaxShare == nil || *next.SourceMaxShare != 1 || len(changes) != 1 {
+		t.Fatalf("turn off: %+v %+v %v", next.SourceMaxShare, changes, err)
+	}
+	var validation *ValidationError
+	for _, value := range []any{0.1, 1.5, "half", nil} {
+		if _, _, err := ApplyConfigChanges(deployDefaults(), map[string]any{"source_max_share": value}); !errors.As(err, &validation) {
+			t.Errorf("%v: expected validation error, got %v", value, err)
+		}
+	}
+}
+
+// TestValleyCarveFieldsFollowTheMethod checks the method-scoped fields of ADR-0048: valley_carve fields cover the
+// whole worker block with its defaults, HDBSCAN-only fields are scoped to hdbscan, and shared fields are not scoped.
+func TestValleyCarveFieldsFollowTheMethod(t *testing.T) {
+	t.Parallel()
+	defaults, err := json.Marshal(DefaultValleyCarveParameters())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var block map[string]any
+	if err := json.Unmarshal(defaults, &block); err != nil {
+		t.Fatal(err)
+	}
+	if len(ValleyCarveFields) != 32 || len(block) != 32 {
+		t.Fatalf("expected 32 valley_carve fields and parameters, got %d and %d", len(ValleyCarveFields), len(block))
+	}
+	values, err := ConfigValues(deployDefaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range ValleyCarveFields {
+		name := strings.TrimPrefix(f.Key, "valley_carve.")
+		if f.Group != "clustering" || f.Subgroup == "" || f.VisibleWhen["clustering_method"] != "valley_carve" {
+			t.Errorf("%s: group %q subgroup %q visible_when %v", f.Key, f.Group, f.Subgroup, f.VisibleWhen)
+		}
+		if _, err := checkValue(f, block[name]); err != nil || values[f.Key] != block[name] {
+			t.Errorf("%s: default %v must be in range and shown for old snapshots (got %v): %v", f.Key, block[name], values[f.Key], err)
+		}
+	}
+	hdbscan := []string{"min_cluster_size", "min_samples", "umap_neighbors", "umap_components", "reduction", "burst_mode", "burst_alpha", "burst_window_hours"}
+	for _, f := range ConfigFields {
+		want := ""
+		if slices.Contains(hdbscan, f.Key) {
+			want = "hdbscan"
+		} else if strings.HasPrefix(f.Key, "valley_carve.") {
+			want = "valley_carve"
+		}
+		if f.VisibleWhen["clustering_method"] != want {
+			t.Errorf("%s: visible_when %v, want clustering_method=%q", f.Key, f.VisibleWhen, want)
+		}
+	}
+	legacy, err := ConfigValues(ProcessingParameters{})
+	if err != nil || legacy["clustering_method"] != "hdbscan" {
+		t.Fatalf("an unset method must read as the worker default hdbscan: %v %v", legacy["clustering_method"], err)
+	}
+}
+
+// TestHiddenFieldsKeepTheirValues switches the method without losing the other method's values, and validates
+// valley_carve values like any field.
+func TestHiddenFieldsKeepTheirValues(t *testing.T) {
+	t.Parallel()
+	start := deployDefaults()
+	tuned, changes, err := ApplyConfigChanges(start, map[string]any{"valley_carve.min_topic_size": 50.0, "valley_carve.graph_mode": "mutual_snn"})
+	if err != nil || len(changes) != 2 || tuned.ValleyCarve == nil || tuned.ValleyCarve.MinTopicSize != 50 ||
+		tuned.ValleyCarve.GraphMode != "mutual_snn" || tuned.ValleyCarve.K != 20 || tuned.ValleyCarve.FragmentMinEmb != 0.79 {
+		t.Fatalf("partial valley_carve change must keep the other defaults: %+v %+v %v", tuned.ValleyCarve, changes, err)
+	}
+	if changes[1].Key != "valley_carve.min_topic_size" || changes[1].Before != 18.0 || changes[1].After != 50.0 {
+		t.Fatalf("history must show the default as the value before: %+v", changes)
+	}
+	switched, _, err := ApplyConfigChanges(tuned, map[string]any{"clustering_method": "hdbscan", "min_cluster_size": 60.0})
+	if err != nil || switched.ClusteringMethod != "hdbscan" || switched.MinClusterSize != 60 || switched.ValleyCarve.MinTopicSize != 50 {
+		t.Fatalf("switching to hdbscan must keep valley_carve values: %+v %v", switched, err)
+	}
+	back, _, err := ApplyConfigChanges(switched, map[string]any{"clustering_method": "valley_carve"})
+	if err != nil || back.MinClusterSize != 60 || back.ValleyCarve.MinTopicSize != 50 || back.ValleyCarve.GraphMode != "mutual_snn" {
+		t.Fatalf("switching back must keep both methods' values: %+v %v", back, err)
+	}
+	for name, change := range map[string]map[string]any{
+		"below range":    {"valley_carve.min_topic_size": 1.0},
+		"fractional":     {"valley_carve.k": 20.5},
+		"above range":    {"valley_carve.lexical_weight": 1.5},
+		"unknown mode":   {"valley_carve.graph_mode": "dense"},
+		"unknown key":    {"valley_carve.min_cluster_size": 10.0},
+		"number as text": {"valley_carve.k": "20"},
+	} {
+		var validation *ValidationError
+		if _, _, err := ApplyConfigChanges(start, change); !errors.As(err, &validation) {
+			t.Errorf("%s: expected ValidationError, got %v", name, err)
 		}
 	}
 }

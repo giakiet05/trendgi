@@ -15,6 +15,8 @@ def collection_defaults(source: Source) -> dict[str, bool]:
     names = {'download_images': ('MEDIA_ARCHIVE_ENABLED', False)}
     if source in {Source.TIKTOK, Source.YOUTUBE}:
         names['fetch_transcript'] = (source.upper() + '_TRANSCRIPT_ENABLED', True)
+    if source == Source.YOUTUBE:
+        names['fetch_comments'] = (source.upper() + '_COMMENTS_ENABLED', False)
     values = {}
     for field, (name, default) in names.items():
         raw = os.getenv(name, str(default)).strip().lower()

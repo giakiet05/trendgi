@@ -1,0 +1,58 @@
+---
+/**
+ * Server-rendered SVG stacked bar chart of posts per local calendar day (UTC+7) split by platform.
+ * Zero client JS; hover tooltips use native SVG `<title>`.
+ */
+import type { PublicDailyCount } from '../lib/api.ts';
+import { formatNumber } from '../lib/text.ts';
+import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+
+interface Props { days: PublicDailyCount[] }
+const { days } = Astro.props;
+const presentSources = sourceKeys.filter(src => days.some(d => (d.counts[src] ?? 0) > 0));
+const totals = days.map(d => presentSources.reduce((sum, src) => sum + (d.counts[src] ?? 0), 0));
+const maxTotal = Math.max(1, ...totals);
+const W = 560, H = 190, padL = 36, padR = 12, padT = 12, padB = 26;
+const plotW = W - padL - padR, plotH = H - padT - padB;
+const slot = days.length > 0 ? plotW / days.length : plotW;
+const barW = Math.max(8, Math.min(34, slot * 0.65));
+const dayLabel = (iso: string) => { const [, m, d] = iso.split('-'); return m && d ? `${d}/${m}` : iso; };
+const ticks = [0, Math.round(maxTotal / 2), maxTotal];
+---
+{days.length === 0 ? (
+  <p class="muted">Chưa có dữ liệu bài viết theo ngày.</p>
+) : (
+  <div class="svg-chart-wrap">
+    <svg class="svg-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Bài viết theo ngày theo nền tảng (${days.length} ngày)`}>
+      {ticks.map(tick => {
+        const y = padT + plotH - (tick / maxTotal) * plotH;
+        return <>
+          <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--border)" stroke-dasharray="3 4"/>
+          <text x={padL - 6} y={y + 4} text-anchor="end" class="chart-tick">{formatNumber(tick)}</text>
+        </>;
+      })}
+      {days.map((entry, idx) => {
+        const x = padL + idx * slot + (slot - barW) / 2;
+        let yCursor = padT + plotH;
+        const showLabel = days.length <= 10 || idx % Math.ceil(days.length / 8) === 0 || idx === days.length - 1;
+        return <g>
+          {presentSources.map(src => {
+            const count = entry.counts[src] ?? 0;
+            if (count <= 0) return null;
+            const h = Math.max(2, (count / maxTotal) * plotH);
+            yCursor -= h;
+            return <rect x={x} y={yCursor} width={barW} height={h} rx="1.5" fill={sourcePalette[src]}>
+              <title>{`${dayLabel(entry.date)} · ${sourceLabelsVi[src]}: ${formatNumber(count)} bài`}</title>
+            </rect>;
+          })}
+          {showLabel && <text x={x + barW / 2} y={H - 6} text-anchor="middle" class="chart-tick">{dayLabel(entry.date)}</text>}
+        </g>;
+      })}
+    </svg>
+    <div class="chart-legend">
+      {presentSources.map(src => (
+        <span><span class="dot" style={`background:${sourcePalette[src]}`}></span> {sourceLabelsVi[src]}</span>
+      ))}
+    </div>
+  </div>
+)}

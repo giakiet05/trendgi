@@ -74,7 +74,7 @@ def encode_topic(result: AnalyzerResult) -> dict | None:
         Storable mapping, or None when the answer is incomplete or refused and must not be reused.
     """
 
-    if not _complete([result.description_status, result.coherence.status, result.scope.status]):
+    if not _complete([result.description_status, result.coherence.status, result.scope.status, result.domain.status]):
         return None
     data = asdict(result)
     data["search_queries"] = list(result.search_queries)
@@ -97,6 +97,7 @@ def decode_topic(data: Mapping[str, object]) -> AnalyzerResult:
         incomplete_reason=data.get("incomplete_reason"), coherence=_judgement(data["coherence"]),
         scope=_judgement(data["scope"]), usage=dict(ZERO_USAGE),
         search_queries=tuple(data.get("search_queries") or ()), key_points=tuple(data.get("key_points") or ()),
+        domain=_judgement(data["domain"]) if data.get("domain") else Judgement("REFUSED"),
     )
 
 
@@ -114,7 +115,7 @@ def encode_trend(result: TrendAnalyzerResult) -> dict | None:
     if not _complete([result.description_status, result.sentiment.status, result.risk.status, *optional]):
         return None
     data = asdict(result)
-    for name in ("key_events", "entities", "recommendations", "marketing_actions", "social_management_actions"):
+    for name in ("key_events", "entities", "recommendations", "marketing_actions", "social_management_actions", "new_events"):
         data[name] = list(getattr(result, name))
     return data
 
@@ -130,7 +131,7 @@ def decode_trend(data: Mapping[str, object]) -> TrendAnalyzerResult:
     """
 
     return TrendAnalyzerResult(
-        description_status=data["description_status"], title=data.get("title"), summary=data.get("summary"),
+        description_status=data["description_status"], development=data.get("development"), summary=data.get("summary"),
         key_events=tuple(data.get("key_events") or ()), entities=tuple(data.get("entities") or ()),
         recommendations=tuple(data.get("recommendations") or ()), incomplete_reason=data.get("incomplete_reason"),
         sentiment=_judgement(data["sentiment"]), risk=_judgement(data["risk"]), usage=dict(ZERO_USAGE),
@@ -141,6 +142,7 @@ def decode_trend(data: Mapping[str, object]) -> TrendAnalyzerResult:
         marketing_actions=tuple(data.get("marketing_actions") or ()),
         social_management_rationale=data.get("social_management_rationale"),
         social_management_actions=tuple(data.get("social_management_actions") or ()),
+        new_events=tuple(dict(event) for event in data.get("new_events") or ()),
     )
 
 

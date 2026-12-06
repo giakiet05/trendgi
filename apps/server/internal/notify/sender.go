@@ -258,7 +258,7 @@ func (n *TelegramNotifier) Configured() bool {
 // Send delivers the formatted message to every chat ID, splitting long bodies under Telegram's 4096-rune limit.
 func (n *TelegramNotifier) Send(ctx context.Context, chatIDs []string, msg Message) error {
 	if !n.Configured() {
-		return permanentError{err: errors.New("Telegram bot token is not configured")}
+		return permanentError{err: errors.New("telegram bot token is not configured")}
 	}
 	if len(chatIDs) == 0 {
 		return permanentError{err: errors.New("no Telegram chat IDs configured")}
@@ -311,7 +311,7 @@ func (n *TelegramNotifier) sendChunk(ctx context.Context, chatID, text string) e
 	resp, err := n.client.Do(req)
 	if err != nil {
 		// Never expose the bot token embedded in the request URL.
-		return fmt.Errorf("Telegram API request failed: %s", sanitizeToken(err.Error(), n.token))
+		return fmt.Errorf("telegram API request failed: %s", sanitizeToken(err.Error(), n.token))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -321,7 +321,7 @@ func (n *TelegramNotifier) sendChunk(ctx context.Context, chatID, text string) e
 			Description string `json:"description"`
 		}
 		if err := json.Unmarshal(rawResp, &parsed); err == nil && !parsed.OK {
-			return permanentError{err: fmt.Errorf("Telegram rejected message: %s", parsed.Description)}
+			return permanentError{err: fmt.Errorf("telegram rejected message: %s", parsed.Description)}
 		}
 		return nil
 	}
@@ -332,7 +332,7 @@ func (n *TelegramNotifier) sendChunk(ctx context.Context, chatID, text string) e
 	if err := json.Unmarshal(rawResp, &errResp); err == nil && errResp.Description != "" {
 		desc = errResp.Description
 	}
-	apiErr := fmt.Errorf("Telegram HTTP %d: %s", resp.StatusCode, sanitizeToken(desc, n.token))
+	apiErr := fmt.Errorf("telegram HTTP %d: %s", resp.StatusCode, sanitizeToken(desc, n.token))
 	if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
 		return permanentError{err: apiErr}
 	}

@@ -1,0 +1,417 @@
+---
+/**
+ * Topic page `/chu-de/<slug>-<shortId>`. Full analytical view: KPIs, summary, suggested actions (Marketing &
+ * Social management), TrendScore breakdown (B, V, S, C, E), sentiment & risk, spread dynamics, daily/z/volume
+ * charts, per-platform engagement, anonymized top comments, and representative posts.
+ */
+import Base from '../../layouts/Base.astro';
+import SourceShares from '../../components/SourceShares.astro';
+import VolumeChart from '../../components/VolumeChart.astro';
+import DailyBars from '../../components/DailyBars.astro';
+import ZChart from '../../components/ZChart.astro';
+import WindowBars from '../../components/WindowBars.astro';
+import ErrorState from '../../components/ErrorState.astro';
+import type { TopicPage } from '../../lib/api.ts';
+import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
+import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
+import { api, log, readDevNamespace, siteOrigin } from '../../lib/server.ts';
+import { domainName, domains, formatCompact, formatDate, formatDateTime, formatNumber, formatShort, rankMovement, sentimentLabels, statusLabels, statusTones } from '../../lib/text.ts';
+import { asSourceKey, sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+
+const namespace = readDevNamespace(Astro.cookies);
+const parsed = parseTopicSegment(Astro.params.segment ?? '');
+let topic: TopicPage | null = null, failed = false;
+if (parsed) {
+  try {
+    topic = await api.topic(parsed.shortId, namespace);
+  } catch (error) {
+    failed = true;
+    log('error', 'topic page data failed', { path: Astro.url.pathname, error: String(error) });
+  }
+}
+if (topic?.redirect_to) return Astro.redirect(topicPath(topic.redirect_to), 301);
+if (topic && parsed && parsed.slug !== topic.slug) return Astro.redirect(topicPath(topic), 301);
+if (failed) Astro.response.status = 503;
+else if (!topic) Astro.response.status = 404;
+else Astro.response.headers.set('Cache-Control', namespace ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600');
+
+const move = topic ? rankMovement(topic.rank, topic.previous_rank) : null;
+const domain = topic ? domainName(topic.domain) : null;
+const domainMeta = topic?.domain ? domains.find(item => item.code === topic.domain) ?? null : null;
+const platforms = topic ? Object.values(topic.sources).filter(count => count > 0).length : 0;
+const engagementSources = topic?.engagement ? sourceKeys.filter(key => Boolean(topic.engagement?.by_source?.[key])) : [];
+const path = topic ? topicPath(topic) : Astro.url.pathname;
+
+const riskLabels: Record<string, string> = { LOW: 'Thấp', MEDIUM: 'Trung bình', HIGH: 'Cao' };
+const riskTones: Record<string, string> = { LOW: 'green', MEDIUM: 'amber', HIGH: 'red' };
+const stanceHeadings: Record<string, string> = {
+  RIDE: 'Nên khai thác bắt trend',
+  CAUTIOUS: 'Cần cẩn trọng khi tham gia',
+  AVOID: 'Nên tránh để đảm bảo an toàn thương hiệu',
+  MONITOR: 'Theo dõi thông thường',
+  WATCH: 'Cần theo dõi sát',
+  INTERVENE: 'Cảnh báo sớm / cần can thiệp',
+};
+const stanceTones: Record<string, string> = {
+  RIDE: 'green', MONITOR: 'green', CAUTIOUS: 'amber', WATCH: 'amber', AVOID: 'red', INTERVENE: 'red',
+};
+
+const score = topic?.latest_score ?? null;
+const scoreRows = score ? [
+  { code: 'B', label: 'Độ bùng nổ', hint: 'Số bài trong đợt xu hướng so với mức nền', value: score.burst, weight: score.weights?.burst ?? null },
+  { code: 'V', label: 'Vận tốc tăng', hint: 'Mức tăng từ khung trước lên khung cao điểm nhất', value: score.velocity, weight: score.weights?.velocity ?? null },
+  { code: 'S', label: 'Độ lan tỏa', hint: 'Độ đa dạng kênh và mức lan ra ngoài nguồn gốc', value: score.spread, weight: score.weights?.spread ?? null },
+  { code: 'C', label: 'Độ phủ nền tảng', hint: 'Tỷ lệ nền tảng hoạt động có đề cập chủ đề', value: score.coverage, weight: score.weights?.coverage ?? null },
+  { code: 'E', label: 'Tương tác', hint: 'Trung bình log tương tác so với trung vị từng nền tảng', value: score.engagement, weight: score.weights?.engagement ?? null },
+] : [];
+const totalActiveWeight = scoreRows.reduce((sum, row) => sum + (row.value != null && row.weight != null ? row.weight : 0), 0);
+const newsOnly = Boolean(topic?.engagement && topic.engagement.posts_total > 0 && topic.engagement.posts_with_metrics === 0);
+
+const guidance = topic?.guidance ?? null;
+const hasGuidance = Boolean(guidance && (guidance.marketing || guidance.social_management));
+const recs = topic?.recommendations ?? [];
+const pct = (v: number | null | undefined) => v == null ? '—' : `${Math.round(v * 100)}%`;
+const dynamics = topic?.dynamics ?? null;
+const firstSourceKey = dynamics ? asSourceKey(dynamics.first_source) : null;
+
+const lifecycleSteps = [
+  { key: 'CANDIDATE', label: 'Mới nổi' },
+  { key: 'RISING', label: 'Đang lên' },
+  { key: 'PEAKED', label: 'Đạt đỉnh' },
+  { key: 'FALLING', label: 'Đang hạ nhiệt' },
+  { key: 'ENDED', label: 'Đã kết thúc' },
+] as const;
+const currentStatus = topic?.trend?.status ?? (topic && topic.waves.length > 0 ? topic.waves[topic.waves.length - 1].status : 'ENDED');
+const normalizedStatus = currentStatus === 'ARCHIVED' ? 'ENDED' : currentStatus;
+const activeStepIndex = Math.max(0, lifecycleSteps.findIndex(step => step.key === normalizedStatus));
+const latestWave = topic && topic.waves.length > 0 ? topic.waves[topic.waves.length - 1] : null;
+const latestZPoint = topic?.z_series ? [...topic.z_series].reverse().find(p => p.z !== null) ?? null : null;
+const keywords = topic?.keywords ?? [];
+const timelineNewest = topic?.timeline && topic.timeline.length > 0 ? [...topic.timeline].reverse() : [];
+const sentimentValClass = topic?.sentiment === 'POSITIVE' ? 'kpi-val-green' : topic?.sentiment === 'NEGATIVE' ? 'kpi-val-red' : 'kpi-val-muted';
+const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === 'MEDIUM' ? 'kpi-val-amber' : topic?.risk === 'HIGH' ? 'kpi-val-red' : 'kpi-val-muted';
+---
+{!topic
+  ? <Base title={failed ? 'Chưa tải được dữ liệu' : 'Không tìm thấy chủ đề'} path={path} noindex>
+      <div class="wrap" style="padding-top:32px;padding-bottom:32px">
+        {failed ? <ErrorState/> : <div class="card empty"><h1>Không tìm thấy chủ đề</h1><p>Chủ đề này không tồn tại hoặc không còn hiển thị. <a href="/">Về trang chủ</a></p></div>}
+      </div>
+    </Base>
+  : <Base title={topic.name} description={topicDescription(topic)} path={path} jsonLd={topicJsonLd(siteOrigin, topic)} ogType="article">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Đường dẫn"><a href="/">Hôm nay</a><span aria-hidden="true">/</span><span>{domain ?? 'Chủ đề'}</span></nav>
+        <header class="topic-head">
+          <div class="topic-meta-bar">
+            {domainMeta && <a class="domain-pill" href={`/?linh-vuc=${domainMeta.slug}`}>{domainMeta.name}</a>}
+            {!domainMeta && domain && <span class="domain-pill">{domain}</span>}
+            <div class="badges">
+              {topic.trend && <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span>}
+              {topic.trend && topic.trend.wave > 1 && <span class="badge blue">Đợt {topic.trend.wave}</span>}
+              {topic.risk && <span class:list={['badge', riskTones[topic.risk] ?? 'neutral']}>Rủi ro: {riskLabels[topic.risk] ?? topic.risk}</span>}
+            </div>
+          </div>
+          <h1>{topic.name}</h1>
+          {topic.development && <p class="development">{topic.development}</p>}
+          <p class="muted">Ghi nhận từ {formatDate(topic.created_at)} · cập nhật {formatDateTime(topic.last_seen_at)}</p>
+          <div class="share" style="margin-top:12px">
+            <button class="button" type="button" data-copy={siteOrigin + path}>Sao chép link</button>
+          </div>
+        </header>
+
+        <div class="kpis detail-kpis">
+          <div class="card kpi">
+            <p class="kpi-label">Xếp hạng</p>
+            <p class="kpi-value">
+              {topic.rank !== null ? `#${topic.rank}` : '—'}
+              {move && (move.tone === 'up' || move.tone === 'down') && <span class:list={['kpi-move', move.tone]}>{move.text}</span>}
+            </p>
+          </div>
+          <div class="card kpi">
+            <p class="kpi-label">Điểm TrendScore</p>
+            <p class="kpi-value kpi-val-primary">
+              {score?.score != null ? Math.round(score.score) : '—'}
+              {score?.score != null && <span class="kpi-inline-sub">/100</span>}
+            </p>
+          </div>
+          <div class="card kpi">
+            <p class="kpi-label">Bài viết</p>
+            <p class="kpi-value">{formatCompact(topic.items)}</p>
+          </div>
+          <div class="card kpi">
+            <p class="kpi-label">Lượt tương tác</p>
+            <p class="kpi-value">{topic.engagement && topic.engagement.posts_with_metrics > 0 && topic.engagement.interactions_total !== null ? formatCompact(topic.engagement.interactions_total) : '—'}</p>
+          </div>
+          <div class="card kpi">
+            <p class="kpi-label">Sắc thái</p>
+            <p class:list={['kpi-value', 'kpi-value-text', sentimentValClass]}>{topic.sentiment ? sentimentLabels[topic.sentiment] ?? '—' : '—'}</p>
+          </div>
+          <div class="card kpi">
+            <p class="kpi-label">Mức độ rủi ro</p>
+            <p class:list={['kpi-value', 'kpi-value-text', riskValClass]}>{topic.risk ? riskLabels[topic.risk] ?? topic.risk : '—'}</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="wrap layout">
+        <div class="main">
+          {topic.summary && <section class="card panel">
+            <h2>Chuyện gì đang xảy ra?</h2>
+            <p class="prose">{topic.summary}</p>
+          </section>}
+
+          {(timelineNewest.length > 0 || topic.key_events.length > 0) && <section class="card panel">
+            <div class="section-head" style="margin:0 0 14px">
+              <h2 style="margin:0">Diễn biến chính</h2>
+              {timelineNewest.length > 1 && (
+                <button type="button" class="timeline-sort-btn" id="timeline-sort-toggle" data-order="newest" aria-label="Đổi thứ tự mốc thời gian">
+                  Mới nhất trước
+                </button>
+              )}
+            </div>
+            {timelineNewest.length > 0 ? (
+              <ol class="timeline-list" id="story-timeline-list">
+                {timelineNewest.map((step, idx) => (
+                  <li class:list={['timeline-step', { latest: idx === 0 }]}>
+                    <div class="timeline-head">
+                      <time class="timeline-time" datetime={step.at}>{formatDateTime(step.at)}</time>
+                      {step.status && <span class:list={['badge', statusTones[step.status] ?? 'neutral']}>{statusLabels[step.status] ?? step.status}</span>}
+                    </div>
+                    {step.development && <p class="timeline-title">{step.development}</p>}
+                    {step.summary && <p class="timeline-summary">{step.summary}</p>}
+                    {step.key_events.length > 0 && (
+                      <ul class="timeline-events">
+                        {step.key_events.map(ev => <li>{ev}</li>)}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <ul class="events">{topic.key_events.map(event => <li>{event}</li>)}</ul>
+            )}
+          </section>}
+
+          {(topic.trend || topic.waves.length > 0) && <section class="card panel">
+            <div class="section-head" style="margin:0 0 14px">
+              <h2 style="margin:0">Trạng thái & vòng đời xu hướng</h2>
+              <span class:list={['badge', statusTones[normalizedStatus] ?? 'neutral']}>{statusLabels[normalizedStatus] ?? normalizedStatus}</span>
+            </div>
+            <ol class="lifecycle-stepper" aria-label="Tiến trình vòng đời xu hướng">
+              {lifecycleSteps.map((step, idx) => (
+                <li class:list={['step', { done: idx < activeStepIndex, current: idx === activeStepIndex }]}>
+                  <span class="step-dot" aria-hidden="true"></span>
+                  <span class="step-label">{step.label}</span>
+                </li>
+              ))}
+            </ol>
+            <div class="spread-grid" style="margin-top:16px">
+              <div><strong>Đợt {topic.trend?.wave ?? latestWave?.number ?? 1}</strong><span>{topic.waves.length > 1 ? `Tổng ${topic.waves.length} đợt bùng lên` : 'Đợt xu hướng hiện tại'}</span></div>
+              <div><strong>{latestWave ? formatShort(latestWave.started_at) : formatShort(topic.created_at)}</strong><span>Thời điểm phát hiện</span></div>
+              <div><strong>{latestWave?.peak_at ? formatShort(latestWave.peak_at) : (latestWave?.ended_at ? formatShort(latestWave.ended_at) : 'Chưa đạt đỉnh')}</strong><span>{latestWave?.peak_at ? 'Đạt đỉnh' : (latestWave?.ended_at ? 'Kết thúc' : 'Mốc cao điểm')}</span></div>
+              <div><strong>{latestZPoint?.z != null ? `${latestZPoint.z.toFixed(1)}σ` : `${platforms}/5`}</strong><span>{latestZPoint?.z != null ? 'Mức bất thường (z-score)' : 'Nền tảng phủ sóng'}</span></div>
+            </div>
+          </section>}
+
+          {(hasGuidance || recs.length > 0) && <section class="card panel">
+            <h2>Gợi ý hành động</h2>
+            {hasGuidance ? (
+              <div class="guidance-widget">
+                <div class="guidance-tabs" role="tablist" aria-label="Đối tượng hành động">
+                  <button type="button" role="tab" class="g-tab active" data-gtab="marketing" aria-selected="true">Marketing</button>
+                  <button type="button" role="tab" class="g-tab" data-gtab="social" aria-selected="false">Quản trị xã hội</button>
+                </div>
+                {(['marketing', 'social'] as const).map(tabKey => {
+                  const g = tabKey === 'marketing' ? guidance?.marketing : guidance?.social_management;
+                  const stance = g?.stance ?? null;
+                  const conf = stance && g?.probabilities ? g.probabilities[stance] : undefined;
+                  return <div class:list={['g-panel', { hidden: tabKey !== 'marketing' }]} data-gpanel={tabKey} role="tabpanel">
+                    {g ? <>
+                      {(stance || g.rationale) && <div class:list={['guidance-callout', stance ? `tone-${stanceTones[stance] ?? 'neutral'}` : 'tone-neutral']}>
+                        {stance && <div class="guidance-head">
+                          <strong>{stanceHeadings[stance] ?? stance}</strong>
+                          {conf != null && <small>{Math.round(conf * 100)}% độ tin cậy</small>}
+                        </div>}
+                        {g.rationale && <p class="prose" style="margin:6px 0 0">{g.rationale}</p>}
+                      </div>}
+                      {g.actions.length > 0 && <ul class="events">{g.actions.map(act => <li>{act}</li>)}</ul>}
+                    </> : <p class="muted">Chưa có khuyến nghị cho nhóm này.</p>}
+                  </div>;
+                })}
+              </div>
+            ) : (
+              <ul class="events">{recs.map(rec => <li>{rec}</li>)}</ul>
+            )}
+          </section>}
+
+          {score && <section class="card panel">
+            <div class="section-head" style="margin-bottom:10px">
+              <h2 style="margin:0">Phân rã TrendScore</h2>
+              <span class="score-pill">Điểm tổng <strong>{score.score != null ? Math.round(score.score) : '—'}</strong>/100</span>
+            </div>
+            <ul class="score-list">
+              {scoreRows.map(row => {
+                const p = row.value != null ? Math.round(row.value * 100) : null;
+                const eff = row.value != null && row.weight != null && totalActiveWeight > 0 ? Math.round((row.weight / totalActiveWeight) * 100) : null;
+                return <li>
+                  <div class="score-head">
+                    <span><code class="score-code">{row.code}</code> <strong>{row.label}</strong> <small class="muted">{row.hint}</small></span>
+                    <span class="score-meta">
+                      {row.weight != null && <small class="muted">trọng số {row.weight}{eff != null ? ` (${eff}%)` : ''}</small>}
+                      {p != null ? <strong>{p}%</strong> : <span class="muted">{row.code === 'E' ? 'Không đo được' : 'Chưa có'}</span>}
+                    </span>
+                  </div>
+                  <div class="bar-track"><span style={`width:${p != null ? Math.max(2, p) : 0}%`}></span></div>
+                  {row.code === 'E' && row.value == null && newsOnly && (
+                    <small class="muted">Chủ đề chỉ có báo chí không có chỉ số tương tác; E được loại ra thay vì tính là 0.</small>
+                  )}
+                </li>;
+              })}
+            </ul>
+          </section>}
+
+          {topic.daily && topic.daily.length > 0 && <section class="card panel">
+            <h2>Bài viết theo ngày & nền tảng</h2>
+            <DailyBars days={topic.daily}/>
+          </section>}
+
+          {topic.z_series && topic.z_series.length > 0 && <section class="card panel">
+            <h2>Mức độ bất thường qua các khung giờ (z-score)</h2>
+            <ZChart points={topic.z_series}/>
+            <p class="note">Đo mức tăng đột biến so với mức nền cùng khung giờ những ngày trước đó.</p>
+          </section>}
+
+          <section class="card panel">
+            <h2>Mức độ thảo luận</h2>
+            <VolumeChart points={topic.volume}/>
+          </section>
+
+          {dynamics && <section class="card panel">
+            <h2>Mức độ lan truyền</h2>
+            <div class="spread-grid">
+              <div><strong>{formatDateTime(dynamics.first_post_at)}</strong><span>Bài đầu tiên · {firstSourceKey ? sourceLabelsVi[firstSourceKey] : dynamics.first_source}</span></div>
+              <div><strong>{formatNumber(dynamics.channels)}</strong><span>Kênh độc lập tham gia</span></div>
+              <div><strong>{pct(dynamics.outside_seed_share)}</strong><span>Bài từ kênh ngoài danh sách nguồn gốc</span></div>
+              <div><strong>{pct(dynamics.top_channels_share)}</strong><span>Tỷ trọng của 3 kênh lớn nhất</span></div>
+            </div>
+            {dynamics.windows.length > 0 && <>
+              <h3 class="sub-h3">Số bài theo khung {dynamics.window_hours} giờ gần nhất</h3>
+              <WindowBars windows={dynamics.windows}/>
+            </>}
+          </section>}
+
+          {topic.waves.length > 0 && <section class="card panel">
+            <h2>Các đợt bùng lên</h2>
+            <div class="waves">
+              {[...topic.waves].reverse().map(wave => (
+                <div class:list={['wave', { ended: wave.status === 'ENDED' }]}>
+                  <strong>Đợt {wave.number} <span class:list={['badge', statusTones[wave.status] ?? 'neutral']}>{statusLabels[wave.status] ?? wave.status}</span></strong>
+                  <span class="muted">từ {formatShort(wave.started_at)}{wave.peak_at ? ` · đỉnh ${formatShort(wave.peak_at)}` : ''}{wave.ended_at ? ` · kết thúc ${formatShort(wave.ended_at)}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          </section>}
+
+          {topic.evidence.length > 0 && <section class="card panel">
+            <h2>Bài viết tiêu biểu</h2>
+            <div class="posts">
+              {topic.evidence.map(post => {
+                const key = asSourceKey(post.source);
+                return <a href={post.url} target="_blank" rel="nofollow noopener">
+                  <span style="flex:1;min-width:0">
+                    <span class="muted">{key && <span class="dot" style={`background:${sourcePalette[key]}`}></span>} {key ? sourceLabelsVi[key] : post.source} · {post.channel}</span>
+                    <p class="post-title">{post.title ?? 'Bài viết không có tiêu đề'}</p>
+                    <span class="muted">{post.published_at ? formatDate(post.published_at) : ''}{post.interactions !== null ? ` · ${formatNumber(post.interactions)} lượt tương tác` : ''}</span>
+                  </span>
+                </a>;
+              })}
+            </div>
+          </section>}
+
+          {(topic.comments?.length ?? 0) > 0 && <section class="card panel">
+            <h2>Bình luận nổi bật</h2>
+            <div class="posts">
+              {(topic.comments ?? []).map(comment => {
+                const key = asSourceKey(comment.source);
+                return <a href={comment.url} target="_blank" rel="nofollow noopener">
+                  <span style="flex:1;min-width:0">
+                    <span class="muted">{key && <span class="dot" style={`background:${sourcePalette[key]}`}></span>} {key ? sourceLabelsVi[key] : comment.source}{comment.likes !== null ? ` · ${formatNumber(comment.likes)} lượt thích` : ''}{comment.published_at ? ` · ${formatDate(comment.published_at)}` : ''}</span>
+                    <p class="post-title">{comment.text}</p>
+                  </span>
+                </a>;
+              })}
+            </div>
+            <p class="note">Bình luận công khai nổi bật đã được ẩn danh người viết.</p>
+          </section>}
+        </div>
+
+        <aside class="side">
+          {topic.sentiment_breakdown && <section class="card panel">
+            <h2>Phân bố sắc thái</h2>
+            <div class="sentiment-bar">
+              <span class="seg-pos" style={`width:${topic.sentiment_breakdown.positive * 100}%`}></span>
+              <span class="seg-neu" style={`width:${topic.sentiment_breakdown.neutral * 100}%`}></span>
+              <span class="seg-neg" style={`width:${topic.sentiment_breakdown.negative * 100}%`}></span>
+            </div>
+            <div class="sentiment-legend">
+              <span><i class="dot" style="background:#16a34a"></i> Tích cực <strong>{Math.round(topic.sentiment_breakdown.positive * 100)}%</strong></span>
+              <span><i class="dot" style="background:#94a3b8"></i> Trung lập <strong>{Math.round(topic.sentiment_breakdown.neutral * 100)}%</strong></span>
+              <span><i class="dot" style="background:#dc2626"></i> Tiêu cực <strong>{Math.round(topic.sentiment_breakdown.negative * 100)}%</strong></span>
+            </div>
+          </section>}
+          <section class="card panel"><h2>Phân bố nền tảng</h2><SourceShares counts={topic.sources}/></section>
+          {topic.engagement && engagementSources.length > 0 && <section class="card panel">
+            <h2>Tương tác theo nền tảng</h2>
+            <div class="eng-list">
+              {engagementSources.map(key => {
+                const row = topic.engagement!.by_source[key]!;
+                return <div class="eng-row">
+                  <span class="eng-source"><span class="dot" style={`background:${sourcePalette[key]}`}></span> {sourceLabelsVi[key]}</span>
+                  <span class="eng-nums">
+                    <strong>{row.interactions !== null ? formatCompact(row.interactions) : '—'}</strong>
+                    <span class="muted">{row.views !== null ? ` · ${formatCompact(row.views)} xem` : ''}</span>
+                  </span>
+                </div>;
+              })}
+            </div>
+            <p class="note">Lượt xem TikTok thường cao hơn nhiều bậc so với các nền tảng khác; hãy so sánh riêng từng nền tảng. Báo chí không có số liệu tương tác.</p>
+          </section>}
+          {keywords.length > 0 && <section class="card panel"><h2>Từ khóa nổi bật</h2><div class="chip-list">{keywords.map(kw => <span class="tag">{kw}</span>)}</div></section>}
+          {topic.entities.length > 0 && <section class="card panel"><h2>Liên quan đến</h2><div class="chip-list">{topic.entities.map(entity => <span class="tag">{entity}</span>)}</div></section>}
+          {topic.related.length > 0 && <section class="card panel"><h2>Chủ đề liên quan</h2><div class="related">{topic.related.map(link => <a href={topicPath(link)}>{link.name}</a>)}</div></section>}
+        </aside>
+      </div>
+      <script is:inline>
+        document.querySelectorAll('[data-copy]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            navigator.clipboard.writeText(button.getAttribute('data-copy') || '').then(function () {
+              button.textContent = 'Đã sao chép';
+              setTimeout(function () { button.textContent = 'Sao chép link'; }, 2000);
+            });
+          });
+        });
+        document.querySelectorAll('.g-tab').forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            var target = tab.getAttribute('data-gtab');
+            document.querySelectorAll('.g-tab').forEach(function (btn) {
+              var on = btn.getAttribute('data-gtab') === target;
+              btn.classList.toggle('active', on);
+              btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            document.querySelectorAll('.g-panel').forEach(function (panel) {
+              panel.classList.toggle('hidden', panel.getAttribute('data-gpanel') !== target);
+            });
+          });
+        });
+        var sortBtn = document.getElementById('timeline-sort-toggle');
+        var timelineList = document.getElementById('story-timeline-list');
+        if (sortBtn && timelineList) {
+          sortBtn.addEventListener('click', function () {
+            var next = sortBtn.getAttribute('data-order') === 'newest' ? 'oldest' : 'newest';
+            sortBtn.setAttribute('data-order', next);
+            sortBtn.textContent = next === 'newest' ? 'Mới nhất trước' : 'Cũ nhất trước';
+            var items = Array.prototype.slice.call(timelineList.children).reverse();
+            items.forEach(function (node) { timelineList.appendChild(node); });
+          });
+        }
+      </script>
+    </Base>}

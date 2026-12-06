@@ -20,6 +20,7 @@ const (
 	maxObservationsPerTopic = 24
 	maxMetricPoints         = 20
 	maxTextRunes            = 1500
+	maxCommentsPerTrend     = 10
 	evidencePerTopic        = 3
 	samplesPerTopic         = 10
 	// displayTimezone buckets publication days the way the dashboard displays dates.
@@ -36,6 +37,7 @@ type Repository struct {
 	documents         *mongo.Collection
 	items             *mongo.Collection
 	observations      *mongo.Collection
+	comments          *mongo.Collection
 	actions           *mongo.Collection
 	analyses          *mongo.Collection
 	trendAnalyses     *mongo.Collection
@@ -55,39 +57,85 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 		assignments: database.Collection("topic_assignments"),
 		trends:      database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
 		documents: database.Collection("item_documents"), items: database.Collection("content_items"),
-		observations: database.Collection("item_observations"), actions: database.Collection(ManualActionsCollection),
+		observations: database.Collection("item_observations"), comments: database.Collection("item_comments"), actions: database.Collection(ManualActionsCollection),
 		analyses:      database.Collection(TopicAnalysesCollection),
 		trendAnalyses: database.Collection(TrendAnalysesCollection),
 		now:           func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
-		newID:    newActionID,
+		newID:         newActionID,
 	}, nil
 }
 
-type storedCategoryOverride struct {
+// storedOverride is a human `{value, updated_at}` override of a topic field (`category_override`, `domain_override`).
+type storedOverride struct {
 	Value     string    `bson:"value"`
 	UpdatedAt time.Time `bson:"updated_at"`
 }
 
 type storedTopic struct {
-	ID                        string                  `bson:"_id"`
-	Name                      string                  `bson:"name"`
-	CreatedAt                 time.Time               `bson:"created_at"`
-	Keywords                  []Keyword               `bson:"keywords"`
-	Size                      int64                   `bson:"size"`
-	Sources                   map[string]int64        `bson:"sources"`
-	LastRunID                 string                  `bson:"last_run_id"`
-	RepresentativeDocumentIDs []string                `bson:"representative_document_ids"`
-	SampleDocumentIDs         []string                `bson:"sample_document_ids"`
-	Analysis                  *storedAnalysis         `bson:"analysis"`
-	CategoryOverride          *storedCategoryOverride `bson:"category_override"`
-	Hidden                    *storedHidden           `bson:"hidden"`
-	NameOverride              *string                 `bson:"name_override"`
-	ReanalyzeRequestedAt      *time.Time              `bson:"reanalyze_requested_at"`
-	LastSeenAt                time.Time               `bson:"last_seen_at"`
-	LifecycleStatus           *string                 `bson:"lifecycle_status"`
-	AbsorbedInto              *storedAbsorbed         `bson:"absorbed_into"`
-	JoinedClusters            int64                   `bson:"joined_clusters"`
-	EmbeddingModel            *string                 `bson:"embedding_model"`
+	ID                        string           `bson:"_id"`
+	Name                      string           `bson:"name"`
+	CreatedAt                 time.Time        `bson:"created_at"`
+	Keywords                  []Keyword        `bson:"keywords"`
+	Size                      int64            `bson:"size"`
+	Sources                   map[string]int64 `bson:"sources"`
+	LastRunID                 string           `bson:"last_run_id"`
+	RepresentativeDocumentIDs []string         `bson:"representative_document_ids"`
+	SampleDocumentIDs         []string         `bson:"sample_document_ids"`
+	Analysis                  *storedAnalysis  `bson:"analysis"`
+	CategoryOverride          *storedOverride  `bson:"category_override"`
+	DomainOverride            *storedOverride  `bson:"domain_override"`
+	Hidden                    *storedHidden    `bson:"hidden"`
+	NameOverride              *string          `bson:"name_override"`
+	ReanalyzeRequestedAt      *time.Time       `bson:"reanalyze_requested_at"`
+	LastSeenAt                time.Time        `bson:"last_seen_at"`
+	LifecycleStatus           *string          `bson:"lifecycle_status"`
+	AbsorbedInto              *storedAbsorbed  `bson:"absorbed_into"`
+	JoinedClusters            int64             `bson:"joined_clusters"`
+	EmbeddingModel            *string           `bson:"embedding_model"`
+	Engagement                *storedEngagement `bson:"engagement"`
+}
+
+// storedEngagement is the Processor's precomputed engagement summary on `topics` and `trends` (plan v0.9.8 3.1).
+type storedEngagement struct {
+	ViewsTotal        *int64                      `bson:"views_total"`
+	InteractionsTotal *int64                      `bson:"interactions_total"`
+	PostsTotal        int64                       `bson:"posts_total"`
+	PostsWithMetrics  int64                       `bson:"posts_with_metrics"`
+	BySource          map[string]SourceEngagement `bson:"by_source"`
+	TopDocumentIDs    []string                    `bson:"top_document_ids"`
+}
+
+// engagementSummary maps the Processor's stored engagement summary to the API shape, resolving
+// `top_document_ids` to deduplicated content item IDs so the dashboard can look them up in `Snapshot.Items`.
+//
+// Parameters:
+//   - stored: Stored engagement document from MongoDB, or nil when not computed yet.
+//   - itemOf: Mapping from `item_documents._id` to `content_item_id`.
+//
+// Returns:
+//   - The API EngagementSummary, or nil when `stored` is nil.
+func engagementSummary(stored *storedEngagement, itemOf map[string]string) *EngagementSummary {
+	if stored == nil {
+		return nil
+	}
+	bySource := stored.BySource
+	if bySource == nil {
+		bySource = map[string]SourceEngagement{}
+	}
+	topItems := make([]string, 0, len(stored.TopDocumentIDs))
+	for _, docID := range stored.TopDocumentIDs {
+		if itemID, ok := itemOf[docID]; ok && !slices.Contains(topItems, itemID) {
+			topItems = append(topItems, itemID)
+		}
+	}
+	return &EngagementSummary{
+		ViewsTotal:        stored.ViewsTotal,
+		InteractionsTotal: stored.InteractionsTotal,
+		PostsTotal:        stored.PostsTotal,
+		PostsWithMetrics:  stored.PostsWithMetrics,
+		BySource:          bySource,
+		TopItemIDs:        topItems,
+	}
 }
 
 // storedAbsorbed is the processor's `topics.absorbed_into` mark (ADR-0044).
@@ -115,6 +163,8 @@ type storedAnalysis struct {
 	Coherence              *string            `bson:"coherence"`
 	CoherenceProbabilities map[string]float64 `bson:"coherence_probabilities"`
 	Scope                  *string            `bson:"scope"`
+	Domain                 *string            `bson:"domain"`
+	DomainProbabilities    map[string]float64 `bson:"domain_probabilities"`
 	Flagged                *bool              `bson:"flagged"`
 	Model                  string             `bson:"model"`
 	AnalyzedAt             time.Time          `bson:"analyzed_at"`
@@ -140,20 +190,21 @@ type storedTopicObservation struct {
 }
 
 type storedTrendAnalysis struct {
-	Title             *string             `bson:"title"`
-	Summary           *string             `bson:"summary"`
-	KeyEvents         []string            `bson:"key_events"`
-	Entities          []string            `bson:"entities"`
-	Sentiment         *SentimentBreakdown `bson:"sentiment"`
-	SentimentChoice   *string             `bson:"sentiment_choice"`
-	Risk                 *string            `bson:"risk"`
-	RiskProbabilities    map[string]float64 `bson:"risk_probabilities"`
-	OnStory              *string            `bson:"on_story"`
-	OnStoryProbabilities map[string]float64 `bson:"on_story_probabilities"`
-	Recommendations      []string           `bson:"recommendations"`
-	Guidance             *TrendGuidance     `bson:"guidance"`
-	Model                string             `bson:"model"`
-	GeneratedAt          time.Time          `bson:"generated_at"`
+	Title                *string             `bson:"title"`
+	Development          *string             `bson:"development"`
+	Summary              *string             `bson:"summary"`
+	KeyEvents            []string            `bson:"key_events"`
+	Entities             []string            `bson:"entities"`
+	Sentiment            *SentimentBreakdown `bson:"sentiment"`
+	SentimentChoice      *string             `bson:"sentiment_choice"`
+	Risk                 *string             `bson:"risk"`
+	RiskProbabilities    map[string]float64  `bson:"risk_probabilities"`
+	OnStory              *string             `bson:"on_story"`
+	OnStoryProbabilities map[string]float64  `bson:"on_story_probabilities"`
+	Recommendations      []string            `bson:"recommendations"`
+	Guidance             *TrendGuidance      `bson:"guidance"`
+	Model                string              `bson:"model"`
+	GeneratedAt          time.Time           `bson:"generated_at"`
 }
 
 type storedTrend struct {
@@ -185,6 +236,27 @@ type storedTrend struct {
 	LatestScore *TrendScore `bson:"latest_score"`
 	// Episode is written by EVALUATE_TRENDS since 01/12/2026; absent on older trends.
 	Episode *TrendEpisode `bson:"episode"`
+	// StoryEvents is written by ANALYZE_TRENDS since plan v0.9.1 3.18; absent on older trends.
+	StoryEvents []storedStoryEvent `bson:"story_events"`
+	// Engagement is written by EVALUATE_TRENDS since plan v0.9.8 3.1; absent on older trends.
+	Engagement *storedEngagement `bson:"engagement"`
+}
+
+// storedStoryEvent is one element of a trend's `story_events` array as the Processor writes it.
+type storedStoryEvent struct {
+	Date           *string   `bson:"date"`
+	Text           string    `bson:"text"`
+	FirstSeenRunID string    `bson:"first_seen_run_id"`
+	FirstSeenAt    time.Time `bson:"first_seen_at"`
+}
+
+// storyEvents converts stored story events, keeping their order; never nil, so the JSON is always an array.
+func storyEvents(stored []storedStoryEvent) []StoryEvent {
+	events := make([]StoryEvent, 0, len(stored))
+	for _, event := range stored {
+		events = append(events, StoryEvent{Date: event.Date, Text: event.Text, FirstSeenRunID: event.FirstSeenRunID, FirstSeenAt: format(event.FirstSeenAt)})
+	}
+	return events
 }
 
 // storedTrendWave is one element of a trend's `waves` array as the Processor writes it.
@@ -205,13 +277,14 @@ type storedTrendObservation struct {
 	Reasons    []string         `bson:"reasons"`
 	Wave       *int64           `bson:"wave"`
 	Share24h   *float64         `bson:"share_24h"`
-	// Score fields are written inline since v0.8 (plan 3.5).
-	Score      *float64 `bson:"score"`
-	Burst      *float64 `bson:"burst"`
-	Velocity   *float64 `bson:"velocity"`
-	Spread     *float64 `bson:"spread"`
-	Coverage   *float64 `bson:"coverage"`
-	Engagement *float64 `bson:"engagement"`
+	// Score fields are written inline since v0.8 (plan 3.5); Weights since v0.9.8 (plan 3.3).
+	Score      *float64      `bson:"score"`
+	Burst      *float64      `bson:"burst"`
+	Velocity   *float64      `bson:"velocity"`
+	Spread     *float64      `bson:"spread"`
+	Coverage   *float64      `bson:"coverage"`
+	Engagement *float64      `bson:"engagement"`
+	Weights    *ScoreWeights `bson:"weights"`
 }
 
 // Snapshot reads the most recently seen topics with their observations, trends and evidence items.
@@ -256,9 +329,15 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 	for _, topic := range topics {
 		documentIDs = append(documentIDs, topic.RepresentativeDocumentIDs[:min(evidencePerTopic, len(topic.RepresentativeDocumentIDs))]...)
 		documentIDs = append(documentIDs, topic.SampleDocumentIDs[:min(samplesPerTopic, len(topic.SampleDocumentIDs))]...)
+		if topic.Engagement != nil {
+			documentIDs = append(documentIDs, topic.Engagement.TopDocumentIDs...)
+		}
 	}
 	for _, trend := range trends {
 		documentIDs = append(documentIDs, trend.EvidenceDocumentIDs...)
+		if trend.Engagement != nil {
+			documentIDs = append(documentIDs, trend.Engagement.TopDocumentIDs...)
+		}
 	}
 	itemOf, err := r.documentItems(ctx, documentIDs)
 	if err != nil {
@@ -269,6 +348,16 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 		return snapshot, err
 	}
 	snapshot.Items = items
+	urlByItem := make(map[string]string, len(items))
+	allItemIDs := make([]string, 0, len(items))
+	for _, item := range items {
+		urlByItem[item.ID] = item.URL
+		allItemIDs = append(allItemIDs, item.ID)
+	}
+	commentsByItem, err := r.itemComments(ctx, allItemIDs)
+	if err != nil {
+		return snapshot, err
+	}
 	byTopic := map[string][]TopicObservation{}
 	var latest time.Time
 	for _, o := range topicObservations {
@@ -299,10 +388,12 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
 			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride),
-			Hidden: topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt),
+			DomainOverride: topicDomainOverride(topic.DomainOverride),
+			Hidden:         topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt),
 			LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus, AbsorbedInto: topicAbsorbed(topic.AbsorbedInto),
 			JoinedClusters: topic.JoinedClusters,
-			EmbeddingModel: topic.EmbeddingModel})
+			EmbeddingModel: topic.EmbeddingModel,
+			Engagement:     engagementSummary(topic.Engagement, itemOf)})
 	}
 	byTrend := map[string][]TrendObservation{}
 	for _, o := range trendObservations {
@@ -328,13 +419,23 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 		if observations == nil {
 			observations = []TrendObservation{}
 		}
+		eng := engagementSummary(trend.Engagement, itemOf)
+		commentItemIDs := append([]string{}, evidence...)
+		if eng != nil {
+			for _, id := range eng.TopItemIDs {
+				if !slices.Contains(commentItemIDs, id) {
+					commentItemIDs = append(commentItemIDs, id)
+				}
+			}
+		}
 		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: trend.Status,
 			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
 			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h,
 			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
 			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
 			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label),
-			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore, Episode: trend.Episode})
+			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore, Episode: trend.Episode, StoryEvents: storyEvents(trend.StoryEvents),
+			Engagement: eng, TopComments: topTrendComments(commentItemIDs, commentsByItem, urlByItem, maxCommentsPerTrend)})
 	}
 	if !latest.IsZero() {
 		value := format(latest)
@@ -629,43 +730,84 @@ func classify(ctx context.Context, operation string, err error) error {
 //
 // @returns the new override (nil when cleared); ErrTopicNotFound, ErrInvalidTopicCategory or a storage error.
 func (r *Repository) SetTopicCategory(ctx context.Context, topicID string, category *TopicCategory) (*TopicCategoryOverride, error) {
-	if topicID == "" {
-		return nil, ErrTopicNotFound
-	}
 	if category != nil && !category.IsValid() {
 		return nil, ErrInvalidTopicCategory
 	}
-	now := r.now()
-	update := bson.M{"$unset": bson.M{"category_override": ""}}
-	var override *TopicCategoryOverride
-	var after any
+	var value *string
 	if category != nil {
-		update = bson.M{"$set": bson.M{"category_override": storedCategoryOverride{Value: string(*category), UpdatedAt: now}}}
-		override = &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}
-		after = string(*category)
+		text := string(*category)
+		value = &text
+	}
+	now, err := r.setTopicOverride(ctx, topicID, "category_override", value, ActionSetCategory)
+	if err != nil || category == nil {
+		return nil, err
+	}
+	return &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}, nil
+}
+
+// SetTopicDomain persists or clears a human domain override on one topic (plan v0.9.1 3.13, ADR-0047) and records
+// a `set_domain` manual action. Only `domain_override` changes: identity, membership, `analysis` (so the category)
+// and trends are untouched.
+//
+// @returns the new override (nil when cleared); ErrTopicNotFound, ErrInvalidTopicDomain or a storage error.
+func (r *Repository) SetTopicDomain(ctx context.Context, topicID string, domain *TopicDomain) (*TopicDomainOverride, error) {
+	if domain != nil && !domain.IsValid() {
+		return nil, ErrInvalidTopicDomain
+	}
+	var value *string
+	if domain != nil {
+		text := string(*domain)
+		value = &text
+	}
+	now, err := r.setTopicOverride(ctx, topicID, "domain_override", value, ActionSetDomain)
+	if err != nil || domain == nil {
+		return nil, err
+	}
+	return &TopicDomainOverride{Value: *domain, UpdatedAt: format(now)}, nil
+}
+
+// setTopicOverride sets (value non-nil) or unsets one `{value, updated_at}` override field of a topic and records
+// the manual action with the previous and new values.
+//
+// @param field the topic field, `category_override` or `domain_override`.
+// @returns the write time; ErrTopicNotFound or a storage error.
+func (r *Repository) setTopicOverride(ctx context.Context, topicID, field string, value *string, action ActionKind) (time.Time, error) {
+	if topicID == "" {
+		return time.Time{}, ErrTopicNotFound
+	}
+	now := r.now()
+	update := bson.M{"$unset": bson.M{field: ""}}
+	var after any
+	if value != nil {
+		update = bson.M{"$set": bson.M{field: storedOverride{Value: *value, UpdatedAt: now}}}
+		after = *value
 	}
 	var previous storedTopic
 	err := r.topics.FindOneAndUpdate(ctx, bson.M{"_id": topicID}, update,
-		options.FindOneAndUpdate().SetProjection(bson.M{"category_override": 1}).SetReturnDocument(options.Before)).Decode(&previous)
+		options.FindOneAndUpdate().SetProjection(bson.M{field: 1}).SetReturnDocument(options.Before)).Decode(&previous)
 	if errors.Is(err, mongo.ErrNoDocuments) {
-		return nil, ErrTopicNotFound
+		return time.Time{}, ErrTopicNotFound
 	}
 	if err != nil {
-		return nil, classify(ctx, "set topic category override", err)
+		return time.Time{}, classify(ctx, "set topic "+field, err)
+	}
+	stored := previous.CategoryOverride
+	if field == "domain_override" {
+		stored = previous.DomainOverride
 	}
 	var before any
-	if previous.CategoryOverride != nil {
-		before = previous.CategoryOverride.Value
+	if stored != nil {
+		before = stored.Value
 	}
-	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: ActionSetCategory,
-		Before: bson.M{"category_override": before}, After: bson.M{"category_override": after}, At: now}); err != nil {
-		return nil, err
+	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: action,
+		Before: bson.M{field: before}, After: bson.M{field: after}, At: now}); err != nil {
+		return time.Time{}, err
 	}
-	return override, nil
+	return now, nil
 }
 
 // topicCategoryOverride converts a stored human category override for the API; nil stays nil.
-func topicCategoryOverride(stored *storedCategoryOverride) *TopicCategoryOverride {
+func topicCategoryOverride(stored *storedOverride) *TopicCategoryOverride {
 	if stored == nil {
 		return nil
 	}
@@ -674,6 +816,18 @@ func topicCategoryOverride(stored *storedCategoryOverride) *TopicCategoryOverrid
 		return nil
 	}
 	return &TopicCategoryOverride{Value: category, UpdatedAt: format(stored.UpdatedAt)}
+}
+
+// topicDomainOverride converts a stored human domain override for the API; nil and unknown values become nil.
+func topicDomainOverride(stored *storedOverride) *TopicDomainOverride {
+	if stored == nil {
+		return nil
+	}
+	domain := TopicDomain(stored.Value)
+	if !domain.IsValid() {
+		return nil
+	}
+	return &TopicDomainOverride{Value: domain, UpdatedAt: format(stored.UpdatedAt)}
 }
 
 // topicAnalysis converts a stored analysis for the API; nil stays nil.
@@ -689,8 +843,13 @@ func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
 	if keyPoints == nil {
 		keyPoints = []string{}
 	}
+	domainProbabilities := stored.DomainProbabilities
+	if domainProbabilities == nil {
+		domainProbabilities = map[string]float64{}
+	}
 	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, KeyPoints: keyPoints, Coherence: stored.Coherence,
-		CoherenceProbabilities: probabilities, Scope: stored.Scope, Flagged: stored.Flagged, Model: stored.Model,
+		CoherenceProbabilities: probabilities, Scope: stored.Scope, Domain: stored.Domain, DomainProbabilities: domainProbabilities,
+		Flagged: stored.Flagged, Model: stored.Model,
 		AnalyzedAt: format(stored.AnalyzedAt)}
 }
 
@@ -749,7 +908,7 @@ func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
 		onStoryProbs = map[string]float64{}
 	}
 	return &TrendAnalysis{
-		Title: stored.Title, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
+		Title: stored.Title, Development: stored.Development, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
 		Sentiment: stored.Sentiment, SentimentChoice: stored.SentimentChoice, Risk: stored.Risk, RiskProbabilities: riskProbs,
 		OnStory: stored.OnStory, OnStoryProbabilities: onStoryProbs,
 		Recommendations: recommendations, Guidance: normalizeTrendGuidance(stored.Guidance),
@@ -1259,5 +1418,95 @@ func observationScore(o storedTrendObservation) *TrendScore {
 	if o.Score == nil && o.Burst == nil && o.Velocity == nil && o.Spread == nil && o.Coverage == nil && o.Engagement == nil {
 		return nil
 	}
-	return &TrendScore{Score: o.Score, Burst: o.Burst, Velocity: o.Velocity, Spread: o.Spread, Coverage: o.Coverage, Engagement: o.Engagement}
+	return &TrendScore{Score: o.Score, Burst: o.Burst, Velocity: o.Velocity, Spread: o.Spread, Coverage: o.Coverage, Engagement: o.Engagement, Weights: o.Weights}
+}
+
+// storedItemComments is one document of the `item_comments` collection written by STORE_OBSERVATIONS.
+type storedItemComments struct {
+	ID     string `bson:"_id"`
+	Source string `bson:"source"`
+	Items  []struct {
+		ExternalID  string  `bson:"external_id"`
+		Text        string  `bson:"text"`
+		Likes       *int64  `bson:"likes"`
+		PublishedAt *string `bson:"published_at"`
+	} `bson:"items"`
+}
+
+// itemComments loads stored comment samples for the given content item IDs (plan v0.9.8 3.9).
+func (r *Repository) itemComments(ctx context.Context, itemIDs []string) (map[string]storedItemComments, error) {
+	result := map[string]storedItemComments{}
+	if len(itemIDs) == 0 || r.comments == nil {
+		return result, nil
+	}
+	var rows []storedItemComments
+	if err := r.find(ctx, r.comments, bson.M{"_id": bson.M{"$in": itemIDs}, "status": "SUCCESS"}, options.Find(), &rows, "item_comments"); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		result[row.ID] = row
+	}
+	return result, nil
+}
+
+// topTrendComments collects, deduplicates, and ranks top anonymized comments across a trend's evidence items.
+//
+// Parameters:
+//   - itemIDs: Evidence and top-engagement item IDs belonging to the trend.
+//   - byItem: Loaded `item_comments` documents keyed by content item ID.
+//   - urlByItem: Canonical post URL per content item ID.
+//   - limit: Maximum number of comments returned.
+//
+// Returns:
+//   - Non-nil slice of up to `limit` TrendComment entries ordered by likes descending, then ID.
+func topTrendComments(itemIDs []string, byItem map[string]storedItemComments, urlByItem map[string]string, limit int) []TrendComment {
+	collected := make([]TrendComment, 0)
+	seen := map[string]bool{}
+	for _, itemID := range itemIDs {
+		doc, ok := byItem[itemID]
+		if !ok {
+			continue
+		}
+		for _, entry := range doc.Items {
+			if entry.Text == "" || seen[entry.ExternalID] {
+				continue
+			}
+			seen[entry.ExternalID] = true
+			collected = append(collected, TrendComment{
+				ID:          entry.ExternalID,
+				ItemID:      itemID,
+				Source:      doc.Source,
+				Text:        entry.Text,
+				Likes:       entry.Likes,
+				PublishedAt: entry.PublishedAt,
+				URL:         urlByItem[itemID],
+			})
+		}
+	}
+	slices.SortFunc(collected, func(a, b TrendComment) int {
+		la, lb := int64(-1), int64(-1)
+		if a.Likes != nil {
+			la = *a.Likes
+		}
+		if b.Likes != nil {
+			lb = *b.Likes
+		}
+		if la != lb {
+			if la > lb {
+				return -1
+			}
+			return 1
+		}
+		if a.ID < b.ID {
+			return -1
+		}
+		if a.ID > b.ID {
+			return 1
+		}
+		return 0
+	})
+	if len(collected) > limit {
+		collected = collected[:limit]
+	}
+	return collected
 }

@@ -26,7 +26,7 @@ from trend_processor.processing.detection import (
     detect_windows,
     window_totals,
 )
-from trend_processor.processing.dynamics import trend_dynamics
+from trend_processor.processing.dynamics import engagement_summary, trend_dynamics
 from trend_processor.processing.lifecycle import (
     CLOSED_TREND_STATUSES,
     OPEN_TREND_STATUSES,
@@ -57,7 +57,7 @@ from trend_processor.processing.trend_analysis import (
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.storage.mongo import OBSERVATIONS, connect
-from trend_processor.storage.observations import latest_interactions
+from trend_processor.storage.observations import latest_metrics
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
     RUN_DOCUMENTS,
@@ -75,6 +75,7 @@ from trend_processor.worker.schemas import (
     DetectionParameters,
     JobInput,
     ProcessingParameters,
+    ScoreParameters,
 )
 
 logger = logging.getLogger("trend_processor.steps.evaluate_trends")
@@ -384,14 +385,25 @@ def _signals_fields(signals: TopicSignals) -> dict:
     }
 
 
-def _score_fields(signals: TopicSignals) -> dict:
-    """Return the TrendScore and its components for storage (plan v0.8 3.5, docs/trend.md section 12)."""
+def _score_fields(signals: TopicSignals, score_params: ScoreParameters | None = None) -> dict:
+    """Return the TrendScore, its components and active weights for storage (plan v0.8 3.5, v0.9.8 3.3)."""
 
     def rounded(value: float | None) -> float | None:
         return None if value is None else round(value, 4)
 
-    return {"score": rounded(signals.score), "burst": rounded(signals.burst), "velocity": rounded(signals.velocity),
-            "spread": rounded(signals.spread), "coverage": rounded(signals.coverage), "engagement": rounded(signals.engagement)}
+    fields: dict = {
+        "score": rounded(signals.score), "burst": rounded(signals.burst), "velocity": rounded(signals.velocity),
+        "spread": rounded(signals.spread), "coverage": rounded(signals.coverage), "engagement": rounded(signals.engagement),
+    }
+    if score_params is not None and score_params.complete:
+        fields["weights"] = {
+            "burst": score_params.w_b,
+            "velocity": score_params.w_v,
+            "spread": score_params.w_s,
+            "coverage": score_params.w_c if score_params.extended else None,
+            "engagement": score_params.w_e if score_params.extended else None,
+        }
+    return fields
 
 
 def interaction_medians(members: dict[str, list[Member]]) -> dict[str, float]:
@@ -669,13 +681,16 @@ class EvaluateTrendsStep:
                         episode = episode_signals(topic_members, episode_start=episode_start, evaluated_at=evaluated_at,
                                                   params=params, coverage_start=coverage_start, seed_channels=seed_channels,
                                                   active_sources=len(active_sources), engagement_medians=medians)
-                        score_fields, score_reasons = _score_fields(episode), episode.reasons
+                        score_fields, score_reasons = _score_fields(episode, params.score), episode.reasons
                         episode_fields = {"items": episode.items, "sources": episode.sources, "channels": episode.channels}
+                        episode_members = [m for m in topic_members if _aware(m.published_at) > episode_start]
+                        trend_engagement = engagement_summary(episode_members or topic_members)
                     else:
                         episode_fields = None
+                        trend_engagement = None
                         score_fields, score_reasons = state.latest_score or _score_fields(episode_signals(
                             [], episode_start=episode_start, evaluated_at=evaluated_at, params=params,
-                            coverage_start=coverage_start, seed_channels=seed_channels)), ["SCORE_KEPT_NO_MEMBERS"]
+                            coverage_start=coverage_start, seed_channels=seed_channels), params.score), ["SCORE_KEPT_NO_MEMBERS"]
                     # `title` is set once at open; ANALYZE_TRENDS replaces it with the locked story name (ADR-0027),
                     # so a drifting topic no longer renames its trend every run.
                     trend_set = {"status": status, "inactive_streak": streak, "latest_score": score_fields,
@@ -686,6 +701,7 @@ class EvaluateTrendsStep:
                         # Posts, platforms and channels of the whole episode for the trend list (plan v0.8 3.5).
                         trend_set["episode"] = episode_fields
                     if topic_members or state is None:
+                        trend_set["engagement"] = trend_engagement
                         trend_set["evidence_document_ids"] = episode_evidence(topic_members, episode_start=episode_start,
                                                                               central=central, medians=medians)
                     if lifecycle is not None:
@@ -693,7 +709,7 @@ class EvaluateTrendsStep:
                         trend_set |= {**lifecycle.to_document(), "lifecycle_before": prior.to_document() if prior else None}
                     if created:
                         trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": None, "inactive_streak_before": 0},
-                                                                        "$setOnInsert": {"topic_id": topic_id, "title": topic.get("name", topic_id),
+                                                                        "$setOnInsert": {"topic_id": topic_id, "title": topic_at_open(topic, scope)["name"] or topic_id,
                                                                                          "created_at": evaluated_at,
                                                                                          "created_by_run_id": run_id, "analysis": None,
                                                                                          "namespace": namespace,
@@ -716,7 +732,11 @@ class EvaluateTrendsStep:
                     "conditions": evaluation.conditions, "reasons": evaluation.reasons, **_signals_fields(signals),
                     "coverage_start": coverage_start, "trend_id": trend_id, "detection": detection.to_document(),
                     "evaluation": {"bertrend": baseline.get(topic_id)}, "written_at": now}, upsert=True))
-                topic_updates.append(UpdateOne({"_id": topic_id}, {"$set": {"last_evaluated_at": evaluated_at, "last_status": evaluation.status}}))
+                topic_updates.append(UpdateOne({"_id": topic_id}, {"$set": {
+                    "last_evaluated_at": evaluated_at,
+                    "last_status": evaluation.status,
+                    "engagement": engagement_summary(members.get(topic_id, [])),
+                }}))
             context.checkpoint()
             for collection, operations in ((TOPIC_OBSERVATIONS, topic_ops), (TRENDS, trend_ops),
                                            (TREND_OBSERVATIONS, trend_observation_ops), (TOPICS, topic_updates)):
@@ -745,12 +765,16 @@ class EvaluateTrendsStep:
                                                                          "source": 1, "published_at": 1}))
         item_ids = sorted({row["content_item_id"] for row in rows})
         channels = item_channels(db, item_ids)
-        interactions = latest_interactions(db[OBSERVATIONS], item_ids)
+        metrics_by_item = latest_metrics(db[OBSERVATIONS], item_ids)
         members: dict[str, list[Member]] = defaultdict(list)
         for row in rows:
             channel = channels.get(row["content_item_id"])
-            members[row["topic_id"]].append(Member(row["published_at"], row["source"], channel.channel if channel else None,
-                                                   interactions.get(row["content_item_id"]), row.get("document_id")))
+            item_metrics = metrics_by_item.get(row["content_item_id"])
+            members[row["topic_id"]].append(Member(
+                row["published_at"], row["source"], channel.channel if channel else None,
+                item_metrics.interactions if item_metrics else None, row.get("document_id"),
+                item_metrics.views if item_metrics else None,
+            ))
         return dict(members), channels
 
 

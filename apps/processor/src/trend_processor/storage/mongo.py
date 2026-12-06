@@ -10,6 +10,7 @@ from trend_processor.config import MongoTarget
 OBSERVATIONS = "item_observations"
 ITEMS = "content_items"
 DOCUMENTS = "item_documents"
+COMMENTS = "item_comments"
 
 
 def connect(target: MongoTarget) -> MongoClient:
@@ -55,4 +56,8 @@ def ensure_indexes(db: Database) -> None:
         IndexModel([("preprocessing_version", ASCENDING), ("published_at", ASCENDING)], name="version_window"),
         # Matches the Backend document list order, so deep pages avoid in-memory sorts.
         IndexModel([("collected_at", DESCENDING), ("_id", ASCENDING)], name="collected_desc"),
+    ])
+    db[COMMENTS].create_indexes([
+        IndexModel([("source", ASCENDING), ("observed_at", DESCENDING)], name="source_observed_desc"),
+        IndexModel([("status", ASCENDING), ("observed_at", DESCENDING)], name="status_observed_desc"),
     ])

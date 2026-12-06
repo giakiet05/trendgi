@@ -12,6 +12,8 @@ from trend_contracts.contracts import (
     RAW_POST_SCHEMA_VERSION,
     SOURCE_HEALTH_SCHEMA_VERSION,
     Author,
+    CommentItem,
+    CommentSample,
     Content,
     ContentType,
     Discovery,
@@ -111,7 +113,7 @@ def validate_raw_post(event: RawPostEvent) -> None:
     content_fields = set(Content.__required_keys__)
     if value["schema_version"] == 1:
         content_fields -= {"media", "media_completeness"}
-    content = _object(value["content"], "event.content", content_fields, {"transcript"})
+    content = _object(value["content"], "event.content", content_fields, {"transcript", "comments"})
     for field in ("title", "text", "language", "thumbnail_url"):
         _string(content[field], f"event.content.{field}", nullable=True)
     tags = content["tags"]
@@ -124,6 +126,10 @@ def validate_raw_post(event: RawPostEvent) -> None:
         if value["source"] not in {Source.TIKTOK, Source.YOUTUBE} or value["content_type"] != ContentType.VIDEO:
             raise ValueError("Transcript enrichment requires a TikTok or YouTube video")
         validate_transcript(content["transcript"])
+    if "comments" in content:
+        if value["source"] == Source.NEWS:
+            raise ValueError("Comment enrichment is not supported for News articles")
+        validate_comments(content["comments"])
 
     author = _object(value["author"], "event.author", set(Author.__required_keys__))
     for field in ("external_id", "username", "display_name"):
@@ -266,3 +272,42 @@ def validate_transcript(value: object) -> None:
             timing = segment[field]
             if timing is not None and (type(timing) not in {int, float} or not math.isfinite(timing) or timing < 0):
                 raise ValueError("Transcript timings must be finite nonnegative seconds or null")
+
+
+def validate_comments(value: object) -> None:
+    """Validate optional anonymized comment samples attached to a non-News post (plan v0.9.8 3.4)."""
+
+    sample = _object(value, "event.content.comments", set(CommentSample.__required_keys__))
+    status = sample["status"]
+    if status not in {"SUCCESS", "UNAVAILABLE", "FAILED", "SKIPPED"}:
+        raise ValueError("event.content.comments.status is invalid")
+    _utc(sample["observed_at"], "event.content.comments.observed_at")
+    order = sample["order"]
+    if order is not None and order not in {"relevance", "top"}:
+        raise ValueError("event.content.comments.order must be relevance, top or null")
+    code = sample["error_code"]
+    if status in {"UNAVAILABLE", "FAILED", "SKIPPED"}:
+        if not isinstance(code, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,95}", code):
+            raise ValueError("event.content.comments.error_code is invalid")
+    elif code is not None:
+        raise ValueError("event.content.comments.error_code requires an unsuccessful attempt")
+    items = sample["items"]
+    if not isinstance(items, list) or len(items) > 200:
+        raise ValueError("event.content.comments.items must be a list of at most 200 comments")
+    if status != "SUCCESS" and items:
+        raise ValueError("Unsuccessful comment samples must not contain items")
+    seen_ids: set[str] = set()
+    for entry in items:
+        item = _object(entry, "event.content.comments.items[]", set(CommentItem.__required_keys__))
+        _string(item["external_id"], "comment.external_id", nonempty=True)
+        if item["external_id"] in seen_ids:
+            raise ValueError("Duplicate comment external_id in comment sample")
+        seen_ids.add(item["external_id"])
+        _string(item["text"], "comment.text", nonempty=True)
+        _count(item["likes"], "comment.likes")
+        _utc(item["published_at"], "comment.published_at", nullable=True)
+        author_hash = item["author_hash"]
+        if author_hash is not None and (not isinstance(author_hash, str) or not re.fullmatch(r"[a-f0-9]{16,64}", author_hash)):
+            raise ValueError("comment.author_hash must be a lowercase hex hash or null")
+        if type(item["is_reply"]) is not bool:
+            raise ValueError("comment.is_reply must be a boolean")

@@ -141,7 +141,8 @@ class FakeAnalyzer:
         return AnalyzerResult("OK", f"Chủ đề {topic.keywords[0][0]}", "Tóm tắt.", None, coherence,
                               Judgement("OK", "EVENT", 0.8, {"EVENT": 0.8}), {"input_tokens": 10, "cached_tokens": 0,
                                                                                  "output_tokens": 5, "reasoning_tokens": 0},
-                              (SHARED_QUERY, CRAWLED_QUERY, f"chủ đề {topic.topic_id}"))
+                              (SHARED_QUERY, CRAWLED_QUERY, f"chủ đề {topic.topic_id}"),
+                              domain=Judgement("OK", "NEWS", 0.9, {"NEWS": 0.9, "OTHER": 0.1}))
 
 
 class FakeTrendAnalyzer:
@@ -156,7 +157,7 @@ class FakeTrendAnalyzer:
         self.stories: list[object] = []
 
     def analyze(self, trend: TrendInput) -> TrendAnalyzerResult:
-        """Return a synthetic briefing whose title changes with every call, without contacting any provider."""
+        """Return a synthetic briefing whose development line changes with every call, without contacting any provider."""
 
         self.calls.append(trend.trend_id)
         self.stories.append(trend.identity)
@@ -164,7 +165,7 @@ class FakeTrendAnalyzer:
         risk = Judgement("OK", "MEDIUM", 0.7, {"LOW": 0.2, "MEDIUM": 0.7, "HIGH": 0.1})
         return TrendAnalyzerResult(
             description_status="OK",
-            title=f"Xu hướng {trend.topic_name} #{len(self.calls)}",
+            development=f"Diễn biến mới #{len(self.calls)}",
             summary="Tóm tắt diễn biến trend.",
             key_events=("Diễn biến đầu tiên.",),
             entities=("Việt Nam",),
@@ -310,10 +311,12 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual(gold_trend["analysis"]["risk"], "MEDIUM")
         self.assertEqual(gold_trend["analysis"]["sentiment"], {"positive": 0.6, "neutral": 0.3, "negative": 0.1})
         self.assertEqual(gold_trend["analysis"]["entities"], ["Việt Nam"])
-        # The first complete analysis names the trend's story for good (ADR-0027) and is kept in the history.
+        # The first complete analysis locks the trend's story for good (ADR-0027), named by its topic (plan v0.9.1 3.17).
         story = gold_trend["identity"]
         self.assertEqual((story["title"], story["run_id"], counts["trend_analyze"]["trends_identity_locked"]),
-                         (gold_trend["analysis"]["title"], first, 1))
+                         (gold_trend["topic_at_open"]["name"], first, 1))
+        self.assertEqual((gold_trend["analysis"]["title"], gold_trend["analysis"]["development"]), (story["title"], "Diễn biến mới #1"))
+        self.assertEqual(gold_trend["name_locked_run_id"], first)
         self.assertEqual(gold_trend["title"], story["title"])
         self.assertEqual(self.trend_analyzer.stories, [None])
         trend_history = self.db[TREND_ANALYSES].find_one({"trend_id": gold_trend["_id"]})
@@ -381,6 +384,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual((cached_trends["trends_analyzed"], cached_trends["llm_cache_hits"], cached_trends["llm_input_tokens"]), (1, 1, 0))
         self.assertEqual((len(self.analyzer.calls), len(self.trend_analyzer.calls)), calls_before)
         self.assertEqual(self.db[TOPICS].find_one({"_id": gold})["analysis"]["scope"], "EVENT")
+        self.assertEqual(self.db[TOPICS].find_one({"_id": gold})["analysis"]["domain"], "NEWS", "the domain answer is stored (ADR-0047)")
         self.assertEqual(self.db[TRENDS].find_one({"_id": gold_trend["_id"]})["analysis"]["risk"], "MEDIUM")
 
         # Retrying the same run reuses vectors and reproduces topics, assignments and observations. A junk-flagged
@@ -450,7 +454,7 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertEqual((trend["title"], trend["analysis"]["title"], trend["identity"]), (story["title"], story["title"], story))
         latest = self.db[TREND_ANALYSES].find_one({"trend_id": trend["_id"], "run_id": second})
         self.assertEqual((latest["title"], latest["identity_locked_run_id"]), (story["title"], first))
-        self.assertNotEqual(latest["model_title"], story["title"])
+        self.assertEqual(latest["development"], trend["analysis"]["development"])
         self.assertEqual(self.db[TREND_OBSERVATIONS].count_documents({"trend_id": trend["_id"]}), 2)
         stored = self.db[EMBEDDINGS].find_one()
         self.assertEqual((stored["identity"]["model"], stored["dimension"]), ("fake-model", 8))

@@ -22,6 +22,7 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/notify"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline"
 	"github.com/giakiet05/thesis/apps/server/internal/proposal"
+	"github.com/giakiet05/thesis/apps/server/internal/publication"
 	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper"
 )
@@ -160,6 +161,13 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("register analytics routes: %w", err))
 	}
+	// Public site Trend Gì (ADR-0046): admin publication routes behind auth, public read-only routes without.
+	publicationHandler, err := newPublicationHandler(mongoClient, logger, cfg.Mode == config.ModeDev)
+	if err != nil {
+		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
+	}
+	publicationHandler.RegisterAdminRoutes(api.Group("/publication"))
+	publicationHandler.RegisterPublicRoutes(router.Group("/api/public/v1"))
 	if err := proposalModule.RegisterRoutes(api.Group("/keyword-proposals")); err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("register keyword proposal routes: %w", err))
@@ -277,4 +285,25 @@ func closeMongoAfterBuildFailure(
 	}
 
 	return buildErr
+}
+
+// newPublicationHandler builds the public site module over the application database.
+//
+// @returns a wrapped error naming the part that could not be built.
+func newPublicationHandler(client *mongodb.Client, logger *slog.Logger, devMode bool) (*publication.Handler, error) {
+	store, err := publication.NewMongoStore(client.Database())
+	if err != nil {
+		return nil, fmt.Errorf("build publication store: %w", err)
+	}
+	service, err := publication.NewService(store, logger)
+	if err != nil {
+		return nil, fmt.Errorf("build publication service: %w", err)
+	}
+	handler, err := publication.NewHandler(service, logger)
+	if err != nil {
+		return nil, fmt.Errorf("build publication handler: %w", err)
+	}
+	handler.SetDevMode(devMode)
+	handler.SetCommunity(publication.NewCommunityService(client.Database(), logger))
+	return handler, nil
 }

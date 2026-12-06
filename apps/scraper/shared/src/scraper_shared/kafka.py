@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 import time
 from dataclasses import dataclass
 from typing import Callable, Iterable, Protocol
@@ -65,24 +66,65 @@ class KafkaConfig:
 class KafkaPublisher:
     """Share topic routing, serialization, and confirmed delivery across scrapers."""
 
-    def __init__(self, config: KafkaConfig, producer: ProducerClient | None = None) -> None:
-        """Create a Kafka client unless a test or caller supplies one."""
+    def __init__(
+        self,
+        config: KafkaConfig,
+        producer: ProducerClient | None = None,
+        *,
+        producer_factory: Callable[[], ProducerClient] | None = None,
+        reset_cooldown_seconds: float = 10.0,
+    ) -> None:
+        """Create a Kafka client unless a test or caller supplies one.
+
+        @param config: Broker endpoint and delivery timeout settings.
+        @param producer: Optional injected producer for tests (disables auto-recreation).
+        @param producer_factory: Optional factory used to construct and recreate producers.
+        @param reset_cooldown_seconds: Minimum seconds between automatic readiness resets.
+        """
 
         self._config = config
-        if producer is None:
-            from confluent_kafka import Producer
-
-            producer = Producer(
-                {
-                    "bootstrap.servers": config.bootstrap_servers,
-                    "client.id": config.client_id,
-                    "enable.idempotence": True,
-                    "acks": "all",
-                    "message.timeout.ms": int(config.delivery_timeout_seconds * 1000),
-                }
-            )
-        self._producer = producer
+        self._lock = threading.Lock()
+        self._reset_cooldown_seconds = reset_cooldown_seconds
+        self._last_reset_at = float("-inf")
+        if producer is not None:
+            self._producer_factory: Callable[[], ProducerClient] | None = None
+            self._producer = producer
+        else:
+            self._producer_factory = producer_factory or self._build_default_producer
+            self._producer = self._producer_factory()
         self._closed = False
+
+    def _build_default_producer(self) -> ProducerClient:
+        """Construct a fresh confluent_kafka Producer bound to the configured broker."""
+
+        from confluent_kafka import Producer
+
+        return Producer(
+            {
+                "bootstrap.servers": self._config.bootstrap_servers,
+                "client.id": self._config.client_id,
+                "enable.idempotence": True,
+                "acks": "all",
+                "message.timeout.ms": int(self._config.delivery_timeout_seconds * 1000),
+            }
+        )
+
+    def _reset_producer(self, *, force: bool = False) -> bool:
+        """Replace a wedged producer instance when a factory is available.
+
+        @param force: Bypass the readiness cooldown (used after an unconfirmed publish).
+        @returns: True when a fresh producer was installed.
+        """
+
+        if self._closed or self._producer_factory is None:
+            return False
+        with self._lock:
+            now = time.monotonic()
+            if not force and (now - self._last_reset_at) < self._reset_cooldown_seconds:
+                return False
+            self._producer = self._producer_factory()
+            self._last_reset_at = now
+            return True
 
     def publish_raw_post(self, event: RawPostEvent) -> None:
         """Send one raw event and return only after broker confirmation."""
@@ -107,7 +149,11 @@ class KafkaPublisher:
         self._publish_records([(SOURCE_HEALTH_TOPIC, event["source"].encode("utf-8"), _encode(event))])
 
     def is_ready(self, timeout: float = 1.0) -> bool:
-        """Return whether the open producer can fetch Kafka cluster metadata."""
+        """Return whether the open producer can fetch Kafka cluster metadata.
+
+        Recovers from a wedged librdkafka broker thread by rebuilding the producer once
+        per cooldown window before reporting unavailable.
+        """
 
         if self._closed:
             return False
@@ -115,11 +161,17 @@ class KafkaPublisher:
             raise ValueError("Kafka readiness timeout must be positive")
         try:
             self._producer.list_topics(timeout=timeout)
+            return True
         except Exception:
-            return False
-        return True
+            if not self._reset_producer():
+                return False
+            try:
+                self._producer.list_topics(timeout=timeout)
+            except Exception:
+                return False
+            return True
 
-    def _publish_records(self, records: list[tuple[str, bytes, bytes]]) -> None:
+    def _publish_records(self, records: list[tuple[str, bytes, bytes]], *, allow_reset: bool = True) -> None:
         """Poll callbacks until all records are acknowledged or delivery is uncertain."""
 
         if self._closed:
@@ -150,6 +202,10 @@ class KafkaPublisher:
         except Exception as error:
             raise PublishError("Kafka could not enqueue or poll records", acknowledged_count=acknowledged) from error
         if pending:
+            # A wedged librdkafka producer acknowledges zero records; recreate once and retry.
+            if allow_reset and acknowledged == 0 and not errors and self._reset_producer(force=True):
+                self._publish_records(records, allow_reset=False)
+                return
             raise PublishError(f"Kafka delivery unconfirmed for {pending} record(s)", acknowledged_count=acknowledged)
         if errors:
             raise PublishError(f"Kafka rejected {len(errors)} record(s): {errors[0]}", acknowledged_count=acknowledged)

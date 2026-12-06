@@ -1,7 +1,9 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -52,6 +54,9 @@ type ProcessingConfig struct {
 	TopicGuardTrendMinItems *int64
 	// TopicGuardDropRemnantBelow drops unmoved remnants of a guarded cluster below this count to outliers (ADR-0042).
 	TopicGuardDropRemnantBelow *int64
+	// SourceMaxShare seeds the per-source share cap of SELECT_DOCUMENTS (ADR-0045); nil leaves the worker
+	// default (no cap). Later changes are made in the dashboard form.
+	SourceMaxShare *float64
 	// QueryRelevanceMin is the optional minimum centered cosine between a keyword-search result and
 	// its query; nil disables the gate.
 	QueryRelevanceMin *float64
@@ -70,6 +75,9 @@ type ProcessingConfig struct {
 	ComposeRecipe string
 	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
 	KeywordReviewMode string
+	// ValleyCarve seeds the valley_carve parameters (ADR-0048) from PROCESSING_VALLEY_CARVE_<KEY>; a missing variable
+	// takes the worker default (model.DefaultValleyCarveParameters). Later changes are made in the dashboard form.
+	ValleyCarve model.ValleyCarveParameters
 	// Score holds optional TrendScore parameters keyed n_star, k_b, k_v, rho, w_b, w_v, w_s; missing keys make scores null.
 	Score               map[string]float64
 	MinItemsEnoughData  int64
@@ -286,6 +294,14 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			cfg.BurstAlpha = &value
 		}
 	}
+	if raw := valueOrDefault(lookup, "PROCESSING_SOURCE_MAX_SHARE", ""); raw != "" {
+		value, parseErr := strconv.ParseFloat(raw, 64)
+		if parseErr != nil || math.IsNaN(value) || value < 0.2 || value > 1 {
+			p.fail(fmt.Errorf("PROCESSING_SOURCE_MAX_SHARE must be a number in [0.2, 1]: %q", raw))
+		} else {
+			cfg.SourceMaxShare = &value
+		}
+	}
 	if raw := valueOrDefault(lookup, "PROCESSING_BURST_WINDOW_HOURS", ""); raw != "" {
 		value, parseErr := strconv.ParseInt(raw, 10, 64)
 		if parseErr != nil || value < 1 || value > 168 {
@@ -372,6 +388,7 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			cfg.QueryRelevanceMin = &value
 		}
 	}
+	cfg.ValleyCarve = p.valleyCarve()
 	for _, key := range ScoreKeys {
 		name := "PROCESSING_SCORE_" + strings.ToUpper(key)
 		if raw := valueOrDefault(lookup, name, ""); raw != "" {
@@ -439,6 +456,65 @@ func (p *parser) fail(err error) {
 	if p.err == nil {
 		p.err = err
 	}
+}
+
+// valleyCarve reads PROCESSING_VALLEY_CARVE_<KEY> for every model.ValleyCarveFields entry, validated against the
+// field's range or options; a missing variable keeps the default.
+func (p *parser) valleyCarve() model.ValleyCarveParameters {
+	defaults := model.DefaultValleyCarveParameters()
+	values := make(map[string]any, len(model.ValleyCarveFields))
+	for _, f := range model.ValleyCarveFields {
+		name := ValleyCarveEnvName(f.Key)
+		raw := valueOrDefault(p.lookup, name, "")
+		if raw == "" {
+			continue
+		}
+		var value any = raw
+		if f.Kind != "enum" {
+			number, err := strconv.ParseFloat(raw, 64)
+			if err != nil {
+				p.fail(fmt.Errorf("%s must be a number: %q", name, raw))
+				continue
+			}
+			value = number
+		}
+		checked, err := model.ValidateConfigValue(f, value)
+		if err != nil {
+			p.fail(fmt.Errorf("%s %s: %q", name, err, raw))
+			continue
+		}
+		values[f.Key] = checked
+	}
+	if len(values) == 0 {
+		return defaults
+	}
+	base, err := json.Marshal(defaults)
+	if err != nil {
+		p.fail(fmt.Errorf("encode valley_carve defaults: %w", err))
+		return defaults
+	}
+	merged := map[string]any{}
+	if err := json.Unmarshal(base, &merged); err != nil {
+		p.fail(fmt.Errorf("decode valley_carve defaults: %w", err))
+		return defaults
+	}
+	flat := make(map[string]any, len(merged))
+	for key, value := range merged {
+		flat["valley_carve."+key] = value
+	}
+	maps.Copy(flat, values)
+	parameters, err := model.ValleyCarveFromValues(flat)
+	if err != nil {
+		p.fail(err)
+		return defaults
+	}
+	return parameters
+}
+
+// ValleyCarveEnvName returns the environment variable of a `valley_carve.<key>` field, e.g.
+// PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE.
+func ValleyCarveEnvName(key string) string {
+	return "PROCESSING_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
 }
 
 // hours reads a required positive duration made of whole hours.

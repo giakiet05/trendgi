@@ -95,6 +95,27 @@ class Transcript(TypedDict):
     error_code: str | None
 
 
+class CommentItem(TypedDict):
+    """Hold one anonymized comment sampled from a post (plan v0.9.8 3.4)."""
+
+    external_id: str
+    text: str
+    likes: int | None
+    published_at: str | None
+    author_hash: str | None
+    is_reply: bool
+
+
+class CommentSample(TypedDict):
+    """Record optional top comments sampled for one post without storing author identities."""
+
+    status: str
+    observed_at: str
+    order: str | None
+    items: list[CommentItem]
+    error_code: str | None
+
+
 class Content(TypedDict):
     """Hold source text and optional media fields; null means unobserved."""
 
@@ -107,6 +128,7 @@ class Content(TypedDict):
     media: list[MediaReference] | None
     media_completeness: str
     transcript: NotRequired[Transcript]
+    comments: NotRequired[CommentSample]
 
 
 class Author(TypedDict):

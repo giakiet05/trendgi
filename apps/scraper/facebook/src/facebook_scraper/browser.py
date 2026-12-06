@@ -193,6 +193,26 @@ def dismiss_login_prompt(page: Page, budget: Deadline) -> bool:
     return True
 
 
+def _is_page_crashed_or_closed(failure: PlaywrightError, page: Page) -> bool:
+    """Return whether a Playwright error indicates a crashed tab or disconnected browser.
+
+    @param failure: Playwright exception raised during navigation or page interaction.
+    @param page: Browser page involved in the operation.
+    @returns: True when the page cannot be reused and the browser runtime must recycle it.
+    """
+
+    target_closed = getattr(patchright_api, "TargetClosedError", None)
+    if target_closed is not None and isinstance(failure, target_closed):
+        return True
+    message = str(failure).lower()
+    if any(marker in message for marker in ("page crashed", "target closed", "browser has been closed")):
+        return True
+    try:
+        return page.is_closed() is True
+    except PlaywrightError:
+        return True
+
+
 def navigate(page: Page, url: str, settings: ScraperSettings, budget: Deadline, allowed: Callable[[str], bool]) -> int | None:
     """Navigate within budget to an allowlisted URL and reject unexpected origins.
 
@@ -203,7 +223,7 @@ def navigate(page: Page, url: str, settings: ScraperSettings, budget: Deadline, 
     @param allowed: Origin check applied before and after navigation.
     @returns: HTTP status of the main document, or None when the browser reported none.
     @raises ValueError: When the destination is not allowlisted.
-    @raises BrowserError: On navigation failure or a redirect to an unexpected origin.
+    @raises BrowserError: On navigation failure, crashed page, or redirect to an unexpected origin.
     """
 
     if not allowed(url):
@@ -213,6 +233,8 @@ def navigate(page: Page, url: str, settings: ScraperSettings, budget: Deadline, 
     except PlaywrightError as failure:
         log_failure(failure, source="facebook", stage="navigation", page=page, timeout_seconds=settings.browser_timeout_seconds)
         budget.remaining()
+        if _is_page_crashed_or_closed(failure, page):
+            raise BrowserError("Facebook browser page crashed during navigation", code="PAGE_CRASHED") from None
         match = re.search(r"net::(ERR_[A-Z_]+)", str(failure))
         raise TargetUnavailableError("Navigation did not complete", code=f"NAVIGATION_{match[1]}" if match else "NAVIGATION_FAILED") from None
     if not allowed(page.url) and classify(PageSnapshot(page.url, "", ())) is not PageState.AUTH_REQUIRED:
@@ -367,10 +389,11 @@ class PersistentBrowserRuntime:
         if self._page is not None:
             try:
                 if not self._page.is_closed():
+                    # A crashed renderer still reports is_closed() == False; probe JS execution.
+                    self._page.evaluate("1")
                     return
             except PlaywrightError as failure:
                 log_failure(failure, source="facebook", stage="launch", page=self._page)
-                pass
         self._close_resources()
         self._settings.session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         lock_file = (self._settings.session_dir / ".scraper.lock").open("a")
@@ -397,11 +420,15 @@ class PersistentBrowserRuntime:
             raise BrowserError("Facebook persistent browser could not start") from None
 
     def _execute(self, budget: Deadline, operation: Callable[[Page], ResultT]) -> ResultT:
-        """Run an operation and recycle only a browser that has actually disconnected."""
+        """Run an operation and recycle only a browser that has crashed or disconnected."""
 
         self._ensure_started(budget)
         try:
             return operation(self._page)
+        except BrowserError as failure:
+            if failure.code == "PAGE_CRASHED":
+                self._close_resources()
+            raise
         except PlaywrightError as failure:
             log_failure(failure, source="facebook", stage="collection", page=self._page)
             self._close_resources()

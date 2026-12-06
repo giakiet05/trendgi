@@ -43,14 +43,15 @@ class DictStore:
         self.docs[filter["_id"]] = dict(replacement)
 
 
-def topic_result(status: str = "OK", scope_status: str = "OK") -> AnalyzerResult:
-    """Build a topic result with the given description and scope statuses."""
+def topic_result(status: str = "OK", scope_status: str = "OK", domain_status: str = "OK") -> AnalyzerResult:
+    """Build a topic result with the given description, scope and domain statuses."""
 
     return AnalyzerResult(status, "Tên", "Tóm tắt.", None,
                           Judgement("OK", "COHERENT", 0.9, {"COHERENT": 0.9, "MIXED": 0.1}),
                           Judgement(scope_status, "EVENT" if scope_status == "OK" else None, 0.8 if scope_status == "OK" else None,
                                     {"EVENT": 0.8} if scope_status == "OK" else {}),
-                          dict(USAGE), ("truy vấn một",), ("ý chính",))
+                          dict(USAGE), ("truy vấn một",), ("ý chính",),
+                          Judgement(domain_status, "SPORTS", 0.7, {"SPORTS": 0.7}) if domain_status == "OK" else Judgement(domain_status))
 
 
 def trend_result() -> TrendAnalyzerResult:
@@ -106,6 +107,7 @@ class CodecTests(unittest.TestCase):
 
         self.assertIsNone(encode_topic(topic_result(status="INCOMPLETE")))
         self.assertIsNone(encode_topic(topic_result(scope_status="REFUSED")))
+        self.assertIsNone(encode_topic(topic_result(domain_status="REFUSED")))
 
 
 class AnalysisCacheTests(unittest.TestCase):
@@ -190,7 +192,7 @@ class AnalysisCacheTests(unittest.TestCase):
 
         cache.analyze(TREND_KIND, "t1", "ev", run, encode_trend, decode_trend)
         result, hit = cache.analyze(TREND_KIND, "t1", "ev", run, encode_trend, decode_trend)
-        self.assertEqual((hit, len(calls), result.title, result.usage), (True, 1, "Tiêu đề", ZERO))
+        self.assertEqual((hit, len(calls), result.development, result.usage), (True, 1, "Tiêu đề", ZERO))
 
 
 if __name__ == "__main__":

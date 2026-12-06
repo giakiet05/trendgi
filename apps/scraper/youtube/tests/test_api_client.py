@@ -36,7 +36,7 @@ class ApiClientTests(unittest.TestCase):
         """Create a replaceable in-memory urllib opener and a fake API key."""
 
         self.opener = MagicMock()
-        self.client = YouTubeApiClient("private-test-key", opener=self.opener)
+        self.client = YouTubeApiClient("private-test-key", opener=self.opener, sleep=lambda _s: None)
 
     def test_official_request_is_encoded_and_timeout_is_bounded(self) -> None:
         """Reuse the experiment's fixed API endpoint while applying the remaining budget."""
@@ -118,3 +118,21 @@ class ApiClientTests(unittest.TestCase):
         """Refuse urllib redirects regardless of their destination origin."""
 
         self.assertIsNone(NoRedirect().redirect_request(None, None, 302, "", {}, "https://evil.example/"))
+
+    def test_retries_http_429_with_backoff_and_succeeds(self) -> None:
+        """Retry transient HTTP 429 responses using backoff/Retry-After before succeeding."""
+
+        sleeps: list[float] = []
+        client = YouTubeApiClient(
+            "private-test-key",
+            opener=self.opener,
+            rate_limit_retries=2,
+            rate_limit_backoff_seconds=(1.5, 4.0),
+            sleep=sleeps.append,
+        )
+        rate_limited = HTTPError("https://example.invalid/", 429, "Too Many Requests", {"Retry-After": "3"}, BytesIO(b"{}"))
+        self.opener.open.side_effect = [rate_limited, BytesIO(b'{"items": [{"id": "ok"}]}')]
+        result = client.get("search", {"q": "test"}, Deadline.after(30))
+        self.assertEqual(result, {"items": [{"id": "ok"}]})
+        self.assertEqual(sleeps, [3.0])
+        self.assertEqual(self.opener.open.call_count, 2)

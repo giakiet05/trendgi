@@ -1,0 +1,13 @@
+---
+/**
+ * Legacy domain route `/linh-vuc/<slug>`: redirects cleanly to the home page with the in-page domain filter selected.
+ */
+import { domainsEnabled } from '../../lib/server.ts';
+import { domains } from '../../lib/text.ts';
+
+const domain = domains.find(item => item.slug === Astro.params.slug);
+if (domainsEnabled && domain) {
+  return Astro.redirect(`/?linh-vuc=${encodeURIComponent(domain.slug)}`, 302);
+}
+return Astro.redirect('/', 302);
+---

@@ -352,6 +352,30 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(now[0], 1)
         self.assertEqual(len(self.publisher.raw), 1)
 
+    @patch("youtube_scraper.service.collect_keyword")
+    @patch("youtube_scraper.service.collect_seed")
+    def test_keyword_rate_limit_degrades_poll_when_seeds_succeeded(self, seed, search) -> None:
+        """Complete as DEGRADED instead of failing the whole poll when seeds already succeeded."""
+
+        self.service._keywords = {"keyword:first": "first", "keyword:second": "second"}
+        seed.return_value = [video_event(sample_video(), CHANNEL, utc_now())]
+        search.side_effect = YouTubeError("YouTube API rate limited this poll", code="RATE_LIMITED")
+        result = self.service.run_poll([CHANNEL, "keyword:first", "keyword:second"])
+        self.assertEqual(result.status, HealthStatus.DEGRADED)
+        self.assertEqual(result.items_published, 1)
+        self.assertEqual(result.targets_failed, 2)
+        search.assert_called_once()
+
+    @patch("youtube_scraper.service.collect_keyword")
+    def test_keyword_rate_limit_remains_fatal_when_nothing_succeeded(self, search) -> None:
+        """Keep RATE_LIMITED fatal when no target in the poll completed."""
+
+        self.service._keywords = {"keyword:only": "only"}
+        search.side_effect = YouTubeError("YouTube API rate limited this poll", code="RATE_LIMITED")
+        with self.assertRaises(YouTubeError) as caught:
+            self.service.run_poll(["keyword:only"])
+        self.assertEqual(caught.exception.code, "RATE_LIMITED")
+
 
 class StreamingMediaTests(unittest.TestCase):
     """Cover the complete source-to-shared-batch boundary without external APIs."""

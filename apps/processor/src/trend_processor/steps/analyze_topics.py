@@ -35,6 +35,7 @@ from trend_processor.processing.manual import (
 )
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.topic_analysis import (
+    NAMING_COMPATIBLE_VERSIONS,
     AnalyzerIdentity,
     AnalyzerResult,
     TopicAnalyzer,
@@ -112,6 +113,25 @@ def needs_analysis(analysis: dict | None, identity: AnalyzerIdentity, run_id: st
     return jaccard(members(analyzed_run), members(run_id)) < threshold
 
 
+def name_to_keep(analysis: dict | None) -> str | None:
+    """Return the stored topic name the model is asked to keep, if it was written under the current naming rules.
+
+    A name from an older prompt version follows older rules (v7 names were long umbrella names), so sending it as
+    `previous_name` would keep it forever; the model then names the topic afresh once under the new rules. Versions
+    that only changed the Decisions questions (v9 added `domain`) keep the v8 naming rules, so their names are kept.
+
+    Args:
+        analysis: Stored `topics.analysis`, or None.
+
+    Returns:
+        The stored name when it came from a naming-compatible prompt version, otherwise None.
+    """
+
+    if not analysis or analysis.get("prompt_version") not in NAMING_COMPATIBLE_VERSIONS:
+        return None
+    return analysis.get("name")
+
+
 NON_VI_SAMPLE_LIMIT = 100
 
 
@@ -138,6 +158,8 @@ def non_vietnamese_analysis_document(identity: AnalyzerIdentity, *, run_id: str,
         "coherence_confidence": None,
         "scope": "NOISE",
         "scope_probabilities": {},
+        "domain": None,
+        "domain_probabilities": {},
         "judgement_status": {},
         "flagged": True,
         "non_vietnamese": True,
@@ -165,11 +187,13 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
     Returns:
         Analysis record; `flagged` is True when the cluster is likely incoherent or has a noise scope
         (`NOISE`, or `COMMERCIAL`/`CHITCHAT` before v5), and None when coherence was refused and scope is not noise.
+        `domain` keeps the model's raw answer even for NOISE topics, so a human category override to EVENT or
+        GENERAL shows a domain at once; readers drop the domain while the effective category is NOISE (ADR-0047).
         A flagged topic keeps no `key_points` or `search_queries` (ADR-0039: the Decisions answers judge, the
         description only writes).
     """
 
-    coherence, scope = result.coherence, result.scope
+    coherence, scope, domain = result.coherence, result.scope, result.domain
     incoherent = coherence.probabilities.get("INCOHERENT", 0.0) >= flag_min if coherence.status == "OK" else None
     noise_scope = scope.status == "OK" and scope.choice in NOISE_SCOPES
     flagged = True if noise_scope else incoherent
@@ -179,12 +203,36 @@ def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run
         "description_status": result.description_status, "incomplete_reason": result.incomplete_reason,
         "coherence": coherence.choice, "coherence_probabilities": coherence.probabilities,
         "coherence_confidence": coherence.confidence, "scope": scope.choice, "scope_probabilities": scope.probabilities,
-        "judgement_status": {"coherence": coherence.status, "scope": scope.status}, "flagged": flagged,
+        "domain": domain.choice, "domain_probabilities": domain.probabilities,
+        "judgement_status": {"coherence": coherence.status, "scope": scope.status, "domain": domain.status},
+        "flagged": flagged,
         "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
         "prompt_version": identity.prompt_version, "analyzed_run_id": run_id,
         "analyzed_at": datetime.now(timezone.utc), "usage": result.usage,
         "search_queries": list(result.search_queries) if keep_lists else [],
     }
+
+
+def apply_name_lock(stored: dict, topic: dict) -> dict:
+    """Keep a locked topic name over the name the model just wrote (plan v0.9.1 3.18).
+
+    A topic is locked when a trend opened on it: the trend is named by the topic, and topic names carry no
+    development (3.17), so a later rename would only swap the story's name for one of its developments. The
+    model's proposal is kept as `model_name` for comparison.
+
+    Args:
+        stored: The `topics.analysis` record just built.
+        topic: Topic document as read by the step (`name_lock` when locked).
+
+    Returns:
+        `stored` itself, with `name` set to the locked name and `model_name` added when the topic is locked.
+    """
+
+    locked = (topic.get("name_lock") or {}).get("name")
+    if isinstance(locked, str) and locked.strip():
+        stored["model_name"] = stored.get("name")
+        stored["name"] = locked.strip()
+    return stored
 
 
 def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: datetime, namespace: str | None, reason: str) -> dict:
@@ -206,7 +254,7 @@ def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: date
     """
 
     # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
-    keep = ("name", "summary", "scope", "scope_probabilities", "coherence", "coherence_probabilities", "flagged",
+    keep = ("name", "model_name", "summary", "scope", "scope_probabilities", "domain", "domain_probabilities", "coherence", "coherence_probabilities", "flagged",
             "description_status", "incomplete_reason", "judgement_status", "identity_key", "model", "prompt_version",
             "analyzed_at", "usage")
     return {"topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace,
@@ -277,7 +325,7 @@ class AnalyzeTopicsStep:
             db = client[target.database]
             topics = list(db[TOPICS].find({"last_run_id": run_id}, projection={
                 "keywords": 1, "size": 1, "sources": 1, "representative_document_ids": 1, "sample_document_ids": 1, "analysis": 1,
-                "hidden": 1, "category_override": 1, "reanalyze_requested_at": 1,
+                "hidden": 1, "category_override": 1, "reanalyze_requested_at": 1, "name_lock": 1,
             }).sort("_id", 1))
 
             def members(topic_id: str) -> Callable[[str], set[str]]:
@@ -329,7 +377,7 @@ class AnalyzeTopicsStep:
             results = ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint)
             # Results arrive in topic order, so every write happens in the same order as a sequential run.
             for (topic, reason), (result, cache_hit) in results:
-                stored = analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min)
+                stored = apply_name_lock(analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min), topic)
                 db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
                 db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, history_record(
                     topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
@@ -338,7 +386,7 @@ class AnalyzeTopicsStep:
                 counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id, job_input.parameters.topic_namespace)
                 counts["topics_analyzed"] += 1
                 logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
-                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"), "reason": reason, "cache_hit": cache_hit,
+                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"), "domain": stored.get("domain"), "reason": reason, "cache_hit": cache_hit,
                                                      "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
                 if stored.get("description_status") == "REFUSED" or "REFUSED" in (stored.get("judgement_status") or {}).values():
                     logger.warning("model refused part of a topic analysis", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
@@ -549,7 +597,7 @@ class AnalyzeTopicsStep:
             if doc_id in docs and docs[doc_id].get("analysis_text")
         ]
         channels, top_counts, per_day = cls._spread(db, topic["_id"], run_id)
-        previous_name = (topic.get("analysis") or {}).get("name")
+        previous_name = name_to_keep(topic.get("analysis"))
         return TopicInput(
             topic["_id"],
             [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],

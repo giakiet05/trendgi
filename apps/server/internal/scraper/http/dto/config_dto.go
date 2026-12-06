@@ -57,6 +57,9 @@ type runtimeOverridesPayload struct {
 	SeedItemLimit         *int     `json:"seed_item_limit,omitempty"`
 	DownloadImages        *bool    `json:"download_images,omitempty"`
 	FetchTranscript       *bool    `json:"fetch_transcript,omitempty"`
+	FetchComments         *bool    `json:"fetch_comments,omitempty"`
+	CommentsPerTarget     *int     `json:"comments_per_target,omitempty"`
+	CommentsPerPost       *int     `json:"comments_per_post,omitempty"`
 	KeywordItemLimit      *int     `json:"keyword_item_limit,omitempty"`
 	SeedTimeoutSeconds    *float64 `json:"seed_timeout_seconds,omitempty"`
 	KeywordTimeoutSeconds *float64 `json:"keyword_timeout_seconds,omitempty"`
@@ -182,6 +185,9 @@ func (p runtimeOverridesPayload) toModel() *model.RuntimeOverrides {
 	return &model.RuntimeOverrides{
 		DownloadImages:        p.DownloadImages,
 		FetchTranscript:       p.FetchTranscript,
+		FetchComments:         p.FetchComments,
+		CommentsPerTarget:     p.CommentsPerTarget,
+		CommentsPerPost:       p.CommentsPerPost,
 		SeedItemLimit:         p.SeedItemLimit,
 		KeywordItemLimit:      p.KeywordItemLimit,
 		SeedTimeoutSeconds:    p.SeedTimeoutSeconds,
@@ -223,6 +229,9 @@ func newRuntimeOverridesPayload(overrides *model.RuntimeOverrides) *runtimeOverr
 	return &runtimeOverridesPayload{
 		DownloadImages:        overrides.DownloadImages,
 		FetchTranscript:       overrides.FetchTranscript,
+		FetchComments:         overrides.FetchComments,
+		CommentsPerTarget:     overrides.CommentsPerTarget,
+		CommentsPerPost:       overrides.CommentsPerPost,
 		SeedItemLimit:         overrides.SeedItemLimit,
 		KeywordItemLimit:      overrides.KeywordItemLimit,
 		SeedTimeoutSeconds:    overrides.SeedTimeoutSeconds,

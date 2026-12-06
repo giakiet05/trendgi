@@ -9,7 +9,7 @@ services:
   # App services of compose.yaml: local profiles, start order against the local infrastructure, and
   # host folders instead of named volumes so sessions and poll reports stay visible in the repo.
   server:
-    profiles: ["dashboard"]
+    profiles: ["admin-web", "dashboard"]
     environment:
       # The local stack is the development system: dev mode exposes backtest series (ADR-0020).
       APP_MODE: ${APP_MODE:-dev}
@@ -17,7 +17,7 @@ services:
       AUTH_MODE: ${AUTH_MODE:-off}
 
   server-bootstrap:
-    profiles: ["dashboard"]
+    profiles: ["admin-web", "dashboard"]
     environment:
       APP_MODE: ${APP_MODE:-dev}
       AUTH_MODE: ${AUTH_MODE:-off}
@@ -25,13 +25,23 @@ services:
       mongodb:
         condition: service_healthy
 
-  dashboard:
-    profiles: ["dashboard"]
+  admin-web:
+    profiles: ["admin-web", "dashboard"]
+
+  # Public site Trend Gì (ADR-0046): http://localhost:4321.
+  # Start with `COMPOSE_PROFILES=admin-web,user-web docker compose up -d --build user-web`.
+  user-web:
+    profiles: ["user-web", "web"]
+    environment:
+      SITE_URL: http://localhost:${WEB_PORT:-4321}
+      APP_MODE: ${APP_MODE:-dev}
+      DOMAINS_ENABLED: ${DOMAINS_ENABLED:-true}
+
 
   # Locally the backup goes to a volume folder (rclone accepts a plain path as remote) unless deploy/.env
   # sets BACKUP_REMOTE to a configured Drive remote. Started with the dashboard profile.
   backup:
-    profiles: ["dashboard"]
+    profiles: ["admin-web", "dashboard"]
     environment:
       BACKUP_REMOTE: ${BACKUP_REMOTE:-/backup}
     depends_on:

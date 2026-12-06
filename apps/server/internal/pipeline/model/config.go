@@ -16,16 +16,21 @@ var ErrConfigRevisionConflict = errors.New("processing config revision conflict"
 
 // ConfigField describes one processing parameter the dashboard may edit (v0.5 plan Q3).
 //
-// Key is the parameter's path in the run snapshot, e.g. `detection.z_threshold`.
+// Key is the parameter's path in the run snapshot, e.g. `detection.z_threshold`. VisibleWhen maps other keys to
+// the value they must hold for the form to show this field (ADR-0048); a hidden field keeps its stored value and
+// PUT still accepts it, so switching the clustering method back and forth loses nothing. Subgroup names a
+// collapsible section inside the group.
 type ConfigField struct {
-	Key         string   `json:"key"`
-	Group       string   `json:"group"`
-	Label       string   `json:"label"`
-	Description string   `json:"description"`
-	Kind        string   `json:"kind"` // integer, number, enum or multiselect
-	Min         *float64 `json:"min,omitempty"`
-	Max         *float64 `json:"max,omitempty"`
-	Options     []string `json:"options,omitempty"`
+	Key         string            `json:"key"`
+	Group       string            `json:"group"`
+	Subgroup    string            `json:"subgroup,omitempty"`
+	Label       string            `json:"label"`
+	Description string            `json:"description"`
+	Kind        string            `json:"kind"` // integer, number, enum or multiselect
+	Min         *float64          `json:"min,omitempty"`
+	Max         *float64          `json:"max,omitempty"`
+	Options     []string          `json:"options,omitempty"`
+	VisibleWhen map[string]string `json:"visible_when,omitempty"`
 }
 
 // ProcessingConfig is the current processing configuration new runs snapshot.
@@ -72,25 +77,27 @@ func choice(key, group, label, description string, options ...string) ConfigFiel
 // The encoder is chosen by embedding profile: vectors are keyed by encoder identity, so switching profiles
 // never invalidates cached vectors of another profile. LLM provider settings stay in the Processor environment and
 // the v0.2 TrendScore weights are retired, so neither is listed.
-var ConfigFields = []ConfigField{
+var ConfigFields = slices.Concat([]ConfigField{
 	choice("analysis_mode", "analysis", "LLM analysis", "none skips topic and trend analysis; topics_only analyzes topics; full analyzes both. Trend detection still runs in every mode.", "none", "topics_only", "full"),
 	{Key: "data_sources", Group: "data", Label: "Sources", Description: "Sources included in discovery and trend statistics. Omitted means every source; select at least one.", Kind: "multiselect", Options: []string{"threads", "tiktok", "youtube", "news", "facebook"}},
 	choice("discovery_scope", "data", "Discovery scope", "all includes every discovery; seed_only excludes items discovered only through keywords.", "all", "seed_only"),
+	field("source_max_share", "data", "Source share cap", "number", "Largest share of a run's documents one source may keep; the excess of the largest sources is dropped by a stable per-post hash so clustering is not dominated by one platform. 1 turns the cap off (ADR-0045).", 0.2, 1),
 	choice("keyword_review_mode", "keywords", "Keyword review", "MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal with a reason, the Proposals page sorts by that score, and admins still decide (ADR-0034).", "MANUAL", "LLM_ASSISTED"),
 	choice("compose_recipe", "embedding", "Compose recipe", "Which document parts are joined into the embedded text and how long each may be (trend_contracts/compose_recipes.json, ADR-0035). A new recipe encodes the cluster window again under its own vectors.", LoadComposeRecipes().Names...),
 	choice("embedding_profile", "embedding", "Embedding profile", "Encoder of the run (trend_contracts/embedding_profiles.json). A new profile encodes the cluster window again; existing topics are not continued unless rekey-topics moves them.", LoadEmbeddingProfiles().Names...),
 	field("max_item_age_hours", "clustering", "Item age limit (hours)", "integer", "Items older than this are not clustered.", 1, 2160),
 	field("cluster_window_hours", "clustering", "Cluster window (hours)", "integer", "How far back each run clusters documents.", 1, 2160),
-	choice("clustering_method", "clustering", "Clustering method", "hdbscan: UMAP + HDBSCAN (legacy). valley_carve: two-scale density-valley graph clustering on centered 1024-D embeddings + TF-IDF SNN graph (ADR-0042).", "hdbscan", "valley_carve"),
-	field("min_cluster_size", "clustering", "Minimum cluster size", "integer", "HDBSCAN min_cluster_size: smaller groups become outliers.", 2, 5000),
-	choice("reduction", "clustering", "Dimension reduction", "Space HDBSCAN clusters in: UMAP to the components below (default), PCA to the same number of dimensions, or the raw embeddings.", "umap", "pca", "none"),
-	choice("burst_mode", "clustering", "Burst pass", "A second HDBSCAN over outliers and the recent window with a small, volume-scaled minimum size, so a small event that bursts within a day gets its own cluster (ADR-0036).", "off", "on"),
-	field("burst_alpha", "clustering", "Burst pass size factor", "number", "Burst min_cluster_size = this x documents in the burst window, kept between 15 and 40.", 0.001, 0.2),
-	field("burst_window_hours", "clustering", "Burst window (hours)", "integer", "Recent documents the burst pass adds to the outliers.", 6, 168),
-	field("min_samples", "clustering", "Minimum samples", "integer", "HDBSCAN min_samples: higher is more conservative.", 1, 500),
-	field("umap_neighbors", "clustering", "UMAP neighbours", "integer", "Local neighbourhood size of the projection.", 2, 200),
-	field("umap_components", "clustering", "UMAP components", "integer", "Dimensions after projection.", 2, 100),
+	choice("clustering_method", "clustering", "Clustering method", "hdbscan: UMAP + HDBSCAN (legacy). valley_carve: two-scale density-valley graph clustering on centered 1024-D embeddings + TF-IDF SNN graph (ADR-0042). The fields below follow the chosen method; the other method's values are kept.", "hdbscan", "valley_carve"),
+	hdbscanOnly(field("min_cluster_size", "clustering", "Minimum cluster size", "integer", "HDBSCAN min_cluster_size: smaller groups become outliers.", 2, 5000)),
+	hdbscanOnly(choice("reduction", "clustering", "Dimension reduction", "Space HDBSCAN clusters in: UMAP to the components below (default), PCA to the same number of dimensions, or the raw embeddings.", "umap", "pca", "none")),
+	hdbscanOnly(choice("burst_mode", "clustering", "Burst pass", "A second HDBSCAN over outliers and the recent window with a small, volume-scaled minimum size, so a small event that bursts within a day gets its own cluster (ADR-0036).", "off", "on")),
+	hdbscanOnly(field("burst_alpha", "clustering", "Burst pass size factor", "number", "Burst min_cluster_size = this x documents in the burst window, kept between 15 and 40.", 0.001, 0.2)),
+	hdbscanOnly(field("burst_window_hours", "clustering", "Burst window (hours)", "integer", "Recent documents the burst pass adds to the outliers.", 6, 168)),
+	hdbscanOnly(field("min_samples", "clustering", "Minimum samples", "integer", "HDBSCAN min_samples: higher is more conservative.", 1, 500)),
+	hdbscanOnly(field("umap_neighbors", "clustering", "UMAP neighbours", "integer", "Local neighbourhood size of the projection.", 2, 200)),
+	hdbscanOnly(field("umap_components", "clustering", "UMAP components", "integer", "Dimensions after projection.", 2, 100)),
 	field("seed", "clustering", "Random seed", "integer", "Keeps clustering reproducible between runs.", 0, math.MaxInt32),
+}, ValleyCarveFields, []ConfigField{
 	choice("topic_match_mode", "matching", "Match mode", "shared_items links clusters to topics by shared posts (ADR-0018); centroid uses cosine of centres.", "shared_items", "centroid"),
 	field("topic_match_min_overlap", "matching", "Minimum shared posts", "number", "Share of a cluster's posts that must have been the topic's members (shared_items).", 0.01, 1),
 	field("topic_match_min_topic_share", "matching", "Minimum topic share", "number", "Share of a topic's previous posts a cluster must keep to inherit its ID; 0 disables it (ADR-0042).", 0, 1),
@@ -128,7 +135,7 @@ var ConfigFields = []ConfigField{
 	field("lifecycle.change_ratio", "lifecycle", "Change ratio (v1)", "number", "v1 only: window-over-window change for RISING or FALLING.", 1, 20),
 	field("lifecycle.stable_observations", "lifecycle", "Stable observations (v1)", "integer", "v1 only: windows without change before STABLE.", 1, 100),
 	field("lifecycle.falling_windows_to_end", "lifecycle", "Falling windows to end (v1)", "integer", "v1 only: falling windows before ENDED.", 1, 100),
-}
+})
 
 // configField finds a field by key.
 func configField(key string) (ConfigField, bool) {
@@ -149,6 +156,15 @@ func parametersMap(parameters ProcessingParameters) (map[string]any, error) {
 	}
 	if parameters.Detection == nil {
 		parameters.Detection = &DetectionParameters{}
+	}
+	if parameters.ClusteringMethod == "" {
+		// The worker's default; the form needs a concrete method to decide which fields to show.
+		parameters.ClusteringMethod = clusteringHDBSCAN
+	}
+	if parameters.ValleyCarve == nil {
+		// Snapshots made before v0.9.7 ran with these values; a partial block would zero the rest.
+		defaults := DefaultValleyCarveParameters()
+		parameters.ValleyCarve = &defaults
 	}
 	data, err := json.Marshal(parameters)
 	if err != nil {

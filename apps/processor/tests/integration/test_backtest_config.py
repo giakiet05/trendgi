@@ -15,7 +15,12 @@ from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.storage.mongo import DOCUMENTS, OBSERVATIONS, connect
 from trend_processor.storage.processing import (
-    ASSIGNMENTS, RUN_DOCUMENTS, TOPIC_ANALYSES, TOPIC_OBSERVATIONS, TOPICS, TRENDS,
+    ASSIGNMENTS,
+    RUN_DOCUMENTS,
+    TOPIC_ANALYSES,
+    TOPIC_OBSERVATIONS,
+    TOPICS,
+    TRENDS,
     population_collection_start,
 )
 from trend_processor.worker.schemas import JobInput
@@ -91,6 +96,30 @@ class BacktestConfigIntegrationTests(unittest.TestCase):
                 self.assertEqual(counts["documents_excluded_source"], 1)
                 self.assertEqual(counts["documents_excluded_discovery"], 2)
         self.assertEqual(population_collection_start(self.db, sources=["news"], seed_only=True), T - timedelta(days=20))
+
+    def test_source_share_cap_for_both_recipes(self) -> None:
+        """A dominant source is cut to the share, the same items are kept by both recipes, and None keeps all."""
+
+        for index in range(30):
+            self.add(f"news-{index}")
+        for index in range(10):
+            self.add(f"tiktok-{index}", source="tiktok")
+        kept_by_recipe = {}
+        for recipe in (None, "v3-notx"):
+            run_id = str(uuid4())
+            _, counts = self.select(run_id, compose_recipe=recipe, source_max_share=0.5)
+            kept = set(self.db[RUN_DOCUMENTS].distinct("content_item_id", {"run_id": run_id}))
+            with self.subTest(recipe=recipe):
+                self.assertEqual(counts["documents_selected"], 20)
+                self.assertEqual(counts["documents_capped_news"], 20)
+                self.assertNotIn("documents_capped_tiktok", counts)
+                self.assertEqual(sum(item.startswith("news-") for item in kept), 10)
+            kept_by_recipe[recipe] = kept
+        self.assertEqual(kept_by_recipe[None], kept_by_recipe["v3-notx"])
+        run_id = str(uuid4())
+        _, counts = self.select(run_id)
+        self.assertEqual(counts["documents_selected"], 40)
+        self.assertFalse(any(name.startswith("documents_capped_") for name in counts))
 
     def test_detection_uses_filtered_totals_and_ignores_stale_llm(self) -> None:
         """Excluded source volume cannot distort baseline share; none ignores stale scope/flag/history."""

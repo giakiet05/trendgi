@@ -204,6 +204,53 @@ class PublisherTests(unittest.TestCase):
         ready.close()
         self.assertFalse(ready.is_ready())
 
+    def test_is_ready_rebuilds_wedged_producer_and_respects_cooldown(self) -> None:
+        """Recreate a failing producer on readiness check without thrashing during cooldown."""
+
+        created = [FakeProducer(failure="metadata unavailable"), FakeProducer()]
+        index = 0
+
+        def factory() -> FakeProducer:
+            nonlocal index
+            producer = created[min(index, len(created) - 1)]
+            index += 1
+            return producer
+
+        publisher = KafkaPublisher(self.config, producer_factory=factory, reset_cooldown_seconds=60.0)
+        self.assertTrue(publisher.is_ready())
+        self.assertEqual(index, 2)
+
+        # A subsequent failure inside the cooldown window should not rebuild again.
+        created[1].failure = "metadata unavailable"
+        self.assertFalse(publisher.is_ready())
+        self.assertEqual(index, 2)
+
+    def test_publish_rebuilds_wedged_producer_and_retries_once_when_zero_acked(self) -> None:
+        """Recreate the producer once and succeed when the first producer acknowledges nothing."""
+
+        first = FakeProducer(never_ack=True)
+        second = FakeProducer()
+        producers = iter([first, second])
+        publisher = KafkaPublisher(
+            KafkaConfig("kafka:9092", "tiktok-scraper", delivery_timeout_seconds=0.05),
+            producer_factory=lambda: next(producers),
+        )
+        count = publisher.publish_raw_posts([raw_event()])
+        self.assertEqual(count, 1)
+        self.assertEqual(len(first.records), 1)
+        self.assertEqual(len(second.records), 1)
+
+    def test_publish_raises_when_rebuilt_producer_also_unconfirmed(self) -> None:
+        """Stop after one producer rebuild so publish does not loop indefinitely."""
+
+        producers = iter([FakeProducer(never_ack=True), FakeProducer(never_ack=True)])
+        publisher = KafkaPublisher(
+            KafkaConfig("kafka:9092", "tiktok-scraper", delivery_timeout_seconds=0.05),
+            producer_factory=lambda: next(producers),
+        )
+        with self.assertRaisesRegex(PublishError, "unconfirmed for 1"):
+            publisher.publish_raw_posts([raw_event()])
+
 
 class LoggingTests(unittest.TestCase):
     """Verify bounded JSON output without content payloads."""

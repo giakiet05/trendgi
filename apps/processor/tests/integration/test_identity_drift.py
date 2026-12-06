@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 from bson.binary import Binary
 from trend_processor.config import EmbeddingSettings, Settings
-from trend_processor.processing.embedding import identity_of, to_binary
+from trend_processor.processing.embedding import to_binary
 from trend_processor.steps.analyze_trends import end_drifted_trends
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.evaluate_trends import observation_id

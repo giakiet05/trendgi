@@ -37,6 +37,7 @@ from trend_contracts import (
 )
 
 from youtube_scraper.collector import ApiClient, collect_keyword, collect_seed
+from youtube_scraper.comments import YouTubeCommentEnricher
 from youtube_scraper.config import ScraperSettings
 from youtube_scraper.errors import (
     CrawlTimeoutError,
@@ -150,6 +151,13 @@ class YouTubeScraperService:
         poll_id = poll_id or str(uuid7())
         deadline = Deadline.after(settings.poll_timeout_seconds)
         transcripts = poll_transcripts(self._transcript_factory, enabled=settings.fetch_transcript if command is not None else None)
+        comments = YouTubeCommentEnricher(
+            client,
+            max_posts_per_target=settings.comments_per_target,
+            max_comments_per_post=settings.comments_per_post,
+            author_hash_salt=settings.comment_author_salt,
+            enabled=settings.fetch_comments,
+        ) if settings.fetch_comments else None
         started_at = datetime.now(timezone.utc)
         log_event(self._logger, logging.INFO, "poll_started", source=Source.YOUTUBE, poll_id=poll_id)
         events: dict[str, RawPostEvent] = {}
@@ -201,13 +209,13 @@ class YouTubeScraperService:
                 with failure_scope("youtube", "collection", poll_id=poll_id, target_id=name):
                     if name in keywords:
                         return name, collect_keyword(client, keywords[name], settings, poll_deadline=deadline, on_event=remember,
-                                                     on_batch=flush, transcripts=transcripts), None
+                                                     on_batch=flush, transcripts=transcripts, comments=comments), None
                     window = self._ledger.max_age_hours(name, settings.max_age_hours)
                     if window != settings.max_age_hours:
                         self._logger.info("target_window", extra={"source": Source.YOUTUBE, "poll_id": poll_id,
                                                                   "target_id": name, "window_hours": window})
                     return name, collect_seed(client, name, replace(settings, max_age_hours=window), poll_deadline=deadline,
-                                              on_event=remember, on_batch=flush, transcripts=transcripts), None
+                                              on_event=remember, on_batch=flush, transcripts=transcripts, comments=comments), None
             except YouTubeError as error:
                 if not is_target_failure(error):
                     stop.set()
@@ -216,10 +224,12 @@ class YouTubeScraperService:
                 stop.set()
                 raise
 
-        pool = ThreadPoolExecutor(max_workers=max(1, min(settings.workers, len(names))), thread_name_prefix="youtube")
+        seed_names = [name for name in names if name not in keywords]
+        keyword_names = [name for name in names if name in keywords]
+        pool = ThreadPoolExecutor(max_workers=max(1, min(settings.workers, len(seed_names) or 1)), thread_name_prefix="youtube")
         try:
             # Each task runs in a copy of this context so poll control (pause/cancel) and diagnostics apply to it.
-            futures = [pool.submit(copy_context().run, collect, index, name) for index, name in enumerate(names)]
+            futures = [pool.submit(copy_context().run, collect, index, name) for index, name in enumerate(seed_names)]
             first_fatal: YouTubeError | None = None
             for future in as_completed(futures):
                 outcome = future.result()
@@ -246,6 +256,34 @@ class YouTubeScraperService:
                 log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found or []))
             if first_fatal is not None:
                 raise first_fatal
+
+            # Keyword search uses YouTube's expensive search.list endpoint; run sequentially to avoid burst 429s.
+            for kw_index, name in enumerate(keyword_names):
+                outcome = collect(len(seed_names) + kw_index, name)
+                if outcome is None:
+                    continue
+                _, found, error = outcome
+                if error is not None:
+                    for event in error.events:
+                        validate_raw_post(event)
+                        remember(event)
+                    if error.code == "RATE_LIMITED" and completed > 0:
+                        remaining_keywords = len(keyword_names) - kw_index
+                        failed += remaining_keywords
+                        log_event(self._logger, logging.WARNING, "target_failed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events))
+                        break
+                    if not is_target_failure(error):
+                        raise error
+                    failed += 1
+                    log_event(self._logger, logging.WARNING, "target_failed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events))
+                    continue
+                for event in found or []:
+                    validate_raw_post(event)
+                    remember(event)
+                deadline.remaining()
+                completed += 1
+                completed_names.append(name)
+                log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found or []))
         except PollCancelled:
             pool.shutdown(wait=True, cancel_futures=True)
             flush()

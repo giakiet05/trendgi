@@ -20,6 +20,7 @@ import (
 type Store interface {
 	Snapshot(context.Context, string) (Snapshot, error)
 	SetTopicCategory(context.Context, string, *TopicCategory) (*TopicCategoryOverride, error)
+	SetTopicDomain(context.Context, string, *TopicDomain) (*TopicDomainOverride, error)
 	HideTopic(context.Context, string, HideReason, string) (*TopicHidden, error)
 	UnhideTopic(context.Context, string) error
 	DismissTrend(context.Context, string, DismissReason, string) (TrendDismissalUpdate, error)
@@ -72,6 +73,7 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 	}
 	group.GET("/snapshot", h.Snapshot)
 	group.PATCH("/topics/:id/category", h.UpdateTopicCategory)
+	group.PATCH("/topics/:id/domain", h.UpdateTopicDomain)
 	group.POST("/topics/:id/hide", h.HideTopic)
 	group.POST("/topics/:id/unhide", h.UnhideTopic)
 	group.POST("/trends/:id/dismiss", h.DismissTrend)
@@ -152,6 +154,60 @@ func (h *Handler) UpdateTopicCategory(c *gin.Context) {
 		httpserver.WriteError(c, http.StatusServiceUnavailable, httpserver.ErrorCodeDatabaseUnavailable, "The database is temporarily unavailable.", nil)
 	default:
 		h.logger.ErrorContext(c.Request.Context(), "update topic category failed", "request_id", httpserver.RequestIDFromContext(c), "topic_id", topicID, "error", err)
+		httpserver.WriteError(c, http.StatusInternalServerError, httpserver.ErrorCodeInternalServerError, "The server could not complete the request.", nil)
+	}
+}
+
+type updateTopicDomainRequest struct {
+	Domain *string `json:"domain"`
+}
+
+// domainMessage is the validation message of an unknown domain code.
+const domainMessage = "must be NEWS, DRAMA, ECONOMY, TECH, ENTERTAINMENT, SPORTS, LIFESTYLE, OTHER, or null"
+
+// UpdateTopicDomain persists or clears a human domain override (one of the eight domain codes, or null) for one
+// topic (plan v0.9.1 3.13, ADR-0047). It never changes the topic's category, membership or trends.
+func (h *Handler) UpdateTopicDomain(c *gin.Context) {
+	topicID := strings.TrimSpace(c.Param("id"))
+	if topicID == "" {
+		httpserver.WriteError(c, http.StatusUnprocessableEntity, httpserver.ErrorCodeValidationFailed, "Topic id is required.", []httpserver.ErrorDetail{{Field: "id", Message: "must not be empty"}})
+		return
+	}
+	var payload updateTopicDomainRequest
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&payload); err != nil {
+		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "Request body must be valid JSON with a domain field.", nil)
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "Request body must contain a single JSON object.", nil)
+		return
+	}
+	invalid := func() {
+		httpserver.WriteError(c, http.StatusUnprocessableEntity, httpserver.ErrorCodeValidationFailed, "Domain "+domainMessage+".", []httpserver.ErrorDetail{{Field: "domain", Message: domainMessage}})
+	}
+	var domain *TopicDomain
+	if payload.Domain != nil {
+		value := TopicDomain(strings.ToUpper(strings.TrimSpace(*payload.Domain)))
+		if !value.IsValid() {
+			invalid()
+			return
+		}
+		domain = &value
+	}
+	override, err := h.store.SetTopicDomain(c.Request.Context(), topicID, domain)
+	switch {
+	case err == nil:
+		httpserver.WriteSuccess(c, http.StatusOK, TopicDomainUpdate{TopicID: topicID, DomainOverride: override})
+	case errors.Is(err, ErrTopicNotFound):
+		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeTopicNotFound, "Topic was not found.", nil)
+	case errors.Is(err, ErrInvalidTopicDomain):
+		invalid()
+	case errors.Is(err, ErrDatabaseUnavailable):
+		httpserver.WriteError(c, http.StatusServiceUnavailable, httpserver.ErrorCodeDatabaseUnavailable, "The database is temporarily unavailable.", nil)
+	default:
+		h.logger.ErrorContext(c.Request.Context(), "update topic domain failed", "request_id", httpserver.RequestIDFromContext(c), "topic_id", topicID, "error", err)
 		httpserver.WriteError(c, http.StatusInternalServerError, httpserver.ErrorCodeInternalServerError, "The server could not complete the request.", nil)
 	}
 }

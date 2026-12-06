@@ -1,0 +1,338 @@
+---
+/**
+ * Page shell of the public site: head with SEO tags, header, footer and the theme switch.
+ * Props: title (page part of <title>), description, path (canonical path), jsonLd (serialized JSON-LD),
+ * current (nav item to mark), noindex (error and filtered pages).
+ */
+import '@thesis/ui/tokens.css';
+import '../styles/site.css';
+import { pageTitle, siteName, tagline } from '../lib/seo.ts';
+import { api, devMode, devNamespaceCookie, readDevNamespace, siteOrigin } from '../lib/server.ts';
+import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+
+interface Props { title?: string; description?: string; path: string; jsonLd?: string; current?: 'home' | 'archive' | 'about'; noindex?: boolean; ogType?: string }
+const { title, description = tagline, path, jsonLd, current, noindex = false, ogType = 'website' } = Astro.props;
+const activeNamespace = readDevNamespace(Astro.cookies);
+let availableNamespaces: string[] = [];
+if (devMode) {
+  try {
+    availableNamespaces = await api.namespaces();
+  } catch {
+    availableNamespaces = [];
+  }
+  if (activeNamespace && !availableNamespaces.includes(activeNamespace)) {
+    availableNamespaces = [activeNamespace, ...availableNamespaces];
+  }
+}
+const fullTitle = pageTitle(title);
+const canonical = siteOrigin + (path === '/' ? '' : path);
+const nav = [
+  { key: 'home', href: '/', label: 'Hôm nay' },
+  { key: 'archive', href: '/luu-tru', label: 'Khám phá' },
+  { key: 'about', href: '/gioi-thieu', label: 'Giới thiệu' },
+] as const;
+---
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{fullTitle}</title>
+  <meta name="description" content={description}>
+  <link rel="canonical" href={canonical}>
+  {noindex && <meta name="robots" content="noindex">}
+  <meta property="og:site_name" content={siteName}>
+  <meta property="og:type" content={ogType}>
+  <meta property="og:title" content={fullTitle}>
+  <meta property="og:description" content={description}>
+  <meta property="og:url" content={canonical}>
+  <meta property="og:locale" content="vi_VN">
+  <meta name="twitter:card" content="summary">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+  {jsonLd && <script type="application/ld+json" set:html={jsonLd}></script>}
+  <script is:inline>
+    // Apply the saved or system theme before first paint to avoid a flash.
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem('trendgi.theme'); } catch (error) { theme = null; }
+      if (theme !== 'light' && theme !== 'dark') theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+</head>
+<body>
+  <a class="sr-only" href="#content">Bỏ qua tới nội dung</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="/" aria-label={`${siteName} - trang chủ`}>
+        <span class="logo-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg></span>
+        {siteName}
+      </a>
+      <nav class="nav" aria-label="Điều hướng chính">
+        {nav.map(item => <a href={item.href} aria-current={current === item.key ? 'page' : undefined}>{item.label}</a>)}
+      </nav>
+      {devMode && (
+        <label class="dev-picker">
+          <span class="dev-tag">DEV</span>
+          <select id="dev-namespace-select" aria-label="Nguồn dữ liệu (Dev)" data-cookie={devNamespaceCookie}>
+            <option value="" selected={!activeNamespace}>Dữ liệu thật (Live)</option>
+            {availableNamespaces.map(ns => <option value={ns} selected={activeNamespace === ns}>{ns}</option>)}
+          </select>
+        </label>
+      )}
+      <button class="feedback-trigger" type="button" data-open-feedback>Góp ý</button>
+      <button class="icon-button" type="button" id="theme-toggle" aria-label="Đổi giao diện sáng hoặc tối">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </header>
+  {devMode && activeNamespace && (
+    <div class="dev-banner" role="status">
+      <div class="wrap">
+        <span>Chế độ Dev · Đang xem nguồn dữ liệu <strong>{activeNamespace}</strong> (không phải dữ liệu thật).</span>
+        <button type="button" class="dev-reset" id="dev-namespace-reset" data-cookie={devNamespaceCookie}>Về dữ liệu thật</button>
+      </div>
+    </div>
+  )}
+  <main id="content">
+    <slot/>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="logo" href="/">
+            <span class="logo-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg></span>
+            {siteName}
+          </a>
+          <p class="footer-desc">Nền tảng tổng hợp và phân tích xu hướng nổi bật từ mạng xã hội và báo chí Việt Nam.</p>
+          <div class="footer-platforms" aria-label="Nền tảng theo dõi">
+            {sourceKeys.map(src => (
+              <span class="footer-platform"><i class="dot" style={`background:${sourcePalette[src]}`}></i>{sourceLabelsVi[src]}</span>
+            ))}
+          </div>
+        </div>
+        <div class="footer-col">
+          <h3>Điều hướng</h3>
+          <nav aria-label="Điều hướng cuối trang">
+            <a href="/">Hôm nay</a>
+            <a href="/luu-tru">Khám phá</a>
+          </nav>
+        </div>
+        <div class="footer-col">
+          <h3>Thông tin</h3>
+          <nav aria-label="Thông tin dự án">
+            <a href="/gioi-thieu">Giới thiệu</a>
+            <a href="/quyen-rieng-tu">Quyền riêng tư</a>
+            <button type="button" class="footer-link-btn" data-open-feedback>Gửi góp ý</button>
+          </nav>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Dữ liệu tổng hợp tự động, chỉ hiển thị số liệu thống kê và liên kết về bài gốc.</span>
+        <div class="footer-meta-right">
+          <span class="traffic-strip" id="traffic-strip" aria-live="polite">
+            <i class="online-dot" aria-hidden="true"></i>
+            <strong id="stat-online">—</strong> đang online
+            <span aria-hidden="true">·</span>
+            Hôm nay: <strong id="stat-today">—</strong>
+            <span aria-hidden="true">·</span>
+            Tháng này: <strong id="stat-month">—</strong>
+          </span>
+          <span>© {new Date().getFullYear()} {siteName}</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="feedback-modal" class="feedback-modal" aria-labelledby="feedback-title">
+    <form id="feedback-form" class="feedback-form" novalidate>
+      <div class="feedback-head">
+        <h2 id="feedback-title" style="margin:0">Gửi góp ý cho {siteName}</h2>
+        <button type="button" class="feedback-close" id="feedback-close" aria-label="Đóng">×</button>
+      </div>
+      <p class="muted" style="margin:0 0 14px">Góp ý tính năng, báo lỗi hoặc phản hồi nội dung để chúng tôi cải thiện trang tốt hơn.</p>
+      <label class="feedback-field">
+        <span>Phân loại</span>
+        <select name="category" id="feedback-category">
+          <option value="SUGGESTION">Đề xuất tính năng</option>
+          <option value="BUG">Báo lỗi giao diện / dữ liệu</option>
+          <option value="CONTENT">Góp ý về nội dung xu hướng</option>
+          <option value="OTHER">Khác</option>
+        </select>
+      </label>
+      <label class="feedback-field">
+        <span>Nội dung <small class="muted" id="feedback-count">0 / 1000</small></span>
+        <textarea name="message" id="feedback-message" rows="4" minlength="10" maxlength="1000" required placeholder="Nhập góp ý của bạn (tối thiểu 10 ký tự)..."></textarea>
+      </label>
+      <div class="hp-field" aria-hidden="true">
+        <label>Website <input type="text" name="website" id="feedback-website" tabindex="-1" autocomplete="off" /></label>
+      </div>
+      <p class="feedback-status" id="feedback-status" role="status" hidden></p>
+      <div class="feedback-actions">
+        <button type="button" class="button" id="feedback-cancel">Đóng</button>
+        <button type="submit" class="button button-primary" id="feedback-submit">Gửi góp ý</button>
+      </div>
+    </form>
+  </dialog>
+  <script is:inline>
+    document.getElementById('theme-toggle').addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('trendgi.theme', next); } catch (error) { /* Private mode: the choice lasts for this page only. */ }
+    });
+    (function () {
+      function setNamespace(cookieName, value) {
+        if (value) {
+          document.cookie = cookieName + '=' + encodeURIComponent(value) + '; path=/; SameSite=Lax';
+        } else {
+          document.cookie = cookieName + '=; path=/; max-age=0; SameSite=Lax';
+        }
+        window.location.reload();
+      }
+      var select = document.getElementById('dev-namespace-select');
+      if (select) {
+        select.addEventListener('change', function () {
+          setNamespace(select.getAttribute('data-cookie') || 'trendgi_namespace', select.value);
+        });
+      }
+      var reset = document.getElementById('dev-namespace-reset');
+      if (reset) {
+        reset.addEventListener('click', function () {
+          setNamespace(reset.getAttribute('data-cookie') || 'trendgi_namespace', '');
+        });
+      }
+    })();
+
+    // Live online count & daily/monthly views (no cookies, sessionStorage only).
+    (function () {
+      var elOnline = document.getElementById('stat-online');
+      var elToday = document.getElementById('stat-today');
+      var elMonth = document.getElementById('stat-month');
+      if (!elOnline || !elToday || !elMonth) return;
+
+      function fmt(n) {
+        if (typeof n !== 'number' || !isFinite(n)) return '—';
+        if (n < 1000) return Math.round(n).toLocaleString('vi-VN');
+        if (n < 1e6) return (n / 1e3).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + 'N';
+        return (n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + 'Tr';
+      }
+
+      var sid = '';
+      try {
+        sid = sessionStorage.getItem('trendgi.sid') || '';
+        if (!sid) {
+          sid = 's_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+          sessionStorage.setItem('trendgi.sid', sid);
+        }
+      } catch (e) {
+        sid = 's_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      }
+
+      function ping(pageview) {
+        fetch('/api/traffic', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session_id: sid, path: window.location.pathname, pageview: pageview }),
+          keepalive: true,
+        }).then(function (r) { return r.json(); }).then(function (env) {
+          var d = env && env.data;
+          if (!d) return;
+          elOnline.textContent = fmt(d.online);
+          elToday.textContent = fmt(d.today_views);
+          elMonth.textContent = fmt(d.month_views);
+        }).catch(function () {});
+      }
+
+      ping(true);
+      window.setInterval(function () {
+        if (document.visibilityState === 'visible') ping(false);
+      }, 60000);
+    })();
+
+    // Feedback modal with honeypot + minimum fill time + clear error/success states.
+    (function () {
+      var modal = document.getElementById('feedback-modal');
+      var form = document.getElementById('feedback-form');
+      var msg = document.getElementById('feedback-message');
+      var count = document.getElementById('feedback-count');
+      var status = document.getElementById('feedback-status');
+      var submitBtn = document.getElementById('feedback-submit');
+      var openedAt = 0;
+      if (!modal || !form) return;
+
+      function openModal() {
+        openedAt = Date.now();
+        if (status) { status.hidden = true; status.textContent = ''; status.className = 'feedback-status'; }
+        if (typeof modal.showModal === 'function') modal.showModal();
+      }
+      function closeModal() {
+        if (typeof modal.close === 'function') modal.close();
+      }
+
+      document.querySelectorAll('[data-open-feedback]').forEach(function (btn) {
+        btn.addEventListener('click', openModal);
+      });
+      var closeBtn = document.getElementById('feedback-close');
+      var cancelBtn = document.getElementById('feedback-cancel');
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+      modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+
+      if (msg && count) {
+        msg.addEventListener('input', function () {
+          count.textContent = msg.value.length + ' / 1000';
+        });
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = (msg && msg.value || '').trim();
+        if (text.length < 10) {
+          status.hidden = false;
+          status.className = 'feedback-status error';
+          status.textContent = 'Vui lòng nhập ít nhất 10 ký tự.';
+          return;
+        }
+        submitBtn.disabled = true;
+        status.hidden = true;
+        fetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category: document.getElementById('feedback-category').value,
+            message: text,
+            page_path: window.location.pathname,
+            website: document.getElementById('feedback-website').value,
+            elapsed_ms: Date.now() - openedAt,
+          }),
+        }).then(function (res) {
+          return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+        }).then(function (result) {
+          status.hidden = false;
+          if (result.ok) {
+            status.className = 'feedback-status ok';
+            status.textContent = 'Cảm ơn bạn! Góp ý đã được ghi nhận.';
+            form.reset();
+            if (count) count.textContent = '0 / 1000';
+            window.setTimeout(closeModal, 1400);
+          } else {
+            status.className = 'feedback-status error';
+            status.textContent = (result.data && result.data.error && result.data.error.message) || 'Không thể gửi góp ý lúc này.';
+          }
+        }).catch(function () {
+          status.hidden = false;
+          status.className = 'feedback-status error';
+          status.textContent = 'Lỗi kết nối, vui lòng thử lại sau.';
+        }).finally(function () {
+          submitBtn.disabled = false;
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

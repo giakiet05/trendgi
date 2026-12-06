@@ -28,6 +28,7 @@ class Member:
         interactions: Likes, comments, shares, reposts, quotes and saves of the latest observation; None when the
             source reports none (News).
         document_id: Document ID, used to pick trend evidence; None where the caller does not need it.
+        views: View count of the latest observation; None when the source reports none (News, Threads).
     """
 
     published_at: datetime
@@ -35,6 +36,7 @@ class Member:
     channel: str | None
     interactions: float | None = None
     document_id: str | None = None
+    views: int | None = None
 
 
 @dataclass(frozen=True)

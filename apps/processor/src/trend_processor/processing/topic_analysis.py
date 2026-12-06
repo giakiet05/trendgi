@@ -1,4 +1,4 @@
-"""Analyze topics with an LLM: score coherence and scope (Decisions API), write a name and summary (Responses API).
+"""Analyze topics with an LLM: score coherence, scope and domain (Decisions API), write a name and summary (Responses API).
 
 The two calls share the same evidence but are independent: the Decisions API returns a probability
 per choice, which a threshold can be calibrated on, and never writes free text; the Responses API
@@ -23,10 +23,17 @@ LLM_MAX_RETRIES = 6
 # v6 (ADR-0039): the description no longer judges whether the posts share a subject; code empties
 # `key_points` and `search_queries` of flagged topics from the Decisions answers instead.
 # v7 (plan v0.9 3.17): umbrella-subject topic naming with `previous_name` stability and natural Vietnamese length.
-PROMPT_VERSION = "topic-analysis-v7"
+# v8 (plan v0.9.1 3.17): the topic name is also its trends' name; per-scope naming rules with bad -> good examples,
+# and the scored scope is passed to the description call. 66% of v7 names broke the mechanical rules.
+# v9 (plan v0.9.1 3.13, ADR-0047): a `domain` choice question joins the Decisions call; naming rules unchanged from v8.
+PROMPT_VERSION = "topic-analysis-v9"
+# Prompt versions whose names follow the current naming rules, so a stored name may be sent as `previous_name`.
+NAMING_COMPATIBLE_VERSIONS = frozenset({"topic-analysis-v8", PROMPT_VERSION})
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "NOISE")
+# Domains of plan v0.9.1 3.13 (Kiet, 06/12/2026): seven subject areas plus OTHER; codes match apps/web/src/lib/text.ts.
+DOMAINS = ("NEWS", "DRAMA", "ECONOMY", "TECH", "ENTERTAINMENT", "SPORTS", "LIFESTYLE", "OTHER")
 KEYWORDS_SHOWN = 10
 # v5: the subject sits in the title and first lines; long tails (transcripts, hashtags) mostly add noise.
 POST_CHARS = 400
@@ -89,17 +96,69 @@ QUESTIONS = [
                 "entertainment content such as vlogs, cooking or daily-life clips, or a series from a single creator.")},
         ],
     },
+    {
+        "type": "choice",
+        "name": "domain",
+        # v9 (plan v0.9.1 3.13): the tie-break rules are applied in order; a public figure facing the authorities is
+        # NEWS, their personal life or conflicts are DRAMA, their works or results are ENTERTAINMENT or SPORTS.
+        "instructions": (
+            "Classify the subject area of the main body of posts in this cluster, judged by what is happening rather "
+            "than by who is involved. When several areas fit, apply these rules in order: (1) if authorities act "
+            "(arrest, prosecution, trial, fine), choose NEWS, even for a celebrity; (2) if the focus is the personal "
+            "life or a conflict of a public figure (statements, romance, quarrels, boycotts, leaked clips), choose "
+            "DRAMA; (3) if the focus is a work or an achievement, choose ENTERTAINMENT or SPORTS; (4) otherwise choose "
+            "the area of the happening itself. Foreign news that belongs to a specialised area goes to that area "
+            "(European football is SPORTS, a Fed rate rise is ECONOMY)."
+        ),
+        "choices": [
+            {"value": "NEWS", "description": (
+                "Current affairs: accidents, disasters, crimes and police or court cases, policies and laws, "
+                "education, environment, politics and foreign affairs.")},
+            {"value": "DRAMA", "description": (
+                "Controversies, scandals, conflicts and the private life of public figures: artists, KOLs, streamers, "
+                "athletes.")},
+            {"value": "ECONOMY", "description": (
+                "Economy and finance: prices, gold, stocks, banks, real estate, crypto, companies and markets.")},
+            {"value": "TECH", "description": "Technology: devices and products, AI, apps, digital platforms."},
+            {"value": "ENTERTAINMENT", "description": (
+                "Entertainment works and professional activity: music videos, films, concerts, game shows, "
+                "online trends and memes.")},
+            {"value": "SPORTS", "description": "Sports: matches, tournaments, transfers, results."},
+            {"value": "LIFESTYLE", "description": (
+                "Everyday life and health: medicine and health care, food, travel, shopping, lifestyle.")},
+            {"value": "OTHER", "description": "Scattered posts that fit none of the areas above."},
+        ],
+    },
 ]
 
 DESCRIBE_INSTRUCTIONS = (
     "You analyze clusters of Vietnamese social media and news posts produced by automatic topic clustering. "
     "Read the keywords, platform mix, and sample posts (each tagged with selection role, source, and date when known) "
     "and write in clear, natural Vietnamese:\n"
-    "- `name`: a concise, specific, natural Vietnamese umbrella topic name (around 8 to 20 syllables, no hashtags, "
-    "no quotes) naming the overarching event or subject rather than one narrow sub-headline. Include the main named "
-    "entity when posts center on a specific event or subject. When a `Current topic name` is given at the end of the "
-    "input, keep it unchanged if it still accurately covers the main subject of the posts; only rename when the "
-    "current name is inaccurate or too narrow.\n"
+    "- `name`: the Vietnamese topic name. It is also shown as the name of every trend of this topic, while the "
+    "developments go into the summary, so it must stay true for the whole life of the story.\n"
+    "  * When the `Scored scope` is EVENT (one specific story): name the main entity and the core happening, such as "
+    "'Concert BIGBANG tại Hà Nội'. Keep official names of competitions, shows, awards, laws and products complete "
+    "(write 'Chung kết Đường lên đỉnh Olympia 2026', never a shortened form); a name is short because extras are "
+    "dropped, not because of a word limit.\n"
+    "  * When the `Scored scope` is GENERAL or NOISE (many separate stories of one kind, or no public subject): write "
+    "a short category label of one to four words, such as 'Giá vàng', 'Bóng đá', 'Showbiz'. Without a scored scope, "
+    "decide from the posts.\n"
+    "  * Every name names exactly one thing: never join two subjects with 'và', never list items with commas, never "
+    "use ':'. Never start with 'Vụ', 'Các', 'Tin', 'Tin tức', 'Diễn biến', 'Không khí' or 'Nghi vấn'; name the "
+    "happening directly. Leave developments, figures, outcomes and judgements ('sức nóng', 'gây chú ý', "
+    "'9 người chết') out of the name. No hashtags, no quotes.\n"
+    "  * Examples, bad -> good: 'Concert BIGBANG tại Hà Nội và sức nóng ngày diễn' -> 'Concert BIGBANG tại Hà Nội'; "
+    "'iPhone Duo màn hình gập và đợt mở bán tại Việt Nam' -> 'iPhone Duo mở bán tại Việt Nam'; "
+    "'Vụ rơi máy bay Learjet 60 khiến 9 người chết ở Florida' -> 'Máy bay Learjet 60 rơi ở Florida'; "
+    "'Nghi vấn tấn công mạng Binance và biến động thị trường tiền số' -> 'Binance bị tấn công mạng'; "
+    "'Chuyến thăm chính thức Việt Nam của Chủ tịch Quốc hội Lào' -> 'Chủ tịch Quốc hội Lào thăm Việt Nam'; "
+    "'Phiên tòa xét xử vụ án Mr Pips Phó Đức Nam' -> 'Xét xử Mr Pips Phó Đức Nam'; "
+    "GENERAL: 'Diễn biến giá vàng trong nước và thế giới cuối tháng 10' -> 'Giá vàng'; "
+    "'Tin tức đời tư và hoạt động của nghệ sĩ giải trí' -> 'Showbiz'; "
+    "'Các vụ tai nạn, hành hung và vụ việc được công an xác minh' -> 'An ninh trật tự'.\n"
+    "  * When a `Current topic name` is given at the end of the input, keep it unchanged if it still accurately "
+    "covers the main subject of the posts and follows these rules; otherwise rename it.\n"
     "- `summary`: 4 to 6 concrete, informative sentences explaining specifically what happened or what subject is "
     "being discussed. Focus on the main subject (if unrelated side topics appear, do not list them). Name concrete "
     "people, organizations, locations, figures, or dates mentioned in the posts, and explain the main angles, debates, "
@@ -225,6 +284,8 @@ class AnalyzerResult:
         scope: Scope judgement.
         usage: Token usage summed over both calls.
         search_queries: Normalized Vietnamese search queries (at most three); empty unless the description succeeded.
+        key_points: Cleaned key points; empty unless the description succeeded.
+        domain: Domain judgement (plan v0.9.1 3.13); `REFUSED` when the answer is missing.
     """
 
     description_status: str
@@ -236,6 +297,7 @@ class AnalyzerResult:
     usage: dict[str, int]
     search_queries: tuple[str, ...] = ()
     key_points: tuple[str, ...] = ()
+    domain: Judgement = field(default_factory=lambda: Judgement("REFUSED"))
 
 
 class TopicAnalyzer(Protocol):
@@ -341,25 +403,29 @@ def render_evidence(topic: TopicInput) -> str:
     return "\n".join([*lines, f"Sample posts:\n{posts}"])
 
 
-def render_describe_input(topic: TopicInput, evidence: str | None = None) -> str:
-    """Render the Responses input, appending `previous_name` after the shared evidence prefix.
+def render_describe_input(topic: TopicInput, evidence: str | None = None, scope: str | None = None) -> str:
+    """Render the Responses input, appending the scored scope and `previous_name` after the shared evidence prefix.
 
-    Keeping `previous_name` out of `render_evidence` leaves the Decisions call (`coherence`, `scope`)
-    unbiased by the earlier name while preserving the shared prefix for OpenAI prompt caching.
+    Keeping both out of `render_evidence` leaves the Decisions call (`coherence`, `scope`, `domain`) unbiased by the earlier
+    name while preserving the shared prefix for OpenAI prompt caching. The scope is derived from the same evidence,
+    so the cache key (rendered without it) still identifies the answer.
 
     Args:
         topic: Evidence about the topic, including optional `previous_name`.
         evidence: Pre-rendered `render_evidence(topic)` to avoid rebuilding it; computed when None.
+        scope: Scope chosen by the Decisions call (`EVENT`, `GENERAL`, `NOISE`), or None when not scored yet or refused.
 
     Returns:
-        Plain-text input for the Responses call (and cache key).
+        Plain-text input for the Responses call (and, without `scope`, the cache key).
     """
 
-    base = render_evidence(topic) if evidence is None else evidence
+    lines = [render_evidence(topic) if evidence is None else evidence]
+    if scope:
+        lines.append(f"Scored scope: {scope}")
     previous = _clip(topic.previous_name, NAME_MAX_CHARS) if topic.previous_name and topic.previous_name.strip() else ""
-    if not previous:
-        return base
-    return f"{base}\nCurrent topic name (keep unless inaccurate or too narrow for the posts): {previous}"
+    if previous:
+        lines.append(f"Current topic name (keep unless inaccurate or breaking the naming rules): {previous}")
+    return "\n".join(lines)
 
 
 def judgement_from(answer: object | None) -> Judgement:
@@ -473,7 +539,7 @@ class OpenAITopicAnalyzer:
         self.identity = identity_of(settings)
 
     def analyze(self, topic: TopicInput) -> AnalyzerResult:
-        """Score coherence and scope, then write the name and summary.
+        """Score coherence, scope and domain, then write the name and summary.
 
         Args:
             topic: Evidence about the topic.
@@ -487,9 +553,10 @@ class OpenAITopicAnalyzer:
 
         client = self._get_client()
         evidence = render_evidence(topic)
-        describe_input = render_describe_input(topic, evidence)
         decision = client.decisions.create(model=self._settings.model, input=evidence, questions=QUESTIONS)
         answers = {answer.name: answer for answer in decision.answers}
+        # The naming rules differ per scope (plan v0.9.1 3.17), so the description call sees the scored scope.
+        describe_input = render_describe_input(topic, evidence, judgement_from(answers.get("scope")).choice)
         # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
         response = client.responses.parse(
             model=self._settings.model,
@@ -505,7 +572,7 @@ class OpenAITopicAnalyzer:
         key_points = clean_key_points(response.output_parsed.key_points) if status == "OK" else ()
         return AnalyzerResult(status, name, summary, reason, judgement_from(answers.get("coherence")),
                               judgement_from(answers.get("scope")), _usage(decision.usage, response.usage),
-                              queries, key_points)
+                              queries, key_points, judgement_from(answers.get("domain")))
 
     @staticmethod
     def _description(response: object) -> tuple[str, str | None, str | None, str | None]:

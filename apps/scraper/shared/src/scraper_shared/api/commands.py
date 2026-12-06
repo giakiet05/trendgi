@@ -80,6 +80,9 @@ class RuntimeOptions(BaseModel):
     item_limit_per_feed: int | None = Field(default=None, gt=0, strict=True)
     download_images: bool | None = Field(default=None, strict=True)
     fetch_transcript: bool | None = Field(default=None, strict=True)
+    fetch_comments: bool | None = Field(default=None, strict=True)
+    comments_per_target: int | None = Field(default=None, gt=0, le=100, strict=True)
+    comments_per_post: int | None = Field(default=None, gt=0, le=100, strict=True)
 
 
 class PollCommand(BaseModel):
@@ -123,7 +126,11 @@ _COMMON = {
 OPTION_FIELDS: dict[Source, dict[str, str]] = {
     Source.THREADS: {**_COMMON, "target_delay_seconds": "delay_seconds"},
     Source.TIKTOK: {**_COMMON, "fetch_transcript": "fetch_transcript", "target_delay_min_seconds": "target_delay_min_seconds", "target_delay_max_seconds": "target_delay_max_seconds"},
-    Source.YOUTUBE: {**_COMMON, "fetch_transcript": "fetch_transcript", "request_timeout_seconds": "request_timeout_seconds", "target_delay_seconds": "delay_seconds"},
+    Source.YOUTUBE: {
+        **_COMMON, "fetch_transcript": "fetch_transcript",
+        "fetch_comments": "fetch_comments", "comments_per_target": "comments_per_target", "comments_per_post": "comments_per_post",
+        "request_timeout_seconds": "request_timeout_seconds", "target_delay_seconds": "delay_seconds",
+    },
     Source.NEWS: {"request_timeout_seconds": "http_timeout_seconds", "worker_count": "workers", "item_limit_per_feed": "limit_per_feed"},
     Source.FACEBOOK: {**_COMMON, "target_delay_min_seconds": "target_delay_min_seconds", "target_delay_max_seconds": "target_delay_max_seconds"},
 }

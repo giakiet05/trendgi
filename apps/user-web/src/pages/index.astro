@@ -1,0 +1,258 @@
+---
+/**
+ * Home / Overview: in-page domain filter, crisp KPI summary, TrendScore Leaderboard,
+ * hot topic cards, and today's platform distribution.
+ */
+import Base from '../layouts/Base.astro';
+import TopicCard from '../components/TopicCard.astro';
+import SourceShares from '../components/SourceShares.astro';
+import ErrorState from '../components/ErrorState.astro';
+import type { Ranking, SourceStats } from '../lib/api.ts';
+import { topicPath } from '../lib/routes.ts';
+import { api, domainsEnabled, log, readDevNamespace } from '../lib/server.ts';
+import { domainName, domains, formatCompact, formatDateTime, formatLongDate, statusLabels, statusTones } from '../lib/text.ts';
+
+const namespace = readDevNamespace(Astro.cookies);
+const requestedSlug = Astro.url.searchParams.get('linh-vuc') ?? '';
+const activeDomain = domainsEnabled ? domains.find(d => d.slug === requestedSlug) ?? null : null;
+
+let ranking: Ranking | null = null, stats: SourceStats | null = null;
+try {
+  [ranking, stats] = await Promise.all([api.hotRanking(null, null, namespace), api.todayStats(namespace)]);
+} catch (error) {
+  log('error', 'home page data failed', { path: Astro.url.pathname, error: String(error) });
+  Astro.response.status = 503;
+}
+Astro.response.headers.set('Cache-Control', namespace ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600');
+
+const allEntries = ranking?.entries ?? [];
+const visibleEntries = activeDomain ? allEntries.filter(e => e.domain === activeDomain.code) : allEntries;
+const [first, ...rest] = allEntries;
+const updated = ranking?.evaluated_at ?? null;
+
+const risingCount = visibleEntries.filter(e => e.trend?.status === 'RISING').length;
+const totalPosts = visibleEntries.reduce((sum, e) => sum + e.items, 0);
+const totalInteractions = visibleEntries.reduce((sum, e) => sum + (e.engagement?.interactions_total ?? 0), 0);
+const hasInteractions = visibleEntries.some(e => (e.engagement?.posts_with_metrics ?? 0) > 0 && e.engagement?.interactions_total != null);
+
+const leaderboard = allEntries;
+
+const clientMetrics = allEntries.map(e => ({
+  domain: e.domain ?? '',
+  rising: e.trend?.status === 'RISING',
+  items: e.items,
+  interactions: (e.engagement?.posts_with_metrics ?? 0) > 0 && e.engagement?.interactions_total != null ? e.engagement.interactions_total : null,
+}));
+---
+<Base path="/" current="home">
+  <section class="wrap hero">
+    <p class="eyebrow">{updated ? `${formatLongDate(updated)} · cập nhật ${formatDateTime(updated).split(',')[0]}` : 'Xu hướng mạng xã hội Việt Nam'}</p>
+    <h1>Mạng xã hội Việt Nam đang bàn tán gì hôm nay?</h1>
+    <p class="lead">Cập nhật liên tục các chủ đề nổi bật, diễn biến mới nhất và góc nhìn phân tích từ mạng xã hội & báo chí Việt Nam.</p>
+    {domainsEnabled && (
+      <div class="chips" role="group" aria-label="Lọc theo lĩnh vực" id="domain-filter">
+        <button type="button" class="chip" data-domain-code="" data-domain-slug="" aria-pressed={activeDomain === null ? 'true' : 'false'}>Tất cả</button>
+        {domains.map(domain => (
+          <button type="button" class="chip" data-domain-code={domain.code} data-domain-slug={domain.slug} aria-pressed={activeDomain?.code === domain.code ? 'true' : 'false'}>
+            {domain.name}
+          </button>
+        ))}
+      </div>
+    )}
+  </section>
+
+  {ranking !== null && (
+    <div class="wrap">
+      <div class="kpis overview-kpis">
+        <div class="card kpi">
+          <p class="kpi-label">Xu hướng đang mở</p>
+          <p class="kpi-value" id="kpi-open">{formatCompact(visibleEntries.length)}</p>
+        </div>
+        <div class="card kpi">
+          <p class="kpi-label">Đang lên mạnh</p>
+          <p class="kpi-value kpi-val-green" id="kpi-rising">{formatCompact(risingCount)}</p>
+        </div>
+        <div class="card kpi">
+          <p class="kpi-label">Tổng bài viết</p>
+          <p class="kpi-value" id="kpi-posts">{formatCompact(totalPosts)}</p>
+        </div>
+        <div class="card kpi">
+          <p class="kpi-label">Tổng tương tác</p>
+          <p class="kpi-value kpi-val-primary" id="kpi-interactions">{hasInteractions ? formatCompact(totalInteractions) : '—'}</p>
+        </div>
+      </div>
+    </div>
+  )}
+
+  <div class="wrap layout">
+    <div class="main">
+      {leaderboard.length > 0 && (
+        <section class="card panel" id="leaderboard-section" hidden={visibleEntries.length === 0}>
+          <div class="section-head" style="margin:0 0 12px">
+            <h2 style="margin:0">Bảng xếp hạng</h2>
+            <span class="muted">Top 10 theo trạng thái & điểm tổng hợp</span>
+          </div>
+          <div class="table-wrap">
+            <table class="leaderboard-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Chủ đề</th>
+                  <th>Lĩnh vực</th>
+                  <th>Trạng thái</th>
+                  <th class="num">Điểm</th>
+                  <th class="num">Tương tác</th>
+                  <th class="num">Bài viết</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard-body">
+                {leaderboard.map((item, idx) => {
+                  const dom = domainName(item.domain);
+                  const eng = item.engagement;
+                  const match = !activeDomain || item.domain === activeDomain.code;
+                  const visibleIndex = match ? leaderboard.slice(0, idx + 1).filter(x => !activeDomain || x.domain === activeDomain.code).length : 0;
+                  const hidden = !match || visibleIndex > 10;
+                  return <tr data-domain={item.domain ?? ''} hidden={hidden}>
+                    <td class="muted num lb-rank">{String(visibleIndex || idx + 1).padStart(2, '0')}</td>
+                    <td><a class="lb-title" href={topicPath(item)}>{item.name}</a></td>
+                    <td>{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
+                    <td>{item.trend ? <span class:list={['badge', statusTones[item.trend.status] ?? 'neutral']}>{statusLabels[item.trend.status] ?? item.trend.status}</span> : <span class="muted">—</span>}</td>
+                    <td class="num"><strong>{item.score != null ? Math.round(item.score) : '—'}</strong></td>
+                    <td class="num">
+                      {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
+                        <span class="lb-eng">
+                          <strong>{formatCompact(eng.interactions_total)}</strong>
+                          {eng.views_total != null && <small class="muted">{formatCompact(eng.views_total)} xem</small>}
+                        </span>
+                      ) : <span class="muted">—</span>}
+                    </td>
+                    <td class="num">{formatCompact(item.items)}</td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <div class="section-head">
+        <h2 style="margin:0">Chủ đề hot nhất</h2>
+        <span class="muted">Đồng bộ theo thứ tự bảng xếp hạng</span>
+      </div>
+      {ranking === null ? <ErrorState/> : first === undefined
+        ? <div class="card empty"><h2>Chưa có xu hướng nào đang diễn ra</h2><p>Hãy quay lại sau lần cập nhật tới, hoặc xem toàn bộ xu hướng trong <a href="/luu-tru">trang Khám phá</a>.</p></div>
+        : <>
+          <div class="domain-card-wrap" data-domain={first.domain ?? ''} hidden={activeDomain !== null && first.domain !== activeDomain.code}>
+            <TopicCard topic={first} featured/>
+          </div>
+          {rest.length > 0 && (
+            <div class="grid" id="hot-grid">
+              {rest.map(topic => (
+                <div class="domain-card-wrap" data-domain={topic.domain ?? ''} hidden={activeDomain !== null && topic.domain !== activeDomain.code}>
+                  <TopicCard topic={topic}/>
+                </div>
+              ))}
+            </div>
+          )}
+          <div class="card empty" id="domain-empty" hidden={visibleEntries.length > 0}>
+            <p style="margin:0 0 8px">Chưa có xu hướng nào đang mở trong lĩnh vực này.</p>
+            <button type="button" class="button" id="domain-empty-reset">Xem tất cả lĩnh vực</button>
+          </div>
+        </>}
+    </div>
+    <aside class="side">
+      <section class="card panel">
+        <h2>Hôm nay theo nền tảng</h2>
+        {stats ? <SourceShares counts={stats.sources}/> : <p class="muted">Chưa có số liệu.</p>}
+        <p class="note">Số bài hệ thống thu thập trong ngày theo từng nền tảng.</p>
+      </section>
+      <section class="card panel">
+        <h2>Tra cứu toàn bộ xu hướng</h2>
+        <p class="muted" style="margin:0 0 12px">Lọc theo trạng thái, lĩnh vực, sắc thái, rủi ro hoặc tìm lại các chủ đề trước đây.</p>
+        <a class="button" href="/luu-tru">Mở trang Khám phá</a>
+      </section>
+    </aside>
+  </div>
+
+  {domainsEnabled && (
+    <script is:inline define:vars={{ clientMetrics }}>
+      (function () {
+        var bar = document.getElementById('domain-filter');
+        if (!bar) return;
+        var buttons = bar.querySelectorAll('button[data-domain-code]');
+        var kpiOpen = document.getElementById('kpi-open');
+        var kpiRising = document.getElementById('kpi-rising');
+        var kpiPosts = document.getElementById('kpi-posts');
+        var kpiInter = document.getElementById('kpi-interactions');
+        var lbSection = document.getElementById('leaderboard-section');
+        var lbRows = document.querySelectorAll('#leaderboard-body tr[data-domain]');
+        var cardWraps = document.querySelectorAll('.domain-card-wrap[data-domain]');
+        var emptyBox = document.getElementById('domain-empty');
+        var emptyReset = document.getElementById('domain-empty-reset');
+
+        function fmtCompact(n) {
+          if (Math.abs(n) < 1000) return Math.round(n).toLocaleString('vi-VN');
+          if (Math.abs(n) < 1e6) return (n / 1e3).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + 'N';
+          return (n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + 'Tr';
+        }
+
+        function applyDomain(code, slug, updateUrl) {
+          buttons.forEach(function (btn) {
+            btn.setAttribute('aria-pressed', btn.getAttribute('data-domain-code') === code ? 'true' : 'false');
+          });
+          var matched = clientMetrics.filter(function (item) {
+            return !code || item.domain === code;
+          });
+          var rising = 0, posts = 0, inter = 0, hasInter = false;
+          matched.forEach(function (item) {
+            if (item.rising) rising += 1;
+            posts += item.items;
+            if (item.interactions !== null) { inter += item.interactions; hasInter = true; }
+          });
+          if (kpiOpen) kpiOpen.textContent = fmtCompact(matched.length);
+          if (kpiRising) kpiRising.textContent = fmtCompact(rising);
+          if (kpiPosts) kpiPosts.textContent = fmtCompact(posts);
+          if (kpiInter) kpiInter.textContent = hasInter ? fmtCompact(inter) : '—';
+
+          var shownRows = 0;
+          lbRows.forEach(function (row) {
+            var ok = !code || row.getAttribute('data-domain') === code;
+            if (ok && shownRows < 10) {
+              shownRows += 1;
+              row.hidden = false;
+              var cell = row.querySelector('.lb-rank');
+              if (cell) cell.textContent = String(shownRows).padStart(2, '0');
+            } else {
+              row.hidden = true;
+            }
+          });
+          if (lbSection) lbSection.hidden = shownRows === 0;
+
+          var shownCards = 0;
+          cardWraps.forEach(function (wrap) {
+            var ok = !code || wrap.getAttribute('data-domain') === code;
+            wrap.hidden = !ok;
+            if (ok) shownCards += 1;
+          });
+          if (emptyBox) emptyBox.hidden = shownCards > 0;
+
+          if (updateUrl && window.history && window.history.replaceState) {
+            var url = new URL(window.location.href);
+            if (slug) url.searchParams.set('linh-vuc', slug);
+            else url.searchParams.delete('linh-vuc');
+            window.history.replaceState(null, '', url.pathname + url.search);
+          }
+        }
+
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            applyDomain(btn.getAttribute('data-domain-code') || '', btn.getAttribute('data-domain-slug') || '', true);
+          });
+        });
+        if (emptyReset) {
+          emptyReset.addEventListener('click', function () { applyDomain('', '', true); });
+        }
+      })();
+    </script>
+  )}
+</Base>

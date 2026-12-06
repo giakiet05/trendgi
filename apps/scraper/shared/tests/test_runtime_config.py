@@ -29,6 +29,9 @@ class Settings:
     limit_per_feed: int = 0
     download_images: bool = False
     fetch_transcript: bool = True
+    fetch_comments: bool = False
+    comments_per_target: int = 10
+    comments_per_post: int = 20
     api_key: str = "test-only-not-exported"
     kafka_bootstrap_servers: str = "not-exported"
 

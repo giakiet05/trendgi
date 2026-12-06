@@ -19,8 +19,9 @@ from trend_processor.preprocessing.selection import summarize_item
 from trend_processor.spark import SparkProvider
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked, merge_counts, slice_count
+from trend_processor.storage.comments import upsert_comments
 from trend_processor.storage.items import write_summaries
-from trend_processor.storage.mongo import ITEMS, OBSERVATIONS, connect
+from trend_processor.storage.mongo import COMMENTS, ITEMS, OBSERVATIONS, connect
 from trend_processor.storage.observations import (
     insert_observations,
     item_ids_in_ranges,
@@ -80,6 +81,7 @@ def ingest_partition(rows: Iterable, *, target: MongoTarget, run_id: str) -> Ite
     stored_at = datetime.now(timezone.utc)
     with connect(target) as client:
         collection = client[target.database][OBSERVATIONS]
+        comments_collection = client[target.database][COMMENTS]
         batch: list[dict] = []
 
         def flush() -> None:
@@ -88,6 +90,7 @@ def ingest_partition(rows: Iterable, *, target: MongoTarget, run_id: str) -> Ite
             inserted, replayed = insert_observations(collection, batch)
             counts["accepted"] += inserted
             counts["replayed"] += replayed
+            counts["comments_written"] += upsert_comments(comments_collection, batch)
             batch.clear()
 
         for row in rows:

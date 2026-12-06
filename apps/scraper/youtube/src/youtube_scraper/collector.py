@@ -12,6 +12,7 @@ from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post
 from trend_contracts import RawPostEvent, Source
 
+from youtube_scraper.comments import YouTubeCommentEnricher
 from youtube_scraper.config import ScraperSettings
 from youtube_scraper.errors import TargetUnavailableError, YouTubeError
 from youtube_scraper.parser import utc_now, video_event
@@ -31,7 +32,7 @@ class ApiClient(Protocol):
 def collect_seed(
     client: ApiClient, channel_id: str, settings: ScraperSettings, *, poll_deadline: Deadline | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
-    transcripts: TranscriptEnricher | None = None,
+    transcripts: TranscriptEnricher | None = None, comments: YouTubeCommentEnricher | None = None,
 ) -> list[RawPostEvent]:
     """Resolve a channel's uploads playlist and return capped current video snapshots.
 
@@ -51,15 +52,15 @@ def collect_seed(
             raise TargetUnavailableError("Configured YouTube channel has no uploads playlist")
         return _collect_pages(
             client, "playlistItems", {"part": "contentDetails", "playlistId": uploads},
-            budget, settings.seed_limit, channel_id=channel_id, on_event=on_event, on_batch=on_batch, transcripts=transcripts,
-            cutoff=published_cutoff(settings.max_age_hours),
+            budget, settings.seed_limit, channel_id=channel_id, on_event=on_event, on_batch=on_batch,
+            transcripts=transcripts, comments=comments, cutoff=published_cutoff(settings.max_age_hours),
         )
 
 
 def collect_keyword(
     client: ApiClient, query: str, settings: ScraperSettings, *, poll_deadline: Deadline | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
-    transcripts: TranscriptEnricher | None = None,
+    transcripts: TranscriptEnricher | None = None, comments: YouTubeCommentEnricher | None = None,
 ) -> list[RawPostEvent]:
     """Discover video IDs through search.list, then hydrate official metrics as for seeds.
 
@@ -76,7 +77,7 @@ def collect_keyword(
         cutoff = published_cutoff(settings.max_age_hours)
         if cutoff is not None:
             params["publishedAfter"] = rfc3339(cutoff)
-        return _collect_pages(client, "search", params, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, transcripts=transcripts)
+        return _collect_pages(client, "search", params, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, transcripts=transcripts, comments=comments)
 
 
 def rfc3339(value: datetime) -> str:
@@ -89,7 +90,8 @@ def _collect_pages(
     client: ApiClient, endpoint: str, params: dict[str, str], budget: Deadline, limit: int,
     *, channel_id: str | None = None, query: str | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
-    transcripts: TranscriptEnricher | None = None, cutoff: datetime | None = None,
+    transcripts: TranscriptEnricher | None = None, comments: YouTubeCommentEnricher | None = None,
+    cutoff: datetime | None = None,
 ) -> list[RawPostEvent]:
     """Paginate distinct IDs, hydrate batches up to 50, and retain data on later failure.
 
@@ -104,6 +106,7 @@ def _collect_pages(
     logger = logging.getLogger("scraper.youtube")
     target = channel_id or f"keyword:{query}"
     fresh: list[tuple[RawPostEvent, dict]] = []
+    comments_attempted = 0
     try:
         while len(seen) < limit:
             budget.remaining()
@@ -149,6 +152,10 @@ def _collect_pages(
                 # any item is registered; callbacks still see enriched items in API order.
                 if transcripts is not None and fresh:
                     transcripts.enrich_many(fresh, budget.expires_at)
+                if comments is not None and comments.enabled and fresh:
+                    remaining = max(0, comments._max_posts - comments_attempted)
+                    if remaining > 0:
+                        comments_attempted += comments.enrich_batch([item[0] for item in fresh], budget, remaining_budget=remaining)
                 for event, _ in fresh:
                     events[event["external_id"]] = event
                     if on_event is not None:
