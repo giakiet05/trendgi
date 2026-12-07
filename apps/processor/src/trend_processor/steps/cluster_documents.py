@@ -12,6 +12,9 @@ from trend_processor.config import Settings
 from trend_processor.processing.cluster_map import persist_cluster_map
 from trend_processor.processing.clustering import Cluster, Reducer, cluster_documents
 from trend_processor.processing.embedding import identity_of, to_binary
+from trend_processor.processing.spark_clustering.features import (
+    load_raw_blocks_from_mongo,
+)
 from trend_processor.processing.spark_clustering.pipeline import (
     should_use_spark_clustering,
     spark_cluster_documents,
@@ -147,13 +150,25 @@ class ClusterDocumentsStep:
                            "spark_master": self._settings.spark_master},
                 )
                 with self._spark.job(context.job_id) as session:
+                    doc_texts = [document.text for document in documents]
+                    doc_tokens = [document.keyword_tokens for document in documents]
+                    raw_rdd, _n_docs, n_blocks = load_raw_blocks_from_mongo(
+                        session,
+                        target,
+                        [document.id for document in documents],
+                        doc_texts,
+                        doc_tokens,
+                        vector_key(identity.key, job_input.parameters.compose_recipe),
+                    )
                     result = spark_cluster_documents(
                         session,
-                        [document.text for document in documents],
+                        doc_texts,
                         embeddings,
                         params,
-                        tokens=[document.keyword_tokens for document in documents],
+                        tokens=doc_tokens,
                         on_phase=on_phase,
+                        raw_rdd=raw_rdd,
+                        n_blocks=n_blocks,
                     )
             else:
                 result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer, on_phase,

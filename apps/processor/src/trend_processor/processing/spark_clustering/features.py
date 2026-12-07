@@ -13,7 +13,10 @@ from pyspark import RDD, StorageLevel
 from pyspark.sql import SparkSession
 from scipy import sparse
 
+from trend_processor.config import MongoTarget
 from trend_processor.processing.keywords import analyze_tokens, keyword_documents
+from trend_processor.storage.mongo import connect
+from trend_processor.storage.processing import load_embeddings
 
 logger = logging.getLogger("trend_processor.processing.spark_clustering.features")
 
@@ -213,6 +216,80 @@ def _transform_block(
         emb_centered=emb_c,
         tfidf=tfidf,
     )
+
+
+def _load_mongo_block(
+    spec: tuple[int, int, tuple[str, ...], tuple[str, ...]],
+    target: MongoTarget,
+    vec_key: str,
+) -> RawFeatureBlock:
+    """Load one block's embeddings from MongoDB on a Spark executor (avoids driver closure bloat)."""
+
+    block_id, start_idx, doc_ids, kw_docs = spec
+    with connect(target) as client:
+        db = client[target.database]
+        vectors = load_embeddings(db["document_embeddings"], doc_ids, vec_key)
+    missing = [doc_id for doc_id in doc_ids if doc_id not in vectors]
+    if missing:
+        raise ValueError(f"missing embeddings for {len(missing)} documents in block {block_id}")
+    emb = np.stack([np.asarray(vectors[doc_id], dtype=np.float32) for doc_id in doc_ids]).astype(np.float32)
+    doc_indices = np.arange(start_idx, start_idx + len(doc_ids), dtype=np.int32)
+    return RawFeatureBlock(
+        block_id=block_id,
+        doc_indices=doc_indices,
+        embeddings=emb,
+        kw_docs=kw_docs,
+    )
+
+
+def load_raw_blocks_from_mongo(
+    spark: SparkSession,
+    target: MongoTarget,
+    doc_ids: Sequence[str],
+    texts: Sequence[str],
+    keyword_tokens: Sequence[str | None] | None,
+    vec_key: str,
+    *,
+    block_size: int = 512,
+) -> tuple[RDD, int, int]:
+    """Create a Spark RDD that loads document embeddings directly on executors from MongoDB.
+
+    Only lightweight `(block_id, start_idx, doc_ids, kw_docs)` metadata travels in the Spark
+    task descriptor (keeping task closures small and avoiding driver-side `(n, d)` matrix RAM).
+
+    Args:
+        spark: Active Spark session.
+        target: Picklable `MongoTarget` reachable from executors.
+        doc_ids: Kept document IDs in clustering order.
+        texts: Document texts aligned with `doc_ids`.
+        keyword_tokens: Optional stored keyword tokens aligned with `doc_ids`.
+        vec_key: Composite vector key (`vector_key(identity_key, compose_recipe)`).
+        block_size: Documents per feature block.
+
+    Returns:
+        `(raw_blocks_rdd, n_docs, n_blocks)`.
+
+    Raises:
+        ValueError: `doc_ids` and `texts` differ in length or `block_size < 1`.
+    """
+
+    n = len(doc_ids)
+    if len(texts) != n:
+        raise ValueError("doc_ids and texts must have the same length")
+    if block_size < 1:
+        raise ValueError("block_size must be at least 1")
+    if n == 0:
+        return spark.sparkContext.parallelize([], numSlices=1), 0, 0
+
+    kw_docs = keyword_documents(list(texts), None if keyword_tokens is None else list(keyword_tokens))
+    specs: list[tuple[int, int, tuple[str, ...], tuple[str, ...]]] = []
+    for block_id, start in enumerate(range(0, n, block_size)):
+        end = min(start + block_size, n)
+        specs.append((block_id, start, tuple(doc_ids[start:end]), tuple(kw_docs[start:end])))
+
+    specs_rdd = spark.sparkContext.parallelize(specs, numSlices=len(specs))
+    raw_rdd = specs_rdd.map(lambda spec: _load_mongo_block(spec, target, vec_key))
+    return raw_rdd, n, len(specs)
 
 
 def distribute_raw_blocks(

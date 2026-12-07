@@ -7,6 +7,7 @@ from trend_processor.processing.spark_clustering.features import (
     RawFeatureBlock,
     build_distributed_features,
     distribute_raw_blocks,
+    load_raw_blocks_from_mongo,
 )
 from trend_processor.processing.spark_clustering.graph import (
     build_distributed_hybrid_snn_graph,
@@ -20,6 +21,7 @@ from trend_processor.processing.spark_clustering.pipeline import (
     SparkClusteringTimings,
     should_use_spark_clustering,
     spark_cluster_documents,
+    spark_valley_carve_from_blocks,
 )
 
 __all__ = [
@@ -34,6 +36,8 @@ __all__ = [
     "carve_macros_distributed",
     "distribute_raw_blocks",
     "edges_rdd_to_csr",
+    "load_raw_blocks_from_mongo",
     "should_use_spark_clustering",
     "spark_cluster_documents",
+    "spark_valley_carve_from_blocks",
 ]
