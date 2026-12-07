@@ -168,9 +168,13 @@ def check_access(page: Page, settings: ScraperSettings) -> PageState:
     # The legacy public code groups checkpoints with login; diagnostics can be more precise.
     diagnostic_code = "CHALLENGE_REQUIRED" if urlsplit(observed.url).path.lower().startswith(("/checkpoint", "/two_step_verification")) else None
     with failure_scope("facebook", "auth", page=page, error_code=diagnostic_code):
-        if settings.auth_mode == "session" and state is not PageState.AUTH_REQUIRED and (
-                state in {PageState.LOGIN_PROMPT, PageState.WALLED} or not has_session(page)):
-            raise AuthRequiredError("The Facebook account session is no longer signed in", code="SESSION_EXPIRED")
+        if settings.auth_mode == "session" and state is not PageState.AUTH_REQUIRED:
+            if not has_session(page):
+                raise AuthRequiredError("The Facebook account session is no longer signed in", code="SESSION_EXPIRED")
+            if state in {PageState.LOGIN_PROMPT, PageState.WALLED}:
+                # Cookie c_user is still present; treat a per-target soft wall or login prompt as a
+                # target-level gate so one throttled search does not abort the poll as SESSION_EXPIRED.
+                raise TargetUnavailableError("Facebook gated this target despite an active session", code="TARGET_GATED")
         raise_for_state(state)
         return state
 
