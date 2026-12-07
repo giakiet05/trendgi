@@ -57,7 +57,7 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
         JobStep.SELECT_DOCUMENTS: SelectDocumentsStep(settings),
         JobStep.EMBED_DOCUMENTS: EmbedDocumentsStep(settings),
         JobStep.FILTER_OFF_QUERY: FilterOffQueryStep(settings),
-        JobStep.CLUSTER_DOCUMENTS: ClusterDocumentsStep(settings),
+        JobStep.CLUSTER_DOCUMENTS: ClusterDocumentsStep(settings, spark=spark),
         JobStep.MATCH_TOPICS: MatchTopicsStep(settings),
         JobStep.ANALYZE_TOPICS: AnalyzeTopicsStep(settings),
         JobStep.EVALUATE_TRENDS: EvaluateTrendsStep(settings),

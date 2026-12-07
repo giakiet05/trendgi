@@ -607,33 +607,39 @@ def community_cohesion(emb_centered: np.ndarray, indices: np.ndarray) -> tuple[f
 def conductance_agglomerative_merge(
     groups: list[np.ndarray],
     adj: sparse.csr_matrix,
-    features: RunFeatures,
+    features: RunFeatures | None,
     *,
     merge_min_cond: float = 0.10,
     merge_emb_cos: float = 0.62,
     merge_lex_cos: float = 0.22,
+    precomputed_sums: tuple[np.ndarray, sparse.csr_matrix] | None = None,
 ) -> list[np.ndarray]:
     """Iteratively merge sibling clusters using dynamic SNN boundary conductance and semantic/lexical agreement.
 
     Args:
         groups: Initial disjoint document index arrays.
         adj: Symmetric non-negative CSR affinity graph `(n, n)`.
-        features: Window-centered embeddings and sparse TF-IDF matrix.
+        features: Window-centered embeddings and sparse TF-IDF matrix; may be None when `precomputed_sums` is provided.
         merge_min_cond: Minimum boundary conductance `W(a,b) / min(vol(a), vol(b))` required to merge.
         merge_emb_cos: Minimum centered-embedding centroid cosine required to merge.
         merge_lex_cos: Minimum sparse TF-IDF centroid cosine required to merge.
+        precomputed_sums: Optional `(sum_e, t_sums_mat)` pre-aggregated per initial group (used by Spark path
+            to avoid collecting full document feature matrices to the driver).
 
     Returns:
         List of merged member index arrays.
+
+    Raises:
+        ValueError: Both `features` and `precomputed_sums` are None.
     """
 
     m = len(groups)
     if m <= 1:
         return groups
+    if precomputed_sums is None and features is None:
+        raise ValueError("either features or precomputed_sums must be provided")
 
     n = adj.shape[0]
-    emb = features.emb_centered
-    tfidf = features.tfidf
 
     node_deg = np.asarray(adj.sum(axis=1)).ravel().astype(np.float64)
     rows_p = np.concatenate(groups).astype(np.int32)
@@ -644,11 +650,19 @@ def conductance_agglomerative_merge(
     vol = np.array([float(node_deg[g].sum()) for g in groups], dtype=np.float64)
 
     members: list[list[int] | None] = [list(g) for g in groups]
-    sum_e = np.stack([emb[g].sum(axis=0).astype(np.float64) for g in groups])
+    if precomputed_sums is not None:
+        sum_e = np.asarray(precomputed_sums[0], dtype=np.float64).copy()
+        t_sums_mat = precomputed_sums[1].tocsr()
+    elif features is not None:
+        emb = features.emb_centered
+        tfidf = features.tfidf
+        sum_e = np.stack([emb[g].sum(axis=0).astype(np.float64) for g in groups])
+        t_sums_mat = (proj.T @ tfidf).tocsr()
+    else:
+        raise ValueError("either features or precomputed_sums must be provided")
     enorms = np.linalg.norm(sum_e, axis=1, keepdims=True)
     ce = np.divide(sum_e, enorms, out=np.zeros_like(sum_e), where=enorms > 0)
 
-    t_sums_mat = (proj.T @ tfidf).tocsr()
     sum_t: list[sparse.csr_matrix | None] = [t_sums_mat.getrow(i) for i in range(m)]
 
     def norm_t_row(vec: sparse.csr_matrix) -> sparse.csr_matrix:
@@ -731,6 +745,115 @@ def conductance_agglomerative_merge(
     return [np.asarray(mem, dtype=np.int32) for mem in members if mem is not None]
 
 
+def carve_macro_group(
+    sub_adj: sparse.csr_matrix,
+    sub_feats: RunFeatures,
+    *,
+    seed: int = 42,
+    config: ValleyCarveConfig = ValleyCarveConfig(),
+) -> list[tuple[np.ndarray, bool]]:
+    """Run local CPM + density-valley carving and noise-soup cohesion gates on one macro community.
+
+    Args:
+        sub_adj: Symmetric CSR subgraph `(sz, sz)` restricted to members of this macro.
+        sub_feats: Centered embeddings and sparse TF-IDF rows aligned with `sub_adj`.
+        seed: Random seed for local CPM sweeps.
+        config: `ValleyCarveConfig` thresholds.
+
+    Returns:
+        List of `(local_indices, is_carved)` pairs in macro-local index coordinates (`0..sz-1`).
+        Empty list when the macro fails cohesion gates and becomes outliers.
+    """
+
+    sz = sub_adj.shape[0]
+    if sz == 0:
+        return []
+
+    def _keep_whole() -> bool:
+        all_idx = np.arange(sz, dtype=np.int32)
+        coh_w, _ = community_cohesion(sub_feats.emb_centered, all_idx)
+        if sz >= config.min_coarse_keep:
+            return coh_w >= config.min_coarse_cohesion
+        return coh_w >= config.min_sub_cohesion
+
+    if sz < config.min_sub_size * 2:
+        return [(np.arange(sz, dtype=np.int32), False)] if _keep_whole() else []
+
+    sub_deg = np.asarray(sub_adj.sum(axis=1)).ravel().astype(np.float64)
+    sub_raw = cpm_communities(sub_adj, gamma_cpm=config.sub_gamma_cpm, seed=seed)
+    by_sub: dict[int, list[int]] = {}
+    for pos, sc in enumerate(sub_raw):
+        by_sub.setdefault(int(sc), []).append(pos)
+
+    loc_micros = [np.asarray(p, dtype=np.int32) for p in by_sub.values() if len(p) >= config.sub_min_micro]
+    if len(loc_micros) <= 1:
+        return [(np.arange(sz, dtype=np.int32), False)] if _keep_whole() else []
+
+    loc_merged = conductance_agglomerative_merge(
+        loc_micros,
+        sub_adj,
+        sub_feats,
+        merge_min_cond=config.sub_merge_cond,
+        merge_emb_cos=config.sub_merge_emb,
+        merge_lex_cos=config.sub_merge_lex,
+    )
+    if len(loc_merged) <= 1:
+        return [(np.arange(sz, dtype=np.int32), False)] if _keep_whole() else []
+
+    all_pos = set(range(sz))
+    total_tfidf = sparse.csr_matrix(sub_feats.tfidf.sum(axis=0))
+
+    carved_groups: list[np.ndarray] = []
+    carved_mask = np.zeros(sz, dtype=bool)
+    for loc_s in sorted(loc_merged, key=lambda g: -len(g)):
+        gsz = len(loc_s)
+        if gsz < config.min_sub_size or gsz > int(config.max_carve_share * sz) or (sz - gsz) < config.min_sub_size:
+            continue
+        coh_s, cent_s = community_cohesion(sub_feats.emb_centered, loc_s)
+        if coh_s < config.min_sub_cohesion:
+            continue
+
+        loc_r = np.asarray(sorted(all_pos - set(loc_s.tolist())), dtype=np.int32)
+        vol_s = float(sub_deg[loc_s].sum())
+        if vol_s <= 0.0:
+            cond_sr = 0.0
+        else:
+            cut_sr = float(sub_adj[loc_s][:, loc_r].sum())
+            cond_sr = cut_sr / vol_s
+        if cond_sr > config.max_cond_r:
+            continue
+
+        _, cent_r = community_cohesion(sub_feats.emb_centered, loc_r)
+        if float(cent_s @ cent_r) > config.max_emb_r:
+            continue
+
+        ts = sparse.csr_matrix(sub_feats.tfidf[loc_s].sum(axis=0))
+        tr = (total_tfidf - ts).tocsr()
+        nts = float(np.sqrt(ts.multiply(ts).sum()))
+        ntr = float(np.sqrt(tr.multiply(tr).sum()))
+        lex_sr = float((ts @ tr.T)[0, 0] / (nts * ntr)) if (nts > 0.0 and ntr > 0.0) else 0.0
+        if lex_sr > config.max_lex_r:
+            continue
+
+        carved_groups.append(loc_s)
+        carved_mask[loc_s] = True
+
+    if not carved_groups:
+        return [(np.arange(sz, dtype=np.int32), False)] if _keep_whole() else []
+
+    results: list[tuple[np.ndarray, bool]] = [(grp, True) for grp in carved_groups]
+    remainder_loc = np.flatnonzero(~carved_mask).astype(np.int32)
+    if len(remainder_loc) >= config.keep_remainder_min_size:
+        coh_r, _ = community_cohesion(sub_feats.emb_centered, remainder_loc)
+        if coh_r >= config.min_remainder_cohesion:
+            results.append((remainder_loc, False))
+    elif len(remainder_loc) >= config.min_sub_size:
+        coh_r, _ = community_cohesion(sub_feats.emb_centered, remainder_loc)
+        if coh_r >= config.min_sub_cohesion:
+            results.append((remainder_loc, False))
+    return results
+
+
 def valley_carve_cluster(
     adj: sparse.csr_matrix,
     features: RunFeatures,
@@ -774,115 +897,22 @@ def valley_carve_cluster(
 
     coarse_labels = np.full(n, -1, dtype=int)
     carved = np.zeros(n, dtype=bool)
-    for coarse_id, group in enumerate(sorted(coarse_groups, key=lambda g: -len(g))):
+    ordered_groups = sorted(coarse_groups, key=lambda g: -len(g))
+    for coarse_id, group in enumerate(ordered_groups):
         coarse_labels[group] = coarse_id
     if stages is not None:
         stages.update(coarse_labels=coarse_labels, carved=carved)
     labels = np.full(n, -1, dtype=int)
     next_id = 0
 
-    def _keep_whole(arr_sub: np.ndarray) -> bool:
-        coh_w, _ = community_cohesion(features.emb_centered, arr_sub)
-        if len(arr_sub) >= config.min_coarse_keep:
-            return coh_w >= config.min_coarse_cohesion
-        return coh_w >= config.min_sub_cohesion
-
-    for arr in sorted(coarse_groups, key=lambda g: -len(g)):
-        sz = len(arr)
-        if sz < config.min_sub_size * 2:
-            if _keep_whole(arr):
-                labels[arr] = next_id
-                next_id += 1
-            continue
-
+    for arr in ordered_groups:
         sub_adj = adj[arr][:, arr].tocsr()
-        sub_deg = np.asarray(sub_adj.sum(axis=1)).ravel().astype(np.float64)
-        sub_raw = cpm_communities(sub_adj, gamma_cpm=config.sub_gamma_cpm, seed=seed)
-        by_sub: dict[int, list[int]] = {}
-        for pos, sc in enumerate(sub_raw):
-            by_sub.setdefault(int(sc), []).append(pos)
-
-        loc_micros = [np.asarray(p, dtype=np.int32) for p in by_sub.values() if len(p) >= config.sub_min_micro]
-        if len(loc_micros) <= 1:
-            if _keep_whole(arr):
-                labels[arr] = next_id
-                next_id += 1
-            continue
-
         sub_feats = RunFeatures(emb_centered=features.emb_centered[arr], tfidf=features.tfidf[arr])
-        loc_merged = conductance_agglomerative_merge(
-            loc_micros,
-            sub_adj,
-            sub_feats,
-            merge_min_cond=config.sub_merge_cond,
-            merge_emb_cos=config.sub_merge_emb,
-            merge_lex_cos=config.sub_merge_lex,
-        )
-        if len(loc_merged) <= 1:
-            if _keep_whole(arr):
-                labels[arr] = next_id
-                next_id += 1
-            continue
-
-        all_pos = set(range(sz))
-        total_tfidf = sparse.csr_matrix(sub_feats.tfidf.sum(axis=0))
-
-        carved_groups: list[np.ndarray] = []
-        carved_mask = np.zeros(sz, dtype=bool)
-        for loc_s in sorted(loc_merged, key=lambda g: -len(g)):
-            gsz = len(loc_s)
-            if gsz < config.min_sub_size or gsz > int(config.max_carve_share * sz) or (sz - gsz) < config.min_sub_size:
-                continue
-            coh_s, cent_s = community_cohesion(sub_feats.emb_centered, loc_s)
-            if coh_s < config.min_sub_cohesion:
-                continue
-
-            loc_r = np.asarray(sorted(all_pos - set(loc_s.tolist())), dtype=np.int32)
-            vol_s = float(sub_deg[loc_s].sum())
-            if vol_s <= 0.0:
-                cond_sr = 0.0
-            else:
-                cut_sr = float(sub_adj[loc_s][:, loc_r].sum())
-                cond_sr = cut_sr / vol_s
-            if cond_sr > config.max_cond_r:
-                continue
-
-            _, cent_r = community_cohesion(sub_feats.emb_centered, loc_r)
-            if float(cent_s @ cent_r) > config.max_emb_r:
-                continue
-
-            ts = sparse.csr_matrix(sub_feats.tfidf[loc_s].sum(axis=0))
-            tr = (total_tfidf - ts).tocsr()
-            nts = float(np.sqrt(ts.multiply(ts).sum()))
-            ntr = float(np.sqrt(tr.multiply(tr).sum()))
-            lex_sr = float((ts @ tr.T)[0, 0] / (nts * ntr)) if (nts > 0.0 and ntr > 0.0) else 0.0
-            if lex_sr > config.max_lex_r:
-                continue
-
-            carved_groups.append(arr[loc_s])
-            carved_mask[loc_s] = True
-
-        if not carved_groups:
-            if _keep_whole(arr):
-                labels[arr] = next_id
-                next_id += 1
-            continue
-
-        for grp in carved_groups:
-            carved[grp] = True
-            labels[grp] = next_id
+        for loc_indices, is_carved in carve_macro_group(sub_adj, sub_feats, seed=seed, config=config):
+            global_grp = arr[loc_indices]
+            if is_carved:
+                carved[global_grp] = True
+            labels[global_grp] = next_id
             next_id += 1
-
-        remainder = arr[~carved_mask]
-        if len(remainder) >= config.keep_remainder_min_size:
-            coh_r, _ = community_cohesion(features.emb_centered, remainder)
-            if coh_r >= config.min_remainder_cohesion:
-                labels[remainder] = next_id
-                next_id += 1
-        elif len(remainder) >= config.min_sub_size:
-            coh_r, _ = community_cohesion(features.emb_centered, remainder)
-            if coh_r >= config.min_sub_cohesion:
-                labels[remainder] = next_id
-                next_id += 1
 
     return labels
