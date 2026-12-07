@@ -293,6 +293,7 @@ services:
       APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
       APP_VERSION: ${TAG:-main}
       API_UPSTREAM: http://server:8080
+      PUBLIC_SITE_URL: ${SITE_URL:-https://trendgi.io.vn}
     ports: ["127.0.0.1:${DASHBOARD_PORT:-3090}:3000"]
     depends_on:
       server:

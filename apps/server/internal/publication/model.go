@@ -188,6 +188,7 @@ type TrendRecord struct {
 	Summary         *string
 	Development     *string
 	KeyEvents       []string
+	StoryEvents     []StoryEventRecord
 	Entities        []string
 	SentimentChoice *string
 	Sentiment       *PublicSentiment
@@ -199,6 +200,14 @@ type TrendRecord struct {
 	EvidenceIDs     []string
 	Dismissed       bool
 	FalseAlarm      bool
+}
+
+// StoryEventRecord is one deduplicated dated development stored on `trends.story_events`.
+type StoryEventRecord struct {
+	Date        *string
+	Text        string
+	Major       bool
+	FirstSeenAt time.Time
 }
 
 // WaveRecord is one heating-up episode of a trend.

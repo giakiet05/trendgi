@@ -228,7 +228,8 @@ def merge_story_events(existing: list[dict] | None, stored: dict, *, run_id: str
         return None
     kept = [event for event in existing or [] if event.get("first_seen_run_id") != run_id]
     known = {str(event.get("text", "")).casefold() for event in kept}
-    added = [{"date": event.get("date"), "text": event["text"], "first_seen_run_id": run_id, "first_seen_at": evaluated_at}
+    added = [{"date": event.get("date"), "text": event["text"], "major": bool(event.get("major", False)),
+              "first_seen_run_id": run_id, "first_seen_at": evaluated_at}
              for event in stored.get("new_events") or [] if str(event.get("text", "")).casefold() not in known]
     merged = (kept + added)[-MAX_STORY_EVENTS:]
     return merged if merged != (existing or []) else None

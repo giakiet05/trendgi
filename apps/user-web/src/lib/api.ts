@@ -72,6 +72,14 @@ export interface PublicDailyCount { date: string; counts: Record<string, number>
 /** Unusual activity (z-score) and lifecycle status at one evaluation. */
 export interface PublicZPoint { at: string; z: number | null; status: string }
 
+/** One deduplicated dated development of a trend's story. */
+export interface PublicStoryEvent {
+  date: string | null;
+  text: string;
+  major?: boolean;
+  first_seen_at: string;
+}
+
 /** One chronological development snapshot of a trend. */
 export interface PublicTimelineStep {
   at: string;
@@ -120,6 +128,7 @@ export interface TopicPage extends TopicCard {
   keywords?: string[];
   key_events: string[];
   timeline?: PublicTimelineStep[];
+  story_events?: PublicStoryEvent[];
   entities: string[];
   sentiment: string | null;
   sentiment_breakdown?: PublicSentiment | null;

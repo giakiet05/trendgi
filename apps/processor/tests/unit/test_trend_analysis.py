@@ -133,10 +133,10 @@ class TrendAnalysisTests(unittest.TestCase):
     def test_new_events_are_cleaned(self) -> None:
         """Only ISO dates are kept; empty and repeated texts are dropped; the list is bounded."""
 
-        events = [SimpleNamespace(date="2026-11-01", text="Anh Đức vô địch."), SimpleNamespace(date="1/11", text="VTV phát lại."),
-                  SimpleNamespace(date="", text="  "), SimpleNamespace(date="2026-11-02", text="anh đức vô địch.")]
-        self.assertEqual(clean_new_events(events), ({"date": "2026-11-01", "text": "Anh Đức vô địch."},
-                                                    {"date": None, "text": "VTV phát lại."}))
+        events = [SimpleNamespace(date="2026-11-01", text="Anh Đức vô địch.", major=True), SimpleNamespace(date="1/11", text="VTV phát lại.", major=False),
+                  SimpleNamespace(date="", text="  ", major=False), SimpleNamespace(date="2026-11-02", text="anh đức vô địch.", major=False)]
+        self.assertEqual(clean_new_events(events), ({"date": "2026-11-01", "text": "Anh Đức vô địch.", "major": True},
+                                                    {"date": None, "text": "VTV phát lại.", "major": False}))
         many = [SimpleNamespace(date="", text=f"Sự kiện {index}") for index in range(9)]
         self.assertEqual(len(clean_new_events(many)), 5)
 
@@ -209,7 +209,7 @@ class TrendAnalysisTests(unittest.TestCase):
             development="Đoàn Lê Anh Đức giành vòng nguyệt quế",
             summary="Lượt thảo luận tăng vọt khi chung kết Olympia 2026 khép lại với chiến thắng của Đoàn Lê Anh Đức.",
             key_events=["Sáng 1/11 diễn ra trận chung kết.", "Sáng 1/11 diễn ra trận chung kết.", "  ", "Đoàn Lê Anh Đức vô địch."],
-            new_events=[StoryEvent(date="2026-11-01", text="Đoàn Lê Anh Đức vô địch.")],
+            new_events=[StoryEvent(date="2026-11-01", text="Đoàn Lê Anh Đức vô địch.", major=True)],
             entities=["Đoàn Lê Anh Đức", "Olympia 2026", "olympia 2026"],
             marketing_rationale="Sự kiện giáo dục tích cực, an toàn thương hiệu và giàu cảm xúc chúc mừng.",
             marketing_actions=["Làm video ngắn chúc mừng nỗ lực học tập trên TikTok."],
@@ -231,7 +231,7 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertNotIn("temperature", responded)
         self.assertEqual(result.description_status, "OK")
         self.assertEqual(result.key_events, ("Sáng 1/11 diễn ra trận chung kết.", "Đoàn Lê Anh Đức vô địch."))
-        self.assertEqual(result.new_events, ({"date": "2026-11-01", "text": "Đoàn Lê Anh Đức vô địch."},))
+        self.assertEqual(result.new_events, ({"date": "2026-11-01", "text": "Đoàn Lê Anh Đức vô địch.", "major": True},))
         self.assertEqual(result.entities, ("Đoàn Lê Anh Đức", "Olympia 2026"))
         self.assertEqual(result.marketing_stance.choice, "RIDE")
         self.assertEqual(result.social_management_stance.choice, "MONITOR")
