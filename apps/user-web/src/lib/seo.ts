@@ -4,12 +4,12 @@ import { topicPath } from './routes.ts';
 import { clip } from './text.ts';
 
 /** Brand shown in titles. The public site never mentions the internal system or the thesis (ADR-0046). */
-export const siteName = 'Trend Gì';
+export const siteName = 'Trend Gì?';
 
 /** Tagline used on the home page and as the default description. */
 export const tagline = 'Trend Việt Nam hôm nay có gì hot? Cập nhật liên tục các chủ đề nổi bật, diễn biến mới nhất và góc nhìn phân tích từ mạng xã hội & báo chí.';
 
-/** "<page> - Trend Gì", or the brand alone. */
+/** "<page> - Trend Gì?", or the brand alone. */
 export function pageTitle(title?: string): string {
   return title ? `${title} - ${siteName}` : `${siteName} · Xu hướng mạng xã hội Việt Nam hôm nay`;
 }
@@ -48,7 +48,8 @@ export function topicJsonLd(origin: string, topic: TopicPage): string {
   const url = origin + topicPath(topic);
   const graph = [
     { '@type': 'Article', headline: topic.name, description: topicDescription(topic), datePublished: topic.created_at, dateModified: topic.last_seen_at,
-      inLanguage: 'vi-VN', mainEntityOfPage: url, publisher: { '@type': 'Organization', name: siteName, url: origin } },
+      inLanguage: 'vi-VN', mainEntityOfPage: url,
+      publisher: { '@type': 'Organization', name: siteName, url: `${origin}/`, logo: { '@type': 'ImageObject', url: `${origin}/icon-512.png`, width: 512, height: 512 } } },
     { '@type': 'BreadcrumbList', itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Hôm nay', item: `${origin}/` },
       { '@type': 'ListItem', position: 2, name: topic.name, item: url },
@@ -60,7 +61,7 @@ export function topicJsonLd(origin: string, topic: TopicPage): string {
 
 /**
  * JSON-LD for the home page: WebSite (with SearchAction & alternateName) and Organization
- * so Google displays "Trend Gì" as the site name in search results.
+ * so Google displays "Trend Gì?" as the site name in search results.
  * @param origin Site origin without trailing slash, for example "https://trendgi.io.vn".
  * @returns A JSON string safe to embed in a script tag.
  */
@@ -69,8 +70,8 @@ export function homeJsonLd(origin: string): string {
     {
       '@type': 'WebSite',
       name: siteName,
-      alternateName: ['TrendGi', 'Trend Gì Việt Nam', 'Trend Việt Nam'],
-      url: origin,
+      alternateName: ['Trend Gì', 'TrendGi', 'Trend Gì Việt Nam', 'Trend Việt Nam'],
+      url: `${origin}/`,
       inLanguage: 'vi-VN',
       description: tagline,
       potentialAction: {
@@ -82,8 +83,13 @@ export function homeJsonLd(origin: string): string {
     {
       '@type': 'Organization',
       name: siteName,
-      url: origin,
-      logo: `${origin}/og-image.png`,
+      url: `${origin}/`,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${origin}/icon-512.png`,
+        width: 512,
+        height: 512,
+      },
     },
   ];
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
