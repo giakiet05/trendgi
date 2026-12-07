@@ -1,4 +1,4 @@
-# ADR-0047: Spark-Distributed Two-Scale Density-Valley Graph Clustering (Milestone 3A)
+# ADR-0050: Spark-Distributed Two-Scale Density-Valley Graph Clustering (Milestone 3A)
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
