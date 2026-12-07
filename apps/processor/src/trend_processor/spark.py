@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import gc
 import logging
 import threading
 import time
@@ -122,6 +124,8 @@ class SparkProvider:
             session, self._session = self._session, None
         logger.info("stopping idle spark session", extra={"step": "SPARK"})
         session.stop()
+        _shutdown_gateway()
+        release_process_memory()
         return True
 
     def stop(self) -> None:
@@ -131,3 +135,40 @@ class SparkProvider:
             session, self._session = self._session, None
         if session is not None:
             session.stop()
+            _shutdown_gateway()
+
+
+def _shutdown_gateway() -> None:
+    """Terminate the Py4J gateway and its SparkSubmit JVM subprocess so idle RAM is returned to the OS."""
+
+    from pyspark import SparkContext
+
+    gateway = getattr(SparkContext, "_gateway", None)
+    if gateway is not None:
+        try:
+            gateway.shutdown()
+        except Exception:
+            logger.debug("py4j gateway shutdown raised", exc_info=True)
+        proc = getattr(gateway, "proc", None)
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=2)
+                except Exception:
+                    logger.debug("spark jvm kill raised", exc_info=True)
+    SparkContext._gateway = None
+    SparkContext._jvm = None
+
+
+def release_process_memory() -> None:
+    """Collect Python garbage and ask glibc to return freed heap arenas to the OS."""
+
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except OSError:
+        return

@@ -1,5 +1,6 @@
 """Manage persistent browsers, automated CAPTCHA solving and bounded human recovery."""
 
+import ctypes
 import fcntl
 import gc
 import logging
@@ -380,7 +381,7 @@ class PersistentBrowserRuntime:
         finally:
             if not keep_open:
                 self._close_resources()
-                gc.collect()
+                _trim_heap()
 
     def _close_resources(self) -> None:
         """Best-effort close owned resources while always releasing the filesystem lock."""
@@ -410,6 +411,16 @@ class PersistentBrowserRuntime:
         self._context = None
         self._playwright = None
         self._lock_file = None
+
+
+def _trim_heap() -> None:
+    """Collect Python garbage and ask glibc to return freed heap arenas to the OS."""
+
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except OSError:
+        return
 
 
 def setup_session(settings: ScraperSettings) -> None:
