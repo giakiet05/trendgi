@@ -245,7 +245,7 @@ class FacebookScraperService:
         names = list(dict.fromkeys(selected_targets if selected_targets is not None else [*seeds, *keywords]))
         if not names or set(names) - (seeds.keys() | keywords.keys()):
             raise ValueError("Facebook poll requires known nonempty targets")
-        names.sort(key=lambda name: name in keywords)
+        names = _order_targets(names, keywords, interleave=settings.interleave_keywords)
         poll_id = poll_id or str(uuid7())
         if Path(poll_id).name != poll_id or poll_id in {".", ".."}:
             raise ValueError("Facebook poll identity must be a safe path component")
@@ -281,8 +281,19 @@ class FacebookScraperService:
             for index, name in enumerate(names):
                 deadline.remaining()
                 if index:
-                    pause = self._sampler(settings.target_delay_min_seconds, settings.target_delay_max_seconds)
-                    controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
+                    if settings.batch_cooldown_every > 0 and index % settings.batch_cooldown_every == 0:
+                        pause = self._sampler(settings.batch_cooldown_min_seconds, settings.batch_cooldown_max_seconds)
+                        if pause > 0:
+                            log_event(self._logger, logging.INFO, "batch_cooldown", source=Source.FACEBOOK, poll_id=poll_id)
+                            controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
+                    elif name in keywords or names[index - 1] in keywords:
+                        pause = self._sampler(settings.keyword_delay_min_seconds, settings.keyword_delay_max_seconds)
+                        if pause > 0:
+                            controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
+                    else:
+                        pause = self._sampler(settings.target_delay_min_seconds, settings.target_delay_max_seconds)
+                        if pause > 0:
+                            controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
                     deadline.remaining()
                 try:
                     with failure_scope("facebook", "collection", poll_id=poll_id, target_id=name):
@@ -344,3 +355,28 @@ class FacebookScraperService:
             fatal.outcome = result
             raise fatal
         return result
+
+
+def _order_targets(names: list[str], keywords: dict[str, str], *, interleave: bool) -> list[str]:
+    """Order targets so seeds lead and multiple keywords are spread across seeds to avoid search bursts.
+
+    @param names: Deduplicated target IDs to execute.
+    @param keywords: Mapping of keyword target IDs to queries.
+    @param interleave: When True and there are enough seeds/keywords, spread keywords evenly between seeds.
+    @returns: Ordered target list.
+    """
+
+    seed_names = [name for name in names if name not in keywords]
+    keyword_names = [name for name in names if name in keywords]
+    if not interleave or len(keyword_names) < 2 or len(seed_names) < 4:
+        return [*seed_names, *keyword_names]
+    step = max(1, len(seed_names) // len(keyword_names))
+    ordered: list[str] = []
+    kw_index = 0
+    for idx, seed in enumerate(seed_names, start=1):
+        ordered.append(seed)
+        if idx % step == 0 and kw_index < len(keyword_names):
+            ordered.append(keyword_names[kw_index])
+            kw_index += 1
+    ordered.extend(keyword_names[kw_index:])
+    return ordered
