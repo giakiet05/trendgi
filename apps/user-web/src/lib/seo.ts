@@ -9,9 +9,22 @@ export const siteName = 'Trend Gì?';
 /** Tagline used on the home page and as the default description. */
 export const tagline = 'Trend Việt Nam hôm nay có gì hot? Cập nhật liên tục các chủ đề nổi bật, diễn biến mới nhất và góc nhìn phân tích từ mạng xã hội & báo chí.';
 
-/** "<page> - Trend Gì?", or the brand alone. */
+/** "<page> - Trend Gì?", or the brand with Vietnam trend search keywords for the home page. */
 export function pageTitle(title?: string): string {
-  return title ? `${title} - ${siteName}` : `${siteName} · Xu hướng mạng xã hội Việt Nam hôm nay`;
+  return title ? `${title} - ${siteName}` : `${siteName} · Trend Việt Nam & Xu hướng mạng xã hội hôm nay`;
+}
+
+/**
+ * Build a normalized canonical URL for a site path.
+ * Always keeps a trailing slash on the home page ("/") to match WebSite/Organization JSON-LD.
+ * @param origin Site origin with or without trailing slash, for example "https://trendgi.io.vn".
+ * @param path Route path starting with "/", for example "/" or "/gioi-thieu".
+ * @returns Full canonical URL.
+ */
+export function canonicalUrl(origin: string, path: string): string {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  if (!path || path === '/') return `${cleanOrigin}/`;
+  return `${cleanOrigin}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
 /** Meta description of a topic: its development line, then its summary. */
@@ -30,8 +43,8 @@ function xml(text: string): string {
  * @param origin Site origin without trailing slash, for example "https://trendgi.io.vn".
  */
 export function sitemapXml(origin: string, topics: readonly SitemapEntry[]): string {
-  const fixed = ['/', '/luu-tru', '/gioi-thieu'].map(path => `  <url><loc>${xml(origin + (path === '/' ? '' : path))}</loc></url>`);
-  const pages = topics.map(topic => `  <url><loc>${xml(origin + topicPath(topic))}</loc><lastmod>${xml(topic.updated_at)}</lastmod></url>`);
+  const fixed = ['/', '/luu-tru', '/gioi-thieu'].map(path => `  <url><loc>${xml(canonicalUrl(origin, path))}</loc></url>`);
+  const pages = topics.map(topic => `  <url><loc>${xml(canonicalUrl(origin, topicPath(topic)))}</loc><lastmod>${xml(topic.updated_at)}</lastmod></url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...fixed, ...pages].join('\n')}\n</urlset>\n`;
 }
 
@@ -66,12 +79,13 @@ export function topicJsonLd(origin: string, topic: TopicPage): string {
  * @returns A JSON string safe to embed in a script tag.
  */
 export function homeJsonLd(origin: string): string {
+  const homeUrl = canonicalUrl(origin, '/');
   const graph = [
     {
       '@type': 'WebSite',
       name: siteName,
-      alternateName: ['Trend Gì', 'TrendGi', 'Trend Gì Việt Nam', 'Trend Việt Nam'],
-      url: `${origin}/`,
+      alternateName: ['Trend Gì', 'TrendGi'],
+      url: homeUrl,
       inLanguage: 'vi-VN',
       description: tagline,
       potentialAction: {
@@ -83,7 +97,7 @@ export function homeJsonLd(origin: string): string {
     {
       '@type': 'Organization',
       name: siteName,
-      url: `${origin}/`,
+      url: homeUrl,
       logo: {
         '@type': 'ImageObject',
         url: `${origin}/icon-512.png`,
