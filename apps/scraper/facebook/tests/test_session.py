@@ -9,7 +9,7 @@ from unittest import mock
 from facebook_scraper.browser import PageState, check_access
 from facebook_scraper.collector import collect_keyword, collect_page
 from facebook_scraper.config import load_settings
-from facebook_scraper.errors import AuthRequiredError
+from facebook_scraper.errors import AuthRequiredError, TargetUnavailableError
 from facebook_scraper.service import FacebookScraperService
 from facebook_scraper.timeouts import Deadline
 from test_collector import EMPTY_HTML, FAST, OPEN, PROMPT, FakePage, first_only, fixture
@@ -46,13 +46,15 @@ class SessionAccessTests(unittest.TestCase):
     """A signed-in profile must stay signed in; the scraper never logs in again."""
 
     def test_signed_in_page_passes_and_lost_sessions_stop(self) -> None:
-        """OK with c_user; a login prompt or a missing cookie means the session expired."""
+        """OK with c_user; a missing cookie stops as SESSION_EXPIRED, while a soft prompt with c_user gates only the target."""
 
         self.assertIs(check_access(SessionPage({}), SESSION), PageState.OK)
-        for page in (SessionPage({}, state=PROMPT), SessionPage({}, signed_in=False)):
-            with self.subTest(state=page.state), self.assertRaises(AuthRequiredError) as caught:
-                check_access(page, SESSION)
-            self.assertEqual(caught.exception.code, "SESSION_EXPIRED")
+        with self.assertRaises(AuthRequiredError) as caught:
+            check_access(SessionPage({}, signed_in=False), SESSION)
+        self.assertEqual(caught.exception.code, "SESSION_EXPIRED")
+        with self.assertRaises(TargetUnavailableError) as gated:
+            check_access(SessionPage({}, state=PROMPT, signed_in=True), SESSION)
+        self.assertEqual(gated.exception.code, "TARGET_GATED")
         # Logged-out mode keeps treating the login prompt as normal.
         self.assertIs(check_access(SessionPage({}, state=PROMPT, signed_in=False), FAST), PageState.LOGIN_PROMPT)
 
