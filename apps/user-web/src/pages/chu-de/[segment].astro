@@ -87,7 +87,69 @@ const activeStepIndex = Math.max(0, lifecycleSteps.findIndex(step => step.key ==
 const latestWave = topic && topic.waves.length > 0 ? topic.waves[topic.waves.length - 1] : null;
 const latestZPoint = topic?.z_series ? [...topic.z_series].reverse().find(p => p.z !== null) ?? null : null;
 const keywords = topic?.keywords ?? [];
-const timelineNewest = topic?.timeline && topic.timeline.length > 0 ? [...topic.timeline].reverse() : [];
+type DayEventItem = { text: string; major: boolean };
+type MergedTimelineEntry =
+  | { kind: 'milestone'; at: number; rawAt: string; status: string; text: string }
+  | { kind: 'day'; at: number; dayLabel: string; items: DayEventItem[] };
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const formatDay = (isoDay: string): string => {
+  const parts = isoDay.split('-');
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : isoDay;
+};
+const isoDayFromTimestamp = (iso: string): string => {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return '';
+  return new Date(ms + VN_OFFSET_MS).toISOString().slice(0, 10);
+};
+
+const timelineNewest: MergedTimelineEntry[] = (() => {
+  const events = topic?.story_events ?? [];
+  if (events.length > 0) {
+    // Group deduplicated story_events by calendar day; major events sit first within each day.
+    const groups = new Map<string, { at: number; dayLabel: string; items: DayEventItem[] }>();
+    for (const ev of events) {
+      const dayKey = (ev.date && ev.date.trim()) || isoDayFromTimestamp(ev.first_seen_at);
+      const dayStart = dayKey ? Date.parse(`${dayKey}T00:00:00Z`) - VN_OFFSET_MS : Date.parse(ev.first_seen_at);
+      const key = dayKey || ev.first_seen_at;
+      const item: DayEventItem = { text: ev.text, major: Boolean(ev.major) };
+      const existing = groups.get(key);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        groups.set(key, {
+          at: Number.isNaN(dayStart) ? 0 : dayStart,
+          dayLabel: dayKey ? formatDay(dayKey) : formatDateTime(ev.first_seen_at),
+          items: [item],
+        });
+      }
+    }
+    return [...groups.values()]
+      .sort((a, b) => b.at - a.at)
+      .map(g => ({
+        kind: 'day',
+        at: g.at,
+        dayLabel: g.dayLabel,
+        items: [...g.items.filter(i => i.major), ...g.items.filter(i => !i.major)],
+      }));
+  }
+  // Fallback for legacy trends analyzed before story_events existed.
+  const steps = topic?.timeline ?? [];
+  const orderedSteps = [...steps].sort((a, b) => a.at.localeCompare(b.at));
+  const entries: MergedTimelineEntry[] = [];
+  for (const step of orderedSteps) {
+    const text = (step.development || step.summary || '').trim();
+    if (!text && !step.status) continue;
+    entries.push({
+      kind: 'milestone',
+      at: Date.parse(step.at),
+      rawAt: step.at,
+      status: step.status,
+      text,
+    });
+  }
+  return entries.reverse();
+})();
 const sentimentValClass = topic?.sentiment === 'POSITIVE' ? 'kpi-val-green' : topic?.sentiment === 'NEGATIVE' ? 'kpi-val-red' : 'kpi-val-muted';
 const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === 'MEDIUM' ? 'kpi-val-amber' : topic?.risk === 'HIGH' ? 'kpi-val-red' : 'kpi-val-muted';
 ---
@@ -159,36 +221,42 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             <p class="prose">{topic.summary}</p>
           </section>}
 
-          {(timelineNewest.length > 0 || topic.key_events.length > 0) && <section class="card panel">
+          {topic.key_events.length > 0 && <section class="card panel">
+            <h2>Điểm chính</h2>
+            <ul class="events">{topic.key_events.map(event => <li>{event}</li>)}</ul>
+          </section>}
+
+          {timelineNewest.length > 0 && <section class="card panel">
             <div class="section-head" style="margin:0 0 14px">
-              <h2 style="margin:0">Diễn biến chính</h2>
+              <h2 style="margin:0">Diễn biến</h2>
               {timelineNewest.length > 1 && (
                 <button type="button" class="timeline-sort-btn" id="timeline-sort-toggle" data-order="newest" aria-label="Đổi thứ tự mốc thời gian">
                   Mới nhất trước
                 </button>
               )}
             </div>
-            {timelineNewest.length > 0 ? (
-              <ol class="timeline-list" id="story-timeline-list">
-                {timelineNewest.map((step, idx) => (
-                  <li class:list={['timeline-step', { latest: idx === 0 }]}>
+            <ol class="timeline-list" id="story-timeline-list">
+              {timelineNewest.map((entry, idx) => (
+                entry.kind === 'milestone' ? (
+                  <li class:list={['timeline-step', 'timeline-milestone', { latest: idx === 0 }]}>
                     <div class="timeline-head">
-                      <time class="timeline-time" datetime={step.at}>{formatDateTime(step.at)}</time>
-                      {step.status && <span class:list={['badge', statusTones[step.status] ?? 'neutral']}>{statusLabels[step.status] ?? step.status}</span>}
+                      <time class="timeline-time" datetime={entry.rawAt}>{formatDateTime(entry.rawAt)}</time>
+                      {entry.status && <span class:list={['badge', statusTones[entry.status] ?? 'neutral']}>{statusLabels[entry.status] ?? entry.status}</span>}
                     </div>
-                    {step.development && <p class="timeline-title">{step.development}</p>}
-                    {step.summary && <p class="timeline-summary">{step.summary}</p>}
-                    {step.key_events.length > 0 && (
-                      <ul class="timeline-events">
-                        {step.key_events.map(ev => <li>{ev}</li>)}
-                      </ul>
-                    )}
+                    {entry.text && <p class="timeline-title">{entry.text}</p>}
                   </li>
-                ))}
-              </ol>
-            ) : (
-              <ul class="events">{topic.key_events.map(event => <li>{event}</li>)}</ul>
-            )}
+                ) : (
+                  <li class:list={['timeline-step', 'timeline-day-group', { latest: idx === 0 }]}>
+                    <div class="timeline-head">
+                      <span class="timeline-time timeline-day-label">{entry.dayLabel}</span>
+                    </div>
+                    <ul class="timeline-day-events">
+                      {entry.items.map(item => <li class:list={[{ 'is-major': item.major }]}>{item.text}</li>)}
+                    </ul>
+                  </li>
+                )
+              ))}
+            </ol>
           </section>}
 
           {(topic.trend || topic.waves.length > 0) && <section class="card panel">

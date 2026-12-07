@@ -24,7 +24,7 @@ img, svg { max-width: 100%; }
 .site-header .wrap { display: flex; align-items: center; gap: 12px; min-height: 60px; flex-wrap: wrap; }
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--text); }
 .logo:hover { color: var(--text); }
-.logo-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--primary); display: grid; place-items: center; color: #fff; }
+.logo-mark { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; overflow: hidden; flex-shrink: 0; }
 .nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
 .nav a { color: var(--text-secondary); font-size: 14px; font-weight: 500; padding: 10px 12px; border-radius: 8px; white-space: nowrap; }
 .nav a[aria-current=page] { background: var(--primary-tint); color: var(--primary); }
@@ -1039,4 +1039,146 @@ h2 { font-size: 18px; margin: 0 0 12px; }
   display:flex;
   justify-content:flex-end;
   gap:8px;
+}
+
+/* Mobile responsive polish for leaderboard/history tables and compact panels */
+@media (max-width: 720px) {
+  .table-wrap {
+    overflow-x: visible;
+  }
+
+  .leaderboard-table thead {
+    display: none;
+  }
+
+  .leaderboard-table,
+  .leaderboard-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .leaderboard-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 14px 2px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .leaderboard-table tbody tr[hidden] {
+    display: none;
+  }
+
+  .leaderboard-table tbody tr:last-child {
+    border-bottom: 0;
+    padding-bottom: 2px;
+  }
+
+  .leaderboard-table tbody tr:hover {
+    background: transparent;
+  }
+
+  .leaderboard-table td {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .leaderboard-table td.lb-rank {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 700;
+    min-width: 24px;
+    text-align: left;
+  }
+
+  .leaderboard-table td.lb-topic-cell {
+    flex: 1 1 calc(100% - 36px);
+    min-width: 0;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .leaderboard-table td.lb-badge-cell {
+    flex: 0 0 auto;
+  }
+
+  .leaderboard-table td.lb-stat-cell {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    text-align: left;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--surface-alt);
+    padding: 3px 8px;
+    border-radius: 6px;
+  }
+
+  .leaderboard-table td.lb-stat-cell::before {
+    content: attr(data-label) ':';
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .leaderboard-table .lb-eng {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .section-head {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .panel {
+    padding: 16px;
+  }
+
+  .kpi {
+    padding: 12px 14px;
+  }
+
+  .kpi-value {
+    font-size: 22px;
+  }
+
+  .kpi-value-text {
+    font-size: 17px;
+  }
+
+  .filter-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* Day-grouped story events timeline */
+.timeline-day-label {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.timeline-day-events {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.timeline-day-events li {
+  margin: 0;
+}
+
+.timeline-day-events li.is-major {
+  font-weight: 600;
+  color: var(--text);
 }

@@ -37,7 +37,9 @@ LLM_MAX_RETRIES = 6
 # development, instead of a headline.
 # v8 (plan v0.9.1 3.18): the input lists the story events already recorded on the trend and the model returns only
 # `new_events`, each dated, so the trend page shows one merged development timeline instead of rewritten lists.
-PROMPT_VERSION = "trend-analysis-v8"
+# v9: Vietnamese journalistic instructions; forbid meta-reporting ("Các bài đăng cho biết...", "Một video trên YouTube...").
+# v10: add `major` boolean on StoryEvent so Responses API flags pivotal daily events for UI highlighting.
+PROMPT_VERSION = "trend-analysis-v10"
 SCHEMA_VERSION = 4
 ON_STORY_LEVELS = ("ON_STORY", "DRIFTED", "ABSORBED")
 OFF_STORY_LEVELS = frozenset({"DRIFTED", "ABSORBED"})
@@ -151,48 +153,60 @@ ON_STORY_QUESTION = {
 }
 
 TREND_INSTRUCTIONS = (
-    "You analyze trending topics on Vietnamese social media for marketing/communications teams and social/public-opinion "
-    "managers. Read the topic context, surge metrics, chronological evidence posts, and the scored audience stances at "
-    "the end of the input (when present), then write in Vietnamese: "
-    "`development`, one short natural Vietnamese sentence (around 8 to 20 syllables, no hashtags, no quotes) stating "
-    "the latest major development of the story, shown under the topic name, so do not repeat the topic name "
-    "(for topic 'ECCO Việt Nam giải thể nhà máy Bàu Bàng': 'Hơn 1.600 lao động bị ảnh hưởng'); "
-    "`summary`, two to four sentences summarizing what is happening and why attention surged; "
-    "`key_events`, three to five concise chronological developments supported strictly by the evidence posts; "
-    "`new_events`, zero to five developments of the story supported by the evidence posts that are NOT already in the "
-    "`Story events already recorded` list at the end of the input (the same development in other words counts as "
-    "recorded, so return it only when the posts add a genuinely new fact), each with `date`, the day it happened "
-    "per the posts as YYYY-MM-DD (empty string when the posts do not say), and `text`, one concise Vietnamese "
-    "sentence; return an empty list when nothing new happened; "
-    "`entities`, up to eight key people, organizations, brands, or places named in the posts; "
-    "`marketing_rationale`, 1 to 2 natural Vietnamese sentences explaining why marketing/brand teams should follow "
-    "the scored marketing stance — phrase the recommendation naturally in Vietnamese (e.g. 'Nên khai thác bắt trend vì...', "
-    "'Nên cẩn trọng vì...', 'Nên tránh tham gia vì...') and NEVER mention internal English enum codes like RIDE, CAUTIOUS, or AVOID; "
-    "`marketing_actions`, 2 to 4 concrete Vietnamese actions for marketers aligned with that stance (content angles, "
-    "formats, priority platforms if RIDE/CAUTIOUS; explicit brand-safety guardrails and what to avoid if CAUTIOUS/AVOID); "
-    "`social_management_rationale`, 1 to 2 natural Vietnamese sentences explaining why public-opinion/social managers "
-    "should follow the scored social management stance — phrase it naturally in Vietnamese (e.g. 'Chỉ cần theo dõi thông thường vì...', "
-    "'Nên theo dõi sát vì...', 'Cần cảnh báo và can thiệp sớm vì...') and NEVER mention internal English enum codes like MONITOR, WATCH, or INTERVENE; "
-    "and `social_management_actions`, 2 to 4 concrete Vietnamese actions for social/public-opinion managers "
-    "(misinformation checks, public-safety warnings, consumer/policy response points, or specific hotspot tracking — "
-    "never vague filler like 'tiếp tục theo dõi diễn biến'). "
-    "When a locked trend story is given, the trend tracks that story's evolution: write `development`, `summary` "
-    "and `key_events` about how that story has developed since the trend opened. "
-    "Write only what the evidence posts say about that story; whether the evidence still follows it is judged separately. "
-    "When `Public reactions (top comments)` are present, use them to gauge public sentiment and audience concerns, "
-    "but do not treat unverified rumors in comments as confirmed facts. "
-    "Rely strictly on the provided evidence posts; do not invent facts, dates, or names."
+    "Bạn là biên tập viên phân tích xu hướng mạng xã hội Việt Nam cho đội ngũ truyền thông/marketing và quản lý dư luận. "
+    "Hãy đọc ngữ cảnh chủ đề, số liệu bùng phát, các bài đăng bằng chứng theo trình tự thời gian và đánh giá lập trường "
+    "(khi có ở cuối dữ liệu đầu vào), sau đó viết các trường sau bằng tiếng Việt tự nhiên, trực diện như tin tức:\n"
+    "- `development`: đúng 1 câu tiếng Việt ngắn gọn (khoảng 8 đến 20 âm tiết, không hashtag, không ngoặc kép) nêu diễn biến "
+    "mới đáng chú ý nhất của câu chuyện. Câu này hiển thị ngay dưới tên chủ đề nên không lặp lại tên chủ đề "
+    "(ví dụ chủ đề 'ECCO Việt Nam giải thể nhà máy Bàu Bàng' -> 'Hơn 1.600 lao động bị ảnh hưởng').\n"
+    "- `summary`: 2 đến 4 câu tóm tắt trực tiếp chuyện gì đang diễn ra và vì sao thu hút sự chú ý.\n"
+    "- `key_events`: 3 đến 5 gạch đầu dòng ngắn gọn, không trùng lặp, theo trình tự thời gian nêu các mốc/chi tiết chính.\n"
+    "- `new_events`: 0 đến 5 diễn biến mới của câu chuyện CHƯA có trong danh sách `Story events already recorded` ở cuối đầu vào "
+    "(cùng một sự kiện nhưng diễn đạt khác vẫn tính là đã ghi nhận, chỉ trả về khi có tình tiết thực sự mới). Mỗi mục gồm "
+    "`date` là ngày xảy ra theo định dạng YYYY-MM-DD (để chuỗi rỗng nếu không rõ ngày), `text` là đúng 1 câu tiếng Việt ngắn gọn "
+    "(dưới 25 từ), và `major` (true/false): chỉ đặt `major: true` cho 1 đến 2 sự kiện bước ngoặt, có ý nghĩa lớn nhất trong ngày "
+    "(ví dụ kết quả chính, khởi tố, sự cố lớn, tuyên bố quan trọng); các chi tiết bên lề, phản ứng phụ, cổ vũ đặt `major: false`. "
+    "Trả về danh sách rỗng nếu chưa có diễn biến mới.\n"
+    "- `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng xuất hiện trong dữ liệu.\n"
+    "- `marketing_rationale`: 1 đến 2 câu tiếng Việt tự nhiên giải thích vì sao đội ngũ marketing/thương hiệu nên theo lập trường "
+    "đã chấm (ví dụ 'Nên khai thác bắt trend vì...', 'Nên cẩn trọng vì...', 'Nên tránh tham gia vì...'). Tuyệt đối không nhắc "
+    "mã tiếng Anh nội bộ như RIDE, CAUTIOUS, AVOID.\n"
+    "- `marketing_actions`: 2 đến 4 hành động cụ thể cho đội ngũ marketing phù hợp với lập trường đó (góc nội dung, định dạng, "
+    "nền tảng ưu tiên nếu nên khai thác; nguyên tắc an toàn thương hiệu và điều cần tránh nếu cẩn trọng/tránh).\n"
+    "- `social_management_rationale`: 1 đến 2 câu tiếng Việt tự nhiên giải thích mức độ ưu tiên cho đội ngũ quản lý dư luận "
+    "(ví dụ 'Chỉ cần theo dõi thông thường vì...', 'Nên theo dõi sát vì...', 'Cần cảnh báo và can thiệp sớm vì...'). Tuyệt đối "
+    "không nhắc mã tiếng Anh nội bộ như MONITOR, WATCH, INTERVENE.\n"
+    "- `social_management_actions`: 2 đến 4 hành động cụ thể cho đội ngũ quản lý dư luận (kiểm chứng tin đồn, cảnh báo an toàn "
+    "công cộng, điểm cần phản hồi chính sách/khách hàng hoặc theo dõi điểm nóng cụ thể — không viết câu chung chung như "
+    "'tiếp tục theo dõi diễn biến').\n"
+    "QUY TẮC VĂN PHONG BẮT BUỘC:\n"
+    "- Kể thẳng sự kiện theo góc nhìn biên tập viên tin tức; TUYỆT ĐỐI KHÔNG dùng văn phong báo cáo dữ liệu như "
+    "'Các bài đăng cho biết...', 'Một video trên YouTube cho biết...', 'Một bài đăng nêu...', 'Bài viết trên Facebook nhắc...', "
+    "'Thông tin cho biết...'.\n"
+    "- Chỉ dùng cách nói dè dặt ('trên mạng xã hội lan truyền thông tin...', 'chưa có xác nhận chính thức') khi đó thực sự là "
+    "tin đồn chưa kiểm chứng hoặc gây tranh cãi.\n"
+    "- Không liệt kê tên các nền tảng kiểu máy móc ('trên TikTok, Threads, Facebook và YouTube') -> viết tự nhiên 'trên mạng xã hội'.\n"
+    "- Không viết các mệnh đề rào đón thừa thãi như 'nhưng không xác nhận nguyên nhân mắc bệnh' hay 'nhưng không nêu cụ thể...'.\n"
+    "- Ví dụ Xấu -> Tốt:\n"
+    "  * Xấu: 'Một video trên YouTube cho biết Đan Thy qua đời lúc 13 giờ 27 phút ngày 6/12.' -> Tốt: 'Đan Thy qua đời lúc 13h27 ngày 6/12.'\n"
+    "  * Xấu: 'Các bài đăng ngày 6/12 cho biết cô điều trị ung thư máu khoảng 7 tháng và Trấn Thành viết lời tiễn biệt.' "
+    "-> Tốt: 'Đan Thy qua đời sau khoảng 7 tháng điều trị ung thư máu; Trấn Thành cùng đông đảo người theo dõi gửi lời tiễn biệt.'\n"
+    "Khi có câu chuyện đã khóa (locked trend story), viết `development`, `summary` và `key_events` xoay quanh tiến triển của "
+    "câu chuyện đó; việc bằng chứng còn bám sát câu chuyện hay không được chấm riêng. Khi có `Public reactions (top comments)`, "
+    "dùng để nắm cảm xúc và mối quan tâm của cộng đồng, nhưng không coi tin đồn chưa kiểm chứng trong bình luận là sự thật. "
+    "Bám sát tuyệt đối dữ liệu bằng chứng được cung cấp, không bịa đặt sự kiện, ngày tháng hay tên riêng."
 )
 
 
 # Pydantic sends this docstring to the model as the schema description, so it addresses the model.
 class StoryEvent(BaseModel):
-    """One dated development of the trend's story; `date` is YYYY-MM-DD, or empty when the posts do not say."""
+    """One dated development of the trend's story; `date` is YYYY-MM-DD (or empty), `major` flags pivotal events."""
 
     model_config = ConfigDict(extra="forbid")
 
     date: str
     text: str
+    major: bool
 
 
 # Pydantic sends this docstring to the model as the schema description, so it addresses the model.
@@ -436,7 +450,11 @@ def clean_new_events(events: Sequence[object], *, limit: int = MAX_NEW_EVENTS, m
             continue
         seen.add(text.casefold())
         day = str(getattr(event, "date", "") or "").strip()
-        cleaned.append({"date": day if DATE_PATTERN.match(day) else None, "text": text})
+        cleaned.append({
+            "date": day if DATE_PATTERN.match(day) else None,
+            "text": text,
+            "major": bool(getattr(event, "major", False)),
+        })
         if len(cleaned) >= limit:
             break
     return tuple(cleaned)

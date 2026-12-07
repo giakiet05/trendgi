@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { createPublicApi, PublicApiError, type TopicPage } from '../src/lib/api.ts';
 import { seriesShape, sourceShares } from '../src/lib/chart.ts';
 import { dayPath, parseDaySegment, parseMonth, parsePage, parseTopicSegment, topicPath } from '../src/lib/routes.ts';
-import { pageTitle, robotsTxt, sitemapXml, topicDescription, topicJsonLd } from '../src/lib/seo.ts';
+import { homeJsonLd, pageTitle, robotsTxt, sitemapXml, topicDescription, topicJsonLd } from '../src/lib/seo.ts';
 import { clip, domainName, domains, formatCompact, formatDate, formatDateTime, formatLongDate, formatNumber, rankMovement } from '../src/lib/text.ts';
 
 /** A topic page as the API returns it. */
@@ -92,14 +92,28 @@ describe('chart', () => {
 
 describe('seo', () => {
   it('builds titles, descriptions, sitemap and robots', () => {
-    assert.equal(pageTitle('Mưa lớn'), 'Mưa lớn - Trend Gì');
-    assert.match(pageTitle(), /^Trend Gì/);
+    assert.equal(pageTitle('Mưa lớn'), 'Mưa lớn - Trend Gì?');
+    assert.match(pageTitle(), /^Trend Gì\?/);
     assert.equal(topicDescription(topic()), 'Đợt 2: mưa trở lại giờ tan tầm. Mưa trái mùa gây ngập.');
     assert.match(topicDescription(topic({ development: null, summary: null })), /Mưa lớn gây ngập TP.HCM/);
     const xml = sitemapXml('https://trendgi.io.vn', [{ short_id: 'bbbb2222', slug: 'a&b', updated_at: '2026-12-05T07:00:00Z' }]);
     assert.match(xml, /<loc>https:\/\/trendgi\.io\.vn\/chu-de\/a&amp;b-bbbb2222<\/loc><lastmod>2026-12-05T07:00:00Z<\/lastmod>/);
     assert.match(xml, /<loc>https:\/\/trendgi\.io\.vn<\/loc>/);
     assert.equal(robotsTxt('https://trendgi.io.vn'), 'User-agent: *\nAllow: /\n\nSitemap: https://trendgi.io.vn/sitemap.xml\n');
+  });
+
+  it('builds home JSON-LD with Trend Gì? site name and square logo', () => {
+    const parsed = JSON.parse(homeJsonLd('https://trendgi.io.vn'));
+    const website = parsed['@graph'][0];
+    const org = parsed['@graph'][1];
+    assert.equal(website['@type'], 'WebSite');
+    assert.equal(website.name, 'Trend Gì?');
+    assert.ok(website.alternateName.includes('Trend Gì'));
+    assert.equal(website.url, 'https://trendgi.io.vn/');
+    assert.equal(org['@type'], 'Organization');
+    assert.equal(org.name, 'Trend Gì?');
+    assert.equal(org.logo.url, 'https://trendgi.io.vn/icon-512.png');
+    assert.equal(org.logo.width, 512);
   });
 
   it('escapes JSON-LD so a name cannot close the script tag', () => {

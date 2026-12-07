@@ -180,7 +180,19 @@ export function AppLayout() {
     <header className="topbar">
       <div className="brand-area">
         <button className="mobile-menu" aria-label={t('Open menu')} onClick={() => setMobile(true)}><Menu size={20}/></button>
-        <Link className="brand" to="/admin"><span className="brand-mark" aria-hidden="true"/>Trend Gì Admin</Link>
+        <Link className="brand" to="/admin">
+          <span className="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 64 64" fill="none">
+              <defs><linearGradient id="tg-admin-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#3b82f6"/><stop offset="100%" stopColor="#1d4ed8"/></linearGradient></defs>
+              <rect width="64" height="64" rx="16" fill="url(#tg-admin-bg)"/>
+              <path d="M13 44L26 31L35 39" stroke="#93c5fd" strokeWidth="7.2" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M35 39L49 20" stroke="#ffffff" strokeWidth="7.2" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M37 19H50V32" stroke="#ffffff" strokeWidth="6.8" strokeLinecap="round" strokeLinejoin="round"/>
+              <circle cx="13" cy="44" r="3.6" fill="#fbbf24"/>
+            </svg>
+          </span>
+          Trend Gì? Admin
+        </Link>
       </div>
       <div className="topbar-right">
         {mode === 'hybrid' && principal && <LiveIndicator/>}

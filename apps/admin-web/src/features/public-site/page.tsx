@@ -13,8 +13,14 @@ import { domainLabel } from '../analytics/domains';
 import { useT } from '../../lib/i18n';
 import './public-site.css';
 
-/** Address of the public site the admin links to. */
+/** Default address of the public site when runtime config does not override it. */
 export const PUBLIC_SITE_URL = 'https://trendgi.io.vn';
+
+/** Runtime public site origin injected via container env `PUBLIC_SITE_URL` (falls back to PUBLIC_SITE_URL). */
+export function publicSiteUrl(): string {
+  const configured = typeof window !== 'undefined' ? window.__DASHBOARD_CONFIG__?.publicSiteUrl?.trim() : '';
+  return (configured || PUBLIC_SITE_URL).replace(/\/+$/, '');
+}
 
 /** Tabs of the page: three topic tables, user feedback inbox, traffic stats, plus the rules form. */
 type Tab = PublicationView | 'feedback' | 'traffic' | 'rules';
@@ -37,7 +43,7 @@ export const reasonNames: Record<string, string> = {
 
 /** Public URL of a topic page. */
 export function publicTopicUrl(row: Pick<PublicationRow, 'slug' | 'short_id'>): string {
-  return `${PUBLIC_SITE_URL}/chu-de/${row.slug}-${row.short_id}`;
+  return `${publicSiteUrl()}/chu-de/${row.slug}-${row.short_id}`;
 }
 
 /** Rank and its change since the previous evaluation. */
@@ -359,7 +365,7 @@ export function PublicSitePage() {
     refetchInterval: 60_000,
   });
   const heading = <PageHeading title="Public site" description="Choose which topics appear on the public site Trend Gì. Topics follow the publishing rules; HIGH-risk and Drama topics wait here for review."
-    action={<a className="button ghost" href={PUBLIC_SITE_URL} target="_blank" rel="noreferrer">{t('Open public site')}<ExternalLink size={14}/></a>}/>;
+    action={<a className="button ghost" href={publicSiteUrl()} target="_blank" rel="noreferrer">{t('Open public site')}<ExternalLink size={14}/></a>}/>;
   if (!live) return <>{heading}<Notice>{t('Public site management works on live data only; switch to live data in System → Settings.')}</Notice></>;
   const counts = summary.data;
   const tabCount: Partial<Record<Tab, number>> = counts ? {

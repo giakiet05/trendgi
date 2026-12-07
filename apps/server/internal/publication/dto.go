@@ -102,6 +102,14 @@ type PublicZPoint struct {
 	Status string   `json:"status"`
 }
 
+// PublicStoryEvent is one dated development of a trend's story, excluding internal run metadata.
+type PublicStoryEvent struct {
+	Date        *string `json:"date"`
+	Text        string  `json:"text"`
+	Major       bool    `json:"major"`
+	FirstSeenAt string  `json:"first_seen_at"`
+}
+
 // PublicTimelineStep is one chronological development snapshot of a trend, excluding internal model metadata.
 type PublicTimelineStep struct {
 	At          string   `json:"at"`
@@ -189,6 +197,7 @@ type PublicTopic struct {
 	Keywords           []string             `json:"keywords"`
 	KeyEvents          []string             `json:"key_events"`
 	Timeline           []PublicTimelineStep `json:"timeline"`
+	StoryEvents        []PublicStoryEvent   `json:"story_events"`
 	Entities           []string             `json:"entities"`
 	SentimentBreakdown *PublicSentiment   `json:"sentiment_breakdown"`
 	LatestScore        *PublicTrendScore  `json:"latest_score"`

@@ -155,19 +155,19 @@ const pageHref = (num: number) => {
                   const present = sourceKeys.filter(src => (topic.sources[src] ?? 0) > 0);
                   const rankNum = (page!.page - 1) * 20 + idx + 1;
                   return <tr>
-                    <td class="muted num">{String(rankNum).padStart(2, '0')}</td>
-                    <td class="history-topic-cell">
+                    <td class="muted num lb-rank">{String(rankNum).padStart(2, '0')}</td>
+                    <td class="lb-topic-cell history-topic-cell">
                       <a class="lb-title" href={topicPath(topic)}>{topic.name}</a>
                       <div class="history-sources">
                         {present.map(src => <span class="dot" style={`background:${sourcePalette[src]}`} title={sourceLabelsVi[src]}></span>)}
                       </div>
                     </td>
-                    <td class="nowrap">{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
-                    <td class="nowrap">{topic.trend ? <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span> : <span class="badge neutral">Đã kết thúc</span>}</td>
-                    <td class="nowrap">{topic.sentiment ? <span class:list={['badge', sentimentTones[topic.sentiment] ?? 'neutral']}>{sentimentLabels[topic.sentiment] ?? topic.sentiment}</span> : <span class="muted">—</span>}</td>
-                    <td class="nowrap">{topic.risk ? <span class:list={['badge', riskTones[topic.risk] ?? 'neutral']}>{riskLabels[topic.risk] ?? topic.risk}</span> : <span class="muted">—</span>}</td>
-                    <td class="num nowrap"><strong>{topic.score != null ? Math.round(topic.score) : '—'}</strong></td>
-                    <td class="num nowrap">
+                    <td class="nowrap lb-badge-cell">{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
+                    <td class="nowrap lb-badge-cell">{topic.trend ? <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span> : <span class="badge neutral">Đã kết thúc</span>}</td>
+                    <td class="nowrap lb-badge-cell">{topic.sentiment ? <span class:list={['badge', sentimentTones[topic.sentiment] ?? 'neutral']}>{sentimentLabels[topic.sentiment] ?? topic.sentiment}</span> : <span class="muted">—</span>}</td>
+                    <td class="nowrap lb-badge-cell">{topic.risk ? <span class:list={['badge', riskTones[topic.risk] ?? 'neutral']}>{riskLabels[topic.risk] ?? topic.risk}</span> : <span class="muted">—</span>}</td>
+                    <td class="num nowrap lb-stat-cell" data-label="Điểm"><strong>{topic.score != null ? Math.round(topic.score) : '—'}</strong></td>
+                    <td class="num nowrap lb-stat-cell" data-label="Tương tác">
                       {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
                         <span class="lb-eng">
                           <strong>{formatCompact(eng.interactions_total)}</strong>
@@ -175,8 +175,8 @@ const pageHref = (num: number) => {
                         </span>
                       ) : <span class="muted">—</span>}
                     </td>
-                    <td class="num nowrap">{formatCompact(topic.items)}</td>
-                    <td class="num muted nowrap">{formatShort(topic.last_seen_at)}</td>
+                    <td class="num nowrap lb-stat-cell" data-label="Bài viết">{formatCompact(topic.items)}</td>
+                    <td class="num muted nowrap lb-stat-cell" data-label="Cập nhật">{formatShort(topic.last_seen_at)}</td>
                   </tr>;
                 })}
               </tbody>
