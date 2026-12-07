@@ -48,6 +48,12 @@ class ScraperSettings:
     no_progress_checks: int = 3
     target_delay_min_seconds: float = 2
     target_delay_max_seconds: float = 5
+    keyword_delay_min_seconds: float = 8
+    keyword_delay_max_seconds: float = 15
+    batch_cooldown_every: int = 20
+    batch_cooldown_min_seconds: float = 45
+    batch_cooldown_max_seconds: float = 90
+    interleave_keywords: bool = True
     permalink_delay_min_seconds: float = 1.5
     permalink_delay_max_seconds: float = 3
     auth_mode: AuthMode = "logged_out"
@@ -163,6 +169,9 @@ _NUMERIC = (
     ("scroll_delta_min", "900", 1, True), ("scroll_delta_max", "1500", 1, True),
     ("max_scrolls", "60", 0, True), ("no_progress_checks", "3", 1, True),
     ("target_delay_min_seconds", "2", 0, False), ("target_delay_max_seconds", "5", 0, False),
+    ("keyword_delay_min_seconds", "8", 0, False), ("keyword_delay_max_seconds", "15", 0, False),
+    ("batch_cooldown_every", "20", 0, True),
+    ("batch_cooldown_min_seconds", "45", 0, False), ("batch_cooldown_max_seconds", "90", 0, False),
     ("permalink_delay_min_seconds", "1.5", 0, False), ("permalink_delay_max_seconds", "3", 0, False),
     ("search_pages", "2", 1, True), ("login_timeout_seconds", "900", 1, False),
 )
@@ -171,6 +180,8 @@ _RANGES = (
     ("scroll_wait_min_seconds", "scroll_wait_max_seconds"),
     ("scroll_delta_min", "scroll_delta_max"),
     ("target_delay_min_seconds", "target_delay_max_seconds"),
+    ("keyword_delay_min_seconds", "keyword_delay_max_seconds"),
+    ("batch_cooldown_min_seconds", "batch_cooldown_max_seconds"),
     ("permalink_delay_min_seconds", "permalink_delay_max_seconds"),
 )
 
@@ -222,6 +233,7 @@ def load_settings() -> ScraperSettings:
         keywords_path=Path(os.getenv("FACEBOOK_KEYWORDS_PATH", "/app/config/keywords.json")),
         headless=_boolean("FACEBOOK_HEADLESS", False),
         disable_gpu=_boolean("FACEBOOK_DISABLE_GPU", False),
+        interleave_keywords=_boolean("FACEBOOK_INTERLEAVE_KEYWORDS", True),
         browser_channel=browser_channel, timezone_id=timezone_id,
         auth_mode=auth_mode, keyword_search=keyword_search,
         search_freshness=freshness, search_region=region, author_hash_salt=salt,

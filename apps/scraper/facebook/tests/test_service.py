@@ -24,7 +24,11 @@ from scraper_shared.api.commands import (
 )
 from trend_contracts import HealthStatus
 
-SETTINGS = ScraperSettings(target_delay_min_seconds=0, target_delay_max_seconds=0)
+SETTINGS = ScraperSettings(
+    target_delay_min_seconds=0, target_delay_max_seconds=0,
+    keyword_delay_min_seconds=0, keyword_delay_max_seconds=0,
+    batch_cooldown_every=0,
+)
 LOGGER = logging.getLogger("test.facebook")
 LOGGER.addHandler(logging.NullHandler())
 LOGGER.propagate = False
@@ -314,6 +318,41 @@ class ServiceTests(unittest.TestCase):
         service.start()
         service.close()
         self.assertTrue(self.runtime.started and self.runtime.closed)
+
+    def test_interleave_keyword_delay_and_batch_cooldown(self) -> None:
+        """Large polls interleave keywords across seeds, apply keyword pacing, and pause on batch cooldowns."""
+
+        waits: list[float] = []
+
+        class RecordingPage(FakePage):
+            def wait_for_timeout(self, milliseconds: float) -> None:
+                waits.append(milliseconds / 1000.0)
+
+        class RecordingRuntime(FakeRuntime):
+            def run(self, budget, operation):
+                return operation(RecordingPage())
+
+        seeds = {f"seed{i}": f"seed{i}" for i in range(1, 7)}
+        keywords = {"keyword:k1": "k1", "keyword:k2": "k2"}
+        paced = ScraperSettings(
+            target_delay_min_seconds=2, target_delay_max_seconds=2,
+            keyword_delay_min_seconds=10, keyword_delay_max_seconds=10,
+            batch_cooldown_every=4, batch_cooldown_min_seconds=50, batch_cooldown_max_seconds=50,
+            interleave_keywords=True,
+        )
+        publisher = FakePublisher()
+        service = FacebookScraperService(
+            paced, seeds, publisher, LOGGER, browser_runtime=RecordingRuntime(),
+            sampler=lambda a, b: a, keywords=keywords,
+        )
+        order: list[str] = []
+        with mock.patch("facebook_scraper.service.collect_page", side_effect=lambda p, n, *a, **k: (order.append(n), [])[1]), \
+                mock.patch("facebook_scraper.service.collect_keyword", side_effect=lambda p, q, *a, **k: (order.append(f"keyword:{q}"), [])[1]):
+            service.run_poll()
+        # 6 seeds + 2 keywords -> step=3: seed1, seed2, seed3, keyword:k1, seed4, seed5, seed6, keyword:k2
+        self.assertEqual(order, ["seed1", "seed2", "seed3", "keyword:k1", "seed4", "seed5", "seed6", "keyword:k2"])
+        # Waits before index 1..7: idx1=2, idx2=2, idx3(kw)=10, idx4(batch cooldown)=50, idx5=2, idx6=2, idx7(kw)=10
+        self.assertEqual(waits, [2.0, 2.0, 10.0, 50.0, 2.0, 2.0, 10.0])
 
 
 if __name__ == "__main__":
