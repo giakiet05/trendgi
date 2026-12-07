@@ -115,11 +115,11 @@ const clientMetrics = allEntries.map(e => ({
                   const hidden = !match || visibleIndex > 10;
                   return <tr data-domain={item.domain ?? ''} hidden={hidden}>
                     <td class="muted num lb-rank">{String(visibleIndex || idx + 1).padStart(2, '0')}</td>
-                    <td><a class="lb-title" href={topicPath(item)}>{item.name}</a></td>
-                    <td>{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
-                    <td>{item.trend ? <span class:list={['badge', statusTones[item.trend.status] ?? 'neutral']}>{statusLabels[item.trend.status] ?? item.trend.status}</span> : <span class="muted">—</span>}</td>
-                    <td class="num"><strong>{item.score != null ? Math.round(item.score) : '—'}</strong></td>
-                    <td class="num">
+                    <td class="lb-topic-cell"><a class="lb-title" href={topicPath(item)}>{item.name}</a></td>
+                    <td class="lb-badge-cell">{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
+                    <td class="lb-badge-cell">{item.trend ? <span class:list={['badge', statusTones[item.trend.status] ?? 'neutral']}>{statusLabels[item.trend.status] ?? item.trend.status}</span> : <span class="muted">—</span>}</td>
+                    <td class="num lb-stat-cell" data-label="Điểm"><strong>{item.score != null ? Math.round(item.score) : '—'}</strong></td>
+                    <td class="num lb-stat-cell" data-label="Tương tác">
                       {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
                         <span class="lb-eng">
                           <strong>{formatCompact(eng.interactions_total)}</strong>
@@ -127,7 +127,7 @@ const clientMetrics = allEntries.map(e => ({
                         </span>
                       ) : <span class="muted">—</span>}
                     </td>
-                    <td class="num">{formatCompact(item.items)}</td>
+                    <td class="num lb-stat-cell" data-label="Bài viết">{formatCompact(item.items)}</td>
                   </tr>;
                 })}
               </tbody>

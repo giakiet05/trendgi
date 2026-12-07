@@ -341,11 +341,19 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 		keywords = []string{}
 	}
 	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), Keywords: keywords, KeyEvents: e.topic.KeyPoints,
-		Timeline: []PublicTimelineStep{}, Entities: []string{}, Recommendations: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Daily: []PublicDailyCount{},
+		Timeline: []PublicTimelineStep{}, StoryEvents: []PublicStoryEvent{}, Entities: []string{}, Recommendations: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Daily: []PublicDailyCount{},
 		ZSeries: []PublicZPoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: s.related(snap, e)}
 	if e.latest != nil {
 		if len(e.latest.KeyEvents) > 0 {
 			page.KeyEvents = e.latest.KeyEvents
+		}
+		for _, ev := range e.latest.StoryEvents {
+			page.StoryEvents = append(page.StoryEvents, PublicStoryEvent{
+				Date:        ev.Date,
+				Text:        ev.Text,
+				Major:       ev.Major,
+				FirstSeenAt: timeText(ev.FirstSeenAt),
+			})
 		}
 		page.SentimentBreakdown = e.latest.Sentiment
 		page.LatestScore = e.latest.LatestScore

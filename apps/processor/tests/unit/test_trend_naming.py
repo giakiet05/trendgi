@@ -105,13 +105,13 @@ class MergeStoryEventsTests(unittest.TestCase):
     """Story events are appended across analyses, never rewritten."""
 
     FIRST = {"description_status": "OK", "on_story": None,
-             "new_events": [{"date": "2026-11-02", "text": "ECCO thông báo giải thể nhà máy Bàu Bàng."}]}
+             "new_events": [{"date": "2026-11-02", "text": "ECCO thông báo giải thể nhà máy Bàu Bàng.", "major": True}]}
 
     def test_first_analysis_records_its_events(self) -> None:
         """Events of the first analysis are stored with the run and time they were first seen."""
 
         merged = merge_story_events(None, self.FIRST, run_id="run-1", evaluated_at=T1)
-        self.assertEqual(merged, [{"date": "2026-11-02", "text": "ECCO thông báo giải thể nhà máy Bàu Bàng.",
+        self.assertEqual(merged, [{"date": "2026-11-02", "text": "ECCO thông báo giải thể nhà máy Bàu Bàng.", "major": True,
                                    "first_seen_run_id": "run-1", "first_seen_at": T1}])
 
     def test_later_analysis_appends_only_unknown_events(self) -> None:

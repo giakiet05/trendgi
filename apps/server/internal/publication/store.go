@@ -271,6 +271,12 @@ type storedTrend struct {
 		Recommendations []string         `bson:"recommendations"`
 	} `bson:"analysis"`
 	LatestScore *PublicTrendScore `bson:"latest_score"`
+	StoryEvents []struct {
+		Date        *string   `bson:"date"`
+		Text        string    `bson:"text"`
+		Major       bool      `bson:"major"`
+		FirstSeenAt time.Time `bson:"first_seen_at"`
+	} `bson:"story_events"`
 	Dynamics    *struct {
 		EvaluatedAt      time.Time          `bson:"evaluated_at"`
 		WindowHours      int64              `bson:"window_hours"`
@@ -298,7 +304,7 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 	cursor, err := s.database.Collection(trendsCollection).Find(ctx, bson.M{"namespace": namespaceScope(ctx), "topic_id": bson.M{"$in": topicIDs}},
 		options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}).SetProjection(bson.M{
 			"topic_id": 1, "status": 1, "created_at": 1, "updated_at": 1, "waves": 1, "evidence_document_ids": 1, "dismissed_by": 1,
-			"label.value": 1, "latest_score": 1, "dynamics": 1,
+			"label.value": 1, "latest_score": 1, "dynamics": 1, "story_events": 1,
 			"analysis.summary": 1, "analysis.development": 1, "analysis.key_events": 1, "analysis.entities": 1,
 			"analysis.sentiment_choice": 1, "analysis.sentiment": 1, "analysis.risk": 1,
 			"analysis.guidance": 1, "analysis.recommendations": 1}))
@@ -315,6 +321,11 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 			EvidenceIDs: trend.EvidenceIDs, LatestScore: trend.LatestScore, Dismissed: trend.DismissedBy != nil, FalseAlarm: trend.Label != nil && trend.Label.Value == "FALSE_ALARM"}
 		for _, wave := range trend.Waves {
 			record.Waves = append(record.Waves, WaveRecord{Wave: wave.Wave, StartedAt: wave.StartedAt, PeakAt: wave.PeakAt})
+		}
+		for _, ev := range trend.StoryEvents {
+			if text := strings.TrimSpace(ev.Text); text != "" {
+				record.StoryEvents = append(record.StoryEvents, StoryEventRecord{Date: ev.Date, Text: text, Major: ev.Major, FirstSeenAt: ev.FirstSeenAt})
+			}
 		}
 		if trend.Analysis != nil {
 			a := trend.Analysis

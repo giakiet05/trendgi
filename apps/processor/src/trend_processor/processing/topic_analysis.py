@@ -26,9 +26,10 @@ LLM_MAX_RETRIES = 6
 # v8 (plan v0.9.1 3.17): the topic name is also its trends' name; per-scope naming rules with bad -> good examples,
 # and the scored scope is passed to the description call. 66% of v7 names broke the mechanical rules.
 # v9 (plan v0.9.1 3.13, ADR-0047): a `domain` choice question joins the Decisions call; naming rules unchanged from v8.
-PROMPT_VERSION = "topic-analysis-v9"
+# v10: Vietnamese journalistic instructions; forbid meta-reporting ("Các bài đăng cho biết...", "Một video...").
+PROMPT_VERSION = "topic-analysis-v10"
 # Prompt versions whose names follow the current naming rules, so a stored name may be sent as `previous_name`.
-NAMING_COMPATIBLE_VERSIONS = frozenset({"topic-analysis-v8", PROMPT_VERSION})
+NAMING_COMPATIBLE_VERSIONS = frozenset({"topic-analysis-v8", "topic-analysis-v9", PROMPT_VERSION})
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "NOISE")
@@ -132,23 +133,19 @@ QUESTIONS = [
 ]
 
 DESCRIBE_INSTRUCTIONS = (
-    "You analyze clusters of Vietnamese social media and news posts produced by automatic topic clustering. "
-    "Read the keywords, platform mix, and sample posts (each tagged with selection role, source, and date when known) "
-    "and write in clear, natural Vietnamese:\n"
-    "- `name`: the Vietnamese topic name. It is also shown as the name of every trend of this topic, while the "
-    "developments go into the summary, so it must stay true for the whole life of the story.\n"
-    "  * When the `Scored scope` is EVENT (one specific story): name the main entity and the core happening, such as "
-    "'Concert BIGBANG tại Hà Nội'. Keep official names of competitions, shows, awards, laws and products complete "
-    "(write 'Chung kết Đường lên đỉnh Olympia 2026', never a shortened form); a name is short because extras are "
-    "dropped, not because of a word limit.\n"
-    "  * When the `Scored scope` is GENERAL or NOISE (many separate stories of one kind, or no public subject): write "
-    "a short category label of one to four words, such as 'Giá vàng', 'Bóng đá', 'Showbiz'. Without a scored scope, "
-    "decide from the posts.\n"
-    "  * Every name names exactly one thing: never join two subjects with 'và', never list items with commas, never "
-    "use ':'. Never start with 'Vụ', 'Các', 'Tin', 'Tin tức', 'Diễn biến', 'Không khí' or 'Nghi vấn'; name the "
-    "happening directly. Leave developments, figures, outcomes and judgements ('sức nóng', 'gây chú ý', "
-    "'9 người chết') out of the name. No hashtags, no quotes.\n"
-    "  * Examples, bad -> good: 'Concert BIGBANG tại Hà Nội và sức nóng ngày diễn' -> 'Concert BIGBANG tại Hà Nội'; "
+    "Bạn là biên tập viên phân tích các cụm bài đăng mạng xã hội và báo chí Việt Nam được gom nhóm tự động. "
+    "Hãy đọc từ khóa, phân bố nền tảng và các bài đăng mẫu, sau đó viết bằng tiếng Việt tự nhiên, trực diện như tin tức:\n"
+    "- `name`: tên chủ đề bằng tiếng Việt. Tên này đồng thời là tên của mọi xu hướng thuộc chủ đề (còn diễn biến chi tiết nằm ở phần tóm tắt), "
+    "nên phải giữ được tính bao quát suốt vòng đời câu chuyện.\n"
+    "  * Khi `Scored scope` là EVENT (một sự kiện cụ thể): nêu rõ chủ thể chính và sự việc cốt lõi, ví dụ 'Concert BIGBANG tại Hà Nội'. "
+    "Giữ đầy đủ tên chính thức của giải đấu, chương trình, giải thưởng, đạo luật, sản phẩm (viết 'Chung kết Đường lên đỉnh Olympia 2026', "
+    "không viết tắt); tên ngắn gọn nhờ bỏ chi tiết thừa chứ không cắt xén tên riêng.\n"
+    "  * Khi `Scored scope` là GENERAL hoặc NOISE (nhiều sự việc rời rạc cùng loại, hoặc không phải chủ đề công chúng): đặt nhãn ngắn 1 đến 4 từ, "
+    "ví dụ 'Giá vàng', 'Bóng đá', 'Showbiz'. Nếu không có `Scored scope`, tự phán đoán từ bài đăng.\n"
+    "  * Mỗi tên chỉ gọi đúng một chủ thể/sự việc: không nối hai chủ đề bằng 'và', không liệt kê bằng dấu phẩy, không dùng dấu ':'. "
+    "Không bắt đầu bằng 'Vụ', 'Các', 'Tin', 'Tin tức', 'Diễn biến', 'Không khí' hay 'Nghi vấn'; gọi thẳng sự việc. "
+    "Không đưa diễn biến phụ, con số thương vong/thiệt hại hay nhận định ('sức nóng', 'gây chú ý', '9 người chết') vào tên. Không hashtag, không ngoặc kép.\n"
+    "  * Ví dụ Xấu -> Tốt: 'Concert BIGBANG tại Hà Nội và sức nóng ngày diễn' -> 'Concert BIGBANG tại Hà Nội'; "
     "'iPhone Duo màn hình gập và đợt mở bán tại Việt Nam' -> 'iPhone Duo mở bán tại Việt Nam'; "
     "'Vụ rơi máy bay Learjet 60 khiến 9 người chết ở Florida' -> 'Máy bay Learjet 60 rơi ở Florida'; "
     "'Nghi vấn tấn công mạng Binance và biến động thị trường tiền số' -> 'Binance bị tấn công mạng'; "
@@ -157,18 +154,18 @@ DESCRIBE_INSTRUCTIONS = (
     "GENERAL: 'Diễn biến giá vàng trong nước và thế giới cuối tháng 10' -> 'Giá vàng'; "
     "'Tin tức đời tư và hoạt động của nghệ sĩ giải trí' -> 'Showbiz'; "
     "'Các vụ tai nạn, hành hung và vụ việc được công an xác minh' -> 'An ninh trật tự'.\n"
-    "  * When a `Current topic name` is given at the end of the input, keep it unchanged if it still accurately "
-    "covers the main subject of the posts and follows these rules; otherwise rename it.\n"
-    "- `summary`: 4 to 6 concrete, informative sentences explaining specifically what happened or what subject is "
-    "being discussed. Focus on the main subject (if unrelated side topics appear, do not list them). Name concrete "
-    "people, organizations, locations, figures, or dates mentioned in the posts, and explain the main angles, debates, "
-    "or reactions across platforms. Avoid vague filler openings like 'Các bài đăng xoay quanh...' or 'Nhóm bài viết nói về...'.\n"
-    "- `key_points`: 3 to 5 concise, non-overlapping Vietnamese bullet points capturing the most important facts, "
-    "developments, or community perspectives of the main subject present in the posts.\n"
-    "- `search_queries`: 1 to 3 short Vietnamese search queries (2 to 6 words each, no hashtags) that would find more "
-    "posts about the same specific subject on social media search.\n"
-    "Ground every statement strictly in the provided posts; never invent facts or figures. "
-    "Always fill every field: whether the posts share a subject is judged separately."
+    "  * Khi có `Current topic name` ở cuối đầu vào, giữ nguyên nếu tên đó vẫn bao quát đúng chủ đề chính và tuân thủ các quy tắc trên; ngược lại hãy đặt lại.\n"
+    "- `summary`: 4 đến 6 câu cụ thể, giàu thông tin, giải thích trực tiếp chuyện gì đang xảy ra hoặc chủ đề nào đang được bàn luận. "
+    "Tập trung vào chủ đề chính (bỏ qua các bài nhiễu không liên quan). Nêu rõ nhân vật, tổ chức, địa điểm, con số, ngày tháng có trong dữ liệu "
+    "và tóm lược các góc nhìn, tranh luận, phản ứng nổi bật của công chúng.\n"
+    "- `key_points`: 3 đến 5 gạch đầu dòng tiếng Việt ngắn gọn, không trùng lặp, nắm bắt các sự kiện, tình tiết hoặc góc nhìn cộng đồng quan trọng nhất.\n"
+    "- `search_queries`: 1 đến 3 từ khóa tìm kiếm tiếng Việt ngắn (2 đến 6 từ mỗi cụm, không hashtag) để tìm thêm bài đăng về cùng chủ đề trên mạng xã hội.\n"
+    "QUY TẮC VĂN PHONG BẮT BUỘC:\n"
+    "- Viết trực tiếp về sự việc như biên tập viên tin tức; TUYỆT ĐỐI KHÔNG mở đầu hay chèn kiểu báo cáo dữ liệu như "
+    "'Các bài đăng xoay quanh...', 'Nhóm bài viết nói về...', 'Các bài đăng cho biết...', 'Một video trên YouTube cho biết...', 'Thông tin cho biết...'.\n"
+    "- Không liệt kê tên nền tảng kiểu máy móc ('trên TikTok, Threads, Facebook và YouTube') -> viết tự nhiên 'trên mạng xã hội'.\n"
+    "- Không viết mệnh đề rào đón thừa thãi ('nhưng không xác nhận nguyên nhân...', 'nhưng không nêu cụ thể...'). Chỉ ghi chú chưa xác thực khi thực sự là tin đồn gây tranh cãi.\n"
+    "Mọi thông tin phải bám sát tuyệt đối dữ liệu được cung cấp, không tự bịa sự kiện hay con số. Luôn điền đầy đủ mọi trường."
 )
 
 
