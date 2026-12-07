@@ -282,6 +282,9 @@ class JobManager:
             if handler is not None:
                 logging.getLogger("trend_processor").removeHandler(handler)
                 handler.close()
+            from trend_processor.spark import release_process_memory
+
+            release_process_memory()
 
     def _attach_run_log(self, command: JobCommand) -> logging.Handler | None:
         """Attach the job's run log handler to the processor logger tree.
