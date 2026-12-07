@@ -36,7 +36,11 @@ img, svg { max-width: 100%; }
   transition: border-color 150ms ease, color 150ms ease;
 }
 .feedback-trigger:hover { border-color: var(--primary); color: var(--primary); }
-@media (max-width: 640px) { .nav { order: 3; flex-basis: 100%; padding-bottom: 6px; } }
+@media (max-width: 640px) {
+  .site-header .wrap { padding-top: 16px; padding-bottom: 10px; row-gap: 8px; }
+  .nav { order: 3; flex-basis: 100%; }
+  .nav a { padding: 7px 10px; }
+}
 
 /* Headings */
 .hero { padding-top: 28px; padding-bottom: 8px; }
