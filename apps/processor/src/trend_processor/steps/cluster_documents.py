@@ -12,6 +12,11 @@ from trend_processor.config import Settings
 from trend_processor.processing.cluster_map import persist_cluster_map
 from trend_processor.processing.clustering import Cluster, Reducer, cluster_documents
 from trend_processor.processing.embedding import identity_of, to_binary
+from trend_processor.processing.spark_clustering.pipeline import (
+    should_use_spark_clustering,
+    spark_cluster_documents,
+)
+from trend_processor.spark import SparkProvider
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
 from trend_processor.storage.mongo import connect
@@ -66,16 +71,23 @@ class ClusterDocumentsStep:
     Clusters are run-scoped; MATCH_TOPICS turns them into long-lived topics.
     """
 
-    def __init__(self, settings: Settings, reducer: Reducer | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        reducer: Reducer | None = None,
+        spark: SparkProvider | None = None,
+    ) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
             reducer: Replaces the UMAP reduction; experiments inject a cached one.
+            spark: Shared Spark provider used when distributed `valley_carve` clustering is active.
         """
 
         self._settings = settings
         self._reducer = reducer
+        self._spark = spark
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Cluster documents that no filter excluded.
@@ -121,8 +133,31 @@ class ClusterDocumentsStep:
             ages = [(evaluated_at - (document.published_at if document.published_at.tzinfo else
                                      document.published_at.replace(tzinfo=timezone.utc))).total_seconds() / 3600
                     for document in documents]
-            result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer, on_phase,
-                                       tokens=[document.keyword_tokens for document in documents], ages_hours=ages)
+            use_spark = self._spark is not None and should_use_spark_clustering(
+                engine=self._settings.clustering_engine,
+                spark_master=self._settings.spark_master,
+                n_docs=len(documents),
+                min_docs=self._settings.spark_clustering_min_docs,
+                clustering_method=params.clustering_method,
+            )
+            if use_spark and self._spark is not None:
+                logger.info(
+                    "dispatching clustering to spark",
+                    extra={**log, "documents": len(documents), "engine": self._settings.clustering_engine,
+                           "spark_master": self._settings.spark_master},
+                )
+                with self._spark.job(context.job_id) as session:
+                    result = spark_cluster_documents(
+                        session,
+                        [document.text for document in documents],
+                        embeddings,
+                        params,
+                        tokens=[document.keyword_tokens for document in documents],
+                        on_phase=on_phase,
+                    )
+            else:
+                result = cluster_documents([document.text for document in documents], embeddings, params, self._reducer, on_phase,
+                                           tokens=[document.keyword_tokens for document in documents], ages_hours=ages)
             context.checkpoint()
             labels = {document.id: label for document, label in zip(documents, result.labels, strict=True)}
             # The encoder travels with each centroid, so lab replays never compare centroids of different models.

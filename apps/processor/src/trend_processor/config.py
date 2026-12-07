@@ -314,6 +314,8 @@ class Settings:
     llm: LLMSettings | None = None
     ocr: OcrSettings | None = None
     media: MediaSettings | None = None
+    clustering_engine: str = "auto"
+    spark_clustering_min_docs: int = 5000
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -356,6 +358,11 @@ class Settings:
             llm=LLMSettings.from_env(env),
             ocr=OcrSettings.from_env(env),
             media=MediaSettings.from_env(env),
+            clustering_engine=_clustering_engine(env.get("PROCESSOR_CLUSTERING_ENGINE", "auto")),
+            spark_clustering_min_docs=_non_negative_int(
+                env.get("PROCESSOR_SPARK_CLUSTERING_MIN_DOCS", "5000"),
+                "PROCESSOR_SPARK_CLUSTERING_MIN_DOCS",
+            ),
         )
 
 
@@ -408,6 +415,27 @@ def _positive_int(value: str, name: str) -> int:
     if number < 1:
         raise ValueError(f"{name} must be a positive integer")
     return number
+
+
+def _non_negative_int(value: str, name: str) -> int:
+    """Parse a non-negative integer setting or raise ValueError naming the variable."""
+
+    try:
+        number = int(value)
+    except ValueError as error:
+        raise ValueError(f"{name} must be a non-negative integer") from error
+    if number < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+    return number
+
+
+def _clustering_engine(value: str) -> str:
+    """Parse `PROCESSOR_CLUSTERING_ENGINE` (`auto`, `spark`, or `local`)."""
+
+    engine = value.strip().lower() or "auto"
+    if engine not in ("auto", "spark", "local"):
+        raise ValueError("PROCESSOR_CLUSTERING_ENGINE must be auto, spark, or local")
+    return engine
 
 
 def _flag(value: str, name: str) -> bool:

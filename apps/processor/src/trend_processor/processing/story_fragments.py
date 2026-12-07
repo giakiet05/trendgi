@@ -41,24 +41,28 @@ def _sparse_unit(vector: sparse.csr_matrix) -> sparse.csr_matrix:
 
 def merge_repeated_story_fragments(
     labels: Sequence[int] | np.ndarray,
-    features: RunFeatures,
+    features: RunFeatures | None,
     texts: Sequence[str],
     *,
     min_emb: float = 0.79,
     min_lex: float = 0.25,
     min_duplicate_share: float = 0.50,
+    precomputed_cluster_sums: tuple[np.ndarray, sparse.csr_matrix] | None = None,
 ) -> np.ndarray:
     """Join copied fragments to larger related clusters using frozen original anchors.
 
     Args:
         labels: Cluster label per input document; negative labels remain outliers.
-        features: Centered embeddings and sparse TF-IDF in the same document order.
+        features: Centered embeddings and sparse TF-IDF in the same document order; may be None
+            when `precomputed_cluster_sums` is provided.
         texts: Original analysis text per document.
         min_emb: Minimum centered embedding centroid cosine against an anchor.
         min_lex: Minimum lexical centroid cosine against that same anchor.
         min_duplicate_share: Required excess-copy count divided by the original
             fragment size. Only nonempty NFC/casefold/whitespace-normalized texts
             supply duplicate evidence; missing text still counts in the denominator.
+        precomputed_cluster_sums: Optional `(emb_sums, lexical_sums_csr)` aligned with sorted
+            non-negative unique `cluster_ids` (used by Spark path to avoid collecting full matrices).
 
     Returns:
         A new label array preserving every document and mapping qualifying copied
@@ -74,18 +78,29 @@ def merge_repeated_story_fragments(
     if not 0.0 < min_duplicate_share <= 1.0:
         raise ValueError("duplicate share must be greater than zero and at most one")
     result = np.asarray(labels, dtype=int).copy()
-    if (result.ndim != 1 or len(texts) != len(result)
-            or features.emb_centered.shape[0] != len(result) or features.tfidf.shape[0] != len(result)):
+    if result.ndim != 1 or len(texts) != len(result):
         raise ValueError("labels, features and texts must contain the same documents")
+    if precomputed_cluster_sums is None:
+        if features is None:
+            raise ValueError("either features or precomputed_cluster_sums must be provided")
+        if features.emb_centered.shape[0] != len(result) or features.tfidf.shape[0] != len(result):
+            raise ValueError("labels, features and texts must contain the same documents")
     cluster_ids = sorted(int(label) for label in np.unique(result) if label >= 0)
     if len(cluster_ids) < 2:
         return result
 
     groups = [np.flatnonzero(result == label) for label in cluster_ids]
     order = sorted(range(len(groups)), key=lambda index: (-len(groups[index]), cluster_ids[index]))
-    emb_sums = np.stack([features.emb_centered[group].sum(axis=0, dtype=np.float64) for group in groups])
+    if precomputed_cluster_sums is not None:
+        emb_sums = np.asarray(precomputed_cluster_sums[0], dtype=np.float64)
+        lex_mat = precomputed_cluster_sums[1].tocsr()
+        lexical_sums = [lex_mat.getrow(i) for i in range(len(groups))]
+    elif features is not None:
+        emb_sums = np.stack([features.emb_centered[group].sum(axis=0, dtype=np.float64) for group in groups])
+        lexical_sums = [sparse.csr_matrix(features.tfidf[group].sum(axis=0)) for group in groups]
+    else:
+        raise ValueError("either features or precomputed_cluster_sums must be provided")
     centers = np.stack([_unit(vector) for vector in emb_sums])
-    lexical_sums = [sparse.csr_matrix(features.tfidf[group].sum(axis=0)) for group in groups]
     lexical_centers = [_sparse_unit(vector) for vector in lexical_sums]
     anchors: list[int] = []
     parents = np.arange(len(groups))
