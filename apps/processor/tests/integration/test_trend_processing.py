@@ -293,7 +293,10 @@ class ProcessingIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(gold_trend["z"], 6.0)
         # The TrendScore and its components are stored on the trend and each observation (plan v0.8 3.5).
         self.assertTrue(0 < gold_trend["latest_score"]["score"] <= 100)
-        self.assertEqual(set(gold_trend["latest_score"]), {"score", "burst", "velocity", "spread", "coverage", "engagement"})
+        self.assertEqual(set(gold_trend["latest_score"]),
+                         {"score", "burst", "velocity", "spread", "coverage", "engagement", "weights"})
+        self.assertEqual(gold_trend["latest_score"]["weights"],
+                         {"burst": 0.4, "velocity": 0.3, "spread": 0.3, "coverage": None, "engagement": None})
         gold_trend_obs = self.db[TREND_OBSERVATIONS].find_one({"trend_id": gold_trend["_id"], "run_id": first})
         self.assertEqual(gold_trend_obs["detection"]["decision"], "TRUE")
         self.assertEqual(gold_trend_obs["score"], gold_trend["latest_score"]["score"])
