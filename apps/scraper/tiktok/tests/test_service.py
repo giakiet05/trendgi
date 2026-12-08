@@ -355,3 +355,25 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(PollExecutionError):
             self.service.run_poll(["vtv24news"])
         self.assertEqual(self.publisher.health, [])
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    @patch("tiktok_scraper.service.collect_profile")
+    def test_quiet_profiles_all_older_than_cutoff_complete_without_blocking_keywords(
+        self, profile: MagicMock, keyword: MagicMock,
+    ) -> None:
+        """Empty returns from collector (all videos older than cutoff) count as COMPLETE and do not trip search block."""
+
+        profile.return_value = []
+        keyword.return_value = [self.event]
+        service = TikTokScraperService(
+            make_settings(pacing_enabled=False, empty_target_threshold=3),
+            {"p1": {"name": "p1"}, "p2": {"name": "p2"}, "p3": {"name": "p3"}},
+            self.publisher,
+            logging.getLogger("test.tiktok.quiet"),
+            browser_runtime=self.service._browser_runtime,
+            keywords={"keyword:giá vàng": "giá vàng"},
+        )
+        result = service.run_poll()
+        self.assertEqual((result.targets_requested, result.targets_failed, result.items_published), (4, 0, 1))
+        self.assertEqual(result.status, "HEALTHY")
+        keyword.assert_called_once()

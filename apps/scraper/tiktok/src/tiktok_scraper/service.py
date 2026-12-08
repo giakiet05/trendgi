@@ -322,9 +322,8 @@ class TikTokScraperService:
                         raise
                     entry["attempts"][-1].update(finished_at=utc_now(), error_code=error.code if error else None,
                                                    item_count=len(seen))
-                    if error is None and not seen:
-                        error = TargetUnavailableError("TikTok target returned no observed items")
-                        entry["attempts"][-1]["error_code"] = error.code
+                    # collector._collect raises TargetUnavailableError when TikTok exposes no parseable data;
+                    # an empty return with error=None means valid videos were observed and all were older than cutoff.
                     entry["state"] = "COMPLETE" if error is None else "PARTIAL" if seen else (
                         "EMPTY_UNVERIFIED" if error.code == "EMPTY_RESULTS_OBSERVED" else "FAILED")
                     save_report()
