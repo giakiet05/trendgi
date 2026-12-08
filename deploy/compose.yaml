@@ -219,19 +219,6 @@ x-processing-environment: &processing-environment
   PIPELINE_INGEST_TIMEZONE: "Asia/Ho_Chi_Minh"
 
 services:
-  # Reconstructible API data only; no public port, durable state or worker cache ownership.
-  api-cache:
-    image: redis:8-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
-    mem_limit: 192m
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 2s
-      retries: 3
-    networks: [backend]
-
   # Listed before server-bootstrap, which runs the same image: CI names the build after the first.
   server:
     image: ghcr.io/giakiet05/thesis-server:${TAG:-main}
@@ -247,7 +234,7 @@ services:
       APP_VERSION: ${TAG:-main}
       MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user (deploy/scripts/provision-server.js) and set SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
-      API_CACHE_REDIS_URL: ${API_CACHE_REDIS_URL:-redis://api-cache:6379/0}
+      API_CACHE_REDIS_URL: ${API_CACHE_REDIS_URL:-}
       MONGODB_CONNECT_TIMEOUT: 10s
       MONGODB_OPERATION_TIMEOUT: 10s
       SCRAPER_THREADS_URL: http://threads-scraper:8000

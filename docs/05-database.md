@@ -622,7 +622,7 @@ Migration index và quy tắc revision/state của scraper run được mô tả
 
 ## API read indexes and reconstructible cache (v0.9.12)
 
-[ADR-0051](adr/0051-redis-api-cache-aside.md) adds private Redis for API result data; it is not an authoritative database or a worker cache. Entries have finite TTLs, an API-wide generation fence and a 128 MiB Redis memory limit. Losing Redis must not lose committed MongoDB data.
+[ADR-0051](adr/0051-redis-api-cache-aside.md) uses database 2 of the existing Coolify Redis resource for production API result data, under thesis:api:v1 keys. It is not an authoritative database or a worker cache. Entries have finite TTLs and an API-wide generation fence; global memory and persistence policy belong to the shared resource. Only the disposable local Redis has a 128 MiB maxmemory limit. Losing Redis must not lose committed MongoDB data.
 
 Bootstrap adds these non-unique secondary indexes idempotently, using Vietnamese collation (`locale: vi`, `strength: 2`) for analytical list reads:
 
