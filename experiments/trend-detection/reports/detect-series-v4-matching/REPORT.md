@@ -7,7 +7,7 @@
   - `detect-series-v4-shared-o20`: shared content items, minimum overlap 0.2
 - **Topic analysis:** `topic-analysis-v5` on both series (centroid: 31 topics, 153k input / 16k output tokens; shared items: 74 topics, 353k / 36k)
 - **Benchmark:** [`events.json`](../../events.json) (6 events + 4 ongoing controls)
-- **Raw outputs:** [`centroid/`](centroid/), [`shared-o20/`](shared-o20/) (`full/`, `first-half/`, `second-half/` with `summary.csv`, `detections.csv`, `scope-audit.csv`, `continuity.csv`, `matching.csv`); the matcher sweep in [`../rematch-v3-clusters`](../rematch-v3-clusters)
+- **Raw outputs:** [`centroid/`](centroid), [`shared-o20/`](shared-o20) (`full/`, `first-half/`, `second-half/` with `summary.csv`, `detections.csv`, `scope-audit.csv`, `continuity.csv`, `matching.csv`); the matcher sweep in [`../rematch-v3-clusters`](../rematch-v3-clusters)
 
 ## 1. Lab series leaked topics from the future
 

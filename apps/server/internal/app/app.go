@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/apicache"
 	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"github.com/giakiet05/thesis/apps/server/internal/overview"
 	"log/slog"
@@ -32,6 +33,7 @@ type Application struct {
 	logger          *slog.Logger
 	server          *http.Server
 	mongoDB         *mongodb.Client
+	cache           *apicache.Manager
 	shutdownTimeout time.Duration
 	scrapers        *scraper.Module
 	pipeline        *pipeline.Module
@@ -60,14 +62,32 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		return nil, fmt.Errorf("connect MongoDB: %w", err)
 	}
 
+	var cacheStore apicache.Store
+	if cfg.RedisURL != "" {
+		store, err := apicache.Open(cfg.RedisURL)
+		if err != nil {
+			return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
+		}
+		cacheStore = store
+	}
+	cache := apicache.New(cacheStore, logger)
+	buildOK := false
+	defer func() {
+		if !buildOK {
+			if err := cache.Close(); err != nil {
+				logger.Warn("close API cache after build failure", "error", err)
+			}
+		}
+	}()
 	hub := events.NewHub(logger)
-	scraperModule, err := scraper.NewModule(mongoClient.Database(), logger, cfg.Scrapers, hub)
+	publisher := cachePublisher{cache: cache, next: hub}
+	scraperModule, err := scraper.NewModule(mongoClient.Database(), logger, cfg.Scrapers, publisher)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build scraper module: %w", err))
 	}
 
-	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Processing, cfg.Scrapers, cfg.Mode == config.ModeDev, hub)
+	pipelineModule, err := pipeline.NewModule(mongoClient.Database(), logger, cfg.Processor, cfg.Processing, cfg.Scrapers, cfg.Mode == config.ModeDev, publisher)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build pipeline module: %w", err))
@@ -79,10 +99,12 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("build analytics module: %w", err))
 	}
 
+	analyticsHandler.ConfigureCache(cache, hub)
+	pipelineModule.SetAPICache(cache)
 	if cfg.Backup.URL == "" {
 		cfg.Backup = config.DefaultBackupConfig()
 	}
-	backupModule, err := backup.NewModule(mongoClient.Database(), logger, cfg.Backup, hub)
+	backupModule, err := backup.NewModule(mongoClient.Database(), logger, cfg.Backup, publisher)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build backup module: %w", err))
@@ -166,6 +188,7 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout, err)
 	}
+	publicationHandler.ConfigureCache(cache)
 	publicationHandler.RegisterAdminRoutes(api.Group("/publication"))
 	publicationHandler.RegisterPublicRoutes(router.Group("/api/public/v1"))
 	if err := proposalModule.RegisterRoutes(api.Group("/keyword-proposals")); err != nil {
@@ -185,7 +208,9 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 			fmt.Errorf("register notification routes: %w", err))
 	}
 
+	buildOK = true
 	return &Application{
+		cache:         cache,
 		backup:        backupModule,
 		proposals:     proposalModule,
 		notifications: notifyModule,
@@ -205,10 +230,16 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 
 // Run serves HTTP until the listener fails or the supplied context is canceled.
 func (a *Application) Run(ctx context.Context) (runErr error) {
+
 	defer func() {
 		disconnectCtx, cancel := context.WithTimeout(context.Background(), a.shutdownTimeout)
 		defer cancel()
 
+		if a.cache != nil {
+			if err := a.cache.Close(); err != nil {
+				runErr = errors.Join(runErr, err)
+			}
+		}
 		if err := a.mongoDB.Disconnect(disconnectCtx); err != nil {
 			runErr = errors.Join(runErr, fmt.Errorf("close MongoDB: %w", err))
 		}
@@ -306,4 +337,18 @@ func newPublicationHandler(client *mongodb.Client, logger *slog.Logger, devMode 
 	handler.SetDevMode(devMode)
 	handler.SetCommunity(publication.NewCommunityService(client.Database(), logger))
 	return handler, nil
+}
+
+// cachePublisher invalidates API reads before modules announce committed changes to browsers.
+type cachePublisher struct {
+	cache *apicache.Manager
+	next  events.Publisher
+}
+
+// Publish fences cached reads before forwarding change notices; stream log events do not invalidate data.
+func (p cachePublisher) Publish(event events.Event) {
+	if event.Type != events.TypeRunLog {
+		p.cache.Invalidate()
+	}
+	p.next.Publish(event)
 }

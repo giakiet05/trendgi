@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-11-23<br>
 > Sửa đổi: cách khớp của step `MATCH_TOPICS` (trước đây là cosine tâm cụm, chuyển thể từ BERTrend)<br>
-> Liên quan: [v0.4.0-plan.md](../v0.4.0-plan.md) đợt 0b và mục 3.10, [ADR-0016](0016-seasonal-z-score-trend-detection.md), [report](../../experiments/trend-detection/reports/detect-series-v4-matching/REPORT.md)
+> Liên quan: v0.4.0-plan.md (local reference: `docs/plans/v0.4.0-plan.md`) đợt 0b và mục 3.10, [ADR-0016](0016-seasonal-z-score-trend-detection.md), [report](../../experiments/trend-detection/reports/detect-series-v4-matching/REPORT.md)
 
 ## Bối cảnh
 

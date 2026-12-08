@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-12-03<br>
 > Mở rộng: [ADR-0034](0034-llm-assisted-keyword-review.md) (LLM chấm proposal), [ADR-0033](0033-keyword-and-proposal-expiry.md) (TTL và gia hạn theo tín hiệu tự nhiên)<br>
-> Liên quan: [ADR-0038](0038-proposals-belong-to-live-data.md) (chỉ duyệt dữ liệu live), [ADR-0039](0039-decisions-judge-responses-write.md) (Decisions API chấm điểm), [v0.9.0-plan.md](../v0.9.0-plan.md) mục 3.14 & 3.16
+> Liên quan: [ADR-0038](0038-proposals-belong-to-live-data.md) (chỉ duyệt dữ liệu live), [ADR-0039](0039-decisions-judge-responses-write.md) (Decisions API chấm điểm), v0.9.0-plan.md (local reference: `docs/plans/v0.9.0-plan.md`) mục 3.14 & 3.16
 
 ## Bối cảnh
 

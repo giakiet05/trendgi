@@ -1,7 +1,7 @@
 # Topic ground-truth set
 
 Labeled sample for measuring topic quality of the Processing stage
-([processing-backlog.md](../../docs/processing-backlog.md) section 1, v0.2.0 plan round 1).
+(processing-backlog.md (local reference: `docs/plans/processing-backlog.md`) section 1, v0.2.0 plan round 1).
 Everything here is read-only on MongoDB and runs inside the deploy processor image, so no package is installed on the host.
 
 ## Sets

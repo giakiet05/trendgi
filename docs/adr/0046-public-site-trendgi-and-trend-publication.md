@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-12-06<br>
-> Liên quan: [ADR-0037](0037-topic-as-central-object.md) (topic là đối tượng trung tâm), [ADR-0043](0043-tiered-topic-trend-naming-and-on-story-lifecycle.md), [v0.9.1-plan.md](../v0.9.1-plan.md) mục 3.12–3.17, [public-web-plan.md](../public-web-plan.md), [mockup](https://claude.ai/artifact/YRSeBsvEGKNjpDyg8fHyvx)
+> Liên quan: [ADR-0037](0037-topic-as-central-object.md) (topic là đối tượng trung tâm), [ADR-0043](0043-tiered-topic-trend-naming-and-on-story-lifecycle.md), v0.9.1-plan.md (local reference: `docs/plans/v0.9.1-plan.md`) mục 3.12–3.17, public-web-plan.md (local reference: `docs/plans/public-web-plan.md`), [mockup](https://claude.ai/artifact/YRSeBsvEGKNjpDyg8fHyvx)
 
 ## Bối cảnh
 

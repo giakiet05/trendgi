@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 	"errors"
+	"github.com/giakiet05/thesis/apps/server/internal/apicache"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -362,5 +363,12 @@ func (h *Handler) apply(action Action) gin.HandlerFunc {
 			return
 		}
 		httpserver.WriteSuccess(c, http.StatusOK, row)
+	}
+}
+
+// ConfigureCache attaches the shared cache to the concrete service at application composition time.
+func (h *Handler) ConfigureCache(cache *apicache.Manager) {
+	if service, ok := h.api.(*Service); ok {
+		service.SetAPICache(cache)
 	}
 }

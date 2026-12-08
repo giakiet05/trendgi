@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-15<br>
-> Liên quan: [ADR-0011](0011-backend-orchestrated-pipeline.md), [ADR-0013](0013-processing-steps-by-checkpoint.md) (mục `ANALYZE_TOPICS`), [v0.2.0-plan.md](../v0.2.0-plan.md) (quyết định Q3)
+> Liên quan: [ADR-0011](0011-backend-orchestrated-pipeline.md), [ADR-0013](0013-processing-steps-by-checkpoint.md) (mục `ANALYZE_TOPICS`), v0.2.0-plan.md (local reference: `docs/plans/v0.2.0-plan.md`) (quyết định Q3)
 
 ## Bối cảnh
 

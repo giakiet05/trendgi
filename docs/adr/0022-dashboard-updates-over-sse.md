@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-24<br>
-> Liên quan: [v0.6.0-plan.md](../v0.6.0-plan.md) đợt 2, mục S1–S4, quyết định 24/11 S1 và Q5
+> Liên quan: v0.6.0-plan.md (local reference: `docs/plans/v0.6.0-plan.md`) đợt 2, mục S1–S4, quyết định 24/11 S1 và Q5
 
 ## Bối cảnh
 

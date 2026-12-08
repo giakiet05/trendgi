@@ -6,6 +6,7 @@ COPY go.mod go.sum* ./
 RUN go mod download
 
 FROM base AS test
+RUN apk add --no-cache build-base
 COPY . .
 RUN go test ./...
 

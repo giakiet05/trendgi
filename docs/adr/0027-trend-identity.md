@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-26<br>
-> Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (vòng đời, `SCOPE_GENERAL`), [ADR-0026](0026-topic-merge-guard.md) (merge guard), [v0.7.0-plan.md](../v0.7.0-plan.md) mục 3.11
+> Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (vòng đời, `SCOPE_GENERAL`), [ADR-0026](0026-topic-merge-guard.md) (merge guard), v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.11
 
 ## Bối cảnh
 

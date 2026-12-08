@@ -63,5 +63,5 @@ The authoritative collection schemas, indexes, ownership, and embedded mappings 
 ## Related Links
 
 - [Database design](../05-database.md)
-- [Kafka-to-database decision](../kafka-db.md)
+- [Kafka-to-database decision](../trend-processing.md)
 - [Raw event contract](../trend-data.md)

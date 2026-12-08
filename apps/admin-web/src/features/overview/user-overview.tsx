@@ -1,3 +1,5 @@
+import { usePreferences } from '../../app/context';
+import { RemoteInsights } from './remote-insights';
 import { RecordCard } from '../../components/records';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
@@ -28,7 +30,7 @@ function mergedDays(topics: Topic[]): TopicDay[] {
 }
 
 /** Summarize what is discussed (topics) before what is trending, without counting missing data as zero. */
-export function UserOverview() {
+function DemoUserOverview() {
   const t = useT();
   const { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
@@ -75,3 +77,6 @@ export function UserOverview() {
     </div> : <Panel title="Trends"><Empty title="No trends yet" description={noTrendsYet}/></Panel>}
   </>;
 }
+
+/** Live Insights reads global aggregates; demo keeps the synthetic snapshot. */
+export function UserOverview(){const {mode}=usePreferences();return mode==="hybrid"?<RemoteInsights/>:<DemoUserOverview/>;}

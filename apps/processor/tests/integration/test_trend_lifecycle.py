@@ -62,6 +62,12 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         cls.client.drop_database(cls.settings.mongo.database)
         cls.client.close()
 
+    def setUp(self) -> None:
+        """Isolate each lifecycle scenario while retaining the shared test database indexes."""
+
+        for name in self.db.list_collection_names():
+            self.db[name].delete_many({})
+
     def seed_run(self, run_id: str, evaluated_at: datetime, topics: dict[str, int]) -> None:
         """Store what EVALUATE_TRENDS reads for a run.
 

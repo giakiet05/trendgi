@@ -1,6 +1,6 @@
 # Backtest merge guard (v0.7 T5): `bt-66k-v07r5`, `bt-66k-v07r6` so với `bt-66k-v07r3`
 
-> 25–26/11/2026. Plan: [docs/v0.7.0-plan.md](../../../../docs/v0.7.0-plan.md) mục 3.9 và 3.11. ADR: [0026](../../../../docs/adr/0026-topic-merge-guard.md). Lab trước đó: [match-v07-sticky](../match-v07-sticky/REPORT.md).
+> 25–26/11/2026. Plan: docs/v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.9 và 3.11. ADR: [0026](../../../../docs/adr/0026-topic-merge-guard.md). Lab trước đó: [match-v07-sticky](../match-v07-sticky/REPORT.md).
 > Mọi series: 59 run 6 giờ (20/10 17:00 → 04/11 05:00 UTC), join 0,5 / cos 0,5, `general_end_analyses = 2`, có LLM thật.
 > - v07r3: không guard.
 > - v07r5: guard 30 bài / 0,3; keyword và centroid của topic trong cụm bị guard vẫn lấy từ cả cụm (lỗi).

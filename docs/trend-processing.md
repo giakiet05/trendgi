@@ -1,365 +1,84 @@
-# Quy tắc xử lý data cho phát hiện trend
+# Data processing and retention rules
 
-## 1. Mục đích
+Reviewed against the v0.9.13 implementation on 2026-12-08. These rules describe current data boundaries. They replace provisional streaming and retention proposals in the earlier notes.
 
-Tài liệu này ghi nhận các quyết định tạm thời về vòng đời data sau khi scraper gửi event vào Kafka, gồm:
+## 1. Raw storage and analytical eligibility
 
-- retention của Kafka;
-- ngưỡng tuổi của item dựa trên `published_at`;
-- loại trùng trong và giữa các batch;
-- cách giữ observation và metrics snapshot của cùng item;
-- phạm vi xây dựng đặc trưng cho phát hiện trend.
+A contract-valid event is stored even when its post is old, short, low-engagement or unsuitable for clustering. Invalid JSON/contracts are rejected with reason counters and Kafka coordinates for diagnosis. Accepted raw observations remain separate from derived documents and analytical selection.
 
-Các quy tắc dưới đây phục vụ bài toán phát hiện trend trực tuyến trong thời gian ngắn. Công thức TrendScore và giá trị cuối cùng của các tham số tiếp tục được đánh giá riêng sau khi có thêm data thực tế.
+- [Raw contract](trend-data.md): source event representation.
+- [Pipeline guide](pipeline-walkthrough.md): execution order and step outputs.
+- [Trend model](trend.md): detection, lifecycle and identity.
 
-## 2. Kafka và vòng đời raw event
+## 2. Kafka retention and offsets
 
-Spark đọc một message không làm message đó bị xóa khỏi Kafka. Consumer offset và Spark checkpoint chỉ ghi nhận vị trí đã xử lý để tiếp tục đọc hoặc phục hồi sau lỗi.
+Reading an event does not delete it. Raw topics use time-based deletion rather than item-key compaction because repeated observations of one item are meaningful.
 
-Kafka tự dọn data theo cấu hình retention của topic:
+The local Kafka initializer reads `KAFKA_RAW_RETENTION_MS`; its checked-in default is 14 days (`1209600000` ms), and `-1` disables time-based expiry. This is a local Compose default, not proof of the current broker configuration on a remote deployment. The five raw topics are `raw-threads`, `raw-tiktok`, `raw-youtube`, `raw-news` and `raw-facebook`; `source-health` is operational output.
 
-- `cleanup.policy=delete` xóa các log segment cũ khi đạt giới hạn thời gian hoặc dung lượng;
-- `cleanup.policy=compact` giữ giá trị mới nhất theo message key và có thể loại các giá trị cũ của cùng key;
-- consumer đã đọc hay chưa không phải điều kiện trực tiếp để xóa message.
+The Backend seals half-open ranges `[start_offset, end_offset)` into `pipeline_runs`. Successful INGEST ranges determine the next start; a failed run does not advance that durable barrier. The Processor uses bounded batch reads, not consumer-group offsets or a streaming watermark. Expired unread data cannot be recovered from Kafka after retention removes it. Backlog reporting distinguishes retained pending data and expired gaps.
 
-Các topic raw như `raw-news`, `raw-youtube`, `raw-tiktok` và `raw-threads` nên dùng `cleanup.policy=delete`. Không dùng compaction làm cơ chế lưu raw data vì cùng item có thể có nhiều observation và metrics snapshot cần được giữ riêng.
+MongoDB retention and backups are independent. Every accepted event is persisted in `item_observations`; rejected events are not automatically copied there. See [backup and restore](backup-runbook.md).
 
-Kafka là bộ đệm có khả năng replay trong một khoảng thời gian, không phải kho lưu trữ vĩnh viễn. Retention của Kafka cần đủ dài để phục hồi sau downtime và chạy lại batch lỗi. Giá trị cụ thể phải dựa trên dung lượng, tốc độ ingest và khoảng phục hồi mong muốn; nó không mặc định bằng ngưỡng tuổi item dùng cho trend.
+## 3. Identity and repeated observations
 
-```text
-Scraper
-   ↓
-Kafka raw-* ── retention và replay
-   ↓
-Spark Processor
-   ↓
-Kho item, observation, metrics, Topic và Trend
-```
-
-## 3. Ba loại thời gian
-
-| Field | Vai trò |
+| Object | Stable identity / purpose |
 | --- | --- |
-| `published_at` | Thời điểm item được đăng; dùng để xếp item vào cửa sổ trend và kiểm tra tuổi item. |
-| `metrics.observed_at` | Thời điểm quan sát metrics; dùng để tính biến động metrics của cùng item. |
-| `collected_at` | Thời điểm scraper thu được event; dùng để audit độ trễ và coverage. |
+| Content item | `(source, external_id)`; summary ID is deterministic |
+| Observation | A collected event with its Kafka coordinates and source event identity |
+| Document | `(content_item_id, preprocessing_version)` |
+| Embedding | Document/text identity plus selected encoder profile |
+| Run document / cluster / assignment | Frozen analytical input and results belonging to a run |
+| Topic | Identity continued across runs by the configured matcher |
+| Trend | Event episode followed separately from its topic container |
 
-Không dùng `collected_at` thay cho `published_at`. Một bài năm 2019 được cào vào năm 2026 vẫn là bài năm 2019, không phải bài mới của cửa sổ năm 2026.
+Ingestion enforces unique Kafka coordinates and item identity. Retrying sealed input reuses deterministic identities instead of inventing a new item for each replay. This is application idempotency, not an atomic transaction spanning Kafka, every MongoDB write and the whole pipeline.
 
-## 4. Ngưỡng tuổi item
+Metrics remain observations. Missing metrics are unavailable, not zero; repeated crawls do not create new posts. Cross-source copies are not automatically independent evidence.
 
-### 4.1. Quyết định tạm thời
+## 4. Three timestamps
 
-Hệ thống cần một ngưỡng `max_item_age` để ngăn item quá cũ đi vào pipeline phát hiện trend hiện tại.
-
-Giá trị thử nghiệm ban đầu:
-
-```text
-max_item_age = 30 ngày
-```
-
-Giá trị này phải được cấu hình và hiệu chỉnh bằng data; không hardcode rải rác trong processor.
-
-Tại thời điểm đánh giá `T`:
-
-```text
-published_at < T - max_item_age
-→ item quá cũ
-→ không đưa vào active trend processing
-```
-
-`active trend processing` gồm:
-
-- tạo embedding mới cho item;
-- đưa item vào HDBSCAN hoặc bước khớp Topic;
-- tăng số bài mới trong cửa sổ;
-- tăng số channel độc lập;
-- dùng item để kéo dài lifecycle của trend hiện tại.
-
-Item quá cũ vẫn có thể được giữ ở raw data hoặc lưu metadata tối thiểu để audit. Việc lưu record và việc cho record tham gia phát hiện trend là hai quyết định khác nhau.
-
-Triển khai (12/11/2026):
-- Ngưỡng được áp dụng ở bước chọn input của stage Processing, không cắt ở Preprocessing.
-- Mỗi run, Backend snapshot `PROCESSING_MAX_ITEM_AGE` và `PROCESSING_CLUSTER_WINDOW`, với `cluster_window ≤ max_item_age`. Chỉ document có `T − cluster_window ≤ published_at ≤ T` mới được embedding và gom cụm.
-- Topic không được thấy lại trong `max_item_age` sẽ không còn được khớp.
-- Trend `ENDED`/`DISMISSED` quá `max_item_age` chuyển sang `ARCHIVED`.
-- Xem [ADR-0012](adr/0012-processing-bertopic-without-bertrend.md).
-
-### 4.2. Lý do chọn threshold
-
-Trend trực tuyến thường cần thể hiện hoạt động đáng kể trong khoảng gần hiện tại. Nếu một topic bắt đầu tăng nhẹ từ vài tháng trước nhưng hiện vẫn đang tăng mạnh, cửa sổ gần hiện tại vẫn phải thể hiện được:
-
-- số bài mới tăng;
-- số channel mới tăng;
-- tốc độ xuất bản tăng;
-- sự lan rộng sang các nguồn khác.
-
-Không cần xử lý toàn bộ lịch sử từ khi tín hiệu đầu tiên xuất hiện để kết luận trạng thái hiện tại. Threshold giúp:
-
-- giới hạn data phải embedding và gom cụm;
-- giới hạn state dedup của Spark;
-- tránh bài rất cũ làm một trend tiếp tục vô hạn;
-- giảm độ phức tạp của baseline và lịch sử quan sát;
-- giữ phạm vi đề tài tập trung vào trend trực tuyến ngắn hạn.
-
-### 4.3. Giới hạn được chấp nhận
-
-Threshold có thể bỏ lỡ:
-
-- chủ đề tăng rất chậm trong nhiều tháng;
-- xu hướng theo mùa;
-- nội dung cũ bất ngờ nổi lại nhưng chưa tạo thêm hoạt động mới từ các channel khác.
-
-Đây là giới hạn phạm vi nghiên cứu, không phải lỗi data. Nếu cần nghiên cứu xu hướng dài hạn, hệ thống phải có pipeline và baseline khác.
-
-### 4.4. Cold start và baseline
-
-Khoảng lịch sử dùng để tính baseline phải nằm trong data còn đủ điều kiện so sánh. Không lấy việc thiếu lịch sử trước `max_item_age` làm mức hoạt động bằng không.
-
-Khi hệ thống mới chạy và chưa có đủ cửa sổ lịch sử:
-
-```text
-baseline chưa đủ
-→ TrendScore hoặc condition phụ thuộc baseline là null/UNKNOWN
-→ tiếp tục quan sát
-```
-
-Không backfill lịch sử vô hạn chỉ để tránh trạng thái cold start.
-
-## 5. Threshold nghiệp vụ và Spark watermark
-
-Hai khái niệm này liên quan nhưng không đồng nhất:
-
-| Khái niệm | Vai trò |
+| Timestamp | Meaning |
 | --- | --- |
-| `max_item_age` | Quy tắc nghiệp vụ xác định item còn phù hợp với active trend processing hay không. |
-| `allowed_lateness` hoặc watermark | Quy tắc stream xác định hệ thống chờ event đến trễ bao lâu và khi nào được dọn state cũ. |
+| `published_at` | Original publication time; places content in analytical windows |
+| `collected_at` | Time this observation was collected; audits freshness and selects observation history |
+| `metrics.observed_at` | Time the source metrics were observed |
 
-Không có watermark, streaming dedup có thể phải giữ state của mọi ID từng quan sát. Có watermark, Spark có thể loại state cũ sau giới hạn đến trễ đã cấu hình.
+An old article collected today does not become a new article. The summary takes the first non-null publication timestamp in deterministic observation order; conflicting later values remain in raw history and are reported. Document construction selects the latest observation by collection time with deterministic Kafka-coordinate tie-breaking.
 
-State phục vụ active dedup chỉ cần bao phủ tối thiểu:
+## 5. Versioned documents and enrichment
 
-```text
-max_item_age + allowed_lateness + safety margin
-```
+The current code's preprocessing version is `v3`, declared in [compose.py](../apps/processor/src/trend_processor/preprocessing/compose.py). Changing text-generation rules requires a version bump. Raw observations are preserved; HTML/entity/whitespace cleanup, hashtag handling and junk flags affect the derived analysis text.
 
-Các giá trị `allowed_lateness` và `safety margin` chưa được chốt; cần đo độ trễ thực tế của từng nguồn.
+A latest observation's empty title/text is a real observation, not an invitation to borrow old content. A successful transcript may be borrowed from older observations when the latest transcript is unavailable; the document records its provenance. OCR is keyed by media/engine identity and can contribute its own text part. Comment enrichment is stored separately and remains source/configuration dependent.
 
-## 6. Loại trùng theo nhiều lớp
+The default and alternative composition recipes are versioned in [the recipe catalog](../apps/server/internal/pipeline/model/compose_recipes.json). A run may recompose stored parts without changing the raw event. Missing required parts are counted, not silently fabricated. See [selection rules](../apps/processor/src/trend_processor/preprocessing/selection.py).
 
-### 6.1. Trong scraper
+## 6. Selection at evaluation time
 
-Scraper chịu trách nhiệm:
+`SELECT_DOCUMENTS` freezes `run_documents` for the current preprocessing version and publication window ending at T. Configured source filters, seed-only discovery, junk exclusions and composition recipes affect this population. Keyword-query relevance is evaluated separately after embedding.
 
-- chuẩn hóa `external_id`;
-- loại event trùng rõ ràng trong cùng response hoặc batch;
-- gộp một item xuất hiện trong nhiều feed hoặc nhiều kết quả của cùng lần cào;
-- giữ metadata của discovery được chọn, theo chính sách từng nguồn;
-- gửi record theo format chung vào Kafka topic của nguồn.
+The checked-in Compose starting values are a 30-day `max_item_age`, a 7-day cluster window and a 6-hour trend window. The actual authority is the run's parameter snapshot, which may come from persisted configuration and overrides. Do not apply those values as raw-event admission rules or database deletion rules.
 
-Với RSS, cùng canonical URL xuất hiện ở feed trang chủ và feed chuyên mục vẫn chỉ publish một lần trong run. Scraper flush ngay từng feed hoàn tất, giữ discovery đầu tiên trong `source_specific.rss.feed_urls` và `source_specific.rss.observations`; không gom thêm metadata từ feed tới sau. Run tiếp theo vẫn có thể tạo observation mới cho cùng bài.
+`source_max_share` can cap a dominant platform during selection. The implementation uses deterministic item hashing so repeated windows do not randomly replace their sample. It preserves raw records and records per-source excluded counts. With too few sources, an infeasible cap is relaxed by the implementation rather than emptying the corpus. The checked-in Compose value is `0.5`; a run can explicitly disable it.
 
-Scraper không giữ toàn bộ lịch sử item của hệ thống trong RAM và không query database cho từng item để làm dedup lâu dài.
+## 7. Baseline observability and backtests
 
-### 6.2. Trong processor
+A topic being large is not enough to call it a trend. Detection compares activity with the same daily slots in prior days and checks publication-volume coverage of those slots. Thin or missing baseline history is unavailable evidence; other definitively failed gates can still reject a candidate. The result and gate reasons must be inspected together.
 
-Processor là nơi chịu trách nhiệm loại trùng xuyên batch và hợp nhất lịch sử.
+A backtest freezes its Processing parameters and uses its namespace, but does not clone the corpus or the worker's software environment. Existing retrospective evaluation uses stored `published_at` content, including posts collected after T. It is not a causal simulation of what the system knew at T. Compare algorithms against the same corpus and code revision, and identify provider/cache effects separately.
 
-| Loại định danh | Vai trò |
-| --- | --- |
-| `event_id` | Phát hiện cùng event bị gửi lại hoặc xử lý lại. |
-| `(source, external_id)` | Phát hiện cùng item xuất hiện ở nhiều lần cào. |
-| `metrics.observed_at` cùng phương thức quan sát | Phân biệt các metrics snapshot của cùng item. |
+## 8. Reprocess, retry and cleanup
 
-Khi lần cào A và B cách nhau ba ngày cùng gặp một item, processor không tìm lại event A trong Kafka. Processor tra state hoặc unique index theo `(source, external_id)`:
+REPROCESS rebuilds derived documents from accepted observations for a selected last-seen window. EVALUATE runs Processing at a selected T. Neither implies a fresh source crawl.
 
-```text
-Không tìm thấy item
-→ tạo item mới
-→ item có thể tăng số bài mới nếu đủ điều kiện thời gian
+An identical resend retains the same attempt/job identity. An explicit retry creates a new attempt over sealed input. Idempotent output writes and existing snapshot guards protect replay; do not infer successful completion from a timeout or launch a replacement execution blindly.
 
-Đã có item
-→ không tạo item mới
-→ không tăng số bài mới lần nữa
-→ hợp nhất observation và metrics snapshot mới
-```
+MongoDB/media deletion is an explicit operational decision. Age limits used by analytics do not authorize deleting evidence. Backup cleanup applies separate remote-copy and open-trend protection rules; restore requires explicit confirmation.
 
-Tra cứu bằng hash table, state store hoặc database index không so sánh item mới với từng item cũ. Với một batch `N` event, dedup bằng hash thường gần `O(N)` thay vì so sánh từng cặp `O(N²)`.
+## Implementation references
 
-Kafka message key nên được xây dựng từ `(source, external_id)` để các event của cùng item có thể đi vào cùng partition. Kho item cần unique index tương ứng và processor nên dùng bulk upsert theo batch.
-
-### 6.3. Loại trùng item và observation
-
-Cùng item không có nghĩa mọi event sau đều vô ích.
-
-```text
-Cùng event_id
-→ replay của cùng event
-→ bỏ bản trùng
-
-Cùng (source, external_id), không có observation mới
-→ không tạo item mới
-→ không tăng n_t
-
-Cùng (source, external_id), có metrics.observed_at mới
-→ giữ metrics snapshot
-→ vẫn chỉ có một item
-```
-
-Hai snapshot có cùng metrics nhưng thời gian quan sát khác nhau vẫn có thể có ích vì chứng minh mức tăng quan sát được bằng không. Không giữ snapshot thứ hai nếu nó chỉ là bản gửi lại của cùng `event_id`.
-
-## 7. RSS và social platform
-
-### 7.1. RSS
-
-RSS thường trả lại nhiều bài giống nhau ở mỗi lần polling:
-
-```text
-10:00 → A, B, C
-10:05 → D, A, B, C
-10:10 → E, D, A, B
-```
-
-Cách giảm lặp:
-
-- dùng `ETag` và `If-None-Match` nếu nguồn hỗ trợ;
-- dùng `Last-Modified` và `If-Modified-Since` nếu nguồn hỗ trợ;
-- giữ cache có giới hạn của các ID gần nhất theo feed;
-- tiếp tục dùng processor làm lớp dedup có thẩm quyền.
-
-RSS không có metrics nên việc gặp lại cùng bài thường không tạo thêm evidence trend. Có thể cập nhật `last_seen_at` hoặc coverage, nhưng không cần lưu một observation giống hệt sau mỗi lần polling.
-
-### 7.2. YouTube, TikTok và Threads
-
-Một item được cào lại có thể cung cấp metrics snapshot mới:
-
-```text
-Ngày 1: video X có 10.000 views
-Ngày 4: video X có 500.000 views
-```
-
-Kết quả đúng:
-
-```text
-Số item = 1
-Số metrics snapshot = 2
-View delta = 490.000
-```
-
-Item không tăng số bài mới lần thứ hai, nhưng metrics snapshot mới có thể trở thành evidence về mức tăng tương tác khi công thức và điều kiện tương ứng được kiểm chứng.
-
-## 8. Item cũ và tín hiệu revival
-
-Một item có `published_at` cũ hơn `max_item_age` không được tính là bài mới, dù metrics của nó vừa tăng.
-
-Quy tắc tạm thời:
-
-- item cũ không tăng `n_t`;
-- metrics snapshot mới của item cũ chỉ được giữ làm evidence khi item thuộc một Topic hoặc Trend đang được chủ động theo dõi;
-- riêng metrics của một item cũ không đủ kéo dài trend vô hạn;
-- nhiều bài mới hoặc nhiều channel mới cùng đề cập lại nội dung cũ có thể tạo tín hiệu revival;
-- nếu trend cũ đã `ENDED`, một đợt hoạt động mới đủ điều kiện tạo một `Trend` mới liên kết với cùng `Topic`.
-
-```text
-Item cũ tăng metrics
-        │
-        ├── Có bài mới và nhiều channel mới
-        │   → có thể hình thành đợt trend mới
-        │
-        └── Không có hoạt động mới khác
-            → chỉ là engagement evidence
-```
-
-Quy tắc này tránh hai cực đoan: bỏ hoàn toàn tín hiệu tăng của item cũ và để một item cũ làm trend tồn tại mãi.
-
-## 9. Item giống nhau về nội dung nhưng khác ID
-
-Loại trùng định danh khác với phát hiện nội dung giống nhau:
-
-| Trường hợp | Xử lý |
-| --- | --- |
-| Cùng `event_id` | Bỏ event replay. |
-| Cùng `(source, external_id)` | Gộp về một item. |
-| ID khác nhưng nội dung gần giống | Giữ item và xử lý ở preprocessing. |
-
-Hai báo đăng cùng một thông cáo vẫn là hai item từ hai channel. Không xóa một bài chỉ vì tiêu đề hoặc embedding gần giống. Preprocessing có thể đánh dấu nội dung sao chép, đăng lại hoặc cùng sự kiện để bước đánh giá trend xem xét mức độc lập của nguồn.
-
-Channel có định danh khác chưa tự chứng minh hoạt động độc lập. Mức lan rộng phải xét thêm bản đăng lại, nội dung sao chép và mức tập trung nguồn.
-
-## 10. Xây dựng đặc trưng
-
-Pipeline hiện tại không thực hiện feature engineering theo quy trình supervised learning gồm gán nhãn, chọn feature, train classifier và dự đoán trend.
-
-Tuy nhiên, hệ thống vẫn cần xây dựng tín hiệu và đặc trưng tổng hợp theo thời gian. Có hai nhóm riêng:
-
-| Nhóm | Mục đích | Ví dụ |
-| --- | --- | --- |
-| Đặc trưng ngữ nghĩa | Xác định các item cùng nói về nội dung nào. | Embedding tiêu đề và nội dung, độ tương đồng, cluster membership. |
-| Đặc trưng hoạt động | Xác định Topic có đang phát triển thành trend hay không. | Số bài mới, tốc độ xuất bản, số channel độc lập, channel ngoài seed, metrics delta và coverage. |
-
-Không trộn trực tiếp metrics, tuổi item hoặc channel count vào text embedding để gom Topic khi chưa có lý do thực nghiệm. Ranh giới xử lý:
-
-```text
-Text embedding
-→ gom và theo dõi Topic
-
-Topic + các cửa sổ thời gian
-→ tạo tín hiệu hoạt động
-
-Tín hiệu hoạt động
-→ đánh giá trend và quản lý lifecycle
-```
-
-Nếu sau này xây mô hình supervised để phân loại trend, các tín hiệu tổng hợp này có thể trở thành feature đầu vào. Khi đó cần data gán nhãn, time-based split, kiểm tra leakage và đánh giá đóng góp từng feature.
-
-## 11. Luồng xử lý tạm thời
-
-```text
-Scraper
-├── Chuẩn hóa ID
-├── Loại trùng trong lần cào
-└── Gửi event và snapshot vào Kafka
-
-Kafka raw-*
-├── Giữ data theo retention
-├── Spark đọc bằng offset/checkpoint
-└── Không xóa message ngay sau khi đọc
-
-Spark Processor
-├── Validate schema
-├── Loại event replay theo event_id
-├── Kiểm tra published_at và max_item_age
-├── Loại item quá cũ khỏi active processing
-├── Upsert item theo (source, external_id)
-├── Giữ observation hoặc metrics snapshot mới
-├── Tạo embedding và gom Topic
-└── Tổng hợp tín hiệu theo cửa sổ
-
-Trend analysis
-├── Đếm item mới theo published_at
-├── Đánh giá metrics mới theo observed_at
-├── Đếm channel độc lập
-├── Đánh giá coverage
-└── Quản lý từng đợt Trend
-```
-
-## 12. Các tham số cần kiểm chứng
-
-| Tham số | Trạng thái |
-| --- | --- |
-| `max_item_age = 30 ngày` | Giá trị thử nghiệm ban đầu, chưa được hiệu chỉnh. |
-| Kafka retention | Chưa chốt; phải dựa trên dung lượng và yêu cầu replay. |
-| `allowed_lateness` | Chưa chốt; cần đo độ trễ của nguồn. |
-| Watermark của Spark | Chưa chốt; phải phù hợp với `allowed_lateness`. |
-| Khoảng baseline | Chưa chốt; phải nằm trong lịch sử có thể so sánh. |
-| Thời gian tiếp tục theo dõi metrics của item | Chưa chốt; phải gắn với trạng thái Topic hoặc Trend. |
-
-Không biến tham số chưa chốt thành giá trị mặc định ngầm trong code. Khi thiếu lịch sử hoặc coverage, kết quả phụ thuộc vào data đó phải là `null` hoặc `UNKNOWN`, không phải `0`.
-
-## 13. Tài liệu liên quan
-
-- Format record chung: `trend-data.md`.
-- Giải thích record RSS thực tế: `news-record.md`.
-- Topic, Trend, lifecycle và TrendScore tạm thời: `trend.md`.
-- Apache Kafka topic configuration: https://kafka.apache.org/40/generated/topic_config.html
-- Apache Spark Structured Streaming: https://spark.apache.org/docs/3.5.8/structured-streaming-programming-guide.html
+- [Index and collection definitions](../apps/processor/src/trend_processor/storage/mongo.py).
+- [Document selection](../apps/processor/src/trend_processor/steps/select_documents.py), [source-share cap](../apps/processor/src/trend_processor/processing/source_balance.py).
+- [Detection](../apps/processor/src/trend_processor/processing/detection.py), [parameter schemas](../apps/processor/src/trend_processor/worker/schemas.py).
+- [Backend pipeline model](../apps/server/internal/pipeline/model/run.go), [local Kafka initialization](../deploy/compose.dev.yaml).

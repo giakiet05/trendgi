@@ -66,4 +66,4 @@ experiments/source-share-cap/run.sh --skip-snapshot sc-cap45b=0.45
 SEEDS=43 experiments/source-share-cap/run.sh --skip-snapshot sc-base-s43=none sc-cap35-s43=0.35
 ```
 
-Report JSON: [results/](results/).
+Report JSON: [results/](results).

@@ -2,7 +2,7 @@
 
 > Status: Accepted (thử nghiệm, mặc định giữ hành vi cũ)<br>
 > Date: 2026-12-01<br>
-> Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (split-join khi MATCH), [ADR-0035](0035-content-parts-and-compose-recipes.md), [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.3, 3.4, V8, báo cáo [v08-content](../../experiments/lab/reports/v08-content/REPORT.md)
+> Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (split-join khi MATCH), [ADR-0035](0035-content-parts-and-compose-recipes.md), v0.8.0-plan.md (local reference: `docs/plans/v0.8.0-plan.md`) mục 3.3, 3.4, V8, báo cáo [v08-content](../../experiments/lab/reports/v08-content/REPORT.md)
 
 ## Bối cảnh
 

@@ -1,6 +1,6 @@
 # Lab v0.7 3.11 bước 3: đóng trend khi câu chuyện rời topic (`TOPIC_DRIFTED`)
 
-> 26/11/2026. Plan: [docs/v0.7.0-plan.md](../../../../docs/v0.7.0-plan.md) mục 3.11, [ADR-0027](../../../../docs/adr/0027-trend-identity.md) phần 2.
+> 26/11/2026. Plan: docs/v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.11, [ADR-0027](../../../../docs/adr/0027-trend-identity.md) phần 2.
 > Lệnh: `experiments/lab/lab.sh drift --name drift-v07/<series> --pipeline-series bt-66k-<series> [--min-cos 0.3,0.4,0.5,0.6] [--confirm 1,2]`
 > Chỉ đọc MongoDB. Nhãn ở [`drift-labels.json`](../../drift-labels.json): ECCO và Quán Nhà Haha phải đóng; BIGBANG, Halloween, Olympia và iPhone Duo phải sống.
 

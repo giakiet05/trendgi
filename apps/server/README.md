@@ -1,11 +1,13 @@
 # Server
 
-The Go server implements scraper config, seed-channel, keyword, and manual-run APIs
-in one modular monolith. Run dispatch and background tracking are implemented;
-scheduling and admin authentication are pending. GET `/api/v1/admin/scrapers` returns
-all four source summaries with concurrent private readiness probes, nullable
-configuration, and last-run metadata. `is_configured=false` keeps missing configs
-distinct from disabled sources; the endpoint never seeds default documents.
+The Go/Gin Backend is a modular monolith implementing five-source scraper control and scheduling,
+pipeline orchestration, analytics/publication APIs, OIDC/access roles, SSE updates and backup control.
+See the current [architecture](../../docs/03-architecture.md), [API reference](../../docs/04-api.md)
+and [documentation index](../../docs/README.md).
+
+The dated delivery/test notes below record historical baselines. Their old feature exclusions,
+source counts and `/tmp` evidence paths are not the current feature matrix or fresh verification.
+Use the current guides for behavior and `deploy/README.md` for the release's Compose service names.
 
 ## Local configuration
 
@@ -138,7 +140,7 @@ MongoDB, race detection, vet, and both entry-point builds. `go mod verify` passe
 
 The child packages do not import the scraper composition root. Tests stay
 beside the corresponding code. Module tests verify all twelve routes and reject
-incomplete modules before registering any routes. See `docs/server-structure.md`
+incomplete modules before registering any routes. See `docs/03-architecture.md`
 for reading order.
 
 ## Run
@@ -271,7 +273,7 @@ acknowledgment and ordered snapshots protect retries and concurrent tracker read
 Paused and pending runs retain the source slot. Disabled sources can resume an
 existing run. Cancellation flush failures remain `FAILED/PUBLISH_FAILED`.
 
-See [the contract and offline migration runbook](../../docs/scraper-run-control.md).
+See [the contract and offline migration runbook](../../docs/scraping.md).
 `MIGRATE_RUN_CONTROL_INDEX=1` opts bootstrap into replacing the active-source
 index only when there are no active runs and backend writes have been stopped.
 Live rollout on 2026-11-09 migrated the index with no active runs and backend writes stopped. Backend, dashboard, Threads, YouTube and News were updated; all five containers are healthy. The 23-run history is retained. TikTok service startup is deferred by explicit user choice while its transcript job owns the browser profile; its new image is built.

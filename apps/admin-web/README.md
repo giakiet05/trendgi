@@ -1,24 +1,13 @@
 # Socitrend dashboard
 
-One internal React/TypeScript/Vite application, with User and Admin workspaces.
-There is no login or authorization boundary between the workspaces.
+The React/TypeScript/Vite admin application operates collection, pipeline and analytical workflows.
+The Astro public site is a separate application in `apps/user-web`. Backend middleware enforces
+OIDC/session and role-based access; the interface supports English and Vietnamese.
+See the current [architecture](../../docs/03-architecture.md) and [documentation index](../../docs/README.md).
 
-The English-only interface uses compact navigation, explicit labelled action
-buttons, blue primary actions, semantic status colors, and distinct chart/source
-colors. Original posts, topic/trend titles, keywords, and user-entered records
-retain their language. A Vietnamese interface mode is deferred. Quotes and
-promotional taglines are not part of the layout.
-
-Platform SVG marks are bundled from [Simple Icons](https://github.com/simple-icons/simple-icons/tree/develop/icons)
-for Threads, TikTok, and YouTube; RSS uses Lucide. No extra icon package is needed.
-The comparison with SocialTrend and the limits of similarly named metrics are
-recorded in [dashboard-reference.md](../../docs/dashboard-reference.md).
-
-The Socitrend UI revision passed typecheck, ESLint, 36 unit/component tests, the
-production Docker build, and nine browser acceptance tests. Final copy changes
-were rechecked with the branding/action and theme/mobile tests. Reports are in
-`/tmp/socitrend-ui/report` and `/tmp/socitrend-ui/final-report`; current screenshots
-are in `/tmp/socitrend-ui/final-browser`.
+The delivery sections below are dated historical records, including their original scope limits,
+test counts and local evidence paths. They do not describe the latest feature boundary or certify
+current deployment health. Current local startup is documented in `deploy/README.md` using `admin-web`.
 
 ## Delivery boundary
 
@@ -55,7 +44,7 @@ of redundant detail controls. Evidence: `/tmp/thesis-record-actions-20261102`.
 From the repository root:
 
 ```sh
-docker build -t thesis-dashboard apps/dashboard
+docker build -f apps/admin-web/Dockerfile -t thesis-dashboard .
 docker run --rm -p 127.0.0.1:3000:3000 \
   -e APP_DATA_MODE=demo thesis-dashboard
 ```
@@ -193,8 +182,8 @@ decision; no historical ADR was rewritten.
 ```sh
 docker build -f apps/dashboard/Dockerfile --target test -t thesis-dashboard-test .
 docker run --rm --network none thesis-dashboard-test
-docker build -f apps/dashboard/Dockerfile.e2e \
-  -t thesis-dashboard-e2e apps/dashboard
+docker build -f apps/admin-web/Dockerfile.e2e \
+  -t thesis-dashboard-e2e .
 ```
 
 Run the browser image on the dashboard's Docker network and supply its URL:
@@ -252,7 +241,7 @@ production build and 16 Chromium acceptance cases. Browser tests use isolated
 HTTP doubles and include pending acknowledgment, resume, cancel confirmation,
 source/run navigation, visibility polling and backend failure boundaries.
 The live dashboard and backend were redeployed on 2026-11-09 and verified healthy. Threads, YouTube and News report READY; TikTok remains unreachable while its transcript job keeps the shared browser profile, as explicitly requested by the user. Contract and migration:
-[run-control guide](../../docs/scraper-run-control.md). Evidence:
+[run-control guide](../../docs/scraping.md). Evidence:
 `/tmp/thesis-control-verification/`.
 
 ## Pipeline tab (2026-11-12)

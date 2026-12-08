@@ -13,6 +13,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   try { response = await fetch(path, { ...init, signal, headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers } }); }
   catch (error) {
     if (init.signal?.aborted) throw error;
+    if (timeout.aborted) throw new ApiError('REQUEST_TIMEOUT', 'The request took too long. Try again.');
     throw new ApiError('NETWORK_ERROR', 'Could not connect to the backend. Check the service and try again.');
   }
   let envelope: ApiEnvelope<T> | ApiFailure;

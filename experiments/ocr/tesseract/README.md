@@ -4,8 +4,8 @@ Experiment riêng ngày 06/11/2026. Chỉ đọc ảnh và kết quả cũ ở t
 
 ## Kết quả đã chạy
 
-- [Trang so sánh ảnh gốc, ba bộ đọc và Tesseract đọc cả ảnh](output/sample-20261106/review.html).
-- [Kết quả từng ảnh](output/sample-20261106/results.jsonl), [thống kê](output/sample-20261106/summary.json), [đánh giá từng dòng](output/sample-20261106/evaluation.json).
+- Trang so sánh ảnh gốc, ba bộ đọc và Tesseract đọc cả ảnh (`experiments/ocr/tesseract/output/sample-20261106/review.html`; generated local artifact).
+- Kết quả từng ảnh (`experiments/ocr/tesseract/output/sample-20261106/results.jsonl`; generated local artifact), thống kê (`experiments/ocr/tesseract/output/sample-20261106/summary.json`; generated local artifact), đánh giá từng dòng (`experiments/ocr/tesseract/output/sample-20261106/evaluation.json`; generated local artifact).
 
 | Bộ đọc cùng vùng chữ | Lỗi ký tự / 362 ký tự tham chiếu | CER |
 | --- | ---: | ---: |

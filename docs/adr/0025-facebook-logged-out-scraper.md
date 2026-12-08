@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-26<br>
-> Liên quan: [docs/facebook-feasibility.md](../facebook-feasibility.md), [ADR-0023](0023-tiktok-automated-captcha-handling.md), [apps/scraper/facebook/README.md](../../apps/scraper/facebook/README.md)
+> Liên quan: [docs/facebook-feasibility.md](../sources.md), [ADR-0023](0023-tiktok-automated-captcha-handling.md), [apps/scraper/facebook/README.md](../../apps/scraper/facebook/README.md)
 
 ## Bối cảnh
 

@@ -1,7 +1,7 @@
 # Modal apps
 
 Shared GPU apps deployed to [Modal](https://modal.com). They belong to no single service:
-`experiments/bertopic` uses them now, and the processor is expected to later.
+The Processor and research experiments use the configured embedding/OCR apps.
 These are deploy scripts, not an importable package. Callers look apps up by name.
 
 ## `embed.py`: app `trend-embed`
@@ -55,7 +55,7 @@ does not have to match the container's (3.12).
 
 ## `ocr.py`: app `trend-ocr`
 
-Reads text in images with the OCR baseline chosen on 05/11/2026 (see `docs/ocr-research-notes.md`):
+Reads text in images with the OCR baseline chosen on 05/11/2026 (see `docs/research/ocr-research-notes.md`):
 PaddleOCR `PP-OCRv6_tiny_det` finds text regions on the CPU, then VietOCR `vgg_seq2seq` reads each
 rectified region on a GPU (L4, then A10, then T4). Pinned model files are downloaded once into the Modal
 Volume `trend-ocr-models` and checked against their SHA-256. Containers scale to zero after 120 s idle.

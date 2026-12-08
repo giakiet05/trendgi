@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-30<br>
-> Liên quan: [ADR-0014](0014-keyword-proposals-from-topics.md) (proposal từ topic, server là bên duy nhất đổi trạng thái), [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (vòng đời topic), [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.6, 3.9, Q5, Q12
+> Liên quan: [ADR-0014](0014-keyword-proposals-from-topics.md) (proposal từ topic, server là bên duy nhất đổi trạng thái), [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (vòng đời topic), v0.8.0-plan.md (local reference: `docs/plans/v0.8.0-plan.md`) mục 3.6, 3.9, Q5, Q12
 
 ## Bối cảnh
 

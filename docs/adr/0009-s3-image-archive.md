@@ -2,7 +2,7 @@
 
 > Status: Superseded by [ADR-0010](0010-minio-local-image-storage.md)<br>
 > Date: 2026-11-03<br>
-> Governing SAD section: [Ranh giới dữ liệu Kafka](../03-architecture.md#22-kafka-event-boundary)
+> Governing SAD section: [Ranh giới dữ liệu Kafka](../03-architecture.md#2-technology-and-responsibilities)
 
 ADR-0010 thay lựa chọn storage local bằng MinIO; ranh giới S3, contract media và quyền sở hữu dữ liệu trong quyết định này được giữ lại.
 
@@ -38,7 +38,7 @@ Xem xét worker ảnh riêng khi việc tải ảnh làm nghẽn collector hoặ
 
 ## Tham khảo
 
-- [Ghi chú OCR](../ocr-research-notes.md)
+- [Ghi chú OCR](../research/ocr-research-notes.md)
 - [SeaweedFS](https://github.com/seaweedfs/seaweedfs)
 - [Trạng thái MinIO Community](https://github.com/minio/minio)
 - [Boto3 S3](https://docs.aws.amazon.com/boto3/latest/reference/services/s3.html)

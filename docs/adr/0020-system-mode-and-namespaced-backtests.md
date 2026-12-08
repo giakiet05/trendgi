@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-23<br>
-> Liên quan: [v0.4.0-plan.md](../v0.4.0-plan.md) đợt 4 và mục 3.6, [ADR-0018](0018-topic-matching-by-shared-items.md), [ADR-0019](0019-trend-lifecycle-v2.md)
+> Liên quan: v0.4.0-plan.md (local reference: `docs/plans/v0.4.0-plan.md`) đợt 4 và mục 3.6, [ADR-0018](0018-topic-matching-by-shared-items.md), [ADR-0019](0019-trend-lifecycle-v2.md)
 
 ## Bối cảnh
 

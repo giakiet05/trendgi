@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-30<br>
-> Liên quan: [ADR-0029](0029-embedding-profiles-per-run.md) (profile theo run, cùng cách làm danh mục), [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.19 và 3.3
+> Liên quan: [ADR-0029](0029-embedding-profiles-per-run.md) (profile theo run, cùng cách làm danh mục), v0.8.0-plan.md (local reference: `docs/plans/v0.8.0-plan.md`) mục 3.19 và 3.3
 
 ## Bối cảnh
 

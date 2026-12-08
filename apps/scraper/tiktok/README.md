@@ -46,7 +46,7 @@ The ignored `.env` and committed `.env.example` contain all runtime controls. Th
 
 The CLI seed set retains the experiment's `vtv24news` and `linhbarbie`, then adds eight category-diverse Vietnamese creators listed by TikTok's 2026 awards announcement. A live all-seed poll is still the access/activity check; inclusion is not an editorial endorsement or a guarantee of permanent availability. `keywords.json` starts empty. Rebuild the image to update its CLI seed/query files; API targets arrive from the backend in each command.
 
-The expanded 10-seed set was live-verified in poll `01a176f5-4574-7105-88f2-adb3c2ff2f02`: 975 unique items, all 10 profiles accessible, nine profiles at the 100-item ceiling, `vtv24news` stopping naturally at 75, and HEALTHY status. A subsequent `iPhone Duo` search with the 1,000-item ceiling stopped naturally at 341 unique results from 286 authors and also reported HEALTHY. Full selection evidence and broker offsets are recorded in `docs/tiktok-automation-signals.md`.
+The expanded 10-seed set was live-verified in poll `01a176f5-4574-7105-88f2-adb3c2ff2f02`: 975 unique items, all 10 profiles accessible, nine profiles at the 100-item ceiling, `vtv24news` stopping naturally at 75, and HEALTHY status. A subsequent `iPhone Duo` search with the 1,000-item ceiling stopped naturally at 341 unique results from 286 authors and also reported HEALTHY. Full selection evidence and broker offsets are recorded in `docs/sources.md`.
 
 Only video URLs are currently collected. Photo-post extraction is not implemented. Collection has no publication-age or language filter; metadata is not inferred, unavailable fields stay null, and observed zero remains zero.
 
@@ -191,7 +191,7 @@ without printing values. Update process environment and recreate/restart the scr
 to apply changes; no code rebuild is needed for configuration changes.
 
 All controls use the `TIKTOK_TRANSCRIPT_` prefix. See [.env.example](.env.example)
-for the complete list and [configuration reference](../../../docs/scraper-architecture.md#cấu-hình-transcript-qua-environment)
+for the complete list and [configuration reference](../../../docs/03-architecture.md)
 for units and validation. Enable, language, subtitle/socket timeout, publication
 reserve, failure threshold, page/caption/event/cue/chunk limits, request headers,
 allowed domains, manual-track preference and preferred format are configurable.

@@ -235,6 +235,7 @@ services:
       APP_VERSION: ${TAG:-main}
       MONGODB_URI: ${SERVER_MONGODB_URI:?Provision the server MongoDB user (deploy/scripts/provision-server.js) and set SERVER_MONGODB_URI}
       MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
+      API_CACHE_REDIS_URL: ${API_CACHE_REDIS_URL:-}
       MONGODB_CONNECT_TIMEOUT: 10s
       MONGODB_OPERATION_TIMEOUT: 10s
       SCRAPER_THREADS_URL: http://threads-scraper:8000

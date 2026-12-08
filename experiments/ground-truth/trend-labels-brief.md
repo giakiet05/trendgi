@@ -1,6 +1,6 @@
 # Giao việc: gán nhãn trend cho toàn bộ corpus 66k
 
-> Soạn ngày 27/11/2026 cho agent thực hiện gán nhãn. Bối cảnh: [docs/v0.8.0-plan.md](../../docs/v0.8.0-plan.md) mục 3.16 (E4).
+> Soạn ngày 27/11/2026 cho agent thực hiện gán nhãn. Bối cảnh: docs/v0.8.0-plan.md (local reference: `docs/plans/v0.8.0-plan.md`) mục 3.16 (E4).
 > Người duyệt: Kiệt. Bộ nhãn trong file này **đã chốt**, không thêm hay bớt nhãn khi chưa hỏi Kiệt.
 
 ## 1. Mục đích
