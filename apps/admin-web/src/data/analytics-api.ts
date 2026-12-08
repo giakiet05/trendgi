@@ -92,9 +92,12 @@ export function useAnalytics(): { data: AnalyticsData | undefined; query: Pick<U
 export function useUpdateTopicCategory() {
   const { mode } = usePreferences(), client = useQueryClient(), namespace = useActiveNamespace();
   return useMutation({
+    onMutate: () => client.cancelQueries({ queryKey: ['analytics'] }),
     mutationFn: ({ topicId, category }: { topicId: string; category: TopicCategory | null }) => setTopicCategory(mode, topicId, category),
     onSuccess: (override, { topicId }) => {
       if (mode === 'hybrid') {
+        client.setQueriesData<AnalyticsData>({ queryKey: ['analytics', 'detail'] }, current => current ? { ...current, topics: current.topics.map(topic => topic.id === topicId ? { ...topic, category_override: override } : topic) } : current);
+        void client.invalidateQueries({ queryKey: ['analytics'] });
         client.setQueryData<AnalyticsData>(['analytics', 'snapshot', namespace], current =>
           current ? { ...current, topics: current.topics.map(topic => topic.id === topicId ? { ...topic, category_override: override } : topic) } : current);
       }
@@ -106,9 +109,12 @@ export function useUpdateTopicCategory() {
 export function useUpdateTopicDomain() {
   const { mode } = usePreferences(), client = useQueryClient(), namespace = useActiveNamespace();
   return useMutation({
+    onMutate: () => client.cancelQueries({ queryKey: ['analytics'] }),
     mutationFn: ({ topicId, domain }: { topicId: string; domain: TopicDomain | null }) => setTopicDomain(mode, topicId, domain),
     onSuccess: (override, { topicId }) => {
       if (mode === 'hybrid') {
+        client.setQueriesData<AnalyticsData>({ queryKey: ['analytics', 'detail'] }, current => current ? { ...current, topics: current.topics.map(topic => topic.id === topicId ? { ...topic, domain_override: override } : topic) } : current);
+        void client.invalidateQueries({ queryKey: ['analytics'] });
         client.setQueryData<AnalyticsData>(['analytics', 'snapshot', namespace], current =>
           current ? { ...current, topics: current.topics.map(topic => topic.id === topicId ? { ...topic, domain_override: override } : topic) } : current);
       }
@@ -227,9 +233,12 @@ export async function performAction(mode: DataMode, plan: ActionPlan): Promise<v
 export function useAnalyticsAction() {
   const { mode } = usePreferences(), client = useQueryClient(), namespace = useActiveNamespace();
   return useMutation({
+    onMutate: () => client.cancelQueries({ queryKey: ['analytics'] }),
     mutationFn: (plan: ActionPlan) => performAction(mode, plan),
     onSuccess: (_, plan) => {
       if (mode !== 'hybrid') return;
+      void client.invalidateQueries({ queryKey: ['analytics'] });
+      client.setQueriesData<AnalyticsData>({ queryKey: ['analytics', 'detail'] }, current => current ? applyActionPlan(current, plan) : current);
       client.setQueryData<AnalyticsData>(['analytics', 'snapshot', namespace], current => current ? applyActionPlan(current, plan) : current);
       void client.invalidateQueries({ queryKey: ['analytics', 'actions', plan.id] });
     },

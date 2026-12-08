@@ -1,3 +1,6 @@
+import { usePreferences } from '../../app/context';
+import { RemoteAnalyticsList } from '../analytics/remote-list';
+import { useAnalyticsDetail } from '../../data/analytics-queries';
 import { useState } from 'react';
 import { Eye, EyeOff, Pencil } from 'lucide-react';
 import { RecordRow } from '../../components/records';
@@ -232,7 +235,7 @@ export function TopicTable({ topics, trends, tab = 'EVENT', compact = false, onR
 }
 
 /** Browse topics separated into Events, General, and Noise tabs (plus Unanalyzed only when present), with human category review. */
-export function TopicsPage() {
+function DemoTopicsPage() {
   const t = useT(), { data, query } = useAnalytics(), filters = useFilters();
   const [reviewTopicId, setReviewTopicId] = useState<string | null>(null), [hideTopicId, setHideTopicId] = useState<string | null>(null);
   if (!data) return <QueryState query={query}>{null}</QueryState>;
@@ -346,7 +349,7 @@ function AnalysisPanel({ topic }: { topic: Topic }) {
 
 /** Show what a topic is about (keywords, posts), how big it is and when it was discussed. */
 export function TopicDetailPage() {
-  const t = useT(), { id } = useParams(), { data, query } = useAnalytics();
+  const t = useT(), { id } = useParams(), { data, query } = useAnalyticsDetail('topics', id);
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const topic = data.topics.find(tp => tp.id === id);
   if (!topic) return <><BackLink to="/admin/topics">Topics</BackLink><Empty title="Topic not found" description="It may have disappeared in a later clustering run."/></>;
@@ -382,3 +385,6 @@ export function TopicDetailPage() {
     <ActionHistory subjectId={topic.id}/>
   </>;
 }
+
+/** Select the server-paginated live view while preserving isolated demo behavior. */
+export function TopicsPage(){const {mode}=usePreferences();return mode==="hybrid"?<RemoteAnalyticsList collection="topics"/>:<DemoTopicsPage/>;}

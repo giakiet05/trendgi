@@ -3,8 +3,10 @@ package publication
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/apicache"
 	"log/slog"
 	"slices"
 	"strings"
@@ -55,6 +57,7 @@ type snapshot struct {
 
 // Service applies the publication rules and builds public and admin views.
 type Service struct {
+	cache  *apicache.Manager
 	store  Store
 	logger *slog.Logger
 	now    func() time.Time
@@ -76,6 +79,9 @@ func NewService(store Store, logger *slog.Logger) (*Service, error) {
 
 // current returns the cached snapshot or builds a new one when it expired.
 func (s *Service) current(ctx context.Context) (*snapshot, error) {
+	if s.cache != nil {
+		return s.build(ctx)
+	}
 	// Dev-mode backtest previews bypass the live snapshot cache so production data is never polluted.
 	if namespaceScope(ctx) != nil {
 		return s.build(ctx)
@@ -108,6 +114,9 @@ func (s *Service) Namespaces(ctx context.Context) ([]string, error) {
 
 // invalidate drops the cached snapshot after an admin change.
 func (s *Service) invalidate() {
+	if s.cache != nil {
+		s.cache.Invalidate()
+	}
 	s.mu.Lock()
 	s.cached = nil
 	s.mu.Unlock()
@@ -283,7 +292,7 @@ func (e *entry) card() PublicTopicCard {
 //
 // @param source a source key or "" for all.
 // @param domain a domain code or "" for all.
-func (s *Service) HotRanking(ctx context.Context, source, domain string) (PublicRanking, error) {
+func (s *Service) uncachedHotRanking(ctx context.Context, source, domain string) (PublicRanking, error) {
 	snap, err := s.current(ctx)
 	if err != nil {
 		return PublicRanking{}, err
@@ -311,7 +320,7 @@ func (s *Service) HotRanking(ctx context.Context, source, domain string) (Public
 // Topic returns a public topic page by short id.
 //
 // An absorbed topic whose target is public returns only RedirectTo; anything not public is ErrTopicNotFound.
-func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error) {
+func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopic, error) {
 	if !ValidShortID(shortID) {
 		return PublicTopic{}, ErrTopicNotFound
 	}
@@ -500,7 +509,7 @@ func paginate(cards []PublicTopicCard, page int) PublicPage {
 //
 // @param filter optional month, search query, domain, status, sentiment, risk and sort order.
 // @param page 1-based page number.
-func (s *Service) Archive(ctx context.Context, filter ArchiveFilter, page int) (PublicPage, error) {
+func (s *Service) uncachedArchive(ctx context.Context, filter ArchiveFilter, page int) (PublicPage, error) {
 	snap, err := s.current(ctx)
 	if err != nil {
 		return PublicPage{}, err
@@ -617,7 +626,7 @@ func interactionsOrNeg(eng *PublicEngagement) int64 {
 }
 
 // Day lists public topics whose trend was active on a Vietnam calendar day, busiest first.
-func (s *Service) Day(ctx context.Context, day time.Time, page int) (PublicPage, error) {
+func (s *Service) uncachedDay(ctx context.Context, day time.Time, page int) (PublicPage, error) {
 	snap, err := s.current(ctx)
 	if err != nil {
 		return PublicPage{}, err
@@ -647,7 +656,7 @@ func (s *Service) Day(ctx context.Context, day time.Time, page int) (PublicPage,
 }
 
 // Sitemap lists every public topic URL.
-func (s *Service) Sitemap(ctx context.Context) ([]PublicSitemapEntry, error) {
+func (s *Service) uncachedSitemap(ctx context.Context) ([]PublicSitemapEntry, error) {
 	snap, err := s.current(ctx)
 	if err != nil {
 		return nil, err
@@ -664,7 +673,7 @@ func (s *Service) Sitemap(ctx context.Context) ([]PublicSitemapEntry, error) {
 }
 
 // TodayStats counts posts collected today (Vietnam time) per source.
-func (s *Service) TodayStats(ctx context.Context) (PublicSourceStats, error) {
+func (s *Service) uncachedTodayStats(ctx context.Context) (PublicSourceStats, error) {
 	now := s.now().In(vietnam)
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, vietnam)
 	counts, err := s.store.SourceCountsBetween(ctx, start, start.AddDate(0, 0, 1))
@@ -891,3 +900,66 @@ func (s *Service) Apply(ctx context.Context, topicID string, action Action, acto
 	}
 	return AdminTopicRow{}, ErrTopicNotFound
 }
+
+// HotRanking caches a namespace-scoped public read; publication mutations invalidate it before refetch.
+func (s *Service) HotRanking(ctx context.Context, source, domain string) (PublicRanking, error) {
+	key, err := json.Marshal([]any{namespaceScope(ctx), source, domain})
+	if err != nil {
+		var empty PublicRanking
+		return empty, err
+	}
+	return apicache.Read(ctx, s.cache, "public:HotRanking:"+string(key), 30*time.Second, func(c context.Context) (PublicRanking, error) { return s.uncachedHotRanking(c, source, domain) })
+}
+
+// Topic caches a namespace-scoped public read; publication mutations invalidate it before refetch.
+func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error) {
+	key, err := json.Marshal([]any{namespaceScope(ctx), shortID})
+	if err != nil {
+		var empty PublicTopic
+		return empty, err
+	}
+	return apicache.Read(ctx, s.cache, "public:Topic:"+string(key), 30*time.Second, func(c context.Context) (PublicTopic, error) { return s.uncachedTopic(c, shortID) })
+}
+
+// Archive caches a namespace-scoped public read; publication mutations invalidate it before refetch.
+func (s *Service) Archive(ctx context.Context, filter ArchiveFilter, page int) (PublicPage, error) {
+	key, err := json.Marshal([]any{namespaceScope(ctx), filter, page})
+	if err != nil {
+		var empty PublicPage
+		return empty, err
+	}
+	return apicache.Read(ctx, s.cache, "public:Archive:"+string(key), 30*time.Second, func(c context.Context) (PublicPage, error) { return s.uncachedArchive(c, filter, page) })
+}
+
+// Day caches a namespace-scoped public read; publication mutations invalidate it before refetch.
+func (s *Service) Day(ctx context.Context, day time.Time, page int) (PublicPage, error) {
+	key, err := json.Marshal([]any{namespaceScope(ctx), day, page})
+	if err != nil {
+		var empty PublicPage
+		return empty, err
+	}
+	return apicache.Read(ctx, s.cache, "public:Day:"+string(key), 30*time.Second, func(c context.Context) (PublicPage, error) { return s.uncachedDay(c, day, page) })
+}
+
+// Sitemap caches a namespace-scoped public read; publication mutations invalidate it before refetch.
+func (s *Service) Sitemap(ctx context.Context) ([]PublicSitemapEntry, error) {
+	key, err := json.Marshal([]any{namespaceScope(ctx)})
+	if err != nil {
+		var empty []PublicSitemapEntry
+		return empty, err
+	}
+	return apicache.Read(ctx, s.cache, "public:Sitemap:"+string(key), 30*time.Second, func(c context.Context) ([]PublicSitemapEntry, error) { return s.uncachedSitemap(c) })
+}
+
+// TodayStats caches a namespace-scoped public read; publication mutations invalidate it before refetch.
+func (s *Service) TodayStats(ctx context.Context) (PublicSourceStats, error) {
+	key, err := json.Marshal([]any{namespaceScope(ctx), s.now().In(vietnam).Format("2006-01-02")})
+	if err != nil {
+		var empty PublicSourceStats
+		return empty, err
+	}
+	return apicache.Read(ctx, s.cache, "public:TodayStats:"+string(key), 30*time.Second, func(c context.Context) (PublicSourceStats, error) { return s.uncachedTodayStats(c) })
+}
+
+// SetAPICache disables the legacy RAM snapshot in favor of shared, invalidatable Redis result caching.
+func (s *Service) SetAPICache(cache *apicache.Manager) { s.cache = cache }

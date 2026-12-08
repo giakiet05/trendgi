@@ -618,3 +618,20 @@ The owning Backend or Processor must validate reference existence, define deleti
 
 
 Migration index và quy tắc revision/state của scraper run được mô tả tại [scraper-run-control.md](scraper-run-control.md). Migration yêu cầu maintenance window không có run hoạt động và backend writes đã dừng; không tự sửa index khi service đang phục vụ.
+
+
+## API read indexes and reconstructible cache (v0.9.12)
+
+[ADR-0051](adr/0051-redis-api-cache-aside.md) adds private Redis for API result data; it is not an authoritative database or a worker cache. Entries have finite TTLs, an API-wide generation fence and a 128 MiB Redis memory limit. Losing Redis must not lose committed MongoDB data.
+
+Bootstrap adds these non-unique secondary indexes idempotently, using Vietnamese collation (`locale: vi`, `strength: 2`) for analytical list reads:
+
+| Collection | Index | Ordered keys |
+|---|---|---|
+| topics | api_topics_namespace_recent | namespace:1, last_seen_at:-1, _id:1 |
+| trends | api_trends_topic_open | topic_id:1, namespace:1, status:1, updated_at:-1, _id:1 |
+| topic_observations | api_topic_latest | topic_id:1, observed_at:-1, _id:-1 |
+| trend_observations | api_trend_latest | trend_id:1, observed_at:-1, _id:-1 |
+| topic_assignments | api_current_membership_days | topic_id:1, run_id:1, published_at:1, source:1 |
+
+These are additive metadata changes, not record migrations. The integration fixture verifies the matching-collation latest-observation query selects `api_topic_latest`; it does not claim every possible filter/sort uses an index or avoids a sort. See [local verification](v0.9.12-verification.md) for measured API behavior and limitations.

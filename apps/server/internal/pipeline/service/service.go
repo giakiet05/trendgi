@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/apicache"
 	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"log/slog"
 	"slices"
@@ -103,14 +104,15 @@ type ConfigStore interface {
 
 // Service creates, controls and reconciles pipeline runs.
 type Service struct {
-	runs    RunStore
-	docs    DocumentReader
-	worker  Worker
-	logger  *slog.Logger
-	options Options
-	now     func() time.Time
-	newID   func() string
-	summary summaryCache
+	runs     RunStore
+	docs     DocumentReader
+	worker   Worker
+	logger   *slog.Logger
+	options  Options
+	now      func() time.Time
+	newID    func() string
+	apiCache *apicache.Manager
+	summary  summaryCache
 }
 
 // New validates dependencies without performing I/O.
@@ -390,6 +392,9 @@ func (s *Service) documentSummary(ctx context.Context, latest *model.PipelineRun
 	key := ""
 	if latest != nil {
 		key = latest.ID + ":" + string(latest.Status)
+	}
+	if s.apiCache != nil {
+		return apicache.Read(ctx, s.apiCache, "pipeline:document-summary:"+key, summaryCacheTTL, func(c context.Context) (model.Summary, error) { return s.docs.Summary(c) })
 	}
 	s.summary.mu.Lock()
 	defer s.summary.mu.Unlock()
@@ -790,3 +795,6 @@ func isCanonicalUUID(value string, version int) bool {
 	id, err := uuid.Parse(value)
 	return err == nil && id.Variant() == uuid.RFC4122 && id.String() == value && (version == 0 || int(id.Version()) == version)
 }
+
+// SetAPICache configures shared caching for the expensive counts; live job state remains uncached.
+func (s *Service) SetAPICache(cache *apicache.Manager) { s.apiCache = cache }

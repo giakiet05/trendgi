@@ -61,6 +61,8 @@ type Config struct {
 	Environment Environment
 	Mode        Mode
 	// Version is the release tag the deployment runs (APP_VERSION, set from Coolify's TAG); "dev" when unset.
+	// RedisURL configures optional reconstructible API caching; empty disables Redis.
+	RedisURL   string
 	Version    string
 	HTTP       HTTPConfig
 	MongoDB    MongoDBConfig
@@ -198,6 +200,7 @@ func load(lookup lookupFunc) (Config, error) {
 		Environment: environment,
 		Mode:        mode,
 		Version:     valueOrDefault(lookup, envAppVersion, defaultAppVersion),
+		RedisURL:    valueOrDefault(lookup, "API_CACHE_REDIS_URL", ""),
 		HTTP: HTTPConfig{
 			Port:              port,
 			ReadHeaderTimeout: readHeaderTimeout,

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/giakiet05/thesis/apps/server/internal/apicache"
 	"log/slog"
 	"sync"
 	"time"
@@ -158,3 +159,6 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 			ContainerMinProbability: cfg.Detection.ContainerMinProbability, ContainerMinStreak: cfg.Detection.ContainerMinStreak},
 	}
 }
+
+// SetAPICache migrates expensive API summary reads to the shared cache without changing worker execution.
+func (m *Module) SetAPICache(cache *apicache.Manager) { m.service.SetAPICache(cache) }

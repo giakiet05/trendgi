@@ -615,3 +615,20 @@ The snapshot fixes Processing parameters, not the input corpus or the worker env
 - Invalid identifiers and storage errors use the existing pipeline `400`/`503` mappings.
 
 Maps retain at most 2,500 points. Clusters with at most 80 members are retained completely when their combined population fits the budget; otherwise the budget is allocated proportionally within this priority tier. Remaining capacity is allocated proportionally among large clusters and outliers. Sampling uses the run seed and is reproducible. Historical backfill without replay exposes final membership only. `--replay-stages` must reproduce the exact stored partition (up to a bijective renumbering, including identical outliers) before writing lineage.
+
+
+## Analytics list and detail reads (v0.9.12)
+
+All routes below retain admin authorization and dev-only backtest namespace access. Collections are `topics` or `trends`.
+
+| Method | Route | Result |
+|---|---|---|
+| GET | `/api/v1/admin/analytics/{collection}` | Summary rows for one DB-filtered page; no detail/evidence/history |
+| GET | `/api/v1/admin/analytics/{collection}/{id}` | ID-scoped `{topics, trends, items, updated_at}` detail, independent of list navigation |
+| GET | `/api/v1/admin/analytics/insights` | Global lifecycle/post/source/day counts, six largest topics, eight open trends and one rising highlight |
+
+List query: `page[number]` (one-based, default 1), `page[size]` (10/25/50/100, default 25), `q`, `source`, `sort`, `domain`, optional dev `namespace`; topics also use `tab`, `activity` and open-trend `status`; trends use `status`, `risk`, `sentiment`, `label`, `from`, `to`. Calendar bounds use UTC+7. Unsupported/duplicate fields and invalid page arithmetic produce `VALIDATION_FAILED`. Sorting has a stable ID tie-breaker, but multiple requests are not a frozen database snapshot.
+
+Response: `{success:true,data:[...summaryRows],meta:{request_id,page:{number,size,total_items,total_pages},counts:{EVENT,GENERAL,NOISE,UNANALYZED,HIDDEN}}}`. Topic tab counts apply the current filters except the selected category tab. Empty/out-of-range pages retain the matching total. Detail accepts only optional `namespace`; missing or cross-namespace records return `TOPIC_NOT_FOUND` (404). Read dependency failures return `DATABASE_UNAVAILABLE` (503). These authenticated endpoints use `Cache-Control: no-store`; service-side Redis caching is independent of HTTP shared caching.
+
+The legacy `/analytics/snapshot` remains for the item-sample browser during migration; topic/trend lists and detail routes no longer call it. Insights uses a dedicated summary read. Mutations keep their current route contracts and invalidate related API cache results after successful persistence.

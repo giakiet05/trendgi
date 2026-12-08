@@ -72,24 +72,24 @@ type storedOverride struct {
 }
 
 type storedTopic struct {
-	ID                        string           `bson:"_id"`
-	Name                      string           `bson:"name"`
-	CreatedAt                 time.Time        `bson:"created_at"`
-	Keywords                  []Keyword        `bson:"keywords"`
-	Size                      int64            `bson:"size"`
-	Sources                   map[string]int64 `bson:"sources"`
-	LastRunID                 string           `bson:"last_run_id"`
-	RepresentativeDocumentIDs []string         `bson:"representative_document_ids"`
-	SampleDocumentIDs         []string         `bson:"sample_document_ids"`
-	Analysis                  *storedAnalysis  `bson:"analysis"`
-	CategoryOverride          *storedOverride  `bson:"category_override"`
-	DomainOverride            *storedOverride  `bson:"domain_override"`
-	Hidden                    *storedHidden    `bson:"hidden"`
-	NameOverride              *string          `bson:"name_override"`
-	ReanalyzeRequestedAt      *time.Time       `bson:"reanalyze_requested_at"`
-	LastSeenAt                time.Time        `bson:"last_seen_at"`
-	LifecycleStatus           *string          `bson:"lifecycle_status"`
-	AbsorbedInto              *storedAbsorbed  `bson:"absorbed_into"`
+	ID                        string            `bson:"_id"`
+	Name                      string            `bson:"name"`
+	CreatedAt                 time.Time         `bson:"created_at"`
+	Keywords                  []Keyword         `bson:"keywords"`
+	Size                      int64             `bson:"size"`
+	Sources                   map[string]int64  `bson:"sources"`
+	LastRunID                 string            `bson:"last_run_id"`
+	RepresentativeDocumentIDs []string          `bson:"representative_document_ids"`
+	SampleDocumentIDs         []string          `bson:"sample_document_ids"`
+	Analysis                  *storedAnalysis   `bson:"analysis"`
+	CategoryOverride          *storedOverride   `bson:"category_override"`
+	DomainOverride            *storedOverride   `bson:"domain_override"`
+	Hidden                    *storedHidden     `bson:"hidden"`
+	NameOverride              *string           `bson:"name_override"`
+	ReanalyzeRequestedAt      *time.Time        `bson:"reanalyze_requested_at"`
+	LastSeenAt                time.Time         `bson:"last_seen_at"`
+	LifecycleStatus           *string           `bson:"lifecycle_status"`
+	AbsorbedInto              *storedAbsorbed   `bson:"absorbed_into"`
 	JoinedClusters            int64             `bson:"joined_clusters"`
 	EmbeddingModel            *string           `bson:"embedding_model"`
 	Engagement                *storedEngagement `bson:"engagement"`
@@ -292,14 +292,26 @@ type storedTrendObservation struct {
 // Parameters:
 //   - namespace: "" for live data (topics and trends without a namespace), or a backtest series name.
 func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, error) {
+	return r.snapshot(ctx, namespace, "", "")
+}
+
+// snapshot loads an optionally ID-scoped detail, retaining the legacy snapshot contract.
+func (r *Repository) snapshot(ctx context.Context, namespace, topicID, requestedTrend string) (Snapshot, error) {
 	snapshot := Snapshot{Topics: []Topic{}, Trends: []Trend{}, Items: []Item{}}
 	var scope any
 	if namespace != "" {
 		scope = namespace
 	}
+	filter := bson.M{"namespace": scope}
+	if topicID != "" {
+		filter["_id"] = topicID
+	}
 	var topics []storedTopic
-	if err := r.find(ctx, r.topics, bson.M{"namespace": scope}, options.Find().SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics), &topics, "topics"); err != nil {
+	if err := r.find(ctx, r.topics, filter, options.Find().SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics), &topics, "topics"); err != nil {
 		return snapshot, err
+	}
+	if topicID != "" && len(topics) == 0 {
+		return snapshot, ErrTopicNotFound
 	}
 	topicIDs := make([]string, 0, len(topics))
 	for _, topic := range topics {
@@ -310,8 +322,19 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 		return snapshot, err
 	}
 	var trends []storedTrend
-	if err := r.find(ctx, r.trends, bson.M{"topic_id": bson.M{"$in": topicIDs}, "namespace": scope}, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}), &trends, "trends"); err != nil {
+	trendOptions := options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}})
+	if topicID != "" {
+		trendOptions.SetLimit(50).SetProjection(bson.M{"evidence_document_ids": bson.M{"$slice": 5}})
+	}
+	if err := r.find(ctx, r.trends, bson.M{"topic_id": bson.M{"$in": topicIDs}, "namespace": scope}, trendOptions, &trends, "trends"); err != nil {
 		return snapshot, err
+	}
+	if requestedTrend != "" && !slices.ContainsFunc(trends, func(trend storedTrend) bool { return trend.ID == requestedTrend }) {
+		var requested storedTrend
+		if err := r.trends.FindOne(ctx, bson.M{"_id": requestedTrend, "namespace": scope, "topic_id": topicID}, options.FindOne().SetProjection(bson.M{"evidence_document_ids": bson.M{"$slice": 5}})).Decode(&requested); err != nil {
+			return snapshot, classify(ctx, "read requested episode", err)
+		}
+		trends = append(trends[:min(49, len(trends))], requested)
 	}
 	trendIDs := make([]string, 0, len(trends))
 	for _, trend := range trends {
@@ -566,13 +589,14 @@ func memberItems(documentIDs []string, limit int, itemOf map[string]string) []st
 // latestPerSubject loads the newest observations per subject, returned oldest first within each subject.
 func (r *Repository) latestPerSubject(ctx context.Context, collection *mongo.Collection, field string, ids []string, target any) error {
 	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{field: bson.M{"$in": ids}}}},
-		{{Key: "$sort", Value: bson.D{{Key: "observed_at", Value: -1}}}},
-		{{Key: "$group", Value: bson.M{"_id": "$" + field, "rows": bson.M{"$push": "$$ROOT"}}}},
-		{{Key: "$project", Value: bson.M{"rows": bson.M{"$reverseArray": bson.M{"$slice": bson.A{"$rows", maxObservationsPerTopic}}}}}},
-		{{Key: "$unwind", Value: "$rows"}},
-		{{Key: "$replaceRoot", Value: bson.M{"newRoot": "$rows"}}},
+		stage("$match", bson.M{field: bson.M{"$in": ids}}),
+		stage("$group", bson.M{"_id": "$" + field, "rows": bson.M{"$topN": bson.M{
+			"n": maxObservationsPerTopic, "sortBy": bson.D{{Key: "observed_at", Value: -1}, {Key: "_id", Value: -1}}, "output": "$$ROOT",
+		}}}),
+		stage("$project", bson.M{"rows": bson.M{"$reverseArray": "$rows"}}),
+		stage("$unwind", "$rows"), stage("$replaceRoot", bson.M{"newRoot": "$rows"}),
 	}
+
 	cursor, err := collection.Aggregate(ctx, pipeline)
 	if err != nil {
 		return classify(ctx, "aggregate "+collection.Name(), err)
@@ -647,8 +671,17 @@ func (r *Repository) evidenceItems(ctx context.Context, itemOf map[string]string
 	}
 	projection := bson.M{"content_item_id": 1, "source": 1, "url": 1, "published_at": 1, "collected_at": 1, "content.title": 1,
 		"content.text": 1, "content.language": 1, "author": 1, "metrics": 1, "discovery": 1}
-	if err := r.find(ctx, r.observations, bson.M{"content_item_id": bson.M{"$in": ids}},
-		options.Find().SetProjection(projection).SetSort(bson.D{{Key: "content_item_id", Value: 1}, {Key: "collected_at", Value: 1}}), &observations, "observations"); err != nil {
+	cursor, err := r.observations.Aggregate(ctx, mongo.Pipeline{
+		stage("$match", bson.M{"content_item_id": bson.M{"$in": ids}}),
+		stage("$project", projection),
+		stage("$group", bson.M{"_id": "$content_item_id", "rows": bson.M{"$topN": bson.M{"n": maxMetricPoints, "sortBy": bson.D{{Key: "collected_at", Value: -1}, {Key: "_id", Value: -1}}, "output": "$$ROOT"}}}),
+		stage("$unwind", "$rows"), stage("$replaceRoot", bson.M{"newRoot": "$rows"}),
+		stage("$sort", bson.D{{Key: "content_item_id", Value: 1}, {Key: "collected_at", Value: 1}, {Key: "_id", Value: 1}}),
+	})
+	if err != nil {
+		return nil, classify(ctx, "read bounded evidence observations", err)
+	}
+	if err := cursor.All(ctx, &observations); err != nil {
 		return nil, err
 	}
 	items := []Item{}
@@ -962,6 +995,23 @@ type storedAction struct {
 // @param database the application database.
 // @returns a wrapped ErrDatabaseUnavailable when the index could not be created.
 func EnsureIndexes(ctx context.Context, database *mongo.Database) error {
+	// These indexes serve latest-observation lookups and current-membership aggregates in bounded API reads.
+	for _, spec := range []struct {
+		name  string
+		keys  bson.D
+		index string
+	}{
+		{"topics", bson.D{{Key: "namespace", Value: 1}, {Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}, "api_topics_namespace_recent"},
+		{"trends", bson.D{{Key: "topic_id", Value: 1}, {Key: "namespace", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}, "api_trends_topic_open"},
+		{"topic_observations", bson.D{{Key: "topic_id", Value: 1}, {Key: "observed_at", Value: -1}, {Key: "_id", Value: -1}}, "api_topic_latest"},
+		{"trend_observations", bson.D{{Key: "trend_id", Value: 1}, {Key: "observed_at", Value: -1}, {Key: "_id", Value: -1}}, "api_trend_latest"},
+		{"topic_assignments", bson.D{{Key: "topic_id", Value: 1}, {Key: "run_id", Value: 1}, {Key: "published_at", Value: 1}, {Key: "source", Value: 1}}, "api_current_membership_days"},
+	} {
+		if _, err := database.Collection(spec.name).Indexes().CreateOne(ctx, mongo.IndexModel{Keys: spec.keys, Options: options.Index().SetName(spec.index).SetCollation(&options.Collation{Locale: "vi", Strength: 2})}); err != nil {
+			return classify(ctx, "create API read index", err)
+		}
+	}
+
 	_, err := database.Collection(ManualActionsCollection).Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "subject_id", Value: 1}, {Key: "at", Value: -1}}, Options: options.Index().SetName("manual_action_subject_at"),
 	})
