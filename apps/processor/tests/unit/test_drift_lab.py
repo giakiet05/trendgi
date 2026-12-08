@@ -21,7 +21,7 @@ def story(scope_before: str | None, points: list[tuple[float, float | None, str 
 
     rows = tuple(StoryPoint("t", f"r{index}", T + timedelta(hours=hours), hours, 10, 0.5, cos, scope)
                  for index, (hours, cos, scope) in enumerate(points))
-    return TrendStory("t", "ECCO", "PEAKED", T, None, scope_before, rows)
+    return TrendStory("t", "ECCO", "STABLE", T, None, scope_before, rows)
 
 
 class StoryPointTests(unittest.TestCase):

@@ -283,6 +283,47 @@ class SmartMatchTests(unittest.TestCase):
         for i in range(20, 25):
             self.assertNotIn(f"doc{i}", assigned)
 
+    def test_assign_documents_drops_new_topic_remnant_below_min_new_topic_size(self) -> None:
+        """A guarded cluster cannot open a brand-new topic from a remnant smaller than `min_new_topic_size`."""
+
+        now = datetime(2026, 11, 3, 5, 0, tzinfo=timezone.utc)
+        docs = [EligibleDocument(f"doc{i}", f"item{i}", "news", now, "", None) for i in range(120)]
+        clusters = [{"label": 0, "members": [doc.id for doc in docs]}]
+        matches = [Match(0, "new_topic", None)]
+        guarded = {0: {f"item{i}": "old_a" if i < 40 else "old_b" for i in range(81)}}  # 39 remnant docs
+
+        assigned = _assign_documents(clusters, docs, matches, guarded, drop_remnant_below=15, min_new_topic_size=100)
+        self.assertEqual(len(assigned), 81)
+        self.assertNotIn("new_topic", set(assigned.values()))
+        for i in range(81, 120):
+            self.assertNotIn(f"doc{i}", assigned)
+
+    def test_assign_documents_keeps_new_topic_remnant_meeting_min_new_topic_size(self) -> None:
+        """A guarded cluster whose remnant meets `min_new_topic_size` still opens a new topic."""
+
+        now = datetime(2026, 11, 3, 5, 0, tzinfo=timezone.utc)
+        docs = [EligibleDocument(f"doc{i}", f"item{i}", "news", now, "", None) for i in range(180)]
+        clusters = [{"label": 0, "members": [doc.id for doc in docs]}]
+        matches = [Match(0, "new_topic", None)]
+        guarded = {0: {f"item{i}": "old_a" if i < 40 else "old_b" for i in range(80)}}  # 100 remnant docs
+
+        assigned = _assign_documents(clusters, docs, matches, guarded, drop_remnant_below=15, min_new_topic_size=100)
+        self.assertEqual(len(assigned), 180)
+        self.assertEqual(sum(1 for tid in assigned.values() if tid == "new_topic"), 100)
+
+    def test_assign_documents_keeps_existing_topic_remnant_above_drop_below(self) -> None:
+        """An existing matched topic keeps its remnant when it exceeds `drop_remnant_below`, even below `min_new_topic_size`."""
+
+        now = datetime(2026, 11, 3, 5, 0, tzinfo=timezone.utc)
+        docs = [EligibleDocument(f"doc{i}", f"item{i}", "news", now, "", None) for i in range(120)]
+        clusters = [{"label": 0, "members": [doc.id for doc in docs]}]
+        matches = [Match(0, "existing_topic", 0.6)]
+        guarded = {0: {f"item{i}": "old_a" if i < 40 else "old_b" for i in range(81)}}  # 39 remnant docs
+
+        assigned = _assign_documents(clusters, docs, matches, guarded, drop_remnant_below=15, min_new_topic_size=100)
+        self.assertEqual(len(assigned), 120)
+        self.assertEqual(sum(1 for tid in assigned.values() if tid == "existing_topic"), 39)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -186,6 +186,7 @@ type storedTopicObservation struct {
 	OutsideSeedRatio *float64   `bson:"outside_seed_ratio"`
 	Reasons          []string   `bson:"reasons"`
 	CoverageStart    *time.Time `bson:"coverage_start"`
+	Share24h         *float64   `bson:"share_24h"`
 	Detection        *Detection `bson:"detection"`
 }
 
@@ -222,6 +223,8 @@ type storedTrend struct {
 	Share24h *float64          `bson:"share_24h"`
 	// PreTrendShare and Dynamics are written by lifecycle v2 and v0.5 respectively; absent on older trends.
 	PreTrendShare *float64       `bson:"pre_trend_share"`
+	EndLevel      *float64       `bson:"end_level"`
+	DipThreshold  *float64       `bson:"dip_threshold"`
 	Dynamics      map[string]any `bson:"dynamics"`
 	// TitleOverride and ReanalyzeRequestedAt are written by manual edits (v0.5 round 4).
 	TitleOverride        *string    `bson:"title_override"`
@@ -427,7 +430,7 @@ func (r *Repository) snapshot(ctx context.Context, namespace, topicID, requested
 		if reasons == nil {
 			reasons = []string{}
 		}
-		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: o.Status,
+		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: normalizeTrendStatus(o.Status),
 			Detection: o.Detection, Items: o.Items, Sources: sources, Reasons: reasons, Wave: waveNumber(o.Wave), Share24h: o.Share24h,
 			Score: observationScore(o)})
 	}
@@ -451,10 +454,10 @@ func (r *Repository) snapshot(ctx context.Context, namespace, topicID, requested
 				}
 			}
 		}
-		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: trend.Status,
+		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: normalizeTrendStatus(trend.Status),
 			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
 			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h,
-			PreTrendShare: trend.PreTrendShare, Dynamics: trendDynamics(trend.Dynamics),
+			PreTrendShare: trend.PreTrendShare, EndLevel: trend.EndLevel, DipThreshold: trend.DipThreshold, Dynamics: trendDynamics(trend.Dynamics),
 			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
 			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label),
 			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore, Episode: trend.Episode, StoryEvents: storyEvents(trend.StoryEvents),
@@ -512,7 +515,15 @@ func topicObservation(o storedTopicObservation) TopicObservation {
 	}
 	return TopicObservation{ID: o.ID, At: format(o.ObservedAt), Status: o.Status, EnoughData: o.Conditions.EnoughData, Direction: o.Direction,
 		Items: o.Items, Authors: authors, Platforms: o.Platforms, OutsideSeedRatio: o.OutsideSeedRatio, Reasons: reasons, Coverage: coverage,
-		Detection: o.Detection}
+		Share24h: o.Share24h, Detection: o.Detection}
+}
+
+// normalizeTrendStatus maps legacy trend status names (PEAKED) to their canonical value (STABLE).
+func normalizeTrendStatus(status string) string {
+	if status == "PEAKED" {
+		return "STABLE"
+	}
+	return status
 }
 
 // dailyCounts groups each topic's member documents of its latest clustering run by local publication day and source.
@@ -1296,6 +1307,7 @@ func (r *Repository) ListTrendAnalyses(ctx context.Context, trendID string) ([]T
 			return nil, classify(ctx, "decode trend analysis", err)
 		}
 		analysis := stored.TrendAnalysisRecord
+		analysis.Status = normalizeTrendStatus(analysis.Status)
 		analysis.EvaluatedAt = format(stored.EvaluatedAt)
 		if analysis.KeyEvents == nil {
 			analysis.KeyEvents = []string{}

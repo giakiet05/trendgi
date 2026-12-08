@@ -36,9 +36,9 @@ describe('storyChanges, stepHeadline, and visibility', () => {
     const history = [
       record({ run_id: 'r1', status: 'CANDIDATE', development: '4 finalists enter Olympia', on_story: 'ON_STORY' }),
       record({ run_id: 'r2', status: 'CANDIDATE', development: 'Finalists rehearse', on_story: 'ON_STORY' }),
-      record({ run_id: 'r3', status: 'PEAKED', development: 'Anh Duc wins Olympia', on_story: 'ON_STORY' }),
-      record({ run_id: 'r4', status: 'PEAKED', development: 'Fans celebrate', on_story: 'DRIFTED' }),
-      record({ run_id: 'r5', status: 'PEAKED', development: 'Hometown welcome', on_story: 'DRIFTED' }),
+      record({ run_id: 'r3', status: 'STABLE', development: 'Anh Duc wins Olympia', on_story: 'ON_STORY' }),
+      record({ run_id: 'r4', status: 'STABLE', development: 'Fans celebrate', on_story: 'DRIFTED' }),
+      record({ run_id: 'r5', status: 'STABLE', development: 'Hometown welcome', on_story: 'DRIFTED' }),
     ];
     expect(storyChanges(history)).toEqual([
       { onStoryChanged: false, statusChanged: false },
@@ -76,7 +76,7 @@ describe('StoryTimelineList', () => {
     const history = Array.from({ length: 8 }, (_, i) => record({
       run_id: `r${i + 1}`,
       evaluated_at: `2026-11-0${i + 1}T05:00:00Z`,
-      status: i === 0 ? 'CANDIDATE' : i === 7 ? 'PEAKED' : 'RISING',
+      status: i === 0 ? 'CANDIDATE' : i === 7 ? 'STABLE' : 'RISING',
       model_title: i === 7 ? 'Anh Duc wins Olympia championship' : 'Four finalists reach Olympia final',
       summary: `Summary for step ${i + 1}`,
       key_events: i === 7 ? ['Won laurel wreath', 'Scored 240 points'] : [],

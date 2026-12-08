@@ -159,9 +159,11 @@ class LifecycleParameters(Closed):
     dip_ratio: float = Field(default=0.67, gt=0, lt=1)
     # A falling or ended trend heats up again (next wave) at this multiple of its lowest share since the peak.
     rise_ratio: float = Field(default=1.5, gt=1)
-    # A trend ends under the higher of end_factor x the pre-trend share and end_peak_fraction x the wave peak.
-    end_factor: float = Field(default=2.0, gt=0)
-    end_peak_fraction: float = Field(default=0.15, gt=0, lt=1)
+    # A trend ends under the higher of end_factor x the pre-trend share and end_peak_fraction x the wave peak,
+    # capped at half the dip threshold and confirmed across end_confirm_runs consecutive evaluations.
+    end_factor: float = Field(default=1.25, gt=0)
+    end_peak_fraction: float = Field(default=0.08, gt=0, lt=1)
+    end_confirm_runs: int = Field(default=2, ge=1, strict=True)
     candidate_max_hours: int = Field(default=24, ge=1, strict=True)
     revive_days: int = Field(default=7, ge=1, strict=True)
 
@@ -201,6 +203,10 @@ class DetectionParameters(Closed):
     container_min_streak: int = Field(default=2, ge=1, strict=True)
     # Window lengths counted at each evaluation; empty uses the trend window. Several = detect if any detects.
     windows_hours: tuple[int, ...] = ()
+    # Sustained-event gate: an LLM-confirmed EVENT topic with high 24h volume and wide channel spread opens
+    # even when multi-day activity inflated its 3-day seasonal baseline and suppressed z below z_threshold.
+    sustained_event_min_items_24h: int = Field(default=40, ge=1, strict=True)
+    sustained_event_min_channels_24h: int = Field(default=10, ge=1, strict=True)
 
     @field_validator("windows_hours")
     @classmethod

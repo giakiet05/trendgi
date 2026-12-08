@@ -175,8 +175,8 @@ func TestTrendFiltersBeforePagination(t *testing.T) {
 	}
 }
 
-// TestPeakedStatusIsFiltered preserves the production lifecycle status in both lists.
-func TestPeakedStatusIsFiltered(t *testing.T) {
+// TestLegacyPeakedStatusIsFilteredAsStable preserves the snapshot's compatibility mapping in both lists.
+func TestLegacyPeakedStatusIsFilteredAsStable(t *testing.T) {
 	db := queryDatabase(t)
 	ctx := context.Background()
 	at := time.Now().UTC()
@@ -191,8 +191,8 @@ func TestPeakedStatusIsFiltered(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, collection := range []string{"topics", "trends"} {
-		result, err := repository.List(ctx, collection, ListQuery{Number: 1, Size: 10, Status: "PEAKED"})
-		if err != nil || len(result.Items) != 1 || result.Items[0].Status != "PEAKED" {
+		result, err := repository.List(ctx, collection, ListQuery{Number: 1, Size: 10, Status: "STABLE"})
+		if err != nil || len(result.Items) != 1 || result.Items[0].Status != "STABLE" {
 			t.Fatalf("%s: %+v %v", collection, result, err)
 		}
 	}

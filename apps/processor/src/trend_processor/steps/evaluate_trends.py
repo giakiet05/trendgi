@@ -32,10 +32,12 @@ from trend_processor.processing.lifecycle import (
     OPEN_TREND_STATUSES,
     LifecycleState,
     WaveRecord,
+    effective_end_level,
     evaluate_topic,
     inactive_streak_after,
     next_trend_state,
     next_trend_status,
+    normalize_trend_status,
     open_trend,
 )
 from trend_processor.processing.manual import USER, dismissed_by_user, manual_gate
@@ -154,7 +156,8 @@ def trends_before_run(db: Database, run_id: str, namespace: str | None = None
     open_by_topic: dict[str, TrendState] = {}
     closed_topics: set[str] = set()
     ended_by_topic: dict[str, TrendState] = {}
-    query = {"$or": [{"status": {"$in": sorted(OPEN_TREND_STATUSES | CLOSED_TREND_STATUSES)}}, {"last_run_id": run_id}],
+    # Include legacy PEAKED status so pre-rename trends still advance seamlessly into STABLE.
+    query = {"$or": [{"status": {"$in": sorted(OPEN_TREND_STATUSES | CLOSED_TREND_STATUSES | {"PEAKED"})}}, {"last_run_id": run_id}],
              "namespace": namespace}
     for row in db[TRENDS].find(query):
         if row.get("created_by_run_id") == run_id:
@@ -164,7 +167,7 @@ def trends_before_run(db: Database, run_id: str, namespace: str | None = None
             closed_topics.add(row["topic_id"])
             continue
         mine = row.get("last_run_id") == run_id
-        status = row["status_before"] if mine else row["status"]
+        status = normalize_trend_status(row["status_before"] if mine else row["status"])
         streak = row["inactive_streak_before"] if mine else row.get("inactive_streak", 0)
         lifecycle = LifecycleState.from_document((row.get("lifecycle_before") or {}) if mine else row)
         analysis = row.get("analysis") or {}
@@ -602,9 +605,11 @@ class EvaluateTrendsStep:
                 state = open_trends.get(topic_id)
                 streak = inactive_streak_after(state.inactive_streak if state else 0, signals)
                 lifecycle: LifecycleState | None = None
+                topic_share_24h: float | None = None
                 if v2:
                     member_times = [_aware(member.published_at) for member in members.get(topic_id, [])]
                     share, pre_trend = lifecycle_shares(member_times, published, evaluated_at)
+                    topic_share_24h = share
                     ended = ended_trends.get(topic_id) if state is None and topic_id in members and gate.may_open and not scope_blocked else None
                     if ended is not None and params.analysis_mode != "none" and ended.on_story in OFF_STORY_LEVELS:
                         # Do not revive a trend whose last analysis already drifted off its locked story (plan v0.9 3.10).
@@ -706,7 +711,12 @@ class EvaluateTrendsStep:
                                                                               central=central, medians=medians)
                     if lifecycle is not None:
                         prior = (state.lifecycle if state and state.lifecycle else None)
-                        trend_set |= {**lifecycle.to_document(), "lifecycle_before": prior.to_document() if prior else None}
+                        trend_set |= {
+                            **lifecycle.to_document(),
+                            "end_level": effective_end_level(lifecycle.pre_trend_share, lifecycle.peak_share, params.lifecycle),
+                            "dip_threshold": params.lifecycle.dip_ratio * lifecycle.peak_share,
+                            "lifecycle_before": prior.to_document() if prior else None,
+                        }
                     if created:
                         trend_ops.append(UpdateOne({"_id": trend_id}, {"$set": {**trend_set, "status_before": None, "inactive_streak_before": 0},
                                                                         "$setOnInsert": {"topic_id": topic_id, "title": topic_at_open(topic, scope)["name"] or topic_id,
@@ -730,6 +740,7 @@ class EvaluateTrendsStep:
                 topic_ops.append(ReplaceOne({"_id": observation_id(run_id, topic_id)}, {
                     "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": evaluation.status,
                     "conditions": evaluation.conditions, "reasons": evaluation.reasons, **_signals_fields(signals),
+                    "share_24h": topic_share_24h,
                     "coverage_start": coverage_start, "trend_id": trend_id, "detection": detection.to_document(),
                     "evaluation": {"bertrend": baseline.get(topic_id)}, "written_at": now}, upsert=True))
                 topic_updates.append(UpdateOne({"_id": topic_id}, {"$set": {

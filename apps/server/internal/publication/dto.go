@@ -102,6 +102,13 @@ type PublicZPoint struct {
 	Status string   `json:"status"`
 }
 
+// PublicLifecyclePoint is one chronological point on a trend's lifecycle curve, including pre-trend buildup.
+type PublicLifecyclePoint struct {
+	At       string   `json:"at"`
+	Share24h *float64 `json:"share_24h"`
+	Status   string   `json:"status"`
+}
+
 // PublicStoryEvent is one dated development of a trend's story, excluding internal run metadata.
 type PublicStoryEvent struct {
 	Date        *string `json:"date"`
@@ -206,9 +213,12 @@ type PublicTopic struct {
 	Dynamics           *PublicDynamics    `json:"dynamics"`
 	Waves              []PublicWave       `json:"waves"`
 	Volume             []PublicPoint      `json:"volume"`
-	Daily              []PublicDailyCount `json:"daily"`
-	ZSeries            []PublicZPoint     `json:"z_series"`
-	Evidence           []PublicEvidence   `json:"evidence"`
+	Daily              []PublicDailyCount     `json:"daily"`
+	ZSeries            []PublicZPoint         `json:"z_series"`
+	Lifecycle          []PublicLifecyclePoint `json:"lifecycle"`
+	PreTrendShare      *float64               `json:"pre_trend_share,omitempty"`
+	EndLevel           *float64               `json:"end_level,omitempty"`
+	Evidence           []PublicEvidence       `json:"evidence"`
 	Comments           []PublicComment    `json:"comments"`
 	Related            []PublicTopicLink  `json:"related"`
 	RedirectTo         *PublicTopicLink   `json:"redirect_to"`

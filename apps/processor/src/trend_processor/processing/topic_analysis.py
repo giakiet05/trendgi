@@ -27,9 +27,10 @@ LLM_MAX_RETRIES = 6
 # and the scored scope is passed to the description call. 66% of v7 names broke the mechanical rules.
 # v9 (plan v0.9.1 3.13, ADR-0047): a `domain` choice question joins the Decisions call; naming rules unchanged from v8.
 # v10: Vietnamese journalistic instructions; forbid meta-reporting ("Các bài đăng cho biết...", "Một video...").
-PROMPT_VERSION = "topic-analysis-v10"
+# v11: broaden EVENT topic names to the overarching event instead of early sub-aspects (tickets) or a single venue.
+PROMPT_VERSION = "topic-analysis-v11"
 # Prompt versions whose names follow the current naming rules, so a stored name may be sent as `previous_name`.
-NAMING_COMPATIBLE_VERSIONS = frozenset({"topic-analysis-v8", "topic-analysis-v9", PROMPT_VERSION})
+NAMING_COMPATIBLE_VERSIONS = frozenset({"topic-analysis-v8", "topic-analysis-v9", "topic-analysis-v10", PROMPT_VERSION})
 SCHEMA_VERSION = 3
 COHERENCE_LEVELS = ("COHERENT", "MIXED", "INCOHERENT")
 SCOPES = ("EVENT", "GENERAL", "NOISE")
@@ -140,12 +141,20 @@ DESCRIBE_INSTRUCTIONS = (
     "  * Khi `Scored scope` là EVENT (một sự kiện cụ thể): nêu rõ chủ thể chính và sự việc cốt lõi, ví dụ 'Concert BIGBANG tại Hà Nội'. "
     "Giữ đầy đủ tên chính thức của giải đấu, chương trình, giải thưởng, đạo luật, sản phẩm (viết 'Chung kết Đường lên đỉnh Olympia 2026', "
     "không viết tắt); tên ngắn gọn nhờ bỏ chi tiết thừa chứ không cắt xén tên riêng.\n"
+    "  * Luôn gọi tên theo sự kiện gốc bao quát cả vòng đời, KHÔNG thu hẹp theo khía cạnh phụ hay giai đoạn chuẩn bị "
+    "(ví dụ các bài đang bàn mua/bán vé, lịch diễn, dự đoán, hậu trường của một concert -> vẫn gọi 'Concert BIGBANG tại Hà Nội', "
+    "không gọi 'Vé concert BIGBANG tại Hà Nội').\n"
+    "  * KHÔNG thu hẹp tên sự kiện/lễ hội theo một địa điểm đơn lẻ khi các bài đăng trải rộng nhiều địa điểm hoặc nhiều khía cạnh "
+    "(ví dụ vừa có phố Bùi Viện, phố đi bộ Nguyễn Huệ, Hà Nội, hóa trang chung -> gọi 'Lễ hội Halloween', "
+    "chỉ gắn tên một địa điểm cụ thể khi đại đa số bài đăng xoay quanh riêng địa điểm đó).\n"
     "  * Khi `Scored scope` là GENERAL hoặc NOISE (nhiều sự việc rời rạc cùng loại, hoặc không phải chủ đề công chúng): đặt nhãn ngắn 1 đến 4 từ, "
     "ví dụ 'Giá vàng', 'Bóng đá', 'Showbiz'. Nếu không có `Scored scope`, tự phán đoán từ bài đăng.\n"
     "  * Mỗi tên chỉ gọi đúng một chủ thể/sự việc: không nối hai chủ đề bằng 'và', không liệt kê bằng dấu phẩy, không dùng dấu ':'. "
     "Không bắt đầu bằng 'Vụ', 'Các', 'Tin', 'Tin tức', 'Diễn biến', 'Không khí' hay 'Nghi vấn'; gọi thẳng sự việc. "
     "Không đưa diễn biến phụ, con số thương vong/thiệt hại hay nhận định ('sức nóng', 'gây chú ý', '9 người chết') vào tên. Không hashtag, không ngoặc kép.\n"
     "  * Ví dụ Xấu -> Tốt: 'Concert BIGBANG tại Hà Nội và sức nóng ngày diễn' -> 'Concert BIGBANG tại Hà Nội'; "
+    "'Vé concert BIGBANG tại Hà Nội' -> 'Concert BIGBANG tại Hà Nội'; "
+    "'Lễ hội Halloween tại phố Bùi Viện' -> 'Lễ hội Halloween'; "
     "'iPhone Duo màn hình gập và đợt mở bán tại Việt Nam' -> 'iPhone Duo mở bán tại Việt Nam'; "
     "'Vụ rơi máy bay Learjet 60 khiến 9 người chết ở Florida' -> 'Máy bay Learjet 60 rơi ở Florida'; "
     "'Nghi vấn tấn công mạng Binance và biến động thị trường tiền số' -> 'Binance bị tấn công mạng'; "

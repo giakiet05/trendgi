@@ -196,7 +196,9 @@ type TopicObservation struct {
 	Platforms        int64    `json:"platforms"`
 	OutsideSeedRatio *float64 `json:"outside_seed_ratio"`
 	Reasons          []string `json:"reasons"`
-	Coverage         string   `json:"coverage"`
+	Coverage string `json:"coverage"`
+	// Share24h is the topic's 24h rolling share at this observation; null on older observations or v1 runs.
+	Share24h *float64 `json:"share_24h,omitempty"`
 	// Detection is the v0.3 trend detection result; null on observations written before v0.3.
 	Detection *Detection `json:"detection"`
 }
@@ -285,6 +287,10 @@ type Trend struct {
 	Share24h *float64 `json:"share_24h"`
 	// PreTrendShare is the 24h share frozen when the trend opened (lifecycle v2); null on older trends.
 	PreTrendShare *float64 `json:"pre_trend_share"`
+	// EndLevel is the effective 24h share threshold below which FALLING counts toward ENDED; null on older trends.
+	EndLevel *float64 `json:"end_level,omitempty"`
+	// DipThreshold is the 24h share threshold below which RISING/STABLE moves to FALLING; null on older trends.
+	DipThreshold *float64 `json:"dip_threshold,omitempty"`
 	// Dynamics answers the spread questions (v0.5 round 3): windows, channels, platforms, concentration; null on older trends.
 	Dynamics map[string]any `json:"dynamics"`
 	// TitleOverride is a user-written title shown instead of the generated one; null when none.

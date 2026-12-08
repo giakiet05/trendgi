@@ -212,7 +212,7 @@ type DigestSummary struct {
 	ActiveTopics         int64
 	OpenTrends           int64
 	RisingTrends         int64
-	PeakedTrends         int64
+	StableTrends         int64
 	TopTrends            []DigestTopicTrend
 	ActiveKeywords       int64
 	ActivatedKeywords24h int64
@@ -234,7 +234,7 @@ type FailureAlert struct {
 	OccurredAt time.Time
 }
 
-// NewTrendAlert describes one live trend that newly entered RISING or PEAKED.
+// NewTrendAlert describes one live trend that newly entered RISING or STABLE.
 type NewTrendAlert struct {
 	ID         string
 	TopicID    string

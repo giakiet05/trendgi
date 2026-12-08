@@ -348,7 +348,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if len(trendHistory) != 2 || trendHistory[0].RunID != "run-1" || trendHistory[0].EvaluatedAt != "2026-11-04T12:00:00Z" ||
 		trendHistory[0].ModelTitle == nil || *trendHistory[0].ModelTitle != "Giá vàng tăng" || trendHistory[0].KeyEvents == nil ||
-		trendHistory[1].RunID != "run-2" || trendHistory[1].Status != "PEAKED" || *trendHistory[1].ModelTitle != "Giá vàng lập đỉnh mới" ||
+		trendHistory[1].RunID != "run-2" || trendHistory[1].Status != "STABLE" || *trendHistory[1].ModelTitle != "Giá vàng lập đỉnh mới" ||
 		trendHistory[0].Development != nil || trendHistory[1].Development == nil || *trendHistory[1].Development != "SJC lập đỉnh" ||
 		!slices.Equal(trendHistory[1].KeyEvents, []string{"Vượt đỉnh"}) || *trendHistory[1].OnStory != "ON_STORY" {
 		t.Fatalf("trend analyses = %+v", trendHistory)
