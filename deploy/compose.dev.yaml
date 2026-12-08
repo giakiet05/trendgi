@@ -6,8 +6,19 @@
 #
 # The project name stays "deploy" (the project directory), so existing volumes are reused.
 services:
+  # Disposable local cache only; production uses the existing Coolify Redis resource.
   api-cache:
     profiles: ["admin-web", "dashboard"]
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
+    networks: [backend]
 
   # App services of compose.yaml: local profiles, start order against the local infrastructure, and
   # host folders instead of named volumes so sessions and poll reports stay visible in the repo.
@@ -16,6 +27,7 @@ services:
     environment:
       # The local stack is the development system: dev mode exposes backtest series (ADR-0020).
       APP_MODE: ${APP_MODE:-dev}
+      API_CACHE_REDIS_URL: ${API_CACHE_REDIS_URL:-redis://api-cache:6379/0}
       # No sign-in locally unless deploy/.env sets AUTH_MODE=oidc with a localhost OAuth client.
       AUTH_MODE: ${AUTH_MODE:-off}
 
@@ -23,6 +35,7 @@ services:
     profiles: ["admin-web", "dashboard"]
     environment:
       APP_MODE: ${APP_MODE:-dev}
+      API_CACHE_REDIS_URL: ${API_CACHE_REDIS_URL:-redis://api-cache:6379/0}
       AUTH_MODE: ${AUTH_MODE:-off}
     depends_on:
       mongodb:

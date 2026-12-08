@@ -115,7 +115,7 @@ Each scraper has an `api/app.py` entry point, source-specific collection modules
 
 ### 3.5 API read caching
 
-[ADR-0051](adr/0051-redis-api-cache-aside.md) selects private Redis cache-aside for backend API results, coordinated with React Query in the browser. Services own cache policy and post-commit invalidation; controllers retain request/auth boundaries and repositories retain MongoDB access. Lists query only page-visible summaries; detail loads by ID. Finite TTLs, generation-fenced fills, process-local miss coalescing and bounded DB fallback cover the initial single-backend deployment. Redis holds reconstructible data only and has no public port. Processor/scraper/LLM/OCR/embedding caches are unchanged.
+[ADR-0051](adr/0051-redis-api-cache-aside.md) selects private Redis cache-aside for backend API results, coordinated with React Query in the browser. Services own cache policy and post-commit invalidation; controllers retain request/auth boundaries and repositories retain MongoDB access. Lists query only page-visible summaries; detail loads by ID. Finite TTLs, generation-fenced fills, process-local miss coalescing and bounded DB fallback cover the initial single-backend deployment. The API stores reconstructible data in database 2 of the existing Coolify Redis resource over the shared infra network, under thesis:api:v1 keys; it does not own that resource's persistence or global eviction policy. The production app stack starts no Redis service. Only compose.dev.yaml provides a disposable local cache. Processor/scraper/LLM/OCR/embedding caches are unchanged.
 
 ## 4. Structural Views (C4)
 
@@ -156,7 +156,7 @@ flowchart LR
     A -->|Private poll commands and status| SY
     A -->|Private poll commands and status| SN
     A -->|Queries and config writes| M
-    A -->|Cache-aside API data| R[(Private Redis cache)]
+    A -->|Cache-aside API data| R[(Existing Coolify Redis)]
     A -->|Authenticated private job commands| P
 ```
 
