@@ -1,3 +1,6 @@
+import { usePreferences } from '../../app/context';
+import { RemoteAnalyticsList } from '../analytics/remote-list';
+import { useAnalyticsDetail } from '../../data/analytics-queries';
 import { LifecycleTimeline, SpreadPanel } from './dynamics';
 import { StoryTimeline } from './story-timeline';
 import { StoryDevelopment } from './development';
@@ -193,7 +196,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
 }
 
 /** Browse all lifecycle episodes with URL-backed search, filters, and pagination. */
-export function TrendsPage() {
+function DemoTrendsPage() {
   const t = useT(), { data, query, live } = useAnalytics(), filters = useFilters();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const results = filterTrends(data.trends, data.items, filters.params, data.topics), page = pageNumber(filters.params.get('page'));
@@ -310,7 +313,7 @@ export function SuggestedActionsSection({ analysis }: { analysis: TrendAnalysis 
 }
 
 export function TrendDetailPage() {
-  const { id } = useParams(), { data, query } = useAnalytics(), t = useT();
+  const { id } = useParams(), { data, query } = useAnalyticsDetail('trends', id), t = useT();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const trend = data.trends.find(item => item.id === id);
   if (!trend) return <><BackLink to="/admin/trends">{t('Trends')}</BackLink><Empty title="Trend not found" description="The trend may have been archived, or it belonged to a demo dataset that was reset."/></>;
@@ -374,3 +377,6 @@ export function TrendDetailPage() {
     <Panel title={t('Other episodes of this topic')}><TrendTable trends={data.trends.filter(item => item.topic_id === trend.topic_id && item.id !== trend.id)} topics={topic ? [topic] : undefined} compact empty={{ title: 'No other episodes' }}/></Panel>
   </>;
 }
+
+/** Select the server-paginated live view while preserving isolated demo behavior. */
+export function TrendsPage(){const {mode}=usePreferences();return mode==="hybrid"?<RemoteAnalyticsList collection="trends"/>:<DemoTrendsPage/>;}

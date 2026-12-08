@@ -5,6 +5,8 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"github.com/giakiet05/thesis/apps/server/internal/apicache"
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"io"
 	"log/slog"
 	"net/http"
@@ -36,6 +38,7 @@ type Store interface {
 
 // Handler serves `/api/v1/admin/analytics`.
 type Handler struct {
+	reads   QueryReader
 	store   Store
 	logger  *slog.Logger
 	devMode bool
@@ -63,6 +66,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, devMode bool) (*Ha
 		return nil, err
 	}
 	handler.devMode = devMode
+	handler.ConfigureCache(nil, nil)
 	return handler, nil
 }
 
@@ -72,6 +76,11 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 		return errors.New("analytics handler is not initialized")
 	}
 	group.GET("/snapshot", h.Snapshot)
+	group.GET("/insights", h.Insights)
+	group.GET("/topics", h.List("topics"))
+	group.GET("/trends", h.List("trends"))
+	group.GET("/topics/:id", h.Detail("topics"))
+	group.GET("/trends/:id", h.Detail("trends"))
 	group.PATCH("/topics/:id/category", h.UpdateTopicCategory)
 	group.PATCH("/topics/:id/domain", h.UpdateTopicDomain)
 	group.POST("/topics/:id/hide", h.HideTopic)
@@ -473,4 +482,82 @@ func (h *Handler) writeActionError(c *gin.Context, err error, operation, subject
 		h.logger.ErrorContext(c.Request.Context(), operation+" failed", "request_id", httpserver.RequestIDFromContext(c), "subject_id", subjectID, "error", err)
 		httpserver.WriteError(c, http.StatusInternalServerError, httpserver.ErrorCodeInternalServerError, "The server could not complete the request.", nil)
 	}
+}
+
+// ConfigureCache installs the service boundary without changing controller or repository responsibilities.
+func (h *Handler) ConfigureCache(cache *apicache.Manager, publisher events.Publisher) {
+	store := h.store
+	if old, ok := store.(*Service); ok {
+		store = old.Store
+	}
+	service := NewService(store, cache, publisher)
+	h.store = service
+	h.reads = service
+}
+
+// List validates a closed query and writes page metadata with counts for all matching category tabs.
+func (h *Handler) List(collection string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		q, err := ParseListQuery(c.Request.URL.Query(), collection)
+		if err != nil {
+			httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, err.Error(), nil)
+			return
+		}
+		if q.Namespace != "" && !h.devMode {
+			httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+			return
+		}
+		if h.reads == nil {
+			httpserver.WriteError(c, 503, httpserver.ErrorCodeDatabaseUnavailable, "Analytics reader is unavailable.", nil)
+			return
+		}
+		result, err := h.reads.List(c.Request.Context(), collection, q)
+		if err != nil {
+			h.queryError(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(200, gin.H{"success": true, "data": result.Items, "meta": gin.H{"page": result.Page, "counts": result.Counts, "request_id": httpserver.RequestIDFromContext(c)}})
+	}
+}
+
+// Detail serves one namespace-scoped record; direct links do not depend on having loaded a list first.
+func (h *Handler) Detail(collection string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		values := c.Request.URL.Query()
+		if len(values) > 1 || len(values["namespace"]) > 1 || (len(values) == 1 && values.Get("namespace") == "") {
+			httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, "Only namespace is supported.", nil)
+			return
+		}
+		namespace := strings.TrimSpace(c.Query("namespace"))
+		if len(namespace) > 200 {
+			httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, "Namespace is too long.", nil)
+			return
+		}
+		if namespace != "" && !h.devMode {
+			httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+			return
+		}
+		if h.reads == nil {
+			httpserver.WriteError(c, 503, httpserver.ErrorCodeDatabaseUnavailable, "Analytics reader is unavailable.", nil)
+			return
+		}
+		result, err := h.reads.Detail(c.Request.Context(), collection, c.Param("id"), namespace)
+		if err != nil {
+			h.queryError(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		httpserver.WriteSuccess(c, 200, result)
+	}
+}
+
+// queryError maps bounded analytics read failures without exposing database internals to clients.
+func (h *Handler) queryError(c *gin.Context, err error) {
+	if errors.Is(err, ErrTopicNotFound) {
+		httpserver.WriteError(c, 404, httpserver.ErrorCodeTopicNotFound, "Record not found.", nil)
+		return
+	}
+	h.logger.ErrorContext(c.Request.Context(), "analytics query failed", "request_id", httpserver.RequestIDFromContext(c), "error", err)
+	httpserver.WriteError(c, 503, httpserver.ErrorCodeDatabaseUnavailable, "Analytics is temporarily unavailable.", nil)
 }

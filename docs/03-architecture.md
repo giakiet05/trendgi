@@ -113,6 +113,10 @@ thesis/
 Each scraper has an `api/app.py` entry point, source-specific collection modules, a Dockerfile, and tests. The Go backend owns control configuration, manual dispatch, persistent run tracking, and public scraper HTTP. The planned Processor owns accepted item history, processing execution state, Topic output, and Trend output. The [API contract](04-api.md) currently governs scraper management; analytical and Processor endpoints remain deferred. Dashboard delivery boundaries and run commands are documented in `apps/dashboard/README.md`.
 
 
+### 3.5 API read caching
+
+[ADR-0051](adr/0051-redis-api-cache-aside.md) selects private Redis cache-aside for backend API results, coordinated with React Query in the browser. Services own cache policy and post-commit invalidation; controllers retain request/auth boundaries and repositories retain MongoDB access. Lists query only page-visible summaries; detail loads by ID. Finite TTLs, generation-fenced fills, process-local miss coalescing and bounded DB fallback cover the initial single-backend deployment. Redis holds reconstructible data only and has no public port. Processor/scraper/LLM/OCR/embedding caches are unchanged.
+
 ## 4. Structural Views (C4)
 
 ### 4.1 System context
@@ -152,6 +156,7 @@ flowchart LR
     A -->|Private poll commands and status| SY
     A -->|Private poll commands and status| SN
     A -->|Queries and config writes| M
+    A -->|Cache-aside API data| R[(Private Redis cache)]
     A -->|Authenticated private job commands| P
 ```
 
@@ -336,6 +341,7 @@ The implemented `dashboard` Compose profile starts index bootstrap, the scraper-
 | [ADR-0008](adr/0008-mongodb-aggregate-persistence-model.md) | MongoDB aggregate model with 12 collections | Aligns physical storage with the approved 17-entity logical model. |
 | [ADR-0009](adr/0009-s3-image-archive.md) | Original S3 image archive with local SeaweedFS | Superseded by ADR-0010; S3/media boundaries retained. |
 | [ADR-0010](adr/0010-minio-local-image-storage.md) | Local MinIO image archive and Console | Accepted; operator preference, preserved bucket/key references, separate persistent volume, and unchanged S3 adapter. |
+| [ADR-0051](adr/0051-redis-api-cache-aside.md) | Accepted: Redis API cache-aside, post-commit invalidation and TTL | Shared API read results, bounded staleness and unchanged internal worker caches. |
 
 Other packages and abstractions require a concrete implementation need and dependency review under the [constitution](constitution.md). This index is the architecture's complexity record; each ADR holds the considered alternatives, consequences, and re-evaluation trigger.
 

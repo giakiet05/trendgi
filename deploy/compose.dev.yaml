@@ -6,6 +6,9 @@
 #
 # The project name stays "deploy" (the project directory), so existing volumes are reused.
 services:
+  api-cache:
+    profiles: ["admin-web", "dashboard"]
+
   # App services of compose.yaml: local profiles, start order against the local infrastructure, and
   # host folders instead of named volumes so sessions and poll reports stay visible in the repo.
   server:

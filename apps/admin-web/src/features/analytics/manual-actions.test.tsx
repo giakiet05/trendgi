@@ -8,7 +8,8 @@ import { createDemoState } from '../../data/fixtures';
 import { demoSnapshot } from '../../data/demo-store';
 import { hideTopicAction, performAction, trendLabelsCsvUrl } from '../../data/analytics-api';
 import type { DemoState, ManualAction } from '../../data/contracts';
-import { TopicsPage } from '../topics/pages';
+import { topicCategory, topicTitle } from './parts';
+import { filterTopics, TopicsPage } from '../topics/pages';
 import { filterTrends, TrendDetailPage, TrendsPage } from '../trends/pages';
 import { stateText } from './manual-actions';
 
@@ -19,6 +20,37 @@ function backend(state: DemoState, history: ManualAction[] = []) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const parsed = new URL(url, 'http://test');
+    const path = parsed.pathname;
+    const match = path.match(/^\/api\/v1\/admin\/analytics\/(topics|trends)\/([^/]+)(?:\/([^/]+))?$/);
+    if (match && init?.method && init.method !== 'GET') {
+      const [, collection, id, action] = match;
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      if (collection === 'topics') {
+        const topic = state.topics.find(item => item.id === id)!;
+        if (action === 'hide') topic.hidden = { reason: body.reason, note: body.note || '', at: new Date().toISOString() };
+        if (action === 'unhide') topic.hidden = null;
+      } else {
+        const trend = state.trends.find(item => item.id === id)!;
+        if (action === 'dismiss') { trend.dismissal = { reason: body.reason, note: body.note || '', at: new Date().toISOString(), status_before: trend.status }; trend.status = 'DISMISSED'; trend.dismissed_by = 'USER'; }
+        if (action === 'restore') { trend.status = trend.dismissal!.status_before; trend.dismissal = null; trend.dismissed_by = null; }
+        if (action === 'label') trend.label = body.value ? { value: body.value, note: body.note || '', at: new Date().toISOString() } : null;
+      }
+    }
+    if (path === '/api/v1/admin/analytics/topics' && !init?.method) {
+      const params = parsed.searchParams, tab = params.get('tab') || 'EVENT';
+      const base = new URLSearchParams(params); base.delete('tab');
+      const candidates = filterTopics(state.topics, state.trends, base);
+      const counts: Record<string, number> = { EVENT: 0, GENERAL: 0, NOISE: 0, UNANALYZED: 0, HIDDEN: 0 };
+      for (const topic of candidates) counts[topic.hidden ? 'HIDDEN' : topicCategory(topic)]++;
+      const filtered = candidates.filter(topic => tab === 'HIDDEN' ? Boolean(topic.hidden) : !topic.hidden && topicCategory(topic) === tab);
+      const size = Number(params.get('page[size]')), page = Number(params.get('page[number]'));
+      const rows = filtered.slice((page - 1) * size, page * size).map(topic => ({ id: topic.id, name: topicTitle(topic), category: topicCategory(topic), domain: null, size: topic.size, sources: topic.sources, keywords: topic.keywords, quality: topic.analysis?.coherence, hidden: topic.hidden, reviewed: Boolean(topic.category_override), sparkline: [] }));
+      return new Response(JSON.stringify({ success: true, data: rows, meta: { counts, page: { number: page, size, total_items: filtered.length, total_pages: Math.ceil(filtered.length / size) } } }));
+    }
+    if (match && !match[3] && (!init?.method || init.method === 'GET')) {
+      return new Response(JSON.stringify({ success: true, data: { topics: state.topics, trends: state.trends, items: state.items, updated_at: state.updated_at }, meta: {} }));
+    }
     const data = url.startsWith('/api/v1/admin/system/info') ? { mode: 'production' }
       : url.startsWith('/api/v1/admin/analytics/snapshot') ? { topics: state.topics, trends: state.trends, items: state.items, updated_at: state.updated_at }
         : url.startsWith('/api/v1/admin/analytics/actions') ? history
