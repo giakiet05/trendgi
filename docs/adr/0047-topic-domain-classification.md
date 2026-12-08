@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-12-06<br>
-> Liên quan: [plan v0.9.1 mục 3.13](../v0.9.1-plan.md), [ADR-0046](0046-public-site-trendgi-and-trend-publication.md), [báo cáo lab](../../experiments/topic-domain/REPORT.md)
+> Liên quan: plan v0.9.1 mục 3.13 (local reference: `docs/plans/v0.9.1-plan.md`), [ADR-0046](0046-public-site-trendgi-and-trend-publication.md), [báo cáo lab](../../experiments/topic-domain/REPORT.md)
 
 ## Bối cảnh
 

@@ -2,7 +2,7 @@
 
 Lượt kiểm tra riêng ngày 06/11/2026 dùng đúng 30 ảnh, các vùng Paddle đã lưu và model VietOCR `vgg_seq2seq` cũ. Code mới nằm tại `compare_vietocr_crops.py`, tái sử dụng nguyên hàm `crop_region()` và vòng xử lý cũ. Không sửa model, tọa độ, phép cắt hoặc các kết quả trước đó.
 
-[Mở bảng review có crop](output/vietocr-crops-20261106/run/review.html).
+Mở bảng review có crop (`experiments/ocr/output/vietocr-crops-20261106/run/review.html`; generated local artifact).
 
 Đã chạy lại đủ 30 ảnh: 471 crop được lưu, không dùng cache nhận dạng; 6 ảnh không có vùng Paddle nên không gọi VietOCR. PNG tổng khoảng 5,97 MB. Thời gian xử lý gồm lưu crop khoảng 40,10 giây, chưa gồm khởi tạo model. Text nhận dạng không đổi so với lượt VietOCR cũ; CER trên 14 dòng tham chiếu tạm vẫn 6,63%. 26 test pass; kiểm tra toàn bộ PNG khớp pixel với crop gốc và 501 đường dẫn ảnh của trang review đều tồn tại. 226 file đã có trước lượt này giữ nguyên checksum.
 

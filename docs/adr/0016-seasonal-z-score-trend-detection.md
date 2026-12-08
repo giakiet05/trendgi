@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-11-19 (cập nhật 2026-11-21 theo backtest bản code cuối)<br>
 > Sửa đổi: [ADR-0013](0013-processing-steps-by-checkpoint.md) (phần quyết định của `EVALUATE_TRENDS`)<br>
-> Liên quan: [v0.3.0-plan.md](../v0.3.0-plan.md) mục 3.0 và 3.5, [trend-detection.md](../trend-detection.md), [experiments/trend-detection](../../experiments/trend-detection/README.md)
+> Liên quan: v0.3.0-plan.md (local reference: `docs/plans/v0.3.0-plan.md`) mục 3.0 và 3.5, [trend-detection.md](../trend.md), [experiments/trend-detection](../../experiments/trend-detection/README.md)
 
 ## Bối cảnh
 
@@ -45,7 +45,7 @@ Chuỗi 57 lần chạy lại pipeline mỗi 6 giờ, 21/10 → 04/11, trên b�
 | BERTrend | 1,0 | −3 giờ | 10,9 |
 | C | 1,0 | 3 giờ | 1,3 |
 
-Cả chuỗi: C có recall 0,83 (5/6), độ trễ trung vị 6 giờ, 0,86 báo nhầm/ngày; v0.2 và BERTrend cùng recall, khoảng 8 báo nhầm/ngày. Chi tiết trong [trend-detection.md](../trend-detection.md).
+Cả chuỗi: C có recall 0,83 (5/6), độ trễ trung vị 6 giờ, 0,86 báo nhầm/ngày; v0.2 và BERTrend cùng recall, khoảng 8 báo nhầm/ngày. Chi tiết trong [trend-detection.md](../trend.md).
 
 ## Hệ quả
 

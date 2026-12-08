@@ -1,6 +1,6 @@
 # Lab v0.7 3.11: kết quả MATCH phụ thuộc ID topic, và luật chọn chủ của bài
 
-> 26/11/2026. Plan: [docs/v0.7.0-plan.md](../../../../docs/v0.7.0-plan.md) mục 3.11.
+> 26/11/2026. Plan: docs/v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.11.
 > Lệnh: `experiments/lab/lab.sh rematch --name match-v07-owner/<series> --pipeline-series bt-66k-<series> --thresholds "" --min-overlaps 0.2 --join-overlaps 0.5 --join-cos 0.5 --guards 30:0.3 --owners id,recent,oldest`
 > Phát lại MATCH trên cụm đã lưu của ba series 66k (59 run). Không gọi LLM, không ghi gì vào MongoDB.
 

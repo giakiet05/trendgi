@@ -171,7 +171,7 @@ without printing values. Update process environment and recreate/restart the scr
 to apply changes; no code rebuild is needed for configuration changes.
 
 All controls use the `YOUTUBE_TRANSCRIPT_` prefix. See [.env.example](.env.example)
-for the complete list and [configuration reference](../../../docs/scraper-architecture.md#cấu-hình-transcript-qua-environment)
+for the complete list and [configuration reference](../../../docs/03-architecture.md)
 for units and validation. Enable, language, subtitle/socket timeout, publication
 reserve, failure threshold, page/caption/event/cue/chunk limits, request headers,
 allowed domains, manual-track preference and preferred format are configurable.

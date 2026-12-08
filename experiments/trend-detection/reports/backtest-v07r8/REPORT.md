@@ -1,6 +1,6 @@
 # Backtest `bt-66k-v07r8`: luật chủ `recent`, join cos 0,4, danh tính trend, `TOPIC_DRIFTED`
 
-> 26/11/2026. Plan: [docs/v0.7.0-plan.md](../../../../docs/v0.7.0-plan.md) mục 3.11. ADR: [0026](../../../../docs/adr/0026-topic-merge-guard.md), [0027](../../../../docs/adr/0027-trend-identity.md).
+> 26/11/2026. Plan: docs/v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.11. ADR: [0026](../../../../docs/adr/0026-topic-merge-guard.md), [0027](../../../../docs/adr/0027-trend-identity.md).
 > Cùng cửa sổ với `bt-66k-v07r6` (20/10 17:00 đến 04/11 05:00 UTC, bước 6 giờ, 59 run). Config series (revision 10): join 0,5, cos 0,4, guard 30/0,3, GENERAL×2. Code: `dev` sau PR #69.
 > `bt-66k-v07r7` chạy nhầm với config mặc định của stack local (join 0, guard 0), nên không dùng để so. Series đó chỉ dùng để kiểm danh tính trend: 13/13 trend có `identity`.
 

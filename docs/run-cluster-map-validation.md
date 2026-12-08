@@ -1,6 +1,6 @@
 # Run Cluster Map: behavior and validation
 
-Implemented from [the handoff](HANDOFF-run-cluster-map.md), based on `dev` at `988b2a7`.
+Implementation guide and dated verification records, consolidated on 2026-12-08. The earlier handoff has been folded into this guide. The map is an optional run artifact produced by the Processor, served by the Backend and displayed by the admin web; it does not change clustering or matching decisions. Original implementation baseline: `dev` at `988b2a7`.
 
 ## Behavior
 

@@ -46,5 +46,5 @@ No write-behind, refresh-ahead, stale-while-revalidate, additional Go memory tie
 
 ## Validation and Re-evaluation
 
-- Validate with disposable Redis/MongoDB tests for pagination, hit/miss/expiry, concurrent misses, caller cancellation, invalidation races, outages and frontend list/detail requests. Record cold/warm timings and payloads in [the implementation plan](../v0.9.12-plan.md).
+- Validate with disposable Redis/MongoDB tests for pagination, hit/miss/expiry, concurrent misses, caller cancellation, invalidation races, outages and frontend list/detail requests. Record cold/warm timings and payloads in the implementation plan (local reference: `docs/plans/v0.9.12-plan.md`).
 - Revisit loader coordination when multiple backend instances are deployed, freshness when a business action cannot accept bounded staleness, or invalidation scope when measurements show unrelated writes erase useful hits.

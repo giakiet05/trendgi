@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-12-01<br>
 > Sửa: [ADR-0034](0034-llm-assisted-keyword-review.md) (LLM chấm proposal), [ADR-0014](0014-keyword-proposals-from-topics.md) (hàng chờ proposal)<br>
-> Liên quan: [ADR-0020](0020-system-mode-and-namespaced-backtests.md) (namespace của backtest), [ADR-0033](0033-keyword-and-proposal-expiry.md) (hạn dùng), [v0.9.0-plan.md](../v0.9.0-plan.md) mục 3.7
+> Liên quan: [ADR-0020](0020-system-mode-and-namespaced-backtests.md) (namespace của backtest), [ADR-0033](0033-keyword-and-proposal-expiry.md) (hạn dùng), v0.9.0-plan.md (local reference: `docs/plans/v0.9.0-plan.md`) mục 3.7
 
 ## Bối cảnh
 

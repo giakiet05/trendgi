@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-11-12<br>
 > Thay thế: [ADR-0003](0003-visobert-and-hdbscan-for-topic-clustering.md) (encoder ViSoBERT)<br>
-> Liên quan: [ADR-0011](0011-backend-orchestrated-pipeline.md), [trend.md](../trend.md), [trend-processing.md](../trend-processing.md), [processor-structure.md](../processor-structure.md)
+> Liên quan: [ADR-0011](0011-backend-orchestrated-pipeline.md), [trend.md](../trend.md), [trend-processing.md](../trend-processing.md), [processor-structure.md](../03-architecture.md)
 
 ## Bối cảnh
 

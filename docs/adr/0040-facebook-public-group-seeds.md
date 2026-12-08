@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-12-02<br>
 > Mở rộng: [ADR-0028](0028-facebook-signed-in-session-and-images.md) (seed Page, session đăng nhập), [ADR-0025](0025-facebook-logged-out-scraper.md)<br>
-> Liên quan: [v0.9.0-plan.md](../v0.9.0-plan.md) mục 3.3, [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.13
+> Liên quan: v0.9.0-plan.md (local reference: `docs/plans/v0.9.0-plan.md`) mục 3.3, v0.8.0-plan.md (local reference: `docs/plans/v0.8.0-plan.md`) mục 3.13
 
 ## Bối cảnh
 

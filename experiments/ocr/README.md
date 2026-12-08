@@ -2,14 +2,14 @@
 
 Chạy thử ngày 05/11/2026 bằng PaddleOCR PP-OCRv6 tiny trên CPU. Đây là experiment độc lập; chưa tích hợp vào scraper hoặc processor. Không tải video/audio, không cào thêm và không thay đổi object trong MinIO.
 
-Sau khi review kết quả, người dùng đã chọn Paddle phát hiện vùng chữ + VietOCR `vgg_seq2seq` nhận dạng làm baseline cho bản đầu, chưa cần thử thêm model ngay. Bước tiếp theo là review thêm ảnh và so sánh BERTopic có/không có OCR trên cùng sample; xem [quyết định và điều kiện đánh giá lại](../../docs/ocr-research-notes.md#11-lựa-chọn-cho-bản-đầu--05112026).
+Sau khi review kết quả, người dùng đã chọn Paddle phát hiện vùng chữ + VietOCR `vgg_seq2seq` nhận dạng làm baseline cho bản đầu, chưa cần thử thêm model ngay. Bước tiếp theo là review thêm ảnh và so sánh BERTopic có/không có OCR trên cùng sample; xem [quyết định và điều kiện đánh giá lại](../../docs/research/ocr-research-notes.md).
 
 ## Xem kết quả
 
-- [Trang đối chiếu ảnh gốc, vùng chữ và OCR](output/sample-20261105/review.html).
-- [Kết quả từng ảnh](output/sample-20261105/results.jsonl).
-- [Thống kê và cấu hình đầy đủ](output/sample-20261105/summary.json).
-- [Manifest ảnh](data/sample-20261105/sample.json), [manifest model và checksum](data/models/models.json).
+- Trang đối chiếu ảnh gốc, vùng chữ và OCR (`experiments/ocr/output/sample-20261105/review.html`; generated local artifact).
+- Kết quả từng ảnh (`experiments/ocr/output/sample-20261105/results.jsonl`; generated local artifact).
+- Thống kê và cấu hình đầy đủ (`experiments/ocr/output/sample-20261105/summary.json`; generated local artifact).
+- Manifest ảnh (`experiments/ocr/data/sample-20261105/sample.json`; generated local artifact), manifest model và checksum (`experiments/ocr/data/models/models.json`; generated local artifact).
 
 Mở `review.html` bằng trình duyệt. Ảnh dùng đường dẫn tương đối tới `data/`; giữ nguyên cấu trúc thư mục khi di chuyển. Trang chạy offline, không cần MinIO hoặc service nền. Các artifact trong `data/` và `output/` được bỏ qua bởi Git.
 
@@ -91,7 +91,7 @@ Mặc định tái dùng cache. Muốn đo inference lại, chỉ định `--cac
 
 ## Đối chiếu VietOCR ngày 05/11/2026
 
-[Mở trang Paddle / VietOCR cạnh nhau](output/vietocr-sample-20261105/review.html), [summary](output/vietocr-sample-20261105/summary.json), [đánh giá từng dòng](output/vietocr-sample-20261105/evaluation.json).
+Mở trang Paddle / VietOCR cạnh nhau (`experiments/ocr/output/vietocr-sample-20261105/review.html`; generated local artifact), summary (`experiments/ocr/output/vietocr-sample-20261105/summary.json`; generated local artifact), đánh giá từng dòng (`experiments/ocr/output/vietocr-sample-20261105/evaluation.json`; generated local artifact).
 
 Kiểm tra trực tiếp dictionary của checkpoint `PP-OCRv6_tiny_rec` đang dùng cho thấy thiếu nhiều ký tự tiếng Việt như `ư`, `ạ`, `ầ`, `ệ`, `ọ`, `ộ`, `ờ`, `ủ`, `ứ`, `ự`; không có ký tự dấu tổ hợp để bù lại. Vì vậy, vấn đề không chỉ là ảnh khó đọc hoặc model nhỏ. Không sửa dictionary tùy tiện vì phải khớp trọng số đã huấn luyện.
 

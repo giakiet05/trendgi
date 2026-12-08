@@ -5,7 +5,7 @@
 - **Dataset:** `detect-series-v3` (57 runs, every 6h from `2026-10-21 00:00` to `2026-11-04 00:00` UTC+7, 37,171 v3 documents), the same series as the v0.3 report. Only the scoring changed; the pipeline was not replayed.
 - **Benchmark:** [`events.json`](../../events.json) (6 events + 4 ongoing controls, `match_share = 0.3`)
 - **Topic scopes:** all 50 topics of the series carry an LLM scope (31 `EVENT`, 19 `GENERAL`); no topic was re-analyzed for this report.
-- **Raw outputs:** [`full/`](full/), [`first-half/`](first-half/), [`second-half/`](second-half/) (`summary.csv`, `summary.json`, `detections.csv`, `scope-audit.csv`, `continuity.csv`)
+- **Raw outputs:** [`full/`](full), [`first-half/`](first-half), [`second-half/`](second-half) (`summary.csv`, `summary.json`, `detections.csv`, `scope-audit.csv`, `continuity.csv`)
 
 ## 1. GENERAL scope gate
 

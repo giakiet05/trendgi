@@ -33,7 +33,7 @@ source/item within the loaded data before embedding, preserving its other
 observations. This dataset has not been labeled as ground truth.
 Image references remain in the events; image bytes remain in MinIO.
 
-See [the preprocessing procedure](../../docs/preprocessing.md). Safe cleanup
+See [the preprocessing procedure](../../docs/research/preprocessing.md). Safe cleanup
 normalizes NFC/spacing, preserves paragraphs and meaning, and retains nonempty
 short posts. HTML is parsed only for explicitly configured `HTML_TEXT_FIELDS`.
 No advertising removal, engagement filtering, LLM, or OCR is performed. Each run

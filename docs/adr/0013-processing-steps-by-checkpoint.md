@@ -3,7 +3,7 @@
 > Status: Accepted, sửa bởi [ADR-0039](0039-decisions-judge-responses-write.md) (2026-12-02): Decisions chấm, Responses chỉ viết chữ<br>
 > Date: 2026-11-15<br>
 > Sửa đổi: [ADR-0012](0012-processing-bertopic-without-bertrend.md) (bullet "Pipeline")<br>
-> Liên quan: [ADR-0011](0011-backend-orchestrated-pipeline.md), [processing-backlog.md](../processing-backlog.md), [v0.2.0-plan.md](../v0.2.0-plan.md), [processor-structure.md](../processor-structure.md)
+> Liên quan: [ADR-0011](0011-backend-orchestrated-pipeline.md), processing-backlog.md (local reference: `docs/plans/processing-backlog.md`), v0.2.0-plan.md (local reference: `docs/plans/v0.2.0-plan.md`), [processor-structure.md](../03-architecture.md)
 
 ## Bối cảnh
 

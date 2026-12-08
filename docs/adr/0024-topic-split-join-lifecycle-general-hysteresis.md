@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-11-25<br>
 > Sửa đổi: [ADR-0018](0018-topic-matching-by-shared-items.md) (ghép một-một), luật đóng trend `SCOPE_GENERAL` (v0.7 đợt 0, T3)<br>
-> Liên quan: [v0.7.0-plan.md](../v0.7.0-plan.md) đợt 2 và đợt 3, [lab đợt 2](../../experiments/trend-detection/reports/match-v07-round2-guards), [kiểm lại đợt 3](../../experiments/trend-detection/reports/match-v07-round3-check), [số backtest](../../experiments/trend-detection/reports/backtest-v07r3)
+> Liên quan: v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) đợt 2 và đợt 3, [lab đợt 2](../../experiments/trend-detection/reports/match-v07-round2-guards), [kiểm lại đợt 3](../../experiments/trend-detection/reports/match-v07-round3-check), [số backtest](../../experiments/trend-detection/reports/backtest-v07r3)
 
 ## Bối cảnh
 

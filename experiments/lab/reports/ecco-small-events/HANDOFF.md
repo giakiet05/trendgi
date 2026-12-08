@@ -68,5 +68,5 @@ Hai hướng còn lại, cần so có số:
 
 ## 7. Liên quan
 
-- Plan: [docs/v0.9.0-plan.md](../../../../docs/v0.9.0-plan.md) mục 3.5 (topic biến mất), 3.12 (`min_cluster_size` co giãn), E2. Plan nằm ở branch `chore/v09-plan`.
+- Plan: docs/v0.9.0-plan.md (local reference: `docs/plans/v0.9.0-plan.md`) mục 3.5 (topic biến mất), 3.12 (`min_cluster_size` co giãn), E2. Plan nằm ở branch `chore/v09-plan`.
 - Prompt analysis (3.4): làm lại sau khi tầng topic xong. Prompt B đã thử và thua; diff ở `experiments/analysis-judge/results/prompt-b-topic-v7-trend-v5.patch`; README ở `experiments/analysis-judge/`.

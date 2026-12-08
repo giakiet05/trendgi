@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-11-26<br>
 > Sửa một phần: [ADR-0025](0025-facebook-logged-out-scraper.md) (bỏ nguyên tắc "không bao giờ đăng nhập"; chế độ không đăng nhập vẫn giữ làm mặc định)<br>
-> Liên quan: [docs/facebook-feasibility.md](../facebook-feasibility.md), [apps/scraper/facebook/README.md](../../apps/scraper/facebook/README.md)
+> Liên quan: [docs/facebook-feasibility.md](../sources.md), [apps/scraper/facebook/README.md](../../apps/scraper/facebook/README.md)
 
 ## Bối cảnh
 

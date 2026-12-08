@@ -1,6 +1,6 @@
 # Facebook scraper
 
-Collects public Facebook posts either **logged out** (default, [ADR-0025](../../../docs/adr/0025-facebook-logged-out-scraper.md)) or with **one account signed into its persistent profile** (`FACEBOOK_AUTH_MODE=session`, [ADR-0028](../../../docs/adr/0028-facebook-signed-in-session-and-images.md)). Evidence in [docs/facebook-feasibility.md](../../../docs/facebook-feasibility.md). It follows the same seed + keyword model, private HTTP API, Kafka output and health events as the other scrapers.
+Collects public Facebook posts either **logged out** (default, [ADR-0025](../../../docs/adr/0025-facebook-logged-out-scraper.md)) or with **one account signed into its persistent profile** (`FACEBOOK_AUTH_MODE=session`, [ADR-0028](../../../docs/adr/0028-facebook-signed-in-session-and-images.md)). Evidence in [docs/facebook-feasibility.md](../../../docs/sources.md). It follows the same seed + keyword model, private HTTP API, Kafka output and health events as the other scrapers.
 
 ## How it collects
 

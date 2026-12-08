@@ -11,7 +11,7 @@
 | :--- | :--- |
 | Purpose | Build a self-hosted system that collects selected public Vietnamese social content and detects, analyzes, and presents trends. |
 | Type | Graduation thesis; deployable ingestion workers, processor, API, and dashboard. |
-| Runtime and architecture | Go, Python, and TypeScript in the approved monorepo; exact components and versions live in [SAD](03-architecture.md) and [ADRs](adr/). |
+| Runtime and architecture | Go, Python, and TypeScript in the approved monorepo; exact components and versions live in [SAD](03-architecture.md) and [ADRs](adr). |
 | Environment | Docker Compose is the authoritative integration and service runtime. |
 | Dependencies | Go modules, Python project metadata, and the dashboard package manifest; install only reviewed packages. |
 | Verification | Run relevant project test, build, and lint commands inside Docker once the corresponding service exists; record actual commands and results with each work package. |
@@ -29,7 +29,7 @@
 
 - Add unit tests for new logic and meaningful integration tests for behavior crossing components or persistence boundaries. Cover failure paths and concurrency where relevant.
 - Run applicable tests, build, lint, and Go race checks in Docker. Record observed results; do not mark an implementation task complete from design approval alone.
-- Apply the work package's acceptance criteria and [tasks](06-tasks.md) completion rules. Record justified verification exceptions explicitly.
+- Apply the work package's acceptance criteria and tasks (local reference: `docs/plans/06-tasks.md`) completion rules. Record justified verification exceptions explicitly.
 
 ### Article 3: Errors and Observability
 

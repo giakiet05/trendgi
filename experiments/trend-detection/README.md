@@ -1,7 +1,7 @@
 # Trend detection evaluation (v0.3)
 
 Benchmark and offline evaluation for the new trend detection (seasonal baseline + Poisson z-score),
-see [v0.3.0-plan.md](../../docs/v0.3.0-plan.md) section 3.5. Everything here reads MongoDB only.
+see v0.3.0-plan.md (local reference: `docs/plans/v0.3.0-plan.md`) section 3.5. Everything here reads MongoDB only.
 
 ## Data available (checked 2026-11-19, read-only)
 
@@ -83,7 +83,7 @@ An earlier version of this table gave 6 h and 1.1 for the new detector; those ar
 Whole series: recall 0.83 (5 of 6) for all three detectors; false alarms per day 8.0 (v0.2), 7.9
 (BERTrend) and 0.86 (new, z 6, min items 10, min channels 3). California Fitness is missed by
 every detector: the event only became its own cluster after the 48-hour horizon. The method and the
-reading of these numbers are in [docs/trend-detection.md](../../docs/trend-detection.md).
+reading of these numbers are in [docs/trend-detection.md](../../docs/trend.md).
 
 ## Results on the final v0.3 code (2026-11-21)
 

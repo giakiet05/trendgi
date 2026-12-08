@@ -1,6 +1,6 @@
 # deploy/
 
-Everything that runs the thesis stack with Docker Compose, locally and on the deploy target (Coolify).
+Everything that runs the TrendGi stack with Docker Compose, locally and on the deploy target (Coolify).
 
 ```
 deploy/
@@ -16,12 +16,13 @@ deploy/
 
 ## Configuration
 
-There are exactly two places for configuration:
+Configuration is separated by purpose:
 
 | What | Where | Versioned |
 |---|---|---|
 | Secrets and per-environment values (credentials, URIs, endpoints, ports) | `deploy/.env` locally, environment variables of the Coolify resource on deploy | No |
-| Processing parameters and other settings that results depend on | `x-processing-environment` in `compose.yaml` | Yes |
+| Processing startup defaults | `x-processing-environment` in `compose.yaml` | Yes |
+| Effective Processing configuration and per-run snapshots | Backend-managed MongoDB configuration, revisions and run records | Runtime data |
 
 Each service in `compose.yaml` lists the variables it receives, so the file shows which service can
 see which secret. Application tunables not listed there use their code defaults, documented in
@@ -38,13 +39,14 @@ docker compose up -d --build
 
 `COMPOSE_FILE` in `deploy/.env` layers `compose.yaml`, `compose.override.yaml` and `compose.dev.yaml`,
 so commands run from `deploy/` need no `-f`, and `COMPOSE_PROFILES` makes a plain `up` start the whole
-toolkit. Profiles: `dashboard` (server, bootstrap, dashboard), `processor`, `scrapers` (scrapers and
+toolkit. Profiles: `admin-web` (server, bootstrap, admin web; `dashboard` is a compatibility alias), `user-web` (public site; `web` is an alias), `processor`, `scrapers` (scrapers and
 MinIO), `tools` (kafbat-ui, mongo-express), `lab` (lab-mongo). Narrow one command with `--profile`
-or `COMPOSE_PROFILES=dashboard docker compose up -d`.
+or `COMPOSE_PROFILES=admin-web docker compose up -d`.
 
 | URL (127.0.0.1 only) | Service |
 | --- | --- |
-| http://localhost:3090 | Dashboard (`DASHBOARD_PORT`) |
+| http://localhost:3090 | Admin web (`DASHBOARD_PORT`) |
+| http://localhost:4321 | Public web (`WEB_PORT`, when started) |
 | http://localhost:8081 | kafbat-ui (Kafka) |
 | http://localhost:9001 | MinIO console |
 | http://localhost:8082 | mongo-express, read-only (`MONGO_EXPRESS_PORT`) |

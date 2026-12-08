@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-03<br>
-> Governing SAD section: [Ranh giới dữ liệu Kafka](../03-architecture.md#22-kafka-event-boundary)<br>
+> Governing SAD section: [Ranh giới dữ liệu Kafka](../03-architecture.md#2-technology-and-responsibilities)<br>
 > Supersedes: [ADR-0009](0009-s3-image-archive.md)
 
 ## Bối cảnh

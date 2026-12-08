@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-12-03<br>
 > Sửa: [ADR-0027](0027-trend-identity.md) (khoá cứng `trends.title`), [ADR-0039](0039-decisions-judge-responses-write.md) (argmax thô của `on_story`)<br>
-> Liên quan: [v0.9.0-plan.md](../v0.9.0-plan.md) mục 3.4, 3.10, 3.17
+> Liên quan: v0.9.0-plan.md (local reference: `docs/plans/v0.9.0-plan.md`) mục 3.4, 3.10, 3.17
 
 ## Bối cảnh
 

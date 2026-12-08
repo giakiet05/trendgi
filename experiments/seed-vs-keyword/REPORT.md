@@ -10,7 +10,7 @@
 Hệ thống kết hợp hai nguồn thu thập: **Seed / RSS** (bài tự nhiên, đại diện dòng chảy dư luận chung) và **Keyword search** (cào mở rộng theo truy vấn đề xuất từ topic). Trong bộ dữ liệu 66k, bài từ keyword chiếm khoảng 40% lượng bài thô (37,6% sau khi lọc chất lượng). Điều này tạo ra bài toán **con gà – quả trứng**:
 
 1. **Lab 1 (Seed-only vs Full):** Dữ liệu cào từ keyword làm giàu các topic đã biết tốt tới mức nào, và đổi lại nó **làm xói mòn khả năng khám phá cụm tự nhiên** (nuốt/pha loãng cụm tự nhiên hoặc đẩy bài tự nhiên thành outlier) bao nhiêu?
-2. **Lab 2 (Giả lập TTL: `24h`, `72h`, `7 ngày`, `không giới hạn`):** Đặt TTL cho keyword ở mức nào đạt điểm cân bằng tốt nhất giữa *khả năng bảo toàn cụm tự nhiên (discovery)* và *độ giàu + chất lượng gom cụm topic (richness)*? Đồng thời kiểm chứng thực nghiệm cho thiết kế **TTL mặc định 24h + cổng gia hạn theo bài tự nhiên (`renewal_min_natural_items = 3`)** ở mục [3.13](../../docs/v0.9.0-plan.md) ([ADR-0033](../../docs/adr/0033-keyword-and-proposal-expiry.md)).
+2. **Lab 2 (Giả lập TTL: `24h`, `72h`, `7 ngày`, `không giới hạn`):** Đặt TTL cho keyword ở mức nào đạt điểm cân bằng tốt nhất giữa *khả năng bảo toàn cụm tự nhiên (discovery)* và *độ giàu + chất lượng gom cụm topic (richness)*? Đồng thời kiểm chứng thực nghiệm cho thiết kế **TTL mặc định 24h + cổng gia hạn theo bài tự nhiên (`renewal_min_natural_items = 3`)** ở mục 3.13 (local reference: `docs/plans/v0.9.0-plan.md`) ([ADR-0033](../../docs/adr/0033-keyword-and-proposal-expiry.md)).
 
 ## 2. Cơ cấu dữ liệu đầu vào (30.970 bài sau lọc)
 

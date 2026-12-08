@@ -1,94 +1,17 @@
 flowchart LR
-    %% ==========================================
-    %% TẦNG NGUỒN DỮ LIỆU
-    %% ==========================================
-    subgraph SOURCES ["Nguồn Dữ Liệu Mục Tiêu"]
-        direction TB
-        SRC_YT["YouTube Data API v3"]
-        SRC_TT["TikTok Crawlers (Apify)"]
-        SRC_NEWS["Báo Điện Tử (RSS Feeds)"]
-        SRC_TH["Threads Data"]
-    end
-
-    %% ==========================================
-    %% TẦNG THU THẬP (GO WORKERS)
-    %% ==========================================
-    subgraph INGESTION ["Tầng Thu Thập (Go Workers)"]
-        direction TB
-        W_YT["YouTube Worker"]
-        W_TT["TikTok Worker"]
-        W_NEWS["News Worker"]
-        W_TH["Threads Worker"]
-    end
-
-    %% ==========================================
-    %% HÀNG ĐỢI THÔNG ĐIỆP
-    %% ==========================================
-    subgraph BROKER ["Hàng Đợi Thông Điệp"]
-        KAFKA[("Apache Kafka<br/>KRaft Cluster")]
-    end
-
-    %% ==========================================
-    %% TẦNG XỬ LÝ & AI (PYTHON)
-    %% ==========================================
-    subgraph PROCESSING ["Tầng Xử Lý & AI (Python Pipeline)"]
-        direction TB
-        SPARK["Tiền Xử Lý & Lọc Rác<br/>(Apache PySpark)"]
-        EMBED["Trích Xuất Vector Đặc Trưng<br/>(Vietnamese SBERT)"]
-        CLUSTER["Gom Cụm Tự Thích Ứng<br/>(HDBSCAN)"]
-        DEDUP["Khử Trùng Lặp & Tính Điểm<br/>(Scoring & Lifecycle)"]
-        LLM["Phân Tích Chuyên Sâu Cấp Cụm<br/>(LLM Reasoning)"]
-
-        SPARK --> EMBED --> CLUSTER --> DEDUP --> LLM
-    end
-
-    %% ==========================================
-    %% TẦNG LƯU TRỮ & BACKEND
-    %% ==========================================
-    subgraph SERVING ["Lưu Trữ & Phục Vụ Ứng Dụng"]
-        direction TB
-        MONGO[("MongoDB 7.0<br/>Clusters & Trends")]
-        API["Go RESTful API<br/>(Backend Service)"]
-        MONGO <--> API
-    end
-
-    %% ==========================================
-    %% TẦNG GIAO DIỆN
-    %% ==========================================
-    subgraph PRESENTATION ["Giao Diện Người Dùng"]
-        DASHBOARD["Web Dashboard<br/>(Next.js & TypeScript)"]
-    end
-
-    %% ==========================================
-    %% LUỒNG DỮ LIỆU CHÍNH
-    %% ==========================================
-    SRC_YT --> W_YT
-    SRC_TT --> W_TT
-    SRC_NEWS --> W_NEWS
-    SRC_TH --> W_TH
-
-    W_YT --> KAFKA
-    W_TT --> KAFKA
-    W_NEWS --> KAFKA
-    W_TH --> KAFKA
-
-    KAFKA -->|Batch 15-30 phút| SPARK
-    LLM -->|Ghi nhận xu hướng| MONGO
-    API -->|Cung cấp dữ liệu| DASHBOARD
-
-    %% ==========================================
-    %% BẢNG MÀU PHÂN TẦNG
-    %% ==========================================
-    classDef sourceStyle fill:#f8fafc,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
-    classDef workerStyle fill:#eff6ff,stroke:#60a5fa,stroke-width:1.5px,color:#1e3a8a
-    classDef brokerStyle fill:#fef3c7,stroke:#f59e0b,stroke-width:1.5px,color:#78350f
-    classDef aiStyle fill:#f3e8ff,stroke:#c084fc,stroke-width:1.5px,color:#581c87
-    classDef storeStyle fill:#ecfdf5,stroke:#34d399,stroke-width:1.5px,color:#064e3b
-    classDef uiStyle fill:#fff1f2,stroke:#fb7185,stroke-width:1.5px,color:#881337
-
-    class SRC_YT,SRC_TT,SRC_NEWS,SRC_TH sourceStyle
-    class W_YT,W_TT,W_NEWS,W_TH workerStyle
-    class KAFKA brokerStyle
-    class SPARK,EMBED,CLUSTER,DEDUP,LLM aiStyle
-    class MONGO,API storeStyle
-    class DASHBOARD uiStyle
+    Admin[React admin web] -->|REST| API[Go Backend]
+    API -->|SSE notices| Admin
+    Public[Astro public web] -->|Publication reads / feedback / traffic| API
+    API -->|Private HTTP jobs and polls| Processor[Python Processor]
+    API -->|Private HTTP| Scrapers[Five Python scrapers]
+    API --> Backup[Backup worker]
+    Scrapers --> Kafka[(Kafka)]
+    Kafka --> Processor
+    Scrapers --> Media[(S3 / MinIO)]
+    Processor --> Media
+    API --> DB[(MongoDB)]
+    Processor --> DB
+    API --> Cache[(Optional Redis)]
+    Backup --> DB
+    Backup --> Media
+    Backup --> Drive[Google Drive]

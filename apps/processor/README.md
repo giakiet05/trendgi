@@ -1,6 +1,8 @@
 # Processor
 
-Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (one attempt of one step) at a time over a private HTTP API; this process executes it with Spark and writes MongoDB. Design and decisions: [processor-structure.md](../../docs/processor-structure.md), [ADR-0011](../../docs/adr/0011-backend-orchestrated-pipeline.md), [ADR-0012](../../docs/adr/0012-processing-bertopic-without-bertrend.md) (Processing).
+Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (one attempt of one step) at a time over a private HTTP API; this process executes it with Spark and writes MongoDB. Design and decisions: [processor-structure.md](../../docs/03-architecture.md), [ADR-0011](../../docs/adr/0011-backend-orchestrated-pipeline.md), [ADR-0012](../../docs/adr/0012-processing-bertopic-without-bertrend.md) (Processing).
+
+Current execution and algorithm details are in [the pipeline guide](../../docs/pipeline-walkthrough.md). Dated verification sections below retain their original test counts and scope; they are not new validation of the current release.
 
 ## Steps
 
@@ -13,10 +15,11 @@ Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (o
 | `SELECT_DOCUMENTS` | MongoDB query | `evaluated_at`, `parameters` | `run_documents`: documents of `[T − cluster window, T]` of the current version without excluding flags, frozen for the run |
 | `EMBED_DOCUMENTS` | Modal GPU encoder (or local) | `evaluated_at`, `parameters` | `document_embeddings` for selected documents without a vector of this encoder; `query_embeddings` when the query gate is on |
 | `FILTER_OFF_QUERY` | Centered cosine to the keyword query | `evaluated_at`, `parameters` | `run_documents.query_relevance` / `excluded_reason: off_query`, `content_items.topic_membership` of excluded items |
-| `CLUSTER_DOCUMENTS` | UMAP → HDBSCAN → merge (not yet) → c-TF-IDF via BERTopic manual mode | `evaluated_at`, `parameters` | `run_clusters` (keywords, centroid, representative and sampled members), `run_documents.cluster_label` |
-| `MATCH_TOPICS` | One-to-one centroid matching | `evaluated_at`, `parameters` | `topics` (stable IDs), `topic_assignments`, `content_items.topic_membership` |
+| `CLUSTER_DOCUMENTS` | Configured valley_carve or HDBSCAN strategy, shared descriptions and optional map | `evaluated_at`, `parameters` | `run_clusters` (keywords, centroid, representative and sampled members), `run_documents.cluster_label` |
+| `MATCH_TOPICS` | Configured shared-item or centroid matching with continuation guards | `evaluated_at`, `parameters` | `topics` (stable IDs), `topic_assignments`, `content_items.topic_membership` |
 | `ANALYZE_TOPICS` | OpenAI Decisions API (coherence, scope with probabilities) + Responses API with Structured Outputs (Vietnamese name, summary) | `evaluated_at`, `parameters` | `topics.analysis` for new or changed topics of the run; skipped without `LLM_PROVIDER` (`OPENAI_API_KEY` is read by the SDK) |
-| `EVALUATE_TRENDS` | Window counts, TrendScore, lifecycle | `evaluated_at`, `parameters` | `topic_observations` (with BERTrend-style baseline label), `trends`, `trend_observations` |
+| `EVALUATE_TRENDS` | Temporal detection, evidence and lifecycle | `evaluated_at`, `parameters` | `topic_observations` (with BERTrend-style baseline label), `trends`, `trend_observations` |
+| `ANALYZE_TRENDS` | Configured structured episode/story analysis | `evaluated_at`, `parameters` | `trend_analyses`, current trend analysis |
 
 ## Private job API
 
@@ -41,7 +44,7 @@ src/trend_processor/
 ├── spark.py           SparkProvider: shared session, per-job cancellable groups, idle stop
 ├── offsets.py         OffsetRange and the watermark source protocol
 ├── worker/            private job API (FastAPI), JobManager, closed schemas
-├── steps/             SEAL_INPUT, INGEST, BUILD_DOCUMENTS handlers (Spark orchestration)
+├── steps/             preprocessing and Processing step handlers
 ├── preprocessing/     pure-Python rules: record parsing, normalization, composition, selection
 ├── storage/           MongoDB repositories, indexes, Kafka watermarks
 ├── jsonl.py           file mode: same rules in plain single-threaded Python
@@ -92,10 +95,10 @@ umask 077; docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < d
 Processing parameters and the encoder are versioned in `x-processing-environment` of `deploy/compose.yaml`, merged into the server and the worker. Modal credentials are `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` in `deploy/.env` (the pair from `~/.modal.toml`); the OpenAI key is `OPENAI_API_KEY` there too.
 
 ```bash
-docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile dashboard --profile processor up -d --build server-bootstrap server dashboard processor
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile dashboard --profile processor up -d --build server-bootstrap server admin-web processor
 ```
 
-Raw Kafka topics never expire (`retention.ms=-1`): they are the only replayable copy of collected posts, while MongoDB holds derived data that can be rebuilt. A database without pipeline runs ingests from the first retained offset.
+Local raw Kafka retention defaults to 14 days (`KAFKA_RAW_RETENTION_MS`); remote broker configuration can differ. Accepted raw observations are also persisted in MongoDB. A database without pipeline runs ingests from the first retained offset; expired broker data cannot be replayed. See [data rules](../../docs/trend-processing.md).
 
 
 ```bash

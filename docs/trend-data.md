@@ -1,5 +1,7 @@
 # Data đầu vào để phân tích trend
 
+> Đối chiếu cấu trúc public docs ngày 08/12/2026: đây là bài giải thích raw event, không phải bản schema đầy đủ. Validator và catalog hiện hành nằm trong [packages/contracts](../packages/contracts/src/trend_contracts). Năm source gồm `threads`, `tiktok`, `youtube`, `news`, `facebook`; xem [nguồn thu thập](sources.md) và [quy tắc lưu/xử lý](trend-processing.md).
+
 > Cập nhật theo contract và validator trong code ngày 2026-11-07. Định nghĩa gốc: [`RawPostEvent`](../packages/contracts/src/trend_contracts/contracts.py); kiểm tra trước khi publish và khi Processor nhận: [`validate_raw_post`](../packages/contracts/src/trend_contracts/validation.py).
 
 ## 1. Mục đích

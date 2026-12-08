@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-27<br>
-> Liên quan: [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.15 (Q9, Q10), [ADR-0022](0022-dashboard-updates-over-sse.md) (SSE)
+> Liên quan: v0.8.0-plan.md (local reference: `docs/plans/v0.8.0-plan.md`) mục 3.15 (Q9, Q10), [ADR-0022](0022-dashboard-updates-over-sse.md) (SSE)
 
 ## Bối cảnh
 

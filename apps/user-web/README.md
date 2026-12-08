@@ -1,9 +1,10 @@
-# apps/web: public site Trend Gì
+# Public web: Trend Gì
 
 Server-rendered public site ([ADR-0046](../../docs/adr/0046-public-site-trendgi-and-trend-publication.md)).
-Every page is rendered by Astro's Node adapter from the server's read-only public API
-(`/api/public/v1`, package `apps/server/internal/publication`). No login, no client framework:
-charts are SVG drawn on the server, and the only scripts are the theme switch and "copy link".
+Every page is rendered by Astro's Node adapter from the server's publication API
+(`/api/public/v1`, package `apps/server/internal/publication`). It is separate from the admin web.
+The public API serves publication reads and bounded feedback/traffic submissions; Backend handlers
+define the exact current interface. See the [documentation index](../../docs/README.md).
 
 ## Pages
 
@@ -39,9 +40,9 @@ npm run build       # also the `make lint` check
 In Docker (build context is the repository root, because the site imports `packages/ui`):
 
 ```sh
-docker build -f apps/web/Dockerfile --target test -t thesis-web-test .
+docker build -f apps/user-web/Dockerfile --target test -t thesis-web-test .
 docker run --rm --network none thesis-web-test
 ```
 
-Locally the stack runs it with the `web` profile: `COMPOSE_PROFILES=dashboard,web docker compose up -d --build web`
-from `deploy/`, then open http://localhost:4321. It is not part of the deployed `compose.yaml` yet.
+Locally the stack runs it with the `web` profile: `COMPOSE_PROFILES=admin-web,user-web docker compose up -d --build user-web`
+from `deploy/`, then open http://localhost:4321. The base `compose.yaml` defines the public service; the local overlay supplies development wiring.

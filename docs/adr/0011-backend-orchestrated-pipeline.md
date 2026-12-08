@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-11-12<br>
-> Liên quan: [ADR-0007](0007-python-scraper-runtime-and-private-poll-control.md) (cơ chế poll private của scraper), [processor-structure.md](../processor-structure.md)
+> Liên quan: [ADR-0007](0007-python-scraper-runtime-and-private-poll-control.md) (cơ chế poll private của scraper), [processor-structure.md](../03-architecture.md)
 
 ## Bối cảnh
 

@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-12-05<br>
 > Sửa: [ADR-0042](0042-two-scale-density-valley-graph-clustering.md) (thứ tự ghép của SmartMatch), [ADR-0043](0043-tiered-topic-trend-naming-and-on-story-lifecycle.md) (thời điểm kết thúc `STORY_DRIFTED`)<br>
-> Liên quan: plan v0.9.1 mục 2.1, 3.7, 3.9; [báo cáo replay](../experiments/topic-identity-anchors/REPORT.md)
+> Liên quan: plan v0.9.1 mục 2.1, 3.7, 3.9; [báo cáo replay](../../experiments/topic-identity-anchors/REPORT.md)
 
 ## Bối cảnh
 

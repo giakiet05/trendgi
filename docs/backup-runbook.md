@@ -1,223 +1,84 @@
 # Backup and restore runbook
 
-Plan v0.8 section 3.14, [ADR-0031](adr/0031-archive-backup-to-google-drive.md). The `backup` service backs up
-MongoDB and the MinIO images to Google Drive every day and restores them on request; the server schedules runs
-and keeps their history; the dashboard page **System → Backup** controls everything.
+Reviewed against the v0.9.13 implementation on 2026-12-08. The feature is implemented; this review does not run a backup, restore, retention change or cleanup. The earlier archive proposal is superseded by the current backup service described here.
 
-The feature is called *Backup and restore* (renamed from "archive" on 30/11; archiving old data off the server
-is not planned). Everything uses the backup name: the `backup` service and `thesis-backup` image, the
-`/api/v1/admin/backup` routes, the `backup_settings` and `backup_runs` collections, the `BACKUP_*` variables and
-the `backup-rclone` and `backup-work` volumes.
+## 1. Ownership and storage
 
-## What goes where
+The Go Backend schedules runs and stores `backup_settings` / `backup_runs`. The private `backup` worker executes them using MongoDB tools and rclone. The admin page is **System → Backup**; public site visitors cannot operate it. See [ADR-0031](adr/0031-archive-backup-to-google-drive.md) and [ADR-0032](adr/0032-connect-google-drive-from-dashboard.md).
 
-| Data | On Drive (`<BACKUP_REMOTE>/...`) | Kept | Restored with |
-| --- | --- | --- | --- |
-| MongoDB `trend_detection` | `mongo/trend_detection-<UTC time>.archive.gz` (mongodump `--gzip --archive`) plus `.sha256` | 7 daily + 4 weekly (settings) | `mongorestore` without `--drop`: inserts missing documents only |
-| MinIO bucket `thesis-media` | `media/thesis-media/<same object key>` | every image, forever | `rclone copy` back, keys unchanged |
-| Kafka raw topics | not archived | 14 days in Kafka | not needed: every accepted event is in `item_observations` |
+| Data | Backup location | Restore behavior |
+| --- | --- | --- |
+| MongoDB | `<BACKUP_REMOTE>/mongo/<database>-<UTC timestamp>.archive.gz`, with checksum sidecar | Insert missing documents; no `--drop` and no overwrite of existing IDs |
+| Media | `<BACKUP_REMOTE>/media/<bucket>/<object key>` | Copy objects back with the same keys |
+| Kafka raw events | Not backed up by this worker | Replay is limited by broker retention; accepted observations are separately in MongoDB |
 
-A daily run (default 02:30 Asia/Ho_Chi_Minh) runs `MEASURE`, `BACKUP_MONGO`, `BACKUP_MEDIA` and `CLEANUP_MEDIA`.
-Cleanup is **off** by default: with it on, local images older than `media_hot_days` (30) that Drive already holds
-are deleted, except images of posts that are evidence of open trends.
+Settings define the schedule, retained daily/weekly MongoDB copies and optional local-media cleanup. Defaults start the schedule paused and cleanup disabled. The normal backup steps are `MEASURE`, `BACKUP_MONGO`, `BACKUP_MEDIA`, `CLEANUP_MEDIA`; their counters and errors are available in run history.
 
-The schedule starts **paused**, because nothing can reach Drive before the one-time setup below.
+## 2. Connect storage
 
-## Connect Google Drive from the dashboard (preferred, ADR-0032)
+Configure the existing `BACKUP_*` deployment variables using [the example configuration](../deploy/.env.example). Real values belong in deployment environment or private local env files. Do not put credentials, session cookies or provider tokens in docs.
 
-**Purpose.** Same result as the manual setup below, without rclone on a laptop or a shell on the server:
-an admin clicks **Connect Google Drive** on System → Backup → Overview, approves the Google consent page,
-and the server hands the token to the backup worker, which writes it into `rclone.conf`. The token never reaches
-MongoDB or a log line.
+The preferred setup is **System → Backup → Connect Google Drive**. The Backend uses the configured Drive OAuth client (or supported sign-in-client fallback), and the redirect is `AUTH_PUBLIC_URL/api/v1/admin/backup/drive/callback`. Configure that redirect and the required Drive access in the provider console. Provider publishing/consent requirements must be checked there; this runbook does not promise a particular review exemption or token lifetime.
 
-**One-time preparation in Google Cloud Console** (the project of the sign-in OAuth client, or a separate one):
+The worker retains the resulting rclone configuration in its private `backup-rclone` volume. The OAuth token is not stored as analytical MongoDB data or returned to browser configuration. Connecting/disconnecting is constrained while a backup job is active.
 
-1. *APIs & Services → Library*: enable **Google Drive API**.
-2. *Credentials → the OAuth client (Web application)*: add the redirect URI
-   `AUTH_PUBLIC_URL/api/v1/admin/backup/drive/callback`, for example
-   `https://socitrend.giakiet.io.vn/api/v1/admin/backup/drive/callback`, or
-   `http://localhost:3090/api/v1/admin/backup/drive/callback` for the local stack.
-3. *OAuth consent screen*: publishing status **In production**. In *Testing* refresh tokens expire after
-   7 days and backups stop every week. `drive.file` is not a sensitive scope, so Google needs no app review.
-4. The server uses `BACKUP_DRIVE_CLIENT_ID`/`BACKUP_DRIVE_CLIENT_SECRET`, or the sign-in client
-   (`AUTH_OIDC_CLIENT_ID`/`SECRET`) when they are empty, plus `AUTH_PUBLIC_URL`. Locally (`AUTH_MODE=off`) set
-   `AUTH_PUBLIC_URL=http://localhost:3090` and the client in `deploy/.env` to use the button.
-
-The Overview tab then shows the account, when and by whom it was connected, the Drive quota and problems
-(`TOKEN_INVALID` means reconnect). **Disconnect** removes the token from the backup worker and revokes it at Google;
-backups already on Drive stay. Connecting is refused while a backup or restore run is active.
-
-**Keep one OAuth client per server.** `drive.file` only shows files created by the same OAuth client. Backups
-written through the manual wizard (rclone's built-in client) are invisible after connecting from the dashboard,
-and the other way round: the backup list turns empty and the next backup creates a second folder with the same
-name. Connect from the dashboard from the start, and do not change `BACKUP_DRIVE_CLIENT_ID` afterwards. If it
-must change, restore what is needed first: files copied by hand in the Drive web UI are not visible to the
-new client either, because Drive counts them as created by the web UI.
-
-## One-time setup: connect Google Drive by hand (fallback)
-
-**Purpose.** Give rclone inside the backup container an OAuth token for Kiệt's personal Google Drive, so the
-backup worker can write the backup folder. Done once per server; the token is refreshed automatically afterwards.
-
-**Scope granted.** `drive.file`: rclone sees and changes only the files and folders it created itself. It cannot
-read anything else in the Drive.
-
-**Why not a service account.** A Google service account has no storage quota of its own, and files it creates
-cannot be stored in a personal (non-Workspace) Drive; uploads fail with *"Service Accounts do not have storage
-quota"*. Only Shared Drives (Google Workspace) avoid this, and a personal Gmail account has none. So rclone uses
-Kiệt's own account through OAuth, and the backup counts against that account's storage.
-
-**Where it lands.** `/config/rclone/rclone.conf` inside the container, i.e. the Docker volume `backup-rclone`.
-That file contains the refresh token: treat it as a secret, never commit it, never put it in the backup.
-
-**Steps** (the homeserver has no browser, so the Google login happens on the laptop):
-
-1. On the laptop (EndeavourOS), install rclone once:
-
-   ```bash
-   sudo pacman -S rclone
-   ```
-
-2. On the homeserver, find the backup container and start the configuration wizard in it:
-
-   ```bash
-   docker ps --filter name=backup --format '{{.Names}}'
-   ```
-
-   ```bash
-   docker exec -it <backup container name> rclone config
-   ```
-
-   Answer the wizard:
-
-   | Prompt | Answer |
-   | --- | --- |
-   | `n/s/q>` | `n` (new remote) |
-   | `name>` | `gdrive` (must match the part before `:` in `BACKUP_REMOTE`) |
-   | `Storage>` | `drive` (Google Drive) |
-   | `client_id>` / `client_secret>` | leave empty (rclone's own OAuth client) |
-   | `scope>` | `drive.file` |
-   | `service_account_file>` | leave empty |
-   | `Edit advanced config?` | `n` |
-   | `Use web browser to automatically authenticate?` | `n` (headless server) |
-
-   The wizard then prints a command like `rclone authorize "drive" "eyJ..."`.
-
-3. Run exactly that printed command on the laptop. A browser opens; sign in with Kiệt's Google account and allow
-   access. The laptop prints a token block (`{"access_token":...}`); copy all of it.
-
-4. Paste the token into the wizard on the homeserver, answer `n` to *"Configure this as a Shared Drive"*, `y` to
-   keep the remote, then `q` to quit.
-
-5. Create the backup folder and check access:
-
-   ```bash
-   docker exec <backup container name> rclone mkdir gdrive:socitrend-backup
-   ```
-
-   ```bash
-   docker exec <backup container name> rclone lsd gdrive:
-   ```
-
-6. Only if the remote or folder is named differently: set `BACKUP_REMOTE` (for example `gdrive:other-folder`)
-   in the Coolify environment variables and redeploy. The default is `gdrive:socitrend-backup`.
-
-7. Dashboard → System → Backup → **Run now** with *Measure*, *Back up MongoDB* and *Back up images*. When the run
-   succeeds, press **Resume schedule**.
-
-Notes:
-
-- The first image backup copies every image (about 38k files on 27/11). Drive accepts only a few new files per
-  second, so it can take hours; a step stops after `BACKUP_STEP_TIMEOUT` (6h) and the next run continues where
-  it stopped, because `rclone copy` skips files already on Drive.
-- If you create your own OAuth client instead of rclone's, publish it to *Production*: a client left in
-  *Testing* gets refresh tokens that expire after 7 days, and backups would stop every week.
-- A new server only needs the same `rclone.conf`: copy it into the new `backup-rclone` volume, or run the
-  wizard again.
-
-## Restore
-
-From the dashboard (System → Backup), both need two confirmations (review, then type `RESTORE`):
-
-- **MongoDB:** *Stored backups* → **Restore…** on the newest backup from before the problem. Every missing
-  document comes back; documents that exist are kept unchanged, so restoring twice is safe. The run result shows
-  `restored` (inserted) and `already_present` (skipped) counts.
-- **Images:** **Restore images…**, optionally limited to the dates the images were stored. Existing images are
-  skipped. With cleanup on, restored images older than the hot window are deleted again by the next cleanup, so
-  turn cleanup off first if they must stay local.
-
-Rolling a collection back to an older state needs that collection emptied first (restore never overwrites).
-That is a manual, destructive step: decide it explicitly, never as routine.
-
-The same restore without the dashboard, from the server API (admin):
+A manual fallback is available inside the backup container:
 
 ```bash
-curl -X POST http://<server>/api/v1/admin/backup/restore -H 'Content-Type: application/json' \
-  -d '{"backup":"trend_detection-20261127T193000Z.archive.gz","media":true,"confirm":"RESTORE"}'
+docker compose -f deploy/compose.yaml exec backup rclone config
 ```
 
-## Restore drill
+Use the remote name matching the prefix of `BACKUP_REMOTE`. For headless authorization, follow rclone's displayed authorization flow on a trusted desktop and return the result to that private wizard. Do not copy token output into a Git-tracked file or a chat log. Do not run competing configuration sessions against the same volume.
 
-Required before turning cleanup on (plan 3.14). The drill runs an isolated copy of the backup path
-(own Compose project `backup-drill`, own MongoDB, MinIO, server and backup worker, a folder volume instead of Drive):
+Keep the OAuth client/remote identity consistent. The configured `drive.file` scope and the OAuth client affect which remote files can be listed; an apparently empty list after changing clients does not prove that older backups were deleted. Verify access before changing retention or replacing storage.
+
+## 3. Backup and local-media cleanup
+
+Run a backup from the admin page and inspect the completed steps, uploaded object metadata and checksum results. A job acknowledgment or healthy container alone does not prove a usable backup.
+
+Cleanup is a separate destructive operation and remains off unless explicitly enabled. The worker protects media referenced by open trends and only selects local objects old enough under its settings and present remotely under its copy checks. `not_on_remote` objects are retained. This is not a blanket cleanup of MongoDB, Kafka or project folders.
+
+Before enabling cleanup, perform an isolated restore drill and inspect its result. A prior successful drill does not validate changed credentials, storage or software indefinitely.
+
+## 4. Restore
+
+Choose an available MongoDB backup in the admin page and explicitly confirm `RESTORE`. The Backend rejects unconfirmed requests and conflicting active work. Media restoration can be selected separately.
+
+The worker downloads the chosen backup and checks its SHA-256 sidecar when available. A mismatched checksum fails; a missing sidecar is logged as an unverified restore. A correct checksum verifies transport/content integrity, not business-level completeness.
+
+MongoDB restore does not pass `--drop`; existing IDs are not overwritten. Therefore an old backup cannot roll an existing document back to an older value. Any deliberate collection replacement needs a separate, explicitly approved operation. No such deletion is part of this guide's normal restore path.
+
+Media copies retain original object keys. Restored media is subject to the configured cleanup policy on a later backup, so inspect that policy if the objects must stay local.
+
+## 5. Isolated restore drill
+
+[The drill script](../deploy/drill/restore-drill.sh) uses its own Compose project, MongoDB, MinIO and backup destination. It creates synthetic data, backs up, removes a controlled subset in that isolated stack, rejects unconfirmed restore, then verifies restored counts.
 
 ```bash
 deploy/drill/restore-drill.sh
 ```
 
-It seeds 500 posts, one open trend and 20 images, backs up through the server API, deletes 10 documents and
-3 images, checks that a restore without `RESTORE` is refused, restores, and fails unless every count matches.
-`--keep` leaves the stack running for inspection.
+This command starts infrastructure and mutates the disposable drill dataset. `--keep` retains the drill stack for inspection. Review its project/port settings before running alongside another drill. Historical counts/timings are not assertions about the current live database.
 
-Drill record, 27/11/2026 (local stack):
+## 6. Kafka retention
 
-- Synthetic drill: backup SUCCEEDED; after deleting 5 observations, 3 items, 2 documents and 3 images, the
-  restore inserted exactly 10 documents (1,506 already present, untouched) and copied 3 images; all counts
-  matched (500/500/500/1 documents, 20 images).
-- Real data: `BACKUP_MONGO` of the local `trend_detection` (about 9.4 million documents) produced a 939 MiB
-  backup in 2 minutes, verified by re-download checksum. Restored into an empty MongoDB in 5 minutes 10 seconds
-  (9,394,533 documents inserted); every data collection's count matched the source exactly. The only
-  differences were rows written after the dump (`auth_sessions` +1) and one `run_logs` line removed by its
-  14-day TTL.
+The local Kafka initializer applies `KAFKA_RAW_RETENTION_MS`, default 14 days. Remote infrastructure can use a different value. Retention is independent of whether the Processor has read a message; expired unread events are lost from Kafka. Accepted events can still be in `item_observations`; rejected raw events are not automatically saved there.
 
-## Kafka raw-topic retention
+Before deliberately shortening broker retention, inspect ingest rejection counters, pending/expired offsets and recovery needs. This runbook does not automatically alter topics. See [data processing rules](trend-processing.md).
 
-Raw topics change from `retention.ms=-1` (never delete) to 14 days (`1209600000`). The local stack applies it in
-`kafka-init` (compose.dev.yaml) on every start, from `KAFKA_RAW_RETENTION_MS` in `deploy/.env` (default 14 days;
-`-1` restores keep-forever). Before the change, events rejected at ingest were counted, since
-they exist only in Kafka: **0** on the local stack (69,253 read, 69,253 accepted).
+## 7. Troubleshooting
 
-The homeserver's Kafka belongs to the infrastructure, not to this repository's compose file, so change it there
-by hand, after counting rejected events on the homeserver too:
-
-1. Count rejected events (they are counted per INGEST attempt as `rejected_<CODE>`):
-
-   ```bash
-   docker exec -i <mongodb container> mongosh "<server MongoDB URI>" --quiet --eval 'printjson(db.pipeline_runs.aggregate([{$unwind:"$steps"},{$match:{"steps.name":"STORE_OBSERVATIONS"}},{$unwind:"$steps.attempts"},{$project:{c:{$objectToArray:{$ifNull:["$steps.attempts.counts",{}]}}}},{$unwind:"$c"},{$match:{"c.k":/^rejected_|^records_read$|^accepted$/}},{$group:{_id:"$c.k",n:{$sum:"$c.v"}}}]).toArray())'
-   ```
-
-   Any `rejected_*` total above zero: look at those events (run logs, message `raw event rejected`) before
-   changing retention; if they are malformed junk, go ahead.
-
-2. Alter each raw topic (repeat for `raw-threads raw-tiktok raw-youtube raw-news raw-facebook`):
-
-   ```bash
-   docker exec <kafka container> /opt/kafka/bin/kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics --entity-name raw-threads --add-config retention.ms=1209600000
-   ```
-
-3. Check:
-
-   ```bash
-   docker exec <kafka container> /opt/kafka/bin/kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type topics --entity-name raw-threads
-   ```
-
-## Troubleshooting
-
-| Symptom | Cause and fix |
+| Symptom | Inspect |
 | --- | --- |
-| Run fails with `BACKUP_UNAVAILABLE` | The backup container is down or unreachable for 10 minutes; check `docker logs` of the backup container. |
-| Run fails with `BACKUP_LOST_JOB` | The backup worker restarted during the run (deploy, crash). Start a new run; copies are incremental. |
-| Step error `didn't find section in config file ("gdrive")` | `rclone config` was not done in this backup volume. |
-| Step error mentions `invalid_grant` or `token expired` | The Drive token was revoked or expired: run the wizard again (`rclone config reconnect gdrive:`). |
-| Backups list says the backup worker or remote is unavailable | Same as above; listing reads Drive directly. |
-| `CLEANUP_MEDIA` shows `not_on_remote` > 0 | Those images are not on Drive yet (or differ in size) and were kept; the next `BACKUP_MEDIA` copies them. |
+| `BACKUP_UNAVAILABLE` | Worker readiness/network and the Backend's unavailable timeout |
+| `BACKUP_LOST_JOB` | Worker restart and the stored run; reconcile before requesting another execution |
+| Missing rclone remote / invalid grant | Private remote configuration and provider connection; reconnect through the supported setup |
+| Empty backup list after client change | OAuth client, scope, remote folder and access to older files |
+| Cleanup `not_on_remote` count | Media copy completion and object identity; retained objects are intentional |
+| Restore inserts fewer records than the dump contains | Existing IDs, namespace selection, counters and errors; restore does not overwrite |
+
+## Implementation references
+
+- [Backup API/service](../apps/server/internal/backup), [worker steps](../apps/server/internal/backupworker/steps.go).
+- [Cleanup protection policy](../apps/server/internal/backupworker/policy.go), [wire contract](../apps/server/internal/backupwire/wire.go).
+- [Compose service](../deploy/compose.yaml), [drill configuration](../deploy/drill/compose.drill.yaml).

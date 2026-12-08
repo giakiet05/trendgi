@@ -1,7 +1,7 @@
 # Business Requirements: Vietnamese Online Trend Detection and Analysis System
 
-> Status: In Review (synchronization with current ingestion and trend design)
-> Updated: 2026-10-27
+> Status: Consolidated requirements; implementation reviewed against v0.9.13. Business and quality targets remain unverified unless separately measured.
+> Updated: 2026-12-08
 > Author: Quách Gia Kiệt
 > Document ID: BRD-TREND-001
 
@@ -38,7 +38,7 @@ Marketers need early notice of fast-growing topics. Analysts need to inspect con
 
 ### In scope
 
-- Periodically collect public content from selected Threads accounts, TikTok creators, YouTube channels, and RSS feeds; clean Vietnamese text, normalize informal writing, and remove noise.
+- Periodically collect public content from selected Threads accounts, TikTok creators, YouTube channels, Facebook Pages/public Groups, and RSS feeds; derive versioned analysis text and flag noise while preserving raw observations.
 - Group related content by meaning without requiring user-supplied keywords or a fixed cluster count; assess whether a topic is becoming a trend from comparable time windows and independent-source spread. Treat engagement as supporting evidence when observed.
 - Produce a title, brief summary, sentiment distribution, risk level, and suggested actions from representative content in each cluster.
 - Merge observations of the same event across processing windows; provide rankings, filters, source distribution, and trend details with a timeline.
@@ -47,7 +47,7 @@ Marketers need early notice of fast-growing topics. Analysts need to inspect con
 ### Out of scope
 
 - Private groups, private accounts, or sources that require bypassing access controls; automated posting, commenting, or platform manipulation.
-- In-depth image or audio analysis and languages other than Vietnamese. The system uses available text, source-provided transcripts, and engagement metrics.
+- General-purpose image/audio understanding and multilingual quality guarantees. Supported image OCR and transcripts enrich the text pipeline; their availability depends on configuration and source evidence.
 
 ## 4. Core User Stories
 
@@ -111,8 +111,12 @@ Existing BR IDs remain stable because the SRS, API, and data design refer to the
 ## 6. Rules, Constraints, and Assumptions
 
 - **BU-R-01 — Trend qualification:** Clustering identifies a topic. Confirmation as a trend requires evidence of growth or independent spread across comparable observations, plus adequate collection coverage; one large cluster or high-engagement item is insufficient.
-- **BU-R-02 — Lifecycle:** A topic evaluation may be `INSUFFICIENT_DATA`, `LOW_POTENTIAL`, `STABLE_TOPIC`, or `POTENTIAL_TOPIC`. A potential topic may create a `CANDIDATE` trend; a confirmed trend progresses through `RISING`, `PEAKED`, `FALLING`, `ENDED`, and `ARCHIVED`. An unconfirmed candidate may become `DISMISSED`. State transitions require temporal evidence and adequate coverage.
-- **BU-R-03 — Risk levels:** Low for negative sentiment below 15%; Medium from 15% through 40%; High above 40% or when a critical safety signal is present.
-- **BU-R-04 — Event merging:** Match related observations to an existing topic/trend using reproducible evidence. A renewed surge after an `ENDED` trend creates a new trend linked to the same topic. Similarity threshold and matching window require validation on collected data.
+- **BU-R-02 — Lifecycle:** Keep topic potential, topic display lifecycle and trend episode lifecycle separate. Current episodes use `CANDIDATE`, `RISING`, `STABLE`, `FALLING`, `ENDED`, `DISMISSED` and `ARCHIVED`; legacy `PEAKED` normalizes to `STABLE`. See [trend model](trend.md).
+- **BU-R-03 — Risk:** Present validated, evidence-grounded analysis and its provenance. The earlier fixed sentiment-percentage risk mapping is not a current implementation rule or a validated scoring model.
+- **BU-R-04 — Identity:** Continue topics and event episodes using reproducible matching and story evidence. Lifecycle v2 may revive a recently ended episode as a new wave; do not require every renewed rise to create another trend ID.
 - Collect only public content and respect each source's access restrictions and service limits. Do not collect sensitive personal data or private messages.
 - Assume selected sources continue publishing and the operator supplies adequate infrastructure and valid AI service credentials.
+
+## 7. Current product boundary
+
+The implementation includes separate admin and public web applications, five source adapters, Backend schedules, OIDC/access roles, pipeline/backtests, optional OCR/LLM providers, public publication rules and backup/restore. Public traffic/feedback submissions are bounded application features, not administrative write access. The original unnumbered BRD has been consolidated here; its personas and self-hosting/use-case goals remain represented above. Code presence does not certify production availability or the business targets.
