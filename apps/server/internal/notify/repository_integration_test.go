@@ -150,7 +150,7 @@ func TestRepositoryDigestAndAlerts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if digest.LatestRunID != "live-fail" || digest.ActiveTopics != 1 || digest.OpenTrends != 1 || digest.PeakedTrends != 1 {
+	if digest.LatestRunID != "live-fail" || digest.ActiveTopics != 1 || digest.OpenTrends != 1 || digest.StableTrends != 1 {
 		t.Fatalf("unexpected digest summary: %+v", digest)
 	}
 	if digest.ActiveKeywords != 1 || digest.ActivatedKeywords24h != 1 || digest.ArchivedKeywords24h != 1 || digest.PendingProposals != 1 {

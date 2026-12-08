@@ -21,7 +21,7 @@ import { date, elapsed, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
 const HOUR = 3_600_000;
-const OPEN_TRENDS = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING'] as const;
+const OPEN_TRENDS = ['CANDIDATE', 'RISING', 'STABLE', 'FALLING'] as const;
 
 /** One headline figure. */
 function Kpi({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {

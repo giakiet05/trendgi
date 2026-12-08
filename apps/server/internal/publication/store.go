@@ -270,8 +270,10 @@ type storedTrend struct {
 		Guidance        *PublicGuidance  `bson:"guidance"`
 		Recommendations []string         `bson:"recommendations"`
 	} `bson:"analysis"`
-	LatestScore *PublicTrendScore `bson:"latest_score"`
-	StoryEvents []struct {
+	LatestScore   *PublicTrendScore `bson:"latest_score"`
+	PreTrendShare *float64          `bson:"pre_trend_share"`
+	EndLevel      *float64          `bson:"end_level"`
+	StoryEvents   []struct {
 		Date        *string   `bson:"date"`
 		Text        string    `bson:"text"`
 		Major       bool      `bson:"major"`
@@ -304,7 +306,7 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 	cursor, err := s.database.Collection(trendsCollection).Find(ctx, bson.M{"namespace": namespaceScope(ctx), "topic_id": bson.M{"$in": topicIDs}},
 		options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}).SetProjection(bson.M{
 			"topic_id": 1, "status": 1, "created_at": 1, "updated_at": 1, "waves": 1, "evidence_document_ids": 1, "dismissed_by": 1,
-			"label.value": 1, "latest_score": 1, "dynamics": 1, "story_events": 1,
+			"label.value": 1, "latest_score": 1, "dynamics": 1, "story_events": 1, "pre_trend_share": 1, "end_level": 1,
 			"analysis.summary": 1, "analysis.development": 1, "analysis.key_events": 1, "analysis.entities": 1,
 			"analysis.sentiment_choice": 1, "analysis.sentiment": 1, "analysis.risk": 1,
 			"analysis.guidance": 1, "analysis.recommendations": 1}))
@@ -317,8 +319,9 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 	}
 	records := make([]TrendRecord, 0, len(stored))
 	for _, trend := range stored {
-		record := TrendRecord{ID: trend.ID, TopicID: trend.TopicID, Status: trend.Status, CreatedAt: trend.CreatedAt, UpdatedAt: trend.UpdatedAt,
-			EvidenceIDs: trend.EvidenceIDs, LatestScore: trend.LatestScore, Dismissed: trend.DismissedBy != nil, FalseAlarm: trend.Label != nil && trend.Label.Value == "FALSE_ALARM"}
+		record := TrendRecord{ID: trend.ID, TopicID: trend.TopicID, Status: normalizeTrendStatus(trend.Status), CreatedAt: trend.CreatedAt, UpdatedAt: trend.UpdatedAt,
+			EvidenceIDs: trend.EvidenceIDs, LatestScore: trend.LatestScore, PreTrendShare: trend.PreTrendShare, EndLevel: trend.EndLevel,
+			Dismissed: trend.DismissedBy != nil, FalseAlarm: trend.Label != nil && trend.Label.Value == "FALSE_ALARM"}
 		for _, wave := range trend.Waves {
 			record.Waves = append(record.Waves, WaveRecord{Wave: wave.Wave, StartedAt: wave.StartedAt, PeakAt: wave.PeakAt})
 		}
@@ -785,7 +788,61 @@ func (s *MongoStore) ZSeries(ctx context.Context, trendID string) ([]PublicZPoin
 		if row.Detection != nil {
 			z = row.Detection.Z
 		}
-		result = append(result, PublicZPoint{At: timeText(row.ObservedAt), Z: z, Status: row.Status})
+		result = append(result, PublicZPoint{At: timeText(row.ObservedAt), Z: z, Status: normalizeTrendStatus(row.Status)})
+	}
+	return result, nil
+}
+
+// LifecycleSeries returns the topic's pre-trend buildup (up to 72h before createdAt) followed by the trend's
+// chronological 24h share and lifecycle status history, oldest first.
+func (s *MongoStore) LifecycleSeries(ctx context.Context, topicID, trendID string, createdAt time.Time) ([]PublicLifecyclePoint, error) {
+	result := []PublicLifecyclePoint{}
+	if trendID == "" {
+		return result, nil
+	}
+	if topicID != "" && !createdAt.IsZero() {
+		preSince := createdAt.Add(-72 * time.Hour)
+		preCursor, err := s.database.Collection(topicObservationsCollection).Find(
+			ctx,
+			bson.M{"topic_id": topicID, "observed_at": bson.M{"$gte": preSince, "$lt": createdAt}, "share_24h": bson.M{"$ne": nil}},
+			options.Find().SetSort(bson.D{{Key: "observed_at", Value: 1}}).SetLimit(24).SetProjection(bson.M{
+				"observed_at": 1, "share_24h": 1,
+			}),
+		)
+		if err != nil {
+			return nil, unavailable("find pre-trend lifecycle series", err)
+		}
+		var preRows []struct {
+			ObservedAt time.Time `bson:"observed_at"`
+			Share24h   *float64  `bson:"share_24h"`
+		}
+		if err := preCursor.All(ctx, &preRows); err != nil {
+			return nil, unavailable("decode pre-trend lifecycle series", err)
+		}
+		for _, row := range preRows {
+			result = append(result, PublicLifecyclePoint{At: timeText(row.ObservedAt), Share24h: row.Share24h, Status: "PRE_TREND"})
+		}
+	}
+	cursor, err := s.database.Collection(trendObservationsCollection).Find(
+		ctx,
+		bson.M{"trend_id": trendID},
+		options.Find().SetSort(bson.D{{Key: "observed_at", Value: 1}}).SetLimit(96).SetProjection(bson.M{
+			"observed_at": 1, "status": 1, "share_24h": 1,
+		}),
+	)
+	if err != nil {
+		return nil, unavailable("find trend lifecycle series", err)
+	}
+	var rows []struct {
+		ObservedAt time.Time `bson:"observed_at"`
+		Status     string    `bson:"status"`
+		Share24h   *float64  `bson:"share_24h"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, unavailable("decode trend lifecycle series", err)
+	}
+	for _, row := range rows {
+		result = append(result, PublicLifecyclePoint{At: timeText(row.ObservedAt), Share24h: row.Share24h, Status: normalizeTrendStatus(row.Status)})
 	}
 	return result, nil
 }
@@ -828,7 +885,7 @@ func (s *MongoStore) Timeline(ctx context.Context, trendID string) ([]PublicTime
 		}
 		result = append(result, PublicTimelineStep{
 			At:          timeText(row.EvaluatedAt),
-			Status:      row.Status,
+			Status:      normalizeTrendStatus(row.Status),
 			Development: headline,
 			Summary:     row.Summary,
 			KeyEvents:   events,

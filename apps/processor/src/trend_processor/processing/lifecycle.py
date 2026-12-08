@@ -16,8 +16,23 @@ from trend_processor.processing.signals import TopicSignals
 from trend_processor.worker.schemas import LifecycleParameters
 
 TRUE, FALSE, UNKNOWN = "TRUE", "FALSE", "UNKNOWN"
-OPEN_TREND_STATUSES = frozenset({"CANDIDATE", "RISING", "PEAKED", "FALLING"})
+OPEN_TREND_STATUSES = frozenset({"CANDIDATE", "RISING", "STABLE", "FALLING"})
 CLOSED_TREND_STATUSES = frozenset({"ENDED", "DISMISSED"})
+# Legacy status stored before renaming PEAKED to STABLE.
+_LEGACY_STATUS_MAP = {"PEAKED": "STABLE"}
+
+
+def normalize_trend_status(status: str) -> str:
+    """Map legacy trend status names to their current canonical value.
+
+    Args:
+        status: Stored or incoming trend status string.
+
+    Returns:
+        Canonical trend status (`PEAKED` becomes `STABLE`; all others pass through unchanged).
+    """
+
+    return _LEGACY_STATUS_MAP.get(status, status)
 
 
 @dataclass(frozen=True)
@@ -134,6 +149,8 @@ def next_trend_status(
     conditions = topic.conditions
     increasing, falling = conditions["activity_increasing"], conditions["activity_falling"]
     reasons: list[str] = []
+    if current is not None:
+        current = normalize_trend_status(current)
     if current is None:
         if not (topic.status == "POTENTIAL_TOPIC" if opens is None else opens):
             return None, []
@@ -151,11 +168,11 @@ def next_trend_status(
     if current == "RISING":
         if falling == TRUE:
             return "FALLING", ["ACTIVITY_FALLING"]
-        return ("RISING", ["ACTIVITY_INCREASING"]) if increasing == TRUE else ("PEAKED", ["GROWTH_STALLED"])
-    if current == "PEAKED":
+        return ("RISING", ["ACTIVITY_INCREASING"]) if increasing == TRUE else ("STABLE", ["GROWTH_STALLED"])
+    if current == "STABLE":
         if increasing == TRUE:
             return "RISING", ["ACTIVITY_INCREASING"]
-        return ("FALLING", ["ACTIVITY_FALLING"]) if falling == TRUE else ("PEAKED", ["ACTIVITY_HIGH"])
+        return ("FALLING", ["ACTIVITY_FALLING"]) if falling == TRUE else ("STABLE", ["ACTIVITY_HIGH"])
     if current == "FALLING":
         if increasing == TRUE:
             return "RISING", ["ACTIVITY_INCREASING"]
@@ -217,6 +234,7 @@ class LifecycleState:
         candidate_since: When the trend opened as CANDIDATE.
         ended_at: When the trend ended; None while open.
         waves: Every wave so far.
+        below_end_streak: Consecutive FALLING evaluations with share below the effective end level.
     """
 
     status: str
@@ -228,13 +246,15 @@ class LifecycleState:
     candidate_since: datetime
     ended_at: datetime | None
     waves: tuple[WaveRecord, ...]
+    below_end_streak: int = 0
 
     def to_document(self) -> dict:
         """Return the fields stored on the trend document."""
 
         return {"status": self.status, "wave": self.wave, "pre_trend_share": self.pre_trend_share, "peak_share": self.peak_share,
                 "dip_share": self.dip_share, "share_24h": self.share, "candidate_since": self.candidate_since,
-                "ended_at": self.ended_at, "waves": [wave.to_document() for wave in self.waves]}
+                "ended_at": self.ended_at, "waves": [wave.to_document() for wave in self.waves],
+                "below_end_streak": self.below_end_streak}
 
     @classmethod
     def from_document(cls, row: Mapping) -> LifecycleState | None:
@@ -244,9 +264,30 @@ class LifecycleState:
             return None
         waves = tuple(WaveRecord(wave["wave"], _aware(wave["started_at"]), _aware(wave["peak_at"]), wave["peak_share"])
                       for wave in row.get("waves") or [])
-        return cls(row["status"], row.get("wave") or 1, row["pre_trend_share"], row.get("peak_share") or 0.0, row.get("dip_share"),
-                   row.get("share_24h") or 0.0, _aware(row["candidate_since"]),
-                   _aware(row["ended_at"]) if row.get("ended_at") else None, waves)
+        return cls(normalize_trend_status(row["status"]), row.get("wave") or 1, row["pre_trend_share"], row.get("peak_share") or 0.0,
+                   row.get("dip_share"), row.get("share_24h") or 0.0, _aware(row["candidate_since"]),
+                   _aware(row["ended_at"]) if row.get("ended_at") else None, waves, int(row.get("below_end_streak") or 0))
+
+
+def effective_end_level(pre_trend_share: float, peak_share: float, params: LifecycleParameters) -> float:
+    """Compute the 24-hour share threshold below which a falling trend counts toward ending.
+
+    Caps the raw level at half of the dip threshold (`0.5 * dip_ratio * peak_share`) so a topic that
+    warmed up before opening never ends immediately upon entering FALLING.
+
+    Args:
+        pre_trend_share: Frozen 24-hour share before the trend opened.
+        peak_share: Highest 24-hour share of the current wave.
+        params: Lifecycle thresholds.
+
+    Returns:
+        Effective 24-hour share threshold in `[0, 1]`.
+    """
+
+    raw = max(params.end_factor * pre_trend_share, params.end_peak_fraction * peak_share)
+    if peak_share > 0:
+        return min(raw, 0.5 * params.dip_ratio * peak_share)
+    return raw
 
 
 def open_trend(evaluated_at: datetime, share: float, pre_trend_share: float) -> LifecycleState:
@@ -262,17 +303,19 @@ def open_trend(evaluated_at: datetime, share: float, pre_trend_share: float) -> 
     """
 
     return LifecycleState("CANDIDATE", 1, pre_trend_share, share, None, share, evaluated_at, None,
-                          (WaveRecord(1, evaluated_at, evaluated_at, share),))
+                          (WaveRecord(1, evaluated_at, evaluated_at, share),), 0)
 
 
 def next_trend_state(state: LifecycleState, share: float, evaluated_at: datetime, params: LifecycleParameters, *,
                      opens: bool = False) -> tuple[LifecycleState, list[str]]:
     """Advance a v2 trend with this evaluation's 24-hour share (ADR-0019).
 
-    - CANDIDATE: RISING once the share grows; DISMISSED after `candidate_max_hours` without growing.
-    - RISING / PEAKED: RISING on a new peak, FALLING at `dip_ratio` of the peak or lower, else PEAKED.
+    - CANDIDATE: RISING once the share grows; STABLE if detection confirms again while share stays above
+      `dip_ratio * peak_share` (or still holds above it at `candidate_max_hours`); DISMISSED after
+      `candidate_max_hours` without holding up.
+    - RISING / STABLE: RISING on a new peak, FALLING at `dip_ratio` of the peak or lower, else STABLE.
     - FALLING: next wave (RISING, reason REVIVED) at `rise_ratio` times the lowest share since the peak;
-      ENDED under the end level, the higher of `end_factor` x pre-trend share and `end_peak_fraction` x peak.
+      ENDED after `end_confirm_runs` consecutive evaluations under the effective end level.
     - ENDED: next wave within `revive_days` on the same rise rule, or when detection opens the topic again.
 
     Args:
@@ -286,32 +329,48 @@ def next_trend_state(state: LifecycleState, share: float, evaluated_at: datetime
         New state and reasons.
     """
 
-    status = state.status
-    end_level = max(params.end_factor * state.pre_trend_share, params.end_peak_fraction * state.peak_share)
+    status = normalize_trend_status(state.status)
+    end_level = effective_end_level(state.pre_trend_share, state.peak_share, params)
+    dip_threshold = params.dip_ratio * state.peak_share
     if status == "CANDIDATE":
         if share > state.share:
-            return _peak(replace(state, status="RISING"), share, evaluated_at), ["TREND_DETECTED"]
+            return _peak(replace(state, status="RISING", below_end_streak=0), share, evaluated_at), ["TREND_DETECTED"]
+        holding = share > 0 and share >= dip_threshold and share >= end_level
+        if opens and holding:
+            return replace(state, status="STABLE", share=share, below_end_streak=0), ["TREND_CONFIRMED"]
         if evaluated_at - state.candidate_since >= timedelta(hours=params.candidate_max_hours):
-            return replace(state, status="DISMISSED", share=share), ["NOT_RISING"]
-        return replace(state, share=share), ["WAITING_FOR_RISE"]
-    if status in ("RISING", "PEAKED"):
+            if holding:
+                return replace(state, status="STABLE", share=share, below_end_streak=0), ["TREND_CONFIRMED"]
+            return replace(state, status="DISMISSED", share=share, below_end_streak=0), ["NOT_RISING"]
+        return replace(state, share=share, below_end_streak=0), ["WAITING_FOR_RISE"]
+    if status in ("RISING", "STABLE"):
         if share > state.peak_share:
-            return _peak(replace(state, status="RISING"), share, evaluated_at), ["ACTIVITY_INCREASING"]
-        if share <= params.dip_ratio * state.peak_share:
-            return replace(state, status="FALLING", dip_share=share, share=share), ["ACTIVITY_FALLING"]
-        return replace(state, status="PEAKED", share=share), ["GROWTH_STALLED"]
+            return _peak(replace(state, status="RISING", below_end_streak=0), share, evaluated_at), ["ACTIVITY_INCREASING"]
+        if share <= dip_threshold:
+            return replace(state, status="FALLING", dip_share=share, share=share, below_end_streak=0), ["ACTIVITY_FALLING"]
+        return replace(state, status="STABLE", share=share, below_end_streak=0), ["GROWTH_STALLED"]
     if status in ("FALLING", "ENDED"):
-        dip = share if state.dip_share is None else min(state.dip_share, share)
+        # A single 0-share run (e.g. clustering miss) must not zero out dip_share and trigger a false revival.
+        if share == 0 and state.dip_share is not None and status == "FALLING":
+            dip = state.dip_share
+        else:
+            dip = share if state.dip_share is None else min(state.dip_share, share)
         revivable = status == "FALLING" or (state.ended_at is not None
                                             and evaluated_at - state.ended_at <= timedelta(days=params.revive_days))
         if revivable and share >= end_level and (share >= params.rise_ratio * dip or (status == "ENDED" and opens)):
             wave = state.wave + 1
             revived = replace(state, status="RISING", wave=wave, peak_share=share, dip_share=None, share=share, ended_at=None,
-                              waves=(*state.waves, WaveRecord(wave, evaluated_at, evaluated_at, share)))
+                              waves=(*state.waves, WaveRecord(wave, evaluated_at, evaluated_at, share)), below_end_streak=0)
             return revived, ["REVIVED", "ACTIVITY_INCREASING"]
-        if status == "FALLING" and share < end_level:
-            return replace(state, status="ENDED", dip_share=dip, share=share, ended_at=evaluated_at), ["BACK_TO_PRE_TREND_LEVEL"]
-        return replace(state, dip_share=dip, share=share), ["ACTIVITY_FALLING" if status == "FALLING" else "STILL_ENDED"]
+        if status == "FALLING":
+            if share < end_level:
+                streak = state.below_end_streak + 1
+                if streak >= params.end_confirm_runs:
+                    return replace(state, status="ENDED", dip_share=dip, share=share, ended_at=evaluated_at,
+                                   below_end_streak=streak), ["BACK_TO_PRE_TREND_LEVEL"]
+                return replace(state, dip_share=dip, share=share, below_end_streak=streak), ["BELOW_END_LEVEL_CONFIRMING"]
+            return replace(state, dip_share=dip, share=share, below_end_streak=0), ["ACTIVITY_FALLING"]
+        return replace(state, dip_share=dip, share=share), ["STILL_ENDED"]
     raise ValueError(f"trend status {status} cannot advance")
 
 

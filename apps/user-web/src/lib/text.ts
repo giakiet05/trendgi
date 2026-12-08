@@ -1,13 +1,13 @@
 /** Vietnamese labels and formatting for the public site. Times are shown in Vietnam time (UTC+7, no DST). */
 
-/** Vietnamese names of open trend statuses. */
+/** Vietnamese names of trend lifecycle statuses. */
 export const statusLabels: Readonly<Record<string, string>> = {
-  CANDIDATE: 'Mới nổi', RISING: 'Đang lên', PEAKED: 'Đỉnh điểm', FALLING: 'Hạ nhiệt', ENDED: 'Đã kết thúc',
+  PRE_TREND: 'Nhen nhóm', CANDIDATE: 'Mới nổi', RISING: 'Đang lên', STABLE: 'Ổn định', PEAKED: 'Ổn định', FALLING: 'Hạ nhiệt', ENDED: 'Đã kết thúc',
 };
 
 /** CSS tone of a status badge. */
 export const statusTones: Readonly<Record<string, string>> = {
-  CANDIDATE: 'blue', RISING: 'green', PEAKED: 'amber', FALLING: 'neutral', ENDED: 'neutral',
+  PRE_TREND: 'neutral', CANDIDATE: 'blue', RISING: 'green', STABLE: 'amber', PEAKED: 'amber', FALLING: 'neutral', ENDED: 'neutral',
 };
 
 /** Dominant sentiment as a sentence fragment (plan v0.9.1 section 3.16: a model judgement, never a share). */

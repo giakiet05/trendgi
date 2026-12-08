@@ -18,10 +18,10 @@ import { ActionHistory, dismissReasons, EditControls, ReasonModal, reasonName } 
 import { DetectionPanel, EvidenceCards, formatDecimal, OnStoryBadge, onStoryOdds, riskOdds, topicTitle, trendTitle } from '../analytics/parts';
 import { EngagementCell, EngagementPanel, ScoreBreakdownPanel, TopCommentsPanel } from '../analytics/engagement';
 
-export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
+export const trendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'STABLE', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'];
 
 /** Statuses of an episode that is still going on; the others are closed and only shown on request. */
-export const openTrendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'PEAKED', 'FALLING'];
+export const openTrendStatuses: TrendStatus[] = ['CANDIDATE', 'RISING', 'STABLE', 'FALLING'];
 
 /** Status filter value selecting trends a human dismissed (status DISMISSED with `dismissed_by: USER`). */
 export const userDismissedFilter = 'USER_DISMISSED';
@@ -365,7 +365,7 @@ export function TrendDetailPage() {
       </> : <Empty title="Analysis unavailable" description="Sentiment and risk are not inferred when analysis is unavailable."/>}</Panel>
       <DetectionPanel detection={detection} checkedAt={latest?.at} fallback={latest ? { items: latest.items } : undefined} footer={<TopicAtOpenNote trend={trend} topic={topic}/>}/>
     </div>
-    <LifecycleTimeline trend={trend}/>
+    <LifecycleTimeline trend={trend} topic={topic}/>
     <StoryTimeline trendId={trend.id}/>
     <SpreadPanel dynamics={trend.dynamics}/>
     {(trend.waves?.length ?? 0) > 0 && <Panel title={t('Waves')} description={`Each time the topic heated up again within this trend. Current 24h share: ${shareText(trend.share_24h)}`}><WaveList trend={trend}/></Panel>}

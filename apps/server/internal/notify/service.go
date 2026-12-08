@@ -356,7 +356,7 @@ func (s *Service) handlePipelineCompleted(ctx context.Context, runID string) {
 	for _, trend := range hotTrends {
 		nextMap[trend.ID] = trend.Status
 		lastStatus, seen := prev[trend.ID]
-		if !seen || (lastStatus == "RISING" && trend.Status == "PEAKED") {
+		if !seen || (lastStatus == "RISING" && trend.Status == "STABLE") {
 			fresh = append(fresh, trend)
 		}
 	}

@@ -89,10 +89,10 @@ func newFixture() *fakeStore {
 				Development: ptr("Đợt 2: mưa trở lại giờ tan tầm"), Summary: ptr("Mưa trái mùa gây ngập."), KeyEvents: []string{"Ngập ở Bình Thạnh"},
 				Entities: []string{"Bình Thạnh", "Nguyễn Văn A"}, SentimentChoice: ptr("NEGATIVE"), Risk: ptr("LOW"), EvidenceIDs: []string{"doc-9"},
 				Waves: []WaveRecord{{Wave: 1, StartedAt: evaluatedAt.Add(-30 * time.Hour), PeakAt: ptr(evaluatedAt.Add(-25 * time.Hour))}, {Wave: 2, StartedAt: evaluatedAt.Add(-10 * time.Hour)}}},
-			{ID: "t-risky", TopicID: risky.ID, Status: "PEAKED", CreatedAt: evaluatedAt.Add(-5 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("HIGH")},
+			{ID: "t-risky", TopicID: risky.ID, Status: "STABLE", CreatedAt: evaluatedAt.Add(-5 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("HIGH")},
 			{ID: "t-quiet-old", TopicID: quiet.ID, Status: "ENDED", CreatedAt: evaluatedAt.Add(-200 * time.Hour), UpdatedAt: evaluatedAt.Add(-150 * time.Hour)},
 			{ID: "t-dismissed", TopicID: vang.ID, Status: "DISMISSED", Dismissed: true, CreatedAt: evaluatedAt.Add(-3 * time.Hour), UpdatedAt: evaluatedAt},
-			{ID: "t-vang", TopicID: vang.ID, Status: "PEAKED", CreatedAt: evaluatedAt.Add(-8 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("LOW")},
+			{ID: "t-vang", TopicID: vang.ID, Status: "STABLE", CreatedAt: evaluatedAt.Add(-8 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("LOW")},
 			{ID: "t-drama", TopicID: drama.ID, Status: "RISING", CreatedAt: evaluatedAt.Add(-4 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("LOW")},
 		},
 		evals: Evaluations{At: evaluatedAt, HasEvaluated: true, PreviousAt: ptr(evaluatedAt.Add(-6 * time.Hour)),
@@ -137,8 +137,8 @@ func TestHotRankingAppliesRulesAndRanks(t *testing.T) {
 	if first.Development == nil || *first.Development != "Đợt 2: mưa trở lại giờ tan tầm" || first.Slug != "mua-lon-gay-ngap-tp-hcm" {
 		t.Fatalf("first entry story = %+v", first)
 	}
-	if ranking.Entries[1].Trend == nil || ranking.Entries[1].Trend.Status != "PEAKED" {
-		t.Fatalf("badge = %+v, want the open PEAKED trend, never the dismissed one", ranking.Entries[1].Trend)
+	if ranking.Entries[1].Trend == nil || ranking.Entries[1].Trend.Status != "STABLE" {
+		t.Fatalf("badge = %+v, want the open STABLE trend, never the dismissed one", ranking.Entries[1].Trend)
 	}
 	if ranking.EvaluatedAt == nil || *ranking.EvaluatedAt != "2026-12-05T07:00:00Z" {
 		t.Fatalf("evaluated at = %v", ranking.EvaluatedAt)
@@ -367,6 +367,7 @@ var allowedKeys = map[string]bool{
 	"guidance": true, "marketing": true, "social_management": true, "stance": true, "probabilities": true, "rationale": true, "actions": true, "recommendations": true,
 	"dynamics": true, "window_hours": true, "first_post_at": true, "first_source": true, "channels": true, "outside_seed_share": true, "top_channels_share": true, "source_shares": true, "windows": true, "start": true, "new_channels": true,
 	"daily": true, "counts": true, "z_series": true, "z": true,
+	"lifecycle": true, "share_24h": true, "pre_trend_share": true, "end_level": true,
 	"previous_evaluated_at": true, "entries": true, "page": true, "pages": true, "total": true, "date": true, "updated_at": true,
 	// Source keys appear as map keys under "sources".
 	"news": true, "tiktok": true, "youtube": true, "facebook": true, "threads": true,

@@ -401,9 +401,25 @@ def topic_centroid(clusters: list[dict]) -> bytes:
     return to_binary(mean / norm if norm else mean)
 
 
+def _min_new_topic_size(params: ProcessingParameters) -> int:
+    """Return the minimum cluster size required to open a new topic for the active clustering method.
+
+    Args:
+        params: Pipeline run parameters.
+
+    Returns:
+        `valley_carve.min_topic_size` when using `valley_carve`, otherwise `min_cluster_size`.
+    """
+
+    if params.clustering_method == "valley_carve":
+        return params.valley_carve.min_topic_size
+    return params.min_cluster_size
+
+
 def _assign_documents(clusters: list[dict], documents: list[EligibleDocument], matches: list[Match],
-                      guarded: dict[int, dict[str, str]], drop_remnant_below: int = 0) -> dict[str, str]:
-    """Compute final topic ID per clustered document after applying merge guard and optional remnant drop.
+                      guarded: dict[int, dict[str, str]], drop_remnant_below: int = 0,
+                      min_new_topic_size: int = 0) -> dict[str, str]:
+    """Compute final topic ID per clustered document after applying merge guard and remnant size gates.
 
     Args:
         clusters: Run clusters with `label` and `members` (document IDs).
@@ -411,20 +427,24 @@ def _assign_documents(clusters: list[dict], documents: list[EligibleDocument], m
         matches: Matching decisions aligned with `clusters`.
         guarded: Handed-back item-to-topic map per guarded cluster label.
         drop_remnant_below: Drop unmoved remnant documents of a guarded cluster when fewer than this count.
+        min_new_topic_size: Minimum remnant size required to open a brand-new topic from a guarded cluster;
+            existing matched topics continue to use `drop_remnant_below`.
 
     Returns:
         Mapping from assigned document ID to final topic ID (dropped remnants are omitted).
     """
 
     item_of = {document.id: document.content_item_id for document in documents}
-    topic_of = {cluster["label"]: match.topic_id for cluster, match in zip(clusters, matches, strict=True)}
+    match_of = {cluster["label"]: match for cluster, match in zip(clusters, matches, strict=True)}
     assigned: dict[str, str] = {}
     for cluster in clusters:
         label = cluster["label"]
         moved = guarded.get(label, {})
-        default_topic = topic_of[label]
+        match = match_of[label]
+        default_topic = match.topic_id
         remnant_count = sum(1 for doc_id in cluster["members"] if item_of.get(doc_id) not in moved)
-        drop_remnant = bool(moved) and drop_remnant_below > 0 and remnant_count < drop_remnant_below
+        threshold = max(drop_remnant_below, min_new_topic_size) if match.is_new else drop_remnant_below
+        drop_remnant = bool(moved) and threshold > 0 and remnant_count < threshold
         for doc_id in cluster["members"]:
             item_id = item_of.get(doc_id)
             if item_id in moved:
@@ -472,11 +492,14 @@ class MatchTopicsStep:
             matches = match_run(db, clusters, documents, candidates, params, run_id)
             guarded = guard_run(db, clusters, documents, candidates, matches, params, run_id)
             context.checkpoint()
+            min_new = _min_new_topic_size(params)
             described = self._describe_guarded(db, run_id, vector_key(identity.key, params.compose_recipe), clusters, documents,
-                                               matches, guarded, drop_remnant_below=params.topic_guard_drop_remnant_below)
+                                               matches, guarded, drop_remnant_below=params.topic_guard_drop_remnant_below,
+                                               min_new_topic_size=min_new)
             kept = self._write(db, documents, clusters, matches, candidates, identity.key, evaluated_at, run_id,
                                params.topic_namespace, guarded, described, embedding_model=identity.label,
-                               drop_remnant_below=params.topic_guard_drop_remnant_below)
+                               drop_remnant_below=params.topic_guard_drop_remnant_below,
+                               min_new_topic_size=min_new)
             absorbed = mark_absorbed(db, candidates, clusters, run_id=run_id, evaluated_at=evaluated_at)
         for cluster, match in zip(clusters, matches, strict=True):
             name = ", ".join(entry["term"] for entry in cluster["keywords"][:TOPIC_NAME_KEYWORDS]) or f"cluster {cluster['label']}"
@@ -502,7 +525,7 @@ class MatchTopicsStep:
     @staticmethod
     def _describe_guarded(db: Database, run_id: str, identity_key: str, clusters: list[dict], documents: list[EligibleDocument],
                           matches: list[Match], guarded: dict[int, dict[str, str]],
-                          drop_remnant_below: int = 0) -> dict[str, dict]:
+                          drop_remnant_below: int = 0, min_new_topic_size: int = 0) -> dict[str, dict]:
         """Load texts and vectors only when the merge guard moved items, then describe the touched topics.
 
         Args:
@@ -514,6 +537,7 @@ class MatchTopicsStep:
             matches: Matching decisions, one per cluster.
             guarded: Handed-back items per guarded cluster label.
             drop_remnant_below: Drop unmoved remnants of a guarded cluster below this count.
+            min_new_topic_size: Minimum remnant size required to open a brand-new topic from a guarded cluster.
 
         Returns:
             `guard_descriptions` per topic ID; empty when nothing was guarded.
@@ -521,7 +545,8 @@ class MatchTopicsStep:
 
         if not guarded:
             return {}
-        assigned = _assign_documents(clusters, documents, matches, guarded, drop_remnant_below=drop_remnant_below)
+        assigned = _assign_documents(clusters, documents, matches, guarded, drop_remnant_below=drop_remnant_below,
+                                     min_new_topic_size=min_new_topic_size)
         touched = {assigned[document_id] for cluster in clusters if cluster["label"] in guarded
                    for document_id in cluster["members"] if document_id in assigned}
         members = sorted(document_id for document_id, topic_id in assigned.items() if topic_id in touched)
@@ -534,7 +559,7 @@ class MatchTopicsStep:
                candidates: list[CandidateTopic], identity_key: str, evaluated_at: datetime, run_id: str,
                namespace: str | None, guarded: dict[int, dict[str, str]] | None = None,
                described: dict[str, dict] | None = None, embedding_model: str = "",
-               drop_remnant_below: int = 0) -> int:
+               drop_remnant_below: int = 0, min_new_topic_size: int = 0) -> int:
         """Upsert topics, replace this run's assignments and point kept items at their topic (None for outliers).
 
         New topics record their encoder twice: `identity_key` (hash that MATCH filters on) and
@@ -559,7 +584,8 @@ class MatchTopicsStep:
         for cluster, match in zip(clusters, matches, strict=True):
             if match.joined:
                 joined[match.topic_id].append(cluster)
-        assigned = _assign_documents(clusters, documents, matches, guarded, drop_remnant_below=drop_remnant_below)
+        assigned = _assign_documents(clusters, documents, matches, guarded, drop_remnant_below=drop_remnant_below,
+                                     min_new_topic_size=min_new_topic_size)
         final = guard_evidence(clusters, documents, assigned) if guarded else {}
         topic_ops = []
         written: set[str] = set()

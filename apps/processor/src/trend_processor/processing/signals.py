@@ -155,7 +155,7 @@ def direction_of(items: int, previous: int | None, change_ratio: float) -> str:
     if previous is None:
         return "UNKNOWN"
     if items == 0 and previous == 0:
-        # No activity at all must be able to end a trend; "stable at zero" would keep it PEAKED forever.
+        # No activity at all must be able to end a trend; "stable at zero" would keep it STABLE forever.
         return "FALLING"
     ratio = (items + 1) / (previous + 1)
     if ratio >= change_ratio:

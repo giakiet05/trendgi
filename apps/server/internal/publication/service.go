@@ -192,13 +192,13 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 	return snap, nil
 }
 
-// statusTier groups trends into 3 priority tiers: 0 = PEAKED/RISING, 1 = CANDIDATE/FALLING, 2 = ENDED/none.
+// statusTier groups trends into 3 priority tiers: 0 = STABLE/RISING, 1 = CANDIDATE/FALLING, 2 = ENDED/none.
 func statusTier(e *entry) int {
 	if e.open == nil {
 		return 2
 	}
-	switch e.open.Status {
-	case "PEAKED", "RISING":
+	switch normalizeTrendStatus(e.open.Status) {
+	case "STABLE", "RISING":
 		return 0
 	default:
 		return 1
@@ -263,7 +263,7 @@ func (e *entry) card() PublicTopicCard {
 		card.Rank, card.PreviousRank = &rank, e.rank.PreviousRank
 	}
 	if e.open != nil {
-		card.Trend = &PublicTrendBadge{Status: e.open.Status, Wave: max(1, int64(len(e.open.Waves)))}
+		card.Trend = &PublicTrendBadge{Status: normalizeTrendStatus(e.open.Status), Wave: max(1, int64(len(e.open.Waves)))}
 		card.Development = e.open.Development
 	}
 	if e.latest != nil {
@@ -342,8 +342,10 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 	}
 	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), Keywords: keywords, KeyEvents: e.topic.KeyPoints,
 		Timeline: []PublicTimelineStep{}, StoryEvents: []PublicStoryEvent{}, Entities: []string{}, Recommendations: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Daily: []PublicDailyCount{},
-		ZSeries: []PublicZPoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: s.related(snap, e)}
+		ZSeries: []PublicZPoint{}, Lifecycle: []PublicLifecyclePoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: s.related(snap, e)}
 	if e.latest != nil {
+		page.PreTrendShare = e.latest.PreTrendShare
+		page.EndLevel = e.latest.EndLevel
 		if len(e.latest.KeyEvents) > 0 {
 			page.KeyEvents = e.latest.KeyEvents
 		}
@@ -414,7 +416,19 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 			page.Timeline = timeline
 		}
 	}
+	if reader, ok := s.store.(lifecycleReader); ok && e.latest != nil {
+		lifecycle, err := reader.LifecycleSeries(ctx, e.topic.ID, e.latest.ID, e.latest.CreatedAt)
+		if err != nil {
+			return PublicTopic{}, err
+		}
+		page.Lifecycle = lifecycle
+	}
 	return page, nil
+}
+
+// lifecycleReader is optionally implemented by stores that provide pre-trend + trend lifecycle curves.
+type lifecycleReader interface {
+	LifecycleSeries(ctx context.Context, topicID, trendID string, createdAt time.Time) ([]PublicLifecyclePoint, error)
 }
 
 // commentReader is optionally implemented by stores that read anonymized `item_comments` (plan v0.9.8 3.9).
