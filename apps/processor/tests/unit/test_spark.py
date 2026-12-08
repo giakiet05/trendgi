@@ -6,7 +6,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from trend_processor.spark import SparkProvider, _shutdown_gateway, release_process_memory
+from trend_processor.spark import (
+    SparkProvider,
+    _shutdown_gateway,
+    release_process_memory,
+)
 
 
 class SparkIdleCleanupTests(unittest.TestCase):

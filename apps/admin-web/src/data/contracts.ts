@@ -7,7 +7,7 @@ export type RunTargetScope = 'ALL' | 'SEEDS' | 'KEYWORDS';
 export const runScopeNames: Record<RunTargetScope, string> = { ALL: 'Seeds + keywords', SEEDS: 'Seeds only', KEYWORDS: 'Keywords only' };
 export type RunStatus = 'QUEUED' | 'RUNNING' | 'PAUSE_REQUESTED' | 'PAUSED' | 'RESUME_REQUESTED' | 'CANCEL_REQUESTED' | 'CANCELLED' | 'COMPLETED' | 'FAILED' | 'UNKNOWN';
 export type Health = 'HEALTHY' | 'DEGRADED' | 'DOWN';
-export type TrendStatus = 'CANDIDATE' | 'RISING' | 'PEAKED' | 'FALLING' | 'ENDED' | 'DISMISSED' | 'ARCHIVED';
+export type TrendStatus = 'CANDIDATE' | 'RISING' | 'STABLE' | 'FALLING' | 'ENDED' | 'DISMISSED' | 'ARCHIVED';
 export type TopicStatus = 'INSUFFICIENT_DATA' | 'LOW_POTENTIAL' | 'STABLE_TOPIC' | 'POTENTIAL_TOPIC';
 
 /** Public schedule uses local wall-clock time; timestamps elsewhere remain UTC. */
@@ -49,7 +49,7 @@ export interface ApiFailure { success: false; error: { code: string; message: st
 /** Analytical read models are UI contracts, not a proposed backend wire schema. */
 export interface Metrics { views: number | null; likes: number | null; comments: number | null; shares: number | null }
 export interface Item { id: string; source: Source; title: string | null; text: string | null; url: string; author: string; published_at: string | null; collected_at: string; topic_id: string | null; observations: { at: string; metrics: Metrics }[]; discovery: { method: string; target: string | null; query: string | null }; language: string | null }
-export interface TopicObservation { id: string; at: string; status: TopicStatus; enough_data: 'TRUE' | 'FALSE' | 'UNKNOWN'; direction: 'INCREASING' | 'STABLE' | 'FALLING' | 'UNKNOWN'; items: number; authors: number | null; platforms: number; outside_seed_ratio: number | null; reasons: string[]; coverage: string; detection?: TopicDetection | null }
+export interface TopicObservation { id: string; at: string; status: TopicStatus; enough_data: 'TRUE' | 'FALSE' | 'UNKNOWN'; direction: 'INCREASING' | 'STABLE' | 'FALLING' | 'UNKNOWN'; items: number; authors: number | null; platforms: number; outside_seed_ratio: number | null; reasons: string[]; coverage: string; share_24h?: number | null; detection?: TopicDetection | null }
 /** Trend detection (v0.3): posts in the latest window against the same window on earlier days, as a Poisson z-score. Null before v0.3. */
 export interface TopicDetection { decision: 'TRUE' | 'FALSE' | 'UNKNOWN'; z: number | null; items: number; expected: number | null; baseline_windows: (number | null)[]; channels: number; spread: number | null; gates: Record<string, 'TRUE' | 'FALSE' | 'UNKNOWN'>; reasons: string[]; window_hours: number }
 /** One c-TF-IDF term of a topic with its relative weight. */
@@ -144,7 +144,7 @@ export interface TrendAnalysis {
  */
 /** One anonymized top comment sampled from a trend's evidence posts (plan v0.9.8 3.9, no author identity). */
 export interface TrendComment { id: string; item_id: string; source: Source; text: string; likes: number | null; published_at: string | null; url: string }
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null; story_events?: StoryEvent[]; engagement?: EngagementSummary | null; top_comments?: TrendComment[] }
+export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; end_level?: number | null; dip_threshold?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null; story_events?: StoryEvent[]; engagement?: EngagementSummary | null; top_comments?: TrendComment[] }
 /** One development of a trend's story, recorded once by the analysis that first saw it (plan v0.9.1 3.18); `date` is YYYY-MM-DD or null. */
 export interface StoryEvent { date: string | null; text: string; first_seen_run_id: string; first_seen_at: string }
 /** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */

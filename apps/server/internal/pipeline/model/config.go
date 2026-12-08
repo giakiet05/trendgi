@@ -123,11 +123,14 @@ var ConfigFields = slices.Concat([]ConfigField{
 	choice("detection.container_rule", "detection", "Container topics", "When a topic counts as GENERAL before its trend opened, so the trend ends at the first GENERAL again. latest: the newest analysis decides; confident: it also needs the probability or streak below.", "latest", "confident"),
 	field("detection.container_min_probability", "detection", "Container GENERAL probability", "number", "Under confident, one GENERAL analysis with at least this probability makes a container.", 0.5, 1),
 	field("detection.container_min_streak", "detection", "Container GENERAL streak", "integer", "Under confident, this many GENERAL analyses in a row make a container.", 1, 10),
+	field("detection.sustained_event_min_items_24h", "detection", "Sustained EVENT min posts (24h)", "integer", "Minimum 24h posts for an LLM-confirmed EVENT to open even when multi-day activity inflated its baseline.", 1, 100000),
+	field("detection.sustained_event_min_channels_24h", "detection", "Sustained EVENT min channels (24h)", "integer", "Minimum independent 24h channels for an LLM-confirmed EVENT to open via the sustained-event gate.", 1, 1000),
 	choice("lifecycle.mode", "lifecycle", "Lifecycle", "v2: 24-hour share with waves (ADR-0019); v1: window counts.", "v2", "v1"),
 	field("lifecycle.rise_ratio", "lifecycle", "Rise ratio", "number", "Share growth over the pre-trend share that confirms RISING.", 1, 20),
-	field("lifecycle.dip_ratio", "lifecycle", "Dip ratio", "number", "Share relative to the wave peak that moves PEAKED to FALLING.", 0.05, 0.99),
+	field("lifecycle.dip_ratio", "lifecycle", "Dip ratio", "number", "Share relative to the wave peak that moves STABLE to FALLING.", 0.05, 0.99),
 	field("lifecycle.end_factor", "lifecycle", "End factor", "number", "Ends a trend once its share is below this multiple of the pre-trend share.", 1, 50),
 	field("lifecycle.end_peak_fraction", "lifecycle", "End peak fraction", "number", "Ends a trend once its share is below this fraction of the wave peak.", 0.01, 0.9),
+	field("lifecycle.end_confirm_runs", "lifecycle", "End confirmation runs", "integer", "Consecutive FALLING evaluations below end_level required before ENDED.", 1, 20),
 	field("lifecycle.candidate_max_hours", "lifecycle", "Candidate limit (hours)", "integer", "Dismisses a CANDIDATE not confirmed within this time.", 1, 336),
 	field("lifecycle.revive_days", "lifecycle", "Revive window (days)", "integer", "A topic detected again within this many days after ENDED continues as a new wave.", 1, 90),
 	field("lifecycle.min_items_enough_data", "lifecycle", "Minimum posts (v1)", "integer", "v1 only: posts a window needs to count.", 1, 100000),
@@ -156,6 +159,15 @@ func parametersMap(parameters ProcessingParameters) (map[string]any, error) {
 	}
 	if parameters.Detection == nil {
 		parameters.Detection = &DetectionParameters{}
+	}
+	if parameters.Detection.SustainedEventMinItems24h == 0 {
+		parameters.Detection.SustainedEventMinItems24h = 40
+	}
+	if parameters.Detection.SustainedEventMinChannels24h == 0 {
+		parameters.Detection.SustainedEventMinChannels24h = 10
+	}
+	if parameters.Lifecycle.EndConfirmRuns == 0 {
+		parameters.Lifecycle.EndConfirmRuns = 2
 	}
 	if parameters.ClusteringMethod == "" {
 		// The worker's default; the form needs a concrete method to decide which fields to show.

@@ -94,7 +94,7 @@ func FormatDigestMessage(summary DigestSummary, timezone, publicURL string) Mess
 	fmt.Fprintf(&b, "- Active live topics: %d\n\n", summary.ActiveTopics)
 
 	b.WriteString("Trends\n")
-	fmt.Fprintf(&b, "- Open trends: %d (RISING: %d, PEAKED: %d)\n", summary.OpenTrends, summary.RisingTrends, summary.PeakedTrends)
+	fmt.Fprintf(&b, "- Open trends: %d (RISING: %d, STABLE: %d)\n", summary.OpenTrends, summary.RisingTrends, summary.StableTrends)
 	for i, trend := range summary.TopTrends {
 		scoreText := ""
 		if trend.TrendScore != nil {
@@ -156,9 +156,9 @@ func FormatFailureAlertMessage(alert FailureAlert, publicURL string) Message {
 	return Message{Subject: subject, Body: strings.TrimSpace(b.String())}
 }
 
-// FormatNewTrendMessage builds a grouped alert for live trends that entered RISING or PEAKED.
+// FormatNewTrendMessage builds a grouped alert for live trends that entered RISING or STABLE.
 func FormatNewTrendMessage(trends []NewTrendAlert, publicURL string, occurredAt time.Time) Message {
-	subject := fmt.Sprintf("%s %d trend(s) RISING/PEAKED", brandPrefix, len(trends))
+	subject := fmt.Sprintf("%s %d trend(s) RISING/STABLE", brandPrefix, len(trends))
 	if len(trends) == 1 {
 		subject = fmt.Sprintf("%s Trend %s: %s", brandPrefix, trends[0].Status, truncateRunes(trends[0].Title, 80))
 	}

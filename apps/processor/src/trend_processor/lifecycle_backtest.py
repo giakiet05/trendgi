@@ -42,7 +42,7 @@ RISE_RATIO = 1.5
 DETECTION_EARLY = timedelta(hours=24)
 DETECTION_LATE = timedelta(hours=12)
 END_TOLERANCE = timedelta(hours=12)
-OPEN = frozenset({"CANDIDATE", "RISING", "PEAKED", "FALLING"})
+OPEN = frozenset({"CANDIDATE", "RISING", "STABLE", "FALLING"})
 # Lifecycle v2 settings tried by `lab lifecycle --replay --grid` (ADR-0019 calibration).
 LIFECYCLE_GRID = {"dip_ratio": (0.6, 0.67, 0.75), "rise_ratio": (1.3, 1.5, 2.0), "end_peak_fraction": (0.1, 0.15, 0.2, 0.25)}
 
@@ -240,8 +240,8 @@ def score_lifecycle(waves: Mapping[str, Sequence[Wave]], paths: Sequence[TrendPa
     """Score trend lifecycles against event waves.
 
     - A wave is detected when one of the event's trends turns RISING (first RISING of a trend, or RISING
-      again after PEAKED, FALLING or ENDED) from 24h before the wave start to 12h after its peak.
-    - Peak delay: first PEAKED or FALLING of an event trend from 6h before the peak, until the next wave.
+      again after STABLE, FALLING or ENDED) from 24h before the wave start to 12h after its peak.
+    - Peak delay: first STABLE or FALLING of an event trend from 6h before the peak, until the next wave.
     - End delay: first ENDED of an event trend from 12h before the event's end.
     - False ENDED: an event trend turns ENDED while the event is still active (before its end minus 12h,
       or at any time when the event does not end in the data).
@@ -261,7 +261,7 @@ def score_lifecycle(waves: Mapping[str, Sequence[Wave]], paths: Sequence[TrendPa
     for event_id, event_waves in waves.items():
         own = [path for path in paths if path.event == event_id]
         rises = sorted(time for path in own for time in _rise_times(path))
-        peaks = sorted(time for path in own for time, status in path.statuses if status in ("PEAKED", "FALLING"))
+        peaks = sorted(time for path in own for time, status in path.statuses if status in ("STABLE", "PEAKED", "FALLING"))
         endings = sorted(time for path in own for time, status, previous in _transitions(path) if status == "ENDED" and previous != "ENDED")
         event_end = event_waves[-1].end
         for index, wave in enumerate(event_waves):

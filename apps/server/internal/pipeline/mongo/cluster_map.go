@@ -102,7 +102,7 @@ func (r *DocumentRepository) GetClusterMap(ctx context.Context, id string) (mode
 				ID     string `bson:"trend_id"`
 				Status string `bson:"status"`
 			}
-			err := r.database.Collection("trend_observations").FindOne(ctx, bson.M{"run_id": id, "topic_id": row.TopicID, "status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "PEAKED", "FALLING"}}}, options.FindOne().SetSort(bson.D{{Key: "_id", Value: 1}})).Decode(&trend)
+			err := r.database.Collection("trend_observations").FindOne(ctx, bson.M{"run_id": id, "topic_id": row.TopicID, "status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "STABLE", "PEAKED", "FALLING"}}}, options.FindOne().SetSort(bson.D{{Key: "_id", Value: 1}})).Decode(&trend)
 			if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
 				return model.ClusterMap{}, classify(ctx, "read run trend observation", err)
 			}

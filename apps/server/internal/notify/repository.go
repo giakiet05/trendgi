@@ -302,8 +302,8 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 		switch doc.Status {
 		case "RISING":
 			summary.RisingTrends++
-		case "PEAKED":
-			summary.PeakedTrends++
+		case "STABLE", "PEAKED":
+			summary.StableTrends++
 		}
 		if len(summary.TopTrends) < digestTopTrendsLimit {
 			summary.TopTrends = append(summary.TopTrends, DigestTopicTrend{
@@ -630,14 +630,14 @@ func (r *Repository) IsLivePipelineRun(ctx context.Context, runID string) (bool,
 	return count > 0, nil
 }
 
-// ListLiveHotTrends returns live undismissed trends currently in RISING or PEAKED state.
+// ListLiveHotTrends returns live undismissed trends currently in RISING or STABLE state.
 func (r *Repository) ListLiveHotTrends(ctx context.Context) ([]NewTrendAlert, error) {
 	cursor, err := r.database.Collection(trendsCollection).Find(
 		ctx,
 		bson.M{
 			"namespace":    nil,
 			"dismissed_by": nil,
-			"status":       bson.M{"$in": []string{"RISING", "PEAKED"}},
+			"status":       bson.M{"$in": []string{"RISING", "STABLE", "PEAKED"}},
 		},
 		options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}}).SetLimit(hotTrendsQueryLimit),
 	)
@@ -654,11 +654,15 @@ func (r *Repository) ListLiveHotTrends(ctx context.Context) ([]NewTrendAlert, er
 		if doc.Analysis != nil && doc.Analysis.Summary != nil {
 			summary = *doc.Analysis.Summary
 		}
+		status := doc.Status
+		if status == "PEAKED" {
+			status = "STABLE"
+		}
 		alerts = append(alerts, NewTrendAlert{
 			ID:         doc.ID,
 			TopicID:    doc.TopicID,
 			Title:      doc.displayTitle(),
-			Status:     doc.Status,
+			Status:     status,
 			Summary:    summary,
 			TrendScore: doc.scoreValue(),
 		})

@@ -98,8 +98,8 @@ class ScoreTests(unittest.TestCase):
 
         waves = {"gold": (Wave(at(1), at(1, 12), None), Wave(at(4), at(4, 12), at(6))), "storm": (Wave(at(2), at(2, 6), at(3)),)}
         paths = [
-            TrendPath("t1", "gold", ((at(1, 6), "RISING"), (at(1, 18), "PEAKED"), (at(2), "FALLING"), (at(2, 6), "ENDED"))),
-            TrendPath("t2", "gold", ((at(4, 6), "CANDIDATE"), (at(4, 12), "RISING"), (at(4, 18), "RISING"), (at(5), "PEAKED"),
+            TrendPath("t1", "gold", ((at(1, 6), "RISING"), (at(1, 18), "STABLE"), (at(2), "FALLING"), (at(2, 6), "ENDED"))),
+            TrendPath("t2", "gold", ((at(4, 6), "CANDIDATE"), (at(4, 12), "RISING"), (at(4, 18), "RISING"), (at(5), "STABLE"),
                                      (at(5, 6), "FALLING"), (at(5, 12), "RISING"), (at(6, 6), "FALLING"), (at(6, 12), "ENDED"))),
             TrendPath("t3", None, ((at(2), "RISING"),)),
         ]

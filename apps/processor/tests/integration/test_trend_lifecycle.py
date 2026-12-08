@@ -62,6 +62,12 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         cls.client.drop_database(cls.settings.mongo.database)
         cls.client.close()
 
+    def setUp(self) -> None:
+        """Isolate each lifecycle scenario while retaining the shared test database indexes."""
+
+        for name in self.db.list_collection_names():
+            self.db[name].delete_many({})
+
     def seed_run(self, run_id: str, evaluated_at: datetime, topics: dict[str, int]) -> None:
         """Store what EVALUATE_TRENDS reads for a run.
 
@@ -109,8 +115,8 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
                   "created_at": T - timedelta(days=1), "inactive_streak": 0}
         self.db[TRENDS].insert_many([foreign, legacy])
 
-        # gold opens (z far above 6), rises, falls, ends, then heats up again a day after opening.
-        steps = [(0, {"gold": 30, "olympia": 10}), (6, {"gold": 60}), (12, {"gold": 20}), (18, {"gold": 1}), (24, {"gold": 40})]
+        # gold opens (z far above 6), rises, falls, confirms end across 2 low runs, then heats up again.
+        steps = [(0, {"gold": 30, "olympia": 10}), (6, {"gold": 60}), (12, {"gold": 20}), (18, {"gold": 1}), (24, {"gold": 1}), (30, {"gold": 40})]
         for hours, topics in steps:
             self.seed_run(f"run-{hours}", T + timedelta(hours=hours), topics)
             self.evaluate(f"run-{hours}", T + timedelta(hours=hours))
@@ -118,7 +124,7 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         gold = list(self.db[TRENDS].find({"topic_id": "gold", "namespace": "series-a"}))
         self.assertEqual(len(gold), 1)
         statuses = [row["status"] for row in self.db[TREND_OBSERVATIONS].find({"trend_id": gold[0]["_id"]}).sort("observed_at", 1)]
-        self.assertEqual(statuses, ["CANDIDATE", "RISING", "FALLING", "ENDED", "RISING"])
+        self.assertEqual(statuses, ["CANDIDATE", "RISING", "FALLING", "FALLING", "ENDED", "RISING"])
         self.assertEqual((gold[0]["status"], gold[0]["wave"], len(gold[0]["waves"])), ("RISING", 2, 2))
         self.assertIsNone(gold[0]["ended_at"])
         # Spread numbers are stored with every trend update (v0.5 round 3).
@@ -126,7 +132,7 @@ class TrendLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(len(gold[0]["dynamics"]["windows"]), 8)
 
         # A retry of the last run repeats it instead of starting wave 3.
-        self.evaluate("run-24", T + timedelta(hours=24))
+        self.evaluate("run-30", T + timedelta(hours=30))
         again = self.db[TRENDS].find_one({"_id": gold[0]["_id"]})
         self.assertEqual((again["status"], again["wave"], len(again["waves"])), ("RISING", 2, 2))
 

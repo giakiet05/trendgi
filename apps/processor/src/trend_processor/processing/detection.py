@@ -27,8 +27,9 @@ from trend_processor.processing.signals import (
 from trend_processor.worker.schemas import DetectionParameters
 
 TRUE, FALSE, UNKNOWN = "TRUE", "FALSE", "UNKNOWN"
-# LLM topic scope of ongoing subjects (films, education, football) that are always discussed.
+# LLM topic scopes: ongoing subjects (GENERAL) vs specific events (EVENT).
 GENERAL_SCOPE = "GENERAL"
+EVENT_SCOPE = "EVENT"
 
 
 @dataclass(frozen=True)
@@ -283,7 +284,59 @@ def detect_windows(
     detected = [result for result in results if result.decision == TRUE]
     if detected:
         return max(detected, key=lambda result: result.z or 0.0)
-    return next((result for result in results if result.decision == UNKNOWN), results[0])
+    fallback = next((result for result in results if result.decision == UNKNOWN), results[0])
+    sustained = _sustained_event_detection(members, evaluated_at=evaluated_at, params=params, flagged=flagged, scope=scope,
+                                           reference=fallback)
+    return sustained or fallback
+
+
+def _sustained_event_detection(
+    members: Sequence[Member],
+    *,
+    evaluated_at: datetime,
+    params: DetectionParameters,
+    flagged: bool | None,
+    scope: str | None,
+    reference: Detection,
+) -> Detection | None:
+    """Open a large, wide-spreading LLM-confirmed EVENT whose multi-day heat inflated its seasonal baseline.
+
+    Args:
+        members: Documents of the topic in this run.
+        evaluated_at: Evaluation time T.
+        params: Detection parameters with sustained-event thresholds.
+        flagged: LLM incoherence flag; incoherent topics never open.
+        scope: LLM topic scope; must be `EVENT`.
+        reference: Seasonal detection result whose baseline fields are preserved for transparency.
+
+    Returns:
+        A `TRUE` Detection with reason `SUSTAINED_EVENT` when thresholds are met, else None.
+    """
+
+    if scope != EVENT_SCOPE or flagged:
+        return None
+    window_24h = timedelta(hours=24)
+    recent = [member for member in members if window_index(member.published_at, evaluated_at, window_24h) == 0]
+    items_24h = len(recent)
+    if items_24h < params.sustained_event_min_items_24h:
+        return None
+    per_channel = Counter(member.channel for member in recent if member.channel is not None)
+    channels_24h = len(per_channel)
+    if channels_24h < params.sustained_event_min_channels_24h:
+        return None
+    gates = {"coverage": TRUE, "volume": TRUE, "channels": TRUE, "coherent": TRUE, "scope": TRUE}
+    return Detection(
+        decision=TRUE,
+        z=reference.z,
+        items=items_24h,
+        expected=reference.expected,
+        baseline_windows=reference.baseline_windows,
+        channels=channels_24h,
+        spread=channel_diversity(per_channel),
+        gates=gates,
+        reasons=["SUSTAINED_EVENT"],
+        window_hours=24,
+    )
 
 
 def channel_gate(channels: int, unknown_channel_items: int, minimum: int) -> str:

@@ -98,7 +98,7 @@ func ParseListQuery(values url.Values, collection string) (ListQuery, error) {
 		return q, errors.New("search or namespace is too long")
 	}
 	allowed := func(v string, choices string) bool { return v == "" || strings.Contains("|"+choices+"|", "|"+v+"|") }
-	for _, test := range []struct{ value, choices string }{{q.Source, "threads|tiktok|facebook|news|youtube"}, {q.Domain, "NEWS|DRAMA|ECONOMY|TECH|ENTERTAINMENT|SPORTS|LIFESTYLE|OTHER|UNCLASSIFIED"}, {q.Tab, "EVENT|GENERAL|NOISE|UNANALYZED|HIDDEN"}, {q.Activity, "ACTIVE|DORMANT|ARCHIVED|ALL"}, {q.Risk, "LOW|MEDIUM|HIGH|NONE"}, {q.Sentiment, "POSITIVE|NEUTRAL|NEGATIVE|NONE"}, {q.Label, "CONFIRMED|FALSE_ALARM|NONE"}, {q.Status, "CANDIDATE|RISING|PEAKED|FALLING|ENDED|DISMISSED|ARCHIVED|ALL|NONE|USER_DISMISSED"}} {
+	for _, test := range []struct{ value, choices string }{{q.Source, "threads|tiktok|facebook|news|youtube"}, {q.Domain, "NEWS|DRAMA|ECONOMY|TECH|ENTERTAINMENT|SPORTS|LIFESTYLE|OTHER|UNCLASSIFIED"}, {q.Tab, "EVENT|GENERAL|NOISE|UNANALYZED|HIDDEN"}, {q.Activity, "ACTIVE|DORMANT|ARCHIVED|ALL"}, {q.Risk, "LOW|MEDIUM|HIGH|NONE"}, {q.Sentiment, "POSITIVE|NEUTRAL|NEGATIVE|NONE"}, {q.Label, "CONFIRMED|FALSE_ALARM|NONE"}, {q.Status, "CANDIDATE|RISING|STABLE|FALLING|ENDED|DISMISSED|ARCHIVED|ALL|NONE|USER_DISMISSED"}} {
 		if !allowed(test.value, test.choices) {
 			return q, errors.New("unsupported filter value")
 		}
@@ -144,7 +144,7 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 	projection := bson.M{"name": 1, "name_override": 1, "analysis.name": 1, "analysis.summary": 1, "analysis.scope": 1, "analysis.domain": 1, "analysis.coherence": 1, "analysis.flagged": 1, "category_override": 1, "domain_override": 1, "hidden": 1, "size": 1, "sources": 1, "keywords": 1, "last_seen_at": 1, "lifecycle_status": 1, "last_run_id": 1}
 	col := r.topics
 	if collection == "topics" {
-		pipe = append(pipe, stage("$project", projection), stage("$lookup", bson.M{"from": "trends", "let": bson.M{"subject": "$_id"}, "pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope, "status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "PEAKED", "FALLING"}}, "$expr": bson.M{"$eq": bson.A{"$topic_id", "$$subject"}}}), stage("$sort", bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}), stage("$limit", 1), stage("$project", bson.M{"status": "$status"})}, "as": "open"}), stage("$set", bson.M{"open": bson.M{"$arrayElemAt": bson.A{"$open", 0}}}))
+		pipe = append(pipe, stage("$project", projection), stage("$lookup", bson.M{"from": "trends", "let": bson.M{"subject": "$_id"}, "pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope, "status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "STABLE", "FALLING", "PEAKED"}}, "$expr": bson.M{"$eq": bson.A{"$topic_id", "$$subject"}}}), stage("$sort", bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}), stage("$limit", 1), stage("$project", bson.M{"status": normalizedListStatus("$status")})}, "as": "open"}), stage("$set", bson.M{"open": bson.M{"$arrayElemAt": bson.A{"$open", 0}}}))
 		noise := bson.M{"$or": bson.A{
 			bson.M{"$eq": bson.A{"$analysis.flagged", true}},
 			bson.M{"$in": bson.A{"$analysis.scope", bson.A{"NOISE", "COMMERCIAL", "CHITCHAT"}}},
@@ -176,10 +176,10 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 	} else {
 		col = r.trends
 		pipe = append(pipe, stage("$project", bson.M{"topic_id": 1, "title": 1, "title_override": 1, "analysis.title": 1, "analysis.summary": 1, "analysis.risk": 1, "analysis.sentiment_choice": 1, "analysis.sentiment": 1, "analysis.on_story": 1, "status": 1, "updated_at": 1, "wave": 1, "label": 1, "dismissed_by": 1, "episode.items": 1, "episode.sources": 1, "engagement.views_total": 1, "engagement.interactions_total": 1, "latest_score.score": 1}), stage("$lookup", bson.M{"from": "topics", "let": bson.M{"subject": "$topic_id"}, "pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope, "$expr": bson.M{"$eq": bson.A{"$_id", "$$subject"}}}), stage("$project", projection)}, "as": "topic"}), stage("$set", bson.M{"topic": bson.M{"$arrayElemAt": bson.A{"$topic", 0}}}), stage("$lookup", bson.M{"from": "trend_observations", "let": bson.M{"subject": "$_id"}, "pipeline": lookupLatest("trend_id"), "as": "latest"}), stage("$set", bson.M{"latest": bson.M{"$arrayElemAt": bson.A{"$latest", 0}}}), stage("$set", bson.M{"display_name": fallback("$topic.name_override", "$title_override", "$analysis.title", "$topic.analysis.name", "$title"), "domain": fallback("$topic.domain_override.value", "$topic.analysis.domain", nil), "sources": fallback("$episode.sources", "$latest.sources", bson.M{}), "size": fallback("$episode.items", "$latest.items", nil), "score": fallback("$latest_score.score", "$latest.score", nil), "surprise": "$latest.detection.z", "updated": "$updated_at"}))
-		pipe = append(pipe, stage("$set", bson.M{"status": "$status"}))
+		pipe = append(pipe, stage("$set", bson.M{"status": normalizedListStatus("$status")}))
 		status := q.Status
 		if status == "" {
-			pipe = append(pipe, stage("$match", bson.M{"status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "PEAKED", "FALLING"}}}))
+			pipe = append(pipe, stage("$match", bson.M{"status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "STABLE", "FALLING"}}}))
 		} else if status == "USER_DISMISSED" {
 			pipe = append(pipe, stage("$match", bson.M{"dismissed_by": "USER"}))
 		} else if status != "ALL" {
@@ -387,3 +387,7 @@ type ListEngagement struct {
 	Interactions *int64 `bson:"interactions_total" json:"interactions_total"`
 }
 
+// normalizedListStatus preserves the legacy PEAKED-to-STABLE mapping before filters and pagination.
+func normalizedListStatus(field string) bson.M {
+	return bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{field, "PEAKED"}}, "STABLE", field}}
+}

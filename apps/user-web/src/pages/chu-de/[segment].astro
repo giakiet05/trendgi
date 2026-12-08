@@ -9,6 +9,7 @@ import SourceShares from '../../components/SourceShares.astro';
 import VolumeChart from '../../components/VolumeChart.astro';
 import DailyBars from '../../components/DailyBars.astro';
 import ZChart from '../../components/ZChart.astro';
+import LifecycleChart from '../../components/LifecycleChart.astro';
 import WindowBars from '../../components/WindowBars.astro';
 import ErrorState from '../../components/ErrorState.astro';
 import type { TopicPage } from '../../lib/api.ts';
@@ -335,6 +336,12 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
                 </li>;
               })}
             </ul>
+          </section>}
+
+          {topic.lifecycle && topic.lifecycle.length > 0 && <section class="card panel">
+            <h2>Vòng đời xu hướng</h2>
+            <LifecycleChart points={topic.lifecycle} preTrendShare={topic.pre_trend_share} endLevel={topic.end_level}/>
+            <p class="note">Tỷ trọng bài viết của chủ đề trên tổng lượng bài 24 giờ, từ lúc nhen nhóm qua các giai đoạn vòng đời.</p>
           </section>}
 
           {topic.daily && topic.daily.length > 0 && <section class="card panel">
