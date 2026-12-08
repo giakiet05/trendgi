@@ -763,10 +763,10 @@ class LifecycleTests(unittest.TestCase):
         rising = evaluate_topic(self.signals(10, 2), params, [])
         self.assertEqual(next_trend_status(None, rising, inactive_streak=0, params=params), ("RISING", ["TREND_CREATED", "TREND_DETECTED"]))
         flat = evaluate_topic(self.signals(6, 6), params, [])
-        self.assertEqual(next_trend_status("RISING", flat, inactive_streak=0, params=params)[0], "PEAKED")
+        self.assertEqual(next_trend_status("RISING", flat, inactive_streak=0, params=params)[0], "STABLE")
         self.assertEqual(next_trend_status("CANDIDATE", flat, inactive_streak=0, params=params)[0], "CANDIDATE")
         falling = evaluate_topic(self.signals(1, 6), params, [])
-        self.assertEqual(next_trend_status("PEAKED", falling, inactive_streak=1, params=params)[0], "FALLING")
+        self.assertEqual(next_trend_status("STABLE", falling, inactive_streak=1, params=params)[0], "FALLING")
         self.assertEqual(next_trend_status("FALLING", falling, inactive_streak=1, params=params)[0], "FALLING")
         self.assertEqual(next_trend_status("FALLING", falling, inactive_streak=2, params=params)[0], "ENDED")
         unknown = evaluate_topic(self.signals(10, None), params, [])
@@ -780,7 +780,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(next_trend_status(None, seed_only, inactive_streak=0, params=params, opens=True),
                          ("RISING", ["TREND_CREATED", "TREND_DETECTED"]))
         self.assertEqual(next_trend_status(None, rising, inactive_streak=0, params=params, opens=False), (None, []))
-        self.assertEqual(next_trend_status("PEAKED", falling, inactive_streak=1, params=params, opens=False)[0], "FALLING")
+        self.assertEqual(next_trend_status("STABLE", falling, inactive_streak=1, params=params, opens=False)[0], "FALLING")
         self.assertEqual(inactive_streak_after(1, self.signals(1, 6)), 2)
         self.assertEqual(inactive_streak_after(2, self.signals(10, 2)), 0)
 

@@ -149,12 +149,15 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 			ChangeRatio: cfg.ChangeRatio, StableObservations: cfg.StableObservations, FallingWindowsToEnd: cfg.FallingWindowsToEnd,
 			Mode: cfg.LifecycleV2.Mode, DipRatio: cfg.LifecycleV2.DipRatio, RiseRatio: cfg.LifecycleV2.RiseRatio,
 			EndFactor: cfg.LifecycleV2.EndFactor, EndPeakFraction: cfg.LifecycleV2.EndPeakFraction,
+			EndConfirmRuns: cfg.LifecycleV2.EndConfirmRuns,
 			CandidateMaxHours: cfg.LifecycleV2.CandidateMaxHours, ReviveDays: cfg.LifecycleV2.ReviveDays},
 		Detection: &model.DetectionParameters{ZThreshold: cfg.Detection.ZThreshold, MinItems: cfg.Detection.MinItems,
 			MinChannels: cfg.Detection.MinChannels, BaselineDays: cfg.Detection.BaselineDays,
 			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode,
 			GeneralScope: cfg.Detection.GeneralScope, GeneralZThreshold: cfg.Detection.GeneralZThreshold,
 			GeneralEndAnalyses: cfg.Detection.GeneralEndAnalyses, ContainerRule: cfg.Detection.ContainerRule,
-			ContainerMinProbability: cfg.Detection.ContainerMinProbability, ContainerMinStreak: cfg.Detection.ContainerMinStreak},
+			ContainerMinProbability: cfg.Detection.ContainerMinProbability, ContainerMinStreak: cfg.Detection.ContainerMinStreak,
+			SustainedEventMinItems24h: cfg.Detection.SustainedEventMinItems24h,
+			SustainedEventMinChannels24h: cfg.Detection.SustainedEventMinChannels24h},
 	}
 }

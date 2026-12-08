@@ -379,6 +379,7 @@ type LifecycleParameters struct {
 	RiseRatio         float64 `bson:"rise_ratio,omitempty" json:"rise_ratio,omitempty"`
 	EndFactor         float64 `bson:"end_factor,omitempty" json:"end_factor,omitempty"`
 	EndPeakFraction   float64 `bson:"end_peak_fraction,omitempty" json:"end_peak_fraction,omitempty"`
+	EndConfirmRuns    int64   `bson:"end_confirm_runs,omitempty" json:"end_confirm_runs,omitempty"`
 	CandidateMaxHours int64   `bson:"candidate_max_hours,omitempty" json:"candidate_max_hours,omitempty"`
 	ReviveDays        int64   `bson:"revive_days,omitempty" json:"revive_days,omitempty"`
 }
@@ -402,6 +403,9 @@ type DetectionParameters struct {
 	ContainerRule           string  `bson:"container_rule,omitempty" json:"container_rule,omitempty"`
 	ContainerMinProbability float64 `bson:"container_min_probability,omitempty" json:"container_min_probability,omitempty"`
 	ContainerMinStreak      int64   `bson:"container_min_streak,omitempty" json:"container_min_streak,omitempty"`
+	// SustainedEventMinItems24h and SustainedEventMinChannels24h open large multi-day EVENT topics; 0 leaves worker defaults.
+	SustainedEventMinItems24h    int64 `bson:"sustained_event_min_items_24h,omitempty" json:"sustained_event_min_items_24h,omitempty"`
+	SustainedEventMinChannels24h int64 `bson:"sustained_event_min_channels_24h,omitempty" json:"sustained_event_min_channels_24h,omitempty"`
 }
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).

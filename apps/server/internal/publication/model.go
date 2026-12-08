@@ -197,6 +197,8 @@ type TrendRecord struct {
 	Recommendations []string
 	LatestScore     *PublicTrendScore
 	Dynamics        *PublicDynamics
+	PreTrendShare   *float64
+	EndLevel        *float64
 	EvidenceIDs     []string
 	Dismissed       bool
 	FalseAlarm      bool
@@ -217,8 +219,16 @@ type WaveRecord struct {
 	PeakAt    *time.Time
 }
 
+// normalizeTrendStatus maps legacy PEAKED status strings to STABLE.
+func normalizeTrendStatus(status string) string {
+	if status == "PEAKED" {
+		return "STABLE"
+	}
+	return status
+}
+
 // openStatuses are trend statuses of an episode that is still going on.
-var openStatuses = map[string]bool{"CANDIDATE": true, "RISING": true, "PEAKED": true, "FALLING": true}
+var openStatuses = map[string]bool{"CANDIDATE": true, "RISING": true, "STABLE": true, "PEAKED": true, "FALLING": true}
 
 // IsOpen reports whether the trend is still going on and was not rejected by a human.
 func (t TrendRecord) IsOpen() bool { return openStatuses[t.Status] && t.Usable() }

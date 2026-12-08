@@ -334,8 +334,8 @@ func TestServiceDigestGraceAndSchedule(t *testing.T) {
 			{Source: "facebook", Posts24h: 374, Runs24h: 2, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
 			{Source: "threads", Posts24h: 0, Runs24h: 0, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
 		},
-		LatestRunID: "run-9", LatestRunStatus: "COMPLETED", ActiveTopics: 12, OpenTrends: 3, RisingTrends: 2, PeakedTrends: 1,
-		TopTrends: []DigestTopicTrend{{ID: "tr1", Title: "Event A", Status: "PEAKED", TrendScore: &score}},
+		LatestRunID: "run-9", LatestRunStatus: "COMPLETED", ActiveTopics: 12, OpenTrends: 3, RisingTrends: 2, StableTrends: 1,
+		TopTrends: []DigestTopicTrend{{ID: "tr1", Title: "Event A", Status: "STABLE", TrendScore: &score}},
 		ActiveKeywords: 15, ActivatedKeywords24h: 4, ArchivedKeywords24h: 2, PendingProposals: 3,
 		LatestBackupStatus: "SUCCEEDED",
 	}}
@@ -409,16 +409,16 @@ func TestServiceFailureCooldownAndNewTrendDedup(t *testing.T) {
 		t.Fatalf("expected alert after cooldown expiry, got %d", tg.count())
 	}
 
-	// New trend alert sends once for RISING, skips repeat RISING, sends again when promoted to PEAKED.
+	// New trend alert sends once for RISING, skips repeat RISING, sends again when promoted to STABLE.
 	svc.handleEvent(context.Background(), events.Event{Type: events.TypePipelineRun, ID: "p-ok-1", Status: "COMPLETED"})
 	svc.handleEvent(context.Background(), events.Event{Type: events.TypePipelineRun, ID: "p-ok-2", Status: "COMPLETED"})
 	if tg.count() != 4 {
 		t.Fatalf("expected single new-trend notification, got %d", tg.count())
 	}
-	reader.hotTrends = []NewTrendAlert{{ID: "tr1", TopicID: "tp1", Title: "Story 1", Status: "PEAKED"}}
+	reader.hotTrends = []NewTrendAlert{{ID: "tr1", TopicID: "tp1", Title: "Story 1", Status: "STABLE"}}
 	svc.handleEvent(context.Background(), events.Event{Type: events.TypePipelineRun, ID: "p-ok-2", Status: "COMPLETED"})
 	if tg.count() != 5 {
-		t.Fatalf("expected notification on RISING -> PEAKED promotion, got %d", tg.count())
+		t.Fatalf("expected notification on RISING -> STABLE promotion, got %d", tg.count())
 	}
 }
 

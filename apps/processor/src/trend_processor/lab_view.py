@@ -23,7 +23,7 @@ TREND_OBSERVATIONS = "trend_observations"
 DISPLAY_ZONE = timezone(timedelta(hours=7))
 SCOPES = ("EVENT", "GENERAL", "NOISE")
 SCOPE_LABELS = {"EVENT": "Sự kiện", "GENERAL": "Chủ đề chung", "NOISE": "Nhiễu", None: "Chưa phân tích"}
-STATUS_LABELS = {"CANDIDATE": "Ứng viên", "RISING": "Đang lên", "PEAKED": "Đỉnh", "FALLING": "Đang giảm",
+STATUS_LABELS = {"CANDIDATE": "Mới nổi", "RISING": "Đang lên", "STABLE": "Ổn định", "PEAKED": "Ổn định", "FALLING": "Hạ nhiệt",
                  "ENDED": "Kết thúc", "DISMISSED": "Bỏ qua"}
 
 
@@ -296,11 +296,11 @@ th{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mu
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.85rem}
 .chip{display:inline-block;font-size:.72rem;padding:1px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap;font-weight:500}
 .s-EVENT{color:var(--event)}.s-GENERAL{color:var(--general)}.s-NOISE{color:var(--noise)}.s-NONE{color:var(--muted)}.trend{color:var(--accent)}
-.st-RISING{color:var(--rising)}.st-PEAKED{color:var(--peaked)}.st-FALLING{color:var(--falling)}.st-ENDED,.st-DISMISSED,.st-CANDIDATE{color:var(--muted)}
+.st-RISING{color:var(--rising)}.st-STABLE,.st-PEAKED{color:var(--peaked)}.st-FALLING{color:var(--falling)}.st-ENDED,.st-DISMISSED,.st-CANDIDATE{color:var(--muted)}
 .strip{display:inline-flex;gap:1px}.c{display:inline-block;width:6px;height:16px;border-radius:1px;background:var(--none)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:var(--muted)}.legend span{display:inline-flex;gap:5px;align-items:center}
 .legend .c{height:10px;width:10px}
-.c-RISING{background:var(--rising)}.c-PEAKED{background:var(--peaked)}.c-FALLING{background:var(--falling)}
+.c-RISING{background:var(--rising)}.c-STABLE,.c-PEAKED{background:var(--peaked)}.c-FALLING{background:var(--falling)}
 .c-ENDED{background:var(--ended)}.c-CANDIDATE{background:var(--candidate)}.c-DISMISSED{background:var(--dismissed)}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
 .filters button{font:inherit;font-size:.85rem;padding:4px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}

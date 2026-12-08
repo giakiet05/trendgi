@@ -22,8 +22,8 @@ function row(overrides: Partial<PublicationRow> = {}): PublicationRow {
   return {
     id: 'cccc3333-0000-5000-8000-000000000003', short_id: 'cccc3333', slug: 'tai-nan-lien-hoan', name: 'Tai nạn liên hoàn trên cao tốc', domain: null,
     category: 'EVENT', decision: { placement: 'PENDING', reason: 'high_risk_review' }, publication: null, rank: null, previous_rank: null, items: 80,
-    sources: { news: 3, facebook: 2 }, open_trend: { id: 't-1', status: 'PEAKED', risk: 'HIGH' }, development: 'Giao thông ùn tắc nhiều giờ',
-    summary: 'Nhiều xe va chạm.', last_seen_at: '2026-12-05T07:00:00Z', trend: { status: 'PEAKED', wave: 1 }, ...overrides,
+    sources: { news: 3, facebook: 2 }, open_trend: { id: 't-1', status: 'STABLE', risk: 'HIGH' }, development: 'Giao thông ùn tắc nhiều giờ',
+    summary: 'Nhiều xe va chạm.', last_seen_at: '2026-12-05T07:00:00Z', trend: { status: 'STABLE', wave: 1 }, ...overrides,
   };
 }
 

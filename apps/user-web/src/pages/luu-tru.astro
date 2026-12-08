@@ -16,7 +16,7 @@ const sp = Astro.url.searchParams;
 const month = parseMonth(sp.get('thang'));
 const pageNumber = parsePage(sp.get('trang'));
 
-const validStatuses = new Set(['ACTIVE', 'CANDIDATE', 'RISING', 'PEAKED', 'FALLING', 'ENDED']);
+const validStatuses = new Set(['ACTIVE', 'CANDIDATE', 'RISING', 'STABLE', 'FALLING', 'ENDED']);
 const validSentiments = new Set(['POSITIVE', 'NEUTRAL', 'NEGATIVE']);
 const validRisks = new Set(['LOW', 'MEDIUM', 'HIGH']);
 const validSorts = new Set(['featured', 'recent', 'score', 'interactions', 'items']);
@@ -88,7 +88,7 @@ const pageHref = (num: number) => {
           <option value="ACTIVE" selected={status === 'ACTIVE'}>Đang diễn ra</option>
           <option value="CANDIDATE" selected={status === 'CANDIDATE'}>Mới nổi</option>
           <option value="RISING" selected={status === 'RISING'}>Đang lên</option>
-          <option value="PEAKED" selected={status === 'PEAKED'}>Đạt đỉnh</option>
+          <option value="STABLE" selected={status === 'STABLE'}>Ổn định</option>
           <option value="FALLING" selected={status === 'FALLING'}>Đang hạ nhiệt</option>
           <option value="ENDED" selected={status === 'ENDED'}>Đã kết thúc</option>
         </select>

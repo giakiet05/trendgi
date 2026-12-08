@@ -96,7 +96,7 @@ type ProcessingConfig struct {
 type LifecycleV2Config struct {
 	// Mode selects the lifecycle algorithm: v1 (window counts) or v2 (24h rolling share).
 	Mode string
-	// DipRatio is the share drop, relative to the wave peak, that moves a trend from PEAKED to FALLING.
+	// DipRatio is the share drop, relative to the wave peak, that moves a trend from STABLE to FALLING.
 	DipRatio float64
 	// RiseRatio is the share growth, relative to the frozen pre-trend share, that confirms RISING.
 	RiseRatio float64
@@ -104,6 +104,8 @@ type LifecycleV2Config struct {
 	EndFactor float64
 	// EndPeakFraction ends a trend once its share falls below this fraction of the wave peak.
 	EndPeakFraction float64
+	// EndConfirmRuns is the optional consecutive FALLING runs below end_level required before ENDED; 0 = worker default (2).
+	EndConfirmRuns int64
 	// CandidateMaxHours dismisses a CANDIDATE that is not confirmed within this many hours.
 	CandidateMaxHours int64
 	// ReviveDays is how long after ENDED a re-detected topic continues the trend as a new wave; at least 1
@@ -130,6 +132,10 @@ type DetectionConfig struct {
 	ContainerRule           string
 	ContainerMinProbability float64
 	ContainerMinStreak      int64
+	// SustainedEventMinItems24h and SustainedEventMinChannels24h open large multi-day EVENT topics
+	// whose seasonal baseline was inflated by sustained activity; 0 = worker defaults (40, 10).
+	SustainedEventMinItems24h    int64
+	SustainedEventMinChannels24h int64
 }
 
 // containerRules are the accepted PROCESSING_DETECTION_CONTAINER_RULE values.
@@ -190,18 +196,21 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			RiseRatio:         p.number("PROCESSING_LIFECYCLE_RISE_RATIO", 1, math.Inf(1)),
 			EndFactor:         p.number("PROCESSING_LIFECYCLE_END_FACTOR", 0, math.Inf(1)),
 			EndPeakFraction:   p.number("PROCESSING_LIFECYCLE_END_PEAK_FRACTION", 0, 1),
+			EndConfirmRuns:    p.optionalInteger("PROCESSING_LIFECYCLE_END_CONFIRM_RUNS", 1),
 			CandidateMaxHours: p.integer("PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS", 1),
 			ReviveDays:        p.integer("PROCESSING_LIFECYCLE_REVIVE_DAYS", 1),
 		},
 		Detection: DetectionConfig{
-			ZThreshold:        p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
-			MinItems:          p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
-			MinChannels:       p.integer("PROCESSING_DETECTION_MIN_CHANNELS", 1),
-			BaselineDays:      p.integer("PROCESSING_DETECTION_BASELINE_DAYS", 1),
-			MinBaselineTotal:  p.integer("PROCESSING_DETECTION_MIN_BASELINE_TOTAL", 1),
-			BaselineMode:      valueOrDefault(lookup, "PROCESSING_DETECTION_BASELINE_MODE", ""),
-			GeneralScope:      valueOrDefault(lookup, "PROCESSING_DETECTION_GENERAL_SCOPE", ""),
-			GeneralZThreshold: p.number("PROCESSING_DETECTION_GENERAL_Z_THRESHOLD", 0, math.Inf(1)),
+			ZThreshold:                   p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
+			MinItems:                     p.integer("PROCESSING_DETECTION_MIN_ITEMS", 1),
+			MinChannels:                  p.integer("PROCESSING_DETECTION_MIN_CHANNELS", 1),
+			BaselineDays:                 p.integer("PROCESSING_DETECTION_BASELINE_DAYS", 1),
+			MinBaselineTotal:             p.integer("PROCESSING_DETECTION_MIN_BASELINE_TOTAL", 1),
+			BaselineMode:                 valueOrDefault(lookup, "PROCESSING_DETECTION_BASELINE_MODE", ""),
+			GeneralScope:                 valueOrDefault(lookup, "PROCESSING_DETECTION_GENERAL_SCOPE", ""),
+			GeneralZThreshold:            p.number("PROCESSING_DETECTION_GENERAL_Z_THRESHOLD", 0, math.Inf(1)),
+			SustainedEventMinItems24h:    p.optionalInteger("PROCESSING_DETECTION_SUSTAINED_EVENT_MIN_ITEMS_24H", 1),
+			SustainedEventMinChannels24h: p.optionalInteger("PROCESSING_DETECTION_SUSTAINED_EVENT_MIN_CHANNELS_24H", 1),
 		},
 	}
 	if !detectionModes[cfg.Detection.BaselineMode] {
@@ -537,6 +546,20 @@ func (p *parser) integer(key string, minimum int64) int64 {
 	raw, err := parseRequiredString(p.lookup, key)
 	if err != nil {
 		p.fail(err)
+		return 0
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || value < minimum {
+		p.fail(fmt.Errorf("%s must be an integer >= %d: %q", key, minimum, raw))
+		return 0
+	}
+	return value
+}
+
+// optionalInteger reads an optional integer of at least minimum, returning 0 when unset.
+func (p *parser) optionalInteger(key string, minimum int64) int64 {
+	raw := valueOrDefault(p.lookup, key, "")
+	if raw == "" {
 		return 0
 	}
 	value, err := strconv.ParseInt(raw, 10, 64)

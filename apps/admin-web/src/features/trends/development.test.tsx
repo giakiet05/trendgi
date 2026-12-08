@@ -48,9 +48,9 @@ describe('buildDevelopment', () => {
 
   it('adds status changes from detection only when no analysis was made then', () => {
     const observations = [observation('2026-11-03T05:00:00Z', 'CANDIDATE'), observation('2026-11-03T11:00:00Z', 'RISING'),
-      observation('2026-11-04T05:00:00Z', 'PEAKED'), observation('2026-11-04T11:00:00Z', 'PEAKED')];
+      observation('2026-11-04T05:00:00Z', 'STABLE'), observation('2026-11-04T11:00:00Z', 'STABLE')];
     const statuses = buildDevelopment(EVENTS, ANALYSES, observations).filter(entry => entry.kind === 'status');
-    expect(statuses.map(entry => entry.kind === 'status' && [entry.status, entry.observedAt])).toEqual([['PEAKED', '2026-11-04T05:00:00Z']]);
+    expect(statuses.map(entry => entry.kind === 'status' && [entry.status, entry.observedAt])).toEqual([['STABLE', '2026-11-04T05:00:00Z']]);
   });
 
   it('formats event days as dd/MM/yyyy', () => {

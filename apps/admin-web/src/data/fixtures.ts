@@ -15,7 +15,7 @@ function demoDetection(index: number, window: number): TopicDetection {
     return { decision: 'UNKNOWN', z: null, items, expected: null, baseline_windows: [items - 4, null, null], channels: 12, spread: .7,
       gates: { coverage: 'UNKNOWN', volume: 'TRUE', channels: 'TRUE', coherent: 'TRUE' }, reasons: ['BASELINE_THIN'], window_hours: 6 };
   }
-  const trending = ['RISING', 'PEAKED', 'CANDIDATE'].includes(trendStates[index]) && window >= 2;
+  const trending = ['RISING', 'STABLE', 'CANDIDATE'].includes(trendStates[index]) && window >= 2;
   const expected = trending ? Math.round(items / 3) : items - 2;
   const z = Number(((items - expected) / Math.sqrt(expected + 1)).toFixed(2));
   return { decision: trending ? 'TRUE' : 'FALSE', z, items, expected,
@@ -24,7 +24,7 @@ function demoDetection(index: number, window: number): TopicDetection {
     reasons: index === 8 ? ['FLAGGED_INCOHERENT'] : [trending ? 'ABOVE_THRESHOLD' : 'BELOW_THRESHOLD'], window_hours: 6 };
 }
 
-const trendStates: TrendStatus[] = ['RISING', 'RISING', 'PEAKED', 'FALLING', 'CANDIDATE', 'RISING', 'ENDED', 'ARCHIVED', 'DISMISSED', 'PEAKED', 'FALLING', 'CANDIDATE'];
+const trendStates: TrendStatus[] = ['RISING', 'RISING', 'STABLE', 'FALLING', 'CANDIDATE', 'RISING', 'ENDED', 'ARCHIVED', 'DISMISSED', 'STABLE', 'FALLING', 'CANDIDATE'];
 
 /** Create relationally consistent synthetic observations, never live source claims. */
 export function createDemoState(clock = new Date()): DemoState {
