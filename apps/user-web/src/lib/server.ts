@@ -16,6 +16,9 @@ export const domainsEnabled = process.env.DOMAINS_ENABLED === 'true';
 /** Dev mode (ADR-0020): exposes the data-source (backtest namespace) switcher on the local public site only. */
 export const devMode = process.env.APP_MODE === 'dev';
 
+/** Deployed release tag or branch name (from compose TAG), shown subtly in the footer. */
+export const appVersion = (process.env.APP_VERSION || '').trim() || null;
+
 /** Cookie name holding the selected backtest namespace in dev mode. */
 export const devNamespaceCookie = 'trendgi_namespace';
 
