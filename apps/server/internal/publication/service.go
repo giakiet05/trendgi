@@ -201,36 +201,50 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 	return snap, nil
 }
 
-// statusTier groups trends into 3 priority tiers: 0 = STABLE/RISING, 1 = CANDIDATE/FALLING, 2 = ENDED/none.
+// statusTier groups trends into 4 priority tiers: 0 = STABLE/RISING, 1 = FALLING, 2 = CANDIDATE, 3 = ENDED/none.
 func statusTier(e *entry) int {
 	if e.open == nil {
-		return 2
+		return 3
 	}
 	switch normalizeTrendStatus(e.open.Status) {
 	case "STABLE", "RISING":
 		return 0
-	default:
+	case "FALLING":
 		return 1
+	case "CANDIDATE":
+		return 2
+	default:
+		return 3
 	}
 }
 
-// latestScoreOf returns a topic entry's latest TrendScore, or nil when absent.
-func latestScoreOf(e *entry) *float64 {
-	if e.latest == nil || e.latest.LatestScore == nil {
-		return nil
+// multiSourceTier prioritizes multi-platform trends (2+ active platforms -> 0) over single-platform trends (1).
+func multiSourceTier(e *entry) int {
+	active := 0
+	for _, count := range e.topic.Sources {
+		if count > 0 {
+			active++
+		}
 	}
-	return e.latest.LatestScore.Score
+	if active >= 2 {
+		return 0
+	}
+	return 1
 }
 
-// compareFeatured orders entries by status tier, then TrendScore desc, then items desc, then last_seen_at desc.
+// compareFeatured orders entries by transparent tiered ranking (plan v0.9.14 Phase 5):
+// status tier -> multi-platform tier -> items desc -> interactions desc -> last_seen_at desc -> ID asc.
 func compareFeatured(a, b *entry) int {
 	if c := cmp.Compare(statusTier(a), statusTier(b)); c != 0 {
 		return c
 	}
-	if c := cmp.Compare(scoreOrNeg(latestScoreOf(b)), scoreOrNeg(latestScoreOf(a))); c != 0 {
+	if c := cmp.Compare(multiSourceTier(a), multiSourceTier(b)); c != 0 {
 		return c
 	}
 	if c := cmp.Compare(b.items, a.items); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(interactionsOrNeg(b.card().Engagement), interactionsOrNeg(a.card().Engagement)); c != 0 {
 		return c
 	}
 	if c := b.topic.LastSeenAt.Compare(a.topic.LastSeenAt); c != 0 {
@@ -262,11 +276,57 @@ func optionalTime(t *time.Time) *string {
 	return &text
 }
 
+// items24hFromDynamics sums post counts across the latest 24 hours of dynamics windows.
+func items24hFromDynamics(d *PublicDynamics) *int64 {
+	if d == nil || len(d.Windows) == 0 {
+		return nil
+	}
+	wh := d.WindowHours
+	if wh <= 0 {
+		wh = 6
+	}
+	n := max(1, int(24/wh))
+	start := max(0, len(d.Windows)-n)
+	var sum int64
+	for _, w := range d.Windows[start:] {
+		sum += w.Posts
+	}
+	return &sum
+}
+
+// totalTopicItems returns the cumulative post count of a topic/episode so "Tổng bài viết"
+// never shows only the latest 6-hour window or falls below the 24-hour count.
+func totalTopicItems(e *entry, items24h *int64) int64 {
+	var total int64
+	for _, n := range e.topic.Sources {
+		if n > 0 {
+			total += n
+		}
+	}
+	if e.topic.Engagement != nil && e.topic.Engagement.PostsTotal > total {
+		total = e.topic.Engagement.PostsTotal
+	}
+	if e.latest != nil && e.latest.Dynamics != nil && e.latest.Dynamics.Posts > total {
+		total = e.latest.Dynamics.Posts
+	}
+	if e.items > total {
+		total = e.items
+	}
+	if items24h != nil && *items24h > total {
+		total = *items24h
+	}
+	return total
+}
+
 // card builds the public card of an entry.
 func (e *entry) card() PublicTopicCard {
 	name := e.topic.DisplayName()
+	var items24h *int64
+	if e.latest != nil {
+		items24h = items24hFromDynamics(e.latest.Dynamics)
+	}
 	card := PublicTopicCard{ShortID: ShortID(e.topic.ID), Slug: Slug(name), Name: name, Domain: e.topic.Domain, Pinned: isPinned(e),
-		Items: e.items, Sources: e.topic.Sources, Engagement: e.topic.Engagement, LastSeenAt: timeText(e.topic.LastSeenAt), Summary: e.topic.Summary}
+		Items: totalTopicItems(e, items24h), Items24h: items24h, Sources: e.topic.Sources, Engagement: e.topic.Engagement, LastSeenAt: timeText(e.topic.LastSeenAt), Summary: e.topic.Summary}
 	if e.rank != nil {
 		rank := e.rank.Rank
 		card.Rank, card.PreviousRank = &rank, e.rank.PreviousRank
@@ -390,10 +450,11 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		documents = append(documents, e.latest.EvidenceIDs...)
 	}
 	documents = append(documents, e.topic.DocumentIDs...)
-	evidence, err := s.store.Evidence(ctx, documents, evidenceLimit)
+	evidence, err := s.store.Evidence(ctx, documents, evidenceLimit*3)
 	if err != nil {
 		return PublicTopic{}, err
 	}
+	evidence = rankAndFilterEvidence(evidence, page.Name, page.Entities, keywords, page.KeyEvents, evidenceLimit)
 	for _, item := range evidence {
 		page.Evidence = append(page.Evidence, PublicEvidence{Title: item.Title, Source: item.Source, URL: item.URL, PublishedAt: item.PublishedAt,
 			Channel:      PublicChannel(item.Source, item.URL, item.DisplayName, item.Followers, snap.rules.ChannelNameMinFollowers),
@@ -915,6 +976,14 @@ func (s *Service) Apply(ctx context.Context, topicID string, action Action, acto
 	return AdminTopicRow{}, ErrTopicNotFound
 }
 
+// withCallerNamespace preserves a dev-mode backtest namespace on apicache's detached loader context.
+func withCallerNamespace(loaderCtx, callerCtx context.Context) context.Context {
+	if ns, ok := namespaceScope(callerCtx).(string); ok && ns != "" {
+		return WithNamespace(loaderCtx, ns)
+	}
+	return loaderCtx
+}
+
 // HotRanking caches a namespace-scoped public read; publication mutations invalidate it before refetch.
 func (s *Service) HotRanking(ctx context.Context, source, domain string) (PublicRanking, error) {
 	key, err := json.Marshal([]any{namespaceScope(ctx), source, domain})
@@ -922,7 +991,9 @@ func (s *Service) HotRanking(ctx context.Context, source, domain string) (Public
 		var empty PublicRanking
 		return empty, err
 	}
-	return apicache.Read(ctx, s.cache, "public:HotRanking:"+string(key), 30*time.Second, func(c context.Context) (PublicRanking, error) { return s.uncachedHotRanking(c, source, domain) })
+	return apicache.Read(ctx, s.cache, "public:HotRanking:"+string(key), 30*time.Second, func(c context.Context) (PublicRanking, error) {
+		return s.uncachedHotRanking(withCallerNamespace(c, ctx), source, domain)
+	})
 }
 
 // Topic caches a namespace-scoped public read; publication mutations invalidate it before refetch.
@@ -932,7 +1003,9 @@ func (s *Service) Topic(ctx context.Context, shortID string) (PublicTopic, error
 		var empty PublicTopic
 		return empty, err
 	}
-	return apicache.Read(ctx, s.cache, "public:Topic:"+string(key), 30*time.Second, func(c context.Context) (PublicTopic, error) { return s.uncachedTopic(c, shortID) })
+	return apicache.Read(ctx, s.cache, "public:Topic:"+string(key), 30*time.Second, func(c context.Context) (PublicTopic, error) {
+		return s.uncachedTopic(withCallerNamespace(c, ctx), shortID)
+	})
 }
 
 // Archive caches a namespace-scoped public read; publication mutations invalidate it before refetch.
@@ -942,7 +1015,9 @@ func (s *Service) Archive(ctx context.Context, filter ArchiveFilter, page int) (
 		var empty PublicPage
 		return empty, err
 	}
-	return apicache.Read(ctx, s.cache, "public:Archive:"+string(key), 30*time.Second, func(c context.Context) (PublicPage, error) { return s.uncachedArchive(c, filter, page) })
+	return apicache.Read(ctx, s.cache, "public:Archive:"+string(key), 30*time.Second, func(c context.Context) (PublicPage, error) {
+		return s.uncachedArchive(withCallerNamespace(c, ctx), filter, page)
+	})
 }
 
 // Day caches a namespace-scoped public read; publication mutations invalidate it before refetch.
@@ -952,7 +1027,9 @@ func (s *Service) Day(ctx context.Context, day time.Time, page int) (PublicPage,
 		var empty PublicPage
 		return empty, err
 	}
-	return apicache.Read(ctx, s.cache, "public:Day:"+string(key), 30*time.Second, func(c context.Context) (PublicPage, error) { return s.uncachedDay(c, day, page) })
+	return apicache.Read(ctx, s.cache, "public:Day:"+string(key), 30*time.Second, func(c context.Context) (PublicPage, error) {
+		return s.uncachedDay(withCallerNamespace(c, ctx), day, page)
+	})
 }
 
 // Sitemap caches a namespace-scoped public read; publication mutations invalidate it before refetch.
@@ -962,7 +1039,9 @@ func (s *Service) Sitemap(ctx context.Context) ([]PublicSitemapEntry, error) {
 		var empty []PublicSitemapEntry
 		return empty, err
 	}
-	return apicache.Read(ctx, s.cache, "public:Sitemap:"+string(key), 30*time.Second, func(c context.Context) ([]PublicSitemapEntry, error) { return s.uncachedSitemap(c) })
+	return apicache.Read(ctx, s.cache, "public:Sitemap:"+string(key), 30*time.Second, func(c context.Context) ([]PublicSitemapEntry, error) {
+		return s.uncachedSitemap(withCallerNamespace(c, ctx))
+	})
 }
 
 // TodayStats caches a namespace-scoped public read; publication mutations invalidate it before refetch.
@@ -972,7 +1051,9 @@ func (s *Service) TodayStats(ctx context.Context) (PublicSourceStats, error) {
 		var empty PublicSourceStats
 		return empty, err
 	}
-	return apicache.Read(ctx, s.cache, "public:TodayStats:"+string(key), 30*time.Second, func(c context.Context) (PublicSourceStats, error) { return s.uncachedTodayStats(c) })
+	return apicache.Read(ctx, s.cache, "public:TodayStats:"+string(key), 30*time.Second, func(c context.Context) (PublicSourceStats, error) {
+		return s.uncachedTodayStats(withCallerNamespace(c, ctx))
+	})
 }
 
 // SetAPICache disables the legacy RAM snapshot in favor of shared, invalidatable Redis result caching.

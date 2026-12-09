@@ -111,6 +111,12 @@ type LifecycleV2Config struct {
 	// ReviveDays is how long after ENDED a re-detected topic continues the trend as a new wave; at least 1
 	// because the snapshot omits zero values and the worker would read 0 as "use the default".
 	ReviveDays int64
+	// Anti-greedy smoothing, dwell time, grace period and wave hysteresis (plan v0.9.14 Phase 1); 0 = worker defaults.
+	ShareEMAAlpha       float64
+	MinActiveDwellHours int64
+	MinFallingHours     int64
+	WaveCooldownHours   int64
+	WaveMinPeakFraction float64
 }
 
 // DetectionConfig holds the trend detection parameters (seasonal baseline and Poisson z-score).
@@ -136,6 +142,10 @@ type DetectionConfig struct {
 	// whose seasonal baseline was inflated by sustained activity; 0 = worker defaults (40, 10).
 	SustainedEventMinItems24h    int64
 	SustainedEventMinChannels24h int64
+	// Soft cross-platform source gate (plan v0.9.14 Phase 2); 0 = worker defaults.
+	SingleSourceDominance   float64
+	SingleSourceMinChannels int64
+	SingleSourceZBonus      float64
 }
 
 // containerRules are the accepted PROCESSING_DETECTION_CONTAINER_RULE values.
@@ -196,9 +206,14 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			RiseRatio:         p.number("PROCESSING_LIFECYCLE_RISE_RATIO", 1, math.Inf(1)),
 			EndFactor:         p.number("PROCESSING_LIFECYCLE_END_FACTOR", 0, math.Inf(1)),
 			EndPeakFraction:   p.number("PROCESSING_LIFECYCLE_END_PEAK_FRACTION", 0, 1),
-			EndConfirmRuns:    p.optionalInteger("PROCESSING_LIFECYCLE_END_CONFIRM_RUNS", 1),
-			CandidateMaxHours: p.integer("PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS", 1),
-			ReviveDays:        p.integer("PROCESSING_LIFECYCLE_REVIVE_DAYS", 1),
+			EndConfirmRuns:      p.optionalInteger("PROCESSING_LIFECYCLE_END_CONFIRM_RUNS", 1),
+			CandidateMaxHours:   p.integer("PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS", 1),
+			ReviveDays:          p.integer("PROCESSING_LIFECYCLE_REVIVE_DAYS", 1),
+			ShareEMAAlpha:       p.optionalNumber("PROCESSING_LIFECYCLE_SHARE_EMA_ALPHA", 0, 1),
+			MinActiveDwellHours: p.optionalInteger("PROCESSING_LIFECYCLE_MIN_ACTIVE_DWELL_HOURS", 0),
+			MinFallingHours:     p.optionalInteger("PROCESSING_LIFECYCLE_MIN_FALLING_HOURS", 0),
+			WaveCooldownHours:   p.optionalInteger("PROCESSING_LIFECYCLE_WAVE_COOLDOWN_HOURS", 0),
+			WaveMinPeakFraction: p.optionalNumber("PROCESSING_LIFECYCLE_WAVE_MIN_PEAK_FRACTION", 0, 1),
 		},
 		Detection: DetectionConfig{
 			ZThreshold:                   p.number("PROCESSING_DETECTION_Z_THRESHOLD", 0, math.Inf(1)),
@@ -211,6 +226,9 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			GeneralZThreshold:            p.number("PROCESSING_DETECTION_GENERAL_Z_THRESHOLD", 0, math.Inf(1)),
 			SustainedEventMinItems24h:    p.optionalInteger("PROCESSING_DETECTION_SUSTAINED_EVENT_MIN_ITEMS_24H", 1),
 			SustainedEventMinChannels24h: p.optionalInteger("PROCESSING_DETECTION_SUSTAINED_EVENT_MIN_CHANNELS_24H", 1),
+			SingleSourceDominance:        p.optionalNumber("PROCESSING_DETECTION_SINGLE_SOURCE_DOMINANCE", 0.5, 1),
+			SingleSourceMinChannels:      p.optionalInteger("PROCESSING_DETECTION_SINGLE_SOURCE_MIN_CHANNELS", 0),
+			SingleSourceZBonus:           p.optionalNumber("PROCESSING_DETECTION_SINGLE_SOURCE_Z_BONUS", 0, math.Inf(1)),
 		},
 	}
 	if !detectionModes[cfg.Detection.BaselineMode] {
@@ -565,6 +583,20 @@ func (p *parser) optionalInteger(key string, minimum int64) int64 {
 	value, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || value < minimum {
 		p.fail(fmt.Errorf("%s must be an integer >= %d: %q", key, minimum, raw))
+		return 0
+	}
+	return value
+}
+
+// optionalNumber reads an optional number in [low, high], returning 0 when unset.
+func (p *parser) optionalNumber(key string, low, high float64) float64 {
+	raw := valueOrDefault(p.lookup, key, "")
+	if raw == "" {
+		return 0
+	}
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(value) || value < low || value > high {
+		p.fail(fmt.Errorf("%s must be between %g and %g: %q", key, low, high, raw))
 		return 0
 	}
 	return value

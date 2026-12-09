@@ -27,6 +27,7 @@ from trend_scoring import (
     compare,
     format_table,
     load_expectations,
+    load_known_extra_events,
     parameter_summary,
     parse_labels,
     score_series,
@@ -112,7 +113,7 @@ def load_run(db, run_id: str) -> RunResult:
 
 
 def load_trends(db, namespace: str) -> list[StoredTrend]:
-    """Read every stored trend of a topic namespace.
+    """Read every stored trend of a topic namespace, including lifecycle metadata.
 
     Args:
         db: Pipeline database.
@@ -122,10 +123,21 @@ def load_trends(db, namespace: str) -> list[StoredTrend]:
         Stored trends.
     """
 
-    return [StoredTrend(str(row["_id"]), row["topic_id"], row["created_at"].replace(tzinfo=timezone.utc), row.get("created_by_run_id"),
-                        (row.get("topic_at_open") or {}).get("name") or row.get("title"))
-            for row in db["trends"].find({"namespace": namespace},
-                                         projection={"topic_id": 1, "created_at": 1, "created_by_run_id": 1, "topic_at_open.name": 1, "title": 1})]
+    rows = db["trends"].find(
+        {"namespace": namespace},
+        projection={"topic_id": 1, "created_at": 1, "created_by_run_id": 1, "topic_at_open.name": 1, "title": 1,
+                    "status": 1, "wave": 1, "ended_at": 1},
+    )
+    trends: list[StoredTrend] = []
+    for row in rows:
+        ended_at = row.get("ended_at")
+        trends.append(StoredTrend(
+            str(row["_id"]), row["topic_id"], row["created_at"].replace(tzinfo=timezone.utc),
+            row.get("created_by_run_id"), (row.get("topic_at_open") or {}).get("name") or row.get("title"),
+            status=row.get("status"), wave=row.get("wave"),
+            ended_at=ended_at.replace(tzinfo=timezone.utc) if ended_at else None,
+        ))
+    return trends
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -152,7 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     labels = parse_labels(read_jsonl(args.labels / "labels.jsonl"))
-    expectations = load_expectations(args.labels / "expectations.json")
+    expectations = load_expectations(args.labels)
+    extra_events = expectations.get("known_extra_events") or load_known_extra_events(args.labels / "known_extra_events.json")
     name = args.series or args.runs_file.parent.name
     namespace = args.trend_namespace or args.series
     with MongoClient(args.mongodb_uri, serverSelectionTimeoutMS=10000) as client:
@@ -171,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     if setup["parameters"]["changed"]:
         logger.warning("parameters changed between runs of %s: %s", name, sorted(setup["parameters"]["changed"]))
     report = {"name": name, "namespace": namespace, "labeled_set": args.labels.name, **setup,
-              **score_series(labels, runs, trends, expectations)}
+              **score_series(labels, runs, trends, expectations, extra_events=extra_events)}
     output = args.output or args.labels / "reports" / f"{name}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

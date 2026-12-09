@@ -204,7 +204,7 @@ class DetectTests(unittest.TestCase):
 
         stored = detect(posts(12), evaluated_at=T, window_hours=6, params=counts_params(), coverage_start=LONG_AGO).to_document()
         self.assertEqual(set(stored), {"decision", "z", "items", "expected", "baseline_windows", "channels", "spread", "gates",
-                                       "reasons", "window_hours"})
+                                       "reasons", "window_hours", "sources_count", "dominant_source_share"})
 
 
 def daily(per_window: list[int], days_back: int, channels: int = 8) -> list[Member]:

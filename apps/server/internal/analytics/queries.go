@@ -32,6 +32,7 @@ type ListItem struct {
 	Category    string           `bson:"category" json:"category,omitempty"`
 	Domain      *string          `bson:"domain" json:"domain"`
 	Size        *int64           `bson:"size" json:"size"`
+	Items24h    *int64           `bson:"items_24h" json:"items_24h,omitempty"`
 	Sources     map[string]int64 `bson:"sources" json:"sources"`
 	Keywords    []Keyword        `bson:"keywords" json:"keywords,omitempty"`
 	Quality     *string          `bson:"quality" json:"quality"`
@@ -175,7 +176,7 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 		}
 	} else {
 		col = r.trends
-		pipe = append(pipe, stage("$project", bson.M{"topic_id": 1, "title": 1, "title_override": 1, "analysis.title": 1, "analysis.summary": 1, "analysis.risk": 1, "analysis.sentiment_choice": 1, "analysis.sentiment": 1, "analysis.on_story": 1, "status": 1, "updated_at": 1, "wave": 1, "label": 1, "dismissed_by": 1, "episode.items": 1, "episode.sources": 1, "engagement.views_total": 1, "engagement.interactions_total": 1, "latest_score.score": 1}), stage("$lookup", bson.M{"from": "topics", "let": bson.M{"subject": "$topic_id"}, "pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope, "$expr": bson.M{"$eq": bson.A{"$_id", "$$subject"}}}), stage("$project", projection)}, "as": "topic"}), stage("$set", bson.M{"topic": bson.M{"$arrayElemAt": bson.A{"$topic", 0}}}), stage("$lookup", bson.M{"from": "trend_observations", "let": bson.M{"subject": "$_id"}, "pipeline": lookupLatest("trend_id"), "as": "latest"}), stage("$set", bson.M{"latest": bson.M{"$arrayElemAt": bson.A{"$latest", 0}}}), stage("$set", bson.M{"display_name": fallback("$topic.name_override", "$title_override", "$analysis.title", "$topic.analysis.name", "$title"), "domain": fallback("$topic.domain_override.value", "$topic.analysis.domain", nil), "sources": fallback("$episode.sources", "$latest.sources", bson.M{}), "size": fallback("$episode.items", "$latest.items", nil), "score": fallback("$latest_score.score", "$latest.score", nil), "surprise": "$latest.detection.z", "updated": "$updated_at"}))
+		pipe = append(pipe, stage("$project", bson.M{"topic_id": 1, "title": 1, "title_override": 1, "analysis.title": 1, "analysis.summary": 1, "analysis.risk": 1, "analysis.sentiment_choice": 1, "analysis.sentiment": 1, "analysis.on_story": 1, "status": 1, "updated_at": 1, "wave": 1, "label": 1, "dismissed_by": 1, "episode.items": 1, "episode.sources": 1, "engagement.views_total": 1, "engagement.interactions_total": 1, "latest_score.score": 1, "dynamics.windows": 1}), stage("$lookup", bson.M{"from": "topics", "let": bson.M{"subject": "$topic_id"}, "pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope, "$expr": bson.M{"$eq": bson.A{"$_id", "$$subject"}}}), stage("$project", projection)}, "as": "topic"}), stage("$set", bson.M{"topic": bson.M{"$arrayElemAt": bson.A{"$topic", 0}}}), stage("$lookup", bson.M{"from": "trend_observations", "let": bson.M{"subject": "$_id"}, "pipeline": lookupLatest("trend_id"), "as": "latest"}), stage("$set", bson.M{"latest": bson.M{"$arrayElemAt": bson.A{"$latest", 0}}}), stage("$set", bson.M{"display_name": fallback("$topic.name_override", "$title_override", "$analysis.title", "$topic.analysis.name", "$title"), "domain": fallback("$topic.domain_override.value", "$topic.analysis.domain", nil), "sources": fallback("$episode.sources", "$latest.sources", bson.M{}), "size": fallback("$episode.items", "$latest.items", nil), "score": fallback("$latest_score.score", "$latest.score", nil), "surprise": "$latest.detection.z", "updated": "$updated_at"}))
 		pipe = append(pipe, stage("$set", bson.M{"status": normalizedListStatus("$status")}))
 		status := q.Status
 		if status == "" {
@@ -277,7 +278,16 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 			out[k] = v
 		}
 	} else {
-		for k, v := range (bson.M{"topic_id": "$topic_id", "status": "$status", "wave": fallback("$wave", 1), "on_story": "$analysis.on_story", "score": "$score", "label": "$label", "engagement": "$engagement"}) {
+		items24hExpr := bson.M{"$cond": bson.A{
+			bson.M{"$gt": bson.A{bson.M{"$size": bson.M{"$ifNull": bson.A{"$dynamics.windows", bson.A{}}}}, 0}},
+			bson.M{"$sum": bson.M{"$map": bson.M{
+				"input": bson.M{"$slice": bson.A{bson.M{"$ifNull": bson.A{"$dynamics.windows", bson.A{}}}, -4}},
+				"as":    "w",
+				"in":    bson.M{"$ifNull": bson.A{"$$w.posts", 0}},
+			}}},
+			nil,
+		}}
+		for k, v := range (bson.M{"topic_id": "$topic_id", "status": "$status", "wave": fallback("$wave", 1), "on_story": "$analysis.on_story", "score": "$score", "label": "$label", "engagement": "$engagement", "items_24h": items24hExpr}) {
 			out[k] = v
 		}
 	}

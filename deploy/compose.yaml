@@ -152,16 +152,21 @@ x-processing-environment: &processing-environment
   PROCESSING_CHANGE_RATIO: "1.5"
   PROCESSING_STABLE_OBSERVATIONS: "3"
   PROCESSING_FALLING_WINDOWS_TO_END: "2"
-  # Lifecycle v2 (ADR-0019): status from the topic's 24h rolling share vs its frozen pre-trend share; v1 keeps the window-count lifecycle above.
+  # Lifecycle v2 + anti-greedy & wave hysteresis (ADR-0019, plan v0.9.14 Phase 1).
   PROCESSING_LIFECYCLE_MODE: "v2"
   PROCESSING_LIFECYCLE_DIP_RATIO: "0.67"
   PROCESSING_LIFECYCLE_RISE_RATIO: "1.5"
   PROCESSING_LIFECYCLE_END_FACTOR: "1.25"
   PROCESSING_LIFECYCLE_END_PEAK_FRACTION: "0.08"
-  PROCESSING_LIFECYCLE_END_CONFIRM_RUNS: "2"
+  PROCESSING_LIFECYCLE_END_CONFIRM_RUNS: "4"
   PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS: "24"
   PROCESSING_LIFECYCLE_REVIVE_DAYS: "7"
-  # Trend detection (v0.3): seasonal baseline + Poisson z-score; values from the 2026-11-19 backtest (experiments/trend-detection).
+  PROCESSING_LIFECYCLE_SHARE_EMA_ALPHA: "0.6"
+  PROCESSING_LIFECYCLE_MIN_ACTIVE_DWELL_HOURS: "12"
+  PROCESSING_LIFECYCLE_MIN_FALLING_HOURS: "24"
+  PROCESSING_LIFECYCLE_WAVE_COOLDOWN_HOURS: "24"
+  PROCESSING_LIFECYCLE_WAVE_MIN_PEAK_FRACTION: "0.35"
+  # Trend detection (v0.3 + v0.9.14 cross-platform soft gate).
   PROCESSING_DETECTION_Z_THRESHOLD: "6"
   PROCESSING_DETECTION_MIN_ITEMS: "10"
   PROCESSING_DETECTION_MIN_CHANNELS: "3"
@@ -173,6 +178,10 @@ x-processing-environment: &processing-environment
   PROCESSING_DETECTION_GENERAL_Z_THRESHOLD: "10"
   # GENERAL analyses in a row that end an open trend under block (v0.7 round 3); 1 ends it at the first.
   PROCESSING_DETECTION_GENERAL_END_ANALYSES: "2"
+  # Soft cross-platform gate (plan v0.9.14 Phase 2): stricter thresholds for single-platform dominated topics.
+  PROCESSING_DETECTION_SINGLE_SOURCE_DOMINANCE: "0.90"
+  PROCESSING_DETECTION_SINGLE_SOURCE_MIN_CHANNELS: "6"
+  PROCESSING_DETECTION_SINGLE_SOURCE_Z_BONUS: "2.0"
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.

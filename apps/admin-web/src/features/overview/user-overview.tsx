@@ -9,7 +9,7 @@ import { Badge, Empty, PageHeading, Panel, Stat, QueryState } from '../../compon
 import { ActivityBars, DailySourceBars, SourceChart, SourceMix } from '../../components/charts';
 import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
-import { filterTrends, noTrendsYet, TrendTable, trendScore } from '../trends/pages';
+import { filterTrends, noTrendsYet, trendActivity, TrendTable } from '../trends/pages';
 import { topicTitle, trendTitle } from '../analytics/parts';
 import { countTopicsByLifecycle, inactiveTopicsLabel, topicLifecycle } from '../topics/pages';
 
@@ -35,8 +35,8 @@ function DemoUserOverview() {
   const { data, query } = useAnalytics();
   if (!data) return <QueryState query={query}>{null}</QueryState>;
   const trends = filterTrends(data.trends, data.items, new URLSearchParams('status=ALL'), data.topics);
-  // Open trends only, best TrendScore first (plan v0.8 Q6: ended trends belong to the history, not the ranking).
-  const leaderboard = filterTrends(data.trends, data.items, new URLSearchParams('sort=score'), data.topics).slice(0, 8);
+  // Open trends only, tiered ranking first (ADR-0053: ended trends belong to history, not the leaderboard).
+  const leaderboard = filterTrends(data.trends, data.items, new URLSearchParams(), data.topics).slice(0, 8);
   const rising = trends.filter(tr => tr.status === 'RISING'), highlight = rising[0];
   const highlightTopic = highlight ? data.topics.find(tp => tp.id === highlight.topic_id) : undefined;
   const topicCounts = countTopicsByLifecycle(data.topics);
@@ -67,10 +67,10 @@ function DemoUserOverview() {
       <Panel title="Rising trend" action={<Link className="text-link" to="/admin/trends?status=RISING">{t('All rising')} <ArrowRight size={14}/></Link>}>
         {highlight ? <RecordCard as="div" className="spotlight" to={`/admin/trends/${highlight.id}`}>
           <div><Badge value={highlight.status}/><Link to={`/admin/trends/${highlight.id}`}><h2>{trendTitle(highlight, highlightTopic)}</h2></Link><p>{highlight.analysis?.summary || t('Not analyzed yet.')}</p></div>
-          <div className="spotlight-score"><span>{trendScore(highlight) === null ? '—' : Math.round(trendScore(highlight)!)}</span><small>{t('Trend score')}</small><ActivityBars data={highlight.observations.map(o => ({ at: o.at, items: o.items }))}/></div>
+          <div className="spotlight-score"><span>{number(trendActivity(highlight).items)}</span><small>{t('Posts')}</small><ActivityBars data={highlight.observations.map(o => ({ at: o.at, items: o.items }))}/></div>
         </RecordCard> : <Empty title="No rising trend" description="No trend is currently in the RISING state."/>}
       </Panel>
-      <Panel title="Trend leaderboard" description="Open trends ranked by TrendScore: burst, velocity, spread, platform coverage and engagement (docs/trend.md section 12)."
+      <Panel title="Trend leaderboard" description="Open trends ranked by lifecycle stage, multi-platform coverage, volume and engagement."
         action={<Link className="text-link" to="/admin/trends">{t('All trends')} <ArrowRight size={14}/></Link>}>
         <TrendTable trends={leaderboard} topics={data.topics} compact empty={{ title: 'No open trend', description: 'Every trend has ended; the leaderboard lists open trends only.' }}/>
       </Panel>
