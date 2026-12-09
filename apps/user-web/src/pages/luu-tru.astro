@@ -19,7 +19,7 @@ const pageNumber = parsePage(sp.get('trang'));
 const validStatuses = new Set(['ACTIVE', 'CANDIDATE', 'RISING', 'STABLE', 'FALLING', 'ENDED']);
 const validSentiments = new Set(['POSITIVE', 'NEUTRAL', 'NEGATIVE']);
 const validRisks = new Set(['LOW', 'MEDIUM', 'HIGH']);
-const validSorts = new Set(['featured', 'recent', 'score', 'interactions', 'items']);
+const validSorts = new Set(['featured', 'recent', 'interactions', 'items']);
 
 const q = (sp.get('q') ?? '').trim().slice(0, 100);
 const domainCode = domains.some(d => d.code === sp.get('domain')) ? sp.get('domain')! : '';
@@ -107,7 +107,6 @@ const pageHref = (num: number) => {
         <select name="sort" aria-label="Sắp xếp" data-auto-submit>
           <option value="featured" selected={sort === 'featured'}>Nổi bật nhất</option>
           <option value="recent" selected={sort === 'recent'}>Mới nhất</option>
-          <option value="score" selected={sort === 'score'}>Điểm cao nhất</option>
           <option value="interactions" selected={sort === 'interactions'}>Tương tác cao nhất</option>
           <option value="items" selected={sort === 'items'}>Nhiều bài viết nhất</option>
         </select>
@@ -142,9 +141,10 @@ const pageHref = (num: number) => {
                   <th>Trạng thái</th>
                   <th>Sắc thái</th>
                   <th>Rủi ro</th>
-                  <th class="num">Điểm</th>
+                  <th class="num">Nền tảng</th>
                   <th class="num">Tương tác</th>
-                  <th class="num">Bài viết</th>
+                  <th class="num">Bài viết 24h</th>
+                  <th class="num">Tổng bài viết</th>
                   <th class="num">Cập nhật</th>
                 </tr>
               </thead>
@@ -166,7 +166,7 @@ const pageHref = (num: number) => {
                     <td class="nowrap lb-badge-cell">{topic.trend ? <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span> : <span class="badge neutral">Đã kết thúc</span>}</td>
                     <td class="nowrap lb-badge-cell">{topic.sentiment ? <span class:list={['badge', sentimentTones[topic.sentiment] ?? 'neutral']}>{sentimentLabels[topic.sentiment] ?? topic.sentiment}</span> : <span class="muted">—</span>}</td>
                     <td class="nowrap lb-badge-cell">{topic.risk ? <span class:list={['badge', riskTones[topic.risk] ?? 'neutral']}>{riskLabels[topic.risk] ?? topic.risk}</span> : <span class="muted">—</span>}</td>
-                    <td class="num nowrap lb-stat-cell" data-label="Điểm"><strong>{topic.score != null ? Math.round(topic.score) : '—'}</strong></td>
+                    <td class="num nowrap lb-stat-cell" data-label="Nền tảng"><strong>{present.length}/5</strong></td>
                     <td class="num nowrap lb-stat-cell" data-label="Tương tác">
                       {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
                         <span class="lb-eng">
@@ -175,7 +175,8 @@ const pageHref = (num: number) => {
                         </span>
                       ) : <span class="muted">—</span>}
                     </td>
-                    <td class="num nowrap lb-stat-cell" data-label="Bài viết">{formatCompact(topic.items)}</td>
+                    <td class="num nowrap lb-stat-cell" data-label="Bài viết 24h">{topic.items_24h != null ? <strong>{formatCompact(topic.items_24h)}</strong> : <span class="muted">—</span>}</td>
+                    <td class="num nowrap lb-stat-cell" data-label="Tổng bài viết">{formatCompact(topic.items)}</td>
                     <td class="num muted nowrap lb-stat-cell" data-label="Cập nhật">{formatShort(topic.last_seen_at)}</td>
                   </tr>;
                 })}
