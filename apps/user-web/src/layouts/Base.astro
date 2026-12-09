@@ -7,7 +7,7 @@
 import '@thesis/ui/tokens.css';
 import '../styles/site.css';
 import { canonicalUrl, pageTitle, siteName, tagline } from '../lib/seo.ts';
-import { api, devMode, devNamespaceCookie, readDevNamespace, siteOrigin } from '../lib/server.ts';
+import { api, appVersion, devMode, devNamespaceCookie, readDevNamespace, siteOrigin } from '../lib/server.ts';
 import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
 interface Props { title?: string; description?: string; path: string; jsonLd?: string; current?: 'home' | 'archive' | 'about'; noindex?: boolean; ogType?: string }
@@ -153,7 +153,7 @@ const nav = [
             <span aria-hidden="true">·</span>
             Tháng này: <strong id="stat-month">—</strong>
           </span>
-          <span>© {new Date().getFullYear()} {siteName}</span>
+          <span>© {new Date().getFullYear()} {siteName}{appVersion ? ` · ${appVersion}` : ''}</span>
         </div>
       </div>
     </div>
