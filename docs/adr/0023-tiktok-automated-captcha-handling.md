@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-11-24<br>
 > Thay thế một phần: [ADR-0017](0017-tiktok-remote-captcha-viewer.md) (bỏ nguyên tắc "scraper không tương tác với thanh trượt"; viewer noVNC vẫn giữ)<br>
-> Liên quan: [docs/tiktok-automation-signals.md](../tiktok-automation-signals.md), [apps/scraper/tiktok/README.md](../../apps/scraper/tiktok/README.md)
+> Liên quan: [docs/tiktok-automation-signals.md](../sources.md), [apps/scraper/tiktok/README.md](../../apps/scraper/tiktok/README.md)
 
 ## Bối cảnh
 

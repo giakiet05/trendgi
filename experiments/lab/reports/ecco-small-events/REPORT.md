@@ -34,7 +34,7 @@ Script: [scripts/ecco_runs.py](scripts/ecco_runs.py), đọc Mongo deploy local.
 
 `bt-66k-v08-notx-r2` và `bt-66k-v08-base2` tương tự. Cụm chứa ECCO có 174–309 bài; tỷ lệ ECCO cao nhất là 39/224 (17%).
 
-Chấm theo bộ nhãn ([reports](../../../ground-truth/sets/trend-labels-20261127/reports/)):
+Chấm theo bộ nhãn ([reports](../../../ground-truth/sets/trend-labels-20261127/reports)):
 
 | Series | Coverage | Purity | Số mảnh | Phát hiện |
 |---|---|---|---|---|

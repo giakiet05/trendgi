@@ -166,6 +166,13 @@ class LifecycleParameters(Closed):
     end_confirm_runs: int = Field(default=2, ge=1, strict=True)
     candidate_max_hours: int = Field(default=24, ge=1, strict=True)
     revive_days: int = Field(default=7, ge=1, strict=True)
+    # Anti-greedy smoothing, dwell time, grace period and wave hysteresis (plan v0.9.14 Phase 1).
+    # Neutral defaults preserve historical run replays; deploy/compose.yaml sets the v0.9.14 tuned values.
+    share_ema_alpha: float = Field(default=1.0, gt=0, le=1)
+    min_active_dwell_hours: int = Field(default=0, ge=0, strict=True)
+    min_falling_hours: int = Field(default=0, ge=0, strict=True)
+    wave_cooldown_hours: int = Field(default=0, ge=0, strict=True)
+    wave_min_peak_fraction: float = Field(default=0.0, ge=0, lt=1)
 
 
 class DetectionParameters(Closed):
@@ -207,6 +214,12 @@ class DetectionParameters(Closed):
     # even when multi-day activity inflated its 3-day seasonal baseline and suppressed z below z_threshold.
     sustained_event_min_items_24h: int = Field(default=40, ge=1, strict=True)
     sustained_event_min_channels_24h: int = Field(default=10, ge=1, strict=True)
+    # Soft cross-platform gate (plan v0.9.14 Phase 2): when a topic is dominated by a single platform
+    # (`distinct_sources <= 1` or dominant share >= `single_source_dominance`), require stricter channels/z.
+    # Neutral defaults (0 / 0.0) preserve historical run replays; deploy/compose.yaml sets tuned v0.9.14 values.
+    single_source_dominance: float = Field(default=0.90, gt=0.5, le=1.0)
+    single_source_min_channels: int = Field(default=0, ge=0, strict=True)
+    single_source_z_bonus: float = Field(default=0.0, ge=0.0)
 
     @field_validator("windows_hours")
     @classmethod

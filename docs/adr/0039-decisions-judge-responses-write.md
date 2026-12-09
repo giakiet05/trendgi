@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-12-02<br>
 > Sửa: [ADR-0013](0013-processing-steps-by-checkpoint.md) (mục `ANALYZE_TOPICS`, vai trò hai API), [ADR-0034](0034-llm-assisted-keyword-review.md) (Quyết định 2, cách chấm keyword)<br>
-> Liên quan: [ADR-0027](0027-trend-identity.md) (câu chuyện khoá của trend), [v0.9.0-plan.md](../v0.9.0-plan.md) mục 3.10, 3.4, 3.5
+> Liên quan: [ADR-0027](0027-trend-identity.md) (câu chuyện khoá của trend), v0.9.0-plan.md (local reference: `docs/plans/v0.9.0-plan.md`) mục 3.10, 3.4, 3.5
 
 ## Bối cảnh
 

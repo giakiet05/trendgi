@@ -2,7 +2,7 @@
 
 > Status: Accepted<br>
 > Date: 2026-12-06<br>
-> Liên quan: [plan v0.9.8](../v0.9.8-plan.md), [ADR-0046](0046-public-site-trendgi-and-trend-publication.md)
+> Liên quan: plan v0.9.8 (historical local planning reference; not shipped), [ADR-0046](0046-public-site-trendgi-and-trend-publication.md)
 
 ## Bối cảnh
 

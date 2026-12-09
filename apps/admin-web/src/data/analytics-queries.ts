@@ -7,7 +7,7 @@ import type { PageMeta, TopicCategory, TopicDomain, Source } from './contracts';
 /** List-only API DTO: no evidence, observations, story or full analysis payload. */
 export interface AnalyticsListItem {
   id: string; topic_id?: string; name: string; category?: TopicCategory | 'UNANALYZED'; domain: TopicDomain | null;
-  size: number | null; sources: Partial<Record<Source, number>>; keywords?: { term: string; weight: number }[];
+  size: number | null; items_24h?: number | null; sources: Partial<Record<Source, number>>; keywords?: { term: string; weight: number }[];
   quality: string | null; flagged: boolean | null; noise_reason: string | null;
   hidden?: { reason: string; note: string }; reviewed: boolean;
   status?: string; open_trend_id?: string; wave?: number; on_story: string | null;

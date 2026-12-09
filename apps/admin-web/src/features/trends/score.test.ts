@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, Trend } from '../../data/contracts';
-import { filterTrends, hasSource, sentimentOf, trendActivity, trendScore } from './pages';
+import { compareTrendsTiered, filterTrends, hasSource, sentimentOf, trendActivity } from './pages';
 
-/** Minimal open trend with an optional score, sentiment and latest platform counts. */
-function trend(id: string, score: number | null, extra: Partial<Trend> = {}): Trend {
+/** Minimal open trend with optional status, episode counts, sentiment and latest platform counts. */
+function trend(id: string, items: number, extra: Partial<Trend> = {}): Trend {
   return { id, topic_id: `t-${id}`, title: id, status: 'RISING', created_at: '2026-11-01T00:00:00Z', updated_at: `2026-11-0${id.length}T00:00:00Z`,
-    observations: [{ at: '2026-11-01T00:00:00Z', status: 'RISING', items: 10, sources: { tiktok: 3 }, reasons: [] }], evidence_ids: [],
-    analysis: null, latest_score: score === null ? null : { score, burst: null, velocity: null, spread: null, coverage: null, engagement: null }, ...extra };
+    observations: [{ at: '2026-11-01T00:00:00Z', status: 'RISING', items, sources: { tiktok: 3 }, reasons: [] }], evidence_ids: [],
+    analysis: null, latest_score: null, ...extra };
 }
 
-describe('trend ranking and filters (plan v0.8 3.5, 3.10)', () => {
-  it('sorts by TrendScore by default with unscored trends last', () => {
-    const sorted = filterTrends([trend('a', 20), trend('bb', null), trend('ccc', 75)], [], new URLSearchParams());
-    expect(sorted.map(item => item.id)).toEqual(['ccc', 'a', 'bb']);
-    expect(trendScore(sorted[0])).toBe(75);
+describe('trend ranking and filters (ADR-0053)', () => {
+  it('sorts by tiered priority by default: lifecycle stage, multi-platform coverage, then volume', () => {
+    const multiRising = trend('a', 20, { episode: { items: 20, sources: { tiktok: 10, news: 10 }, channels: 5 } });
+    const singleRising = trend('bb', 200, { episode: { items: 200, sources: { tiktok: 200 }, channels: 5 } });
+    const fallingMulti = trend('ccc', 500, { status: 'FALLING', episode: { items: 500, sources: { tiktok: 250, news: 250 }, channels: 10 } });
+    const sorted = filterTrends([fallingMulti, singleRising, multiRising], [], new URLSearchParams());
+    expect(sorted.map(item => item.id)).toEqual(['a', 'bb', 'ccc']);
+    expect(compareTrendsTiered(multiRising, singleRising)).toBeLessThan(0);
     expect(filterTrends([trend('a', 20), trend('ccc', 75)], [], new URLSearchParams('sort=updated')).map(item => item.id)).toEqual(['ccc', 'a']);
   });
 

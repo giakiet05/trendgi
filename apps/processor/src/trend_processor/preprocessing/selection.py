@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import logging
 
 from trend_processor.preprocessing.cleaning import (
     EXCLUDING_FLAGS,
@@ -20,6 +21,35 @@ from trend_processor.preprocessing.compose import (
 )
 from trend_processor.preprocessing.identity import document_id
 from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version
+
+
+logger = logging.getLogger(__name__)
+# Maximum forward clock skew tolerated on `published_at` before clamping to `collected_at` (plan v0.9.14 Phase 2).
+FUTURE_PUBLISHED_TOLERANCE = timedelta(minutes=15)
+
+
+def clamp_published_at(published: datetime | None, collected: datetime, *, source: str = "", url: str = "") -> datetime | None:
+    """Clamp future `published_at` timestamps caused by broken RSS/timezone headers to `collected_at`.
+
+    Args:
+        published: Parsed UTC publication timestamp, or None.
+        collected: Parsed UTC collection timestamp.
+        source: Optional platform name for structured warning logs.
+        url: Optional canonical item URL for structured warning logs.
+
+    Returns:
+        Original `published` when within `FUTURE_PUBLISHED_TOLERANCE` of `collected`, else `collected`.
+    """
+
+    if published is None:
+        return None
+    if published > collected + FUTURE_PUBLISHED_TOLERANCE:
+        logger.warning(
+            "clamped future published_at to collected_at",
+            extra={"source": source, "url": url, "published_at": published.isoformat(), "collected_at": collected.isoformat()},
+        )
+        return collected
+    return published
 
 
 def parse_utc(value: str) -> datetime:
@@ -116,7 +146,14 @@ def summarize_item(item_id: str, observations: Sequence[dict]) -> ItemSummary:
 
     ordered = sorted(observations, key=observation_order)
     latest = ordered[-1]
+    collected_latest = parse_utc(latest["collected_at"])
     published = [parse_utc(obs["published_at"]) for obs in ordered if obs.get("published_at")]
+    clamped_published = clamp_published_at(
+        published[0] if published else None,
+        collected_latest,
+        source=latest.get("source", ""),
+        url=latest.get("url", ""),
+    )
     return ItemSummary(
         fields={
             "_id": item_id,
@@ -124,10 +161,10 @@ def summarize_item(item_id: str, observations: Sequence[dict]) -> ItemSummary:
             "external_id": latest["external_id"],
             "content_type": latest["content_type"],
             "canonical_url": latest["url"],
-            "published_at": published[0] if published else None,
+            "published_at": clamped_published,
             "author_external_id": latest["author"]["external_id"],
             "first_seen_at": parse_utc(ordered[0]["collected_at"]),
-            "last_seen_at": parse_utc(latest["collected_at"]),
+            "last_seen_at": collected_latest,
             "observation_count": len(ordered),
             "latest_observation_id": latest["_id"],
         },
@@ -209,7 +246,14 @@ def build_document(
         ocr=ocr,
     )
     junk = junk_flags(latest["source"], channel, composed.text)
+    collected_latest = parse_utc(latest["collected_at"])
     published = [parse_utc(obs["published_at"]) for obs in sorted(observations, key=observation_order) if obs.get("published_at")]
+    clamped_published = clamp_published_at(
+        published[0] if published else None,
+        collected_latest,
+        source=latest.get("source", ""),
+        url=latest.get("url", ""),
+    )
     document = {
         "_id": document_id(item_id, version),
         "content_item_id": item_id,
@@ -217,8 +261,8 @@ def build_document(
         "observation_id": latest["_id"],
         "source": latest["source"],
         "channel": channel,
-        "published_at": published[0] if published else None,
-        "collected_at": parse_utc(latest["collected_at"]),
+        "published_at": clamped_published,
+        "collected_at": collected_latest,
         "analysis_text": composed.text,
         "text_parts": [{"part": part.part, "observation_id": part.observation_id, "chars": part.chars, "truncated": part.truncated}
                        for part in composed.parts],

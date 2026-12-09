@@ -1,6 +1,6 @@
 # Lab v0.7 3.11: luật chủ `recent` với join nới hơn
 
-> 26/11/2026. Plan: [docs/v0.7.0-plan.md](../../../../docs/v0.7.0-plan.md) mục 3.11. Tiếp theo [match-v07-owner](../match-v07-owner/REPORT.md).
+> 26/11/2026. Plan: docs/v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.11. Tiếp theo [match-v07-owner](../match-v07-owner/REPORT.md).
 > Lệnh: `experiments/lab/lab.sh rematch --name match-v07-owner-join/v07r6 --pipeline-series bt-66k-v07r6 --thresholds "" --min-overlaps 0.2 --join-overlaps 0.3,0.4,0.5 --join-cos 0.4,0.5 --guards 30:0.3 --owners id,recent`
 > Phát lại MATCH trên cụm đã lưu của `bt-66k-v07r6` (59 run). Không gọi LLM, không ghi MongoDB. Với `recent`, ba series 66k cho kết quả giống hệt nhau (report trước), nên đo một series là đủ.
 

@@ -3,7 +3,7 @@
 > Status: Accepted<br>
 > Date: 2026-11-27<br>
 > Sửa một phần: [ADR-0012](0012-processing-bertopic-without-bertrend.md) (encoder không còn là biến môi trường cố định)<br>
-> Liên quan: [v0.8.0-plan.md](../v0.8.0-plan.md) mục 3.3 và 3.18
+> Liên quan: v0.8.0-plan.md (local reference: `docs/plans/v0.8.0-plan.md`) mục 3.3 và 3.18
 
 ## Bối cảnh
 

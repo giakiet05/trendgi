@@ -4,7 +4,7 @@
 - **Code revision:** `feat/trend-detection` (post Mục 3.9: `min_baseline_total=50` published-volume coverage gate, `TrendScore` removed)
 - **Dataset:** `detect-series-v3` (57 runs, every 6h from `2026-10-21 00:00` to `2026-11-04 00:00` UTC+7, 37,171 v3 documents)
 - **Benchmark:** [`experiments/trend-detection/events.json`](../../events.json) (6 events + 4 ongoing controls, `match_share = 0.3`)
-- **Raw outputs:** [`full/`](full/), [`first-half/`](first-half/), [`second-half/`](second-half/) (`summary.csv`, `summary.json`, `detections.csv`)
+- **Raw outputs:** [`full/`](full), [`first-half/`](first-half), [`second-half/`](second-half) (`summary.csv`, `summary.json`, `detections.csv`)
 
 ## 1. Summary Comparison Across Splits
 

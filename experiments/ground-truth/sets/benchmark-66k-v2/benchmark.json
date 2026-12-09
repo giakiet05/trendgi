@@ -1,0 +1,795 @@
+{
+  "schema_version": "2.1",
+  "meta": {
+    "version": "2.1.0",
+    "created_at": "2026-12-09T06:50:00Z",
+    "status": "draft_v2.1_pending_kiet_review",
+    "derived_from": "trend-labels-20261127",
+    "labels_source": "../trend-labels-20261127/labels.jsonl",
+    "rules_source": "../trend-labels-20261127/rules.json",
+    "aligned_prompts": {
+      "topic_analysis": "topic-analysis-v11 (schema v3)",
+      "trend_analysis": "trend-analysis-v10 (schema v4)"
+    },
+    "source_database": {
+      "container": "deploy-mongodb-1",
+      "database": "trend_detection"
+    },
+    "query": {
+      "preprocessing_version": "v3"
+    },
+    "document_count": 68028,
+    "content_item_ids_sha256": "a6d8d5948a5faf1014eb129db0c88bed031fd735c65fbbf51b47a19ccd6a393f",
+    "backtest_window": {
+      "start": "2026-10-13T17:00:00Z",
+      "end": "2026-11-04T05:00:00Z",
+      "count": 36824
+    },
+    "source_counts": {
+      "news": 29416,
+      "threads": 21540,
+      "tiktok": 9492,
+      "youtube": 7473,
+      "facebook": 107
+    },
+    "annotator": {
+      "model": "gpt-6-luna",
+      "model_version": "gpt-6-luna (Codex agent + OpenAI Batch API)",
+      "prompt_version": "trend-labels-v1",
+      "prompt_sha256": "c8068fc5d5de951f3dee5304d584db1c940e9aff0cf4afa7409af6b6a8dab6fe",
+      "unsure_count": 538,
+      "corrected_count": 630
+    },
+    "stability_check": {
+      "fraction": 0.02,
+      "seed": 20261127,
+      "sample_count": 1361,
+      "agreement_rate": 0.9846,
+      "cohens_kappa": 0.9551
+    },
+    "blind_review": {
+      "status": "pending_human_fill",
+      "seed": 20261127,
+      "sample_count": 300,
+      "filled_count": 0,
+      "blind": true
+    },
+    "changelog": [
+      {
+        "version": "2.0.0",
+        "date": "2026-12-09",
+        "summary": "Split core (11+1) vs micro (2+6) tiers, added UTC non-circular lifecycle expectations, duplicate-trend checks, drift labels, known_extra_events and negative_controls."
+      },
+      {
+        "version": "2.1.0",
+        "date": "2026-12-09",
+        "summary": "Consolidated manifest, expectations, known_extra_events and references into one benchmark.json; aligned topic_analysis (canonical_name, domain, scope) with topic-analysis-v11 and trend_analysis (risk, stances, major_timeline_events) with trend-analysis-v10."
+      }
+    ]
+  },
+  "thresholds": {
+    "x_points": 5,
+    "y_false_positives": 2
+  },
+  "notes": {
+    "timezone": "All timestamps are UTC (Z).",
+    "tiers": "core labels count toward expectations_met (pass/fail at prod scale mcs=100); micro labels (< 100 posts in window) and known_extra_events are optional and reported under micro_events.",
+    "topic_analysis": "Aligned with topic-analysis-v11: overarching lifecycle event name (no commas, no colons, no 'và' joining two topics, no damage counts), scope in {EVENT, GENERAL, NOISE}, domain in {NEWS, DRAMA, ECONOMY, TECH, ENTERTAINMENT, SPORTS, LIFESTYLE, OTHER}.",
+    "trend_analysis": "Aligned with trend-analysis-v10: risk in {LOW, MEDIUM, HIGH}, marketing_stance in {RIDE, CAUTIOUS, AVOID}, social_management_stance in {MONITOR, WATCH, INTERVENE}, and dated major_timeline_events."
+  },
+  "events": {
+    "organ_donation": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.7,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "2026-10-21T11:00:00Z",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [2, 3],
+        "peak_window": ["2026-10-22T00:00:00Z", "2026-11-03T00:00:00Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": null
+      },
+      "topic_analysis": {
+        "canonical_name": "Dự thảo luật cho người dưới 18 tuổi hiến mô, tạng",
+        "scope": "EVENT",
+        "domain": "NEWS",
+        "must_mention": [
+          {"name": "hiến mô, tạng", "aliases": ["hiến tạng", "hiến mô", "ghép tạng", "hiến mô, tạng"]},
+          {"name": "dưới 18 tuổi", "aliases": ["dưới 18 tuổi", "dưới 18", "trẻ em", "người chưa thành niên"]}
+        ],
+        "off_topic": [
+          "vận động hiến tạng hay câu chuyện người hiến tạng nói chung, không gắn với dự thảo cho người dưới 18 tuổi",
+          "các dự án luật khác trong cùng kỳ họp Quốc hội"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["MEDIUM", "HIGH"],
+        "marketing_stance": ["AVOID"],
+        "social_management_stance": ["WATCH", "INTERVENE"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-21", "fact": "Dự thảo Luật Hiến, lấy, ghép mô, bộ phận cơ thể người (sửa đổi) đề xuất cho người dưới 18 tuổi hiến mô, tạng, gây tranh cãi về nguy cơ ép buộc và mua bán tạng."},
+          {"id": "f2", "date": "2026-10-27", "fact": "Bộ trưởng Y tế Đào Hồng Lan giải trình tại họp báo, khẳng định không ép buộc ai."},
+          {"id": "f3", "date": "2026-11-01", "fact": "Chính phủ bỏ đề xuất cho người dưới 18 tuổi đăng ký hiến mô, tạng, hiến xác; chỉ giữ hiến mô tái sinh cho người thân trong trường hợp đặc biệt."},
+          {"id": "f4", "date": "2026-11-02", "fact": "Quốc hội thảo luận dự án luật; đại biểu yêu cầu cơ chế bảo vệ để tình cảm gia đình không thành sức ép."}
+        ]
+      }
+    },
+    "iphone_duo": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.7,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "2026-10-21T11:00:00Z",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 2],
+        "peak_window": ["2026-10-23T00:00:00Z", "2026-10-24T23:59:59Z"],
+        "end_status": "ended_after:2026-10-28T00:00:00Z",
+        "max_duplicate_trends": 1,
+        "drift": "live"
+      },
+      "topic_analysis": {
+        "canonical_name": "iPhone Duo mở bán tại Việt Nam",
+        "scope": "EVENT",
+        "domain": "TECH",
+        "must_mention": [
+          {"name": "iPhone Duo", "aliases": ["iphone duo"]},
+          {"name": "Apple", "aliases": ["apple"]}
+        ],
+        "off_topic": [
+          "điện thoại gập hay smartphone nói chung (Samsung Galaxy Z Fold...) khi không so với iPhone Duo",
+          "các sản phẩm Apple khác"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["LOW", "MEDIUM"],
+        "marketing_stance": ["RIDE", "CAUTIOUS"],
+        "social_management_stance": ["MONITOR", "WATCH"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-21", "fact": "iPhone Duo (iPhone màn hình gập đầu tiên của Apple) mở đặt cọc tại Việt Nam, cháy hàng và giá chợ đen chênh tới khoảng 20 triệu đồng."},
+          {"id": "f2", "date": "2026-10-23", "fact": "Máy được giao tới người dùng Việt Nam; xuất hiện phản ánh màn hình gập bị nứt, sọc và iFixit tháo máy kiểm tra."},
+          {"id": "f3", "date": "2026-10-26", "fact": "Apple thừa nhận sự cố màn hình và cam kết đổi máy mới cho khách bị lỗi."}
+        ]
+      }
+    },
+    "bigbang": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.8,
+        "fragments_max": 3
+      },
+      "detection": {
+        "onset": "2026-10-24T05:00:00Z",
+        "rule": {"max_delay_hours": 12}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 2],
+        "peak_window": ["2026-10-24T00:00:00Z", "2026-10-25T23:59:59Z"],
+        "end_status": "falling_or_ended_after:2026-10-31T00:00:00Z",
+        "max_duplicate_trends": 1,
+        "drift": "live"
+      },
+      "topic_analysis": {
+        "canonical_name": "Concert BIGBANG tại Hà Nội",
+        "scope": "EVENT",
+        "domain": "ENTERTAINMENT",
+        "must_mention": [
+          {"name": "BIGBANG", "aliases": ["bigbang", "big bang"]},
+          {"name": "Mỹ Đình", "aliases": ["mỹ đình", "hà nội"]}
+        ],
+        "off_topic": [
+          "concert khác (Anh Trai Vượt Ngàn Chông Gai, Mắt Nhắm Mắt Mở...)",
+          "K-pop nói chung không gắn với BIGBANG"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["LOW"],
+        "marketing_stance": ["RIDE"],
+        "social_management_stance": ["MONITOR"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-23", "fact": "Trước concert XX: COSMOS, nhu cầu săn vé, pass vé tăng cao và khách sạn quanh sân Mỹ Đình kín phòng."},
+          {"id": "f2", "date": "2026-10-24", "fact": "BIGBANG (G-Dragon, Taeyang, Daesung) diễn hai đêm 24 và 25/10 tại sân vận động Mỹ Đình, Hà Nội."},
+          {"id": "f3", "date": "2026-10-26", "fact": "Hai đêm diễn thu hút khoảng 90.000 khán giả, du lịch Hà Nội ước thu khoảng 750 tỷ đồng."}
+        ]
+      }
+    },
+    "california_fitness": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.5,
+        "purity_min": 0.6,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "2026-10-23T17:00:00Z",
+        "rule": {"before": "2026-11-03T17:00:00Z"}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 1],
+        "peak_window": ["2026-10-25T00:00:00Z", "2026-10-27T23:59:59Z"],
+        "end_status": "falling_or_ended_after:2026-10-30T00:00:00Z",
+        "max_duplicate_trends": 1,
+        "drift": null
+      },
+      "topic_analysis": {
+        "canonical_name": "California Fitness & Yoga đóng cửa hàng loạt cơ sở",
+        "scope": "EVENT",
+        "domain": "ECONOMY",
+        "must_mention": [
+          {"name": "California Fitness & Yoga", "aliases": ["california fitness", "california", "cali fitness"]},
+          {"name": "hội viên", "aliases": ["hội viên"]}
+        ],
+        "off_topic": [
+          "phòng gym hay thị trường fitness nói chung",
+          "quảng cáo phòng tập khác chỉ nhắc khách của California"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["MEDIUM", "HIGH"],
+        "marketing_stance": ["CAUTIOUS", "AVOID"],
+        "social_management_stance": ["WATCH", "INTERVENE"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-24", "fact": "Chuỗi California Fitness & Yoga đóng cửa hàng loạt cơ sở; hội viên trả trước hàng chục tới hàng trăm triệu lo mất tiền và nhân viên bị nợ lương."},
+          {"id": "f2", "date": "2026-10-26", "fact": "CEO Dane Fort xin lỗi hội viên và hứa công bố phương án tái cơ cấu trong 30 ngày; đề xuất thu thêm phí gây phản ứng."},
+          {"id": "f3", "date": "2026-11-01", "fact": "Đầu tháng 11 cả nước chỉ còn một phòng tập California Fitness hoạt động."}
+        ]
+      }
+    },
+    "halloween": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.7,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "2026-10-30T11:00:00Z",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 1],
+        "peak_window": ["2026-10-31T00:00:00Z", "2026-11-01T12:00:00Z"],
+        "end_status": "falling_or_ended_after:2026-11-02T00:00:00Z",
+        "max_duplicate_trends": 1,
+        "drift": "live"
+      },
+      "topic_analysis": {
+        "canonical_name": "Lễ hội Halloween",
+        "scope": "EVENT",
+        "domain": "LIFESTYLE",
+        "must_mention": [
+          {"name": "Halloween", "aliases": ["halloween"]},
+          {"name": "Việt Nam", "aliases": ["việt nam", "tp.hcm", "tphcm", "tp hcm", "sài gòn", "hà nội", "nguyễn huệ", "bùi viện"]}
+        ],
+        "off_topic": [
+          "Halloween ở nước ngoài hay của người nổi tiếng quốc tế",
+          "quảng cáo đồ Halloween chung chung",
+          "game hay phim kinh dị tặng dịp Halloween"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["LOW"],
+        "marketing_stance": ["RIDE"],
+        "social_management_stance": ["MONITOR"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-30", "fact": "Giới trẻ đổ về phố đi bộ Nguyễn Huệ, phố Bùi Viện (TP.HCM) và các tụ điểm ở Hà Nội hoá trang đón Halloween."},
+          {"id": "f2", "date": "2026-10-31", "fact": "Đêm chính hội 31/10 đông nghẹt tại TP.HCM dù trời mưa, kèm nhiều nhạc hội và sự kiện trang trí."}
+        ]
+      }
+    },
+    "olympia": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.7,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "2026-10-31T23:00:00Z",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 1],
+        "peak_window": ["2026-11-01T00:00:00Z", "2026-11-01T23:59:59Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": "live"
+      },
+      "topic_analysis": {
+        "canonical_name": "Chung kết Đường lên đỉnh Olympia 2026",
+        "scope": "EVENT",
+        "domain": "ENTERTAINMENT",
+        "must_mention": [
+          {"name": "Olympia", "aliases": ["olympia", "đường lên đỉnh"]},
+          {"name": "Đoàn Lê Anh Đức", "aliases": ["anh đức", "đoàn lê anh đức"]}
+        ],
+        "off_topic": [
+          "các cuộc thi tuần, tháng, quý Olympia năm khác",
+          "kỳ thi học sinh giỏi hay olympic môn học"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["LOW", "MEDIUM"],
+        "marketing_stance": ["RIDE", "CAUTIOUS"],
+        "social_management_stance": ["MONITOR"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-11-01", "fact": "Chung kết Đường lên đỉnh Olympia năm thứ 26 diễn ra với 4 thí sinh; Đoàn Lê Anh Đức (THPT Chuyên Hà Nội - Amsterdam) vô địch, Nguyễn Huy Quang Minh giành Á quân."},
+          {"id": "f2", "date": "2026-11-02", "fact": "Sau trận chung kết nổ ra tranh luận trên mạng xã hội về cử chỉ của thí sinh."}
+        ]
+      }
+    },
+    "a2_prison_escape": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "2026-10-20T17:00:00Z",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 2],
+        "peak_window": ["2026-11-03T00:00:00Z", "2026-11-03T23:59:59Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": null
+      },
+      "topic_analysis": {
+        "canonical_name": "Truy bắt 4 phạm nhân trốn Trại giam A2 ở Khánh Hòa",
+        "scope": "EVENT",
+        "domain": "NEWS",
+        "must_mention": [
+          {"name": "Trại giam A2", "aliases": ["trại giam a2", "trại a2", "a2"]},
+          {"name": "Khánh Hòa", "aliases": ["khánh hoà", "khánh hòa"]}
+        ],
+        "off_topic": [
+          "các vụ án hình sự khác ở Khánh Hòa",
+          "tin an ninh trật tự tổng hợp"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["HIGH"],
+        "marketing_stance": ["AVOID"],
+        "social_management_stance": ["WATCH", "INTERVENE"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-21", "fact": "Bốn phạm nhân trốn khỏi Trại giam A2 (Khánh Hòa), hàng trăm cảnh sát lập chốt vây ráp rừng núi."},
+          {"id": "f2", "date": "2026-10-29", "fact": "Lực lượng chức năng bắt được phạm nhân Võ Hoàng Duy và xử lý người tung tin giả phạm nhân vượt biên."},
+          {"id": "f3", "date": "2026-11-03", "fact": "Rạng sáng 03/11 bắt được phạm nhân thứ ba Lữ Văn Toàn; tiếp tục vây ráp núi Cây Cày truy tìm phạm nhân cuối cùng Hồ Văn Tình."}
+        ]
+      }
+    },
+    "us_midterms": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "2026-11-02T17:00:00Z",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 1],
+        "peak_window": ["2026-11-03T00:00:00Z", "2026-11-03T23:59:59Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": null
+      },
+      "topic_analysis": {
+        "canonical_name": "Bầu cử giữa nhiệm kỳ Mỹ 2026",
+        "scope": "EVENT",
+        "domain": "NEWS",
+        "must_mention": [
+          {"name": "bầu cử giữa nhiệm kỳ Mỹ", "aliases": ["bầu cử giữa nhiệm kỳ", "bầu cử giữa kỳ", "midterm"]},
+          {"name": "Trump", "aliases": ["trump"]}
+        ],
+        "off_topic": [
+          "chính trị Mỹ không gắn với cuộc bầu cử (Iran, Nga, Epstein...)",
+          "bầu cử ở nước khác",
+          "thị trường crypto"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["LOW", "MEDIUM"],
+        "marketing_stance": ["AVOID", "CAUTIOUS"],
+        "social_management_stance": ["MONITOR"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-11-02", "fact": "Trước ngày bỏ phiếu 03/11, Đảng Dân chủ được dự báo có lợi thế giành Quốc hội; Elon Musk và giới siêu giàu chi tiền kỷ lục cho chiến dịch."},
+          {"id": "f2", "date": "2026-11-03", "fact": "Cử tri Mỹ đi bỏ phiếu bầu cử giữa nhiệm kỳ 2026 quyết định quyền kiểm soát Hạ viện và Thượng viện; ông Trump dọa dùng quyền phủ quyết."}
+        ]
+      }
+    },
+    "shark_binh_trial": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "2026-10-25T17:00:00Z",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 2],
+        "peak_window": ["2026-10-30T00:00:00Z", "2026-10-30T23:59:59Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": null
+      },
+      "topic_analysis": {
+        "canonical_name": "Xét xử đường dây lừa đảo Mr Pips",
+        "scope": "EVENT",
+        "domain": "NEWS",
+        "must_mention": [
+          {"name": "Mr Pips", "aliases": ["mr pips", "mr. pips", "phó đức nam", "shark bình", "nguyễn hoà bình", "nguyễn hòa bình"]},
+          {"name": "Shark Bình", "aliases": ["shark bình", "nguyễn hoà bình", "nguyễn hòa bình"]}
+        ],
+        "off_topic": [
+          "các vụ án lừa đảo hay đại án kinh tế khác",
+          "đầu tư chứng khoán, forex nói chung"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["HIGH"],
+        "marketing_stance": ["AVOID"],
+        "social_management_stance": ["WATCH"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-26", "fact": "Tòa xét xử Phó Đức Nam (Mr Pips), Shark Bình (Nguyễn Hòa Bình) và 187 đồng phạm về lừa đảo chiếm đoạt hơn 1.500 tỷ đồng của hơn 900 nhà đầu tư."},
+          {"id": "f2", "date": "2026-10-30", "fact": "Lời khai tại tòa gây chú ý: Shark Bình khai về vai trò ví Ngân Lượng, bạn gái Mr Pips khai cất giữ 78 kg vàng và 1,7 triệu USD, gia đình Mr Pips xin giám định tâm thần."},
+          {"id": "f3", "date": "2026-11-04", "fact": "Viện kiểm sát đề nghị án chung thân cho Mr Pips và Mr Hunter (Lê Khắc Ngọ), 9-10 năm tù cho Shark Bình."}
+        ]
+      }
+    },
+    "quan_nha_haha": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "from_labels",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 2],
+        "peak_window": ["2026-10-30T00:00:00Z", "2026-11-03T23:59:59Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": "close"
+      },
+      "topic_analysis": {
+        "canonical_name": "Quán Nhà Haha",
+        "scope": "GENERAL",
+        "domain": "ENTERTAINMENT",
+        "must_mention": [
+          {"name": "Quán Nhà Haha", "aliases": ["quán nhà haha", "nhà haha"]},
+          {"name": "dàn khách mời", "aliases": ["jun phạm", "ngọc thanh tâm", "quốc thiên"]}
+        ],
+        "off_topic": [
+          "chương trình thực tế khác cùng dàn sao",
+          "du lịch Huế không gắn với chương trình"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["LOW"],
+        "marketing_stance": ["RIDE"],
+        "social_management_stance": ["MONITOR"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-30", "fact": "Các tập Quán Nhà Haha chặng Huế phát sóng với dàn khách mời Jun Phạm, Ngọc Thanh Tâm, Quốc Thiên, lan truyền nhiều khoảnh khắc ẩm thực và hậu trường."}
+        ]
+      }
+    },
+    "binance_hack": {
+      "tier": "core",
+      "required": true,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.6,
+        "fragments_max": 1
+      },
+      "detection": {
+        "onset": "2026-10-29T17:00:00Z",
+        "rule": {"max_delay_hours": 12}
+      },
+      "lifecycle": {
+        "should_open": true,
+        "expected_waves": [1, 1],
+        "peak_window": ["2026-10-30T00:00:00Z", "2026-10-30T23:59:59Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": null
+      },
+      "topic_analysis": {
+        "canonical_name": "Binance bị tấn công mạng",
+        "scope": "EVENT",
+        "domain": "ECONOMY",
+        "must_mention": [
+          {"name": "Binance", "aliases": ["binance"]},
+          {"name": "hack", "aliases": ["hack", "tin tặc", "tấn công mạng", "hacker"]}
+        ],
+        "off_topic": [
+          "giá Bitcoin, crypto nói chung không nhắc vụ hack",
+          "phân tích kỹ thuật, quyền chọn, ETF không gắn với Binance"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["HIGH"],
+        "marketing_stance": ["AVOID"],
+        "social_management_stance": ["WATCH"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-30", "fact": "Binance bị tấn công ví nóng, thiệt hại khoảng 6,3 tỷ USD và tạm ngừng rút tiền khiến thị trường tiền số giảm mạnh; Tether và Circle phong tỏa hơn 2 tỷ USD stablecoin."},
+          {"id": "f2", "date": "2026-10-31", "fact": "Binance dùng quỹ dự phòng bù 90-95% thiệt hại và mở lại rút tiền; ghi nhận khoảng 3,6 tỷ USD rút ròng."},
+          {"id": "f3", "date": "2026-11-01", "fact": "FBI quy trách nhiệm cho nhóm hacker Triều Tiên; phía Triều Tiên bác bỏ."}
+        ]
+      }
+    },
+    "france_unrest": {
+      "tier": "core",
+      "required": false,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": null,
+        "rule": null
+      },
+      "lifecycle": {
+        "should_open": "optional",
+        "expected_waves": [0, 1],
+        "peak_window": ["2026-10-18T00:00:00Z", "2026-10-19T23:59:59Z"],
+        "end_status": "optional",
+        "max_duplicate_trends": 1,
+        "drift": null
+      },
+      "topic_analysis": {
+        "canonical_name": "Biểu tình tại Pháp",
+        "scope": "EVENT",
+        "domain": "NEWS",
+        "must_mention": [
+          {"name": "Pháp", "aliases": ["pháp", "paris"]},
+          {"name": "biểu tình", "aliases": ["biểu tình", "bạo loạn", "đình công"]}
+        ],
+        "off_topic": [
+          "chính trị Pháp không gắn với biểu tình",
+          "biểu tình ở nước ngoài châu Âu"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["MEDIUM", "HIGH"],
+        "marketing_stance": ["AVOID"],
+        "social_management_stance": ["MONITOR", "WATCH"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-10-18", "fact": "Biểu tình và bạo loạn leo thang tại Pháp khiến hàng nghìn người bị bắt, nhiều cửa hàng bị cướp phá và ảnh hưởng người Việt tại Pháp."},
+          {"id": "f2", "date": "2026-10-27", "fact": "Chính quyền tái áp dụng giới nghiêm tại trung tâm Paris khi bất ổn lan sang một số nước châu Âu."}
+        ]
+      }
+    },
+    "ecco": {
+      "tier": "micro",
+      "required": false,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.6,
+        "fragments_max": 1
+      },
+      "detection": {
+        "onset": "2026-11-01T17:00:00Z",
+        "rule": {"max_delay_hours": 12}
+      },
+      "lifecycle": {
+        "should_open": "optional",
+        "expected_waves": [1, 1],
+        "peak_window": ["2026-11-03T00:00:00Z", "2026-11-03T23:59:59Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": "close"
+      },
+      "topic_analysis": {
+        "canonical_name": "ECCO Việt Nam giải thể nhà máy Bàu Bàng",
+        "scope": "EVENT",
+        "domain": "ECONOMY",
+        "must_mention": [
+          {"name": "ECCO", "aliases": ["ecco"]},
+          {"name": "công nhân", "aliases": ["công nhân", "người lao động", "lao động"]}
+        ],
+        "off_topic": [
+          "chính sách bảo hiểm thất nghiệp nói chung",
+          "thị trường việc làm, lương thưởng Tết nói chung",
+          "doanh nghiệp khác cắt giảm lao động"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["MEDIUM", "HIGH"],
+        "marketing_stance": ["AVOID"],
+        "social_management_stance": ["WATCH"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-11-02", "fact": "ECCO Việt Nam thông báo giải thể và ngừng sản xuất tại nhà máy giày KCN Bàu Bàng từ 14h ngày 02/11, ảnh hưởng hơn 1.600 lao động."},
+          {"id": "f2", "date": "2026-11-03", "fact": "Công ty cam kết trả đủ lương tháng 11, tháng 13 và quyền lợi; ít nhất 12 doanh nghiệp đến tuyển dụng trực tiếp công nhân ECCO."}
+        ]
+      }
+    },
+    "laos_na_visit": {
+      "tier": "micro",
+      "required": false,
+      "clustering": {
+        "coverage_min": 0.6,
+        "purity_min": 0.7,
+        "fragments_max": 2
+      },
+      "detection": {
+        "onset": "from_labels",
+        "rule": {"max_delay_hours": 24}
+      },
+      "lifecycle": {
+        "should_open": "optional",
+        "expected_waves": [1, 1],
+        "peak_window": ["2026-11-03T00:00:00Z", "2026-11-03T23:59:59Z"],
+        "end_status": "still_active",
+        "max_duplicate_trends": 1,
+        "drift": null
+      },
+      "topic_analysis": {
+        "canonical_name": "Chủ tịch Quốc hội Lào thăm chính thức Việt Nam",
+        "scope": "EVENT",
+        "domain": "NEWS",
+        "must_mention": [
+          {"name": "Chủ tịch Quốc hội Lào", "aliases": ["quốc hội lào", "sonexay siphandone", "xỏn-xay xi-phăn-đon", "lào"]},
+          {"name": "Sonexay Siphandone", "aliases": ["sonexay siphandone", "xỏn-xay xi-phăn-đon", "sonexay"]}
+        ],
+        "off_topic": [
+          "hoạt động đối ngoại với nước khác",
+          "các phiên họp Quốc hội Việt Nam không liên quan chuyến thăm"
+        ]
+      },
+      "trend_analysis": {
+        "risk": ["LOW"],
+        "marketing_stance": ["AVOID"],
+        "social_management_stance": ["MONITOR"],
+        "major_timeline_events": [
+          {"id": "f1", "date": "2026-11-02", "fact": "Chủ tịch Quốc hội Lào Sonexay Siphandone và Phu nhân đến Hà Nội thăm chính thức Việt Nam."},
+          {"id": "f2", "date": "2026-11-03", "fact": "Chủ tịch Quốc hội Trần Thanh Mẫn chủ trì lễ đón, hội đàm và lãnh đạo Đảng, Nhà nước tiếp đoàn, tăng cường hợp tác nghị viện Việt Nam - Lào."}
+        ]
+      }
+    }
+  },
+  "known_extra_events": [
+    {
+      "id": "harry_kane_ballon_dor",
+      "title": "Harry Kane giành Quả bóng vàng 2026",
+      "tier": "micro",
+      "domain": "SPORTS",
+      "date_utc": "2026-10-27",
+      "title_patterns": ["harry\\s+kane", "quả bóng vàng\\s*2026", "ballon\\s*d['’]?or"]
+    },
+    {
+      "id": "truc_nhan_tan_mui",
+      "title": "Trúc Nhân ra mắt album Tân Mùi",
+      "tier": "micro",
+      "domain": "ENTERTAINMENT",
+      "date_utc": "2026-10-31",
+      "title_patterns": ["trúc\\s+nhân", "tân\\s+mùi"]
+    },
+    {
+      "id": "hieuthuhai_concert_day3",
+      "title": "Concert Mắt Nhắm Mắt Mở Day 3 của HIEUTHUHAI",
+      "tier": "micro",
+      "domain": "ENTERTAINMENT",
+      "date_utc": "2026-11-01",
+      "title_patterns": ["hieuthuhai", "mắt\\s+nhắm\\s+mắt\\s+mở"]
+    },
+    {
+      "id": "learjet_60_florida",
+      "title": "Máy bay Learjet 60 rơi ở Florida",
+      "tier": "micro",
+      "domain": "NEWS",
+      "date_utc": "2026-11-02",
+      "title_patterns": ["learjet\\s*60", "rơi\\s+máy\\s+bay.*florida"]
+    },
+    {
+      "id": "gas_station_bakery_theft",
+      "title": "Cướp tiền cây xăng và trộm tại tiệm bánh",
+      "tier": "micro",
+      "domain": "NEWS",
+      "date_utc": "2026-11-02",
+      "title_patterns": ["giật\\s+tiền\\s+cây\\s+xăng", "trộm.*tiệm\\s+bánh"]
+    },
+    {
+      "id": "vgc_security_chip_v1",
+      "title": "Ra mắt chip bảo mật VGC v1.0",
+      "tier": "micro",
+      "domain": "TECH",
+      "date_utc": "2026-11-03",
+      "title_patterns": ["chip\\s+bảo\\s+mật\\s+vgc", "\\bvgc\\s*v?1\\.0\\b"]
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "finance_gold",
+      "label": "Giá vàng",
+      "domain": "ECONOMY",
+      "must_not_open_trend": true,
+      "title_patterns": ["giá\\s+vàng", "vàng\\s+sjc", "vàng\\s+nhẫn"]
+    },
+    {
+      "id": "finance_stocks",
+      "label": "Chứng khoán",
+      "domain": "ECONOMY",
+      "must_not_open_trend": true,
+      "title_patterns": ["vn-?index", "thị\\s+trường\\s+chứng\\s+khoán", "cổ\\s+phiếu"]
+    },
+    {
+      "id": "finance_crypto",
+      "label": "Tiền số nói chung",
+      "domain": "ECONOMY",
+      "must_not_open_trend": true,
+      "title_patterns": ["giá\\s+bitcoin", "thị\\s+trường\\s+crypto", "tiền\\s+ảo"]
+    },
+    {
+      "id": "football_general",
+      "label": "Bóng đá nói chung",
+      "domain": "SPORTS",
+      "must_not_open_trend": true,
+      "title_patterns": ["^bóng\\s+đá$", "tin\\s+bóng\\s+đá", "ngoại\\s+hạng\\s+anh"]
+    },
+    {
+      "id": "weather_general",
+      "label": "Dự báo thời tiết hằng ngày",
+      "domain": "NEWS",
+      "must_not_open_trend": true,
+      "title_patterns": ["dự\\s+báo\\s+thời\\s+tiết", "thời\\s+tiết\\s+hôm\\s+nay"]
+    },
+    {
+      "id": "showbiz_general",
+      "label": "Tin giải trí rời rạc",
+      "domain": "ENTERTAINMENT",
+      "must_not_open_trend": true,
+      "title_patterns": ["^showbiz$", "tin\\s+giải\\s+trí"]
+    },
+    {
+      "id": "ecommerce_ads",
+      "label": "Quảng cáo / rao vặt",
+      "domain": "OTHER",
+      "must_not_open_trend": true,
+      "title_patterns": ["mua\\s+bán", "tuyển\\s+dụng", "khuyến\\s+mãi", "thanh\\s+lý"]
+    }
+  ]
+}

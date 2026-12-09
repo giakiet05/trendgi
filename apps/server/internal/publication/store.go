@@ -793,19 +793,19 @@ func (s *MongoStore) ZSeries(ctx context.Context, trendID string) ([]PublicZPoin
 	return result, nil
 }
 
-// LifecycleSeries returns the topic's pre-trend buildup (up to 72h before createdAt) followed by the trend's
-// chronological 24h share and lifecycle status history, oldest first.
+// LifecycleSeries returns the topic's pre-trend buildup (up to 120h / 5 days before createdAt) followed by
+// the trend's chronological 24h share and lifecycle status history, oldest first.
 func (s *MongoStore) LifecycleSeries(ctx context.Context, topicID, trendID string, createdAt time.Time) ([]PublicLifecyclePoint, error) {
 	result := []PublicLifecyclePoint{}
 	if trendID == "" {
 		return result, nil
 	}
 	if topicID != "" && !createdAt.IsZero() {
-		preSince := createdAt.Add(-72 * time.Hour)
+		preSince := createdAt.Add(-120 * time.Hour)
 		preCursor, err := s.database.Collection(topicObservationsCollection).Find(
 			ctx,
 			bson.M{"topic_id": topicID, "observed_at": bson.M{"$gte": preSince, "$lt": createdAt}, "share_24h": bson.M{"$ne": nil}},
-			options.Find().SetSort(bson.D{{Key: "observed_at", Value: 1}}).SetLimit(24).SetProjection(bson.M{
+			options.Find().SetSort(bson.D{{Key: "observed_at", Value: 1}}).SetLimit(40).SetProjection(bson.M{
 				"observed_at": 1, "share_24h": 1,
 			}),
 		)

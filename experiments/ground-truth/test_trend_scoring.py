@@ -18,6 +18,7 @@ from trend_scoring import (
     format_iso_utc,
     format_table,
     load_expectations,
+    load_known_extra_events,
     parameter_summary,
     onset_from_labels,
     parse_labels,
@@ -27,6 +28,7 @@ from trend_taxonomy import TREND_LABELS
 
 T0 = datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc)
 EXPECTATIONS_PATH = Path(__file__).parent / "sets" / "trend-labels-20261127" / "expectations.json"
+V2_DIR = Path(__file__).parent / "sets" / "benchmark-66k-v2"
 
 
 def expectation_table() -> dict:
@@ -254,6 +256,75 @@ class ParameterSummaryTest(unittest.TestCase):
 
     def test_empty_series(self) -> None:
         self.assertEqual({"first": {}, "changed": {}}, parameter_summary([]))
+
+
+class BenchmarkV2Tests(unittest.TestCase):
+    """Covers unified benchmark.json (v2.1): tiers, extra events, lifecycle, analysis metadata and negative controls."""
+
+    def test_v2_files_load_and_validate(self) -> None:
+        table = load_expectations(V2_DIR)
+        extras = table["known_extra_events"]
+        self.assertEqual(table["schema_version"], "2.1")
+        self.assertEqual(set(table["trends"]), set(TREND_LABELS))
+        self.assertEqual(sum(entry["tier"] == "core" for entry in table["trends"].values()), 12)
+        self.assertEqual(sum(entry["tier"] == "micro" for entry in table["trends"].values()), 2)
+        self.assertEqual(len(extras), 6)
+        self.assertEqual(len(table["negative_controls"]), 7)
+        self.assertTrue((V2_DIR / "benchmark.json").exists())
+        self.assertTrue((V2_DIR / "labels.jsonl").exists())
+        for name, entry in table["trends"].items():
+            self.assertTrue(entry["topic_analysis"]["canonical_name"], f"{name} missing canonical_name")
+            self.assertTrue(entry["trend_analysis"]["major_timeline_events"], f"{name} missing major_timeline_events")
+
+    def test_tiers_extra_events_lifecycle_and_negative_controls(self) -> None:
+        table = load_expectations(V2_DIR)
+        spec = (
+            {f"b{i}": "bigbang" for i in range(6)}
+            | {f"e{i}": "ecco" for i in range(4)}
+            | {f"n{i}": "noise" for i in range(6)}
+        )
+        labels = parse_labels(label_rows(spec))
+        topic_of = (
+            {f"b{i}": "T_BB" for i in range(6)}
+            | {f"e{i}": "T_ECCO" for i in range(4)}
+            | {"n0": "T_LEARJET", "n1": "T_LEARJET", "n2": "T_GOLD", "n3": "T_GOLD", "n4": "T_JUNK", "n5": "T_JUNK"}
+        )
+        run = RunResult("r1", datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc), frozenset(spec), topic_of)
+        trends = [
+            StoredTrend("t-bb-1", "T_BB", datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc), "r1",
+                        title="Concert BIGBANG", status="STABLE", wave=1),
+            StoredTrend("t-bb-2", "T_BB", datetime(2026, 10, 24, 18, 0, tzinfo=timezone.utc), "r1",
+                        title="Concert BIGBANG dup", status="RISING", wave=3),
+            StoredTrend("t-ecco", "T_ECCO", datetime(2026, 11, 2, 0, 0, tzinfo=timezone.utc), "r1",
+                        title="ECCO", status="RISING", wave=1),
+            StoredTrend("t-learjet", "T_LEARJET", datetime(2026, 11, 2, 5, 0, tzinfo=timezone.utc), "r1",
+                        title="Tai nạn Learjet 60 ở Florida khiến 9 người chết", status="RISING", wave=1),
+            StoredTrend("t-gold", "T_GOLD", datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc), "r1",
+                        title="Giá vàng SJC biến động", status="RISING", wave=1),
+            StoredTrend("t-junk", "T_JUNK", datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc), "r1",
+                        title="Chuyện linh tinh", status="CANDIDATE", wave=1),
+        ]
+
+        report = score_series(labels, [run], trends, table)
+
+        # Core denominator excludes the 2 micro labels (ecco, laos_na_visit).
+        self.assertEqual(report["expectations_met"]["labels_scored"], 12)
+        # Learjet matches known_extra_events -> NOT counted as FP; gold + junk ARE counted as FP (2).
+        self.assertEqual(report["false_positives"]["count"], 2)
+        self.assertEqual(report["false_positives"]["extra_valid_events"], 1)
+        self.assertEqual(report["negative_control_violations"], ["finance_gold"])
+        # Micro events summary captures both labeled (ecco) and extra (learjet_60_florida).
+        self.assertEqual(report["micro_events"]["labeled_detected"], ["ecco"])
+        self.assertEqual(report["micro_events"]["extra_detected"], ["learjet_60_florida"])
+        self.assertEqual(report["micro_events"]["total_detected"], 2)
+        self.assertEqual(report["micro_events"]["total_known"], 8)
+        # bigbang had 2 duplicate trends (max 1) and wave 3 (expected 1..2) -> both lifecycle checks fail.
+        bb_checks = {check["check"]: check["met"] for check in report["trends_by_label"]["bigbang"]["checks"]}
+        self.assertFalse(bb_checks["duplicate_trends"])
+        self.assertFalse(bb_checks["waves"])
+        rendered = format_table(report)
+        self.assertIn("micro events detected: 2/8", rendered)
+        self.assertIn("negative control violations: finance_gold", rendered)
 
 
 if __name__ == "__main__":

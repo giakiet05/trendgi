@@ -1,6 +1,6 @@
 # Lab v0.7 T5: giữ cố định thành viên topic và merge guard
 
-> 25/11/2026. Plan: [docs/v0.7.0-plan.md](../../../../docs/v0.7.0-plan.md) mục 3.9. Ca gốc: [docs/investigations/2026-11-25-ecco-laos-trend.md](../../../../docs/investigations/2026-11-25-ecco-laos-trend.md).
+> 25/11/2026. Plan: docs/v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.9. Ca gốc: [docs/investigations/2026-11-25-ecco-laos-trend.md](../../../../docs/investigations/2026-11-25-ecco-laos-trend.md).
 > Lệnh: `experiments/lab/lab.sh rematch --name match-v07-sticky --pipeline-series bt-66k-v07r3 --thresholds "" --min-overlaps 0.2 --join-overlaps none,0.5 --join-cos none,0.5 --sticky 0.2,0.3,0.5 --sticky-outliers yes,no --guards 10:0.1,20:0.2,30:0.3`
 > Phát lại trên các cụm đã lưu của series `bt-66k-v07r3` (59 run, 66k bài). Không gọi LLM; scope của topic mượn từ topic gốc theo từng bài (`borrowed_scopes`). Không ghi gì vào MongoDB.
 

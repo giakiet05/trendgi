@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -92,6 +93,9 @@ class StoredTrend:
         created_at: Opening time (UTC).
         created_by_run_id: Run that opened it.
         title: Display title, for the report only.
+        status: Current or final lifecycle status, or None when not loaded.
+        wave: Wave count reached by the trend, or None when not loaded.
+        ended_at: End timestamp in UTC, or None while open or not loaded.
     """
 
     trend_id: str
@@ -99,6 +103,9 @@ class StoredTrend:
     created_at: datetime
     created_by_run_id: str | None
     title: str | None = None
+    status: str | None = None
+    wave: int | None = None
+    ended_at: datetime | None = None
 
 
 def parse_labels(rows: Sequence[Mapping]) -> dict[str, TrendLabel]:
@@ -127,20 +134,86 @@ def parse_labels(rows: Sequence[Mapping]) -> dict[str, TrendLabel]:
     return labels
 
 
-def load_expectations(path: Path) -> dict:
-    """Read and validate `expectations.json`.
+VALID_TIERS = frozenset({"core", "micro"})
+VALID_DOMAINS = frozenset({"NEWS", "DRAMA", "ECONOMY", "TECH", "ENTERTAINMENT", "SPORTS", "LIFESTYLE", "OTHER"})
+VALID_SCOPES = frozenset({"EVENT", "GENERAL", "NOISE"})
+
+
+def _normalize_benchmark_v21(raw: Mapping) -> dict:
+    """Normalize a unified `benchmark.json` (schema 2.1+) into the scorer's table structure.
 
     Args:
-        path: Path to the expectation table.
+        raw: Parsed JSON payload of `benchmark.json`.
 
     Returns:
-        Parsed table.
+        Normalized expectation table containing `trends`, `x_points`, `y_false_positives`,
+        `known_extra_events`, `negative_controls`, and `meta`.
 
     Raises:
-        ValueError: The table does not cover exactly the 14 trend labels or misses a field.
+        ValueError: Required sections or domain/scope values are missing or invalid.
     """
 
-    table = json.loads(path.read_text(encoding="utf-8"))
+    events = raw.get("events")
+    if not isinstance(events, Mapping):
+        raise ValueError("benchmark.json lacks an 'events' mapping")
+    thresholds = raw.get("thresholds") or {}
+    if "x_points" not in thresholds or "y_false_positives" not in thresholds:
+        raise ValueError("benchmark.json lacks thresholds.x_points or thresholds.y_false_positives")
+    trends: dict[str, dict] = {}
+    for name, entry in events.items():
+        clustering = entry.get("clustering") or {}
+        det = entry.get("detection") or {}
+        topic_analysis = entry.get("topic_analysis") or {}
+        if topic_analysis:
+            if topic_analysis.get("scope") not in VALID_SCOPES:
+                raise ValueError(f"event {name} has invalid topic_analysis.scope {topic_analysis.get('scope')!r}")
+            if topic_analysis.get("domain") not in VALID_DOMAINS:
+                raise ValueError(f"event {name} has invalid topic_analysis.domain {topic_analysis.get('domain')!r}")
+        trends[name] = {
+            "tier": entry.get("tier", "core"),
+            "required": entry.get("required", entry.get("tier", "core") == "core"),
+            "coverage_min": clustering["coverage_min"],
+            "purity_min": clustering["purity_min"],
+            "fragments_max": clustering["fragments_max"],
+            "detection": det.get("rule"),
+            "onset": det.get("onset"),
+            "lifecycle": entry.get("lifecycle"),
+            "topic_analysis": topic_analysis,
+            "trend_analysis": entry.get("trend_analysis") or {},
+        }
+    extras = list(raw.get("known_extra_events") or ())
+    for item in extras:
+        if not item.get("id") or not item.get("title_patterns"):
+            raise ValueError(f"known_extra_events entry is incomplete: {item!r}")
+    return {
+        "schema_version": raw.get("schema_version", "2.1"),
+        "meta": raw.get("meta") or {},
+        "x_points": thresholds["x_points"],
+        "y_false_positives": thresholds["y_false_positives"],
+        "trends": trends,
+        "known_extra_events": extras,
+        "negative_controls": list(raw.get("negative_controls") or ()),
+    }
+
+
+def load_expectations(path: Path) -> dict:
+    """Read and validate `benchmark.json` (v2.1+) or legacy `expectations.json` (v1/v2.0).
+
+    Args:
+        path: Path to a JSON file or a label-set directory (prefers `benchmark.json` over `expectations.json`).
+
+    Returns:
+        Normalized expectation table.
+
+    Raises:
+        ValueError: The table does not cover exactly the 14 trend labels or has invalid fields.
+    """
+
+    if path.is_dir():
+        benchmark_file = path / "benchmark.json"
+        path = benchmark_file if benchmark_file.exists() else path / "expectations.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    table = _normalize_benchmark_v21(raw) if "events" in raw else raw
     trends = table.get("trends", {})
     if set(trends) != set(TREND_LABELS):
         missing, extra = set(TREND_LABELS) - set(trends), set(trends) - set(TREND_LABELS)
@@ -149,10 +222,52 @@ def load_expectations(path: Path) -> dict:
         for field in ("coverage_min", "purity_min", "fragments_max", "detection", "onset"):
             if field not in entry:
                 raise ValueError(f"expectation {name} lacks {field}")
+        if "tier" in entry and entry["tier"] not in VALID_TIERS:
+            raise ValueError(f"expectation {name} has invalid tier {entry['tier']!r}")
+        lifecycle = entry.get("lifecycle")
+        if lifecycle is not None:
+            waves = lifecycle.get("expected_waves")
+            if waves is not None and (not isinstance(waves, list) or len(waves) != 2 or waves[0] > waves[1]):
+                raise ValueError(f"expectation {name} has invalid lifecycle.expected_waves {waves!r}")
     for field in ("x_points", "y_false_positives"):
         if field not in table:
             raise ValueError(f"expectations lack {field}")
     return table
+
+
+def load_known_extra_events(path: Path | None) -> list[dict]:
+    """Read `known_extra_events.json` when present; return an empty list if absent.
+
+    Args:
+        path: Optional path to the known extra events file.
+
+    Returns:
+        Validated list of extra event descriptors (`id`, `title`, `title_patterns`).
+
+    Raises:
+        ValueError: The file exists but an event entry is missing `id` or `title_patterns`.
+    """
+
+    if path is None or not path.exists():
+        return []
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    events = payload.get("events", [])
+    for entry in events:
+        if not entry.get("id") or not entry.get("title_patterns"):
+            raise ValueError(f"known extra event entry is incomplete: {entry!r}")
+    return list(events)
+
+
+def _match_title_patterns(title: str | None, entries: Sequence[Mapping]) -> str | None:
+    """Return the first entry ID whose regex `title_patterns` match `title` (case-insensitive)."""
+
+    if not title:
+        return None
+    for entry in entries:
+        for pattern in entry.get("title_patterns") or ():
+            if re.search(pattern, title, flags=re.IGNORECASE):
+                return str(entry["id"])
+    return None
 
 
 def onset_from_labels(labels: Mapping[str, TrendLabel], label: str) -> datetime | None:
@@ -288,10 +403,10 @@ def check_expectations(entry: Mapping, expectation: Mapping, *, detection_measur
     """Compare one label's scores with its expectation row.
 
     Args:
-        entry: One value of `label_scores`, plus a `detection` section.
+        entry: One value of `label_scores`, plus `detection` and optional `lifecycle` sections.
         expectation: Row of `expectations.json`.
         detection_measured: False when no trends were read (lab runs without a namespace); detection
-            checks then report `met: None` and leave the denominator.
+            and lifecycle checks then report `met: None` and leave the denominator.
 
     Returns:
         Checks with name, target, value and met (True, False, or None when not measured).
@@ -306,32 +421,64 @@ def check_expectations(entry: Mapping, expectation: Mapping, *, detection_measur
          "met": entry["main_topic"] is not None and entry["fragments"] <= expectation["fragments_max"]},
     ]
     rule = expectation["detection"]
-    if rule is None:
-        return checks
-    found = entry["detection"]
-    if "max_delay_hours" in rule:
-        target = f"delay <= {rule['max_delay_hours']}h"
-        met = found["detected"] and found["delay_hours"] is not None and found["delay_hours"] <= rule["max_delay_hours"]
-    else:
-        target = f"opened before {rule['before']}"
-        met = found["detected"] and parse_iso_utc(found["opened_at"]) <= parse_iso_utc(rule["before"])
-    checks.append({"check": "detection", "target": target, "value": found["delay_hours"] if found["detected"] else None,
-                   "met": bool(met) if detection_measured else None})
+    if rule is not None:
+        found = entry["detection"]
+        if "max_delay_hours" in rule:
+            target = f"delay <= {rule['max_delay_hours']}h"
+            met = found["detected"] and found["delay_hours"] is not None and found["delay_hours"] <= rule["max_delay_hours"]
+        else:
+            target = f"opened before {rule['before']}"
+            met = found["detected"] and parse_iso_utc(found["opened_at"]) <= parse_iso_utc(rule["before"])
+        checks.append({"check": "detection", "target": target, "value": found["delay_hours"] if found["detected"] else None,
+                       "met": bool(met) if detection_measured else None})
+    lifecycle_rule = expectation.get("lifecycle")
+    if lifecycle_rule is not None:
+        lc = entry.get("lifecycle") or {}
+        max_dups = lifecycle_rule.get("max_duplicate_trends")
+        if max_dups is not None:
+            trend_count = lc.get("trend_count", 0)
+            checks.append({"check": "duplicate_trends", "target": f"<= {max_dups}", "value": trend_count,
+                           "met": (trend_count <= max_dups) if detection_measured else None})
+        wave_bounds = lifecycle_rule.get("expected_waves")
+        max_wave = lc.get("max_wave")
+        if wave_bounds is not None and max_wave is not None:
+            lo, hi = wave_bounds
+            checks.append({"check": "waves", "target": f"{lo}..{hi}", "value": max_wave,
+                           "met": (lo <= max_wave <= hi) if detection_measured else None})
     return checks
 
 
-def trend_profiles(trends: Sequence[StoredTrend], labels: Mapping[str, TrendLabel], runs: Sequence[RunResult]) -> list[dict]:
+def lifecycle_summary(profiles: Sequence[Mapping], label: str) -> dict:
+    """Summarize stored trend count, waves and final statuses tracking one label.
+
+    Args:
+        profiles: Output of `trend_profiles`.
+        label: Trend label.
+
+    Returns:
+        `trend_count`, `max_wave` (None if wave metadata was not stored), and `statuses`.
+    """
+
+    tracking = [profile for profile in profiles if profile["tracked_label"] == label]
+    waves = [profile["wave"] for profile in tracking if profile.get("wave") is not None]
+    statuses = [profile["status"] for profile in tracking if profile.get("status") is not None]
+    return {"trend_count": len(tracking), "max_wave": max(waves) if waves else None, "statuses": statuses}
+
+
+def trend_profiles(trends: Sequence[StoredTrend], labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], *,
+                   extra_events: Sequence[Mapping] = (), negative_controls: Sequence[Mapping] = ()) -> list[dict]:
     """Describe the labeled make-up of every stored trend's topic in its opening run.
 
     Args:
         trends: Stored trends of the series namespace.
         labels: Parsed labels.
         runs: Runs of the series.
+        extra_events: Optional known valid micro-events (`known_extra_events.json`) excluded from false positives.
+        negative_controls: Optional GENERAL container patterns (`expectations.json`) flagged on match.
 
     Returns:
-        Per trend: labeled documents, majority label, noise share, tracked label and its share, and the
-        false-positive flag (no tracked label; None when the opening run is not in the series or the topic
-        holds no labeled document).
+        Per trend: labeled documents, majority label, noise share, tracked label and its share,
+        optional extra-event/negative-control matches, lifecycle metadata, and false-positive flag.
     """
 
     by_run = {run.run_id: run for run in runs}
@@ -345,10 +492,20 @@ def trend_profiles(trends: Sequence[StoredTrend], labels: Mapping[str, TrendLabe
         noise_share = round(counts[NOISE_LABEL] / len(members), 4) if members else None
         majority = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0][0] if counts else None
         tracked, tracked_share = tracked_label(counts, Counter(row.label for row in present))
-        profiles.append({"trend_id": trend.trend_id, "topic_id": trend.topic_id, "opened_at": format_iso_utc(trend.created_at),
-                         "title": trend.title, "labeled": len(members), "majority": majority, "noise_share": noise_share,
-                         "tracked_label": tracked, "tracked_share": tracked_share,
-                         "false_positive": None if not members else tracked is None})
+        extra_id = _match_title_patterns(trend.title, extra_events) if tracked is None else None
+        neg_id = _match_title_patterns(trend.title, negative_controls) if tracked is None and extra_id is None else None
+        is_fp = None if not members else (tracked is None and extra_id is None)
+        profile = {"trend_id": trend.trend_id, "topic_id": trend.topic_id, "opened_at": format_iso_utc(trend.created_at),
+                   "title": trend.title, "labeled": len(members), "majority": majority, "noise_share": noise_share,
+                   "tracked_label": tracked, "tracked_share": tracked_share, "extra_event": extra_id,
+                   "negative_control": neg_id, "false_positive": is_fp}
+        if trend.status is not None:
+            profile["status"] = trend.status
+        if trend.wave is not None:
+            profile["wave"] = trend.wave
+        if trend.ended_at is not None:
+            profile["ended_at"] = format_iso_utc(trend.ended_at)
+        profiles.append(profile)
     return profiles
 
 
@@ -378,7 +535,7 @@ def run_summary(run: RunResult, labels: Mapping[str, TrendLabel]) -> dict:
 
 
 def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], trends: Sequence[StoredTrend] | None,
-                 expectations: Mapping) -> dict:
+                 expectations: Mapping, *, extra_events: Sequence[Mapping] = ()) -> dict:
     """Score a series of runs against the trend labels and the expectation table.
 
     Args:
@@ -386,34 +543,54 @@ def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], tr
         runs: Runs of the series, any order.
         trends: Stored trends of the series namespace, or None when detection cannot be measured.
         expectations: Output of `load_expectations`.
+        extra_events: Optional list from `load_known_extra_events` (excluded from false positives).
 
     Returns:
-        Report with per-label scores and checks, the global share of expectations met, false
-        positives, pooled ARI/NMI on trend documents and per-run summaries.
+        Report with per-label scores and checks, core expectations met, optional micro-events summary,
+        false positives, negative-control violations, pooled ARI/NMI on trend documents and per-run summaries.
     """
 
     runs = sorted(runs, key=lambda run: run.evaluated_at)
     measured = trends is not None
     stored = list(trends or [])
+    effective_extras = tuple(extra_events) if extra_events else tuple(expectations.get("known_extra_events") or ())
+    negative_controls = expectations.get("negative_controls") or ()
     onsets = resolve_onsets(expectations, labels)
     documents = pooled_documents(labels, runs)
     per_label = label_scores(documents)
-    profiles = trend_profiles(stored, labels, runs) if measured else []
-    met_total, checked_total = 0, 0
+    profiles = trend_profiles(stored, labels, runs, extra_events=effective_extras, negative_controls=negative_controls) if measured else []
+    met_total, checked_total, core_labels_total, core_all_met = 0, 0, 0, 0
+    micro_labeled_names: list[str] = []
+    micro_labeled_detected: list[str] = []
     for name, entry in per_label.items():
+        exp = expectations["trends"][name]
+        tier = exp.get("tier", "core")
+        entry["tier"] = tier
         entry["onset"] = format_iso_utc(onsets[name])
         entry["detection"] = detection(profiles, name, onsets[name])
-        entry["checks"] = check_expectations(entry, expectations["trends"][name], detection_measured=measured)
+        entry["lifecycle"] = lifecycle_summary(profiles, name)
+        entry["checks"] = check_expectations(entry, exp, detection_measured=measured)
         judged = [check for check in entry["checks"] if check["met"] is not None]
         entry["met"] = sum(check["met"] for check in judged)
         entry["checked"] = len(judged)
         entry["all_met"] = entry["met"] == entry["checked"]
-        met_total += entry["met"]
-        checked_total += entry["checked"]
+        if tier == "core":
+            core_labels_total += 1
+            met_total += entry["met"]
+            checked_total += entry["checked"]
+            if entry["all_met"]:
+                core_all_met += 1
+        else:
+            micro_labeled_names.append(name)
+            if entry["detection"]["detected"]:
+                micro_labeled_detected.append(name)
     scored = [document for document in documents if document.is_target]
     truth = [document.label for document in scored]
     predicted = [document.cluster or OUTLIER for document in scored]
     unsure = sum(row.unsure for row in labels.values())
+    extra_detected = sorted({profile["extra_event"] for profile in profiles if profile.get("extra_event")})
+    neg_violations = sorted({profile["negative_control"] for profile in profiles if profile.get("negative_control")})
+    extra_fp_excluded = sum(profile.get("extra_event") is not None for profile in profiles) if measured else None
     return {
         "runs": len(runs),
         "first_evaluated_at": format_iso_utc(runs[0].evaluated_at) if runs else None,
@@ -424,10 +601,19 @@ def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], tr
         "detection_measured": measured,
         "expectations_met": {"met": met_total, "checked": checked_total,
                              "percent": round(100 * met_total / checked_total, 2) if checked_total else None,
-                             "labels_all_met": sum(entry["all_met"] for entry in per_label.values())},
+                             "labels_all_met": core_all_met,
+                             "labels_scored": core_labels_total},
+        "micro_events": {"labeled_detected": sorted(micro_labeled_detected),
+                         "labeled_total": len(micro_labeled_names),
+                         "extra_detected": extra_detected,
+                         "extra_total": len(effective_extras),
+                         "total_detected": len(micro_labeled_detected) + len(extra_detected),
+                         "total_known": len(micro_labeled_names) + len(effective_extras)},
         "false_positives": {"count": sum(profile["false_positive"] is True for profile in profiles) if measured else None,
+                            "extra_valid_events": extra_fp_excluded,
                             "unknown": sum(profile["false_positive"] is None for profile in profiles) if measured else None,
                             "trends": len(profiles) if measured else None},
+        "negative_control_violations": neg_violations if measured else None,
         "partition": {"pairs": len(scored), "ari": round(adjusted_rand_index(truth, predicted), 4) if scored else None,
                       "nmi": round(normalized_mutual_information(truth, predicted), 4) if scored else None},
         "trends_by_label": per_label,
@@ -499,7 +685,8 @@ def compare(baseline: Mapping, candidate: Mapping) -> dict:
     before, after = baseline["expectations_met"]["percent"], candidate["expectations_met"]["percent"]
     gain = round(after - before, 2) if before is not None and after is not None else None
     regressed = sorted(name for name, entry in baseline["trends_by_label"].items()
-                       if entry["all_met"] and not candidate["trends_by_label"][name]["all_met"])
+                       if entry.get("tier", "core") == "core"
+                       and entry["all_met"] and not candidate["trends_by_label"][name]["all_met"])
     fp_before, fp_after = baseline["false_positives"]["count"], candidate["false_positives"]["count"]
     fp_increase = fp_after - fp_before if fp_before is not None and fp_after is not None else None
     return {"points_gained": gain, "x_points": x, "regressed_labels": regressed, "false_positive_increase": fp_increase,
@@ -519,21 +706,31 @@ def format_table(report: Mapping) -> str:
 
     lines = [f"series {report.get('name', '-')}  runs={report['runs']}  {report['first_evaluated_at']} .. {report['last_evaluated_at']}  "
              f"pairs={report['pairs']}  unsure dropped={report['labels']['unsure_dropped']}"]
-    lines.append(f"{'label':<20}{'pairs':>7}{'cover':>8}{'purity':>8}{'frags':>6}{'delay h':>9}  {'met':>5}  main topic")
+    lines.append(f"{'label':<20}{'tier':<6}{'pairs':>7}{'cover':>8}{'purity':>8}{'frags':>6}{'delay h':>9}  {'met':>5}  main topic")
     for name, entry in report["trends_by_label"].items():
+        tier = entry.get("tier", "core")
         cells = [f"{entry[key]:.3f}" if entry[key] is not None else "-" for key in ("coverage", "purity")]
         found = entry["detection"]
         delay = "-" if not found["detected"] else (f"{found['delay_hours']:.1f}" if found["delay_hours"] is not None else "yes")
         failed = [check["check"] for check in entry["checks"] if check["met"] is False]
-        lines.append(f"{name:<20}{entry['pairs']:>7}{cells[0]:>8}{cells[1]:>8}{entry['fragments']:>6}{delay:>9}  "
+        lines.append(f"{name:<20}{tier:<6}{entry['pairs']:>7}{cells[0]:>8}{cells[1]:>8}{entry['fragments']:>6}{delay:>9}  "
                      f"{entry['met']}/{entry['checked']:<3}  {(entry['main_topic'] or '-')[:8]}"
                      + (f"  missed: {', '.join(failed)}" if failed else ""))
     met = report["expectations_met"]
-    lines.append(f"expectations met: {met['met']}/{met['checked']} = {met['percent']}%  labels fully met: {met['labels_all_met']}/{len(TREND_LABELS)}"
+    scored_labels = met.get("labels_scored", len(TREND_LABELS))
+    lines.append(f"expectations met: {met['met']}/{met['checked']} = {met['percent']}%  labels fully met: {met['labels_all_met']}/{scored_labels}"
                  + ("" if report["detection_measured"] else "  (detection not measured: no trend namespace)"))
+    micro = report.get("micro_events")
+    if micro and micro.get("total_known"):
+        lines.append(f"micro events detected: {micro['total_detected']}/{micro['total_known']} "
+                     f"(labeled {len(micro['labeled_detected'])}/{micro['labeled_total']}, "
+                     f"extra {len(micro['extra_detected'])}/{micro['extra_total']})")
     fp = report["false_positives"]
     if report["detection_measured"]:
-        lines.append(f"false positives: {fp['count']} of {fp['trends']} stored trends (unknown {fp['unknown']})")
+        extra_note = f", extra valid {fp['extra_valid_events']}" if fp.get("extra_valid_events") else ""
+        lines.append(f"false positives: {fp['count']} of {fp['trends']} stored trends (unknown {fp['unknown']}{extra_note})")
+        if report.get("negative_control_violations"):
+            lines.append(f"negative control violations: {', '.join(report['negative_control_violations'])}")
     lines.append(f"partition on {report['partition']['pairs']} trend pairs: ARI={report['partition']['ari']} NMI={report['partition']['nmi']}")
     return "\n".join(lines)
 

@@ -151,7 +151,10 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 			Mode: cfg.LifecycleV2.Mode, DipRatio: cfg.LifecycleV2.DipRatio, RiseRatio: cfg.LifecycleV2.RiseRatio,
 			EndFactor: cfg.LifecycleV2.EndFactor, EndPeakFraction: cfg.LifecycleV2.EndPeakFraction,
 			EndConfirmRuns: cfg.LifecycleV2.EndConfirmRuns,
-			CandidateMaxHours: cfg.LifecycleV2.CandidateMaxHours, ReviveDays: cfg.LifecycleV2.ReviveDays},
+			CandidateMaxHours: cfg.LifecycleV2.CandidateMaxHours, ReviveDays: cfg.LifecycleV2.ReviveDays,
+			ShareEMAAlpha: cfg.LifecycleV2.ShareEMAAlpha, MinActiveDwellHours: cfg.LifecycleV2.MinActiveDwellHours,
+			MinFallingHours: cfg.LifecycleV2.MinFallingHours, WaveCooldownHours: cfg.LifecycleV2.WaveCooldownHours,
+			WaveMinPeakFraction: cfg.LifecycleV2.WaveMinPeakFraction},
 		Detection: &model.DetectionParameters{ZThreshold: cfg.Detection.ZThreshold, MinItems: cfg.Detection.MinItems,
 			MinChannels: cfg.Detection.MinChannels, BaselineDays: cfg.Detection.BaselineDays,
 			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode,
@@ -159,7 +162,10 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 			GeneralEndAnalyses: cfg.Detection.GeneralEndAnalyses, ContainerRule: cfg.Detection.ContainerRule,
 			ContainerMinProbability: cfg.Detection.ContainerMinProbability, ContainerMinStreak: cfg.Detection.ContainerMinStreak,
 			SustainedEventMinItems24h: cfg.Detection.SustainedEventMinItems24h,
-			SustainedEventMinChannels24h: cfg.Detection.SustainedEventMinChannels24h},
+			SustainedEventMinChannels24h: cfg.Detection.SustainedEventMinChannels24h,
+			SingleSourceDominance: cfg.Detection.SingleSourceDominance,
+			SingleSourceMinChannels: cfg.Detection.SingleSourceMinChannels,
+			SingleSourceZBonus: cfg.Detection.SingleSourceZBonus},
 	}
 }
 
