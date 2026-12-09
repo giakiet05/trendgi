@@ -5,7 +5,8 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from trend_processor.processing.detection import detect_windows
+from trend_processor.preprocessing.selection import clamp_published_at
+from trend_processor.processing.detection import detect, detect_windows
 from trend_processor.processing.lifecycle import (
     LifecycleState,
     effective_end_level,
@@ -150,6 +151,81 @@ class TransitionTests(unittest.TestCase):
             next_trend_state(state, 0.5, at(30), PARAMS)
 
 
+class AntiGreedyAndWaveHysteresisTests(unittest.TestCase):
+    """Plan v0.9.14 Phase 1: EMA smoothing, dwell time, grace period and wave hysteresis."""
+
+    def _params(self, **overrides: object) -> LifecycleParameters:
+        """Build v2 lifecycle parameters with optional anti-greedy overrides."""
+
+        base = dict(min_items_enough_data=10, min_channels_spread=3, change_ratio=1.5, stable_observations=3,
+                    falling_windows_to_end=2, mode="v2")
+        base.update(overrides)
+        return LifecycleParameters(**base)
+
+    def test_min_active_dwell_holds_stable_before_falling(self) -> None:
+        """A sudden dip right after rising stays STABLE until min_active_dwell_hours elapses."""
+
+        params = self._params(min_active_dwell_hours=12)
+        s0 = open_trend(T0, 0.05, 0.0)
+        s1, _ = next_trend_state(s0, 0.20, at(6), params)
+        self.assertEqual(s1.status, "RISING")
+        # 6h after RISING (< 12h dwell): drops below dip_ratio * 0.20 = 0.134, held as STABLE.
+        s2, reasons2 = next_trend_state(s1, 0.10, at(12), params)
+        self.assertEqual(s2.status, "STABLE")
+        self.assertEqual(reasons2, ["DWELL_HOLDING"])
+        # 12h after RISING (>= 12h dwell): now transitions cleanly to FALLING.
+        s3, reasons3 = next_trend_state(s2, 0.10, at(18), params)
+        self.assertEqual(s3.status, "FALLING")
+        self.assertEqual(reasons3, ["ACTIVITY_FALLING"])
+
+    def test_min_falling_hours_grace_period_delays_ended(self) -> None:
+        """Even after end_confirm_runs below end_level, FALLING holds through min_falling_hours grace period."""
+
+        params = self._params(end_confirm_runs=2, min_falling_hours=24)
+        s = open_trend(T0, 0.05, 0.0)
+        s, _ = next_trend_state(s, 0.20, at(6), params)   # RISING
+        s, _ = next_trend_state(s, 0.10, at(12), params)  # FALLING (falling_since = at(12))
+        s, r1 = next_trend_state(s, 0.0, at(18), params)  # 6h falling, streak 1
+        self.assertEqual((s.status, r1), ("FALLING", ["BELOW_END_LEVEL_CONFIRMING"]))
+        s, r2 = next_trend_state(s, 0.0, at(24), params)  # 12h falling, streak 2 < 24h grace
+        self.assertEqual((s.status, r2), ("FALLING", ["GRACE_PERIOD_HOLDING"]))
+        s, r3 = next_trend_state(s, 0.0, at(30), params)  # 18h falling, streak 3 < 24h grace
+        self.assertEqual((s.status, r3), ("FALLING", ["GRACE_PERIOD_HOLDING"]))
+        s, r4 = next_trend_state(s, 0.0, at(36), params)  # 24h falling >= 24h grace -> ENDED
+        self.assertEqual((s.status, r4), ("ENDED", ["BACK_TO_PRE_TREND_LEVEL"]))
+
+    def test_wave_cooldown_and_min_peak_fraction_block_spam_waves(self) -> None:
+        """Small or premature rebounds do not increment wave; genuine later surges do."""
+
+        params = self._params(wave_cooldown_hours=24, wave_min_peak_fraction=0.35)
+        s = open_trend(T0, 0.05, 0.0)
+        s, _ = next_trend_state(s, 0.20, at(6), params)   # peak = 0.20 at at(6)
+        s, _ = next_trend_state(s, 0.05, at(12), params)  # FALLING, dip = 0.05
+        # Rebound to 0.09 at at(18) (only 12h since peak < 24h cooldown): blocked.
+        s, _ = next_trend_state(s, 0.09, at(18), params)
+        self.assertEqual((s.status, s.wave), ("FALLING", 1))
+        # Rebound to 0.06 at at(36) (30h since peak, >= 1.5x dip=0.04, but 0.06 < 0.35*0.20=0.07): blocked.
+        s, _ = next_trend_state(s, 0.04, at(24), params)
+        s, _ = next_trend_state(s, 0.06, at(36), params)
+        self.assertEqual((s.status, s.wave), ("FALLING", 1))
+        # Genuine wave 2 at at(42): 36h since peak and 0.10 >= 0.07 and >= 1.5 * 0.04 -> REVIVED!
+        s, reasons = next_trend_state(s, 0.10, at(42), params)
+        self.assertEqual((s.status, s.wave), ("RISING", 2))
+        self.assertIn("REVIVED", reasons)
+
+    def test_ema_smoothing_dampens_single_run_noise(self) -> None:
+        """With share_ema_alpha < 1, a single shallow dip is smoothed and avoids premature FALLING."""
+
+        params = self._params(share_ema_alpha=0.5)
+        s = open_trend(T0, 0.20, 0.0)
+        s, _ = next_trend_state(s, 0.22, at(6), params)   # smoothed = 0.21, peak = 0.21, dip_thresh = 0.1407
+        # Raw share dips to 0.12 (would trigger FALLING without EMA), but smoothed = 0.5*0.12 + 0.5*0.21 = 0.165 > 0.1407.
+        s, _ = next_trend_state(s, 0.12, at(12), params)
+        self.assertEqual(s.status, "STABLE")
+        self.assertAlmostEqual(s.smoothed_share, 0.165)
+        self.assertEqual(LifecycleState.from_document(s.to_document()), s)
+
+
 class SustainedEventDetectionTests(unittest.TestCase):
     """Sustained-event gate for large multi-day EVENT topics with self-poisoned baselines."""
 
@@ -186,6 +262,53 @@ class SustainedEventDetectionTests(unittest.TestCase):
         flagged = detect_windows(self._members(60, 15), evaluated_at=T0, trend_window_hours=6, params=params,
                                  totals=totals, flagged=True, scope="EVENT")
         self.assertEqual(flagged.decision, "FALSE")
+
+
+class CrossPlatformAndTimestampTests(unittest.TestCase):
+    """Plan v0.9.14 Phase 2: soft cross-platform source gate and future published_at clamping."""
+
+    def test_single_source_requires_higher_channels_and_z(self) -> None:
+        """A single-platform topic with 4 channels and z~7 is blocked; multi-platform or strong single-source opens."""
+
+        params = DetectionParameters(z_threshold=6.0, min_items=10, min_channels=3,
+                                     single_source_min_channels=6, single_source_z_bonus=2.0)
+        totals = [200, 200, 200, 200]
+        # 12 posts across 4 channels on news only -> expected ~1, z ~ 7.77 (< 8.0), channels 4 (< 6) -> FALSE.
+        weak_single = [Member(published_at=T0 - timedelta(minutes=10 * (i + 1)), source="news",
+                              channel=f"ch-{i % 4}") for i in range(12)]
+        res_weak = detect(weak_single, evaluated_at=T0, window_hours=6, params=params, totals=totals)
+        self.assertEqual(res_weak.decision, "FALSE")
+        self.assertEqual(res_weak.sources_count, 1)
+        self.assertEqual(res_weak.dominant_source_share, 1.0)
+        self.assertEqual(res_weak.gates["channels"], "FALSE")
+
+        # Same 12 posts & 4 channels split across 2 platforms (news + tiktok) -> opens cleanly!
+        multi = [Member(published_at=T0 - timedelta(minutes=10 * (i + 1)),
+                        source="news" if i % 2 == 0 else "tiktok",
+                        channel=f"ch-{i % 4}") for i in range(12)]
+        res_multi = detect(multi, evaluated_at=T0, window_hours=6, params=params, totals=totals)
+        self.assertEqual(res_multi.decision, "TRUE")
+        self.assertEqual(res_multi.sources_count, 2)
+        self.assertEqual(res_multi.dominant_source_share, 0.5)
+
+        # Strong single-source (15 posts across 7 channels -> z > 10 >= 8.0 and channels 7 >= 6) -> opens!
+        strong_single = [Member(published_at=T0 - timedelta(minutes=10 * (i + 1)), source="news",
+                                channel=f"ch-{i % 7}") for i in range(15)]
+        res_strong = detect(strong_single, evaluated_at=T0, window_hours=6, params=params, totals=totals)
+        self.assertEqual(res_strong.decision, "TRUE")
+        self.assertEqual(res_strong.sources_count, 1)
+
+    def test_clamp_published_at_handles_future_timestamps(self) -> None:
+        """Timestamps beyond collected_at + 15min are clamped; normal or slight skew timestamps pass through."""
+
+        collected = datetime(2026, 12, 9, 6, 0, tzinfo=timezone.utc)
+        normal = collected - timedelta(hours=2)
+        slight_skew = collected + timedelta(minutes=10)
+        future_rss = collected + timedelta(days=5)
+        self.assertEqual(clamp_published_at(normal, collected), normal)
+        self.assertEqual(clamp_published_at(slight_skew, collected), slight_skew)
+        self.assertEqual(clamp_published_at(future_rss, collected, source="news", url="https://example.com"), collected)
+        self.assertIsNone(clamp_published_at(None, collected))
 
 
 class ShareTests(unittest.TestCase):

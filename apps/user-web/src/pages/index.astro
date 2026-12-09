@@ -1,13 +1,12 @@
 ---
 /**
- * Home / Overview: in-page domain filter, crisp KPI summary, TrendScore Leaderboard,
- * hot topic cards, and today's platform distribution.
+ * Home / Overview: in-page domain filter, crisp KPI summary, tiered ranking leaderboard,
+ * hot topic cards, and explore CTA at the bottom of the page.
  */
 import Base from '../layouts/Base.astro';
 import TopicCard from '../components/TopicCard.astro';
-import SourceShares from '../components/SourceShares.astro';
 import ErrorState from '../components/ErrorState.astro';
-import type { Ranking, SourceStats } from '../lib/api.ts';
+import type { Ranking } from '../lib/api.ts';
 import { topicPath } from '../lib/routes.ts';
 import { homeJsonLd } from '../lib/seo.ts';
 import { api, domainsEnabled, log, readDevNamespace, siteOrigin } from '../lib/server.ts';
@@ -17,9 +16,9 @@ const namespace = readDevNamespace(Astro.cookies);
 const requestedSlug = Astro.url.searchParams.get('linh-vuc') ?? '';
 const activeDomain = domainsEnabled ? domains.find(d => d.slug === requestedSlug) ?? null : null;
 
-let ranking: Ranking | null = null, stats: SourceStats | null = null;
+let ranking: Ranking | null = null;
 try {
-  [ranking, stats] = await Promise.all([api.hotRanking(null, null, namespace), api.todayStats(namespace)]);
+  ranking = await api.hotRanking(null, null, namespace);
 } catch (error) {
   log('error', 'home page data failed', { path: Astro.url.pathname, error: String(error) });
   Astro.response.status = 503;
@@ -85,14 +84,13 @@ const clientMetrics = allEntries.map(e => ({
     </div>
   )}
 
-  <div class="wrap layout">
-    <div class="main">
-      {leaderboard.length > 0 && (
-        <section class="card panel" id="leaderboard-section" hidden={visibleEntries.length === 0}>
-          <div class="section-head" style="margin:0 0 12px">
-            <h2 style="margin:0">Bảng xếp hạng</h2>
-            <span class="muted">Top 10 theo trạng thái & điểm tổng hợp</span>
-          </div>
+  <div class="wrap">
+    {leaderboard.length > 0 && (
+      <section class="card panel" id="leaderboard-section" hidden={visibleEntries.length === 0}>
+        <div class="section-head" style="margin:0 0 12px">
+          <h2 style="margin:0">Bảng xếp hạng</h2>
+          <span class="muted">Top 10 theo trạng thái, đa nền tảng & lượng bài</span>
+        </div>
           <div class="table-wrap">
             <table class="leaderboard-table">
               <thead>
@@ -101,15 +99,17 @@ const clientMetrics = allEntries.map(e => ({
                   <th>Chủ đề</th>
                   <th>Lĩnh vực</th>
                   <th>Trạng thái</th>
-                  <th class="num">Điểm</th>
+                  <th class="num">Nền tảng</th>
                   <th class="num">Tương tác</th>
-                  <th class="num">Bài viết</th>
+                  <th class="num">Bài viết 24h</th>
+                  <th class="num">Tổng bài viết</th>
                 </tr>
               </thead>
               <tbody id="leaderboard-body">
                 {leaderboard.map((item, idx) => {
                   const dom = domainName(item.domain);
                   const eng = item.engagement;
+                  const activePlatforms = Object.values(item.sources ?? {}).filter(v => v > 0).length;
                   const match = !activeDomain || item.domain === activeDomain.code;
                   const visibleIndex = match ? leaderboard.slice(0, idx + 1).filter(x => !activeDomain || x.domain === activeDomain.code).length : 0;
                   const hidden = !match || visibleIndex > 10;
@@ -118,7 +118,7 @@ const clientMetrics = allEntries.map(e => ({
                     <td class="lb-topic-cell"><a class="lb-title" href={topicPath(item)}>{item.name}</a></td>
                     <td class="lb-badge-cell">{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
                     <td class="lb-badge-cell">{item.trend ? <span class:list={['badge', statusTones[item.trend.status] ?? 'neutral']}>{statusLabels[item.trend.status] ?? item.trend.status}</span> : <span class="muted">—</span>}</td>
-                    <td class="num lb-stat-cell" data-label="Điểm"><strong>{item.score != null ? Math.round(item.score) : '—'}</strong></td>
+                    <td class="num lb-stat-cell" data-label="Nền tảng"><strong>{activePlatforms}/5</strong></td>
                     <td class="num lb-stat-cell" data-label="Tương tác">
                       {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
                         <span class="lb-eng">
@@ -127,7 +127,8 @@ const clientMetrics = allEntries.map(e => ({
                         </span>
                       ) : <span class="muted">—</span>}
                     </td>
-                    <td class="num lb-stat-cell" data-label="Bài viết">{formatCompact(item.items)}</td>
+                    <td class="num lb-stat-cell" data-label="Bài viết 24h">{item.items_24h != null ? <strong>{formatCompact(item.items_24h)}</strong> : <span class="muted">—</span>}</td>
+                    <td class="num lb-stat-cell" data-label="Tổng bài viết">{formatCompact(item.items)}</td>
                   </tr>;
                 })}
               </tbody>
@@ -160,19 +161,14 @@ const clientMetrics = allEntries.map(e => ({
             <button type="button" class="button" id="domain-empty-reset">Xem tất cả lĩnh vực</button>
           </div>
         </>}
-    </div>
-    <aside class="side">
-      <section class="card panel">
-        <h2>Hôm nay theo nền tảng</h2>
-        {stats ? <SourceShares counts={stats.sources}/> : <p class="muted">Chưa có số liệu.</p>}
-        <p class="note">Số bài hệ thống thu thập trong ngày theo từng nền tảng.</p>
-      </section>
-      <section class="card panel">
-        <h2>Tra cứu toàn bộ xu hướng</h2>
-        <p class="muted" style="margin:0 0 12px">Lọc theo trạng thái, lĩnh vực, sắc thái, rủi ro hoặc tìm lại các chủ đề trước đây.</p>
-        <a class="button" href="/luu-tru">Mở trang Khám phá</a>
-      </section>
-    </aside>
+
+    <section class="card panel" style="margin-top:24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+      <div>
+        <h2 style="margin:0 0 4px">Tra cứu toàn bộ xu hướng</h2>
+        <p class="muted" style="margin:0">Lọc theo trạng thái, lĩnh vực, sắc thái, rủi ro hoặc tìm lại các chủ đề trước đây.</p>
+      </div>
+      <a class="button" href="/luu-tru">Mở trang Khám phá</a>
+    </section>
   </div>
 
   {domainsEnabled && (

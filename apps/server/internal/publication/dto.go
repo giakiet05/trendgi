@@ -136,6 +136,7 @@ type PublicTopicCard struct {
 	PreviousRank *int              `json:"previous_rank"`
 	Pinned       bool              `json:"pinned"`
 	Items        int64             `json:"items"`
+	Items24h     *int64            `json:"items_24h"`
 	Score        *float64          `json:"score"`
 	Sentiment    *string           `json:"sentiment"`
 	Risk         *string           `json:"risk"`

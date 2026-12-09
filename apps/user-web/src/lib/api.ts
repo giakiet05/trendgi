@@ -99,7 +99,7 @@ export interface PublicTimelineStep {
 /** One topic in a ranking or list. */
 export interface TopicCard {
   short_id: string; slug: string; name: string; domain: string | null; rank: number | null; previous_rank: number | null;
-  pinned: boolean; items: number; score?: number | null; sentiment?: string | null; risk?: string | null;
+  pinned: boolean; items: number; items_24h?: number | null; score?: number | null; sentiment?: string | null; risk?: string | null;
   sources: Record<string, number>; engagement?: PublicEngagement | null;
   trend: TrendBadge | null; development: string | null; summary: string | null; last_seen_at: string;
 }

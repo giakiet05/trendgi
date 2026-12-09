@@ -379,9 +379,14 @@ type LifecycleParameters struct {
 	RiseRatio         float64 `bson:"rise_ratio,omitempty" json:"rise_ratio,omitempty"`
 	EndFactor         float64 `bson:"end_factor,omitempty" json:"end_factor,omitempty"`
 	EndPeakFraction   float64 `bson:"end_peak_fraction,omitempty" json:"end_peak_fraction,omitempty"`
-	EndConfirmRuns    int64   `bson:"end_confirm_runs,omitempty" json:"end_confirm_runs,omitempty"`
-	CandidateMaxHours int64   `bson:"candidate_max_hours,omitempty" json:"candidate_max_hours,omitempty"`
-	ReviveDays        int64   `bson:"revive_days,omitempty" json:"revive_days,omitempty"`
+	EndConfirmRuns      int64   `bson:"end_confirm_runs,omitempty" json:"end_confirm_runs,omitempty"`
+	CandidateMaxHours   int64   `bson:"candidate_max_hours,omitempty" json:"candidate_max_hours,omitempty"`
+	ReviveDays          int64   `bson:"revive_days,omitempty" json:"revive_days,omitempty"`
+	ShareEMAAlpha       float64 `bson:"share_ema_alpha,omitempty" json:"share_ema_alpha,omitempty"`
+	MinActiveDwellHours int64   `bson:"min_active_dwell_hours,omitempty" json:"min_active_dwell_hours"`
+	MinFallingHours     int64   `bson:"min_falling_hours,omitempty" json:"min_falling_hours"`
+	WaveCooldownHours   int64   `bson:"wave_cooldown_hours,omitempty" json:"wave_cooldown_hours"`
+	WaveMinPeakFraction float64 `bson:"wave_min_peak_fraction,omitempty" json:"wave_min_peak_fraction"`
 }
 
 // DetectionParameters are the trend detection parameters (seasonal baseline and Poisson z-score).
@@ -404,8 +409,11 @@ type DetectionParameters struct {
 	ContainerMinProbability float64 `bson:"container_min_probability,omitempty" json:"container_min_probability,omitempty"`
 	ContainerMinStreak      int64   `bson:"container_min_streak,omitempty" json:"container_min_streak,omitempty"`
 	// SustainedEventMinItems24h and SustainedEventMinChannels24h open large multi-day EVENT topics; 0 leaves worker defaults.
-	SustainedEventMinItems24h    int64 `bson:"sustained_event_min_items_24h,omitempty" json:"sustained_event_min_items_24h,omitempty"`
-	SustainedEventMinChannels24h int64 `bson:"sustained_event_min_channels_24h,omitempty" json:"sustained_event_min_channels_24h,omitempty"`
+	SustainedEventMinItems24h    int64   `bson:"sustained_event_min_items_24h,omitempty" json:"sustained_event_min_items_24h,omitempty"`
+	SustainedEventMinChannels24h int64   `bson:"sustained_event_min_channels_24h,omitempty" json:"sustained_event_min_channels_24h,omitempty"`
+	SingleSourceDominance        float64 `bson:"single_source_dominance,omitempty" json:"single_source_dominance,omitempty"`
+	SingleSourceMinChannels      int64   `bson:"single_source_min_channels,omitempty" json:"single_source_min_channels"`
+	SingleSourceZBonus           float64 `bson:"single_source_z_bonus,omitempty" json:"single_source_z_bonus"`
 }
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).

@@ -100,7 +100,7 @@ func newFixture() *fakeStore {
 			Previous: map[string]int64{vang.ID: 150, mua.ID: 90}},
 		evidence: []EvidenceRecord{
 			{Source: "news", URL: "https://vnexpress.net/ngap.html", Title: ptr("Hơn 30 tuyến đường ngập"), Likes: ptr(int64(10))},
-			{Source: "facebook", URL: "https://facebook.com/p/1", Title: ptr("Tổng hợp tuyến đường"), DisplayName: ptr("Nguyễn Văn A"), Followers: ptr(int64(300))},
+			{Source: "facebook", URL: "https://facebook.com/p/1", Title: ptr("Tổng hợp tuyến đường ngập"), DisplayName: ptr("Nguyễn Văn A"), Followers: ptr(int64(300))},
 		},
 		volume: []VolumePoint{{At: evaluatedAt.Add(-6 * time.Hour), Items: 90}, {At: evaluatedAt, Items: 300}},
 		counts: map[string]int64{"news": 10},
@@ -356,7 +356,7 @@ func TestStorageErrorsPropagate(t *testing.T) {
 
 // allowedKeys is the ADR-0046 allowlist of JSON keys a public response may contain.
 var allowedKeys = map[string]bool{
-	"short_id": true, "slug": true, "name": true, "domain": true, "rank": true, "previous_rank": true, "pinned": true, "items": true,
+	"short_id": true, "slug": true, "name": true, "domain": true, "rank": true, "previous_rank": true, "pinned": true, "items": true, "items_24h": true,
 	"sources": true, "trend": true, "status": true, "wave": true, "development": true, "summary": true, "last_seen_at": true,
 	"created_at": true, "keywords": true, "key_events": true, "timeline": true, "story_events": true, "major": true, "first_seen_at": true, "entities": true, "sentiment": true, "waves": true, "number": true, "started_at": true,
 	"peak_at": true, "ended_at": true, "volume": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,

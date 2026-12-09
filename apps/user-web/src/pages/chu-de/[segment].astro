@@ -8,7 +8,6 @@ import Base from '../../layouts/Base.astro';
 import SourceShares from '../../components/SourceShares.astro';
 import VolumeChart from '../../components/VolumeChart.astro';
 import DailyBars from '../../components/DailyBars.astro';
-import ZChart from '../../components/ZChart.astro';
 import LifecycleChart from '../../components/LifecycleChart.astro';
 import WindowBars from '../../components/WindowBars.astro';
 import ErrorState from '../../components/ErrorState.astro';
@@ -56,17 +55,6 @@ const stanceHeadings: Record<string, string> = {
 const stanceTones: Record<string, string> = {
   RIDE: 'green', MONITOR: 'green', CAUTIOUS: 'amber', WATCH: 'amber', AVOID: 'red', INTERVENE: 'red',
 };
-
-const score = topic?.latest_score ?? null;
-const scoreRows = score ? [
-  { code: 'B', label: 'Độ bùng nổ', hint: 'Số bài trong đợt xu hướng so với mức nền', value: score.burst, weight: score.weights?.burst ?? null },
-  { code: 'V', label: 'Vận tốc tăng', hint: 'Mức tăng từ khung trước lên khung cao điểm nhất', value: score.velocity, weight: score.weights?.velocity ?? null },
-  { code: 'S', label: 'Độ lan tỏa', hint: 'Độ đa dạng kênh và mức lan ra ngoài nguồn gốc', value: score.spread, weight: score.weights?.spread ?? null },
-  { code: 'C', label: 'Độ phủ nền tảng', hint: 'Tỷ lệ nền tảng hoạt động có đề cập chủ đề', value: score.coverage, weight: score.weights?.coverage ?? null },
-  { code: 'E', label: 'Tương tác', hint: 'Trung bình log tương tác so với trung vị từng nền tảng', value: score.engagement, weight: score.weights?.engagement ?? null },
-] : [];
-const totalActiveWeight = scoreRows.reduce((sum, row) => sum + (row.value != null && row.weight != null ? row.weight : 0), 0);
-const newsOnly = Boolean(topic?.engagement && topic.engagement.posts_total > 0 && topic.engagement.posts_with_metrics === 0);
 
 const guidance = topic?.guidance ?? null;
 const hasGuidance = Boolean(guidance && (guidance.marketing || guidance.social_management));
@@ -190,10 +178,9 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             </p>
           </div>
           <div class="card kpi">
-            <p class="kpi-label">Điểm TrendScore</p>
+            <p class="kpi-label">Nền tảng</p>
             <p class="kpi-value kpi-val-primary">
-              {score?.score != null ? Math.round(score.score) : '—'}
-              {score?.score != null && <span class="kpi-inline-sub">/100</span>}
+              {platforms}<span class="kpi-inline-sub">/5</span>
             </p>
           </div>
           <div class="card kpi">
@@ -312,32 +299,6 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             )}
           </section>}
 
-          {score && <section class="card panel">
-            <div class="section-head" style="margin-bottom:10px">
-              <h2 style="margin:0">Phân rã TrendScore</h2>
-              <span class="score-pill">Điểm tổng <strong>{score.score != null ? Math.round(score.score) : '—'}</strong>/100</span>
-            </div>
-            <ul class="score-list">
-              {scoreRows.map(row => {
-                const p = row.value != null ? Math.round(row.value * 100) : null;
-                const eff = row.value != null && row.weight != null && totalActiveWeight > 0 ? Math.round((row.weight / totalActiveWeight) * 100) : null;
-                return <li>
-                  <div class="score-head">
-                    <span><code class="score-code">{row.code}</code> <strong>{row.label}</strong> <small class="muted">{row.hint}</small></span>
-                    <span class="score-meta">
-                      {row.weight != null && <small class="muted">trọng số {row.weight}{eff != null ? ` (${eff}%)` : ''}</small>}
-                      {p != null ? <strong>{p}%</strong> : <span class="muted">{row.code === 'E' ? 'Không đo được' : 'Chưa có'}</span>}
-                    </span>
-                  </div>
-                  <div class="bar-track"><span style={`width:${p != null ? Math.max(2, p) : 0}%`}></span></div>
-                  {row.code === 'E' && row.value == null && newsOnly && (
-                    <small class="muted">Chủ đề chỉ có báo chí không có chỉ số tương tác; E được loại ra thay vì tính là 0.</small>
-                  )}
-                </li>;
-              })}
-            </ul>
-          </section>}
-
           {topic.lifecycle && topic.lifecycle.length > 0 && <section class="card panel">
             <h2>Vòng đời xu hướng</h2>
             <LifecycleChart points={topic.lifecycle} preTrendShare={topic.pre_trend_share} endLevel={topic.end_level}/>
@@ -347,12 +308,6 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
           {topic.daily && topic.daily.length > 0 && <section class="card panel">
             <h2>Bài viết theo ngày & nền tảng</h2>
             <DailyBars days={topic.daily}/>
-          </section>}
-
-          {topic.z_series && topic.z_series.length > 0 && <section class="card panel">
-            <h2>Mức độ bất thường qua các khung giờ (z-score)</h2>
-            <ZChart points={topic.z_series}/>
-            <p class="note">Đo mức tăng đột biến so với mức nền cùng khung giờ những ngày trước đó.</p>
           </section>}
 
           <section class="card panel">
@@ -374,7 +329,7 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             </>}
           </section>}
 
-          {topic.waves.length > 0 && <section class="card panel">
+          {topic.waves.length > 1 && <section class="card panel">
             <h2>Các đợt bùng lên</h2>
             <div class="waves">
               {[...topic.waves].reverse().map(wave => (

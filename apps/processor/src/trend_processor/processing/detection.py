@@ -47,6 +47,8 @@ class Detection:
         gates: Gate name to TRUE, FALSE or UNKNOWN.
         reasons: Codes explaining the decision.
         window_hours: Length of the window this detection counted.
+        sources_count: Distinct platforms represented in the current window.
+        dominant_source_share: Share of posts from the largest platform in the current window, or None.
     """
 
     decision: str
@@ -59,13 +61,16 @@ class Detection:
     gates: dict[str, str]
     reasons: list[str] = field(default_factory=list)
     window_hours: int = 6
+    sources_count: int = 0
+    dominant_source_share: float | None = None
 
     def to_document(self) -> dict:
         """Return the MongoDB / JSON form stored on topic and trend observations."""
 
         return {"decision": self.decision, "z": self.z, "items": self.items, "expected": self.expected,
                 "baseline_windows": self.baseline_windows, "channels": self.channels, "spread": self.spread,
-                "gates": self.gates, "reasons": self.reasons, "window_hours": self.window_hours}
+                "gates": self.gates, "reasons": self.reasons, "window_hours": self.window_hours,
+                "sources_count": self.sources_count, "dominant_source_share": self.dominant_source_share}
 
 
 def seasonal_indexes(window_hours: int, days: int) -> list[int]:
@@ -175,19 +180,27 @@ def detect(
     per_channel = Counter(member.channel for member in current if member.channel is not None)
     channels, unknown_channel_items = len(per_channel), sum(1 for member in current if member.channel is None)
     spread = channel_diversity(per_channel)
+    per_source = Counter(member.source for member in current if member.source)
+    sources_count = len(per_source)
+    dominant_source_share = round(max(per_source.values()) / sum(per_source.values()), 4) if per_source else None
+    single_source = sources_count <= 1 or (
+        dominant_source_share is not None and dominant_source_share >= params.single_source_dominance
+    )
 
     expected = (expected_count(history, totals, params.baseline_mode, min_total=params.min_baseline_total)
                 if all(observable) else None)
     z = None if expected is None else (items - expected) / math.sqrt(expected + 1)
     # Ongoing subjects swing past the usual z threshold on ordinary volume changes, so "raise" asks more of them.
     general = scope == GENERAL_SCOPE
-    threshold = (max(params.z_threshold, params.general_z_threshold)
-                 if general and params.general_scope == "raise" else params.z_threshold)
+    base_threshold = (max(params.z_threshold, params.general_z_threshold)
+                      if general and params.general_scope == "raise" else params.z_threshold)
+    threshold = base_threshold + (params.single_source_z_bonus if single_source else 0.0)
+    required_channels = max(params.min_channels, params.single_source_min_channels) if single_source else params.min_channels
 
     gates = {
         "coverage": TRUE if expected is not None else UNKNOWN,
         "volume": TRUE if items >= params.min_items else FALSE,
-        "channels": channel_gate(channels, unknown_channel_items, params.min_channels),
+        "channels": channel_gate(channels, unknown_channel_items, required_channels),
         "coherent": FALSE if flagged else TRUE,
         "scope": FALSE if general and params.general_scope == "block" else TRUE,
     }
@@ -198,12 +211,15 @@ def detect(
         decision = UNKNOWN
     elif z is not None and z >= threshold:
         decision, reasons = TRUE, ["ABOVE_THRESHOLD"]
+    elif z is not None and z >= base_threshold and single_source and params.single_source_z_bonus > 0:
+        decision, reasons = FALSE, ["BELOW_SINGLE_SOURCE_THRESHOLD"]
     elif z is not None and z >= params.z_threshold:
         decision, reasons = FALSE, ["BELOW_GENERAL_THRESHOLD"]
     else:
         decision, reasons = FALSE, ["BELOW_THRESHOLD"]
     return Detection(decision=decision, z=z, items=items, expected=expected, baseline_windows=baseline_windows,
-                     channels=channels, spread=spread, gates=gates, reasons=reasons, window_hours=window_hours)
+                     channels=channels, spread=spread, gates=gates, reasons=reasons, window_hours=window_hours,
+                     sources_count=sources_count, dominant_source_share=dominant_source_share)
 
 
 def _baseline_coverage(
@@ -322,7 +338,18 @@ def _sustained_event_detection(
         return None
     per_channel = Counter(member.channel for member in recent if member.channel is not None)
     channels_24h = len(per_channel)
-    if channels_24h < params.sustained_event_min_channels_24h:
+    per_source = Counter(member.source for member in recent if member.source)
+    sources_count = len(per_source)
+    dominant_source_share = round(max(per_source.values()) / sum(per_source.values()), 4) if per_source else None
+    single_source = sources_count <= 1 or (
+        dominant_source_share is not None and dominant_source_share >= params.single_source_dominance
+    )
+    required_channels = (
+        max(params.sustained_event_min_channels_24h, params.single_source_min_channels * 2)
+        if single_source and params.single_source_min_channels > 0
+        else params.sustained_event_min_channels_24h
+    )
+    if channels_24h < required_channels:
         return None
     gates = {"coverage": TRUE, "volume": TRUE, "channels": TRUE, "coherent": TRUE, "scope": TRUE}
     return Detection(
@@ -336,6 +363,8 @@ def _sustained_event_detection(
         gates=gates,
         reasons=["SUSTAINED_EVENT"],
         window_hours=24,
+        sources_count=sources_count,
+        dominant_source_share=dominant_source_share,
     )
 
 
