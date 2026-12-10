@@ -1,16 +1,59 @@
 ---
 title: "Chủ đề"
-description: "Chủ đề là gì trên giao diện và cách đọc nó."
+description: "Trang Chủ đề và trang chi tiết chủ đề: loại, lĩnh vực, phân tích LLM, bài theo ngày, từ khoá, các đợt trend; chủ đề ngủ, cất kho và bị gộp."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Một **chủ đề** là một câu chuyện hệ thống theo dõi qua nhiều lượt chạy. Mỗi trend luôn thuộc về một chủ đề, nhưng phần lớn chủ đề không bao giờ thành trend. Khái niệm đầy đủ ở [Chủ đề](/vi/system/topics/).
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+## Danh sách chủ đề
 
-## Trang này sẽ nói về
+Mở **Phân tích → Chủ đề**.
 
-- Tên, tóm tắt, lĩnh vực, loại (vụ việc/thường trực)
-- Lịch sử phân tích của LLM
-- Chủ đề ngủ, cất kho, bị nhập vào chủ đề khác
+![Trang Chủ đề](../../../../assets/console/vi/topics.png)
+
+Các thẻ trên đầu chia chủ đề theo **loại** mà LLM chấm:
+
+| Thẻ | Nghĩa |
+|---|---|
+| **Sự kiện** | Một chuyện cụ thể gắn với thời điểm: một vụ việc, một buổi diễn, một quyết định |
+| **Chủ đề chung** | Đề tài rộng, kéo dài: bóng đá nói chung, giáo dục, kinh doanh |
+| **Nhiễu** | Cụm rời rạc, quảng cáo, rao vặt, trò chuyện phiếm |
+| **Chưa phân tích** | LLM chưa chấm (thường là chủ đề vừa xuất hiện) |
+| **Đã ẩn** | Chủ đề quản trị viên đã ẩn |
+
+Bộ lọc gồm **Nguồn**, **Hoạt động** (Đang hoạt động, Ngủ đông, Đã lưu trữ, Tất cả chủ đề), **Lĩnh vực** và **Trạng thái** (giai đoạn trend của chủ đề, hoặc *Not trending*: chưa thành trend). Sắp xếp theo **Most posts** (nhiều bài nhất), **Recently evaluated** (vừa đánh giá) hoặc **Tên A–Z**. Mỗi dòng có từ khoá, lĩnh vực, **chất lượng** (độ mạch lạc), giai đoạn trend, số bài và biểu đồ nhỏ bài theo ngày; quản trị viên có nút **Phân loại lại** và **Ẩn** trên từng dòng.
+
+## Trang chi tiết chủ đề
+
+![Trang chi tiết chủ đề](../../../../assets/console/vi/topic-detail.png)
+
+Từ trên xuống:
+
+- **Đầu trang**: tên, lúc phát hiện lần đầu, và các nút **Ẩn**, **Đổi tên**, **Phân tích lại** (quản trị viên).
+- **Bốn con số**: số bài, số nguồn có bài, ngày sôi động nhất, số lượt đánh giá.
+- **Phân tích & đánh giá LLM**: tóm tắt và các ý chính.
+- **Phân loại**: loại hiện tại (kèm *Được LLM phân loại* hay đã bị người sửa), **lĩnh vực**, **độ mạch lạc** (các bài có thật sự cùng một chuyện không) và xác suất của từng mức.
+- **Bài viết mỗi ngày**: theo ngày đăng và nguồn.
+- **Từ khoá**: các từ đặc trưng nhất của chủ đề.
+- **Cơ cấu nguồn**: số bài theo nền tảng.
+- **Sàng lọc xu hướng**: kiểm tra mới nhất xem chủ đề có đang bất thường không. *Hoạt động thông thường* nghĩa là chưa đủ để thành trend.
+- **Lượt tương tác**: tổng tương tác theo nền tảng.
+- **Keyword cho scraper**: các từ khoá tìm kiếm đã duyệt từ chủ đề này và trạng thái trên từng nguồn.
+- **Các đợt xu hướng**: mọi trend của chủ đề, đang mở hay đã kết thúc.
+- **Bài viết tiêu biểu**: các bài gần tâm chủ đề nhất.
+- **Mẫu ngẫu nhiên**: vài bài lấy ngẫu nhiên. Đọc phần này để tự đánh giá chủ đề có mạch lạc không, vì bài tiêu biểu luôn là những bài "đẹp" nhất.
+
+## Lịch sử phân tích
+
+Mỗi lượt chạy, chủ đề có thể được LLM phân tích lại khi nội dung thay đổi đủ nhiều. Số **Lượt đánh giá** cho biết đã bao nhiêu lần. Tên, tóm tắt, loại và lĩnh vực hiện trên trang là của lần mới nhất. Nếu quản trị viên đã sửa tay loại hoặc lĩnh vực, giá trị của người được giữ, nhưng đánh giá gốc của LLM vẫn được lưu.
+
+## Chủ đề ngủ, cất kho, bị gộp
+
+| Tình trạng | Khi nào | Ý nghĩa |
+|---|---|---|
+| **Đang hoạt động** | Vẫn có nhóm nối tiếp trong các lượt gần đây | Câu chuyện còn được bàn |
+| **Ngủ đông** | 24 giờ không có nhóm nối tiếp | Câu chuyện tạm lắng. Nếu được bàn lại, chủ đề tự thức dậy với cùng mã |
+| **Đã lưu trữ** | Ngủ thêm 7 ngày | Cất đi khỏi danh sách mặc định |
+| **Đã gộp vào chủ đề khác** | Phần lớn bài của chủ đề chuyển sang một chủ đề khác cùng câu chuyện | Huy hiệu trên trang dẫn tới chủ đề đã nhận bài; rê chuột để xem tỷ lệ bài đã chuyển |
+
+Đây chỉ là trạng thái hiển thị: chủ đề không bao giờ bị xoá, nên lịch sử luôn tra lại được.

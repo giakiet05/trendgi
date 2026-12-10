@@ -1,16 +1,45 @@
 ---
 title: "Trang Thống kê"
-description: "Đọc trang tổng quan xu hướng dành cho người dùng."
+description: "Đọc trang Thống kê: các chỉ số trên đầu trang, chủ đề lớn nhất, bài viết theo nguồn và theo ngày, trend đang tăng và bảng xếp hạng."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Thống kê** là trang để trả lời nhanh: *mọi người đang nói về gì, và chuyện nào đang nóng lên?* Mở từ menu **Phân tích → Thống kê**.
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+![Trang Thống kê](../../../../assets/console/vi/insights.png)
 
-## Trang này sẽ nói về
+Góc phải trên ghi **Lần đánh giá gần nhất**: thời điểm lượt xử lý gần nhất chạy xong. Mọi số trên trang tính tới thời điểm đó, không phải theo thời gian thực.
 
-- Các chỉ số trên đầu trang và ý nghĩa
-- Biểu đồ theo lĩnh vực và nền tảng
-- Từ Insights đi sâu vào một trend
+## Bốn chỉ số trên đầu
+
+| Chỉ số | Ý nghĩa |
+|---|---|
+| **Chủ đề đang hoạt động** | Số chủ đề chưa ngủ (vẫn có nhóm nối tiếp trong 24 giờ gần đây). Dòng nhỏ bên dưới ghi số chủ đề đang ngủ và đã cất kho |
+| **Bài viết thuộc chủ đề** | Tổng số bài đang nằm trong các chủ đề đó |
+| **Các đợt xu hướng** | Số trend ở mọi trạng thái, kể cả đã kết thúc |
+| **Xu hướng đang tăng** | Số trend đang ở trạng thái Đang tăng |
+
+## Chủ đề lớn nhất
+
+Sáu chủ đề đang hoạt động có nhiều bài nhất. Thanh màu bên cạnh cho biết tỷ lệ bài từ mỗi nền tảng. Bấm tên để mở chủ đề, hoặc **Tất cả chủ đề** để xem cả danh sách.
+
+Chủ đề lớn chưa chắc là trend: một đề tài lúc nào cũng được bàn nhiều (giá vàng, bóng đá) có thể rất lớn nhưng không tăng đột biến.
+
+## Bài viết theo nguồn
+
+Số bài thuộc chủ đề, chia theo nền tảng. Lưu ý dòng chú thích: dữ liệu chỉ gồm các kênh seed và từ khoá đã chọn, **không phải toàn bộ nền tảng**. Nền tảng có nhiều bài hơn ở đây chỉ có nghĩa là hệ thống cào được nhiều hơn ở đó.
+
+## Bài viết mỗi ngày
+
+Biểu đồ cột theo ngày đăng (giờ Việt Nam), chồng màu theo nguồn. Dùng để thấy ngày nào có nhiều bài bất thường, hoặc một nguồn bị ngừng (cột của nó biến mất).
+
+## Xu hướng đang tăng
+
+Các trend đang ở trạng thái **Đang tăng**, kèm tóm tắt ngắn. Đây thường là thứ đáng xem nhất trên trang.
+
+## Bảng xếp hạng xu hướng
+
+Mọi trend đang mở, xếp theo thứ tự ưu tiên: giai đoạn vòng đời, có mặt trên nhiều nền tảng hay không, số bài, rồi tương tác. Cách xếp chi tiết ở [Danh sách trend](/vi/user/trends/#thứ-tự-sắp-xếp).
+
+## Đi sâu vào một trend
+
+Bấm tên bất kỳ trend nào để mở trang chi tiết. Cách đọc trang đó ở [Đọc một trend](/vi/user/trend-detail/).

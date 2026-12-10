@@ -1,16 +1,45 @@
 ---
-title: "Insights page"
-description: "Read the trend overview page for users."
+title: "The Insights page"
+description: "Reading the Insights page: the headline figures, largest topics, posts by source and by day, rising trends and the trend ranking."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Insights** answers quickly: *what are people talking about, and what is heating up?* Open it from **Analysis → Insights**.
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+![The Insights page](../../../../assets/console/en/insights.png)
 
-## This page will cover
+The top right shows **Last evaluation**: when the latest processing run finished. Every number on the page is as of that time, not real time.
 
-- The figures at the top of the page and what they mean
-- Charts by domain and by platform
-- Going from Insights into one trend
+## Four headline figures
+
+| Figure | Meaning |
+|---|---|
+| **Active topics** | Topics not yet dormant (still continued by a cluster in the last 24 hours). The small line below gives dormant and archived counts |
+| **Posts in topics** | Posts currently belonging to those topics |
+| **Trend episodes** | Trends in every state, ended ones included |
+| **Rising trends** | Trends currently Rising |
+
+## Largest topics
+
+The six active topics with the most posts. The coloured bar shows each platform's share. Click a name to open the topic, or **All topics** for the full list.
+
+A large topic is not necessarily a trend: a subject that is always discussed (gold prices, football) can be huge without any sudden rise.
+
+## Posts by source
+
+Posts in topics, per platform. Note the caption: the data only covers the selected seed channels and keywords, **not the whole platform**. More posts from one platform here only means the system collects more there.
+
+## Posts per day
+
+A bar chart by publish day (Vietnam time), stacked by source. Use it to spot unusual days, or a source that stopped (its colour disappears).
+
+## Rising trends
+
+Trends currently **Rising**, with a short summary. Usually the most interesting part of the page.
+
+## Trend leaderboard
+
+Every open trend, in priority order: lifecycle stage, presence on several platforms, post volume, then interactions. The exact order is described in [Trend list](/en/user/trends/#sort-order).
+
+## Going deeper
+
+Click any trend name to open its detail page. How to read it: [Reading a trend](/en/user/trend-detail/).

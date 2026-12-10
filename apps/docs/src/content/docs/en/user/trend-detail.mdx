@@ -1,17 +1,81 @@
 ---
 title: "Reading a trend"
-description: "Understand every part of a trend's detail page."
+description: "Every part of the trend detail page: now, development, review, unusual activity, lifecycle timeline, source distribution, LLM analysis, spread, waves and evidence."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+The trend detail page answers three questions: *what is happening, how hot is it, and can I trust it?* Open it by clicking a trend name in any list.
+
+![Top of the trend detail page](../../../../assets/console/en/trend-detail.png)
+
+## Header
+
+- The **trend name** and its times: opened, last analysis, last observation.
+- Badges on the right: **status**, **domain**, and **Wave N** if the topic heated up again.
+- The **Topic** box: the topic the trend belongs to, with its category (Event, General, Noise). Click to open the [topic](/en/user/topics/).
+
+The trend name keeps the story as it was when the trend opened. The topic may be renamed as the story develops, but the trend does not drift with it ([ADR-0027](/en/reference/adr/)).
+
+## Now and Development
+
+- **Now**: the LLM's latest summary of the trend.
+- **Development**: the story's main events, merged from every analysis, repeats removed, in time order.
+
+## Review
+
+Actions for admins: rename, reanalyze, label **Confirm** or **False alarm**, and **Dismiss** the trend. Details in [Hide, dismiss and label](/en/user/marking/).
+
+## Four figures
+
+| Figure | Meaning |
+|---|---|
+| **Unusual activity** | The z-score: how far the topic is above its usual level |
+| **Posts in the last 6h** | With the usual level at this hour on earlier days, for comparison |
+| **Spread** | Independent channels posting about it |
+| **Risk level** | Low, Medium or High, assessed by the LLM |
+
+How the usual level and z are computed: [Trend detection](/en/concepts/detection/).
+
+## Lifecycle timeline
+
+The main line is the topic's **share** of all posts over 24 hours, in percent. The grey line is the level before the trend opened. Dots mark status changes, with the reason (for example *Detection threshold crossed*).
+
+Below it, **Unusual activity across windows** shows the z of each window. Gaps are windows without enough history to compare.
+
+## Source distribution and engagement
+
+- **Source distribution**: posts per platform in the latest window.
+- **Engagement**: total likes, comments, shares and views during the episode, per platform. *Not measured yet* means no evaluation has recorded it so far.
+
+The data only covers the channels and keywords the system follows, not whole platforms.
+
+## Analysis
+
+The LLM's output: sentiment split (positive, neutral, negative), probability of each risk level, notable entities (people, organisations, places) and suggested actions. How the LLM works: [LLM analysis](/en/concepts/llm-analysis/).
+
+<Aside type="caution">
+LLM analysis can be wrong. Read the evidence before relying on its conclusions for anything important.
 </Aside>
 
-## This page will cover
+## Trend screening
 
-- Current state and reason
-- Timeline chart and its waves
-- Story timeline and developments
-- Platform breakdown and evidence posts
+The latest check: posts in the last 6 hours against the usual level at this hour, z, independent channels, and posts in the same window 1–3 days earlier. The last line says it in words, for example *Posts are far above the usual level for this time of day*.
+
+## How it spreads
+
+How the story travelled: the first post and its platform, posts and channels in the latest window (how many channels are new), the share of posts from channels outside the seed list, concentration in the 3 largest channels, posts per window, platform split and the most active channels.
+
+A high share of posts from outside the seed list means the story spread on its own, not just through a few familiar channels.
+
+## Waves
+
+A table of **waves**: each time the topic heated up again within the same trend, with start, peak and peak share. The *current* row is the ongoing wave. See [Trends, waves and story](/en/system/trends/).
+
+## Evidence
+
+Representative posts chosen as evidence for the trend, with platform, time, author, views, likes, comments and an **Open original** button.
+
+## Other episodes of this topic
+
+If the same topic had other trends before (already ended), they are listed at the bottom.

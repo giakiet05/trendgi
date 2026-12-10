@@ -1,16 +1,66 @@
 ---
-title: "Signing in and a quick tour"
-description: "Sign in to the console and learn what each area is for."
+title: "Signing in and getting around"
+description: "Sign in to the console with Google, the Viewer and Admin roles, the menu layout, and switching language and light/dark theme."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+The **console** (Trend Gì Admin) is where you read trends, topics and posts and control the system. This page gets you in and shows where everything is.
+
+## Signing in
+
+1. Open the console address your admin gave you.
+2. Click **Sign in with Google** and pick your Google account.
+3. If your email is not on the access list, the console refuses. Ask an admin to add you on the [Access](/en/admin/access/) page.
+
+Signing in only gives the console your email, whether Google verified it, and your profile picture.
+
+<Aside type="tip">
+Trend pages (Overview, Insights, topic detail) can be open without signing in if the admin allows it. Any change still needs a signed-in account.
 </Aside>
 
-## This page will cover
+## Two roles
 
-- How to sign in, and the user roles
-- The left menu: Insights, Trends, Topics, Items and the admin pages
-- Switching language and light/dark theme
+| Role | Can |
+|---|---|
+| **Viewer** (VIEWER) | Read every page, change nothing |
+| **Admin** (ADMIN) | Everything: hide topics, dismiss trends, label, configure scrapers and the pipeline, manage access, backups |
+
+If a button is greyed out or says you lack permission, your account is a Viewer.
+
+## Layout
+
+![The console Overview page with the left menu](../../../../assets/console/en/overview.png)
+
+The **top bar** has:
+
+- A **Demo data** badge when the console runs in demo mode (fake data for trying things out, not real data).
+- An **EN / VI** switch for the interface language.
+- A moon/sun button for dark/light theme.
+
+Your language and theme choices are remembered in your browser.
+
+The **left menu** is grouped:
+
+| Group | Page | Used for |
+|---|---|---|
+| | **Overview** | Is the system healthy, what is new today, what needs attention |
+| Analysis | **Insights** | The big picture: largest topics, posts by source, rising trends. See [Insights](/en/user/insights/) |
+| | **Topics** | Every story the system tracks. See [Topics](/en/user/topics/) |
+| | **Trends** | The trend list. See [Trend list](/en/user/trends/) |
+| | **Items** | A sample of posts in topics. See [Items](/en/user/items/) |
+| | **Public site** | Managing what appears on Trend Gì (for admins) |
+| Collection | Scrapers, Keyword proposals | For admins. See the [Admin guide](/en/admin/scrapers/) |
+| Processing | Runs, Kafka input, Documents, Configuration | For admins |
+| System | Settings, Access, Backup, Notifications | For admins |
+
+If you only read trends, the **Analysis** group is all you need.
+
+## Live data and backtest series
+
+Analysis pages may be showing a **backtest series** instead of live data (when someone picked a series to view). The console then says which series it is showing. If numbers look odd, check you are on live data.
+
+## Next
+
+- [Insights](/en/user/insights/): start with the big picture.
+- [Reading a trend](/en/user/trend-detail/): every part of the detail page.
