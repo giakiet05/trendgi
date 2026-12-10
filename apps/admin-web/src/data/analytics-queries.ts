@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { usePreferences, useDemo } from '../app/context';
 import { request } from './client';
 import { useActiveNamespace, type AnalyticsData } from './analytics-api';
-import type { PageMeta, TopicCategory, TopicDomain, Source } from './contracts';
+import type { Item, PageMeta, TopicCategory, TopicDomain, Source } from './contracts';
 
 /** List-only API DTO: no evidence, observations, story or full analysis payload. */
 export interface AnalyticsListItem {
@@ -43,4 +43,93 @@ export function useAnalyticsDetail(collection: 'topics' | 'trends', id: string |
   const query = useQuery({ queryKey: ['analytics', 'detail', collection, id, namespace], enabled: mode === 'hybrid' && Boolean(id), staleTime: 0, refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => (await request<AnalyticsData>(`/api/v1/admin/analytics/${collection}/${encodeURIComponent(id!)}${namespace ? `?namespace=${encodeURIComponent(namespace)}` : ''}`, { signal })).data });
   return { data: mode === 'demo' ? demo : query.data, query };
+}
+
+/** Compact row returned by GET /api/v1/admin/analytics/items. */
+export interface AnalyticsItemRow {
+  id: string;
+  source: Source;
+  title: string | null;
+  text: string | null;
+  author: string;
+  url: string;
+  published_at: string | null;
+  collected_at: string;
+  topic_id: string | null;
+  topic_name: string | null;
+  views: number | null;
+}
+
+/** Compact topic filter entry returned alongside paginated items. */
+export interface AnalyticsTopicOption { id: string; name: string }
+
+/** Paginated item list response with topic dropdown options. */
+export interface AnalyticsItemList { items: AnalyticsItemRow[]; page: PageMeta; topics: AnalyticsTopicOption[] }
+
+/** Single item detail response with resolved topic display name. */
+export interface AnalyticsItemDetail { item: Item; topic_name: string | null }
+
+/**
+ * Fetch one server-filtered, DB-paginated page of items without loading the full analytics snapshot.
+ * @param params URL search params (`q`, `source`, `topic`, `from`, `to`, `page`).
+ * @param size Requested page size.
+ * @param namespace Optional dev-mode backtest namespace.
+ * @param signal Cancellation signal.
+ * @returns Paginated items, page metadata, and topic filter options.
+ */
+export async function fetchAnalyticsItems(params: URLSearchParams, size: number, namespace: string | null, signal?: AbortSignal): Promise<AnalyticsItemList> {
+  const query = new URLSearchParams();
+  for (const key of ['q', 'source', 'topic', 'from', 'to'] as const) {
+    const value = params.get(key);
+    if (value) query.set(key, value);
+  }
+  query.set('page[number]', params.get('page') || '1');
+  query.set('page[size]', String(size));
+  if (namespace) query.set('namespace', namespace);
+  const response = await request<AnalyticsItemRow[]>(`/api/v1/admin/analytics/items?${query}`, { signal });
+  if (!response.meta.page) throw new Error('Missing item pagination metadata.');
+  const meta = response.meta as typeof response.meta & { topics?: AnalyticsTopicOption[] };
+  return { items: response.data, page: meta.page!, topics: meta.topics ?? [] };
+}
+
+/**
+ * Query paginated items from the dedicated items endpoint in hybrid mode.
+ * @param params URL filter parameters.
+ * @param size Page size.
+ * @returns React Query result for the current item page.
+ */
+export function useAnalyticsItems(params: URLSearchParams, size: number) {
+  const { mode } = usePreferences(), namespace = useActiveNamespace();
+  return useQuery({
+    queryKey: ['analytics', 'items', 'list', namespace, params.toString(), size],
+    enabled: mode === 'hybrid',
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: ({ signal }) => fetchAnalyticsItems(params, size, namespace, signal),
+  });
+}
+
+/**
+ * Query a single item's detail and observation history without loading the full analytics snapshot.
+ * @param id Content item identifier from route params.
+ * @returns Item detail payload (from demo store in demo mode or backend API in hybrid mode) and query state.
+ */
+export function useAnalyticsItemDetail(id: string | undefined) {
+  const { mode } = usePreferences(), demo = useDemo(), namespace = useActiveNamespace();
+  const query = useQuery({
+    queryKey: ['analytics', 'items', 'detail', id, namespace],
+    enabled: mode === 'hybrid' && Boolean(id),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: async ({ signal }) => (await request<AnalyticsItemDetail>(
+      `/api/v1/admin/analytics/items/${encodeURIComponent(id!)}${namespace ? `?namespace=${encodeURIComponent(namespace)}` : ''}`,
+      { signal },
+    )).data,
+  });
+  if (mode === 'demo') {
+    const item = demo.items.find(entry => entry.id === id);
+    const topic = item?.topic_id ? demo.topics.find(tp => tp.id === item.topic_id) : undefined;
+    return { data: item ? { item, topic_name: topic?.name ?? null } : null, query };
+  }
+  return { data: query.data, query };
 }

@@ -79,8 +79,10 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 	group.GET("/insights", h.Insights)
 	group.GET("/topics", h.List("topics"))
 	group.GET("/trends", h.List("trends"))
+	group.GET("/items", h.ListItems)
 	group.GET("/topics/:id", h.Detail("topics"))
 	group.GET("/trends/:id", h.Detail("trends"))
+	group.GET("/items/:id", h.ItemDetail)
 	group.PATCH("/topics/:id/category", h.UpdateTopicCategory)
 	group.PATCH("/topics/:id/domain", h.UpdateTopicDomain)
 	group.POST("/topics/:id/hide", h.HideTopic)
@@ -550,6 +552,63 @@ func (h *Handler) Detail(collection string) gin.HandlerFunc {
 		c.Header("Cache-Control", "no-store")
 		httpserver.WriteSuccess(c, 200, result)
 	}
+}
+
+// ListItems serves GET /api/v1/admin/analytics/items with DB-side filtering and pagination.
+//
+// @param c Gin request context.
+func (h *Handler) ListItems(c *gin.Context) {
+	q, err := ParseItemListQuery(c.Request.URL.Query())
+	if err != nil {
+		httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, err.Error(), nil)
+		return
+	}
+	if q.Namespace != "" && !h.devMode {
+		httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+		return
+	}
+	if h.reads == nil {
+		httpserver.WriteError(c, 503, httpserver.ErrorCodeDatabaseUnavailable, "Analytics reader is unavailable.", nil)
+		return
+	}
+	result, err := h.reads.ListItems(c.Request.Context(), q)
+	if err != nil {
+		h.queryError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(200, gin.H{"success": true, "data": result.Items, "meta": gin.H{"page": result.Page, "topics": result.Topics, "request_id": httpserver.RequestIDFromContext(c)}})
+}
+
+// ItemDetail serves GET /api/v1/admin/analytics/items/:id for one content item and its metric history.
+//
+// @param c Gin request context.
+func (h *Handler) ItemDetail(c *gin.Context) {
+	values := c.Request.URL.Query()
+	if len(values) > 1 || len(values["namespace"]) > 1 || (len(values) == 1 && values.Get("namespace") == "") {
+		httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, "Only namespace is supported.", nil)
+		return
+	}
+	namespace := strings.TrimSpace(c.Query("namespace"))
+	if len(namespace) > 200 {
+		httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, "Namespace is too long.", nil)
+		return
+	}
+	if namespace != "" && !h.devMode {
+		httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+		return
+	}
+	if h.reads == nil {
+		httpserver.WriteError(c, 503, httpserver.ErrorCodeDatabaseUnavailable, "Analytics reader is unavailable.", nil)
+		return
+	}
+	result, err := h.reads.ItemDetail(c.Request.Context(), strings.TrimSpace(c.Param("id")), namespace)
+	if err != nil {
+		h.queryError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	httpserver.WriteSuccess(c, 200, result)
 }
 
 // queryError maps bounded analytics read failures without exposing database internals to clients.

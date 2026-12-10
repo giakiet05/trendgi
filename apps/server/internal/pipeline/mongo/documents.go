@@ -135,8 +135,15 @@ func (r *DocumentRepository) GetDocument(ctx context.Context, id string) (model.
 }
 
 // readPage counts and reads one sorted page of a collection.
+// When filter is empty, EstimatedDocumentCount avoids a full index scan on large collections.
 func readPage[T any](ctx context.Context, collection *mongo.Collection, filter bson.M, sort bson.D, number, size int64, name string) (model.Page[T], error) {
-	total, err := collection.CountDocuments(ctx, filter)
+	var total int64
+	var err error
+	if len(filter) == 0 {
+		total, err = collection.EstimatedDocumentCount(ctx)
+	} else {
+		total, err = collection.CountDocuments(ctx, filter)
+	}
 	if err != nil {
 		return model.Page[T]{}, classify(ctx, "count "+name, err)
 	}
