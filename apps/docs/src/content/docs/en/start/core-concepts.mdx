@@ -1,0 +1,39 @@
+---
+title: Core concepts in 5 minutes
+description: Six words to know before reading the rest of the documentation.
+---
+
+The whole documentation revolves around a few words. Once you know them, every other page reads easily.
+
+## Six words to know
+
+| Word | Meaning | Name in code |
+|---|---|---|
+| **Post** | One post whose text has been cleaned. | `document` |
+| **Run** | One pass in which the system processes every post of the last 7 days. A run starts every few hours. | `run` |
+| **Cluster** | Posts about the same story within **one** run. The next run groups from scratch. | `cluster` |
+| **Topic** | Lives across many runs and keeps a fixed ID. Each run, it "receives" the cluster that continues it. | `topic` |
+| **Trend** | A topic that is being mentioned unusually often. It has its own lifecycle. | `trend` |
+| **Outlier** | A post that belongs to no cluster. Most small talk ends up here, which is expected. | `outlier` |
+
+## One flow, start to finish
+
+1. **Fetch new posts**: scrapers collect posts and push them into a queue.
+2. **Clean**: drop junk hashtags, read text in images, remove bot or too-short posts.
+3. **Select 7 days of posts**: keep news from drowning out social media, drop off-topic posts.
+4. **Group into clusters**: posts about the same story go into one cluster.
+5. **Match to existing topics**: which earlier topic does today's cluster continue?
+6. **LLM naming**: write a Vietnamese name, tell events apart from evergreen topics.
+7. **Check whether it is hot**: a topic with an unusual jump opens a trend; otherwise it stays a topic.
+
+To see what the system actually stores for each concept (items, observations, snapshots, waves...), read the [Entity map](/en/system/entity-map/).
+
+Each step has its own page in [How it works](/en/concepts/pipeline-run/).
+
+## A running example
+
+The documentation keeps coming back to one real case: **ECCO dissolving its Bàu Bàng factory** (2 November). The first post was a TikTok video. Over a few runs, the ECCO posts were grouped into their own cluster, matched into one topic, and opened a trend about 16 hours after the first post.
+
+## The states of a trend
+
+A trend moves through **New → Rising ⇄ At peak → Falling → Ended**, and can **flare up again** within 7 days. A new trend that never takes off is **dismissed**. The full story is in [Trend lifecycle](/en/concepts/lifecycle/).

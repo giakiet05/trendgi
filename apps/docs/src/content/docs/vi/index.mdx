@@ -1,0 +1,35 @@
+---
+title: Tài liệu TrendGi
+description: Hướng dẫn sử dụng, quản trị và giải thích cách TrendGi phát hiện trend trên mạng xã hội và báo chí Việt Nam.
+template: splash
+hero:
+  tagline: TrendGi gom bài đăng từ Threads, TikTok, YouTube, Facebook và báo, nhóm các bài cùng chuyện thành chủ đề, rồi theo dõi chuyện nào đang nóng lên bất thường. Đây là nơi giải thích mọi thứ, từ cách đọc một trend đến cách thuật toán chạy.
+  actions:
+    - text: Bắt đầu đọc
+      link: /vi/start/intro/
+      icon: right-arrow
+    - text: Khái niệm trong 5 phút
+      link: /vi/start/core-concepts/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Hướng dẫn người dùng" icon="open-book">
+    Đọc trend, chủ đề và bài gốc trên console; ẩn, loại và chấm nhãn; đọc trang công khai Trend Gì.
+    [Bắt đầu với console](/vi/user/tour/)
+  </Card>
+  <Card title="Hướng dẫn quản trị" icon="setting">
+    Cài đặt, điều khiển scraper, quản lý keyword, chạy pipeline, chỉnh cấu hình, backtest, sao lưu.
+    [Cài đặt và chạy local](/vi/admin/install/)
+  </Card>
+  <Card title="Cách hệ thống hoạt động" icon="puzzle">
+    Đi theo một lượt chạy bằng lời thường: làm sạch, gom nhóm, nối chủ đề, phát hiện trend, vòng đời trend.
+    [Xem một lượt chạy](/vi/concepts/pipeline-run/)
+  </Card>
+  <Card title="Tham chiếu" icon="information">
+    Tra nhanh tham số cấu hình, mã trạng thái như `STORY_DRIFTED`, biến môi trường, API.
+    [Bảng mã](/vi/reference/codes/)
+  </Card>
+</CardGrid>

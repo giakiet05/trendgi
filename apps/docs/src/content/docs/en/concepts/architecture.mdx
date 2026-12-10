@@ -1,0 +1,17 @@
+---
+title: "Architecture"
+description: "TrendGi's components and how they talk to each other."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="caution" title="Being written">
+This page has its place in the table of contents but no full content yet.
+</Aside>
+
+## This page will cover
+
+- Python scrapers → Kafka → Processor (Python + Spark) → MongoDB
+- Go server orchestrates and serves the API
+- Admin console (React) and public site (Astro)
+- External services: Modal GPU, LLM

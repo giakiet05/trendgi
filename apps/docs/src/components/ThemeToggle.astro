@@ -1,0 +1,51 @@
+---
+/**
+ * Icon-only theme switch that replaces Starlight's ThemeSelect (ADR-0054).
+ *
+ * One click flips between light and dark. It reads and writes the same `starlight-theme` localStorage key as
+ * Starlight's ThemeProvider, so the saved choice is applied before first paint on every page. Until the reader
+ * clicks, the system color scheme decides.
+ */
+import { Icon } from '@astrojs/starlight/components';
+
+const label = Astro.locals.starlightRoute.locale === 'en' ? 'Switch light or dark theme' : 'Đổi giao diện sáng hoặc tối';
+---
+
+<docs-theme-toggle>
+	<button type="button" class="docs-icon-button" aria-label={label} title={label}>
+		<Icon name="sun" class="docs-theme-light" />
+		<Icon name="moon" class="docs-theme-dark" />
+	</button>
+</docs-theme-toggle>
+
+<style>
+	:global([data-theme='dark']) docs-theme-toggle :global(.docs-theme-light),
+	:global([data-theme='light']) docs-theme-toggle :global(.docs-theme-dark) {
+		display: none;
+	}
+</style>
+
+<script>
+	/** Key in localStorage shared with Starlight's ThemeProvider. */
+	const storageKey = 'starlight-theme';
+
+	/** Apply a theme to the document and remember it; storage may be unavailable in private windows. */
+	function applyTheme(theme: 'light' | 'dark'): void {
+		document.documentElement.dataset.theme = theme;
+		try {
+			localStorage.setItem(storageKey, theme);
+		} catch (error) {
+			console.warn('docs theme toggle: could not save the theme preference', error);
+		}
+	}
+
+	class DocsThemeToggle extends HTMLElement {
+		constructor() {
+			super();
+			this.querySelector('button')?.addEventListener('click', () => {
+				applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+			});
+		}
+	}
+	if (!customElements.get('docs-theme-toggle')) customElements.define('docs-theme-toggle', DocsThemeToggle);
+</script>

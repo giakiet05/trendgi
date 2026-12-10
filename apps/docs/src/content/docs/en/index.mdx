@@ -1,0 +1,35 @@
+---
+title: TrendGi Docs
+description: How to use and administer TrendGi, and how it detects trends across Vietnamese social media and online news.
+template: splash
+hero:
+  tagline: TrendGi collects posts from Threads, TikTok, YouTube, Facebook and news sites, groups posts about the same story into topics, and follows which stories are heating up unusually fast. This site explains everything, from reading a trend to how the algorithms work.
+  actions:
+    - text: Start reading
+      link: /en/start/intro/
+      icon: right-arrow
+    - text: Core concepts in 5 minutes
+      link: /en/start/core-concepts/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="User guide" icon="open-book">
+    Read trends, topics and source posts in the console; hide, dismiss and label; read the Trend Gì public site.
+    [Start with the console](/en/user/tour/)
+  </Card>
+  <Card title="Admin guide" icon="setting">
+    Install, control scrapers, manage keywords, run the pipeline, tune the configuration, backtest, back up.
+    [Install and run locally](/en/admin/install/)
+  </Card>
+  <Card title="How it works" icon="puzzle">
+    Follow one pipeline run in plain words: cleaning, clustering, topic matching, trend detection, trend lifecycle.
+    [See a pipeline run](/en/concepts/pipeline-run/)
+  </Card>
+  <Card title="Reference" icon="information">
+    Look up configuration parameters, status codes such as `STORY_DRIFTED`, environment variables and the API.
+    [Code table](/en/reference/codes/)
+  </Card>
+</CardGrid>
