@@ -409,17 +409,42 @@ func (s *Service) documentSummary(ctx context.Context, latest *model.PipelineRun
 	return data, nil
 }
 
-// ListDocuments passes through to the document reader.
+// ListDocuments caches one validated, paginated document query through the shared API cache.
+//
+// @param ctx Request context.
+// @param options Pagination and filter parameters.
+// @returns One page of item documents, or a validation/storage error.
 func (s *Service) ListDocuments(ctx context.Context, options model.DocumentListOptions) (model.Page[model.ItemDocument], error) {
-	return s.docs.ListDocuments(ctx, options)
+	if err := model.ValidateDocumentListOptions(options); err != nil {
+		return model.Page[model.ItemDocument]{}, err
+	}
+	if s.apiCache == nil {
+		return s.docs.ListDocuments(ctx, options)
+	}
+	key, err := json.Marshal(options)
+	if err != nil {
+		return model.Page[model.ItemDocument]{}, err
+	}
+	return apicache.Read(ctx, s.apiCache, "pipeline:documents:list:"+string(key), summaryCacheTTL, func(c context.Context) (model.Page[model.ItemDocument], error) {
+		return s.docs.ListDocuments(c, options)
+	})
 }
 
-// GetDocument passes through to the document reader.
+// GetDocument caches one document detail read through the shared API cache.
+//
+// @param ctx Request context.
+// @param id Canonical UUID of the item document.
+// @returns The document with its content item and recent observations, or ErrInvalidID/ErrDocumentNotFound.
 func (s *Service) GetDocument(ctx context.Context, id string) (model.DocumentDetail, error) {
 	if !isCanonicalUUID(id, 0) {
 		return model.DocumentDetail{}, model.ErrInvalidID
 	}
-	return s.docs.GetDocument(ctx, id)
+	if s.apiCache == nil {
+		return s.docs.GetDocument(ctx, id)
+	}
+	return apicache.Read(ctx, s.apiCache, "pipeline:documents:detail:"+id, summaryCacheTTL, func(c context.Context) (model.DocumentDetail, error) {
+		return s.docs.GetDocument(c, id)
+	})
 }
 
 // Run reconciles active runs until ctx is cancelled; the application owns its lifetime.

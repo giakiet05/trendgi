@@ -14,6 +14,8 @@ type QueryReader interface {
 	Insights(context.Context, string) (Insights, error)
 	List(context.Context, string, ListQuery) (ListResult, error)
 	Detail(context.Context, string, string, string) (Snapshot, error)
+	ListItems(context.Context, ItemListQuery) (ItemListResult, error)
+	ItemDetail(context.Context, string, string) (ItemDetailResult, error)
 }
 
 // Service owns cache policy and post-commit invalidation; Store retains the persistence contract.
@@ -68,6 +70,39 @@ func (s *Service) Detail(ctx context.Context, collection, id, namespace string) 
 		return Snapshot{}, err
 	}
 	return apicache.Read(ctx, s.cache, "analytics:detail:"+string(key), 30*time.Second, func(c context.Context) (Snapshot, error) { return s.queries.Detail(c, collection, id, namespace) })
+}
+
+// ListItems caches one validated, DB-paginated item query for at most 30 seconds.
+//
+// @param ctx Request context.
+// @param q Validated item list filters and pagination parameters.
+// @returns One page of lightweight items, pagination metadata, and topic filter options.
+func (s *Service) ListItems(ctx context.Context, q ItemListQuery) (ItemListResult, error) {
+	if s.queries == nil {
+		return ItemListResult{}, ErrDatabaseUnavailable
+	}
+	encoded, err := json.Marshal(q)
+	if err != nil {
+		return ItemListResult{}, err
+	}
+	return apicache.Read(ctx, s.cache, "analytics:items:list:"+string(encoded), 30*time.Second, func(c context.Context) (ItemListResult, error) { return s.queries.ListItems(c, q) })
+}
+
+// ItemDetail caches one item's full content and observation history independently of list pages.
+//
+// @param ctx Request context.
+// @param id Content item identifier.
+// @param namespace Optional dev-mode backtest namespace.
+// @returns The hydrated item and its resolved topic name, or ErrTopicNotFound.
+func (s *Service) ItemDetail(ctx context.Context, id, namespace string) (ItemDetailResult, error) {
+	if s.queries == nil {
+		return ItemDetailResult{}, ErrDatabaseUnavailable
+	}
+	key, err := json.Marshal([]string{id, namespace})
+	if err != nil {
+		return ItemDetailResult{}, err
+	}
+	return apicache.Read(ctx, s.cache, "analytics:items:detail:"+string(key), 30*time.Second, func(c context.Context) (ItemDetailResult, error) { return s.queries.ItemDetail(c, id, namespace) })
 }
 
 // SetTopicCategory commits the store mutation before invalidating derived reads and notifying clients.
