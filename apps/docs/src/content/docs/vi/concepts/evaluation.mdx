@@ -1,16 +1,88 @@
 ---
-title: "Đo chất lượng"
-description: "TrendGi đo độ đúng của mình thế nào."
+title: "Đánh giá chất lượng"
+description: "Làm sao biết hệ thống gom nhóm và phát hiện trend đúng: bộ dữ liệu có nhãn, các chỉ số, và kết quả so sánh cách gom nhóm cũ với mới."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
+Một thay đổi trong pipeline (đổi cách gom nhóm, đổi ngưỡng mở trend) chỉ được giữ lại nếu **đo được** là tốt hơn. Trang này giải thích hệ thống được đo bằng gì.
+
+## Bộ dữ liệu có nhãn
+
+Muốn biết máy gom đúng hay sai thì phải có đáp án. TrendGi có hai bộ đáp án (ground truth), nằm trong `experiments/ground-truth/sets/`:
+
+| Bộ | Quy mô | Dùng để |
+|---|---|---|
+| `topic-labels-20261105` | 525 bài, lấy mẫu phân tầng từ một cửa sổ 7 ngày | Đo chất lượng chủ đề ở giai đoạn đầu (v0.2) |
+| `trend-labels-20261127` | Toàn bộ 68.028 bài (bộ document v3), cửa sổ kiểm thử 13/10 – 04/11 | Đo gom nhóm **và** phát hiện trend; dùng từ v0.8 |
+
+Bộ thứ hai gắn mỗi bài một trong **14 nhãn sự kiện** (ví dụ `ecco`, `olympia`, `binance_hack`, `organ_donation`…) hoặc `noise` (không thuộc sự kiện nào; khoảng 54 nghìn bài). Nhãn do LLM gắn theo một bản hướng dẫn cố định, sau đó được kiểm tra:
+
+- Gắn nhãn lại 2% số bài (1.361 bài) bằng cùng quy trình: trùng 98,5%, Cohen's kappa 0,955.
+- 630 nhãn được sửa tay; 538 bài được đánh dấu "không chắc" và bị bỏ khỏi phép tính.
+
+<Aside type="note">
+Bộ dữ liệu 66 nghìn bài này là **đáp án để đo thuật toán**, không phải lưu lượng thật của hệ thống. Lưu lượng prod khác về tỷ lệ nguồn và số nhóm rác.
 </Aside>
 
-## Trang này sẽ nói về
+## Kỳ vọng cho từng sự kiện
 
-- Bộ dữ liệu có nhãn (ground truth)
-- Các chỉ số: kỳ vọng đạt, ARI, báo nhầm
-- Kết quả benchmark của từng phiên bản
+Mỗi sự kiện có một bộ **kỳ vọng** viết sẵn (`expectations.json`), ví dụ với ECCO:
+
+| Kỳ vọng | Ngưỡng |
+|---|---|
+| Độ phủ: bao nhiêu phần trăm bài ECCO nằm trong chủ đề chính của nó | ≥ 60% |
+| Độ thuần: chủ đề chính có bao nhiêu phần trăm là bài ECCO | ≥ 60% |
+| Số mảnh: số chủ đề giữ ≥ 10% bài ECCO | ≤ 1 |
+| Phát hiện: có trend mở cho ECCO | Trong 12 giờ kể từ lúc sự kiện bắt đầu |
+
+Sự kiện lớn như hiến tạng được nới hơn (cho phép 2 mảnh, chậm 24 giờ). Tổng cộng có **55 kỳ vọng** trên 14 sự kiện.
+
+## Các chỉ số
+
+| Chỉ số | Ý nghĩa | Tốt khi |
+|---|---|---|
+| Kỳ vọng đạt | Phần trăm trong 55 kỳ vọng được đáp ứng | Cao |
+| Sự kiện đạt đủ | Số sự kiện (trên 14) đạt mọi kỳ vọng của nó | Cao |
+| ARI | Mức khớp giữa cách máy chia bài và cách nhãn chia bài, từ 0 (ngẫu nhiên) tới 1 (khớp hoàn toàn) | Cao |
+| Trend báo nhầm | Số trend mở mà không theo dõi sự kiện có nhãn nào | Thấp |
+
+Một trend được coi là **theo dõi** một sự kiện nếu ở lượt nó mở, chủ đề của nó có ít nhất 3 bài mang nhãn đó, và nhãn chiếm ≥ 20% chủ đề hoặc ≥ 50% số bài của nhãn trong lượt.
+
+Ngoài ra có **đối chứng âm**: các chủ đề thường trực như giá vàng, chứng khoán **không được** mở trend. Mở trend cho chúng là lỗi.
+
+## Luật quyết định
+
+Một thay đổi được chấp nhận khi so với bản đang chạy:
+
+- Kỳ vọng đạt tăng ít nhất **5 điểm phần trăm**,
+- Không sự kiện nào đang đạt đủ bị rớt, và
+- Trend báo nhầm tăng không quá **2**.
+
+## Kết quả: cách gom nhóm cũ và mới
+
+Benchmark 59 lượt, 3 seed, trên bộ đã làm phẳng lưu lượng:
+
+| Chỉ số | UMAP + HDBSCAN (cũ, ngưỡng 100) | valley_carve (mới) |
+|---|---|---|
+| Kỳ vọng đạt (55) | 70,91% | **84,24%** |
+| Sự kiện đạt đủ (/14) | 3,67 | **7,33** |
+| ARI | 0,786 | **0,867** |
+| Trend báo nhầm | 3,67 | **2,67** |
+| Vụ nhỏ/vừa tách sạch | 0/7 | **6/7** |
+| Chủ đề lớn liền một khối | 5/7 | **7/7** |
+
+Cách mới thắng ở mọi chỉ số, nên từ v0.9 nó là mặc định ([ADR-0042](/vi/reference/adr/)). Hình tương tác và ca ECCO nằm ở trang [Gom nhóm](/vi/concepts/clustering/).
+
+## Tự chạy đánh giá
+
+1. Trên console, trang **Kiểm thử lịch sử** (chỉ có khi server chạy chế độ dev) tạo một **chuỗi** lượt `EVALUATE` trên cửa sổ có nhãn, với bộ tham số cố định cho cả chuỗi. Xem [Kiểm thử lịch sử](/vi/admin/backtests/).
+2. Chấm cả chuỗi bằng script trong `experiments/ground-truth`:
+
+```bash
+gtdb 'python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --labels sets/trend-labels-20261127 --series <tên-chuỗi>'
+```
+
+`gtdb` là hàm shell chạy script trong image processor với biến môi trường của bản triển khai; định nghĩa của nó và các lệnh khác nằm trong `experiments/ground-truth/README.md`. Kết quả là bảng các chỉ số ở trên, kèm từng kỳ vọng đạt hay trượt.
+
+Muốn so một thay đổi, chạy hai chuỗi trên cùng cửa sổ (bản đang chạy và bản thử) rồi so theo luật quyết định.
