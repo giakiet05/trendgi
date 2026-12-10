@@ -1,0 +1,65 @@
+---
+title: "Keywords, seed channels and scraper runs"
+description: "What decides where scrapers look: keywords, seed channels, keyword proposals, the expiry policy and scraper runs."
+---
+
+Scrapers do not crawl the whole web. They only visit two kinds of **targets**: **seed channels** (a YouTube channel, a news site… crawled directly) and **keywords** (typed into the platform's search box). Which targets are chosen decides what the system can see.
+
+| Record | Collection | Content |
+|---|---|---|
+| Keyword | `scraper_keywords` | One search query of one source |
+| Seed channel | `scraper_seed_channels` | One channel or site crawled directly |
+| Keyword proposal | `keyword_proposals` | A keyword the system proposes from a topic, waiting for review |
+| Policy | `keyword_policy` | Expiry rules for proposals and keywords |
+| Scraper configuration | `scraper_configs` | On/off, schedule and limits of each scraper |
+| Scraper run | `scraper_runs` | One crawl by a scraper |
+
+## Seed channels
+
+Each seed channel belongs to **one source** and has a key identifying the channel (`target_key`), a display name and an on/off flag. News channels also have RSS feeds and a default time zone; YouTube channels can belong to a group.
+
+Posts from seed channels are trusted to be on topic: the off-topic filter **never drops** a seed-channel post. But a topic that only seed channels talk about does not count as spreading. See [Trend detection](/en/concepts/detection/).
+
+## Keywords
+
+Each keyword is **one search query of one source** (the same query for TikTok and YouTube is two keywords). A keyword has an **origin**:
+
+- `USER`: added by an operator. It only expires if an expiry date is set.
+- `TOPIC`: created when a topic's keyword proposal is approved. The keyword remembers its topic and the topic's name at approval time.
+
+A `TOPIC` keyword is turned **off** (or only flagged, depending on the policy) for one of these reasons:
+
+| Reason | When |
+|---|---|
+| `TTL` | On for longer than its time to live |
+| `TOPIC_INACTIVE` | Its topic has not been `ACTIVE` for long enough |
+| `EMPTY_CRAWLS` | Several crawls in a row pulled no posts into the topic |
+| `REPLACED` | A newer keyword exists for the same topic |
+| `MANUAL` | An operator turned it off |
+| `ARCHIVED` | An operator moved it to the archive |
+
+To support this, each keyword counts the posts it pulled into its topic (`items_into_topic`), consecutive empty crawls (`empty_crawls`) and its last successful crawl (`last_hit_at`). Turning a keyword back on clears these and restarts its time to live.
+
+## Keyword proposals
+
+When a topic is a **specific, coherent event**, the system proposes a few search queries to crawl more about it. A proposal has a status:
+
+`PENDING` → `APPROVED` (keywords are created for the sources) or `REJECTED`. A proposal that waits too long, or whose topic is no longer `ACTIVE`, becomes `EXPIRED` and can be restored to `PENDING`. `APPROVED` and `REJECTED` are final.
+
+In `LLM_ASSISTED` mode, the LLM scores each proposal with a reason so the Keyword proposals page can sort by score, but a human still decides. Only proposals from live data can be decided; proposals from backtests cannot.
+
+## Policy
+
+`keyword_policy` holds a single record, edited in the console: how long proposals live, how long topic keywords live, after how many empty crawls they stop, how long after their topic stops being `ACTIVE` they stop, and whether expiry turns them off or only flags them.
+
+## Scraper configuration and runs
+
+Each source has a configuration (`scraper_configs`): on/off, a **schedule** (time zone, anchor time, interval in minutes, whether to crawl seed channels, keywords or both) and limits such as posts per channel and whether to download images, subtitles and comments. Empty values use the scraper's startup defaults. All parameters are listed in [Scraper configuration](/en/reference/scraper-config/).
+
+Each crawl is a **scraper run** (`scraper_runs`), started by the schedule (`SCHEDULED`) or by a person (`MANUAL`). It records the targets visited, counters (targets requested, targets failed, posts pushed into Kafka, images) and an error if any. Statuses match processing runs: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, and it can be paused or cancelled.
+
+## Where to see it in the console
+
+- **Scrapers**: configuration, schedule and runs of each source.
+- **Keywords and seed channels**: add, turn on or off, archive.
+- **Keyword proposals**: approve, reject, restore.

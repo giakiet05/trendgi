@@ -1,0 +1,22 @@
+<div class="grid2">
+    <div class="llm">
+      <h3>Task 1: name and classify the topic</h3>
+      <div class="io-row"><span class="k">LLM reads</span><pre>keywords: ecco, giải thể (dissolve), bàu bàng, công nhân (workers)
+the 3 posts closest to the cluster centre
+a few posts spread across the cluster
+the previous name (if any)</pre></div>
+      <div class="io-row"><span class="k">Classifies</span><pre>coherent:  yes        0.94
+kind:      event 0.88 · evergreen 0.10 · noise 0.02</pre></div>
+      <div class="io-row"><span class="k">Writes</span><pre>name: "ECCO dissolves its Bàu Bàng factory"
+summary: 3–5 sentences with evidence</pre></div>
+      <p class="fig-cap"><b>Event</b> (EVENT): one specific happening. <b>Evergreen</b> (GENERAL): a topic people always talk about, such as football or gold prices; this kind never becomes a trend. <b>Noise</b> (NOISE): a cluster mixing several stories. The name only changes when the old one is wrong or too narrow.</p>
+    </div>
+    <div class="llm">
+      <h3>Task 2: is the trend still the same story?</h3>
+      <p class="fig-cap">A topic can "drift" to another story while its trend is still open (for example a petrol-station robbery drifting into sand theft on the Đồng Nai river). The LLM compares new content with the story at the moment the trend opened and returns the probability of: still on story, drifted, or swallowed by another topic. Pick a case:</p>
+      <div class="tabs" id="story-tabs"></div>
+      <div class="prob" id="story-bar"></div>
+      <div class="prob-scale"><span style="left:0%;transform:none">0</span><span style="left:70%">0.70</span><span style="left:85%">0.85</span><span style="left:100%;transform:translateX(-100%)">1</span></div>
+      <div class="verdict" id="story-verdict"></div>
+    </div>
+  </div>

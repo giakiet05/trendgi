@@ -1,0 +1,32 @@
+---
+title: TrendGi là gì
+description: TrendGi làm gì, dành cho ai, và lấy dữ liệu từ đâu.
+---
+
+TrendGi trả lời một câu hỏi: **mấy ngày qua người Việt đang nói về chuyện gì trên mạng, và chuyện nào đang nóng lên bất thường?**
+
+Để trả lời, hệ thống làm bốn việc liên tục, cứ vài giờ một lượt:
+
+1. **Thu thập** bài đăng từ năm nguồn: Threads, TikTok, YouTube, Facebook và các trang báo (qua RSS).
+2. **Gom** các bài nói về cùng một chuyện thành một **chủ đề**, ví dụ "ECCO giải thể nhà máy Bàu Bàng".
+3. **So sánh** lượng bài của mỗi chủ đề với mức bình thường của nó. Chủ đề nào tăng vọt bất thường thì mở một **trend**.
+4. **Theo dõi** trend đó qua từng lượt: đang lên, đứng ở đỉnh, đang hạ, kết thúc, hay bùng lại.
+
+Chủ đề không tự động là trend. Bóng đá hay giá vàng lúc nào cũng có người bàn, nên chúng là chủ đề thường trực và không bao giờ thành trend. Một vụ việc cụ thể bỗng được nhắc dồn dập trên nhiều kênh mới là trend.
+
+## TrendGi gồm những gì
+
+| Phần | Dành cho | Dùng để |
+|---|---|---|
+| **Admin console** | Người dùng nội bộ và quản trị viên | Xem trend, chủ đề, bài gốc; điều khiển scraper và pipeline; chỉnh cấu hình |
+| **Trang công khai Trend Gì** | Mọi người | Đọc các chủ đề đang hot tại trendgi.io.vn, không cần đăng nhập |
+| **Hệ thống xử lý** | Chạy ngầm | Bộ cào dữ liệu, hàng đợi Kafka, bộ xử lý (Processor), server Go, MongoDB |
+
+## Mọi quyết định đều tra lại được
+
+TrendGi giữ lại lý do đằng sau mỗi quyết định. Một trend được mở vì sao, đổi trạng thái vì sao, đóng vì sao: tất cả được ghi bằng mã (ví dụ `STORY_DRIFTED`). Tra nghĩa của mã ở [Bảng mã](/vi/reference/codes/). Bài bằng chứng của mỗi chủ đề cũng luôn mở ra xem được.
+
+## Đọc tiếp
+
+- Chưa quen thuật ngữ: [Khái niệm trong 5 phút](/vi/start/core-concepts/)
+- Chưa biết nên đọc phần nào: [Bạn nên đọc phần nào](/vi/start/reading-paths/)

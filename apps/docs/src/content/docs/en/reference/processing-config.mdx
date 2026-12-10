@@ -1,0 +1,200 @@
+---
+title: "Processing configuration parameters"
+description: "Every parameter editable in the Processing configuration page, by group: meaning, accepted range, and when it applies."
+---
+
+This is the full list of parameters in the console's **Configuration** form (Processing section), generated from the server code (`apps/server/internal/pipeline/model/config.go`). How to edit and save them is on the [Processing configuration](/en/admin/processing-config/) page.
+
+Keep in mind:
+
+- **Current values** are shown on the Configuration page itself. On the server's first start, the configuration is seeded from the `PROCESSING_*` variables in `deploy/compose.yaml`; after that it lives in MongoDB and each save is a new revision.
+- Each run **snapshots** the configuration when it starts. A change only affects runs created afterwards.
+- Some parameters only show for one clustering method (column *Shown when*). Hidden parameters keep their values, so switching methods back and forth loses nothing.
+- The LLM provider is set in the processor's environment variables, not here. See [Environment variables](/en/reference/env/).
+
+## Input data
+
+Idea explained in: [Input data](/en/concepts/selection/)
+
+| Key | Form label | Range | Meaning |
+|---|---|---|---|
+| `data_sources` | Sources | `threads`, `tiktok`, `youtube`, `news`, `facebook` | Sources included in discovery and trend statistics. Omitted means every source; select at least one. |
+| `discovery_scope` | Discovery scope | `all`, `seed_only` | all includes every discovery; seed_only excludes items discovered only through keywords. |
+| `source_max_share` | Source share cap | 0.2 – 1 | Largest share of a run's documents one source may keep; the excess of the largest sources is dropped by a stable per-post hash so clustering is not dominated by one platform. 1 turns the cap off (ADR-0045). |
+
+## Keywords
+
+Idea explained in: [Keywords](/en/system/collection/)
+
+| Key | Form label | Range | Meaning |
+|---|---|---|---|
+| `keyword_review_mode` | Keyword review | `MANUAL`, `LLM_ASSISTED` | MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal with a reason, the Proposals page sorts by that score, and admins still decide (ADR-0034). |
+
+## Embeddings
+
+Idea explained in: [Embeddings](/en/concepts/embedding/)
+
+| Key | Form label | Range | Meaning |
+|---|---|---|---|
+| `compose_recipe` | Compose recipe | `title`, `title-text`, `v3`, `v3-gated-p90`, `v3-gated-p95`, `v3-noocr`, `v3-notx` | Which document parts are joined into the embedded text and how long each may be (trend_contracts/compose_recipes.json, ADR-0035). A new recipe encodes the cluster window again under its own vectors. |
+| `embedding_profile` | Embedding profile | `e5-large` | Encoder of the run (trend_contracts/embedding_profiles.json). A new profile encodes the cluster window again; existing topics are not continued unless rekey-topics moves them. |
+
+## LLM analysis
+
+Idea explained in: [LLM analysis](/en/concepts/llm-analysis/)
+
+| Key | Form label | Range | Meaning |
+|---|---|---|---|
+| `analysis_mode` | LLM analysis | `none`, `topics_only`, `full` | none skips topic and trend analysis; topics_only analyzes topics; full analyzes both. Trend detection still runs in every mode. |
+
+## Clustering
+
+Idea explained in: [Clustering](/en/concepts/clustering/)
+
+### General
+
+| Key | Form label | Range | Meaning | Shown when |
+|---|---|---|---|---|
+| `max_item_age_hours` | Item age limit (hours) | 1 – 2,160 | Items older than this are not clustered. |  |
+| `cluster_window_hours` | Cluster window (hours) | 1 – 2,160 | How far back each run clusters documents. |  |
+| `clustering_method` | Clustering method | `hdbscan`, `valley_carve` | hdbscan: UMAP + HDBSCAN (legacy). valley_carve: two-scale density-valley graph clustering on centered 1024-D embeddings + TF-IDF SNN graph (ADR-0042). The fields below follow the chosen method; the other method's values are kept. |  |
+| `min_cluster_size` | Minimum cluster size | 2 – 5,000 | HDBSCAN min_cluster_size: smaller groups become outliers. | `clustering_method=hdbscan` |
+| `reduction` | Dimension reduction | `umap`, `pca`, `none` | Space HDBSCAN clusters in: UMAP to the components below (default), PCA to the same number of dimensions, or the raw embeddings. | `clustering_method=hdbscan` |
+| `burst_mode` | Burst pass | `off`, `on` | A second HDBSCAN over outliers and the recent window with a small, volume-scaled minimum size, so a small event that bursts within a day gets its own cluster (ADR-0036). | `clustering_method=hdbscan` |
+| `burst_alpha` | Burst pass size factor | 0.001 – 0.2 | Burst min_cluster_size = this x documents in the burst window, kept between 15 and 40. | `clustering_method=hdbscan` |
+| `burst_window_hours` | Burst window (hours) | 6 – 168 | Recent documents the burst pass adds to the outliers. | `clustering_method=hdbscan` |
+| `min_samples` | Minimum samples | 1 – 500 | HDBSCAN min_samples: higher is more conservative. | `clustering_method=hdbscan` |
+| `umap_neighbors` | UMAP neighbours | 2 – 200 | Local neighbourhood size of the projection. | `clustering_method=hdbscan` |
+| `umap_components` | UMAP components | 2 – 100 | Dimensions after projection. | `clustering_method=hdbscan` |
+| `seed` | Random seed | 0 – 2,147,483,647 | Keeps clustering reproducible between runs. |  |
+
+### valley_carve: graph
+
+| Key | Form label | Range | Meaning | Shown when |
+|---|---|---|---|---|
+| `valley_carve.k` | Neighbours per post | 2 – 200 | Nearest neighbours each post links to in the hybrid graph. | `clustering_method=valley_carve` |
+| `valley_carve.lexical_weight` | Lexical weight | 0 – 1 | Share of TF-IDF cosine in the hybrid similarity; the rest is embedding cosine. | `clustering_method=valley_carve` |
+| `valley_carve.sim_min` | Minimum edge similarity | 0 – 1 | Hybrid similarity a neighbour needs to keep its edge. | `clustering_method=valley_carve` |
+| `valley_carve.graph_mode` | Graph weighting | `snn`, `mutual_snn`, `symmetric`, `mutual` | snn weights edges by shared neighbours; mutual_snn keeps mutual neighbours only; symmetric and mutual use the raw similarity. | `clustering_method=valley_carve` |
+| `valley_carve.snn_power` | Shared-neighbour exponent | 0.1 – 4 | Exponent on the shared-neighbour ratio of an edge. | `clustering_method=valley_carve` |
+| `valley_carve.block_size` | Block size | 16 – 8,192 | Posts per block while searching neighbours; changes memory and speed only, not the result. | `clustering_method=valley_carve` |
+
+### valley_carve: TF-IDF
+
+| Key | Form label | Range | Meaning | Shown when |
+|---|---|---|---|---|
+| `valley_carve.min_df` | Minimum posts per term | 1 – 1,000 | A term must appear in at least this many posts to be a TF-IDF feature. | `clustering_method=valley_carve` |
+| `valley_carve.max_df` | Maximum post share per term | 0.01 – 1 | Terms in a larger share of posts are dropped as too common. | `clustering_method=valley_carve` |
+| `valley_carve.max_features` | Vocabulary size | 100 – 1,000,000 | Most frequent terms kept as TF-IDF features. | `clustering_method=valley_carve` |
+
+### valley_carve: coarse level
+
+| Key | Form label | Range | Meaning | Shown when |
+|---|---|---|---|---|
+| `valley_carve.coarse_res` | Coarse resolution | 0.01 – 10 | Louvain resolution of the coarse communities; higher gives more, smaller communities. | `clustering_method=valley_carve` |
+| `valley_carve.coarse_merge_emb` | Coarse merge embedding cosine | 0 – 1 | Coarse communities merge when their centred embedding centroids are at least this close; 1 turns merging off. | `clustering_method=valley_carve` |
+| `valley_carve.coarse_merge_lex` | Coarse merge lexical cosine | 0 – 1 | ...and their TF-IDF centroids at least this close. | `clustering_method=valley_carve` |
+| `valley_carve.coarse_merge_cond` | Coarse merge conductance | 0 – 1 | ...and the graph cut between them at least this share of their edges. | `clustering_method=valley_carve` |
+
+### valley_carve: carving and filters
+
+| Key | Form label | Range | Meaning | Shown when |
+|---|---|---|---|---|
+| `valley_carve.sub_gamma_cpm` | Sub-community resolution | 0.0001 – 1 | CPM resolution used to split a coarse community into micro-communities. | `clustering_method=valley_carve` |
+| `valley_carve.sub_min_micro` | Minimum micro-community | 1 – 1,000 | Micro-communities smaller than this are ignored when carving. | `clustering_method=valley_carve` |
+| `valley_carve.sub_merge_cond` | Micro merge conductance | 0 – 1 | Micro-communities merge when the cut between them is at least this share of their edges... | `clustering_method=valley_carve` |
+| `valley_carve.sub_merge_emb` | Micro merge embedding cosine | 0 – 1 | ...their embedding centroids are at least this close... | `clustering_method=valley_carve` |
+| `valley_carve.sub_merge_lex` | Micro merge lexical cosine | 0 – 1 | ...and their TF-IDF centroids at least this close. | `clustering_method=valley_carve` |
+| `valley_carve.min_sub_size` | Minimum carved size | 2 – 5,000 | Smallest event carved out of a coarse community; coarse communities smaller than this are dropped. | `clustering_method=valley_carve` |
+| `valley_carve.max_carve_share` | Maximum carved share | 0.05 – 1 | A carved event may hold at most this share of its coarse community. | `clustering_method=valley_carve` |
+| `valley_carve.min_sub_cohesion` | Minimum carved cohesion | 0 – 1 | Mean centred cosine of a carved event's posts to its centroid; also the cohesion small coarse communities need. | `clustering_method=valley_carve` |
+| `valley_carve.max_cond_r` | Maximum valley conductance | 0 – 1 | A carved event's cut to the rest of its community may be at most this share of its edges. | `clustering_method=valley_carve` |
+| `valley_carve.max_emb_r` | Maximum valley embedding cosine | 0 – 1 | A carved event's centroid may be at most this close to the rest of its community. | `clustering_method=valley_carve` |
+| `valley_carve.max_lex_r` | Maximum valley lexical cosine | 0 – 1 | A carved event's TF-IDF centroid may be at most this close to the rest of its community. | `clustering_method=valley_carve` |
+
+### valley_carve: carve gates
+
+| Key | Form label | Range | Meaning | Shown when |
+|---|---|---|---|---|
+| `valley_carve.min_coarse_keep` | Large community size | 2 – 100,000 | Uncarved coarse communities of at least this size use the looser cohesion below. | `clustering_method=valley_carve` |
+| `valley_carve.min_coarse_cohesion` | Large community cohesion | 0 – 1 | Cohesion a large uncarved community needs to stay a cluster. | `clustering_method=valley_carve` |
+| `valley_carve.keep_remainder_min_size` | Large remainder size | 2 – 100,000 | What is left after carving uses the looser cohesion below from this size. | `clustering_method=valley_carve` |
+| `valley_carve.min_remainder_cohesion` | Large remainder cohesion | 0 – 1 | Cohesion a large remainder needs to stay a cluster. | `clustering_method=valley_carve` |
+| `valley_carve.min_topic_size` | Minimum topic size | 2 – 5,000 | Final clusters with fewer posts become outliers, so no topic is smaller (v0.9.7 3.5). | `clustering_method=valley_carve` |
+
+### valley_carve: copy fragments
+
+| Key | Form label | Range | Meaning | Shown when |
+|---|---|---|---|---|
+| `valley_carve.fragment_min_emb` | Fragment embedding cosine | 0 – 1 | A copy-heavy cluster joins a larger one of the same story when their centroids are at least this close... | `clustering_method=valley_carve` |
+| `valley_carve.fragment_min_lex` | Fragment lexical cosine | 0 – 1 | ...their TF-IDF centroids at least this close... | `clustering_method=valley_carve` |
+| `valley_carve.fragment_min_duplicate_share` | Fragment duplicate share | 0.01 – 1 | ...and at least this share of its posts are exact copies. | `clustering_method=valley_carve` |
+
+## Topic matching
+
+Idea explained in: [Topic matching](/en/concepts/topic-matching/)
+
+| Key | Form label | Range | Meaning |
+|---|---|---|---|
+| `topic_match_mode` | Match mode | `shared_items`, `centroid` | shared_items links clusters to topics by shared posts (ADR-0018); centroid uses cosine of centres. |
+| `topic_match_min_overlap` | Minimum shared posts | 0.01 – 1 | Share of a cluster's posts that must have been the topic's members (shared_items). |
+| `topic_match_min_topic_share` | Minimum topic share | 0 – 1 | Share of a topic's previous posts a cluster must keep to inherit its ID; 0 disables it (ADR-0042). |
+| `topic_join_min_overlap` | Split join overlap | 0 – 1 | A split part joins its topic when this share of its posts were the topic's members; 0 keeps matching one-to-one (v0.7 round 3). |
+| `topic_join_min_cos` | Split join cosine | -1 – 1 | Minimum centred cosine between a joining part and the part that kept the topic. |
+| `topic_join_min_lex_cos` | Split join lexical cosine | 0 – 1 | Minimum lexical top-term cosine between a joining part and the kept cluster (ADR-0042). |
+| `topic_guard_min_items` | Merge guard posts | 0 – 5,000 | A cluster holding at least this many posts of each of two or more topics hands them back instead of merging the topics; 0 turns the guard off (v0.7 T5). |
+| `topic_guard_min_share` | Merge guard share | 0.01 – 1 | Each merged topic must also hold this share of the cluster. |
+| `topic_guard_trend_min_items` | Merge guard trend posts | 0 – 5,000 | A topic with an open trend that holds at least this many posts of a cluster another topic took gets them back, whatever its share; 0 turns the rule off (v0.9 3.5). |
+| `topic_guard_drop_remnant_below` | Merge guard drop remnant | 0 – 5,000 | Drop unmoved remnants of a guarded cluster below this many posts to outliers; 0 keeps remnants (ADR-0042). |
+| `topic_match_threshold` | Centroid threshold | 0 – 1 | Minimum cosine between centres (centroid mode). |
+
+## Trend detection
+
+Idea explained in: [Trend detection](/en/concepts/detection/)
+
+| Key | Form label | Range | Meaning |
+|---|---|---|---|
+| `trend_window_hours` | Observation window (hours) | 1 – 168 | Width of each counted window. |
+| `baseline_windows` | Baseline windows | 1 – 120 | Earlier windows kept for comparison. |
+| `detection.z_threshold` | z threshold | 0.5 – 50 | How far above its seasonal baseline a topic must be to open a trend. |
+| `detection.min_items` | Minimum posts | 1 – 100,000 | Posts a window needs before it can open a trend. |
+| `detection.min_channels` | Minimum channels | 1 – 100 | Independent channels a window needs. |
+| `detection.baseline_days` | Baseline days | 1 – 60 | Days of the same hour used as the seasonal baseline. |
+| `detection.min_baseline_total` | Minimum baseline total | 0 – 1,000,000 | Posts the baseline needs before z is trusted. |
+| `detection.baseline_mode` | Baseline signal | `share`, `count` | share compares each topic's share of all posts; count compares raw counts. |
+| `detection.general_scope` | GENERAL topics | `block`, `raise`, `allow` | block: never open trends for topics the LLM scoped GENERAL; raise: use the higher threshold below; allow: treat like events. |
+| `detection.general_end_analyses` | GENERAL analyses to end | 1 – 10 | Under block, an open trend ends after this many GENERAL analyses of its topic in a row. |
+| `detection.general_z_threshold` | GENERAL z threshold | 0.5 – 50 | z threshold for GENERAL topics when the setting above is raise. |
+| `detection.container_rule` | Container topics | `latest`, `confident` | When a topic counts as GENERAL before its trend opened, so the trend ends at the first GENERAL again. latest: the newest analysis decides; confident: it also needs the probability or streak below. |
+| `detection.container_min_probability` | Container GENERAL probability | 0.5 – 1 | Under confident, one GENERAL analysis with at least this probability makes a container. |
+| `detection.container_min_streak` | Container GENERAL streak | 1 – 10 | Under confident, this many GENERAL analyses in a row make a container. |
+| `detection.sustained_event_min_items_24h` | Sustained EVENT min posts (24h) | 1 – 100,000 | Minimum 24h posts for an LLM-confirmed EVENT to open even when multi-day activity inflated its baseline. |
+| `detection.sustained_event_min_channels_24h` | Sustained EVENT min channels (24h) | 1 – 1,000 | Minimum independent 24h channels for an LLM-confirmed EVENT to open via the sustained-event gate. |
+| `detection.single_source_dominance` | Single-source dominance share | 0.51 – 1 | Share of posts from one platform above which stricter single-source gates apply (plan v0.9.14). |
+| `detection.single_source_min_channels` | Single-source min channels | 0 – 100 | Minimum independent channels required when a topic is dominated by one platform; 0 disables. |
+| `detection.single_source_z_bonus` | Single-source z bonus | 0 – 20 | Additional z-score margin required when a topic is dominated by one platform; 0 disables. |
+
+## Trend lifecycle
+
+Idea explained in: [Trend lifecycle](/en/concepts/lifecycle/)
+
+| Key | Form label | Range | Meaning |
+|---|---|---|---|
+| `lifecycle.mode` | Lifecycle | `v2`, `v1` | v2: 24-hour share with waves (ADR-0019); v1: window counts. |
+| `lifecycle.rise_ratio` | Rise ratio | 1 – 20 | Share growth over the pre-trend share that confirms RISING. |
+| `lifecycle.dip_ratio` | Dip ratio | 0.05 – 0.99 | Share relative to the wave peak that moves STABLE to FALLING. |
+| `lifecycle.end_factor` | End factor | 1 – 50 | Ends a trend once its share is below this multiple of the pre-trend share. |
+| `lifecycle.end_peak_fraction` | End peak fraction | 0.01 – 0.9 | Ends a trend once its share is below this fraction of the wave peak. |
+| `lifecycle.end_confirm_runs` | End confirmation runs | 1 – 20 | Consecutive FALLING evaluations below end_level required before ENDED. |
+| `lifecycle.candidate_max_hours` | Candidate limit (hours) | 1 – 336 | Dismisses a CANDIDATE not confirmed within this time. |
+| `lifecycle.revive_days` | Revive window (days) | 1 – 90 | A topic detected again within this many days after ENDED continues as a new wave. |
+| `lifecycle.share_ema_alpha` | Share EMA alpha | 0.05 – 1 | EMA smoothing factor on 24h share (1.0 disables smoothing; 0.6 dampens diurnal noise). |
+| `lifecycle.min_active_dwell_hours` | Min active dwell (hours) | 0 – 168 | Minimum hours in RISING/STABLE before allowed to transition to FALLING; 0 disables. |
+| `lifecycle.min_falling_hours` | Min falling grace (hours) | 0 – 168 | Minimum hours in FALLING before ENDED is allowed (grace period); 0 disables. |
+| `lifecycle.wave_cooldown_hours` | Wave cooldown (hours) | 0 – 336 | Minimum hours since the previous wave peak before a new wave can start; 0 disables. |
+| `lifecycle.wave_min_peak_fraction` | Wave min peak fraction | 0 – 0.99 | Minimum share relative to the previous wave peak required to start a new wave; 0 disables. |
+| `lifecycle.min_items_enough_data` | Minimum posts (v1) | 1 – 100,000 | v1 only: posts a window needs to count. |
+| `lifecycle.min_channels_spread` | Minimum channels (v1) | 1 – 100 | v1 only: channels a window needs to count. |
+| `lifecycle.change_ratio` | Change ratio (v1) | 1 – 20 | v1 only: window-over-window change for RISING or FALLING. |
+| `lifecycle.stable_observations` | Stable observations (v1) | 1 – 100 | v1 only: windows without change before STABLE. |
+| `lifecycle.falling_windows_to_end` | Falling windows to end (v1) | 1 – 100 | v1 only: falling windows before ENDED. |

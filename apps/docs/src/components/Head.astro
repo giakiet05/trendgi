@@ -1,0 +1,101 @@
+---
+/**
+ * Head override (ADR-0054): Starlight's default head plus resizable side columns.
+ *
+ * The left navigation and the right "On this page" column each get a fixed drag handle on wide screens.
+ * Widths live in the CSS variables `--sl-sidebar-width` and `--docs-toc-width` (see src/styles/theme.css)
+ * and are remembered per reader in localStorage. The inline script restores saved widths before first paint.
+ */
+import Default from '@astrojs/starlight/components/Head.astro';
+---
+
+<Default />
+
+<script is:inline>
+	(() => {
+		try {
+			const saved = JSON.parse(localStorage.getItem('docs-column-widths') || '{}');
+			const root = document.documentElement.style;
+			if (typeof saved.sidebar === 'number') root.setProperty('--sl-sidebar-width', saved.sidebar + 'px');
+			if (typeof saved.toc === 'number') root.setProperty('--docs-toc-width', saved.toc + 'px');
+		} catch (error) {
+			console.warn('docs column widths: could not restore saved widths', error);
+		}
+	})();
+</script>
+
+<script>
+	import { COLUMN_LIMITS, clampWidth, loadWidths, saveWidths, type ColumnKey } from '../lib/column-widths';
+
+	/** CSS variable that holds each column's width. */
+	const VARIABLE: Record<ColumnKey, string> = { sidebar: '--sl-sidebar-width', toc: '--docs-toc-width' };
+
+	/** Current rendered width of a column, read back from its CSS variable. */
+	function currentWidth(key: ColumnKey): number {
+		const probe = key === 'sidebar' ? document.querySelector('.sidebar-pane') : document.querySelector('.right-sidebar-container');
+		return probe ? probe.getBoundingClientRect().width : COLUMN_LIMITS[key].min;
+	}
+
+	/** Set a column width within its limits and return the applied value. */
+	function setWidth(key: ColumnKey, px: number): number {
+		const width = clampWidth(px, COLUMN_LIMITS[key].min, COLUMN_LIMITS[key].max);
+		document.documentElement.style.setProperty(VARIABLE[key], `${width}px`);
+		return width;
+	}
+
+	/** Forget a column's saved width so the default from theme.css applies again. */
+	function resetWidth(key: ColumnKey): void {
+		document.documentElement.style.removeProperty(VARIABLE[key]);
+		const widths = loadWidths();
+		delete widths[key];
+		saveWidths(widths);
+	}
+
+	/** Create the drag handle of one column. The sidebar grows to the right, the table of contents to the left. */
+	function addHandle(key: ColumnKey): void {
+		const handle = document.createElement('div');
+		handle.className = `docs-resize-handle docs-resize-${key}`;
+		handle.setAttribute('role', 'separator');
+		handle.setAttribute('aria-orientation', 'vertical');
+		const en = document.documentElement.lang === 'en';
+		const target = key === 'sidebar' ? (en ? 'navigation' : 'mục lục') : en ? 'table of contents' : 'cột "Trên trang này"';
+		handle.setAttribute('aria-label', en ? `Resize ${target}` : `Đổi độ rộng ${target}`);
+		handle.title = en ? 'Drag to resize, double-click to reset' : 'Kéo để đổi độ rộng, bấm đúp để về mặc định';
+		handle.tabIndex = 0;
+		document.body.appendChild(handle);
+
+		/** Width implied by a pointer position. */
+		const widthAt = (clientX: number) => (key === 'sidebar' ? clientX : document.documentElement.clientWidth - clientX);
+
+		handle.addEventListener('pointerdown', (event) => {
+			event.preventDefault();
+			handle.setPointerCapture(event.pointerId);
+			document.documentElement.classList.add('docs-resizing');
+			const onMove = (move: PointerEvent) => setWidth(key, widthAt(move.clientX));
+			const onUp = () => {
+				handle.removeEventListener('pointermove', onMove);
+				document.documentElement.classList.remove('docs-resizing');
+				saveWidths({ ...loadWidths(), [key]: Math.round(currentWidth(key)) });
+			};
+			handle.addEventListener('pointermove', onMove);
+			handle.addEventListener('pointerup', onUp, { once: true });
+			handle.addEventListener('pointercancel', onUp, { once: true });
+		});
+		// Keyboard: arrow keys move the handle by 16px, Home resets to the default width.
+		handle.addEventListener('keydown', (event) => {
+			const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+			if (direction) {
+				event.preventDefault();
+				const grow = key === 'sidebar' ? direction : -direction;
+				saveWidths({ ...loadWidths(), [key]: setWidth(key, currentWidth(key) + 16 * grow) });
+			} else if (event.key === 'Home') {
+				event.preventDefault();
+				resetWidth(key);
+			}
+		});
+		handle.addEventListener('dblclick', () => resetWidth(key));
+	}
+
+	if (document.querySelector('.sidebar-pane')) addHandle('sidebar');
+	if (document.querySelector('.right-sidebar-container')) addHandle('toc');
+</script>

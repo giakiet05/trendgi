@@ -1,0 +1,57 @@
+---
+title: "Architecture"
+description: "Which components TrendGi has, what each one does, and how data flows through them."
+---
+
+TrendGi is a monorepo of a few services, each with one job. The main idea: **collection**, **processing** and **serving** run separately, so a platform that stops scraping does not break existing results, and a slow processing run does not freeze the website.
+
+## The data loop
+
+1. **Scrapers** (Python, one service per source: Threads, TikTok, YouTube, Facebook, news) crawl when the server tells them to and push each raw post into **Kafka**. Scrapers never write to MongoDB directly.
+2. The **server** (Go) holds the crawl schedules, pipeline schedules and the history of every run. When it is time, it creates a run, seals the Kafka offset range to read, then hands **one step at a time** to the processor.
+3. The **processor** (Python + Spark) does exactly one step per job: read posts from Kafka, clean, embed, cluster, match topics, score trends. Results go to **MongoDB**. The processor never starts the next step on its own; the server decides.
+4. The **admin console** (React) and the **public Trend Gì site** (Astro) only talk to the server through its API and never read Kafka or MongoDB directly.
+
+## Components
+
+| Component | Technology | Job |
+|---|---|---|
+| Scrapers | Python, FastAPI | Crawl 5 sources, push posts into Kafka, store images in S3 storage |
+| Kafka | | Queue of raw posts, one topic per source. Kept for a limited time; not long-term storage |
+| Processor | Python, Spark | The pipeline steps: cleaning, embedding, clustering, topic matching, LLM, trend lifecycle |
+| Server | Go, Gin | API for the console and public site, sign-in, permissions, schedules, configuration, backup |
+| MongoDB | | All state: configuration, runs, posts, topics, trends |
+| Image storage | S3 or MinIO | Post images, used for reading text in images |
+| Admin console | React, Vite | Operations: crawling, running the pipeline, viewing results, reviewing |
+| Public site | Astro | The Trend Gì site for readers, showing only content allowed to be public |
+| Backup worker | Go, rclone | Backs up MongoDB and images to Google Drive and restores them |
+| Redis (optional) | | Cache for some heavily read APIs. If it fails, reads go to MongoDB |
+
+External services:
+
+- **Modal (GPU):** computes post vectors.
+- **LLM:** names and classifies topics, writes trend briefs. The provider is chosen in configuration.
+- **OCR:** reads text in images, optional.
+
+## Who owns which data
+
+- The **server** owns scraper configuration, keywords, seed channels, schedules, runs (`pipeline_runs`), keyword proposals, permissions, public site settings and backup state.
+- The **processor** owns observations, items, documents, vectors, run documents, clusters, assignments, topics, trends and their observations.
+
+Each collection has a single writer, so when something goes wrong you know where to look.
+
+## Why runs instead of a continuous stream
+
+The pipeline runs **in runs**; it does not consume Kafka continuously. Each run seals an offset range and a time T up front, so:
+
+- A failed step is rerun on exactly the same data and gives the same result.
+- Every record has a precomputed ID (from source and post ID, from run ID and topic ID…), so reruns create no duplicates.
+- The past can be rebuilt: an `EVALUATE` run at any time T is how backtests work.
+
+The trade-off: trends are detected at the pace of runs (every 6 hours by default), not in real time.
+
+## Deployment
+
+Everything runs with Docker Compose on one machine. The compose files are layered: application services, image builds, and local infrastructure (Kafka, MongoDB, MinIO). Clustering can run on a Spark cluster when a real cluster exists and the window is large enough; by default it runs on one machine. Step-by-step setup is in [Installation](/en/admin/install/).
+
+The reasoning behind each architectural decision is in the [ADRs](/en/reference/adr/).

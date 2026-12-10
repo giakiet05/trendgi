@@ -1,0 +1,11 @@
+<div class="grid2" style="align-items:start">
+    <div class="fig">
+      <h3>How is "similarity" between two posts computed?</h3>
+      <p class="fig-cap">It mixes two things: <b>similar meaning</b> (vectors, 65%) and <b>shared keywords</b> (35%). Vectors know that "dissolve" is close to "shut down"; keywords catch proper names such as "ECCO", "Bàu Bàng" that vectors tend to blur. Each post keeps only its 20 strongest edges.</p>
+    </div>
+    <div class="fig">
+      <h3>Shared friends make an edge stronger</h3>
+      <svg viewBox="0 0 300 130" id="snn" role="img" aria-label="Two posts with many shared neighbours"></svg>
+      <p class="fig-cap">u and v have 4 "shared friends" so the u–v edge stays strong. A post acting as a "bridge" between two topics usually has few shared friends, so its edges weaken and the two topics do not stick together.</p>
+    </div>
+  </div>

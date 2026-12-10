@@ -1,0 +1,31 @@
+---
+/**
+ * One interactive figure ported from the pipeline/trend explainer (ADR-0054).
+ *
+ * The markup lives in `src/explainer/<locale>/<name>.html`; the runtime (`src/explainer/explainer.js`, or
+ * `explainer.en.js` on English pages) draws and wires every figure present on the page. A locale without its own fragment uses the Vietnamese one.
+ *
+ * @prop name Fragment name, for example `funnel` or `simulator`.
+ * @throws Error at build time when no fragment with that name exists.
+ */
+import '../explainer/explainer.css';
+
+interface Props {
+  name: string;
+}
+
+const fragments = import.meta.glob<string>('../explainer/*/*.html', { query: '?raw', import: 'default', eager: true });
+const { name } = Astro.props;
+const locale = Astro.locals.starlightRoute.locale === 'en' ? 'en' : 'vi';
+const html = fragments[`../explainer/${locale}/${name}.html`] ?? fragments[`../explainer/vi/${name}.html`];
+if (html === undefined) throw new Error(`explainer figure not found: ${name}`);
+---
+
+<div class="xp not-content" data-figure={name} set:html={html} />
+
+<script>
+  // The runtime is generated per locale (src/explainer/explainer.<locale>.js) from one source, so load the one
+  // matching the page language. Vite splits both into separate chunks; a page loads only its own.
+  if (document.documentElement.lang === 'en') import('../explainer/explainer.en.js');
+  else import('../explainer/explainer.js');
+</script>

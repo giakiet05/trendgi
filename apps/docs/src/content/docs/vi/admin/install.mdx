@@ -1,0 +1,148 @@
+---
+title: "Cài đặt và chạy local"
+description: "Chạy toàn bộ TrendGi trên máy bằng Docker Compose: yêu cầu, các biến bắt buộc trong deploy/.env, tạo user MongoDB, khởi động, chạy lượt cào và lượt xử lý đầu tiên, tắt và xoá dữ liệu."
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Trang này dựng toàn bộ hệ thống trên một máy: Kafka, MongoDB, MinIO, server, console, trang công khai, processor và 5 scraper. Nếu bạn chỉ muốn xem giao diện console, dùng [bản demo](#chỉ-xem-thử-console) ở cuối trang, không cần cấu hình gì.
+
+## Yêu cầu
+
+- **Docker** và **Docker Compose v2** (lệnh `docker compose`).
+- **Git** để lấy mã nguồn.
+- Tài khoản và khoá cho các dịch vụ ngoài:
+
+| Dịch vụ | Dùng cho | Bắt buộc |
+|---|---|---|
+| [Modal](https://modal.com) | Chạy mô hình embed (và OCR) trên GPU | Có, processor không khởi động nếu thiếu |
+| OpenAI | Các bước LLM: phân tích chủ đề, trend, OCR | Không, nhưng thiếu thì không có tên, tóm tắt, phân loại |
+| Tài khoản Threads | Scraper Threads | Biến phải có giá trị; điền tạm nếu không dùng Threads |
+| YouTube Data API v3 | Scraper YouTube | Biến phải có giá trị; điền tạm nếu không dùng YouTube |
+
+Máy cần đủ RAM cho Spark (processor) và các trình duyệt headless (scraper TikTok, Facebook).
+
+## Cấu hình `deploy/.env`
+
+<Steps>
+
+1. Lấy mã nguồn và tạo file cấu hình từ mẫu:
+
+   ```bash
+   git clone https://github.com/giakiet05/trendgi.git
+   cd trendgi
+   cp deploy/.env.example deploy/.env
+   ```
+
+   `deploy/.env` không bao giờ được commit. Mọi biến được giải thích ở [Biến môi trường](/vi/reference/env/).
+
+2. Điền các biến **bắt buộc** (thiếu một biến, `docker compose` từ chối chạy):
+
+   | Biến | Điền gì |
+   |---|---|
+   | `KAFKA_CLUSTER_ID` | Một mã tạo bằng `docker run --rm apache/kafka:3.8.0 /opt/kafka/bin/kafka-storage.sh random-uuid`. Giữ nguyên sau lần đầu |
+   | `MONGO_INITDB_ROOT_PASSWORD` | Mật khẩu root MongoDB do bạn đặt |
+   | `MINIO_ROOT_PASSWORD` | Mật khẩu quản trị MinIO do bạn đặt |
+   | `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` | Khoá S3 do bạn tự đặt; dịch vụ `media-storage-init` sẽ tạo user MinIO theo đúng giá trị này |
+   | `MONGO_EXPRESS_USERNAME`, `MONGO_EXPRESS_PASSWORD`, `MONGO_EXPRESS_MONGODB_URL` | Tài khoản đăng nhập và URI MongoDB (user chỉ đọc) cho mongo-express (công cụ xem DB); thay placeholder trong mẫu nếu dùng profile `tools` |
+   | `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` | Token Modal (giống trong `~/.modal.toml`) |
+   | `THREADS_USERNAME`, `THREADS_PASSWORD` | Tài khoản Threads, hoặc giá trị tạm |
+   | `YOUTUBE_API_KEY` | Khoá YouTube, hoặc giá trị tạm |
+   | `SERVER_MONGODB_URI`, `PROCESSOR_MONGODB_URI` | Tạm thời điền `pending`; bước sau sẽ thay bằng giá trị thật |
+
+   Nên điền thêm `OPENAI_API_KEY`. `AUTH_MODE` để trống: chạy local mặc định không cần đăng nhập.
+
+</Steps>
+
+<Aside type="caution">
+Dùng mật khẩu riêng, không dùng lại mật khẩu thật ở nơi khác. Không dán nội dung `deploy/.env` vào chat, issue hay log.
+</Aside>
+
+## Tạo user MongoDB
+
+Server và processor dùng hai user MongoDB riêng, được tạo bằng script. Script cần MongoDB đang chạy, nên làm theo thứ tự:
+
+<Steps>
+
+1. Chỉ khởi động MongoDB:
+
+   ```bash
+   cd deploy
+   docker compose up -d mongodb
+   ```
+
+2. Mở `deploy/.env`, **xoá hai dòng** `SERVER_MONGODB_URI=pending` và `PROCESSOR_MONGODB_URI=pending`.
+
+3. Từ thư mục gốc repo, chạy hai script và nối kết quả vào `deploy/.env`:
+
+   ```bash
+   cd ..
+   umask 077
+   docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/scripts/provision-server.js >> deploy/.env
+   docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/scripts/provision-processor.js >> deploy/.env
+   ```
+
+   Script tự sinh mật khẩu và in ra dòng `..._MONGODB_URI=...`. Đừng in kết quả ra màn hình. Script từ chối tạo lại user đã có.
+
+</Steps>
+
+## Khởi động
+
+```bash
+cd deploy
+docker compose up -d --build
+```
+
+Lần đầu mất khá lâu vì phải build các image. `COMPOSE_FILE` và `COMPOSE_PROFILES` trong `deploy/.env` đã chọn sẵn các file và nhóm dịch vụ (`dashboard,processor,scrapers,tools`), nên không cần cờ `-f` hay `--profile`. Muốn chạy thêm trang công khai, thêm `user-web` vào `COMPOSE_PROFILES`; muốn chạy ít hơn, ví dụ chỉ server và console: `COMPOSE_PROFILES=admin-web docker compose up -d`.
+
+Các địa chỉ (chỉ mở trên máy của bạn):
+
+| Địa chỉ | Dịch vụ |
+|---|---|
+| http://localhost:3090 | Console |
+| http://localhost:4321 | Trang công khai (khi bật profile `user-web`) |
+| http://localhost:8081 | kafbat-ui (xem Kafka) |
+| http://localhost:9001 | MinIO console |
+| http://localhost:8082 | mongo-express (chỉ đọc) |
+
+Chạy local, server ở chế độ **dev**: mở thêm trang [Kiểm thử lịch sử](/vi/admin/backtests/) và [Công cụ Dev](/vi/admin/dev-tools/).
+
+## Chạy lượt đầu tiên
+
+<Steps>
+
+1. Mở console ở http://localhost:3090. Trang [Tổng quan](/vi/admin/overview/) cho biết dịch vụ nào đã sẵn sàng.
+
+2. Vào **Thu thập → Bộ cào dữ liệu**, chọn một nguồn (báo là dễ nhất, không cần tài khoản), thêm vài [kênh seed hoặc từ khoá](/vi/admin/targets/), rồi bấm chạy một lượt cào. Bài được đẩy vào Kafka.
+
+3. Kiểm tra **Xử lý → Đầu vào Kafka**: số bài đang chờ phải tăng lên.
+
+4. Vào **Xử lý → Lượt chạy**, tạo một lượt xử lý. Theo dõi từng bước ở trang chi tiết lượt. Xem [Xử lý dữ liệu](/vi/admin/processing/).
+
+5. Khi lượt xong, mở **Phân tích → Chủ đề** để xem các chủ đề đầu tiên. Trend chỉ xuất hiện sau khi hệ thống có đủ lịch sử để so mức bình thường (vài ngày dữ liệu).
+
+</Steps>
+
+## Tắt và xoá dữ liệu
+
+```bash
+cd deploy
+docker compose down        # dừng mọi container, giữ nguyên dữ liệu
+```
+
+Dữ liệu (MongoDB, Kafka, MinIO) nằm trong các Docker volume của project `deploy`, nên `docker compose up -d` lần sau chạy tiếp từ chỗ cũ.
+
+<Aside type="danger">
+`docker compose down -v` **xoá vĩnh viễn** mọi volume: toàn bộ bài, chủ đề, trend, cấu hình và ảnh. Chỉ dùng khi chắc chắn muốn làm lại từ đầu, và sao lưu trước nếu cần (xem [Sao lưu và khôi phục](/vi/admin/backup/)). Sau khi xoá volume MongoDB, phải tạo lại user MongoDB như trên.
+</Aside>
+
+## Chỉ xem thử console
+
+Muốn xem giao diện mà không cài cả hệ thống, chạy console ở chế độ demo với dữ liệu giả:
+
+```bash
+docker build -f apps/admin-web/Dockerfile -t trendgi-admin-demo .
+docker run --rm -p 127.0.0.1:3000:3000 -e APP_DATA_MODE=demo trendgi-admin-demo
+```
+
+Mở http://localhost:3000. Mọi ảnh chụp console trong tài liệu này được chụp từ chế độ demo. Dữ liệu demo chỉ nằm trong trình duyệt, không có scraper hay pipeline thật.

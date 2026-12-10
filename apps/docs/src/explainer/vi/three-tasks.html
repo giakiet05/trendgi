@@ -1,0 +1,12 @@
+<div class="fig">
+    <div class="twoscale">
+      <div class="ts-box old"><div class="ts-k">1 · AI đọc chủ đề</div><b>Đây là chuyện gì?</b><span>Sự kiện cụ thể, chủ đề chung chung, hay rác? Các bài có thật sự cùng một chuyện không?</span></div>
+      <div class="ts-arrow" aria-hidden="true">→</div>
+      <div class="ts-box"><div class="ts-k">2 · Chấm trend</div><b>Mở, cập nhật, đóng</b><span>Chủ đề nào nóng bất thường thì mở trend. Trend đang mở thì cập nhật trạng thái theo độ nóng, hoặc đóng nếu có lý do.</span></div>
+      <div class="ts-arrow" aria-hidden="true">→</div>
+      <div class="ts-box old"><div class="ts-k">3 · AI đọc trend</div><b>Đặt tên, tóm tắt</b><span>Viết diễn biến cho người đọc, và kiểm tra trend có còn đúng câu chuyện ban đầu không.</span></div>
+    </div>
+    <details class="tech"><summary>Chi tiết kỹ thuật</summary>
+      <p>Ba việc là ba bước của pipeline: <code>ANALYZE_TOPICS</code>, <code>EVALUATE_TRENDS</code>, <code>ANALYZE_TRENDS</code>. "Độ nóng" là <code>share_24h</code> trong <code>processing/lifecycle.py</code>. Câu chuyện mẫu ở trên chạy bằng đúng logic của <code>next_trend_state</code> với tham số prod v0.9.14 (config revision 6).</p>
+    </details>
+  </div>

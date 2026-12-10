@@ -1,0 +1,90 @@
+---
+title: "Ẩn, loại và chấm nhãn"
+description: "Cách quản trị viên ẩn chủ đề, phân loại lại, đổi lĩnh vực, bỏ qua trend, gắn nhãn Confirm/Báo động giả và hoàn tác; lý do nào chọn khi nào."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Máy không phải lúc nào cũng đúng. Console cho quản trị viên sửa kết quả mà **không xoá gì**: mọi thao tác được ghi lại kèm người làm, lý do và ghi chú, và đều hoàn tác được. Cơ chế bên dưới ở [Thao tác của người](/vi/system/manual-actions/).
+
+<Aside>
+Cần vai trò **Quản trị** (ADMIN). Với vai trò Xem, các nút này không dùng được.
+</Aside>
+
+## Chọn thao tác nào
+
+| Bạn thấy | Làm gì | Ở đâu |
+|---|---|---|
+| Chủ đề là rác, quảng cáo, trùng, hoặc ngoài phạm vi theo dõi | **Ẩn chủ đề** | Trang chủ đề |
+| LLM xếp sai loại (ví dụ một vụ việc bị xếp là Chủ đề chung) | **Phân loại lại** | Trang chủ đề hoặc dòng trong danh sách |
+| LLM xếp sai lĩnh vực | **Đổi lĩnh vực** | Trang chủ đề |
+| Trend không phải chuyện thật đang nóng | **Bỏ qua trend** | Trang trend |
+| Muốn ghi lại trend này đúng hay sai để đo chất lượng | **Gắn nhãn** | Trang trend |
+| Tên khó hiểu hoặc sai | **Đổi tên** | Trang chủ đề hoặc trang trend |
+| Phân tích đã cũ hoặc sai | **Phân tích lại** | Trang chủ đề hoặc trang trend |
+
+## Ẩn chủ đề
+
+![Hộp thoại ẩn chủ đề](../../../../assets/console/vi/dlg-hide.png)
+
+Chọn lý do:
+
+| Lý do | Khi nào |
+|---|---|
+| **Spam** | Quảng cáo, rao vặt, nội dung rác |
+| **Duplicate** | Trùng với một chủ đề khác |
+| **Out of scope** | Không thuộc phạm vi cần theo dõi |
+| **Khác** | Lý do khác; ghi rõ ở ô ghi chú |
+
+Ghi chú là tuỳ chọn (tối đa 500 ký tự) và được lưu trong lịch sử.
+
+Hệ quả: chủ đề chuyển sang thẻ **Đã ẩn**. Nếu chủ đề đang có trend mở, trend đó bị chuyển sang **Đã bỏ qua** ở lượt chạy tiếp theo, và chủ đề không lên trang công khai. Bấm **Hiện lại** trên trang chủ đề để hoàn tác.
+
+## Phân loại lại và đổi lĩnh vực
+
+- **Phân loại lại** chọn giữa Sự kiện, Chủ đề chung và Nhiễu. Chuyển một chủ đề thành **Nhiễu** cũng chặn nó lên trend, giống như ẩn.
+- **Đổi lĩnh vực** chọn một trong 8 lĩnh vực. Lĩnh vực **Drama** luôn phải chờ duyệt trước khi lên trang công khai.
+
+Giá trị của người được ưu tiên hơn của LLM, nhưng đánh giá gốc của LLM vẫn được giữ. Bấm **Đặt lại theo LLM** trong hộp thoại để trả về như cũ.
+
+## Bỏ qua trend
+
+![Hộp thoại bỏ qua trend](../../../../assets/console/vi/dlg-dismiss.png)
+
+Chọn lý do:
+
+| Lý do | Khi nào |
+|---|---|
+| **Báo động giả** | Số bài tăng nhưng không có chuyện gì thật (ví dụ một kênh đăng dồn) |
+| **Not an event** | Có thật nhưng không phải sự kiện, chỉ là đề tài thường ngày |
+| **Duplicate** | Trùng với một trend khác đang theo dõi |
+| **Khác** | Lý do khác; ghi rõ ở ô ghi chú |
+
+Hệ quả:
+
+- Trend chuyển sang **Người dùng đã bỏ qua**, giữ nguyên trạng thái trước đó để khôi phục.
+- Chủ đề của trend **bị chặn mở trend mới trong 7 ngày**, để cùng một chuyện không bật lại ngay lượt sau.
+
+Bấm **Khôi phục** để hoàn tác: trend lấy lại trạng thái cũ và lệnh chặn 7 ngày được gỡ. Không bỏ qua được trend đã kết thúc hoặc đã lưu trữ.
+
+## Gắn nhãn
+
+Hai nút **Confirm** (xác nhận) và **Báo động giả** ghi nhận xét của bạn về trend: đúng là chuyện đang nóng, hay không. Nhãn **không đổi trạng thái** của trend và không ảnh hưởng tới trang công khai. Nó dùng để đo chất lượng phát hiện trend theo thời gian; có thể xuất toàn bộ nhãn ra CSV.
+
+Bấm lại nút đang chọn để bỏ nhãn.
+
+<Aside type="tip">
+Muốn trend biến mất khỏi danh sách thì dùng **Bỏ qua**. Muốn chỉ ghi lại đánh giá thì dùng **nhãn**.
+</Aside>
+
+## Hoàn tác và lịch sử
+
+| Thao tác | Hoàn tác bằng |
+|---|---|
+| Ẩn chủ đề | Hiện lại |
+| Phân loại lại, đổi lĩnh vực | Đặt lại theo LLM |
+| Bỏ qua trend | Khôi phục |
+| Gắn nhãn | Bấm lại để bỏ nhãn, hoặc chọn nhãn kia |
+| Đổi tên | Đổi lại tên khác |
+
+Không thao tác nào xoá dữ liệu. Toàn bộ lịch sử (ai, lúc nào, giá trị trước và sau, lý do) được lưu trong `manual_actions`.

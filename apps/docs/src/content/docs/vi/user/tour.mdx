@@ -1,0 +1,66 @@
+---
+title: "Đăng nhập và làm quen"
+description: "Đăng nhập console bằng Google, hai vai trò Xem và Quản trị, bố cục menu, đổi ngôn ngữ và giao diện sáng/tối."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**Console** (Trend Gì Admin) là nơi bạn xem trend, chủ đề, bài viết và điều khiển hệ thống. Trang này giúp bạn vào được console và biết mỗi phần nằm ở đâu.
+
+## Đăng nhập
+
+1. Mở địa chỉ console mà quản trị viên đưa cho bạn.
+2. Bấm **Đăng nhập bằng Google** và chọn tài khoản Google của bạn.
+3. Nếu email của bạn chưa có trong danh sách truy cập, console sẽ từ chối. Nhờ quản trị viên thêm bạn ở trang [Phân quyền](/vi/admin/access/).
+
+Khi đăng nhập, console chỉ nhận email, trạng thái xác minh email và ảnh đại diện của tài khoản Google.
+
+<Aside type="tip">
+Các trang xem trend (Tổng quan, Thống kê, chi tiết chủ đề) có thể mở công khai không cần đăng nhập nếu quản trị viên bật. Mọi thao tác thay đổi dữ liệu vẫn cần đăng nhập.
+</Aside>
+
+## Hai vai trò
+
+| Vai trò | Làm được gì |
+|---|---|
+| **Xem** (VIEWER) | Đọc mọi trang, không thay đổi gì |
+| **Quản trị** (ADMIN) | Mọi việc: ẩn chủ đề, loại trend, gắn nhãn, cấu hình scraper và pipeline, phân quyền, sao lưu |
+
+Nếu một nút bị mờ hoặc báo không đủ quyền, nghĩa là tài khoản của bạn đang ở vai trò Xem.
+
+## Bố cục
+
+![Trang Tổng quan của console với menu bên trái](../../../../assets/console/vi/overview.png)
+
+**Thanh trên cùng** có:
+
+- Huy hiệu **Dữ liệu mẫu** nếu console đang chạy chế độ demo (dữ liệu giả để thử, không phải dữ liệu thật).
+- Nút **EN / VI** để đổi ngôn ngữ giao diện.
+- Nút mặt trăng/mặt trời để đổi giao diện tối/sáng.
+
+Lựa chọn ngôn ngữ và giao diện được nhớ trong trình duyệt của bạn.
+
+**Menu bên trái** chia theo nhóm:
+
+| Nhóm | Trang | Dùng để |
+|---|---|---|
+| | **Tổng quan** | Hệ thống có ổn không, hôm nay có gì mới, việc gì cần xử lý |
+| Phân tích | **Thống kê** | Bức tranh chung: chủ đề lớn nhất, bài theo nguồn, trend đang lên. Xem [Trang Thống kê](/vi/user/insights/) |
+| | **Chủ đề** | Mọi câu chuyện hệ thống đang theo dõi. Xem [Chủ đề](/vi/user/topics/) |
+| | **Xu hướng** | Danh sách trend. Xem [Danh sách trend](/vi/user/trends/) |
+| | **Bài viết** | Mẫu bài thuộc các chủ đề. Xem [Bài viết](/vi/user/items/) |
+| | **Trang công khai** | Quản lý những gì hiện trên Trend Gì (dành cho quản trị viên) |
+| Thu thập | Bộ cào dữ liệu, Đề xuất từ khoá | Dành cho quản trị viên. Xem [Hướng dẫn quản trị](/vi/admin/scrapers/) |
+| Xử lý | Lượt chạy, Đầu vào Kafka, Tài liệu, Cấu hình | Dành cho quản trị viên |
+| Hệ thống | Cài đặt, Phân quyền, Sao lưu & Khôi phục, Thông báo | Dành cho quản trị viên |
+
+Nếu bạn chỉ đọc trend, bạn chỉ cần nhóm **Phân tích**.
+
+## Dữ liệu thật và chuỗi kiểm thử
+
+Các trang Phân tích có thể đang hiện một **chuỗi kiểm thử lịch sử** thay vì dữ liệu thật (khi có người chọn xem một chuỗi). Khi đó console ghi rõ đang xem chuỗi nào. Nếu số liệu trông lạ, hãy kiểm tra bạn đang ở dữ liệu thật.
+
+## Tiếp theo
+
+- [Trang Thống kê](/vi/user/insights/): bắt đầu từ bức tranh chung.
+- [Đọc một trend](/vi/user/trend-detail/): hiểu từng phần của trang chi tiết.

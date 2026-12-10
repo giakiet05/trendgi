@@ -1,0 +1,88 @@
+---
+title: "Quality evaluation"
+description: "How we know clustering and trend detection are right: the labelled datasets, the metrics, and the comparison between the old and new clustering methods."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A pipeline change (a new clustering method, a new trend threshold) is only kept if it is **measurably** better. This page explains what the system is measured with.
+
+## Labelled datasets
+
+To know whether the machine groups posts correctly, you need an answer key. TrendGi has two (ground truth), in `experiments/ground-truth/sets/`:
+
+| Set | Size | Used for |
+|---|---|---|
+| `topic-labels-20261105` | 525 posts, stratified sample of one 7-day window | Measuring topic quality in the early phase (v0.2) |
+| `trend-labels-20261127` | All 68,028 posts (document set v3), backtest window 13 Oct – 4 Nov | Measuring clustering **and** trend detection; used since v0.8 |
+
+The second set gives each post one of **14 event labels** (for example `ecco`, `olympia`, `binance_hack`, `organ_donation`…) or `noise` (no event; about 54 thousand posts). Labels were assigned by an LLM following a fixed brief, then checked:
+
+- 2% of posts (1,361) were relabelled with the same procedure: 98.5% agreement, Cohen's kappa 0.955.
+- 630 labels were corrected by hand; 538 posts were marked "unsure" and left out of the scores.
+
+<Aside type="note">
+This 66-thousand-post dataset is an **answer key for the algorithms**, not the system's real traffic. Production traffic differs in source mix and number of junk clusters.
+</Aside>
+
+## Expectations per event
+
+Each event has a written set of **expectations** (`expectations.json`). For ECCO:
+
+| Expectation | Threshold |
+|---|---|
+| Coverage: share of ECCO posts in its main topic | ≥ 60% |
+| Purity: share of the main topic that is ECCO posts | ≥ 60% |
+| Fragments: topics holding ≥ 10% of ECCO posts | ≤ 1 |
+| Detection: a trend opens for ECCO | Within 12 hours of the event's onset |
+
+Large events such as organ donation are looser (2 fragments allowed, 24 hours delay). In total there are **55 expectations** across 14 events.
+
+## Metrics
+
+| Metric | Meaning | Better when |
+|---|---|---|
+| Expectations met | Percentage of the 55 expectations met | Higher |
+| Events fully met | Number of events (of 14) meeting all their expectations | Higher |
+| ARI | Agreement between how the machine and the labels split posts, from 0 (random) to 1 (identical) | Higher |
+| False trends | Trends opened that track no labelled event | Lower |
+
+A trend **tracks** an event if, in its opening run, its topic has at least 3 posts with that label, and the label makes up ≥ 20% of the topic or ≥ 50% of the label's posts in the run.
+
+There are also **negative controls**: evergreen topics such as gold prices or stocks **must not** open a trend. Opening one is an error.
+
+## Decision rule
+
+A change is accepted when, compared with the running version:
+
+- Expectations met rise by at least **5 percentage points**,
+- No event that was fully met drops, and
+- False trends rise by at most **2**.
+
+## Results: old and new clustering
+
+Benchmark of 59 runs, 3 seeds, on the traffic-flattened set:
+
+| Metric | UMAP + HDBSCAN (old, threshold 100) | valley_carve (new) |
+|---|---|---|
+| Expectations met (55) | 70.91% | **84.24%** |
+| Events fully met (/14) | 3.67 | **7.33** |
+| ARI | 0.786 | **0.867** |
+| False trends | 3.67 | **2.67** |
+| Small/medium events cleanly split | 0/7 | **6/7** |
+| Big topics in one piece | 5/7 | **7/7** |
+
+The new method wins on every metric, so it has been the default since v0.9 ([ADR-0042](/en/reference/adr/)). The interactive figures and the ECCO case are on the [Clustering](/en/concepts/clustering/) page.
+
+## Running an evaluation yourself
+
+1. In the console, the **Backtests** page (only when the server runs in dev mode) creates a **series** of `EVALUATE` runs over the labelled window, with parameters fixed for the whole series. See [Backtests](/en/admin/backtests/).
+2. Score the whole series with the script in `experiments/ground-truth`:
+
+```bash
+gtdb 'python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --labels sets/trend-labels-20261127 --series <series-name>'
+```
+
+`gtdb` is a shell function that runs the script inside the processor image with the deployment's environment; its definition and the other commands are in `experiments/ground-truth/README.md`. The output is the metrics above, with each expectation marked met or missed.
+
+To compare a change, run two series over the same window (the running version and the candidate) and compare them with the decision rule.

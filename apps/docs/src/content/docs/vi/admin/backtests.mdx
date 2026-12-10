@@ -1,0 +1,37 @@
+---
+title: "Kiểm thử lịch sử"
+description: "Chạy chuỗi lượt EVALUATE trên dữ liệu quá khứ trong namespace riêng để đánh giá và so sánh cấu hình thuật toán mà không ảnh hưởng dữ liệu thật."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang **Xử lý → Kiểm thử lịch sử** (chỉ mở khi server chạy ở chế độ **dev**, `APP_MODE=dev`) cho phép chạy một chuỗi lượt `EVALUATE` liên tiếp trên khoảng thời gian quá khứ. Mỗi chuỗi tạo một **namespace chủ đề/trend riêng**, hoàn toàn tách biệt với dữ liệu thật (*Live*).
+
+## Tạo một chuỗi kiểm thử
+
+Bấm **Chuỗi mới (New series)** và điền:
+
+- **Tên chuỗi**: 3–40 ký tự chữ thường, số hoặc dấu gạch ngang (ví dụ `nov-week-2`). Tên này cũng là `namespace` của toàn bộ chủ đề và trend sinh ra.
+- **Từ – Đến** và **Bước nhảy (Step)**: 1, 2, 3, 4, 6, 8, 12 hoặc 24 giờ. Mốc kết thúc không được ở tương lai, và mỗi chuỗi tối đa **200 lượt**.
+- **Chế độ phân tích LLM**:
+  - **Không dùng LLM (`none`, mặc định)**: nhanh và miễn phí, nhưng không áp bộ lọc mạch lạc/phạm vi của LLM nên kết quả có thể khác chế độ đầy đủ.
+  - **Chỉ chủ đề (`topics_only`)**: chạy LLM cho chủ đề (có đủ lọc mạch lạc và phân loại `EVENT`/`GENERAL` cho phát hiện trend), bỏ qua bản tin LLM của trend.
+  - **Đầy đủ (`full`)**: phân tích cả chủ đề lẫn trend; kết quả giống hệt chạy thật và tái sử dụng cache LLM khi khớp.
+- **Nguồn dữ liệu**, **Phạm vi bài** (`all` hoặc `seed_only`) và **Ghi đè tham số** (nếu muốn thử tham số khác với cấu hình hiện hành).
+
+Toàn bộ cấu hình hiện tại cùng các tham số ghi đè được **đóng băng cố định** cho cả chuỗi ngay khi tạo.
+
+<Aside type="caution">
+Một chuỗi có thể gồm hàng chục lượt. Nếu chọn `topics_only` hoặc `full`, hãy lưu ý **chi phí gọi LLM** (dù kết quả trùng đã được tái sử dụng từ `llm_analysis_cache`) và chi phí embed trên Modal nếu cửa sổ đó chưa có vector sẵn.
+</Aside>
+
+## Theo dõi, điều khiển và xem kết quả
+
+Bảng danh sách hiển thị trạng thái, thanh tiến độ (`số lượt xong / tổng lượt`), link tới lượt đang chạy và bộ nút điều khiển:
+
+- **Tạm dừng / Tiếp tục**: dừng chuỗi sau lượt hiện tại và tiếp tục lại sau.
+- **Thử lại**: khi chuỗi dừng do một lượt bị `FAILED`, thử lại đúng lượt đó rồi chạy tiếp các lượt còn lại.
+- **Huỷ**: dừng hẳn chuỗi đang chạy hoặc đang tạm dừng.
+- **Xem kết quả**: mở trang [Danh sách trend](/vi/user/trends/) với tham số `?namespace=<tên-chuỗi>`. Từ đó bạn có thể chuyển đổi nguồn dữ liệu ngay trên thanh điều hướng để xem chủ đề, trend và cả đề xuất từ khoá (ở chế độ chỉ đọc) của chuỗi kiểm thử đó.
+
+Để chấm điểm định lượng chuỗi backtest so với bộ ground truth 66 nghìn bài, xem hướng dẫn chạy script ở [Đo chất lượng](/vi/concepts/evaluation/).

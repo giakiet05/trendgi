@@ -1,0 +1,4 @@
+<details class="tech"><summary>Technical details</summary>
+    <p>Scrapers push posts into the Kafka topics <code>raw-*</code>. <code>SEAL_INPUT</code> seals an offset range so retries always read the same place. <code>STORE_OBSERVATIONS</code> stores the raw records (every re-scrape is a new observation). <code>EXTRACT_OCR</code> reads text in images when enabled. <code>BUILD_DOCUMENTS</code> builds <code>item_documents</code>: <code>analysis_text</code>, <code>keyword_tokens</code>, and the flags in the table above.</p>
+    <p>Recipe <code>v3</code> decides which parts (caption, OCR, transcript…) are joined into the text to embed. Cleaning rules live in code (<code>preprocessing/cleaning.py</code>), not in env. Changing the rules requires bumping <code>PREPROCESSING_VERSION</code> so you know which documents were built with which rules.</p>
+  </details>

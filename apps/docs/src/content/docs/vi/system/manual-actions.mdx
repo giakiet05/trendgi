@@ -1,0 +1,57 @@
+---
+title: "Thao tác của người"
+description: "Các thao tác người dùng làm trên chủ đề và trend, thao tác nào đổi hành vi hệ thống, và chúng được ghi lại ở đâu."
+---
+
+Hệ thống tự gom nhóm và tự mở trend, nhưng người dùng có quyền sửa kết quả. Mọi thao tác đều **đảo được** và đều được ghi vào lịch sử `manual_actions`, kèm giá trị trước và sau khi đổi.
+
+## Các thao tác
+
+| Thao tác | Áp lên | Tác dụng |
+|---|---|---|
+| Ẩn chủ đề (`hide`) | Chủ đề | Chủ đề không mở trend mới; trend đang mở bị loại. Console ẩn chủ đề khỏi danh sách mặc định |
+| Bỏ ẩn (`unhide`) | Chủ đề | Đảo ngược thao tác ẩn |
+| Sửa loại (`set_category`) | Chủ đề | Đặt `EVENT`, `GENERAL` hoặc `NOISE` thay cho nhãn của LLM. `NOISE` có tác dụng như ẩn; `GENERAL` đóng trend đang mở ngay, không chờ LLM xác nhận lần hai |
+| Sửa lĩnh vực (`set_domain`) | Chủ đề | Đổi lĩnh vực hiển thị, ví dụ chuyển sang Drama |
+| Loại trend (`dismiss`) | Trend | Trend chuyển `DISMISSED`; chủ đề bị chặn mở trend mới trong 7 ngày |
+| Khôi phục (`restore`) | Trend | Trend về trạng thái trước khi loại, bỏ chặn |
+| Chấm nhãn (`label`) | Trend | Gắn `CONFIRMED` (đúng là trend) hoặc `FALSE_ALARM` (báo nhầm) |
+
+Người dùng còn có thể đặt tên chủ đề, tiêu đề trend theo ý mình, hoặc yêu cầu LLM phân tích lại ở lượt sau.
+
+**Lý do ẩn chủ đề:** `SPAM` (rác, quảng cáo), `DUPLICATE` (trùng chủ đề khác), `OUT_OF_SCOPE` (ngoài lĩnh vực theo dõi), `OTHER`.
+**Lý do loại trend:** `FALSE_ALARM` (không phản ánh sự chú ý thật), `NOT_AN_EVENT` (chú ý thật nhưng không đáng theo dõi), `DUPLICATE`, `OTHER`.
+
+## Thao tác nào đổi hành vi, thao tác nào chỉ để đo
+
+- **Đổi hành vi hệ thống:** ẩn, sửa loại, loại trend. Ở lượt kế tiếp, bộ xử lý đọc các quyết định này và **quyết định của người luôn thắng**: chủ đề bị ẩn hoặc bị đặt `NOISE` không mở trend, trend bị người loại không bao giờ bị hệ thống ghi đè.
+- **Chỉ để đo chất lượng:** chấm nhãn. Nhãn không đổi trạng thái trend. Nó là "đáp án" để tính tỷ lệ báo nhầm của bộ phát hiện, và xuất được ra CSV.
+- **Chỉ đổi hiển thị:** sửa lĩnh vực, đặt tên, đặt tiêu đề.
+
+## Lịch sử thao tác
+
+Mỗi dòng trong `manual_actions` gồm:
+
+| Field | Ý nghĩa |
+|---|---|
+| `subject`, `subject_id` | Áp lên chủ đề hay trend, mã nào |
+| `action` | Tên thao tác (bảng trên) |
+| `reason`, `note` | Lý do đã chọn và ghi chú tự do |
+| `before`, `after` | Các field bị đổi, trước và sau |
+| `at` | Thời điểm |
+
+Nhờ `before` và `after`, luôn biết được ai đã đổi gì, và đảo lại về đúng trạng thái cũ.
+
+## Đưa chủ đề lên trang công khai Trend Gì
+
+Trang công khai Trend Gì chỉ hiện chủ đề **đã từng thành trend**. Luật mặc định quyết định chủ đề nào được hiện; người quản trị có thể ghi đè từng chủ đề:
+
+| Quyết định | Tác dụng |
+|---|---|
+| `AUTO` | Theo luật (mặc định) |
+| `APPROVED` | Luôn hiện |
+| `HIDDEN` | Không bao giờ hiện |
+
+Theo luật, chủ đề lĩnh vực Drama và trend rủi ro cao phải chờ người duyệt trước khi lên bảng xếp hạng. Trend đã hết thì chủ đề rời bảng xếp hạng, chuyển sang mục lưu trữ nếu tính năng lưu trữ đang bật. Người quản trị còn có thể ghim tối đa 3 chủ đề lên đầu bảng. Các quyết định này cũng được ghi vào `manual_actions`.
+
+Chi tiết ở [Trang công khai](/vi/admin/public-site/).

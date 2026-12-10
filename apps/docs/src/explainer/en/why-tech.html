@@ -1,0 +1,15 @@
+<details class="tech"><summary>Technical details: comparison table, data sources</summary>
+    <div class="scroll-x"><table class="flags cmp">
+      <thead><tr><th></th><th>UMAP + HDBSCAN (old)</th><th>valley_carve (new, ADR-0042)</th></tr></thead>
+      <tbody>
+        <tr><td>Space</td><td>UMAP compresses 1024 → 5 dimensions</td><td>Keeps 1024 dimensions (centered) + TF-IDF</td></tr>
+        <tr><td>What a cluster is</td><td>A high-density region with ≥ <code>min_cluster_size</code> posts</td><td>A community in the kNN graph, separated by density valleys</td></tr>
+        <tr><td>Main knobs</td><td><code>min_cluster_size</code>, <code>min_samples</code>, UMAP neighbors</td><td>Cohesion, conductance, meaning/text similarity thresholds at each layer</td></tr>
+        <tr><td>Proper names ("ECCO")</td><td>Only seen through embeddings</td><td>TF-IDF is 35% of the edge weight</td></tr>
+        <tr><td>Posts copied across pages</td><td>No special handling</td><td>Copy tufts merged back into the source cluster</td></tr>
+        <tr><td>Size threshold</td><td><code>min_cluster_size</code> (old prod 100), also affects density estimation</td><td><code>min_topic_size</code> only filters final clusters (default 18, prod 100, ADR-0048)</td></tr>
+        <tr><td>Time (19,904 posts)</td><td>~89–150 s</td><td>17–28 s, &lt; 1 GB RAM</td></tr>
+      </tbody></table></div>
+    <p>Benchmark of 59 runs, 3 seeds, on the traffic-flattened set. valley_carve numbers were measured before the <code>min_topic_size</code> gate existed (equivalent to 18). The chart "how much compression loses" is kNN purity. Learjet (31 posts, 34k set): old method 0/3 seeds open a clean trend, new method 3/3, coverage 0.96.</p>
+    <p>Replay <code>min_topic_size</code> on the 66k set (<code>experiments/lab/reports/min-topic-size</code>): a threshold of 30 loses almost nothing; 50 loses 5.5–9.1 percentage points of expectations and loses ECCO's own trend.</p>
+  </details>

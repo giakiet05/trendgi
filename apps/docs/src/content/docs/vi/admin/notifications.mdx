@@ -1,0 +1,38 @@
+---
+title: "Thông báo"
+description: "Cấu hình thông báo vận hành qua Email (SMTP) và Telegram: danh sách người nhận, các loại sự kiện kích hoạt, lịch bản tin tóm tắt và gửi thử."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang **Hệ thống → Thông báo** cấu hình cảnh báo vận hành gửi qua **Email (SMTP)** và **Telegram**. `VIEWER` xem được cài đặt và lịch sử gửi ở chế độ chỉ đọc; chỉ `ADMIN` mới sửa cài đặt hoặc bấm gửi thử. Thông báo chỉ hoạt động khi kết nối backend thật (không chạy ở chế độ demo).
+
+## Kênh gửi và người nhận
+
+Thông tin xác thực (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` cho Email; `TELEGRAM_BOT_TOKEN` cho Telegram) nằm trong `deploy/.env` — xem [Biến môi trường](/vi/reference/env/). Nếu bỏ trống thông tin của kênh nào thì kênh đó ở trạng thái chưa cấu hình.
+
+Trên console, bạn bật/tắt từng kênh và nhập danh sách người nhận (mỗi dòng hoặc ngăn bằng dấu phẩy):
+
+- **Email (SMTP)**: danh sách địa chỉ email nhận.
+- **Telegram**: danh sách `chat_id` (cá nhân hoặc nhóm đã thêm bot).
+
+## Các loại sự kiện thông báo
+
+| Công tắc | Khi nào gửi |
+|---|---|
+| **Cảnh báo vận hành (`on_alerts`)** | Lượt cào hoặc lượt xử lý thất bại, dịch vụ lỗi, sự kiện hết hạn Kafka hoặc sự cố sao lưu |
+| **Trend mới (`on_new_trend`)** | Khi hệ thống phát hiện và mở một trend mới trên dữ liệu thật |
+| **Tự động duyệt từ khoá (`on_auto_approve`)** | Gửi một tin nhắn gộp cho mỗi lô đề xuất từ khoá được LLM tự động duyệt sau lượt chạy |
+
+## Bản tin tóm tắt định kỳ (Digest)
+
+Khối **Lịch bản tin tóm tắt** cấu hình giờ gửi, chu kỳ lặp và múi giờ cho bản tin tổng hợp tình trạng hệ thống và các trend nổi bật.
+
+## Gửi thử và kiểm tra
+
+- **Gửi thử (`Send test`)**: gửi ngay một thông báo mẫu qua các kênh đang bật và trả về báo cáo chi tiết cho từng kênh (`sent`, `failed` hoặc `skipped` kèm thông điệp lỗi nếu có).
+- **Gửi bản tin ngay (`Send digest now`)**: tạo và gửi ngay một bản tin tóm tắt để kiểm tra định dạng thực tế.
+
+<Aside type="note">
+Mọi thay đổi cài đặt thông báo được lưu theo phiên bản (`revision`) tương tự cấu hình xử lý để tránh ghi đè lẫn nhau khi có nhiều quản trị viên cùng sửa.
+</Aside>

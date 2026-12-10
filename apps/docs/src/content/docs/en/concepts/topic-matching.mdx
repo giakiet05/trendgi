@@ -1,0 +1,14 @@
+---
+title: "Topic matching"
+description: "Which earlier topic does today's cluster continue: counting shared posts and 6 hard cases."
+---
+
+import Figure from '../../../../components/Figure.astro';
+
+A cluster lives for one run only; the next run groups again from scratch. A topic lives long and keeps a fixed ID, because trends attach to that ID. Two consecutive runs use overlapping 7-day windows, so a new cluster usually contains many old posts. The system **counts shared posts** to tell which cluster continues which topic.
+
+It sounds simple, but many cases go wrong easily. Each tab below is one case, and one rule that handles it.
+
+<Figure name="matching" />
+
+<Figure name="matching-tech" />

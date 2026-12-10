@@ -1,0 +1,9 @@
+<div class="fig">
+    <p class="fig-cap">Ban đêm ít người đăng nên độ nóng tụt, sáng lại lên. Nếu phản ứng với từng nhịp như vậy, trend sẽ nhảy trạng thái liên tục, đẻ ra sóng giả và tắt quá sớm. Từ v0.9.14 có bốn chốt:</p>
+    <div class="guards">
+      <div class="guard"><span class="gk">1 · Không tin một lần đo</span><b>Lấy trung bình</b><span>Độ nóng mới được trộn với lần trước (60% mới, 40% cũ). Một đêm vắng chỉ kéo xuống một chút.</span></div>
+      <div class="guard"><span class="gk">2 · Vừa lên thì chưa cho xuống</span><b>12 giờ</b><span>Trend vừa Đang lên hoặc Đứng ở đỉnh thì trong 12 giờ đầu không bị đẩy sang Đang hạ.</span></div>
+      <div class="guard"><span class="gk">3 · Nguội hẳn mới tắt</span><b>4 lần, 24 giờ</b><span>Phải dưới mốc nguội 4 lần liên tiếp, và đã Đang hạ ít nhất 24 giờ, mới chuyển Đã hết.</span></div>
+      <div class="guard"><span class="gk">4 · Sóng mới phải là sóng thật</span><b>24 giờ, 35% đỉnh</b><span>Chỉ tính sóng mới nếu cách đỉnh cũ ≥ 24 giờ và độ nóng hồi lên ≥ 35% đỉnh cũ.</span></div>
+    </div>
+  </div>

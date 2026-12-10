@@ -1,0 +1,14 @@
+<div class="fig">
+    <p class="fig-cap">Mỗi điểm là một lần chấm (cách nhau 6 giờ). Kéo điểm để đổi độ nóng, chọn kịch bản mẫu, hoặc bật "Trước v0.9.14" để thấy khi không có bốn chốt thì trend giật thế nào.</p>
+    <div class="tabs" id="sim-ver" aria-label="Phiên bản"><button type="button" aria-pressed="true" data-v="new">Có 4 chốt (v0.9.14)</button><button type="button" aria-pressed="false" data-v="old">Trước v0.9.14</button></div>
+    <div class="tabs" id="sim-tabs"></div>
+    <div class="scroll-x"><svg class="sim-svg" id="sim" viewBox="0 0 760 300" role="img" aria-label="Độ nóng qua từng lần chấm, các mốc và trạng thái trend"></svg></div>
+    <div class="cmp" id="sim-cmp" aria-live="polite"></div>
+    <div class="ctrl"><label for="sim-step">Lần chấm</label><input type="range" id="sim-step" min="0" max="10" value="0"><output id="sim-step-o"></output>
+      <button type="button" class="btn" id="sim-down" aria-label="Giảm độ nóng của lần chấm đang chọn">− 0.1%</button><button type="button" class="btn" id="sim-up" aria-label="Tăng độ nóng của lần chấm đang chọn">+ 0.1%</button><button type="button" class="btn" id="sim-reset">Đặt lại</button></div>
+    <div class="sim-side">
+      <div class="sm-detail" id="sim-detail" aria-live="polite"></div>
+      <ol class="simlog" id="sim-log"></ol>
+    </div>
+    <p class="note">Hàng "AI báo nóng" là kết quả của bước mở trend (trang <a href="/vi/concepts/detection/">Phát hiện trend</a>) ở từng lần chấm; bấm ô để bật hoặc tắt. Nó chỉ có tác dụng ở ba chỗ: trend Mới phát hiện được xác nhận sớm, trend Đã hết được hồi sinh, và trend Bị loại được thay bằng trend mới. Ô trạng thái có viền đứt là lần chấm bị một chốt giữ lại.</p>
+  </div>

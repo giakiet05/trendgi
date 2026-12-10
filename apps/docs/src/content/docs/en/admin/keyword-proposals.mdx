@@ -1,0 +1,51 @@
+---
+title: "Keyword proposals"
+description: "Review search queries proposed by the LLM for coherent event topics: manual decisions, cap replacement, archive restore and LLM auto-approve policy."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **Collection → Keyword proposals** page controls which newly discovered search queries are sent to the social scrapers. Nothing is crawled until a proposal is approved (manually or via LLM auto-approve).
+
+![Keyword proposals page](../../../../assets/console/en/proposals.png)
+
+## Where proposals come from
+
+During **Analyze topics** (`ANALYZE_TOPICS`), the LLM proposes short search queries for coherent `EVENT` topics so scrapers can collect posts beyond seed channels.
+
+When processing configuration uses `keyword_review_mode = LLM_ASSISTED`, the LLM also scores each proposal (**0–100**), recommends *Approve* or *Reject*, and gives a short reason. The **Pending** list sorts highest-scoring proposals first.
+
+A **Renewal** badge means a previously expired keyword was proposed again because its topic still has enough organic posts (from seed channels or RSS).
+
+## Three tabs
+
+### 1. Proposals
+
+Filter by **Pending** (default), **Approved**, **Rejected** or **All**. For each pending row:
+
+- Choose which sources to crawl (Threads, TikTok, YouTube, Facebook).
+- Select **Approve** to create (or reactivate) `TOPIC` keywords on the chosen sources. If the topic is already at its active keyword cap, a **Replace keywords** dialog opens with the oldest active keyword preselected so you can confirm which one to replace.
+- Select **Reject** to decline the query; it will **not be proposed again** for that topic.
+
+Each row shows its **TTL** and **Remaining** countdown before automatic expiry.
+
+<Aside type="note">
+When viewing a **backtest series**, this page is **read-only** and shows what the system would have proposed. Switch the data source back to *Live* to make decisions.
+</Aside>
+
+### 2. Archive
+
+Holds **Expired** proposals along with why they expired:
+
+- **Not decided in time (`TTL`)**: left pending past the proposal TTL.
+- **Topic no longer active (`TOPIC_INACTIVE`)**: the source topic left `ACTIVE`.
+- **Replaced by a newer analysis (`SUPERSEDED`)**.
+
+Archived proposals are kept for the configured retention window before automatic deletion (`0` keeps them indefinitely). Select **Restore** to bring a proposal back to **Pending** with a fresh TTL.
+
+### 3. Settings
+
+Two panels saved together against one policy revision, governing both **LLM auto-approve** and the **15-minute expiry sweep**:
+
+- **LLM auto-approve**: when enabled, after each completed live processing run the server automatically approves `PENDING` live proposals that the LLM recommended (`APPROVE`) at or above the minimum score (default **80/100**) for the selected default sources. Proposals below the threshold stay `PENDING` for human review; backtest proposals are never auto-approved. Each batch sends one grouped notification.
+- **Expiry & archive policy**: sets proposal TTL, topic keyword TTL (default 24h), default TTL for new user keywords, archive retention days, minimum organic posts for renewal, early-stop brakes (hours after topic inactive, consecutive empty crawls), per-topic and global active topic keyword caps, expiry action (**Archive** or **Notify** only), and the expiry sweep toggle.

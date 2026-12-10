@@ -1,0 +1,22 @@
+---
+title: "Phát hiện trend"
+description: "Khi nào một chủ đề thành trend: so với cùng khung giờ 3 ngày trước, mức bất thường z, các cổng và máy tính tương tác."
+---
+
+import Figure from '../../../../components/Figure.astro';
+
+Hệ thống đếm số bài của chủ đề trong **6 giờ gần nhất**, rồi so với **cùng khung giờ đó của 3 ngày trước**. So cùng khung giờ để nhịp thường ngày (sáng ít bài, tối nhiều bài) không bị nhầm là đang nóng lên.
+
+Nói cách khác, hệ thống không hỏi "chủ đề này có nhiều bài không" mà hỏi **"nhiều hơn bình thường bao nhiêu"**. Chủ đề lúc nào cũng nhiều bài (bóng đá, giá vàng) không phải trend. Chủ đề vốn im ắng bỗng có cả chục bài mới là trend.
+
+## Bốn điều kiện để mở trend
+
+<Figure name="opening-checks" />
+
+<Figure name="opening-callout" />
+
+## Tự thử: chỉnh các số bên trái, xem kết quả bên phải
+
+<Figure name="opening-calc" />
+
+Sau khi mở, trend được theo dõi qua nhiều lượt. Xem [Vòng đời trend](/vi/concepts/lifecycle/).

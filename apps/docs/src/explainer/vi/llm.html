@@ -1,0 +1,22 @@
+<div class="grid2">
+    <div class="llm">
+      <h3>Việc 1: đặt tên và phân loại chủ đề</h3>
+      <div class="io-row"><span class="k">LLM đọc</span><pre>từ khoá: ecco, giải thể, bàu bàng, công nhân
+3 bài gần tâm nhóm nhất
+vài bài rải khắp nhóm
+tên lần trước (nếu có)</pre></div>
+      <div class="io-row"><span class="k">Phân loại</span><pre>mạch lạc:  có         0.94
+loại:      vụ việc 0.88 · thường trực 0.10 · lộn xộn 0.02</pre></div>
+      <div class="io-row"><span class="k">Viết</span><pre>tên: "ECCO giải thể nhà máy Bàu Bàng"
+tóm tắt: 3–5 câu có dẫn chứng</pre></div>
+      <p class="fig-cap"><b>Vụ việc</b> (EVENT): một sự việc cụ thể. <b>Thường trực</b> (GENERAL): chủ đề lúc nào cũng có người bàn như bóng đá, giá vàng; loại này không bao giờ thành trend. <b>Lộn xộn</b> (NOISE): nhóm trộn nhiều chuyện. Tên chỉ đổi khi tên cũ sai hoặc quá hẹp.</p>
+    </div>
+    <div class="llm">
+      <h3>Việc 2: trend còn đúng chuyện không?</h3>
+      <p class="fig-cap">Chủ đề có thể "trôi" sang chuyện khác trong khi trend vẫn mở (ví dụ cướp cây xăng trôi sang trộm cát sông Đồng Nai). LLM so nội dung mới với câu chuyện lúc trend mở, trả về khả năng: còn đúng chuyện, đã lạc, hay bị chủ đề khác nuốt. Chọn một ca:</p>
+      <div class="tabs" id="story-tabs"></div>
+      <div class="prob" id="story-bar"></div>
+      <div class="prob-scale"><span style="left:0%;transform:none">0</span><span style="left:70%">0.70</span><span style="left:85%">0.85</span><span style="left:100%;transform:translateX(-100%)">1</span></div>
+      <div class="verdict" id="story-verdict"></div>
+    </div>
+  </div>

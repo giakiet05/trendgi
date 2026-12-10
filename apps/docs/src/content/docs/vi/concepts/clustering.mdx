@@ -1,0 +1,60 @@
+---
+title: "Gom nhóm"
+description: "Vì sao bỏ cách gom nhóm cũ, cách mới valley_carve chạy thế nào, và ca thật vụ ECCO."
+---
+
+import Figure from '../../../../components/Figure.astro';
+
+Đến v0.8, cách gom nhóm cũ hay **nuốt mất các vụ việc nhỏ**: vụ ECCO bị trộn chung vào một nhóm "Kinh tế, lao động" to đùng, nên trend mở muộn và lẫn lộn. Từ v0.9 hệ thống đổi sang cách mới (tên trong code là *valley_carve*), giữ được ECCO thành nhóm riêng.
+
+## Vì sao phải đổi cách gom nhóm?
+
+<Figure name="why-checks" />
+
+### Chạy hai cách trên cùng một bộ bài
+
+<Figure name="duo" />
+
+### Nén làm mất bao nhiêu, và núm vặn duy nhất của cách cũ
+
+<Figure name="purity-mcs" />
+
+### Cách mới làm 4 lớp, mỗi lớp lo một việc
+
+<Figure name="four-layers" />
+
+### Kết quả: cách mới tốt hơn ở mọi chỉ số
+
+<Figure name="results" />
+
+### Ca thật: vụ ECCO qua từng lượt
+
+<Figure name="ecco-timeline" />
+
+<Figure name="why-tech" />
+
+## Cách gom nhóm mới chạy thế nào?
+
+Ý tưởng gói trong ba câu. **Một:** nối mỗi bài với những bài giống nó nhất, thành một mạng lưới. **Hai:** chia mạng lưới thành các vùng lớn, chỗ nào dây nối dày là một vùng. **Ba:** trong mỗi vùng lớn, tìm vụ việc nhỏ có ranh giới rõ thì khoét ra thành nhóm riêng. Bấm "Bước tiếp" để xem từng bước.
+
+<Figure name="stages" />
+
+## Ba ý giúp hiểu sâu hơn
+
+### Vì sao phải trừ trung bình trước khi so?
+
+<Figure name="centered-cosine" />
+
+### Hai bài "giống nhau" được tính thế nào?
+
+<Figure name="similarity-snn" />
+
+### Làm sao biết một nhóm có ranh giới rõ?
+
+<Figure name="conductance" />
+
+### Chia nhỏ đến mức nào?
+
+<Figure name="gamma" />
+
+<Figure name="clustering-tech" />

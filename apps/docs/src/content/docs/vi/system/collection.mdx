@@ -1,0 +1,65 @@
+---
+title: "Từ khoá, kênh seed và lượt cào"
+description: "Những gì quyết định scraper đi cào ở đâu: từ khoá, kênh seed, đề xuất từ khoá, chính sách hết hạn và lượt cào."
+---
+
+Scraper không cào cả mạng. Nó chỉ đi tới hai loại **mục tiêu**: **kênh seed** (một kênh YouTube, một trang báo… cào thẳng) và **từ khoá** (gõ vào ô tìm kiếm của nền tảng). Chọn mục tiêu nào quyết định hệ thống nhìn thấy gì.
+
+| Bản ghi | Collection | Nội dung |
+|---|---|---|
+| Từ khoá | `scraper_keywords` | Một câu tìm kiếm của một nguồn |
+| Kênh seed | `scraper_seed_channels` | Một kênh hoặc trang được cào trực tiếp |
+| Đề xuất từ khoá | `keyword_proposals` | Từ khoá hệ thống tự đề xuất từ chủ đề, chờ duyệt |
+| Chính sách | `keyword_policy` | Luật hết hạn của đề xuất và từ khoá |
+| Cấu hình scraper | `scraper_configs` | Bật tắt, lịch chạy, giới hạn của từng scraper |
+| Lượt cào | `scraper_runs` | Một lần scraper đi cào |
+
+## Kênh seed
+
+Mỗi kênh seed thuộc **một nguồn**, có khoá xác định kênh (`target_key`), tên hiển thị và cờ bật tắt. Kênh báo có thêm danh sách RSS và múi giờ mặc định; kênh YouTube có thể gắn nhóm.
+
+Bài từ kênh seed được tin là đúng chủ đề: bước lọc lạc đề **không bao giờ loại** bài từ kênh seed. Nhưng chủ đề chỉ có kênh seed nói thì chưa được coi là đang lan rộng. Xem [Phát hiện trend](/vi/concepts/detection/).
+
+## Từ khoá
+
+Mỗi từ khoá là **một câu tìm kiếm của một nguồn** (cùng câu cho TikTok và YouTube là hai từ khoá). Từ khoá có **nguồn gốc**:
+
+- `USER`: người vận hành tự thêm. Chỉ hết hạn nếu có đặt ngày hết hạn.
+- `TOPIC`: sinh ra khi duyệt một đề xuất từ khoá của một chủ đề. Từ khoá nhớ chủ đề và tên chủ đề lúc được duyệt.
+
+Từ khoá `TOPIC` tự **tắt** (hoặc chỉ bị đánh dấu, tuỳ chính sách) khi có một trong các lý do:
+
+| Lý do | Khi nào |
+|---|---|
+| `TTL` | Bật quá thời hạn |
+| `TOPIC_INACTIVE` | Chủ đề của nó không còn `ACTIVE` đủ lâu |
+| `EMPTY_CRAWLS` | Nhiều lượt cào liền không kéo được bài nào vào chủ đề |
+| `REPLACED` | Đã có từ khoá mới hơn cho cùng chủ đề |
+| `MANUAL` | Người vận hành tắt |
+| `ARCHIVED` | Người vận hành chuyển vào kho |
+
+Để làm được việc này, mỗi từ khoá đếm số bài nó kéo được vào chủ đề (`items_into_topic`), số lượt cào trống liên tiếp (`empty_crawls`) và lần cuối có kết quả (`last_hit_at`). Bật lại từ khoá thì xoá các dấu này và tính lại thời hạn từ đầu.
+
+## Đề xuất từ khoá
+
+Khi một chủ đề là **vụ việc cụ thể và mạch lạc**, hệ thống đề xuất vài câu tìm kiếm để cào thêm về nó. Đề xuất có trạng thái:
+
+`PENDING` (chờ duyệt) → `APPROVED` (tạo từ khoá cho các nguồn) hoặc `REJECTED`. Đề xuất chờ quá lâu, hoặc chủ đề không còn `ACTIVE`, thì thành `EXPIRED` và có thể khôi phục về `PENDING`. `APPROVED` và `REJECTED` là quyết định cuối.
+
+Ở chế độ `LLM_ASSISTED`, LLM chấm điểm từng đề xuất kèm lý do để trang Đề xuất từ khoá xếp theo điểm, nhưng người vẫn là người quyết định. Chỉ đề xuất từ dữ liệu thật mới duyệt được; đề xuất từ kiểm thử lịch sử thì không.
+
+## Chính sách
+
+`keyword_policy` chỉ có một bản ghi, chỉnh trong console: đề xuất sống bao lâu, từ khoá chủ đề sống bao lâu, tắt sau bao nhiêu lượt cào trống, tắt bao lâu sau khi chủ đề hết `ACTIVE`, và khi hết hạn thì tắt hẳn hay chỉ đánh dấu.
+
+## Cấu hình scraper và lượt cào
+
+Mỗi nguồn có một cấu hình (`scraper_configs`): bật tắt, **lịch chạy** (múi giờ, giờ mốc, cách nhau bao nhiêu phút, cào kênh seed, từ khoá hay cả hai) và các giới hạn như số bài mỗi kênh, có tải ảnh, phụ đề, bình luận không. Giá trị bỏ trống thì dùng mặc định lúc scraper khởi động. Tham số đầy đủ ở [Cấu hình scraper](/vi/reference/scraper-config/).
+
+Mỗi lần cào là một **lượt cào** (`scraper_runs`), chạy theo lịch (`SCHEDULED`) hoặc do người bấm (`MANUAL`). Lượt cào ghi danh sách mục tiêu đã đi, bộ đếm (số mục tiêu yêu cầu, số mục tiêu lỗi, số bài đã đẩy vào Kafka, số ảnh) và lỗi nếu có. Trạng thái giống lượt chạy xử lý: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, có thể tạm dừng hoặc huỷ.
+
+## Xem trên console ở đâu
+
+- **Bộ cào dữ liệu**: cấu hình, lịch, lượt cào của từng nguồn.
+- **Từ khoá và kênh seed**: thêm, bật tắt, lưu kho.
+- **Đề xuất từ khoá**: duyệt, từ chối, khôi phục.

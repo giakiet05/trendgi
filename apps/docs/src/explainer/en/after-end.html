@@ -1,0 +1,21 @@
+<div class="fig">
+    <div class="after" id="after-band"></div>
+    <div class="after-scale"><span style="left:0;transform:none">just ended</span><span style="left:21%">7 days</span><span style="left:79%">30 days</span></div>
+    <div class="defs">
+      <div class="def"><b>Within 7 days: revive</b><span>If the topic really heats up again (passing all four guards on the page <a href="/en/concepts/lifecycle/">Trend lifecycle</a>), the old trend revives as wave 2 and stays the same trend.</span></div>
+      <div class="def"><b>Day 7 to 30: stuck</b><span>The old trend can no longer revive, but the topic also <strong>cannot open a new trend</strong> even if it heats up again. This looks like a gap in the code; see the technical details.</span></div>
+      <div class="def"><b>After 30 days: archived</b><span>The old trend is archived. From then on, if the topic heats up again, a new trend opens.</span></div>
+    </div>
+    <div class="scroll-x"><table class="flags">
+      <thead><tr><th>Old trend</th><th>What happens when the topic heats up again</th></tr></thead>
+      <tbody>
+        <tr><td>Ended because it drifted to another story</td><td>No revival; a <b>new trend</b> opens right away, without getting stuck.</td></tr>
+        <tr><td>Dismissed (never took off, or hidden by a user)</td><td>No revival; a new trend opens. If the topic is still hidden, it stays blocked.</td></tr>
+        <tr><td>A user dismissed the trend</td><td>Final decision; the system never touches that trend again.</td></tr>
+        <tr><td>The topic is currently evergreen</td><td>No revival, no new trend.</td></tr>
+      </tbody></table></div>
+    <details class="tech"><summary>Technical details</summary>
+      <p>Closing order in <code>steps/evaluate_trends.py</code>, run after the lifecycle rules: <code>MANUAL_HIDDEN</code> → DISMISSED; <code>SCOPE_GENERAL</code> (GENERAL twice in a row, per <code>general_end_analyses = 2</code>, or a user labels it GENERAL); <code>TOPIC_DRIFTED</code> (trend opened on a container topic that is labelled GENERAL again); <code>STORY_DRIFTED</code> (P(DRIFTED) + P(ABSORBED) ≥ 0.85, or ≥ 0.70 twice in a row); <code>TOPIC_ARCHIVED</code> (topic DORMANT after 24 hours, ARCHIVED after 7 more days); an unconfirmed GENERAL keeps the trend open. The <code>ANALYZE_TRENDS</code> step of the same run can close <code>STORY_DRIFTED</code> as soon as drift is detected.</p>
+      <p>The stuck window of 7–30 days: <code>trends_before_run</code> returns the latest ENDED trend, <code>next_trend_state</code> returns <code>STILL_ENDED</code> once past <code>revive_days</code>, while the archiving step counts 720 hours from <code>updated_at</code>. An old trend that drifted is blocked from reviving (<code>trends_revive_blocked_drifted</code>), so a new trend opens. A new trend on a topic that had a trend before gets the reason <code>REVIVED</code>.</p>
+    </details>
+  </div>

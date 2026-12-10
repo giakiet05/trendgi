@@ -1,0 +1,14 @@
+<div class="fig">
+    <p class="fig-cap">Each point is one scoring run (6 hours apart). Drag points to change the heat, pick a sample scenario, or switch on "Before v0.9.14" to see how a trend jitters without the four guards.</p>
+    <div class="tabs" id="sim-ver" aria-label="Version"><button type="button" aria-pressed="true" data-v="new">With 4 guards (v0.9.14)</button><button type="button" aria-pressed="false" data-v="old">Before v0.9.14</button></div>
+    <div class="tabs" id="sim-tabs"></div>
+    <div class="scroll-x"><svg class="sim-svg" id="sim" viewBox="0 0 760 300" role="img" aria-label="Heat across scoring runs, the marks and the trend state"></svg></div>
+    <div class="cmp" id="sim-cmp" aria-live="polite"></div>
+    <div class="ctrl"><label for="sim-step">Scoring run</label><input type="range" id="sim-step" min="0" max="10" value="0"><output id="sim-step-o"></output>
+      <button type="button" class="btn" id="sim-down" aria-label="Lower the heat of the selected scoring run">− 0.1%</button><button type="button" class="btn" id="sim-up" aria-label="Raise the heat of the selected scoring run">+ 0.1%</button><button type="button" class="btn" id="sim-reset">Reset</button></div>
+    <div class="sim-side">
+      <div class="sm-detail" id="sim-detail" aria-live="polite"></div>
+      <ol class="simlog" id="sim-log"></ol>
+    </div>
+    <p class="note">The "AI says hot" row is the result of the trend-opening step (page <a href="/en/concepts/detection/">Trend detection</a>) at each scoring run; click a cell to toggle it. It only matters in three places: a Detected trend is confirmed early, an Ended trend revives, and a Dismissed trend is replaced by a new one. A state cell with a dashed border is a scoring run held back by a guard.</p>
+  </div>

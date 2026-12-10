@@ -1,0 +1,47 @@
+---
+title: "Công cụ Dev"
+description: "Hai công cụ chỉ có ở chế độ phát triển (APP_MODE=dev): đặt lại toàn bộ dữ liệu phân tích để thử nghiệm lại từ đầu, và gom nhóm lại toàn bộ bài đã lưu trong một lượt EVALUATE."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang **Hệ thống → Công cụ Dev** chỉ mở khi server chạy ở chế độ phát triển (`APP_MODE=dev`, mặc định trên stack local). Trên môi trường production (`APP_MODE=production`), cả trang giao diện lẫn các endpoint phía sau đều bị khoá hoàn toàn để tránh xoá nhầm dữ liệu phân tích đang phục vụ người dùng.
+
+## 1. Đặt lại phân tích (`Reset analytics`)
+
+Dùng khi muốn xoá sạch kết quả phân tích để chạy thử nghiệm lại từ đầu trên cùng kho bài viết hiện có.
+
+**Những gì bị xoá** (10 collection dẫn xuất từ chặng Xử lý):
+
+- `topics`, `topic_assignments`, `topic_observations`, `topic_analyses`
+- `trends`, `trend_observations`
+- `run_clusters`, `run_documents`
+- `keyword_proposals`, `manual_actions`
+
+**Những gì được giữ nguyên**: lịch sử lượt chạy (`pipeline_runs`), log, bài gốc (`content_items`, `item_observations`), bài đã làm sạch (`item_documents`) và các vector (`document_embeddings`).
+
+Lưu ý khi dùng:
+
+- Mặc định chỉ xoá **dữ liệu thật (`Live`)**; tick **Xoá cả kết quả của mọi chuỗi kiểm thử lịch sử** nếu muốn dọn luôn các namespace backtest.
+- Sau khi đặt lại, các lượt `EVALUATE` trước đó không còn chặn việc chọn mốc `T` sớm hơn nữa (một dòng mốc *Analytics reset* sẽ được ghi vào lịch sử lượt chạy).
+- Bị từ chối nếu đang có lượt pipeline chạy.
+- Bắt buộc gõ chính xác `RESET` vào ô xác nhận mới bật nút xoá.
+
+<Aside type="danger">
+Thao tác đặt lại phân tích **không thể hoàn tác** (trừ khi khôi phục từ bản sao lưu MongoDB). Kiểm tra kỹ trước khi xác nhận.
+</Aside>
+
+## 2. Gom nhóm lại toàn bộ bài viết (`Re-cluster all documents`)
+
+Tạo một lượt `EVALUATE` duy nhất tại mốc thời gian `T` (mặc định là thời điểm của bài viết mới nhất) với cửa sổ gom nhóm tự động mở rộng đủ để bao phủ toàn bộ bài đã lưu (tối đa **90 ngày** trước `T`).
+
+Trước khi chạy, khối **Xem trước** hiển thị rõ:
+
+- Mốc `T`, độ rộng cửa sổ (giờ/ngày) và bài sớm nhất trong cửa sổ.
+- Số lượng document đúng phiên bản tiền xử lý hiện tại (`preprocessing_version`) và thống kê các phiên bản đang lưu.
+- Số document **chưa có vector** (`Without a vector`).
+
+Hai cảnh báo thường gặp trên bảng xem trước:
+
+- **Chưa có document ở phiên bản hiện tại**: hãy chạy **Xử lý → Xử lý lại… (`REPROCESS`)** trên khoảng thời gian *Lần thấy cuối* của bài viết để dựng document phiên bản mới trước khi gom lại.
+- **Có bài chưa có vector**: bước `EMBED_DOCUMENTS` sẽ tự gọi Modal GPU để embed các bài thiếu; nếu đã có vector sẵn từ lab, có thể nhập trước bằng lệnh `trend-processor lab import-embeddings` trong container processor.

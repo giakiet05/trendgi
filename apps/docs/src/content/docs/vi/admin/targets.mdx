@@ -1,0 +1,58 @@
+---
+title: "Từ khoá và kênh seed"
+description: "Quản lý kênh seed và từ khoá trên từng scraper: thêm, sửa, thao tác hàng loạt, thời hạn TTL, vòng đời từ khoá chủ đề và kho lưu trữ."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trong trang của từng nguồn (**Thu thập → Bộ cào dữ liệu → chọn nguồn**), hai tab **Các kênh seed** và **Từ khoá** quy định scraper sẽ đi lấy bài ở đâu. Vai trò của hai loại mục tiêu này trong pipeline được giải thích ở [Từ khoá, kênh seed và lượt cào](/vi/system/collection/).
+
+## Kênh seed
+
+**Kênh seed** là các tài khoản, trang, nhóm hoặc đầu báo đáng tin cậy mà scraper luôn quét định kỳ. Bài lấy từ kênh seed **không bao giờ bị bộ lọc lạc đề (off-query) loại bỏ**, nên đây là nguồn nền sạch giúp phát hiện chuyện mới từ đầu.
+
+Khi bấm **Thêm kênh seed**, trường cần điền thay đổi theo nguồn:
+
+| Nguồn | Định danh cần nhập | Trường riêng |
+|---|---|---|
+| Threads, TikTok | Handle tài khoản (ví dụ `@ten_kenh`) | — |
+| YouTube | Mã kênh YouTube (`UC…`) | Nhóm (tuỳ chọn) |
+| Facebook | Tên Page, `groups/<mã nhóm>`, hoặc dán link Page/Group công khai | Chỉ cào được Group công khai |
+| Báo (News) | Mã đầu báo (ví dụ `vnexpress`) | Publisher ID, link trang chỉ mục RSS hoặc danh sách link RSS feed (mỗi dòng một URL HTTPS), múi giờ, tiền tố đường dẫn |
+
+Mỗi kênh có công tắc **Bao gồm trong thu thập** để bật hoặc tắt mà không cần xoá.
+
+## Từ khoá
+
+Bốn nguồn mạng xã hội (Threads, TikTok, YouTube, Facebook) hỗ trợ tìm kiếm theo từ khoá. **Báo (News) không có tab từ khoá**, chỉ dùng kênh seed và RSS.
+
+![Tab Từ khoá của một scraper](../../../../assets/console/vi/scraper-keywords.png)
+
+Mỗi từ khoá thuộc một trong hai nguồn gốc:
+
+- **Từ khoá của người dùng (`USER`)**: do quản trị viên thêm tay. Khi tạo, từ khoá tự chuẩn hoá về chữ thường và gộp khoảng trắng thừa (tối đa 200 ký tự). Bạn có thể chọn thời hạn **TTL**: không hết hạn, 24 giờ, 3 ngày, 7 ngày, hoặc ngày giờ tuỳ chỉnh (mặc định lấy theo chính sách từ khoá).
+- **Từ khoá của chủ đề (`TOPIC`)**: sinh ra khi một [Đề xuất từ khoá](/vi/admin/keyword-proposals/) được duyệt. Nó gắn với mã chủ đề gốc và tuân theo vòng đời tự động bên dưới. Sửa nội dung từ khoá vẫn giữ nguyên nguồn gốc chủ đề.
+
+## Vòng đời từ khoá và khi nào từ khoá tự dừng
+
+Để từ khoá của các sự kiện cũ không chiếm thời gian cào mãi, hệ thống chạy bộ quét hết hạn **mỗi 15 phút** (cấu hình tại tab **Cài đặt** trong [Đề xuất từ khoá](/vi/admin/keyword-proposals/)). Một từ khoá bị dừng hoặc gắn cờ với các lý do hiển thị ngay dưới trạng thái:
+
+| Lý do | Ý nghĩa |
+|---|---|
+| Hết TTL (`TTL`) | Đã hết thời hạn sống kể từ lúc duyệt, gia hạn hoặc khôi phục (mặc định 24 giờ cho từ khoá chủ đề) |
+| Chủ đề không còn hoạt động (`TOPIC_INACTIVE`) | Chủ đề gắn với từ khoá đã rời trạng thái `ACTIVE` quá số giờ cho phép |
+| Nhiều lượt cào rỗng liên tiếp (`EMPTY_CRAWLS`) | Nhiều lượt liên tiếp không kéo thêm được bài nào vào chủ đề gốc |
+| Bị thay thế (`REPLACED`) | Chủ đề chạm trần số từ khoá hoạt động và từ khoá cũ nhất bị thay bằng từ khoá mới hơn |
+| Tắt tay / Lưu trữ tay (`MANUAL`, `ARCHIVED`) | Do quản trị viên thao tác |
+
+Dưới mỗi từ khoá chủ đề còn hiện số bài đã kéo được vào chủ đề, số lượt cào rỗng liên tiếp và lần gần nhất có bài khớp.
+
+Khi hết hạn, hành động mặc định là chuyển vào **Kho lưu trữ (Archive)** — ngừng cào và ẩn khỏi danh sách chính. Từ khoá lưu trữ có thể **Khôi phục** (tính lại TTL mới) trước khi bị xoá vĩnh viễn theo thời hạn giữ lưu trữ.
+
+## Thao tác hàng loạt
+
+Tick nhiều dòng trên bảng kênh seed hoặc từ khoá để hiện thanh công cụ hàng loạt: **Bật**, **Tắt** hoặc **Xoá** cùng lúc. Hệ thống áp dụng độc lập cho từng dòng — một dòng lỗi không chặn các dòng còn lại.
+
+<Aside type="caution">
+**Xoá vĩnh viễn** gỡ hẳn mục tiêu khỏi mọi lượt chạy về sau và không thể khôi phục; bài viết đã cào trước đó vẫn được giữ nguyên. Nếu chỉ muốn tạm ngưng, hãy **Tắt** hoặc **Lưu trữ**.
+</Aside>

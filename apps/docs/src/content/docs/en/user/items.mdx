@@ -1,0 +1,49 @@
+---
+title: "Items"
+description: "The Items page: a sample of posts in topics, filters, a single post's detail with its metric history, and why a post belongs to no topic."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **Items** page (titled *Explore items*, **Analysis → Items**) lets you read individual posts yourself.
+
+![The Items page](../../../../assets/console/en/items.png)
+
+<Aside type="note">
+This is a **sample**, not all the data: representative posts, random samples of every topic, and trend evidence. To see every document of a processing run, admins use the [Documents](/en/admin/documents/) page.
+</Aside>
+
+## List and filters
+
+Each row has the title (or the start of the content), author, source, topic, publish time and views. Filter by:
+
+- **Source**: Threads, TikTok, YouTube, News, Facebook.
+- **Topic**: one topic, or **Unassigned** for sampled posts that belong to no topic.
+- **From date / To date**.
+
+*Not available* in the publish column means the platform does not expose a publish time.
+
+## A single post
+
+![A post's detail](../../../../assets/console/en/item-detail.png)
+
+- **Latest metrics**: views, likes, comments, shares.
+- **Original content** and an **Open original** button.
+- **Collection details**: author, source, publish time, collection time, language, **discovery** (through a seed channel or a keyword search), the seed channel or keyword that led to it, and its topic.
+- **Metric history**: one row per sighting, so you can see how engagement grew. Missing metrics are not treated as 0.
+
+A post crawled many times is still one post; each sighting is a new **observation**. See [Posts: item, observation, document](/en/system/items/).
+
+## Why a post belongs to no topic
+
+A post may have no topic because:
+
+| Reason | Explanation |
+|---|---|
+| **Not similar enough to anything** | It was an *outlier* in clustering: too few posts about the same story to form a cluster |
+| **Cluster too small** | It was in a cluster, but the cluster had fewer posts than the minimum topic size and was dropped |
+| **Off-query** | Found through a keyword but unrelated to it, removed before clustering. See [Embeddings and off-topic filter](/en/concepts/embedding/) |
+| **Too old** | Older than the cluster window (7 days by default) or the maximum item age |
+| **Cut by the source cap** | One platform had too many posts in the run; the excess is dropped so it does not dominate. See [Selection and source cap](/en/concepts/selection/) |
+
+Admins can see the exact reason for each post on a run's [Documents](/en/admin/documents/) page.

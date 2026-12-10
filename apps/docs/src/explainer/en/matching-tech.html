@@ -1,0 +1,3 @@
+<details class="tech"><summary>Technical details</summary>
+    <p><code>MATCH_TOPICS</code>. Base rule: <code>overlap = shared posts / cluster size ≥ 0.2</code> and the topic's share ≥ <code>min_topic_share = 0.25</code>. Pairs are sorted by shared posts; each cluster and topic is used once. Ambiguous splits use anchors (3 old representatives). Wrong-merge guard: each topic ≥ 30 posts and ≥ 30% of the cluster; leftovers &lt; 15 posts become outliers. Join: ≥ 0.5 of posts from the topic, centered cos ≥ 0.55, lex cos ≥ 0.30. Absorb: ≥ 60% of the latest posts, centered cos ≥ 0.93 → <code>DORMANT</code> + <code>absorbed_into</code>. A cluster that matches nothing becomes a new topic; its ID is derived from (run, cluster label), so a rerun gives the same ID.</p>
+  </details>

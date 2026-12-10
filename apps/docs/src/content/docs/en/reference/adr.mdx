@@ -1,0 +1,97 @@
+---
+title: "Architecture decisions (ADR)"
+description: "TrendGi's architecture decisions, their current status, and which decision replaced which."
+---
+
+Every significant architecture decision is written down as an **ADR** (Architecture Decision Record): context, options considered, choice and consequences. The full records are in the repository's `docs/adr/`; click an ID to open one.
+
+ADRs keep their original IDs and dates. An ADR may be outdated or replaced: where an ADR and the code differ, the code and the [Architecture](/en/concepts/architecture/) page win. Several ADRs are written in Vietnamese.
+
+## Foundations
+
+| ID | Decision | Status |
+|---|---|---|
+| [0001](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0001-monorepo-architecture-and-component-decoupling.md) | Polyglot monorepo with isolated services | Accepted |
+| [0002](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0002-apache-kafka-message-broker.md) | Kafka as the ingestion buffer | Accepted |
+| [0004](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0004-mongodb-persistence-engine.md) | MongoDB for posts and trends | Accepted |
+| [0005](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0005-golang-gin-api-backend.md) | Go and Gin for the API | Accepted |
+| [0006](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0006-react-vite-web-dashboard.md) | Static React and Vite console | Accepted |
+| [0007](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0007-python-scraper-runtime-and-private-poll-control.md) | Python scraper runtime with private poll control | Accepted |
+| [0008](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0008-mongodb-aggregate-persistence-model.md) | MongoDB aggregate persistence model | Accepted |
+| [0009](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0009-s3-image-archive.md) | Store images in S3-compatible storage | Superseded by ADR-0010 |
+| [0010](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0010-minio-local-image-storage.md) | MinIO for local image storage | Accepted |
+| [0015](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0015-ci-shared-template.md) | CI/CD via a shared template, Compose as the manifest | Accepted |
+
+## Collection
+
+| ID | Decision | Status |
+|---|---|---|
+| [0017](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0017-tiktok-remote-captcha-viewer.md) | Remote TikTok CAPTCHA solving over noVNC | Accepted, partly superseded by ADR-0023 |
+| [0023](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0023-tiktok-automated-captcha-handling.md) | TikTok scraper solves CAPTCHAs itself | Accepted |
+| [0025](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0025-facebook-logged-out-scraper.md) | Logged-out Facebook scraper, keywords via DuckDuckGo | Accepted |
+| [0028](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0028-facebook-signed-in-session-and-images.md) | Signed-in Facebook session with images | Accepted |
+| [0040](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0040-facebook-public-group-seeds.md) | Public Facebook Groups as seeds | Accepted |
+| [0049](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0049-comment-enrichment-and-collection-policy.md) | Comment enrichment and collection policy | Accepted |
+
+## Processing pipeline
+
+| ID | Decision | Status |
+|---|---|---|
+| [0003](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0003-visobert-and-hdbscan-for-topic-clustering.md) | ViSoBERT, UMAP and HDBSCAN for Vietnamese topic clustering | Superseded by ADR-0012 |
+| [0011](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0011-backend-orchestrated-pipeline.md) | Server orchestrates the pipeline, processor runs each step | Accepted |
+| [0012](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0012-processing-bertopic-without-bertrend.md) | BERTopic with e5 on Modal, without the BERTrend library | Accepted |
+| [0013](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0013-processing-steps-by-checkpoint.md) | Processing steps split at result checkpoints | Accepted, amended by ADR-0039 |
+| [0020](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0020-system-mode-and-namespaced-backtests.md) | System mode and namespaced backtests | Accepted |
+| [0029](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0029-embedding-profiles-per-run.md) | Per-run encoder choice via embedding profiles | Accepted |
+| [0035](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0035-content-parts-and-compose-recipes.md) | Content parts in documents, compose recipes | Accepted |
+| [0036](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0036-burst-pass-and-dimension-reduction-options.md) | Burst pass and dimension reduction options (experimental) | Accepted |
+| [0039](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0039-decisions-judge-responses-write.md) | Decisions API judges, Responses API only writes | Accepted |
+| [0045](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0045-source-share-cap-in-select-documents.md) | Source share cap when selecting documents | Accepted |
+| [0048](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0048-clustering-strategy-and-method-scoped-config.md) | Clustering strategy and method-scoped configuration | Accepted |
+| [0050](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0050-spark-distributed-valley-carve-clustering.md) | Spark-distributed valley_carve clustering | Accepted |
+
+## Topics and clustering
+
+| ID | Decision | Status |
+|---|---|---|
+| [0018](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0018-topic-matching-by-shared-items.md) | Topic matching across runs by shared posts | Accepted |
+| [0024](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0024-topic-split-join-lifecycle-general-hysteresis.md) | Split joins, topic lifecycle and GENERAL trend hysteresis | Accepted |
+| [0026](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0026-topic-merge-guard.md) | Merge guard: hand posts back to their old topics | Proposed |
+| [0037](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0037-topic-as-central-object.md) | The topic as the central object | Accepted |
+| [0042](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0042-two-scale-density-valley-graph-clustering.md) | Two-scale density-valley graph clustering (valley_carve) | Accepted |
+| [0043](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0043-tiered-topic-trend-naming-and-on-story-lifecycle.md) | Tiered topic / trend naming and the on_story threshold | Accepted |
+| [0044](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md) | Split anchors, absorbed topics and same-run drift end | Accepted |
+| [0047](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0047-topic-domain-classification.md) | Topic domain classification | Accepted |
+
+## Trends
+
+| ID | Decision | Status |
+|---|---|---|
+| [0016](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0016-seasonal-z-score-trend-detection.md) | Trend detection by hour-of-day baseline and Poisson z-score | Accepted |
+| [0019](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0019-trend-lifecycle-v2.md) | Trend lifecycle by 24-hour share, one trend across waves | Accepted |
+| [0027](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0027-trend-identity.md) | A trend keeps its opening story, the topic may drift | Accepted |
+| [0052](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0052-trend-lifecycle-anti-greedy-and-cross-platform-gate.md) | Anti-greedy trend lifecycle and cross-platform gate | Accepted |
+| [0053](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0053-remove-trendscore-and-tiered-ranking.md) | Remove TrendScore, transparent tiered ranking | Accepted |
+
+## Keywords
+
+| ID | Decision | Status |
+|---|---|---|
+| [0014](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0014-keyword-proposals-from-topics.md) | Keyword proposals from topics, approved before crawling | Accepted |
+| [0033](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0033-keyword-and-proposal-expiry.md) | Expiry of proposals and keywords | Accepted |
+| [0034](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0034-llm-assisted-keyword-review.md) | LLM-assisted keyword review, humans decide | Accepted, amended by ADR-0038 |
+| [0038](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0038-proposals-belong-to-live-data.md) | Keyword proposals belong to live data only | Accepted |
+| [0041](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0041-llm-auto-approve-keywords.md) | LLM auto-approval of keyword proposals in batches | Accepted |
+
+## Console, public site and operations
+
+| ID | Decision | Status |
+|---|---|---|
+| [0021](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0021-run-logs-in-mongodb.md) | Run logs in MongoDB | Accepted |
+| [0022](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0022-dashboard-updates-over-sse.md) | Console updates over Server-Sent Events | Accepted |
+| [0030](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0030-oidc-sign-in-and-roles.md) | OIDC sign-in, two roles, public trend pages | Accepted |
+| [0031](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0031-archive-backup-to-google-drive.md) | Back up MongoDB and images to Google Drive | Accepted |
+| [0032](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0032-connect-google-drive-from-dashboard.md) | Connect Google Drive from the console | Accepted |
+| [0046](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0046-public-site-trendgi-and-trend-publication.md) | The Trend Gì public site and publication management | Accepted |
+| [0051](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0051-redis-api-cache-aside.md) | Redis cache-aside for API reads | Accepted |
+| [0054](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0054-documentation-site-starlight.md) | Documentation site with Astro Starlight | Accepted |

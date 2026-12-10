@@ -1,0 +1,42 @@
+<div class="fig">
+    <div class="op-grid">
+      <div style="display:grid;gap:12px;align-content:start">
+        <div class="ctl-group"><h4>6 giờ qua</h4>
+          <div class="ctrl"><label for="op-n6">Số bài</label><input type="range" id="op-n6" min="0" max="120" value="38"><output id="op-n6-o"></output></div>
+          <div class="ctrl"><label for="op-ch6">Số kênh</label><input type="range" id="op-ch6" min="1" max="15" value="5"><output id="op-ch6-o"></output></div>
+          <label for="op-src" class="fig-cap">Bài đến từ đâu</label>
+          <select class="sel" id="op-src"><option value="multi">Nhiều nền tảng</option><option value="dom">Gần như toàn một nền tảng (≥ 90%)</option><option value="one">Chỉ một nền tảng</option></select>
+          <label class="chk"><input type="checkbox" id="op-thin">Thiếu dữ liệu ngày cũ để so</label>
+        </div>
+        <div class="ctl-group"><h4>24 giờ qua (cho lối phụ)</h4>
+          <div class="ctrl"><label for="op-n24">Số bài</label><input type="range" id="op-n24" min="0" max="160" value="60"><output id="op-n24-o"></output></div>
+          <div class="ctrl"><label for="op-ch24">Số kênh</label><input type="range" id="op-ch24" min="1" max="30" value="8"><output id="op-ch24-o"></output></div>
+        </div>
+        <div class="ctl-group"><h4>AI nhận xét chủ đề</h4>
+          <div class="tabs" id="op-scope"><button type="button" aria-pressed="true" data-s="EVENT">Sự kiện cụ thể</button><button type="button" aria-pressed="false" data-s="GENERAL">Chủ đề chung chung</button><button type="button" aria-pressed="false" data-s="NONE">Chưa đọc</button></div>
+          <label class="chk"><input type="checkbox" id="op-flag">Các bài lẫn nhiều chuyện khác nhau</label>
+        </div>
+        <div class="ctl-group"><h4>Người dùng và quá khứ</h4>
+          <select class="sel" id="op-manual" aria-label="Người dùng"><option value="none">Người dùng không làm gì</option><option value="hidden">Người dùng đã ẩn chủ đề</option><option value="blocked">Người dùng đang chặn mở trend</option></select>
+          <select class="sel" id="op-hist" aria-label="Quá khứ của chủ đề">
+            <option value="none">Chủ đề chưa từng có trend</option>
+            <option value="ended3">Có trend cũ, hết cách đây 3 ngày</option>
+            <option value="ended3d">Có trend cũ, hết 3 ngày trước vì lạc chuyện</option>
+            <option value="ended12">Có trend cũ, hết cách đây 12 ngày</option>
+            <option value="dismissed">Có trend cũ nhưng đã bị loại</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid;gap:12px;align-content:start">
+        <div class="plot"><svg id="op-bars" viewBox="0 0 380 214" role="img" aria-label="Số bài của chủ đề trong 6 giờ qua so với cùng giờ 3 ngày trước"></svg></div>
+        <div class="zline"><div class="zbig" id="op-z"></div><div class="fig-cap" id="op-e"></div></div>
+        <div class="flow" id="op-flow"></div>
+        <div class="verdict-big" id="op-verdict"></div>
+      </div>
+    </div>
+    <details class="tech"><summary>Chi tiết kỹ thuật</summary>
+      <p><b>Điểm bất thường</b> là z-score: <code>z = (n − E) / √(E + 1)</code>, với n là số bài 6 giờ qua và E là số bài kỳ vọng. E = trung vị tỷ lệ của chủ đề trong cùng khung giờ 3 ngày trước × tổng bài của khung hiện tại. Dùng tỷ lệ để khi cả hệ thống cào nhiều hay ít thì kỳ vọng cũng đổi theo. Mở khi z ≥ 6 (<code>z_threshold</code>).</p>
+      <p>Các cổng trong code: <code>coverage</code> (mỗi khung cũ ≥ 50 bài tổng, thiếu thì UNKNOWN), <code>volume</code> ≥ 10, <code>channels</code> ≥ 3, <code>coherent</code> (LLM không flag), <code>scope</code> (GENERAL bị chặn do <code>general_scope = block</code>). Lối phụ là <code>SUSTAINED_EVENT</code> (24 giờ, ≥ 40 bài, ≥ 10 kênh). Cổng một nền tảng (ADR-0052): khi <code>sources_count ≤ 1</code> hoặc <code>dominant_source_share ≥ 0.90</code> thì ngưỡng z cộng 2 (thành 8), kênh cần ≥ 6, lối phụ cần ≥ 12 kênh; trượt vì phần cộng thêm thì lý do là <code>BELOW_SINGLE_SOURCE_THRESHOLD</code>.</p>
+      <p>Bài có <code>published_at</code> lệch về tương lai quá 15 phút (RSS lỗi múi giờ) được kéo về <code>collected_at</code> trước khi đếm. Code ở <code>processing/detection.py</code>, <code>processing/manual.py</code>, <code>steps/evaluate_trends.py</code>.</p>
+    </details>
+  </div>

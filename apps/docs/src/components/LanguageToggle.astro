@@ -1,0 +1,30 @@
+---
+/**
+ * Icon-only language switch that replaces Starlight's LanguageSelect (ADR-0054).
+ *
+ * The badge shows the current locale; the site has exactly two, so a click opens the same page in the other one. A page without
+ * a translation still resolves, because Starlight serves the Vietnamese fallback with a notice.
+ */
+import { Icon } from '@astrojs/starlight/components';
+
+/** Locale codes of the site, Vietnamese first; keep in sync with `locales` in astro.config.mjs. */
+const LOCALES = ['vi', 'en'] as const;
+
+const current = Astro.locals.starlightRoute.locale === 'en' ? 'en' : 'vi';
+const other = LOCALES.find((code) => code !== current) ?? 'vi';
+const href = Astro.url.pathname.replace(new RegExp(`^/${current}(/|$)`), `/${other}$1`);
+const label = other === 'en' ? 'Read in English' : 'Đọc bằng tiếng Việt';
+---
+
+<a class="docs-icon-button" href={href} hreflang={other} lang={other} aria-label={label} title={label}>
+	<Icon name="translate" />
+	<span class="docs-lang-code">{current.toUpperCase()}</span>
+</a>
+
+<style>
+	.docs-lang-code {
+		font-size: 0.7rem;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+	}
+</style>

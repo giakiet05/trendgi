@@ -786,7 +786,25 @@ func (e *entry) row() AdminTopicRow {
 // their own changes immediately and pipeline changes within snapshotTTL.
 //
 // @returns ErrInvalidAction for an unknown view.
+// AdminTopics caches one admin publication view; publication mutations invalidate it before refetch.
+//
+// @param ctx Request context.
+// @param view Admin bucket to list (live, pending, or hidden).
+// @returns Matching admin topic rows, or ErrInvalidAction for an unknown view.
 func (s *Service) AdminTopics(ctx context.Context, view AdminView) ([]AdminTopicRow, error) {
+	if view != ViewLive && view != ViewPending && view != ViewHidden {
+		return nil, fmt.Errorf("%w: unknown view %q", ErrInvalidAction, view)
+	}
+	key, err := json.Marshal([]any{namespaceScope(ctx), view})
+	if err != nil {
+		return nil, err
+	}
+	return apicache.Read(ctx, s.cache, "publication:AdminTopics:"+string(key), 30*time.Second, func(c context.Context) ([]AdminTopicRow, error) {
+		return s.uncachedAdminTopics(c, view)
+	})
+}
+
+func (s *Service) uncachedAdminTopics(ctx context.Context, view AdminView) ([]AdminTopicRow, error) {
 	snap, err := s.current(ctx)
 	if err != nil {
 		return nil, err
@@ -814,10 +832,22 @@ func (s *Service) AdminTopics(ctx context.Context, view AdminView) ([]AdminTopic
 	return rows, nil
 }
 
-// AdminTopic returns one topic's admin row, for the panel on the admin topic page.
+// AdminTopic caches one topic's admin publication row; publication mutations invalidate it before refetch.
 //
-// @returns ErrTopicNotFound when the topic is not a live candidate (for example a backtest topic).
+// @param ctx Request context.
+// @param topicID Target topic identifier.
+// @returns The admin topic row, or ErrTopicNotFound when the topic is not a live candidate.
 func (s *Service) AdminTopic(ctx context.Context, topicID string) (AdminTopicRow, error) {
+	key, err := json.Marshal([]any{namespaceScope(ctx), topicID})
+	if err != nil {
+		return AdminTopicRow{}, err
+	}
+	return apicache.Read(ctx, s.cache, "publication:AdminTopic:"+string(key), 30*time.Second, func(c context.Context) (AdminTopicRow, error) {
+		return s.uncachedAdminTopic(c, topicID)
+	})
+}
+
+func (s *Service) uncachedAdminTopic(ctx context.Context, topicID string) (AdminTopicRow, error) {
 	snap, err := s.current(ctx)
 	if err != nil {
 		return AdminTopicRow{}, err
@@ -829,8 +859,21 @@ func (s *Service) AdminTopic(ctx context.Context, topicID string) (AdminTopicRow
 	return e.row(), nil
 }
 
-// Summary counts topics per state for the admin stat tiles.
+// Summary caches admin publication state counts; publication mutations invalidate it before refetch.
+//
+// @param ctx Request context.
+// @returns Aggregated live/pending/hidden/archive topic counts.
 func (s *Service) Summary(ctx context.Context) (AdminSummary, error) {
+	key, err := json.Marshal([]any{namespaceScope(ctx)})
+	if err != nil {
+		return AdminSummary{}, err
+	}
+	return apicache.Read(ctx, s.cache, "publication:Summary:"+string(key), 30*time.Second, func(c context.Context) (AdminSummary, error) {
+		return s.uncachedSummary(c)
+	})
+}
+
+func (s *Service) uncachedSummary(ctx context.Context) (AdminSummary, error) {
 	snap, err := s.current(ctx)
 	if err != nil {
 		return AdminSummary{}, err

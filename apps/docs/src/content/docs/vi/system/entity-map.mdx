@@ -1,0 +1,59 @@
+---
+title: "Bản đồ thực thể"
+description: "Các thực thể của TrendGi, từ bài gốc đến trend, và cách chúng nối với nhau."
+---
+
+import EntityMap from '../../../../components/EntityMap.astro';
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+Trang [Khái niệm trong 5 phút](/vi/start/core-concepts/) gói mọi thứ vào vài từ. Trang này mở rộng ra: hệ thống thật sự lưu những gì, mỗi thứ sinh ra lúc nào, và thứ nào nối với thứ nào. Đọc xong, bạn sẽ biết một con số trên console được lấy từ đâu ra.
+
+<EntityMap lang="vi" />
+
+## Đọc sơ đồ từ trái sang phải
+
+1. **Từ khoá và kênh seed** quyết định scraper đi cào ở đâu. Mỗi lần cào là một **lượt cào**.
+2. Mỗi bài cào về thành một **bài gốc** (item). Một bài chỉ có một bản, xác định bằng nguồn và mã bài trên nền tảng. Cào lại bài đó **không tạo bài mới**, chỉ thêm một **lần quan sát** (observation) ghi lượt xem, thích, bình luận tại thời điểm đó.
+3. Bài gốc được làm sạch thành **bài đã làm sạch** (document): chữ để phân tích, từ khoá, các cờ. Từ chữ này hệ thống tính ra một **vector**.
+4. Mỗi **lượt chạy** (run) chọn các bài trong 7 ngày gần nhất, ghi lại bài nào được dùng và bài nào bị loại.
+5. Trong lượt chạy, bài cùng chuyện được gom thành **nhóm** (cluster). Nhóm chỉ sống trong lượt đó; lượt sau gom lại từ đầu.
+6. Mỗi nhóm được nối vào một **chủ đề** (topic). Chủ đề giữ mã cố định qua nhiều lượt. Việc bài nào thuộc chủ đề nào ở lượt nào được ghi thành **gán bài** (assignment); sau mỗi lượt chủ đề có thêm một **bản chụp**, và mỗi lần LLM đọc lại là một **phân tích LLM**.
+7. Chủ đề tăng bất thường thì mở một **trend**. Trend có trạng thái, các **đợt bùng** (wave), dòng **câu chuyện**, bản chụp và phân tích LLM riêng.
+
+Người dùng tác động vào chủ đề và trend qua **thao tác của người**: ẩn, loại, chấm nhãn.
+
+## Hai loại bản ghi
+
+| Loại | Ví dụ | Đặc điểm |
+|---|---|---|
+| **Thực thể chính** | bài gốc, chủ đề, trend | Có mã cố định, được cập nhật dần theo thời gian |
+| **Bản ghi phụ** | lần quan sát, gán bài, bản chụp, phân tích | Chỉ thêm vào, không sửa. Mỗi bản ghi gắn với một lần cào hoặc một lượt chạy, nên xem lại được lịch sử |
+
+Nhờ các bản ghi phụ, mọi con số trên giao diện đều truy ngược được: biểu đồ diễn biến của trend vẽ từ bản chụp trend, số bài của chủ đề đếm từ gán bài, lượt xem của một bài lấy từ lần quan sát mới nhất.
+
+## Một bài đi qua hệ thống
+
+Lấy video TikTok đầu tiên về vụ ECCO giải thể nhà máy Bàu Bàng:
+
+| Bước | Bản ghi được tạo hoặc cập nhật |
+|---|---|
+| Scraper tìm thấy video qua một từ khoá | 1 bài gốc, 1 lần quan sát |
+| Vài giờ sau cào lại, lượt xem tăng | Thêm 1 lần quan sát; bài gốc giữ nguyên |
+| Processor làm sạch | 1 bài đã làm sạch, 1 vector |
+| Lượt chạy kế tiếp chọn video | 1 dòng bài trong lượt |
+| Video rơi vào nhóm các bài về ECCO | Nhóm của lượt đó |
+| Nhóm được nối vào chủ đề "ECCO giải thể nhà máy Bàu Bàng" | 1 gán bài, 1 bản chụp chủ đề, có thể thêm 1 phân tích LLM |
+| Chủ đề tăng vọt, mở trend | 1 trend, 1 bản chụp trend |
+
+## Đọc tiếp từng thực thể
+
+<CardGrid>
+  <LinkCard title="Bài: item, observation, document" href="/vi/system/items/" />
+  <LinkCard title="Lượt chạy và nhóm" href="/vi/system/runs/" />
+  <LinkCard title="Chủ đề" href="/vi/system/topics/" />
+  <LinkCard title="Trend, đợt bùng và câu chuyện" href="/vi/system/trends/" />
+  <LinkCard title="Từ khoá, kênh seed và lượt cào" href="/vi/system/collection/" />
+  <LinkCard title="Thao tác của người" href="/vi/system/manual-actions/" />
+</CardGrid>
+
+Muốn xem tên field của từng collection, tra [Mô hình dữ liệu MongoDB](/vi/reference/data-model/).

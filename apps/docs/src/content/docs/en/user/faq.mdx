@@ -1,0 +1,50 @@
+---
+title: "FAQ"
+description: "Why a hot story does not trend, why trends disappear or change status, why topic names change, why two stories get merged."
+---
+
+## Why isn't a hot story trending?
+
+Common reasons:
+
+- **The system cannot see it.** Scrapers only crawl the selected seed channels and keywords, not the whole internet. If a story is only discussed where the system does not look, it has no posts. Admins can add keywords or channels. See [Keywords, seed channels and scraper runs](/en/system/collection/).
+- **It is always hot.** A trend means a sudden rise **compared with that topic's own normal level** at the same hour. Gold prices or football are discussed every day, so they rarely trend unless something big happens. See [Trend detection](/en/concepts/detection/).
+- **Not enough evidence.** It needs enough posts and enough **independent channels**. One channel posting a dozen times is not enough. A topic living on only one platform must clear a higher bar.
+- **The LLM filed it as General or Noise.** General topics (broad, long-running subjects) do not open trends by default.
+- **It was just dismissed.** When an admin dismisses a trend, its topic cannot open a new one for 7 days.
+- **The next run has not happened.** Trends are evaluated per processing run, not in real time.
+
+## Why did a trend disappear or change status?
+
+Trends have a lifecycle: **Candidate → Rising → Stable → Falling → Ended**. The status follows the topic's **share** of all posts over 24 hours. When the story settles back near its level before heating up, the trend ends. Ended trends are not lost: change the Status filter to see them.
+
+Other cases:
+
+- **A candidate is dropped** if it does not keep rising in time.
+- **The story drifted**: the topic moved on to something clearly different from when the trend opened, so the trend ends rather than follow the wrong story.
+- **An admin dismissed** the trend, or hid the topic.
+- **It heated up again**: instead of a new trend, the old one gets a new **wave**.
+
+Details in [Trend lifecycle](/en/concepts/lifecycle/) and [How trends end](/en/concepts/trend-endings/).
+
+## Why did a topic's name change?
+
+Topic names are written by the LLM from the posts currently in the topic. As the story develops (new posts, new events), the LLM reanalyses it and may pick a clearer name. Admins can also rename by hand.
+
+**Trend names** are different: they keep the story as it was when the trend opened, so they do not change with every topic rename. That is why a trend and its topic sometimes have slightly different names.
+
+## Why were two stories merged?
+
+The system groups posts by **what the text means**: two stories using many of the same words (same people, same place) may land in one cluster. The algorithm has guards that split two old topics back apart when they are wrongly merged, but they are not perfect. See [Clustering](/en/concepts/clustering/) and [Topic matching](/en/concepts/topic-matching/).
+
+The opposite also happens: one story can be split into two topics when posts cover it from very different angles. When a duplicate topic is folded into the other, it shows a **Merged into another topic** badge.
+
+If you see a wrong merge, tell an admin (or use the Feedback button on Trend Gì).
+
+## Are TrendGi's post counts the whole of social media?
+
+No. They count posts **the system collected** from the channels and keywords it follows. Use them for relative comparison (which topic is growing faster), not to say "the internet has this many posts".
+
+## How often is the data updated?
+
+Each scraper runs on its own schedule per platform, and the processing pipeline runs on a schedule the admins set. The latest update time is always shown on the Insights page and on Trend Gì.

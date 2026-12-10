@@ -1,0 +1,249 @@
+---
+/**
+ * Entity map of TrendGi: the main entities in pipeline order, each with the records that hang off it.
+ *
+ * Main entities are filled boxes joined by arrows; dashed boxes are per-scrape or per-run records and history.
+ * Colors come from Starlight variables, so the figure follows the light and dark theme.
+ *
+ * @prop lang Locale of the labels, `vi` (default) or `en`.
+ */
+interface Props {
+  lang?: 'vi' | 'en';
+}
+
+const { lang = 'vi' } = Astro.props;
+
+/** One box: label per locale and the MongoDB collection it lives in. */
+type Box = { vi: string; en: string; code: string };
+/** A main entity with its dependent records. */
+type Column = Box & { subs: Box[] };
+
+const COLUMNS: Column[] = [
+  { vi: 'Từ khoá, seed', en: 'Keyword, seed', code: 'scraper_keywords', subs: [
+    { vi: 'Lượt cào', en: 'Scrape run', code: 'scraper_runs' },
+    { vi: 'Đề xuất từ khoá', en: 'Keyword proposal', code: 'keyword_proposals' },
+  ] },
+  { vi: 'Bài gốc', en: 'Item', code: 'content_items', subs: [
+    { vi: 'Lần quan sát', en: 'Observation', code: 'item_observations' },
+    { vi: 'Bình luận', en: 'Comment', code: 'item_comments' },
+  ] },
+  { vi: 'Bài đã làm sạch', en: 'Document', code: 'item_documents', subs: [
+    { vi: 'Vector', en: 'Embedding', code: 'document_embeddings' },
+  ] },
+  { vi: 'Lượt chạy', en: 'Run', code: 'pipeline_runs', subs: [
+    { vi: 'Bài trong lượt', en: 'Run document', code: 'run_documents' },
+    { vi: 'Bản đồ cụm', en: 'Cluster map', code: 'run_cluster_maps' },
+  ] },
+  { vi: 'Nhóm', en: 'Cluster', code: 'run_clusters', subs: [] },
+  { vi: 'Chủ đề', en: 'Topic', code: 'topics', subs: [
+    { vi: 'Gán bài', en: 'Assignment', code: 'topic_assignments' },
+    { vi: 'Bản chụp chủ đề', en: 'Topic snapshot', code: 'topic_observations' },
+    { vi: 'Phân tích LLM', en: 'LLM analysis', code: 'topic_analyses' },
+  ] },
+  { vi: 'Trend', en: 'Trend', code: 'trends', subs: [
+    { vi: 'Bản chụp trend', en: 'Trend snapshot', code: 'trend_observations' },
+    { vi: 'Đợt bùng, câu chuyện', en: 'Waves, story', code: 'trends.waves' },
+    { vi: 'Phân tích LLM', en: 'LLM analysis', code: 'trend_analyses' },
+  ] },
+];
+
+const TEXT = {
+  vi: {
+    title: 'Bản đồ thực thể của TrendGi',
+    desc: 'Bảy thực thể chính theo thứ tự xử lý, mỗi thực thể kèm các bản ghi phụ của nó.',
+    main: 'Thực thể chính',
+    sub: 'Bản ghi phụ: lịch sử, bản chụp theo lượt cào hoặc lượt chạy',
+    human: 'Thao tác của người tác động lên cả chủ đề (ẩn) lẫn trend (loại, chấm nhãn).',
+    humanShort: 'Thao tác của người',
+    perRun: 'sống trong 1 lượt',
+    stable: 'giữ mã qua nhiều lượt',
+  },
+  en: {
+    title: 'TrendGi entity map',
+    desc: 'Seven main entities in processing order, each with its dependent records.',
+    main: 'Main entity',
+    sub: 'Dependent record: history, snapshots per scrape or per run',
+    human: 'Human actions affect both topics (hide) and trends (dismiss, label).',
+    humanShort: 'Human actions',
+    perRun: 'lives in 1 run',
+    stable: 'keeps its ID across runs',
+  },
+}[lang];
+
+// Two-row snake layout so the figure fits the content column: row A left to right, row B right to left.
+const W = 164;
+const GAP = 18;
+const X0 = 10;
+const MAIN_H = 52;
+const SUB_H = 38;
+const SUB_STEP = 48;
+const SUB_W = W - 32;
+const ROW_A = 26;
+const ROW_B = 248;
+const x = (c: number) => X0 + c * (W + GAP);
+const width = x(3) + W + X0;
+/** Grid slot (column, row top) of each main entity, in COLUMNS order. */
+const SLOTS: Array<[number, number]> = [[0, ROW_A], [1, ROW_A], [2, ROW_A], [3, ROW_A], [3, ROW_B], [2, ROW_B], [1, ROW_B]];
+const HUMAN: [number, number] = [0, ROW_B];
+const legendY = ROW_B + MAIN_H + 28 + 2 * SUB_STEP + SUB_H + 26;
+const height = legendY + 26;
+const midY = (top: number) => top + MAIN_H / 2;
+const subTop = (top: number, k: number) => top + MAIN_H + 28 + k * SUB_STEP;
+---
+
+<figure class="entity-map not-content">
+  <div class="entity-map-scroll">
+  <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby="entity-map-title entity-map-desc">
+    <title id="entity-map-title">{TEXT.title}</title>
+    <desc id="entity-map-desc">{TEXT.desc}</desc>
+    <defs>
+      <marker id="em-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" class="em-arrowhead" />
+      </marker>
+      <marker id="em-arrow-human" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" class="em-arrowhead-human" />
+      </marker>
+    </defs>
+
+    {/* Row A flows right. */}
+    {[0, 1, 2].map((c) => (
+      <line x1={x(c) + W} y1={midY(ROW_A)} x2={x(c + 1) - 2} y2={midY(ROW_A)} class="em-flow" marker-end="url(#em-arrow)" />
+    ))}
+    {/* Run (end of row A) down to Cluster (start of row B), in the lane right of Run's dependent records. */}
+    <line x1={x(3) + W - 5} y1={ROW_A + MAIN_H} x2={x(3) + W - 5} y2={ROW_B - 2} class="em-flow" marker-end="url(#em-arrow)" />
+    {/* Row B flows left. */}
+    {[3, 2].map((c) => (
+      <line x1={x(c)} y1={midY(ROW_B)} x2={x(c - 1) + W + 2} y2={midY(ROW_B)} class="em-flow" marker-end="url(#em-arrow)" />
+    ))}
+
+    {COLUMNS.map((col, i) => {
+      const [c, top] = SLOTS[i];
+      const bx = x(c);
+      return (
+        <g>
+          {col.subs.length > 0 && (
+            <line x1={bx + 12} y1={top + MAIN_H} x2={bx + 12} y2={subTop(top, col.subs.length - 1) + SUB_H / 2} class="em-stem" />
+          )}
+          {col.subs.map((sub, k) => (
+            <g>
+              <line x1={bx + 12} y1={subTop(top, k) + SUB_H / 2} x2={bx + 22} y2={subTop(top, k) + SUB_H / 2} class="em-stem" />
+              <rect x={bx + 22} y={subTop(top, k)} width={SUB_W} height={SUB_H} rx="6" class="em-sub" />
+              <text x={bx + 30} y={subTop(top, k) + 16} class="em-sub-label">{sub[lang]}</text>
+              <text x={bx + 30} y={subTop(top, k) + 30} class="em-code">{sub.code}</text>
+            </g>
+          ))}
+          <rect x={bx} y={top} width={W} height={MAIN_H} rx="8" class={col.code === 'run_clusters' ? 'em-main em-ephemeral' : 'em-main'} />
+          <text x={bx + W / 2} y={top + 23} text-anchor="middle" class="em-main-label">{col[lang]}</text>
+          <text x={bx + W / 2} y={top + 40} text-anchor="middle" class="em-main-code">{col.code}</text>
+        </g>
+      );
+    })}
+
+    <text x={x(3) + W / 2 - 6} y={ROW_B + MAIN_H + 20} text-anchor="middle" class="em-note">{TEXT.perRun}</text>
+    <text x={x(2) + W / 2} y={ROW_B - 9} text-anchor="middle" class="em-note">{TEXT.stable}</text>
+
+    <rect x={x(HUMAN[0])} y={HUMAN[1]} width={W} height={MAIN_H} rx="8" class="em-human" />
+    <text x={x(HUMAN[0]) + W / 2} y={HUMAN[1] + 23} text-anchor="middle" class="em-human-label">{TEXT.humanShort}</text>
+    <text x={x(HUMAN[0]) + W / 2} y={HUMAN[1] + 40} text-anchor="middle" class="em-main-code">manual_actions</text>
+    <line x1={x(HUMAN[0]) + W} y1={midY(ROW_B)} x2={x(1) - 2} y2={midY(ROW_B)} class="em-human-flow" marker-end="url(#em-arrow-human)" />
+
+    <rect x={X0} y={legendY} width="22" height="14" rx="3" class="em-main" />
+    <text x={X0 + 30} y={legendY + 11} class="em-legend">{TEXT.main}</text>
+    <rect x={X0 + 170} y={legendY} width="22" height="14" rx="3" class="em-sub" />
+    <text x={X0 + 200} y={legendY + 11} class="em-legend">{TEXT.sub}</text>
+  </svg>
+  </div>
+  <figcaption>{TEXT.human}</figcaption>
+</figure>
+
+<style>
+  .entity-map {
+    margin: 1.5rem 0;
+  }
+  /* On phones keep the text readable and let the figure scroll sideways instead of shrinking. */
+  .entity-map-scroll {
+    overflow-x: auto;
+  }
+  @media (max-width: 40rem) {
+    .entity-map svg {
+      min-width: 620px;
+    }
+  }
+  .entity-map svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: var(--sl-font);
+  }
+  .entity-map figcaption {
+    margin-top: 0.5rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  .em-main {
+    fill: var(--sl-color-accent-low);
+    stroke: var(--sl-color-accent);
+    stroke-width: 1.5;
+  }
+  .em-ephemeral {
+    stroke-dasharray: 5 3;
+  }
+  .em-main-label {
+    fill: var(--sl-color-white);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .em-main-code,
+  .em-code {
+    fill: var(--sl-color-gray-3);
+    font-family: var(--sl-font-mono);
+    font-size: 9.5px;
+  }
+  .em-sub {
+    fill: var(--sl-color-bg);
+    stroke: var(--sl-color-gray-4);
+    stroke-dasharray: 4 3;
+  }
+  .em-sub-label {
+    fill: var(--sl-color-gray-1);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .em-flow {
+    stroke: var(--sl-color-accent);
+    stroke-width: 2;
+  }
+  .em-arrowhead {
+    fill: var(--sl-color-accent);
+  }
+  .em-stem {
+    stroke: var(--sl-color-gray-4);
+    stroke-width: 1.2;
+  }
+  .em-note {
+    fill: var(--sl-color-gray-3);
+    font-size: 11px;
+    font-style: italic;
+  }
+  .em-human {
+    fill: var(--sl-color-orange-low);
+    stroke: var(--sl-color-orange);
+  }
+  .em-human-label {
+    fill: var(--sl-color-orange-high);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .em-human-flow {
+    stroke: var(--sl-color-orange);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 3;
+  }
+  .em-arrowhead-human {
+    fill: var(--sl-color-orange);
+  }
+  .em-legend {
+    fill: var(--sl-color-gray-2);
+    font-size: 12px;
+  }
+</style>

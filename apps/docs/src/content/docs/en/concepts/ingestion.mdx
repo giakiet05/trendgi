@@ -1,0 +1,18 @@
+---
+title: "Ingestion and cleaning"
+description: "How raw posts are cleaned, and which posts are dropped right at the start."
+---
+
+import Figure from '../../../../components/Figure.astro';
+
+Scraped posts are messy: full of view-bait hashtags, text inside images, posts from bots. This stage keeps only the text that is really about the content, so later steps only have to read that.
+
+## One post before and after cleaning
+
+<Figure name="doc-flow" />
+
+## Which posts are dropped right at the start?
+
+<Figure name="flags" />
+
+<Figure name="ingestion-tech" />

@@ -1,0 +1,51 @@
+---
+title: "Đầu vào Kafka và đặt lại offset"
+description: "Theo dõi hàng đợi Kafka của 5 nguồn raw-*, luồng dữ liệu đã lưu và cách đặt lại điểm đọc (offset reset) an toàn."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang **Xử lý → Đầu vào Kafka** cho biết có bao nhiêu bài thô đang nằm chờ trong Kafka, lượt nạp (`INGEST`) tiếp theo sẽ đọc từ đâu, và hệ thống đã lưu bao nhiêu dữ liệu.
+
+![Trang Đầu vào Kafka](../../../../assets/console/vi/kafka.png)
+
+## Chuỗi dữ liệu đã lưu
+
+Khối đầu trang tóm tắt 3 tầng dữ liệu trong MongoDB:
+
+1. **Lần quan sát thô (raw observations)**: mỗi sự kiện Kafka được chấp nhận tạo một bản ghi.
+2. **Bài nội dung (content items)**: gom theo cặp `(nguồn, mã bài gốc)` duy nhất.
+3. **Bài đã làm sạch (analysis documents)**: ở phiên bản tiền xử lý mới nhất, kèm số bài rỗng và bài ngắn (được giữ lại và gắn cờ).
+
+## Tồn đọng Kafka (Kafka backlog)
+
+Pipeline của TrendGi **không dùng Kafka consumer group** mà lưu offset kết thúc theo từng lượt `INGEST` hoàn thành. Khối **Tồn đọng Kafka** so sánh offset kết thúc đó với watermark hiện tại của từng topic `raw-<nguồn>`:
+
+- Thanh ngang hiển thị số sự kiện đang chờ của từng nguồn (`raw-threads`, `raw-tiktok`, `raw-youtube`, `raw-news`, `raw-facebook`).
+- Mở mục **Kafka offsets** để xem chi tiết từng topic và partition: `Next offset`, `Latest offset`, số lượng **Đang chờ (Pending)** và **Hết hạn (Expired)**.
+- Nếu cột **Expired > 0**, nghĩa là một số sự kiện đã bị Kafka xoá theo thời hạn lưu giữ (mặc định 14 ngày) trước khi có lượt nạp đọc tới. Các sự kiện này **không thể khôi phục**; hãy chạy `INGEST` thường xuyên hơn hoặc tăng `KAFKA_RAW_RETENTION_MS`.
+
+## Đặt lại điểm đọc (Reset read point)
+
+Khối **Điểm đọc Kafka** hiển thị lịch sử các lần đặt lại offset và nút **Đặt lại điểm đọc**. Nút này bị khoá khi đang có một lượt `INGEST` chạy.
+
+Ba lựa chọn đích khi đặt lại:
+
+| Lựa chọn | Ý nghĩa |
+|---|---|
+| **Từ một thời điểm (From a time)** | Đặt điểm đọc về thời điểm sự kiện **đi vào Kafka** (gần với giờ cào, không phải giờ đăng bài) |
+| **Từ đầu (From the beginning)** | Đọc lại từ offset sớm nhất còn giữ trong Kafka |
+| **Mới nhất (Latest)** | Bỏ qua toàn bộ tồn đọng hiện tại, chỉ đọc bài mới từ thời điểm này trở đi |
+
+<Aside type="caution">
+Chọn **Mới nhất (Latest)** sẽ **bỏ qua vĩnh viễn** toàn bộ sự kiện đang chờ — chúng sẽ không được xử lý và chỉ tồn tại trong Kafka cho tới khi hết hạn retention.
+</Aside>
+
+## Quy trình làm an toàn
+
+1. Đảm bảo không có lượt `INGEST` nào đang chạy.
+2. Chọn đích và điền **Lý do** (tuỳ chọn, được lưu lại trong lịch sử đặt lại).
+3. Bắt buộc bấm **Xem trước (Preview)** trước: console hiện bảng từng `topic / partition` với offset hiện tại, offset mới và tác động cụ thể (bao nhiêu sự kiện sẽ được *đọc lại* hoặc bị *bỏ qua*).
+4. Kiểm tra kỹ bảng xem trước rồi mới bấm **Xác nhận đặt lại (Confirm reset)**.
+
+Đặt lại điểm đọc **không sửa các lượt chạy cũ**. Nếu lùi điểm đọc để đọc lại các sự kiện cũ, hệ thống chống trùng theo toạ độ Kafka `(topic, partition, offset)` nên không bao giờ lưu đúp dữ liệu.

@@ -1,0 +1,42 @@
+---
+title: "Notifications"
+description: "Configure operational notifications over Email (SMTP) and Telegram: recipients, event triggers, scheduled status digests and live test sends."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **System → Notifications** page manages operational notifications over **Email (SMTP)** and **Telegram**. `VIEWER` accounts can inspect settings and delivery telemetry read-only; only `ADMIN` can edit settings or trigger test sends. (Runs against the live backend only — unavailable in demo mode.)
+
+## Channels and recipients
+
+Channel credentials (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` and `TELEGRAM_BOT_TOKEN`) come from server environment variables — see [Environment variables](/en/reference/env/). Leaving a channel's credentials empty marks that channel as unconfigured.
+
+In the console, admins configure:
+
+- **Email**: channel toggle and recipient addresses (newline- or comma-separated).
+- **Telegram**: channel toggle and target `chat_id` list (direct chats or groups where the bot is a member).
+
+## Event triggers
+
+Choose which events send immediate notifications across enabled channels:
+
+| Toggle | Fires when |
+|---|---|
+| **Operational alerts (`on_alerts`)** | Scraper or pipeline runs fail/degrade, services become unreachable, backups fail or Kafka events expire |
+| **New trends (`on_new_trend`)** | A new trend opens in the live namespace |
+| **Auto-approved keywords (`on_auto_approve`)** | A live processing run finishes with a batch of LLM auto-approved keyword proposals (sent as one grouped message per batch) |
+
+Select **Save** to persist changes (with optimistic `revision` checks).
+
+## Scheduled status digest
+
+The **Digest schedule** card configures anchor time, repeat interval and timezone for periodic system summaries (collection volume, open trends and recent alerts). The toggle and schedule save directly from that card.
+
+## Test send and on-demand digest
+
+- **Send test**: dispatches a test message to every enabled channel and displays a per-channel delivery report (`sent`, `failed` with error details, or `skipped`).
+- **Send digest now**: generates and delivers a live status digest immediately without waiting for the next scheduled slot.
+
+<Aside type="tip">
+After setting SMTP variables or `TELEGRAM_BOT_TOKEN` in `deploy/.env` and restarting the server, save your recipients and run **Send test** to verify delivery end to end.
+</Aside>

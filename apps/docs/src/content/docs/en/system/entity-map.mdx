@@ -1,0 +1,59 @@
+---
+title: "Entity map"
+description: "TrendGi's entities, from the source post to the trend, and how they connect."
+---
+
+import EntityMap from '../../../../components/EntityMap.astro';
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+[Core concepts in 5 minutes](/en/start/core-concepts/) packs everything into a few words. This page opens them up: what the system actually stores, when each record is created, and what connects to what. Afterwards you will know where any number in the console comes from.
+
+<EntityMap lang="en" />
+
+## Reading the map from left to right
+
+1. **Keywords and seed channels** decide where the scrapers look. Each scrape is a **scrape run**.
+2. Every scraped post becomes an **item**. There is only one item per post, identified by its source and its post ID on the platform. Scraping it again **never creates a new item**; it only adds an **observation** holding the views, likes and comments at that moment.
+3. The item is cleaned into a **document**: text for analysis, keywords, flags. The system computes a **vector** from that text.
+4. Each **run** selects the posts of the last 7 days and records which posts were used and which were excluded.
+5. Within the run, posts about the same story are grouped into **clusters**. A cluster lives only in that run; the next run groups from scratch.
+6. Each cluster is matched into a **topic**. A topic keeps a fixed ID across runs. Which post belongs to which topic in which run is recorded as an **assignment**; after each run the topic gets a new **snapshot**, and each time the LLM rereads it there is an **LLM analysis**.
+7. A topic with an unusual jump opens a **trend**. A trend has its own state, **waves**, **story** timeline, snapshots and LLM analyses.
+
+People act on topics and trends through **human actions**: hiding, dismissing, labelling.
+
+## Two kinds of records
+
+| Kind | Examples | Behaviour |
+|---|---|---|
+| **Main entity** | item, topic, trend | Fixed ID, updated over time |
+| **Dependent record** | observation, assignment, snapshot, analysis | Appended, never edited. Each one belongs to one scrape or one run, so history can be replayed |
+
+Thanks to the dependent records, every number in the interface can be traced back: a trend's timeline chart is drawn from trend snapshots, a topic's post count comes from assignments, a post's views come from its latest observation.
+
+## One post through the system
+
+Take the first TikTok video about ECCO dissolving its Bàu Bàng factory:
+
+| Step | Records created or updated |
+|---|---|
+| A scraper finds the video through a keyword | 1 item, 1 observation |
+| A few hours later it is scraped again with more views | 1 more observation; the item stays the same |
+| The Processor cleans it | 1 document, 1 vector |
+| The next run selects the video | 1 run document row |
+| The video lands in the cluster of ECCO posts | That run's cluster |
+| The cluster is matched into the topic "ECCO dissolves its Bàu Bàng factory" | 1 assignment, 1 topic snapshot, possibly 1 LLM analysis |
+| The topic jumps and opens a trend | 1 trend, 1 trend snapshot |
+
+## Each entity in detail
+
+<CardGrid>
+  <LinkCard title="Posts: items, observations, documents" href="/en/system/items/" />
+  <LinkCard title="Runs and clusters" href="/en/system/runs/" />
+  <LinkCard title="Topics" href="/en/system/topics/" />
+  <LinkCard title="Trends, waves and stories" href="/en/system/trends/" />
+  <LinkCard title="Keywords, seed channels and scrape runs" href="/en/system/collection/" />
+  <LinkCard title="Human actions" href="/en/system/manual-actions/" />
+</CardGrid>
+
+For the fields of each collection, see [MongoDB data model](/en/reference/data-model/).

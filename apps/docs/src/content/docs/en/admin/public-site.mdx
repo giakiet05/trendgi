@@ -1,0 +1,54 @@
+---
+title: "Managing the public site"
+description: "Control what appears on the Trend Gì public site: review pending topics, pin or hide live entries, triage user feedback, monitor traffic and edit publishing rules."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **Public site** admin page controls exactly what visitors see on [Trend Gì](https://trendgi.io.vn) (`apps/user-web`). `VIEWER` accounts can inspect every tab read-only; only `ADMIN` accounts can approve, pin, hide or edit publishing rules.
+
+## What qualifies for the public site
+
+Only topics that **became a trend** are eligible: open trends appear in the public ranking, while ended trends remain in the public archive (`/luu-tru`). Topics hidden in Analytics, absorbed into another topic, classified as `NOISE`, unanalyzed, or never trending never appear publicly.
+
+## Six tabs
+
+### 1. Pending review
+
+Topics held back from the public site before admin approval, showing why:
+
+- Every **Drama** topic (fixed rule: **always requires review**, regardless of risk level).
+- Topics whose open trend is **HIGH risk** (when the high-risk rule is set to *Queue for review*).
+
+Select any row to open the **Preview on the public site** panel on the right, then **Approve** to publish or **Hide** (requires an internal reason).
+
+### 2. On the site
+
+Shows the exact public ranking in display order, including current `#rank` and rank delta since the previous evaluation (`▲`, `▼`, `=`, `New`).
+
+- **Pin / Unpin**: pinned topics stay at the top of the public ranking until unpinned.
+- **Hide**: removes the topic from the public site immediately with a required reason stored in action history (never exposed publicly).
+
+<Aside type="note">
+The public title is always the topic's name and is **never edited here**. If a topic reads wrong, hide it from the public site or rename it on the Topics page.
+</Aside>
+
+### 3. Hidden
+
+Topics kept off the public site by an admin, with reason and actor. Select **Restore** to hand a topic back to the publishing rules.
+
+### 4. Feedback
+
+Inbox of reader feedback submitted from the **Feedback** form on Trend Gì. Admins can filter by status and mark items resolved or archived once handled.
+
+### 5. Traffic
+
+Live active visitors and daily/monthly pageview counts on Trend Gì (bots and rapid refreshes within 5 minutes are excluded).
+
+### 6. Rules
+
+- **HIGH-risk trends**: choose *Publish automatically* (`PUBLISH`), *Queue for review* (`QUEUE`) or *Hide automatically* (`HIDE`). Risk is used only for gating and is never shown publicly.
+- **Show channel names from**: social channels below this follower threshold display generically as a public account; press outlets always show their publication name.
+- **Keep ended topics in the public archive**: toggles whether ended trends remain browsable on `/luu-tru`.
+
+Explicit admin decisions (Approved, Hidden, Pinned) are preserved when rules change.

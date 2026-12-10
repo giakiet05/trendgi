@@ -1,0 +1,59 @@
+---
+title: "Topics"
+description: "The Topics page and topic detail: category, domain, LLM analysis, posts per day, keywords, trend episodes; dormant, archived and merged topics."
+---
+
+A **topic** is a story the system follows across runs. Every trend belongs to a topic, but most topics never become trends. The full concept is on [Topics](/en/system/topics/).
+
+## Topic list
+
+Open **Analysis → Topics**.
+
+![The Topics page](../../../../assets/console/en/topics.png)
+
+The tabs at the top split topics by the **category** the LLM assigned:
+
+| Tab | Meaning |
+|---|---|
+| **Events** | A specific story tied to a time: an incident, a concert, a decision |
+| **General** | A broad, long-running subject: football in general, education, business |
+| **Noise** | Scattered clusters, ads, classifieds, chit-chat |
+| **Unanalyzed** | Not assessed by the LLM yet (usually a brand-new topic) |
+| **Hidden** | Topics an admin hid |
+
+Filters: **Source**, **Activity** (Active, Dormant, Archived, All topics), **Domain** and **Status** (the topic's trend stage, or *Not trending*). Sort by **Most posts**, **Recently evaluated** or **Name A–Z**. Each row shows the topic's keywords, domain, **quality** (how coherent it is), trend stage, posts and a daily posts sparkline; admins get **Reclassify** and **Hide** buttons on every row.
+
+## Topic detail
+
+![Topic detail page](../../../../assets/console/en/topic-detail.png)
+
+From top to bottom:
+
+- **Header**: name, first discovery time, and the **Hide**, **Rename** and **Reanalyze** buttons (admins).
+- **Four figures**: posts, sources with posts, busiest day, number of evaluations.
+- **LLM analysis & review**: summary and key points.
+- **Category**: the current category (marked *Classified by LLM* or overridden by a person), **domain**, **coherence** (do the posts really share one story) and the probability of each level.
+- **Posts per day**: by publish day and source.
+- **Keywords**: the topic's most distinctive terms.
+- **Source mix**: posts per platform.
+- **Trend screening**: the latest check of whether the topic is unusual. *Usual activity* means not enough to become a trend.
+- **Engagement**: interactions per platform.
+- **Scraper keywords**: search queries approved from this topic and their state on each source.
+- **Trend episodes**: every trend of the topic, open or ended.
+- **Representative posts**: the posts nearest the topic's centre.
+- **Random sample**: a few random members. Read these to judge coherence yourself, since representative posts are always the "best" ones.
+
+## Analysis history
+
+Each run, a topic may be reanalysed by the LLM when its content has changed enough. **Evaluations** counts how many times. The name, summary, category and domain on the page come from the latest analysis. If an admin overrode the category or domain, the human value wins, but the LLM's original assessment is kept.
+
+## Dormant, archived, merged
+
+| State | When | Meaning |
+|---|---|---|
+| **Active** | Still continued by a cluster in recent runs | The story is still discussed |
+| **Dormant** | 24 hours without a continuing cluster | The story has gone quiet. If it comes back, the topic wakes up with the same ID |
+| **Archived** | 7 more days dormant | Put away from the default list |
+| **Merged into another topic** | Most of its posts moved into another topic covering the same story | The badge links to the topic that took the posts; hover to see the share moved |
+
+These are display states only: topics are never deleted, so history can always be looked up.

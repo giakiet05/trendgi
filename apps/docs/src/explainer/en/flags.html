@@ -1,0 +1,12 @@
+<div class="fig">
+    <div class="scroll-x"><table class="flags">
+      <thead><tr><th>Dropped when</th><th>Why</th><th>Flag</th></tr></thead>
+      <tbody>
+        <tr><td>No text left after cleaning</td><td>Nothing to read</td><td><code>empty_text</code></td></tr>
+        <tr><td>Text too short</td><td>Very short text makes the model guess the meaning badly</td><td><code>short_text</code></td></tr>
+        <tr><td>Only emoji, tags, greetings</td><td>Too few meaningful words left</td><td><code>low_content</code></td></tr>
+        <tr><td>A Threads post replying to someone</td><td>A fragment of a conversation, meaningless on its own</td><td><code>reply</code></td></tr>
+        <tr><td>The author is a known bot</td><td>Posts in bulk and distorts the counts</td><td><code>bot_author</code></td></tr>
+      </tbody></table></div>
+    <p class="fig-cap">Dropped posts are still stored for lookup; they just do not move on to later stages.</p>
+  </div>
