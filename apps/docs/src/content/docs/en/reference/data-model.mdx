@@ -1,16 +1,55 @@
 ---
-title: "MongoDB data model"
-description: "The main MongoDB collections."
+title: "Data model"
+description: "TrendGi's MongoDB collections by group: who writes them, what they hold, and the identities of items, documents, runs, topics and trends."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+TrendGi keeps its state in **MongoDB** (database `trend_detection`). Images live in S3 storage (MinIO), raw events in Kafka, and Redis (when present) is only a rebuildable cache. Scrapers never write to MongoDB directly: they push events into Kafka, and the processor reads and writes them.
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+What each kind of record means is explained in the [System](/en/system/items/) section; this page is a lookup map.
 
-## This page will cover
+## Collection groups
 
-- Posts and documents
-- Runs and per-run records
-- Topics, trends and observations over time
+| Group | Collections | Written by |
+|---|---|---|
+| Scraper control | `scraper_configs`, `scraper_seed_channels`, `scraper_keywords`, `scraper_runs` | Server |
+| Processing control | `pipeline_runs`, `processing_config`, `processing_config_history`, `pipeline_schedule`, `backtest_series` | Server |
+| Reset history (dev) | `analytics_resets`, `kafka_offset_resets` | Server |
+| Accepted source data | `content_items`, `item_observations`, `item_comments`, `item_documents` | Processor |
+| Enrichment and text composition | `media_ocr`, `document_embeddings`, `query_embeddings`, `composed_texts`, `llm_analysis_cache` | Processor |
+| Per-run results | `run_documents`, `run_clusters`, `run_cluster_maps`, `topic_assignments` | Processor |
+| Topics and trends | `topics`, `topic_observations`, `topic_analyses`, `trends`, `trend_observations`, `trend_analyses` | Processor; the server writes manual edits |
+| Keywords | `keyword_proposals`, `keyword_policy` | The processor creates proposals; the server records decisions |
+| Human decisions and public site | `manual_actions`, `public_site_config`, `public_feedback`, `public_traffic` | Server |
+| Sign-in | `auth_users`, `auth_sessions`, `auth_login_states` | Server |
+| Backup and operations | `backup_settings`, `backup_runs`, `notification_settings`, `run_logs`, `storage_stats` | Server, backup worker |
+
+## Identities
+
+| Record | ID | Notes |
+|---|---|---|
+| Item (`content_items`) | `uuid5(source, external_id)` | The same post crawled many times keeps one ID. Each sighting is a new `item_observations` record (views and interactions at that moment) |
+| Document (`item_documents`) | `uuid5(item_id:preprocessing_version)` | One document per item per preprocessing version |
+| Vector (`document_embeddings`) | By document, encoder and embedded text | Changing the text or encoder never reuses an old vector |
+| Run (`pipeline_runs`) | UUID | Keeps a snapshot of its input and parameters, unchanged after creation |
+| Topic (`topics`) | UUID | Never deleted; a merged topic records `absorbed_into` |
+| Trend (`trends`) | UUID | Each topic has at most one open trend |
+
+Ingestion is protected against duplicates: the Kafka coordinates (topic, partition, offset) of each observation are unique.
+
+## Main records
+
+**`pipeline_runs`**: kind (`INGEST`, `REPROCESS`, `EVALUATE`), trigger (`SCHEDULED`, `MANUAL`, `BACKTEST`), status, parameter snapshot, steps and attempts. See [Runs](/en/system/runs/).
+
+**`run_documents`**: which documents the run selected, relevance (`query_relevance`), exclusion reason (`excluded_reason`, for example `off_query`) and assigned cluster (`cluster_label`; `-1` is an outlier).
+
+**`topics`**: name, keywords, display state (`ACTIVE`, `DORMANT`, `ARCHIVED`), category (`EVENT`, `GENERAL`, `NOISE`), domain, `namespace` (live data or a backtest series). Each run adds a `topic_observations` record. See [Topics](/en/system/topics/).
+
+**`trends`**: status, 24-hour share, pre-trend level, end threshold, waves, score, LLM analysis, top comments, human label. Each run adds a `trend_observations` record. See [Trends](/en/system/trends/).
+
+**`manual_actions`**: every manual action (hide, change category, dismiss a trend, label…) with who did it and why. See [Manual actions](/en/system/manual-actions/).
+
+## Operational notes
+
+- Topic, trend and analysis history keeps the ID of the run that produced it. Viewing history never substitutes a current name or a later manual edit.
+- Indexes are created by the code of the version actually running. Never drop indexes or duplicate records by hand.
+- The whole database is backed up on a schedule; see [Backup & restore](/en/admin/backup/).

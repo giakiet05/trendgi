@@ -1,16 +1,88 @@
 ---
 title: "API"
-description: "The server API."
+description: "The server's two API groups: the admin API for the console and the public API for the Trend Gì site. Paths, permissions, response format and limits."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+The server (Go, port 8080 inside the Docker network) has two API groups:
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+| Group | Prefix | Used by | Sign-in |
+|---|---|---|---|
+| Admin API | `/api/v1/admin` | Console | Yes (except a few public read pages) |
+| Public API | `/api/public/v1` | Trend Gì site | No, read-only |
 
-## This page will cover
+There are also `/api/v1/auth` (sign-in), `/healthz` (the server is alive) and `/readyz` (MongoDB is reachable).
 
-- Admin API
-- Public API /api/public/v1
-- Authentication and limits
+## Response format
+
+Every response uses the same JSON envelope:
+
+```json
+{ "success": true, "data": { "...": "..." }, "meta": { "request_id": "..." } }
+```
+
+Paginated lists add page information to `meta`. Errors look like:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Check the fields below.",
+    "details": [{ "field": "schedule.anchor_time", "message": "..." }],
+    "request_id": "..."
+  }
+}
+```
+
+`code` is a stable code for programs to handle; `details` points at the invalid fields; `request_id` finds the matching server log line.
+
+## Authentication and permissions
+
+- The console signs in with Google (OIDC). The server issues a session cookie; every browser write must come from the console's own address (CSRF protection).
+- There are two roles: **VIEWER** reads every page but changes nothing; **ADMIN** can do everything, including configuration, access and backup restores. Managed on [Access](/en/admin/access/).
+- Rule: reads need VIEWER, every write needs ADMIN, the Access page is ADMIN-only. A few trend page reads (overview, analytics snapshot, topic detail, system info) are public.
+- Command-line tools (`trend-processor backtest`) call with the header `Authorization: Bearer <SERVER_SERVICE_TOKEN>`.
+- Locally with `AUTH_MODE=off`, no sign-in is needed.
+
+Every write is logged with who made it.
+
+## Admin API
+
+Everything is under `/api/v1/admin`.
+
+| Prefix | Used for | Main calls |
+|---|---|---|
+| `/overview`, `/events` | Overview page; an event stream (SSE) telling the console to reload when data changes | `GET` |
+| `/scrapers` | Scrapers: configuration, schedule, seed channels, keywords, crawl runs | `GET /scrapers`, `GET/PUT /:source/config`, `PUT /:source/schedule`, `/:source/seed-channels`, `/:source/keywords`, `POST /:source/runs`, `GET /runs`, `POST /runs/:id/cancel\|pause\|resume` |
+| `/pipeline` | Processing runs, schedule, configuration, documents, Kafka | `GET/POST /runs`, `GET/PUT /config`, `GET /config/history`, `GET/PUT /schedule`, `GET /documents`, `/offset-resets`, `/recluster`, `/reset-analytics` |
+| `/analytics` | Topics, trends, statistics and manual actions | `GET /snapshot`, `/insights`, `/topics`, `/trends`; `POST /topics/:id/hide\|unhide\|reanalyze`; `PATCH /topics/:id/category\|domain`; `PUT /topics/:id/name`; `POST /trends/:id/dismiss\|restore\|reanalyze`; `PUT /trends/:id/label\|title`; `GET /actions`; `GET /trend-labels.csv` |
+| `/publication` | Managing the public site: rules, pins, reader feedback, views | `GET /topics`, `GET/PUT /rules`, `GET /feedback`, `POST /feedback/:id/status`, `GET /traffic` |
+| `/keyword-proposals` | Keyword proposals and keyword policy | `GET`, `POST /:id/approve\|reject\|restore`, `GET/PUT /policy` |
+| `/backup` | Backup, restore, Google Drive connection | `GET/POST /runs`, `POST /restore`, `GET/PUT /settings`, `POST /schedule/pause\|resume`, `/drive` |
+| `/notifications` | Email and Telegram notifications | `GET/PUT /settings`, `POST /test`, `POST /digest` |
+| `/system` | System information, access | `GET /info`, `/access` |
+
+Analytics reads accept a `namespace` parameter to view a backtest series instead of live data.
+
+## Public API
+
+Everything is under `/api/public/v1` and only returns topics allowed on the public site (see [Public site](/en/admin/public-site/)).
+
+| Path | Returns |
+|---|---|
+| `GET /rankings/hot` | Hot ranking |
+| `GET /rankings/rising` | Rising ranking |
+| `GET /topics/:shortId` | One topic's detail (short ID in the URL) |
+| `GET /archive` | Archive of past trends |
+| `GET /days/:date` | Trends of one day |
+| `GET /stats/today` | Today's figures |
+| `GET /sitemap` | Page list for the sitemap |
+| `GET /traffic`, `POST /traffic/ping` | Views; ping records one view (repeats within 5 minutes don't count) |
+| `POST /feedback` | Submit reader feedback |
+| `GET /namespaces` | Namespace list (for development) |
+
+Limits:
+
+- Responses are publicly cached for 60 seconds (`Cache-Control: public, max-age=60`), plus the Redis cache when configured.
+- Feedback: each IP may submit at most 3 times per 15 minutes and 10 times per 24 hours, up to 1,000 characters each. A form submitted too fast (under 2 seconds) is rejected.
+- The `?namespace=` parameter only works when the server runs in dev mode; production ignores it.

@@ -1,16 +1,88 @@
 ---
 title: "API"
-description: "API của server."
+description: "Hai nhóm API của server: API quản trị cho console và API công khai cho trang Trend Gì. Đường dẫn, quyền, định dạng phản hồi và giới hạn."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Server (Go, cổng 8080 trong mạng Docker) có hai nhóm API:
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+| Nhóm | Tiền tố | Ai dùng | Đăng nhập |
+|---|---|---|---|
+| API quản trị | `/api/v1/admin` | Console | Có (trừ vài trang đọc công khai) |
+| API công khai | `/api/public/v1` | Trang Trend Gì | Không, chỉ đọc |
 
-## Trang này sẽ nói về
+Ngoài ra có `/api/v1/auth` (đăng nhập), `/healthz` (server còn sống) và `/readyz` (đã kết nối được MongoDB).
 
-- API admin
-- API công khai /api/public/v1
-- Xác thực và giới hạn
+## Định dạng phản hồi
+
+Mọi phản hồi dùng chung một vỏ JSON:
+
+```json
+{ "success": true, "data": { "...": "..." }, "meta": { "request_id": "..." } }
+```
+
+Danh sách có phân trang thêm thông tin trang trong `meta`. Lỗi có dạng:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Check the fields below.",
+    "details": [{ "field": "schedule.anchor_time", "message": "..." }],
+    "request_id": "..."
+  }
+}
+```
+
+`code` là mã ổn định để chương trình xử lý; `details` chỉ ra trường nào sai; `request_id` giúp tìm dòng log tương ứng trên server.
+
+## Xác thực và quyền
+
+- Console đăng nhập bằng Google (OIDC). Server cấp cookie phiên; mọi lệnh ghi từ trình duyệt phải đến từ đúng địa chỉ console (chống CSRF).
+- Có hai vai trò: **VIEWER** đọc được mọi trang nhưng không đổi gì; **ADMIN** làm được mọi việc, kể cả cấu hình, phân quyền và khôi phục sao lưu. Quản lý ở [Phân quyền](/vi/admin/access/).
+- Quy tắc: lệnh đọc cần VIEWER, mọi lệnh ghi cần ADMIN, trang Phân quyền chỉ ADMIN. Vài lệnh đọc trang trend (tổng quan, ảnh chụp số liệu, chi tiết chủ đề, thông tin hệ thống) mở công khai.
+- Công cụ dòng lệnh (`trend-processor backtest`) gọi bằng header `Authorization: Bearer <SERVER_SERVICE_TOKEN>`.
+- Chạy local với `AUTH_MODE=off` thì không cần đăng nhập.
+
+Mọi lệnh ghi được ghi log kèm người thực hiện.
+
+## API quản trị
+
+Tất cả nằm dưới `/api/v1/admin`.
+
+| Tiền tố | Dùng cho | Lệnh chính |
+|---|---|---|
+| `/overview`, `/events` | Trang Tổng quan; luồng sự kiện (SSE) báo console tải lại khi dữ liệu đổi | `GET` |
+| `/scrapers` | Bộ cào dữ liệu: cấu hình, lịch, kênh seed, từ khoá, lượt cào | `GET /scrapers`, `GET/PUT /:source/config`, `PUT /:source/schedule`, `/:source/seed-channels`, `/:source/keywords`, `POST /:source/runs`, `GET /runs`, `POST /runs/:id/cancel\|pause\|resume` |
+| `/pipeline` | Lượt xử lý, lịch, cấu hình, tài liệu, Kafka | `GET/POST /runs`, `GET/PUT /config`, `GET /config/history`, `GET/PUT /schedule`, `GET /documents`, `/offset-resets`, `/recluster`, `/reset-analytics` |
+| `/analytics` | Chủ đề, trend, thống kê và thao tác tay | `GET /snapshot`, `/insights`, `/topics`, `/trends`; `POST /topics/:id/hide\|unhide\|reanalyze`; `PATCH /topics/:id/category\|domain`; `PUT /topics/:id/name`; `POST /trends/:id/dismiss\|restore\|reanalyze`; `PUT /trends/:id/label\|title`; `GET /actions`; `GET /trend-labels.csv` |
+| `/publication` | Quản lý trang công khai: quy tắc, ghim, phản hồi người dùng, lượt xem | `GET /topics`, `GET/PUT /rules`, `GET /feedback`, `POST /feedback/:id/status`, `GET /traffic` |
+| `/keyword-proposals` | Đề xuất từ khoá và chính sách từ khoá | `GET`, `POST /:id/approve\|reject\|restore`, `GET/PUT /policy` |
+| `/backup` | Sao lưu, khôi phục, kết nối Google Drive | `GET/POST /runs`, `POST /restore`, `GET/PUT /settings`, `POST /schedule/pause\|resume`, `/drive` |
+| `/notifications` | Thông báo email và Telegram | `GET/PUT /settings`, `POST /test`, `POST /digest` |
+| `/system` | Thông tin hệ thống, phân quyền | `GET /info`, `/access` |
+
+Các trang đọc dữ liệu phân tích nhận tham số `namespace` để xem một chuỗi kiểm thử lịch sử thay vì dữ liệu thật.
+
+## API công khai
+
+Tất cả nằm dưới `/api/public/v1`, chỉ trả những chủ đề được phép hiện công khai (xem [Trang công khai](/vi/admin/public-site/)).
+
+| Đường dẫn | Trả về |
+|---|---|
+| `GET /rankings/hot` | Bảng xếp hạng đang nóng |
+| `GET /rankings/rising` | Bảng xếp hạng đang lên |
+| `GET /topics/:shortId` | Chi tiết một chủ đề (mã ngắn trong URL) |
+| `GET /archive` | Lưu trữ các trend đã qua |
+| `GET /days/:date` | Trend của một ngày |
+| `GET /stats/today` | Số liệu hôm nay |
+| `GET /sitemap` | Danh sách trang cho sitemap |
+| `GET /traffic`, `POST /traffic/ping` | Lượt xem; ping ghi một lượt xem (lượt trùng trong 5 phút không tính) |
+| `POST /feedback` | Gửi góp ý từ người đọc |
+| `GET /namespaces` | Danh sách namespace (dùng khi phát triển) |
+
+Giới hạn:
+
+- Phản hồi được cache công khai 60 giây (`Cache-Control: public, max-age=60`), và cache Redis nếu có.
+- Góp ý: mỗi IP tối đa 3 lần trong 15 phút và 10 lần trong 24 giờ, mỗi lần tối đa 1.000 ký tự. Form gửi quá nhanh (dưới 2 giây) bị từ chối.
+- Tham số `?namespace=` chỉ có tác dụng khi server chạy chế độ dev; bản production bỏ qua.

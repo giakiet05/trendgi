@@ -1,14 +1,85 @@
 ---
 title: "Changelog"
-description: "Changes in each version."
+description: "TrendGi releases from v0.9 onwards and the main changes in each."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Each release is a `v*` tag in the repository; a new tag is deployed automatically. The list below summarises changes users and admins can see, newest first. For every commit, run `git log <previous tag>..<tag>`.
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+## v0.9.14 (2026-12-09)
 
-## This page will cover
+- A steadier trend lifecycle: anti-greedy opening, hysteresis between waves, and a cross-platform gate: a topic living on only one platform must clear stricter thresholds ([ADR-0052](/en/reference/adr/)).
+- **TrendScore** removed, replaced by transparent tiered ranking ([ADR-0053](/en/reference/adr/)). The Trend Gì Explore page adds a 24-hour posts column.
+- The Trend Gì footer shows the running version.
 
-- Versions from v0.9 onwards and their main changes
+## v0.9.13 (2026-12-08)
+
+- v2 lifecycle tuning: end hysteresis, a side gate for events lasting several days, broader topic naming, and a remnant threshold for the merge guard.
+- The TikTok scraper treats quiet profiles (only old videos) as complete instead of failing.
+- Production uses the infrastructure's Redis as the API cache.
+
+## v0.9.12 (2026-12-08)
+
+- Paginated analytics API and Redis caching ([ADR-0051](/en/reference/adr/)).
+
+## v0.9.11 (2026-12-07)
+
+- Facebook: a "soft" login wall while the cookie is still valid only blocks that target, not the whole run.
+
+## v0.9.10 (2026-12-07)
+
+- valley_carve clustering can run distributed on Spark ([ADR-0050](/en/reference/adr/)).
+- Facebook: pauses between batches and keywords, interleaved targets to avoid blocks.
+- Public site: fixed canonical URL, site name and keywords for search engines.
+
+## v0.9.9 (2026-12-07)
+
+- LLM prompts switched to Vietnamese; major story events grouped by day.
+- Mobile layout for the public site, a new brand icon suite, site renamed **Trend Gì**.
+- Lower memory: Spark shuts down when idle.
+
+## v0.9.8 (2026-12-07)
+
+- The Facebook and TikTok scrapers close their browsers when idle to free RAM.
+
+## v0.9.7 (2026-12-07)
+
+- Launch of the **Trend Gì** public site ([ADR-0046](/en/reference/adr/)): rankings, explore, history, topic detail, reader feedback, view counter.
+- The console is renamed Trend Gì Admin; a Traffic tab for the public site; high-risk trends are published by default.
+- Clustering strategies with per-method configuration ([ADR-0048](/en/reference/adr/)).
+- Top comments as content enrichment; engagement shown per platform ([ADR-0049](/en/reference/adr/)).
+
+## v0.9.6 (2026-12-06)
+
+- Faster scrapers; fixed TikTok keyword search.
+- Delete and bulk-toggle targets; topic keywords shown; choose replacements at the keyword cap.
+
+## v0.9.5 (2026-12-05)
+
+- TikTok: wait for the CAPTCHA to render fully before giving up.
+
+## v0.9.4 (2026-12-05)
+
+- Topic identity kept on ambiguous splits; drifted trends end within the run ([ADR-0044](/en/reference/adr/)).
+
+## v0.9.3 (2026-12-05)
+
+- Scrapers keep their progress after browser timeouts.
+
+## v0.9.2 (2026-12-04)
+
+- Scrapers keep failure diagnostics; manual recovery is bounded.
+
+## v0.9.1 (2026-12-04)
+
+- A more compact console on every page; selectable three-column cluster maps.
+
+## v0.9.0 (2026-12-04)
+
+- **New clustering, valley_carve**, replacing UMAP + HDBSCAN, with topic matching guards ([ADR-0042](/en/reference/adr/)). See the comparison on [Quality evaluation](/en/concepts/evaluation/).
+- Tiered topic and trend naming, the `on_story` threshold ([ADR-0043](/en/reference/adr/)); trend analysis history and story timeline.
+- Cluster maps for past runs.
+- The console in English and Vietnamese.
+- Filter for non-Vietnamese clusters; Marketing and Social management guidance tabs.
+- Backtest series freeze their parameters and gain pause and resume controls.
+- Batch LLM auto-approval of keyword proposals ([ADR-0041](/en/reference/adr/)).
+- Email and Telegram notifications with a daily digest.

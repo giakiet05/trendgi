@@ -1,16 +1,55 @@
 ---
-title: "Mô hình dữ liệu MongoDB"
-description: "Các collection MongoDB chính."
+title: "Mô hình dữ liệu"
+description: "Các collection MongoDB của TrendGi theo nhóm: ai ghi, giữ gì, và mã định danh của bài, document, lượt chạy, chủ đề và trend."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+TrendGi lưu trạng thái trong **MongoDB** (database `trend_detection`). Ảnh nằm trong kho S3 (MinIO), sự kiện thô nằm trong Kafka, còn Redis (nếu có) chỉ là cache dựng lại được. Scraper không bao giờ ghi thẳng vào MongoDB: chúng đẩy sự kiện vào Kafka, processor đọc rồi ghi.
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+Ý nghĩa từng loại bản ghi được giải thích kỹ ở mục [Hệ thống](/vi/system/items/); trang này là bản đồ tra cứu.
 
-## Trang này sẽ nói về
+## Các nhóm collection
 
-- Bài và document
-- Run và các bản ghi theo run
-- Chủ đề, trend và quan sát theo thời gian
+| Nhóm | Collection | Ai ghi |
+|---|---|---|
+| Điều khiển scraper | `scraper_configs`, `scraper_seed_channels`, `scraper_keywords`, `scraper_runs` | Server |
+| Điều khiển xử lý | `pipeline_runs`, `processing_config`, `processing_config_history`, `pipeline_schedule`, `backtest_series` | Server |
+| Lịch sử đặt lại (dev) | `analytics_resets`, `kafka_offset_resets` | Server |
+| Dữ liệu nguồn đã nhận | `content_items`, `item_observations`, `item_comments`, `item_documents` | Processor |
+| Làm giàu và ghép chữ | `media_ocr`, `document_embeddings`, `query_embeddings`, `composed_texts`, `llm_analysis_cache` | Processor |
+| Kết quả theo lượt | `run_documents`, `run_clusters`, `run_cluster_maps`, `topic_assignments` | Processor |
+| Chủ đề và trend | `topics`, `topic_observations`, `topic_analyses`, `trends`, `trend_observations`, `trend_analyses` | Processor; server ghi các sửa tay |
+| Từ khoá | `keyword_proposals`, `keyword_policy` | Processor tạo đề xuất; server ghi quyết định |
+| Quyết định của người và trang công khai | `manual_actions`, `public_site_config`, `public_feedback`, `public_traffic` | Server |
+| Đăng nhập | `auth_users`, `auth_sessions`, `auth_login_states` | Server |
+| Sao lưu và vận hành | `backup_settings`, `backup_runs`, `notification_settings`, `run_logs`, `storage_stats` | Server, worker sao lưu |
+
+## Mã định danh
+
+| Bản ghi | Mã | Ghi chú |
+|---|---|---|
+| Bài (`content_items`) | `uuid5(source, external_id)` | Cùng một bài cào lại nhiều lần vẫn một mã. Mỗi lần thấy lại là một `item_observations` mới (lượt xem, tương tác tại thời điểm đó) |
+| Document (`item_documents`) | `uuid5(item_id:preprocessing_version)` | Một bài có một document cho mỗi phiên bản tiền xử lý |
+| Vector (`document_embeddings`) | Theo document, bộ mã hoá và chữ được embed | Đổi chữ hoặc bộ mã hoá thì không dùng lại vector cũ |
+| Lượt chạy (`pipeline_runs`) | UUID | Giữ ảnh chụp đầu vào và tham số, không đổi sau khi tạo |
+| Chủ đề (`topics`) | UUID | Không bao giờ bị xoá; chủ đề bị gộp ghi `absorbed_into` |
+| Trend (`trends`) | UUID | Mỗi chủ đề có tối đa một trend đang mở |
+
+Kafka được bảo vệ khỏi nhận trùng: toạ độ Kafka (topic, partition, offset) của mỗi lần quan sát là duy nhất.
+
+## Các bản ghi chính
+
+**`pipeline_runs`**: loại (`INGEST`, `REPROCESS`, `EVALUATE`), nguồn kích hoạt (`SCHEDULED`, `MANUAL`, `BACKTEST`), trạng thái, ảnh chụp tham số, các bước và lần thử. Xem [Lượt chạy](/vi/system/runs/).
+
+**`run_documents`**: document nào được chọn trong lượt, độ liên quan (`query_relevance`), lý do loại (`excluded_reason`, ví dụ `off_query`) và nhóm được gán (`cluster_label`; `-1` là outlier).
+
+**`topics`**: tên, từ khoá, trạng thái hiển thị (`ACTIVE`, `DORMANT`, `ARCHIVED`), loại (`EVENT`, `GENERAL`, `NOISE`), lĩnh vực, `namespace` (dữ liệu thật hay một chuỗi kiểm thử lịch sử). Mỗi lượt thêm một bản ghi `topic_observations`. Xem [Chủ đề](/vi/system/topics/).
+
+**`trends`**: trạng thái, tỷ lệ 24 giờ, mức trước trend, ngưỡng kết thúc, các đợt bùng (`waves`), điểm, phân tích LLM, bình luận nổi bật, nhãn của người. Mỗi lượt thêm một bản ghi `trend_observations`. Xem [Trend](/vi/system/trends/).
+
+**`manual_actions`**: mọi thao tác tay (ẩn, đổi loại, loại trend, gắn nhãn…) kèm người làm và lý do. Xem [Thao tác tay](/vi/system/manual-actions/).
+
+## Lưu ý vận hành
+
+- Lịch sử chủ đề, trend và phân tích giữ mã của lượt đã tạo ra chúng. Xem lại lịch sử không thay bằng tên hiện tại hay sửa tay mới hơn.
+- Index được tạo bởi code của đúng phiên bản đang chạy. Không tự xoá index hay bản ghi trùng bằng tay.
+- Toàn bộ database được sao lưu định kỳ; xem [Sao lưu & Khôi phục](/vi/admin/backup/).

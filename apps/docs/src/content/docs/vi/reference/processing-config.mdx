@@ -1,18 +1,200 @@
 ---
 title: "Tham số cấu hình xử lý"
-description: "Mọi tham số xử lý: mặc định, giá trị đang dùng, ý nghĩa."
+description: "Mọi tham số chỉnh được trong trang Cấu hình xử lý, theo nhóm: ý nghĩa, khoảng giá trị, và khi nào tham số có tác dụng."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Đây là danh sách đầy đủ các tham số trong form **Cấu hình** (mục Xử lý) của console, sinh từ code server (`apps/server/internal/pipeline/model/config.go`). Cách chỉnh và lưu nằm ở trang [Cấu hình xử lý](/vi/admin/processing-config/).
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+Vài điều cần nhớ:
 
-## Trang này sẽ nói về
+- **Giá trị đang dùng** xem ở chính trang Cấu hình. Lần đầu server khởi động, cấu hình được khởi tạo từ các biến `PROCESSING_*` trong `deploy/compose.yaml`; sau đó cấu hình nằm trong MongoDB và mỗi lần lưu là một bản sửa đổi (revision) mới.
+- Mỗi lượt chạy **chụp lại** cấu hình lúc bắt đầu. Đổi cấu hình chỉ ảnh hưởng các lượt tạo sau đó.
+- Một số tham số chỉ hiện khi chọn đúng cách gom nhóm (cột *Hiện khi*). Tham số bị ẩn vẫn giữ giá trị, nên đổi qua lại giữa hai cách không mất gì.
+- Nhà cung cấp LLM nằm trong biến môi trường của processor, không nằm ở đây. Xem [Biến môi trường](/vi/reference/env/).
 
-- Chọn bài và giới hạn nguồn
-- Gom nhóm (valley_carve, HDBSCAN)
-- Nối chủ đề
-- Phát hiện trend
-- Vòng đời trend
+## Dữ liệu đầu vào
+
+Giải thích ý tưởng: [Dữ liệu đầu vào](/vi/concepts/selection/)
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa |
+|---|---|---|---|
+| `data_sources` | Nguồn | `threads`, `tiktok`, `youtube`, `news`, `facebook` | Các nguồn được tính khi gom nhóm và thống kê trend. Bỏ trống nghĩa là mọi nguồn; chọn ít nhất một. |
+| `discovery_scope` | Phạm vi bài | `all`, `seed_only` | all lấy mọi bài; seed_only bỏ các bài chỉ được tìm thấy qua từ khoá. |
+| `source_max_share` | Trần tỷ lệ nguồn | 0.2 – 1 | Tỷ lệ lớn nhất một nguồn được giữ trong bài của một lượt; phần vượt của các nguồn lớn nhất bị cắt theo hash cố định của từng bài, để gom nhóm không bị một nền tảng áp đảo. 1 là tắt trần (ADR-0045). |
+
+## Từ khoá
+
+Giải thích ý tưởng: [Từ khoá](/vi/system/collection/)
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa |
+|---|---|---|---|
+| `keyword_review_mode` | Duyệt từ khoá | `MANUAL`, `LLM_ASSISTED` | MANUAL: quản trị viên tự quyết đề xuất. LLM_ASSISTED: LLM chấm điểm từng đề xuất mới kèm lý do, trang Đề xuất từ khoá xếp theo điểm, quản trị viên vẫn quyết (ADR-0034). |
+
+## Vector
+
+Giải thích ý tưởng: [Vector](/vi/concepts/embedding/)
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa |
+|---|---|---|---|
+| `compose_recipe` | Công thức ghép chữ | `title`, `title-text`, `v3`, `v3-gated-p90`, `v3-gated-p95`, `v3-noocr`, `v3-notx` | Những phần nào của document được ghép vào chữ để embed và mỗi phần dài tối đa bao nhiêu (ADR-0035). Đổi công thức thì cửa sổ gom nhóm được embed lại thành bộ vector riêng. |
+| `embedding_profile` | Bộ mã hoá | `e5-large` | Mô hình embed của lượt. Đổi bộ mã hoá thì cửa sổ gom nhóm được embed lại; chủ đề cũ không được nối tiếp trừ khi chạy lệnh rekey-topics. |
+
+## Phân tích LLM
+
+Giải thích ý tưởng: [Phân tích LLM](/vi/concepts/llm-analysis/)
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa |
+|---|---|---|---|
+| `analysis_mode` | Phân tích LLM | `none`, `topics_only`, `full` | none bỏ qua phân tích chủ đề và trend; topics_only chỉ phân tích chủ đề; full phân tích cả hai. Phát hiện trend vẫn chạy ở mọi chế độ. |
+
+## Gom nhóm
+
+Giải thích ý tưởng: [Gom nhóm](/vi/concepts/clustering/)
+
+### Chung
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa | Hiện khi |
+|---|---|---|---|---|
+| `max_item_age_hours` | Tuổi bài tối đa (giờ) | 1 – 2.160 | Bài cũ hơn mức này không được gom nhóm. |  |
+| `cluster_window_hours` | Cửa sổ gom nhóm (giờ) | 1 – 2.160 | Mỗi lượt gom bài trong bao nhiêu giờ trở lại. |  |
+| `clustering_method` | Cách gom nhóm | `hdbscan`, `valley_carve` | hdbscan: UMAP + HDBSCAN (cũ). valley_carve: gom nhóm trên đồ thị hai tầng theo thung lũng mật độ, dùng vector 1024 chiều đã trừ trung bình và đồ thị SNN có TF-IDF (ADR-0042). Các tham số bên dưới đổi theo cách đã chọn; giá trị của cách kia được giữ nguyên. |  |
+| `min_cluster_size` | Cỡ nhóm tối thiểu | 2 – 5.000 | min_cluster_size của HDBSCAN: nhóm nhỏ hơn thành outlier. | `clustering_method=hdbscan` |
+| `reduction` | Giảm chiều | `umap`, `pca`, `none` | Không gian HDBSCAN gom nhóm: UMAP xuống số chiều bên dưới (mặc định), PCA xuống cùng số chiều, hoặc vector gốc. | `clustering_method=hdbscan` |
+| `burst_mode` | Lượt gom bùng phát | `off`, `on` | Chạy HDBSCAN lần hai trên outlier và cửa sổ gần đây với cỡ tối thiểu nhỏ, co theo lưu lượng, để vụ nhỏ bùng trong một ngày có nhóm riêng (ADR-0036). | `clustering_method=hdbscan` |
+| `burst_alpha` | Hệ số cỡ của lượt bùng phát | 0.001 – 0.2 | min_cluster_size của lượt bùng phát = hệ số này x số bài trong cửa sổ bùng phát, giữ trong khoảng 15 tới 40. | `clustering_method=hdbscan` |
+| `burst_window_hours` | Cửa sổ bùng phát (giờ) | 6 – 168 | Bài gần đây được lượt bùng phát thêm vào cùng outlier. | `clustering_method=hdbscan` |
+| `min_samples` | Mẫu tối thiểu | 1 – 500 | min_samples của HDBSCAN: càng cao càng thận trọng. | `clustering_method=hdbscan` |
+| `umap_neighbors` | Số hàng xóm UMAP | 2 – 200 | Cỡ vùng lân cận khi chiếu. | `clustering_method=hdbscan` |
+| `umap_components` | Số chiều UMAP | 2 – 100 | Số chiều sau khi chiếu. | `clustering_method=hdbscan` |
+| `seed` | Hạt giống ngẫu nhiên | 0 – 2.147.483.647 | Giữ kết quả gom nhóm lặp lại được giữa các lượt. |  |
+
+### valley_carve: đồ thị
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa | Hiện khi |
+|---|---|---|---|---|
+| `valley_carve.k` | Số hàng xóm mỗi bài | 2 – 200 | Mỗi bài nối tới bao nhiêu hàng xóm gần nhất trong đồ thị lai. | `clustering_method=valley_carve` |
+| `valley_carve.lexical_weight` | Trọng số từ khoá | 0 – 1 | Phần của cosine TF-IDF trong độ giống lai; phần còn lại là cosine vector. | `clustering_method=valley_carve` |
+| `valley_carve.sim_min` | Độ giống tối thiểu của cạnh | 0 – 1 | Độ giống lai một hàng xóm cần đạt để giữ cạnh. | `clustering_method=valley_carve` |
+| `valley_carve.graph_mode` | Cách tính trọng số đồ thị | `snn`, `mutual_snn`, `symmetric`, `mutual` | snn nhân trọng số theo hàng xóm chung; mutual_snn chỉ giữ hàng xóm hai chiều; symmetric và mutual dùng độ giống thô. | `clustering_method=valley_carve` |
+| `valley_carve.snn_power` | Số mũ hàng xóm chung | 0.1 – 4 | Số mũ áp lên tỷ lệ hàng xóm chung của một cạnh. | `clustering_method=valley_carve` |
+| `valley_carve.block_size` | Cỡ khối | 16 – 8.192 | Số bài mỗi khối khi tìm hàng xóm; chỉ đổi bộ nhớ và tốc độ, không đổi kết quả. | `clustering_method=valley_carve` |
+
+### valley_carve: TF-IDF
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa | Hiện khi |
+|---|---|---|---|---|
+| `valley_carve.min_df` | Số bài tối thiểu mỗi từ | 1 – 1.000 | Một từ phải có trong ít nhất chừng này bài mới thành đặc trưng TF-IDF. | `clustering_method=valley_carve` |
+| `valley_carve.max_df` | Tỷ lệ bài tối đa mỗi từ | 0.01 – 1 | Từ xuất hiện trong tỷ lệ bài lớn hơn bị bỏ vì quá phổ biến. | `clustering_method=valley_carve` |
+| `valley_carve.max_features` | Cỡ bộ từ vựng | 100 – 1.000.000 | Giữ bao nhiêu từ hay gặp nhất làm đặc trưng TF-IDF. | `clustering_method=valley_carve` |
+
+### valley_carve: tầng thô
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa | Hiện khi |
+|---|---|---|---|---|
+| `valley_carve.coarse_res` | Độ phân giải tầng thô | 0.01 – 10 | Độ phân giải Louvain của các cộng đồng thô; cao hơn cho nhiều cộng đồng nhỏ hơn. | `clustering_method=valley_carve` |
+| `valley_carve.coarse_merge_emb` | Cosine vector để hợp nhất tầng thô | 0 – 1 | Hai cộng đồng thô hợp nhất khi tâm vector (đã trừ trung bình) gần ít nhất mức này; 1 là tắt hợp nhất. | `clustering_method=valley_carve` |
+| `valley_carve.coarse_merge_lex` | Cosine từ khoá để hợp nhất tầng thô | 0 – 1 | ...và tâm TF-IDF gần ít nhất mức này. | `clustering_method=valley_carve` |
+| `valley_carve.coarse_merge_cond` | Liên kết để hợp nhất tầng thô | 0 – 1 | ...và phần cạnh nối giữa hai cộng đồng chiếm ít nhất tỷ lệ này trên tổng cạnh của chúng. | `clustering_method=valley_carve` |
+
+### valley_carve: khoét và lọc
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa | Hiện khi |
+|---|---|---|---|---|
+| `valley_carve.sub_gamma_cpm` | Độ mịn tầng con | 0.0001 – 1 | Độ phân giải CPM dùng để chia một cộng đồng thô thành các cộng đồng vi mô. | `clustering_method=valley_carve` |
+| `valley_carve.sub_min_micro` | Cỡ vi mô tối thiểu | 1 – 1.000 | Cộng đồng vi mô nhỏ hơn mức này bị bỏ qua khi khoét. | `clustering_method=valley_carve` |
+| `valley_carve.sub_merge_cond` | Liên kết để dán vi mô | 0 – 1 | Hai cộng đồng vi mô được dán lại khi phần cạnh nối giữa chúng chiếm ít nhất tỷ lệ này... | `clustering_method=valley_carve` |
+| `valley_carve.sub_merge_emb` | Cosine vector để dán vi mô | 0 – 1 | ...tâm vector gần ít nhất mức này... | `clustering_method=valley_carve` |
+| `valley_carve.sub_merge_lex` | Cosine từ khoá để dán vi mô | 0 – 1 | ...và tâm TF-IDF gần ít nhất mức này. | `clustering_method=valley_carve` |
+| `valley_carve.min_sub_size` | Cỡ khoét tối thiểu | 2 – 5.000 | Vụ việc nhỏ nhất được khoét ra khỏi một cộng đồng thô; cộng đồng thô nhỏ hơn mức này bị bỏ. | `clustering_method=valley_carve` |
+| `valley_carve.max_carve_share` | Tỷ lệ khoét tối đa | 0.05 – 1 | Một vụ được khoét chiếm tối đa chừng này phần cộng đồng thô của nó. | `clustering_method=valley_carve` |
+| `valley_carve.min_sub_cohesion` | Độ chặt tối thiểu khi khoét | 0 – 1 | Cosine trung bình (đã trừ trung bình) giữa các bài của vụ được khoét và tâm của nó; cũng là độ chặt mà cộng đồng thô nhỏ cần. | `clustering_method=valley_carve` |
+| `valley_carve.max_cond_r` | Liên kết tối đa qua thung lũng | 0 – 1 | Phần cạnh từ vụ được khoét chạy ra phần còn lại của cộng đồng tối đa chừng này trên tổng cạnh của nó. | `clustering_method=valley_carve` |
+| `valley_carve.max_emb_r` | Cosine vector tối đa qua thung lũng | 0 – 1 | Tâm vụ được khoét gần phần còn lại của cộng đồng tối đa mức này. | `clustering_method=valley_carve` |
+| `valley_carve.max_lex_r` | Cosine từ khoá tối đa qua thung lũng | 0 – 1 | Tâm TF-IDF của vụ được khoét gần phần còn lại tối đa mức này. | `clustering_method=valley_carve` |
+
+### valley_carve: cổng khoét
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa | Hiện khi |
+|---|---|---|---|---|
+| `valley_carve.min_coarse_keep` | Cỡ cộng đồng lớn | 2 – 100.000 | Cộng đồng thô không bị khoét có cỡ từ mức này trở lên dùng ngưỡng độ chặt lỏng hơn bên dưới. | `clustering_method=valley_carve` |
+| `valley_carve.min_coarse_cohesion` | Độ chặt của cộng đồng lớn | 0 – 1 | Độ chặt một cộng đồng lớn không bị khoét cần đạt để còn là một nhóm. | `clustering_method=valley_carve` |
+| `valley_carve.keep_remainder_min_size` | Cỡ phần dư lớn | 2 – 100.000 | Phần còn lại sau khi khoét, từ cỡ này trở lên, dùng ngưỡng độ chặt lỏng hơn bên dưới. | `clustering_method=valley_carve` |
+| `valley_carve.min_remainder_cohesion` | Độ chặt của phần dư lớn | 0 – 1 | Độ chặt một phần dư lớn cần đạt để còn là một nhóm. | `clustering_method=valley_carve` |
+| `valley_carve.min_topic_size` | Cỡ chủ đề tối thiểu | 2 – 5.000 | Nhóm cuối cùng ít bài hơn mức này thành outlier, nên không có chủ đề nào nhỏ hơn (v0.9.7). | `clustering_method=valley_carve` |
+
+### valley_carve: mảnh copy
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa | Hiện khi |
+|---|---|---|---|---|
+| `valley_carve.fragment_min_emb` | Cosine vector của mảnh copy | 0 – 1 | Một nhóm toàn bài copy nhập vào nhóm lớn hơn cùng câu chuyện khi hai tâm gần ít nhất mức này... | `clustering_method=valley_carve` |
+| `valley_carve.fragment_min_lex` | Cosine từ khoá của mảnh copy | 0 – 1 | ...tâm TF-IDF gần ít nhất mức này... | `clustering_method=valley_carve` |
+| `valley_carve.fragment_min_duplicate_share` | Tỷ lệ copy của mảnh | 0.01 – 1 | ...và ít nhất tỷ lệ này số bài của nó là bản copy y hệt. | `clustering_method=valley_carve` |
+
+## Nối chủ đề
+
+Giải thích ý tưởng: [Nối chủ đề](/vi/concepts/topic-matching/)
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa |
+|---|---|---|---|
+| `topic_match_mode` | Cách nối chủ đề | `shared_items`, `centroid` | shared_items nối nhóm với chủ đề theo số bài chung (ADR-0018); centroid dùng cosine giữa các tâm. |
+| `topic_match_min_overlap` | Bài chung tối thiểu | 0.01 – 1 | Tỷ lệ bài của nhóm phải từng thuộc chủ đề (shared_items). |
+| `topic_match_min_topic_share` | Phần chủ đề tối thiểu | 0 – 1 | Tỷ lệ bài cũ của chủ đề mà nhóm phải giữ để thừa kế mã; 0 là tắt (ADR-0042). |
+| `topic_join_min_overlap` | Bài chung để nhập mảnh tách | 0 – 1 | Một mảnh tách nhập vào chủ đề khi tỷ lệ này số bài của nó từng thuộc chủ đề; 0 giữ nối một-một (v0.7). |
+| `topic_join_min_cos` | Cosine để nhập mảnh tách | -1 – 1 | Cosine tối thiểu (đã trừ trung bình) giữa mảnh nhập vào và mảnh đã giữ chủ đề. |
+| `topic_join_min_lex_cos` | Cosine từ khoá để nhập mảnh tách | 0 – 1 | Cosine tối thiểu của các từ khoá hàng đầu giữa mảnh nhập vào và nhóm đã giữ chủ đề (ADR-0042). |
+| `topic_guard_min_items` | Chốt gộp nhầm: số bài | 0 – 5.000 | Một nhóm chứa ít nhất chừng này bài của từ hai chủ đề trở lên thì trả bài về từng chủ đề thay vì gộp chúng; 0 là tắt chốt (v0.7). |
+| `topic_guard_min_share` | Chốt gộp nhầm: tỷ lệ | 0.01 – 1 | Mỗi chủ đề bị gộp cũng phải chiếm tỷ lệ này của nhóm. |
+| `topic_guard_trend_min_items` | Chốt gộp nhầm: bài của trend | 0 – 5.000 | Chủ đề có trend đang mở, nếu có ít nhất chừng này bài trong một nhóm mà chủ đề khác lấy, được trả lại bài bất kể tỷ lệ; 0 là tắt (v0.9). |
+| `topic_guard_drop_remnant_below` | Chốt gộp nhầm: bỏ mẩu thừa | 0 – 5.000 | Mẩu thừa chưa được chuyển của nhóm bị chốt, nếu ít hơn chừng này bài, thành outlier; 0 là giữ mẩu thừa (ADR-0042). |
+| `topic_match_threshold` | Ngưỡng tâm | 0 – 1 | Cosine tối thiểu giữa hai tâm (chế độ centroid). |
+
+## Phát hiện trend
+
+Giải thích ý tưởng: [Phát hiện trend](/vi/concepts/detection/)
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa |
+|---|---|---|---|
+| `trend_window_hours` | Cửa sổ đếm (giờ) | 1 – 168 | Độ rộng của mỗi khung đếm bài. |
+| `baseline_windows` | Số khung nền | 1 – 120 | Số khung cũ được giữ để so sánh. |
+| `detection.z_threshold` | Ngưỡng z | 0.5 – 50 | Chủ đề phải cao hơn mức nền theo mùa bao nhiêu mới mở trend. |
+| `detection.min_items` | Số bài tối thiểu | 1 – 100.000 | Số bài một khung cần trước khi có thể mở trend. |
+| `detection.min_channels` | Số kênh tối thiểu | 1 – 100 | Số kênh độc lập một khung cần. |
+| `detection.baseline_days` | Số ngày nền | 1 – 60 | Số ngày của cùng khung giờ dùng làm mức nền theo mùa. |
+| `detection.min_baseline_total` | Tổng bài nền tối thiểu | 0 – 1.000.000 | Số bài mức nền cần có trước khi tin z. |
+| `detection.baseline_mode` | Tín hiệu nền | `share`, `count` | share so tỷ lệ bài của chủ đề trên tổng bài; count so số đếm thô. |
+| `detection.general_scope` | Chủ đề GENERAL | `block`, `raise`, `allow` | block: không bao giờ mở trend cho chủ đề LLM xếp GENERAL; raise: dùng ngưỡng cao hơn bên dưới; allow: đối xử như sự kiện. |
+| `detection.general_end_analyses` | Số lần GENERAL để đóng | 1 – 10 | Với block, trend đang mở kết thúc sau chừng này lần liên tiếp chủ đề bị chấm GENERAL. |
+| `detection.general_z_threshold` | Ngưỡng z cho GENERAL | 0.5 – 50 | Ngưỡng z cho chủ đề GENERAL khi tham số trên là raise. |
+| `detection.container_rule` | Chủ đề thùng chứa | `latest`, `confident` | Khi nào một chủ đề được coi là GENERAL từ trước khi trend mở, để trend kết thúc ngay lần GENERAL đầu tiên. latest: bản phân tích mới nhất quyết định; confident: cần thêm xác suất hoặc chuỗi bên dưới. |
+| `detection.container_min_probability` | Xác suất GENERAL của thùng chứa | 0.5 – 1 | Với confident, một lần GENERAL có xác suất từ mức này là đủ để thành thùng chứa. |
+| `detection.container_min_streak` | Chuỗi GENERAL của thùng chứa | 1 – 10 | Với confident, chừng này lần GENERAL liên tiếp là đủ để thành thùng chứa. |
+| `detection.sustained_event_min_items_24h` | Lối phụ: bài tối thiểu (24 giờ) | 1 – 100.000 | Số bài 24 giờ tối thiểu để một EVENT đã được LLM xác nhận vẫn mở trend khi hoạt động nhiều ngày đã đẩy mức nền lên. |
+| `detection.sustained_event_min_channels_24h` | Lối phụ: kênh tối thiểu (24 giờ) | 1 – 1.000 | Số kênh độc lập 24 giờ tối thiểu để một EVENT đã xác nhận mở trend qua lối phụ. |
+| `detection.single_source_dominance` | Ngưỡng một nền tảng áp đảo | 0.51 – 1 | Tỷ lệ bài từ một nền tảng mà vượt mức này thì áp các cổng một nền tảng chặt hơn (v0.9.14). |
+| `detection.single_source_min_channels` | Một nền tảng: kênh tối thiểu | 0 – 100 | Số kênh độc lập tối thiểu khi chủ đề bị một nền tảng áp đảo; 0 là tắt. |
+| `detection.single_source_z_bonus` | Một nền tảng: cộng thêm z | 0 – 20 | Biên z cộng thêm khi chủ đề bị một nền tảng áp đảo; 0 là tắt. |
+
+## Vòng đời trend
+
+Giải thích ý tưởng: [Vòng đời trend](/vi/concepts/lifecycle/)
+
+| Khoá | Tên trong form | Khoảng | Ý nghĩa |
+|---|---|---|---|
+| `lifecycle.mode` | Vòng đời | `v2`, `v1` | v2: tỷ lệ 24 giờ, có đợt bùng (ADR-0019); v1: đếm theo khung. |
+| `lifecycle.rise_ratio` | Hệ số lên | 1 – 20 | Mức tăng tỷ lệ so với mức bình thường trước trend để xác nhận RISING. |
+| `lifecycle.dip_ratio` | Hệ số giảm | 0.05 – 0.99 | Tỷ lệ so với đỉnh đợt mà dưới mức này STABLE chuyển FALLING. |
+| `lifecycle.end_factor` | Hệ số kết thúc | 1 – 50 | Kết thúc trend khi tỷ lệ dưới bội số này của mức bình thường trước trend. |
+| `lifecycle.end_peak_fraction` | Phần đỉnh để kết thúc | 0.01 – 0.9 | Kết thúc trend khi tỷ lệ dưới phần này của đỉnh đợt. |
+| `lifecycle.end_confirm_runs` | Số lượt xác nhận kết thúc | 1 – 20 | Số lần chấm FALLING liên tiếp dưới end_level cần có trước khi ENDED. |
+| `lifecycle.candidate_max_hours` | Thời hạn CANDIDATE (giờ) | 1 – 336 | Loại trend CANDIDATE không được xác nhận trong thời gian này. |
+| `lifecycle.revive_days` | Cửa sổ hồi sinh (ngày) | 1 – 90 | Chủ đề được phát hiện lại trong chừng này ngày sau ENDED thì tiếp tục thành đợt bùng mới. |
+| `lifecycle.share_ema_alpha` | Hệ số làm mượt | 0.05 – 1 | Hệ số EMA làm mượt tỷ lệ 24 giờ (1.0 là tắt làm mượt; 0.6 giảm dao động ngày đêm). |
+| `lifecycle.min_active_dwell_hours` | Thời gian giữ tối thiểu (giờ) | 0 – 168 | Số giờ tối thiểu ở RISING/STABLE trước khi được chuyển FALLING; 0 là tắt. |
+| `lifecycle.min_falling_hours` | Thời gian hạ tối thiểu (giờ) | 0 – 168 | Số giờ tối thiểu ở FALLING trước khi được ENDED; 0 là tắt. |
+| `lifecycle.wave_cooldown_hours` | Khoảng cách giữa hai đợt (giờ) | 0 – 336 | Số giờ tối thiểu tính từ đỉnh đợt trước tới khi được bắt đầu đợt mới; 0 là tắt. |
+| `lifecycle.wave_min_peak_fraction` | Phần đỉnh tối thiểu của đợt mới | 0 – 0.99 | Tỷ lệ tối thiểu so với đỉnh đợt trước để bắt đầu đợt mới; 0 là tắt. |
+| `lifecycle.min_items_enough_data` | Số bài tối thiểu (v1) | 1 – 100.000 | Chỉ v1: số bài một khung cần để được tính. |
+| `lifecycle.min_channels_spread` | Số kênh tối thiểu (v1) | 1 – 100 | Chỉ v1: số kênh một khung cần để được tính. |
+| `lifecycle.change_ratio` | Hệ số thay đổi (v1) | 1 – 20 | Chỉ v1: mức thay đổi giữa hai khung để RISING hoặc FALLING. |
+| `lifecycle.stable_observations` | Số lần ổn định (v1) | 1 – 100 | Chỉ v1: số khung không đổi trước khi STABLE. |
+| `lifecycle.falling_windows_to_end` | Số khung hạ để kết thúc (v1) | 1 – 100 | Chỉ v1: số khung giảm trước khi ENDED. |

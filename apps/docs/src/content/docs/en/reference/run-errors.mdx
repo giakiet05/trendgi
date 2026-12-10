@@ -1,15 +1,47 @@
 ---
 title: "Run error codes"
-description: "Run error codes and how to handle them."
+description: "The error codes shown in crawl and processing run logs: meaning, common causes, and what to do."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+When a crawl or a processing step does not finish, the console records an upper-case **error code** next to the log line or step. This page explains them. Other status and reason codes (of trends, topics, keywords) are on [Codes](/en/reference/codes/).
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+## Crawl runs
 
-## This page will cover
+These codes appear on the crawl run detail page (Scrapers → Runs), for the whole run or for one target (channel, keyword).
 
-- Error codes shown in run logs
-- Common causes and fixes
+| Code | Meaning | What to do |
+|---|---|---|
+| `POLL_UNAVAILABLE` | The server lost track of the crawl, usually because the scraper restarted mid-run. Items published before that are in Kafka; the log shows how far it got | Check the scraper is back up, then start a new run |
+| `ACCEPTANCE_UNKNOWN` | The scraper did not confirm it accepted the command, so the server cannot tell whether it ran | Check the scraper log; run again if no new items appeared |
+| `CHALLENGE_REQUIRED` | The site showed a CAPTCHA or verification page | Solve it in the remote viewer (noVNC), then run again |
+| `CHALLENGE` | The site showed a CAPTCHA or verification page for this target | As above; if it repeats, crawl less often |
+| `LOGIN_REQUIRED`, `AUTH_REQUIRED` | The site asked to log in; the target cannot be read anonymously | Drop the target, or use the signed-in mode if the source supports it |
+| `RATE_LIMITED` | The site limited the request rate; the scraper stopped this target to avoid a block | Increase the delay between targets, reduce items per run |
+| `TARGET_TIMEOUT` | The target exceeded its time budget and was stopped | Raise the per-channel or per-keyword timeout if it repeats |
+| `POLL_TIMEOUT` | The whole run hit its time budget; remaining targets were not crawled | Raise the run timeout, or crawl fewer targets |
+| `TARGET_UNAVAILABLE` | The page or channel could not be opened (removed, private or temporarily down) | If it repeats for days, deactivate that seed channel |
+| `PUBLISH_FAILED` | Kafka did not confirm every item. Confirmed items stay in Kafka; the rest are collected again next run | Check Kafka is running and has space |
+| `ITEM_LIMIT_REACHED` | The target hit its per-run item limit; newer items wait for the next run | Not an error. Raise the limit to collect more |
+| `CIRCUIT_OPEN_<reason>` | Optional transcript fetching was switched off for the rest of the run after repeated errors of the same kind; posts are still collected | Nothing; if it happens often, turn off transcripts for that source |
+
+Limits and timeouts are described in [Scraper configuration parameters](/en/reference/scraper-config/).
+
+## Processing runs
+
+A processing run has several steps (select documents, embed, cluster…), and each step has one or more **attempts**. The server hands each step to the processor's worker and tracks it. These codes are attached to an attempt or to the whole run.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `STEP_FAILED` | The step's code raised an error. The message holds the error name and (truncated) text | Read the message and the processor log; fix the cause and click **Retry** |
+| `JOB_REJECTED` | The worker rejected the step command (wrong or invalid command) | Usually a version mismatch between server and processor; align them and retry |
+| `JOB_LOST` | The worker no longer knows the job, usually after a processor restart. Whether the step finished is unknown | Click **Retry** |
+| `WORKER_UNAVAILABLE` | The worker was busy or unresponsive for longer than allowed | Check the processor container is running; retry when it is ready |
+| `INVALID_SNAPSHOT` | The worker kept reporting a state that does not match the attempt (wrong run or step) | Retry; if it repeats, report it with the run ID |
+| `JOB_CANCELLED` | The worker cancelled the job without being asked; the run is marked failed | Check the processor log, then create a new run |
+
+Two attempt states are worth telling apart:
+
+- **Failed** (`FAILED`): the step definitely did not finish.
+- **Unknown** (`UNKNOWN`): the outcome could not be confirmed (for example `JOB_LOST`, `WORKER_UNAVAILABLE`). The step may have partly run.
+
+In both cases **Retry** adds a new attempt to the step that did not complete; finished steps are not run again. See also [Runs](/en/system/runs/) and [Processing runs in the console](/en/admin/processing/).
