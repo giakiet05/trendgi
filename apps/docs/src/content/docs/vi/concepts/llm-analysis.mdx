@@ -1,16 +1,12 @@
 ---
 title: "LLM phân tích"
-description: "LLM đặt tên, phân loại và kiểm tra lạc chuyện."
+description: "LLM đặt tên, phân loại chủ đề, và kiểm tra trend còn đúng câu chuyện ban đầu không."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import Figure from '../../../../components/Figure.astro';
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+Máy gom nhóm không biết nhóm đó nói về cái gì. LLM làm hai việc: **đặt tên cho chủ đề**, và với trend đang mở thì **kiểm tra trend còn đúng câu chuyện ban đầu không**. LLM chỉ được gọi cho chủ đề mới hoặc chủ đề đổi nhiều bài, nên không tốn mỗi lượt.
 
-## Trang này sẽ nói về
+<Figure name="llm" />
 
-- Đầu vào và đầu ra của LLM
-- Vụ việc, thường trực, nhiễu
-- Kiểm tra trend còn đúng chuyện (hình tương tác)
+<Figure name="llm-tech" />

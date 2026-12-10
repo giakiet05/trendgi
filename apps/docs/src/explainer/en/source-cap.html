@@ -1,0 +1,7 @@
+<div class="fig">
+    <p class="fig-cap">Left alone, news makes up almost 60%, and every cluster and trend leans toward what the press writes. The cap lowers the biggest sources to one common level so that none exceeds the allowed share. The hatched part is the posts that get cut.</p>
+    <div class="ctrl"><label for="cap">Max per source</label><input type="range" id="cap" min="20" max="100" step="1" value="50"><output id="cap-out">0.50</output></div>
+    <div class="bars" id="cap-bars"></div>
+    <div><div class="fig-cap" style="margin-bottom:6px">Source shares after the cap</div><div class="share-strip" id="cap-strip"></div></div>
+    <p class="note">The post counts are an example close to the prod run at 14:00 on 5 Dec. Prod uses 0.5. Cut posts are chosen deterministically, so a post kept in this run is still kept in the next, and topics are not shuffled by sampling.</p>
+  </div>

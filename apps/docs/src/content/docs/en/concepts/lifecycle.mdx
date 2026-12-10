@@ -1,16 +1,36 @@
 ---
 title: "Trend lifecycle"
-description: "How a trend lives after it opens."
+description: "How a trend lives after it opens: a step-by-step sample story, the states, the 4 anti-jitter guards and a simulator."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import Figure from '../../../../components/Figure.astro';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+Click **Next** to follow a topic from an ordinary day, through heating up, peaking and cooling, to the end. The sections below explain each stage in detail.
 
-## This page will cover
+<Figure name="words-trend" />
 
-- A sample story step by step
-- The states and the 4 anti-flicker guards
-- Simulator: drag the ratio to see the state change
+## The life of a trend, step by step
+
+<Figure name="story" />
+
+## Every 6 hours the system does three things with trends
+
+<Figure name="three-tasks" />
+
+## How does a trend change state?
+
+After it opens, at each scoring run the system only compares the **current heat** with the **peak** the trend reached and with the **normal level** before the trend rose. Every state follows from those three numbers.
+
+<Figure name="states" />
+
+## Four guards that stop a trend from jittering
+
+<Figure name="guards" />
+
+## Try it: drag the points up and down
+
+<Figure name="simulator" />
+
+<Figure name="lifecycle-tech" />
+
+How a trend ends and whether it can come back: see [How trends end](/en/concepts/trend-endings/).

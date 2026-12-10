@@ -1,0 +1,18 @@
+{
+ "funnel": "Một lượt thật: 23.637 bài đi vào, còn lại bao nhiêu?",
+ "flags": "Bài nào bị loại ngay từ đầu?",
+ "source-cap": "Việc 2: giới hạn mỗi nguồn. Thử kéo thanh trượt",
+ "duo": "Chạy hai cách trên cùng một bộ bài",
+ "four-layers": "Cách mới làm 4 lớp, mỗi lớp lo một việc",
+ "results": "Kết quả: cách mới tốt hơn ở mọi chỉ số",
+ "ecco-timeline": "Ca thật: vụ ECCO qua từng lượt",
+ "centered-cosine": "Ý 1 · Vì sao phải \"trừ trung bình\" trước khi so?",
+ "conductance": "Ý 2 · Làm sao biết một nhóm \"có ranh giới rõ\"?",
+ "gamma": "Ý 3 · Chia nhỏ đến mức nào?",
+ "three-tasks": "Mỗi 6 giờ, hệ thống làm ba việc với trend",
+ "opening-calc": "Tự thử: chỉnh các số bên trái, xem kết quả bên phải",
+ "guards": "Bốn chốt giữ trend khỏi \"giật\"",
+ "simulator": "Tự thử: kéo các điểm lên xuống",
+ "ladder": "Nếu nhiều lý do cùng lúc thì lý do nào thắng?",
+ "after-end": "Trend đã hết có quay lại được không?"
+}

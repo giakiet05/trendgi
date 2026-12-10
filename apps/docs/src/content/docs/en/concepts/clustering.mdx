@@ -1,17 +1,60 @@
 ---
 title: "Clustering"
-description: "Group posts about the same story."
+description: "Why the old clustering method was dropped, how the new valley_carve method works, and the real ECCO case."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import Figure from '../../../../components/Figure.astro';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+Up to v0.8, the old clustering method tended to **swallow small events**: the ECCO story was mixed into one huge "Economy, labour" cluster, so its trend opened late and muddled. Since v0.9 the system uses a new method (called *valley_carve* in code), which keeps ECCO as its own cluster.
 
-## This page will cover
+## Why change the clustering method?
 
-- Why the old method was dropped (comparison figure)
-- The 9 steps of the new method (step-by-step figure)
-- Boundaries, granularity, shared neighbours
-- Real case: the ECCO story
+<Figure name="why-checks" />
+
+### Running both methods on the same posts
+
+<Figure name="duo" />
+
+### What compression loses, and the old method's only knob
+
+<Figure name="purity-mcs" />
+
+### The new method works in 4 layers, each with one job
+
+<Figure name="four-layers" />
+
+### Results: the new method wins on every metric
+
+<Figure name="results" />
+
+### A real case: the ECCO story run by run
+
+<Figure name="ecco-timeline" />
+
+<Figure name="why-tech" />
+
+## How does the new clustering work?
+
+The idea fits in three sentences. **One:** link each post to the posts most similar to it, forming a network. **Two:** split the network into big regions wherever links are dense. **Three:** inside each big region, find small events with a clear boundary and carve them out as their own clusters. Click "Next step" to see each step.
+
+<Figure name="stages" />
+
+## Three ideas for a deeper look
+
+### Why subtract the mean before comparing?
+
+<Figure name="centered-cosine" />
+
+### How is similarity between two posts computed?
+
+<Figure name="similarity-snn" />
+
+### How do you know a group has a clear boundary?
+
+<Figure name="conductance" />
+
+### How finely should it split?
+
+<Figure name="gamma" />
+
+<Figure name="clustering-tech" />

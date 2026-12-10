@@ -1,15 +1,14 @@
 ---
 title: "Topic matching"
-description: "Which earlier topic does today's cluster continue?"
+description: "Which earlier topic does today's cluster continue: counting shared posts and 6 hard cases."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import Figure from '../../../../components/Figure.astro';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+A cluster lives for one run only; the next run groups again from scratch. A topic lives long and keeps a fixed ID, because trends attach to that ID. Two consecutive runs use overlapping 7-day windows, so a new cluster usually contains many old posts. The system **counts shared posts** to tell which cluster continues which topic.
 
-## This page will cover
+It sounds simple, but many cases go wrong easily. Each tab below is one case, and one rule that handles it.
 
-- Counting shared posts
-- 6 hard cases and their rules (interactive figure)
+<Figure name="matching" />
+
+<Figure name="matching-tech" />

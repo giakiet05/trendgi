@@ -1,0 +1,42 @@
+<div class="fig">
+    <div class="op-grid">
+      <div style="display:grid;gap:12px;align-content:start">
+        <div class="ctl-group"><h4>Last 6 hours</h4>
+          <div class="ctrl"><label for="op-n6">Posts</label><input type="range" id="op-n6" min="0" max="120" value="38"><output id="op-n6-o"></output></div>
+          <div class="ctrl"><label for="op-ch6">Channels</label><input type="range" id="op-ch6" min="1" max="15" value="5"><output id="op-ch6-o"></output></div>
+          <label for="op-src" class="fig-cap">Where the posts come from</label>
+          <select class="sel" id="op-src"><option value="multi">Many platforms</option><option value="dom">Almost all one platform (≥ 90%)</option><option value="one">Only one platform</option></select>
+          <label class="chk"><input type="checkbox" id="op-thin">Not enough older data to compare</label>
+        </div>
+        <div class="ctl-group"><h4>Last 24 hours (for the side path)</h4>
+          <div class="ctrl"><label for="op-n24">Posts</label><input type="range" id="op-n24" min="0" max="160" value="60"><output id="op-n24-o"></output></div>
+          <div class="ctrl"><label for="op-ch24">Channels</label><input type="range" id="op-ch24" min="1" max="30" value="8"><output id="op-ch24-o"></output></div>
+        </div>
+        <div class="ctl-group"><h4>AI's view of the topic</h4>
+          <div class="tabs" id="op-scope"><button type="button" aria-pressed="true" data-s="EVENT">Specific event</button><button type="button" aria-pressed="false" data-s="GENERAL">Evergreen topic</button><button type="button" aria-pressed="false" data-s="NONE">Not read yet</button></div>
+          <label class="chk"><input type="checkbox" id="op-flag">The posts mix several different stories</label>
+        </div>
+        <div class="ctl-group"><h4>Users and history</h4>
+          <select class="sel" id="op-manual" aria-label="User"><option value="none">No user action</option><option value="hidden">A user hid the topic</option><option value="blocked">A user is blocking trend opening</option></select>
+          <select class="sel" id="op-hist" aria-label="Topic history">
+            <option value="none">The topic never had a trend</option>
+            <option value="ended3">Had a trend that ended 3 days ago</option>
+            <option value="ended3d">Had a trend that ended 3 days ago because it drifted</option>
+            <option value="ended12">Had a trend that ended 12 days ago</option>
+            <option value="dismissed">Had a trend that was dismissed</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid;gap:12px;align-content:start">
+        <div class="plot"><svg id="op-bars" viewBox="0 0 380 214" role="img" aria-label="The topic's posts in the last 6 hours compared with the same hours 3 days earlier"></svg></div>
+        <div class="zline"><div class="zbig" id="op-z"></div><div class="fig-cap" id="op-e"></div></div>
+        <div class="flow" id="op-flow"></div>
+        <div class="verdict-big" id="op-verdict"></div>
+      </div>
+    </div>
+    <details class="tech"><summary>Technical details</summary>
+      <p><b>The anomaly score</b> is a z-score: <code>z = (n − E) / √(E + 1)</code>, where n is the posts in the last 6 hours and E is the expected posts. E = the median share of the topic in the same time window over the 3 earlier days × all posts of the current window. Using shares means the expectation follows when the whole system scrapes more or less. Opens when z ≥ 6 (<code>z_threshold</code>).</p>
+      <p>The gates in code: <code>coverage</code> (each older window ≥ 50 posts in total, otherwise UNKNOWN), <code>volume</code> ≥ 10, <code>channels</code> ≥ 3, <code>coherent</code> (LLM did not flag it), <code>scope</code> (GENERAL blocked by <code>general_scope = block</code>). The side path is <code>SUSTAINED_EVENT</code> (24 hours, ≥ 40 posts, ≥ 10 channels). Single-platform gate (ADR-0052): when <code>sources_count ≤ 1</code> or <code>dominant_source_share ≥ 0.90</code> the z threshold gets +2 (to 8), channels need ≥ 6, and the side path needs ≥ 12 channels; failing only because of the extra margin gives the reason <code>BELOW_SINGLE_SOURCE_THRESHOLD</code>.</p>
+      <p>Posts whose <code>published_at</code> is more than 15 minutes in the future (RSS time-zone bugs) are pulled back to <code>collected_at</code> before counting. Code in <code>processing/detection.py</code>, <code>processing/manual.py</code>, <code>steps/evaluate_trends.py</code>.</p>
+    </details>
+  </div>

@@ -1,0 +1,15 @@
+<details class="tech"><summary>Chi tiết kỹ thuật: công thức, tên tham số, sơ đồ đầy đủ</summary>
+    <div class="defs">
+      <div class="def"><b>Độ nóng</b><span><code>share_24h</code> = bài của chủ đề trong (T − 24h, T] / tổng bài cùng khoảng. Chốt 1 là EMA: <code>0.6 × mới + 0.4 × lần trước</code> (<code>share_ema_alpha</code>). Đỉnh, đáy và mọi phép so đều dùng số đã làm mượt.</span></div>
+      <div class="def"><b>Mức bình thường</b><span><code>pre_trend_share</code> = độ nóng trong (T − 4 ngày, T − 24h], đóng băng lúc mở trend.</span></div>
+      <div class="def"><b>Mốc giảm</b><span><code>dip_ratio × đỉnh</code> = 0.67 × đỉnh, tức khoảng 2/3 đỉnh.</span></div>
+      <div class="def"><b>Mốc nguội</b><span><code>min(max(1.25 × bình thường, 0.08 × đỉnh), 0.335 × đỉnh)</code>. Phần min chặn trên để trend vừa vào Đang hạ không tắt ngay.</span></div>
+      <div class="def"><b>Sóng mới</b><span>Đang hạ hoặc Đã hết ≤ 7 ngày, độ nóng ≥ 1.5 × đáy (<code>rise_ratio</code>) hoặc AI báo nóng lại (chỉ khi Đã hết), ≥ mốc nguội, ≥ 0.35 × đỉnh cũ (<code>wave_min_peak_fraction</code>), cách đỉnh cũ ≥ 24 giờ (<code>wave_cooldown_hours</code>).</span></div>
+      <div class="def"><b>Các chốt khác</b><span><code>min_active_dwell_hours = 12</code> (lý do <code>DWELL_HOLDING</code>), <code>end_confirm_runs = 4</code>, <code>min_falling_hours = 24</code> (lý do <code>GRACE_PERIOD_HOLDING</code>), <code>candidate_max_hours = 24</code>.</span></div>
+    </div>
+    <p class="fig-cap">Sơ đồ đầy đủ: bấm vào một trạng thái hoặc một số để xem luật.</p>
+    <div class="scroll-x"><svg class="sm-svg" id="sm" viewBox="0 0 880 372" role="img" aria-label="Sơ đồ trạng thái của trend"></svg></div>
+    <div class="sm-detail" id="sm-detail" aria-live="polite"></div>
+    <ol class="rules" id="sm-rules"></ol>
+    <p class="note">Code: <code>processing/lifecycle.py</code> (<code>next_trend_state</code>), ADR-0019 và ADR-0052. Code để giá trị trung tính làm mặc định để chạy lại run cũ ra kết quả cũ; giá trị v0.9.14 nằm trong <code>deploy/compose.yaml</code>. Prod đã bật từ config revision 6 (09/12). Hàm <code>withEnvironment</code> của server không bù các field mới, nên môi trường có config từ trước (như local) vẫn chạy giá trị trung tính cho tới khi chỉnh trong form Processing config. Logic mô phỏng đã so khớp với code Python trên 6 kịch bản, ở cả hai bộ tham số.</p>
+  </details>

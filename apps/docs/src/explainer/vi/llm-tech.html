@@ -1,0 +1,3 @@
+<details class="tech"><summary>Chi tiết kỹ thuật</summary>
+    <p><code>ANALYZE_TOPICS</code> và <code>ANALYZE_TRENDS</code>. Mỗi bước gọi hai kiểu: <b>Decisions</b> trả nhãn kèm xác suất (coherence, scope EVENT/GENERAL/NOISE, on_story ON_STORY/DRIFTED/ABSORBED), <b>Responses</b> viết tên và tóm tắt theo schema cố định. Kết quả được cache. Ngưỡng on_story (ADR-0043): P(off) = DRIFTED + ABSORBED; ≥ 0.85 đóng ngay, ≥ 0.70 hai lần liên tiếp thì đóng, lý do <code>STORY_DRIFTED</code>, không revive. <code>identity</code> được khoá lúc trend mở.</p>
+  </details>

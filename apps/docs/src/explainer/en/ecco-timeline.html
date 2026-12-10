@@ -1,0 +1,9 @@
+<div class="fig">
+    <p class="fig-cap">The first ECCO post was published on 2 Nov at 12:44Z. "18/22" means the cluster has 22 posts, 18 of them about ECCO.</p>
+    <div class="scroll-x"><div class="tl" id="tl"></div></div>
+    <div class="grid2">
+      <div class="metric"><span>ECCO with the old method</span><b class="bad">purity 0.07</b><span>Mixed into the "labour" group. The trend opened 6 hours late, and ECCO made up only 4–14% of that trend.</span></div>
+      <div class="metric"><span>ECCO with the new method</span><b class="ok">purity 0.88</b><span>A topic of its own for 5 runs, trend opened 16 hours after the first post, 90% of the trend's posts about ECCO.</span></div>
+    </div>
+    <p class="note"><b>Prod configuration note:</b> since 6 Dec prod drops every cluster under 100 posts. The ECCO cluster has only 22–46 posts, so on prod today ECCO is still dropped even though it was carved out. This is a deliberate trade-off (ADR-0048): live data has more small junk clusters than the test set, so losing small events is accepted to cut junk.</p>
+  </div>

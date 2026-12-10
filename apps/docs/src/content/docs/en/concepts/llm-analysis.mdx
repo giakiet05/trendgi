@@ -1,16 +1,12 @@
 ---
 title: "LLM analysis"
-description: "The LLM names, classifies and checks for story drift."
+description: "The LLM names and classifies topics, and checks whether a trend is still the original story."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import Figure from '../../../../components/Figure.astro';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+Clustering does not know what a cluster is about. The LLM does two jobs: **name the topic**, and for open trends **check whether the trend is still the original story**. The LLM is only called for new or heavily changed topics, so it does not cost money every run.
 
-## This page will cover
+<Figure name="llm" />
 
-- LLM input and output
-- Event, evergreen, noise
-- Checking that a trend is still the same story (interactive figure)
+<Figure name="llm-tech" />

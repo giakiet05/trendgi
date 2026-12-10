@@ -1,0 +1,6 @@
+<details class="tech"><summary>Chi tiết kỹ thuật</summary>
+    <p><code>SELECT_DOCUMENTS</code>: document không gắn cờ trong <code>[T − 168h, T]</code>, đóng băng vào <code>run_documents</code>. <code>published_at</code> lệch về tương lai quá 15 phút so với <code>collected_at</code> thì bị kéo về <code>collected_at</code>.</p>
+    <p>Trần nguồn <code>source_max_share</code> (ADR-0045) dùng water-filling: tìm mức chung L cao nhất sao cho không nguồn nào vượt tỷ lệ. Bài bị cắt chọn theo <code>sha256(seed:item_id)</code>. Trần nhỏ hơn 1/(số nguồn) thì tự nâng lên 1/(số nguồn).</p>
+    <p><code>EMBED_DOCUMENTS</code>: encoder <code>e5-large</code> (1024 chiều) chạy trên GPU Modal, cache theo (document, encoder). Đồng thời embed câu keyword cho bước sau.</p>
+    <p><code>FILTER_OFF_QUERY</code>: centered cosine giữa bài và câu keyword &lt; 0.21 thì loại. Cosine thô giữa hai bài bất kỳ nằm trong khoảng hẹp 0.87–0.98, nên phải trừ vector trung bình của cửa sổ trước khi so.</p>
+  </details>

@@ -1,0 +1,6 @@
+<details class="tech"><summary>Technical details</summary>
+    <p><code>SELECT_DOCUMENTS</code>: unflagged documents in <code>[T − 168h, T]</code>, frozen into <code>run_documents</code>. <code>published_at</code> more than 15 minutes in the future relative to <code>collected_at</code> is pulled back to <code>collected_at</code>.</p>
+    <p>Source cap <code>source_max_share</code> (ADR-0045) uses water-filling: find the highest common level L so that no source exceeds the share. Cut posts are chosen by <code>sha256(seed:item_id)</code>. A cap below 1/(number of sources) is raised to 1/(number of sources).</p>
+    <p><code>EMBED_DOCUMENTS</code>: encoder <code>e5-large</code> (1024 dimensions) runs on Modal GPUs, cached per (document, encoder). The keyword sentences are embedded at the same time for the next step.</p>
+    <p><code>FILTER_OFF_QUERY</code>: centered cosine between a post and its keyword sentence &lt; 0.21 drops it. Raw cosine between any two posts sits in a narrow 0.87–0.98 band, so the window's mean vector must be subtracted before comparing.</p>
+  </details>

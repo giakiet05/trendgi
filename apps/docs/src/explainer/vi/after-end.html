@@ -1,0 +1,21 @@
+<div class="fig">
+    <div class="after" id="after-band"></div>
+    <div class="after-scale"><span style="left:0;transform:none">vừa hết</span><span style="left:21%">7 ngày</span><span style="left:79%">30 ngày</span></div>
+    <div class="defs">
+      <div class="def"><b>Trong 7 ngày: sống lại</b><span>Nếu chủ đề nóng lại thật (đủ bốn chốt ở trang <a href="/vi/concepts/lifecycle/">Vòng đời trend</a>), trend cũ sống lại thành sóng 2, vẫn là trend đó.</span></div>
+      <div class="def"><b>Từ ngày 7 đến 30: kẹt</b><span>Trend cũ không sống lại được nữa, nhưng chủ đề cũng <strong>chưa được mở trend mới</strong> dù nóng lại. Có vẻ là lỗ hổng trong code, xem chi tiết kỹ thuật.</span></div>
+      <div class="def"><b>Sau 30 ngày: cất kho</b><span>Trend cũ được cất kho. Từ đó nếu chủ đề nóng lại thì mở trend mới.</span></div>
+    </div>
+    <div class="scroll-x"><table class="flags">
+      <thead><tr><th>Trend cũ</th><th>Chủ đề nóng lại thì sao</th></tr></thead>
+      <tbody>
+        <tr><td>Hết vì lạc sang chuyện khác</td><td>Không sống lại; mở <b>trend mới</b> ngay, không bị kẹt.</td></tr>
+        <tr><td>Bị loại (không cất cánh, hoặc người dùng ẩn)</td><td>Không sống lại; mở trend mới. Nếu chủ đề vẫn đang bị ẩn thì vẫn chặn.</td></tr>
+        <tr><td>Người dùng bấm loại trend</td><td>Quyết định cuối, hệ thống không bao giờ đụng lại trend đó.</td></tr>
+        <tr><td>Chủ đề đang là chủ đề chung</td><td>Không sống lại, không mở trend mới.</td></tr>
+      </tbody></table></div>
+    <details class="tech"><summary>Chi tiết kỹ thuật</summary>
+      <p>Thứ tự đóng trong <code>steps/evaluate_trends.py</code>, chạy sau luật vòng đời: <code>MANUAL_HIDDEN</code> → DISMISSED; <code>SCOPE_GENERAL</code> (GENERAL 2 lần liên tiếp theo <code>general_end_analyses = 2</code>, hoặc người dùng gắn GENERAL); <code>TOPIC_DRIFTED</code> (trend mở trên topic container, topic bị chấm GENERAL lại); <code>STORY_DRIFTED</code> (P(DRIFTED) + P(ABSORBED) ≥ 0.85, hoặc ≥ 0.70 hai lần liên tiếp); <code>TOPIC_ARCHIVED</code> (topic DORMANT sau 24 giờ, ARCHIVED sau thêm 7 ngày); GENERAL chưa xác nhận thì giữ trend mở. Bước <code>ANALYZE_TRENDS</code> cùng run có thể đóng <code>STORY_DRIFTED</code> ngay khi phát hiện lạc.</p>
+      <p>Khoảng kẹt 7–30 ngày: <code>trends_before_run</code> trả trend ENDED gần nhất, <code>next_trend_state</code> trả <code>STILL_ENDED</code> khi quá <code>revive_days</code>, còn bước lưu trữ tính 720 giờ từ <code>updated_at</code>. Trend cũ lạc chuyện bị chặn hồi sinh (<code>trends_revive_blocked_drifted</code>) nên mở trend mới. Trend mới trên chủ đề từng có trend được gắn lý do <code>REVIVED</code>.</p>
+    </details>
+  </div>

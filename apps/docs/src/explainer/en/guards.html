@@ -1,0 +1,9 @@
+<div class="fig">
+    <p class="fig-cap">At night fewer people post, so the heat drops, and it rises again in the morning. Reacting to every such beat would make a trend jump between states, create fake waves and end too early. Since v0.9.14 there are four guards:</p>
+    <div class="guards">
+      <div class="guard"><span class="gk">1 · Do not trust a single measurement</span><b>Average it</b><span>New heat is blended with the previous value (60% new, 40% old). One quiet night only pulls it down a little.</span></div>
+      <div class="guard"><span class="gk">2 · Just went up, cannot go down yet</span><b>12 hours</b><span>A trend that just became Rising or At peak cannot be pushed to Falling during its first 12 hours.</span></div>
+      <div class="guard"><span class="gk">3 · Only end when truly cold</span><b>4 runs, 24 hours</b><span>It must be below the cool-down mark 4 runs in a row, and have been Falling for at least 24 hours, before it becomes Ended.</span></div>
+      <div class="guard"><span class="gk">4 · A new wave must be a real wave</span><b>24 hours, 35% of peak</b><span>A new wave only counts if it is ≥ 24 hours after the old peak and the heat climbs back to ≥ 35% of the old peak.</span></div>
+    </div>
+  </div>

@@ -1,0 +1,15 @@
+<details class="tech"><summary>Technical details: formulas, parameter names, full state map</summary>
+    <div class="defs">
+      <div class="def"><b>Heat</b><span><code>share_24h</code> = the topic's posts in (T − 24h, T] / all posts in the same window. Guard 1 is an EMA: <code>0.6 × new + 0.4 × previous</code> (<code>share_ema_alpha</code>). Peak, trough and every comparison use the smoothed value.</span></div>
+      <div class="def"><b>Normal level</b><span><code>pre_trend_share</code> = heat in (T − 4 days, T − 24h], frozen when the trend opens.</span></div>
+      <div class="def"><b>Dip mark</b><span><code>dip_ratio × peak</code> = 0.67 × peak, about 2/3 of the peak.</span></div>
+      <div class="def"><b>Cool-down mark</b><span><code>min(max(1.25 × normal, 0.08 × peak), 0.335 × peak)</code>. The min caps it so a trend that just became Falling does not end immediately.</span></div>
+      <div class="def"><b>New wave</b><span>Falling, or Ended ≤ 7 days, heat ≥ 1.5 × trough (<code>rise_ratio</code>) or AI reports it hot again (only when Ended), ≥ cool-down mark, ≥ 0.35 × old peak (<code>wave_min_peak_fraction</code>), ≥ 24 hours after the old peak (<code>wave_cooldown_hours</code>).</span></div>
+      <div class="def"><b>Other guards</b><span><code>min_active_dwell_hours = 12</code> (reason <code>DWELL_HOLDING</code>), <code>end_confirm_runs = 4</code>, <code>min_falling_hours = 24</code> (reason <code>GRACE_PERIOD_HOLDING</code>), <code>candidate_max_hours = 24</code>.</span></div>
+    </div>
+    <p class="fig-cap">Full map: click a state or a number to see the rule.</p>
+    <div class="scroll-x"><svg class="sm-svg" id="sm" viewBox="0 0 880 372" role="img" aria-label="Trend state map"></svg></div>
+    <div class="sm-detail" id="sm-detail" aria-live="polite"></div>
+    <ol class="rules" id="sm-rules"></ol>
+    <p class="note">Code: <code>processing/lifecycle.py</code> (<code>next_trend_state</code>), ADR-0019 and ADR-0052. The code uses neutral defaults so old runs replay with old results; the v0.9.14 values are in <code>deploy/compose.yaml</code>. Prod has them on since config revision 6 (9 Dec). The server's <code>withEnvironment</code> function does not backfill new fields, so environments with an older configuration (such as local) keep the neutral values until they are set in the Processing configuration form. The simulation logic was checked against the Python code on 6 scenarios with both parameter sets.</p>
+  </details>

@@ -1,0 +1,4 @@
+<details class="tech"><summary>Chi tiết kỹ thuật</summary>
+    <p>Scraper đẩy bài vào các topic Kafka <code>raw-*</code>. <code>SEAL_INPUT</code> chốt một khoảng offset để retry luôn đọc đúng chỗ. <code>STORE_OBSERVATIONS</code> lưu bản thô (mỗi lần cào lại là một observation mới). <code>EXTRACT_OCR</code> đọc chữ trong ảnh nếu bật. <code>BUILD_DOCUMENTS</code> dựng <code>item_documents</code>: <code>analysis_text</code>, <code>keyword_tokens</code>, các cờ ở bảng trên.</p>
+    <p>Recipe <code>v3</code> quyết định phần nào (caption, OCR, transcript…) được ghép vào chữ để embed. Luật làm sạch nằm trong code (<code>preprocessing/cleaning.py</code>), không nằm trong env. Đổi luật thì phải tăng <code>PREPROCESSING_VERSION</code> để biết document nào dựng bằng luật nào.</p>
+  </details>

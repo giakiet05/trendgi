@@ -1,17 +1,12 @@
 ---
-title: "Status and reason codes"
-description: "Look up the meaning of every status and reason code."
+title: "State and reason codes"
+description: "Look up every state and reason code written by the dashboard, logs and MongoDB, for example STORY_DRIFTED."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import Figure from '../../../../components/Figure.astro';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+The dashboard, logs and MongoDB record states and reasons as upper-case English codes. Type a code (or a few words) to search, or filter by group. Every code is taken from the dev branch code at v0.9.14.
 
-## This page will cover
+<Figure name="codes" />
 
-- Trend states and transition reasons
-- Early-close reasons
-- Detection outcomes
-- Topic evaluation, LLM labels, topic status, post flags, user choices
+<Figure name="codes-tech" />
