@@ -1,16 +1,57 @@
 ---
-title: "Human actions"
-description: "What people do and where it is recorded."
+title: "Manual actions"
+description: "The actions users take on topics and trends, which ones change the system's behaviour, and where they are recorded."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+The system clusters posts and opens trends on its own, but users can correct the results. Every action can be **reversed** and is recorded in the `manual_actions` history, with the values before and after the change.
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+## The actions
 
-## This page will cover
+| Action | Applies to | Effect |
+|---|---|---|
+| Hide topic (`hide`) | Topic | The topic opens no new trends; an open trend is dismissed. The console leaves the topic out of the default list |
+| Unhide (`unhide`) | Topic | Reverses hiding |
+| Set kind (`set_category`) | Topic | Sets `EVENT`, `GENERAL` or `NOISE` instead of the LLM's label. `NOISE` works like hiding; `GENERAL` closes an open trend immediately, without waiting for a second LLM confirmation |
+| Set domain (`set_domain`) | Topic | Changes the displayed domain, for example to Drama |
+| Dismiss trend (`dismiss`) | Trend | The trend becomes `DISMISSED`; the topic is blocked from opening a new trend for 7 days |
+| Restore (`restore`) | Trend | The trend returns to its state before dismissal and the block is lifted |
+| Label (`label`) | Trend | Sets `CONFIRMED` (a real trend) or `FALSE_ALARM` |
 
-- Hiding topics, dismissing trends, labelling (manual_actions)
-- Which actions change state and which only measure quality
-- Publishing topics to the Trend Gì public site
+Users can also set their own topic name or trend title, or ask the LLM to reanalyse at the next run.
+
+**Reasons for hiding a topic:** `SPAM` (junk, ads), `DUPLICATE` (repeats another topic), `OUT_OF_SCOPE` (outside the tracked domains), `OTHER`.
+**Reasons for dismissing a trend:** `FALSE_ALARM` (does not reflect real attention), `NOT_AN_EVENT` (real attention but not worth tracking), `DUPLICATE`, `OTHER`.
+
+## Which actions change behaviour, which only measure
+
+- **Change the system's behaviour:** hide, set kind, dismiss. At the next run, the processor reads these decisions and **the human decision always wins**: a hidden or `NOISE` topic opens no trend, and a trend a user dismissed is never overwritten by the system.
+- **Measure quality only:** labels. A label does not change the trend's state. It is the "answer key" used to compute the detector's false-alarm rate, and it can be exported as CSV.
+- **Change display only:** set domain, name, title.
+
+## Action history
+
+Each row in `manual_actions` has:
+
+| Field | Meaning |
+|---|---|
+| `subject`, `subject_id` | Topic or trend, and which one |
+| `action` | Action name (table above) |
+| `reason`, `note` | The chosen reason and a free note |
+| `before`, `after` | The changed fields, before and after |
+| `at` | Time |
+
+With `before` and `after`, you can always tell what changed and go back to exactly the previous state.
+
+## Putting topics on the public Trend Gì site
+
+The public Trend Gì site only shows topics that **have been a trend**. Default rules decide which topics appear; administrators can override each topic:
+
+| Decision | Effect |
+|---|---|
+| `AUTO` | Follow the rules (default) |
+| `APPROVED` | Always shown |
+| `HIDDEN` | Never shown |
+
+Under the rules, Drama topics and high-risk trends wait for a human review before entering the ranking. When the trend ends, the topic leaves the ranking and moves to the archive if archiving is on. Administrators can also pin up to 3 topics to the top of the ranking. These decisions are recorded in `manual_actions` too.
+
+Details are in [Public site](/en/admin/public-site/).

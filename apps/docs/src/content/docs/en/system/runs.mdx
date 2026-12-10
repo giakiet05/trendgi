@@ -1,17 +1,57 @@
 ---
 title: "Runs and clusters"
-description: "Runs, the posts selected into them, and the clusters that live within one run."
+description: "What a run is, which posts are selected into it, and why clusters only live within one run."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+A **run** is one pass of the system through the pipeline: read new posts, clean them, select 7 days of posts, cluster, match topics, score trends. By default there is one run every 6 hours. The [One pipeline run](/en/concepts/pipeline-run/) page explains each step; this page covers the records a run leaves behind.
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+| Record | Collection | Lifetime |
+|---|---|---|
+| Run | `pipeline_runs` | Kept forever, the system's journal |
+| Posts in the run | `run_documents` | Tied to that run |
+| Cluster | `run_clusters` | Meaningful only within that run |
+| Cluster map | `run_cluster_maps` | Display only |
 
-## This page will cover
+## Runs
 
-- Run (pipeline_runs): type, status, counters
-- Posts selected into a run (run_documents) and exclusion reasons
-- Clusters (run_clusters): live within one run; the next run groups from scratch
-- Cluster map (run_cluster_maps)
+Each run has a **kind**:
+
+| Kind | What it does |
+|---|---|
+| `INGEST` | Normal run: read new Kafka messages, then run all 12 steps |
+| `REPROCESS` | Rebuild documents for one criterion, for example after a cleaning-rule change |
+| `EVALUATE` | Reads no new posts, only rescores at a time T. Used for backtests |
+
+And a **trigger**: `SCHEDULED`, `MANUAL` (someone clicked run) or `BACKTEST` (one run of a backtest series).
+
+The status goes `QUEUED` → `RUNNING` → `COMPLETED` or `FAILED`. Operators can pause (`PAUSED`), resume or cancel (`CANCELLED`).
+
+What a run records so that a rerun gives the same result:
+
+- **Time T** (`evaluated_at`): every "last 7 days" or "last 6 hours" is counted back from this time.
+- **The sealed Kafka offset range** (`sealed.offsets`): the run reads exactly this range, so rerunning a step reads no new messages.
+- **Processing parameters** (`parameters`, `config_revision`): a snapshot of the configuration when the run started. Changing the configuration mid-run does not affect it.
+- **Steps** (`steps`): each step has its attempts, counters (`counts`) and error if any. Error codes are listed in [Run error codes](/en/reference/run-errors/).
+
+## Posts in the run
+
+At the selection step, every document selected into the run gets a row in `run_documents`. The list is **frozen for the whole run**: later steps only read it and never reselect. The row also records:
+
+- `excluded_reason`: `off_query` if the post was dropped as off-topic relative to the keyword that found it.
+- `query_relevance`: how close the post is to that keyword.
+- `cluster_label`: which cluster the post fell into; `-1` means none (outlier); empty if the post did not go into clustering.
+
+## Clusters live within one run
+
+The clustering step splits posts into **clusters**, each with a number within the run, a size, characteristic keywords and a few representative posts near its centre.
+
+The key point: **the next run groups again from scratch**. Cluster 5 of this run and cluster 5 of the next run have nothing to do with each other. What keeps an identity over time is the **topic**: in each run, each cluster is linked to an existing topic or becomes a new one. See [Topics](/en/system/topics/) and [Topic matching](/en/concepts/topic-matching/).
+
+## Cluster map
+
+`run_cluster_maps` stores 2D positions of the posts to draw the cluster map in the console. These positions are **for display only** and do not affect the real clustering (which runs on 1024-dimension vectors).
+
+## Where to see it in the console
+
+- The **Runs** page: list of runs, the status of each step, counters, errors; pause, resume, cancel.
+- The **Cluster map** of a run: the clusters drawn on a plane.

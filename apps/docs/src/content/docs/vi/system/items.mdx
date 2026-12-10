@@ -1,18 +1,68 @@
 ---
 title: "Bài: item, observation, document"
-description: "Một bài đăng đi qua những bản ghi nào: bài gốc, các lần quan sát, bài đã làm sạch."
+description: "Một bài đăng đi qua những bản ghi nào: bài gốc, các lần quan sát, bài đã làm sạch, bình luận và vector."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Một bài đăng trên mạng (một video TikTok, một bài báo) được hệ thống lưu thành nhiều bản ghi, mỗi bản ghi trả lời một câu hỏi khác nhau:
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+| Bản ghi | Collection | Trả lời câu hỏi |
+|---|---|---|
+| Bài gốc (item) | `content_items` | Bài này là bài nào, đăng lúc nào, của ai? |
+| Lần quan sát (observation) | `item_observations` | Lúc cào lần thứ N, bài trông thế nào, bao nhiêu lượt xem? |
+| Bài đã làm sạch (document) | `item_documents` | Phần chữ nào của bài được đem đi phân tích? |
+| Bình luận | `item_comments` | Người xem nói gì dưới bài? |
+| Vector | `document_embeddings` | Nghĩa của bài, dưới dạng 1024 con số |
 
-## Trang này sẽ nói về
+## Bài gốc: mỗi bài chỉ có một bản
 
-- Bài gốc (content_items): một bài duy nhất theo nguồn + mã bài trên nền tảng
-- Lần quan sát (item_observations): mỗi lần cào lại là một bản chụp lượt xem, thích, bình luận
-- Bài đã làm sạch (item_documents) và chữ dùng để phân tích
-- Bình luận (item_comments) và vector (document_embeddings)
-- Vì sao cào lại không tạo bài mới
+Mã của bài gốc được tính từ **nguồn** (tiktok, youtube, news…) và **mã bài trên nền tảng**. Cùng một video thì cặp này không đổi, nên mã cũng không đổi. Vì vậy:
+
+- Cào lại một bài **không tạo bài mới**. Hệ thống chỉ thêm một lần quan sát.
+- Chạy lại một lượt, hoặc đọc lại cùng một tin Kafka, cũng không sinh bản trùng.
+
+Bài gốc giữ **trạng thái mới nhất** của bài, tính lại từ mọi lần quan sát:
+
+| Field | Ý nghĩa |
+|---|---|
+| `source`, `external_id` | Nguồn và mã bài trên nền tảng |
+| `canonical_url` | Link tới bài |
+| `published_at` | Thời điểm đăng. Nếu nguồn ghi giờ lệch về tương lai quá 15 phút (lỗi múi giờ RSS), hệ thống lấy giờ cào thay vào |
+| `author_external_id` | Mã tác giả, dùng để đếm số kênh |
+| `first_seen_at`, `last_seen_at` | Lần đầu và lần gần nhất cào thấy bài |
+| `observation_count` | Đã cào bài này bao nhiêu lần |
+| `latest_observation_id` | Lần quan sát mới nhất |
+
+## Lần quan sát: chụp lại bài mỗi lần cào
+
+Mỗi tin scraper đẩy vào Kafka thành **một lần quan sát**. Hệ thống chép nguyên văn nội dung scraper gửi, chỉ thêm mã bài, vị trí Kafka (`kafka.topic`, `partition`, `offset`) và lượt chạy đã đọc nó. Lần quan sát **không bao giờ bị sửa**.
+
+Nhờ vậy xem lại được lịch sử: lượt xem, thích, bình luận, chia sẻ (`metrics`) của một bài tăng thế nào qua từng lần cào. Biểu đồ tương tác của một bài trên console vẽ từ các lần quan sát này.
+
+Tin hỏng (không phải JSON, sai hợp đồng dữ liệu, sai nguồn so với topic Kafka) bị từ chối và ghi lại mã lỗi trong bộ đếm của lượt chạy, không thành lần quan sát.
+
+## Bài đã làm sạch: phần chữ dùng để phân tích
+
+Từ lần quan sát mới nhất, hệ thống ghép và làm sạch chữ của bài thành **document**. Cách làm sạch được giải thích ở trang [Thu thập và làm sạch](/vi/concepts/ingestion/). Các field chính:
+
+| Field | Ý nghĩa |
+|---|---|
+| `analysis_text` | Chữ cuối cùng đem đi phân tích |
+| `text_parts` | Chữ được ghép từ những phần nào (caption, chữ trong ảnh, phụ đề…) |
+| `removed_hashtags` | Hashtag rác đã bỏ |
+| `flags` | Các cờ: `empty_text`, `short_text`, `low_content`, `reply`, `bot_author`. Bài có cờ không đi vào gom nhóm |
+| `channel` | Kênh đăng bài |
+| `preprocessing_version` | Phiên bản luật làm sạch đã dùng |
+
+Mã document tính từ mã bài gốc **và** phiên bản luật làm sạch. Khi luật đổi, hệ thống tăng phiên bản và dựng document mới bên cạnh document cũ, nên biết rõ document nào dựng theo luật nào.
+
+## Bình luận và vector
+
+- **Bình luận** (`item_comments`): một mẫu bình luận nổi bật của bài, nếu scraper lấy được. Mỗi bài một bản ghi, được thay khi có mẫu mới hơn. Trang trend hiện tối đa 10 bình luận nổi bật đã ẩn danh từ các bài làm bằng chứng.
+- **Vector** (`document_embeddings`): 1024 con số đại diện cho nghĩa của document, tính một lần cho mỗi cặp document và mô hình. Lượt sau dùng lại, không tính lại. Xem [Vector và lọc lạc đề](/vi/concepts/embedding/).
+
+## Xem trên console ở đâu
+
+- Trang **Bài viết** liệt kê bài gốc, kèm các lần quan sát và biểu đồ tương tác.
+- Trang **Tài liệu** (Bài đã làm sạch) cho xem chữ đã làm sạch và lý do bài bị gắn cờ.
+
+Tên field đầy đủ nằm ở [Mô hình dữ liệu MongoDB](/vi/reference/data-model/).

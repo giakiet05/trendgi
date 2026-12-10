@@ -1,17 +1,74 @@
 ---
 title: "Trend, đợt bùng và câu chuyện"
-description: "Trend gắn với một chủ đề và có vòng đời riêng."
+description: "Trend là một đợt nóng của chủ đề: trạng thái, các đợt bùng, dòng câu chuyện, điểm trend và phân tích LLM."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Trend** là một **đợt nóng** của một chủ đề: lúc chủ đề bỗng được nhắc nhiều hơn bình thường rất nhiều. Một chủ đề có thể nóng nhiều lần; mỗi lần là một trend mới, hoặc một **đợt bùng** mới của trend cũ nếu nó nóng lại sớm.
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+| Bản ghi | Collection | Nội dung |
+|---|---|---|
+| Trend | `trends` | Trạng thái hiện tại, các đợt bùng, câu chuyện, phân tích mới nhất |
+| Bản chụp trend | `trend_observations` | Trend trông thế nào sau mỗi lượt |
+| Phân tích LLM | `trend_analyses` | Mỗi lần LLM viết lại bản tin cho trend |
 
-## Trang này sẽ nói về
+Trend mở thế nào, sống thế nào và kết thúc thế nào được giải thích ở [Phát hiện trend](/vi/concepts/detection/), [Vòng đời trend](/vi/concepts/lifecycle/) và [Trend kết thúc thế nào](/vi/concepts/trend-endings/). Trang này nói một trend được lưu ra sao.
 
-- Trend (trends): trạng thái, lý do, thời điểm mở và kết thúc
-- Bản chụp trend (trend_observations) theo thời gian
-- Đợt bùng (waves) và dòng câu chuyện (story events, development)
-- Phân tích LLM của trend (trend_analyses)
+## Một trend có gì
+
+| Phần | Field | Ý nghĩa |
+|---|---|---|
+| Chủ đề | `topic_id` | Trend thuộc chủ đề nào. Mỗi lúc một chủ đề chỉ có tối đa một trend đang mở |
+| Tiêu đề | `title` | Do LLM viết; người dùng có thể đặt tiêu đề khác (`title_override`) |
+| Trạng thái | `status` | `CANDIDATE` (mới phát hiện), `RISING`, `STABLE`, `FALLING`, `ENDED`, `DISMISSED`, `ARCHIVED` |
+| Độ nóng | `share_24h` | Phần trăm bài của chủ đề trong 24 giờ qua, trên tổng bài hệ thống thu được |
+| Mức bình thường | `pre_trend_share` | Độ nóng trước khi trend nổi lên, đóng băng lúc mở trend |
+| Các mốc | `dip_threshold`, `end_level` | Mốc giảm (dưới mốc này thì chuyển Đang hạ) và mốc nguội (dưới mốc này đủ lâu thì Đã hết) |
+| Bằng chứng | `evidence_ids` | Các bài tiêu biểu của trend |
+| Chủ đề lúc mở | `topic_at_open` | Tên, tóm tắt, loại của chủ đề tại thời điểm trend mở |
+| Cả đợt | `episode` | Tổng số bài, số kênh, chia theo nền tảng trong suốt trend |
+
+**Vì sao giữ chủ đề lúc mở:** tên và tóm tắt của chủ đề đổi dần theo bài mới. Trend giữ lại phiên bản lúc nó nóng lên, để biết trend ban đầu nói về chuyện gì. LLM dùng bản này để kiểm tra trend có còn đúng chuyện không.
+
+## Đợt bùng
+
+Một trend đang hạ (hoặc mới hết dưới 7 ngày) mà nóng lại đủ mạnh thì không mở trend mới, mà thêm **đợt bùng** (wave) mới. `wave` là số đợt hiện tại; `waves` liệt kê mọi đợt, mỗi đợt có lúc bắt đầu, lúc lên đỉnh và độ nóng ở đỉnh. Biểu đồ trên trang trend tô màu theo từng đợt.
+
+## Dòng câu chuyện
+
+Mỗi lần LLM đọc lại trend, nó ghi những diễn biến mới thành từng câu ngắn. Các câu này được gộp vào `story_events`, cũ trước mới sau, mỗi câu kèm ngày diễn biến (nếu bài có nói) và lượt đã ghi nhận nó. Một diễn biến chỉ được ghi một lần, nên dòng câu chuyện dài dần theo trend mà không lặp.
+
+## Điểm trend
+
+Mỗi lượt, trend được tính một **điểm** (`latest_score`) để xếp hạng, gộp từ năm thành phần:
+
+| Thành phần | Đo cái gì |
+|---|---|
+| `burst` | Bất thường cỡ nào so với ngày thường |
+| `velocity` | Tăng nhanh cỡ nào |
+| `spread` | Lan ra bao nhiêu kênh |
+| `coverage` | Có mặt trên bao nhiêu nền tảng |
+| `engagement` | Lượt xem và tương tác |
+
+Trọng số của từng thành phần được ghi kèm, nên điểm của các lượt khác cấu hình vẫn so được.
+
+## Phân tích LLM
+
+Bản phân tích mới nhất nằm trên trend (`analysis`), lịch sử nằm trong `trend_analyses`. Mỗi bản gồm:
+
+- Tiêu đề, tóm tắt, diễn biến và các sự kiện chính.
+- Sắc thái dư luận (tích cực, trung tính, tiêu cực) và mức rủi ro.
+- **Còn đúng chuyện không** (`on_story`): `ON_STORY`, `DRIFTED` hoặc `ABSORBED`. Lạc chắc chắn thì trend bị đóng.
+- Gợi ý cho hai nhóm người đọc: người làm marketing và người quản lý mạng xã hội.
+
+Trang trend còn hiện tối đa 10 bình luận nổi bật đã ẩn danh, lấy từ các bài bằng chứng (`top_comments`).
+
+## Bản chụp trend
+
+Sau mỗi lượt, `trend_observations` ghi một dòng cho mỗi trend: trạng thái, đợt bùng, độ nóng, số bài chia theo nguồn, các lý do (`reasons`, tra ở [Bảng mã](/vi/reference/codes/)) và điểm lúc đó. Biểu đồ diễn biến của trend vẽ từ các dòng này.
+
+## Dấu vết của người
+
+- `dismissed_by: "USER"` và `dismissal`: người dùng đã loại trend, kèm lý do và trạng thái trước khi loại. Hệ thống không bao giờ ghi đè trend đã bị người loại.
+- `label`: nhãn chấm chất lượng (`CONFIRMED` hoặc `FALSE_ALARM`), chỉ dùng để đo độ chính xác, không đổi trạng thái trend.
+
+Xem [Thao tác của người](/vi/system/manual-actions/).
