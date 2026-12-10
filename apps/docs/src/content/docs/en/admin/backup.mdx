@@ -1,0 +1,46 @@
+---
+title: "Backup and restore"
+description: "Daily backups of MongoDB and images to Google Drive, storage telemetry, optional local image cleanup and non-destructive restore."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **System → Backup** page manages daily backups of MongoDB and the image archive (MinIO/S3) to Google Drive (via `rclone`), along with storage measurements and restore. **Kafka is not backed up** because every accepted event is already stored in MongoDB.
+
+`VIEWER` accounts see the page read-only; only `ADMIN` can connect Drive, edit settings, run backups or start a restore.
+
+## Three tabs
+
+### 1. Overview
+
+- **Google Drive connection**: select **Connect Google Drive** to complete OAuth (ADR-0032); subsequent backups upload to that account. You can disconnect to switch accounts.
+- **Backup schedule**: set the daily run time and toggle the schedule on or off (pausing/resuming takes effect immediately; resuming never backfills missed slots).
+- **Retention and cleanup**:
+  - MongoDB backups kept: **1–60 daily** and **0–52 weekly** snapshots.
+  - **Local image hot window (`media_hot_days`)**: 7–3,650 days.
+  - **Local image cleanup**: when enabled, `CLEANUP_MEDIA` deletes local images older than the hot window **only after verifying they exist in backup storage**. Images attached to evidence posts of open trends always stay local.
+- **Storage**: 30-day chart (MiB) of MongoDB on disk, local images and remote backup storage, plus the 8 largest MongoDB collections from the latest `MEASURE` step.
+
+### 2. Runs
+
+Start a manual run immediately by selecting steps (only one backup or restore run may be active at a time):
+
+| Step | What it does |
+|---|---|
+| `MEASURE` | Measures every MongoDB collection, the local image bucket and backup storage |
+| `BACKUP_MONGO` | Runs `mongodump` to backup storage, verifies checksums and prunes old copies |
+| `BACKUP_MEDIA` | Copies new images to backup storage and verifies every image is present |
+| `CLEANUP_MEDIA` | Deletes local images older than the hot window (skipped when cleanup is off) |
+
+Each row in **Run history** opens a dedicated run page with step progress and logs.
+
+### 3. Restore
+
+Lists stored backups on the remote (Google Drive, or the local `/backup` volume in dev). Starting a restore requires double confirmation:
+
+- `RESTORE_MONGO` **inserts missing documents only** and **never overwrites** existing documents.
+- `RESTORE_MEDIA` **copies missing images only**, leaving existing local images untouched.
+
+<Aside type="caution">
+Run a restore drill before enabling **Local image cleanup** — once cleaned up, backup storage holds the only copy of those older images.
+</Aside>

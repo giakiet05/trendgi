@@ -1,0 +1,53 @@
+---
+title: "Quản lý trang công khai"
+description: "Kiểm soát những gì xuất hiện trên trang công khai Trend Gì: duyệt chủ đề chờ, ghim hoặc ẩn chủ đề, xem trước, xử lý góp ý người đọc, theo dõi lượt truy cập và quy tắc xuất bản."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang **Trang công khai** trong console điều khiển toàn bộ nội dung hiển thị trên [Trend Gì](https://trendgi.io.vn) (API `/api/public/v1`). Chỉ chủ đề **từng thành trend** mới đủ điều kiện lên trang công khai: trend đang mở vào bảng xếp hạng, trend đã kết thúc nằm ở mục lưu trữ/khám phá.
+
+## Sáu tab quản trị
+
+### 1. Chờ duyệt (`Pending review`)
+
+Chứa các chủ đề đang chờ quản trị viên quyết định trước khi lên trang công khai:
+
+- Mọi chủ đề lĩnh vực **Drama** luôn phải chờ duyệt (quy tắc cố định, không tắt được).
+- Chủ đề có trend mở mức rủi ro **CAO (`HIGH`)** nếu quy tắc xuất bản đang chọn *Đưa vào hàng chờ duyệt*.
+
+Bấm một dòng để xem khung **Xem trước trên trang công khai** bên phải, rồi chọn **Duyệt (Approve)** để đăng hoặc **Ẩn (Hide)** (bắt buộc nhập lý do — lý do chỉ lưu nội bộ trong lịch sử, không hiện ra ngoài).
+
+### 2. Đang hiển thị (`On the site`)
+
+Liệt kê đúng thứ tự người đọc đang thấy trên bảng xếp hạng công khai, kèm thay đổi thứ hạng (`Mới`, `↑`, `↓`, `=`) so với lần đánh giá trước và chế độ đăng (*Tự động* hay *Đã duyệt*).
+
+Quản trị viên có thể:
+
+- **Ghim (Pin) / Bỏ ghim (Unpin)**: chủ đề được ghim luôn đứng trên đầu bảng xếp hạng cho tới khi bỏ ghim.
+- **Ẩn (Hide)**: gỡ khỏi trang công khai ngay lập tức (nhập lý do nội bộ).
+
+<Aside type="note">
+Tên hiển thị lấy trực tiếp từ tên chủ đề và **không sửa tại trang này**. Nếu một chủ đề có tên hoặc nội dung sai, hãy **Ẩn** ở đây hoặc sang trang Chủ đề để đổi tên / phân tích lại.
+</Aside>
+
+### 3. Đã ẩn (`Hidden`)
+
+Danh sách các chủ đề quản trị viên đã chủ động ẩn khỏi trang công khai, kèm lý do và người ẩn. Bấm **Khôi phục (Restore)** để trả chủ đề về cho quy tắc xuất bản tự động quyết định lại.
+
+### 4. Góp ý (`Feedback`)
+
+Hộp thư nhận góp ý từ nút **Góp ý** trên trang công khai Trend Gì (đề xuất tính năng, báo lỗi giao diện/dữ liệu, góp ý nội dung). Quản trị viên lọc theo trạng thái và đánh dấu **Đã xử lý (Resolved)** hoặc **Lưu trữ (Archived)** sau khi xong.
+
+### 5. Lượt truy cập (`Traffic`)
+
+Hiển thị số người đang truy cập trực tuyến và biểu đồ lượt xem theo ngày/tháng của Trend Gì (đã tự động loại bot và các lượt tải lại trang F5 liên tục trong 5 phút).
+
+### 6. Quy tắc (`Rules`)
+
+Thiết lập quy tắc tự động áp dụng cho các chủ đề chưa có quyết định tay (chủ đề đã duyệt, đã ẩn hoặc đã ghim luôn giữ quyết định của quản trị viên):
+
+- **Trend rủi ro CAO**: chọn *Đăng tự động*, *Đưa vào hàng chờ duyệt* hoặc *Tự động ẩn*. (Mức rủi ro không hiển thị cho người đọc, chỉ dùng để phân luồng kiểm duyệt.)
+- **Hiện tên kênh từ ngưỡng người theo dõi**: kênh mạng xã hội dưới ngưỡng này được ẩn danh thành *tài khoản công khai*; đầu báo luôn hiện tên trang báo.
+- **Giữ chủ đề đã kết thúc trong lưu trữ công khai**: bật/tắt mục Khám phá/Lưu trữ cho các trend đã đóng.
+- Quy tắc cố định: chủ đề **Drama** luôn chờ duyệt bất kể mức rủi ro.

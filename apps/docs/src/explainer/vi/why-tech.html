@@ -1,0 +1,15 @@
+<details class="tech"><summary>Chi tiết kỹ thuật: bảng đối chiếu, nguồn số liệu</summary>
+    <div class="scroll-x"><table class="flags cmp">
+      <thead><tr><th></th><th>UMAP + HDBSCAN (cũ)</th><th>valley_carve (mới, ADR-0042)</th></tr></thead>
+      <tbody>
+        <tr><td>Không gian</td><td>UMAP nén 1024 → 5 chiều</td><td>Giữ 1024 chiều (centered) + TF-IDF</td></tr>
+        <tr><td>Nhóm là gì</td><td>Vùng mật độ cao có ≥ <code>min_cluster_size</code> bài</td><td>Cộng đồng trong đồ thị kNN, tách nhau bởi thung lũng mật độ</td></tr>
+        <tr><td>Núm chính</td><td><code>min_cluster_size</code>, <code>min_samples</code>, UMAP neighbors</td><td>Ngưỡng cohesion, conductance, độ giống nghĩa/chữ ở từng tầng</td></tr>
+        <tr><td>Tên riêng ("ECCO")</td><td>Chỉ thấy qua embedding</td><td>TF-IDF chiếm 35% trọng số cạnh</td></tr>
+        <tr><td>Bài copy nhiều trang</td><td>Không xử lý riêng</td><td>Gộp túm copy về cụm gốc</td></tr>
+        <tr><td>Ngưỡng kích thước</td><td><code>min_cluster_size</code> (prod cũ 100), ảnh hưởng cả cách ước lượng mật độ</td><td><code>min_topic_size</code> chỉ lọc cụm cuối (mặc định 18, prod 100, ADR-0048)</td></tr>
+        <tr><td>Thời gian (19.904 bài)</td><td>~89–150 s</td><td>17–28 s, &lt; 1 GB RAM</td></tr>
+      </tbody></table></div>
+    <p>Benchmark 59 run, 3 seed, bộ đã làm phẳng lưu lượng. Số của valley_carve đo khi chưa có cổng <code>min_topic_size</code> (tương đương 18). Biểu đồ "nén làm mất bao nhiêu" là kNN purity. Learjet (31 bài, bộ 34k): cách cũ 0/3 seed mở trend sạch, cách mới 3/3, coverage 0.96.</p>
+    <p>Replay <code>min_topic_size</code> trên bộ 66k (<code>experiments/lab/reports/min-topic-size</code>): ngưỡng 30 gần như không mất gì; ngưỡng 50 mất 5,5–9,1 điểm % kỳ vọng và mất trend riêng của ECCO.</p>
+  </details>

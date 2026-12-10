@@ -1,0 +1,56 @@
+---
+title: "Topics"
+description: "A topic is a story that lives across runs and keeps a fixed ID: name, kind, domain, its posts and its status."
+---
+
+A **topic** is a story the system follows across runs, for example "ECCO dissolves its Bàu Bàng factory". Unlike a cluster, which lives for one run, a topic **keeps a fixed ID**: in each run it takes in the cluster that continues it, and trends attach to that ID.
+
+| Record | Collection | Content |
+|---|---|---|
+| Topic | `topics` | Current state: name, summary, kind, domain, keywords |
+| Assignment | `topic_assignments` | Which post belongs to which topic in which run |
+| Topic observation | `topic_observations` | The topic's numbers after each run |
+| LLM analysis | `topic_analyses` | Each time the LLM reread the topic |
+
+## What a topic holds
+
+| Part | Meaning |
+|---|---|
+| Name and summary | Written in Vietnamese by the LLM. Users can set their own name (`name_override`) |
+| Kind | `EVENT` (a specific happening), `GENERAL` (evergreen, such as football or gold prices) or `NOISE` (messy). Only `EVENT` becomes a trend |
+| Domain | News, Drama, Economy and finance, Technology, Entertainment, Sports, Lifestyle and health, or Other |
+| Coherence | Whether the posts really tell one story: `COHERENT`, `MIXED`, `INCOHERENT` |
+| Keywords | Words frequent in the topic but rare in other topics |
+| Representative posts | A few posts nearest the topic centre, plus a few samples |
+| Engagement | Total views and interactions, broken down by platform |
+
+Kind and domain are rated by the LLM; users can change them (`category_override`, `domain_override`). A user's value wins. A `NOISE` topic shows no domain.
+
+## Assignments: which posts a topic has
+
+In each run, every post of a cluster linked to a topic gets a row in `topic_assignments` with the run ID, topic ID, post ID, source and publication time. Counting these rows gives the topic's posts in a run, by source or by day.
+
+Because they are written per run, you can ask "which posts did this topic have in the 14:00 run on 5 Dec", not only about now.
+
+## Observations and LLM analyses
+
+- **Topic observations** (`topic_observations`): after each run, the system scores each topic once: posts, channels, share of posts outside seed channels, whether there is enough data, whether it is rising or falling, and the trend detection result. See [Trend detection](/en/concepts/detection/).
+- **LLM analyses** (`topic_analyses`): the LLM only rereads new or heavily changed topics. Each reading adds a record; the latest is copied onto the topic (`analysis`). See [LLM analysis](/en/concepts/llm-analysis/).
+
+## Topic status
+
+| Status | When |
+|---|---|
+| `ACTIVE` | A cluster continued it in the last 24 hours |
+| `DORMANT` | No continuing cluster for 24 hours, or absorbed into a duplicate topic |
+| `ARCHIVED` | Dormant for 7 more days |
+
+A topic that a cluster continues again goes back to `ACTIVE`. The status is **display only**: cluster matching and trend detection do not use it. Topics are **never deleted**, because deleting and recreating one would give it a new ID and break its history.
+
+**Duplicate topics:** when two topics tell the same story and the old topic's latest posts have flowed into the other one, the old topic goes dormant and records `absorbed_into` (which topic, which run, what share of posts). That keeps the console from showing two identical topics.
+
+**Backtest topics** live in their own `namespace`, apart from real topics, so running a backtest does not pollute live data.
+
+## Where to see it in the console
+
+The **Trends** page lists topics and trends. A topic's detail page shows its name, summary, keywords, representative posts, a chart of posts per day and its analysis history. From there users hide the topic or change its kind, domain or name (see [Manual actions](/en/system/manual-actions/)).

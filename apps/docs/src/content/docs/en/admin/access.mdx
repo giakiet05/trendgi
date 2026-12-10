@@ -1,0 +1,31 @@
+---
+title: "Access control"
+description: "Manage Google (OIDC) emails allowed to sign in to the console, assign VIEWER or ADMIN roles, protect the bootstrap admin and handle local AUTH_MODE=off."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **System → Access** page (accessible to `ADMIN` only) controls which Google accounts may sign in to the console and what role each account holds.
+
+## Authentication modes
+
+- **Production (`AUTH_MODE=oidc`, default)**: users sign in with Google (OIDC). The server verifies that the account's email is verified by Google and present on the access list. Public trend overview pages remain open without signing in.
+- **Local (`AUTH_MODE=off`)**: sign-in is bypassed (dev admin session). Emails saved here are kept ready for when `AUTH_MODE=oidc` is enabled.
+
+## Two roles
+
+| Role | Capabilities |
+|---|---|
+| **Viewer (`VIEWER`)** | Read-only access to analytics, runs, configuration, backups and notifications; cannot trigger runs or modify settings |
+| **Admin (`ADMIN`)** | Full control: scrapers, pipeline runs, configuration, keyword proposals, public site moderation, backup/restore and this access list |
+
+## Managing allowed emails
+
+- **Bootstrap admin (`AUTH_BOOTSTRAP_ADMIN_EMAIL`)**: the email set in this environment variable is always `ADMIN` and **cannot be downgraded or removed** from the UI, preventing accidental lockout.
+- **Add an email**: enter a plain email address (normalized to lowercase), choose `Viewer` or `Admin` and select **Add**.
+- **Change role**: switch between `Viewer` and `Admin` inline in the **Allowed emails** table.
+- **Remove an email**: select **Remove** (with confirmation) to revoke access — **all active sessions for that email end immediately**. You cannot remove your own signed-in account.
+
+<Aside type="note">
+If sign-in is refused, `/login` displays the specific reason (`not_allowed`, `email_not_verified`, `expired`, `failed`). OAuth client variables are listed in [Environment variables](/en/reference/env/).
+</Aside>

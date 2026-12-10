@@ -1,0 +1,26 @@
+<div class="fig">
+    <p class="fig-cap">The system checks from top to bottom and stops at the first reason that applies. Change the situation on the left to try it.</p>
+    <div class="op-grid">
+      <div style="display:grid;gap:12px;align-content:start">
+        <div class="ctl-group"><h4>User</h4>
+          <select class="sel" id="cl-user" aria-label="User"><option value="none">Does nothing</option><option value="hide">Hides the topic</option><option value="noise">Labels it noise</option><option value="general">Labels it evergreen</option><option value="event">Labels it an event</option></select>
+        </div>
+        <div class="ctl-group"><h4>AI's view of the topic</h4>
+          <select class="sel" id="cl-scope" aria-label="AI's view of the topic"><option value="E">Specific event</option><option value="G1">Evergreen, first time</option><option value="G2">Evergreen, second time in a row</option></select>
+          <label class="chk"><input type="checkbox" id="cl-cont">The trend is an event inside an evergreen topic</label>
+        </div>
+        <div class="ctl-group"><h4>AI story check</h4>
+          <div class="ctrl"><label for="cl-poff">Probability it drifted</label><input type="range" id="cl-poff" min="0" max="100" value="30"><output id="cl-poff-o"></output></div>
+          <label class="chk"><input type="checkbox" id="cl-prev">The previous check also saw drift</label>
+        </div>
+        <div class="ctl-group"><h4>Topic and heat</h4>
+          <div class="ctrl"><label for="cl-idle">Days without new posts</label><input type="range" id="cl-idle" min="0" max="12" value="0"><output id="cl-idle-o"></output></div>
+          <select class="sel" id="cl-life" aria-label="By heat"><option value="open">By heat: trend still alive</option><option value="ENDED">By heat: fully cooled down</option><option value="DISMISSED">By heat: never took off</option></select>
+        </div>
+      </div>
+      <div style="display:grid;gap:10px;align-content:start">
+        <div class="ladder" id="cl-ladder"></div>
+        <div class="verdict-big" id="cl-verdict"></div>
+      </div>
+    </div>
+  </div>

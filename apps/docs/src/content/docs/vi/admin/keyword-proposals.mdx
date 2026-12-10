@@ -1,0 +1,51 @@
+---
+title: "Đề xuất từ khoá"
+description: "Duyệt từ khoá do LLM đề xuất từ các chủ đề sự kiện mạch lạc: duyệt tay, thay thế khi chạm trần, khôi phục từ kho lưu trữ và cấu hình tự động duyệt."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang **Thu thập → Đề xuất từ khoá** là nơi quản trị viên kiểm soát những từ khoá mới mà hệ thống đề xuất đi tìm thêm trên mạng xã hội. Không từ khoá nào được cào cho tới khi được duyệt (bằng tay hoặc qua chế độ tự động duyệt).
+
+![Trang Đề xuất từ khoá](../../../../assets/console/vi/proposals.png)
+
+## Đề xuất đến từ đâu
+
+Ở bước **Phân tích chủ đề** (`ANALYZE_TOPICS`), với các chủ đề sự kiện (`EVENT`) có độ mạch lạc cao, LLM đề xuất các cụm từ tìm kiếm ngắn để scraper tìm thêm bài ngoài danh sách kênh seed.
+
+Nếu cấu hình xử lý bật `keyword_review_mode = LLM_ASSISTED`, LLM chấm thêm **điểm chất lượng (0–100)**, gắn gợi ý *Duyệt* hoặc *Từ chối*, kèm lý do ngắn. Danh sách **Chờ duyệt** tự động xếp các đề xuất điểm cao lên đầu.
+
+Một đề xuất có nhãn **Gia hạn (Renewal)** nghĩa là từ khoá cũ đã hết hạn, nhưng chủ đề vẫn đang có đủ bài tự nhiên (từ kênh seed/RSS) nên hệ thống đề xuất bật lại.
+
+## Ba tab trên trang
+
+### 1. Đề xuất
+
+Lọc theo trạng thái **Chờ duyệt** (mặc định), **Đã duyệt**, **Đã từ chối** hoặc **Tất cả**. Với mỗi dòng chờ duyệt:
+
+- Chọn các nguồn muốn cào (Threads, TikTok, YouTube, Facebook).
+- Bấm **Duyệt**: tạo (hoặc kích hoạt lại) từ khoá `TOPIC` cho các nguồn đã chọn. Nếu chủ đề đã đạt trần số từ khoá đang hoạt động, hộp thoại **Thay thế từ khoá** sẽ hiện ra (mặc định chọn sẵn từ khoá cũ nhất) để bạn xác nhận thay.
+- Bấm **Từ chối**: đánh dấu từ chối; cụm từ đó sẽ **không được đề xuất lại** cho chủ đề này.
+
+Mỗi dòng hiển thị **TTL** và thời gian **Còn lại** trước khi tự hết hạn.
+
+<Aside type="note">
+Nếu đang chọn nguồn dữ liệu là một **chuỗi kiểm thử lịch sử (backtest)**, trang chỉ hiển thị ở chế độ **chỉ đọc** để xem hệ thống sẽ đề xuất gì. Chuyển lại nguồn *Dữ liệu thật (Live)* để duyệt.
+</Aside>
+
+### 2. Kho lưu trữ
+
+Chứa các đề xuất đã hết hạn (`EXPIRED`), kèm lý do:
+
+- **Không quyết định kịp (`TTL`)**: quá hạn chờ duyệt.
+- **Chủ đề không còn hoạt động (`TOPIC_INACTIVE`)**: chủ đề gốc không còn `ACTIVE`.
+- **Đã thay bằng phân tích mới hơn (`SUPERSEDED`)**.
+
+Đề xuất trong kho lưu trữ được giữ theo số ngày lưu trữ rồi tự xoá vĩnh viễn (đặt `0` để giữ mãi). Bấm **Khôi phục** để đưa đề xuất quay lại trạng thái **Chờ duyệt** với một chu kỳ TTL mới.
+
+### 3. Cài đặt
+
+Gồm hai khối lưu chung một phiên bản chính sách, áp dụng cho **tự động duyệt** và **bộ quét hết hạn mỗi 15 phút**:
+
+- **LLM tự động duyệt**: khi bật, sau mỗi lượt xử lý dữ liệu thật hoàn thành, server tự duyệt các đề xuất `PENDING` mà LLM gợi ý `APPROVE` và đạt điểm ≥ ngưỡng (mặc định **80/100**) cho các nguồn mặc định đã chọn. Đề xuất dưới ngưỡng vẫn giữ `PENDING` chờ người xem; đề xuất từ backtest không bao giờ tự duyệt. Mỗi lô tự duyệt gửi một thông báo gộp duy nhất.
+- **Chính sách hết hạn & lưu trữ**: chỉnh TTL đề xuất, TTL từ khoá chủ đề (mặc định 24 giờ), TTL mặc định khi tạo từ khoá người dùng, thời hạn xoá kho lưu trữ, số bài tự nhiên tối thiểu để gia hạn, phanh dừng sớm (chủ đề ngừng hoạt động / số lượt cào rỗng liên tiếp), trần từ khoá mỗi chủ đề và tổng trần toàn hệ thống, hành động khi hết hạn (**Lưu trữ** hoặc chỉ **Thông báo**), và công tắc bật/tắt bộ quét hết hạn.

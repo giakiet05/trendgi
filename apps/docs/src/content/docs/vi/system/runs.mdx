@@ -1,0 +1,57 @@
+---
+title: "Lượt chạy và nhóm"
+description: "Lượt chạy là gì, bài nào được chọn vào lượt, và vì sao nhóm chỉ sống trong một lượt."
+---
+
+**Lượt chạy** (run) là một lần hệ thống đi hết pipeline: đọc bài mới, làm sạch, chọn bài 7 ngày, gom nhóm, nối chủ đề, chấm trend. Mặc định cứ 6 giờ có một lượt. Trang [Một lượt chạy](/vi/concepts/pipeline-run/) giải thích từng bước; trang này nói lượt chạy để lại những bản ghi nào.
+
+| Bản ghi | Collection | Sống bao lâu |
+|---|---|---|
+| Lượt chạy | `pipeline_runs` | Mãi mãi, là nhật ký của hệ thống |
+| Bài trong lượt | `run_documents` | Gắn với lượt đó |
+| Nhóm | `run_clusters` | Chỉ có nghĩa trong lượt đó |
+| Bản đồ nhóm | `run_cluster_maps` | Chỉ để hiển thị |
+
+## Lượt chạy
+
+Mỗi lượt có một **loại**:
+
+| Loại | Làm gì |
+|---|---|
+| `INGEST` | Lượt thường: đọc tin Kafka mới rồi chạy đủ 12 bước |
+| `REPROCESS` | Dựng lại document theo một tiêu chí, ví dụ sau khi đổi luật làm sạch |
+| `EVALUATE` | Không đọc bài mới, chỉ chấm lại tại một mốc thời gian T. Dùng cho kiểm thử lịch sử |
+
+Và một **nguồn kích hoạt** (`trigger`): `SCHEDULED` (theo lịch), `MANUAL` (người bấm chạy) hoặc `BACKTEST` (một lượt của chuỗi kiểm thử lịch sử).
+
+Trạng thái đi theo vòng: `QUEUED` → `RUNNING` → `COMPLETED` hoặc `FAILED`. Người vận hành có thể tạm dừng (`PAUSED`), chạy tiếp hoặc huỷ (`CANCELLED`).
+
+Những thứ một lượt ghi lại để chạy lại cho cùng kết quả:
+
+- **Mốc T** (`evaluated_at`): mọi phép tính "7 ngày gần nhất", "6 giờ qua" đều tính lùi từ mốc này.
+- **Khoảng offset Kafka đã chốt** (`sealed.offsets`): lượt chỉ đọc đúng khoảng này, nên chạy lại một bước không đọc thêm tin mới.
+- **Bộ tham số xử lý** (`parameters`, `config_revision`): bản chụp cấu hình lúc lượt bắt đầu. Đổi cấu hình giữa chừng không ảnh hưởng lượt đang chạy.
+- **Các bước** (`steps`): mỗi bước có các lần thử, bộ đếm (`counts`) và lỗi nếu có. Mã lỗi tra ở [Mã lỗi lượt chạy](/vi/reference/run-errors/).
+
+## Bài trong lượt
+
+Ở bước chọn bài, mỗi document được chọn vào lượt có một dòng trong `run_documents`. Danh sách này **đóng băng cho cả lượt**: các bước sau chỉ đọc nó, không tự chọn lại. Dòng này ghi thêm:
+
+- `excluded_reason`: `off_query` nếu bài bị loại vì lạc đề so với từ khoá đã tìm ra nó.
+- `query_relevance`: điểm gần với từ khoá.
+- `cluster_label`: bài rơi vào nhóm nào; `-1` là không thuộc nhóm nào (outlier); để trống nếu bài không được đưa vào gom nhóm.
+
+## Nhóm: chỉ sống trong một lượt
+
+Bước gom nhóm chia bài thành các **nhóm** (cluster), mỗi nhóm có số thứ tự trong lượt, kích thước, từ khoá đặc trưng và vài bài đại diện gần tâm nhóm.
+
+Điều quan trọng nhất: **lượt sau gom lại từ đầu**. Nhóm số 5 của lượt này và nhóm số 5 của lượt sau chẳng liên quan gì nhau. Thứ giữ được danh tính qua thời gian là **chủ đề**: mỗi lượt, mỗi nhóm được nối vào một chủ đề cũ hoặc thành chủ đề mới. Xem [Chủ đề](/vi/system/topics/) và [Nối chủ đề](/vi/concepts/topic-matching/).
+
+## Bản đồ nhóm
+
+`run_cluster_maps` lưu vị trí 2 chiều của các bài để vẽ bản đồ nhóm trên console. Vị trí này **chỉ để nhìn**, không ảnh hưởng gì tới việc gom nhóm thật (vốn chạy trên vector 1024 chiều).
+
+## Xem trên console ở đâu
+
+- Trang **Lượt chạy**: danh sách lượt, trạng thái từng bước, bộ đếm, lỗi; tạm dừng, chạy tiếp, huỷ.
+- Trang **Bản đồ cụm** của một lượt: các nhóm vẽ trên mặt phẳng.

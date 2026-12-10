@@ -1,0 +1,46 @@
+---
+title: "Sao lưu và khôi phục"
+description: "Sao lưu định kỳ MongoDB và ảnh lên Google Drive, theo dõi dung lượng lưu trữ, dọn ảnh cũ cục bộ và khôi phục an toàn không ghi đè dữ liệu đang có."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang **Hệ thống → Sao lưu** quản lý việc sao lưu hằng ngày MongoDB và kho ảnh (MinIO/S3) lên Google Drive (bằng `rclone`), cùng công cụ đo dung lượng và khôi phục. **Kafka không được sao lưu** vì mọi sự kiện đã xử lý đều nằm trong MongoDB.
+
+`VIEWER` xem được toàn bộ trang ở chế độ chỉ đọc; chỉ `ADMIN` mới kết nối Drive, đổi lịch/cài đặt, chạy sao lưu hoặc khôi phục.
+
+## Ba tab trên trang
+
+### 1. Tổng quan (`Overview`)
+
+- **Kết nối Google Drive**: bấm **Kết nối Google Drive** để uỷ quyền OAuth (ADR-0032); các lượt sao lưu tiếp theo sẽ đẩy lên tài khoản đó. Có nút ngắt kết nối khi muốn đổi tài khoản.
+- **Lịch sao lưu**: đặt giờ chạy hằng ngày và bật/tắt lịch (tạm dừng/tiếp tục tức thời; khi tiếp tục sẽ không chạy bù khung giờ đã qua lúc tạm dừng).
+- **Lưu trữ và dọn dẹp (Retention & cleanup)**:
+  - Số bản sao lưu MongoDB giữ lại: **1–60 bản hằng ngày** và **0–52 bản hằng tuần**.
+  - **Cửa sổ giữ ảnh cục bộ (`media_hot_days`)**: 7–3.650 ngày.
+  - **Dọn ảnh cục bộ cũ**: khi bật, bước `CLEANUP_MEDIA` xoá ảnh cục bộ cũ hơn cửa sổ trên **sau khi đã xác nhận có bản sao trên Google Drive**. Ảnh của các bài đang là bằng chứng của trend mở luôn được giữ lại cục bộ.
+- **Dung lượng (`Storage`)**: biểu đồ 30 ngày gần nhất (MiB) của MongoDB, ảnh cục bộ và kho sao lưu, kèm bảng 8 collection lớn nhất của lần đo gần nhất (`MEASURE`).
+
+### 2. Lượt chạy (`Runs`)
+
+Cho phép chạy tay ngay lập tức bằng cách tick các bước mong muốn (chỉ một lượt sao lưu hoặc khôi phục được chạy tại một thời điểm):
+
+| Bước | Làm gì |
+|---|---|
+| `MEASURE` | Đo dung lượng từng collection MongoDB, bucket ảnh và kho sao lưu |
+| `BACKUP_MONGO` | Chạy `mongodump` lên kho sao lưu, kiểm tra checksum và tỉa các bản cũ vượt hạn giữ |
+| `BACKUP_MEDIA` | Đồng bộ ảnh mới lên kho sao lưu rồi kiểm tra đối chiếu |
+| `CLEANUP_MEDIA` | Xoá ảnh cục bộ quá hạn (chỉ chạy khi công tắc dọn ảnh đang bật) |
+
+Bảng **Lịch sử chạy** mở ra trang chi tiết từng lượt kèm tiến độ từng bước, bộ đếm và log.
+
+### 3. Khôi phục (`Restore`)
+
+Liệt kê các bản sao lưu đang có trên kho lưu trữ (Google Drive hoặc volume cục bộ ở môi trường dev). Khi chọn khôi phục (yêu cầu xác nhận hai bước):
+
+- `RESTORE_MONGO` chỉ **chèn các bản ghi còn thiếu**, **không bao giờ ghi đè** bản ghi đang có trong MongoDB.
+- `RESTORE_MEDIA` chỉ **chép lại ảnh còn thiếu**, giữ nguyên ảnh đang có trên máy.
+
+<Aside type="caution">
+Trước khi bật tính năng **Dọn ảnh cục bộ cũ**, hãy chạy thử một lượt khôi phục (restore drill) để chắc chắn bản sao trên Google Drive đọc lại được bình thường — sau khi dọn, kho sao lưu sẽ giữ bản sao duy nhất của các ảnh cũ đó.
+</Aside>

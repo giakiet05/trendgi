@@ -1,0 +1,74 @@
+---
+title: "Trends, waves and story"
+description: "A trend is one hot spell of a topic: its state, waves, story timeline, trend score and LLM analysis."
+---
+
+A **trend** is one **hot spell** of a topic: the moment a topic is suddenly mentioned far more than usual. A topic can heat up several times; each time is a new trend, or a new **wave** of the old trend if it heats up again soon.
+
+| Record | Collection | Content |
+|---|---|---|
+| Trend | `trends` | Current state, waves, story, latest analysis |
+| Trend observation | `trend_observations` | What the trend looked like after each run |
+| LLM analysis | `trend_analyses` | Each time the LLM rewrote the trend's brief |
+
+How a trend opens, lives and ends is explained in [Trend detection](/en/concepts/detection/), [Trend lifecycle](/en/concepts/lifecycle/) and [How trends end](/en/concepts/trend-endings/). This page covers how a trend is stored.
+
+## What a trend holds
+
+| Part | Field | Meaning |
+|---|---|---|
+| Topic | `topic_id` | The trend's topic. A topic has at most one open trend at a time |
+| Title | `title` | Written by the LLM; users can set their own (`title_override`) |
+| State | `status` | `CANDIDATE` (detected), `RISING`, `STABLE`, `FALLING`, `ENDED`, `DISMISSED`, `ARCHIVED` |
+| Heat | `share_24h` | The topic's percentage of all collected posts over the last 24 hours |
+| Normal level | `pre_trend_share` | The heat before the trend rose, frozen when it opened |
+| Marks | `dip_threshold`, `end_level` | The dip mark (below it the trend becomes Falling) and the cool-down mark (below it long enough, Ended) |
+| Evidence | `evidence_ids` | The trend's typical posts |
+| Topic at opening | `topic_at_open` | The topic's name, summary and kind when the trend opened |
+| Whole episode | `episode` | Total posts and channels, by platform, over the whole trend |
+
+**Why keep the topic at opening:** a topic's name and summary drift as new posts arrive. The trend keeps the version from when it heated up, so you know what the trend was originally about. The LLM uses this version to check whether the trend is still the same story.
+
+## Waves
+
+A falling trend (or one that ended less than 7 days ago) that heats up strongly enough does not open a new trend; it gets a new **wave**. `wave` is the current wave number; `waves` lists every wave with its start, its peak time and its peak heat. The chart on a trend page is coloured by wave.
+
+## Story timeline
+
+Each time the LLM rereads a trend, it writes new developments as short sentences. They are merged into `story_events`, oldest first, each with the day it happened (if the posts say) and the run that recorded it. A development is recorded once, so the timeline grows with the trend without repeating.
+
+## Trend score (stored internally)
+
+Each run still computes and stores a **score** (`latest_score`) for backwards compatibility, combined from five components:
+
+| Component | Measures |
+|---|---|
+| `burst` | How anomalous compared with ordinary days |
+| `velocity` | How fast it is growing |
+| `spread` | How many channels it reached |
+| `coverage` | How many platforms it appears on |
+| `engagement` | Views and interactions |
+
+The weight of each component is recorded with the score. Since v0.9.14, neither the console nor the public site uses this score for ranking — both use transparent tiered ranking instead (stage → multi-platform → posts → engagement → recency; see [Trend list](/en/user/trends/) and [ADR-0053](/en/reference/adr/)).
+
+## LLM analysis
+
+The latest analysis is on the trend (`analysis`); the history is in `trend_analyses`. Each analysis has:
+
+- Title, summary, developments and key events.
+- Public sentiment (positive, neutral, negative) and a risk level.
+- **Still on story** (`on_story`): `ON_STORY`, `DRIFTED` or `ABSORBED`. A certain drift closes the trend.
+- Guidance for two kinds of readers: marketers and social media managers.
+
+A trend page also shows up to 10 anonymized top comments from its evidence posts (`top_comments`).
+
+## Trend observations
+
+After each run, `trend_observations` records one row per trend: state, wave, heat, posts by source, reasons (`reasons`, look them up in [State and reason codes](/en/reference/codes/)) and the score at that time. The trend's development chart is drawn from these rows.
+
+## Human traces
+
+- `dismissed_by: "USER"` and `dismissal`: a user dismissed the trend, with the reason and the state before dismissal. The system never overwrites a trend a user dismissed.
+- `label`: a quality label (`CONFIRMED` or `FALSE_ALARM`), used only to measure accuracy; it does not change the trend's state.
+
+See [Manual actions](/en/system/manual-actions/).

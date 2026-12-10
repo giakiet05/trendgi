@@ -1,0 +1,14 @@
+<details class="tech"><summary>Technical details: the 12 real steps, 3 run types</summary>
+    <p>The Go server orchestrates the run and hands each step (job) to the Processor (Python + Spark). Each step reads and writes MongoDB, so rerunning a step creates no duplicate data. Click a step to see what it does.</p>
+    <div class="fig">
+      <div class="lane"><div class="lane-title">Stage 1 · Preprocessing: bring posts in and clean them</div><div class="steps" id="lane-pre"></div></div>
+      <div class="lane"><div class="lane-title">Stage 2 · Processing: from posts to topics and trends</div><div class="steps" id="lane-proc"></div></div>
+      <div class="step-detail" id="step-detail" aria-live="polite"></div>
+    </div>
+    <div class="kinds">
+      <div><b>INGEST</b><br>Normal run: read new Kafka offsets, then run all 12 steps.</div>
+      <div><b>REPROCESS</b><br>Rebuild documents for one criterion (for example after a cleaning-rule change), skipping the observation step.</div>
+      <div><b>EVALUATE</b><br>Reads no new posts, only rescores at a time T. Used for backtests. The funnel in the previous section is an EVALUATE run with valley_carve.</div>
+    </div>
+    <p>The funnel's run did not apply the source cap yet (the counter <code>documents_capped_*</code> did not exist). On prod on 5 Dec, the 50% cap cut about 2.6 thousand more news posts at the SELECT step.</p>
+  </details>

@@ -1,0 +1,40 @@
+---
+title: "Glossary"
+description: "Short definitions of the words used in TrendGi: items, clusters, topics, trends, runs and more, with links to the full explanations."
+---
+
+Short definitions of the words you meet in the console and in these docs, in alphabetical order. Follow "More" to the full explanation.
+
+- **24-hour share**: Percentage of the last 24 hours of posts that belong to the topic. The trend lifecycle runs on this figure. [More](/en/concepts/lifecycle/)
+- **Backtest**: Replaying the pipeline over old data, step by step through time, to try new parameters or algorithms. [More](/en/admin/backtests/)
+- **Baseline**: The topic's normal level at the same hour on previous days, used for comparison. [More](/en/concepts/detection/)
+- **Cluster**: A set of posts grouped together in one run. It only exists within that run. [More](/en/concepts/clustering/)
+- **Cluster window**: The time span (7 days by default) of posts each run clusters. [More](/en/concepts/selection/)
+- **Console**: TrendGi's admin interface, for analysis and for controlling scrapers, the pipeline and the system. [More](/en/user/tour/)
+- **Crawl run**: One pass of a scraper over its targets (seed channels, keywords), pushing posts into Kafka. [More](/en/system/collection/)
+- **Document**: The cleaned text of a post (title, body, transcript, text in images…), which is what gets embedded and clustered. [More](/en/system/items/)
+- **Domain**: Content area of a topic: Current affairs, Drama, Economy & finance, Technology, Entertainment, Sports, Life & health, Other. [More](/en/system/topics/)
+- **Embedding**: A list of numbers representing what a document means; two posts about the same story have nearby vectors. [More](/en/concepts/embedding/)
+- **EVENT, GENERAL, NOISE**: Topic category set by the LLM: a specific event, a long-running general subject, or junk. [More](/en/concepts/llm-analysis/)
+- **Ground truth**: A set of posts labelled with events, used as an answer key to score clustering and trend detection. [More](/en/concepts/evaluation/)
+- **Item**: One original post on one platform: a TikTok video, a Threads post, a news article. The same post crawled many times is still one item. [More](/en/system/items/)
+- **Keyword**: A phrase typed into a platform's search box to find new posts. Added by a person or generated from a topic. [More](/en/system/collection/)
+- **Keyword proposal**: A keyword the system suggests from a rising topic, waiting for an admin (or the LLM) to approve it before crawling. [More](/en/system/collection/)
+- **Manual action**: An admin hiding a topic, changing its category, dismissing a trend, labelling… Every action is recorded. [More](/en/system/manual-actions/)
+- **Namespace**: A separate data area for a backtest series, so it never mixes with live data. [More](/en/admin/backtests/)
+- **Observation**: One sighting of a post, with its views and interactions at that moment. [More](/en/system/items/)
+- **Off-query**: A post found through a keyword whose content is unrelated to it; dropped before clustering. [More](/en/concepts/embedding/)
+- **on_story**: Whether the topic still tells the story the trend opened with, or has drifted; on drift the trend ends. [More](/en/concepts/trend-endings/)
+- **Outlier**: A post that belongs to no cluster in the run (`cluster_label = -1`). [More](/en/concepts/clustering/)
+- **Public site (Trend Gì)**: The website where anyone can see published trends, at trendgi.io.vn. [More](/en/user/public-site/)
+- **Run**: One processing pipeline run: ingest, select, embed, cluster, match topics, detect trends, analyse. [More](/en/concepts/pipeline-run/)
+- **Seed channel**: A channel, page or group crawled directly on schedule. [More](/en/system/collection/)
+- **Source**: A platform data is collected from: Threads, TikTok, YouTube, Facebook, news. [More](/en/system/collection/)
+- **Step, attempt**: A run has several steps; each step may take several attempts when one fails. [More](/en/system/runs/)
+- **Topic**: A story tracked across runs. Each run, new clusters are joined to old topics when they share enough posts. [More](/en/system/topics/)
+- **Topic matching**: The step deciding which old topic each of this run's clusters continues, or whether it is new. [More](/en/concepts/topic-matching/)
+- **Trend**: A topic that is suddenly discussed much more than its normal level. [More](/en/system/trends/)
+- **Trend status**: `CANDIDATE` (just detected), `RISING`, `STABLE` (holding its peak), `FALLING`, `ENDED`, `DISMISSED`. [More](/en/concepts/lifecycle/)
+- **valley_carve**: The current clustering method: build a post graph, split it into coarse communities, then carve small events out at "density valleys". [More](/en/concepts/clustering/)
+- **Wave**: One burst of a topic. A trend can have several waves when the topic heats up again. [More](/en/system/trends/)
+- **z-score**: How many typical deviations above its baseline a topic is. Above the z threshold a trend may open. [More](/en/concepts/detection/)

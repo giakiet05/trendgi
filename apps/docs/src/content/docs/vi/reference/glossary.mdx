@@ -1,0 +1,40 @@
+---
+title: "Thuật ngữ"
+description: "Giải nghĩa ngắn các từ dùng trong TrendGi: bài, nhóm, chủ đề, trend, lượt chạy và các khái niệm khác, kèm liên kết tới trang giải thích."
+---
+
+Giải nghĩa ngắn các từ hay gặp trong console và tài liệu này, xếp theo bảng chữ cái. Bấm "Xem thêm" để tới trang giải thích đầy đủ.
+
+- **Bài (item)**: Một bài đăng gốc trên một nền tảng: một video TikTok, một bài Threads, một bài báo. Cùng bài cào lại nhiều lần vẫn là một item. [Xem thêm](/vi/system/items/)
+- **Bước, lần thử**: Một lượt gồm nhiều bước; mỗi bước có thể chạy nhiều lần thử nếu lần trước lỗi. [Xem thêm](/vi/system/runs/)
+- **Chủ đề (topic)**: Một câu chuyện được theo dõi qua nhiều lượt. Mỗi lượt, nhóm mới được nối vào chủ đề cũ nếu đủ bài chung. [Xem thêm](/vi/system/topics/)
+- **Console**: Giao diện quản trị của TrendGi, nơi xem phân tích và điều khiển scraper, pipeline, hệ thống. [Xem thêm](/vi/user/tour/)
+- **Cửa sổ gom nhóm**: Khoảng thời gian (mặc định 7 ngày) mà mỗi lượt lấy bài để gom. [Xem thêm](/vi/concepts/selection/)
+- **Document**: Phần chữ của bài sau khi làm sạch (tiêu đề, nội dung, phụ đề, chữ trong ảnh…), là thứ được embed và gom nhóm. [Xem thêm](/vi/system/items/)
+- **Đề xuất từ khoá**: Từ khoá hệ thống gợi ý từ một chủ đề đang lên, chờ quản trị viên (hoặc LLM) duyệt trước khi cào. [Xem thêm](/vi/system/collection/)
+- **EVENT, GENERAL, NOISE**: Loại chủ đề do LLM chấm: sự kiện cụ thể, đề tài chung chung kéo dài, hoặc rác. [Xem thêm](/vi/concepts/llm-analysis/)
+- **Kênh seed**: Một kênh, trang hoặc nhóm được cào trực tiếp theo lịch. [Xem thêm](/vi/system/collection/)
+- **Kiểm thử lịch sử (backtest)**: Chạy lại pipeline trên dữ liệu cũ, theo từng mốc thời gian, để thử tham số hoặc thuật toán mới. [Xem thêm](/vi/admin/backtests/)
+- **Lạc đề (off-query)**: Bài tìm được qua từ khoá nhưng nội dung không liên quan tới từ khoá đó; bị loại trước khi gom. [Xem thêm](/vi/concepts/embedding/)
+- **Lĩnh vực (domain)**: Nhóm nội dung của chủ đề: Thời sự, Drama, Kinh tế – Tài chính, Công nghệ, Giải trí, Thể thao, Đời sống – Sức khoẻ, Khác. [Xem thêm](/vi/system/topics/)
+- **Lượt cào**: Một lần scraper đi qua các mục tiêu (kênh seed, từ khoá) và đẩy bài vào Kafka. [Xem thêm](/vi/system/collection/)
+- **Lượt chạy (run)**: Một lần chạy pipeline xử lý: nhận bài, chọn, embed, gom nhóm, nối chủ đề, phát hiện trend, phân tích. [Xem thêm](/vi/concepts/pipeline-run/)
+- **Mức nền (baseline)**: Mức bình thường của chủ đề ở cùng khung giờ trong các ngày trước, để so sánh. [Xem thêm](/vi/concepts/detection/)
+- **Namespace**: Vùng dữ liệu tách riêng của một chuỗi kiểm thử lịch sử, để không lẫn với dữ liệu thật. [Xem thêm](/vi/admin/backtests/)
+- **Nguồn (source)**: Nền tảng cào dữ liệu: Threads, TikTok, YouTube, Facebook, báo. [Xem thêm](/vi/system/collection/)
+- **Nhóm (cluster)**: Tập bài được gom lại với nhau trong một lượt. Chỉ tồn tại trong lượt đó. [Xem thêm](/vi/concepts/clustering/)
+- **Nối chủ đề (matching)**: Bước quyết định nhóm của lượt này là chủ đề cũ nào, hay là chủ đề mới. [Xem thêm](/vi/concepts/topic-matching/)
+- **on_story**: Chủ đề còn nói đúng câu chuyện lúc trend mở hay đã trôi sang chuyện khác; trôi thì trend kết thúc. [Xem thêm](/vi/concepts/trend-endings/)
+- **Đợt bùng (wave)**: Một lần chủ đề bùng lên. Một trend có thể có nhiều đợt nếu chủ đề nóng lại. [Xem thêm](/vi/system/trends/)
+- **Outlier**: Bài không thuộc nhóm nào trong lượt (`cluster_label = -1`). [Xem thêm](/vi/concepts/clustering/)
+- **Quan sát (observation)**: Một lần thấy lại bài, kèm lượt xem và tương tác ở thời điểm đó. [Xem thêm](/vi/system/items/)
+- **Tập nhãn chuẩn (ground truth)**: Bộ bài đã gắn nhãn sự kiện, dùng làm đáp án để chấm chất lượng gom nhóm và phát hiện trend. [Xem thêm](/vi/concepts/evaluation/)
+- **Thao tác tay**: Việc quản trị viên ẩn chủ đề, đổi loại, loại trend, gắn nhãn… Mọi thao tác đều được ghi lại. [Xem thêm](/vi/system/manual-actions/)
+- **Trang công khai (Trend Gì)**: Trang web cho mọi người xem các trend đã được phép đăng, tại trendgi.io.vn. [Xem thêm](/vi/user/public-site/)
+- **Trạng thái trend**: `CANDIDATE` (mới phát hiện), `RISING` (đang lên), `STABLE` (giữ đỉnh), `FALLING` (đang giảm), `ENDED` (đã hết), `DISMISSED` (bị loại). [Xem thêm](/vi/concepts/lifecycle/)
+- **Trend**: Một chủ đề đột nhiên được nói nhiều hơn hẳn mức bình thường của nó. [Xem thêm](/vi/system/trends/)
+- **Từ khoá**: Cụm từ gõ vào ô tìm kiếm của nền tảng để tìm bài mới. Có thể do người thêm hoặc sinh từ chủ đề. [Xem thêm](/vi/system/collection/)
+- **Tỷ lệ 24 giờ (share)**: Phần trăm bài trong 24 giờ qua thuộc chủ đề. Vòng đời trend dựa trên con số này. [Xem thêm](/vi/concepts/lifecycle/)
+- **valley_carve**: Cách gom nhóm hiện tại: dựng đồ thị bài, tách thành cộng đồng thô rồi khoét các vụ việc nhỏ ở chỗ "thung lũng mật độ". [Xem thêm](/vi/concepts/clustering/)
+- **Vector (embedding)**: Dãy số biểu diễn nghĩa của một document; hai bài nói cùng chuyện có vector gần nhau. [Xem thêm](/vi/concepts/embedding/)
+- **z-score**: Chủ đề đang cao hơn mức nền bao nhiêu lần độ lệch thường gặp. Vượt ngưỡng z thì có thể mở trend. [Xem thêm](/vi/concepts/detection/)

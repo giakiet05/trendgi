@@ -1,0 +1,32 @@
+---
+title: What is TrendGi
+description: What TrendGi does, who it is for, and where its data comes from.
+---
+
+TrendGi answers one question: **what have Vietnamese people been talking about online in the past few days, and which stories are heating up unusually fast?**
+
+To answer it, the system repeats four jobs every few hours:
+
+1. **Collect** posts from five sources: Threads, TikTok, YouTube, Facebook and news sites (through RSS).
+2. **Group** posts about the same story into a **topic**, for example "ECCO dissolves its Bàu Bàng factory".
+3. **Compare** each topic's volume with its normal level. A topic that jumps unusually high opens a **trend**.
+4. **Follow** that trend run after run: rising, at its peak, falling, ended, or flaring up again.
+
+A topic is not automatically a trend. Football and gold prices are always being discussed, so they are evergreen topics and never become trends. A specific event that suddenly gets mentioned across many channels is a trend.
+
+## What TrendGi is made of
+
+| Part | For | Used to |
+|---|---|---|
+| **Admin console** | Internal users and administrators | Browse trends, topics and source posts; control scrapers and the pipeline; tune the configuration |
+| **Trend Gì public site** | Everyone | Read the hottest topics at trendgi.io.vn, no sign-in needed |
+| **Processing system** | Runs in the background | Scrapers, Kafka queue, Processor, Go server, MongoDB |
+
+## Every decision can be traced
+
+TrendGi keeps the reason behind each decision. Why a trend opened, changed state or ended is recorded as a code (for example `STORY_DRIFTED`). Look codes up in the [code table](/en/reference/codes/). The evidence posts of every topic can always be opened.
+
+## Read next
+
+- New to the terms: [Core concepts in 5 minutes](/en/start/core-concepts/)
+- Not sure where to start: [Where to start reading](/en/start/reading-paths/)

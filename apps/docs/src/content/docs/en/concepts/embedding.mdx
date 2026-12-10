@@ -1,0 +1,18 @@
+---
+title: "Embeddings and off-topic filter"
+description: "Text becomes a 1024-number vector, the mean-subtraction trick, and how keyword-search posts that are off-topic get dropped."
+---
+
+import Figure from '../../../../components/Figure.astro';
+
+After selection, each post becomes a list of numbers so the machine can compare meaning. Posts found by keyword whose content has nothing to do with it are dropped here.
+
+## Text into vectors, and dropping off-topic posts
+
+<Figure name="vector-offquery" />
+
+## The mean-subtraction trick
+
+<Figure name="centering-note" />
+
+An interactive figure for this trick is on the [Clustering](/en/concepts/clustering/#why-subtract-the-mean-before-comparing) page. The parameters of the embed and filter steps are in the technical details of the [Selection and source cap](/en/concepts/selection/) page.

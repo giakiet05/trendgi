@@ -1,0 +1,43 @@
+---
+title: "Processing configuration"
+description: "Edit pipeline parameters in the console: 8 parameter groups, revision checking, sticky save bar, change history and per-run overrides."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **Processing → Configuration** page exposes every tunable parameter of the pipeline. For the complete key-by-key reference and valid ranges, see [Processing configuration parameters](/en/reference/processing-config/).
+
+## How configuration is stored
+
+- On first startup, `Revision 1` is seeded from the `PROCESSING_*` variables in `deploy/compose.yaml`. From then on, configuration lives in MongoDB (`processing_config`), so edits take effect without changing environment variables or restarting services.
+- Every new run **snapshots** the active configuration when created. Runs already created or running keep the values they started with.
+- LLM provider settings stay in the processor environment (see [Environment variables](/en/reference/env/)), not on this page.
+
+## Eight parameter groups
+
+The form is organized in pipeline order:
+
+1. **LLM analysis**: choose `full` (topics and trends), `topics_only`, or `none`.
+2. **Data selection**: active sources, discovery scope (`all` or `seed_only`) and per-source share cap (`source_max_share`).
+3. **Keyword proposals**: `MANUAL` or `LLM_ASSISTED` review. TTL, caps and auto-approve live on the [Keyword proposals](/en/admin/keyword-proposals/) page.
+4. **Embedding**: encoder profile and text compose recipe (`compose_recipe`). Vectors for each profile remain cached, so switching back costs nothing.
+5. **Clustering**: choose `valley_carve` or `hdbscan`. Only fields belonging to the chosen method are displayed; the other method's saved values are preserved untouched. For `valley_carve`, subgroups (graph, TF-IDF, coarse stage, carving, gates, fragments) expand and collapse individually.
+6. **Topic matching**: shared-item thresholds, split joining and the merge guard.
+7. **Trend detection**: seasonal z-score, volume/channel gates, sustained-event path and single-source dominance gates.
+8. **Trend lifecycle**: rise/dip/end ratios, revival window, EMA smoothing and stability guards.
+
+## Saving revisions and history
+
+As soon as any field changes, a sticky **Unsaved changes** bar appears at the bottom of the window listing the edited fields with three actions:
+
+- **Add note**: optional reason (up to 500 characters) stored with the revision.
+- **Discard**: reverts all unsaved edits back to the current revision.
+- **Save as revision N+1**: submits only the changed keys. The server checks the current revision number so concurrent edits elsewhere are never silently overwritten.
+
+Navigating away with unsaved edits prompts for confirmation.
+
+The **History** panel at the bottom lists every saved revision (newest first) with `before → after` values and notes. To roll back to an older setting, read the prior values from the history table and save them as a new revision — history is append-only.
+
+<Aside type="tip">
+To test parameter changes on a **single run** (`REPROCESS`, `EVALUATE`) or a **backtest series** without altering live settings, use the **Parameter overrides** section inside the run or series creation dialog.
+</Aside>

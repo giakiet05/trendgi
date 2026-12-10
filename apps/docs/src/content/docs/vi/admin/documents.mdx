@@ -1,0 +1,36 @@
+---
+title: "Bài đã làm sạch"
+description: "Tra cứu document sau tiền xử lý: lọc theo chữ, nguồn, cờ và phiên bản; kiểm tra từng phần văn bản, nguồn gốc observation và lý do một bài bị loại khỏi lượt chạy."
+---
+
+Trang **Xử lý → Bài đã làm sạch** (hoặc bấm **Duyệt bài đã làm sạch** từ trang Lượt chạy) cho phép tra cứu `item_documents` — phần văn bản đã chuẩn hoá dùng làm đầu vào cho bước embed và gom nhóm. Bản ghi thô (`item_observations`) luôn được giữ nguyên.
+
+## Tìm kiếm và lọc
+
+Danh sách hỗ trợ lọc kết hợp theo:
+
+- **Tìm văn bản**: tìm từ khoá nằm trong `analysis_text`.
+- **Nguồn**: Threads, TikTok, YouTube, News, Facebook.
+- **Cờ (Flag)**: *Chữ rỗng* (`empty_text`) hoặc *Chữ ngắn* (`short_text`).
+- **Phiên bản**: mặc định lọc theo phiên bản tiền xử lý hiện tại để không liệt kê trùng các bản cũ; nếu mở từ nút *Bài viết được tạo bởi lượt này* trong chi tiết lượt chạy, bộ lọc `run_id` sẽ hiện đúng các bài do lượt đó dựng.
+
+## Trang chi tiết một document
+
+![Trang chi tiết một bài đã làm sạch](../../../../assets/console/vi/document.png)
+
+Bấm vào một dòng để xem toàn bộ nguồn gốc của bài:
+
+- **Bốn thẻ đầu trang**: nguồn & loại nội dung, số ký tự & phiên bản tiền xử lý, cờ, và tổng số lần quan sát bài này.
+- **Văn bản phân tích**: chuỗi văn bản ghép theo công thức mặc định (`v3`: tiêu đề → nội dung → phụ đề/transcript → chữ trong ảnh OCR → hashtag) và thông tin lượt dựng (`built_by_run_id`, ngày đăng, ngày cào).
+- **Các phần nội dung (`parts`)**: từng phần đã làm sạch nhưng chưa cắt độ dài; công thức ghép chữ (`compose_recipe`, ADR-0035) chọn ghép phần nào và cắt ở độ dài bao nhiêu khi chạy.
+- **Nguồn gốc văn bản**: đối chiếu từng phần với bản ghi thô (`observation_id`) mà nó lấy ra. Nếu lần cào mới nhất lỗi lấy transcript, hệ thống có thể mượn transcript từ một observation cũ hơn và ghi rõ tại đây; phần bị cắt bớt theo ngân sách ký tự cũng được chú thích.
+- **Bài viết gốc (`content_items`)** và **Lịch sử quan sát**: định danh cố định, link bài gốc, và tối đa 50 lần cào gần nhất (kèm lượt xem, thích, bình luận, chia sẻ, trạng thái transcript, cách phát hiện qua seed hay từ khoá, và toạ độ Kafka `topic:partition:offset`).
+
+## Vì sao một bài không xuất hiện trong cụm hoặc chủ đề
+
+Cờ `empty_text` và `short_text` **không bao giờ xoá document khỏi cơ sở dữ liệu**, nhưng ở bước **Chọn bài** (`SELECT_DOCUMENTS`) và **Lọc lạc đề** (`FILTER_OFF_QUERY`), bài vẫn có thể bị loại khỏi lượt chạy đó vì:
+
+- Văn bản rỗng (`empty_text`) hoặc quá ngắn (`short_text`) — không đưa đi embed.
+- Bài cũ hơn `max_item_age_hours` hoặc ngoài `cluster_window_hours`.
+- Nguồn bị cắt bớt theo trần tỷ lệ nguồn (`source_max_share`).
+- Bài tìm theo từ khoá nhưng độ tương đồng vector với từ khoá quá thấp (`off_query`). Bài từ kênh seed không bao giờ bị loại vì lý do này.

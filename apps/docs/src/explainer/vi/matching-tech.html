@@ -1,0 +1,3 @@
+<details class="tech"><summary>Chi tiết kỹ thuật</summary>
+    <p><code>MATCH_TOPICS</code>. Luật nền: <code>overlap = bài chung / kích thước cụm ≥ 0.2</code> và phần của topic ≥ <code>min_topic_share = 0.25</code>. Các cặp xếp theo số bài chung, mỗi cụm và topic chỉ dùng một lần. Tách mơ hồ dùng anchor (3 representative cũ). Guard gộp nhầm: mỗi topic ≥ 30 bài và ≥ 30% cụm; mẩu thừa &lt; 15 bài thành outlier. Nhập thêm: ≥ 0.5 bài từ topic, centered cos ≥ 0.55, lex cos ≥ 0.30. Hấp thụ: ≥ 60% bài cuối, centered cos ≥ 0.93 → <code>DORMANT</code> + <code>absorbed_into</code>. Cụm không nối được thành topic mới, ID sinh theo (run, nhãn cụm) nên chạy lại vẫn ra cùng ID.</p>
+  </details>

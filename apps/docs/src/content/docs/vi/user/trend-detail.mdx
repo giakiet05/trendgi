@@ -1,0 +1,81 @@
+---
+title: "Đọc một trend"
+description: "Từng phần của trang chi tiết trend: hiện tại, diễn biến, đánh giá, độ bất thường, dòng thời gian vòng đời, phân bổ nguồn, phân tích LLM, độ lan tỏa, các đợt bùng và bài bằng chứng."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang chi tiết trend trả lời ba câu: *chuyện gì đang xảy ra, nó nóng tới mức nào, và có đáng tin không?* Mở bằng cách bấm tên một trend ở bất kỳ danh sách nào.
+
+![Đầu trang chi tiết trend](../../../../assets/console/vi/trend-detail.png)
+
+## Đầu trang
+
+- **Tên trend** và dòng thời gian: lúc mở, lần phân tích gần nhất, lần quan sát gần nhất.
+- Huy hiệu bên phải: **trạng thái**, **lĩnh vực**, và **Làn sóng N** nếu chủ đề đã nóng lại.
+- Ô **Chủ đề**: chủ đề mà trend thuộc về, kèm loại (Sự kiện, Chủ đề chung, Nhiễu). Bấm để mở [chủ đề](/vi/user/topics/).
+
+Tên trend giữ câu chuyện lúc trend mở. Chủ đề có thể đổi tên khi câu chuyện phát triển, nhưng trend không bị "trôi" theo ([ADR-0027](/vi/reference/adr/)).
+
+## Hiện tại và Diễn biến
+
+- **Hiện tại**: tóm tắt mới nhất của LLM về trend.
+- **Diễn biến**: các mốc chính của câu chuyện, gộp từ mọi lần phân tích, đã bỏ trùng và xếp theo thời gian.
+
+## Đánh giá
+
+Khu vực thao tác dành cho quản trị viên: đổi tên, phân tích lại, gắn nhãn **Xác nhận** hoặc **Báo động giả**, và **Bỏ qua** trend. Chi tiết ở [Ẩn, loại và chấm nhãn](/vi/user/marking/).
+
+## Bốn con số
+
+| Con số | Ý nghĩa |
+|---|---|
+| **Mức độ bất thường** | z-score: chủ đề đang cao hơn mức bình thường bao nhiêu |
+| **Bài viết trong 6 giờ qua** | Kèm mức thường lệ ở cùng khung giờ những ngày trước, để so |
+| **Độ lan toả** | Số kênh độc lập đang đăng về chuyện này |
+| **Mức độ rủi ro** | Thấp, Trung bình hoặc Cao, do LLM đánh giá |
+
+Cách tính mức thường lệ và z ở [Phát hiện trend](/vi/concepts/detection/).
+
+## Dòng thời gian vòng đời
+
+Đường chính là **tỷ trọng** của chủ đề trong tổng số bài 24 giờ, tính theo phần trăm. Đường màu xám là mức trước khi trend mở. Các chấm đánh dấu lúc trend đổi trạng thái, kèm lý do (ví dụ *Đã vượt ngưỡng phát hiện*).
+
+Bên dưới là biểu đồ **độ bất thường theo từng cửa sổ**: z của mỗi khung giờ. Khoảng trống là khung chưa đủ lịch sử để so.
+
+## Phân bổ nguồn và lượt tương tác
+
+- **Phân bổ nguồn**: số bài của mỗi nền tảng trong cửa sổ gần nhất.
+- **Lượt tương tác**: tổng thích, bình luận, chia sẻ và lượt xem trong đợt trend, theo nền tảng. *Chưa đo* là chưa có lượt đánh giá nào ghi số này.
+
+Dữ liệu chỉ gồm các kênh và từ khoá hệ thống theo dõi, không phải toàn bộ nền tảng.
+
+## Phân tích
+
+Kết quả LLM: tỷ lệ sắc thái (tích cực, trung tính, tiêu cực), xác suất từng mức rủi ro, các thực thể nổi bật (người, tổ chức, nơi chốn) và hành động đề xuất. Cách LLM làm việc ở [LLM phân tích](/vi/concepts/llm-analysis/).
+
+<Aside type="caution">
+Phân tích của LLM có thể sai. Đọc bài bằng chứng trước khi dùng kết luận cho việc quan trọng.
+</Aside>
+
+## Sàng lọc xu hướng
+
+Bảng kiểm tra lúc mới nhất: số bài 6 giờ qua so với mức thông thường cùng giờ, z, số kênh độc lập, và số bài cùng khung giờ 1–3 ngày trước. Dòng cuối giải thích bằng lời, ví dụ *Lượng bài viết vượt xa mức thường lệ vào khung giờ này trong ngày*.
+
+## Mức độ lan tỏa
+
+Câu chuyện lan ra sao: bài đầu tiên ở nền tảng nào, số bài và số kênh trong khung giờ gần nhất (bao nhiêu kênh mới), tỷ lệ bài từ kênh ngoài danh sách seed, mức tập trung vào 3 kênh lớn nhất, biểu đồ bài theo khung thời gian, tỷ lệ nền tảng và các kênh đăng nhiều nhất.
+
+Tỷ lệ bài từ kênh ngoài seed cao nghĩa là chuyện lan tự nhiên, không chỉ do vài kênh quen đăng.
+
+## Các đợt bùng phát
+
+Bảng các **làn sóng**: mỗi lần chủ đề nóng lại trong cùng trend, với lúc bắt đầu, lúc đạt đỉnh và tỷ trọng đỉnh. Dòng *hiện tại* là đợt đang diễn ra. Xem [Trend, đợt bùng và câu chuyện](/vi/system/trends/).
+
+## Bài viết bằng chứng
+
+Các bài đại diện được chọn làm bằng chứng cho trend, kèm nền tảng, giờ đăng, tác giả, lượt xem, thích, bình luận và nút **Mở bản gốc**.
+
+## Các đợt xu hướng khác của chủ đề này
+
+Nếu cùng chủ đề từng có trend khác (đã kết thúc trước đó), chúng được liệt kê ở cuối trang.

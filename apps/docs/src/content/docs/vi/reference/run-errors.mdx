@@ -1,0 +1,47 @@
+---
+title: "Mã lỗi lượt chạy"
+description: "Các mã lỗi hiện trong log lượt cào và lượt xử lý: nghĩa, nguyên nhân thường gặp và nên làm gì."
+---
+
+Khi một lượt cào hoặc một bước xử lý không xong, console ghi một **mã lỗi** viết hoa cạnh dòng log hoặc bước đó. Trang này giải thích các mã đó. Mã trạng thái và lý do khác (của trend, chủ đề, từ khoá) tra ở [Bảng mã](/vi/reference/codes/).
+
+## Lượt cào dữ liệu
+
+Các mã này hiện trong trang chi tiết lượt cào (Bộ cào dữ liệu → Lượt chạy), ở cấp cả lượt hoặc từng mục tiêu (kênh, từ khoá).
+
+| Mã | Nghĩa | Nên làm gì |
+|---|---|---|
+| `POLL_UNAVAILABLE` | Server mất dấu lượt cào, thường do scraper khởi động lại giữa chừng. Bài đã đăng trước đó vẫn nằm trong Kafka; log cho biết đã đi tới đâu | Kiểm tra scraper đã chạy lại chưa, rồi chạy lượt mới |
+| `ACCEPTANCE_UNKNOWN` | Scraper không xác nhận đã nhận lệnh, nên server không biết lượt có chạy hay không | Xem log của scraper; chạy lại nếu không thấy bài mới |
+| `CHALLENGE_REQUIRED` | Trang hiện CAPTCHA hoặc màn hình xác minh | Giải trong màn hình từ xa (noVNC) rồi chạy lại |
+| `CHALLENGE` | Trang hiện CAPTCHA hoặc màn hình xác minh cho riêng mục tiêu này | Như trên; nếu lặp lại, giảm tần suất cào |
+| `LOGIN_REQUIRED`, `AUTH_REQUIRED` | Trang đòi đăng nhập, không đọc được khi chưa đăng nhập | Bỏ mục tiêu đó, hoặc dùng chế độ có tài khoản nếu nguồn hỗ trợ |
+| `RATE_LIMITED` | Trang giới hạn tốc độ; scraper dừng mục tiêu này để tránh bị chặn | Tăng thời gian nghỉ giữa các mục tiêu, giảm số bài mỗi lượt |
+| `TARGET_TIMEOUT` | Mục tiêu chạy quá thời gian cho phép và bị dừng | Tăng thời gian chờ mỗi kênh hoặc từ khoá nếu lặp lại |
+| `POLL_TIMEOUT` | Cả lượt chạm giới hạn thời gian; các mục tiêu còn lại không được cào | Tăng thời gian chờ cả lượt, hoặc bớt mục tiêu |
+| `TARGET_UNAVAILABLE` | Trang hoặc kênh không mở được (bị xoá, để riêng tư hoặc tạm lỗi) | Nếu lặp lại nhiều ngày, tắt kênh seed đó |
+| `PUBLISH_FAILED` | Kafka không xác nhận hết bài. Bài đã xác nhận vẫn ở Kafka; phần còn lại được cào lại ở lượt sau | Kiểm tra Kafka còn chạy và còn chỗ |
+| `ITEM_LIMIT_REACHED` | Mục tiêu chạm giới hạn số bài mỗi lượt; bài mới hơn chờ lượt sau | Không phải lỗi. Tăng giới hạn nếu muốn lấy nhiều hơn |
+| `CIRCUIT_OPEN_<lý do>` | Việc lấy phụ đề (tuỳ chọn) bị tắt cho phần còn lại của lượt sau nhiều lỗi liên tiếp cùng loại; bài vẫn được cào | Không cần làm gì; nếu xảy ra thường xuyên, tắt lấy phụ đề cho nguồn đó |
+
+Tham số giới hạn và thời gian chờ nằm ở [Tham số cấu hình scraper](/vi/reference/scraper-config/).
+
+## Lượt xử lý
+
+Mỗi lượt xử lý gồm nhiều bước (chọn bài, embed, gom nhóm…), mỗi bước có một hoặc nhiều **lần thử**. Server giao từng bước cho worker của processor rồi theo dõi. Các mã dưới đây gắn vào lần thử hoặc cả lượt.
+
+| Mã | Nghĩa | Nên làm gì |
+|---|---|---|
+| `STEP_FAILED` | Code của bước ném lỗi. Thông điệp ghi tên lỗi và nội dung (cắt ngắn) | Đọc thông điệp và log processor; sửa nguyên nhân rồi bấm **Thử lại** |
+| `JOB_REJECTED` | Worker từ chối lệnh của bước (lệnh sai hoặc không hợp lệ) | Thường do server và processor lệch phiên bản; cập nhật cho khớp rồi thử lại |
+| `JOB_LOST` | Worker không còn biết job này, thường do processor khởi động lại. Không xác định được bước đã xong hay chưa | Bấm **Thử lại** |
+| `WORKER_UNAVAILABLE` | Worker bận hoặc không phản hồi quá thời gian cho phép | Kiểm tra container processor còn chạy; thử lại khi nó sẵn sàng |
+| `INVALID_SNAPSHOT` | Worker trả trạng thái không khớp với lần thử (sai lượt, sai bước) quá thời gian cho phép | Thử lại; nếu lặp lại, báo lỗi kèm mã lượt |
+| `JOB_CANCELLED` | Worker tự huỷ job dù không ai yêu cầu; lượt bị đánh dấu thất bại | Xem log processor, rồi tạo lượt mới |
+
+Hai trạng thái của lần thử cần phân biệt:
+
+- **Thất bại** (`FAILED`): biết chắc bước không xong.
+- **Không rõ** (`UNKNOWN`): không xác nhận được kết quả (ví dụ `JOB_LOST`, `WORKER_UNAVAILABLE`). Bước có thể đã chạy một phần.
+
+Với cả hai, **Thử lại** thêm một lần thử mới cho đúng bước chưa xong; các bước đã xong không chạy lại. Xem thêm [Lượt chạy](/vi/system/runs/) và [Lượt xử lý trên console](/vi/admin/processing/).

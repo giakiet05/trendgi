@@ -1,0 +1,39 @@
+---
+title: Khái niệm trong 5 phút
+description: Sáu từ cần biết trước khi đọc phần còn lại của tài liệu.
+---
+
+Cả tài liệu chỉ xoay quanh vài từ. Hiểu chúng là đọc được mọi trang khác.
+
+## Sáu từ cần biết
+
+| Từ | Nghĩa | Tên trong code |
+|---|---|---|
+| **Bài** | Một bài đăng đã được làm sạch chữ. | `document` |
+| **Lượt chạy** | Một lần hệ thống xử lý toàn bộ bài của 7 ngày gần nhất. Cứ vài giờ chạy một lượt. | `run` |
+| **Nhóm** | Các bài cùng chuyện trong **một** lượt chạy. Lượt sau gom lại từ đầu. | `cluster` (cụm) |
+| **Chủ đề** | Sống qua nhiều lượt và giữ một mã cố định. Mỗi lượt, nó "nhận" nhóm là phần tiếp của mình. | `topic` |
+| **Trend** | Một chủ đề đang được nhắc nhiều bất thường. Có vòng đời riêng. | `trend` |
+| **Outlier** | Bài không thuộc nhóm nào. Phần lớn chuyện lặt vặt nằm ở đây, đó là bình thường. | `outlier` |
+
+## Một luồng, từ đầu đến cuối
+
+1. **Lấy bài mới về**: scraper cào bài và đẩy vào hàng đợi.
+2. **Làm sạch**: bỏ hashtag rác, đọc chữ trong ảnh, loại bài bot hoặc quá ngắn.
+3. **Chọn bài 7 ngày**: không để báo chí át mạng xã hội, bỏ bài lạc đề.
+4. **Gom thành nhóm**: bài cùng chuyện vào chung một nhóm.
+5. **Nối với chủ đề cũ**: nhóm hôm nay là phần tiếp của chủ đề nào hôm trước.
+6. **LLM đặt tên**: đặt tên tiếng Việt, phân biệt vụ việc với chủ đề thường trực.
+7. **Xem có nóng không**: chủ đề tăng bài bất thường thì mở trend; không thì vẫn chỉ là chủ đề.
+
+Muốn biết hệ thống thật sự lưu những gì cho mỗi khái niệm (bài gốc, lần quan sát, bản chụp, đợt bùng...), đọc [Bản đồ thực thể](/vi/system/entity-map/).
+
+Mỗi bước có một trang giải thích riêng trong phần [Cách hệ thống hoạt động](/vi/concepts/pipeline-run/).
+
+## Ví dụ xuyên suốt
+
+Tài liệu dùng đi dùng lại một vụ có thật: **ECCO giải thể nhà máy Bàu Bàng** (02/11). Bài đầu tiên là một video TikTok. Qua vài lượt chạy, các bài ECCO được gom thành một nhóm riêng, nối thành một chủ đề, và mở trend khoảng 16 giờ sau bài đầu tiên.
+
+## Trạng thái của một trend
+
+Trend đi qua các trạng thái: **Mới phát hiện → Đang lên ⇄ Đứng ở đỉnh → Đang hạ → Đã hết**, và có thể **bùng lại** trong 7 ngày. Nếu mới phát hiện mà không cất cánh thì trend **bị loại**. Câu chuyện đầy đủ ở [Vòng đời trend](/vi/concepts/lifecycle/).

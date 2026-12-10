@@ -1,0 +1,45 @@
+---
+title: "Kafka input and offset reset"
+description: "Monitor pending raw events on Kafka raw-* topics, inspect stored data counts and safely reset the Kafka read point with a per-partition preview."
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+The **Processing → Kafka input** page shows raw events queued from the 5 scrapers before ingestion into MongoDB, together with the tool to reset where the next `INGEST` run starts reading.
+
+![Kafka input page](../../../../assets/console/en/kafka.png)
+
+## Stored data flow and Kafka backlog
+
+The top strip summarizes what is already stored in MongoDB: **Raw observations** (`item_observations`) → **Content items** (`content_items`, deduplicated by source + external ID) → **Analysis documents** (`item_documents` at the latest preprocessing version, with empty-text and short-text counts).
+
+Below sits **Kafka backlog**:
+
+- The pipeline **does not use a Kafka consumer group**; instead it records end offsets per completed `INGEST` run and compares them against current Kafka watermarks.
+- Bars show pending events per `raw-<source>` topic.
+- Expand **Kafka offsets** for the per-partition table: `Next offset`, `Latest offset`, `Pending`, and `Expired` (events removed by Kafka retention before any run ingested them — unrecoverable).
+
+## Resetting the Kafka read point
+
+The **Kafka read point** panel lists past resets and offers **Reset read point** (disabled while an `INGEST` run is active).
+
+Three targets are available:
+
+| Target | Effect on the next `INGEST` run |
+|---|---|
+| **From a time** | Starts from when events **entered Kafka** (close to crawl time, not post publication time) |
+| **From the beginning** (`earliest`) | Re-reads from the earliest offset still retained in Kafka |
+| **Latest** (`latest`) | Skips the current backlog and reads only future events |
+
+<Steps>
+
+1. Select **Reset read point**, choose a target and enter an optional **Reason**.
+2. Select **Preview**: the server computes the exact per-partition change (`Now` → `After`), stating how many events will be **read again** or **skipped**.
+3. Verify the preview table, then select **Confirm reset**.
+
+</Steps>
+
+<Aside type="caution">
+- **Moving backwards (re-reading)** is **safe**: old runs are never modified, and Kafka coordinates `(topic, partition, offset)` are unique so already-stored events are never duplicated.
+- **Skipping to `latest`** permanently **skips** queued events — they will never be processed and will disappear once Kafka retention expires.
+</Aside>

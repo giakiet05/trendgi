@@ -1,0 +1,9 @@
+<details class="tech"><summary>Chi tiết kỹ thuật: công thức, tên thuật toán, thông số</summary>
+    <div class="formula">w(u,v) = 0.65 · cos<sub>c</sub>(emb<sub>u</sub>, emb<sub>v</sub>) + 0.35 · cos(tfidf<sub>u</sub>, tfidf<sub>v</sub>)</div>
+    <p>Đồ thị kNN lai, <code>k = 20</code>, bỏ cạnh dưới <code>sim_min = 0.35</code>, nhân trọng số theo số hàng xóm chung (<code>graph_mode = snn</code>). Đồ thị tính theo khối 512 bài nên không cần ma trận N×N.</p>
+    <p>Tầng thô: Louvain (<code>coarse_res = 0.8</code>), cộng đồng dưới 18 bài thành outlier. Hợp nhất cộng đồng: tỷ lệ liên kết (trọng số cạnh giữa hai nhóm / tổng bậc nhóm nhỏ hơn) ≥ 0.01, tâm emb ≥ 0.82, lex ≥ 0.48.</p>
+    <p>Tầng mịn: CPM (Constant Potts Model, <code>gamma_cpm = 0.02</code>) chạy bên trong từng cộng đồng thô. Louvain có "giới hạn độ phân giải" (nhóm nhỏ luôn bị gộp vào nhóm to trong đồ thị lớn); CPM so mật độ với một ngưỡng γ cố định nên tìm được nhóm nhỏ. Mảnh CPM dưới 8 bài nằm lại trong phần dư. Mảnh nối dày được dán lại (liên kết ≥ 0.10, emb ≥ 0.62, lex ≥ 0.22).</p>
+    <p>Cổng khoét: size ≥ 18, ≤ 80% cộng đồng, phần còn lại ≥ 18, cohesion ≥ 0.81, conductance ≤ 0.070 (cạnh cắt / tổng bậc của nhóm), emb với phần còn lại ≤ 0.88, lex ≤ 0.48.</p>
+    <p>Cổng nhiễu (cohesion): cộng đồng ≥ 75 bài cần ≥ 0.58, nhỏ hơn cần ≥ 0.81; phần dư ≥ 60 bài cần ≥ 0.45, 18–59 bài cần ≥ 0.81, dưới 18 thành outlier. Gộp túm copy: ≥ 50% là bản copy, centered ≥ 0.79, lex ≥ 0.25. Cổng cuối <code>min_topic_size</code> (ADR-0048, chỉnh trong form Processing config, mặc định 18, prod 100). Keyword: c-TF-IDF.</p>
+    <p>Bước chạy bằng numba + scipy trên một máy. Chỉ chạy qua Spark khi có cluster Spark thật và cửa sổ ≥ 5.000 bài (ADR-0050). Ghi ra <code>run_clusters</code> và <code>run_documents.cluster_label</code>.</p>
+  </details>

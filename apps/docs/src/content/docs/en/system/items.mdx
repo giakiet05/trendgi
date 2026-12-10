@@ -1,0 +1,68 @@
+---
+title: "Posts: item, observation, document"
+description: "The records one post goes through: the source item, its observations, the cleaned document, comments and the vector."
+---
+
+One post on the web (a TikTok video, a news article) is stored as several records, each answering a different question:
+
+| Record | Collection | Answers |
+|---|---|---|
+| Item | `content_items` | Which post is this, when was it published, by whom? |
+| Observation | `item_observations` | On the Nth scrape, what did the post look like, how many views? |
+| Document | `item_documents` | Which part of the post's text is analysed? |
+| Comments | `item_comments` | What are viewers saying under the post? |
+| Vector | `document_embeddings` | The post's meaning, as 1024 numbers |
+
+## Item: one copy per post
+
+An item's ID is derived from the **source** (tiktok, youtube, news…) and the **post ID on the platform**. The pair never changes for the same video, so neither does the ID. Therefore:
+
+- Scraping a post again **does not create a new post**. The system only adds an observation.
+- Rerunning a run, or reading the same Kafka message again, does not create duplicates either.
+
+The item holds the post's **latest state**, recomputed from all its observations:
+
+| Field | Meaning |
+|---|---|
+| `source`, `external_id` | Source and post ID on the platform |
+| `canonical_url` | Link to the post |
+| `published_at` | Publication time. If the source reports a time more than 15 minutes in the future (an RSS time-zone bug), the collection time is used instead |
+| `author_external_id` | Author ID, used to count channels |
+| `first_seen_at`, `last_seen_at` | First and latest time the post was scraped |
+| `observation_count` | How many times the post was scraped |
+| `latest_observation_id` | The latest observation |
+
+## Observation: a snapshot at each scrape
+
+Each message a scraper pushes into Kafka becomes **one observation**. The system copies what the scraper sent verbatim and adds only the item ID, the Kafka position (`kafka.topic`, `partition`, `offset`) and the run that read it. Observations are **never modified**.
+
+That keeps the history: how a post's views, likes, comments and shares (`metrics`) grew from scrape to scrape. The engagement chart of a post in the console is drawn from these observations.
+
+Broken messages (not JSON, violating the data contract, source not matching the Kafka topic) are rejected and counted under an error code in the run's counters; they do not become observations.
+
+## Document: the text that gets analysed
+
+From the latest observation, the system joins and cleans the post's text into a **document**. Cleaning is explained on the [Ingestion and cleaning](/en/concepts/ingestion/) page. Main fields:
+
+| Field | Meaning |
+|---|---|
+| `analysis_text` | The final text that is analysed |
+| `text_parts` | Which parts the text was built from (caption, text in images, subtitles…) |
+| `removed_hashtags` | Junk hashtags that were removed |
+| `flags` | Flags: `empty_text`, `short_text`, `low_content`, `reply`, `bot_author`. Flagged posts do not go into clustering |
+| `channel` | The posting channel |
+| `preprocessing_version` | Version of the cleaning rules used |
+
+A document's ID is derived from the item ID **and** the cleaning-rule version. When the rules change, the version is bumped and a new document is built next to the old one, so it is always clear which document was built with which rules.
+
+## Comments and vectors
+
+- **Comments** (`item_comments`): a sample of the post's top comments, when the scraper could get them. One record per post, replaced when a newer sample arrives. A trend page shows up to 10 anonymized top comments from its evidence posts.
+- **Vectors** (`document_embeddings`): 1024 numbers representing a document's meaning, computed once per document and model. Later runs reuse them. See [Embeddings and off-topic filter](/en/concepts/embedding/).
+
+## Where to see it in the console
+
+- The **Items** page lists items with their observations and engagement chart.
+- The **Documents** page shows the cleaned text and why a post was flagged.
+
+Full field names are in the [MongoDB data model](/en/reference/data-model/).

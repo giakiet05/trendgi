@@ -1,0 +1,50 @@
+---
+title: "Câu hỏi thường gặp"
+description: "Vì sao chuyện đang hot không lên trend, vì sao trend biến mất hoặc đổi trạng thái, vì sao tên chủ đề đổi, vì sao hai chuyện bị gộp chung."
+---
+
+## Vì sao một chuyện đang hot lại không lên trend?
+
+Có vài lý do thường gặp:
+
+- **Hệ thống không thấy nó.** Scraper chỉ cào các kênh seed và từ khoá đã chọn, không phải toàn bộ mạng. Nếu chuyện chỉ được bàn ở những nơi hệ thống không theo dõi, nó sẽ không có bài. Quản trị viên có thể thêm từ khoá hoặc kênh. Xem [Từ khoá, kênh seed và lượt cào](/vi/system/collection/).
+- **Nó lúc nào cũng hot.** Trend nghĩa là tăng đột biến **so với mức bình thường của chính chủ đề đó** ở cùng khung giờ. Giá vàng hay bóng đá được bàn nhiều mỗi ngày nên ít khi thành trend, trừ khi có biến lớn. Xem [Phát hiện trend](/vi/concepts/detection/).
+- **Chưa đủ bằng chứng.** Cần đủ số bài và đủ **kênh độc lập**. Một kênh đăng dồn chục bài không đủ. Chủ đề chỉ nằm trên một nền tảng còn phải vượt ngưỡng cao hơn.
+- **LLM xếp là Chủ đề chung hoặc Nhiễu.** Chủ đề chung (đề tài rộng, kéo dài) mặc định không mở trend.
+- **Vừa bị bỏ qua.** Nếu quản trị viên bỏ qua một trend, chủ đề đó bị chặn mở trend mới trong 7 ngày.
+- **Chưa tới lượt chạy.** Trend chỉ được đánh giá ở mỗi lượt xử lý, không theo thời gian thực.
+
+## Vì sao trend tự biến mất hoặc đổi trạng thái?
+
+Trend có vòng đời: **Ứng viên → Đang tăng → Ổn định → Hạ nhiệt → Đã kết thúc**. Trạng thái đổi theo **tỷ trọng** của chủ đề trong tổng số bài 24 giờ. Khi chuyện lắng xuống gần mức trước khi nóng, trend kết thúc. Trend đã kết thúc không mất: đổi bộ lọc Trạng thái để xem lại.
+
+Một số trường hợp khác:
+
+- **Ứng viên bị bỏ** nếu không tăng tiếp trong thời hạn.
+- **Câu chuyện trôi đi**: chủ đề chuyển sang nói chuyện khác hẳn lúc trend mở, trend kết thúc để không theo nhầm.
+- **Quản trị viên bỏ qua** trend, hoặc ẩn chủ đề.
+- **Nóng lại**: thay vì mở trend mới, trend cũ có thêm **làn sóng** mới.
+
+Chi tiết ở [Vòng đời trend](/vi/concepts/lifecycle/) và [Trend kết thúc thế nào](/vi/concepts/trend-endings/).
+
+## Vì sao tên chủ đề thay đổi?
+
+Tên chủ đề do LLM đặt từ các bài đang có trong chủ đề. Khi câu chuyện phát triển (thêm bài mới, diễn biến mới), LLM phân tích lại và có thể đặt tên rõ hơn. Quản trị viên cũng có thể đổi tên tay.
+
+**Tên trend** thì khác: nó giữ câu chuyện lúc trend mở, nên không đổi theo mỗi lần chủ đề đổi tên. Vì vậy đôi khi tên trend và tên chủ đề không giống hệt nhau.
+
+## Vì sao một chuyện bị gộp chung với chuyện khác?
+
+Hệ thống gom bài theo **nghĩa của chữ**: hai chuyện dùng nhiều từ giống nhau (cùng nhân vật, cùng địa điểm) có thể rơi vào một nhóm. Thuật toán có các "chốt" để tách lại khi hai chủ đề cũ bị gộp nhầm, nhưng không hoàn hảo. Xem [Gom nhóm](/vi/concepts/clustering/) và [Nối chủ đề](/vi/concepts/topic-matching/).
+
+Ngược lại, một chuyện cũng có thể bị tách thành hai chủ đề khi các bài nói về nó theo hai góc rất khác. Khi một chủ đề trùng bị nhập vào chủ đề kia, nó hiện huy hiệu **Đã gộp vào chủ đề khác**.
+
+Nếu thấy gộp sai, báo quản trị viên (hoặc dùng nút Góp ý trên Trend Gì).
+
+## Số bài trên TrendGi có phải toàn bộ mạng xã hội không?
+
+Không. Đó là số bài **hệ thống cào được** từ các kênh và từ khoá đang theo dõi. Con số dùng để so sánh tương đối (chủ đề nào tăng nhanh hơn), không phải để nói "cả mạng có bao nhiêu bài".
+
+## Dữ liệu cập nhật bao lâu một lần?
+
+Scraper chạy theo lịch riêng của từng nền tảng, và pipeline xử lý chạy theo lịch quản trị viên đặt. Thời điểm cập nhật gần nhất luôn ghi trên trang Thống kê và trên Trend Gì.

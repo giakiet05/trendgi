@@ -1,0 +1,57 @@
+---
+title: "Kiến trúc"
+description: "TrendGi gồm những thành phần nào, mỗi thành phần lo việc gì, và dữ liệu chảy qua chúng ra sao."
+---
+
+TrendGi là một monorepo gồm vài dịch vụ, mỗi dịch vụ một việc. Ý tưởng chính: **thu thập**, **xử lý** và **phục vụ** chạy tách nhau, nên một nền tảng ngừng cào không làm hỏng kết quả đã có, và một lượt xử lý chậm không làm treo trang web.
+
+## Dữ liệu đi một vòng
+
+1. **Scraper** (Python, mỗi nguồn một dịch vụ: Threads, TikTok, YouTube, Facebook, báo) đi cào theo lệnh của server, rồi đẩy từng bài thô vào **Kafka**. Scraper không bao giờ ghi thẳng vào MongoDB.
+2. **Server** (Go) giữ lịch cào, lịch chạy pipeline và lịch sử mọi lượt. Đến giờ, nó tạo một lượt chạy, chốt khoảng offset Kafka sẽ đọc, rồi giao **từng bước** cho processor.
+3. **Processor** (Python + Spark) làm đúng một bước mỗi lần: đọc bài từ Kafka, làm sạch, embed, gom nhóm, nối chủ đề, chấm trend. Kết quả ghi vào **MongoDB**. Processor không tự chạy bước kế tiếp; server quyết định.
+4. **Admin console** (React) và **trang công khai Trend Gì** (Astro) chỉ nói chuyện với server qua API, không bao giờ đọc thẳng Kafka hay MongoDB.
+
+## Các thành phần
+
+| Thành phần | Công nghệ | Lo việc gì |
+|---|---|---|
+| Scraper | Python, FastAPI | Cào 5 nguồn, đẩy bài vào Kafka, lưu ảnh vào kho S3 |
+| Kafka | | Hàng đợi bài thô, mỗi nguồn một topic. Chỉ giữ trong một thời gian, không phải kho lưu lâu dài |
+| Processor | Python, Spark | Các bước của pipeline: làm sạch, embed, gom nhóm, nối chủ đề, LLM, vòng đời trend |
+| Server | Go, Gin | API cho console và trang công khai, đăng nhập, phân quyền, lịch chạy, cấu hình, sao lưu |
+| MongoDB | | Mọi trạng thái: cấu hình, lượt chạy, bài, chủ đề, trend |
+| Kho ảnh | S3 hoặc MinIO | Ảnh của bài, dùng cho đọc chữ trong ảnh |
+| Admin console | React, Vite | Vận hành: cào, chạy pipeline, xem kết quả, duyệt |
+| Trang công khai | Astro | Trang Trend Gì cho người đọc, chỉ hiện nội dung đã được phép công khai |
+| Backup worker | Go, rclone | Sao lưu MongoDB và ảnh lên Google Drive, khôi phục khi cần |
+| Redis (tuỳ chọn) | | Bộ đệm cho một số API đọc nhiều. Hỏng thì đọc thẳng MongoDB |
+
+Dịch vụ ngoài:
+
+- **Modal (GPU):** tính vector cho bài viết.
+- **LLM:** đặt tên, phân loại chủ đề, viết bản tin trend. Nhà cung cấp chọn qua cấu hình.
+- **OCR:** đọc chữ trong ảnh, tuỳ chọn.
+
+## Ai sở hữu dữ liệu nào
+
+- **Server** sở hữu: cấu hình scraper, từ khoá, kênh seed, lịch, lượt chạy (`pipeline_runs`), đề xuất từ khoá, phân quyền, cấu hình trang công khai, trạng thái sao lưu.
+- **Processor** sở hữu: lần quan sát, bài gốc, document, vector, bài trong lượt, nhóm, gán bài, chủ đề, trend và các bản chụp.
+
+Một collection chỉ có một bên ghi. Nhờ vậy khi có lỗi, biết ngay phải tìm ở đâu.
+
+## Vì sao chạy theo lượt thay vì chạy liên tục
+
+Pipeline chạy **theo lượt**, không đọc Kafka liên tục. Mỗi lượt chốt sẵn khoảng offset và mốc thời gian T, nên:
+
+- Một bước lỗi thì chạy lại đúng bước đó, trên đúng dữ liệu đó, ra cùng kết quả.
+- Mọi bản ghi có mã tính trước (từ nguồn và mã bài, từ mã lượt và mã chủ đề…), nên chạy lại không sinh bản trùng.
+- Có thể dựng lại quá khứ: chạy lượt `EVALUATE` tại một mốc T bất kỳ để kiểm thử lịch sử.
+
+Đánh đổi: trend được phát hiện theo nhịp lượt chạy (mặc định 6 giờ), không theo thời gian thực.
+
+## Triển khai
+
+Toàn bộ chạy bằng Docker Compose trên một máy. File compose chia lớp: lớp dịch vụ ứng dụng, lớp build image, lớp hạ tầng cho máy local (Kafka, MongoDB, MinIO). Bước gom nhóm chạy được trên cụm Spark khi có cụm thật và cửa sổ đủ lớn; mặc định chạy trên một máy. Cài đặt từng bước ở [Cài đặt](/vi/admin/install/).
+
+Lý do của từng quyết định kiến trúc nằm trong [ADR](/vi/reference/adr/).

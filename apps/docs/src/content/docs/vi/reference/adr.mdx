@@ -1,0 +1,97 @@
+---
+title: "Quyết định kiến trúc (ADR)"
+description: "Danh sách các quyết định kiến trúc của TrendGi, trạng thái hiện tại và quyết định nào thay quyết định nào."
+---
+
+Mỗi quyết định kiến trúc quan trọng được ghi thành một **ADR** (Architecture Decision Record): bối cảnh, các phương án đã cân nhắc, lựa chọn và hệ quả. Bản đầy đủ nằm trong `docs/adr/` của repo; bấm mã để mở.
+
+ADR giữ nguyên mã và ngày ghi. Một ADR có thể đã cũ hoặc bị thay: khi ADR và code khác nhau, code và trang [Kiến trúc](/vi/concepts/architecture/) là chuẩn. Một số ADR cũ được viết bằng tiếng Anh, các ADR sau viết bằng tiếng Việt.
+
+## Nền tảng
+
+| Mã | Quyết định | Trạng thái |
+|---|---|---|
+| [0001](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0001-monorepo-architecture-and-component-decoupling.md) | Monorepo nhiều ngôn ngữ, các service tách biệt | Đang áp dụng |
+| [0002](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0002-apache-kafka-message-broker.md) | Kafka làm bộ đệm nhận dữ liệu | Đang áp dụng |
+| [0004](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0004-mongodb-persistence-engine.md) | MongoDB cho bài và trend | Đang áp dụng |
+| [0005](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0005-golang-gin-api-backend.md) | Go và Gin cho API | Đang áp dụng |
+| [0006](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0006-react-vite-web-dashboard.md) | Console tĩnh bằng React và Vite | Đang áp dụng |
+| [0007](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0007-python-scraper-runtime-and-private-poll-control.md) | Scraper viết bằng Python, điều khiển qua cổng poll riêng | Đang áp dụng |
+| [0008](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0008-mongodb-aggregate-persistence-model.md) | Mô hình lưu trữ theo aggregate trên MongoDB | Đang áp dụng |
+| [0009](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0009-s3-image-archive.md) | Lưu ảnh trong kho tương thích S3 | Bị thay bởi ADR-0010 |
+| [0010](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0010-minio-local-image-storage.md) | MinIO làm kho ảnh local | Đang áp dụng |
+| [0015](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0015-ci-shared-template.md) | CI/CD qua template dùng chung, Compose làm manifest | Đang áp dụng |
+
+## Thu thập
+
+| Mã | Quyết định | Trạng thái |
+|---|---|---|
+| [0017](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0017-tiktok-remote-captcha-viewer.md) | Giải CAPTCHA TikTok từ xa qua noVNC | Đang áp dụng, một phần bị thay bởi ADR-0023 |
+| [0023](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0023-tiktok-automated-captcha-handling.md) | Scraper TikTok tự giải CAPTCHA | Đang áp dụng |
+| [0025](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0025-facebook-logged-out-scraper.md) | Cào Facebook khi chưa đăng nhập, từ khoá qua DuckDuckGo | Đang áp dụng |
+| [0028](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0028-facebook-signed-in-session-and-images.md) | Cào Facebook bằng tài khoản đã đăng nhập, lấy cả ảnh | Đang áp dụng |
+| [0040](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0040-facebook-public-group-seeds.md) | Seed Facebook là Group công khai | Đang áp dụng |
+| [0049](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0049-comment-enrichment-and-collection-policy.md) | Thu thập bình luận như làm giàu nội dung | Đang áp dụng |
+
+## Pipeline xử lý
+
+| Mã | Quyết định | Trạng thái |
+|---|---|---|
+| [0003](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0003-visobert-and-hdbscan-for-topic-clustering.md) | ViSoBERT, UMAP và HDBSCAN để gom nhóm tiếng Việt | Bị thay bởi ADR-0012 |
+| [0011](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0011-backend-orchestrated-pipeline.md) | Server điều phối pipeline, processor chạy từng bước | Đang áp dụng |
+| [0012](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0012-processing-bertopic-without-bertrend.md) | BERTopic với e5 trên Modal, không dùng thư viện BERTrend | Đang áp dụng |
+| [0013](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0013-processing-steps-by-checkpoint.md) | Chia bước xử lý theo mốc lưu kết quả | Đang áp dụng, sửa bởi ADR-0039 |
+| [0020](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0020-system-mode-and-namespaced-backtests.md) | Chế độ hệ thống và backtest có namespace | Đang áp dụng |
+| [0029](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0029-embedding-profiles-per-run.md) | Chọn bộ mã hoá theo lượt bằng embedding profile | Đang áp dụng |
+| [0035](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0035-content-parts-and-compose-recipes.md) | Document giữ từng phần nội dung, công thức ghép chữ | Đang áp dụng |
+| [0036](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0036-burst-pass-and-dimension-reduction-options.md) | Lượt gom bùng phát và lựa chọn giảm chiều (thử nghiệm) | Đang áp dụng |
+| [0039](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0039-decisions-judge-responses-write.md) | Decisions API chấm, Responses API chỉ viết chữ | Đang áp dụng |
+| [0045](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0045-source-share-cap-in-select-documents.md) | Trần tỷ lệ nguồn khi chọn bài | Đang áp dụng |
+| [0048](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0048-clustering-strategy-and-method-scoped-config.md) | Chiến lược gom nhóm và cấu hình theo thuật toán | Đang áp dụng |
+| [0050](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0050-spark-distributed-valley-carve-clustering.md) | Chạy valley_carve phân tán trên Spark | Đang áp dụng |
+
+## Chủ đề và gom nhóm
+
+| Mã | Quyết định | Trạng thái |
+|---|---|---|
+| [0018](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0018-topic-matching-by-shared-items.md) | Nối chủ đề giữa các lượt bằng bài chung | Đang áp dụng |
+| [0024](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0024-topic-split-join-lifecycle-general-hysteresis.md) | Nhập mảnh tách vào chủ đề, vòng đời chủ đề, độ trễ khi đóng trend GENERAL | Đang áp dụng |
+| [0026](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0026-topic-merge-guard.md) | Chốt gộp nhầm: trả bài về chủ đề cũ | Đề xuất |
+| [0037](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0037-topic-as-central-object.md) | Chủ đề là đối tượng trung tâm | Đang áp dụng |
+| [0042](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0042-two-scale-density-valley-graph-clustering.md) | Gom nhóm đồ thị hai tầng theo thung lũng mật độ (valley_carve) | Đang áp dụng |
+| [0043](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0043-tiered-topic-trend-naming-and-on-story-lifecycle.md) | Phân tầng tên chủ đề / trend và ngưỡng on_story | Đang áp dụng |
+| [0044](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md) | Mỏ neo khi tách nhóm, chủ đề bị hấp thụ, kết thúc trend trôi | Đang áp dụng |
+| [0047](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0047-topic-domain-classification.md) | Phân loại lĩnh vực của chủ đề | Đang áp dụng |
+
+## Trend
+
+| Mã | Quyết định | Trạng thái |
+|---|---|---|
+| [0016](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0016-seasonal-z-score-trend-detection.md) | Tìm trend bằng mức nền theo khung giờ và z-score Poisson | Đang áp dụng |
+| [0019](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0019-trend-lifecycle-v2.md) | Vòng đời trend theo tỷ lệ 24 giờ, một trend qua nhiều đợt | Đang áp dụng |
+| [0027](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0027-trend-identity.md) | Trend giữ câu chuyện lúc mở, chủ đề được phép trôi | Đang áp dụng |
+| [0052](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0052-trend-lifecycle-anti-greedy-and-cross-platform-gate.md) | Vòng đời trend chống tham lam và cổng đa nền tảng | Đang áp dụng |
+| [0053](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0053-remove-trendscore-and-tiered-ranking.md) | Bỏ TrendScore, xếp hạng theo tầng minh bạch | Đang áp dụng |
+
+## Từ khoá
+
+| Mã | Quyết định | Trạng thái |
+|---|---|---|
+| [0014](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0014-keyword-proposals-from-topics.md) | Đề xuất từ khoá từ chủ đề, quản trị viên duyệt rồi mới cào | Đang áp dụng |
+| [0033](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0033-keyword-and-proposal-expiry.md) | Hạn dùng của đề xuất và từ khoá | Đang áp dụng |
+| [0034](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0034-llm-assisted-keyword-review.md) | LLM chấm đề xuất từ khoá, người vẫn duyệt | Đang áp dụng, sửa bởi ADR-0038 |
+| [0038](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0038-proposals-belong-to-live-data.md) | Đề xuất từ khoá chỉ thuộc dữ liệu thật | Đang áp dụng |
+| [0041](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0041-llm-auto-approve-keywords.md) | LLM tự duyệt đề xuất từ khoá theo lô | Đang áp dụng |
+
+## Console, trang công khai và vận hành
+
+| Mã | Quyết định | Trạng thái |
+|---|---|---|
+| [0021](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0021-run-logs-in-mongodb.md) | Lưu log lượt chạy trong MongoDB | Đang áp dụng |
+| [0022](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0022-dashboard-updates-over-sse.md) | Console nhận thay đổi qua Server-Sent Events | Đang áp dụng |
+| [0030](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0030-oidc-sign-in-and-roles.md) | Đăng nhập OIDC, hai vai trò, trang trend công khai | Đang áp dụng |
+| [0031](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0031-archive-backup-to-google-drive.md) | Sao lưu MongoDB và ảnh lên Google Drive | Đang áp dụng |
+| [0032](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0032-connect-google-drive-from-dashboard.md) | Kết nối Google Drive ngay trên console | Đang áp dụng |
+| [0046](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0046-public-site-trendgi-and-trend-publication.md) | Trang công khai Trend Gì và quản lý xuất bản | Đang áp dụng |
+| [0051](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0051-redis-api-cache-aside.md) | Cache Redis cho API | Đang áp dụng |
+| [0054](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0054-documentation-site-starlight.md) | Trang tài liệu bằng Astro Starlight | Đang áp dụng |

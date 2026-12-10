@@ -1,0 +1,85 @@
+---
+title: "Nhật ký thay đổi"
+description: "Các phiên bản TrendGi từ v0.9 trở đi và thay đổi chính của từng bản."
+---
+
+Mỗi bản phát hành là một tag `v*` trên repo; tag mới được tự động triển khai. Danh sách dưới đây tóm tắt thay đổi người dùng và quản trị viên thấy được, mới nhất ở trên. Chi tiết từng commit xem bằng `git log <tag trước>..<tag>`.
+
+## v0.9.14 (09/12/2026)
+
+- Vòng đời trend ổn định hơn: chống "tham lam" khi mở trend, độ trễ giữa các đợt bùng, và cổng đa nền tảng: chủ đề chỉ nằm trên một nền tảng phải vượt ngưỡng chặt hơn ([ADR-0052](/vi/reference/adr/)).
+- Bỏ **TrendScore**, thay bằng xếp hạng theo tầng minh bạch ([ADR-0053](/vi/reference/adr/)). Trang Khám phá của Trend Gì thêm cột số bài 24 giờ.
+- Chân trang Trend Gì hiện phiên bản đang chạy.
+
+## v0.9.13 (08/12/2026)
+
+- Tinh chỉnh vòng đời v2: độ trễ khi kết thúc, lối phụ cho sự kiện kéo dài nhiều ngày, đặt tên chủ đề rộng hơn, ngưỡng bỏ mẩu thừa của chốt gộp nhầm.
+- Scraper TikTok coi kênh ít đăng (chỉ có video cũ) là đã cào xong, không báo lỗi.
+- Bản production dùng Redis của hạ tầng làm cache API.
+
+## v0.9.12 (08/12/2026)
+
+- API phân tích có phân trang và cache Redis ([ADR-0051](/vi/reference/adr/)).
+
+## v0.9.11 (07/12/2026)
+
+- Facebook: màn hình yêu cầu đăng nhập "mềm" khi cookie còn hiệu lực chỉ chặn mục tiêu đó, không dừng cả lượt.
+
+## v0.9.10 (07/12/2026)
+
+- Gom nhóm valley_carve chạy phân tán được trên Spark ([ADR-0050](/vi/reference/adr/)).
+- Facebook: nghỉ giữa các lô, nghỉ giữa các từ khoá, xen kẽ mục tiêu để tránh bị chặn.
+- Trang công khai: sửa canonical, tên trang và từ khoá cho công cụ tìm kiếm.
+
+## v0.9.9 (07/12/2026)
+
+- Prompt LLM chuyển sang tiếng Việt; diễn biến chính của câu chuyện gom theo ngày.
+- Giao diện điện thoại cho trang công khai, bộ biểu tượng thương hiệu mới, đổi tên trang thành **Trend Gì**.
+- Giảm bộ nhớ: tắt Spark khi rảnh.
+
+## v0.9.8 (07/12/2026)
+
+- Scraper Facebook và TikTok đóng trình duyệt khi rảnh để giải phóng RAM.
+
+## v0.9.7 (07/12/2026)
+
+- Ra mắt trang công khai **Trend Gì** ([ADR-0046](/vi/reference/adr/)): bảng xếp hạng, khám phá, lịch sử, chi tiết chủ đề, góp ý của người đọc, bộ đếm lượt xem.
+- Console đổi tên thành Trend Gì Admin; thêm thẻ Lượt xem cho trang công khai; trend rủi ro cao được đăng theo mặc định.
+- Gom nhóm theo chiến lược, cấu hình riêng cho từng cách gom ([ADR-0048](/vi/reference/adr/)).
+- Lấy bình luận nổi bật làm giàu nội dung; hiện mức tương tác theo nền tảng ([ADR-0049](/vi/reference/adr/)).
+
+## v0.9.6 (06/12/2026)
+
+- Scraper nhanh hơn; sửa tìm kiếm từ khoá TikTok.
+- Xoá và bật tắt hàng loạt mục tiêu; hiện từ khoá theo chủ đề; chọn từ khoá thay thế khi chạm trần.
+
+## v0.9.5 (05/12/2026)
+
+- TikTok: chờ CAPTCHA hiện đầy đủ trước khi bỏ cuộc.
+
+## v0.9.4 (05/12/2026)
+
+- Giữ mã chủ đề khi tách nhóm không rõ ràng; kết thúc trend bị trôi ngay trong lượt ([ADR-0044](/vi/reference/adr/)).
+
+## v0.9.3 (05/12/2026)
+
+- Scraper giữ tiến độ khi trình duyệt quá thời gian chờ.
+
+## v0.9.2 (04/12/2026)
+
+- Scraper giữ thông tin chẩn đoán khi lỗi; giới hạn việc khôi phục bằng tay.
+
+## v0.9.1 (04/12/2026)
+
+- Console gọn hơn trên mọi trang; bản đồ nhóm ba cột chọn được.
+
+## v0.9.0 (04/12/2026)
+
+- **Gom nhóm mới valley_carve** thay UMAP + HDBSCAN, kèm các chốt nối chủ đề ([ADR-0042](/vi/reference/adr/)). Xem kết quả so sánh ở [Đánh giá chất lượng](/vi/concepts/evaluation/).
+- Đặt tên chủ đề và trend theo tầng, ngưỡng `on_story` ([ADR-0043](/vi/reference/adr/)); lịch sử phân tích và dòng thời gian câu chuyện của trend.
+- Bản đồ nhóm của từng lượt chạy cũ.
+- Console có hai ngôn ngữ Anh và Việt.
+- Lọc nhóm không phải tiếng Việt; thẻ gợi ý Marketing và Quản lý mạng xã hội.
+- Chuỗi kiểm thử lịch sử giữ cố định tham số, có nút tạm dừng và tiếp tục.
+- LLM tự duyệt đề xuất từ khoá theo lô ([ADR-0041](/vi/reference/adr/)).
+- Thông báo qua email và Telegram, kèm bản tóm tắt hằng ngày.

@@ -1,0 +1,76 @@
+---
+title: "Scraper configuration parameters"
+description: "Each scraper's schedule, limits, timeouts, pacing and enrichment options, and which source supports which parameter."
+---
+
+Each source (Threads, TikTok, YouTube, Facebook, news) has its own configuration, edited on the console's **Scrapers** page. How to use it is on [Scrapers](/en/admin/scrapers/); this page lists every parameter.
+
+**An empty field means the default** from the scraper's startup (its environment variables). The console shows that default next to each field, so you always know the value actually in use. Each save bumps the configuration revision; if someone else saved first, the console reports a conflict and lets you keep your draft or load the newer version.
+
+## On/off and schedule
+
+| Parameter | Meaning |
+|---|---|
+| `is_enabled` | Turns the scraper on or off. When off, no crawl runs, scheduled or not |
+| `schedule.is_enabled` | Turns on automatic scheduling |
+| `schedule.timezone` | IANA time zone of the schedule, for example `Asia/Ho_Chi_Minh` |
+| `schedule.anchor_time` | Anchor time of day (`HH:mm`). Runs are counted from this time |
+| `schedule.interval_minutes` | Minutes between two runs |
+| `schedule.target_scope` | What to crawl: `ALL` (seed channels and keywords), `SEEDS` (seed channels only), `KEYWORDS` (keywords only) |
+
+Example: anchor `02:00` with an interval of `1440` minutes is one run a day at 2 a.m.
+
+## Limits, timeouts and pacing
+
+| Parameter | Console label | Meaning |
+|---|---|---|
+| `seed_item_limit` | Items per seed | Maximum posts from each channel per run |
+| `keyword_item_limit` | Items per keyword | Maximum posts per keyword |
+| `item_limit_per_feed` | Items per RSS feed | News: maximum posts per feed; `0` means unlimited |
+| `worker_count` | Worker count | News: feeds read in parallel |
+| `comments_per_target` | Posts with comments per target (K) | YouTube: fetch comments for the first K posts of each channel or keyword |
+| `comments_per_post` | Comments per post (N) | YouTube: fetch up to N top comments per post |
+| `seed_timeout_seconds` | Seed timeout | After this time, skip the channel and move on |
+| `keyword_timeout_seconds` | Keyword timeout | Same, for keywords |
+| `poll_timeout_seconds` | Run timeout | After this time, stop the crawl |
+| `request_timeout_seconds` | Request timeout | Timeout of one HTTP request |
+| `target_delay_seconds` | Target delay | Fixed pause between two channels or keywords |
+| `target_delay_min_seconds`, `target_delay_max_seconds` | Minimum, maximum delay | A random pause within this range, to look more like a real user |
+
+Item, worker and comment counts must be positive integers. Timeouts are positive numbers; delays may be 0. The minimum delay cannot exceed the maximum.
+
+## Content enrichment
+
+| Parameter | Meaning |
+|---|---|
+| `download_images` | Download post images into S3 storage, for reading text in images (OCR) |
+| `fetch_transcript` | Fetch video subtitles or speech |
+| `fetch_comments` | Fetch top comments |
+
+Each option has three values: on, off, or default.
+
+## Which source supports which parameter
+
+The server rejects a parameter the source does not support.
+
+| Parameter | Threads | TikTok | YouTube | Facebook | News |
+|---|:-:|:-:|:-:|:-:|:-:|
+| `seed_item_limit`, `keyword_item_limit` | ✓ | ✓ | ✓ | ✓ | |
+| `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds` | ✓ | ✓ | ✓ | ✓ | |
+| `target_delay_seconds` | ✓ | | ✓ | | |
+| `target_delay_min_seconds`, `target_delay_max_seconds` | | ✓ | | ✓ | |
+| `request_timeout_seconds` | | | ✓ | | ✓ |
+| `comments_per_target`, `comments_per_post` | | | ✓ | | |
+| `worker_count`, `item_limit_per_feed` | | | | | ✓ |
+| `download_images` | ✓ | ✓ | ✓ | ✓ | |
+| `fetch_transcript` | | ✓ | ✓ | | |
+| `fetch_comments` | | | ✓ | | |
+
+## Seed channels per source
+
+| Source | Channel key (`target_key`) | Extra configuration |
+|---|---|---|
+| Threads, TikTok | Profile handle (letters, digits, dots, underscores) | None |
+| Facebook | Page name, or `groups/<group ID>`. Pasting a facebook.com link also works; the console converts it | None |
+| YouTube | `UC…` channel ID, 24 characters | Only a `group` |
+| News | Publisher ID | Required: RSS feeds or an RSS index page, a default time zone, path prefixes to filter |

@@ -1,0 +1,76 @@
+---
+title: "Tham số cấu hình scraper"
+description: "Lịch chạy, giới hạn, thời gian chờ, nhịp cào và các tuỳ chọn làm giàu nội dung của từng scraper, và nguồn nào hỗ trợ tham số nào."
+---
+
+Mỗi nguồn (Threads, TikTok, YouTube, Facebook, báo) có một cấu hình riêng, chỉnh ở trang **Bộ cào dữ liệu** của console. Cách thao tác nằm ở [Bộ cào dữ liệu](/vi/admin/scrapers/); trang này liệt kê từng tham số.
+
+**Ô bỏ trống nghĩa là dùng mặc định** lúc scraper khởi động (lấy từ biến môi trường của scraper). Console hiện mặc định đó ngay bên cạnh ô nhập, nên luôn biết giá trị thật sự đang chạy. Mỗi lần lưu tăng số sửa đổi (revision) của cấu hình; nếu người khác lưu trước, console báo xung đột và cho chọn giữ bản nháp hay lấy bản mới.
+
+## Bật tắt và lịch chạy
+
+| Tham số | Ý nghĩa |
+|---|---|
+| `is_enabled` | Bật hoặc tắt scraper. Tắt thì không lượt cào nào chạy, kể cả theo lịch |
+| `schedule.is_enabled` | Bật lịch chạy tự động |
+| `schedule.timezone` | Múi giờ IANA của lịch, ví dụ `Asia/Ho_Chi_Minh` |
+| `schedule.anchor_time` | Giờ mốc trong ngày (`HH:mm`). Các lượt chạy tính từ mốc này |
+| `schedule.interval_minutes` | Cách nhau bao nhiêu phút giữa hai lượt |
+| `schedule.target_scope` | Cào gì: `ALL` (kênh seed và từ khoá), `SEEDS` (chỉ kênh seed), `KEYWORDS` (chỉ từ khoá) |
+
+Ví dụ: mốc `02:00`, cách nhau `1440` phút là mỗi ngày một lượt lúc 2 giờ sáng.
+
+## Giới hạn, thời gian chờ và nhịp cào
+
+| Tham số | Tên trong console | Ý nghĩa |
+|---|---|---|
+| `seed_item_limit` | Số bài mỗi kênh seed | Lấy tối đa bao nhiêu bài từ mỗi kênh trong một lượt |
+| `keyword_item_limit` | Số bài mỗi từ khoá | Lấy tối đa bao nhiêu bài cho mỗi từ khoá |
+| `item_limit_per_feed` | Số bài mỗi RSS | Báo: tối đa bao nhiêu bài mỗi feed; `0` là không giới hạn |
+| `worker_count` | Số worker | Báo: số feed đọc song song |
+| `comments_per_target` | Số bài lấy bình luận mỗi mục tiêu (K) | YouTube: lấy bình luận cho K bài đầu của mỗi kênh hoặc từ khoá |
+| `comments_per_post` | Số bình luận mỗi bài (N) | YouTube: lấy tối đa N bình luận nổi bật mỗi bài |
+| `seed_timeout_seconds` | Thời gian chờ mỗi kênh seed | Quá thời gian này thì bỏ kênh đó, đi tiếp |
+| `keyword_timeout_seconds` | Thời gian chờ mỗi từ khoá | Như trên, cho từ khoá |
+| `poll_timeout_seconds` | Thời gian chờ cả lượt | Quá thời gian này thì dừng lượt cào |
+| `request_timeout_seconds` | Thời gian chờ mỗi request | Thời gian chờ một yêu cầu HTTP |
+| `target_delay_seconds` | Nghỉ giữa hai mục tiêu | Nghỉ cố định giữa hai kênh hoặc từ khoá |
+| `target_delay_min_seconds`, `target_delay_max_seconds` | Nghỉ tối thiểu, tối đa | Nghỉ ngẫu nhiên trong khoảng này, để giống người dùng thật hơn |
+
+Số bài, số worker, số bình luận phải là số nguyên dương. Thời gian chờ là số dương; thời gian nghỉ có thể là 0. Nghỉ tối thiểu không được lớn hơn nghỉ tối đa.
+
+## Làm giàu nội dung
+
+| Tham số | Ý nghĩa |
+|---|---|
+| `download_images` | Tải ảnh của bài về kho S3, để đọc chữ trong ảnh (OCR) |
+| `fetch_transcript` | Lấy phụ đề hoặc lời thoại của video |
+| `fetch_comments` | Lấy bình luận nổi bật |
+
+Mỗi tuỳ chọn có ba giá trị: bật, tắt, hoặc theo mặc định.
+
+## Nguồn nào hỗ trợ tham số nào
+
+Server từ chối tham số mà nguồn không hỗ trợ.
+
+| Tham số | Threads | TikTok | YouTube | Facebook | Báo |
+|---|:-:|:-:|:-:|:-:|:-:|
+| `seed_item_limit`, `keyword_item_limit` | ✓ | ✓ | ✓ | ✓ | |
+| `seed_timeout_seconds`, `keyword_timeout_seconds`, `poll_timeout_seconds` | ✓ | ✓ | ✓ | ✓ | |
+| `target_delay_seconds` | ✓ | | ✓ | | |
+| `target_delay_min_seconds`, `target_delay_max_seconds` | | ✓ | | ✓ | |
+| `request_timeout_seconds` | | | ✓ | | ✓ |
+| `comments_per_target`, `comments_per_post` | | | ✓ | | |
+| `worker_count`, `item_limit_per_feed` | | | | | ✓ |
+| `download_images` | ✓ | ✓ | ✓ | ✓ | |
+| `fetch_transcript` | | ✓ | ✓ | | |
+| `fetch_comments` | | | ✓ | | |
+
+## Kênh seed của từng nguồn
+
+| Nguồn | Khoá kênh (`target_key`) | Cấu hình thêm |
+|---|---|---|
+| Threads, TikTok | Tên hồ sơ (chữ, số, dấu chấm, gạch dưới) | Không |
+| Facebook | Tên Page, hoặc `groups/<mã nhóm>`. Dán link facebook.com cũng được, console tự đổi | Không |
+| YouTube | Mã kênh `UC…` dài 24 ký tự | Chỉ có nhóm (`group`) |
+| Báo | Mã nhà báo | Bắt buộc: danh sách RSS hoặc trang chỉ mục RSS, múi giờ mặc định, tiền tố đường dẫn để lọc |

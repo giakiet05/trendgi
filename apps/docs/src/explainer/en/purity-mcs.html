@@ -1,0 +1,15 @@
+<div class="grid2" style="align-items:start">
+    <div class="fig">
+      <h3>How much does compression lose?</h3>
+      <p class="fig-cap">Take a post and look at its nearest posts: what share belongs to the same event? The higher, the easier the event is to separate. Compressing to 5 numbers loses 15–27 points.</p>
+      <div class="purity" id="purity"></div>
+      <div class="legend"><span><i style="background:var(--c-out)"></i>after compression (old method)</span><span><i style="background:var(--accent)"></i>no compression (new method)</span></div>
+    </div>
+    <div class="fig">
+      <h3>The old method's only knob</h3>
+      <p class="fig-cap">Drag to see: every setting breaks one end. The numbers on the right are real measurements.</p>
+      <div class="ctrl"><label for="mcs">Minimum per cluster</label><input type="range" id="mcs" min="0" max="2" step="1" value="1"><output id="mcs-out"></output></div>
+      <div class="plot"><svg id="mcs-svg" viewBox="0 0 640 430" role="img" aria-label="The old method at different thresholds"></svg></div>
+      <div class="gate-list" id="mcs-vals"></div><p class="fig-cap" id="mcs-text"></p>
+    </div>
+  </div>

@@ -1,0 +1,49 @@
+---
+title: "Bài viết"
+description: "Trang Bài viết: tập mẫu bài thuộc các chủ đề, bộ lọc, chi tiết một bài với lịch sử chỉ số, và vì sao một bài không nằm trong chủ đề nào."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Trang **Bài viết** (tên trên trang: *Khám phá mục*, menu **Phân tích → Bài viết**) cho bạn đọc tận tay các bài cụ thể.
+
+![Trang Bài viết](../../../../assets/console/vi/items.png)
+
+<Aside type="note">
+Đây là **tập mẫu**, không phải toàn bộ dữ liệu: gồm các bài tiêu biểu, mẫu ngẫu nhiên của mọi chủ đề và bài bằng chứng của trend. Muốn xem mọi document của một lượt chạy, quản trị viên dùng trang [Tài liệu](/vi/admin/documents/).
+</Aside>
+
+## Danh sách và bộ lọc
+
+Mỗi dòng có tiêu đề (hoặc đoạn đầu nội dung), tác giả, nguồn, chủ đề, giờ đăng và lượt xem. Lọc theo:
+
+- **Nguồn**: Threads, TikTok, YouTube, News, Facebook.
+- **Chủ đề**: một chủ đề cụ thể, hoặc **Chưa gán** để xem các bài trong mẫu không thuộc chủ đề nào.
+- **Từ ngày / Đến ngày**.
+
+*Not available* ở cột Đã đăng nghĩa là nền tảng không cho biết giờ đăng.
+
+## Chi tiết một bài
+
+![Chi tiết một bài](../../../../assets/console/vi/item-detail.png)
+
+- **Chỉ số mới nhất**: lượt xem, thích, bình luận, chia sẻ.
+- **Nội dung gốc** và nút **Mở bản gốc** trên nền tảng.
+- **Chi tiết thu thập**: tác giả, nguồn, giờ đăng, giờ thu thập, ngôn ngữ, **cách phát hiện** (qua kênh seed hay qua tìm từ khoá), kênh seed hoặc từ khoá đã dẫn tới bài, và chủ đề.
+- **Lịch sử chỉ số**: mỗi lần hệ thống thấy lại bài là một dòng, nên bạn thấy bài tăng tương tác ra sao. Chỉ số thiếu không bị coi là 0.
+
+Một bài cào lại nhiều lần vẫn là một bài; mỗi lần thấy lại là một **quan sát** mới. Xem [Bài: item, observation, document](/vi/system/items/).
+
+## Vì sao một bài không nằm trong chủ đề nào
+
+Một bài có thể không thuộc chủ đề nào vì:
+
+| Lý do | Giải thích |
+|---|---|
+| **Không đủ giống bài nào** | Bài là *outlier* khi gom nhóm: không có đủ bài cùng chuyện để thành nhóm |
+| **Nhóm quá nhỏ** | Bài thuộc một nhóm, nhưng nhóm ít bài hơn cỡ chủ đề tối thiểu nên bị bỏ |
+| **Lạc đề** | Bài tìm qua từ khoá nhưng nội dung không liên quan, bị loại trước khi gom. Xem [Vector và lọc lạc đề](/vi/concepts/embedding/) |
+| **Quá cũ** | Bài cũ hơn cửa sổ gom nhóm (mặc định 7 ngày) hoặc tuổi bài tối đa |
+| **Bị trần tỷ lệ nguồn cắt** | Một nền tảng có quá nhiều bài trong lượt, phần vượt bị bỏ để không áp đảo. Xem [Chọn bài và giới hạn nguồn](/vi/concepts/selection/) |
+
+Quản trị viên có thể tra chính xác lý do của từng bài trong trang [Tài liệu](/vi/admin/documents/) của một lượt chạy.

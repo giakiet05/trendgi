@@ -1,0 +1,125 @@
+/*
+ * Starlight theme of the documentation site (ADR-0054), aligned with the shared TrendGi tokens
+ * in packages/ui/tokens.css: the same primary blue and the Be Vietnam Pro typeface.
+ * Starlight's dark theme is the default (:root); the light theme is :root[data-theme='light'].
+ */
+:root {
+  --sl-font: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --sl-color-accent-low: #1b2c47;
+  --sl-color-accent: #60a5fa;
+  --sl-color-accent-high: #bfdbfe;
+  /* Default width of the right "On this page" column; readers can drag it (components/Head.astro). */
+  --docs-toc-width: 14rem;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #eff6ff;
+  --sl-color-accent: #2563eb;
+  --sl-color-accent-high: #1e3a8a;
+}
+
+/* Logo next to the site title. */
+.site-title img {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* Icon-only header buttons (components/ThemeToggle.astro, components/LanguageToggle.astro). */
+.docs-icon-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  height: 2rem;
+  min-width: 2rem;
+  justify-content: center;
+  padding: 0 0.35rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--sl-color-gray-2);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.docs-icon-button:hover,
+.docs-icon-button:focus-visible {
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+}
+
+.docs-icon-button svg {
+  font-size: 1.15rem;
+}
+
+/*
+ * The right column normally copies the left sidebar's width. Give it its own, narrower width instead.
+ * Unlayered rules here win over Starlight's layered component styles.
+ */
+@media (min-width: 72rem) {
+  .right-sidebar-container {
+    width: var(--docs-toc-width);
+    flex-shrink: 0;
+  }
+
+  [data-has-sidebar][data-has-toc] .main-pane {
+    --sl-content-margin-inline: auto;
+    width: calc(100% - var(--docs-toc-width));
+  }
+}
+
+/* Drag handles of the side columns. */
+.docs-resize-handle {
+  display: none;
+  position: fixed;
+  inset-block: var(--sl-nav-height) 0;
+  z-index: var(--sl-z-index-navbar);
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.docs-resize-handle::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 3px;
+  width: 1px;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.docs-resize-handle:hover::after,
+.docs-resize-handle:focus-visible::after,
+.docs-resizing .docs-resize-handle::after {
+  width: 2px;
+  background: var(--sl-color-accent);
+}
+
+.docs-resize-sidebar {
+  inset-inline-start: calc(var(--sl-sidebar-width) - 4px);
+}
+
+.docs-resize-toc {
+  inset-inline-end: calc(var(--docs-toc-width) - 4px);
+}
+
+@media (min-width: 50rem) {
+  [data-has-sidebar] .docs-resize-sidebar {
+    display: block;
+  }
+}
+
+@media (min-width: 72rem) {
+  [data-has-toc] .docs-resize-toc {
+    display: block;
+  }
+}
+
+/* No text selection or transitions while dragging. */
+.docs-resizing,
+.docs-resizing * {
+  user-select: none;
+  cursor: col-resize !important;
+}

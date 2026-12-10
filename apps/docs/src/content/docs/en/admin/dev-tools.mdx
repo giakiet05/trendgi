@@ -1,0 +1,32 @@
+---
+title: "Dev tools"
+description: "Two tools gated behind APP_MODE=dev: Reset analytics and Re-cluster all documents."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **System → Dev tools** page is available only when the server runs in development mode (`APP_MODE=dev`, the default for local stacks). In production (`APP_MODE=production`), both the UI and its backend endpoints are disabled to prevent accidental deletion of live topics and trends.
+
+Both tools let you restart experiments cleanly without **ever deleting** content items (`content_items`), cleaned documents (`item_documents`), embeddings (`document_embeddings`), run history or logs.
+
+## 1. Reset analytics
+
+Clears all Processing-derived data across 10 collections: `topics`, `topic_assignments`, `topic_observations`, `topic_analyses`, `trends`, `trend_observations`, `run_clusters`, `run_documents`, `keyword_proposals` and `manual_actions`.
+
+- **Default scope**: wipes **Live data** only; [Backtest](/en/admin/backtests/) series keep their results unless you check *Also delete the results of every backtest series*.
+- **Unblocks earlier evaluations**: evaluations completed before the reset no longer prevent running `EVALUATE` at an earlier timestamp `T`; an *Analytics reset* marker is recorded inline in run history.
+- **Safeguards**: refused while any pipeline run is active, and requires typing `RESET` verbatim to confirm. On completion, a summary table reports exact deleted counts per collection.
+
+## 2. Re-cluster all documents
+
+Starts a single `EVALUATE` run at time `T` (defaults to the newest stored document) with a cluster window wide enough to cover every stored document (up to **90 days** before `T`).
+
+Before you select **Start re-cluster run**, the live preview shows:
+
+- Evaluation time `T`, window span (hours / days) and earliest document.
+- Count of documents matching the processor's current preprocessing version, plus all stored versions.
+- Count of documents **without a vector**: if non-zero, `EMBED_DOCUMENTS` will encode them on Modal GPU (or you can import existing lab vectors first with `trend-processor lab import-embeddings` inside the processor container).
+
+<Aside type="caution">
+If stored documents exist only under an older preprocessing version, the matching count will be `0`. Run **Processing → Reprocess…** over the items' last-seen window first to build documents at the current version before re-clustering.
+</Aside>

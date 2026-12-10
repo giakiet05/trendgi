@@ -1,0 +1,71 @@
+---
+title: "Trend list"
+description: "The Trends page: filters by source, domain, status, risk, sentiment, label and dates; priority order; finding ended trends."
+---
+
+The **Trends** page (**Analysis → Trends**) lists trends: which topics are drawing attention now and at which stage.
+
+![The Trends page](../../../../assets/console/en/trends.png)
+
+## Columns
+
+| Column | Meaning |
+|---|---|
+| **Trend** | Trend name. Click to open the [detail page](/en/user/trend-detail/) |
+| **Domain** | The topic's domain, set by the LLM (or corrected by a person). *Unclassified* means not classified yet |
+| **Status** | Lifecycle stage. May carry a **Wave 2, 3…** badge (the topic heated up again) and a human label (**Confirmed**, **False alarm**) |
+| **Engagement** | Total likes, comments and shares seen during the trend episode. *—* means not measured yet |
+| **Sources** | Platforms with posts in the trend |
+| **Posts (24h)** | Posts in the last 24 hours |
+| **Total posts** | All posts of the trend episode |
+| **Updated** | When the trend was last evaluated |
+
+## Filters
+
+| Filter | Options |
+|---|---|
+| **Source** | Threads, TikTok, YouTube, News, Facebook |
+| **Domain** | Current affairs, Drama, Economy & finance, Technology, Entertainment, Sports, Life & health, Other, Unclassified |
+| **Status** | Open trends (default), All statuses, or a single status |
+| **Risk** | Low, Medium, High, Not analyzed |
+| **Sentiment** | Positive, Neutral, Negative, Not analyzed |
+| **Label** | Confirmed, False alarm, Not labelled |
+| **From date, To date** | Dates the trend was active |
+
+Filters are written into the page address, so you can send someone a link to a filtered list.
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| **Candidate** | Just crossed the detection threshold, not confirmed yet |
+| **Rising** | The topic's share of posts is clearly going up |
+| **Stable** | Holding around its peak |
+| **Falling** | Dropping from its peak |
+| **Ended** | Back near its normal level |
+| **Dismissed** | Dropped by the system: a candidate that did not keep rising in time, or a topic hidden or set to Noise by a person while its trend was open |
+| **Dismissed by user** | An admin dismissed this trend |
+| **Archived** | An old trend put away |
+
+Why a trend changes status is explained in [Trend lifecycle](/en/concepts/lifecycle/) and [How trends end](/en/concepts/trend-endings/).
+
+## Sort order
+
+Choose in **Sort by**:
+
+- **Priority** (default): tier by tier, each tier only breaking ties of the one before:
+  1. Stage: Stable and Rising first, then Falling, then Candidate, closed trends last.
+  2. Present on **2 or more platforms** before single-platform trends.
+  3. More posts first.
+  4. More interactions first.
+  5. More recently updated first.
+- **Recently updated**: just-evaluated trends first.
+- **Name A–Z**: alphabetical.
+
+This order replaces the old TrendScore, so anyone can see why trend A sits above trend B ([ADR-0053](/en/reference/adr/)).
+
+## Finding ended trends
+
+By default the page only shows **open** trends. To find older ones, set **Status** to *Ended* (or *All statuses*) and narrow with **From date / To date**. Ended trends keep their full history and evidence.
+
+Every trend episode of a topic is also listed on that [topic](/en/user/topics/)'s page.

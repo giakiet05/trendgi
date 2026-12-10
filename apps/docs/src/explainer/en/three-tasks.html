@@ -1,0 +1,12 @@
+<div class="fig">
+    <div class="twoscale">
+      <div class="ts-box old"><div class="ts-k">1 · AI reads the topic</div><b>What is this about?</b><span>A specific event, an evergreen topic, or noise? Are the posts really about the same story?</span></div>
+      <div class="ts-arrow" aria-hidden="true">→</div>
+      <div class="ts-box"><div class="ts-k">2 · Score trends</div><b>Open, update, close</b><span>A topic that is anomalously hot opens a trend. An open trend updates its state by heat, or closes if there is a reason.</span></div>
+      <div class="ts-arrow" aria-hidden="true">→</div>
+      <div class="ts-box old"><div class="ts-k">3 · AI reads the trend</div><b>Name, summarise</b><span>Write the developments for readers, and check whether the trend is still the original story.</span></div>
+    </div>
+    <details class="tech"><summary>Technical details</summary>
+      <p>The three tasks are three pipeline steps: <code>ANALYZE_TOPICS</code>, <code>EVALUATE_TRENDS</code>, <code>ANALYZE_TRENDS</code>. "Heat" is <code>share_24h</code> trong <code>processing/lifecycle.py</code>. The sample story above runs on exactly the logic of <code>next_trend_state</code> with the prod v0.9.14 parameters (config revision 6).</p>
+    </details>
+  </div>

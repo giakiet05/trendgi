@@ -1,0 +1,90 @@
+---
+title: "Hide, dismiss and label"
+description: "How admins hide topics, reclassify, change domain, dismiss trends, label Confirm/False alarm and undo; which reason to pick when."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The machine is not always right. The console lets admins correct results **without deleting anything**: every action is recorded with who did it, the reason and a note, and every action can be undone. The mechanism is described in [Manual actions](/en/system/manual-actions/).
+
+<Aside>
+These need the **Admin** role (ADMIN). Viewers cannot use these buttons.
+</Aside>
+
+## Which action
+
+| You see | Do | Where |
+|---|---|---|
+| A topic that is junk, an ad, a duplicate or out of scope | **Hide topic** | Topic page |
+| The LLM picked the wrong category (an event filed as General, say) | **Reclassify** | Topic page or the list row |
+| The LLM picked the wrong domain | **Change domain** | Topic page |
+| A trend that is not a real story heating up | **Dismiss** | Trend page |
+| You want to record whether the trend was right, to measure quality | **Label** | Trend page |
+| The name is unclear or wrong | **Rename** | Topic or trend page |
+| The analysis is stale or wrong | **Reanalyze** | Topic or trend page |
+
+## Hiding a topic
+
+![The hide topic dialog](../../../../assets/console/en/dlg-hide.png)
+
+Pick a reason:
+
+| Reason | When |
+|---|---|
+| **Spam** | Ads, classifieds, junk |
+| **Duplicate** | Same as another topic |
+| **Out of scope** | Not something you need to follow |
+| **Other** | Anything else; explain in the note |
+
+The note is optional (up to 500 characters) and kept in the history.
+
+Effect: the topic moves to the **Hidden** tab. If the topic has an open trend, that trend becomes **Dismissed** at the next run, and the topic does not appear on the public site. Click **Unhide** on the topic page to undo.
+
+## Reclassify and change domain
+
+- **Reclassify** chooses between Event, General and Noise. Setting a topic to **Noise** also stops it from trending, like hiding.
+- **Change domain** picks one of the 8 domains. **Drama** topics always wait for review before reaching the public site.
+
+The human value wins over the LLM's, but the LLM's original assessment is kept. Click **Reset to LLM** in the dialog to go back.
+
+## Dismissing a trend
+
+![The dismiss trend dialog](../../../../assets/console/en/dlg-dismiss.png)
+
+Pick a reason:
+
+| Reason | When |
+|---|---|
+| **False alarm** | Posts went up but nothing real happened (one channel posting in bulk, say) |
+| **Not an event** | Real, but an everyday subject rather than an event |
+| **Duplicate** | Same as another trend already followed |
+| **Other** | Anything else; explain in the note |
+
+Effect:
+
+- The trend becomes **Dismissed by user**, keeping its previous status for restoring.
+- The trend's topic **cannot open a new trend for 7 days**, so the same story does not pop back next run.
+
+Click **Restore** to undo: the trend gets its old status back and the 7-day block is lifted. Ended or archived trends cannot be dismissed.
+
+## Labelling
+
+The **Confirm** and **False alarm** buttons record your judgement: is this really a story heating up, or not. A label **does not change** the trend's status and does not affect the public site. It is used to measure trend detection quality over time; all labels can be exported as CSV.
+
+Click the active button again to clear the label.
+
+<Aside type="tip">
+To make a trend go away, use **Dismiss**. To only record your judgement, use a **label**.
+</Aside>
+
+## Undo and history
+
+| Action | Undo with |
+|---|---|
+| Hide topic | Unhide |
+| Reclassify, change domain | Reset to LLM |
+| Dismiss trend | Restore |
+| Label | Click it again to clear, or pick the other label |
+| Rename | Rename again |
+
+No action deletes data. The whole history (who, when, before and after, reason) is kept in `manual_actions`.

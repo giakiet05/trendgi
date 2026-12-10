@@ -1,0 +1,22 @@
+---
+title: "Trend detection"
+description: "When a topic becomes a trend: comparison with the same hours 3 days earlier, the anomaly score z, the gates and an interactive calculator."
+---
+
+import Figure from '../../../../components/Figure.astro';
+
+The system counts a topic's posts over the **last 6 hours**, then compares them with **the same hours 3 days earlier**. Comparing the same hours keeps the daily rhythm (few posts in the morning, many at night) from being mistaken for heating up.
+
+In other words, the system does not ask "does this topic have many posts" but **"how many more than usual"**. A topic that always has many posts (football, gold prices) is not a trend. A topic that is usually quiet and suddenly gets dozens of posts is.
+
+## Four conditions to open a trend
+
+<Figure name="opening-checks" />
+
+<Figure name="opening-callout" />
+
+## Try it: change the numbers on the left, see the result on the right
+
+<Figure name="opening-calc" />
+
+After it opens, the trend is followed across many runs. See [Trend lifecycle](/en/concepts/lifecycle/).

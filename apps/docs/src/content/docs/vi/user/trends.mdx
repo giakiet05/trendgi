@@ -1,0 +1,71 @@
+---
+title: "Danh sách trend"
+description: "Trang Xu hướng: lọc theo nguồn, lĩnh vực, trạng thái, rủi ro, sắc thái, nhãn và thời gian; thứ tự ưu tiên; tìm lại trend đã kết thúc."
+---
+
+Trang **Xu hướng** (menu **Phân tích → Xu hướng**) liệt kê các trend: chủ đề nào đang thu hút sự chú ý và đang ở giai đoạn nào.
+
+![Trang Xu hướng](../../../../assets/console/vi/trends.png)
+
+## Các cột
+
+| Cột | Ý nghĩa |
+|---|---|
+| **Xu hướng** | Tên trend. Bấm để mở [trang chi tiết](/vi/user/trend-detail/) |
+| **Lĩnh vực** | Lĩnh vực của chủ đề, do LLM chấm (hoặc người sửa). *Chưa xác định* là chưa được phân loại |
+| **Trạng thái** | Giai đoạn vòng đời. Có thể kèm huy hiệu **Làn sóng 2, 3…** (chủ đề nóng lại lần nữa) và nhãn của người (**Đã xác nhận**, **Báo động giả**) |
+| **Lượt tương tác** | Tổng thích, bình luận, chia sẻ quan sát được trong đợt trend. *—* là chưa đo |
+| **Nguồn** | Các nền tảng có bài của trend |
+| **Bài viết (24h)** | Số bài trong 24 giờ qua |
+| **Tổng bài viết** | Tổng số bài của đợt trend |
+| **Đã cập nhật** | Lần cuối trend được đánh giá |
+
+## Bộ lọc
+
+| Bộ lọc | Lựa chọn |
+|---|---|
+| **Nguồn** | Threads, TikTok, YouTube, News, Facebook |
+| **Lĩnh vực** | Thời sự, Drama, Kinh tế – Tài chính, Công nghệ, Giải trí, Thể thao, Đời sống – Sức khỏe, Khác, Chưa xác định |
+| **Trạng thái** | Xu hướng đang mở (mặc định), Mọi trạng thái, hoặc từng trạng thái |
+| **Rủi ro** | Thấp, Trung bình, Cao, Chưa phân tích |
+| **Sắc thái** | Tích cực, Trung tính, Tiêu cực, Chưa phân tích |
+| **Nhãn** | Đã xác nhận, Báo động giả, Chưa gán nhãn |
+| **Từ ngày, Đến ngày** | Khoảng thời gian trend hoạt động |
+
+Bộ lọc được ghi lên địa chỉ trang, nên bạn có thể gửi link một danh sách đã lọc cho người khác.
+
+## Các trạng thái
+
+| Trạng thái | Nghĩa |
+|---|---|
+| **Ứng viên** | Vừa vượt ngưỡng phát hiện, chưa được xác nhận |
+| **Đang tăng** | Tỷ lệ bài của chủ đề đang lên rõ rệt |
+| **Ổn định** | Giữ quanh đỉnh |
+| **Hạ nhiệt** | Đang giảm so với đỉnh |
+| **Đã kết thúc** | Đã trở về gần mức bình thường |
+| **Đã bỏ qua** | Hệ thống tự bỏ: ứng viên không tăng tiếp trong thời hạn, hoặc chủ đề bị người ẩn hay chuyển thành Nhiễu khi trend đang mở |
+| **Người dùng đã bỏ qua** | Một quản trị viên đã loại trend này |
+| **Đã lưu trữ** | Trend cũ đã được cất đi |
+
+Vì sao một trend chuyển trạng thái được giải thích ở [Vòng đời trend](/vi/concepts/lifecycle/) và [Trend kết thúc thế nào](/vi/concepts/trend-endings/).
+
+## Thứ tự sắp xếp
+
+Chọn ở ô **Sắp xếp theo**:
+
+- **Ưu tiên** (mặc định): xếp theo từng tầng, tầng sau chỉ dùng khi tầng trước bằng nhau:
+  1. Giai đoạn: Ổn định và Đang tăng trước, rồi Hạ nhiệt, rồi Ứng viên, cuối cùng các trend đã đóng.
+  2. Có mặt trên **từ 2 nền tảng trở lên** xếp trước trend chỉ nằm trên một nền tảng.
+  3. Nhiều bài hơn xếp trước.
+  4. Nhiều tương tác hơn xếp trước.
+  5. Cập nhật gần hơn xếp trước.
+- **Cập nhật gần đây**: trend vừa được đánh giá lên đầu.
+- **Tên A–Z**: theo bảng chữ cái.
+
+Cách xếp này thay cho điểm TrendScore cũ, để ai cũng hiểu vì sao trend A đứng trên trend B ([ADR-0053](/vi/reference/adr/)).
+
+## Tìm trend đã kết thúc
+
+Mặc định trang chỉ hiện trend **đang mở**. Để tìm trend cũ, đổi **Trạng thái** sang *Đã kết thúc* (hoặc *Mọi trạng thái*), rồi thu hẹp bằng **Từ ngày / Đến ngày**. Trend đã kết thúc vẫn giữ đủ lịch sử và bằng chứng.
+
+Mọi đợt trend của cùng một chủ đề cũng được liệt kê trong trang [chủ đề](/vi/user/topics/) đó.
