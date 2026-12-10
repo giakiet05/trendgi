@@ -1,17 +1,79 @@
 ---
 title: "Bộ cào dữ liệu"
-description: "Điều khiển 5 scraper: Threads, TikTok, YouTube, Facebook, báo."
+description: "Điều khiển 5 scraper (Threads, TikTok, YouTube, Facebook, báo): bật tắt, đặt lịch, chỉnh tham số runtime, chạy tay, theo dõi và tạm dừng, tiếp tục hoặc huỷ một lượt."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
+Trang **Thu thập → Bộ cào dữ liệu** quản lý 5 scraper. Mỗi scraper là một dịch vụ riêng: nhận lệnh từ server, đi lấy bài từ nguồn, rồi đẩy bài lên Kafka. Bản thân lượt chạy chỉ lưu bộ đếm và log, không lưu bài.
+
+![Trang Bộ cào dữ liệu](../../../../assets/console/vi/scrapers.png)
+
+## Bảng các nguồn
+
+Mỗi dòng là một nguồn:
+
+| Cột | Ý nghĩa |
+|---|---|
+| Nguồn | Tên nguồn và tình trạng tổng: **Sẵn sàng**, **Dịch vụ chưa sẵn sàng** (container chưa trả lời) hoặc **Đã tắt** |
+| Dịch vụ | Container có đang trực tuyến không, và scraper đang bật hay tắt |
+| Cấu hình | Phiên bản cấu hình hiện tại (`rev`) |
+| Lần chạy gần nhất | Tình trạng hệ thống của lượt đó (**ổn định** hoặc **suy giảm**), thời điểm và thời lượng |
+| Bài viết | Số bài lượt gần nhất đẩy lên Kafka |
+| Mục tiêu | Số kênh seed và từ khoá xong hoặc lỗi trong lượt gần nhất |
+| Lần chạy tiếp theo | Giờ chạy theo lịch, hoặc "đang tắt lịch trình" |
+
+Bên dưới là **Lịch sử chạy** của mọi nguồn, lọc được theo nguồn, trạng thái và kiểu kích hoạt (thủ công hay theo lịch).
+
+## Cấu hình một nguồn
+
+Bấm vào tên nguồn để mở trang của nó, gồm 4 tab: **Cấu hình**, **Các kênh seed**, **Từ khoá**, **Lượt chạy**. Hai tab giữa được giải thích ở [Từ khoá và kênh seed](/vi/admin/targets/).
+
+![Tab Cấu hình của scraper YouTube](../../../../assets/console/vi/scraper-config.png)
+
+### Lịch thu thập
+
+- **First run each day**: giờ chạy đầu tiên mỗi ngày.
+- **Lặp lại mỗi**: từ 30 phút tới 12 giờ, hoặc **Mỗi ngày một lần**. Scraper chạy từ giờ đầu tiên, lặp theo khoảng này tới nửa đêm, rồi bắt đầu lại ngày hôm sau.
+- **Thu thập mục tiêu**: **Seeds + từ khóa**, **Chỉ seeds** hoặc **Chỉ từ khóa**. Báo (News) chỉ có seed và RSS, không hỗ trợ từ khoá.
+- Công tắc góc phải bật hoặc tắt lịch. Dòng "Chạy lúc..." liệt kê các giờ sẽ chạy, theo múi giờ hiển thị.
+
+**Bật scraper** là công tắc tổng: scraper bị tắt không chạy lượt nào, kể cả chạy tay.
+
+### Tham số runtime
+
+Các ô để trống dùng giá trị mặc định của scraper (bấm **Làm mới mặc định** để đọc lại từ scraper). Nhóm tham số thay đổi theo nguồn:
+
+- **Nội dung tùy chọn**: tải ảnh, lấy transcript video, lấy bình luận nổi bật. Tắt tải ảnh thì vẫn giữ link ảnh.
+- **Giới hạn**: số bài mỗi seed, mỗi từ khoá, mỗi RSS feed, số worker.
+- **Timeout** và **điều tiết tốc độ**: thời gian chờ và độ trễ giữa các mục tiêu.
+
+Bấm **Lưu tham số** để tạo phiên bản cấu hình mới; **Xóa overrides** đưa mọi ô về mặc định. Danh sách đầy đủ ở [Cấu hình scraper](/vi/reference/scraper-config/).
+
+<Aside>
+Thay đổi chỉ áp dụng cho các lệnh gửi **sau** khi lưu. Lượt đang chạy giữ cấu hình đã chốt lúc bắt đầu. Nếu người khác vừa lưu, console báo xung đột phiên bản và giữ bản nháp của bạn để xem lại.
 </Aside>
 
-## Trang này sẽ nói về
+## Chạy tay một lượt
 
-- Bật, tắt, chạy tay, tạm dừng, huỷ một lượt cào
-- Cấu hình thu thập và các tuỳ chọn làm giàu (transcript, ảnh, bình luận)
-- Lịch sử lượt cào và cách đọc lỗi
-- Thao tác hàng loạt
+Bấm **Chạy ngay** ở góc phải trang nguồn, chọn phạm vi (seed, từ khoá hoặc cả hai) rồi xác nhận. Server chốt cấu hình và danh sách mục tiêu đang hoạt động ngay khi nhận lệnh. Mỗi nguồn chỉ có tối đa một lượt đang chờ hoặc đang chạy; nút sẽ mở lượt đó thay vì tạo lượt mới.
+
+## Theo dõi một lượt
+
+![Chi tiết một lượt cào](../../../../assets/console/vi/scraper-run.png)
+
+Trang chi tiết lượt cho biết:
+
+- **Trạng thái** và **tình trạng hệ thống** (số mục tiêu xong và lỗi).
+- Thời điểm yêu cầu, bắt đầu, hoàn thành, và việc lưu ảnh có được báo cáo không.
+- **Mục tiêu**: từng kênh seed hoặc từ khoá và kết quả của nó.
+- **Run log**: log từ mức INFO, giữ 14 ngày. Một lượt giữ tối đa 5.000 dòng; cảnh báo và lỗi không bao giờ bị cắt. Lọc được "Cảnh báo và lỗi" hoặc "Chỉ lỗi".
+- **Định danh và cấu hình**: kiểu kích hoạt, phạm vi, phiên bản cấu hình đã chốt.
+
+Với lượt đang chạy, bạn có thể:
+
+- **Tạm dừng**: lượt giữ trình duyệt, bộ nhớ và suất chạy của nguồn; nguồn khác vẫn chạy bình thường. Scraper phải xong thao tác hiện tại rồi mới dừng.
+- **Tiếp tục** một lượt đã tạm dừng.
+- **Huỷ**: dừng lấy bài mới, giữ các bài đã đẩy lên Kafka. Lượt đã huỷ không thể tiếp tục.
+
+Trạng thái **Không rõ** (UNKNOWN) nghĩa là chưa xác nhận được kết quả, không có nghĩa là thất bại hay không có bài nào trong Kafka. Ý nghĩa các mã lỗi ở [Mã lỗi lượt chạy](/vi/reference/run-errors/).

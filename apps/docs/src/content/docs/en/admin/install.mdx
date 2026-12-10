@@ -1,17 +1,148 @@
 ---
 title: "Install and run locally"
-description: "Run the whole of TrendGi on your machine with Docker Compose."
+description: "Run the whole of TrendGi on your machine with Docker Compose: requirements, the required variables in deploy/.env, MongoDB users, start-up, the first collection and processing runs, and shutting down."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+This page builds the whole system on one machine: Kafka, MongoDB, MinIO, the server, the console, the public site, the processor and the 5 scrapers. If you only want to look at the console, use the [demo](#just-try-the-console) at the end of this page; it needs no configuration.
+
+## Requirements
+
+- **Docker** and **Docker Compose v2** (the `docker compose` command).
+- **Git** to get the source.
+- Accounts and keys for external services:
+
+| Service | Used for | Required |
+|---|---|---|
+| [Modal](https://modal.com) | Running the embedding (and OCR) models on GPU | Yes, the processor does not start without it |
+| OpenAI | LLM steps: topic and trend analysis, OCR | No, but without it there are no names, summaries or classifications |
+| A Threads account | The Threads scraper | The variables must have a value; use placeholders if you skip Threads |
+| YouTube Data API v3 | The YouTube scraper | The variable must have a value; use a placeholder if you skip YouTube |
+
+The machine needs enough RAM for Spark (processor) and the headless browsers (TikTok and Facebook scrapers).
+
+## Configure `deploy/.env`
+
+<Steps>
+
+1. Get the source and create the configuration from the template:
+
+   ```bash
+   git clone https://github.com/giakiet05/trendgi.git
+   cd trendgi
+   cp deploy/.env.example deploy/.env
+   ```
+
+   `deploy/.env` is never committed. Every variable is explained in [Environment variables](/en/reference/env/).
+
+2. Fill in the **required** variables (if one is missing, `docker compose` refuses to run):
+
+   | Variable | What to put |
+   |---|---|
+   | `KAFKA_CLUSTER_ID` | An ID generated with `docker run --rm apache/kafka:3.8.0 /opt/kafka/bin/kafka-storage.sh random-uuid`. Keep it unchanged after the first start |
+   | `MONGO_INITDB_ROOT_PASSWORD` | A MongoDB root password you choose |
+   | `MINIO_ROOT_PASSWORD` | A MinIO admin password you choose |
+   | `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` | S3 keys you choose; the `media-storage-init` service creates a MinIO user with exactly these values |
+   | `MONGO_EXPRESS_USERNAME`, `MONGO_EXPRESS_PASSWORD`, `MONGO_EXPRESS_MONGODB_URL` | Sign-in and read-only MongoDB URI for mongo-express (the database viewer); replace the template placeholder if using the `tools` profile |
+   | `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` | Your Modal token (as in `~/.modal.toml`) |
+   | `THREADS_USERNAME`, `THREADS_PASSWORD` | The Threads account, or placeholders |
+   | `YOUTUBE_API_KEY` | The YouTube key, or a placeholder |
+   | `SERVER_MONGODB_URI`, `PROCESSOR_MONGODB_URI` | Put `pending` for now; the next section replaces them |
+
+   Also set `OPENAI_API_KEY`. Leave `AUTH_MODE` empty: a local stack needs no sign-in by default.
+
+</Steps>
+
+<Aside type="caution">
+Use passwords made for this stack, not ones you use elsewhere. Never paste the contents of `deploy/.env` into a chat, issue or log.
 </Aside>
 
-## This page will cover
+## Create the MongoDB users
 
-- Hardware and software requirements
-- Minimum environment variables (based on .env.example)
-- Start up, open the console, run the first processing run
-- Shutting down and wiping local data safely
+The server and the processor use separate MongoDB users, created by scripts. The scripts need a running MongoDB, so follow this order:
+
+<Steps>
+
+1. Start only MongoDB:
+
+   ```bash
+   cd deploy
+   docker compose up -d mongodb
+   ```
+
+2. Open `deploy/.env` and **delete the two lines** `SERVER_MONGODB_URI=pending` and `PROCESSOR_MONGODB_URI=pending`.
+
+3. From the repository root, run both scripts and append their output to `deploy/.env`:
+
+   ```bash
+   cd ..
+   umask 077
+   docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/scripts/provision-server.js >> deploy/.env
+   docker exec -i deploy-mongodb-1 mongosh --quiet --file /dev/stdin < deploy/scripts/provision-processor.js >> deploy/.env
+   ```
+
+   Each script generates a password and prints a `..._MONGODB_URI=...` line. Do not print the output to the screen. The scripts refuse to replace an existing user.
+
+</Steps>
+
+## Start
+
+```bash
+cd deploy
+docker compose up -d --build
+```
+
+The first start takes a while because the images are built. `COMPOSE_FILE` and `COMPOSE_PROFILES` in `deploy/.env` already select the files and service groups (`dashboard,processor,scrapers,tools`), so you need no `-f` or `--profile`. To include the public site, add `user-web` to `COMPOSE_PROFILES`; to run less, for example only the server and the console: `COMPOSE_PROFILES=admin-web docker compose up -d`.
+
+Addresses (open on your machine only):
+
+| Address | Service |
+|---|---|
+| http://localhost:3090 | Console |
+| http://localhost:4321 | Public site (when the `user-web` profile is enabled) |
+| http://localhost:8081 | kafbat-ui (Kafka viewer) |
+| http://localhost:9001 | MinIO console |
+| http://localhost:8082 | mongo-express (read-only) |
+
+Locally the server runs in **dev** mode, which also opens [Backtests](/en/admin/backtests/) and [Dev tools](/en/admin/dev-tools/).
+
+## Run the first cycle
+
+<Steps>
+
+1. Open the console at http://localhost:3090. The [Overview](/en/admin/overview/) shows which services are ready.
+
+2. Go to **Collection → Scrapers**, pick a source (news is easiest, it needs no account), add a few [seed channels or keywords](/en/admin/targets/) and start a collection run. Posts go to Kafka.
+
+3. Check **Processing → Kafka input**: the pending count should rise.
+
+4. In **Processing → Runs**, start an ingest run and follow each step on the run page. See [Processing pipeline](/en/admin/processing/).
+
+5. When the run completes, open **Analytics → Topics** to see the first topics. Trends appear only once the system has enough history to know what is normal (a few days of data).
+
+</Steps>
+
+## Stop and delete data
+
+```bash
+cd deploy
+docker compose down        # stops every container, keeps the data
+```
+
+Data (MongoDB, Kafka, MinIO) lives in the Docker volumes of the `deploy` project, so the next `docker compose up -d` continues where you left off.
+
+<Aside type="danger">
+`docker compose down -v` **permanently deletes** every volume: all posts, topics, trends, configuration and images. Use it only when you really want to start over, and back up first if needed (see [Backup and restore](/en/admin/backup/)). After the MongoDB volume is deleted, create the MongoDB users again as above.
+</Aside>
+
+## Just try the console
+
+To look at the interface without installing the whole system, run the console in demo mode with synthetic data:
+
+```bash
+docker build -f apps/admin-web/Dockerfile -t trendgi-admin-demo .
+docker run --rm -p 127.0.0.1:3000:3000 -e APP_DATA_MODE=demo trendgi-admin-demo
+```
+
+Open http://localhost:3000. Every console screenshot in these docs comes from demo mode. Demo data lives only in your browser; there are no real scrapers or pipeline.

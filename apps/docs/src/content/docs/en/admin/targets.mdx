@@ -1,17 +1,58 @@
 ---
 title: "Keywords and seed channels"
-description: "Manage the keywords and seed channels that scrapers follow."
+description: "Manage seed channels and search keywords per scraper: adding, editing, bulk actions, TTL expiry, topic keyword lifecycle and the archive."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+Inside each source page (**Collection → Scrapers → choose a source**), the **Seed channels** and **Keywords** tabs control where that scraper collects posts. For how targets fit into the data model, see [Keywords, seed channels and scrape runs](/en/system/collection/).
+
+## Seed channels
+
+**Seed channels** are trusted accounts, pages, public groups or news publishers that a scraper polls regularly. Posts from seed channels are **never dropped by the off-query filter**, making them the clean baseline that surfaces new stories first.
+
+When you select **Add seed**, the required fields adapt to the source:
+
+| Source | Identifier | Source-specific fields |
+|---|---|---|
+| Threads, TikTok | Profile handle (for example `@channel_name`) | — |
+| YouTube | YouTube channel ID (`UC…`) | Group (optional) |
+| Facebook | Page name, `groups/<group ID>`, or a pasted Page/Group link | Only public Groups are collected |
+| News | Publisher key (for example `vnexpress`) | Publisher ID, RSS index URL or list of HTTPS RSS feed URLs (one per line), timezone, feed path prefixes |
+
+Each seed has an **Include this seed in collection** toggle so you can pause it without deleting it.
+
+## Keywords
+
+The four social sources (Threads, TikTok, YouTube, Facebook) support keyword search. **News has no Keywords tab** — it uses seed publishers and RSS feeds only.
+
+![Keywords tab of a scraper](../../../../assets/console/en/scraper-keywords.png)
+
+Every keyword has one of two origins:
+
+- **User keywords (`USER`)**: added manually by an admin. Queries are normalized to lowercase with collapsed whitespace (up to 200 characters). You can choose a **TTL**: No expiry, 24 hours, 3 days, 7 days, or a custom date and time (pre-filled from the keyword policy default).
+- **Topic keywords (`TOPIC`)**: created when a [Keyword proposal](/en/admin/keyword-proposals/) is approved. They stay linked to their topic and follow the automatic expiry lifecycle below. Editing the query preserves its topic provenance.
+
+## Keyword lifecycle and automatic stop
+
+To stop old events from consuming crawl time indefinitely, a background **expiry sweep runs every 15 minutes** (configured under the **Settings** tab of [Keyword proposals](/en/admin/keyword-proposals/)). When a keyword is stopped or flagged, the reason appears under its status badge:
+
+| Reason | Meaning |
+|---|---|
+| Time to live reached (`TTL`) | Elapsed since approval, renewal or restore (default 24 hours for topic keywords) |
+| Topic no longer active (`TOPIC_INACTIVE`) | The linked topic left `ACTIVE` longer than the configured grace window |
+| Empty crawls in a row (`EMPTY_CRAWLS`) | Consecutive crawls pulled no posts into the linked topic |
+| Replaced (`REPLACED`) | The topic reached its active keyword cap and the oldest keyword was replaced by a newer one |
+| Turned off / archived (`MANUAL`, `ARCHIVED`) | Changed by an admin |
+
+Topic keywords also display how many posts they brought into the topic, consecutive empty crawls, and the last hit timestamp.
+
+By default, expired keywords move to **Archive** — crawling stops and they leave the active list. Archived keywords can be **Restored** (with a fresh TTL) before permanent deletion at the end of the retention window.
+
+## Bulk actions
+
+Select multiple rows in the Seed channels or Keywords table to reveal the bulk toolbar: **Enable**, **Disable** or **Delete**. Each row is updated independently so one stale row does not block the rest.
+
+<Aside type="caution">
+**Delete permanently** removes targets from future runs and cannot be undone; posts already collected remain intact. If you only want to pause collection, **Disable** or **Archive** instead.
 </Aside>
-
-## This page will cover
-
-- Add, edit, disable keywords
-- Keyword lifecycle and when a keyword stops on its own
-- Keywords linked to topics
-- Seed channels: what they are, and why their posts are always kept

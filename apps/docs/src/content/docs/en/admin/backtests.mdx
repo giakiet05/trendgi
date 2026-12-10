@@ -1,16 +1,37 @@
 ---
 title: "Backtests"
-description: "Re-run the algorithms on past data to compare configurations."
+description: "Run sequential EVALUATE runs over historical windows in an isolated namespace to benchmark and compare algorithm settings without touching live data."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+The **Processing → Backtests** page (available only when the server runs in **dev** mode, `APP_MODE=dev`) runs a sequence of `EVALUATE` runs over a past time window. Each series writes into its own **isolated namespace**, so its topics and trends never mix with live data.
+
+## Creating a backtest series
+
+Select **New series** and configure:
+
+- **Name**: 3–40 lowercase letters, digits or dashes (for example `nov-week-2`). This name becomes the `namespace` for the series' topics and trends.
+- **From – To** and **Step**: 1, 2, 3, 4, 6, 8, 12 or 24 hours. The end time cannot be in the future, and a series is capped at **200 runs**.
+- **LLM analysis mode**:
+  - **No LLM (`none`, default)**: fast and free, but skips LLM coherence and scope filters so trend openings can differ from full mode.
+  - **Topics only (`topics_only`)**: runs LLM topic analysis (including coherence and `EVENT`/`GENERAL` scope used by trend detection) without writing LLM trend briefings.
+  - **Full (`full`)**: analyzes both topics and trends, matching live behaviour while reusing `llm_analysis_cache` where applicable.
+- **Data sources**, **Discovery paths** (`all` or `seed_only`) and optional **Parameter overrides** for this series.
+
+The active processing configuration and any overrides are **frozen for the entire series** when created.
+
+<Aside type="caution">
+A series can span dozens of runs. When choosing `topics_only` or `full`, keep **LLM API cost** in mind (even with cache reuse), as well as Modal GPU embedding cost if vectors for that window are not yet cached.
 </Aside>
 
-## This page will cover
+## Monitoring, controlling and viewing results
 
-- Creating a backtest
-- Reading and comparing results
-- LLM cost when replaying many runs
+Each row shows status, a progress bar (`completed / total runs`), a link to the active run, and controls:
+
+- **Pause / Resume**: stops the series after the current run and resumes later.
+- **Retry**: when a series fails, retries the stopped run and continues the remaining steps.
+- **Cancel**: stops a running or paused series permanently.
+- **View results**: opens the [Trend list](/en/user/trends/) filtered by `?namespace=<series-name>`. From there you can inspect that series' topics, trends and read-only keyword proposals without affecting live data.
+
+To score a completed series quantitatively against the 66k ground-truth dataset, see [Measuring quality](/en/concepts/evaluation/).

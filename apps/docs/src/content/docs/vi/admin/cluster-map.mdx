@@ -1,16 +1,37 @@
 ---
 title: "Bản đồ cụm"
-description: "Đọc bản đồ các nhóm của một lượt chạy."
+description: "Đọc bản đồ 2D các cụm bài của một lượt xử lý: chọn phép chiếu UMAP/PCA, so sánh tầng thô và tầng cuối của valley_carve, tìm kiếm và kiểm tra ngoại lai."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
+**Bản đồ cụm** là giao diện trực quan nằm ở tab **Trực quan hoá (Visualization)** bên trong trang chi tiết mỗi lượt xử lý (**Xử lý → Lượt chạy → chọn lượt**). Bản đồ sẵn sàng ngay sau khi bước `CLUSTER_DOCUMENTS` của lượt đó hoàn thành.
+
+## Bố cục và ý nghĩa hiển thị
+
+- **Phần đầu trang**: tổng số bài trong lượt, số bài được lấy mẫu để vẽ lên bản đồ, và thanh tiến độ của các bước sau gom nhóm (`MATCH_TOPICS`, `ANALYZE_TOPICS`, `EVALUATE_TRENDS`). Tên chủ đề và trạng thái trend hiển thị theo **đúng ảnh chụp tại thời điểm lượt chạy đó**, không bị đổi theo tên sửa về sau.
+- **Danh mục cụm (bên trái)** và **vùng vẽ 2D (ở giữa)**:
+  - Mỗi chấm là một bài viết; màu sắc phân biệt các cụm.
+  - Chấm màu xám là **Ngoại lai (`Outliers (-1)`)** — bài không thuộc cụm nào.
+  - Rê chuột vào một chấm để xem đoạn trích nội dung bài; bấm vào chấm hoặc chọn một dòng ở danh mục bên trái để làm nổi bật cả cụm và xem từ khoá, kích thước cùng thông tin chủ đề tương ứng.
+
+## Các công cụ điều khiển
+
+| Công cụ | Công dụng |
+|---|---|
+| **Phép chiếu (UMAP / PCA)** | Đổi giữa toạ độ chiếu 2D bằng UMAP và PCA (nếu UMAP không có sẵn cho lượt đó, hệ thống tự dùng PCA) |
+| **Giai đoạn gom nhóm** *(chỉ có với `valley_carve`)* | Chuyển qua lại giữa **Tầng 1 (Louvain thô / Macro)** và **Tầng 2 (Cụm cuối)** để xem một cộng đồng thô lớn đã được khoét thành các vụ việc cụ thể ra sao |
+| **Ngoại lai (`Outliers (-1)`)** | Bật hoặc ẩn các chấm ngoại lai để nhìn cụm rõ hơn |
+| **Làm nổi bật cụm đã khoét (`Highlight carved`)** | Tô đậm các bài thuộc những vụ việc nhỏ được khoét ra từ cộng đồng thô ở tầng 2 |
+| **Tìm kiếm** | Lọc cụm theo tên chủ đề, từ khoá cụm, mã số cụm hoặc đoạn chữ trong bài |
+| **Thu phóng / Kéo / Căn giữa vùng chọn / Đặt lại góc nhìn** | Cuộn chuột để zoom, kéo để di chuyển; bấm **Căn giữa vùng chọn (Focus selection)** để zoom vừa khít cụm đang chọn |
+
+<Aside type="note">
+Toạ độ 2D trên bản đồ chỉ là **phép chiếu để quan sát**, không phải không gian gom nhóm thật (1024 chiều + đồ thị SNN/TF-IDF). Khoảng cách hoặc mật độ nhìn thấy bằng mắt trên mặt phẳng 2D không chứng minh trực tiếp chất lượng gom nhóm.
 </Aside>
 
-## Trang này sẽ nói về
+## Khi nào dùng bản đồ cụm
 
-- Mở bản đồ từ một run
-- Màu, vị trí, nhãn có nghĩa gì
-- Dùng bản đồ để kiểm tra gom nhóm
+- Kiểm tra xem một vụ việc mới có bị gộp nhầm vào cộng đồng rộng (như bóng đá, chứng khoán) hay đã được `valley_carve` khoét sạch.
+- Chẩn đoán lý do tỷ lệ ngoại lai tăng bất thường sau khi chỉnh tham số ở [Cấu hình xử lý](/vi/admin/processing-config/).
+- So sánh trực quan hai lượt chạy thuộc hai cấu hình khác nhau trong [Kiểm thử lịch sử](/vi/admin/backtests/).

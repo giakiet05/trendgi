@@ -1,15 +1,45 @@
 ---
 title: "Trang tổng quan admin"
-description: "Đọc sức khoẻ hệ thống trên một màn hình."
+description: "Đọc sức khoẻ toàn hệ thống trên một màn hình: số liệu chính, thanh sức khoẻ dịch vụ, danh sách cần chú ý, biểu đồ bài theo ngày và dòng thời gian 24 giờ."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Trang **Tổng quan** là màn hình mặc định khi quản trị viên mở console. Nó gom trạng thái thu thập, hàng đợi Kafka, pipeline xử lý và kết quả phân tích vào một nơi để biết hệ thống đang khoẻ hay cần can thiệp.
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
-</Aside>
+![Trang tổng quan admin](../../../../assets/console/vi/overview.png)
 
-## Trang này sẽ nói về
+## Sáu con số chính
 
-- Các ô trạng thái scraper, pipeline, backup
-- Dấu hiệu cần can thiệp
+Hàng đầu tiên hiển thị bức tranh nhanh của dữ liệu thật:
+
+| Thẻ | Cho biết gì |
+|---|---|
+| **Bài thu thập · 24 giờ** | Số bài scraper đã đẩy vào Kafka trong 24 giờ qua, kèm phần trăm tăng/giảm so với 24 giờ trước đó |
+| **Bài thu thập · 7 ngày** | Tổng số bài của các lượt cào bắt đầu trong 7 ngày gần nhất |
+| **Bài đã làm sạch** | Số document ở phiên bản tiền xử lý hiện tại, kèm số bài chữ ngắn và chữ rỗng |
+| **Chủ đề đang hoạt động** | Số chủ đề ở trạng thái `ACTIVE`, kèm số chủ đề ngủ hoặc lưu trữ |
+| **Xu hướng đang mở** | Tổng số trend đang mở (chia theo Ứng viên, Đang tăng, Ổn định, Hạ nhiệt) và trend đứng đầu bảng xếp hạng |
+| **Tồn đọng Kafka** | Số sự kiện đang chờ lượt ingest tiếp theo, giờ chạy tự động kế tiếp, và cảnh báo đỏ nếu có sự kiện hết hạn trước khi kịp nạp |
+
+## Thanh sức khoẻ
+
+Mỗi ô là một phần của hệ thống — 5 scraper (Threads, TikTok, YouTube, News, Facebook), **Processor**, và **Lịch nạp tự động**:
+
+- Chấm màu cho biết tình trạng hiện tại (xanh: sẵn sàng / hoàn thành; vàng: suy giảm hoặc chưa rõ; đỏ: lỗi hoặc dịch vụ không phản hồi; xám: đang tắt hoặc chưa chạy).
+- Dưới mỗi ô ghi thời điểm lượt gần nhất và giờ chạy tiếp theo theo lịch. Bấm vào ô để đi thẳng tới trang quản lý thành phần đó.
+
+## Cần chú ý
+
+Khối này gom mọi sự cố trong **24 giờ qua**, kèm giải thích ngắn của mã lỗi và link mở thẳng lượt gặp vấn đề:
+
+- **Dịch vụ scraper không phản hồi** (`UNREACHABLE`): container đang dừng hoặc treo; lượt chạy theo lịch của nguồn đó sẽ không thể bắt đầu.
+- **Lượt cào hoặc lượt xử lý thất bại / không rõ** (`FAILED`, `UNKNOWN`): ghi rõ bước bị dừng (nếu là lượt xử lý) và mã lỗi.
+- **Lượt cào suy giảm hoặc không lấy được bài** (`DEGRADED`, `DOWN`): một phần hoặc toàn bộ mục tiêu lỗi (thường do CAPTCHA, timeout hoặc kênh bị khoá).
+- **Sự kiện rời khỏi Kafka trước khi được nạp**: Kafka đã xoá bớt tin cũ theo thời hạn giữ (retention) trước khi lượt ingest kịp đọc. Dữ liệu đó không khôi phục được; cần tăng tần suất nạp hoặc tăng thời hạn giữ Kafka.
+
+Khi 24 giờ qua không có sự cố, khối này báo rõ *"Không có lỗi nào trong 24 giờ qua"*.
+
+## Biểu đồ và dòng thời gian
+
+- **Bài thu thập mỗi ngày**: biểu đồ cột chồng 14 ngày gần nhất theo giờ Việt Nam (UTC+7), chia màu theo từng nguồn. Dùng để phát hiện nhanh một nguồn đột ngột tụt bài hoặc im hẳn.
+- **Lượt chạy trong 24 giờ qua**: mỗi nguồn và phần Xử lý là một làn ngang; mỗi thanh là một lượt đặt theo thời điểm chạy và tô màu theo kết quả (xanh: xong, vàng: suy giảm, đỏ: lỗi, xám: huỷ). Bấm vào thanh để mở chi tiết lượt.
+- **Lượt chạy gần đây**: 8 lượt cào và lượt xử lý mới nhất gộp chung một bảng, kèm đầu ra (số bài hoặc bước lỗi) và thời lượng.

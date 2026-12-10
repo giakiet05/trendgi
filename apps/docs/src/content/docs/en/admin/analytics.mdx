@@ -1,16 +1,35 @@
 ---
 title: "Analytics and manual actions"
-description: "Analytics by domain and engagement, and manual actions."
+description: "Admin controls across Analytics: overriding topic domains and categories, renaming, requesting reanalysis, auditing manual action history and exporting trend labels."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+Read-only users (`VIEWER`) can browse the entire **Analytics** section (Insights, Trends, Topics, Items) as covered in [Insights page](/en/user/insights/) and [Hiding, dismissing and labelling](/en/user/marking/). **ADMIN** accounts gain direct edit controls on topics and trends plus a full audit trail.
+
+## Domains and engagement breakdown
+
+- **Domains**: the LLM assigns each topic to a standard domain (Current affairs, Drama, Economy & Finance, Technology, Entertainment, Sports, Life & Health, Other). Admins can override the domain on the topic detail page; overrides survive future LLM runs and carry through to the [Public site](/en/admin/public-site/).
+- **Engagement**: Insights and trend detail pages aggregate views, likes, comments and shares per platform (ADR-0049) from observations collected during the trend episode.
+
+## Admin manual actions
+
+All actions below require the `ADMIN` role and **never delete underlying records** — every action can be reversed:
+
+| Action | Where | Effect |
+|---|---|---|
+| **Hide / Unhide topic** | Topic detail | Removes the topic from default lists and the public site with a reason (`Spam`, `Duplicate`, `Out of scope`, `Other`). Any open trend on that topic is dismissed |
+| **Override category / domain** | Topic detail | Overrides `EVENT` / `GENERAL` / `NOISE` or domain |
+| **Rename** | Topic or trend detail | Sets a custom name (up to 160 chars) preserved across future LLM analyses. Renaming from a trend renames its topic. Includes a button to revert to the generated name |
+| **Reanalyze** | Topic or trend detail | Queues LLM reanalysis for the next pipeline run (does not invoke the LLM immediately) |
+| **Dismiss / Restore trend** | Trend detail | Marks `dismissed_by = "USER"` with a reason (`False alarm`, `Not an event`, `Duplicate`, `Other`). The pipeline never overwrites user-dismissed trends |
+| **Label quality** | Trend detail | Marks `CONFIRMED` or `FALSE_ALARM` for accuracy tracking without changing lifecycle state |
+
+## Action history and label export
+
+- **Action history**: shown on each topic and trend detail page (live backend mode), recording timestamp, action, reason, note and `before → after` state from the `manual_actions` collection.
+- **Exporting trend labels (CSV)**: `GET /api/v1/admin/analytics/trend-labels.csv` downloads labelled trends (`CONFIRMED` / `FALSE_ALARM`) for offline precision/recall evaluation.
+
+<Aside type="note">
+Manual actions apply to **Live** data only. When inspecting a [Backtest](/en/admin/backtests/) namespace, analytics views are read-only.
 </Aside>
-
-## This page will cover
-
-- Domain and engagement charts
-- List of manual actions taken
-- Filtering and exporting figures

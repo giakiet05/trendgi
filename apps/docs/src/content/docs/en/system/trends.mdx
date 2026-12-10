@@ -37,9 +37,9 @@ A falling trend (or one that ended less than 7 days ago) that heats up strongly 
 
 Each time the LLM rereads a trend, it writes new developments as short sentences. They are merged into `story_events`, oldest first, each with the day it happened (if the posts say) and the run that recorded it. A development is recorded once, so the timeline grows with the trend without repeating.
 
-## Trend score
+## Trend score (stored internally)
 
-Each run computes a **score** (`latest_score`) for ranking, combined from five components:
+Each run still computes and stores a **score** (`latest_score`) for backwards compatibility, combined from five components:
 
 | Component | Measures |
 |---|---|
@@ -49,7 +49,7 @@ Each run computes a **score** (`latest_score`) for ranking, combined from five c
 | `coverage` | How many platforms it appears on |
 | `engagement` | Views and interactions |
 
-The weight of each component is recorded with the score, so scores from runs with different configurations stay comparable.
+The weight of each component is recorded with the score. Since v0.9.14, neither the console nor the public site uses this score for ranking — both use transparent tiered ranking instead (stage → multi-platform → posts → engagement → recency; see [Trend list](/en/user/trends/) and [ADR-0053](/en/reference/adr/)).
 
 ## LLM analysis
 

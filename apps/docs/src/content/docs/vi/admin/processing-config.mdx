@@ -1,18 +1,43 @@
 ---
 title: "Cấu hình xử lý"
-description: "Sửa cấu hình xử lý trong console."
+description: "Chỉnh tham số pipeline trong console: 8 nhóm tham số, kiểm soát phiên bản (revision), thanh lưu thay đổi, ghi chú lịch sử và ghi đè theo từng lượt."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
+Trang **Xử lý → Cấu hình** chứa toàn bộ tham số điều khiển các bước của pipeline. Danh sách chi tiết và khoảng giá trị của từng tham số nằm ở [Tham số cấu hình xử lý](/vi/reference/processing-config/).
+
+## Cách lưu cấu hình
+
+- Khi server khởi động lần đầu, phiên bản 1 (`Revision 1`) được khởi tạo từ các biến `PROCESSING_*` trong `deploy/compose.yaml`. Sau đó, mọi thay đổi được lưu trong MongoDB (`processing_config`), không cần sửa biến môi trường hay khởi động lại dịch vụ.
+- Mỗi lượt chạy mới **sao chép nguyên bản** cấu hình tại thời điểm tạo lượt. Các lượt đã tạo hoặc đang chạy vẫn giữ nguyên tham số lúc bắt đầu.
+- Thiết lập nhà cung cấp LLM nằm ở biến môi trường của processor (xem [Biến môi trường](/vi/reference/env/)), không nằm trên trang này.
+
+## Tám nhóm tham số
+
+Form được chia thành 8 khối tương ứng với dòng chảy pipeline:
+
+1. **Phân tích LLM**: chọn chạy phân tích cả chủ đề lẫn trend (`full`), chỉ chủ đề (`topics_only`), hay tắt LLM (`none`).
+2. **Dữ liệu đầu vào**: chọn nguồn tham gia gom nhóm, phạm vi bài (`all` hoặc `seed_only`) và trần tỷ lệ nguồn (`source_max_share`).
+3. **Đề xuất từ khoá**: chọn duyệt tay (`MANUAL`) hay có LLM chấm điểm gợi ý (`LLM_ASSISTED`). Các quy tắc TTL và tự động duyệt nằm ở [Đề xuất từ khoá](/vi/admin/keyword-proposals/).
+4. **Vector (Embedding)**: chọn bộ mã hoá và công thức ghép chữ (`compose_recipe`). Vector của từng bộ mã hoá được lưu cache riêng, nên đổi qua lại không tốn chi phí embed lại.
+5. **Gom nhóm**: chọn `valley_carve` hoặc `hdbscan`. Form **chỉ hiện các ô thuộc cách đang chọn**; tham số của cách còn lại vẫn được giữ nguyên trong bản nháp và trong DB. Với `valley_carve`, các nhóm nhỏ (đồ thị, TF-IDF, tầng thô, khoét, cổng, mảnh copy) đóng mở gọn bằng mục gập.
+6. **Nối chủ đề**: ngưỡng bài chung, nhập mảnh tách và chốt chống gộp nhầm.
+7. **Phát hiện trend**: ngưỡng z, số bài/kênh tối thiểu, lối phụ cho sự kiện nhiều ngày và cổng một nền tảng áp đảo.
+8. **Vòng đời trend**: các ngưỡng tăng/giảm/kết thúc, cửa sổ hồi sinh, hệ số làm mượt EMA và 4 chốt chống giật.
+
+## Lưu phiên bản và lịch sử thay đổi
+
+Ngay khi bạn sửa bất kỳ ô nào, thanh **Thay đổi chưa lưu** sẽ neo ở đáy màn hình, liệt kê các trường vừa đổi kèm 3 nút:
+
+- **Thêm ghi chú**: ghi ngắn lý do thay đổi (tối đa 500 ký tự, lưu vào lịch sử).
+- **Huỷ bỏ**: hoàn tác toàn bộ thay đổi chưa lưu về phiên bản hiện tại.
+- **Lưu thành phiên bản N+1**: gửi phần thay đổi lên server. Server kiểm tra số `revision` để tránh ghi đè nhầm khi có người khác vừa lưu trước đó.
+
+Nếu bạn rời trang khi còn thay đổi chưa lưu, console sẽ hỏi xác nhận trước khi bỏ.
+
+Khối **Lịch sử** ở cuối trang ghi lại mọi phiên bản đã lưu (mới nhất ở trên) với giá trị `trước → sau` của từng khoá và ghi chú. Để quay về một cấu hình cũ, đối chiếu bảng lịch sử và nhập lại giá trị mong muốn rồi lưu thành phiên bản mới (mọi thay đổi đều cộng thêm vào lịch sử, không xoá phiên bản cũ).
+
+<Aside type="tip">
+Nếu chỉ muốn thử nghiệm tham số cho **một lượt chạy** (`REPROCESS`, `EVALUATE`) hoặc **một chuỗi kiểm thử lịch sử**, hãy dùng mục **Ghi đè tham số** ngay trong hộp thoại tạo lượt thay vì đổi cấu hình chung của hệ thống.
 </Aside>
-
-## Trang này sẽ nói về
-
-- Các nhóm tham số trong form
-- Revision: mỗi lần lưu tạo một phiên bản
-- Thay đổi có hiệu lực từ lượt chạy nào
-- Hoàn tác về phiên bản trước
-- Config lưu trong MongoDB, env chỉ là giá trị ban đầu

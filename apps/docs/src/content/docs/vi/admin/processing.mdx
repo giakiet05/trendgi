@@ -1,17 +1,47 @@
 ---
 title: "Xử lý dữ liệu"
-description: "Theo dõi và điều khiển pipeline xử lý."
+description: "Quản lý lịch nạp tự động, tạo lượt INGEST / REPROCESS / EVALUATE, theo dõi 12 bước trong trang chi tiết lượt, xem log, tạm dừng, tiếp tục, huỷ và thử lại."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
+Trang **Xử lý → Lượt chạy** điều khiển toàn bộ pipeline xử lý. Tại một thời điểm chỉ có **duy nhất một lượt xử lý** được phép chạy. Cơ chế bên trong các bước nằm ở [Một lượt chạy](/vi/concepts/pipeline-run/).
+
+![Trang Xử lý dữ liệu](../../../../assets/console/vi/processing.png)
+
+## Lịch nạp tự động và tạo lượt tay
+
+Ngay đầu trang là thẻ **Lịch nạp tự động** (bật/tắt lịch chạy `INGEST` định kỳ, ví dụ mỗi 6 giờ) và dòng tóm tắt số sự kiện đang chờ trong Kafka kèm link sang [Đầu vào Kafka](/vi/admin/kafka/).
+
+Góc phải có 3 nút tạo lượt tay (tạm khoá khi đang có lượt chạy):
+
+| Nút | Loại lượt | Làm gì |
+|---|---|---|
+| **Chạy nạp dữ liệu** | `INGEST` | Đọc sự kiện mới từ Kafka, dựng bài sạch rồi chạy toàn bộ chặng phân tích |
+| **Xử lý lại…** | `REPROCESS` | Dựng lại document cho các bài trong MongoDB theo khoảng thời gian *Lần thấy cuối* và danh sách nguồn chọn (không đọc Kafka); cho phép ghi đè tham số cho riêng lượt này |
+| **Đánh giá tại mốc…** | `EVALUATE` | Chạy riêng chặng Phân tích (từ chọn bài tới chấm trend) tại một mốc thời gian `T` trong quá khứ; mốc `T` không được sớm hơn lần đánh giá hoàn thành trước đó |
+
+Bảng **Lịch sử chạy** bên dưới lọc được theo loại lượt và trạng thái. Nếu server ở chế độ dev, các mốc **Đặt lại phân tích** cũng hiện xen vào dòng lịch sử để dễ đối chiếu.
+
+## Trang chi tiết một lượt
+
+Bấm vào bất kỳ lượt nào để mở giao diện chi tiết gồm hai tab chính: **Lượt chạy pipeline** và **Trực quan hoá** ([Bản đồ cụm](/vi/admin/cluster-map/), mở sau khi bước `CLUSTER_DOCUMENTS` xong).
+
+![Trang chi tiết một lượt xử lý](../../../../assets/console/vi/run-detail.png)
+
+Trong tab **Lượt chạy pipeline**, thanh bên trái liệt kê:
+
+- **Tóm tắt**: sơ đồ các bước (chia làm 2 chặng *Tiền xử lý* và *Xử lý*), các thẻ số liệu nổi bật, ảnh chụp tham số đã chốt của lượt, và đầu vào đã khoá (`SEAL_INPUT`: khoảng offset Kafka, cửa sổ xử lý lại hoặc mốc `T`).
+- **Từng bước (tối đa 12 bước)**: bấm một bước (hoặc dùng phím mũi tên `←` / `→`) để xem trạng thái, thời lượng, bộ đếm chi tiết (số bài nạp, vector tái sử dụng, token LLM, số cụm, số trend mới…), lịch sử các lần thử và log riêng của bước đó.
+- **Toàn bộ log lượt chạy**: xem gộp log của cả lượt, lọc theo mức độ (cảnh báo/lỗi).
+
+## Điều khiển lượt đang chạy hoặc bị lỗi
+
+- **Tạm dừng**: dừng lượt **giữa các bước** (bước đang chạy sẽ chạy hết rồi dừng lại trước bước kế tiếp).
+- **Tiếp tục**: chạy tiếp từ bước tiếp theo khi lượt đang tạm dừng.
+- **Huỷ**: yêu cầu dừng bước hiện tại và kết thúc lượt ở trạng thái `CANCELLED`.
+- **Thử lại**: xuất hiện khi một bước ở trạng thái `FAILED` hoặc `UNKNOWN`. Hệ thống tạo một **lần thử mới cho đúng bước đó** trên đúng đầu vào đã khoá bởi `SEAL_INPUT`; các bước đã hoàn thành trước đó không bị chạy lại.
+
+<Aside>
+Nếu bước `SEAL_INPUT` báo có sự kiện hết hạn (`expired_records`), đó là những sự kiện đã bị Kafka xoá theo retention trước khi lượt kịp đọc. Ý nghĩa các mã lỗi bước (`STEP_FAILED`, `JOB_LOST`, `WORKER_UNAVAILABLE`…) tra ở [Mã lỗi lượt chạy](/vi/reference/run-errors/).
 </Aside>
-
-## Trang này sẽ nói về
-
-- Lịch chạy tự động và chạy tay
-- Xem một run: 12 bước, bộ đếm, thời gian
-- Log của run và mã lỗi
-- Tạm dừng, tiếp tục, huỷ

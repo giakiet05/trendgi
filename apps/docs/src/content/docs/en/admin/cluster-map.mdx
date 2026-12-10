@@ -1,16 +1,37 @@
 ---
 title: "Cluster map"
-description: "Read the cluster map of one run."
+description: "Explore the 2D cluster visualization of a pipeline run: UMAP and PCA projections, valley_carve stage 1 vs stage 2 comparison, search and outlier inspection."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+The **Cluster map** lives under the **Visualization** tab inside any pipeline run detail page (**Processing → Runs → select a run**). It becomes available as soon as the `CLUSTER_DOCUMENTS` step completes.
+
+## Layout and visual cues
+
+- **Header**: total documents in the run, how many were sampled for plotting, and the status of downstream steps (`MATCH_TOPICS`, `ANALYZE_TOPICS`, `EVALUATE_TRENDS`). Topic names and trend states reflect **the exact snapshot recorded for that run**, not later renames.
+- **Cluster directory (left)** and **2D canvas (centre)**:
+  - Each dot is one document, coloured by cluster label.
+  - Grey dots are **Outliers (`-1`)** — posts assigned to no cluster.
+  - Hover a dot to preview its text; click a dot or pick a cluster in the left list to highlight that cluster and inspect its keywords, post count and matched topic.
+
+## Controls
+
+| Control | What it does |
+|---|---|
+| **Projection (UMAP / PCA)** | Switches between 2D UMAP and PCA display coordinates (falls back to PCA when UMAP is unavailable) |
+| **Clustering stage** *(`valley_carve` only)* | Toggles between **Stage 1 (Louvain Macro)** and **Stage 2 (Final)** so you can see how coarse communities were carved into event clusters |
+| **Outliers (`-1`)** | Shows or hides outlier points to reduce visual clutter |
+| **Highlight carved** | Emphasizes documents belonging to sub-events carved out of macro communities in Stage 2 |
+| **Search** | Filters clusters by topic name, cluster keywords, cluster number or post preview text |
+| **Pan / Zoom / Focus selection / Reset view** | Scroll to zoom, drag to pan; **Focus selection** zooms directly onto the currently selected cluster |
+
+<Aside type="note">
+The 2D coordinates are a **display projection only**, not the real clustering space (1024-dimensional embeddings + SNN/TF-IDF graph). Apparent distances or density on the 2D plane do not prove or disprove cluster quality.
 </Aside>
 
-## This page will cover
+## When to use it
 
-- Opening the map from a run
-- What colours, positions and labels mean
-- Using the map to check clustering
+- Check whether a specific event was cleanly carved out of a broad community (such as sports or finance) by `valley_carve`.
+- Diagnose why the outlier rate jumped after changing parameters in [Processing configuration](/en/admin/processing-config/).
+- Visually compare runs produced by different settings in [Backtests](/en/admin/backtests/).

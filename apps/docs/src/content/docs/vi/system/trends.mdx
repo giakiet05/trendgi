@@ -37,9 +37,9 @@ Một trend đang hạ (hoặc mới hết dưới 7 ngày) mà nóng lại đ�
 
 Mỗi lần LLM đọc lại trend, nó ghi những diễn biến mới thành từng câu ngắn. Các câu này được gộp vào `story_events`, cũ trước mới sau, mỗi câu kèm ngày diễn biến (nếu bài có nói) và lượt đã ghi nhận nó. Một diễn biến chỉ được ghi một lần, nên dòng câu chuyện dài dần theo trend mà không lặp.
 
-## Điểm trend
+## Điểm trend (lưu nội bộ)
 
-Mỗi lượt, trend được tính một **điểm** (`latest_score`) để xếp hạng, gộp từ năm thành phần:
+Mỗi lượt, trend vẫn được tính và lưu một **điểm** (`latest_score`) để tương thích ngược, gộp từ năm thành phần:
 
 | Thành phần | Đo cái gì |
 |---|---|
@@ -49,7 +49,7 @@ Mỗi lượt, trend được tính một **điểm** (`latest_score`) để x�
 | `coverage` | Có mặt trên bao nhiêu nền tảng |
 | `engagement` | Lượt xem và tương tác |
 
-Trọng số của từng thành phần được ghi kèm, nên điểm của các lượt khác cấu hình vẫn so được.
+Trọng số của từng thành phần được ghi kèm. Từ v0.9.14, giao diện console và trang công khai **không còn dùng điểm này để xếp hạng**, mà chuyển sang xếp hạng theo tầng minh bạch (giai đoạn → đa nền tảng → số bài → tương tác → cập nhật; xem [Danh sách trend](/vi/user/trends/) và [ADR-0053](/vi/reference/adr/)).
 
 ## Phân tích LLM
 

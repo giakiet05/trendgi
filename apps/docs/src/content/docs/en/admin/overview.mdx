@@ -1,15 +1,45 @@
 ---
 title: "Admin overview"
-description: "Read the system's health on one screen."
+description: "Read the health of the whole system on one screen: headline numbers, service health strip, issues needing attention, daily post chart and 24-hour run timeline."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+The **Overview** page is the default screen when an admin opens the console. It brings collection, the Kafka backlog, the processing pipeline and live analytics together so you can tell at a glance whether the system is healthy or needs a hand.
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+![Admin overview page](../../../../assets/console/en/overview.png)
 
-## This page will cover
+## Six headline numbers
 
-- Status tiles for scrapers, pipeline and backup
-- Signs that you need to step in
+The top row summarizes the live namespace:
+
+| Card | What it shows |
+|---|---|
+| **Posts collected · 24 h** | Posts pushed to Kafka by scrapers in the last 24 hours, with the percentage change against the previous 24 hours |
+| **Posts collected · 7 days** | Total posts from scraper runs started in the last 7 days |
+| **Documents** | Cleaned documents at the current preprocessing version, with counts of short-text and empty-text flags |
+| **Active topics** | Topics in the `ACTIVE` state, plus counts of dormant or archived topics |
+| **Open trends** | Open trends broken down by Candidate, Rising, Stable and Falling, plus the top-ranked trend |
+| **Kafka backlog** | Raw events waiting for the next ingest run, the next scheduled ingest time, and a red warning if any events expired before ingest |
+
+## Health strip
+
+Each cell represents one component — the 5 scrapers (Threads, TikTok, YouTube, News, Facebook), the **Processor**, and **Automatic ingest**:
+
+- The coloured dot reflects current health (green: ready / completed; amber: degraded or unknown; red: failed or unreachable; neutral: disabled or no run yet).
+- Each cell shows the last run time and next scheduled run. Select any cell to jump straight to that component.
+
+## Needs attention
+
+This panel lists every problem from the **last 24 hours**, with a plain-language explanation of its error code and a link straight to the failing source or run:
+
+- **Scraper service unreachable** (`UNREACHABLE`): the container is not answering; scheduled runs for that source cannot start.
+- **Failed or unconfirmed run** (`FAILED`, `UNKNOWN`): names the failing step (for pipeline runs) and the error code.
+- **Degraded or empty collection** (`DEGRADED`, `DOWN`): some or all targets failed (typically CAPTCHA, timeouts or unavailable channels).
+- **Events expired from Kafka before ingest**: Kafka retention removed raw events before an ingest run read them. They cannot be recovered; run ingest more frequently or extend topic retention.
+
+When nothing failed in the last 24 hours, the panel states that plainly.
+
+## Charts and timeline
+
+- **Posts collected per day**: a 14-day stacked bar chart by source (UTC+7), useful for spotting a source that suddenly drops to zero.
+- **Runs in the last 24 hours**: one lane per scraper plus one for processing; each bar sits at its start and end time and is coloured by outcome (green: ok, amber: degraded, red: failed, grey: cancelled). Select a bar to open that run.
+- **Recent runs**: the 8 latest scraper and processing runs in one table, with output (posts collected or failed step) and duration.

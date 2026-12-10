@@ -1,15 +1,31 @@
 ---
 title: "Phân quyền"
-description: "Người dùng, vai trò và đăng nhập."
+description: "Quản lý danh sách email được đăng nhập console bằng Google (OIDC), phân vai trò VIEWER và ADMIN, bảo vệ tài khoản bootstrap và chế độ không đăng nhập trên máy local."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
+Trang **Hệ thống → Phân quyền** (chỉ `ADMIN` truy cập được) quản lý danh sách email Google được phép đăng nhập vào console và vai trò của từng người.
+
+## Chế độ xác thực
+
+- **Production (`AUTH_MODE=oidc`, mặc định)**: người dùng đăng nhập bằng tài khoản Google (OIDC). Server kiểm tra email có nằm trong danh sách cho phép hay không và đã được Google xác minh chưa; các trang trend công khai vẫn mở mà không cần đăng nhập.
+- **Local (`AUTH_MODE=off`)**: tắt đăng nhập (console chạy với quyền quản trị viên dev). Danh sách email trong trang này vẫn được lưu sẵn cho tới khi bật `AUTH_MODE=oidc`.
+
+## Hai vai trò
+
+| Vai trò | Quyền hạn |
+|---|---|
+| **Viewer (`VIEWER`)** | Đọc mọi trang phân tích, lượt chạy, cấu hình, sao lưu và thông báo; không được thay đổi hay kích hoạt lệnh nào |
+| **Admin (`ADMIN`)** | Toàn quyền: điều khiển scraper, pipeline, chỉnh cấu hình, duyệt đề xuất từ khoá, quản lý trang công khai, chạy sao lưu/khôi phục và quản lý danh sách phân quyền |
+
+## Quản lý danh sách email
+
+- **Tài khoản bootstrap (`AUTH_BOOTSTRAP_ADMIN_EMAIL`)**: email đặt trong biến môi trường này luôn mang vai trò `ADMIN` và **không thể bị hạ quyền hoặc xoá** trên giao diện, để tránh tự khoá mình khỏi hệ thống.
+- **Thêm email**: nhập địa chỉ email thường (tự chuẩn hoá về chữ thường), chọn vai trò `Viewer` hoặc `Admin` rồi bấm **Thêm**.
+- **Đổi vai trò**: chọn lại `Viewer` / `Admin` ngay trên cột vai trò của bảng **Email được phép**.
+- **Xoá email**: bấm **Xoá** (có hộp thoại xác nhận) để thu hồi quyền truy cập — **mọi phiên đăng nhập hiện tại của email đó bị kết thúc ngay lập tức**. Bạn không thể tự xoá chính tài khoản đang đăng nhập.
+
+<Aside type="note">
+Nếu Google từ chối hoặc tài khoản không nằm trong danh sách, trang `/login` sẽ hiện rõ lý do (`not_allowed`, `email_not_verified`, `expired`, `failed`). Cấu hình OAuth client nằm ở [Biến môi trường](/vi/reference/env/).
 </Aside>
-
-## Trang này sẽ nói về
-
-- Chế độ xác thực
-- Thêm người dùng và phân quyền

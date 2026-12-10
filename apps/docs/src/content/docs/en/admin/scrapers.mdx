@@ -1,17 +1,79 @@
 ---
 title: "Scrapers"
-description: "Control the 5 scrapers: Threads, TikTok, YouTube, Facebook, news."
+description: "Control the 5 scrapers (Threads, TikTok, YouTube, Facebook, news): turn them on or off, schedule them, tune runtime parameters, start runs by hand, follow them and pause, resume or cancel a run."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+**Collection → Scrapers** manages the 5 scrapers. Each scraper is a separate service: it takes commands from the server, collects posts from its source and publishes them to Kafka. A run itself keeps only counters and logs, not the posts.
+
+![The Scrapers page](../../../../assets/console/en/scrapers.png)
+
+## The sources table
+
+Each row is one source:
+
+| Column | Meaning |
+|---|---|
+| Source | Name and overall state: **Ready**, **Service not ready** (the container does not answer) or **Disabled** |
+| Service | Whether the container is online, and whether the scraper is enabled |
+| Configuration | The current configuration revision (`rev`) |
+| Last run | System health of that run (**healthy** or **degraded**), when it ran and how long |
+| Posts | Posts the last run published to Kafka |
+| Targets | Seed channels and keywords that completed or failed in the last run |
+| Next run | The next scheduled time, or that the schedule is off |
+
+Below is the **Run history** of every source, filterable by source, status and trigger (manual or scheduled).
+
+## Configure a source
+
+Select a source to open its page, with 4 tabs: **Configuration**, **Seed channels**, **Keywords** and **Runs**. The two middle tabs are covered in [Keywords and seed channels](/en/admin/targets/).
+
+![The Configuration tab of the YouTube scraper](../../../../assets/console/en/scraper-config.png)
+
+### Collection schedule
+
+- **First run each day**: the first start time of the day.
+- **Repeat every**: 30 minutes to 12 hours, or **Once a day**. The scraper starts at the first time and repeats at this interval until midnight; the sequence restarts the next day.
+- **Collect targets**: **Seeds + keywords**, **Seeds only** or **Keywords only**. News has only seeds and RSS feeds; keyword collection is unavailable.
+- The switch on the right turns the schedule on or off. The "Runs at..." line lists the coming start times in the display time zone.
+
+**Enable scraper** is the master switch: a disabled scraper starts no run, manual or scheduled.
+
+### Runtime parameters
+
+Empty fields use the scraper's own defaults (**Refresh defaults** reads them again from the scraper). The groups depend on the source:
+
+- **Optional content**: download images, fetch video transcripts, fetch top comments. With image downloads off, image links are still kept.
+- **Limits**: items per seed, per keyword, per RSS feed, number of workers.
+- **Timeouts** and **rate limiting**: wait times and the delay between targets.
+
+**Save parameters** creates a new configuration revision; **Clear overrides** returns every field to its default. The full list is in [Scraper configuration](/en/reference/scraper-config/).
+
+<Aside>
+Changes apply only to commands submitted **after** saving. A run in progress keeps the configuration frozen when it started. If someone else saved in the meantime, the console reports a revision conflict and keeps your draft for review.
 </Aside>
 
-## This page will cover
+## Start a run by hand
 
-- Enable, disable, run manually, pause, cancel a scrape run
-- Collection settings and enrichment options (transcripts, images, comments)
-- Scrape run history and how to read errors
-- Bulk actions
+Select **Run now** at the top right of a source page, choose the scope (seeds, keywords or both) and confirm. The server freezes the configuration and the active targets as soon as it accepts the command. Each source has at most one queued or active run; the button then opens that run instead of starting another.
+
+## Follow a run
+
+![Details of one collection run](../../../../assets/console/en/scraper-run.png)
+
+The run page shows:
+
+- **Status** and **system health** (targets completed and failed).
+- When it was requested, started and finished, and whether image archival was reported.
+- **Targets**: each seed channel or keyword and its result.
+- **Run log**: INFO and above, kept for 14 days. A run keeps at most 5,000 lines; warnings and errors are never cut. Filter to "Warnings and errors" or "Errors only".
+- **Identity and configuration**: trigger, scope and the frozen configuration revision.
+
+While a run is active you can:
+
+- **Pause**: the run keeps its browser context, memory and source slot; other sources keep running. The scraper finishes its current bounded operation before it pauses.
+- **Resume** a paused run.
+- **Cancel**: stop collecting new posts and keep what was already published to Kafka. A cancelled run cannot resume.
+
+**Unknown** (UNKNOWN) means the outcome is unconfirmed; it does not mean failed or that nothing reached Kafka. Error codes are explained in [Run error codes](/en/reference/run-errors/).

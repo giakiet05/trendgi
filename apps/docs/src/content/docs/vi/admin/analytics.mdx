@@ -1,16 +1,35 @@
 ---
 title: "Phân tích và thao tác tay"
-description: "Phân tích theo lĩnh vực, tương tác và các thao tác tay."
+description: "Công cụ quản trị cho mục Phân tích: đổi lĩnh vực và loại chủ đề, đổi tên, yêu cầu phân tích lại, lịch sử thao tác tay và xuất nhãn trend CSV."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Đang viết">
-Trang này đã có chỗ trong mục lục nhưng chưa có nội dung đầy đủ.
+Người dùng chỉ đọc (`VIEWER`) xem được toàn bộ mục **Phân tích** (Thống kê, Xu hướng, Chủ đề, Bài viết) như hướng dẫn ở [Trang Thống kê](/vi/user/insights/) và [Ẩn, loại và chấm nhãn](/vi/user/marking/). Tài khoản **ADMIN** có thêm các thao tác chỉnh sửa trực tiếp trên chủ đề và trend, cùng lịch sử kiểm toán đầy đủ.
+
+## Phân tích theo lĩnh vực và tương tác
+
+- **Lĩnh vực (Domain)**: mỗi chủ đề được LLM gán vào một trong các lĩnh vực chuẩn (Thời sự, Drama, Kinh tế – Tài chính, Công nghệ, Giải trí, Thể thao, Đời sống – Sức khỏe, Khác). Quản trị viên có thể ghi đè lĩnh vực ngay trên trang chi tiết chủ đề; thay đổi này giữ nguyên qua các lần phân tích LLM tiếp theo và tự đồng bộ ra [Trang công khai](/vi/admin/public-site/).
+- **Tương tác (Engagement)**: trang Thống kê và trang chi tiết trend tổng hợp lượt xem, thích, bình luận và chia sẻ theo từng nền tảng (ADR-0049). Số liệu lấy từ các lần quan sát bài trong đợt trend, không bao gồm các nguồn chưa thu thập được chỉ số tương tác.
+
+## Các thao tác tay của quản trị viên
+
+Mọi thao tác dưới đây chỉ khả dụng với vai trò `ADMIN` và **không bao giờ xoá dữ liệu gốc** — mọi thay đổi đều có thể hoàn tác:
+
+| Thao tác | Nơi thực hiện | Tác dụng |
+|---|---|---|
+| **Ẩn / Hiện lại chủ đề** | Trang chi tiết chủ đề | Ẩn chủ đề khỏi danh sách mặc định và trang công khai; kèm lý do (`Spam`, `Trùng lặp`, `Ngoài phạm vi`, `Khác`). Nếu chủ đề có trend đang mở, trend đó bị đóng theo |
+| **Đổi loại / lĩnh vực chủ đề** | Trang chi tiết chủ đề | Ghi đè phân loại `EVENT` / `GENERAL` / `NOISE` hoặc lĩnh vực |
+| **Đổi tên** | Trang chi tiết chủ đề hoặc trend | Ghi đè tên hiển thị (tối đa 160 ký tự), giữ nguyên khi LLM phân tích lại. Trên trang trend, đổi tên sẽ đổi tên chủ đề gắn với trend đó. Có nút quay lại tên tự sinh |
+| **Phân tích lại (Reanalyze)** | Trang chi tiết chủ đề hoặc trend | Gắn cờ yêu cầu LLM phân tích lại ở lượt xử lý kế tiếp (không gọi LLM tức thời) |
+| **Loại / Khôi phục trend** | Trang chi tiết trend | Đặt `dismissed_by = "USER"` kèm lý do (`Báo động giả`, `Không phải sự kiện`, `Trùng lặp`, `Khác`). Hệ thống không bao giờ ghi đè trend đã bị người loại |
+| **Gắn nhãn chất lượng** | Trang chi tiết trend | Gán `CONFIRMED` hoặc `FALSE_ALARM` để đánh giá độ chính xác; không làm đổi trạng thái vòng đời trend |
+
+## Lịch sử thao tác tay và xuất nhãn
+
+- **Lịch sử thao tác (`History`)**: nằm ngay trên trang chi tiết từng chủ đề và trend (ở chế độ kết nối backend thật), ghi lại thời điểm, loại thao tác, lý do, ghi chú và trạng thái `trước → sau`. Toàn bộ thao tác được lưu trong collection `manual_actions`.
+- **Xuất nhãn trend (CSV)**: endpoint `GET /api/v1/admin/analytics/trend-labels.csv` xuất danh sách các trend đã được gắn nhãn `CONFIRMED` / `FALSE_ALARM` để phục vụ đánh giá ngoại tuyến.
+
+<Aside type="note">
+Các thao tác ẩn, loại và đổi tên chỉ áp dụng khi đang xem **Dữ liệu thật (Live)**. Khi xem một chuỗi [Kiểm thử lịch sử](/vi/admin/backtests/), giao diện chỉ cho đọc.
 </Aside>
-
-## Trang này sẽ nói về
-
-- Biểu đồ lĩnh vực và tương tác
-- Danh sách thao tác tay đã làm
-- Lọc và xuất số liệu

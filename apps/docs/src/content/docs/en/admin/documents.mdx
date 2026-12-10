@@ -1,16 +1,36 @@
 ---
 title: "Documents"
-description: "Look up one cleaned post."
+description: "Inspect cleaned analysis documents: filter by text, source, flags and preprocessing version; trace each text part back to raw observations and see why a post may be excluded."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+The **Processing → Documents** page (also reachable via **Browse documents** from Processing runs) lets you inspect `item_documents` — the cleaned, normalized text fed into embedding and clustering. Raw observations (`item_observations`) are never overwritten.
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
-</Aside>
+## Searching and filtering
 
-## This page will cover
+You can filter documents by:
 
-- Finding a document
-- The text used for analysis, keywords and flags
-- Why a post was left out of a run
+- **Search text**: words inside `analysis_text`.
+- **Source**: Threads, TikTok, YouTube, News, Facebook.
+- **Flag**: *Empty text* (`empty_text`) or *Short text* (`short_text`).
+- **Version**: defaults to the current preprocessing version so superseded builds are not listed twice. Opening the page from a run's *Documents built by this run* button filters by `run_id` automatically.
+
+## Document detail view
+
+![Analysis document detail page](../../../../assets/console/en/document.png)
+
+Select any row to trace the document all the way back to Kafka:
+
+- **Four top stats**: source and content type, character count and preprocessing version, flags, and observation count.
+- **Analysis text**: the text composed under the default recipe (`v3`: title → text → transcript → image OCR → hashtags), alongside build metadata (`built_by_run_id`, published time, collected time).
+- **Content parts (`parts`)**: cleaned but uncut parts; a `compose_recipe` (ADR-0035) selects which parts a run embeds and how long each may be.
+- **Text provenance**: maps each composed part to the exact raw `observation_id` it came from. If a transcript was borrowed from an older observation (because the latest crawl failed to fetch it) or truncated to fit the character budget, it is noted here.
+- **Content item** and **Observation history**: stable item identity, canonical link, and up to the 50 most recent observations (views, likes, comments, shares, transcript status, discovery method/query, and Kafka `topic:partition:offset`).
+
+## Why a document may be excluded from clustering
+
+Flags **never delete a document**, but during **Select documents** (`SELECT_DOCUMENTS`) or **Filter off-query** (`FILTER_OFF_QUERY`) a document can be excluded from a run if:
+
+- It is flagged `empty_text` or `short_text` (not sent to embedding).
+- It is older than `max_item_age_hours` or outside `cluster_window_hours`.
+- It is trimmed by the per-source share cap (`source_max_share`).
+- It came from keyword search and scored too far from its query (`off_query`). Seed-channel posts are never excluded for being off-query.

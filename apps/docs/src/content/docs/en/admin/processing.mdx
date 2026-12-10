@@ -1,17 +1,51 @@
 ---
 title: "Processing pipeline"
-description: "Monitor and control the processing pipeline."
+description: "Control the processing pipeline: automatic ingest schedule, manual INGEST / REPROCESS / EVALUATE runs, inspecting the 12 steps and logs, pause, resume, cancel and retry."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Being written">
-This page has its place in the table of contents but no full content yet.
+The **Processing → Runs** page controls the processing pipeline. Each step is an independent job dispatched by the server to the processor; only one pipeline run executes at a time.
+
+![Processing runs page](../../../../assets/console/en/processing.png)
+
+## Schedule and manual runs
+
+At the top is the **Ingest schedule** card: toggle automatic runs, set the daily anchor time and repeat interval (for example every 6 hours). Below it sits a one-line summary of pending Kafka events linking to [Kafka input](/en/admin/kafka/).
+
+Three buttons in the top-right corner start manual runs:
+
+| Button | Run kind | What it does |
+|---|---|---|
+| **Run ingest** | `INGEST` | Reads new Kafka events, cleans and builds documents, then runs the full Processing stage (clustering, topic matching, LLM, trend evaluation) |
+| **Reprocess…** | `REPROCESS` | Rebuilds documents from stored MongoDB items within a `last_seen` window and optional source filter (does not read Kafka) |
+| **Evaluate at…** | `EVALUATE` | Runs only the Processing stage on stored documents at a chosen time **T** (not in the future, and not earlier than the last completed evaluation) |
+
+**Reprocess…** and **Evaluate at…** accept per-run **parameter overrides** that apply only to that run without modifying the global configuration.
+
+## Run history
+
+Filter runs by **Kind** (`INGEST`, `REPROCESS`, `EVALUATE`) and **Status** (`RUNNING`, `PAUSED`, `COMPLETED`, `FAILED`, `CANCELLED`, `UNKNOWN`). Each row displays step status dots, a compact output summary (events/documents or `T`), duration and request time. In dev mode, any analytics resets appear inline at their chronological position.
+
+## Inspecting a run
+
+Select any row to open the run detail view, which has two outer tabs: **Pipeline run** and **Visualization** (see [Cluster map](/en/admin/cluster-map/)).
+
+![Pipeline run detail page](../../../../assets/console/en/run-detail.png)
+
+The left rail lists **Summary**, all **12 steps** grouped into **Preprocessing** (`SEAL_INPUT`, `STORE_OBSERVATIONS`, `EXTRACT_OCR`, `BUILD_DOCUMENTS`) and **Processing** (`SELECT_DOCUMENTS`, `EMBED_DOCUMENTS`, `FILTER_OFF_QUERY`, `CLUSTER_DOCUMENTS`, `MATCH_TOPICS`, `ANALYZE_TOPICS`, `EVALUATE_TRENDS`, `ANALYZE_TRENDS`), and **Full run log**. When viewing a step, use the left/right arrow keys to move between steps.
+
+- **Summary**: step status graph, headline counters (records sealed, events accepted, documents built, clusters, trends created), the parameter snapshot frozen at start, and the sealed input (Kafka offset ranges, reprocess window or `T`).
+- **Step view**: attempt history, timing, step-specific counters (reused vectors, off-query drops, LLM tokens, Silhouette/DBCV validity scores), error code (if any) and step logs.
+- **Full run log**: combined log stream across the entire run. See [Run error codes](/en/reference/run-errors/) for what each code means.
+
+## Pause, resume, cancel and retry
+
+- **Pause**: pauses the run at the next step boundary (the currently executing step finishes first).
+- **Resume**: continues from the next pending step using the same sealed input and parameters.
+- **Cancel**: requests cancellation of the current step and closes the run as `CANCELLED`.
+- **Retry**: available when a step ends in `FAILED` or `UNKNOWN`. Creates a new attempt for that step and continues the remaining steps; already `COMPLETED` steps are not rerun.
+
+<Aside type="tip">
+Because input and parameters are frozen during `SEAL_INPUT`, clicking **Retry** after fixing a transient issue (such as a processor restart or temporary API error) is safe and idempotent.
 </Aside>
-
-## This page will cover
-
-- Automatic schedule and manual runs
-- Inspecting a run: 12 steps, counters, timings
-- Run logs and error codes
-- Pause, resume, cancel
