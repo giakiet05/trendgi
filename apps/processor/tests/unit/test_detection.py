@@ -285,6 +285,37 @@ class ParameterTests(unittest.TestCase):
         params = DetectionParameters.model_validate(stored)
         self.assertEqual((params.general_scope, params.general_z_threshold), ("block", 10.0))
 
+    def test_news_social_resonance_gate_dampens_syndicated_news_without_social(self) -> None:
+        """News-dominated spikes without social resonance need extra z; >= min_social_items exempts them (ADR-0055)."""
+
+        params = DetectionParameters(
+            z_threshold=6.0, min_items=10, min_channels=3, baseline_days=3, baseline_mode="count",
+            news_dominant_share=0.70, news_dominant_min_social_items=3, news_dominant_z_bonus=3.0,
+        )
+        # 10 news + 1 facebook (news share 91%, social=1 < 3): expected=1 -> z=(11-1)/sqrt(2)=7.07 < 9.0 -> blocked.
+        news_heavy = [
+            *(Member(T - timedelta(hours=1), "news", f"news:p{i}") for i in range(10)),
+            Member(T - timedelta(hours=1), "facebook", "fb:1"),
+            Member(T - timedelta(days=1, hours=1), "news", "news:p0"),
+            Member(T - timedelta(days=2, hours=1), "news", "news:p0"),
+            Member(T - timedelta(days=3, hours=1), "news", "news:p0"),
+        ]
+        blocked = detect(news_heavy, evaluated_at=T, window_hours=6, params=params, coverage_start=T - timedelta(days=5))
+        self.assertEqual((blocked.decision, blocked.reasons), ("FALSE", ["BELOW_NEWS_SOCIAL_THRESHOLD"]))
+
+        # Adding 2 more social posts (8 news + 3 social -> news share 73%, social=3 >= 3) exempts the topic.
+        with_social = [
+            *(Member(T - timedelta(hours=1), "news", f"news:p{i}") for i in range(8)),
+            Member(T - timedelta(hours=1), "facebook", "fb:1"),
+            Member(T - timedelta(hours=1), "tiktok", "tt:1"),
+            Member(T - timedelta(hours=1), "threads", "th:1"),
+            Member(T - timedelta(days=1, hours=1), "news", "news:p0"),
+            Member(T - timedelta(days=2, hours=1), "news", "news:p0"),
+            Member(T - timedelta(days=3, hours=1), "news", "news:p0"),
+        ]
+        opened = detect(with_social, evaluated_at=T, window_hours=6, params=params, coverage_start=T - timedelta(days=5))
+        self.assertEqual((opened.decision, opened.reasons), ("TRUE", ["ABOVE_THRESHOLD"]))
+
 
 if __name__ == "__main__":
     unittest.main()

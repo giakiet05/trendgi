@@ -414,6 +414,9 @@ type DetectionParameters struct {
 	SingleSourceDominance        float64 `bson:"single_source_dominance,omitempty" json:"single_source_dominance,omitempty"`
 	SingleSourceMinChannels      int64   `bson:"single_source_min_channels,omitempty" json:"single_source_min_channels"`
 	SingleSourceZBonus           float64 `bson:"single_source_z_bonus,omitempty" json:"single_source_z_bonus"`
+	NewsDominantShare            float64 `bson:"news_dominant_share,omitempty" json:"news_dominant_share,omitempty"`
+	NewsDominantMinSocialItems   int64   `bson:"news_dominant_min_social_items,omitempty" json:"news_dominant_min_social_items"`
+	NewsDominantZBonus           float64 `bson:"news_dominant_z_bonus,omitempty" json:"news_dominant_z_bonus"`
 }
 
 // ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).

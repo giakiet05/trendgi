@@ -165,7 +165,10 @@ func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParamete
 			SustainedEventMinChannels24h: cfg.Detection.SustainedEventMinChannels24h,
 			SingleSourceDominance: cfg.Detection.SingleSourceDominance,
 			SingleSourceMinChannels: cfg.Detection.SingleSourceMinChannels,
-			SingleSourceZBonus: cfg.Detection.SingleSourceZBonus},
+			SingleSourceZBonus: cfg.Detection.SingleSourceZBonus,
+			NewsDominantShare: cfg.Detection.NewsDominantShare,
+			NewsDominantMinSocialItems: cfg.Detection.NewsDominantMinSocialItems,
+			NewsDominantZBonus: cfg.Detection.NewsDominantZBonus},
 	}
 }
 

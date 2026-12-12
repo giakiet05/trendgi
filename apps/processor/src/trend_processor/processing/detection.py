@@ -182,9 +182,20 @@ def detect(
     spread = channel_diversity(per_channel)
     per_source = Counter(member.source for member in current if member.source)
     sources_count = len(per_source)
-    dominant_source_share = round(max(per_source.values()) / sum(per_source.values()), 4) if per_source else None
+    total_sourced = sum(per_source.values())
+    dominant_source_share = round(max(per_source.values()) / total_sourced, 4) if total_sourced else None
     single_source = sources_count <= 1 or (
         dominant_source_share is not None and dominant_source_share >= params.single_source_dominance
+    )
+    news_items = per_source.get("news", 0)
+    social_items = total_sourced - news_items
+    news_share = (news_items / total_sourced) if total_sourced else 0.0
+    # Soft social resonance gate for news-dominated topics (ADR-0055): dampens syndicated press-release spikes.
+    news_lacks_social = (
+        params.news_dominant_z_bonus > 0
+        and total_sourced > 0
+        and news_share >= params.news_dominant_share
+        and social_items < params.news_dominant_min_social_items
     )
 
     expected = (expected_count(history, totals, params.baseline_mode, min_total=params.min_baseline_total)
@@ -194,7 +205,8 @@ def detect(
     general = scope == GENERAL_SCOPE
     base_threshold = (max(params.z_threshold, params.general_z_threshold)
                       if general and params.general_scope == "raise" else params.z_threshold)
-    threshold = base_threshold + (params.single_source_z_bonus if single_source else 0.0)
+    single_source_threshold = base_threshold + (params.single_source_z_bonus if single_source else 0.0)
+    threshold = single_source_threshold + (params.news_dominant_z_bonus if news_lacks_social else 0.0)
     required_channels = max(params.min_channels, params.single_source_min_channels) if single_source else params.min_channels
 
     gates = {
@@ -211,6 +223,8 @@ def detect(
         decision = UNKNOWN
     elif z is not None and z >= threshold:
         decision, reasons = TRUE, ["ABOVE_THRESHOLD"]
+    elif z is not None and z >= single_source_threshold and news_lacks_social:
+        decision, reasons = FALSE, ["BELOW_NEWS_SOCIAL_THRESHOLD"]
     elif z is not None and z >= base_threshold and single_source and params.single_source_z_bonus > 0:
         decision, reasons = FALSE, ["BELOW_SINGLE_SOURCE_THRESHOLD"]
     elif z is not None and z >= params.z_threshold:

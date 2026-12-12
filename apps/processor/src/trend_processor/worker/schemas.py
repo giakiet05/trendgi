@@ -220,6 +220,13 @@ class DetectionParameters(Closed):
     single_source_dominance: float = Field(default=0.90, gt=0.5, le=1.0)
     single_source_min_channels: int = Field(default=0, ge=0, strict=True)
     single_source_z_bonus: float = Field(default=0.0, ge=0.0)
+    # News syndication dampening / social resonance gate (plan v0.9.15 Phase 2, ADR-0055):
+    # when news posts make up at least `news_dominant_share` of the window and non-news social posts
+    # are below `news_dominant_min_social_items`, add `news_dominant_z_bonus` to the z threshold.
+    # Neutral defaults (0 / 0.0) preserve historical run replays.
+    news_dominant_share: float = Field(default=0.70, gt=0.5, le=1.0)
+    news_dominant_min_social_items: int = Field(default=0, ge=0, strict=True)
+    news_dominant_z_bonus: float = Field(default=0.0, ge=0.0)
 
     @field_validator("windows_hours")
     @classmethod

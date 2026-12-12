@@ -342,3 +342,14 @@ class StopRuleTests(unittest.TestCase):
             events = collect_keyword(self.page, "đêm diễn bigbang", self.settings)
         self.assertEqual([event["external_id"] for event in events], ["a", "b", "c", "d", "e"])
         self.assertEqual(logs.records[-1].error_code, "RELEVANCE_EXHAUSTED")
+
+    def test_keyword_respects_keyword_max_age_hours(self) -> None:
+        """Skip posts older than keyword_max_age_hours and stop after OLD_CARD_STREAK consecutive old cards."""
+
+        settings = replace(self.settings, keyword_max_age_hours=168)
+        cards = [dated_card("fresh", 12, "đêm diễn bigbang"), *[dated_card(f"old{i}", 300, "đêm diễn bigbang") for i in range(OLD_CARD_STREAK)]]
+        self.links.evaluate_all.return_value = cards
+        with self.assertLogs("scraper.threads", level="INFO") as logs:
+            events = collect_keyword(self.page, "đêm diễn bigbang", settings)
+        self.assertEqual([event["external_id"] for event in events], ["fresh"])
+        self.assertEqual(logs.records[-1].error_code, "OLDER_THAN_SINCE")

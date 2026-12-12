@@ -128,6 +128,9 @@ var ConfigFields = slices.Concat([]ConfigField{
 	field("detection.single_source_dominance", "detection", "Single-source dominance share", "number", "Share of posts from one platform above which stricter single-source gates apply (plan v0.9.14).", 0.51, 1),
 	field("detection.single_source_min_channels", "detection", "Single-source min channels", "integer", "Minimum independent channels required when a topic is dominated by one platform; 0 disables.", 0, 100),
 	field("detection.single_source_z_bonus", "detection", "Single-source z bonus", "number", "Additional z-score margin required when a topic is dominated by one platform; 0 disables.", 0, 20),
+	field("detection.news_dominant_share", "detection", "News-dominant share", "number", "Share of news posts above which the social resonance gate applies (plan v0.9.15, ADR-0055).", 0.51, 1),
+	field("detection.news_dominant_min_social_items", "detection", "News-dominant min social posts", "integer", "Minimum non-news social posts in the window to exempt a news-dominated topic from the extra z margin.", 0, 100),
+	field("detection.news_dominant_z_bonus", "detection", "News-dominant z bonus", "number", "Additional z-score margin when news dominates without social resonance; 0 disables.", 0, 20),
 	choice("lifecycle.mode", "lifecycle", "Lifecycle", "v2: 24-hour share with waves (ADR-0019); v1: window counts.", "v2", "v1"),
 	field("lifecycle.rise_ratio", "lifecycle", "Rise ratio", "number", "Share growth over the pre-trend share that confirms RISING.", 1, 20),
 	field("lifecycle.dip_ratio", "lifecycle", "Dip ratio", "number", "Share relative to the wave peak that moves STABLE to FALLING.", 0.05, 0.99),
@@ -176,6 +179,9 @@ func parametersMap(parameters ProcessingParameters) (map[string]any, error) {
 	}
 	if parameters.Detection.SingleSourceDominance == 0 {
 		parameters.Detection.SingleSourceDominance = 0.90
+	}
+	if parameters.Detection.NewsDominantShare == 0 {
+		parameters.Detection.NewsDominantShare = 0.70
 	}
 	if parameters.Lifecycle.EndConfirmRuns == 0 {
 		parameters.Lifecycle.EndConfirmRuns = 2
