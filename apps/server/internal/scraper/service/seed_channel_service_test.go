@@ -154,6 +154,30 @@ func TestNewsNormalizationDoesNotMutateInput(t *testing.T) {
 	}
 }
 
+// TestSeedURLValidation ensures optional seed URLs are trimmed and validated.
+func TestSeedURLValidation(t *testing.T) {
+	repository := &fakeSeedRepository{}
+	service := newSeedTestService(t, repository)
+	created, err := service.CreateSeedChannel(context.Background(), model.SourceThreads, model.SeedChannelReplacement{
+		TargetKey: "example", DisplayName: "Example", URL: "  https://www.threads.com/@example  ", IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error for valid URL: %v", err)
+	}
+	if created.URL != "https://www.threads.com/@example" {
+		t.Fatalf("expected trimmed URL, got %q", created.URL)
+	}
+	for _, bad := range []string{"javascript:alert(1)", "ftp://example.com", "https://user:pass@example.com"} {
+		_, err := service.CreateSeedChannel(context.Background(), model.SourceThreads, model.SeedChannelReplacement{
+			TargetKey: "example", DisplayName: "Example", URL: bad, IsActive: true,
+		})
+		var validation *model.ValidationError
+		if !errors.As(err, &validation) || validation.Field != "url" {
+			t.Fatalf("expected url validation error for %q, got %v", bad, err)
+		}
+	}
+}
+
 // TestSeedServiceOwnershipAndErrors verifies ID checks and wrapped error identity.
 func TestSeedServiceOwnershipAndErrors(t *testing.T) {
 	if _, err := NewSeedChannelService(nil); err == nil {

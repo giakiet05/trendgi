@@ -11,6 +11,7 @@ type SeedChannel struct {
 	Source        Source             `bson:"source"`
 	TargetKey     string             `bson:"target_key"`
 	DisplayName   string             `bson:"display_name"`
+	URL           string             `bson:"url,omitempty"`
 	IsActive      bool               `bson:"is_active"`
 	ChannelConfig *SeedChannelConfig `bson:"channel_config"`
 	CreatedAt     time.Time          `bson:"created_at"`
@@ -32,6 +33,7 @@ type SeedChannelConfig struct {
 type SeedChannelReplacement struct {
 	TargetKey     string
 	DisplayName   string
+	URL           string
 	IsActive      bool
 	ChannelConfig *SeedChannelConfig
 }

@@ -82,7 +82,7 @@ func (s *SeedChannelService) CreateSeedChannel(ctx context.Context, source model
 	}
 	seed, err := s.repository.Create(ctx, model.SeedChannel{
 		ID: id.String(), Source: source, TargetKey: normalized.TargetKey,
-		DisplayName: normalized.DisplayName, IsActive: normalized.IsActive,
+		DisplayName: normalized.DisplayName, URL: normalized.URL, IsActive: normalized.IsActive,
 		ChannelConfig: normalized.ChannelConfig, CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil {
@@ -139,11 +139,15 @@ func validateSeedChannelID(id string) error {
 func normalizeSeedChannel(source model.Source, input model.SeedChannelReplacement) (model.SeedChannelReplacement, error) {
 	input.TargetKey = strings.TrimSpace(input.TargetKey)
 	input.DisplayName = strings.TrimSpace(input.DisplayName)
+	input.URL = strings.TrimSpace(input.URL)
 	if input.DisplayName == "" {
 		return input, model.NewValidationError("display_name", "must not be empty")
 	}
 	if input.TargetKey == "" {
 		return input, model.NewValidationError("target_key", "must not be empty")
+	}
+	if input.URL != "" && !isHTTPOrHTTPSSeedURL(input.URL) {
+		return input, model.NewValidationError("url", "must be an absolute HTTP or HTTPS URL without credentials")
 	}
 	switch source {
 	case model.SourceThreads, model.SourceTikTok:
@@ -251,4 +255,10 @@ func normalizeNewsConfig(input *model.SeedChannelConfig) (*model.SeedChannelConf
 func isHTTPSSeedURL(value string) bool {
 	parsed, err := url.Parse(value)
 	return err == nil && parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.User == nil && parsed.Opaque == ""
+}
+
+// isHTTPOrHTTPSSeedURL checks optional profile/channel link URL syntax without fetching the resource.
+func isHTTPOrHTTPSSeedURL(value string) bool {
+	parsed, err := url.Parse(value)
+	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Hostname() != "" && parsed.User == nil && parsed.Opaque == ""
 }
