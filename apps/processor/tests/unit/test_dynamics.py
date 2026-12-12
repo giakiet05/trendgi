@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from trend_processor.processing.dynamics import (
     DYNAMICS_WINDOWS,
+    empty_trend_dynamics,
     engagement_summary,
     trend_dynamics,
 )
@@ -69,6 +70,18 @@ class TrendDynamicsTests(unittest.TestCase):
         dynamics = trend_dynamics([Member((T - timedelta(hours=1)).replace(tzinfo=None), "news", "n")], set(), T, 6)
         assert dynamics is not None
         self.assertEqual(dynamics["windows"][-1]["posts"], 1)
+
+    def test_empty_trend_dynamics_builds_zero_windows(self) -> None:
+        """An open trend with no members in a run gets zero-filled windows so 24h posts report 0 instead of null."""
+
+        dynamics = empty_trend_dynamics(T, 6)
+        assert dynamics is not None
+        self.assertEqual(dynamics["posts"], 0)
+        self.assertEqual(dynamics["channels"], 0)
+        self.assertIsNone(dynamics["first_post_at"])
+        self.assertEqual(len(dynamics["windows"]), DYNAMICS_WINDOWS)
+        self.assertTrue(all(w["posts"] == 0 and w["channels"] == 0 for w in dynamics["windows"]))
+        self.assertIsNone(empty_trend_dynamics(T, 0))
 
 
 class LifecycleLinesTests(unittest.TestCase):

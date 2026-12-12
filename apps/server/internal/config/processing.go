@@ -146,6 +146,10 @@ type DetectionConfig struct {
 	SingleSourceDominance   float64
 	SingleSourceMinChannels int64
 	SingleSourceZBonus      float64
+	// News syndication dampening / social resonance gate (plan v0.9.15 Phase 2, ADR-0055); 0 = worker defaults.
+	NewsDominantShare          float64
+	NewsDominantMinSocialItems int64
+	NewsDominantZBonus         float64
 }
 
 // containerRules are the accepted PROCESSING_DETECTION_CONTAINER_RULE values.
@@ -229,6 +233,9 @@ func loadProcessing(lookup lookupFunc) (ProcessingConfig, error) {
 			SingleSourceDominance:        p.optionalNumber("PROCESSING_DETECTION_SINGLE_SOURCE_DOMINANCE", 0.5, 1),
 			SingleSourceMinChannels:      p.optionalInteger("PROCESSING_DETECTION_SINGLE_SOURCE_MIN_CHANNELS", 0),
 			SingleSourceZBonus:           p.optionalNumber("PROCESSING_DETECTION_SINGLE_SOURCE_Z_BONUS", 0, math.Inf(1)),
+			NewsDominantShare:            p.optionalNumber("PROCESSING_DETECTION_NEWS_DOMINANT_SHARE", 0.5, 1),
+			NewsDominantMinSocialItems:   p.optionalInteger("PROCESSING_DETECTION_NEWS_DOMINANT_MIN_SOCIAL_ITEMS", 0),
+			NewsDominantZBonus:           p.optionalNumber("PROCESSING_DETECTION_NEWS_DOMINANT_Z_BONUS", 0, math.Inf(1)),
 		},
 	}
 	if !detectionModes[cfg.Detection.BaselineMode] {

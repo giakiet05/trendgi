@@ -125,9 +125,9 @@ x-processing-environment: &processing-environment
   PROCESSING_BURST_MODE: "off"
   PROCESSING_BURST_ALPHA: "0.01"
   PROCESSING_BURST_WINDOW_HOURS: "48"
-  # Per-source share cap of SELECT_DOCUMENTS (ADR-0045): news was 59% of the clustered documents on 05/12/2026;
-  # 0.5 keeps any one source at most half of a run. 1 turns the cap off; change it later in the dashboard form.
-  PROCESSING_SOURCE_MAX_SHARE: "0.5"
+  # Per-source share cap of SELECT_DOCUMENTS (ADR-0045, plan v0.9.15): 0.35 caps news below a third of the
+  # run corpus so social platforms are not crowded out. 1 turns the cap off; change it later in the dashboard form.
+  PROCESSING_SOURCE_MAX_SHARE: "0.35"
   # Which cleaned document parts are joined into the embedded text (trend_contracts/compose_recipes.json, ADR-0035).
   PROCESSING_COMPOSE_RECIPE: "v3"
   # LLM scores each new keyword proposal; admins still decide (plan v0.8 3.7, ADR-0034).
@@ -178,10 +178,14 @@ x-processing-environment: &processing-environment
   PROCESSING_DETECTION_GENERAL_Z_THRESHOLD: "10"
   # GENERAL analyses in a row that end an open trend under block (v0.7 round 3); 1 ends it at the first.
   PROCESSING_DETECTION_GENERAL_END_ANALYSES: "2"
-  # Soft cross-platform gate (plan v0.9.14 Phase 2): stricter thresholds for single-platform dominated topics.
-  PROCESSING_DETECTION_SINGLE_SOURCE_DOMINANCE: "0.90"
+  # Soft cross-platform gate (plan v0.9.14 Phase 2, tightened in v0.9.15): stricter thresholds for single-platform dominated topics.
+  PROCESSING_DETECTION_SINGLE_SOURCE_DOMINANCE: "0.80"
   PROCESSING_DETECTION_SINGLE_SOURCE_MIN_CHANNELS: "6"
-  PROCESSING_DETECTION_SINGLE_SOURCE_Z_BONUS: "2.0"
+  PROCESSING_DETECTION_SINGLE_SOURCE_Z_BONUS: "3.5"
+  # News syndication dampening / social resonance gate (plan v0.9.15 Phase 2, ADR-0055):
+  PROCESSING_DETECTION_NEWS_DOMINANT_SHARE: "0.70"
+  PROCESSING_DETECTION_NEWS_DOMINANT_MIN_SOCIAL_ITEMS: "3"
+  PROCESSING_DETECTION_NEWS_DOMINANT_Z_BONUS: "3.0"
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.
@@ -405,7 +409,7 @@ services:
       KAFKA_CLIENT_ID: news-scraper
       NEWS_SEEDS_PATH: /app/config/seeds.json
       # Hours of articles each poll publishes; older RSS items are skipped (0 publishes every item).
-      NEWS_MAX_AGE_HOURS: ${NEWS_MAX_AGE_HOURS:-168}
+      NEWS_MAX_AGE_HOURS: ${NEWS_MAX_AGE_HOURS:-48}
     volumes:
       - news-tmp:/app/tmp
     expose: ["8000"]
@@ -421,6 +425,7 @@ services:
       KAFKA_CLIENT_ID: threads-scraper
       THREADS_USERNAME: ${THREADS_USERNAME:?Set THREADS_USERNAME (Threads login of the scraper account)}
       THREADS_PASSWORD: ${THREADS_PASSWORD:?Set THREADS_PASSWORD}
+      THREADS_KEYWORD_MAX_AGE_HOURS: ${THREADS_KEYWORD_MAX_AGE_HOURS:-168}
     shm_size: "1gb"
     volumes:
       # The logged-in browser profile survives restarts and redeploys.

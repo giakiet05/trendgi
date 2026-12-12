@@ -145,7 +145,7 @@ class ReviewerTests(unittest.TestCase):
             self.assertTrue(all(option["description"] for option in question["choices"]))
         self.assertEqual({q["name"]: [c["value"] for c in q["choices"]] for q in REVIEW_QUESTIONS},
                          {"decision": ["APPROVE", "REJECT"], **{name: ["YES", "NO"] for name in FLAGS}})
-        self.assertEqual(PROMPT_VERSION, "keyword-review-v2")
+        self.assertEqual(PROMPT_VERSION, "keyword-review-v3")
 
     def test_render_is_stable(self) -> None:
         shuffled = ReviewInput(**{**ITEM.__dict__, "active_keywords": ["iphone duo", "ecco"]})
@@ -176,7 +176,7 @@ class ReviewerTests(unittest.TestCase):
         document = review_document(result, OpenAIKeywordReviewer(self.settings).identity, run_id="r1", reviewed_at="t")
         self.assertEqual((document["decision"], document["score"], document["model"], document["run_id"]), ("APPROVE", 70, "gpt-6-luna", "r1"))
         self.assertEqual((document["approve_probability"], document["reason_status"], document["prompt_version"]),
-                         (0.7, "OK", "keyword-review-v2"))
+                         (0.7, "OK", "keyword-review-v3"))
         self.assertEqual(document["flags"], {name: True for name in FLAGS})
         self.assertEqual(len(document["identity_key"]), 16)
 

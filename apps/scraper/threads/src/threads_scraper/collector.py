@@ -163,7 +163,11 @@ def _collect_cards(
     old_streak = 0
     irrelevant_streak = 0
     stop_reason: str | None = None
-    cutoff = published_cutoff(settings.max_age_hours) if username is not None else None
+    cutoff = (
+        published_cutoff(settings.max_age_hours)
+        if username is not None
+        else (published_cutoff(settings.keyword_max_age_hours) if settings.keyword_max_age_hours > 0 else None)
+    )
     terms = query_terms(query) if query is not None and settings.relevance_window > 0 else ()
     logger = logging.getLogger("scraper.threads")
     target_id = username if username is not None else f"keyword:{query}"

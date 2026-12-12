@@ -199,6 +199,19 @@ function trendItems24h(trend: Trend): number | null {
 }
 
 /**
+ * Return the cumulative post count of a trend so "Total posts" never falls below the 24h count
+ * or the topic's dynamics total (mirrors publication/service.go totalTopicItems).
+ * @param trend Trend to read.
+ * @param items24h Computed 24-hour post count, or null.
+ * @returns Cumulative post count, or null when unknown.
+ */
+export function trendTotalItems(trend: Trend, items24h: number | null): number | null {
+  const candidates = [trendActivity(trend).items, trend.dynamics?.posts ?? null, items24h]
+    .filter((value): value is number => value != null && Number.isFinite(value));
+  return candidates.length ? Math.max(...candidates) : null;
+}
+
+/**
  * Present a ranked collection with its status, engagement, supporting sources, 24h posts, and total episode posts.
  * A trend is named by its topic (plan v0.9.1 3.18), so there is no separate topic column; the topic's domain has its
  * own column, and the latest development is left for the detail page to keep the list easy to scan.
@@ -219,7 +232,7 @@ export function TrendTable({ trends, topics, compact = false, empty }: { trends:
         <td className="numeric"><EngagementCell engagement={trend.engagement}/></td>
         {!compact && <td><div className="source-stack">{Object.entries(activity.sources).filter(([, value]) => (value ?? 0) > 0).map(([source, value]) => <span key={source} title={`${number(value)} ${t('posts')}`}><SourceBadge source={source as Item['source']}/></span>)}</div></td>}
         <td className="numeric"><strong>{items24h == null ? '—' : number(items24h)}</strong></td>
-        <td className="numeric">{number(activity.items)}</td>
+        <td className="numeric">{number(trendTotalItems(trend, items24h))}</td>
         <td className="muted nowrap">{date(trend.updated_at)}</td>
       </RecordRow>;
     })}

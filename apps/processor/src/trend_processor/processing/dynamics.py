@@ -28,6 +28,44 @@ def _aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
+def empty_trend_dynamics(evaluated_at: datetime, window_hours: int) -> dict | None:
+    """Return zero-filled spread dynamics windows for an open trend with no members in the current run.
+
+    Keeps the 8-window timeline intact so downstream APIs report 0 posts in the last 24 hours rather
+    than null/missing when a topic has no assigned documents in a run.
+
+    Args:
+        evaluated_at: Evaluation time T; windows end here.
+        window_hours: Width of one window.
+
+    Returns:
+        A zero-filled dynamics document, or None when `window_hours < 1`.
+    """
+
+    if window_hours < 1:
+        return None
+    width = timedelta(hours=window_hours)
+    start = evaluated_at - width * DYNAMICS_WINDOWS
+    windows = [
+        {"start": start + width * index, "posts": 0, "channels": 0, "new_channels": 0}
+        for index in range(DYNAMICS_WINDOWS)
+    ]
+    return {
+        "evaluated_at": evaluated_at,
+        "window_hours": window_hours,
+        "first_post_at": None,
+        "first_source": None,
+        "posts": 0,
+        "channels": 0,
+        "windows": windows,
+        "outside_seed_share": None,
+        "source_shares": {},
+        "top_channels": [],
+        "top_channels_share": None,
+        "engagement_change": None,
+    }
+
+
 def trend_dynamics(members: Sequence[Member], seed_channels: Iterable[str], evaluated_at: datetime, window_hours: int) -> dict | None:
     """Summarize how a topic spreads, for the trend page and ANALYZE_TRENDS.
 

@@ -28,7 +28,9 @@ from trend_processor.processing.topic_analysis import (
 )
 
 # v2 (ADR-0039): the verdict and flags come from the Decisions API; Responses only writes the reason.
-PROMPT_VERSION = "keyword-review-v2"
+# v3 (plan v0.9.15, ADR-0055): do not reject proposals solely because the topic is not yet a trend, is STABLE,
+# or had prior keywords expire by routine TTL; only tighten when earlier keywords stopped with empty/low yields.
+PROMPT_VERSION = "keyword-review-v3"
 SCHEMA_VERSION = 2
 REASON_MAX_CHARS = 400
 MAX_LISTED_KEYWORDS = 40
@@ -47,9 +49,12 @@ REVIEW_QUESTIONS = [
         "type": "choice",
         "name": "decision",
         "instructions": _CONTEXT + (
-            "Decide whether an admin should approve this keyword. Approve only when it is specific, novel, searchable "
-            "and safe, and the topic is an event people currently care about. Be stricter when the topic's earlier "
-            "keywords pulled few posts into it."
+            "Decide whether an admin should approve this keyword. Approve when it is specific, novel, searchable "
+            "and safe, and the topic is a current or developing event/story (entertainment, drama, sports, tech, "
+            "lifestyle, economy, or news). Do NOT reject a keyword merely because the topic is not yet a trend "
+            "('chưa thành trend') or is currently STABLE — early and ongoing discovery is the goal of keywords. "
+            "Do NOT penalize prior keywords that stopped due to routine TTL expiration after pulling useful posts; "
+            "only be stricter when earlier keywords for this topic stopped due to EMPTY_CRAWLS or pulled very few posts."
         ),
         "choices": [
             {"value": "APPROVE", "description": "Worth running: it should bring more posts about this event soon."},

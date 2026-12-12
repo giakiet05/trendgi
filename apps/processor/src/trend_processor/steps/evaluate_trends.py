@@ -26,7 +26,7 @@ from trend_processor.processing.detection import (
     detect_windows,
     window_totals,
 )
-from trend_processor.processing.dynamics import engagement_summary, trend_dynamics
+from trend_processor.processing.dynamics import empty_trend_dynamics, engagement_summary, trend_dynamics
 from trend_processor.processing.lifecycle import (
     CLOSED_TREND_STATUSES,
     OPEN_TREND_STATUSES,
@@ -701,7 +701,8 @@ class EvaluateTrendsStep:
                     trend_set = {"status": status, "inactive_streak": streak, "latest_score": score_fields,
                                  "updated_at": evaluated_at, "last_run_id": run_id, "last_observed_at": evaluated_at,
                                  "z": detection.z, "written_at": now,
-                                 "dynamics": trend_dynamics(topic_members, seed_channels, evaluated_at, params.trend_window_hours)}
+                                 "dynamics": (trend_dynamics(topic_members, seed_channels, evaluated_at, params.trend_window_hours)
+                                              or empty_trend_dynamics(evaluated_at, params.trend_window_hours))}
                     if episode_fields is not None:
                         # Posts, platforms and channels of the whole episode for the trend list (plan v0.8 3.5).
                         trend_set["episode"] = episode_fields
