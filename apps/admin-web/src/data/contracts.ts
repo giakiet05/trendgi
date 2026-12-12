@@ -21,13 +21,13 @@ export interface RunCounts { media_discovered?: number | null; media_stored?: nu
 export interface ScraperRun { control_revision?: number; control_action?: string; acknowledged_control_revision?: number; control_requested_at?: string | null; target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: 'MANUAL' | 'SCHEDULED'; scheduled_for?: string | null; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; counts: RunCounts; error: { code: string; message: string } | null; options?: RuntimeValues | null; targets?: { seeds: number; keywords: number } }
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
-export interface Seed { id: string; source: Source; target_key: string; display_name: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
+export interface Seed { id: string; source: Source; target_key: string; display_name: string; url?: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
 /** Why the expiry sweep or an admin stopped or flagged a keyword (ADR-0033, plan v0.9 3.13). */
 export type KeywordStopReason = 'TTL' | 'TOPIC_INACTIVE' | 'EMPTY_CRAWLS' | 'REPLACED' | 'MANUAL' | 'ARCHIVED';
 /** Who supplied a keyword; `topic_name` is the topic's name at approval, or its current name for keywords approved before v0.9. */
 export interface KeywordOrigin { type: 'USER' | 'TOPIC'; topic_id: string | null; topic_name?: string | null }
 export interface Keyword { id: string; source: Source; query: string; is_active: boolean; origin: KeywordOrigin; created_at: string; updated_at: string; activated_at?: string | null; expires_at?: string | null; archived_at?: string | null; disabled_at?: string | null; disabled_reason?: KeywordStopReason | null; flagged_reason?: KeywordStopReason | null; last_hit_at?: string | null; empty_crawls?: number; items_into_topic?: number }
-export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'is_active' | 'channel_config'>;
+export type SeedInput = Pick<Seed, 'target_key' | 'display_name' | 'url' | 'is_active' | 'channel_config'>;
 export type KeywordInput = Pick<Keyword, 'query' | 'is_active'> & { expires_at?: string | null };
 /** Sources that accept keyword searches (News crawls feeds only). */
 export type KeywordSource = Exclude<Source, 'news'>;

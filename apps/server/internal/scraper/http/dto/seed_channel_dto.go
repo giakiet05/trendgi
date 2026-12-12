@@ -15,6 +15,7 @@ import (
 type SeedChannelRequest struct {
 	TargetKey     *string         `json:"target_key"`
 	DisplayName   *string         `json:"display_name"`
+	URL           *string         `json:"url,omitempty"`
 	IsActive      *bool           `json:"is_active"`
 	ChannelConfig json.RawMessage `json:"channel_config"`
 }
@@ -39,6 +40,7 @@ type SeedChannelResponse struct {
 	Source        model.Source `json:"source"`
 	TargetKey     string       `json:"target_key"`
 	DisplayName   string       `json:"display_name"`
+	URL           string       `json:"url,omitempty"`
 	IsActive      bool         `json:"is_active"`
 	ChannelConfig any          `json:"channel_config"`
 	CreatedAt     string       `json:"created_at"`
@@ -63,9 +65,13 @@ func (r SeedChannelRequest) DecodeReplacement(source model.Source) (model.SeedCh
 	if err != nil {
 		return model.SeedChannelReplacement{}, err
 	}
+	var rawURL string
+	if r.URL != nil {
+		rawURL = *r.URL
+	}
 	return model.SeedChannelReplacement{
 		TargetKey: *r.TargetKey, DisplayName: *r.DisplayName,
-		IsActive: *r.IsActive, ChannelConfig: config,
+		URL: rawURL, IsActive: *r.IsActive, ChannelConfig: config,
 	}, nil
 }
 
@@ -126,7 +132,7 @@ func NewSeedChannelResponse(seed model.SeedChannel) SeedChannelResponse {
 	}
 	return SeedChannelResponse{
 		ID: seed.ID, Source: seed.Source, TargetKey: seed.TargetKey,
-		DisplayName: seed.DisplayName, IsActive: seed.IsActive, ChannelConfig: config,
+		DisplayName: seed.DisplayName, URL: seed.URL, IsActive: seed.IsActive, ChannelConfig: config,
 		CreatedAt: formatAPITime(seed.CreatedAt), UpdatedAt: formatAPITime(seed.UpdatedAt),
 	}
 }

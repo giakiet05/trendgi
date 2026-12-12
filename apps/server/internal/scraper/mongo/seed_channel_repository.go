@@ -102,7 +102,7 @@ func (r *SeedChannelRepository) Replace(ctx context.Context, source model.Source
 	err := r.collection.FindOneAndUpdate(ctx, bson.M{"_id": id, "source": source}, bson.M{
 		"$set": bson.M{
 			"target_key": replacement.TargetKey, "display_name": replacement.DisplayName,
-			"is_active": replacement.IsActive, "channel_config": replacement.ChannelConfig,
+			"url": replacement.URL, "is_active": replacement.IsActive, "channel_config": replacement.ChannelConfig,
 			"updated_at": time.Now().UTC(),
 		},
 	}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&seed)

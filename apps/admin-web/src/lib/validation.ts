@@ -71,9 +71,38 @@ export function facebookTargetKey(raw: string): string {
 /** True when a Facebook seed key is a public Group rather than a Page. */
 export function isFacebookGroup(targetKey: string): boolean {return targetKey.startsWith('groups/');}
 
+/**
+ * Resolve the external webpage URL of a seed channel: use the stored optional `url` when present,
+ * otherwise derive the canonical platform URL from `(source, target_key, channel_config)`.
+ * @param source Scraper platform.
+ * @param seed Seed fields needed to build the link.
+ * @returns An HTTP/HTTPS URL, or null when none can be derived.
+ */
+export function seedHref(source: Source, seed: Pick<SeedInput, 'target_key' | 'url' | 'channel_config'>): string | null {
+  const custom = seed.url?.trim();
+  if (custom) return custom;
+  const key = seed.target_key.trim();
+  if (!key) return null;
+  if (source === 'threads') return `https://www.threads.com/@${key}`;
+  if (source === 'tiktok') return `https://www.tiktok.com/@${key}`;
+  if (source === 'facebook') return `https://www.facebook.com/${key}`;
+  if (source === 'youtube') return `https://www.youtube.com/channel/${key}`;
+  if (source === 'news') {
+    if (seed.channel_config?.publisher_id) return `https://${seed.channel_config.publisher_id}`;
+    return seed.channel_config?.rss_index_url || null;
+  }
+  return null;
+}
+
+/** Validate an optional HTTP or HTTPS seed profile URL without fetching external content. */
+function httpOrHttps(value: string): boolean { try { const u = new URL(value); return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname && !u.username && !u.password; } catch { return false; } }
+
 export function validateSeed(source: Source, value: SeedInput): SeedInput {
   const input = structuredClone(value);
   input.target_key = input.target_key.trim(); input.display_name = input.display_name.trim();
+  const trimmedUrl = input.url?.trim() || '';
+  if (trimmedUrl && !httpOrHttps(trimmedUrl)) invalid('url', 'Enter a valid HTTP or HTTPS URL without credentials.');
+  input.url = trimmedUrl || undefined;
   if (!input.target_key) invalid('target_key', 'Enter a target identifier.');
   if (!input.display_name) invalid('display_name', 'Enter a display name.');
   if (source === 'threads' || source === 'tiktok') {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Link, useParams } from 'react-router';
-import { Archive, Pencil, Plus, Power, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ExternalLink, Pencil, Plus, Power, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { proposalApi } from '../../data/proposal-api';
 import { scraperApi } from '../../data/scraper-api';
@@ -11,7 +11,7 @@ import { ApiError } from '../../data/client';
 import { Badge, BackLink, Button, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
 import { pageNumber } from '../../lib/format';
 import { useT } from '../../lib/i18n';
-import { isFacebookGroup } from '../../lib/validation';
+import { isFacebookGroup, seedHref } from '../../lib/validation';
 import { useFilters } from '../../lib/hooks';
 import { useSummaries } from './hooks';
 import { ScraperTable } from './tiles';
@@ -151,7 +151,7 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
   const query = useQuery({ queryKey: ['scraper', mode, source, kind, options], queryFn: async ({ signal }): Promise<Page<Seed | Keyword>> => kind === 'seeds' ? scraperApi(mode).seeds(source, options, signal) : scraperApi(mode).keywords(source, options, signal) });
   /** Save one target with the given activation, keeping its other fields. */
   const setActive = (item: Seed | Keyword, active: boolean): Promise<Seed | Keyword> => 'target_key' in item
-    ? scraperApi(mode).saveSeed(source, { target_key: item.target_key, display_name: item.display_name, channel_config: item.channel_config, is_active: active }, item.id)
+    ? scraperApi(mode).saveSeed(source, { target_key: item.target_key, display_name: item.display_name, url: item.url, channel_config: item.channel_config, is_active: active }, item.id)
     : scraperApi(mode).saveKeyword(source, { query: item.query, is_active: active, expires_at: item.expires_at ?? null }, item.id);
   /** Permanently delete one target. */
   const remove = (item: Seed | Keyword): Promise<void> => 'target_key' in item ? scraperApi(mode).deleteSeed(source, item.id) : scraperApi(mode).deleteKeyword(source, item.id);
@@ -209,8 +209,14 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
           return <tr key={item.id} className={selection.selected.has(item.id) ? 'selected' : undefined}>
             <td className="select-cell"><input type="checkbox" aria-label={`${t('Select')} ${label}`} checked={selection.selected.has(item.id)} onChange={event => selection.toggle(item.id, event.target.checked)}/></td>
             <td>
-              <strong className="record-title">{label}</strong>
-              {seed && <small>{seed.channel_config?.publisher_id || seed.channel_config?.group || t(source === 'facebook' ? isFacebookGroup(seed.target_key) ? 'Group' : 'Page' : 'Profile / channel')}</small>}
+              {seed && seedHref(source, seed) ? (
+                <a className="record-title inline-link" href={seedHref(source, seed)!} target="_blank" rel="noopener noreferrer" title={seedHref(source, seed)!}>
+                  {label} <ExternalLink size={13} style={{ display: 'inline', verticalAlign: '-2px' }}/>
+                </a>
+              ) : (
+                <strong className="record-title">{label}</strong>
+              )}
+              {seed && <small className="block">{seed.channel_config?.publisher_id || seed.channel_config?.group || t(source === 'facebook' ? isFacebookGroup(seed.target_key) ? 'Group' : 'Page' : 'Profile / channel')}</small>}
               {keyword?.origin.topic_id && <small className="block">{t('Topic')}: <Link className="inline-link" to={`/admin/topics/${keyword.origin.topic_id}`}>{keyword.origin.topic_name || t('Unnamed topic')}</Link></small>}
             </td>
             <td>{seed ? <code>{seed.target_key}</code> : keyword && <Badge value={keyword.origin.type}/>}</td>
