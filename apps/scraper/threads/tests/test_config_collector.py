@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from test_parser import sample_card
-from threads_scraper.collector import OLD_CARD_STREAK, collect_keyword, collect_profile
+from threads_scraper.collector import OLD_CARD_STREAK, collect_feed, collect_keyword, collect_profile
 from threads_scraper.config import (
     ScraperSettings,
     keyword_target,
@@ -343,13 +343,18 @@ class StopRuleTests(unittest.TestCase):
         self.assertEqual([event["external_id"] for event in events], ["a", "b", "c", "d", "e"])
         self.assertEqual(logs.records[-1].error_code, "RELEVANCE_EXHAUSTED")
 
-    def test_keyword_respects_keyword_max_age_hours(self) -> None:
-        """Skip posts older than keyword_max_age_hours and stop after OLD_CARD_STREAK consecutive old cards."""
+    def test_feed_skips_old_cards_without_stopping_on_old_streak(self) -> None:
+        """Algorithmic Home Feed skips cards older than feed_max_age_hours and non-Vietnamese cards without stopping early."""
 
-        settings = replace(self.settings, keyword_max_age_hours=168)
-        cards = [dated_card("fresh", 12, "đêm diễn bigbang"), *[dated_card(f"old{i}", 300, "đêm diễn bigbang") for i in range(OLD_CARD_STREAK)]]
+        settings = replace(self.settings, feed_enabled=True, feed_limit=10, feed_max_age_hours=48)
+        cards = [
+            *[dated_card(f"old{i}", 200, "bài viết cũ") for i in range(OLD_CARD_STREAK + 1)],
+            dated_card("en1", 2, "English post without Vietnamese diacritics"),
+            dated_card("fresh", 4, "Bài viết mới đang viral tại Việt Nam"),
+        ]
         self.links.evaluate_all.return_value = cards
-        with self.assertLogs("scraper.threads", level="INFO") as logs:
-            events = collect_keyword(self.page, "đêm diễn bigbang", settings)
+        events = collect_feed(self.page, settings, feed="for_you")
         self.assertEqual([event["external_id"] for event in events], ["fresh"])
-        self.assertEqual(logs.records[-1].error_code, "OLDER_THAN_SINCE")
+        self.assertEqual(events[0]["discovery"]["scope"], "expanded")
+        self.assertEqual(events[0]["discovery"]["target"], "feed:for_you")
+        self.assertEqual(events[0]["source_specific"]["threads"]["collection_method"], "threads_authenticated_feed_web")

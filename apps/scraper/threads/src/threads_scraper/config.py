@@ -27,6 +27,10 @@ class ScraperSettings:
     keyword_limit: int = 100
     max_age_hours: int = 168
     keyword_max_age_hours: int = 0
+    feed_enabled: bool = False
+    feed_limit: int = 300
+    feed_max_age_hours: int = 48
+    feed_timeout_seconds: float = 600
     relevance_window: int = 30
     download_images: bool = False
     seed_timeout_seconds: float = 180
@@ -101,6 +105,9 @@ def load_settings() -> ScraperSettings:
     search_sort = os.getenv("THREADS_SEARCH_SORT", "recent").strip().lower()
     if search_sort not in {"recent", "top"}:
         raise ValueError("THREADS_SEARCH_SORT must be recent or top")
+    feed_enabled = os.getenv("THREADS_FEED_ENABLED", "false").strip().lower()
+    if feed_enabled not in {"true", "false"}:
+        raise ValueError("THREADS_FEED_ENABLED must be true or false")
     return ScraperSettings(
         **collection_defaults(Source.THREADS),
         username=username,
@@ -113,6 +120,10 @@ def load_settings() -> ScraperSettings:
         keyword_limit=int(_number("THREADS_KEYWORD_LIMIT", "100", 1, integer=True)),
         max_age_hours=int(_number("THREADS_MAX_AGE_HOURS", "168", 0, integer=True)),
         keyword_max_age_hours=int(_number("THREADS_KEYWORD_MAX_AGE_HOURS", "168", 0, integer=True)),
+        feed_enabled=feed_enabled == "true",
+        feed_limit=int(_number("THREADS_FEED_LIMIT", "300", 1, integer=True)),
+        feed_max_age_hours=int(_number("THREADS_FEED_MAX_AGE_HOURS", "48", 0, integer=True)),
+        feed_timeout_seconds=float(_number("THREADS_FEED_TIMEOUT_SECONDS", "600", 0.1)),
         relevance_window=int(_number("THREADS_RELEVANCE_WINDOW", "30", 0, integer=True)),
         seed_timeout_seconds=float(_number("THREADS_SEED_TIMEOUT_SECONDS", "180", 0.1)),
         keyword_timeout_seconds=float(_number("THREADS_KEYWORD_TIMEOUT_SECONDS", "300", 0.1)),
