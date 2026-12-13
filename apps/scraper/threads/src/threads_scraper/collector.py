@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from importlib.resources import files
 from typing import Callable
 from urllib.parse import quote, urlencode
@@ -33,6 +34,17 @@ from threads_scraper.timeouts import Deadline
 
 # Profiles pin a few old posts above the newest ones, so a single old card does not end a seed.
 OLD_CARD_STREAK = 5
+# Distinctive Vietnamese characters (excluding accents shared with French/Spanish like é, è, ê, à, ô).
+# Used to filter non-Vietnamese posts surfaced by the algorithmic Home / For You feed.
+_VI_DISTINCTIVE_RE = re.compile(
+    r"[ăâđơưĂÂĐƠƯảãạẳẵặẩẫậẻẽẹểễệỉĩịỏõọổỗộởỡợủũụửữựỷỹỵẢÃẠẲẴẶẨẪẬẺẼẸỂỄỆỈĨỊỎÕỌỔỖỘỞỠỢỦŨỤỬỮỰỶỸỴ]"
+)
+
+
+def _is_vietnamese_text(text: str | None) -> bool:
+    """Return True when the text contains at least one distinctive Vietnamese character."""
+
+    return bool(text and _VI_DISTINCTIVE_RE.search(text))
 
 
 def complete_card_media(page: Page, card: dict, budget: Deadline, *, poll_id: str | None = None) -> dict:
@@ -141,66 +153,115 @@ def collect_keyword(
         raise BrowserOperationTimeoutError() from None
 
 
+def collect_feed(
+    page: Page, settings: ScraperSettings, *, feed: str = "for_you", poll_deadline: Deadline | None = None,
+    on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
+    poll_id: str | None = None,
+) -> list[RawPostEvent]:
+    """Collect posts from the Threads Home (For You) or Following feed within the feed/poll deadline.
+
+    Unlike profile timelines, algorithmic feeds mix newer and older posts, so cards older than
+    `feed_max_age_hours` are skipped without terminating on `OLD_CARD_STREAK`.
+
+    Args:
+        page: Authenticated Playwright page.
+        settings: Scraper settings providing feed limits and timeouts.
+        feed: Feed name (`for_you` or `following`).
+        poll_deadline: Optional overarching poll deadline.
+        on_event: Optional streaming callback invoked per collected event.
+        on_batch: Optional batch flush callback invoked after each scroll scan.
+        poll_id: Optional poll ID for structured logging.
+
+    Returns:
+        Deduplicated RawPostEvent list collected from the feed.
+    """
+
+    budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.feed_timeout_seconds)
+    url = "https://www.threads.com/following?hl=en" if feed == "following" else "https://www.threads.com/?hl=en"
+    try:
+        with failure_scope("threads", "collection", poll_id=poll_id, target_id=f"feed:{feed}", page=page, timeout_seconds=settings.feed_timeout_seconds):
+            page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
+            navigate(page, url, budget.timeout(settings.browser_timeout_seconds))
+            budget.wait(page, 2.5)
+            check_page_access(page)
+            return _collect_cards(page, settings, budget, settings.feed_limit, feed=feed, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
+    except PlaywrightTimeoutError:
+        try:
+            budget.remaining()
+        except CrawlTimeoutError as error:
+            raise error from None
+        raise BrowserOperationTimeoutError() from None
+
+
 def _collect_cards(
     page: Page, settings: ScraperSettings, budget: Deadline, limit: int, *, username: str | None = None,
-    profile: dict | None = None, query: str | None = None,
+    profile: dict | None = None, query: str | None = None, feed: str | None = None,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     poll_id: str | None = None,
 ) -> list[RawPostEvent]:
     """Return capped cards on inactivity/limit, or attach partial cards to a timeout.
 
     Seed targets skip cards published before the `max_age_hours` cutoff and stop after
-    `OLD_CARD_STREAK` consecutive old cards. Keyword targets stop after `relevance_window`
-    consecutive new cards that mention none of the query's subject words, because a recent-sorted
-    search keeps returning loosely related posts long after the matching ones run out.
+    `OLD_CARD_STREAK` consecutive old cards. Keyword targets apply `keyword_max_age_hours`
+    (when > 0) and stop after `relevance_window` consecutive non-matching cards. Feed targets
+    skip cards older than `feed_max_age_hours` without stopping on consecutive old cards because
+    algorithmic feeds are not strictly reverse-chronological.
     """
 
     script = files("threads_scraper").joinpath("scripts/profile_cards.js").read_text(encoding="utf-8")
     events: dict[str, RawPostEvent] = {}
     skipped_old: set[str] = set()
+    skipped_non_vi: set[str] = set()
     idle_checks = 0
     scans = 0
     old_streak = 0
     irrelevant_streak = 0
     stop_reason: str | None = None
-    cutoff = (
-        published_cutoff(settings.max_age_hours)
-        if username is not None
-        else (published_cutoff(settings.keyword_max_age_hours) if settings.keyword_max_age_hours > 0 else None)
-    )
+    if feed is not None:
+        cutoff = published_cutoff(settings.feed_max_age_hours) if settings.feed_max_age_hours > 0 else None
+    elif username is not None:
+        cutoff = published_cutoff(settings.max_age_hours)
+    else:
+        cutoff = published_cutoff(settings.keyword_max_age_hours) if settings.keyword_max_age_hours > 0 else None
     terms = query_terms(query) if query is not None and settings.relevance_window > 0 else ()
     logger = logging.getLogger("scraper.threads")
-    target_id = username if username is not None else f"keyword:{query}"
+    target_id = f"feed:{feed}" if feed is not None else (username if username is not None else f"keyword:{query}")
     try:
         while True:
             page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
             check_page_access(page)
-            previous_count = len(events) + len(skipped_old)
+            previous_count = len(events) + len(skipped_old) + len(skipped_non_vi)
             cards = page.locator('a[href*="/post/"]').evaluate_all(script, {"expectedUsername": username})
             budget.remaining()
             observed_at = utc_now()
             for card in cards:
                 budget.remaining()
-                if card.get("shortcode") in skipped_old:
+                shortcode = card.get("shortcode")
+                if shortcode in skipped_old or shortcode in skipped_non_vi:
                     continue
                 author = username if username is not None else str(card.get("username") or "")
                 with failure_scope("threads", "parse", poll_id=poll_id, target_id=target_id):
-                    event = card_event(card, author, profile or {}, observed_at=observed_at, query=query)
+                    event = card_event(card, author, profile or {}, observed_at=observed_at, query=query, feed=feed)
                 if event is None or event["external_id"] in events:
                     continue
                 if is_older(event.get("published_at"), cutoff):
                     skipped_old.add(event["external_id"])
-                    old_streak += 1
-                    if old_streak >= OLD_CARD_STREAK:
-                        stop_reason = "OLDER_THAN_SINCE"
-                        break
+                    if feed is None:
+                        old_streak += 1
+                        if old_streak >= OLD_CARD_STREAK:
+                            stop_reason = "OLDER_THAN_SINCE"
+                            break
                     continue
                 old_streak = 0
-                if card.get("mediaCompleteness") == "PARTIAL":
+                if feed is not None and not _is_vietnamese_text((event.get("content") or {}).get("text")):
+                    skipped_non_vi.add(event["external_id"])
+                    continue
+                if card.get("mediaCompleteness") == "PARTIAL" and (feed is None or settings.download_images):
                     # Checked after the age cutoff so skipped posts never open a gallery tab.
+                    # Feed collection skips extra gallery tabs unless image download is enabled.
                     with finish_item():
                         card = complete_card_media(page, card, budget, poll_id=poll_id)
-                    event = card_event(card, author, profile or {}, observed_at=observed_at, query=query) or event
+                    event = card_event(card, author, profile or {}, observed_at=observed_at, query=query, feed=feed) or event
                 events[event["external_id"]] = event
                 if on_event is not None:
                     on_event(event, budget.expires_at)
@@ -216,7 +277,7 @@ def _collect_cards(
             if on_batch is not None:
                 on_batch()
             scans += 1
-            idle_checks = idle_checks + 1 if len(events) + len(skipped_old) == previous_count else 0
+            idle_checks = idle_checks + 1 if len(events) + len(skipped_old) + len(skipped_non_vi) == previous_count else 0
             if stop_reason is None and len(events) >= limit:
                 stop_reason = "ITEM_LIMIT_REACHED"
             if stop_reason is None and idle_checks >= settings.no_progress_checks:
@@ -248,6 +309,6 @@ def _collect_cards(
     except CrawlTimeoutError as error:
         error.events = list(events.values())
         raise
-    if not events and not skipped_old:
+    if not events and not skipped_old and not skipped_non_vi:
         raise TargetUnavailableError("Threads page exposed no parseable post cards")
     return list(events.values())

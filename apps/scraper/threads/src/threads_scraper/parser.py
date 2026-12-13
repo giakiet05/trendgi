@@ -107,7 +107,7 @@ def profile_metadata(title: str, body: str) -> dict[str, Any]:
 
 def card_event(
     card: dict[str, Any], username: str, profile: dict[str, Any], *, observed_at: str | None = None,
-    query: str | None = None,
+    query: str | None = None, feed: str | None = None,
 ) -> RawPostEvent | None:
     """Map one visible card directly to RawPostEvent, rejecting another author's card."""
 
@@ -136,7 +136,24 @@ def card_event(
         metrics = {"observed_at": timestamp, "method": MetricMethod.AUTHENTICATED_WEB, **values}
     kind = card.get("contentType")
     content_type = ContentType.QUOTE if kind == "quote" else ContentType.POST
-    card_status = "parsed_search_card" if query is not None else "parsed_profile_card"
+    if feed is not None:
+        card_status = "parsed_feed_card"
+        discovery_method = DiscoveryMethod.AUTHENTICATED_PROFILE_WEB
+        discovery_scope = DiscoveryScope.EXPANDED
+        discovery_target: str | None = f"feed:{feed}"
+        collection_method = "threads_authenticated_feed_web"
+    elif query is not None:
+        card_status = "parsed_search_card"
+        discovery_method = DiscoveryMethod.KEYWORD_SEARCH
+        discovery_scope = DiscoveryScope.EXPANDED
+        discovery_target = None
+        collection_method = "threads_authenticated_search_web"
+    else:
+        card_status = "parsed_profile_card"
+        discovery_method = DiscoveryMethod.AUTHENTICATED_PROFILE_WEB
+        discovery_scope = DiscoveryScope.SEED
+        discovery_target = username
+        collection_method = "authenticated_profile_web"
     return RawPostEvent(
         schema_version=RAW_POST_SCHEMA_VERSION, event_id=str(uuid7()), source=Source.THREADS,
         external_id=identity[1], content_type=content_type, url=identity[0],
@@ -153,15 +170,15 @@ def card_event(
         },
         metrics=metrics,
         discovery={
-            "method": DiscoveryMethod.KEYWORD_SEARCH if query is not None else DiscoveryMethod.AUTHENTICATED_PROFILE_WEB,
-            "scope": DiscoveryScope.EXPANDED if query is not None else DiscoveryScope.SEED,
-            "target": None if query is not None else username, "query": query,
+            "method": discovery_method,
+            "scope": discovery_scope,
+            "target": discovery_target, "query": query,
         },
         source_specific={
             "threads": {
                 "published_at_raw": card.get("timestamp"),
                 "web_status": card_status if reply_seen else f"{card_status}_partial",
-                "collection_method": "threads_authenticated_search_web" if query is not None else "authenticated_profile_web",
+                "collection_method": collection_method,
             },
         },
     )

@@ -37,8 +37,10 @@ from trend_contracts import (
 )
 
 from threads_scraper.browser import open_browser
-from threads_scraper.collector import collect_keyword, collect_profile
+from threads_scraper.collector import collect_feed, collect_keyword, collect_profile
 from threads_scraper.config import ScraperSettings
+
+FEED_TARGETS = {"feed:for_you": "for_you", "feed:following": "following"}
 from threads_scraper.errors import (
     BrowserError,
     CrawlTimeoutError,
@@ -117,9 +119,9 @@ class ThreadsScraperService:
 
     @property
     def target_names(self) -> set[str]:
-        """Expose local profile and keyword IDs for standalone CLI selection."""
+        """Expose local profile, keyword, and optional feed IDs for standalone CLI selection."""
 
-        return self._seeds.keys() | self._keywords.keys()
+        return self._seeds.keys() | self._keywords.keys() | (FEED_TARGETS.keys() if self._settings.feed_enabled else set())
 
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing."""
@@ -141,10 +143,12 @@ class ThreadsScraperService:
             settings = command_settings(settings, command, Source.THREADS)
             seeds, keywords = profile_targets(command)
 
+        feed_names = ["feed:for_you"] if settings.feed_enabled else []
         names = list(dict.fromkeys(
-            selected_targets if selected_targets is not None else [*seeds, *keywords],
+            selected_targets if selected_targets is not None else [*seeds, *keywords, *feed_names],
         ))
-        if not names or set(names) - (seeds.keys() | keywords.keys()):
+        known_targets = seeds.keys() | keywords.keys() | FEED_TARGETS.keys()
+        if not names or set(names) - known_targets:
             raise ValueError("Threads poll requires known nonempty targets")
         poll_id = poll_id or str(uuid7())
         deadline = Deadline.after(settings.poll_timeout_seconds)
@@ -175,7 +179,10 @@ class ThreadsScraperService:
                         controlled_sleep(deadline.timeout(random.uniform(settings.delay_seconds, settings.delay_seconds * 1.5)), self._sleep)  # noqa: S311 - pacing jitter, not security
                         deadline.remaining()
                     try:
-                        if name in keywords:
+                        if name in FEED_TARGETS:
+                            found = collect_feed(page, settings, feed=FEED_TARGETS[name], poll_deadline=deadline,
+                                                 on_event=remember, on_batch=batches.flush, poll_id=poll_id)
+                        elif name in keywords:
                             found = collect_keyword(page, keywords[name], settings, poll_deadline=deadline, on_event=remember,
                                                     on_batch=batches.flush, poll_id=poll_id)
                         else:
@@ -247,7 +254,7 @@ class ThreadsScraperService:
                                 lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
         acknowledged = result.items_published
         # Recorded only after delivery: a profile whose posts failed to publish keeps its full window.
-        self._ledger.record([name for name in completed_names if name not in keywords], started_at)
+        self._ledger.record([name for name in completed_names if name not in keywords and name not in FEED_TARGETS], started_at)
         log_event(
             self._logger, logging.INFO if health_status is HealthStatus.HEALTHY else logging.WARNING,
             "poll_completed", source=Source.THREADS, poll_id=poll_id,
