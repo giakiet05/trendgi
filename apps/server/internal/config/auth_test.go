@@ -14,7 +14,7 @@ func TestLoadAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if cfg.Mode != AuthModeOIDC || cfg.Issuer != "https://accounts.google.com" || cfg.SessionTTL != 7*24*time.Hour || !cfg.SecureCookies() {
+	if cfg.Mode != AuthModeOIDC || cfg.Issuer != "https://accounts.google.com" || cfg.SessionTTL != 30*24*time.Hour || !cfg.SecureCookies() {
 		t.Fatalf("unexpected defaults %+v", cfg)
 	}
 	if _, err := loadAuth(mapLookup(map[string]string{"AUTH_MODE": "off"}), ModeProduction); err == nil {

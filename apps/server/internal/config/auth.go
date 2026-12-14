@@ -19,7 +19,7 @@ const (
 	AuthModeOff AuthMode = "off"
 
 	defaultOIDCIssuer = "https://accounts.google.com"
-	defaultSessionTTL = 7 * 24 * time.Hour
+	defaultSessionTTL = 30 * 24 * time.Hour
 	minServiceToken   = 32
 )
 

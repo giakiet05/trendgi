@@ -256,6 +256,51 @@ class EmbeddingTests(unittest.TestCase):
             ModalEmbedder(settings, lookup("other")).encode(["a"])
         self.assertEqual(identity_of(settings).revision, "abc")
 
+    def test_modal_embedder_rehydrates_once_on_auth_error(self) -> None:
+        """An expired Modal input-plane JWT drops the cached handle and retries once."""
+
+        settings = EmbeddingSettings("modal", "m", "abc", "", 512, 8, 2)
+        lookups = 0
+
+        class AuthError(Exception):
+            pass
+
+        class Method:
+            def __init__(self, function):
+                self.remote = function
+
+        class Remote:
+            def __init__(self, fail_auth: bool) -> None:
+                self.describe = Method(lambda: {"resolved_revision": "abc", "dimension": 2})
+                self.encode = Method(self._fail if fail_auth else self._encode)
+
+            @staticmethod
+            def _fail(docs, prompt, normalize, batch_size) -> bytes:
+                raise AuthError("Jwt is expired")
+
+            @staticmethod
+            def _encode(docs, prompt, normalize, batch_size) -> bytes:
+                buffer = io.BytesIO()
+                np.save(buffer, np.asarray([[len(doc), 1.0] for doc in docs], dtype=np.float32))
+                return buffer.getvalue()
+
+        def lookup(app, name):
+            def factory(**kwargs):
+                nonlocal lookups
+                lookups += 1
+                return Remote(fail_auth=lookups == 1)
+            return factory
+
+        embedder = ModalEmbedder(settings, lookup)
+        vectors = embedder.encode(["a", "bbb"])
+        self.assertEqual(lookups, 2)
+        np.testing.assert_array_equal(vectors[:, 0], [1, 3])
+
+        # Persistent AuthError on both attempts must propagate rather than looping.
+        always_fail = ModalEmbedder(settings, lambda app, name: (lambda **kwargs: Remote(fail_auth=True)))
+        with self.assertRaises(AuthError):
+            always_fail.encode(["a"])
+
 
 class ClusteringTests(unittest.TestCase):
     """BERTopic on precomputed vectors keeps Vietnamese keywords."""
