@@ -39,8 +39,6 @@ from trend_contracts import (
 from threads_scraper.browser import open_browser
 from threads_scraper.collector import collect_feed, collect_keyword, collect_profile
 from threads_scraper.config import ScraperSettings
-
-FEED_TARGETS = {"feed:for_you": "for_you", "feed:following": "following"}
 from threads_scraper.errors import (
     BrowserError,
     CrawlTimeoutError,
@@ -48,6 +46,8 @@ from threads_scraper.errors import (
 )
 from threads_scraper.parser import utc_now
 from threads_scraper.timeouts import Deadline
+
+FEED_TARGETS = {"feed:for_you": "for_you", "feed:following": "following"}
 
 
 class EventPublisher(Protocol):
@@ -144,9 +144,20 @@ class ThreadsScraperService:
             seeds, keywords = profile_targets(command)
 
         feed_names = ["feed:for_you"] if settings.feed_enabled else []
-        names = list(dict.fromkeys(
-            selected_targets if selected_targets is not None else [*seeds, *keywords, *feed_names],
-        ))
+        if selected_targets is not None:
+            requested_names = list(dict.fromkeys(selected_targets))
+            names = requested_names
+        elif command is not None:
+            # Backend snapshots require targets_requested == len(command.targets) and
+            # targets_failed <= targets_requested, so scraper-local feed expansion must not
+            # inflate command target counters.
+            requested_names = list(dict.fromkeys([*seeds, *keywords]))
+            names = list(dict.fromkeys([*requested_names, *feed_names]))
+        else:
+            requested_names = list(dict.fromkeys([*seeds, *keywords, *feed_names]))
+            names = requested_names
+        extra_feed_targets = set(names) - set(requested_names)
+        requested_count = len(requested_names)
         known_targets = seeds.keys() | keywords.keys() | FEED_TARGETS.keys()
         if not names or set(names) - known_targets:
             raise ValueError("Threads poll requires known nonempty targets")
@@ -158,10 +169,12 @@ class ThreadsScraperService:
         events: dict[str, RawPostEvent] = {}
         failed = 0
         completed = 0
+        feed_failed = False
+        feed_completed = 0
         fatal: BrowserError | None = None
         archiver = self._archiver if command is None or settings.download_images else None
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
-                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), failed, count, None, batches.counts.snapshot()))
+                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, requested_count, failed, count, None, batches.counts.snapshot()))
 
         def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:
             """Deduplicate observations, stream bounded batches, and retain optional diagnostics."""
@@ -202,19 +215,28 @@ class ThreadsScraperService:
                             remember(event)
                         if error.code == "POLL_TIMEOUT":
                             raise
-                        failed += 1
+                        if name in extra_feed_targets:
+                            feed_failed = True
+                        else:
+                            failed += 1
                         log_event(
                             self._logger, logging.WARNING, "target_timed_out", source=Source.THREADS,
                             poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events),
                         )
                     except TargetUnavailableError as error:
-                        failed += 1
+                        if name in extra_feed_targets:
+                            feed_failed = True
+                        else:
+                            failed += 1
                         log_event(
                             self._logger, logging.ERROR, "target_failed", source=Source.THREADS,
                             poll_id=poll_id, target_id=name, error_code=error.code,
                         )
                     else:
-                        completed += 1
+                        if name in extra_feed_targets:
+                            feed_completed += 1
+                        else:
+                            completed += 1
                         completed_names.append(name)
                         log_event(
                             self._logger, logging.INFO, "target_completed", source=Source.THREADS,
@@ -227,15 +249,15 @@ class ThreadsScraperService:
         except BrowserError as error:
             log_failure(error, source="threads", stage="collection", poll_id=poll_id)
             fatal = error
-            failed = len(names) - completed
+            failed = requested_count - completed
             log_event(
                 self._logger, logging.ERROR, "collection_failed", source=Source.THREADS,
                 poll_id=poll_id, error_code=error.code,
             )
 
         batches.flush()
-        health_status = HealthStatus.DOWN if completed == 0 and not events else (
-            HealthStatus.DEGRADED if failed or fatal is not None or batches.degraded else HealthStatus.HEALTHY
+        health_status = HealthStatus.DOWN if (completed + feed_completed) == 0 and not events else (
+            HealthStatus.DEGRADED if failed or feed_failed or fatal is not None or batches.degraded else HealthStatus.HEALTHY
         )
         observed_at = utc_now()
         health = SourceHealthEvent(
@@ -251,7 +273,7 @@ class ThreadsScraperService:
             _write_jsonl(output_dir / "raw-threads.jsonl", records)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
         result = batches.finish(health,
-                                lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
+                                lambda count: PollResult(poll_id, health_status, requested_count, failed, count, output_dir, batches.counts.snapshot()))
         acknowledged = result.items_published
         # Recorded only after delivery: a profile whose posts failed to publish keeps its full window.
         self._ledger.record([name for name in completed_names if name not in keywords and name not in FEED_TARGETS], started_at)

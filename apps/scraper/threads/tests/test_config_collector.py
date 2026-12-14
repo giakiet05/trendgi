@@ -12,7 +12,12 @@ from unittest.mock import MagicMock, patch
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from test_parser import sample_card
-from threads_scraper.collector import OLD_CARD_STREAK, collect_feed, collect_keyword, collect_profile
+from threads_scraper.collector import (
+    OLD_CARD_STREAK,
+    collect_feed,
+    collect_keyword,
+    collect_profile,
+)
 from threads_scraper.config import (
     ScraperSettings,
     keyword_target,
