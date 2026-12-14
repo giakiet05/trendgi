@@ -392,3 +392,53 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(len(self.publisher.raw), 2)
         self.assertEqual(self.publisher.raw[0]["external_id"], self.publisher.raw[1]["external_id"])
         self.assertNotEqual(self.publisher.raw[0]["event_id"], self.publisher.raw[1]["event_id"])
+
+    @patch("threads_scraper.service.collect_feed")
+    @patch("threads_scraper.service.collect_profile")
+    def test_backend_command_with_feed_enabled_keeps_command_target_counts(self, profile, feed) -> None:
+        """Keep targets_requested aligned with command.targets while collecting the local For You feed."""
+
+        self.service._settings = ScraperSettings("example", "private", delay_seconds=0, feed_enabled=True)
+        profile.return_value = [card_event(sample_card(), "example", {})]
+        feed.return_value = [card_event(sample_card("feed-post", "ugc_author"), "ugc_author", {}, feed="for_you")]
+        command = PollCommand(command_id=str(uuid7()), targets=[
+            {"kind": "SEED", "target_key": "example", "display_name": "Example"},
+        ])
+        result = self.service.run_poll(command=command)
+        self.assertEqual(result.status, HealthStatus.HEALTHY)
+        self.assertEqual((result.targets_requested, result.targets_failed, result.items_published), (1, 0, 2))
+        feed.assert_called_once()
+
+    @patch("threads_scraper.service.collect_feed", side_effect=TargetUnavailableError("feed unavailable"))
+    @patch("threads_scraper.service.collect_profile", side_effect=TargetUnavailableError("profile unavailable"))
+    def test_backend_command_feed_failure_does_not_exceed_targets_requested(self, profile, feed) -> None:
+        """Report DOWN/DEGRADED on feed failures without violating targets_failed <= targets_requested."""
+
+        self.service._settings = ScraperSettings("example", "private", delay_seconds=0, feed_enabled=True)
+        command = PollCommand(command_id=str(uuid7()), targets=[
+            {"kind": "SEED", "target_key": "example", "display_name": "Example"},
+        ])
+        both_failed = self.service.run_poll(command=command)
+        self.assertEqual(both_failed.status, HealthStatus.DOWN)
+        self.assertEqual((both_failed.targets_requested, both_failed.targets_failed), (1, 1))
+
+        profile.side_effect = None
+        profile.return_value = [card_event(sample_card(), "example", {})]
+        only_feed_failed = self.service.run_poll(command=command)
+        self.assertEqual(only_feed_failed.status, HealthStatus.DEGRADED)
+        self.assertEqual((only_feed_failed.targets_requested, only_feed_failed.targets_failed, only_feed_failed.items_published), (1, 0, 1))
+
+    @patch("threads_scraper.service.collect_feed", side_effect=AuthRequiredError("session expired"))
+    @patch("threads_scraper.service.collect_profile")
+    def test_backend_command_fatal_error_during_feed_respects_requested_target_count(self, profile, feed) -> None:
+        """Keep targets_failed bounded when a fatal BrowserError occurs during feed collection."""
+
+        self.service._settings = ScraperSettings("example", "private", delay_seconds=0, feed_enabled=True)
+        profile.return_value = [card_event(sample_card(), "example", {})]
+        command = PollCommand(command_id=str(uuid7()), targets=[
+            {"kind": "SEED", "target_key": "example", "display_name": "Example"},
+        ])
+        with self.assertRaises(AuthRequiredError) as caught:
+            self.service.run_poll(command=command)
+        self.assertEqual(caught.exception.outcome.status, HealthStatus.DEGRADED)
+        self.assertEqual((caught.exception.outcome.targets_requested, caught.exception.outcome.targets_failed), (1, 0))
