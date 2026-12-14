@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
 from trend_processor.config import OcrSettings
+from trend_processor.processing.embedding import is_modal_auth_error, reset_modal_client
+
+logger = logging.getLogger("trend_processor.processing.ocr")
 
 
 @dataclass(frozen=True)
@@ -105,7 +109,18 @@ class ModalOcr:
 
         if not images:
             return []
-        results = self._instance().extract.remote(list(images))
+        batch = list(images)
+        try:
+            results = self._instance().extract.remote(batch)
+        except Exception as error:
+            if not is_modal_auth_error(error):
+                raise
+            logger.warning("modal ocr auth expired; rehydrating remote handle",
+                           extra={"model": self._settings.model, "error": str(error)})
+            self._remote = None
+            if self._lookup is None:
+                reset_modal_client()
+            results = self._instance().extract.remote(batch)
         if len(results) != len(images):
             raise RuntimeError(f"OCR app returned {len(results)} results for {len(images)} images")
         return results

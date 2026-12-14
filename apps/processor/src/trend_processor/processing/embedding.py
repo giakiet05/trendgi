@@ -89,6 +89,37 @@ def identity_of(settings: EmbeddingSettings) -> EmbedderIdentity:
                             max_seq_length=settings.max_seq_length)
 
 
+def is_modal_auth_error(error: Exception) -> bool:
+    """Return whether an exception is Modal's AuthError (e.g. an expired cached input-plane JWT).
+
+    Args:
+        error: Exception raised during a remote Modal call.
+
+    Returns:
+        True when the failure indicates expired or rejected Modal authentication.
+    """
+
+    try:
+        from modal.exception import AuthError
+    except ImportError:
+        AuthError = None
+    return (AuthError is not None and isinstance(error, AuthError)) or (
+        type(error).__name__ == "AuthError" and "jwt" in str(error).lower()
+    )
+
+
+def reset_modal_client() -> None:
+    """Drop Modal's process-wide default client so a fresh input-plane JWT is fetched on the next call."""
+
+    try:
+        import modal
+    except ImportError:
+        return
+    setter = getattr(modal.Client, "_set_env_client", None)
+    if callable(setter):
+        setter(None)
+
+
 class ModalEmbedder:
     """Call the deployed Modal GPU app `trend-embed` (see packages/modal-apps/README.md)."""
 
@@ -149,7 +180,20 @@ class ModalEmbedder:
 
         if not texts:
             return np.zeros((0, 0), dtype=np.float32)
-        payload = self._instance().encode.remote(list(texts), self._settings.prompt, True, self._settings.batch_size)
+        batch = list(texts)
+        try:
+            payload = self._instance().encode.remote(batch, self._settings.prompt, True, self._settings.batch_size)
+        except Exception as error:
+            if not is_modal_auth_error(error):
+                raise
+            # Modal's client can fall back to an expired input-plane JWT after a transient refresh failure;
+            # clearing both the cached handle and default client forces a fresh auth token once.
+            logger.warning("modal embedder auth expired; rehydrating remote handle",
+                           extra={"model": self._settings.model, "error": str(error)})
+            self._remote = None
+            if self._lookup is None:
+                reset_modal_client()
+            payload = self._instance().encode.remote(batch, self._settings.prompt, True, self._settings.batch_size)
         vectors = np.load(io.BytesIO(payload), allow_pickle=False)
         if vectors.ndim != 2 or vectors.shape[0] != len(texts):
             raise RuntimeError(f"Modal embedder returned shape {vectors.shape} for {len(texts)} texts")

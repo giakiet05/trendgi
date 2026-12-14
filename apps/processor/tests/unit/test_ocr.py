@@ -85,6 +85,39 @@ class ModalClientTests(unittest.TestCase):
             ModalOcr(SETTINGS, short).extract([b"1", b"2"])
         self.assertEqual(identity_of(SETTINGS).key, identity_of(SETTINGS).key)
 
+    def test_extract_rehydrates_once_on_auth_error(self) -> None:
+        """An expired Modal input-plane JWT drops the cached handle and retries once."""
+
+        lookups = 0
+
+        class AuthError(Exception):
+            pass
+
+        class Method:
+            def __init__(self, function):
+                self.remote = function
+
+        class Remote:
+            describe = Method(lambda: DESCRIPTION)
+
+            def __init__(self, fail_auth: bool) -> None:
+                self.extract = Method(self._fail if fail_auth else (lambda images: [{"status": "success", "text": "ok"} for _ in images]))
+
+            @staticmethod
+            def _fail(images):
+                raise AuthError("Jwt is expired")
+
+        def lookup(app, name):
+            def factory():
+                nonlocal lookups
+                lookups += 1
+                return Remote(fail_auth=lookups == 1)
+            return factory
+
+        client = ModalOcr(SETTINGS, lookup)
+        self.assertEqual(client.extract([b"1"]), [{"status": "success", "text": "ok"}])
+        self.assertEqual(lookups, 2)
+
 
 class ItemImageTests(unittest.TestCase):
     """Images of the latest observation and the OCR text they contribute."""
