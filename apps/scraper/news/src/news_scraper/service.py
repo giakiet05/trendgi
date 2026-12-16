@@ -74,6 +74,42 @@ class PollResult:
         return self.publishers_failed
 
 
+DEGRADED_FEED_FAILURE_RATIO = 0.10
+MIN_FEEDS_FOR_RATIO_TOLERANCE = 10
+
+
+def classify_poll_health(
+    *,
+    feeds_collected: int,
+    feeds_discovered: int,
+    publishers_failed: int,
+    feed_failures: int,
+) -> HealthStatus:
+    """Classify overall News poll health while tolerating minor isolated RSS failures on large polls (plan v0.9.18).
+
+    Args:
+        feeds_collected: Number of RSS feeds successfully collected.
+        feeds_discovered: Total RSS feeds discovered across all publishers.
+        publishers_failed: Number of publishers with zero collected feeds.
+        feed_failures: Number of individual RSS feed fetch/parse failures.
+
+    Returns:
+        `DOWN` when no feeds succeeded, `DEGRADED` when any publisher failed or feed failures exceed 10%
+        (or any failure occurs on small polls of fewer than 10 feeds), otherwise `HEALTHY`.
+    """
+
+    if feeds_collected == 0:
+        return HealthStatus.DOWN
+    if publishers_failed > 0:
+        return HealthStatus.DEGRADED
+    if feed_failures > 0 and (
+        feeds_discovered < MIN_FEEDS_FOR_RATIO_TOLERANCE
+        or (feed_failures / feeds_discovered) > DEGRADED_FEED_FAILURE_RATIO
+    ):
+        return HealthStatus.DEGRADED
+    return HealthStatus.HEALTHY
+
+
 def _utc_now() -> datetime:
     """Return the current timezone-aware UTC time."""
 
@@ -270,12 +306,12 @@ class NewsScraperService:
                 publishers_failed += 1
 
         checkpoint()
-        if feeds_collected == 0:
-            status = HealthStatus.DOWN
-        elif publishers_failed or feed_failures:
-            status = HealthStatus.DEGRADED
-        else:
-            status = HealthStatus.HEALTHY
+        status = classify_poll_health(
+            feeds_collected=feeds_collected,
+            feeds_discovered=feeds_discovered,
+            publishers_failed=publishers_failed,
+            feed_failures=feed_failures,
+        )
 
         observed_at = _utc_iso(self._clock())
         health = SourceHealthEvent(

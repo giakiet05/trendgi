@@ -70,7 +70,10 @@ logger = logging.getLogger("trend_processor.steps.analyze_topics")
 NOISE_SCOPES = frozenset({"NOISE", "COMMERCIAL", "CHITCHAT"})
 DISPLAY_TZ = timezone(timedelta(hours=7))
 MAX_EVIDENCE_POSTS = 18
-RECENT_PER_SOURCE = 2
+# Reserve balanced evidence quotas so uniform random samples always reach the LLM (plan v0.9.18).
+MAX_REP_POSTS = 5
+MAX_RECENT_POSTS = 5
+RECENT_PER_SOURCE = 1
 MIN_SUBSTANTIVE_CHARS = 60
 
 
@@ -537,14 +540,15 @@ class AnalyzeTopicsStep:
         seen: set[str] = set()
         selected: list[tuple[str, str]] = []
 
-        def add(doc_id: str, role: str) -> None:
-            if doc_id in seen or len(selected) >= MAX_EVIDENCE_POSTS:
-                return
+        def add(doc_id: str, role: str, cap: int = MAX_EVIDENCE_POSTS) -> bool:
+            if doc_id in seen or len(selected) >= cap:
+                return False
             seen.add(doc_id)
             selected.append((doc_id, role))
+            return True
 
-        for doc_id in rep_ids:
-            add(doc_id, "representative")
+        for doc_id in rep_ids[:MAX_REP_POSTS]:
+            add(doc_id, "representative", MAX_REP_POSTS)
 
         # Pull up to RECENT_PER_SOURCE recent posts per platform present in this topic's latest run.
         sources = sorted(source for source, count in topic.get("sources", {}).items() if count > 0)
@@ -566,9 +570,12 @@ class AnalyzeTopicsStep:
         }
 
         per_source_added: dict[str, int] = {}
-        # Prefer substantive recent posts first, then allow shorter recent posts if a source only has short ones.
+        recent_added = 0
+        # Prefer substantive recent posts first, capped at MAX_RECENT_POSTS so random samples keep >= 8 slots.
         for min_len in (MIN_SUBSTANTIVE_CHARS, 1):
             for doc_id in recent_candidates:
+                if recent_added >= MAX_RECENT_POSTS:
+                    break
                 doc = docs.get(doc_id)
                 if doc is None or doc_id in seen:
                     continue
@@ -578,13 +585,22 @@ class AnalyzeTopicsStep:
                 text = (doc.get("analysis_text") or "").strip()
                 if len(text) < min_len:
                     continue
-                add(doc_id, "recent")
-                per_source_added[src] = per_source_added.get(src, 0) + 1
+                if add(doc_id, "recent"):
+                    per_source_added[src] = per_source_added.get(src, 0) + 1
+                    recent_added += 1
 
-        # Fill remaining slots with the uniform random sample (preserving unbiased coherence coverage).
+        # Fill remaining slots with the uniform random sample (preserving unbiased coherence/scope coverage).
         for doc_id in sample_ids:
             if doc_id in docs:
                 add(doc_id, "sample")
+
+        # Backfill any unused slots (small clusters) with remaining representatives and recent posts.
+        for doc_id in rep_ids[MAX_REP_POSTS:]:
+            if doc_id in docs:
+                add(doc_id, "representative")
+        for doc_id in recent_candidates:
+            if doc_id in docs:
+                add(doc_id, "recent")
 
         posts = [
             TopicEvidencePost(

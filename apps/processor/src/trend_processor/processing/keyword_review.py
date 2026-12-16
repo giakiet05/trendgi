@@ -229,7 +229,7 @@ class KeywordReviewer(Protocol):
 def identity_of(settings: LLMSettings) -> ReviewerIdentity:
     """Return the reviewer identity of the LLM settings."""
 
-    return ReviewerIdentity(provider=settings.provider, model=settings.model, reasoning_effort=settings.reasoning_effort)
+    return ReviewerIdentity(provider=settings.effective_provider, model=settings.effective_model, reasoning_effort=settings.reasoning_effort)
 
 
 def render_review_input(item: ReviewInput) -> str:
@@ -308,7 +308,7 @@ class OpenAIKeywordReviewer:
 
         client = self._get_client()
         rendered = render_review_input(item)
-        decided = client.decisions.create(model=self._settings.model, input=rendered, questions=REVIEW_QUESTIONS)
+        decided = client.decisions.create(model=self._settings.resolved_decision_model, input=rendered, questions=REVIEW_QUESTIONS)
         answers = {answer.name: answer for answer in decided.answers}
         verdict = judgement_from(answers.get("decision"))
         flags = {name: judgement_from(answers.get(name)) for name in FLAGS}
@@ -319,15 +319,18 @@ class OpenAIKeywordReviewer:
         if verdict.status != "OK":
             return ReviewResult("REFUSED", None, None, None, flag_values, sum_usage(decided.usage),
                                 flag_probabilities=flag_probabilities, judgement_status=statuses)
-        response = client.responses.parse(
-            model=self._settings.model,
-            instructions=REASON_INSTRUCTIONS,
-            input=f"{rendered}\n\n{render_verdict(verdict, flags)}",
-            text_format=KeywordReason,
-            reasoning={"effort": self._settings.reasoning_effort},
-            max_output_tokens=self._settings.max_output_tokens,
-            store=False,
-        )
+        parse_kwargs = {
+            "model": self._settings.resolved_response_model,
+            "instructions": REASON_INSTRUCTIONS,
+            "input": f"{rendered}\n\n{render_verdict(verdict, flags)}",
+            "text_format": KeywordReason,
+            "reasoning": {"effort": self._settings.reasoning_effort},
+            "max_output_tokens": self._settings.max_output_tokens,
+            "store": False,
+        }
+        if self._settings.service_tier and self._settings.response_provider == "openai":
+            parse_kwargs["service_tier"] = self._settings.service_tier
+        response = client.responses.parse(**parse_kwargs)
         reason_status, reason, incomplete = self._reason(response)
         approve = verdict.probabilities.get("APPROVE", 0.0)
         return ReviewResult("OK", verdict.choice, round(approve * 100), reason, flag_values, sum_usage(decided.usage, response.usage),
@@ -354,12 +357,12 @@ class OpenAIKeywordReviewer:
         return "OK", clip_text(parsed.reason, REASON_MAX_CHARS), None
 
     def _get_client(self) -> object:
-        """Create the OpenAI client on first use (the SDK reads `OPENAI_API_KEY` itself)."""
+        """Create the configured Decisions + Responses client on first use."""
 
         if self._client is None:
-            from openai import OpenAI
+            from trend_processor.processing.llm_clients import build_llm_client
 
-            self._client = OpenAI(timeout=float(self._settings.timeout_seconds), max_retries=LLM_MAX_RETRIES)
+            self._client = build_llm_client(self._settings, max_retries=LLM_MAX_RETRIES)
         return self._client
 
 
@@ -376,7 +379,7 @@ def build_reviewer(settings: LLMSettings) -> KeywordReviewer:
         ValueError: The provider is not supported.
     """
 
-    if settings.provider != "openai":
+    if settings.provider not in ("openai", "split"):
         raise ValueError(f"unsupported LLM provider for keyword review: {settings.provider}")
     return OpenAIKeywordReviewer(settings)
 

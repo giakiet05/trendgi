@@ -10,7 +10,7 @@ import { request } from '../../data/client';
 import { useUpdateTopicCategory } from '../../data/analytics-api';
 import { createDemoState } from '../../data/fixtures';
 
-vi.mock('../../data/system-api', () => ({ useDevMode: () => false }));
+vi.mock('../../data/system-api', () => ({ useDevMode: () => false, useBacktestEnabled: () => false }));
 
 beforeEach(() => { localStorage.clear(); localStorage.setItem('thesis.dashboard.mode', 'hybrid'); queryClient.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

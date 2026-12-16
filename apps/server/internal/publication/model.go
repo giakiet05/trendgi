@@ -181,6 +181,7 @@ func (t TopicRecord) Category() string {
 type TrendRecord struct {
 	ID              string
 	TopicID         string
+	Title           string
 	Status          string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
@@ -197,11 +198,19 @@ type TrendRecord struct {
 	Recommendations []string
 	LatestScore     *PublicTrendScore
 	Dynamics        *PublicDynamics
-	PreTrendShare   *float64
-	EndLevel        *float64
-	EvidenceIDs     []string
-	Dismissed       bool
-	FalseAlarm      bool
+	PreTrendShare    *float64
+	EndLevel         *float64
+	EvidenceIDs      []string
+	SelectedEvidence []CuratedEvidenceRecord
+	Dismissed        bool
+	FalseAlarm       bool
+}
+
+// CuratedEvidenceRecord is one LLM-curated representative post stored on `trends.analysis.selected_evidence`.
+type CuratedEvidenceRecord struct {
+	DocumentID   string
+	Source       string
+	DisplayTitle string
 }
 
 // StoryEventRecord is one deduplicated dated development stored on `trends.story_events`.
@@ -238,17 +247,19 @@ func (t TrendRecord) Usable() bool { return !t.Dismissed && !t.FalseAlarm && t.S
 
 // EvidenceRecord is one content item behind a topic, read from its latest observation.
 type EvidenceRecord struct {
-	ItemID      string
-	Source      string
-	URL         string
-	Title       *string
-	PublishedAt *string
-	DisplayName *string
-	Followers   *int64
-	Likes       *int64
-	Comments    *int64
-	Shares      *int64
-	Reposts     *int64
+	DocumentID   string
+	ItemID       string
+	Source       string
+	URL          string
+	Title        *string
+	AnalysisText string
+	PublishedAt  *string
+	DisplayName  *string
+	Followers    *int64
+	Likes        *int64
+	Comments     *int64
+	Shares       *int64
+	Reposts      *int64
 }
 
 // VolumePoint is the topic's item count at one evaluation.

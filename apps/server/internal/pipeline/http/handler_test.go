@@ -385,6 +385,27 @@ func TestBacktestRoutes(t *testing.T) {
 			t.Fatalf("expected %d %s, got %d %v", tc.status, tc.code, status, body)
 		}
 	}
+
+	// Production mode with BacktestEnabled=true allows /backtests while keeping /dev strictly forbidden.
+	h, err := NewHandler(&fakeService{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("NewHandler: %v", err)
+	}
+	h.WithDevMode(false).WithBacktestEnabled(true)
+	router := gin.New()
+	if err := RegisterRoutes(router.Group("/api/v1/admin/pipeline"), h); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+	recBT := httptest.NewRecorder()
+	router.ServeHTTP(recBT, httptest.NewRequest(http.MethodGet, "/api/v1/admin/pipeline/backtests", nil))
+	if recBT.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /backtests with BacktestEnabled=true in prod, got %d", recBT.Code)
+	}
+	recDev := httptest.NewRecorder()
+	router.ServeHTTP(recDev, httptest.NewRequest(http.MethodPost, "/api/v1/admin/pipeline/dev/reset-analytics", strings.NewReader(`{"confirm":"RESET"}`)))
+	if recDev.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on /dev/reset-analytics in prod even with BacktestEnabled=true, got %d", recDev.Code)
+	}
 }
 
 // TestConfigRoutes checks the config read, update validation and history, and run overrides.

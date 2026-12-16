@@ -90,6 +90,7 @@ def trend_analysis_document(result: TrendAnalyzerResult, identity: AnalyzerIdent
         "summary": result.summary,
         "key_events": list(result.key_events),
         "new_events": list(result.new_events),
+        "selected_evidence": list(result.selected_evidence),
         "entities": list(result.entities),
         "recommendations": list(result.recommendations),
         "guidance": {
@@ -252,7 +253,7 @@ def trend_history_record(trend: dict, stored: dict, *, run_id: str, evaluated_at
     """
 
     # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
-    keep = ("title", "development", "summary", "key_events", "new_events", "entities", "description_status", "incomplete_reason", "judgement_status",
+    keep = ("title", "development", "summary", "key_events", "new_events", "selected_evidence", "entities", "description_status", "incomplete_reason", "judgement_status",
             "sentiment_choice", "risk", "on_story", "on_story_probabilities", "identity_key", "model", "prompt_version",
             "identity_locked_run_id", "generated_at", "usage")
     return {"trend_id": trend["_id"], "topic_id": trend.get("topic_id"), "run_id": run_id, "evaluated_at": evaluated_at,
@@ -261,7 +262,7 @@ def trend_history_record(trend: dict, stored: dict, *, run_id: str, evaluated_at
 
 
 # Displayed content of a trend analysis; an off-story analysis must not publish another event's content under the trend.
-STORY_CONTENT_KEYS = ("title", "development", "summary", "key_events", "new_events", "entities", "recommendations", "guidance", "description_status",
+STORY_CONTENT_KEYS = ("title", "development", "summary", "key_events", "new_events", "selected_evidence", "entities", "recommendations", "guidance", "description_status",
                       "incomplete_reason", "sentiment", "sentiment_choice", "risk", "risk_probabilities")
 # Model output of an off-story analysis kept on the trend for diagnosis (the full record stays in `trend_analyses`).
 OFF_STORY_DIAGNOSTIC_KEYS = ("development", "summary", "key_events", "new_events", "entities")
@@ -347,6 +348,10 @@ def end_drifted_trends(db: Database, *, run_id: str, evaluated_at: datetime) -> 
                                         "ended_by": {"reason": "STORY_DRIFTED", "run_id": run_id, "step": "ANALYZE_TRENDS"}}})
         db[TREND_OBSERVATIONS].update_one({"_id": observation_id(run_id, trend["_id"])},
                                           {"$set": {"status": "ENDED"}, "$addToSet": {"reasons": "STORY_DRIFTED"}})
+        if trend.get("topic_id"):
+            # Unlock the stale topic name and request re-analysis so the topic reflects the new story (plan v0.9.18).
+            db[TOPICS].update_one({"_id": trend["topic_id"]},
+                                  {"$unset": {"name_lock": ""}, "$set": {"reanalyze_requested_at": datetime.now(timezone.utc)}})
         logger.info("trend ended on story drift", extra={"run_id": run_id, "step": "ANALYZE_TRENDS", "trend_id": trend["_id"],
                                                          "topic_id": trend.get("topic_id"), "on_story": trend["analysis"].get("on_story"),
                                                          "streak": streaks.get(trend["_id"], 0)})
@@ -566,7 +571,8 @@ class AnalyzeTrendsStep:
         # Sort chronologically when dated so the model derives accurate key events; undated posts follow in original order.
         rows.sort(key=lambda row: (row.get("published_at") is None, _aware(row.get("published_at")) or datetime.max.replace(tzinfo=timezone.utc),
                                    order.get(row["_id"], 0)))
-        posts = [TrendEvidencePost(_aware(row.get("published_at")), str(row.get("source") or "unknown"), row.get("analysis_text") or "")
+        posts = [TrendEvidencePost(_aware(row.get("published_at")), str(row.get("source") or "unknown"),
+                                   row.get("analysis_text") or "", document_id=str(row["_id"]))
                  for row in rows if row.get("analysis_text")]
         item_ids = [row["content_item_id"] for row in rows if isinstance(row.get("content_item_id"), str)]
         raw_comments = [

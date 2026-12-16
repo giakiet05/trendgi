@@ -318,9 +318,25 @@ func totalTopicItems(e *entry, items24h *int64) int64 {
 	return total
 }
 
+// displayName returns the public title of an entry.
+// When an archived topic has no open trend and reverted to GENERAL after its trend ended
+// (unlocked name_lock, plan v0.9.18), preserve the ended trend's event title instead of
+// exposing the generic container label on public archive pages.
+func (e *entry) displayName() string {
+	if e.topic.NameOverride != nil && strings.TrimSpace(*e.topic.NameOverride) != "" {
+		return *e.topic.NameOverride
+	}
+	if e.open == nil && e.latest != nil && e.topic.Category() == "GENERAL" {
+		if title := strings.TrimSpace(e.latest.Title); title != "" {
+			return title
+		}
+	}
+	return e.topic.DisplayName()
+}
+
 // card builds the public card of an entry.
 func (e *entry) card() PublicTopicCard {
-	name := e.topic.DisplayName()
+	name := e.displayName()
 	var items24h *int64
 	if e.latest != nil {
 		items24h = items24hFromDynamics(e.latest.Dynamics)
@@ -450,11 +466,39 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		documents = append(documents, e.latest.EvidenceIDs...)
 	}
 	documents = append(documents, e.topic.DocumentIDs...)
-	evidence, err := s.store.Evidence(ctx, documents, evidenceLimit*3)
-	if err != nil {
-		return PublicTopic{}, err
+	var evidence []EvidenceRecord
+	if e.latest != nil && len(e.latest.SelectedEvidence) > 0 {
+		// Prefer LLM-curated representative posts and apply display titles to titleless social posts (plan v0.9.18).
+		curatedIDs := make([]string, 0, len(e.latest.SelectedEvidence))
+		displayTitles := make(map[string]string, len(e.latest.SelectedEvidence))
+		for _, sel := range e.latest.SelectedEvidence {
+			curatedIDs = append(curatedIDs, sel.DocumentID)
+			if sel.DisplayTitle != "" {
+				displayTitles[sel.DocumentID] = sel.DisplayTitle
+			}
+		}
+		curated, err := s.store.Evidence(ctx, curatedIDs, evidenceLimit)
+		if err != nil {
+			return PublicTopic{}, err
+		}
+		for i := range curated {
+			hasTitle := curated[i].Title != nil && strings.TrimSpace(*curated[i].Title) != ""
+			if !hasTitle {
+				if generated, ok := displayTitles[curated[i].DocumentID]; ok && generated != "" {
+					titleCopy := generated
+					curated[i].Title = &titleCopy
+				}
+			}
+		}
+		evidence = curated
 	}
-	evidence = rankAndFilterEvidence(evidence, page.Name, page.Entities, keywords, page.KeyEvents, evidenceLimit)
+	if len(evidence) == 0 {
+		candidates, err := s.store.Evidence(ctx, documents, evidenceLimit*3)
+		if err != nil {
+			return PublicTopic{}, err
+		}
+		evidence = rankAndFilterEvidence(candidates, page.Name, page.Entities, keywords, page.KeyEvents, evidenceLimit)
+	}
 	for _, item := range evidence {
 		page.Evidence = append(page.Evidence, PublicEvidence{Title: item.Title, Source: item.Source, URL: item.URL, PublishedAt: item.PublishedAt,
 			Channel:      PublicChannel(item.Source, item.URL, item.DisplayName, item.Followers, snap.rules.ChannelNameMinFollowers),
@@ -515,7 +559,7 @@ type detailReader interface {
 
 // link is the public link of an entry.
 func (e *entry) link() PublicTopicLink {
-	name := e.topic.DisplayName()
+	name := e.displayName()
 	return PublicTopicLink{ShortID: ShortID(e.topic.ID), Slug: Slug(name), Name: name}
 }
 

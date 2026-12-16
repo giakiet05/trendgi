@@ -115,7 +115,7 @@ def encode_trend(result: TrendAnalyzerResult) -> dict | None:
     if not _complete([result.description_status, result.sentiment.status, result.risk.status, *optional]):
         return None
     data = asdict(result)
-    for name in ("key_events", "entities", "recommendations", "marketing_actions", "social_management_actions", "new_events"):
+    for name in ("key_events", "entities", "recommendations", "marketing_actions", "social_management_actions", "new_events", "selected_evidence"):
         data[name] = list(getattr(result, name))
     return data
 
@@ -143,6 +143,7 @@ def decode_trend(data: Mapping[str, object]) -> TrendAnalyzerResult:
         social_management_rationale=data.get("social_management_rationale"),
         social_management_actions=tuple(data.get("social_management_actions") or ()),
         new_events=tuple(dict(event) for event in data.get("new_events") or ()),
+        selected_evidence=tuple(dict(item) for item in data.get("selected_evidence") or ()),
     )
 
 

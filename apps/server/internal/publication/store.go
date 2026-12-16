@@ -246,6 +246,7 @@ func (s *MongoStore) Topics(ctx context.Context) ([]TopicRecord, error) {
 type storedTrend struct {
 	ID        string    `bson:"_id"`
 	TopicID   string    `bson:"topic_id"`
+	Title     string    `bson:"title"`
 	Status    string    `bson:"status"`
 	CreatedAt time.Time `bson:"created_at"`
 	UpdatedAt time.Time `bson:"updated_at"`
@@ -266,9 +267,14 @@ type storedTrend struct {
 		Entities        []string         `bson:"entities"`
 		SentimentChoice *string          `bson:"sentiment_choice"`
 		Sentiment       *PublicSentiment `bson:"sentiment"`
-		Risk            *string          `bson:"risk"`
-		Guidance        *PublicGuidance  `bson:"guidance"`
-		Recommendations []string         `bson:"recommendations"`
+		Risk             *string         `bson:"risk"`
+		Guidance         *PublicGuidance `bson:"guidance"`
+		Recommendations  []string        `bson:"recommendations"`
+		SelectedEvidence []struct {
+			DocumentID   string `bson:"document_id"`
+			Source       string `bson:"source"`
+			DisplayTitle string `bson:"display_title"`
+		} `bson:"selected_evidence"`
 	} `bson:"analysis"`
 	LatestScore   *PublicTrendScore `bson:"latest_score"`
 	PreTrendShare *float64          `bson:"pre_trend_share"`
@@ -305,11 +311,11 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 	}
 	cursor, err := s.database.Collection(trendsCollection).Find(ctx, bson.M{"namespace": namespaceScope(ctx), "topic_id": bson.M{"$in": topicIDs}},
 		options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}).SetProjection(bson.M{
-			"topic_id": 1, "status": 1, "created_at": 1, "updated_at": 1, "waves": 1, "evidence_document_ids": 1, "dismissed_by": 1,
+			"topic_id": 1, "title": 1, "status": 1, "created_at": 1, "updated_at": 1, "waves": 1, "evidence_document_ids": 1, "dismissed_by": 1,
 			"label.value": 1, "latest_score": 1, "dynamics": 1, "story_events": 1, "pre_trend_share": 1, "end_level": 1,
 			"analysis.summary": 1, "analysis.development": 1, "analysis.key_events": 1, "analysis.entities": 1,
 			"analysis.sentiment_choice": 1, "analysis.sentiment": 1, "analysis.risk": 1,
-			"analysis.guidance": 1, "analysis.recommendations": 1}))
+			"analysis.guidance": 1, "analysis.recommendations": 1, "analysis.selected_evidence": 1}))
 	if err != nil {
 		return nil, unavailable("find trends", err)
 	}
@@ -319,7 +325,7 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 	}
 	records := make([]TrendRecord, 0, len(stored))
 	for _, trend := range stored {
-		record := TrendRecord{ID: trend.ID, TopicID: trend.TopicID, Status: normalizeTrendStatus(trend.Status), CreatedAt: trend.CreatedAt, UpdatedAt: trend.UpdatedAt,
+		record := TrendRecord{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: normalizeTrendStatus(trend.Status), CreatedAt: trend.CreatedAt, UpdatedAt: trend.UpdatedAt,
 			EvidenceIDs: trend.EvidenceIDs, LatestScore: trend.LatestScore, PreTrendShare: trend.PreTrendShare, EndLevel: trend.EndLevel,
 			Dismissed: trend.DismissedBy != nil, FalseAlarm: trend.Label != nil && trend.Label.Value == "FALSE_ALARM"}
 		for _, wave := range trend.Waves {
@@ -333,6 +339,15 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 		if trend.Analysis != nil {
 			a := trend.Analysis
 			record.Summary, record.Development, record.KeyEvents, record.Entities = a.Summary, a.Development, a.KeyEvents, a.Entities
+			for _, sel := range a.SelectedEvidence {
+				if docID := strings.TrimSpace(sel.DocumentID); docID != "" {
+					record.SelectedEvidence = append(record.SelectedEvidence, CuratedEvidenceRecord{
+						DocumentID:   docID,
+						Source:       strings.TrimSpace(sel.Source),
+						DisplayTitle: strings.TrimSpace(sel.DisplayTitle),
+					})
+				}
+			}
 			record.SentimentChoice, record.Sentiment, record.Risk = a.SentimentChoice, a.Sentiment, a.Risk
 			record.Guidance, record.Recommendations = a.Guidance, a.Recommendations
 		}
@@ -442,27 +457,35 @@ func (s *MongoStore) Evidence(ctx context.Context, documentIDs []string, limit i
 		return []EvidenceRecord{}, nil
 	}
 	cursor, err := s.database.Collection(documentsCollection).Find(ctx, bson.M{"_id": bson.M{"$in": documentIDs}},
-		options.Find().SetProjection(bson.M{"content_item_id": 1}))
+		options.Find().SetProjection(bson.M{"content_item_id": 1, "analysis_text": 1}))
 	if err != nil {
 		return nil, unavailable("find evidence documents", err)
 	}
 	var documents []struct {
-		ID     string `bson:"_id"`
-		ItemID string `bson:"content_item_id"`
+		ID           string `bson:"_id"`
+		ItemID       string `bson:"content_item_id"`
+		AnalysisText string `bson:"analysis_text"`
 	}
 	if err := cursor.All(ctx, &documents); err != nil {
 		return nil, unavailable("decode evidence documents", err)
 	}
-	itemOf := map[string]string{}
+	type docMeta struct {
+		documentID   string
+		itemID       string
+		analysisText string
+	}
+	metaOf := map[string]docMeta{}
 	for _, document := range documents {
-		itemOf[document.ID] = document.ItemID
+		metaOf[document.ID] = docMeta{documentID: document.ID, itemID: document.ItemID, analysisText: document.AnalysisText}
 	}
 	itemIDs := []string{}
+	itemMeta := map[string]docMeta{}
 	seen := map[string]bool{}
 	for _, documentID := range documentIDs {
-		if itemID, ok := itemOf[documentID]; ok && !seen[itemID] {
-			seen[itemID] = true
-			itemIDs = append(itemIDs, itemID)
+		if meta, ok := metaOf[documentID]; ok && !seen[meta.itemID] {
+			seen[meta.itemID] = true
+			itemIDs = append(itemIDs, meta.itemID)
+			itemMeta[meta.itemID] = meta
 		}
 	}
 	cursor, err = s.database.Collection(observationsCollection).Find(ctx, bson.M{"content_item_id": bson.M{"$in": itemIDs}},
@@ -506,6 +529,10 @@ func (s *MongoStore) Evidence(ctx context.Context, documentIDs []string, limit i
 	records := []EvidenceRecord{}
 	for _, itemID := range itemIDs {
 		if record, ok := latest[itemID]; ok && record.URL != "" {
+			if meta, hasMeta := itemMeta[itemID]; hasMeta {
+				record.DocumentID = meta.documentID
+				record.AnalysisText = meta.analysisText
+			}
 			records = append(records, record)
 			if len(records) == limit {
 				break
@@ -802,9 +829,27 @@ func (s *MongoStore) LifecycleSeries(ctx context.Context, topicID, trendID strin
 	}
 	if topicID != "" && !createdAt.IsZero() {
 		preSince := createdAt.Add(-120 * time.Hour)
+		// Exclude observations belonging to an earlier trend episode on the same topic (plan v0.9.18).
+		var priorTrend struct {
+			EndedAt *time.Time `bson:"ended_at"`
+		}
+		err := s.database.Collection(trendsCollection).FindOne(
+			ctx,
+			bson.M{"topic_id": topicID, "_id": bson.M{"$ne": trendID}, "namespace": namespaceScope(ctx),
+				"ended_at": bson.M{"$lt": createdAt}},
+			options.FindOne().SetSort(bson.D{{Key: "ended_at", Value: -1}}).SetProjection(bson.M{"ended_at": 1}),
+		).Decode(&priorTrend)
+		if err == nil && priorTrend.EndedAt != nil && priorTrend.EndedAt.After(preSince) {
+			preSince = *priorTrend.EndedAt
+		}
 		preCursor, err := s.database.Collection(topicObservationsCollection).Find(
 			ctx,
-			bson.M{"topic_id": topicID, "observed_at": bson.M{"$gte": preSince, "$lt": createdAt}, "share_24h": bson.M{"$ne": nil}},
+			bson.M{
+				"topic_id":    topicID,
+				"observed_at": bson.M{"$gt": preSince, "$lt": createdAt},
+				"share_24h":   bson.M{"$ne": nil},
+				"trend_id":    nil,
+			},
 			options.Find().SetSort(bson.D{{Key: "observed_at", Value: 1}}).SetLimit(40).SetProjection(bson.M{
 				"observed_at": 1, "share_24h": 1,
 			}),
@@ -827,22 +872,28 @@ func (s *MongoStore) LifecycleSeries(ctx context.Context, topicID, trendID strin
 		ctx,
 		bson.M{"trend_id": trendID},
 		options.Find().SetSort(bson.D{{Key: "observed_at", Value: 1}}).SetLimit(96).SetProjection(bson.M{
-			"observed_at": 1, "status": 1, "share_24h": 1,
+			"observed_at": 1, "status": 1, "share_24h": 1, "smoothed_share_24h": 1,
 		}),
 	)
 	if err != nil {
 		return nil, unavailable("find trend lifecycle series", err)
 	}
 	var rows []struct {
-		ObservedAt time.Time `bson:"observed_at"`
-		Status     string    `bson:"status"`
-		Share24h   *float64  `bson:"share_24h"`
+		ObservedAt       time.Time `bson:"observed_at"`
+		Status           string    `bson:"status"`
+		Share24h         *float64  `bson:"share_24h"`
+		SmoothedShare24h *float64  `bson:"smoothed_share_24h"`
 	}
 	if err := cursor.All(ctx, &rows); err != nil {
 		return nil, unavailable("decode trend lifecycle series", err)
 	}
 	for _, row := range rows {
-		result = append(result, PublicLifecyclePoint{At: timeText(row.ObservedAt), Share24h: row.Share24h, Status: normalizeTrendStatus(row.Status)})
+		result = append(result, PublicLifecyclePoint{
+			At:               timeText(row.ObservedAt),
+			Share24h:         row.Share24h,
+			SmoothedShare24h: row.SmoothedShare24h,
+			Status:           normalizeTrendStatus(row.Status),
+		})
 	}
 	return result, nil
 }

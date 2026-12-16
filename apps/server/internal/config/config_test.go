@@ -21,6 +21,15 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Mode != ModeProduction {
 		t.Fatalf("expected production mode by default, got %q", cfg.Mode)
 	}
+	if cfg.BacktestEnabled {
+		t.Fatalf("expected backtest disabled by default in production mode")
+	}
+	prodWithBacktest := requiredMongoValues()
+	prodWithBacktest[envBacktestEnabled] = "true"
+	cfgBT, err := load(mapLookup(prodWithBacktest))
+	if err != nil || cfgBT.Mode != ModeProduction || !cfgBT.BacktestEnabled {
+		t.Fatalf("expected production mode with backtest enabled, got cfg=%+v err=%v", cfgBT, err)
+	}
 	if cfg.Version != "dev" {
 		t.Fatalf("expected version dev by default, got %q", cfg.Version)
 	}
@@ -78,6 +87,9 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.Mode != ModeDev {
 		t.Fatalf("expected dev mode, got %q", cfg.Mode)
 	}
+	if !cfg.BacktestEnabled {
+		t.Fatalf("expected backtest enabled by default in dev mode")
+	}
 	if cfg.Version != "v0.8.0" {
 		t.Fatalf("expected version v0.8.0, got %q", cfg.Version)
 	}
@@ -116,6 +128,11 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 			name:        "mode",
 			values:      map[string]string{envAppMode: "staging"},
 			errorSubstr: envAppMode,
+		},
+		{
+			name:        "backtest enabled",
+			values:      map[string]string{envBacktestEnabled: "maybe"},
+			errorSubstr: envBacktestEnabled,
 		},
 		{
 			name:        "port",

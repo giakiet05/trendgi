@@ -18,6 +18,7 @@ from trend_processor.processing.trend_analysis import (
     TREND_INSTRUCTIONS,
     TREND_QUESTIONS,
     OpenAITrendAnalyzer,
+    SelectedEvidence,
     StoryEvent,
     TrendAnalyzerResult,
     TrendDescription,
@@ -51,8 +52,8 @@ TREND = TrendInput(
     detection={"items": 120, "expected": 10.0, "z": 33.17, "channels": 38, "window_hours": 6},
     sources={"tiktok": 60, "threads": 40, "news": 20},
     posts=[
-        TrendEvidencePost(datetime(2026, 11, 1, 2, 0, tzinfo=timezone.utc), "news", "Trận chung kết Olympia bắt đầu."),
-        TrendEvidencePost(datetime(2026, 11, 1, 4, 15, tzinfo=timezone.utc), "threads", "Đoàn Lê Anh Đức   giành vòng nguyệt quế."),
+        TrendEvidencePost(datetime(2026, 11, 1, 2, 0, tzinfo=timezone.utc), "news", "Trận chung kết Olympia bắt đầu.", document_id="doc-1"),
+        TrendEvidencePost(datetime(2026, 11, 1, 4, 15, tzinfo=timezone.utc), "threads", "Đoàn Lê Anh Đức   giành vòng nguyệt quế.", document_id="doc-2"),
     ],
 )
 
@@ -115,7 +116,7 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertEqual(
             set(schema["required"]),
             {"development", "summary", "key_events", "new_events", "entities", "marketing_rationale", "marketing_actions",
-             "social_management_rationale", "social_management_actions"},
+             "social_management_rationale", "social_management_actions", "selected_evidence"},
         )
         self.assertFalse(schema["additionalProperties"])
 
@@ -215,6 +216,10 @@ class TrendAnalysisTests(unittest.TestCase):
             marketing_actions=["Làm video ngắn chúc mừng nỗ lực học tập trên TikTok."],
             social_management_rationale="Không có rủi ro khủng hoảng xã hội, chỉ cần theo dõi thông thường.",
             social_management_actions=["Đối chiếu đáp án câu hỏi trước khi chia sẻ lại."],
+            selected_evidence=[
+                SelectedEvidence(post_index=1, display_title="Khai mạc trận chung kết Olympia 2026"),
+                SelectedEvidence(post_index=2, display_title="Đoàn Lê Anh Đức giành vòng nguyệt quế Olympia 2026"),
+            ],
         )
         client = FakeClient(decision(sentiment, risk, marketing_stance=m_stance, social_management_stance=s_stance),
                             response(parsed=described))
@@ -232,6 +237,13 @@ class TrendAnalysisTests(unittest.TestCase):
         self.assertEqual(result.description_status, "OK")
         self.assertEqual(result.key_events, ("Sáng 1/11 diễn ra trận chung kết.", "Đoàn Lê Anh Đức vô địch."))
         self.assertEqual(result.new_events, ({"date": "2026-11-01", "text": "Đoàn Lê Anh Đức vô địch.", "major": True},))
+        self.assertEqual(
+            result.selected_evidence,
+            (
+                {"document_id": "doc-1", "source": "news", "display_title": "Khai mạc trận chung kết Olympia 2026"},
+                {"document_id": "doc-2", "source": "threads", "display_title": "Đoàn Lê Anh Đức giành vòng nguyệt quế Olympia 2026"},
+            ),
+        )
         self.assertEqual(result.entities, ("Đoàn Lê Anh Đức", "Olympia 2026"))
         self.assertEqual(result.marketing_stance.choice, "RIDE")
         self.assertEqual(result.social_management_stance.choice, "MONITOR")

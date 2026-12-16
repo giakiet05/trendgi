@@ -199,18 +199,27 @@ x-processing-environment: &processing-environment
   # Topic analysis (ANALYZE_TOPICS): OpenAI Decisions API scores coherence and scope, the Responses API
   # writes the Vietnamese name and summary. Empty LLM_PROVIDER makes the step skip. OPENAI_API_KEY is a
   # secret read by the OpenAI SDK: put it in deploy/.env, never here.
-  LLM_PROVIDER: "openai"
-  LLM_MODEL: "gpt-6-luna"
+  LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+  LLM_MODEL: ${LLM_MODEL:-gpt-6-luna}
+  # Optional split-provider overrides (Decisions: openai|gemini|jev; Response: openai|openai_compat).
+  LLM_DECISION_PROVIDER: ${LLM_DECISION_PROVIDER:-}
+  LLM_DECISION_MODEL: ${LLM_DECISION_MODEL:-}
+  LLM_DECISION_BASE_URL: ${LLM_DECISION_BASE_URL:-}
+  LLM_RESPONSE_PROVIDER: ${LLM_RESPONSE_PROVIDER:-}
+  LLM_RESPONSE_MODEL: ${LLM_RESPONSE_MODEL:-}
+  LLM_RESPONSE_BASE_URL: ${LLM_RESPONSE_BASE_URL:-}
   # Only the Responses call reasons; temperature is never sent because the API rejects it unless effort is none.
-  LLM_REASONING_EFFORT: "low"
-  LLM_MAX_OUTPUT_TOKENS: "4000"
-  LLM_TIMEOUT_SECONDS: "120"
+  LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-low}
+  # Optional OpenAI service tier (auto|default|flex|priority); flex cuts Responses token cost by 50% for backtests.
+  LLM_SERVICE_TIER: ${LLM_SERVICE_TIER:-}
+  LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-4000}
+  LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
   # Re-analyze a topic when the Jaccard similarity of its members to the analyzed run drops below this.
   LLM_REANALYZE_JACCARD: "0.7"
   # Flag a topic as incoherent from this P(INCOHERENT); 0.3 from experiments/llm-calibration (2026-11-16).
   LLM_INCOHERENT_FLAG_MIN: "0.3"
   # LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS; results are still written in order.
-  LLM_CONCURRENCY: "4"
+  LLM_CONCURRENCY: ${LLM_CONCURRENCY:-4}
   # Reuse a stored answer when the analyzer identity and evidence text are identical (collection llm_analysis_cache).
   # Set "false" only to measure LLM noise between backtest series.
   LLM_CACHE: "true"
@@ -240,9 +249,12 @@ services:
     environment: &server-environment
       <<: *processing-environment
       APP_ENV: production
-      # System mode (ADR-0020): "dev" exposes development-only features (backtest series). Deploy runs
+      # System mode (ADR-0020): "dev" exposes development-only features (/dev reset, public ?namespace=). Deploy runs
       # production; compose.dev.yaml makes the local stack dev.
       APP_MODE: ${APP_MODE:-production}
+      # Optional override enabling admin-only backtest series & signed-in namespace previews in production mode.
+      # When unset, defaults to true in APP_MODE=dev and false in APP_MODE=production.
+      BACKTEST_ENABLED: ${BACKTEST_ENABLED:-}
       # Release shown in the dashboard footer: CI only retags images on v* tags, so the version comes from
       # Coolify's TAG at runtime rather than being baked into the build.
       APP_VERSION: ${TAG:-main}
@@ -349,8 +361,13 @@ services:
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}
       # Sent by `trend-processor backtest`, which calls the server's admin API.
       SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
-      # ANALYZE_TOPICS / ANALYZE_TRENDS; empty makes those steps fail when LLM_PROVIDER=openai.
+      # ANALYZE_TOPICS / ANALYZE_TRENDS API keys; set only the keys required by active providers.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_DECISION_API_KEY: ${LLM_DECISION_API_KEY:-}
+      LLM_RESPONSE_API_KEY: ${LLM_RESPONSE_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       # EXTRACT_OCR reads archived images with a read-only key; empty is fine while OCR_PROVIDER is empty.
       MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://minio:9000}
       MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
@@ -431,6 +448,7 @@ services:
       THREADS_FEED_MAX_AGE_HOURS: ${THREADS_FEED_MAX_AGE_HOURS:-48}
       THREADS_FEED_TIMEOUT_SECONDS: ${THREADS_FEED_TIMEOUT_SECONDS:-600}
     shm_size: "1gb"
+    mem_limit: 1200m
     volumes:
       # The logged-in browser profile survives restarts and redeploys.
       - threads-session:/app/session
@@ -489,6 +507,7 @@ services:
       FACEBOOK_REMOTE_DISPLAY: ${FACEBOOK_REMOTE_DISPLAY:-false}
       FACEBOOK_VNC_PASSWORD: ${FACEBOOK_VNC_PASSWORD:-}
     shm_size: "1gb"
+    mem_limit: 1200m
     volumes:
       - facebook-session:/app/session
       - facebook-tmp:/app/tmp

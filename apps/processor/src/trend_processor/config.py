@@ -133,23 +133,40 @@ def embedding_for(settings: EmbeddingSettings, profile: str | None) -> Embedding
     return settings if not profile else with_profile(settings, profile)
 
 
+VALID_DECISION_PROVIDERS = ("openai", "gemini", "jev")
+VALID_RESPONSE_PROVIDERS = ("openai", "openai_compat")
+VALID_SERVICE_TIERS = ("auto", "default", "flex", "priority")
+_DEFAULT_DECISION_MODELS = {
+    "gemini": "gemini-decision-1",
+    "jev": "jev-latest",
+}
+
+
 @dataclass(frozen=True)
 class LLMSettings:
-    """Language model used by ANALYZE_TOPICS; its identity is stored with every analysis.
+    """Language model settings shared by ANALYZE_TOPICS, ANALYZE_TRENDS and keyword review.
 
-    The API key is never part of the settings: the OpenAI SDK reads `OPENAI_API_KEY` itself.
+    Supports splitting the Decisions API (calibrated classification) and Response/Writer API
+    across different providers while preserving backwards compatibility with the default
+    single-provider OpenAI configuration (ADR-0039). API keys are never stored on this object.
 
     Attributes:
-        provider: Only `openai` for now.
-        model: Model ID used for both the Decisions and the Responses API.
-        reasoning_effort: `reasoning.effort` of the Responses call (Decisions has no such setting).
-        max_output_tokens: Output budget of the Responses call, reasoning tokens included.
+        provider: Top-level LLM provider (`openai` or `split`).
+        model: Default model ID used when branch-specific models are not overridden.
+        reasoning_effort: `reasoning.effort` of the OpenAI Responses call (Decisions has no such setting).
+        max_output_tokens: Output budget of the Response call, reasoning tokens included.
         timeout_seconds: Per-request timeout.
         reanalyze_jaccard: Re-analyze a topic when the Jaccard similarity of its members to the
             analyzed run drops below this value.
         incoherent_flag_min: Flag a topic as incoherent when P(INCOHERENT) reaches this value.
         concurrency: LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS (`LLM_CONCURRENCY`).
         cache: Reuse stored answers for identical evidence (`LLM_CACHE`, default true); false measures LLM noise.
+        decision_provider: Provider for the Decisions call (`openai`, `gemini`, or `jev`).
+        decision_model: Model ID for the Decisions call; defaults to `model` or provider default.
+        decision_base_url: Optional custom base URL for the Decisions endpoint.
+        response_provider: Provider for the Response/Writer call (`openai` or `openai_compat`).
+        response_model: Model ID for the Response call; defaults to `model`.
+        response_base_url: Base URL for `openai_compat` chat completions (e.g. NVIDIA NIM, Gemini, Groq).
     """
 
     provider: str
@@ -161,6 +178,43 @@ class LLMSettings:
     incoherent_flag_min: float
     concurrency: int = 4
     cache: bool = True
+    decision_provider: str = "openai"
+    decision_model: str = ""
+    decision_base_url: str | None = None
+    response_provider: str = "openai"
+    response_model: str = ""
+    response_base_url: str | None = None
+    service_tier: str | None = None
+
+    @property
+    def resolved_decision_model(self) -> str:
+        """Return the model ID sent to the Decisions API."""
+
+        return self.decision_model or _DEFAULT_DECISION_MODELS.get(self.decision_provider, self.model)
+
+    @property
+    def resolved_response_model(self) -> str:
+        """Return the model ID sent to the Response/Writer API."""
+
+        return self.response_model or self.model
+
+    @property
+    def effective_provider(self) -> str:
+        """Return the cache-identity provider string (identical to `openai` for default prod config)."""
+
+        if self.decision_provider == self.response_provider == "openai":
+            return "openai"
+        return f"{self.decision_provider}+{self.response_provider}"
+
+    @property
+    def effective_model(self) -> str:
+        """Return the cache-identity model string (identical to `model` when both branches share it)."""
+
+        d_model = self.resolved_decision_model
+        r_model = self.resolved_response_model
+        if d_model == r_model:
+            return d_model
+        return f"{d_model}+{r_model}"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> LLMSettings | None:
@@ -173,20 +227,51 @@ class LLMSettings:
             Settings, or None so ANALYZE_TOPICS skips instead of failing.
 
         Raises:
-            ValueError: The provider or effort is unknown or a variable is missing or invalid.
+            ValueError: A provider, effort, URL or numeric variable is missing or invalid.
         """
 
         provider = env.get("LLM_PROVIDER", "").strip()
-        if not provider:
+        decision_override = env.get("LLM_DECISION_PROVIDER", "").strip().lower()
+        response_override = env.get("LLM_RESPONSE_PROVIDER", "").strip().lower()
+        if not provider and not decision_override and not response_override:
             return None
-        if provider != "openai":
-            raise ValueError("LLM_PROVIDER must be openai")
+        if provider and provider not in ("openai", "split"):
+            raise ValueError("LLM_PROVIDER must be openai or split")
+
+        decision_provider = decision_override or ("openai" if provider in ("", "openai") else "openai")
+        response_provider = response_override or ("openai" if provider in ("", "openai") else "openai")
+        if decision_provider not in VALID_DECISION_PROVIDERS:
+            raise ValueError(f"LLM_DECISION_PROVIDER must be one of {', '.join(VALID_DECISION_PROVIDERS)}")
+        if response_provider not in VALID_RESPONSE_PROVIDERS:
+            raise ValueError(f"LLM_RESPONSE_PROVIDER must be one of {', '.join(VALID_RESPONSE_PROVIDERS)}")
+
         effort = _required(env, "LLM_REASONING_EFFORT")
         if effort not in ("none", "low", "medium", "high", "xhigh", "max"):
             raise ValueError("LLM_REASONING_EFFORT must be none, low, medium, high, xhigh or max")
+
+        default_model = env.get("LLM_MODEL", "").strip()
+        decision_model = env.get("LLM_DECISION_MODEL", "").strip() or _DEFAULT_DECISION_MODELS.get(decision_provider, default_model)
+        response_model = env.get("LLM_RESPONSE_MODEL", "").strip() or default_model
+        if not decision_model:
+            raise ValueError("LLM_DECISION_MODEL or LLM_MODEL is required")
+        if not response_model:
+            raise ValueError("LLM_RESPONSE_MODEL or LLM_MODEL is required")
+
+        decision_base_url = env.get("LLM_DECISION_BASE_URL", "").strip() or None
+        response_base_url = env.get("LLM_RESPONSE_BASE_URL", "").strip() or None
+        service_tier = env.get("LLM_SERVICE_TIER", "").strip().lower() or None
+        if service_tier and service_tier not in VALID_SERVICE_TIERS:
+            raise ValueError(f"LLM_SERVICE_TIER must be one of {', '.join(VALID_SERVICE_TIERS)}")
+        if response_provider == "openai_compat" and not response_base_url:
+            raise ValueError("LLM_RESPONSE_BASE_URL is required when LLM_RESPONSE_PROVIDER=openai_compat")
+        for url_name, url_val in (("LLM_DECISION_BASE_URL", decision_base_url), ("LLM_RESPONSE_BASE_URL", response_base_url)):
+            if url_val and not (url_val.startswith("http://") or url_val.startswith("https://")):
+                raise ValueError(f"{url_name} must start with http:// or https://")
+
+        top_provider = provider or ("openai" if decision_provider == response_provider == "openai" else "split")
         return cls(
-            provider=provider,
-            model=_required(env, "LLM_MODEL"),
+            provider=top_provider,
+            model=default_model or response_model,
             reasoning_effort=effort,
             max_output_tokens=_positive_int(_required(env, "LLM_MAX_OUTPUT_TOKENS"), "LLM_MAX_OUTPUT_TOKENS"),
             timeout_seconds=_positive_int(_required(env, "LLM_TIMEOUT_SECONDS"), "LLM_TIMEOUT_SECONDS"),
@@ -194,6 +279,13 @@ class LLMSettings:
             incoherent_flag_min=_fraction(_required(env, "LLM_INCOHERENT_FLAG_MIN"), "LLM_INCOHERENT_FLAG_MIN"),
             concurrency=_positive_int(env.get("LLM_CONCURRENCY", "4"), "LLM_CONCURRENCY"),
             cache=_flag(env.get("LLM_CACHE", "true"), "LLM_CACHE"),
+            decision_provider=decision_provider,
+            decision_model=decision_model,
+            decision_base_url=decision_base_url,
+            response_provider=response_provider,
+            response_model=response_model,
+            response_base_url=response_base_url,
+            service_tier=service_tier,
         )
 
 

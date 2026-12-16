@@ -103,6 +103,13 @@ func (m *Module) RegisterRoutes(group *gin.RouterGroup) error {
 	return pipelinehttp.RegisterRoutes(group, m.handler)
 }
 
+// SetBacktestEnabled controls whether admin backtest routes are exposed independently of dev mode.
+func (m *Module) SetBacktestEnabled(enabled bool) {
+	if m != nil && m.handler != nil {
+		m.handler.WithBacktestEnabled(enabled)
+	}
+}
+
 // Run reconciles active pipeline runs and starts scheduled INGEST runs while the stored schedule is enabled, until ctx is cancelled.
 func (m *Module) Run(ctx context.Context) {
 	var loops sync.WaitGroup

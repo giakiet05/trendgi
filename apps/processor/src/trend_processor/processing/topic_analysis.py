@@ -372,7 +372,7 @@ def identity_of(settings: LLMSettings) -> AnalyzerIdentity:
         Identity.
     """
 
-    return AnalyzerIdentity(settings.provider, settings.model, settings.reasoning_effort)
+    return AnalyzerIdentity(settings.effective_provider, settings.effective_model, settings.reasoning_effort)
 
 
 def _format_evidence_post(index: int, post: str | TopicEvidencePost) -> str:
@@ -559,20 +559,23 @@ class OpenAITopicAnalyzer:
 
         client = self._get_client()
         evidence = render_evidence(topic)
-        decision = client.decisions.create(model=self._settings.model, input=evidence, questions=QUESTIONS)
+        decision = client.decisions.create(model=self._settings.resolved_decision_model, input=evidence, questions=QUESTIONS)
         answers = {answer.name: answer for answer in decision.answers}
         # The naming rules differ per scope (plan v0.9.1 3.17), so the description call sees the scored scope.
         describe_input = render_describe_input(topic, evidence, judgement_from(answers.get("scope")).choice)
         # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
-        response = client.responses.parse(
-            model=self._settings.model,
-            instructions=DESCRIBE_INSTRUCTIONS,
-            input=describe_input,
-            text_format=TopicDescription,
-            reasoning={"effort": self._settings.reasoning_effort},
-            max_output_tokens=self._settings.max_output_tokens,
-            store=False,
-        )
+        parse_kwargs = {
+            "model": self._settings.resolved_response_model,
+            "instructions": DESCRIBE_INSTRUCTIONS,
+            "input": describe_input,
+            "text_format": TopicDescription,
+            "reasoning": {"effort": self._settings.reasoning_effort},
+            "max_output_tokens": self._settings.max_output_tokens,
+            "store": False,
+        }
+        if self._settings.service_tier and self._settings.response_provider == "openai":
+            parse_kwargs["service_tier"] = self._settings.service_tier
+        response = client.responses.parse(**parse_kwargs)
         status, name, summary, reason = self._description(response)
         queries = clean_queries(response.output_parsed.search_queries) if status == "OK" else ()
         key_points = clean_key_points(response.output_parsed.key_points) if status == "OK" else ()
@@ -599,13 +602,12 @@ class OpenAITopicAnalyzer:
         return "OK", _clip(parsed.name, NAME_MAX_CHARS), _clip(parsed.summary, SUMMARY_MAX_CHARS), None
 
     def _get_client(self) -> object:
-        """Create the OpenAI client on first use (the SDK reads `OPENAI_API_KEY` itself)."""
+        """Create the configured Decisions + Responses client on first use."""
 
         if self._client is None:
-            from openai import OpenAI
+            from trend_processor.processing.llm_clients import build_llm_client
 
-            # A dropped connection must not fail the whole step: the SDK retries with backoff (default only 2).
-            self._client = OpenAI(timeout=float(self._settings.timeout_seconds), max_retries=LLM_MAX_RETRIES)
+            self._client = build_llm_client(self._settings, max_retries=LLM_MAX_RETRIES)
         return self._client
 
 
@@ -622,6 +624,6 @@ def build_analyzer(settings: LLMSettings) -> TopicAnalyzer:
         ValueError: The provider is unknown.
     """
 
-    if settings.provider == "openai":
+    if settings.provider in ("openai", "split"):
         return OpenAITopicAnalyzer(settings)
     raise ValueError(f"unknown LLM provider {settings.provider}")

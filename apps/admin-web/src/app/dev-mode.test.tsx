@@ -15,12 +15,12 @@ const series = { id: 's1', name: 'nov-week', from: '2026-11-01T00:00:00Z', to: '
 const preview = { id: '', requested_at: '2026-11-23T00:00:00Z', target: 'latest', at: null, reason: '', partitions: [{ topic: 'raw-news', partition: 0, low: 0, high: 50, before: 10, after: 50 }] };
 
 /** Answer backend calls by path; records every request for assertions. */
-function backend(mode: 'dev' | 'production', version = 'v0.8.0') {
+function backend(mode: 'dev' | 'production', version = 'v0.8.0', backtestEnabled?: boolean) {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
     const data = url.startsWith('/api/v1/auth/me') ? { principal: { email: 'admin@example.org', role: 'ADMIN', kind: 'user' } }
-      : url.startsWith('/api/v1/admin/system/info') ? { mode, version }
+      : url.startsWith('/api/v1/admin/system/info') ? { mode, ...(backtestEnabled === undefined ? {} : { backtest_enabled: backtestEnabled }), version }
       : url.includes('/backtests') ? (init?.method === 'POST' ? series : [series])
         : url.endsWith('/pipeline/config') ? { revision: 3, fields: [{ key: 'embedding_profile', group: 'embedding', label: 'Embedding profile', description: '', kind: 'enum', options: ['bge-m3', 'e5-large'] }], values: { embedding_profile: 'e5-large' } }
         : url.includes('/offset-resets') ? (init?.method === 'POST' ? preview : [])
@@ -177,9 +177,18 @@ describe('backtests page', () => {
     });
   });
 
-  it('explains that backtests need dev mode', async () => {
+  it('shows Backtests and NamespaceBar in production mode when backtest_enabled is true while keeping Dev tools hidden', async () => {
+    backend('production', 'v0.9.18', true);
+    render(<AppProviders><MemoryRouter initialEntries={['/admin/trends?namespace=nov-week']}><Routes><Route element={<AppLayout/>}><Route path="/admin/trends" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
+    expect(await screen.findByText('nov-week', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Backtests/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: /Dev tools/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('DEV')).not.toBeInTheDocument();
+  });
+
+  it('explains that backtests need BACKTEST_ENABLED or APP_MODE=dev', async () => {
     backend('production');
     render(<AppProviders><MemoryRouter><BacktestsPage/></MemoryRouter></AppProviders>);
-    expect(await screen.findByText(/APP_MODE=dev/)).toBeInTheDocument();
+    expect(await screen.findByText(/BACKTEST_ENABLED=true/)).toBeInTheDocument();
   });
 });

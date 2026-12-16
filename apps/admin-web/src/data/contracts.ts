@@ -204,7 +204,7 @@ export type RunControlAction = 'pause' | 'resume' | 'cancel';
  * The running deployment: system mode (ADR-0020; `dev` exposes development-only features such as backtest series)
  * and the release tag the server runs (`main` or `dev` outside a tagged release).
  */
-export interface SystemInfo { mode: 'dev' | 'production'; version?: string }
+export interface SystemInfo { mode: 'dev' | 'production'; backtest_enabled?: boolean; version?: string }
 /** One partition of a Kafka read-point reset: where reading continued before and where it starts after. */
 export interface ResetPartition { topic: string; partition: number; low: number; high: number; before: number; after: number }
 /** A Kafka read-point reset; `at` is when events entered Kafka (close to collection time), not publication time. */

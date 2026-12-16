@@ -63,6 +63,18 @@ const pageHref = (num: number) => {
   const qs = params.toString();
   return qs ? `/luu-tru?${qs}` : '/luu-tru';
 };
+
+const archiveExportHref = (format: 'csv' | 'json') => {
+  const params = new URLSearchParams({ format });
+  if (month) params.set('month', month);
+  if (q) params.set('q', q);
+  if (domainCode) params.set('domain', domainCode);
+  if (status) params.set('status', status);
+  if (sentiment) params.set('sentiment', sentiment);
+  if (risk) params.set('risk', risk);
+  if (sort !== 'featured') params.set('sort', sort);
+  return `/api/export/archive?${params.toString()}`;
+};
 ---
 <Base title={heading} description="Khám phá và lọc toàn bộ các xu hướng đang diễn ra và đã qua trên mạng xã hội Việt Nam." path="/luu-tru" current="archive" noindex={pageNumber > 1 || hasActiveFilter}>
   <section class="wrap hero">
@@ -118,8 +130,14 @@ const pageHref = (num: number) => {
     </form>
 
     {page && (
-      <div class="explore-meta">
+      <div class="explore-meta" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <span class="muted">Tìm thấy <strong>{page.total}</strong> chủ đề{page.pages > 1 ? ` · trang ${page.page}/${page.pages}` : ''}</span>
+        {page.total > 0 && (
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="button" href={archiveExportHref('csv')} download>Xuất CSV</a>
+            <a class="button" href={archiveExportHref('json')} download>Xuất JSON</a>
+          </div>
+        )}
       </div>
     )}
 

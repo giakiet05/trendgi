@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ExternalLink, Pin } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, ExternalLink, Pin } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../../data/auth-api';
 import { useActiveNamespace } from '../../data/analytics-api';
-import { fetchPublicationFeedback, fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, fetchPublicationTraffic, savePublicationRules, updatePublicationFeedbackStatus, usePublicationAction, usePublicationLive,
+import { fetchPublicationFeedback, fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, fetchPublicationTraffic, publicationExportUrl, savePublicationRules, updatePublicationFeedbackStatus, usePublicationAction, usePublicationLive,
   usePublicationSummary, type FeedbackCategory, type FeedbackStatus, type PublicationAction, type PublicationRow, type PublicationRules, type PublicationView } from '../../data/publication-api';
 import { sources, type Source } from '../../data/contracts';
 import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
@@ -364,8 +364,13 @@ export function PublicSitePage() {
     enabled: live,
     refetchInterval: 60_000,
   });
+  const exportView: PublicationView | 'all' = tab === 'live' || tab === 'pending' || tab === 'hidden' ? tab : 'all';
   const heading = <PageHeading title="Public site" description="Choose which topics appear on the public site Trend Gì. Topics follow the publishing rules; HIGH-risk and Drama topics wait here for review."
-    action={<a className="button ghost" href={publicSiteUrl()} target="_blank" rel="noreferrer">{t('Open public site')}<ExternalLink size={14}/></a>}/>;
+    action={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {live && <a className="button ghost" href={publicationExportUrl(exportView, 'csv', namespace)} download><Download size={14}/>{t('Export CSV')}</a>}
+      {live && <a className="button ghost" href={publicationExportUrl(exportView, 'json', namespace)} download><Download size={14}/>{t('Export JSON')}</a>}
+      <a className="button ghost" href={publicSiteUrl()} target="_blank" rel="noreferrer">{t('Open public site')}<ExternalLink size={14}/></a>
+    </div>}/>;
   if (!live) return <>{heading}<Notice>{t('Public site management works on live data only; switch to live data in System → Settings.')}</Notice></>;
   const counts = summary.data;
   const tabCount: Partial<Record<Tab, number>> = counts ? {

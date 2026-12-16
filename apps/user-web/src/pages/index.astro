@@ -37,6 +37,12 @@ const hasInteractions = visibleEntries.some(e => (e.engagement?.posts_with_metri
 
 const leaderboard = allEntries;
 
+const rankingExportHref = (format: 'csv' | 'json') => {
+  const params = new URLSearchParams({ format });
+  if (activeDomain) params.set('domain', activeDomain.code);
+  return `/api/export/ranking?${params.toString()}`;
+};
+
 const clientMetrics = allEntries.map(e => ({
   domain: e.domain ?? '',
   rising: e.trend?.status === 'RISING',
@@ -88,8 +94,14 @@ const clientMetrics = allEntries.map(e => ({
     {leaderboard.length > 0 && (
       <section class="card panel" id="leaderboard-section" hidden={visibleEntries.length === 0}>
         <div class="section-head" style="margin:0 0 12px">
-          <h2 style="margin:0">Bảng xếp hạng</h2>
-          <span class="muted">Top 10 theo trạng thái, đa nền tảng & lượng bài</span>
+          <div>
+            <h2 style="margin:0">Bảng xếp hạng</h2>
+            <span class="muted">Top 10 theo trạng thái, đa nền tảng & lượng bài</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="button" id="export-ranking-csv" href={rankingExportHref('csv')} download>Xuất CSV</a>
+            <a class="button" id="export-ranking-json" href={rankingExportHref('json')} download>Xuất JSON</a>
+          </div>
         </div>
           <div class="table-wrap">
             <table class="leaderboard-table">
@@ -186,6 +198,8 @@ const clientMetrics = allEntries.map(e => ({
         var cardWraps = document.querySelectorAll('.domain-card-wrap[data-domain]');
         var emptyBox = document.getElementById('domain-empty');
         var emptyReset = document.getElementById('domain-empty-reset');
+        var exportCsv = document.getElementById('export-ranking-csv');
+        var exportJson = document.getElementById('export-ranking-json');
 
         function fmtCompact(n) {
           if (Math.abs(n) < 1000) return Math.round(n).toLocaleString('vi-VN');
@@ -232,6 +246,12 @@ const clientMetrics = allEntries.map(e => ({
             if (ok) shownCards += 1;
           });
           if (emptyBox) emptyBox.hidden = shownCards > 0;
+          if (exportCsv) {
+            exportCsv.setAttribute('href', code ? '/api/export/ranking?format=csv&domain=' + encodeURIComponent(code) : '/api/export/ranking?format=csv');
+          }
+          if (exportJson) {
+            exportJson.setAttribute('href', code ? '/api/export/ranking?format=json&domain=' + encodeURIComponent(code) : '/api/export/ranking?format=json');
+          }
 
           if (updateUrl && window.history && window.history.replaceState) {
             var url = new URL(window.location.href);

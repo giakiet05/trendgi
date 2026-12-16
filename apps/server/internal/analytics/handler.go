@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/giakiet05/thesis/apps/server/internal/auth"
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -38,10 +39,11 @@ type Store interface {
 
 // Handler serves `/api/v1/admin/analytics`.
 type Handler struct {
-	reads   QueryReader
-	store   Store
-	logger  *slog.Logger
-	devMode bool
+	reads           QueryReader
+	store           Store
+	logger          *slog.Logger
+	devMode         bool
+	backtestEnabled bool
 }
 
 // NewHandler rejects missing dependencies without I/O.
@@ -50,6 +52,23 @@ func NewHandler(store Store, logger *slog.Logger) (*Handler, error) {
 		return nil, errors.New("analytics store and logger are required")
 	}
 	return &Handler{store: store, logger: logger}, nil
+}
+
+// SetBacktestEnabled allows signed-in dashboard users to read backtest namespaces independently of dev mode.
+func (h *Handler) SetBacktestEnabled(enabled bool) {
+	if h != nil {
+		h.backtestEnabled = enabled
+	}
+}
+
+// canReadNamespace reports whether the current request may read a non-live backtest namespace.
+// Dev mode always allows it; outside dev mode, backtests must be enabled AND the caller must be signed in
+// so public/anonymous requests on production never read backtest data.
+func (h *Handler) canReadNamespace(c *gin.Context) bool {
+	if h.devMode {
+		return true
+	}
+	return h.backtestEnabled && auth.PrincipalFrom(c) != nil
 }
 
 // NewModule wires the repository and handler for a database.
@@ -78,7 +97,9 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 	group.GET("/snapshot", h.Snapshot)
 	group.GET("/insights", h.Insights)
 	group.GET("/topics", h.List("topics"))
+	group.GET("/topics/export", h.ExportList("topics"))
 	group.GET("/trends", h.List("trends"))
+	group.GET("/trends/export", h.ExportList("trends"))
 	group.GET("/items", h.ListItems)
 	group.GET("/topics/:id", h.Detail("topics"))
 	group.GET("/trends/:id", h.Detail("trends"))
@@ -106,8 +127,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 // `?namespace=<series>` reads a backtest series instead of live data; it is only allowed in dev mode.
 func (h *Handler) Snapshot(c *gin.Context) {
 	namespace := strings.TrimSpace(c.Query("namespace"))
-	if namespace != "" && !h.devMode {
-		httpserver.WriteError(c, http.StatusForbidden, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+	if namespace != "" && !h.canReadNamespace(c) {
+		httpserver.WriteError(c, http.StatusForbidden, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed when backtests are enabled for signed-in users.", nil)
 		return
 	}
 	snapshot, err := h.store.Snapshot(c.Request.Context(), namespace)
@@ -505,8 +526,8 @@ func (h *Handler) List(collection string) gin.HandlerFunc {
 			httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, err.Error(), nil)
 			return
 		}
-		if q.Namespace != "" && !h.devMode {
-			httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+		if q.Namespace != "" && !h.canReadNamespace(c) {
+			httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed when backtests are enabled for signed-in users.", nil)
 			return
 		}
 		if h.reads == nil {
@@ -536,8 +557,8 @@ func (h *Handler) Detail(collection string) gin.HandlerFunc {
 			httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, "Namespace is too long.", nil)
 			return
 		}
-		if namespace != "" && !h.devMode {
-			httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+		if namespace != "" && !h.canReadNamespace(c) {
+			httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed when backtests are enabled for signed-in users.", nil)
 			return
 		}
 		if h.reads == nil {
@@ -563,8 +584,8 @@ func (h *Handler) ListItems(c *gin.Context) {
 		httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, err.Error(), nil)
 		return
 	}
-	if q.Namespace != "" && !h.devMode {
-		httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+	if q.Namespace != "" && !h.canReadNamespace(c) {
+		httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed when backtests are enabled for signed-in users.", nil)
 		return
 	}
 	if h.reads == nil {
@@ -594,8 +615,8 @@ func (h *Handler) ItemDetail(c *gin.Context) {
 		httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, "Namespace is too long.", nil)
 		return
 	}
-	if namespace != "" && !h.devMode {
-		httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+	if namespace != "" && !h.canReadNamespace(c) {
+		httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed when backtests are enabled for signed-in users.", nil)
 		return
 	}
 	if h.reads == nil {

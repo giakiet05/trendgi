@@ -424,3 +424,47 @@ func TestPublicResponsesOnlyContainAllowlistedKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestArchivedRevertedGeneralTopicPreservesEndedTrendTitle(t *testing.T) {
+	ctx := context.Background()
+	store := newFixture()
+	reverted := topic("ffff6666-0000-5000-8000-000000000006", "Âm nhạc", "sơn tùng", "mv")
+	reverted.Scope = ptr("GENERAL")
+	overridden := topic("ffff7777-0000-5000-8000-000000000007", "Thị trường ô tô", "outlander")
+	overridden.Scope = ptr("GENERAL")
+	overridden.NameOverride = ptr("Tiêu đề admin chốt")
+	store.topics = append(store.topics, reverted, overridden)
+	store.trends = append(store.trends,
+		TrendRecord{
+			ID: "t-mv", TopicID: reverted.ID, Title: "MV SUPERCAR của Sơn Tùng M-TP",
+			Status: "ENDED", CreatedAt: evaluatedAt.Add(-48 * time.Hour), UpdatedAt: evaluatedAt.Add(-12 * time.Hour),
+		},
+		TrendRecord{
+			ID: "t-car", TopicID: overridden.ID, Title: "Mitsubishi Outlander thế hệ mới",
+			Status: "ENDED", CreatedAt: evaluatedAt.Add(-48 * time.Hour), UpdatedAt: evaluatedAt.Add(-12 * time.Hour),
+		},
+	)
+	service := newTestService(t, store)
+
+	archive, err := service.Archive(ctx, ArchiveFilter{Status: "ENDED"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	namesByShort := map[string]string{}
+	for _, entry := range archive.Entries {
+		namesByShort[entry.ShortID] = entry.Name
+	}
+	if got := namesByShort["ffff6666"]; got != "MV SUPERCAR của Sơn Tùng M-TP" {
+		t.Fatalf("archived reverted GENERAL topic name = %q, want ended trend title", got)
+	}
+	if got := namesByShort["ffff7777"]; got != "Tiêu đề admin chốt" {
+		t.Fatalf("manual NameOverride must win, got %q", got)
+	}
+	page, err := service.Topic(ctx, "ffff6666")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Name != "MV SUPERCAR của Sơn Tùng M-TP" || page.Slug != "mv-supercar-cua-son-tung-m-tp" {
+		t.Fatalf("detail page = %q / %q", page.Name, page.Slug)
+	}
+}

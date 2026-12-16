@@ -76,6 +76,7 @@ export interface PublicZPoint { at: string; z: number | null; status: string }
 export interface PublicLifecyclePoint {
   at: string;
   share_24h: number | null;
+  smoothed_share_24h?: number | null;
   status: string;
 }
 

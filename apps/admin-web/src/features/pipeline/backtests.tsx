@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Pause, Play, Plus, RotateCcw, Square } from 'lucide-react';
 import { configApi } from '../../data/config-api';
 import { opsApi } from '../../data/ops-api';
-import { useDevMode } from '../../data/system-api';
+import { useBacktestEnabled } from '../../data/system-api';
 import { sourceNames, sources, type BacktestSeries, type Source } from '../../data/contracts';
 import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, Time } from '../../components/ui';
 import { useVisible } from '../../lib/hooks';
@@ -32,13 +32,13 @@ function runCount(from: string, to: string, step: number): number {
  * topic namespace so the results never mix with live topics and trends. Results open on the user pages.
  */
 export function BacktestsPage() {
-  const t = useT(), dev = useDevMode(), visible = useVisible(), client = useQueryClient();
+  const t = useT(), enabled = useBacktestEnabled(), visible = useVisible(), client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const series = useQuery({ queryKey: ['pipeline', 'backtests'], queryFn: ({ signal }) => opsApi.backtests(signal), enabled: dev,
+  const series = useQuery({ queryKey: ['pipeline', 'backtests'], queryFn: ({ signal }) => opsApi.backtests(signal), enabled,
     refetchInterval: query => visible && query.state.data?.some(item => item.status === 'RUNNING') ? POLL_MS : false });
   const control = useMutation({ mutationFn: ({ id, action }: { id: string; action: 'pause' | 'resume' | 'cancel' | 'retry' }) => opsApi.controlBacktest(id, action),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ['pipeline'] }); } });
-  if (!dev) return <><PageHeading title="Backtests" description="Development-only feature."/><Notice>{t('Backtests are available only when the backend runs in dev mode (APP_MODE=dev).')}</Notice></>;
+  if (!enabled) return <><PageHeading title="Backtests" description="Backtests are currently disabled on this deployment."/><Notice>{t('Backtests require BACKTEST_ENABLED=true or APP_MODE=dev on the backend.')}</Notice></>;
   return <>
     <PageHeading title="Backtests" description="Evaluate past times one run after another. Each series keeps its own topics and trends, apart from live data."
       action={<Button onClick={() => setOpen(true)}><Plus size={15}/>{t('New series')}</Button>}/>
