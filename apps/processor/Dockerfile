@@ -23,11 +23,20 @@ COPY apps/processor/pyproject.toml apps/processor/uv.lock /workspace/apps/proces
 ENV UV_LINK_MODE=copy
 
 # Install third-party dependencies exactly as locked (hash-checked) in a cacheable layer.
+# On linux/arm64, packages without prebuilt wheels (e.g. hdbscan) compile from source and need
+# build-essential temporarily; purging it in the same layer keeps the runtime image slim.
+ARG TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/uv \
-    cd /workspace/apps/processor \
+    if [ "${TARGETARCH}" = "arm64" ]; then \
+        apt-get update && apt-get install -y --no-install-recommends build-essential; \
+    fi \
+    && cd /workspace/apps/processor \
     && uv export --frozen --no-emit-project --no-emit-package trend-contracts --no-header -o /tmp/requirements.txt \
     && uv pip install --system --require-hashes -r /tmp/requirements.txt \
-    && rm /tmp/requirements.txt
+    && rm /tmp/requirements.txt \
+    && if [ "${TARGETARCH}" = "arm64" ]; then \
+        apt-get purge -y --auto-remove build-essential && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # Resolve the Kafka connector (must match pyspark==4.2.0 / Scala 2.13) at build time so runs need no Maven access.
 ARG SPARK_KAFKA_PACKAGE=org.apache.spark:spark-sql-kafka-0-10_2.13:4.2.0

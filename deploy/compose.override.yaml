@@ -70,7 +70,10 @@ services:
     build:
       context: ..
       dockerfile: apps/scraper/tiktok/Dockerfile
-    x-ci: *scraper-ci
+    x-ci:
+      <<: *scraper-ci
+      # patchright installs Google Chrome, which only publishes linux/amd64 builds.
+      platforms: linux/amd64
 
   youtube-scraper:
     build:
@@ -82,4 +85,7 @@ services:
     build:
       context: ..
       dockerfile: apps/scraper/facebook/Dockerfile
-    x-ci: *scraper-ci
+    x-ci:
+      <<: *scraper-ci
+      # patchright installs Google Chrome, which only publishes linux/amd64 builds.
+      platforms: linux/amd64
