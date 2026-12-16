@@ -5,7 +5,7 @@ import { Bell, ChartNoAxesCombined, ChartPie, ChevronRight, Database, DatabaseBa
 import { usePreferences } from './context';
 import { setLocale, useLocale, useT } from '../lib/i18n';
 import { Modal } from '../components/ui';
-import { useDevMode, useVersions } from '../data/system-api';
+import { useBacktestEnabled, useDevMode, useVersions } from '../data/system-api';
 import { setAnalyticsNamespace, useAnalyticsNamespace } from '../data/namespace';
 import { opsApi } from '../data/ops-api';
 import { useLiveEvents, useLiveState } from '../data/live-events';
@@ -14,8 +14,8 @@ import { AccessRequired } from '../features/system/access';
 import { usePublicationSummary } from '../data/publication-api';
 import '../features/public-site/nav-count.css';
 
-/** One sidebar link; `dev` links exist only in dev mode, `end` matches the path exactly. */
-interface NavItem { path: string; label: string; icon: LucideIcon; dev?: boolean; end?: boolean }
+/** One sidebar link; `dev` links exist only in dev mode, `backtest` links require backtests enabled, `end` matches the path exactly. */
+interface NavItem { path: string; label: string; icon: LucideIcon; dev?: boolean; backtest?: boolean; end?: boolean }
 /** A titled group of links (plan v0.4 section 3.6: Collection / Processing). */
 interface NavSection { title?: string; items: NavItem[] }
 
@@ -38,7 +38,7 @@ const sections: NavSection[] = [
     { path: '/admin/processing/kafka', label: 'Kafka input', icon: Inbox },
     { path: '/admin/processing/documents', label: 'Documents', icon: FileText },
     { path: '/admin/processing/configuration', label: 'Configuration', icon: Wrench },
-    { path: '/admin/processing/backtests', label: 'Backtests', icon: History, dev: true },
+    { path: '/admin/processing/backtests', label: 'Backtests', icon: History, backtest: true },
   ] },
   { title: 'System', items: [
     { path: '/admin/system', label: 'Settings', icon: Settings2, end: true },
@@ -58,11 +58,11 @@ function PendingReviewCount() {
   return pending > 0 ? <span className="nav-count" title={t('Pending review')}>{pending}</span> : null;
 }
 
-/** Render route-based navigation; dev-only links are hidden in production mode. */
+/** Render route-based navigation; dev-only and disabled backtest links stay hidden. */
 function Sidebar({ close }: { close?: () => void }) {
-  const dev = useDevMode(), versions = useVersions(), { principal } = useAuth(), t = useT();
+  const dev = useDevMode(), backtest = useBacktestEnabled(), versions = useVersions(), { principal } = useAuth(), t = useT();
   // Links the visitor may not open stay hidden; the server still checks every request.
-  const visible = (item: NavItem) => (!item.dev || dev) && allowed(pageAccess(item.path), principal ?? null);
+  const visible = (item: NavItem) => (!item.dev || dev) && (!item.backtest || backtest) && allowed(pageAccess(item.path), principal ?? null);
   return <>
     <nav className="side-nav" aria-label={t('Navigation')}>
       {sections.filter(section => section.items.some(visible)).map((section, index) => <div className="side-section" key={section.title ?? index}>
@@ -134,16 +134,16 @@ function GuardedOutlet() {
 }
 
 /**
- * Data source of the analysis pages in dev mode: live data or one backtest series.
+ * Data source of the analysis pages when backtests are enabled: live data or one backtest series.
  * `?namespace=<series>` in the URL (the Backtests page links this way) selects a series.
  */
 function NamespaceBar() {
-  const dev = useDevMode(), namespace = useAnalyticsNamespace(), [params] = useSearchParams(), { principal } = useAuth(), t = useT();
+  const backtest = useBacktestEnabled(), namespace = useAnalyticsNamespace(), [params] = useSearchParams(), { principal } = useAuth(), t = useT();
   const requested = params.get('namespace');
-  useEffect(() => { if (dev && requested !== null) setAnalyticsNamespace(requested); }, [dev, requested]);
+  useEffect(() => { if (backtest && requested !== null) setAnalyticsNamespace(requested); }, [backtest, requested]);
   // Listing backtest series needs a signed-in role; visitors always see live data.
-  const series = useQuery({ queryKey: ['pipeline', 'backtests'], queryFn: ({ signal }) => opsApi.backtests(signal), enabled: dev && !!principal });
-  if (!dev || !principal) return null;
+  const series = useQuery({ queryKey: ['pipeline', 'backtests'], queryFn: ({ signal }) => opsApi.backtests(signal), enabled: backtest && !!principal });
+  if (!backtest || !principal) return null;
   return <div className={`namespace-bar ${namespace ? 'series' : ''}`} role="region" aria-label="Data source">
     <label htmlFor="namespace-select">{t('Data')}</label>
     <select id="namespace-select" value={namespace ?? ''} onChange={event => setAnalyticsNamespace(event.target.value || null)}>

@@ -16,6 +16,15 @@ export function useDevMode(): boolean {
   return useSystemInfo()?.mode === 'dev';
 }
 
+/**
+ * Whether admin backtest series and namespace previews are enabled on the live backend.
+ * Defaults to `useDevMode()` when the server omits `backtest_enabled`.
+ */
+export function useBacktestEnabled(): boolean {
+  const info = useSystemInfo();
+  return info?.backtest_enabled ?? info?.mode === 'dev';
+}
+
 /** The live backend's system info, or undefined in demo mode and while the lookup is pending or failed. */
 export function useSystemInfo(): SystemInfo | undefined {
   const { mode } = usePreferences();

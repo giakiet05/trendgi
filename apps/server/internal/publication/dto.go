@@ -104,9 +104,10 @@ type PublicZPoint struct {
 
 // PublicLifecyclePoint is one chronological point on a trend's lifecycle curve, including pre-trend buildup.
 type PublicLifecyclePoint struct {
-	At       string   `json:"at"`
-	Share24h *float64 `json:"share_24h"`
-	Status   string   `json:"status"`
+	At               string   `json:"at"`
+	Share24h         *float64 `json:"share_24h"`
+	SmoothedShare24h *float64 `json:"smoothed_share_24h,omitempty"`
+	Status           string   `json:"status"`
 }
 
 // PublicStoryEvent is one dated development of a trend's story, excluding internal run metadata.

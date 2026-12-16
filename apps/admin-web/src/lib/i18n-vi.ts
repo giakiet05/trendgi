@@ -176,6 +176,8 @@ export const VI_EXTENDED: Record<string, string> = {
   "Backtest": "Backtest",
   "Backtest series": "Chuỗi backtest",
   "Backtests are available only when the backend runs in dev mode (APP_MODE=dev).": "Backtest chỉ khả dụng khi backend chạy ở chế độ dev (APP_MODE=dev).",
+  "Backtests are currently disabled on this deployment.": "Tính năng backtest hiện đang tắt trên bản triển khai này.",
+  "Backtests require BACKTEST_ENABLED=true or APP_MODE=dev on the backend.": "Backtest cần bật BACKTEST_ENABLED=true hoặc APP_MODE=dev trên backend.",
   "Backup and restore": "Sao lưu & khôi phục",
   "Backup and restore run on the server only; switch to live data in System → Settings.": "Sao lưu và khôi phục chỉ chạy trên server; hãy chuyển sang dữ liệu trực tiếp trong Hệ thống → Cài đặt.",
   "Backup schedule": "Lịch sao lưu",

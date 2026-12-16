@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Download } from 'lucide-react';
 import { Link } from 'react-router';
 import { useAnalyticsList, type AnalyticsListItem } from '../../data/analytics-queries';
-import { useUpdateTopicCategory, trendLabelsCsvUrl, performAction, hideTopicAction, unhideTopicAction } from '../../data/analytics-api';
+import { analyticsExportUrl, useActiveNamespace, useUpdateTopicCategory, trendLabelsCsvUrl, performAction, hideTopicAction, unhideTopicAction } from '../../data/analytics-api';
 import { Badge, Button, Empty, ErrorBox, Field, Modal, PageHeading, Pagination, Panel, QueryState, SourceBadge, statusNames } from '../../components/ui';
 import { RecordRow } from '../../components/records';
 import { SourceMix, Sparkline } from '../../components/charts';
@@ -63,7 +64,7 @@ export function AnalyticsRows({ collection, rows, offset = 0 }: { collection: 't
 
 /** Browse a DB-paginated analytics list; no detail request is issued on list navigation. */
 export function RemoteAnalyticsList({ collection }: { collection: 'topics' | 'trends' }) {
-  const t = useT(), filters = useFilters(), preference = usePageSize(collection), topics = collection === 'topics';
+  const t = useT(), filters = useFilters(), preference = usePageSize(collection), topics = collection === 'topics', namespace = useActiveNamespace();
   const params = new URLSearchParams(filters.params);
   if (topics && !params.get('activity')) params.set('activity', 'ACTIVE');
   const validTabs = ['EVENT', 'GENERAL', 'NOISE', 'UNANALYZED', 'HIDDEN'];
@@ -72,7 +73,12 @@ export function RemoteAnalyticsList({ collection }: { collection: 'topics' | 'tr
   const query = useAnalyticsList(collection, params, preference.size), data = query.data;
   const tabNames: Record<string, string> = { EVENT: 'Events', GENERAL: 'General', NOISE: 'Noise', UNANALYZED: 'Unanalyzed', HIDDEN: 'Hidden' };
   const statusOptions: [string, string][] = topics ? [['', 'All topics'], ...['CANDIDATE', 'RISING', 'STABLE', 'FALLING'].map(value => [value, statusNames[value]] as [string, string]), ['NONE', 'Not trending']] : [['', 'Open trends'], ['ALL', 'All statuses'], ...['CANDIDATE', 'RISING', 'STABLE', 'FALLING', 'ENDED', 'DISMISSED', 'ARCHIVED'].map(value => [value, statusNames[value]] as [string, string]), ['USER_DISMISSED', 'Dismissed by user']];
-  return <><PageHeading title={topics ? 'Topics' : 'Trends'} description={topics ? 'Semantic clusters grouped into Events, General subjects, and Noise.' : 'Which topics are drawing attention right now, and at which stage.'} action={!topics ? <a className="button secondary" href={trendLabelsCsvUrl} download>{t('Export labels')}</a> : undefined}/><Panel>
+  const exportActions = <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    <a className="button ghost" href={analyticsExportUrl(collection, params, 'csv', namespace)} download><Download size={14}/>{t('Export CSV')}</a>
+    <a className="button ghost" href={analyticsExportUrl(collection, params, 'json', namespace)} download><Download size={14}/>{t('Export JSON')}</a>
+    {!topics && <a className="button secondary" href={trendLabelsCsvUrl} download><Download size={14}/>{t('Export labels')}</a>}
+  </div>;
+  return <><PageHeading title={topics ? 'Topics' : 'Trends'} description={topics ? 'Semantic clusters grouped into Events, General subjects, and Noise.' : 'Which topics are drawing attention right now, and at which stage.'} action={exportActions}/><Panel>
     {topics && <div className="topic-tabs" role="tablist" aria-label={t('Topic categories')}>{validTabs.filter(value => value !== 'UNANALYZED' || (data?.counts.UNANALYZED ?? 0) > 0 || tab === value).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`topic-tab ${tab === value ? 'active' : ''}`} onClick={() => filters.set('tab', value === 'EVENT' ? '' : value)}><span>{t(tabNames[value])}</span><span className="tab-count">{number(data?.counts[value] ?? 0)}</span></button>)}</div>}
     <AnalyticsFilters {...filters} statusOptions={statusOptions} sortOptions={topics ? [['size', 'Most posts'], ['recent', 'Recently evaluated'], ['name', 'Name A–Z']] : trendSortOptions} activity={topics} dates={!topics} risk={!topics} sentiment={!topics} labels={!topics} domain/>
     <Field label="Records per page"><select aria-label={t('Records per page')} value={preference.size} onChange={event => { preference.save(Number(event.target.value)); filters.set('page', '1'); }}>{[10, 25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}</select></Field>

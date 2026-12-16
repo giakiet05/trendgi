@@ -33,7 +33,7 @@ func rankAndFilterEvidence(candidates []EvidenceRecord, title string, entities, 
 
 	type scored struct {
 		record    EvidenceRecord
-		hasTitle  bool
+		hasText   bool
 		relevance float64
 		total     float64
 		index     int
@@ -43,8 +43,11 @@ func rankAndFilterEvidence(candidates []EvidenceRecord, title string, entities, 
 	for idx, rec := range candidates {
 		text := ""
 		hasTitle := rec.Title != nil && strings.TrimSpace(*rec.Title) != ""
+		hasBody := strings.TrimSpace(rec.AnalysisText) != ""
 		if hasTitle {
 			text = normalizeEvidenceText(*rec.Title)
+		} else if hasBody {
+			text = normalizeEvidenceText(rec.AnalysisText)
 		} else {
 			text = normalizeEvidenceText(rec.URL)
 		}
@@ -55,9 +58,10 @@ func rankAndFilterEvidence(candidates []EvidenceRecord, title string, entities, 
 		eng := Interactions(rec.Likes, rec.Comments, rec.Shares, rec.Reposts)
 		tieBreak := 0.0
 		if eng != nil && *eng > 0 {
-			tieBreak = math.Log1p(float64(*eng)) * 0.15
+			// Keep engagement strictly as a gentle tie-breaker so viral off-topic posts never outrank relevant ones (plan v0.9.18).
+			tieBreak = math.Log1p(float64(*eng)) * 0.05
 		}
-		items = append(items, scored{record: rec, hasTitle: hasTitle, relevance: rel, total: rel + tieBreak, index: idx})
+		items = append(items, scored{record: rec, hasText: hasTitle || hasBody, relevance: rel, total: rel + tieBreak, index: idx})
 	}
 
 	sort.SliceStable(items, func(i, j int) bool {
@@ -69,9 +73,9 @@ func rankAndFilterEvidence(candidates []EvidenceRecord, title string, entities, 
 
 	out := make([]EvidenceRecord, 0, min(limit, len(items)))
 	for _, item := range items {
-		// Drop titled posts with zero relevance when at least one candidate matches the trend's anchors.
-		// Titleless posts (e.g. raw social videos) are kept behind relevant titled posts rather than falsely dropped.
-		if anyRelevant && item.hasTitle && item.relevance <= 0 {
+		// Drop any post with zero relevance once at least one candidate matches the trend's anchors.
+		// Posts without title or caption (URL-only) are also dropped behind relevant posts when relevance == 0.
+		if anyRelevant && item.relevance <= 0 {
 			continue
 		}
 		out = append(out, item.record)
@@ -82,27 +86,51 @@ func rankAndFilterEvidence(candidates []EvidenceRecord, title string, entities, 
 	return out
 }
 
+// isYearOrNumeric reports whether a token consists solely of ASCII digits (e.g. "2026"), which is too generic as a lone match.
+func isYearOrNumeric(tok string) bool {
+	for _, r := range tok {
+		if !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return tok != ""
+}
+
 // evidenceRelevance computes a non-negative relevance score of a normalized post text against trend anchors.
 func evidenceRelevance(text string, titleTokens, entities, keywords, contextTokens []string) float64 {
 	if text == "" {
 		return 0
 	}
 	score := 0.0
+	entityHits := 0
 	for _, entity := range entities {
 		if strings.Contains(text, entity) {
 			score += 3.0
+			entityHits++
 		}
 	}
-	if len(titleTokens) > 0 {
-		hits := 0
-		for _, tok := range titleTokens {
-			if strings.Contains(text, tok) {
-				hits++
-			}
+	nonNumericTitle := make([]string, 0, len(titleTokens))
+	for _, tok := range titleTokens {
+		if !isYearOrNumeric(tok) {
+			nonNumericTitle = append(nonNumericTitle, tok)
 		}
-		if hits > 0 {
-			score += 4.0 * (float64(hits) / float64(len(titleTokens)))
+	}
+	titleHits := 0
+	for _, tok := range nonNumericTitle {
+		if strings.Contains(text, tok) {
+			titleHits++
 		}
+	}
+	minTitleHits := 2
+	if len(nonNumericTitle) <= 1 {
+		minTitleHits = 1
+	}
+	if titleHits >= minTitleHits && len(nonNumericTitle) > 0 {
+		score += 4.0 * (float64(titleHits) / float64(len(nonNumericTitle)))
+	}
+	// Require at least one entity match or strong title token overlap before adding weak keyword/context bonuses.
+	if entityHits == 0 && titleHits < minTitleHits {
+		return 0
 	}
 	kwScore := 0.0
 	for _, kw := range keywords {
@@ -115,7 +143,7 @@ func evidenceRelevance(text string, titleTokens, entities, keywords, contextToke
 	}
 	ctxScore := 0.0
 	for _, tok := range contextTokens {
-		if strings.Contains(text, tok) {
+		if !isYearOrNumeric(tok) && strings.Contains(text, tok) {
 			ctxScore += 0.3
 		}
 	}

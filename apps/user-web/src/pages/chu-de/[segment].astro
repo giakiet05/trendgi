@@ -166,6 +166,9 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
           <p class="muted">Ghi nhận từ {formatDate(topic.created_at)} · cập nhật {formatDateTime(topic.last_seen_at)}</p>
           <div class="share" style="margin-top:12px">
             <button class="button" type="button" data-copy={siteOrigin + path}>Sao chép link</button>
+            <a class="button" href={`/api/export/${encodeURIComponent(topic.short_id)}?format=md`} download>Xuất Markdown</a>
+            <a class="button" href={`/api/export/${encodeURIComponent(topic.short_id)}?format=csv`} download>Xuất CSV</a>
+            <a class="button" href={`/api/export/${encodeURIComponent(topic.short_id)}?format=json`} download>Xuất JSON</a>
           </div>
         </header>
 

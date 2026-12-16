@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-import logging
 
 from trend_processor.preprocessing.cleaning import (
     EXCLUDING_FLAGS,
@@ -21,7 +21,6 @@ from trend_processor.preprocessing.compose import (
 )
 from trend_processor.preprocessing.identity import document_id
 from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version
-
 
 logger = logging.getLogger(__name__)
 # Maximum forward clock skew tolerated on `published_at` before clamping to `collected_at` (plan v0.9.14 Phase 2).

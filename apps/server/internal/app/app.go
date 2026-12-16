@@ -92,12 +92,14 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build pipeline module: %w", err))
 	}
+	pipelineModule.SetBacktestEnabled(cfg.BacktestEnabled)
 
 	analyticsHandler, err := analytics.NewModule(mongoClient.Database(), logger, cfg.Mode == config.ModeDev)
 	if err != nil {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build analytics module: %w", err))
 	}
+	analyticsHandler.SetBacktestEnabled(cfg.BacktestEnabled)
 
 	analyticsHandler.ConfigureCache(cache, hub)
 	pipelineModule.SetAPICache(cache)
@@ -141,7 +143,11 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 	// Every dashboard route sits behind the access check (plan v0.8 3.15, ADR-0030); sign-in routes do not.
 	api := router.Group("/api/v1/admin", authModule.Middleware())
 	authModule.RegisterRoutes(router.Group("/api/v1/auth"), api.Group("/system/access"))
-	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{Mode: string(cfg.Mode), Version: cfg.Version})
+	httpserver.RegisterSystemRoutes(api.Group("/system"), httpserver.SystemInfo{
+		Mode:            string(cfg.Mode),
+		BacktestEnabled: cfg.BacktestEnabled,
+		Version:         cfg.Version,
+	})
 	// Change notices for dashboards (v0.6 round 2, ADR-0022); the heartbeat keeps proxies from closing idle streams.
 	api.GET("/events", hub.Handler(eventHeartbeat))
 	overviewRepository, err := overview.NewRepository(mongoClient.Database())

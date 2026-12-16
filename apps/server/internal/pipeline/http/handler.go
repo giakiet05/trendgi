@@ -43,9 +43,10 @@ type Service interface {
 
 // Handler serves `/api/v1/admin/pipeline`.
 type Handler struct {
-	service Service
-	logger  *slog.Logger
-	devMode bool
+	service         Service
+	logger          *slog.Logger
+	devMode         bool
+	backtestEnabled bool
 }
 
 // NewHandler rejects missing dependencies without performing I/O.
@@ -56,9 +57,19 @@ func NewHandler(service Service, logger *slog.Logger) (*Handler, error) {
 	return &Handler{service: service, logger: logger}, nil
 }
 
-// WithDevMode enables the development-only endpoints (backtest series, ADR-0020) and returns the handler.
+// WithDevMode enables the development-only endpoints (`/dev/*`, ADR-0020) and returns the handler.
+// When enabled, backtest series are also enabled unless overridden by WithBacktestEnabled.
 func (h *Handler) WithDevMode(devMode bool) *Handler {
 	h.devMode = devMode
+	if devMode {
+		h.backtestEnabled = true
+	}
+	return h
+}
+
+// WithBacktestEnabled controls whether admin `/backtests` endpoints are enabled independently of dev mode.
+func (h *Handler) WithBacktestEnabled(enabled bool) *Handler {
+	h.backtestEnabled = enabled
 	return h
 }
 
@@ -83,7 +94,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	group.GET("/offset-resets", h.ListOffsetResets)
 	group.POST("/offset-resets/preview", h.PreviewOffsetReset)
 	group.POST("/offset-resets", h.CreateOffsetReset)
-	backtests := group.Group("/backtests", httpserver.DevOnly(h.devMode))
+	backtests := group.Group("/backtests", httpserver.DevOnly(h.backtestEnabled))
 	backtests.GET("", h.ListBacktests)
 	backtests.POST("", h.CreateBacktest)
 	backtests.GET("/:series_id", h.GetBacktest)

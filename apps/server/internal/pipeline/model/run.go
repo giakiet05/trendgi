@@ -387,6 +387,7 @@ type LifecycleParameters struct {
 	MinFallingHours     int64   `bson:"min_falling_hours,omitempty" json:"min_falling_hours"`
 	WaveCooldownHours   int64   `bson:"wave_cooldown_hours,omitempty" json:"wave_cooldown_hours"`
 	WaveMinPeakFraction float64 `bson:"wave_min_peak_fraction,omitempty" json:"wave_min_peak_fraction"`
+	MaxWaves            int64   `bson:"max_waves,omitempty" json:"max_waves"`
 }
 
 // DetectionParameters are the trend detection parameters (seasonal baseline and Poisson z-score).

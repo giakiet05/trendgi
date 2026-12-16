@@ -93,6 +93,11 @@ export async function fetchPublicationTopics(view: PublicationView, namespace?: 
   return (await request<PublicationRow[]>(`${base}/topics?view=${view}${nsQuery(namespace, '&')}`, { signal })).data;
 }
 
+/** Build the authenticated download URL for exporting publication topics in CSV or JSON format. */
+export function publicationExportUrl(view: PublicationView | 'all', format: 'csv' | 'json', namespace?: string | null): string {
+  return `${base}/export/topics?view=${encodeURIComponent(view)}&format=${format}${nsQuery(namespace, '&')}`;
+}
+
 /** Read one topic's publication row. */
 export async function fetchPublicationTopic(topicId: string, namespace?: string | null, signal?: AbortSignal): Promise<PublicationRow> {
   return (await request<PublicationRow>(`${base}/topics/${encodeURIComponent(topicId)}${nsQuery(namespace)}`, { signal })).data;

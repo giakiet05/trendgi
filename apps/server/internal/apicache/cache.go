@@ -24,6 +24,8 @@ type Store interface {
 	Close() error
 }
 
+const warnThrottleWindow = 60 * time.Second
+
 // Manager owns shared loaders, their lifetime, concurrency and local outage bypass.
 type Manager struct {
 	store           Store
@@ -33,7 +35,21 @@ type Manager struct {
 	flights         singleflight.Group
 	slots           chan struct{}
 	bypass          atomic.Int64
+	lastWarn        atomic.Int64
 	localGeneration atomic.Uint64
+}
+
+// warnThrottled emits a cache warning with the underlying error at most once per warnThrottleWindow.
+func (m *Manager) warnThrottled(msg, operation string, err error) {
+	now := time.Now().UnixNano()
+	prev := m.lastWarn.Load()
+	if prev > 0 && now-prev < warnThrottleWindow.Nanoseconds() {
+		return
+	}
+	if !m.lastWarn.CompareAndSwap(prev, now) {
+		return
+	}
+	m.logger.Warn(msg, "operation", operation, "error", err)
 }
 
 // New creates a cache manager; nil store retains bounded loading with cache disabled.
@@ -61,7 +77,7 @@ func (m *Manager) Invalidate() {
 	defer cancel()
 	if err := m.store.Invalidate(ctx); err != nil {
 		m.bypass.Store(time.Now().Add(60 * time.Second).UnixNano())
-		m.logger.Warn("API cache invalidation failed; bypassing cache", "operation", "invalidate")
+		m.warnThrottled("API cache invalidation failed; bypassing cache", "invalidate", err)
 	}
 }
 
@@ -82,7 +98,7 @@ func (m *Manager) Load(ctx context.Context, key string, ttl time.Duration, loade
 		generation, err = m.store.Generation(op)
 		cancel()
 		if err != nil {
-			m.logger.Warn("API cache unavailable", "operation", "generation")
+			m.warnThrottled("API cache unavailable", "generation", err)
 		}
 	}
 	sum := sha256.Sum256([]byte(key))
@@ -121,7 +137,7 @@ func (m *Manager) Load(ctx context.Context, key string, ttl time.Duration, loade
 			err = m.store.Put(op, cacheKey, generation, data, expiry)
 			stop()
 			if err != nil {
-				m.logger.Warn("API cache fill failed", "operation", "fill")
+				m.warnThrottled("API cache fill failed", "fill", err)
 			}
 		}
 		m.logger.Debug("API cache loaded", "key_hash", hex.EncodeToString(sum[:8]), "bytes", len(data), "duration_ms", time.Since(started).Milliseconds())

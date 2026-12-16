@@ -39,8 +39,10 @@ LLM_MAX_RETRIES = 6
 # `new_events`, each dated, so the trend page shows one merged development timeline instead of rewritten lists.
 # v9: Vietnamese journalistic instructions; forbid meta-reporting ("Các bài đăng cho biết...", "Một video trên YouTube...").
 # v10: add `major` boolean on StoryEvent so Responses API flags pivotal daily events for UI highlighting.
-PROMPT_VERSION = "trend-analysis-v10"
-SCHEMA_VERSION = 4
+# v11 (plan v0.9.18): add `selected_evidence` (`post_index`, `display_title`) so the LLM curates up to 5 on-topic
+# representative posts (preferring 1 per platform) and supplies Vietnamese titles for titleless social posts.
+PROMPT_VERSION = "trend-analysis-v11"
+SCHEMA_VERSION = 5
 ON_STORY_LEVELS = ("ON_STORY", "DRIFTED", "ABSORBED")
 OFF_STORY_LEVELS = frozenset({"DRIFTED", "ABSORBED"})
 # Minimum combined P(DRIFTED) + P(ABSORBED) to classify a trend analysis as off-story; below this, stay ON_STORY.
@@ -68,6 +70,8 @@ STORY_EVENTS_SHOWN = 40
 MAX_ENTITIES = 10
 MAX_GUIDANCE_ACTIONS = 4
 MAX_RECOMMENDATIONS = 8
+MAX_SELECTED_EVIDENCE = 5
+EVIDENCE_TITLE_MAX_CHARS = 160
 
 TREND_QUESTIONS = [
     {
@@ -179,6 +183,12 @@ TREND_INSTRUCTIONS = (
     "- `social_management_actions`: 2 đến 4 hành động cụ thể cho đội ngũ quản lý dư luận (kiểm chứng tin đồn, cảnh báo an toàn "
     "công cộng, điểm cần phản hồi chính sách/khách hàng hoặc theo dõi điểm nóng cụ thể — không viết câu chung chung như "
     "'tiếp tục theo dõi diễn biến').\n"
+    "- `selected_evidence`: chọn 0 đến 5 bài tiêu biểu nhất, BÁM SÁT 100% câu chuyện xu hướng từ danh sách `Evidence posts` "
+    "(tham chiếu bằng số thứ tự `post_index` tương ứng `[1]`, `[2]`...). Ưu tiên chọn tối đa 1 bài đại diện cho mỗi nền tảng "
+    "(news, youtube, tiktok, facebook, threads) nếu nền tảng đó có bài liên quan chất lượng; TUYỆT ĐỐI KHÔNG chọn bài lạc đề, "
+    "clickbait hoặc spam chỉ để cho đủ 5 bài. Với mỗi bài đã chọn, viết `display_title` là tiêu đề tiếng Việt ngắn gọn, trực diện "
+    "(8 đến 22 từ, không hashtag, không ngoặc kép) phản ánh đúng nội dung bài đó (đặc biệt để gắn tiêu đề rõ ràng cho bài "
+    "Facebook, TikTok, Threads vốn không có tiêu đề gốc).\n"
     "QUY TẮC VĂN PHONG BẮT BUỘC:\n"
     "- Kể thẳng sự kiện theo góc nhìn biên tập viên tin tức; TUYỆT ĐỐI KHÔNG dùng văn phong báo cáo dữ liệu như "
     "'Các bài đăng cho biết...', 'Một video trên YouTube cho biết...', 'Một bài đăng nêu...', 'Bài viết trên Facebook nhắc...', "
@@ -209,6 +219,15 @@ class StoryEvent(BaseModel):
     major: bool
 
 
+class SelectedEvidence(BaseModel):
+    """One evidence post curated for public display, referenced by its 1-based `[index]` in Evidence posts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    post_index: int
+    display_title: str
+
+
 # Pydantic sends this docstring to the model as the schema description, so it addresses the model.
 # Length and count limits are applied after parsing: strict schemas do not support length keywords.
 class TrendDescription(BaseModel):
@@ -225,15 +244,17 @@ class TrendDescription(BaseModel):
     marketing_actions: list[str]
     social_management_rationale: str
     social_management_actions: list[str]
+    selected_evidence: list[SelectedEvidence]
 
 
 @dataclass(frozen=True)
 class TrendEvidencePost:
-    """One evidence post attached to a trend, carrying time and platform for chronological context."""
+    """One evidence post attached to a trend, carrying time, platform and optional document ID."""
 
     published_at: datetime | None
     source: str
     text: str
+    document_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -310,6 +331,8 @@ class TrendAnalyzerResult:
     social_management_actions: tuple[str, ...] = ()
     # Developments not yet recorded on the trend, as `{"date": "YYYY-MM-DD" | None, "text": ...}` (plan v0.9.1 3.18).
     new_events: tuple[dict, ...] = ()
+    # Curated representative posts for public display: `{"document_id": ..., "source": ..., "display_title": ...}` (plan v0.9.18).
+    selected_evidence: tuple[dict, ...] = ()
 
 
 class TrendAnalyzer(Protocol):
@@ -375,7 +398,7 @@ def resolve_on_story(judgement: Judgement | None, *, drift_min: float = ON_STORY
 def trend_identity_of(settings: LLMSettings) -> AnalyzerIdentity:
     """Build the trend analyzer identity from LLM settings without contacting the provider."""
 
-    return AnalyzerIdentity(settings.provider, settings.model, settings.reasoning_effort,
+    return AnalyzerIdentity(settings.effective_provider, settings.effective_model, settings.reasoning_effort,
                             prompt_version=PROMPT_VERSION, schema_version=SCHEMA_VERSION)
 
 
@@ -479,6 +502,46 @@ def clean_items(items: Sequence[str], *, limit: int, max_chars: int) -> tuple[st
     return tuple(cleaned)
 
 
+def clean_selected_evidence(
+    items: Sequence[object],
+    posts: Sequence[TrendEvidencePost],
+    *,
+    limit: int = MAX_SELECTED_EVIDENCE,
+    max_chars: int = EVIDENCE_TITLE_MAX_CHARS,
+) -> tuple[dict, ...]:
+    """Resolve 1-based `post_index` selections to document IDs, deduplicating and capping at `limit` (plan v0.9.18).
+
+    Out-of-range indices, posts without a `document_id`, and empty titles are dropped safely.
+
+    Args:
+        items: Parsed `SelectedEvidence` entries with `post_index` and `display_title`.
+        posts: Exact chronological `TrendEvidencePost` sequence sent to the model.
+        limit: Maximum curated posts kept.
+        max_chars: Maximum characters per `display_title`.
+
+    Returns:
+        Tuple of `{"document_id": str, "source": str, "display_title": str}` dicts.
+    """
+
+    cleaned: list[dict] = []
+    seen_ids: set[str] = set()
+    for item in items:
+        idx = getattr(item, "post_index", None)
+        if not isinstance(idx, int) or idx < 1 or idx > len(posts):
+            continue
+        post = posts[idx - 1]
+        if not post.document_id or post.document_id in seen_ids:
+            continue
+        title = clip_text(str(getattr(item, "display_title", "") or ""), max_chars)
+        if not title:
+            continue
+        seen_ids.add(post.document_id)
+        cleaned.append({"document_id": post.document_id, "source": post.source, "display_title": title})
+        if len(cleaned) >= limit:
+            break
+    return tuple(cleaned)
+
+
 class OpenAITrendAnalyzer:
     """Trend analyzer backed by the OpenAI Decisions and Responses APIs."""
 
@@ -510,7 +573,7 @@ class OpenAITrendAnalyzer:
         client = self._get_client()
         evidence = render_trend_evidence(trend)
         questions = [*TREND_QUESTIONS, ON_STORY_QUESTION] if trend.identity else TREND_QUESTIONS
-        decision = client.decisions.create(model=self._settings.model, input=evidence, questions=questions)
+        decision = client.decisions.create(model=self._settings.resolved_decision_model, input=evidence, questions=questions)
         answers = {answer.name: answer for answer in decision.answers}
         marketing_j = judgement_from(answers.get("marketing_stance"))
         social_j = judgement_from(answers.get("social_management_stance"))
@@ -524,18 +587,22 @@ class OpenAITrendAnalyzer:
         if stance_parts:
             briefing_input = f"{evidence}\nScored audience stances: {'; '.join(stance_parts)}"
         # Sampling parameters are rejected unless the effort is `none`, so temperature is never sent.
-        response = client.responses.parse(
-            model=self._settings.model,
-            instructions=TREND_INSTRUCTIONS,
-            input=briefing_input,
-            text_format=TrendDescription,
-            reasoning={"effort": self._settings.reasoning_effort},
-            max_output_tokens=self._settings.max_output_tokens,
-            store=False,
-        )
+        parse_kwargs = {
+            "model": self._settings.resolved_response_model,
+            "instructions": TREND_INSTRUCTIONS,
+            "input": briefing_input,
+            "text_format": TrendDescription,
+            "reasoning": {"effort": self._settings.reasoning_effort},
+            "max_output_tokens": self._settings.max_output_tokens,
+            "store": False,
+        }
+        if self._settings.service_tier and self._settings.response_provider == "openai":
+            parse_kwargs["service_tier"] = self._settings.service_tier
+        response = client.responses.parse(**parse_kwargs)
         (status, development, summary, key_events, entities, m_rat, m_act, s_rat, s_act, reason) = self._briefing(response)
         parsed = response.output_parsed if status == "OK" else None
         new_events = clean_new_events(parsed.new_events) if parsed is not None else ()
+        selected_evidence = clean_selected_evidence(getattr(parsed, "selected_evidence", ()), trend.posts) if parsed is not None else ()
         # Keep flat `recommendations` populated for backwards compatibility with older consumers.
         recommendations = clean_items(
             [*(f"[Marketing] {item}" for item in m_act), *(f"[Quản lý xã hội] {item}" for item in s_act)],
@@ -561,6 +628,7 @@ class OpenAITrendAnalyzer:
             social_management_rationale=s_rat,
             social_management_actions=s_act,
             new_events=new_events,
+            selected_evidence=selected_evidence,
         )
 
     @staticmethod
@@ -595,20 +663,19 @@ class OpenAITrendAnalyzer:
         return "OK", development, summary, key_events, entities, m_rat, m_act, s_rat, s_act, None
 
     def _get_client(self) -> object:
-        """Create the OpenAI client on first use (the SDK reads `OPENAI_API_KEY` itself)."""
+        """Create the configured Decisions + Responses client on first use."""
 
         if self._client is None:
-            from openai import OpenAI
+            from trend_processor.processing.llm_clients import build_llm_client
 
-            # A dropped connection must not fail the whole step: the SDK retries with backoff (default only 2).
-            self._client = OpenAI(timeout=float(self._settings.timeout_seconds), max_retries=LLM_MAX_RETRIES)
+            self._client = build_llm_client(self._settings, max_retries=LLM_MAX_RETRIES)
         return self._client
 
 
 def build_trend_analyzer(settings: LLMSettings) -> TrendAnalyzer:
     """Choose the trend analyzer for the configured LLM provider."""
 
-    if settings.provider == "openai":
+    if settings.provider in ("openai", "split"):
         return OpenAITrendAnalyzer(settings)
     raise ValueError(f"unknown LLM provider {settings.provider}")
 

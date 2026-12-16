@@ -181,8 +181,8 @@ func (h *Handler) Insights(c *gin.Context) {
 		httpserver.WriteError(c, 400, httpserver.ErrorCodeValidationFailed, err.Error(), nil)
 		return
 	}
-	if q.Namespace != "" && !h.devMode {
-		httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed in dev mode.", nil)
+	if q.Namespace != "" && !h.canReadNamespace(c) {
+		httpserver.WriteError(c, 403, httpserver.ErrorCodeDevModeRequired, "Backtest series can only be viewed when backtests are enabled for signed-in users.", nil)
 		return
 	}
 	if h.reads == nil {

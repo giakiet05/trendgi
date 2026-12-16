@@ -194,6 +194,16 @@ def _parser() -> argparse.ArgumentParser:
                          help="Backtest series: first evaluation time (ISO with zone); replaces the base run's time.")
     lab_run.add_argument("--to", dest="series_to", type=datetime.fromisoformat, help="Backtest series: last evaluation time.")
     lab_run.add_argument("--step-hours", type=int, default=6, help="Backtest series: hours between evaluation times.")
+    promote = commands.add_parser("promote-namespace", help="Promote a validated backtest namespace to live (plan v0.9.18).")
+    promote.add_argument("--namespace", required=True, help="Backtest namespace to promote to live (namespace: None).")
+    promote.add_argument("--archive", default=None, help="Archive namespace for current live data; default: archive-<UTC>.")
+    promote.add_argument("--confirm-database", required=True, help="Must match PROCESSOR_MONGODB_DATABASE.")
+    promote.add_argument("--dry-run", action="store_true", help="Report document counts without modifying MongoDB.")
+    rollback = commands.add_parser("rollback-namespace", help="Restore an archived namespace back to live (plan v0.9.18).")
+    rollback.add_argument("--archive", required=True, help="Archive namespace to restore as live.")
+    rollback.add_argument("--displaced", default=None, help="Namespace to move current live data into; default: rollback-<UTC>.")
+    rollback.add_argument("--confirm-database", required=True, help="Must match PROCESSOR_MONGODB_DATABASE.")
+    rollback.add_argument("--dry-run", action="store_true", help="Report document counts without modifying MongoDB.")
     return parser
 
 
@@ -252,6 +262,8 @@ def main(argv: list[str] | None = None) -> int:
         return _embedding_admin(args)
     if args.command == "backfill-proposal-namespace":
         return _backfill_proposal_namespace(args)
+    if args.command in ("promote-namespace", "rollback-namespace"):
+        return _promote_admin(args)
     return _serve()
 
 
@@ -303,6 +315,45 @@ def _embedding_admin(args: argparse.Namespace) -> int:
         return EXIT_FAILED
     _print({"command": args.command, "database": settings.mongo.database, "dry_run": args.dry_run,
             "profile": getattr(args, "profile", None), "result": result})
+    return EXIT_OK
+
+
+def _promote_admin(args: argparse.Namespace) -> int:
+    """Promote a validated backtest namespace to live or roll back an archive namespace (plan v0.9.18).
+
+    Args:
+        args: Parsed `promote-namespace` or `rollback-namespace` arguments.
+
+    Returns:
+        0 success, 1 MongoDB or active-run failure, 2 invalid input or unconfirmed database.
+    """
+
+    from trend_processor.config import Settings
+    from trend_processor.promote import promote_namespace, rollback_namespace
+    from trend_processor.storage.mongo import connect
+
+    try:
+        settings = Settings.from_env()
+        if args.confirm_database != settings.mongo.database:
+            raise ValueError(f"--confirm-database {args.confirm_database!r} does not match the configured database "
+                             f"{settings.mongo.database!r}")
+    except ValueError as error:
+        logger.error("invalid promote command: %s", error)
+        return EXIT_INVALID
+    try:
+        with connect(settings.mongo) as client:
+            db = client[settings.mongo.database]
+            if args.command == "promote-namespace":
+                result = promote_namespace(db, args.namespace, archive_namespace=args.archive, dry_run=args.dry_run)
+            else:
+                result = rollback_namespace(db, args.archive, displaced_namespace=args.displaced, dry_run=args.dry_run)
+    except ValueError as error:
+        logger.error("invalid promote request: %s", error)
+        return EXIT_INVALID
+    except Exception:
+        logger.exception("promote command failed", extra={"command": args.command})
+        return EXIT_FAILED
+    _print({"command": args.command, "database": settings.mongo.database, "result": result})
     return EXIT_OK
 
 

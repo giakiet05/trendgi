@@ -26,7 +26,11 @@ from trend_processor.processing.detection import (
     detect_windows,
     window_totals,
 )
-from trend_processor.processing.dynamics import empty_trend_dynamics, engagement_summary, trend_dynamics
+from trend_processor.processing.dynamics import (
+    empty_trend_dynamics,
+    engagement_summary,
+    trend_dynamics,
+)
 from trend_processor.processing.lifecycle import (
     CLOSED_TREND_STATUSES,
     OPEN_TREND_STATUSES,
@@ -35,6 +39,7 @@ from trend_processor.processing.lifecycle import (
     effective_end_level,
     evaluate_topic,
     inactive_streak_after,
+    max_wave_peak_share,
     next_trend_state,
     next_trend_status,
     normalize_trend_status,
@@ -294,6 +299,29 @@ def container_fields(db: Database, topic_id: str, evaluated_at: datetime, detect
                                               min_streak=detection.container_min_streak)}
 
 
+def is_recent_general_container(
+    db: Database,
+    topic_id: str,
+    evaluated_at: datetime,
+    analyzed_at: datetime | None,
+    detection: DetectionParameters,
+) -> bool:
+    """Return whether a topic was recently a GENERAL container before or around the current analysis.
+
+    Checks both the window immediately before `evaluated_at` and before `analyzed_at` (handling
+    reused EVENT analyses that flipped out of a GENERAL container on an earlier run), plus whether
+    at least two of the last five prior analyses were GENERAL (plan v0.9.18).
+    """
+
+    if container_fields(db, topic_id, evaluated_at, detection).get("container_at_open"):
+        return True
+    if analyzed_at is not None and analyzed_at < evaluated_at:
+        if container_fields(db, topic_id, analyzed_at, detection).get("container_at_open"):
+            return True
+    recent = analyses_before(db, topic_id, evaluated_at, 5)
+    return sum(1 for row in recent if row.get("scope") == GENERAL_SCOPE) >= 2
+
+
 def general_streaks(db: Database, topic_ids: list[str], evaluated_at: datetime, limit: int) -> dict[str, int]:
     """Return how many of each topic's latest analyses up to T were GENERAL in a row, at most `limit`.
 
@@ -462,9 +490,29 @@ def episode_evidence(members: list[Member], *, episode_start: datetime, central:
     room = max(0, limit - context)
     chosen: list[str] = []
     used: Counter[str | None] = Counter()
+    # Reserve up to 2 top-ranked episode posts per source so LLM evidence curation sees every active platform (plan v0.9.18).
+    by_source: dict[str, list[Member]] = defaultdict(list)
+    for member in episode:
+        by_source[member.source].append(member)
+    for round_idx in range(2):
+        for src in sorted(by_source):
+            if len(chosen) >= room:
+                break
+            for member in by_source[src]:
+                if member.document_id in chosen:
+                    continue
+                if member.channel is not None and used[member.channel] >= per_channel:
+                    continue
+                used[member.channel] += 1
+                chosen.append(member.document_id)
+                break
+            if round_idx == 0 and len(chosen) >= room:
+                break
     for member in episode:
         if len(chosen) >= room:
             break
+        if member.document_id in chosen:
+            continue
         if member.channel is not None and used[member.channel] >= per_channel:
             continue
         used[member.channel] += 1
@@ -538,7 +586,8 @@ class EvaluateTrendsStep:
             names = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}},
                                                                 projection={"name": 1, "last_seen_at": 1, "representative_document_ids": 1,
                                                                             "sample_document_ids": 1, "analysis.flagged": 1, "analysis.scope": 1,
-                                                                            "analysis.name": 1, "analysis.summary": 1,
+                                                                            "analysis.coherence": 1, "analysis.analyzed_at": 1,
+                                                                            "analysis.name": 1, "analysis.summary": 1, "name_lock": 1,
                                                                             "hidden": 1, "category_override": 1, "trend_blocked_until": 1})}
             if params.analysis_mode == "none":
                 # A replay must not inherit LLM gates or descriptions from a previous full run.
@@ -598,6 +647,13 @@ class EvaluateTrendsStep:
                 counts[f"detections_{detection.decision.lower()}"] += 1
                 # Human decisions win: a hidden, NOISE or recently dismissed topic opens no trend (plan v0.4 section 3.7).
                 opens = detection.decision == TRUE and gate.may_open
+                analyzed_at_val = _aware(analysis.get("analyzed_at")) if isinstance(analysis.get("analyzed_at"), datetime) else None
+                if (opens and state_before is None and params.analysis_mode != "none"
+                        and analysis.get("coherence") in ("MIXED", "INCOHERENT")
+                        and is_recent_general_container(db, topic_id, evaluated_at, analyzed_at_val, params.detection)):
+                    # Block a MIXED/INCOHERENT former GENERAL container from hijacking a trend slot (plan v0.9.18).
+                    opens = False
+                    counts["topics_blocked_mixed_container"] += 1
                 if detection.decision == TRUE and not gate.may_open:
                     logger.info("detection held back by a manual decision", extra={"run_id": run_id, "step": "EVALUATE_TRENDS", "topic_id": topic_id,
                                                                                     "topic": names.get(topic_id, {}).get("name"), "suppressed": gate.suppressed})
@@ -606,15 +662,24 @@ class EvaluateTrendsStep:
                 streak = inactive_streak_after(state.inactive_streak if state else 0, signals)
                 lifecycle: LifecycleState | None = None
                 topic_share_24h: float | None = None
+                revive_blocked = False
                 if v2:
                     member_times = [_aware(member.published_at) for member in members.get(topic_id, [])]
                     share, pre_trend = lifecycle_shares(member_times, published, evaluated_at)
                     topic_share_24h = share
                     ended = ended_trends.get(topic_id) if state is None and topic_id in members and gate.may_open and not scope_blocked else None
                     if ended is not None and params.analysis_mode != "none" and ended.on_story in OFF_STORY_LEVELS:
-                        # Do not revive a trend whose last analysis already drifted off its locked story (plan v0.9 3.10).
+                        # Do not revive or immediately spawn a duplicate trend on a topic whose prior trend drifted
+                        # until the topic has been re-analyzed cleanly after the drift ended (plan v0.9.18).
+                        ended_at = ended.lifecycle.ended_at if ended.lifecycle else None
+                        analyzed_at = _aware(analysis.get("analyzed_at")) if isinstance(analysis.get("analyzed_at"), datetime) else None
+                        has_stale_lock = bool((names.get(topic_id) or {}).get("name_lock"))
+                        cooldown_elapsed = ended_at is None or (evaluated_at - ended_at >= timedelta(hours=24))
+                        reanalyzed_after = ended_at is None or (analyzed_at is not None and analyzed_at > ended_at)
                         counts["trends_revive_blocked_drifted"] += 1
                         ended = None
+                        if has_stale_lock or not (cooldown_elapsed and reanalyzed_after):
+                            revive_blocked = True
                     previous = state or ended
                     if previous is not None:
                         before = previous.lifecycle or _from_v1(previous, member_times, published, evaluated_at, share)
@@ -626,12 +691,13 @@ class EvaluateTrendsStep:
                                 **lifecycle.to_document(), "lifecycle_before": before.to_document(), "status_before": "ENDED",
                                 "inactive_streak_before": ended.inactive_streak, "last_run_id": run_id}}))
                             lifecycle = None
-                    elif opens:
+                    elif opens and not revive_blocked:
                         lifecycle, reasons = open_trend(evaluated_at, share, pre_trend), ["TREND_CREATED"]
                     status = lifecycle.status if lifecycle else None
                 else:
                     status, reasons = next_trend_status(state.status if state else None, evaluation, inactive_streak=streak,
                                                         params=params.lifecycle, opens=opens)
+                unlock_topic_name = False
                 if gate.suppressed and state is not None and status is not None and status != "ENDED":
                     # The topic was hidden or set to NOISE by a user while its trend was open.
                     status, reasons = "DISMISSED", ["MANUAL_HIDDEN"]
@@ -641,12 +707,14 @@ class EvaluateTrendsStep:
                     # The topic was re-analyzed as GENERAL while its trend was open (topic drift, plan v0.7 T3).
                     status, reasons = "ENDED", ["SCOPE_GENERAL" if scope_ends else "TOPIC_DRIFTED"]
                     counts["trends_ended_scope_general" if scope_ends else "trends_ended_topic_drifted"] += 1
+                    unlock_topic_name = True
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
                 elif story_drifted and state is not None and status in OPEN_TREND_STATUSES:
                     # The trend's evidence drifted off its locked story even if the topic stayed EVENT (plan v0.9 3.10).
                     status, reasons = "ENDED", ["STORY_DRIFTED"]
                     counts["trends_ended_story_drifted"] += 1
+                    unlock_topic_name = True
                     if lifecycle is not None:
                         lifecycle = replace(lifecycle, status="ENDED", ended_at=evaluated_at, dip_share=None)
                 elif state is not None and status in OPEN_TREND_STATUSES and topic_archived(names.get(topic_id), evaluated_at):
@@ -712,9 +780,10 @@ class EvaluateTrendsStep:
                                                                               central=central, medians=medians)
                     if lifecycle is not None:
                         prior = (state.lifecycle if state and state.lifecycle else None)
+                        historical_peak = max(lifecycle.peak_share, max_wave_peak_share(lifecycle))
                         trend_set |= {
                             **lifecycle.to_document(),
-                            "end_level": effective_end_level(lifecycle.pre_trend_share, lifecycle.peak_share, params.lifecycle),
+                            "end_level": effective_end_level(lifecycle.pre_trend_share, historical_peak, params.lifecycle),
                             "dip_threshold": params.lifecycle.dip_ratio * lifecycle.peak_share,
                             "lifecycle_before": prior.to_document() if prior else None,
                         }
@@ -737,18 +806,26 @@ class EvaluateTrendsStep:
                         "detection": detection.to_document(), "items": signals.items, "sources": signals.sources,
                         **score_fields, "window_score": _score_fields(signals)["score"],
                         "reasons": reasons + signals.reasons + score_reasons, "wave": lifecycle.wave if lifecycle else None,
-                        "share_24h": lifecycle.share if lifecycle else None, "written_at": now}, upsert=True))
+                        "share_24h": lifecycle.share if lifecycle else None,
+                        "smoothed_share_24h": lifecycle.smoothed_share if lifecycle else None,
+                        "written_at": now}, upsert=True))
                 topic_ops.append(ReplaceOne({"_id": observation_id(run_id, topic_id)}, {
                     "topic_id": topic_id, "run_id": run_id, "observed_at": evaluated_at, "status": evaluation.status,
                     "conditions": evaluation.conditions, "reasons": evaluation.reasons, **_signals_fields(signals),
                     "share_24h": topic_share_24h,
                     "coverage_start": coverage_start, "trend_id": trend_id, "detection": detection.to_document(),
                     "evaluation": {"bertrend": baseline.get(topic_id)}, "written_at": now}, upsert=True))
-                topic_updates.append(UpdateOne({"_id": topic_id}, {"$set": {
+                topic_set = {
                     "last_evaluated_at": evaluated_at,
                     "last_status": evaluation.status,
                     "engagement": engagement_summary(members.get(topic_id, [])),
-                }}))
+                }
+                topic_update_doc: dict = {"$set": topic_set}
+                if unlock_topic_name:
+                    # Clear the stale name lock and trigger fresh topic analysis after drift ends the trend (plan v0.9.18).
+                    topic_set["reanalyze_requested_at"] = now
+                    topic_update_doc["$unset"] = {"name_lock": ""}
+                topic_updates.append(UpdateOne({"_id": topic_id}, topic_update_doc))
             context.checkpoint()
             for collection, operations in ((TOPIC_OBSERVATIONS, topic_ops), (TRENDS, trend_ops),
                                            (TREND_OBSERVATIONS, trend_observation_ops), (TOPICS, topic_updates)):

@@ -173,6 +173,8 @@ class LifecycleParameters(Closed):
     min_falling_hours: int = Field(default=0, ge=0, strict=True)
     wave_cooldown_hours: int = Field(default=0, ge=0, strict=True)
     wave_min_peak_fraction: float = Field(default=0.0, ge=0, lt=1)
+    # Maximum number of waves a single trend may open before further revivals are blocked (0 = unlimited, plan v0.9.18).
+    max_waves: int = Field(default=0, ge=0, strict=True)
 
 
 class DetectionParameters(Closed):

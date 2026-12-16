@@ -1,12 +1,14 @@
 package apicache
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -209,5 +211,30 @@ func TestOutageInvalidationSeparatesOldFlight(t *testing.T) {
 	value, err := Read(ctx, m, "outage-mutation", time.Second, func(context.Context) (string, error) { return "new", nil })
 	if err != nil || value != "new" {
 		t.Fatalf("post-commit read joined an obsolete flight during outage: %q %v", value, err)
+	}
+}
+
+// TestWarnThrottledIncludesError verifies outage warnings include the underlying error and are rate-limited.
+func TestWarnThrottledIncludesError(t *testing.T) {
+	store, err := Open("redis://127.0.0.1:1/0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	m := New(store, slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() {
+		if err := m.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	for range 3 {
+		m.Invalidate()
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("expected 1 throttled warning line, got %d: %s", len(lines), buf.String())
+	}
+	if !strings.Contains(lines[0], "error=") {
+		t.Fatalf("warning line missing error attribute: %s", lines[0])
 	}
 }

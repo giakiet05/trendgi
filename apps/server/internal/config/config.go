@@ -12,6 +12,7 @@ import (
 const (
 	envAppEnvironment     = "APP_ENV"
 	envAppMode            = "APP_MODE"
+	envBacktestEnabled    = "BACKTEST_ENABLED"
 	envAppVersion         = "APP_VERSION"
 	envHTTPPort           = "HTTP_PORT"
 	envReadHeaderTimeout  = "HTTP_READ_HEADER_TIMEOUT"
@@ -60,6 +61,8 @@ const (
 type Config struct {
 	Environment Environment
 	Mode        Mode
+	// BacktestEnabled allows admin backtest series and authenticated admin namespace previews independently of APP_MODE.
+	BacktestEnabled bool
 	// Version is the release tag the deployment runs (APP_VERSION, set from Coolify's TAG); "dev" when unset.
 	// RedisURL configures optional reconstructible API caching; empty disables Redis.
 	RedisURL   string
@@ -109,6 +112,11 @@ func load(lookup lookupFunc) (Config, error) {
 	}
 
 	mode, err := parseMode(valueOrDefault(lookup, envAppMode, string(ModeProduction)))
+	if err != nil {
+		return Config{}, err
+	}
+
+	backtestEnabled, err := parseOptionalBool(lookup, envBacktestEnabled, mode == ModeDev)
 	if err != nil {
 		return Config{}, err
 	}
@@ -197,9 +205,10 @@ func load(lookup lookupFunc) (Config, error) {
 		Scrapers:    scrapers,
 		Processor:   processor,
 		Processing:  processing,
-		Environment: environment,
-		Mode:        mode,
-		Version:     valueOrDefault(lookup, envAppVersion, defaultAppVersion),
+		Environment:     environment,
+		Mode:            mode,
+		BacktestEnabled: backtestEnabled,
+		Version:         valueOrDefault(lookup, envAppVersion, defaultAppVersion),
 		RedisURL:    valueOrDefault(lookup, "API_CACHE_REDIS_URL", ""),
 		HTTP: HTTPConfig{
 			Port:              port,
@@ -293,4 +302,17 @@ func parseMode(value string) (Mode, error) {
 	default:
 		return "", fmt.Errorf("%s must be dev or production: %q", envAppMode, value)
 	}
+}
+
+// parseOptionalBool parses an optional boolean environment variable, returning fallback when unset or blank.
+func parseOptionalBool(lookup lookupFunc, key string, fallback bool) (bool, error) {
+	raw, exists := lookup(key)
+	if !exists || strings.TrimSpace(raw) == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.ParseBool(strings.TrimSpace(raw))
+	if err != nil {
+		return false, fmt.Errorf("%s must be a boolean: %q", key, raw)
+	}
+	return parsed, nil
 }

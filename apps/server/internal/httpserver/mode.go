@@ -30,6 +30,8 @@ func DevOnly(devMode bool) gin.HandlerFunc {
 type SystemInfo struct {
 	// Mode is the system mode, "dev" or "production".
 	Mode string `json:"mode"`
+	// BacktestEnabled reports whether admin backtest series and namespace previews are enabled.
+	BacktestEnabled bool `json:"backtest_enabled"`
 	// Version is the release tag the server runs, such as "v0.8.0"; "main" or "dev" outside a tagged release.
 	Version string `json:"version"`
 }

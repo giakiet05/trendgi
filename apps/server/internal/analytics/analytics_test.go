@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/giakiet05/thesis/apps/server/internal/auth"
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -128,18 +129,32 @@ func TestSnapshotHandler(t *testing.T) {
 		t.Fatalf("handler: %v", err)
 	}
 	for _, tc := range []struct {
-		devMode bool
-		status  int
-	}{{false, http.StatusForbidden}, {true, http.StatusOK}} {
+		devMode         bool
+		backtestEnabled bool
+		signedIn        bool
+		status          int
+	}{
+		{false, false, false, http.StatusForbidden},
+		{false, true, false, http.StatusForbidden},
+		{false, true, true, http.StatusOK},
+		{true, false, false, http.StatusOK},
+	} {
 		handler.devMode = tc.devMode
+		handler.SetBacktestEnabled(tc.backtestEnabled)
 		router := gin.New()
+		if tc.signedIn {
+			router.Use(func(c *gin.Context) {
+				c.Set("auth.principal", &auth.Principal{Email: "admin@example.com", Role: auth.RoleAdmin, Kind: auth.KindUser})
+				c.Next()
+			})
+		}
 		if err := handler.RegisterRoutes(router.Group("/api/v1/admin/analytics")); err != nil {
 			t.Fatalf("routes: %v", err)
 		}
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/admin/analytics/snapshot?namespace=series-a", nil))
 		if recorder.Code != tc.status {
-			t.Fatalf("dev mode %v: expected %d, got %d", tc.devMode, tc.status, recorder.Code)
+			t.Fatalf("case %+v: expected %d, got %d", tc, tc.status, recorder.Code)
 		}
 	}
 }

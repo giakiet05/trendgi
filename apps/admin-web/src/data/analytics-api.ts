@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { usePreferences, useDemo } from '../app/context';
 import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
-import { useDevMode } from './system-api';
+import { useBacktestEnabled } from './system-api';
 import { updateDemo } from './demo-store';
 import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCategory, TopicCategoryOverride, TopicDomain, TopicDomainOverride, Trend, TrendAnalysisRecord, TrendLabelValue } from './contracts';
 
@@ -19,10 +19,10 @@ export async function fetchAnalytics(signal?: AbortSignal, namespace?: string | 
   return (await request<AnalyticsData>(`/api/v1/admin/analytics/snapshot${query}`, { signal })).data;
 }
 
-/** The namespace the user pages read: the selected backtest series in dev mode, else null (live data). */
+/** The namespace the user pages read: the selected backtest series when backtests are enabled, else null (live data). */
 export function useActiveNamespace(): string | null {
-  const dev = useDevMode(), namespace = useAnalyticsNamespace();
-  return dev ? namespace : null;
+  const backtest = useBacktestEnabled(), namespace = useAnalyticsNamespace();
+  return backtest ? namespace : null;
 }
 
 /**
@@ -124,6 +124,32 @@ export function useUpdateTopicDomain() {
 
 /** Link that downloads every trend label as CSV (live mode only). */
 export const trendLabelsCsvUrl = '/api/v1/admin/analytics/trend-labels.csv';
+
+const analyticsExportFilterKeys = ['q', 'source', 'status', 'sort', 'tab', 'activity', 'domain', 'risk', 'sentiment', 'label', 'from', 'to'] as const;
+
+/**
+ * Build the download URL for exporting filtered admin topics or trends as CSV or JSON.
+ *
+ * @param collection Analytics collection (`topics` or `trends`).
+ * @param params Current URL filter parameters.
+ * @param format Export format (`csv` or `json`).
+ * @param namespace Optional active backtest namespace in dev mode.
+ * @returns Relative download URL.
+ */
+export function analyticsExportUrl(
+  collection: 'topics' | 'trends',
+  params: URLSearchParams,
+  format: 'csv' | 'json',
+  namespace?: string | null,
+): string {
+  const query = new URLSearchParams({ format });
+  for (const key of analyticsExportFilterKeys) {
+    const val = params.get(key)?.trim();
+    if (val) query.set(key, val);
+  }
+  if (namespace) query.set('namespace', namespace);
+  return `/api/v1/admin/analytics/${collection}/export?${query.toString()}`;
+}
 
 /**
  * One manual action on a topic or trend: the backend request to send in live mode, and the same change applied locally

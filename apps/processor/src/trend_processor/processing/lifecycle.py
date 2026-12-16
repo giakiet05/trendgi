@@ -285,6 +285,22 @@ class LifecycleState:
                    _aware(row["falling_since"]) if row.get("falling_since") else None)
 
 
+def max_wave_peak_share(state: LifecycleState) -> float:
+    """Return the highest 24-hour share reached across all waves of the trend (plan v0.9.18).
+
+    Anchoring wave revival and end-level thresholds to the historical maximum prevents ratcheting decay
+    where successive weaker waves lower `peak_share` and `end_level` indefinitely.
+
+    Args:
+        state: Current v2 lifecycle state.
+
+    Returns:
+        Maximum `peak_share` across `state.waves` and `state.peak_share`.
+    """
+
+    return max((wave.peak_share for wave in state.waves), default=state.peak_share) if state.waves else state.peak_share
+
+
 def effective_end_level(pre_trend_share: float, peak_share: float, params: LifecycleParameters) -> float:
     """Compute the 24-hour share threshold below which a falling trend counts toward ending.
 
@@ -368,7 +384,8 @@ def next_trend_state(state: LifecycleState, share: float, evaluated_at: datetime
 
     status = normalize_trend_status(state.status)
     eff, smoothed = _smooth_share(state, share, params)
-    end_level = effective_end_level(state.pre_trend_share, state.peak_share, params)
+    historical_peak = max(state.peak_share, max_wave_peak_share(state))
+    end_level = effective_end_level(state.pre_trend_share, historical_peak, params)
     dip_threshold = params.dip_ratio * state.peak_share
     if status == "CANDIDATE":
         if eff > (state.smoothed_share if state.smoothed_share is not None else state.share):
@@ -413,8 +430,9 @@ def next_trend_state(state: LifecycleState, share: float, evaluated_at: datetime
                                             and evaluated_at - state.ended_at <= timedelta(days=params.revive_days))
         last_peak_at = state.waves[-1].peak_at if state.waves else state.candidate_since
         cooldown_ok = params.wave_cooldown_hours == 0 or (evaluated_at - last_peak_at >= timedelta(hours=params.wave_cooldown_hours))
-        peak_frac_ok = params.wave_min_peak_fraction <= 0.0 or eff >= params.wave_min_peak_fraction * state.peak_share
-        if revivable and cooldown_ok and peak_frac_ok and eff >= end_level and (
+        peak_frac_ok = params.wave_min_peak_fraction <= 0.0 or eff >= params.wave_min_peak_fraction * historical_peak
+        waves_ok = params.max_waves == 0 or state.wave < params.max_waves
+        if revivable and cooldown_ok and peak_frac_ok and waves_ok and eff >= end_level and (
             eff >= params.rise_ratio * dip or (status == "ENDED" and opens)
         ):
             wave = state.wave + 1

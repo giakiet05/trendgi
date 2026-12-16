@@ -225,6 +225,49 @@ class AntiGreedyAndWaveHysteresisTests(unittest.TestCase):
         self.assertAlmostEqual(s.smoothed_share, 0.165)
         self.assertEqual(LifecycleState.from_document(s.to_document()), s)
 
+    def test_historical_peak_prevents_ratcheting_decay(self) -> None:
+        """Weaker waves cannot ratchet down peak_share or end_level to keep a fading trend alive (plan v0.9.18)."""
+
+        params = self._params(
+            wave_cooldown_hours=24,
+            wave_min_peak_fraction=0.35,
+            end_factor=1.25,
+            end_peak_fraction=0.08,
+            end_confirm_runs=2,
+            min_falling_hours=12,
+        )
+        s = open_trend(T0, 0.01, 0.0005)
+        s, _ = next_trend_state(s, 0.04, at(6), params)     # Wave 1 peak = 0.04
+        s, _ = next_trend_state(s, 0.01, at(12), params)    # FALLING, dip = 0.01
+        # Legitimate Wave 2 at 36h (>= 0.35 * 0.04 = 0.014, >= 1.5 * 0.01):
+        s, r2 = next_trend_state(s, 0.016, at(36), params)
+        self.assertEqual((s.status, s.wave), ("RISING", 2))
+        self.assertIn("REVIVED", r2)
+        # Wave 2 drops to 0.003 (below end_level anchored at 0.08 * 0.04 = 0.0032):
+        s, _ = next_trend_state(s, 0.003, at(42), params)
+        self.assertEqual(s.status, "FALLING")
+        # Weak bounce to 0.006 at at(72) would pass 0.35 * 0.016 = 0.0056 under the old bug,
+        # but is blocked against historical peak 0.04 (0.35 * 0.04 = 0.014).
+        s, _ = next_trend_state(s, 0.006, at(72), params)
+        self.assertEqual((s.status, s.wave), ("FALLING", 2))
+        # Two consecutive runs at 0.0025 (< historical end_level 0.0032) end the trend cleanly.
+        s, _ = next_trend_state(s, 0.0025, at(78), params)
+        s, r_end = next_trend_state(s, 0.0025, at(84), params)
+        self.assertEqual((s.status, r_end), ("ENDED", ["BACK_TO_PRE_TREND_LEVEL"]))
+
+    def test_max_waves_caps_revivals(self) -> None:
+        """Once a trend reaches max_waves, further revivals are blocked."""
+
+        params = self._params(wave_cooldown_hours=24, wave_min_peak_fraction=0.35, max_waves=2)
+        s = open_trend(T0, 0.05, 0.0)
+        s, _ = next_trend_state(s, 0.20, at(6), params)     # Wave 1
+        s, _ = next_trend_state(s, 0.05, at(12), params)    # FALLING
+        s, _ = next_trend_state(s, 0.12, at(36), params)    # Wave 2
+        self.assertEqual((s.status, s.wave), ("RISING", 2))
+        s, _ = next_trend_state(s, 0.05, at(42), params)    # FALLING
+        s, _ = next_trend_state(s, 0.15, at(72), params)    # Blocked by max_waves=2
+        self.assertEqual((s.status, s.wave), ("FALLING", 2))
+
 
 class SustainedEventDetectionTests(unittest.TestCase):
     """Sustained-event gate for large multi-day EVENT topics with self-poisoned baselines."""
