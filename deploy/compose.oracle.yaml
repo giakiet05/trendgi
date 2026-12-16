@@ -1,0 +1,144 @@
+# Offloaded ARM64 worker stack for Oracle Cloud (Coolify secondary server over Tailscale).
+#
+# Runs the heavy multi-arch workers (`processor`, `threads-scraper`, `news-scraper`, `youtube-scraper`)
+# on the Oracle ARM64 VM while keeping `server`, databases (`mongodb`, `kafka`, `minio`, `redis`), and
+# amd64-only Chrome scrapers (`tiktok-scraper`, `facebook-scraper`) on the homeserver.
+#
+# Networking over Tailscale:
+#   - Worker HTTP APIs bind only to ORACLE_BIND_IP (Oracle Tailscale IP, default 100.73.14.76),
+#     never to the public internet.
+#   - Workers connect back to MongoDB, Kafka (external listener), and MinIO on HOMESERVER_TAILSCALE_IP
+#     (default 100.123.121.102).
+#   - On the homeserver Coolify resource, point PROCESSOR_URL / SCRAPER_*_URL to ORACLE_BIND_IP and set
+#     PROCESSOR_REPLICAS=0, THREADS_SCRAPER_REPLICAS=0, NEWS_SCRAPER_REPLICAS=0, YOUTUBE_SCRAPER_REPLICAS=0.
+
+x-media-environment: &media-environment
+  MEDIA_ARCHIVE_ENABLED: ${MEDIA_ARCHIVE_ENABLED:-true}
+  MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:-http://${HOMESERVER_TAILSCALE_IP:-100.123.121.102}:9000}
+  MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+  MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+  MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
+  MEDIA_WORKERS: ${MEDIA_WORKERS:-4}
+  MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-20971520}
+  MEDIA_TIMEOUT_SECONDS: ${MEDIA_TIMEOUT_SECONDS:-120}
+  AWS_ACCESS_KEY_ID: ${MEDIA_S3_ACCESS_KEY_ID:?Set MEDIA_S3_ACCESS_KEY_ID (scraper key for the media bucket)}
+  AWS_SECRET_ACCESS_KEY: ${MEDIA_S3_SECRET_ACCESS_KEY:?Set MEDIA_S3_SECRET_ACCESS_KEY}
+  AWS_DEFAULT_REGION: ${MEDIA_S3_REGION:-us-east-1}
+
+x-scraper-healthcheck: &scraper-healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+  interval: 10s
+  timeout: 3s
+  retries: 3
+  start_period: 10s
+
+services:
+  # Pipeline worker: the homeserver dispatches step jobs to http://<ORACLE_BIND_IP>:8000.
+  # Processing parameters are snapshotted per run by `server` in MongoDB; only provider/runtime envs live here.
+  processor:
+    image: ghcr.io/giakiet05/thesis-processor:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      PROCESSOR_MONGODB_URI: ${PROCESSOR_MONGODB_URI:?Set PROCESSOR_MONGODB_URI pointing to homeserver Tailscale IP:27017}
+      PROCESSOR_MONGODB_DATABASE: ${SERVER_MONGODB_DATABASE:-trend_detection}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-${HOMESERVER_TAILSCALE_IP:-100.123.121.102}:29092}
+      SPARK_MASTER: ${PROCESSOR_SPARK_MASTER:-local[*]}
+      PROCESSOR_SPARK_CONF: ${PROCESSOR_SPARK_CONF:-}
+      PROCESSOR_LOG_LEVEL: ${PROCESSOR_LOG_LEVEL:-INFO}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-modal}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-32}
+      EMBEDDING_CHUNK_SIZE: ${EMBEDDING_CHUNK_SIZE:-1024}
+      EMBEDDING_MODAL_APP: ${EMBEDDING_MODAL_APP:-trend-embed}
+      MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:?Set MODAL_TOKEN_ID (Modal token for the embedding and OCR apps)}
+      MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}
+      SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_MODEL: ${LLM_MODEL:-gpt-6-luna}
+      LLM_DECISION_PROVIDER: ${LLM_DECISION_PROVIDER:-}
+      LLM_DECISION_MODEL: ${LLM_DECISION_MODEL:-}
+      LLM_DECISION_BASE_URL: ${LLM_DECISION_BASE_URL:-}
+      LLM_RESPONSE_PROVIDER: ${LLM_RESPONSE_PROVIDER:-}
+      LLM_RESPONSE_MODEL: ${LLM_RESPONSE_MODEL:-}
+      LLM_RESPONSE_BASE_URL: ${LLM_RESPONSE_BASE_URL:-}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-low}
+      LLM_SERVICE_TIER: ${LLM_SERVICE_TIER:-}
+      LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-4000}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+      LLM_CONCURRENCY: ${LLM_CONCURRENCY:-4}
+      LLM_CACHE: ${LLM_CACHE:-true}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_DECISION_API_KEY: ${LLM_DECISION_API_KEY:-}
+      LLM_RESPONSE_API_KEY: ${LLM_RESPONSE_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      OCR_PROVIDER: ${OCR_PROVIDER:-}
+      OCR_MODEL: ${OCR_MODEL:-ppocrv6-tiny-det+vietocr-vgg_seq2seq@fe8c3a7}
+      OCR_MODAL_APP: ${OCR_MODAL_APP:-trend-ocr}
+      OCR_CHUNK_SIZE: ${OCR_CHUNK_SIZE:-16}
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:-http://${HOMESERVER_TAILSCALE_IP:-100.123.121.102}:9000}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-thesis-media}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-us-east-1}
+      MEDIA_S3_ADDRESSING_STYLE: ${MEDIA_S3_ADDRESSING_STYLE:-path}
+      PROCESSOR_MEDIA_ACCESS_KEY: ${PROCESSOR_MEDIA_ACCESS_KEY:-}
+      PROCESSOR_MEDIA_SECRET_KEY: ${PROCESSOR_MEDIA_SECRET_KEY:-}
+    ports:
+      - "${ORACLE_BIND_IP:-100.73.14.76}:${PROCESSOR_PORT:-8000}:8000"
+    stop_grace_period: 90s
+
+  threads-scraper:
+    image: ghcr.io/giakiet05/thesis-threads-scraper:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      <<: *media-environment
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-${HOMESERVER_TAILSCALE_IP:-100.123.121.102}:29092}
+      KAFKA_CLIENT_ID: threads-scraper
+      THREADS_USERNAME: ${THREADS_USERNAME:?Set THREADS_USERNAME (Threads login of the scraper account)}
+      THREADS_PASSWORD: ${THREADS_PASSWORD:?Set THREADS_PASSWORD}
+      THREADS_KEYWORD_MAX_AGE_HOURS: ${THREADS_KEYWORD_MAX_AGE_HOURS:-168}
+      THREADS_FEED_ENABLED: ${THREADS_FEED_ENABLED:-true}
+      THREADS_FEED_LIMIT: ${THREADS_FEED_LIMIT:-300}
+      THREADS_FEED_MAX_AGE_HOURS: ${THREADS_FEED_MAX_AGE_HOURS:-48}
+      THREADS_FEED_TIMEOUT_SECONDS: ${THREADS_FEED_TIMEOUT_SECONDS:-600}
+    shm_size: "1gb"
+    mem_limit: 1200m
+    volumes:
+      - threads-session:/app/session
+      - threads-tmp:/app/tmp
+    ports:
+      - "${ORACLE_BIND_IP:-100.73.14.76}:${THREADS_SCRAPER_PORT:-8001}:8000"
+    healthcheck: *scraper-healthcheck
+
+  news-scraper:
+    image: ghcr.io/giakiet05/thesis-news-scraper:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-${HOMESERVER_TAILSCALE_IP:-100.123.121.102}:29092}
+      KAFKA_CLIENT_ID: news-scraper
+      NEWS_SEEDS_PATH: /app/config/seeds.json
+      NEWS_MAX_AGE_HOURS: ${NEWS_MAX_AGE_HOURS:-48}
+    volumes:
+      - news-tmp:/app/tmp
+    ports:
+      - "${ORACLE_BIND_IP:-100.73.14.76}:${NEWS_SCRAPER_PORT:-8002}:8000"
+    healthcheck: *scraper-healthcheck
+
+  youtube-scraper:
+    image: ghcr.io/giakiet05/thesis-youtube-scraper:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      <<: *media-environment
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-${HOMESERVER_TAILSCALE_IP:-100.123.121.102}:29092}
+      KAFKA_CLIENT_ID: youtube-scraper
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:?Set YOUTUBE_API_KEY (YouTube Data API v3 key)}
+    volumes:
+      - youtube-tmp:/app/tmp
+    ports:
+      - "${ORACLE_BIND_IP:-100.73.14.76}:${YOUTUBE_SCRAPER_PORT:-8003}:8000"
+    healthcheck: *scraper-healthcheck
+
+volumes:
+  news-tmp:
+  threads-session:
+  threads-tmp:
+  youtube-tmp:

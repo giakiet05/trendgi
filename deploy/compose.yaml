@@ -263,12 +263,12 @@ services:
       API_CACHE_REDIS_URL: ${API_CACHE_REDIS_URL:-}
       MONGODB_CONNECT_TIMEOUT: 10s
       MONGODB_OPERATION_TIMEOUT: 10s
-      SCRAPER_THREADS_URL: http://threads-scraper:8000
-      SCRAPER_TIKTOK_URL: http://tiktok-scraper:8000
-      SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
-      SCRAPER_NEWS_URL: http://news-scraper:8000
-      SCRAPER_FACEBOOK_URL: http://facebook-scraper:8000
-      PROCESSOR_URL: http://processor:8000
+      SCRAPER_THREADS_URL: ${SCRAPER_THREADS_URL:-http://threads-scraper:8000}
+      SCRAPER_TIKTOK_URL: ${SCRAPER_TIKTOK_URL:-http://tiktok-scraper:8000}
+      SCRAPER_YOUTUBE_URL: ${SCRAPER_YOUTUBE_URL:-http://youtube-scraper:8000}
+      SCRAPER_NEWS_URL: ${SCRAPER_NEWS_URL:-http://news-scraper:8000}
+      SCRAPER_FACEBOOK_URL: ${SCRAPER_FACEBOOK_URL:-http://facebook-scraper:8000}
+      PROCESSOR_URL: ${PROCESSOR_URL:-http://processor:8000}
       # Dashboard sign-in (plan v0.8 3.15, ADR-0030): OIDC with Google by default. The callback is
       # AUTH_PUBLIC_URL + /api/v1/auth/callback and must be registered on the OAuth client.
       AUTH_MODE: ${AUTH_MODE:-oidc}
@@ -378,6 +378,9 @@ services:
     expose: ["8000"]
     # Lets a running job be interrupted and Spark stop cleanly before Docker kills the container.
     stop_grace_period: 90s
+    # Set PROCESSOR_REPLICAS=0 when offloading this worker to deploy/compose.oracle.yaml.
+    deploy:
+      replicas: ${PROCESSOR_REPLICAS:-1}
     networks: [backend, infra]
 
   # Backup and restore (plan v0.8 section 3.14, ADR-0031): the server dispatches daily jobs (MongoDB dump,
@@ -431,6 +434,8 @@ services:
       - news-tmp:/app/tmp
     expose: ["8000"]
     healthcheck: *scraper-healthcheck
+    deploy:
+      replicas: ${NEWS_SCRAPER_REPLICAS:-1}
     networks: [backend, infra]
 
   threads-scraper:
@@ -455,6 +460,8 @@ services:
       - threads-tmp:/app/tmp
     expose: ["8000"]
     healthcheck: *scraper-healthcheck
+    deploy:
+      replicas: ${THREADS_SCRAPER_REPLICAS:-1}
     networks: [backend, infra]
 
   tiktok-scraper:
@@ -527,6 +534,8 @@ services:
       - youtube-tmp:/app/tmp
     expose: ["8000"]
     healthcheck: *scraper-healthcheck
+    deploy:
+      replicas: ${YOUTUBE_SCRAPER_REPLICAS:-1}
     networks: [backend, infra]
 
 volumes:
