@@ -1,0 +1,12 @@
+# Enforce git-flow promotion: only `dev` or `hotfix/*` branches may open PRs into `main`.
+name: branch-guard
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  branch-guard:
+    uses: giakiet05/ci-templates/.github/workflows/branch-guard.yml@main
