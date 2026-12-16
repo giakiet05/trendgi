@@ -27,6 +27,7 @@ jobs:
     with:
       compose-file: deploy/compose.yaml
       build-compose-file: deploy/compose.override.yaml
+      platforms: linux/amd64,linux/arm64
       # Release tags (v*) deploy to the home server's Coolify. Needs the repository secrets
       # COOLIFY_API_URL, COOLIFY_TOKEN and COOLIFY_APP_UUID (contract: ci-templates deploy-coolify).
       deploy: coolify
