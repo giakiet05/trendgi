@@ -244,7 +244,7 @@ x-processing-environment: &processing-environment
 services:
   # Listed before server-bootstrap, which runs the same image: CI names the build after the first.
   server:
-    image: ghcr.io/giakiet05/thesis-server:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-server:${TAG:-main}
     restart: unless-stopped
     environment: &server-environment
       <<: *processing-environment
@@ -305,7 +305,7 @@ services:
 
   # One-shot: creates indexes and runs opted-in migrations, then exits.
   server-bootstrap:
-    image: ghcr.io/giakiet05/thesis-server:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-server:${TAG:-main}
     # Explicit and quoted: Coolify adds `unless-stopped` to services without a policy, which
     # restarts the finished job forever and blocks `server` (service_completed_successfully).
     restart: "no"
@@ -314,7 +314,7 @@ services:
     networks: [backend, infra]
 
   admin-web:
-    image: ghcr.io/giakiet05/thesis-admin-web:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-admin-web:${TAG:-main}
     restart: unless-stopped
     environment:
       APP_DATA_MODE: ${DASHBOARD_DATA_MODE:-hybrid}
@@ -329,7 +329,7 @@ services:
 
   # Public site Trend Gì (ADR-0046): Astro SSR reading only `/api/public/v1` over the backend network.
   user-web:
-    image: ghcr.io/giakiet05/thesis-user-web:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-user-web:${TAG:-main}
     restart: unless-stopped
     environment:
       API_URL: http://server:8080/api/public/v1
@@ -346,7 +346,7 @@ services:
 
   # Pipeline worker: the server dispatches one step job at a time over this private API.
   processor:
-    image: ghcr.io/giakiet05/thesis-processor:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-processor:${TAG:-main}
     restart: unless-stopped
     environment:
       <<: *processing-environment
@@ -385,7 +385,7 @@ services:
   # Google Drive through rclone; the OAuth token is created once with `rclone config` (docs/backup-runbook.md)
   # and kept in the backup-rclone volume. Schedules start paused until that is done.
   backup:
-    image: ghcr.io/giakiet05/thesis-backup:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-backup:${TAG:-main}
     restart: unless-stopped
     environment:
       # The server's MongoDB user (readWrite on the application database) is enough to dump and restore.
@@ -419,7 +419,7 @@ services:
     networks: [backend, infra]
 
   news-scraper:
-    image: ghcr.io/giakiet05/thesis-news-scraper:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-news-scraper:${TAG:-main}
     restart: unless-stopped
     environment:
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
@@ -434,7 +434,7 @@ services:
     networks: [backend, infra]
 
   threads-scraper:
-    image: ghcr.io/giakiet05/thesis-threads-scraper:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-threads-scraper:${TAG:-main}
     restart: unless-stopped
     environment:
       <<: *media-environment
@@ -458,7 +458,7 @@ services:
     networks: [backend, infra]
 
   tiktok-scraper:
-    image: ghcr.io/giakiet05/thesis-tiktok-scraper:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-tiktok-scraper:${TAG:-main}
     restart: unless-stopped
     environment:
       <<: *media-environment
@@ -489,7 +489,7 @@ services:
   # Logged-out public Facebook (docs/facebook-feasibility.md): one persistent Chrome profile on a
   # virtual display, never signed in. Keyword discovery goes through DuckDuckGo's HTML results.
   facebook-scraper:
-    image: ghcr.io/giakiet05/thesis-facebook-scraper:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-facebook-scraper:${TAG:-main}
     restart: unless-stopped
     environment:
       <<: *media-environment
@@ -516,7 +516,7 @@ services:
     networks: [backend, infra]
 
   youtube-scraper:
-    image: ghcr.io/giakiet05/thesis-youtube-scraper:${TAG:-main}
+    image: ghcr.io/giakiet05/trendgi-youtube-scraper:${TAG:-main}
     restart: unless-stopped
     environment:
       <<: *media-environment
