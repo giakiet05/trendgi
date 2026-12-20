@@ -28,7 +28,10 @@ jobs:
       compose-file: deploy/compose.yaml
       build-compose-file: deploy/compose.override.yaml
       platforms: linux/amd64,linux/arm64
-      # Release tags (v*) deploy to the home server's Coolify. Needs the repository secrets
-      # COOLIFY_API_URL, COOLIFY_TOKEN and COOLIFY_APP_UUID (contract: ci-templates deploy-coolify).
-      deploy: coolify
+      # Release tags (v*) update Kubernetes manifests in giakiet05/k3s-infra so ArgoCD rolls out prod.
+      # Requires repository secret GITOPS_TOKEN (contents:write on giakiet05/k3s-infra).
+      deploy: gitops
+      gitops-repo: giakiet05/k3s-infra
+      gitops-path: apps/trendgi
+      gitops-branch: main
     secrets: inherit

@@ -12,13 +12,65 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+import random
 
-import numba
+import igraph
+import leidenalg
 import numpy as np
 from scipy import sparse
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from trend_processor.processing.keywords import analyze_tokens, keyword_documents
+
+
+def _csr_to_igraph(adj: sparse.csr_matrix) -> tuple[igraph.Graph, list[float]]:
+    """Convert a symmetric zero-diagonal CSR affinity matrix into an undirected weighted igraph.Graph.
+
+    Args:
+        adj: Symmetric non-negative CSR adjacency matrix `(n, n)`.
+
+    Returns:
+        `(graph, weights)` pair aligned with the strictly upper-triangular non-zero edges.
+    """
+
+    n = adj.shape[0]
+    tri = sparse.triu(adj, k=1).tocoo()
+    if tri.nnz == 0:
+        return igraph.Graph(n=n, edges=[], directed=False), []
+    edges = np.column_stack((tri.row.astype(np.int64, copy=False), tri.col.astype(np.int64, copy=False)))
+    weights = tri.data.astype(np.float64, copy=False).tolist()
+    return igraph.Graph(n=n, edges=edges, directed=False), weights
+
+
+def _snn_overlap_counts(
+    directed: sparse.csr_matrix,
+    edge_rows: np.ndarray,
+    edge_cols: np.ndarray,
+    *,
+    chunk_size: int = 200_000,
+) -> np.ndarray:
+    """Count shared directed kNN neighbors per edge `(u, v)` using sparse row products.
+
+    Args:
+        directed: Directed top-k affinity CSR matrix `(n, n)`.
+        edge_rows: Edge source indices.
+        edge_cols: Edge target indices.
+        chunk_size: Maximum edges multiplied per sparse slice to bound peak RAM.
+
+    Returns:
+        Integer array of shared neighbor counts aligned with `(edge_rows, edge_cols)`.
+    """
+
+    m = len(edge_rows)
+    if m == 0:
+        return np.empty(0, dtype=np.int32)
+    binary = (directed > 0).astype(np.int32).tocsr()
+    out = np.empty(m, dtype=np.int32)
+    for start in range(0, m, chunk_size):
+        end = min(start + chunk_size, m)
+        prod = binary[edge_rows[start:end]].multiply(binary[edge_cols[start:end]])
+        out[start:end] = np.asarray(prod.sum(axis=1)).ravel().astype(np.int32)
+    return out
 
 
 @dataclass(frozen=True)
@@ -115,48 +167,6 @@ def build_run_features(
     return RunFeatures(emb_centered=emb_c, tfidf=tfidf)
 
 
-@numba.njit(cache=False)
-def _snn_overlap_counts(
-    dir_indptr: np.ndarray,
-    dir_indices: np.ndarray,
-    edge_rows: np.ndarray,
-    edge_cols: np.ndarray,
-) -> np.ndarray:
-    """Count shared directed kNN neighbors for each edge `(u, v)` using sorted CSR row intersection.
-
-    Args:
-        dir_indptr: CSR row pointers of the sorted directed kNN matrix.
-        dir_indices: Sorted CSR column indices of the directed kNN matrix.
-        edge_rows: Edge source indices.
-        edge_cols: Edge target indices.
-
-    Returns:
-        Integer array of shared neighbor counts aligned with `(edge_rows, edge_cols)`.
-    """
-
-    m = len(edge_rows)
-    out = np.empty(m, dtype=np.int32)
-    for e in range(m):
-        u = edge_rows[e]
-        v = edge_cols[e]
-        p1, e1 = dir_indptr[u], dir_indptr[u + 1]
-        p2, e2 = dir_indptr[v], dir_indptr[v + 1]
-        cnt = 0
-        while p1 < e1 and p2 < e2:
-            c1 = dir_indices[p1]
-            c2 = dir_indices[p2]
-            if c1 == c2:
-                cnt += 1
-                p1 += 1
-                p2 += 1
-            elif c1 < c2:
-                p1 += 1
-            else:
-                p2 += 1
-        out[e] = cnt
-    return out
-
-
 def graph_from_directed(
     directed: sparse.csr_matrix,
     *,
@@ -204,11 +214,8 @@ def graph_from_directed(
     avg.setdiag(0.0)
     avg.eliminate_zeros()
     coo = avg.tocoo()
-    directed_sorted = directed.tocsr()
-    directed_sorted.sort_indices()
     shared_vals = _snn_overlap_counts(
-        directed_sorted.indptr.astype(np.int32),
-        directed_sorted.indices.astype(np.int32),
+        directed,
         coo.row.astype(np.int32),
         coo.col.astype(np.int32),
     ).astype(np.float32)
@@ -288,110 +295,18 @@ def build_hybrid_knn_graph(
     return graph_from_directed(directed, k=kk, graph_mode=graph_mode, snn_power=snn_power)
 
 
-@numba.njit(cache=False)
-def _louvain_one_level(
-    indptr: np.ndarray,
-    indices: np.ndarray,
-    data: np.ndarray,
-    node_weights: np.ndarray,
-    total_weight: float,
-    resolution: float,
-    order: np.ndarray,
-    max_passes: int = 30,
-) -> tuple[np.ndarray, bool]:
-    """Perform Phase 1 local greedy modularity optimization in Numba.
-
-    Args:
-        indptr: CSR row pointer array.
-        indices: CSR column index array.
-        data: CSR edge weights (symmetric, zero diagonal).
-        node_weights: Total degree (including self-loops from coarsening) per node.
-        total_weight: Sum of all node weights (`2m`).
-        resolution: Modularity resolution parameter gamma.
-        order: Permutation of node indices for sweep order.
-        max_passes: Maximum local optimization sweeps.
-
-    Returns:
-        `(community_of_node, any_move_made)`.
-    """
-
-    n = len(node_weights)
-    comm = np.arange(n, dtype=np.int32)
-    comm_tot = node_weights.copy()
-    moved_any = False
-
-    neigh_comms = np.empty(n, dtype=np.int32)
-    neigh_weights = np.zeros(n, dtype=np.float64)
-    seen_stamp = np.zeros(n, dtype=np.int32)
-    stamp = 0
-    inv_m2 = 1.0 / total_weight if total_weight > 0.0 else 0.0
-
-    for _ in range(max_passes):
-        moved_pass = False
-        for idx in range(n):
-            u = order[idx]
-            cu = comm[u]
-            ku = node_weights[u]
-            start, end = indptr[u], indptr[u + 1]
-            if start == end:
-                continue
-
-            stamp += 1
-            num_nc = 0
-            k_u_in_cu = 0.0
-            for e in range(start, end):
-                v = indices[e]
-                if v == u:
-                    continue
-                cv = comm[v]
-                w = data[e]
-                if cv == cu:
-                    k_u_in_cu += w
-                if seen_stamp[cv] != stamp:
-                    seen_stamp[cv] = stamp
-                    neigh_comms[num_nc] = cv
-                    neigh_weights[cv] = w
-                    num_nc += 1
-                else:
-                    neigh_weights[cv] += w
-
-            comm_tot[cu] -= ku
-            best_c = cu
-            best_gain = k_u_in_cu - resolution * ku * comm_tot[cu] * inv_m2
-
-            for j in range(num_nc):
-                c = neigh_comms[j]
-                gain = neigh_weights[c] - resolution * ku * comm_tot[c] * inv_m2
-                if gain > best_gain + 1e-12 or (abs(gain - best_gain) <= 1e-12 and c < best_c):
-                    best_gain = gain
-                    best_c = c
-
-            comm_tot[best_c] += ku
-            if best_c != cu:
-                comm[u] = best_c
-                moved_pass = True
-                moved_any = True
-
-        if not moved_pass:
-            break
-
-    return comm, moved_any
-
-
 def louvain_communities(
     adj: sparse.csr_matrix,
     *,
     resolution: float = 1.0,
     seed: int = 42,
-    max_levels: int = 10,
 ) -> np.ndarray:
-    """Run multi-level Louvain modularity maximization on a symmetric weighted CSR graph.
+    """Run multi-level Louvain modularity maximization via `igraph.Graph.community_multilevel`.
 
     Args:
         adj: Symmetric non-negative CSR adjacency matrix `(n, n)`.
-        resolution: Resolution parameter gamma (higher yields smaller communities).
-        seed: Random seed controlling node visitation order.
-        max_levels: Maximum hierarchy coarsening levels.
+        resolution: Modularity resolution parameter gamma (higher yields smaller communities).
+        seed: Random seed controlling igraph's internal RNG for determinism.
 
     Returns:
         Integer community label per node (`0..K-1`).
@@ -400,132 +315,12 @@ def louvain_communities(
     n = adj.shape[0]
     if n == 0:
         return np.zeros(0, dtype=np.int32)
-    cur_adj = adj.tocsr().astype(np.float64)
-    node_weights = np.asarray(cur_adj.sum(axis=1)).ravel().astype(np.float64)
-    total_weight = float(node_weights.sum())
-    if total_weight <= 0.0:
+    graph, weights = _csr_to_igraph(adj)
+    if not weights:
         return np.arange(n, dtype=np.int32)
-
-    rng = np.random.default_rng(seed)
-    mapping = np.arange(n, dtype=np.int32)
-
-    for _level in range(max_levels):
-        m = cur_adj.shape[0]
-        order = rng.permutation(m).astype(np.int32)
-        comm, moved = _louvain_one_level(
-            cur_adj.indptr.astype(np.int32),
-            cur_adj.indices.astype(np.int32),
-            cur_adj.data.astype(np.float64),
-            node_weights,
-            total_weight,
-            float(resolution),
-            order,
-        )
-        if not moved:
-            break
-
-        uniq, inv = np.unique(comm, return_inverse=True)
-        k = len(uniq)
-        mapping = inv[mapping].astype(np.int32)
-        if k == m:
-            break
-
-        proj = sparse.csr_matrix(
-            (np.ones(m, dtype=np.float64), (np.arange(m, dtype=np.int32), inv.astype(np.int32))),
-            shape=(m, k),
-        )
-        cur_adj = (proj.T @ cur_adj @ proj).tocsr()
-        cur_adj.eliminate_zeros()
-        node_weights = np.asarray(cur_adj.sum(axis=1)).ravel().astype(np.float64)
-
-    return mapping
-
-
-@numba.njit(cache=False)
-def _cpm_one_level(
-    indptr: np.ndarray,
-    indices: np.ndarray,
-    data: np.ndarray,
-    node_sizes: np.ndarray,
-    gamma_cpm: float,
-    order: np.ndarray,
-    max_passes: int = 30,
-) -> tuple[np.ndarray, bool]:
-    """Perform Phase 1 Constant Potts Model (CPM) local greedy moves in Numba.
-
-    Args:
-        indptr: CSR row pointers.
-        indices: CSR column indices.
-        data: CSR edge weights.
-        node_sizes: Number of original documents represented by each (super-)node.
-        gamma_cpm: Resolution-free density threshold parameter.
-        order: Node visitation permutation.
-        max_passes: Maximum local optimization sweeps.
-
-    Returns:
-        `(community_of_node, moved_any)`.
-    """
-
-    n = len(node_sizes)
-    comm = np.arange(n, dtype=np.int32)
-    comm_size = node_sizes.copy()
-    moved_any = False
-
-    neigh_comms = np.empty(n, dtype=np.int32)
-    neigh_weights = np.zeros(n, dtype=np.float64)
-    seen_stamp = np.zeros(n, dtype=np.int32)
-    stamp = 0
-
-    for _ in range(max_passes):
-        moved_pass = False
-        for idx in range(n):
-            u = order[idx]
-            cu = comm[u]
-            su = node_sizes[u]
-            start, end = indptr[u], indptr[u + 1]
-            if start == end:
-                continue
-
-            stamp += 1
-            num_nc = 0
-            k_u_in_cu = 0.0
-            for e in range(start, end):
-                v = indices[e]
-                if v == u:
-                    continue
-                cv = comm[v]
-                w = data[e]
-                if cv == cu:
-                    k_u_in_cu += w
-                if seen_stamp[cv] != stamp:
-                    seen_stamp[cv] = stamp
-                    neigh_comms[num_nc] = cv
-                    neigh_weights[cv] = w
-                    num_nc += 1
-                else:
-                    neigh_weights[cv] += w
-
-            comm_size[cu] -= su
-            best_c = cu
-            best_gain = k_u_in_cu - gamma_cpm * su * comm_size[cu]
-
-            for j in range(num_nc):
-                c = neigh_comms[j]
-                gain = neigh_weights[c] - gamma_cpm * su * comm_size[c]
-                if gain > best_gain + 1e-12 or (abs(gain - best_gain) <= 1e-12 and c < best_c):
-                    best_gain = gain
-                    best_c = c
-
-            comm_size[best_c] += su
-            if best_c != cu:
-                comm[u] = best_c
-                moved_pass = True
-                moved_any = True
-
-        if not moved_pass:
-            break
-
-    return comm, moved_any
+    igraph.set_random_number_generator(random.Random(int(seed)))
+    partition = graph.community_multilevel(weights=weights, resolution=float(resolution))
+    return np.asarray(partition.membership, dtype=np.int32)
 
 
 def cpm_communities(
@@ -533,55 +328,32 @@ def cpm_communities(
     *,
     gamma_cpm: float = 0.02,
     seed: int = 42,
-    max_levels: int = 10,
 ) -> np.ndarray:
-    """Run multi-level Constant Potts Model (CPM) community detection on a symmetric weighted CSR graph.
+    """Run Constant Potts Model (CPM) community detection via `leidenalg.CPMVertexPartition`.
 
     Args:
         adj: Symmetric non-negative CSR affinity matrix `(n, n)`.
         gamma_cpm: Edge density threshold (higher yields finer, denser micro-communities).
-        seed: Random seed for node visitation order.
-        max_levels: Maximum hierarchy levels.
+        seed: Random seed for Leiden optimization.
 
     Returns:
-        Integer community label per node.
+        Integer community label per node (`0..K-1`).
     """
 
     n = adj.shape[0]
     if n == 0:
         return np.zeros(0, dtype=np.int32)
-    cur_adj = adj.tocsr().astype(np.float64)
-    node_sizes = np.ones(n, dtype=np.float64)
-    rng = np.random.default_rng(seed)
-    mapping = np.arange(n, dtype=np.int32)
-
-    for _level in range(max_levels):
-        m = cur_adj.shape[0]
-        order = rng.permutation(m).astype(np.int32)
-        comm, moved = _cpm_one_level(
-            cur_adj.indptr.astype(np.int32),
-            cur_adj.indices.astype(np.int32),
-            cur_adj.data.astype(np.float64),
-            node_sizes,
-            float(gamma_cpm),
-            order,
-        )
-        if not moved:
-            break
-        uniq, inv = np.unique(comm, return_inverse=True)
-        k = len(uniq)
-        mapping = inv[mapping].astype(np.int32)
-        if k == m:
-            break
-        proj = sparse.csr_matrix(
-            (np.ones(m, dtype=np.float64), (np.arange(m, dtype=np.int32), inv.astype(np.int32))),
-            shape=(m, k),
-        )
-        cur_adj = (proj.T @ cur_adj @ proj).tocsr()
-        cur_adj.eliminate_zeros()
-        node_sizes = np.asarray(proj.T @ node_sizes).ravel().astype(np.float64)
-
-    return mapping
+    graph, weights = _csr_to_igraph(adj)
+    if not weights:
+        return np.arange(n, dtype=np.int32)
+    partition = leidenalg.find_partition(
+        graph,
+        leidenalg.CPMVertexPartition,
+        weights=weights,
+        resolution_parameter=float(gamma_cpm),
+        seed=int(seed),
+    )
+    return np.asarray(partition.membership, dtype=np.int32)
 
 
 def community_cohesion(emb_centered: np.ndarray, indices: np.ndarray) -> tuple[float, np.ndarray]:
