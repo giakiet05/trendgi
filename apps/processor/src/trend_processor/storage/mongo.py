@@ -36,9 +36,15 @@ def ensure_indexes(db: Database) -> None:
         pymongo.errors.PyMongoError: Index creation failed.
     """
 
+    # Drop the legacy unique Kafka-coordinate index so rebuilding a Kafka broker (resetting offsets
+    # to 0) cannot collide with existing observations; `_id` (`event_id`) enforces deduplication.
+    existing_obs_indexes = db[OBSERVATIONS].index_information()
+    if existing_obs_indexes.get("uq_kafka_coordinates", {}).get("unique"):
+        db[OBSERVATIONS].drop_index("uq_kafka_coordinates")
+
     db[OBSERVATIONS].create_indexes([
         IndexModel([("kafka.topic", ASCENDING), ("kafka.partition", ASCENDING), ("kafka.offset", ASCENDING)],
-                   unique=True, name="uq_kafka_coordinates"),
+                   name="kafka_coordinates"),
         IndexModel([("content_item_id", ASCENDING), ("collected_at", ASCENDING)], name="item_history"),
         # Channel lookups of BUILD_DOCUMENTS (channel_signatures): without them every batch of channels scanned
         # the whole collection, which took about 4 minutes on 67k observations (plan v0.6, S5).

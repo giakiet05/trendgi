@@ -373,6 +373,14 @@ func (s *RunService) contactExpired(run model.ScraperRun) bool {
 				started = *run.StartedAt
 			}
 			executionUntil := started.Add(time.Duration(seconds * float64(time.Second))).Add(s.options.UnavailableTimeout)
+			if run.PausedDurationMs > 0 {
+				executionUntil = executionUntil.Add(time.Duration(run.PausedDurationMs) * time.Millisecond)
+			}
+			if run.PausedAt != nil {
+				if currentPause := s.now().Sub(*run.PausedAt); currentPause > 0 {
+					executionUntil = executionUntil.Add(currentPause)
+				}
+			}
 			if executionUntil.After(until) {
 				until = executionUntil
 			}
@@ -407,7 +415,19 @@ func (s *RunService) apply(ctx context.Context, run model.ScraperRun, snapshot m
 			run.Status = pending
 		}
 	}
-	run.UpdatedAt = s.now().UTC().Truncate(time.Millisecond)
+	now := s.now().UTC().Truncate(time.Millisecond)
+	run.UpdatedAt = now
+	if run.Status == model.RunPaused {
+		if run.PausedAt == nil {
+			pausedAt := now
+			run.PausedAt = &pausedAt
+		}
+	} else if run.PausedAt != nil {
+		if delta := now.Sub(*run.PausedAt).Milliseconds(); delta > 0 {
+			run.PausedDurationMs += delta
+		}
+		run.PausedAt = nil
+	}
 	if snapshot.Progress != nil && snapshot.Result == nil && progressAdvances(run.Counts, *snapshot.Progress) {
 		run.Counts.ItemsPublished = snapshot.Progress.ItemsPublished
 		run.Counts.MediaCounts = snapshot.Progress.MediaCounts

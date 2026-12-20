@@ -16,6 +16,7 @@ from scraper_shared.media import archive_from_environment
 from trend_contracts import Source
 
 from threads_scraper.api.routes import ApiRuntime, router
+from threads_scraper.api.session import LoginState, session_router
 from threads_scraper.api.worker import PollManager
 from threads_scraper.config import load_settings
 from threads_scraper.service import ThreadsScraperService
@@ -40,6 +41,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
     ):
         setup_problem = "credentials_missing"
     application.state.runtime = ApiRuntime(manager, publisher, Source.THREADS, setup_problem, runtime_defaults=runtime_defaults(Source.THREADS, settings))
+    application.state.threads_login = LoginState(service, logger)
     try:
         yield
     finally:
@@ -58,3 +60,4 @@ app = FastAPI(
     docs_url=None, redoc_url=None, openapi_url=None,
 )
 app.include_router(router)
+app.include_router(session_router)

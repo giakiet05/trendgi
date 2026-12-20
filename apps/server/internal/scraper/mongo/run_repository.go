@@ -85,7 +85,8 @@ func (r *RunRepository) SaveProgress(ctx context.Context, run model.ScraperRun) 
 	err := r.collection.FindOneAndUpdate(ctx, bson.M{"_id": run.ID, "revision": run.Revision}, bson.M{
 		"$set": bson.M{"scraper_poll_id": run.ScraperPollID, "status": run.Status, "health_status": run.HealthStatus,
 			"snapshot_revision": run.SnapshotRevision, "acknowledged_control_revision": run.AcknowledgedControlRevision,
-			"started_at": run.StartedAt, "finished_at": run.FinishedAt, "counts": run.Counts, "error": run.Error, "updated_at": run.UpdatedAt},
+			"started_at": run.StartedAt, "finished_at": run.FinishedAt, "paused_at": run.PausedAt, "paused_duration_ms": run.PausedDurationMs,
+			"counts": run.Counts, "error": run.Error, "updated_at": run.UpdatedAt},
 		"$inc": bson.M{"revision": 1},
 	}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
 	if errors.Is(err, mongo.ErrNoDocuments) {
