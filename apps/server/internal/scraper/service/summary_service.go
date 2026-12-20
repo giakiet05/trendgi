@@ -65,7 +65,9 @@ func (s *SummaryService) List(ctx context.Context) ([]model.ScraperSummary, erro
 			}
 			status, err := s.client.Readiness(ctx, source)
 			if err != nil {
-				s.logger.WarnContext(ctx, "scraper readiness probe failed", "source", source, "error", err)
+				if !errors.Is(err, context.Canceled) {
+					s.logger.WarnContext(ctx, "scraper readiness probe failed", "source", source, "error", err)
+				}
 			} else {
 				item.ServiceStatus = status
 			}

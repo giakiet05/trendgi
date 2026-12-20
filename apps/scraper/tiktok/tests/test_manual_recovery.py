@@ -182,6 +182,34 @@ class ManualRecoveryTests(unittest.TestCase):
         self.solver.assert_not_called()
         self.page.bring_to_front.assert_not_called()
 
+    def test_automatic_solve_does_not_log_manual_verification_warning(self) -> None:
+        """Emit manual_verification_required warning only when automatic solving fails."""
+
+        settings = replace(self.settings, challenge_pause_min_seconds=0, challenge_pause_max_seconds=0)
+        with (
+            patch("tiktok_scraper.browser.page_has_challenge", side_effect=[True]),
+            patch("tiktok_scraper.browser.solve_automatically", return_value=True),
+            self.assertLogs("scraper.tiktok", level="INFO") as captured,
+        ):
+            check_page_access(self.page, settings, Deadline.after(30))
+        messages = [record.getMessage() for record in captured.records]
+        self.assertIn("challenge_detected", messages)
+        self.assertIn("automatic_verification_completed", messages)
+        self.assertNotIn("manual_verification_required", messages)
+
+    def test_failed_automatic_solve_logs_manual_verification_warning(self) -> None:
+        """Emit manual_verification_required warning when falling back to manual recovery."""
+
+        settings = replace(self.settings, challenge_pause_min_seconds=0, challenge_pause_max_seconds=0)
+        with (
+            patch("tiktok_scraper.browser.page_has_challenge", side_effect=[True, False]),
+            patch("tiktok_scraper.browser.solve_automatically", return_value=False),
+            self.assertLogs("scraper.tiktok", level="WARNING") as captured,
+        ):
+            check_page_access(self.page, settings, Deadline.after(30))
+        messages = [record.getMessage() for record in captured.records]
+        self.assertIn("manual_verification_required", messages)
+
 
 if __name__ == "__main__":
     unittest.main()

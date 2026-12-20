@@ -186,15 +186,15 @@ def check_page_access(page: Page, settings: ScraperSettings, budget: Deadline) -
             automatic_checks = 2
             while True:
                 budget.remaining()
-                # Keep the legacy event name so challenge counts remain comparable.
-                log_event(logging.getLogger("scraper.tiktok"), logging.WARNING, "manual_verification_required", source=Source.TIKTOK, error_code="CHALLENGE_REQUIRED")
                 solved = False
                 if automatic_checks:
                     automatic_checks -= 1
+                    log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "challenge_detected", source=Source.TIKTOK)
                     solved = solve_automatically(page, settings, budget)
                 if solved:
                     log_event(logging.getLogger("scraper.tiktok"), logging.INFO, "automatic_verification_completed", source=Source.TIKTOK)
                 else:
+                    log_event(logging.getLogger("scraper.tiktok"), logging.WARNING, "manual_verification_required", source=Source.TIKTOK, error_code="CHALLENGE_REQUIRED")
                     wait_for_manual_verification(page, settings, budget, until)
                 if settings.challenge_pause_max_seconds <= 0:
                     break
