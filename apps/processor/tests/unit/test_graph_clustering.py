@@ -176,6 +176,46 @@ class GraphClusteringTests(unittest.TestCase):
         self.assertNotEqual(parent_label, event_label)
         self.assertEqual(len(result.labels), len(texts))
 
+    def test_snn_overlap_counts_matches_exact_set_intersection(self) -> None:
+        """SciPy sparse SNN overlap counts match exact neighbor-set intersection on every edge."""
+
+        from scipy import sparse
+        from trend_processor.processing.graph_clustering import _snn_overlap_counts
+
+        rng = np.random.default_rng(123)
+        n, k = 120, 15
+        rows = np.repeat(np.arange(n, dtype=np.int32), k)
+        cols = rng.integers(0, n, size=n * k, dtype=np.int32)
+        vals = rng.uniform(0.35, 1.0, size=n * k).astype(np.float32)
+
+        directed = sparse.csr_matrix((vals, (rows, cols)), shape=(n, n), dtype=np.float32)
+        directed.setdiag(0.0)
+        directed.eliminate_zeros()
+        coo = ((directed + directed.T) * np.float32(0.5)).tocoo()
+
+        actual = _snn_overlap_counts(directed, coo.row.astype(np.int32), coo.col.astype(np.int32), chunk_size=128)
+        neighbor_sets = [set(directed.getrow(i).indices.tolist()) for i in range(n)]
+        expected = np.array([len(neighbor_sets[u] & neighbor_sets[v]) for u, v in zip(coo.row, coo.col, strict=True)], dtype=np.int32)
+        np.testing.assert_array_equal(actual, expected)
+
+    def test_igraph_louvain_and_leiden_cpm_are_deterministic(self) -> None:
+        """Repeated calls with the same seed return identical community labels."""
+
+        rng = np.random.default_rng(7)
+        dim = 32
+        mu_a = np.eye(1, dim, 0, dtype=np.float32)[0]
+        emb_a = mu_a + rng.normal(0.0, 0.08, size=(60, dim)).astype(np.float32)
+        mu_b = np.eye(1, dim, 1, dtype=np.float32)[0]
+        emb_b = mu_b + rng.normal(0.0, 0.08, size=(60, dim)).astype(np.float32)
+        embeddings = np.vstack([emb_a, emb_b])
+        embeddings /= np.linalg.norm(embeddings, axis=1, keepdims=True)
+        tokens = ["bigbang concert stage music"] * 60 + ["ecco giai_the nha_may"] * 60
+        feats = build_run_features(embeddings, tokens, tokens)
+        adj = build_hybrid_knn_graph(feats, k=15, lexical_weight=0.35, sim_min=0.30, graph_mode="snn", block_size=64)
+
+        np.testing.assert_array_equal(louvain_communities(adj, resolution=0.8, seed=42), louvain_communities(adj, resolution=0.8, seed=42))
+        np.testing.assert_array_equal(cpm_communities(adj, gamma_cpm=0.02, seed=42), cpm_communities(adj, gamma_cpm=0.02, seed=42))
+
 
 class SmartMatchTests(unittest.TestCase):
     """Tests for two-sided continuation floor, lexical split-join guard, remnant drop, and guard bugfix."""
