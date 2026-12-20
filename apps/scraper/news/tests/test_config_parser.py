@@ -123,6 +123,25 @@ class ParserTests(unittest.TestCase):
 
         self.assertEqual(discover_feed_urls(self.seed, 1.0, fetch), ["https://vnexpress.net/home.rss"])
 
+    def test_discover_feed_urls_skips_excluded_feeds(self) -> None:
+        """Drop dead or malformed feed URLs configured in excluded_feed_urls."""
+
+        index = b'<a href="/rss/home.rss">Home</a><a href="/rss/dead.rss?x=1">Dead</a>'
+        seed = PublisherSeed(
+            name="thanhnien",
+            publisher_id="thanhnien.vn",
+            publisher_name="Thanh Nien",
+            rss_index_url="https://thanhnien.vn/rss.html",
+            excluded_feed_urls=("https://thanhnien.vn/rss/dead.rss",),
+        )
+
+        def fetch(url: str, timeout: float, max_bytes: int, host: str) -> bytes:
+            """Return an index containing one healthy and one excluded feed."""
+
+            return index
+
+        self.assertEqual(discover_feed_urls(seed, 1.0, fetch), ["https://thanhnien.vn/rss/home.rss"])
+
     def test_delivers_each_feed_independently(self) -> None:
         """Deliver feed-local events for the service to deduplicate and publish."""
 

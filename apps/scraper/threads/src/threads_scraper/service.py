@@ -36,7 +36,7 @@ from trend_contracts import (
     SourceHealthEvent,
 )
 
-from threads_scraper.browser import open_browser
+from threads_scraper.browser import open_browser, open_login_browser
 from threads_scraper.collector import collect_feed, collect_keyword, collect_profile
 from threads_scraper.config import ScraperSettings
 from threads_scraper.errors import (
@@ -116,6 +116,20 @@ class ThreadsScraperService:
         self._browser_factory = browser_factory
         self._sleep = sleep
         self._ledger = ledger or TargetLedger(None)
+
+    def session_signed_in(self) -> bool:
+        """Report whether the persistent profile has a confirmed authentication marker."""
+
+        return (self._settings.session_dir / ".authenticated").is_file()
+
+    def open_login(self, timeout_seconds: float = 300.0) -> bool:
+        """Open Threads login on the remote display and wait for operator verification.
+
+        @param timeout_seconds: Maximum seconds to wait for authentication confirmation.
+        @returns: True when login succeeded before the timeout.
+        """
+
+        return open_login_browser(self._settings, timeout_seconds)
 
     @property
     def target_names(self) -> set[str]:

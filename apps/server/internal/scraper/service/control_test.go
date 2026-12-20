@@ -146,3 +146,45 @@ func TestCancellationFlushFailureRemainsActionable(t *testing.T) {
 		t.Fatalf("publish outcome lost: %#v %v", run, err)
 	}
 }
+
+// TestPauseDurationAccumulatesAcrossResumeAndIgnoresDuplicateSnapshot verifies paused_at and paused_duration_ms tracking.
+func TestPauseDurationAccumulatesAcrossResumeAndIgnoresDuplicateSnapshot(t *testing.T) {
+	s, repo, _, _, _, _ := runHarness(t)
+	base := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	clock := base
+	s.now = func() time.Time { return clock }
+
+	started := base
+	repo.run = model.ScraperRun{ID: runPollID, CommandID: runCommandID, Source: model.SourceThreads, Status: model.RunPauseRequested, StartedAt: &started, ControlRevision: 1, ControlAction: "pause", SnapshotRevision: 1, Revision: 1}
+
+	// Transition to PAUSED at t+10s sets paused_at.
+	clock = base.Add(10 * time.Second)
+	run, err := s.apply(context.Background(), repo.run, model.PollSnapshot{PollID: runPollID, CommandID: runCommandID, Source: model.SourceThreads, State: model.RunPaused, StartedAt: &started, ControlRevision: 1, SnapshotRevision: 2})
+	if err != nil || run.Status != model.RunPaused || run.PausedAt == nil || !run.PausedAt.Equal(clock) || run.PausedDurationMs != 0 {
+		t.Fatalf("pause transition failed: %#v %v", run, err)
+	}
+
+	// Duplicate PAUSED snapshot at t+25s must not overwrite paused_at or accumulate duration.
+	clock = base.Add(25 * time.Second)
+	run, err = s.apply(context.Background(), run, model.PollSnapshot{PollID: runPollID, CommandID: runCommandID, Source: model.SourceThreads, State: model.RunPaused, StartedAt: &started, ControlRevision: 1, SnapshotRevision: 2})
+	if err != nil || run.PausedAt == nil || !run.PausedAt.Equal(base.Add(10*time.Second)) || run.PausedDurationMs != 0 {
+		t.Fatalf("duplicate pause snapshot mutated timing: %#v %v", run, err)
+	}
+
+	// Transition back to RUNNING at t+40s accumulates 30s (30000ms) and clears paused_at.
+	clock = base.Add(40 * time.Second)
+	run.ControlRevision = 2
+	run.ControlAction = "resume"
+	run, err = s.apply(context.Background(), run, model.PollSnapshot{PollID: runPollID, CommandID: runCommandID, Source: model.SourceThreads, State: model.RunRunning, StartedAt: &started, ControlRevision: 2, SnapshotRevision: 3})
+	if err != nil || run.Status != model.RunRunning || run.PausedAt != nil || run.PausedDurationMs != 30000 {
+		t.Fatalf("resume accumulation failed: %#v %v", run, err)
+	}
+
+	// Completing at t+60s preserves accumulated paused_duration_ms.
+	clock = base.Add(60 * time.Second)
+	finished := clock
+	run, err = s.apply(context.Background(), run, model.PollSnapshot{PollID: runPollID, CommandID: runCommandID, Source: model.SourceThreads, State: model.RunCompleted, StartedAt: &started, FinishedAt: &finished, ControlRevision: 2, SnapshotRevision: 4})
+	if err != nil || run.Status != model.RunCompleted || run.PausedAt != nil || run.PausedDurationMs != 30000 {
+		t.Fatalf("completion lost paused_duration_ms: %#v %v", run, err)
+	}
+}

@@ -20,6 +20,13 @@ import { fieldLabels } from '../../lib/validation';
 /** Scope label of a run; News only has seeds. */
 function scopeLabel(run: ScraperRun): string { return run.source === 'news' ? 'Seeds only' : runScopeNames[run.target_scope || 'ALL']; }
 
+/** Format active execution duration: freeze at `paused_at` while PAUSED and exclude accumulated pause time. */
+export function runElapsed(run: ScraperRun, now = Date.now()): string {
+  if (!run.started_at) return '—';
+  const end = run.status === 'PAUSED' ? (run.paused_at ?? run.finished_at ?? run.started_at) : run.finished_at;
+  return elapsed(run.started_at, end, now, run.paused_duration_ms ?? 0);
+}
+
 /** Execution history: source and outcome first, identifiers as secondary text. */
 export function RunTable({ runs }: { runs: ScraperRun[] }) {
   const t = useT();
@@ -30,7 +37,7 @@ export function RunTable({ runs }: { runs: ScraperRun[] }) {
       <td><Badge value={run.status}/></td>
       <td>{run.health_status ? <Badge value={run.health_status}/> : <span className="muted">—</span>}</td>
       <td className="numeric strong">{number(run.counts.items_published)}</td>
-      <td className="muted nowrap">{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
+      <td className="muted nowrap">{runElapsed(run)}</td>
       <td className="muted nowrap"><Time value={run.requested_at}/></td>
     </RecordRow>)}
   </tbody></table></div>;
@@ -71,7 +78,7 @@ function RunStepper({ run }: { run: ScraperRun }) {
     <span className="stepper-dot"/>
     <strong>{t(label)}</strong>
     <span className="muted">{at ? date(at) : '—'}</span>
-    {index > 0 && steps[index - 1][1] && at && <span className="stepper-gap">{t(index === 1 ? 'waited' : 'ran')} {elapsed(steps[index - 1][1], at)}</span>}
+    {index > 0 && steps[index - 1][1] && at && <span className="stepper-gap">{t(index === 1 ? 'waited' : 'ran')} {elapsed(steps[index - 1][1], at, Date.now(), index === 2 ? (run.paused_duration_ms ?? 0) : 0)}</span>}
   </li>)}</ol>;
 }
 
@@ -101,14 +108,14 @@ export function RunDetailPage() {
   const query = useQuery({ queryKey: ['scraper', mode, 'run', id], queryFn: ({ signal }) => scraperApi(mode).run(id, signal),
     refetchInterval: current => fallbackPollInterval(isActiveRun(current.state.data?.status), live) });
   const run = query.data, media = run?.counts;
-  useNow(isActiveRun(run?.status));
+  useNow(isActiveRun(run?.status) && run?.status !== 'PAUSED');
   return <>
     <BackLink to="/admin/scrapers">Scrapers</BackLink>
     <PageHeading title={run ? t('{source} run', { source: sourceNames[run.source] }) : 'Run details'} description={run ? `${t('Run')} ${run.id.slice(-8)} · ${t(scopeLabel(run))}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>{t('Refresh')}</Button>}/>
     <QueryState query={query}>{run && media && <>
       <RunControls run={run}/>
       <section className="panel run-hero">
-        <div className="run-hero-figure"><SourceBadge source={run.source}/><div><strong>{number(run.counts.items_published)}</strong><span>{t('posts published')}{run.started_at ? ` ${t('in')} ${elapsed(run.started_at, run.finished_at)}` : ''}</span></div></div>
+        <div className="run-hero-figure"><SourceBadge source={run.source}/><div><strong>{number(run.counts.items_published)}</strong><span>{t('posts published')}{run.started_at ? ` ${t('in')} ${runElapsed(run)}` : ''}</span></div></div>
         <div className="run-hero-states"><span className="muted">{t('Status')}</span><Badge value={run.status}/><span className="muted">{t('Health')}</span>{run.health_status ? <Badge value={run.health_status}/> : <span className="muted">—</span>}</div>
         <TargetBar requested={run.counts.targets_requested} failed={run.counts.targets_failed}/>
         <RunStepper run={run}/>

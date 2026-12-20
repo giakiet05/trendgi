@@ -22,6 +22,7 @@ class PublisherSeed:
     feed_urls: tuple[str, ...] = ()
     default_timezone: str | None = None
     feed_path_prefixes: tuple[str, ...] = ()
+    excluded_feed_urls: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +135,7 @@ def load_seeds(path: Path) -> dict[str, PublisherSeed]:
         "feed_urls",
         "default_timezone",
         "feed_path_prefixes",
+        "excluded_feed_urls",
     }
     publishers: dict[str, PublisherSeed] = {}
     for index, raw in enumerate(document["publishers"]):
@@ -147,12 +149,15 @@ def load_seeds(path: Path) -> dict[str, PublisherSeed]:
         feed_urls = _string_tuple(raw.get("feed_urls"), f"{path_prefix}.feed_urls")
         default_timezone = _string(raw.get("default_timezone"), f"{path_prefix}.default_timezone", nullable=True)
         feed_path_prefixes = _string_tuple(raw.get("feed_path_prefixes"), f"{path_prefix}.feed_path_prefixes")
+        excluded_feed_urls = _string_tuple(raw.get("excluded_feed_urls"), f"{path_prefix}.excluded_feed_urls")
         if rss_index_url is None and not feed_urls:
             raise ValueError(f"{path_prefix} requires rss_index_url or feed_urls")
         if rss_index_url is not None:
             _https_url(rss_index_url, f"{path_prefix}.rss_index_url")
         for feed_url in feed_urls:
             _https_url(feed_url, f"{path_prefix}.feed_urls[]")
+        for excluded_url in excluded_feed_urls:
+            _https_url(excluded_url, f"{path_prefix}.excluded_feed_urls[]")
         if default_timezone is not None:
             try:
                 ZoneInfo(default_timezone)
@@ -170,6 +175,7 @@ def load_seeds(path: Path) -> dict[str, PublisherSeed]:
             feed_urls=feed_urls,
             default_timezone=default_timezone,
             feed_path_prefixes=feed_path_prefixes,
+            excluded_feed_urls=excluded_feed_urls,
         )
     if not publishers:
         raise ValueError("News seed file must contain at least one publisher")

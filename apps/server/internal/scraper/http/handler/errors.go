@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -73,6 +74,9 @@ func writeScraperError(c *gin.Context, logger *slog.Logger, operation string, so
 		httpserver.WriteError(c, 409, httpserver.ErrorCodeConfigRevisionConflict, "The scraper configuration has changed.", nil)
 	case errors.Is(err, model.ErrDatabaseUnavailable):
 		httpserver.WriteError(c, 503, httpserver.ErrorCodeDatabaseUnavailable, "The database is temporarily unavailable.", nil)
+	case errors.Is(err, context.Canceled):
+		// Client disconnected before the response completed; avoid noisy 500 error logs.
+		return
 	default:
 		logger.ErrorContext(c.Request.Context(), operation,
 			"request_id", httpserver.RequestIDFromContext(c), "source", source, "error", err)

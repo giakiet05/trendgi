@@ -112,10 +112,12 @@ type ScraperRun struct {
 	Status         RunStatus      `bson:"status"`
 	HealthStatus   *string        `bson:"health_status"`
 	ConfigRevision int64          `bson:"config_revision"`
-	RequestedAt    time.Time      `bson:"requested_at"`
-	StartedAt      *time.Time     `bson:"started_at"`
-	FinishedAt     *time.Time     `bson:"finished_at"`
-	Counts         RunCounts      `bson:"counts"`
+	RequestedAt      time.Time      `bson:"requested_at"`
+	StartedAt        *time.Time     `bson:"started_at"`
+	FinishedAt       *time.Time     `bson:"finished_at"`
+	PausedAt         *time.Time     `bson:"paused_at,omitempty"`
+	PausedDurationMs int64          `bson:"paused_duration_ms,omitempty"`
+	Counts           RunCounts      `bson:"counts"`
 	Error          *RunError      `bson:"error"`
 	Input          PollInput      `bson:"input"`
 	Revision       int64          `bson:"revision"`

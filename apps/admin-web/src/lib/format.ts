@@ -38,9 +38,9 @@ export function ago(value: string, now = Date.now()): string {
  * Elapsed time between two instants as "42 s", "3 min 5 s" or "2 h 10 min"; a missing end means "until now".
  * @returns "Not started" when there is no start.
  */
-export function elapsed(start: string | null, end: string | null, now = Date.now()): string {
+export function elapsed(start: string | null, end: string | null, now = Date.now(), pausedMs = 0): string {
   if (!start) return 'Not started';
-  const seconds = Math.max(0, ((end ? Date.parse(end) : now) - Date.parse(start)) / 1000);
+  const seconds = Math.max(0, ((end ? Date.parse(end) : now) - Date.parse(start) - Math.max(0, pausedMs)) / 1000);
   if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
   return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;

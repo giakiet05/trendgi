@@ -166,7 +166,18 @@ class StoreObservationsStep:
         with self._spark.job(context.job_id) as spark:
             frame = read_kafka_ranges(spark, self._settings.kafka_bootstrap_servers, readable)
             parts = frame.rdd.mapPartitions(partial(ingest_partition, target=target, run_id=context.run_id)).collect()
-            context.report_progress({**totals, **merge_counts(parts)})
+            ingest_counts = {**totals, **merge_counts(parts)}
+            if ingest_counts["records_read"] > 0 and ingest_counts["accepted"] == 0 and ingest_counts["replayed"] == ingest_counts["records_read"]:
+                logger.warning(
+                    "all sealed records were counted as replayed; verify Kafka offset reset or duplicate keys",
+                    extra={
+                        "run_id": context.run_id,
+                        "step": "STORE_OBSERVATIONS",
+                        "records_read": ingest_counts["records_read"],
+                        "replayed": ingest_counts["replayed"],
+                    },
+                )
+            context.report_progress(ingest_counts)
             context.checkpoint()
             with connect(target) as client:
                 item_ids = item_ids_in_ranges(client[target.database][OBSERVATIONS], readable)
