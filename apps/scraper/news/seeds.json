@@ -17,7 +17,11 @@
       "name": "thanhnien",
       "rss_index_url": "https://thanhnien.vn/rss.html",
       "publisher_id": "thanhnien.vn",
-      "publisher_name": "Thanh Niên"
+      "publisher_name": "Thanh Niên",
+      "excluded_feed_urls": [
+        "https://thanhnien.vn/rss/thi-truong.rss",
+        "https://thanhnien.vn/rss/tin-nhanh-360.rss"
+      ]
     },
     {
       "name": "dantri",
@@ -59,7 +63,10 @@
       "name": "infonet",
       "rss_index_url": "https://infonet.vietnamnet.vn/rss",
       "publisher_id": "infonet.vietnamnet.vn",
-      "publisher_name": "Infonet"
+      "publisher_name": "Infonet",
+      "excluded_feed_urls": [
+        "https://infonet.vietnamnet.vn/rss/khoe-dep.rss"
+      ]
     },
     {
       "name": "bnews",

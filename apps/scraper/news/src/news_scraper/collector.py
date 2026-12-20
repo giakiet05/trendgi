@@ -116,6 +116,12 @@ def discover_feed_urls(
     """Resolve configured feeds and same-publisher links from an RSS index."""
 
     feed_urls: list[str] = []
+    excluded = {
+        urlunsplit(("https", parsed.hostname, parsed.path, "", ""))
+        for raw_url in publisher.excluded_feed_urls
+        for parsed in (urlsplit(raw_url),)
+        if parsed.scheme == "https" and parsed.hostname is not None
+    }
 
     def append_feed(raw_url: str, base_url: str) -> None:
         """Validate, normalize, and append one publisher-owned feed URL."""
@@ -126,6 +132,8 @@ def discover_feed_urls(
         if parsed.hostname is None:
             return
         normalized = urlunsplit(("https", parsed.hostname, parsed.path, "", ""))
+        if normalized in excluded:
+            return
         if normalized not in feed_urls:
             feed_urls.append(normalized)
 

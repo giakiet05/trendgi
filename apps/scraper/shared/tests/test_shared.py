@@ -3,8 +3,10 @@
 import io
 import json
 import logging
+import threading
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 from uuid import uuid7
 
 from scraper_shared.kafka import KafkaConfig, KafkaPublisher, PublishError
@@ -226,7 +228,7 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(index, 2)
 
     def test_publish_rebuilds_wedged_producer_and_retries_once_when_zero_acked(self) -> None:
-        """Recreate the producer once and succeed when the first producer acknowledges nothing."""
+        """Recreate the producer and succeed when the first producer acknowledges nothing."""
 
         first = FakeProducer(never_ack=True)
         second = FakeProducer()
@@ -234,22 +236,94 @@ class PublisherTests(unittest.TestCase):
         publisher = KafkaPublisher(
             KafkaConfig("kafka:9092", "tiktok-scraper", delivery_timeout_seconds=0.05),
             producer_factory=lambda: next(producers),
+            retry_backoff_seconds=(0.0, 0.0),
         )
         count = publisher.publish_raw_posts([raw_event()])
         self.assertEqual(count, 1)
         self.assertEqual(len(first.records), 1)
         self.assertEqual(len(second.records), 1)
 
-    def test_publish_raises_when_rebuilt_producer_also_unconfirmed(self) -> None:
-        """Stop after one producer rebuild so publish does not loop indefinitely."""
+    def test_publish_retries_with_backoff_across_multiple_attempts(self) -> None:
+        """Apply exponential backoff delays across retries before succeeding on the third attempt."""
 
-        producers = iter([FakeProducer(never_ack=True), FakeProducer(never_ack=True)])
+        first = FakeProducer(never_ack=True)
+        second = FakeProducer(never_ack=True)
+        third = FakeProducer()
+        producers = iter([first, second, third])
         publisher = KafkaPublisher(
-            KafkaConfig("kafka:9092", "tiktok-scraper", delivery_timeout_seconds=0.05),
+            KafkaConfig("kafka:9092", "facebook-scraper", delivery_timeout_seconds=0.02),
             producer_factory=lambda: next(producers),
+            retry_backoff_seconds=(2.0, 5.0),
+        )
+        with patch("scraper_shared.kafka.time.sleep") as sleep_mock:
+            count = publisher.publish_raw_posts([raw_event()])
+        self.assertEqual(count, 1)
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [2.0, 5.0])
+        self.assertEqual((len(first.records), len(second.records), len(third.records)), (1, 1, 1))
+
+    def test_publish_raises_when_rebuilt_producers_also_unconfirmed(self) -> None:
+        """Stop after configured retry budget so publish does not loop indefinitely."""
+
+        producers = iter([FakeProducer(never_ack=True), FakeProducer(never_ack=True), FakeProducer(never_ack=True)])
+        publisher = KafkaPublisher(
+            KafkaConfig("kafka:9092", "tiktok-scraper", delivery_timeout_seconds=0.02),
+            producer_factory=lambda: next(producers),
+            retry_backoff_seconds=(0.0, 0.0),
         )
         with self.assertRaisesRegex(PublishError, "unconfirmed for 1"):
             publisher.publish_raw_posts([raw_event()])
+
+    def test_is_ready_does_not_reset_producer_during_in_flight_publish(self) -> None:
+        """Prevent concurrent readiness failures from replacing a producer mid-publish."""
+
+        publish_started = threading.Event()
+        allow_ack = threading.Event()
+        created_count = 0
+
+        class SlowInFlightProducer(FakeProducer):
+            """Hold delivery ack until released while failing metadata probes."""
+
+            def poll(self, timeout: float) -> int:
+                if self.callbacks:
+                    publish_started.set()
+                if allow_ack.is_set():
+                    return super().poll(timeout)
+                return 0
+
+            def list_topics(self, *, timeout: float) -> object:
+                raise RuntimeError("transient cross-node timeout")
+
+        def factory() -> FakeProducer:
+            nonlocal created_count
+            created_count += 1
+            return SlowInFlightProducer()
+
+        publisher = KafkaPublisher(
+            KafkaConfig("kafka:9092", "threads-scraper", delivery_timeout_seconds=1.0),
+            producer_factory=factory,
+            reset_cooldown_seconds=0.0,
+            retry_backoff_seconds=(0.0,),
+        )
+        result: list[int] = []
+        errors: list[Exception] = []
+
+        def run_publish() -> None:
+            try:
+                result.append(publisher.publish_raw_posts([raw_event()]))
+            except Exception as error:
+                errors.append(error)
+
+        worker = threading.Thread(target=run_publish)
+        worker.start()
+        self.assertTrue(publish_started.wait(timeout=1.0))
+        # Concurrent readiness probe fails, but must not replace the active producer.
+        self.assertFalse(publisher.is_ready(timeout=0.1))
+        self.assertEqual(created_count, 1)
+        allow_ack.set()
+        worker.join(timeout=2.0)
+        self.assertEqual(errors, [])
+        self.assertEqual(result, [1])
+        self.assertEqual(created_count, 1)
 
 
 class LoggingTests(unittest.TestCase):

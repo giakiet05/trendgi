@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,5 +148,24 @@ func TestNextScheduledRun(t *testing.T) {
 	cfg.Schedule.IsEnabled, cfg.IsEnabled = true, false
 	if nextScheduledRun(cfg, now) != nil {
 		t.Fatal("a disabled source has no next run")
+	}
+}
+
+// TestSummaryCanceledDoesNotWarn ensures client cancellation does not spam readiness warning logs.
+func TestSummaryCanceledDoesNotWarn(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	started, release := make(chan model.Source, 5), make(chan struct{})
+	s, err := NewSummaryService(summaryConfigs{}, summaryRuns{}, summaryProbes{started: started, release: release}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.List(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if strings.Contains(logs.String(), "scraper readiness probe failed") {
+		t.Fatalf("unexpected warning log on context cancellation: %s", logs.String())
 	}
 }

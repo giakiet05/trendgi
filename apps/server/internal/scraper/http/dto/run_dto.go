@@ -26,10 +26,12 @@ type RunResponse struct {
 	Status         model.RunStatus      `json:"status"`
 	HealthStatus   *string              `json:"health_status"`
 	ConfigRevision int64                `json:"config_revision"`
-	RequestedAt    string               `json:"requested_at"`
-	StartedAt      *string              `json:"started_at"`
-	FinishedAt     *string              `json:"finished_at"`
-	Counts         model.RunCounts      `json:"counts"`
+	RequestedAt      string               `json:"requested_at"`
+	StartedAt        *string              `json:"started_at"`
+	FinishedAt       *string              `json:"finished_at"`
+	PausedAt         *string              `json:"paused_at"`
+	PausedDurationMs int64                `json:"paused_duration_ms"`
+	Counts           model.RunCounts      `json:"counts"`
 	Error          *model.RunError      `json:"error"`
 	// Options are the runtime settings frozen into the run at dispatch (null: the scraper defaults).
 	Options *runtimeOverridesPayload `json:"options"`
@@ -45,7 +47,7 @@ type RunTargetsResponse struct {
 
 // NewRunResponse maps timestamps and deliberately excludes frozen target input.
 func NewRunResponse(run model.ScraperRun) RunResponse {
-	return RunResponse{ControlRevision: run.ControlRevision, ControlAction: run.ControlAction, AcknowledgedControlRevision: run.AcknowledgedControlRevision, ControlRequestedAt: optionalRunTime(run.ControlRequestedAt), ID: run.ID, CommandID: run.CommandID, ScraperPollID: run.ScraperPollID, Source: run.Source, Trigger: run.Trigger, ScheduledFor: optionalRunTime(run.ScheduledFor), TargetScope: run.TargetScope.Effective(), Status: run.Status, HealthStatus: run.HealthStatus, ConfigRevision: run.ConfigRevision, RequestedAt: formatAPITime(run.RequestedAt), StartedAt: optionalRunTime(run.StartedAt), FinishedAt: optionalRunTime(run.FinishedAt), Counts: run.Counts, Error: run.Error,
+	return RunResponse{ControlRevision: run.ControlRevision, ControlAction: run.ControlAction, AcknowledgedControlRevision: run.AcknowledgedControlRevision, ControlRequestedAt: optionalRunTime(run.ControlRequestedAt), ID: run.ID, CommandID: run.CommandID, ScraperPollID: run.ScraperPollID, Source: run.Source, Trigger: run.Trigger, ScheduledFor: optionalRunTime(run.ScheduledFor), TargetScope: run.TargetScope.Effective(), Status: run.Status, HealthStatus: run.HealthStatus, ConfigRevision: run.ConfigRevision, RequestedAt: formatAPITime(run.RequestedAt), StartedAt: optionalRunTime(run.StartedAt), FinishedAt: optionalRunTime(run.FinishedAt), PausedAt: optionalRunTime(run.PausedAt), PausedDurationMs: run.PausedDurationMs, Counts: run.Counts, Error: run.Error,
 		Options: newRuntimeOverridesPayload(run.Input.Options), Targets: runTargets(run.Input.Targets)}
 }
 

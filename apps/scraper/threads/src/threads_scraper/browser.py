@@ -24,6 +24,8 @@ from threads_scraper.errors import (
 )
 from threads_scraper.timeouts import Deadline
 
+CHALLENGE_PATH_PARTS = ("/challenge", "/checkpoint", "/two_factor", "/auth_platform/codeentry")
+
 
 def check_page_access(page: Page) -> None:
     """Reject security checkpoints or login redirects using safe static errors."""
@@ -31,7 +33,7 @@ def check_page_access(page: Page) -> None:
     with failure_scope("threads", "auth", page=page):
         path = urlsplit(page.url).path.lower()
         challenge = page.locator('iframe[src*="captcha"], iframe[src*="challenge"]').count() > 0
-        if challenge or any(part in path for part in ("/challenge", "/checkpoint", "/two_factor")):
+        if challenge or any(part in path for part in CHALLENGE_PATH_PARTS):
             raise ChallengeRequiredError("Threads requires account-owner verification")
         if "/login" in path or page.locator('input[type="password"]').count():
             raise AuthRequiredError("Threads session requires authentication")
@@ -132,7 +134,7 @@ def ensure_authenticated(page: Page, settings: ScraperSettings, deadline: Deadli
     navigate(page, "https://www.threads.com/login", budget.timeout(settings.browser_timeout_seconds))
     budget.wait(page, 1.5)
     path = urlsplit(page.url).path.lower()
-    if any(part in path for part in ("/challenge", "/checkpoint", "/two_factor")):
+    if any(part in path for part in CHALLENGE_PATH_PARTS):
         raise ChallengeRequiredError("Threads requires account-owner verification")
     password = page.locator('input[type="password"]')
     if not password.count():
@@ -204,3 +206,42 @@ def open_browser(settings: ScraperSettings, deadline: Deadline | None = None) ->
     except BrowserError as failure:
         log_failure(failure, source="threads", stage=stage, page=page, started_at=started_at)
         raise
+
+
+def open_login_browser(settings: ScraperSettings, timeout_seconds: float = 300.0) -> bool:
+    """Open Threads login in the persistent profile and wait for operator verification.
+
+    @param settings: Threads runtime configuration including session_dir and username.
+    @param timeout_seconds: Maximum seconds to wait for an authenticated session.
+    @returns: True once the operator completes login and checkpoint; False on timeout.
+    @raises BrowserError: When Playwright fails to launch or navigate.
+    """
+
+    settings.session_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    deadline = time.monotonic() + timeout_seconds
+    try:
+        with sync_playwright() as playwright:
+            context = playwright.chromium.launch_persistent_context(
+                str(settings.session_dir),
+                headless=settings.headless,
+                locale="en-US",
+                viewport={"width": 1280, "height": 900},
+                timeout=settings.browser_timeout_seconds * 1000,
+            )
+            try:
+                context.set_default_timeout(settings.browser_timeout_seconds * 1000)
+                page = context.pages[0] if context.pages else context.new_page()
+                navigate(page, "https://www.threads.com/login", settings.browser_timeout_seconds)
+                while time.monotonic() < deadline:
+                    try:
+                        if session_is_authenticated(page, settings.username):
+                            (settings.session_dir / ".authenticated").write_text("confirmed\n", encoding="utf-8")
+                            return True
+                    except (AuthRequiredError, ChallengeRequiredError):
+                        pass
+                    page.wait_for_timeout(1000)
+                return False
+            finally:
+                context.close()
+    except PlaywrightError:
+        raise BrowserError("Threads interactive login session failed") from None

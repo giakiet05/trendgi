@@ -73,6 +73,7 @@ class KafkaPublisher:
         *,
         producer_factory: Callable[[], ProducerClient] | None = None,
         reset_cooldown_seconds: float = 10.0,
+        retry_backoff_seconds: tuple[float, ...] = (2.0, 5.0),
     ) -> None:
         """Create a Kafka client unless a test or caller supplies one.
 
@@ -80,11 +81,16 @@ class KafkaPublisher:
         @param producer: Optional injected producer for tests (disables auto-recreation).
         @param producer_factory: Optional factory used to construct and recreate producers.
         @param reset_cooldown_seconds: Minimum seconds between automatic readiness resets.
+        @param retry_backoff_seconds: Delay before each retry after an unconfirmed publish.
         """
 
+        if any(not math.isfinite(delay) or delay < 0 for delay in retry_backoff_seconds):
+            raise ValueError("Kafka retry_backoff_seconds values must be finite and non-negative")
         self._config = config
         self._lock = threading.Lock()
+        self._in_flight_publishes = 0
         self._reset_cooldown_seconds = reset_cooldown_seconds
+        self._retry_backoff_seconds = tuple(retry_backoff_seconds)
         self._last_reset_at = float("-inf")
         if producer is not None:
             self._producer_factory: Callable[[], ProducerClient] | None = None
@@ -112,13 +118,19 @@ class KafkaPublisher:
     def _reset_producer(self, *, force: bool = False) -> bool:
         """Replace a wedged producer instance when a factory is available.
 
-        @param force: Bypass the readiness cooldown (used after an unconfirmed publish).
+        Never replaces the active producer during an in-flight publish unless
+        forced by the publish retry path itself, preventing readiness probes
+        from destroying a producer while delivery callbacks are still pending.
+
+        @param force: Bypass the readiness cooldown and in-flight guard (used by publish retry).
         @returns: True when a fresh producer was installed.
         """
 
         if self._closed or self._producer_factory is None:
             return False
         with self._lock:
+            if not force and self._in_flight_publishes > 0:
+                return False
             now = time.monotonic()
             if not force and (now - self._last_reset_at) < self._reset_cooldown_seconds:
                 return False
@@ -148,36 +160,44 @@ class KafkaPublisher:
         validate_source_health(event)
         self._publish_records([(SOURCE_HEALTH_TOPIC, event["source"].encode("utf-8"), _encode(event))])
 
-    def is_ready(self, timeout: float = 1.0) -> bool:
+    def is_ready(self, timeout: float = 3.0) -> bool:
         """Return whether the open producer can fetch Kafka cluster metadata.
 
         Recovers from a wedged librdkafka broker thread by rebuilding the producer once
-        per cooldown window before reporting unavailable.
+        per cooldown window when no publish is in flight, before reporting unavailable.
+
+        @param timeout: Metadata lookup timeout in seconds.
+        @returns: True when Kafka metadata is reachable.
         """
 
         if self._closed:
             return False
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("Kafka readiness timeout must be positive")
+        with self._lock:
+            producer = self._producer
         try:
-            self._producer.list_topics(timeout=timeout)
+            producer.list_topics(timeout=timeout)
             return True
         except Exception:
             if not self._reset_producer():
                 return False
+            with self._lock:
+                producer = self._producer
             try:
-                self._producer.list_topics(timeout=timeout)
+                producer.list_topics(timeout=timeout)
             except Exception:
                 return False
             return True
 
-    def _publish_records(self, records: list[tuple[str, bytes, bytes]], *, allow_reset: bool = True) -> None:
-        """Poll callbacks until all records are acknowledged or delivery is uncertain."""
+    def _publish_once(self, records: list[tuple[str, bytes, bytes]]) -> tuple[int, int, list[str]]:
+        """Enqueue records on the active producer and poll until settled or timed out.
 
-        if self._closed:
-            raise PublishError("Kafka publisher is closed")
-        if not records:
-            return
+        @param records: Encoded (topic, key, value) tuples ready to enqueue.
+        @returns: Tuple of (pending_count, acknowledged_count, delivery_errors).
+        @raises PublishError: When the producer raises while enqueueing or polling.
+        """
+
         pending = len(records)
         acknowledged = 0
         errors: list[str] = []
@@ -192,23 +212,61 @@ class KafkaPublisher:
             else:
                 acknowledged += 1
 
+        with self._lock:
+            producer = self._producer
         deadline = time.monotonic() + self._config.delivery_timeout_seconds
         try:
             for topic, key, value in records:
-                self._producer.produce(topic, key=key, value=value, on_delivery=on_delivery)
-                self._producer.poll(0)
+                producer.produce(topic, key=key, value=value, on_delivery=on_delivery)
+                producer.poll(0)
             while pending and time.monotonic() < deadline:
-                self._producer.poll(min(0.2, max(0.0, deadline - time.monotonic())))
+                producer.poll(min(0.2, max(0.0, deadline - time.monotonic())))
         except Exception as error:
             raise PublishError("Kafka could not enqueue or poll records", acknowledged_count=acknowledged) from error
-        if pending:
-            # A wedged librdkafka producer acknowledges zero records; recreate once and retry.
-            if allow_reset and acknowledged == 0 and not errors and self._reset_producer(force=True):
-                self._publish_records(records, allow_reset=False)
-                return
-            raise PublishError(f"Kafka delivery unconfirmed for {pending} record(s)", acknowledged_count=acknowledged)
-        if errors:
-            raise PublishError(f"Kafka rejected {len(errors)} record(s): {errors[0]}", acknowledged_count=acknowledged)
+        return pending, acknowledged, errors
+
+    def _publish_records(self, records: list[tuple[str, bytes, bytes]]) -> None:
+        """Poll callbacks until all records are acknowledged or delivery is uncertain.
+
+        Holds a local reference to the active producer and marks the publish in flight
+        so concurrent readiness probes cannot replace the producer mid-batch. Retries
+        with bounded exponential backoff when zero records were acknowledged.
+
+        @param records: Encoded (topic, key, value) tuples ready to enqueue.
+        @raises PublishError: When delivery fails or remains unconfirmed after retries.
+        """
+
+        if self._closed:
+            raise PublishError("Kafka publisher is closed")
+        if not records:
+            return
+        max_retries = len(self._retry_backoff_seconds) if self._producer_factory is not None else 0
+        with self._lock:
+            self._in_flight_publishes += 1
+        try:
+            for attempt in range(max_retries + 1):
+                pending, acknowledged, errors = self._publish_once(records)
+                if not pending:
+                    if errors:
+                        raise PublishError(
+                            f"Kafka rejected {len(errors)} record(s): {errors[0]}",
+                            acknowledged_count=acknowledged,
+                        )
+                    return
+                # Retry with backoff only when zero records were acknowledged to avoid duplicates.
+                if acknowledged == 0 and not errors and attempt < max_retries:
+                    delay = self._retry_backoff_seconds[attempt]
+                    if delay > 0:
+                        time.sleep(delay)
+                    if self._reset_producer(force=True):
+                        continue
+                raise PublishError(
+                    f"Kafka delivery unconfirmed for {pending} record(s)",
+                    acknowledged_count=acknowledged,
+                )
+        finally:
+            with self._lock:
+                self._in_flight_publishes -= 1
 
     def close(self) -> None:
         """Flush outstanding records and reject an incomplete shutdown."""
