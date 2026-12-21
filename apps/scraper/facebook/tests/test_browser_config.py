@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from facebook_scraper.browser import (
+    DialogSnapshot,
     PageSnapshot,
     PageState,
     PersistentBrowserRuntime,
@@ -26,6 +27,7 @@ from facebook_scraper.config import (
     normalize_page,
 )
 from facebook_scraper.errors import (
+    AccountRestrictedError,
     AuthRequiredError,
     BrowserError,
     RateLimitedError,
@@ -34,7 +36,7 @@ from facebook_scraper.errors import (
 from facebook_scraper.timeouts import Deadline
 
 
-def snap(url: str = "https://www.facebook.com/thanhnien", text: str = "", dialogs: tuple[bool, ...] = ()) -> PageSnapshot:
+def snap(url: str = "https://www.facebook.com/thanhnien", text: str = "", dialogs: tuple[DialogSnapshot, ...] = ()) -> PageSnapshot:
     """Build a page snapshot."""
 
     return PageSnapshot(url, text, dialogs)
@@ -48,8 +50,8 @@ class ClassifyTests(unittest.TestCase):
 
         cases = [
             (snap(), PageState.OK),
-            (snap(dialogs=(True,)), PageState.LOGIN_PROMPT),
-            (snap(dialogs=(True, False)), PageState.WALLED),
+            (snap(dialogs=(DialogSnapshot("Log in", True, True),)), PageState.LOGIN_PROMPT),
+            (snap(dialogs=(DialogSnapshot("Log in", True, True), DialogSnapshot("Log in", False, True))), PageState.WALLED),
             (snap(text="Trang này hiện không hiển thị. Tải lại trang"), PageState.THROTTLED),
             (snap(text="This page isn't available right now"), PageState.THROTTLED),
             (snap(text="Bạn hiện không xem được nội dung này"), PageState.UNAVAILABLE),
@@ -73,6 +75,49 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(missing.exception.code, "CONTENT_UNAVAILABLE")
         for state in (PageState.OK, PageState.LOGIN_PROMPT, PageState.WALLED):
             raise_for_state(state)
+
+    def test_account_notices_are_not_login_prompts(self) -> None:
+        """Production account restrictions retain their meaning even when dismissible."""
+
+        messages = (
+            "Chúng tôi đã thêm biện pháp hạn chế đối với tài khoản của bạn\nBạn không thể tạo nhiều phiên",
+            "We've added restrictions to your account\nYou can't create multiple profiles",
+            "Chúng tôi nghi là tài khoản của bạn có hành vi tự động",
+            "We suspect automated behavior on your account",
+        )
+        for message in messages:
+            with self.subTest(message=message):
+                state = classify(snap(dialogs=(DialogSnapshot(message, True),)))
+                self.assertIs(state, PageState.ACCOUNT_RESTRICTED)
+                with self.assertRaises(AccountRestrictedError) as caught:
+                    raise_for_state(state)
+                self.assertEqual(caught.exception.code, "ACCOUNT_RESTRICTED")
+
+    def test_post_text_does_not_turn_a_notice_into_an_account_restriction(self) -> None:
+        """A post quoting a restriction is not evidence of an account-level restriction."""
+
+        value = snap(text="We've added restrictions to your account",
+                     dialogs=(DialogSnapshot("Turn on notifications\nKeep up with posts", True),))
+        self.assertIs(classify(value), PageState.NOTICE)
+
+    def test_unknown_dialogs_are_not_login_or_safe_notifications(self) -> None:
+        """Only a known notification heading qualifies for dismissal; other dialogs stay blocked."""
+
+        for text, closable in (("A new feature is available", True), ("Turn on notifications", False),
+                               ("Unrecognized notice\nTurn on notifications", True), ("", True)):
+            with self.subTest(text=text, closable=closable):
+                self.assertIs(classify(snap(dialogs=(DialogSnapshot(text, closable),))), PageState.DIALOG_BLOCKED)
+
+    def test_login_and_verification_take_precedence_over_notifications(self) -> None:
+        """An informational dialog cannot mask a login form or identity checkpoint."""
+
+        notice = DialogSnapshot("Turn on notifications", True)
+        self.assertIs(classify(snap(dialogs=(notice, DialogSnapshot("Log in", True, True)))), PageState.LOGIN_PROMPT)
+        state = classify(snap(dialogs=(notice, DialogSnapshot("Confirm your identity", True))))
+        self.assertIs(state, PageState.VERIFICATION_REQUIRED)
+        with self.assertRaises(AuthRequiredError) as caught:
+            raise_for_state(state)
+        self.assertEqual(caught.exception.code, "CHALLENGE_REQUIRED")
 
     def test_launch_options_use_a_real_window_and_chrome(self) -> None:
         """Patchright guidance: no emulated viewport, real Chrome, matching locale/time zone."""

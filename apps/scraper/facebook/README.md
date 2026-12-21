@@ -64,6 +64,39 @@ One CLI poll (needs a reachable Kafka with `raw-facebook` and `source-health`):
 docker run --rm --shm-size=1g -e KAFKA_BOOTSTRAP_SERVERS=kafka:9092 thesis-facebook-scraper:dev python -m facebook_scraper --page thanhnien --keyword "giá vàng" --output-dir /app/tmp
 ```
 
+### Dialog classification and local verification
+
+Visible login controls determine `LOGIN_PROMPT` or `WALLED`; a dialog alone is not a login wall.
+Explicit restriction notices stop the poll with `ACCOUNT_RESTRICTED`, verification stops with
+`CHALLENGE_REQUIRED`, and unrecognized dialogs stop the target with `DIALOG_BLOCKED`. The scraper
+does not automatically dismiss any of these. Only recognized notification opt-ins with a visible
+Close control are dismissed, within the active deadline, followed by another access check.
+
+Real Chrome regression tests intercept every Facebook request using local fixtures, including the
+production restriction notice, hidden controls, Page/search pagination, HTTP 403 and HTTP 429:
+
+```bash
+docker run --rm --network none --cpus=1 --memory=1200m --shm-size=256m --entrypoint python \
+  -e PYTHONDONTWRITEBYTECODE=1 \
+  -e PYTHONPATH=/workspace/apps/scraper/facebook/src:/workspace/apps/scraper/shared/src:/workspace/packages/contracts/src \
+  -v "$PWD:/workspace:ro" -v "$PWD/apps/scraper/facebook/tests:/tests:ro" \
+  thesis-facebook-scraper:dev -m unittest discover -s /tests/browser -v
+```
+
+With local Kafka already on `deploy_infra`, start only an isolated Facebook API on port 18085:
+
+```bash
+docker compose --env-file /dev/null -f deploy/compose.facebook-local.yaml up -d
+curl --fail http://127.0.0.1:18085/readyz
+```
+
+`FACEBOOK_LOCAL_IMAGE` can select an existing compatible Facebook image. The worktree's Facebook,
+shared and contract sources are mounted read-only, so this tests the current branch without installing
+dependencies. This service uses a separate profile volume and does not register the production service
+name, so the existing local server cannot dispatch scheduled work to it. It starts no processor,
+additional scraper, MongoDB or media storage. Fixture success is not proof that a restricted live
+Facebook account can collect posts.
+
 ## Signing in once (session mode)
 
 The operator signs in by hand in the scraper's own Chrome; credentials never pass through the scraper, the repository or environment files. On a Linux desktop with the local stack (volume `deploy_facebook-session`):

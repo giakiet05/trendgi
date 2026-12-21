@@ -232,7 +232,7 @@ def _scroll(page: Page, settings: ScraperSettings, budget: Deadline, sampler: De
         added = emit(capture.drain())
         if on_batch is not None:
             on_batch()
-        if check_access(page, settings) is PageState.WALLED:
+        if check_access(page, settings, budget=budget) is PageState.WALLED:
             return "LOGIN_WALL"
         idle = 0 if added else idle + 1
         if idle >= settings.no_progress_checks:
@@ -297,7 +297,7 @@ def collect_page(
                 raise TargetUnavailableError("Facebook did not serve the Group" if group else "Facebook did not serve the Page",
                                              code=f"HTTP_{status}")
             _jitter(page, budget, settings.initial_wait_min_seconds, settings.initial_wait_max_seconds, sampler)
-            state = check_access(page, settings)
+            state = check_access(page, settings, budget=budget)
             _clear_overlay(page, settings)
             emit_stories(extract_ssr_json(page.content()))
             emit_stories(capture.drain())
@@ -442,7 +442,7 @@ def collect_keyword(
                 if status is not None and status >= 400:
                     raise TargetUnavailableError("Facebook search was not served", code=f"SEARCH_HTTP_{status}")
                 _jitter(page, budget, settings.initial_wait_min_seconds, settings.initial_wait_max_seconds, sampler)
-                check_access(page, settings)
+                check_access(page, settings, budget=budget)
                 _clear_overlay(page, settings)
                 emit_stories(extract_ssr_json(page.content()))
                 emit_stories(capture.drain())
@@ -474,7 +474,7 @@ def collect_keyword(
                     if status is not None and status >= 400:
                         raise TargetUnavailableError("Facebook did not serve the permalink", code=f"HTTP_{status}")
                     _jitter(page, budget, settings.initial_wait_min_seconds, settings.initial_wait_max_seconds, sampler)
-                    check_access(page, settings)
+                    check_access(page, settings, budget=budget)
                     objects = extract_ssr_json(page.content())
                     # Watch pages carry the post in the video's creation_story, not as a top-level Story.
                     story = video_page_story(objects, permalink.key.removeprefix("video:")) if permalink.key.startswith("video:") else None

@@ -1,0 +1,46 @@
+# Isolated Facebook verification against an already-running local Kafka; no other services start.
+name: facebook-classifier-local
+
+services:
+  facebook-classifier:
+    image: ${FACEBOOK_LOCAL_IMAGE:-thesis-facebook-scraper:dev}
+    restart: unless-stopped
+    cpus: 1.0
+    mem_limit: 1200m
+    shm_size: 256m
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /workspace/facebook:/workspace/shared:/workspace/contracts
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_CLIENT_ID: facebook-classifier-local
+      FACEBOOK_HEADLESS: "false"
+      FACEBOOK_AUTH_MODE: logged_out
+      FACEBOOK_REMOTE_DISPLAY: "false"
+      MEDIA_ARCHIVE_ENABLED: "false"
+    ports:
+      - "127.0.0.1:18085:8000"
+    volumes:
+      - ../apps/scraper/facebook/src:/workspace/facebook:ro
+      - ../apps/scraper/shared/src:/workspace/shared:ro
+      - ../packages/contracts/src:/workspace/contracts:ro
+      - facebook-classifier-session:/app/session
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks: [local-infra]
+
+volumes:
+  facebook-classifier-session:
+
+networks:
+  local-infra:
+    external: true
+    name: ${FACEBOOK_LOCAL_NETWORK:-deploy_infra}
