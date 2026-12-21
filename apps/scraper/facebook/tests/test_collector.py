@@ -33,8 +33,8 @@ FAST = ScraperSettings(initial_wait_min_seconds=0, initial_wait_max_seconds=0, s
                        no_progress_checks=2, search_pages=1)
 EMPTY_HTML = "<html><body></body></html>"
 OPEN = {"text": "", "dialogs": []}
-PROMPT = {"text": "", "dialogs": [True]}
-WALL = {"text": "", "dialogs": [False]}
+PROMPT = {"text": "", "dialogs": [{"text": "Log in to Facebook", "closable": True, "login_required": True}]}
+WALL = {"text": "", "dialogs": [{"text": "Log in to continue", "closable": False, "login_required": True}]}
 THROTTLED = {"text": "Trang này hiện không hiển thị", "dialogs": []}
 
 
