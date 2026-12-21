@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Facebook classifier fixtures</title></head>
+<body>
+  <main><article>A public fixture post remains behind the dialog.</article></main>
+  <template id="notice">
+    <section role="dialog"><h2>Turn on notifications</h2><p>Get updates about new posts.</p>
+      <button aria-label="Close" onclick="this.closest('[role=dialog]').remove()">Close</button>
+    </section>
+  </template>
+  <template id="restriction">
+    <section role="dialog"><h2>Sự việc</h2>
+      <p>Chúng tôi đã thêm biện pháp hạn chế đối với tài khoản của bạn</p>
+      <p>Bạn không thể tạo nhiều phiên</p>
+      <button aria-label="Đóng" onclick="this.closest('[role=dialog]').remove()">Close</button>
+    </section>
+  </template>
+  <template id="login">
+    <section role="dialog"><h2>Log in to Facebook</h2><input type="password" name="pass">
+      <button>Log in</button><button aria-label="Close">Close</button>
+    </section>
+  </template>
+  <template id="verification">
+    <section role="dialog"><h2>Confirm your identity</h2><button aria-label="Close">Close</button></section>
+  </template>
+  <template id="unknown">
+    <section role="dialog"><h2>An unrecognized message</h2><button aria-label="Close">Close</button></section>
+  </template>
+</body>
+</html>

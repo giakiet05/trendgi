@@ -26,6 +26,7 @@ from trend_contracts import Source
 
 from facebook_scraper.config import ScraperSettings
 from facebook_scraper.errors import (
+    AccountRestrictedError,
     AuthRequiredError,
     BrowserError,
     CrawlTimeoutError,
@@ -46,12 +47,28 @@ THROTTLE_MARKERS = ("trang này hiện không hiển thị", "this page isn't av
 UNAVAILABLE_MARKERS = ("bạn hiện không xem được nội dung này", "this content isn't available",
                        "nội dung này hiện không khả dụng", "this page isn't available")
 CLOSE_LABELS = ("Đóng", "Close")
+ACCOUNT_RESTRICTION_MARKERS = (
+    "we've added restrictions to your account", "we have added restrictions to your account",
+    "we suspect automated behavior", "we suspect automated behaviour",
+    "chúng tôi đã thêm biện pháp hạn chế đối với tài khoản của bạn",
+    "chúng tôi nghi là tài khoản của bạn có hành vi tự động",
+)
+NOTICE_MARKERS = ("turn on notifications", "get notifications from facebook", "bật thông báo", "nhận thông báo từ facebook")
+NOTICE_PATTERN = re.compile("|".join(re.escape(marker) for marker in NOTICE_MARKERS), re.IGNORECASE)
+VERIFICATION_MARKERS = ("confirm your identity", "verify your identity", "xác nhận danh tính của bạn", "xác minh danh tính của bạn")
 _STATE_SCRIPT = """() => {
   const labels = %s;
-  const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(d => d.offsetParent !== null || d.getClientRects().length);
+  const visible = e => getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
+  const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(visible);
   return {
     text: (document.body ? document.body.innerText : '').slice(0, 4000),
-    dialogs: dialogs.map(d => labels.some(l => d.querySelector(`[aria-label="${l}"]`) !== null)),
+    dialogs: dialogs.map(d => ({
+      text: d.innerText.slice(0, 4000),
+      closable: [...d.querySelectorAll('[aria-label]')].some(e => visible(e) && labels.includes(e.getAttribute('aria-label'))),
+      login_required: [...d.querySelectorAll('input[type="password"], form[action*="/login"], a[href*="/login/"]')].some(visible)
+        || [...d.querySelectorAll('button, [role="button"], input[type="submit"]')].some(e => visible(e)
+          && ['log in', 'login', 'đăng nhập'].includes((e.innerText || e.value || e.getAttribute('aria-label') || '').trim().toLowerCase())),
+    })),
   };
 }"""
 ResultT = TypeVar("ResultT")
@@ -66,6 +83,24 @@ class PageState(StrEnum):
     THROTTLED = "THROTTLED"
     UNAVAILABLE = "UNAVAILABLE"
     AUTH_REQUIRED = "AUTH_REQUIRED"
+    VERIFICATION_REQUIRED = "VERIFICATION_REQUIRED"
+    ACCOUNT_RESTRICTED = "ACCOUNT_RESTRICTED"
+    NOTICE = "NOTICE"
+    DIALOG_BLOCKED = "DIALOG_BLOCKED"
+
+
+@dataclass(frozen=True, slots=True)
+class DialogSnapshot:
+    """Describe a visible dialog without treating its presence as authentication.
+
+    @param text: Bounded visible dialog text, used locally and never logged.
+    @param closable: Whether the dialog has a visible Close control.
+    @param login_required: Whether visible login controls exist inside this dialog.
+    """
+
+    text: str
+    closable: bool
+    login_required: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,12 +109,12 @@ class PageSnapshot:
 
     @param url: Current page URL.
     @param text: Leading visible text of the body.
-    @param dialogs: One flag per visible dialog: True when it has a close button.
+    @param dialogs: Visible dialogs and their explicit login signals.
     """
 
     url: str
     text: str
-    dialogs: tuple[bool, ...]
+    dialogs: tuple[DialogSnapshot, ...]
 
 
 def classify(snapshot: PageSnapshot) -> PageState:
@@ -92,15 +127,26 @@ def classify(snapshot: PageSnapshot) -> PageState:
     path = urlsplit(snapshot.url).path.lower()
     if path.startswith(("/checkpoint", "/login", "/two_step_verification")):
         return PageState.AUTH_REQUIRED
+    dialog_text = [" ".join(dialog.text.lower().split()) for dialog in snapshot.dialogs]
+    if any(marker in text for text in dialog_text for marker in ACCOUNT_RESTRICTION_MARKERS):
+        return PageState.ACCOUNT_RESTRICTED
+    if any(marker in text for text in dialog_text for marker in VERIFICATION_MARKERS):
+        return PageState.VERIFICATION_REQUIRED
     text = snapshot.text.lower()
     if any(marker in text for marker in THROTTLE_MARKERS):
         return PageState.THROTTLED
     if any(marker in text for marker in UNAVAILABLE_MARKERS):
         return PageState.UNAVAILABLE
-    if any(not closable for closable in snapshot.dialogs):
+    login_dialogs = [dialog for dialog in snapshot.dialogs if dialog.login_required]
+    if any(not dialog.closable for dialog in login_dialogs):
         return PageState.WALLED
-    if snapshot.dialogs:
+    if login_dialogs:
         return PageState.LOGIN_PROMPT
+    if snapshot.dialogs:
+        if all(dialog.closable and dialog.text.strip().splitlines()
+               and dialog.text.strip().splitlines()[0].strip().lower() in NOTICE_MARKERS for dialog in snapshot.dialogs):
+            return PageState.NOTICE
+        return PageState.DIALOG_BLOCKED
     return PageState.OK
 
 
@@ -108,28 +154,37 @@ def snapshot(page: Page) -> PageSnapshot:
     """Read the classification signals from the live page.
 
     @param page: Browser page.
-    @returns: Current URL, leading text and dialog close-button flags.
+    @returns: Current URL, leading text and visible dialog signals.
     """
 
     state = page.evaluate(_STATE_SCRIPT % repr(list(CLOSE_LABELS)).replace("'", '"'))
-    return PageSnapshot(page.url, state.get("text") or "", tuple(bool(flag) for flag in state.get("dialogs") or ()))
+    dialogs = tuple(DialogSnapshot(dialog.get("text") or "", bool(dialog.get("closable")),
+                                   bool(dialog.get("login_required"))) for dialog in state.get("dialogs") or ())
+    return PageSnapshot(page.url, state.get("text") or "", dialogs)
 
 
 def raise_for_state(state: PageState) -> None:
     """Turn a blocking page state into the matching stop error.
 
     @param state: Classified state.
-    @raises AuthRequiredError: For login or checkpoint redirects.
+    @raises AuthRequiredError: For login redirects or identity verification.
+    @raises AccountRestrictedError: For explicit account restrictions.
     @raises RateLimitedError: For Facebook's throttle page.
     @raises TargetUnavailableError: For removed, private or mistyped targets.
     """
 
     if state is PageState.AUTH_REQUIRED:
         raise AuthRequiredError("Facebook redirected the logged-out session to login or a checkpoint")
+    if state is PageState.VERIFICATION_REQUIRED:
+        raise AuthRequiredError("Facebook requested identity verification", code="CHALLENGE_REQUIRED")
     if state is PageState.THROTTLED:
         raise RateLimitedError("Facebook throttled this IP", code="FACEBOOK_THROTTLED")
     if state is PageState.UNAVAILABLE:
         raise TargetUnavailableError("Facebook reports the content as unavailable", code="CONTENT_UNAVAILABLE")
+    if state is PageState.ACCOUNT_RESTRICTED:
+        raise AccountRestrictedError("Facebook displayed an account restriction requiring operator review")
+    if state is PageState.DIALOG_BLOCKED:
+        raise TargetUnavailableError("Facebook displayed an unrecognized blocking dialog", code="DIALOG_BLOCKED")
 
 
 # Facebook sets c_user (the account ID) only for a signed-in browser.
@@ -148,27 +203,40 @@ def has_session(page: Page) -> bool:
                for cookie in page.context.cookies("https://www.facebook.com"))
 
 
-def check_access(page: Page, settings: ScraperSettings) -> PageState:
+def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | None = None) -> PageState:
     """Classify the current page and stop on anything the configured auth mode cannot handle.
 
-    In session mode a login prompt, a login wall or a missing session cookie means the account was
-    signed out or its session expired; the scraper never signs in again by itself.
+    Only recognized notification opt-ins may be closed within a collection deadline. Restrictions,
+    verification requests and unknown dialogs remain actionable errors instead of generic login walls.
 
     @param page: Browser page after navigation.
     @param settings: Auth mode.
+    @param budget: Active collection deadline; permits closing one recognized notification opt-in.
     @returns: The page state when collection may continue.
     @raises AuthRequiredError: For checkpoints, login redirects, or a lost session in session mode.
+    @raises AccountRestrictedError: When Facebook explicitly restricts the account.
     @raises RateLimitedError: For Facebook's throttle page.
-    @raises TargetUnavailableError: For removed, private or mistyped targets.
+    @raises TargetUnavailableError: For unavailable targets, unknown dialogs or session login gates.
     """
 
     with failure_scope("facebook", "auth", page=page):
         observed = snapshot(page)
         state = classify(observed)
+        if state is PageState.NOTICE and budget is not None:
+            selector = ", ".join(f'[aria-label="{label}"]' for label in CLOSE_LABELS)
+            button = page.get_by_role("dialog").filter(has_text=NOTICE_PATTERN).locator(selector).first
+            button.click(timeout=budget.timeout(5) * 1000)
+            button.wait_for(state="hidden", timeout=budget.timeout(5) * 1000)
+            observed = snapshot(page)
+            state = classify(observed)
+            if state is PageState.NOTICE:
+                state = PageState.DIALOG_BLOCKED
     # The legacy public code groups checkpoints with login; diagnostics can be more precise.
-    diagnostic_code = "CHALLENGE_REQUIRED" if urlsplit(observed.url).path.lower().startswith(("/checkpoint", "/two_step_verification")) else None
+    diagnostic_code = "CHALLENGE_REQUIRED" if state is PageState.VERIFICATION_REQUIRED or urlsplit(observed.url).path.lower().startswith(("/checkpoint", "/two_step_verification")) else None
     with failure_scope("facebook", "auth", page=page, error_code=diagnostic_code):
-        if settings.auth_mode == "session" and state is not PageState.AUTH_REQUIRED:
+        if state is PageState.ACCOUNT_RESTRICTED:
+            raise_for_state(state)
+        if settings.auth_mode == "session" and state not in {PageState.AUTH_REQUIRED, PageState.VERIFICATION_REQUIRED}:
             if not has_session(page):
                 raise AuthRequiredError("The Facebook account session is no longer signed in", code="SESSION_EXPIRED")
             if state in {PageState.LOGIN_PROMPT, PageState.WALLED}:

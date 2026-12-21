@@ -9,7 +9,11 @@ from unittest import mock
 from facebook_scraper.browser import PageState, check_access
 from facebook_scraper.collector import collect_keyword, collect_page
 from facebook_scraper.config import load_settings
-from facebook_scraper.errors import AuthRequiredError, TargetUnavailableError
+from facebook_scraper.errors import (
+    AccountRestrictedError,
+    AuthRequiredError,
+    TargetUnavailableError,
+)
 from facebook_scraper.service import FacebookScraperService
 from facebook_scraper.timeouts import Deadline
 from test_collector import EMPTY_HTML, FAST, OPEN, PROMPT, FakePage, first_only, fixture
@@ -66,6 +70,20 @@ class SessionAccessTests(unittest.TestCase):
         for env in ({"FACEBOOK_AUTH_MODE": "cookie"}, {"FACEBOOK_KEYWORD_SEARCH": "google"}, {"FACEBOOK_KEYWORD_SEARCH": "facebook"}):
             with self.subTest(env=env), mock.patch.dict(os.environ, env, clear=True), self.assertRaises(ValueError):
                 load_settings()
+
+    def test_account_restrictions_and_unknown_dialogs_have_distinct_codes(self) -> None:
+        """Keep restrictions actionable and never label an unrelated dialog TARGET_GATED."""
+
+        for text, error_type, code in (
+            ("We've added restrictions to your account", AccountRestrictedError, "ACCOUNT_RESTRICTED"),
+            ("Unrecognized account notice", TargetUnavailableError, "DIALOG_BLOCKED"),
+            ("Confirm your identity", AuthRequiredError, "CHALLENGE_REQUIRED"),
+        ):
+            page = SessionPage({}, state={"text": "", "dialogs": [{"text": text, "closable": True}]})
+            with self.subTest(code=code), self.assertRaises(error_type) as caught:
+                check_access(page, SESSION)
+            self.assertEqual(caught.exception.code, code)
+            self.assertEqual(page.keys, [])
 
     def test_poll_without_a_session_is_down(self) -> None:
         """A session-mode poll on a signed-out profile stops before any target and reports DOWN."""

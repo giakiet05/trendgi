@@ -34,6 +34,12 @@ class RateLimitedError(BrowserError):
     code = "RATE_LIMITED"
 
 
+class AccountRestrictedError(BrowserError):
+    """Stop the poll for an account restriction without repeatedly visiting more targets."""
+
+    code = "ACCOUNT_RESTRICTED"
+
+
 class TargetUnavailableError(BrowserError):
     """Report an inaccessible or unparseable target without calling it an empty success."""
 

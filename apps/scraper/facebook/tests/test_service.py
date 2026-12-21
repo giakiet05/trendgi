@@ -10,6 +10,7 @@ from uuid import uuid7
 
 from facebook_scraper.config import ScraperSettings
 from facebook_scraper.errors import (
+    AccountRestrictedError,
     CrawlTimeoutError,
     RateLimitedError,
     TargetUnavailableError,
@@ -112,6 +113,21 @@ class ServiceTests(unittest.TestCase):
         return FacebookScraperService(SETTINGS, seeds if seeds is not None else {"thanhnien": "thanhnien", "baotuoitre": "baotuoitre"},
                                       self.publisher, LOGGER, browser_runtime=self.runtime, sampler=lambda a, b: a,
                                       keywords=keywords if keywords is not None else {"keyword:giá vàng": "giá vàng"})
+
+    def test_account_restriction_stops_once_and_preserves_partial_events(self) -> None:
+        """An account restriction stops remaining targets while acknowledging prior observations."""
+
+        service = self.make(keywords={})
+        error = AccountRestrictedError("Facebook restricted the account")
+        error.events = [event("partial")]
+        with mock.patch("facebook_scraper.service.collect_page", side_effect=error) as collect:
+            with self.assertRaises(AccountRestrictedError) as caught:
+                service.run_poll()
+        self.assertEqual(collect.call_count, 1)
+        self.assertEqual(caught.exception.code, "ACCOUNT_RESTRICTED")
+        self.assertEqual(caught.exception.outcome.items_published, 1)
+        self.assertEqual(len(self.publisher.raw), 1)
+        self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.DEGRADED)
 
     def test_healthy_poll_runs_seeds_before_keywords_and_deduplicates(self) -> None:
         """Seeds run first; a post seen twice is published once; health is HEALTHY."""
