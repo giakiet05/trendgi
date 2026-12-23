@@ -869,7 +869,7 @@ td small {
   color:var(--primary);
 }
 
-.rank-cell {
+.trend-rank {
   color:var(--muted);
   font-size:0.75rem;
   min-width:2.125rem;
@@ -3777,7 +3777,7 @@ td small {
   font-weight:500;
 }
 
-.rank-cell {
+.trend-rank {
   font-size:0.8125rem;
 }
 

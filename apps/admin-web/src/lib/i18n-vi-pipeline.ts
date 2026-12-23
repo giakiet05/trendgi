@@ -137,4 +137,12 @@ export const VI_PIPELINE: Record<string, string> = {
   'Confirm': 'Xác nhận', 'Too few posts for several runs in a row.': 'Quá ít bài trong nhiều lượt chạy liên tiếp.', 'A reviewer hid the topic.': 'Người duyệt đã ẩn chủ đề.', 'Closed when the pipeline was replaced.': 'Đóng khi thay pipeline.', 'It may belong to another data series.': 'Có thể nó thuộc chuỗi dữ liệu khác.',
   'Ended {time}': 'Kết thúc {time}', 'Posts in 24 hours, at {time}': 'Số bài trong 24 giờ, lúc {time}', "From the topic's analysis": 'Từ phân tích của chủ đề', 'Why it opened and ended': 'Vì sao mở và kết thúc', 'Not recorded': 'Không ghi nhận', 'Posts needed in 24 hours': 'Số bài cần trong 24 giờ',
   'Still open': 'Vẫn đang mở', 'Sources in 24 hours': 'Nguồn trong 24 giờ', 'Other trends of this topic': 'Các xu hướng khác của chủ đề', 'No other trends': 'Không có xu hướng khác', 'Below the closing level for {count} runs in a row.': 'Dưới ngưỡng đóng {count} lượt chạy liên tiếp.',
+
+  // List filters and dialogs
+  'Most posts': 'Nhiều bài nhất', 'Most posts in 24h': 'Nhiều bài nhất trong 24 giờ', 'Fastest growing': 'Tăng nhanh nhất', 'Recently opened': 'Mở gần đây',
+  'Recently seen': 'Thấy gần đây', 'Not trending': 'Không có xu hướng', 'Trend: Rising': 'Xu hướng: Đang tăng', 'Trend: Falling': 'Xu hướng: Hạ nhiệt',
+  'Duplicate': 'Trùng lặp', 'Not an event': 'Không phải sự kiện', 'Out of scope': 'Ngoài phạm vi', 'Spam': 'Spam', 'Excluded': 'Đã loại',
+  'Some targets failed; the run log names each one and why (CAPTCHA, timeouts, unavailable channels).': 'Một số mục tiêu bị lỗi; nhật ký lượt chạy ghi rõ từng mục và lý do (CAPTCHA, quá thời gian, kênh không truy cập được).',
+  'The scraper container does not answer; scheduled runs of this source cannot start.': 'Container bộ cào không phản hồi; các lượt chạy theo lịch của nguồn này không khởi động được.',
+  'They cannot be recovered. Run ingest more often than the topic retention.': 'Không khôi phục được. Hãy chạy ingest thường xuyên hơn thời gian lưu của topic Kafka.',
 };

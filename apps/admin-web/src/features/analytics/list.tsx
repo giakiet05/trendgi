@@ -99,9 +99,9 @@ function TopicRows({ rows, review }: { rows: AnalyticsListItem[]; review: boolea
 function TrendRows({ rows, offset, compact }: { rows: AnalyticsListItem[]; offset: number; compact: boolean }) {
   const t = useT();
   return <div className="table-wrap"><table><thead><tr>
-    <th className="rank-cell">#</th><th>{t('Trend')}</th>{!compact && <th>{t('Domain')}</th>}<th>{t('Status')}</th><th className="numeric">{t('Posts (24h)')}</th><th className="numeric">{t('Peak')}</th>{!compact && <th className="numeric">{t('Channels')}</th>}<th>{t('Sources')}</th>{!compact && <th className="numeric">{t('Engagement')}</th>}<th>{t('Opened')}</th><th>{t('Ended')}</th>
+    <th className="trend-rank">#</th><th>{t('Trend')}</th>{!compact && <th>{t('Domain')}</th>}<th>{t('Status')}</th><th className="numeric">{t('Posts (24h)')}</th><th className="numeric">{t('Peak')}</th>{!compact && <th className="numeric">{t('Channels')}</th>}<th>{t('Sources')}</th>{!compact && <th className="numeric">{t('Engagement')}</th>}<th>{t('Opened')}</th><th>{t('Ended')}</th>
   </tr></thead><tbody>{rows.map((row, index) => <RecordRow key={row.id} to={`/admin/trends/${row.id}`}>
-    <td className="rank-cell">{offset + index + 1}</td>
+    <td className="trend-rank">{offset + index + 1}</td>
     <td className="topic-cell"><Link className="record-title" to={`/admin/trends/${row.id}`}>{row.name}</Link></td>
     {!compact && <td><DomainBadge domain={row.domain}/></td>}
     <td><div className="badge-row"><TrendStatusBadge trend={row}/>{row.label && <span title={row.label.note || undefined}><Badge value={row.label.value}/></span>}</div></td>
