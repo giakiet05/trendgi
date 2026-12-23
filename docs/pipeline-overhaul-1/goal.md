@@ -249,7 +249,7 @@ Không kịp thì ưu tiên theo thứ tự: processor và test → server → t
 - Chỉ commit local trên nhánh mới. **Không push, không mở PR, không merge, không gắn tag.**
 - Chỉ chạy trên máy local. Không đọc nội dung file `.env`; khóa API đi vào container qua `--env-file`.
 - Không xóa database, volume, nhánh hay worktree có sẵn. Chỉ dừng container do goal tạo ra.
-- Ổ đĩa còn 27 GB (23/12/2026). Dưới 10 GB thì ngừng build image và ghi lại; không tự dọn Docker.
+- Phân vùng `/home`, nơi chứa Docker (`~/docker-data`), còn 27 GB (23/12/2026). Phân vùng `/` còn 34 GB nhưng Docker không dùng tới. Dưới 10 GB thì ngừng build image và ghi lại; không tự dọn Docker.
 - Không cài thư viện mới vào dự án; vLLM chỉ nằm trong image trên Modal. Thật sự cần thì bỏ qua phần đó và ghi lại.
 - Một lỗi sửa 2 lần không được: quay về bản chạy tốt gần nhất, phân tích lại, đổi hướng một lần. Vẫn không được thì ghi lại và làm phần khác.
 - Không sửa nhãn, bộ chấm hay ngưỡng để qua bài đo. Bộ chấm chỉ được sửa để hiểu cấu trúc trend mới, kèm test.
