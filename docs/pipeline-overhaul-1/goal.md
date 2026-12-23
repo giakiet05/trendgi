@@ -245,6 +245,15 @@ Không kịp thì ưu tiên theo thứ tự: processor và test → server → t
 
 ## 9. Xong khi
 
+Kiệt cần sáng hôm sau ngủ dậy là thấy **toàn bộ đã xong, kể cả test**. Vì vậy:
+
+- Không dừng lại hỏi giữa chừng. Chỗ chưa chốt thì chọn cách đơn giản nhất hợp với thiết kế, ghi vào báo cáo.
+- Chưa đạt đủ các mục dưới đây thì làm tiếp, không kết thúc sớm vì đã xong phần chính.
+- Chạy song song những việc không phụ thuộc nhau, ví dụ viết trang admin trong lúc chuỗi đo đang chạy.
+- Cuối cùng chạy lại **toàn bộ** test, lint và build của mọi app trên commit cuối, không dùng kết quả cũ.
+- Việc bị chặn thật sự (hết trần tiền, luật an toàn, hỏng bên ngoài) thì ghi thẳng là chưa xong và vì sao.
+
+
 1. Mọi mục ở phần 3 đã làm, hoặc ghi rõ vì sao chưa.
 2. Toàn bộ test ở phần 4 xanh.
 3. Chuỗi C chạy hết 59 run và có bảng so với hai mốc cũ, đạt hay không đều báo thật.
