@@ -401,10 +401,10 @@ export function parameterValue(parameters: Record<string, unknown>, key: string)
   return key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), parameters);
 }
 
-/** Display a parameter value; a missing value is the code default. */
+/** Display a parameter value exactly (0.21 must not read 0.2); a missing value is the code default. */
 function showValue(value: unknown): string {
   if (value === null || value === undefined) return 'default';
-  return typeof value === 'number' ? number(value) : String(value);
+  return String(value);
 }
 
 /**
@@ -422,7 +422,7 @@ export function RunParameters({ run }: { run: PipelineRun }) {
     {fields.length ? <div className="parameter-groups">{groups.map(group => <section key={group}>
       <h3>{t(configGroups.find(entry => entry.id === group)?.title ?? group)}</h3>
       <dl>{fields.filter(field => field.group === group).map(field => { const change = overrides.get(field.key); return <div key={field.key} className={change ? 'overridden' : ''}>
-        <dt title={field.description}>{field.label}</dt>
+        <dt title={t(field.description)}>{t(field.label)}</dt>
         <dd>{showValue(parameterValue(parameters, field.key))}{change && <small>override · config {showValue(change.before)}</small>}</dd>
       </div>; })}</dl>
     </section>)}</div> : <pre className="parameter-json">{JSON.stringify(parameters, null, 2)}</pre>}

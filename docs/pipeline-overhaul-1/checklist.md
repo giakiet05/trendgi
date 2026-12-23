@@ -1,6 +1,6 @@
 # Checklist đại tu
 
-`[x]` là đã chốt hướng thiết kế, chưa có nghĩa là đã code.
+`[x]` là đã chốt hướng thiết kế. Mục 1–12 và 16 đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026), kết quả ở [goal-report.md](goal-report.md).
 
 ## Tiền xử lý
 

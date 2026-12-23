@@ -23,11 +23,12 @@ describe('run parameters', () => {
   });
 
   it('groups the snapshot like the configuration and marks the overridden value', async () => {
-    const run = { parameters: { min_cluster_size: 150, detection: { z_threshold: 6 } }, config_revision: 3,
+    const run = { parameters: { min_cluster_size: 150, detection: { z_threshold: 0.25 } }, config_revision: 3,
       overrides: [{ key: 'min_cluster_size', before: 100, after: 150 }] } as unknown as PipelineRun;
     render(<AppProviders><RunParameters run={run}/></AppProviders>);
     expect(await screen.findByText('Minimum cluster size')).toBeTruthy();
     expect(screen.getByText('override · config 100')).toBeTruthy();
+    expect(screen.getByText('0.25')).toBeTruthy();
     expect(screen.getByText(/Snapshot of configuration revision 3 · 1 overridden for this run/)).toBeTruthy();
     expect(screen.getByText('z threshold').closest('div')!.className).toBe('');
   });

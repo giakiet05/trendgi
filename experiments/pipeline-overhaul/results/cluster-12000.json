@@ -1,0 +1,16 @@
+{
+  "posts": 12000,
+  "distinct_posts": 19276,
+  "seconds": 48.3,
+  "phases": {
+    "center": 0.3,
+    "umap": 46.6,
+    "hdbscan": 0.2,
+    "merge": 0.0,
+    "describe": 0.0,
+    "validity": 1.2
+  },
+  "clusters": 32,
+  "peak_memory_mb": 1176,
+  "memory_before_mb": 425
+}

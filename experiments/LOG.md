@@ -260,6 +260,18 @@ Kết luận: dữ liệu keyword giúp tăng mạnh chất lượng gom cụm v
 | 06/12/2026 | Backtest `bt-3d-v091-domain-sharecap-naming` (13 run, image `local-topic-domain-b8021ec`) để xem lĩnh vực, tên #165 và trần #164 trên dashboard | 3 ngày 01–04/11 | 111 topic, 13 trend; lĩnh vực đủ cho 105/105 topic không NOISE; 8/105 tên vi phạm quy tắc; trần 50% không cắt (news 42,8%) | 1,56M input | [báo cáo](topic-domain/REPORT.md#backtest-xem-trên-dashboard) |
 | 06/12/2026 | Backtest `bt-3d-v091-namelock-events` (13 run, image `local-story-events-f798067`): khóa tên topic khi mở trend và `new_events` có ngày (`trend-analysis-v8`, plan 3.18) | 3 ngày 01–04/11 | tên trend = tên topic **13/13** (trước 11/13); 13 lần khóa; 1–7 sự kiện mỗi trend, không thấy câu lặp | khoảng 135k input | [báo cáo](story-events/REPORT.md) |
 
+## Pipeline lấy topic làm trung tâm (24/12/2026)
+
+Chấm bằng `benchmark-66k-v2`. Chi tiết: [REPORT.md](pipeline-overhaul/REPORT.md).
+
+| Chuỗi | Run | LLM | Kỳ vọng đạt | Trend sai | ARI | Kết luận |
+|---|---:|---|---:|---:|---:|---|
+| `overhaul-b-nollm` | 59 | tắt | 47/71 | 49/84 | 0,649 | Không có LLM thì không loại được chủ đề thường trực |
+| `overhaul-c-qwen` | 59 | Qwen | 43/66 | 0/10 | 0,478 | Không đạt mục tiêu 75,4%; Qwen loại nhầm nhiều chuyện thật |
+| `overhaul-a-openai` | 8 | `gpt-6-luna` | 46/68 | 0/9 | 0,648 | Hơn Qwen trên cùng 8 run |
+| `overhaul-a2-qwen` | 8 | Qwen | 39/65 | 0/6 | 0,496 | Để so với A |
+| `overhaul-e-prod` | 10/28 | `gpt-6-luna` | – | – | – | Dữ liệu prod, đọc tay: 26 trend đều thật, 4 bản trùng |
+
 ## Qwen tự host thay gpt-6-luna cho benchmark (23/12/2026)
 
 `Qwen3.6-35B-A3B-FP8` trên một A100 80 GB, 58 cụm nhãn nháp: đúng loại cụm 48/48 (luna 47/48), cụm được giữ nhận đúng topic 11/11 (luna 11/11), nối nhầm 1/27 (luna 2/30), trùng câu trả lời 91,6%. Bật máy 351 giây, chấm 58 cụm mất 84 giây. **Dùng được cho benchmark**, prod vẫn OpenAI. Chi tiết: [REPORT](self-hosted-llm/REPORT.md).
