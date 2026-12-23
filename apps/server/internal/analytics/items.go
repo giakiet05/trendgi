@@ -136,9 +136,6 @@ type storedItemRecord struct {
 	PublishedAt         *time.Time `bson:"published_at"`
 	LastSeenAt          time.Time  `bson:"last_seen_at"`
 	LatestObservationID string     `bson:"latest_observation_id"`
-	TopicMembership     *struct {
-		TopicID *string `bson:"topic_id"`
-	} `bson:"topic_membership"`
 }
 
 // storedItemObs is the compact projection of item_observations used to hydrate item list rows.
@@ -169,162 +166,135 @@ type storedItemObs struct {
 // @param q Validated pagination and filter options.
 // @returns One page of lightweight item rows, page metadata, and topic filter options.
 func (r *Repository) ListItems(ctx context.Context, q ItemListQuery) (ItemListResult, error) {
-	topicOptions, topicNames, allowedIDs, err := r.itemTopicScope(ctx, q.Namespace)
+	topicOptions, topicNames, err := r.itemTopicScope(ctx, q.Namespace)
 	if err != nil {
 		return ItemListResult{}, err
 	}
-	result := ItemListResult{
-		Items:  []ItemListRow{},
-		Page:   httpserver.PageMeta{Number: q.Number, Size: q.Size},
-		Topics: topicOptions,
-	}
-	if q.Namespace != "" && len(allowedIDs) == 0 {
-		return result, nil
-	}
-
-	filter := bson.M{}
-	if q.Namespace != "" {
-		filter["_id"] = bson.M{"$in": allowedIDs}
-	}
-	if q.Source != "" {
-		filter["source"] = q.Source
-	}
-	if q.Topic == "unassigned" {
-		filter["topic_membership.topic_id"] = nil
-	} else if q.Topic != "" {
-		filter["topic_membership.topic_id"] = q.Topic
-	}
-	dateExprs, err := itemDateConditions(q.From, q.To)
+	result := ItemListResult{Items: []ItemListRow{}, Page: httpserver.PageMeta{Number: q.Number, Size: q.Size}, Topics: topicOptions}
+	pipe, err := r.itemPipeline(ctx, q)
 	if err != nil {
 		return ItemListResult{}, err
 	}
-	if len(dateExprs) == 1 {
-		filter["$expr"] = dateExprs[0]
-	} else if len(dateExprs) > 1 {
-		filter["$expr"] = bson.M{"$and": dateExprs}
-	}
-
-	if q.Search != "" {
-		return r.searchItems(ctx, filter, q, topicOptions, topicNames)
-	}
-
-	var total int64
-	if len(filter) == 0 {
-		total, err = r.items.EstimatedDocumentCount(ctx)
-	} else {
-		total, err = r.items.CountDocuments(ctx, filter)
-	}
-	if err != nil {
-		return ItemListResult{}, classify(ctx, "count items", err)
-	}
-	result.Page.TotalItems = total
-	result.Page.TotalPages = totalPages(total, q.Size)
-	if total == 0 || (q.Number-1)*q.Size >= total {
-		return result, nil
-	}
-
-	itemProj := bson.M{
-		"_id": 1, "source": 1, "canonical_url": 1, "published_at": 1,
-		"last_seen_at": 1, "latest_observation_id": 1, "topic_membership.topic_id": 1,
-	}
+	newest := stage("$sort", bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}})
+	page := mongo.Pipeline{newest, stage("$skip", (q.Number-1)*q.Size), stage("$limit", q.Size), stage("$project", bson.M{
+		"_id": 1, "source": 1, "canonical_url": 1, "published_at": 1, "last_seen_at": 1, "latest_observation_id": 1})}
 	var records []storedItemRecord
-	if err := r.find(ctx, r.items, filter,
-		options.Find().SetProjection(itemProj).SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetSkip((q.Number-1)*q.Size).SetLimit(q.Size),
-		&records, "content items"); err != nil {
-		return ItemListResult{}, err
+	if len(pipe) == 0 {
+		// Nothing filters the items: the collection's own count avoids reading them all.
+		if result.Page.TotalItems, err = r.items.EstimatedDocumentCount(ctx); err != nil {
+			return ItemListResult{}, classify(ctx, "count items", err)
+		}
+		if err := r.aggregateItems(ctx, page, &records); err != nil {
+			return ItemListResult{}, err
+		}
+	} else {
+		var facets []struct {
+			Rows  []storedItemRecord `bson:"rows"`
+			Count []struct {
+				N int64 `bson:"n"`
+			} `bson:"count"`
+		}
+		if err := r.aggregateItems(ctx, append(pipe, stage("$facet", bson.M{"rows": page, "count": mongo.Pipeline{stage("$count", "n")}})), &facets); err != nil {
+			return ItemListResult{}, err
+		}
+		if len(facets) > 0 {
+			records = facets[0].Rows
+			if len(facets[0].Count) > 0 {
+				result.Page.TotalItems = facets[0].Count[0].N
+			}
+		}
 	}
-	obsByItem, err := r.latestObservationsForItems(ctx, records)
+	result.Page.TotalPages = totalPages(result.Page.TotalItems, q.Size)
+	if len(records) == 0 {
+		return result, nil
+	}
+	observations, err := r.latestObservationsForItems(ctx, records)
 	if err != nil {
 		return ItemListResult{}, err
 	}
-	result.Items = make([]ItemListRow, 0, len(records))
-	for _, rec := range records {
-		obs := obsByItem[rec.ID]
-		result.Items = append(result.Items, buildItemListRow(rec, obs, topicNames))
+	itemIDs := make([]string, 0, len(records))
+	for _, record := range records {
+		itemIDs = append(itemIDs, record.ID)
+	}
+	topics, err := r.itemTopics(ctx, itemIDs, namespaceScope(q.Namespace))
+	if err != nil {
+		return ItemListResult{}, err
+	}
+	for _, record := range records {
+		result.Items = append(result.Items, buildItemListRow(record, observations[record.ID], topics[record.ID], topicNames))
 	}
 	return result, nil
 }
 
-// searchItems handles text-filtered item queries by joining each item's latest observation in MongoDB.
-func (r *Repository) searchItems(ctx context.Context, filter bson.M, q ItemListQuery, topicOptions []TopicOption, topicNames map[string]string) (ItemListResult, error) {
-	obsProj := bson.M{
-		"_id": 1, "content_item_id": 1, "source": 1, "url": 1, "published_at": 1, "collected_at": 1,
-		"content.title": 1, "content.text": 1, "author": 1, "metrics.views": 1,
+// aggregateItems runs a pipeline over `content_items` and decodes every row.
+func (r *Repository) aggregateItems(ctx context.Context, pipe mongo.Pipeline, target any) error {
+	cursor, err := r.items.Aggregate(ctx, pipe, options.Aggregate().SetAllowDiskUse(true))
+	if err != nil {
+		return classify(ctx, "list items", err)
 	}
-	pattern := bson.M{"$regex": regexp.QuoteMeta(q.Search), "$options": "i"}
-	pipe := mongo.Pipeline{}
+	if err := cursor.All(ctx, target); err != nil {
+		return classify(ctx, "decode items", err)
+	}
+	return nil
+}
+
+// itemPipeline builds the stages that select the items of a query; it is empty when nothing filters them.
+//
+// A series shows the items its runs placed in a topic, because its topics are the only thing it owns.
+func (r *Repository) itemPipeline(ctx context.Context, q ItemListQuery) (mongo.Pipeline, error) {
+	pipe, filter, scope := mongo.Pipeline{}, bson.M{}, namespaceScope(q.Namespace)
+	if q.Source != "" {
+		filter["source"] = q.Source
+	}
+	if q.Topic != "" && q.Topic != "unassigned" {
+		var itemIDs []string
+		if err := r.assignments.Distinct(ctx, "content_item_id", bson.M{"topic_id": q.Topic, "namespace": scope}).Decode(&itemIDs); err != nil {
+			return nil, classify(ctx, "find topic items", err)
+		}
+		filter["_id"] = bson.M{"$in": orEmpty(itemIDs)}
+	}
+	dates, err := itemDateConditions(q.From, q.To)
+	if err != nil {
+		return nil, err
+	}
+	if len(dates) > 0 {
+		filter["$expr"] = bson.M{"$and": dates}
+	}
 	if len(filter) > 0 {
 		pipe = append(pipe, stage("$match", filter))
 	}
-	pipe = append(pipe,
-		stage("$sort", bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}),
-		stage("$lookup", bson.M{
+	if q.Topic == "unassigned" || (q.Namespace != "" && q.Topic == "") {
+		assigned := bson.M{"assignment": bson.M{"$ne": bson.A{}}}
+		if q.Topic == "unassigned" {
+			assigned = bson.M{"assignment": bson.A{}}
+		}
+		pipe = append(pipe, stage("$lookup", bson.M{"from": "topic_assignments", "localField": "_id", "foreignField": "content_item_id",
+			"pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope}), stage("$limit", 1), stage("$project", bson.M{"_id": 1})},
+			"as":       "assignment"}), stage("$match", assigned), stage("$unset", "assignment"))
+	}
+	if q.Search != "" {
+		pattern := bson.M{"$regex": regexp.QuoteMeta(q.Search), "$options": "i"}
+		matches := bson.A{}
+		for _, field := range []string{"content.title", "content.text", "author.display_name", "author.username", "author.external_id"} {
+			matches = append(matches, bson.M{"observation." + field: pattern})
+		}
+		pipe = append(pipe, stage("$lookup", bson.M{
 			"from": "item_observations",
-			"let":  bson.M{"obs_id": "$latest_observation_id", "item_id": "$_id"},
+			"let":  bson.M{"observation_id": "$latest_observation_id", "item_id": "$_id"},
 			"pipeline": mongo.Pipeline{
 				stage("$match", bson.M{"$expr": bson.M{"$cond": bson.A{
-					bson.M{"$gt": bson.A{bson.M{"$strLenCP": fallback("$$obs_id", "")}, 0}},
-					bson.M{"$eq": bson.A{"$_id", "$$obs_id"}},
+					bson.M{"$gt": bson.A{bson.M{"$strLenCP": fallback("$$observation_id", "")}, 0}},
+					bson.M{"$eq": bson.A{"$_id", "$$observation_id"}},
 					bson.M{"$eq": bson.A{"$content_item_id", "$$item_id"}},
 				}}}),
 				stage("$sort", bson.D{{Key: "collected_at", Value: -1}, {Key: "_id", Value: -1}}),
 				stage("$limit", 1),
-				stage("$project", obsProj),
+				stage("$project", bson.M{"content.title": 1, "content.text": 1, "author": 1}),
 			},
-			"as": "obs",
-		}),
-		stage("$set", bson.M{"obs": bson.M{"$arrayElemAt": bson.A{"$obs", 0}}}),
-		stage("$match", bson.M{"$or": bson.A{
-			bson.M{"obs.content.title": pattern},
-			bson.M{"obs.content.text": pattern},
-			bson.M{"obs.author.display_name": pattern},
-			bson.M{"obs.author.username": pattern},
-			bson.M{"obs.author.external_id": pattern},
-		}}),
-		stage("$facet", bson.M{
-			"rows": mongo.Pipeline{
-				stage("$skip", (q.Number-1)*q.Size),
-				stage("$limit", q.Size),
-				stage("$project", bson.M{
-					"_id": 1, "source": 1, "canonical_url": 1, "published_at": 1,
-					"last_seen_at": 1, "latest_observation_id": 1, "topic_membership.topic_id": 1, "obs": 1,
-				}),
-			},
-			"count": mongo.Pipeline{stage("$count", "n")},
-		}),
-	)
-	cursor, err := r.items.Aggregate(ctx, pipe)
-	if err != nil {
-		return ItemListResult{}, classify(ctx, "search items", err)
+			"as": "observation",
+		}), stage("$match", bson.M{"$or": matches}), stage("$unset", "observation"))
 	}
-	var facets []struct {
-		Rows []struct {
-			storedItemRecord `bson:",inline"`
-			Obs              *storedItemObs `bson:"obs"`
-		} `bson:"rows"`
-		Count []struct {
-			N int64 `bson:"n"`
-		} `bson:"count"`
-	}
-	if err := cursor.All(ctx, &facets); err != nil {
-		return ItemListResult{}, classify(ctx, "decode item search page", err)
-	}
-	result := ItemListResult{
-		Items:  []ItemListRow{},
-		Page:   httpserver.PageMeta{Number: q.Number, Size: q.Size},
-		Topics: topicOptions,
-	}
-	if len(facets) > 0 {
-		if len(facets[0].Count) > 0 {
-			result.Page.TotalItems = facets[0].Count[0].N
-		}
-		result.Items = make([]ItemListRow, 0, len(facets[0].Rows))
-		for _, row := range facets[0].Rows {
-			result.Items = append(result.Items, buildItemListRow(row.storedItemRecord, row.Obs, topicNames))
-		}
-	}
-	result.Page.TotalPages = totalPages(result.Page.TotalItems, q.Size)
-	return result, nil
+	return pipe, nil
 }
 
 // ItemDetail loads one item's full content, discovery metadata, bounded metric history, and topic display name.
@@ -337,7 +307,8 @@ func (r *Repository) ItemDetail(ctx context.Context, id, namespace string) (Item
 	if id == "" {
 		return ItemDetailResult{}, ErrTopicNotFound
 	}
-	items, err := r.evidenceItems(ctx, map[string]string{id: id})
+	scope := namespaceScope(namespace)
+	items, err := r.evidenceItems(ctx, map[string]string{id: id}, scope)
 	if err != nil {
 		return ItemDetailResult{}, err
 	}
@@ -347,21 +318,11 @@ func (r *Repository) ItemDetail(ctx context.Context, id, namespace string) (Item
 	item := items[0]
 	var topicName *string
 	if item.TopicID != nil && *item.TopicID != "" {
-		var scope any
-		if namespace != "" {
-			scope = namespace
-		}
-		var topic struct {
-			Name         string  `bson:"name"`
-			NameOverride *string `bson:"name_override"`
-			Analysis     *struct {
-				Name *string `bson:"name"`
-			} `bson:"analysis"`
-		}
+		var topic storedTopic
 		err := r.topics.FindOne(ctx, bson.M{"_id": *item.TopicID, "namespace": scope},
-			options.FindOne().SetProjection(bson.M{"name": 1, "name_override": 1, "analysis.name": 1})).Decode(&topic)
+			options.FindOne().SetProjection(bson.M{"name": 1, "name_override": 1})).Decode(&topic)
 		if err == nil {
-			resolved := topicDisplayName(topic.NameOverride, topic.Analysis, topic.Name)
+			resolved := topic.displayName()
 			topicName = &resolved
 		} else if !errors.Is(err, mongo.ErrNoDocuments) {
 			return ItemDetailResult{}, classify(ctx, "find item topic", err)
@@ -370,63 +331,22 @@ func (r *Repository) ItemDetail(ctx context.Context, id, namespace string) (Item
 	return ItemDetailResult{Item: item, TopicName: topicName}, nil
 }
 
-// itemTopicScope loads compact topic names for the filter dropdown and, in backtest namespaces, resolves allowed item IDs.
-func (r *Repository) itemTopicScope(ctx context.Context, namespace string) ([]TopicOption, map[string]string, []string, error) {
-	var scope any
-	if namespace != "" {
-		scope = namespace
-	}
-	proj := bson.M{"_id": 1, "name": 1, "name_override": 1, "analysis.name": 1}
-	if namespace != "" {
-		proj["representative_document_ids"] = 1
-		proj["sample_document_ids"] = 1
-		proj["engagement.top_document_ids"] = 1
-	}
-	var rows []struct {
-		ID                        string  `bson:"_id"`
-		Name                      string  `bson:"name"`
-		NameOverride              *string `bson:"name_override"`
-		Analysis                  *struct{ Name *string `bson:"name"` } `bson:"analysis"`
-		RepresentativeDocumentIDs []string `bson:"representative_document_ids"`
-		SampleDocumentIDs         []string `bson:"sample_document_ids"`
-		Engagement                *struct {
-			TopDocumentIDs []string `bson:"top_document_ids"`
-		} `bson:"engagement"`
-	}
-	if err := r.find(ctx, r.topics, bson.M{"namespace": scope},
-		options.Find().SetProjection(proj).SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics),
+// itemTopicScope loads compact topic names for the filter dropdown and the name column.
+func (r *Repository) itemTopicScope(ctx context.Context, namespace string) ([]TopicOption, map[string]string, error) {
+	var rows []storedTopic
+	if err := r.find(ctx, r.topics, bson.M{"namespace": namespaceScope(namespace)},
+		options.Find().SetProjection(bson.M{"_id": 1, "name": 1, "name_override": 1}).
+			SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics),
 		&rows, "topic options"); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	opts := make([]TopicOption, 0, len(rows))
 	names := make(map[string]string, len(rows))
-	docIDs := []string{}
 	for _, row := range rows {
-		display := topicDisplayName(row.NameOverride, row.Analysis, row.Name)
-		opts = append(opts, TopicOption{ID: row.ID, Name: display})
-		names[row.ID] = display
-		if namespace != "" {
-			docIDs = append(docIDs, row.RepresentativeDocumentIDs[:min(evidencePerTopic, len(row.RepresentativeDocumentIDs))]...)
-			docIDs = append(docIDs, row.SampleDocumentIDs[:min(samplesPerTopic, len(row.SampleDocumentIDs))]...)
-			if row.Engagement != nil {
-				docIDs = append(docIDs, row.Engagement.TopDocumentIDs...)
-			}
-		}
+		opts = append(opts, TopicOption{ID: row.ID, Name: row.displayName()})
+		names[row.ID] = row.displayName()
 	}
-	if namespace == "" {
-		return opts, names, nil, nil
-	}
-	itemOf, err := r.documentItems(ctx, docIDs)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	allowed := make([]string, 0, len(itemOf))
-	for _, itemID := range itemOf {
-		if !slices.Contains(allowed, itemID) {
-			allowed = append(allowed, itemID)
-		}
-	}
-	return opts, names, allowed, nil
+	return opts, names, nil
 }
 
 // latestObservationsForItems fetches the latest observation for each item on the page by primary key when available.
@@ -483,8 +403,8 @@ func (r *Repository) latestObservationsForItems(ctx context.Context, records []s
 	return obsByItem, nil
 }
 
-// buildItemListRow merges one content_item projection with its latest observation into a compact table row.
-func buildItemListRow(rec storedItemRecord, obs *storedItemObs, topicNames map[string]string) ItemListRow {
+// buildItemListRow merges one content_item projection with its latest observation and current topic into a compact table row.
+func buildItemListRow(rec storedItemRecord, obs *storedItemObs, topicID string, topicNames map[string]string) ItemListRow {
 	row := ItemListRow{
 		ID:          rec.ID,
 		Source:      rec.Source,
@@ -496,10 +416,9 @@ func buildItemListRow(rec storedItemRecord, obs *storedItemObs, topicNames map[s
 		v := format(*rec.PublishedAt)
 		row.PublishedAt = &v
 	}
-	if rec.TopicMembership != nil && rec.TopicMembership.TopicID != nil && *rec.TopicMembership.TopicID != "" {
-		tid := *rec.TopicMembership.TopicID
-		row.TopicID = &tid
-		if name, ok := topicNames[tid]; ok {
+	if topicID != "" {
+		row.TopicID = &topicID
+		if name, ok := topicNames[topicID]; ok {
 			row.TopicName = &name
 		}
 	}
@@ -548,15 +467,12 @@ func itemDateConditions(from, to string) (bson.A, error) {
 	return exprs, nil
 }
 
-// topicDisplayName chooses the highest-priority human-readable topic name.
-func topicDisplayName(override *string, analysis *struct{ Name *string `bson:"name"` }, fallbackName string) string {
+// topicDisplayName returns the user's name of a topic, otherwise its own.
+func topicDisplayName(override *string, name string) string {
 	if override != nil && strings.TrimSpace(*override) != "" {
 		return *override
 	}
-	if analysis != nil && analysis.Name != nil && strings.TrimSpace(*analysis.Name) != "" {
-		return *analysis.Name
-	}
-	return fallbackName
+	return name
 }
 
 // truncateRunes bounds text length by rune count without splitting multi-byte UTF-8 sequences.

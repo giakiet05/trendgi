@@ -129,51 +129,30 @@ func encodeTrendsExportCSV(items []ListItem) ([]byte, error) {
 	buf.Write(utf8BOM)
 	w := csv.NewWriter(&buf)
 	header := []string{
-		"id", "topic_id", "name", "domain", "status", "wave", "on_story", "score",
-		"label", "label_note", "items_24h", "total_posts", "interactions", "views",
+		"id", "topic_id", "name", "domain", "status", "started_at", "ended_at", "end_reason", "posts_24h", "previous_posts_24h",
+		"channels_24h", "peak_posts", "sentiment", "risk", "label", "label_note", "interactions", "views",
 		"news", "youtube", "tiktok", "facebook", "threads", "updated_at",
 	}
 	if err := w.Write(header); err != nil {
 		return nil, err
 	}
 	for _, it := range items {
-		wave := it.Wave
-		if wave < 1 {
-			wave = 1
-		}
 		labelVal, labelNote := "", ""
 		if it.Label != nil {
-			labelVal = it.Label.Value
-			labelNote = it.Label.Note
+			labelVal, labelNote = it.Label.Value, it.Label.Note
 		}
 		interactions, views := "", ""
 		if it.Engagement != nil {
-			interactions = formatOptionalInt64(it.Engagement.Interactions)
-			views = formatOptionalInt64(it.Engagement.Views)
+			interactions, views = formatOptionalInt64(it.Engagement.Interactions), formatOptionalInt64(it.Engagement.Views)
 		}
 		record := []string{
-			it.ID,
-			it.TopicID,
-			it.Name,
-			formatOptionalString(it.Domain),
-			it.Status,
-			strconv.FormatInt(wave, 10),
-			formatOptionalString(it.OnStory),
-			formatOptionalFloat(it.Score, 1),
-			labelVal,
-			labelNote,
-			formatOptionalInt64(it.Items24h),
-			formatOptionalInt64(it.Size),
-			interactions,
-			views,
-			strconv.FormatInt(it.Sources["news"], 10),
-			strconv.FormatInt(it.Sources["youtube"], 10),
-			strconv.FormatInt(it.Sources["tiktok"], 10),
-			strconv.FormatInt(it.Sources["facebook"], 10),
-			strconv.FormatInt(it.Sources["threads"], 10),
-			formatExportTime(it.Updated),
+			it.ID, it.TopicID, it.Name, formatOptionalString(it.Domain), it.Status,
+			formatOptionalTime(it.StartedAt), formatOptionalTime(it.EndedAt), formatOptionalString(it.EndReason),
+			formatOptionalInt64(it.Posts24h), formatOptionalInt64(it.PreviousPosts24h), formatOptionalInt64(it.Channels24h),
+			formatOptionalInt64(it.PeakPosts), formatOptionalString(it.Sentiment), formatOptionalString(it.Risk), labelVal, labelNote,
+			interactions, views,
 		}
-		if err := w.Write(record); err != nil {
+		if err := w.Write(append(append(record, sourceColumns(it.Sources)...), formatExportTime(it.Updated))); err != nil {
 			return nil, err
 		}
 	}
@@ -190,50 +169,23 @@ func encodeTopicsExportCSV(items []ListItem) ([]byte, error) {
 	buf.Write(utf8BOM)
 	w := csv.NewWriter(&buf)
 	header := []string{
-		"id", "name", "category", "domain", "quality", "flagged", "noise_reason",
-		"hidden_reason", "reviewed", "open_trend_id", "trend_status", "size",
-		"news", "youtube", "tiktok", "facebook", "threads", "keywords", "updated_at",
+		"id", "name", "domain", "sentiment", "risk", "confirmed", "archived", "hidden_reason", "open_trend_id", "trend_status", "size",
+		"news", "youtube", "tiktok", "facebook", "threads", "updated_at",
 	}
 	if err := w.Write(header); err != nil {
 		return nil, err
 	}
 	for _, it := range items {
-		flagged := ""
-		if it.Flagged != nil {
-			flagged = strconv.FormatBool(*it.Flagged)
-		}
 		hiddenReason := ""
 		if it.Hidden != nil {
 			hiddenReason = it.Hidden.Reason
 		}
-		terms := make([]string, 0, len(it.Keywords))
-		for _, kw := range it.Keywords {
-			if t := strings.TrimSpace(kw.Term); t != "" {
-				terms = append(terms, t)
-			}
-		}
 		record := []string{
-			it.ID,
-			it.Name,
-			it.Category,
-			formatOptionalString(it.Domain),
-			formatOptionalString(it.Quality),
-			flagged,
-			formatOptionalString(it.NoiseReason),
-			hiddenReason,
-			strconv.FormatBool(it.Reviewed),
-			it.OpenTrendID,
-			it.Status,
-			formatOptionalInt64(it.Size),
-			strconv.FormatInt(it.Sources["news"], 10),
-			strconv.FormatInt(it.Sources["youtube"], 10),
-			strconv.FormatInt(it.Sources["tiktok"], 10),
-			strconv.FormatInt(it.Sources["facebook"], 10),
-			strconv.FormatInt(it.Sources["threads"], 10),
-			strings.Join(terms, "; "),
-			formatExportTime(it.Updated),
+			it.ID, it.Name, formatOptionalString(it.Domain), formatOptionalString(it.Sentiment), formatOptionalString(it.Risk),
+			strconv.FormatBool(it.Confirmed != nil && *it.Confirmed), strconv.FormatBool(it.Archived != nil && *it.Archived),
+			hiddenReason, it.OpenTrendID, it.Status, formatOptionalInt64(it.Size),
 		}
-		if err := w.Write(record); err != nil {
+		if err := w.Write(append(append(record, sourceColumns(it.Sources)...), formatExportTime(it.Updated))); err != nil {
 			return nil, err
 		}
 	}
@@ -258,11 +210,21 @@ func formatOptionalInt64(v *int64) string {
 	return strconv.FormatInt(*v, 10)
 }
 
-func formatOptionalFloat(v *float64, prec int) string {
+// formatOptionalTime formats an optional time; "" when missing.
+func formatOptionalTime(v *time.Time) string {
 	if v == nil {
 		return ""
 	}
-	return strconv.FormatFloat(*v, 'f', prec, 64)
+	return formatExportTime(*v)
+}
+
+// sourceColumns lists post counts in the column order of both exports.
+func sourceColumns(sources map[string]int64) []string {
+	columns := make([]string, 0, 5)
+	for _, source := range []string{"news", "youtube", "tiktok", "facebook", "threads"} {
+		columns = append(columns, strconv.FormatInt(sources[source], 10))
+	}
+	return columns
 }
 
 func formatExportTime(t time.Time) string {

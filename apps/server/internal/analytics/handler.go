@@ -22,7 +22,6 @@ import (
 // Store reads the analytics snapshot and persists human topic and trend actions with their history.
 type Store interface {
 	Snapshot(context.Context, string) (Snapshot, error)
-	SetTopicCategory(context.Context, string, *TopicCategory) (*TopicCategoryOverride, error)
 	SetTopicDomain(context.Context, string, *TopicDomain) (*TopicDomainOverride, error)
 	HideTopic(context.Context, string, HideReason, string) (*TopicHidden, error)
 	UnhideTopic(context.Context, string) error
@@ -31,10 +30,9 @@ type Store interface {
 	SetTrendLabel(context.Context, string, *TrendLabelValue, string) (*TrendLabel, error)
 	ListActions(context.Context, string) ([]ManualAction, error)
 	ListTopicAnalyses(context.Context, string) ([]TopicAnalysisRecord, error)
-	ListTrendAnalyses(context.Context, string) ([]TrendAnalysisRecord, error)
 	TrendLabels(context.Context) ([]TrendLabelRow, error)
-	Rename(context.Context, ActionSubject, string, *string) (NameUpdate, error)
-	RequestReanalysis(context.Context, ActionSubject, string) (ReanalysisUpdate, error)
+	Rename(context.Context, string, *string) (NameUpdate, error)
+	RequestReanalysis(context.Context, string) (ReanalysisUpdate, error)
 }
 
 // Handler serves `/api/v1/admin/analytics`.
@@ -104,20 +102,16 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 	group.GET("/topics/:id", h.Detail("topics"))
 	group.GET("/trends/:id", h.Detail("trends"))
 	group.GET("/items/:id", h.ItemDetail)
-	group.PATCH("/topics/:id/category", h.UpdateTopicCategory)
 	group.PATCH("/topics/:id/domain", h.UpdateTopicDomain)
 	group.POST("/topics/:id/hide", h.HideTopic)
 	group.POST("/topics/:id/unhide", h.UnhideTopic)
 	group.POST("/trends/:id/dismiss", h.DismissTrend)
 	group.POST("/trends/:id/restore", h.RestoreTrend)
 	group.PUT("/trends/:id/label", h.LabelTrend)
-	group.PUT("/topics/:id/name", h.rename(ActionSubjectTopic))
-	group.PUT("/trends/:id/title", h.rename(ActionSubjectTrend))
-	group.POST("/topics/:id/reanalyze", h.reanalyze(ActionSubjectTopic))
-	group.POST("/trends/:id/reanalyze", h.reanalyze(ActionSubjectTrend))
+	group.PUT("/topics/:id/name", h.RenameTopic)
+	group.POST("/topics/:id/reanalyze", h.ReanalyzeTopic)
 	group.GET("/actions", h.ListActions)
 	group.GET("/topics/:id/analyses", h.ListTopicAnalyses)
-	group.GET("/trends/:id/analyses", h.ListTrendAnalyses)
 	group.GET("/trend-labels.csv", h.TrendLabelsCSV)
 	return nil
 }
@@ -143,53 +137,6 @@ func (h *Handler) Snapshot(c *gin.Context) {
 	}
 }
 
-type updateTopicCategoryRequest struct {
-	Category *string `json:"category"`
-}
-
-// UpdateTopicCategory persists or clears a human category override (EVENT, GENERAL, NOISE, or null) for one topic.
-func (h *Handler) UpdateTopicCategory(c *gin.Context) {
-	topicID := strings.TrimSpace(c.Param("id"))
-	if topicID == "" {
-		httpserver.WriteError(c, http.StatusUnprocessableEntity, httpserver.ErrorCodeValidationFailed, "Topic id is required.", []httpserver.ErrorDetail{{Field: "id", Message: "must not be empty"}})
-		return
-	}
-	var payload updateTopicCategoryRequest
-	decoder := json.NewDecoder(c.Request.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&payload); err != nil {
-		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "Request body must be valid JSON with a category field.", nil)
-		return
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "Request body must contain a single JSON object.", nil)
-		return
-	}
-	var category *TopicCategory
-	if payload.Category != nil {
-		value := TopicCategory(strings.ToUpper(strings.TrimSpace(*payload.Category)))
-		if !value.IsValid() {
-			httpserver.WriteError(c, http.StatusUnprocessableEntity, httpserver.ErrorCodeValidationFailed, "Category must be EVENT, GENERAL, NOISE, or null.", []httpserver.ErrorDetail{{Field: "category", Message: "must be EVENT, GENERAL, NOISE, or null"}})
-			return
-		}
-		category = &value
-	}
-	override, err := h.store.SetTopicCategory(c.Request.Context(), topicID, category)
-	switch {
-	case err == nil:
-		httpserver.WriteSuccess(c, http.StatusOK, TopicCategoryUpdate{TopicID: topicID, CategoryOverride: override})
-	case errors.Is(err, ErrTopicNotFound):
-		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeTopicNotFound, "Topic was not found.", nil)
-	case errors.Is(err, ErrInvalidTopicCategory):
-		httpserver.WriteError(c, http.StatusUnprocessableEntity, httpserver.ErrorCodeValidationFailed, "Category must be EVENT, GENERAL, NOISE, or null.", []httpserver.ErrorDetail{{Field: "category", Message: "must be EVENT, GENERAL, NOISE, or null"}})
-	case errors.Is(err, ErrDatabaseUnavailable):
-		httpserver.WriteError(c, http.StatusServiceUnavailable, httpserver.ErrorCodeDatabaseUnavailable, "The database is temporarily unavailable.", nil)
-	default:
-		h.logger.ErrorContext(c.Request.Context(), "update topic category failed", "request_id", httpserver.RequestIDFromContext(c), "topic_id", topicID, "error", err)
-		httpserver.WriteError(c, http.StatusInternalServerError, httpserver.ErrorCodeInternalServerError, "The server could not complete the request.", nil)
-	}
-}
-
 type updateTopicDomainRequest struct {
 	Domain *string `json:"domain"`
 }
@@ -198,7 +145,7 @@ type updateTopicDomainRequest struct {
 const domainMessage = "must be NEWS, DRAMA, ECONOMY, TECH, ENTERTAINMENT, SPORTS, LIFESTYLE, OTHER, or null"
 
 // UpdateTopicDomain persists or clears a human domain override (one of the eight domain codes, or null) for one
-// topic (plan v0.9.1 3.13, ADR-0047). It never changes the topic's category, membership or trends.
+// topic (plan v0.9.1 3.13, ADR-0047). It never changes the topic's identity, membership or trends.
 func (h *Handler) UpdateTopicDomain(c *gin.Context) {
 	topicID := strings.TrimSpace(c.Param("id"))
 	if topicID == "" {
@@ -297,7 +244,7 @@ func (h *Handler) UnhideTopic(c *gin.Context) {
 }
 
 // DismissTrend dismisses a trend with a reason (FALSE_ALARM, NOT_AN_EVENT, DUPLICATE, OTHER) and an optional note;
-// 409 when the trend is ENDED, ARCHIVED or already DISMISSED.
+// 409 when the trend is ENDED or already DISMISSED.
 func (h *Handler) DismissTrend(c *gin.Context) {
 	trendID, ok := pathID(c)
 	if !ok {
@@ -386,17 +333,6 @@ func (h *Handler) ListTopicAnalyses(c *gin.Context) {
 	analyses, err := h.store.ListTopicAnalyses(c.Request.Context(), topicID)
 	if err != nil {
 		h.writeActionError(c, err, "list topic analyses", topicID)
-		return
-	}
-	httpserver.WriteSuccess(c, http.StatusOK, analyses)
-}
-
-// ListTrendAnalyses returns the LLM analysis history of one trend, oldest first (plan v0.9 3.17).
-func (h *Handler) ListTrendAnalyses(c *gin.Context) {
-	trendID := strings.TrimSpace(c.Param("id"))
-	analyses, err := h.store.ListTrendAnalyses(c.Request.Context(), trendID)
-	if err != nil {
-		h.writeActionError(c, err, "list trend analyses", trendID)
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusOK, analyses)
@@ -518,7 +454,7 @@ func (h *Handler) ConfigureCache(cache *apicache.Manager, publisher events.Publi
 	h.reads = service
 }
 
-// List validates a closed query and writes page metadata with counts for all matching category tabs.
+// List validates a closed query and writes page metadata with counts for all matching tabs.
 func (h *Handler) List(collection string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		q, err := ParseListQuery(c.Request.URL.Query(), collection)

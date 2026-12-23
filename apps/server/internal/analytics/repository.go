@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,11 +17,14 @@ import (
 
 // Bounds keep the snapshot small enough for one dashboard request.
 const (
-	maxTopics               = 300
-	maxObservationsPerTopic = 24
+	maxTopics = 300
+	// maxSnapshotObservations bounds each topic of the whole snapshot; a detail page shows 30 days of 6-hour runs.
+	maxSnapshotObservations = 24
+	maxDetailObservations   = 120
+	maxDetailTrends         = 50
 	maxMetricPoints         = 20
 	maxTextRunes            = 1500
-	maxCommentsPerTrend     = 10
+	maxCommentsPerTopic     = 10
 	evidencePerTopic        = 3
 	samplesPerTopic         = 10
 	// displayTimezone buckets publication days the way the dashboard displays dates.
@@ -33,14 +37,12 @@ type Repository struct {
 	topicObservations *mongo.Collection
 	assignments       *mongo.Collection
 	trends            *mongo.Collection
-	trendObservations *mongo.Collection
 	documents         *mongo.Collection
 	items             *mongo.Collection
 	observations      *mongo.Collection
 	comments          *mongo.Collection
 	actions           *mongo.Collection
 	analyses          *mongo.Collection
-	trendAnalyses     *mongo.Collection
 	// now is the clock for manual actions; tests replace it.
 	now func() time.Time
 	// newID generates manual action IDs (UUID v7).
@@ -55,47 +57,78 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 	return &Repository{
 		topics: database.Collection("topics"), topicObservations: database.Collection("topic_observations"),
 		assignments: database.Collection("topic_assignments"),
-		trends:      database.Collection("trends"), trendObservations: database.Collection("trend_observations"),
-		documents: database.Collection("item_documents"), items: database.Collection("content_items"),
+		trends:      database.Collection("trends"),
+		documents:   database.Collection("item_documents"), items: database.Collection("content_items"),
 		observations: database.Collection("item_observations"), comments: database.Collection("item_comments"), actions: database.Collection(ManualActionsCollection),
-		analyses:      database.Collection(TopicAnalysesCollection),
-		trendAnalyses: database.Collection(TrendAnalysesCollection),
-		now:           func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
-		newID:         newActionID,
+		analyses: database.Collection(TopicAnalysesCollection),
+		now:      func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
+		newID:    newActionID,
 	}, nil
 }
 
-// storedOverride is a human `{value, updated_at}` override of a topic field (`category_override`, `domain_override`).
+// storedOverride is a human `{value, updated_at}` override of a topic field (`domain_override`).
 type storedOverride struct {
 	Value     string    `bson:"value"`
 	UpdatedAt time.Time `bson:"updated_at"`
 }
 
 type storedTopic struct {
-	ID                        string            `bson:"_id"`
-	Name                      string            `bson:"name"`
-	CreatedAt                 time.Time         `bson:"created_at"`
-	Keywords                  []Keyword         `bson:"keywords"`
-	Size                      int64             `bson:"size"`
-	Sources                   map[string]int64  `bson:"sources"`
-	LastRunID                 string            `bson:"last_run_id"`
-	RepresentativeDocumentIDs []string          `bson:"representative_document_ids"`
-	SampleDocumentIDs         []string          `bson:"sample_document_ids"`
-	Analysis                  *storedAnalysis   `bson:"analysis"`
-	CategoryOverride          *storedOverride   `bson:"category_override"`
-	DomainOverride            *storedOverride   `bson:"domain_override"`
-	Hidden                    *storedHidden     `bson:"hidden"`
-	NameOverride              *string           `bson:"name_override"`
-	ReanalyzeRequestedAt      *time.Time        `bson:"reanalyze_requested_at"`
-	LastSeenAt                time.Time         `bson:"last_seen_at"`
-	LifecycleStatus           *string           `bson:"lifecycle_status"`
-	AbsorbedInto              *storedAbsorbed   `bson:"absorbed_into"`
-	JoinedClusters            int64             `bson:"joined_clusters"`
-	EmbeddingModel            *string           `bson:"embedding_model"`
-	Engagement                *storedEngagement `bson:"engagement"`
+	ID                        string             `bson:"_id"`
+	Name                      string             `bson:"name"`
+	NameOverride              *string            `bson:"name_override"`
+	Subject                   *string            `bson:"subject"`
+	Matter                    *string            `bson:"matter"`
+	Domain                    *string            `bson:"domain"`
+	DomainOverride            *storedOverride    `bson:"domain_override"`
+	Confirmed                 bool               `bson:"confirmed"`
+	Archived                  bool               `bson:"archived_model"`
+	CreatedAt                 time.Time          `bson:"created_at"`
+	LastSeenAt                time.Time          `bson:"last_seen_at"`
+	LifecycleStatus           *string            `bson:"lifecycle_status"`
+	Size                      int64              `bson:"size"`
+	Sources                   map[string]int64   `bson:"sources"`
+	Clusters                  int64              `bson:"clusters"`
+	RepresentativeDocumentIDs []string           `bson:"representative_document_ids"`
+	SampleDocumentIDs         []string           `bson:"sample_document_ids"`
+	AnchorDocumentIDs         []string           `bson:"anchor_document_ids"`
+	Analysis                  *storedAnalysis    `bson:"analysis"`
+	Events                    []storedStoryEvent `bson:"events"`
+	Hidden                    *storedHidden      `bson:"hidden"`
+	ReanalyzeRequestedAt      *time.Time         `bson:"reanalyze_requested_at"`
+	EmbeddingModel            *string            `bson:"embedding_model"`
+	Engagement                *storedEngagement  `bson:"engagement"`
+	Dynamics                  map[string]any     `bson:"dynamics"`
 }
 
-// storedEngagement is the Processor's precomputed engagement summary on `topics` and `trends` (plan v0.9.8 3.1).
+// displayName is the name readers see: the user's, otherwise the topic's own.
+func (t storedTopic) displayName() string { return topicDisplayName(t.NameOverride, t.Name) }
+
+// effectiveDomain is the user's domain choice, otherwise the topic's own.
+func (t storedTopic) effectiveDomain() *string {
+	if override := topicDomainOverride(t.DomainOverride); override != nil {
+		value := string(override.Value)
+		return &value
+	}
+	return t.Domain
+}
+
+// evidenceDocuments lists the documents shown on the topic page.
+func (t storedTopic) evidenceDocuments() []string {
+	documents := slices.Clone(t.RepresentativeDocumentIDs[:min(evidencePerTopic, len(t.RepresentativeDocumentIDs))])
+	documents = append(documents, t.SampleDocumentIDs[:min(samplesPerTopic, len(t.SampleDocumentIDs))]...)
+	documents = append(documents, t.AnchorDocumentIDs...)
+	if t.Analysis != nil {
+		for _, post := range t.Analysis.SelectedPosts {
+			documents = append(documents, post.DocumentID)
+		}
+	}
+	if t.Engagement != nil {
+		documents = append(documents, t.Engagement.TopDocumentIDs...)
+	}
+	return documents
+}
+
+// storedEngagement is the Processor's precomputed engagement summary on `topics` (plan v0.9.8 3.1).
 type storedEngagement struct {
 	ViewsTotal        *int64                      `bson:"views_total"`
 	InteractionsTotal *int64                      `bson:"interactions_total"`
@@ -138,156 +171,73 @@ func engagementSummary(stored *storedEngagement, itemOf map[string]string) *Enga
 	}
 }
 
-// storedAbsorbed is the processor's `topics.absorbed_into` mark (ADR-0044).
-type storedAbsorbed struct {
-	TopicID string  `bson:"topic_id"`
-	RunID   string  `bson:"run_id"`
-	Share   float64 `bson:"share"`
-}
-
-// topicAbsorbed maps the stored absorbed mark to the API view; nil stays nil.
-//
-// @param stored the stored mark, or nil when the topic is not absorbed.
-// @returns the API view, or nil.
-func topicAbsorbed(stored *storedAbsorbed) *TopicAbsorbed {
-	if stored == nil {
-		return nil
-	}
-	return &TopicAbsorbed{TopicID: stored.TopicID, RunID: stored.RunID, Share: stored.Share}
-}
-
 type storedAnalysis struct {
-	Name                   *string            `bson:"name"`
-	Summary                *string            `bson:"summary"`
-	KeyPoints              []string           `bson:"key_points"`
-	Coherence              *string            `bson:"coherence"`
-	CoherenceProbabilities map[string]float64 `bson:"coherence_probabilities"`
-	Scope                  *string            `bson:"scope"`
-	Domain                 *string            `bson:"domain"`
-	DomainProbabilities    map[string]float64 `bson:"domain_probabilities"`
-	Flagged                *bool              `bson:"flagged"`
-	Model                  string             `bson:"model"`
-	AnalyzedAt             time.Time          `bson:"analyzed_at"`
+	Summary       *string  `bson:"summary"`
+	KeyPoints     []string `bson:"key_points"`
+	Entities      []string `bson:"entities"`
+	SelectedPosts []struct {
+		DocumentID   string `bson:"document_id"`
+		Source       string `bson:"source"`
+		DisplayTitle string `bson:"display_title"`
+	} `bson:"selected_posts"`
+	Development      *string           `bson:"development"`
+	Marketing        *AudienceGuidance `bson:"marketing"`
+	SocialManagement *AudienceGuidance `bson:"social_management"`
+	Sentiment        *string           `bson:"sentiment"`
+	Risk             *string           `bson:"risk"`
+	ReviewStatus     *string           `bson:"review_status"`
+	Model            string            `bson:"model"`
+	AnalyzedAt       time.Time         `bson:"analyzed_at"`
 }
 
-type storedTopicObservation struct {
-	ID         string    `bson:"_id"`
-	TopicID    string    `bson:"topic_id"`
-	ObservedAt time.Time `bson:"observed_at"`
-	Status     string    `bson:"status"`
-	Conditions struct {
-		EnoughData string `bson:"enough_data"`
-	} `bson:"conditions"`
-	Direction        string     `bson:"direction"`
-	Items            int64      `bson:"items"`
-	Channels         int64      `bson:"channels"`
-	UnknownItems     int64      `bson:"unknown_channel_items"`
-	Platforms        int64      `bson:"platforms"`
-	OutsideSeedRatio *float64   `bson:"outside_seed_ratio"`
-	Reasons          []string   `bson:"reasons"`
-	CoverageStart    *time.Time `bson:"coverage_start"`
-	Share24h         *float64   `bson:"share_24h"`
-	Detection        *Detection `bson:"detection"`
-}
-
-type storedTrendAnalysis struct {
-	Title                *string             `bson:"title"`
-	Development          *string             `bson:"development"`
-	Summary              *string             `bson:"summary"`
-	KeyEvents            []string            `bson:"key_events"`
-	Entities             []string            `bson:"entities"`
-	Sentiment            *SentimentBreakdown `bson:"sentiment"`
-	SentimentChoice      *string             `bson:"sentiment_choice"`
-	Risk                 *string             `bson:"risk"`
-	RiskProbabilities    map[string]float64  `bson:"risk_probabilities"`
-	OnStory              *string             `bson:"on_story"`
-	OnStoryProbabilities map[string]float64  `bson:"on_story_probabilities"`
-	Recommendations      []string            `bson:"recommendations"`
-	Guidance             *TrendGuidance      `bson:"guidance"`
-	Model                string              `bson:"model"`
-	GeneratedAt          time.Time           `bson:"generated_at"`
-}
-
-type storedTrend struct {
-	ID                  string               `bson:"_id"`
-	TopicID             string               `bson:"topic_id"`
-	Title               string               `bson:"title"`
-	Status              string               `bson:"status"`
-	CreatedAt           time.Time            `bson:"created_at"`
-	UpdatedAt           time.Time            `bson:"updated_at"`
-	EvidenceDocumentIDs []string             `bson:"evidence_document_ids"`
-	Analysis            *storedTrendAnalysis `bson:"analysis"`
-	// Wave, Waves and Share24h are absent on trends written before lifecycle v2 (ADR-0019).
-	Wave     *int64            `bson:"wave"`
-	Waves    []storedTrendWave `bson:"waves"`
-	Share24h *float64          `bson:"share_24h"`
-	// PreTrendShare and Dynamics are written by lifecycle v2 and v0.5 respectively; absent on older trends.
-	PreTrendShare *float64       `bson:"pre_trend_share"`
-	EndLevel      *float64       `bson:"end_level"`
-	DipThreshold  *float64       `bson:"dip_threshold"`
-	Dynamics      map[string]any `bson:"dynamics"`
-	// TitleOverride and ReanalyzeRequestedAt are written by manual edits (v0.5 round 4).
-	TitleOverride        *string    `bson:"title_override"`
-	ReanalyzeRequestedAt *time.Time `bson:"reanalyze_requested_at"`
-	// DismissedBy, Dismissal and Label are written by manual actions only.
-	DismissedBy *string          `bson:"dismissed_by"`
-	Dismissal   *storedDismissal `bson:"dismissal"`
-	Label       *storedLabel     `bson:"label"`
-	// TopicAtOpen is written when the trend opens (plan v0.7 T3); absent on older trends.
-	TopicAtOpen *TopicAtOpen `bson:"topic_at_open"`
-	// LatestScore is written by EVALUATE_TRENDS since v0.8 (plan 3.5).
-	LatestScore *TrendScore `bson:"latest_score"`
-	// Episode is written by EVALUATE_TRENDS since 01/12/2026; absent on older trends.
-	Episode *TrendEpisode `bson:"episode"`
-	// StoryEvents is written by ANALYZE_TRENDS since plan v0.9.1 3.18; absent on older trends.
-	StoryEvents []storedStoryEvent `bson:"story_events"`
-	// Engagement is written by EVALUATE_TRENDS since plan v0.9.8 3.1; absent on older trends.
-	Engagement *storedEngagement `bson:"engagement"`
-}
-
-// storedStoryEvent is one element of a trend's `story_events` array as the Processor writes it.
+// storedStoryEvent is one element of a topic's `events` array as the Processor writes it.
 type storedStoryEvent struct {
 	Date           *string   `bson:"date"`
 	Text           string    `bson:"text"`
+	Major          bool      `bson:"major"`
 	FirstSeenRunID string    `bson:"first_seen_run_id"`
 	FirstSeenAt    time.Time `bson:"first_seen_at"`
 }
 
-// storyEvents converts stored story events, keeping their order; never nil, so the JSON is always an array.
-func storyEvents(stored []storedStoryEvent) []StoryEvent {
-	events := make([]StoryEvent, 0, len(stored))
-	for _, event := range stored {
-		events = append(events, StoryEvent{Date: event.Date, Text: event.Text, FirstSeenRunID: event.FirstSeenRunID, FirstSeenAt: format(event.FirstSeenAt)})
-	}
-	return events
+type storedObservation struct {
+	ID               string            `bson:"_id"`
+	TopicID          string            `bson:"topic_id"`
+	ObservedAt       time.Time         `bson:"observed_at"`
+	Posts24h         int64             `bson:"posts_24h"`
+	PreviousPosts24h int64             `bson:"previous_posts_24h"`
+	Channels24h      int64             `bson:"channels_24h"`
+	Sources24h       map[string]int64  `bson:"sources_24h"`
+	Posts            int64             `bson:"posts"`
+	LoosePosts       int64             `bson:"loose_posts"`
+	DownSources      map[string]string `bson:"down_sources"`
+	TrendID          *string           `bson:"trend_id"`
+	TrendStatus      *string           `bson:"trend_status"`
+	LowStreak        *int64            `bson:"low_streak"`
+	Opening          *TrendOpening     `bson:"opening"`
 }
 
-// storedTrendWave is one element of a trend's `waves` array as the Processor writes it.
-type storedTrendWave struct {
-	Wave      int64      `bson:"wave"`
-	StartedAt time.Time  `bson:"started_at"`
-	PeakAt    *time.Time `bson:"peak_at"`
-	PeakShare float64    `bson:"peak_share"`
-}
-
-type storedTrendObservation struct {
-	TrendID    string           `bson:"trend_id"`
-	ObservedAt time.Time        `bson:"observed_at"`
-	Status     string           `bson:"status"`
-	Detection  *Detection       `bson:"detection"`
-	Items      int64            `bson:"items"`
-	Sources    map[string]int64 `bson:"sources"`
-	Reasons    []string         `bson:"reasons"`
-	Wave       *int64           `bson:"wave"`
-	Share24h   *float64         `bson:"share_24h"`
-	// Score fields are written inline since v0.8 (plan 3.5); Weights since v0.9.8 (plan 3.3).
-	Score      *float64      `bson:"score"`
-	Burst      *float64      `bson:"burst"`
-	Velocity   *float64      `bson:"velocity"`
-	Spread     *float64      `bson:"spread"`
-	Coverage   *float64      `bson:"coverage"`
-	Engagement *float64      `bson:"engagement"`
-	Weights    *ScoreWeights `bson:"weights"`
+type storedTrend struct {
+	ID               string           `bson:"_id"`
+	TopicID          string           `bson:"topic_id"`
+	Status           string           `bson:"status"`
+	StartedAt        time.Time        `bson:"started_at"`
+	UpdatedAt        time.Time        `bson:"updated_at"`
+	ObservedAt       *time.Time       `bson:"observed_at"`
+	EndedAt          *time.Time       `bson:"ended_at"`
+	EndReason        *string          `bson:"end_reason"`
+	OpenReason       *string          `bson:"open_reason"`
+	OpenThreshold    *int64           `bson:"open_threshold"`
+	Posts24h         int64            `bson:"posts_24h"`
+	PreviousPosts24h int64            `bson:"previous_posts_24h"`
+	Channels24h      int64            `bson:"channels_24h"`
+	Sources24h       map[string]int64 `bson:"sources_24h"`
+	PeakPosts        int64            `bson:"peak_posts"`
+	PeakAt           *time.Time       `bson:"peak_at"`
+	LowStreak        int64            `bson:"low_streak"`
+	// DismissedBy, Dismissal and Label are written by manual actions only.
+	DismissedBy *string          `bson:"dismissed_by"`
+	Dismissal   *storedDismissal `bson:"dismissal"`
+	Label       *storedLabel     `bson:"label"`
 }
 
 // Snapshot reads the most recently seen topics with their observations, trends and evidence items.
@@ -298,170 +248,100 @@ func (r *Repository) Snapshot(ctx context.Context, namespace string) (Snapshot, 
 	return r.snapshot(ctx, namespace, "", "")
 }
 
-// snapshot loads an optionally ID-scoped detail, retaining the legacy snapshot contract.
+// namespaceScope returns the stored `namespace` of a series name; live data has null.
+func namespaceScope(namespace string) any {
+	if namespace == "" {
+		return nil
+	}
+	return namespace
+}
+
+// snapshot loads every recent topic, or one topic when topicID is set.
+//
+// Parameters:
+//   - requestedTrend: a trend that must be in the result with all its observations, however old it is; "" for none.
 func (r *Repository) snapshot(ctx context.Context, namespace, topicID, requestedTrend string) (Snapshot, error) {
 	snapshot := Snapshot{Topics: []Topic{}, Trends: []Trend{}, Items: []Item{}}
-	var scope any
-	if namespace != "" {
-		scope = namespace
-	}
+	scope := namespaceScope(namespace)
 	filter := bson.M{"namespace": scope}
+	limit := maxSnapshotObservations
 	if topicID != "" {
 		filter["_id"] = topicID
+		limit = maxDetailObservations
 	}
 	var topics []storedTopic
-	if err := r.find(ctx, r.topics, filter, options.Find().SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics), &topics, "topics"); err != nil {
+	if err := r.find(ctx, r.topics, filter, options.Find().SetProjection(bson.M{"centroid": 0, "before": 0}).
+		SetSort(bson.D{{Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}).SetLimit(maxTopics), &topics, "topics"); err != nil {
 		return snapshot, err
 	}
 	if topicID != "" && len(topics) == 0 {
 		return snapshot, ErrTopicNotFound
 	}
 	topicIDs := make([]string, 0, len(topics))
+	topicOf := make(map[string]storedTopic, len(topics))
+	documentIDs := []string{}
 	for _, topic := range topics {
 		topicIDs = append(topicIDs, topic.ID)
+		topicOf[topic.ID] = topic
+		documentIDs = append(documentIDs, topic.evidenceDocuments()...)
 	}
-	var topicObservations []storedTopicObservation
-	if err := r.latestPerSubject(ctx, r.topicObservations, "topic_id", topicIDs, &topicObservations); err != nil {
-		return snapshot, err
-	}
-	var trends []storedTrend
-	trendOptions := options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}})
-	if topicID != "" {
-		trendOptions.SetLimit(50).SetProjection(bson.M{"evidence_document_ids": bson.M{"$slice": 5}})
-	}
-	if err := r.find(ctx, r.trends, bson.M{"topic_id": bson.M{"$in": topicIDs}, "namespace": scope}, trendOptions, &trends, "trends"); err != nil {
-		return snapshot, err
-	}
-	if requestedTrend != "" && !slices.ContainsFunc(trends, func(trend storedTrend) bool { return trend.ID == requestedTrend }) {
-		var requested storedTrend
-		if err := r.trends.FindOne(ctx, bson.M{"_id": requestedTrend, "namespace": scope, "topic_id": topicID}, options.FindOne().SetProjection(bson.M{"evidence_document_ids": bson.M{"$slice": 5}})).Decode(&requested); err != nil {
-			return snapshot, classify(ctx, "read requested episode", err)
-		}
-		trends = append(trends[:min(49, len(trends))], requested)
-	}
-	trendIDs := make([]string, 0, len(trends))
-	for _, trend := range trends {
-		trendIDs = append(trendIDs, trend.ID)
-	}
-	var trendObservations []storedTrendObservation
-	if err := r.latestPerSubject(ctx, r.trendObservations, "trend_id", trendIDs, &trendObservations); err != nil {
-		return snapshot, err
-	}
-	daily, err := r.dailyCounts(ctx, topics)
+	stored, err := r.latestObservations(ctx, topicIDs, limit)
 	if err != nil {
 		return snapshot, err
 	}
-	documentIDs := []string{}
-	for _, topic := range topics {
-		documentIDs = append(documentIDs, topic.RepresentativeDocumentIDs[:min(evidencePerTopic, len(topic.RepresentativeDocumentIDs))]...)
-		documentIDs = append(documentIDs, topic.SampleDocumentIDs[:min(samplesPerTopic, len(topic.SampleDocumentIDs))]...)
-		if topic.Engagement != nil {
-			documentIDs = append(documentIDs, topic.Engagement.TopDocumentIDs...)
-		}
+	trends, err := r.topicTrends(ctx, scope, topicIDs, topicID, requestedTrend)
+	if err != nil {
+		return snapshot, err
 	}
-	for _, trend := range trends {
-		documentIDs = append(documentIDs, trend.EvidenceDocumentIDs...)
-		if trend.Engagement != nil {
-			documentIDs = append(documentIDs, trend.Engagement.TopDocumentIDs...)
-		}
+	daily, err := r.dailyCounts(ctx, topicIDs)
+	if err != nil {
+		return snapshot, err
 	}
 	itemOf, err := r.documentItems(ctx, documentIDs)
 	if err != nil {
 		return snapshot, err
 	}
-	items, err := r.evidenceItems(ctx, itemOf)
-	if err != nil {
+	if snapshot.Items, err = r.evidenceItems(ctx, itemOf, scope); err != nil {
 		return snapshot, err
 	}
-	snapshot.Items = items
-	urlByItem := make(map[string]string, len(items))
-	allItemIDs := make([]string, 0, len(items))
-	for _, item := range items {
+	urlByItem := make(map[string]string, len(snapshot.Items))
+	itemIDs := make([]string, 0, len(snapshot.Items))
+	for _, item := range snapshot.Items {
 		urlByItem[item.ID] = item.URL
-		allItemIDs = append(allItemIDs, item.ID)
+		itemIDs = append(itemIDs, item.ID)
 	}
-	commentsByItem, err := r.itemComments(ctx, allItemIDs)
+	comments, err := r.itemComments(ctx, itemIDs)
 	if err != nil {
 		return snapshot, err
 	}
-	byTopic := map[string][]TopicObservation{}
+	byTopic, byTrend := map[string][]TopicObservation{}, map[string][]TopicObservation{}
 	var latest time.Time
-	for _, o := range topicObservations {
-		byTopic[o.TopicID] = append(byTopic[o.TopicID], topicObservation(o))
-		if o.ObservedAt.After(latest) {
-			latest = o.ObservedAt
+	for _, row := range stored {
+		observation := topicObservation(row)
+		byTopic[row.TopicID] = append(byTopic[row.TopicID], observation)
+		if row.TrendID != nil {
+			byTrend[*row.TrendID] = append(byTrend[*row.TrendID], observation)
+		}
+		if row.ObservedAt.After(latest) {
+			latest = row.ObservedAt
+		}
+	}
+	if requestedTrend != "" {
+		if byTrend[requestedTrend], err = r.trendObservations(ctx, topicID, requestedTrend); err != nil {
+			return snapshot, err
 		}
 	}
 	for _, topic := range topics {
-		keywords := topic.Keywords
-		if keywords == nil {
-			keywords = []Keyword{}
-		}
-		observations := byTopic[topic.ID]
-		if observations == nil {
-			observations = []TopicObservation{}
-		}
-		sources := topic.Sources
-		if sources == nil {
-			sources = map[string]int64{}
-		}
-		days := daily[topic.ID]
-		if days == nil {
-			days = []DailyCount{}
-		}
-		snapshot.Topics = append(snapshot.Topics, Topic{ID: topic.ID, Name: topic.Name, CreatedAt: format(topic.CreatedAt),
-			Keywords: keywords, Size: topic.Size, Sources: sources, Daily: days,
-			RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
-			SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf), Observations: observations,
-			Analysis: topicAnalysis(topic.Analysis), CategoryOverride: topicCategoryOverride(topic.CategoryOverride),
-			DomainOverride: topicDomainOverride(topic.DomainOverride),
-			Hidden:         topicHidden(topic.Hidden), NameOverride: topic.NameOverride, ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt),
-			LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus, AbsorbedInto: topicAbsorbed(topic.AbsorbedInto),
-			JoinedClusters: topic.JoinedClusters,
-			EmbeddingModel: topic.EmbeddingModel,
-			Engagement:     engagementSummary(topic.Engagement, itemOf)})
-	}
-	byTrend := map[string][]TrendObservation{}
-	for _, o := range trendObservations {
-		sources, reasons := o.Sources, o.Reasons
-		if sources == nil {
-			sources = map[string]int64{}
-		}
-		if reasons == nil {
-			reasons = []string{}
-		}
-		byTrend[o.TrendID] = append(byTrend[o.TrendID], TrendObservation{At: format(o.ObservedAt), Status: normalizeTrendStatus(o.Status),
-			Detection: o.Detection, Items: o.Items, Sources: sources, Reasons: reasons, Wave: waveNumber(o.Wave), Share24h: o.Share24h,
-			Score: observationScore(o)})
+		view := topicView(topic, itemOf)
+		view.Observations = orEmpty(byTopic[topic.ID])
+		view.Daily = orEmpty(daily[topic.ID])
+		view.TopComments = topComments(memberItems(topic.evidenceDocuments(), len(topic.evidenceDocuments()), itemOf), comments, urlByItem, maxCommentsPerTopic)
+		snapshot.Topics = append(snapshot.Topics, view)
 	}
 	for _, trend := range trends {
-		evidence := []string{}
-		for _, id := range trend.EvidenceDocumentIDs {
-			if item, ok := itemOf[id]; ok && !slices.Contains(evidence, item) {
-				evidence = append(evidence, item)
-			}
-		}
-		observations := byTrend[trend.ID]
-		if observations == nil {
-			observations = []TrendObservation{}
-		}
-		eng := engagementSummary(trend.Engagement, itemOf)
-		commentItemIDs := append([]string{}, evidence...)
-		if eng != nil {
-			for _, id := range eng.TopItemIDs {
-				if !slices.Contains(commentItemIDs, id) {
-					commentItemIDs = append(commentItemIDs, id)
-				}
-			}
-		}
-		snapshot.Trends = append(snapshot.Trends, Trend{ID: trend.ID, TopicID: trend.TopicID, Title: trend.Title, Status: normalizeTrendStatus(trend.Status),
-			CreatedAt: format(trend.CreatedAt), UpdatedAt: format(trend.UpdatedAt), Observations: observations, EvidenceIDs: evidence,
-			Analysis: trendAnalysis(trend.Analysis), Wave: waveNumber(trend.Wave), Waves: trendWaves(trend.Waves), Share24h: trend.Share24h,
-			PreTrendShare: trend.PreTrendShare, EndLevel: trend.EndLevel, DipThreshold: trend.DipThreshold, Dynamics: trendDynamics(trend.Dynamics),
-			TitleOverride: trend.TitleOverride, ReanalyzeRequestedAt: optionalTime(trend.ReanalyzeRequestedAt),
-			DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label),
-			TopicAtOpen: trend.TopicAtOpen, LatestScore: trend.LatestScore, Episode: trend.Episode, StoryEvents: storyEvents(trend.StoryEvents),
-			Engagement: eng, TopComments: topTrendComments(commentItemIDs, commentsByItem, urlByItem, maxCommentsPerTrend)})
+		view := trendView(trend, topicOf[trend.TopicID])
+		view.Observations = orEmpty(byTrend[trend.ID])
+		snapshot.Trends = append(snapshot.Trends, view)
 	}
 	if !latest.IsZero() {
 		value := format(latest)
@@ -470,100 +350,111 @@ func (r *Repository) snapshot(ctx context.Context, namespace, topicID, requested
 	return snapshot, nil
 }
 
-// waveNumber returns the stored wave, or 1 when it is missing or invalid (records written before lifecycle v2).
+// topicTrends reads the trends of the given topics, newest start first.
 //
-// @param stored the `wave` field as read from MongoDB; nil when absent or null.
-// @returns the wave number, at least 1.
-func waveNumber(stored *int64) int64 {
-	if stored == nil || *stored < 1 {
-		return 1
+// Parameters:
+//   - topicID: the single topic of a detail page, whose trends are bounded; "" for the whole snapshot.
+//   - requested: a trend that must be present even when the bound dropped it.
+func (r *Repository) topicTrends(ctx context.Context, scope any, topicIDs []string, topicID, requested string) ([]storedTrend, error) {
+	opts := options.Find().SetSort(bson.D{{Key: "started_at", Value: -1}, {Key: "_id", Value: 1}})
+	if topicID != "" {
+		opts.SetLimit(maxDetailTrends)
 	}
-	return *stored
+	var trends []storedTrend
+	if err := r.find(ctx, r.trends, bson.M{"topic_id": bson.M{"$in": topicIDs}, "namespace": scope}, opts, &trends, "trends"); err != nil {
+		return nil, err
+	}
+	if requested == "" || slices.ContainsFunc(trends, func(trend storedTrend) bool { return trend.ID == requested }) {
+		return trends, nil
+	}
+	var older storedTrend
+	if err := r.trends.FindOne(ctx, bson.M{"_id": requested, "namespace": scope, "topic_id": topicID}).Decode(&older); err != nil {
+		return nil, classify(ctx, "read requested trend", err)
+	}
+	return append(trends[:min(maxDetailTrends-1, len(trends))], older), nil
 }
 
-// trendWaves maps the stored `waves` array to the API shape, keeping the Processor's order.
+// orEmpty replaces a nil slice so the API always sends an array.
+func orEmpty[T any](values []T) []T {
+	if values == nil {
+		return []T{}
+	}
+	return values
+}
+
+// orEmptyMap replaces a nil map so the API always sends an object.
+func orEmptyMap[V any](values map[string]V) map[string]V {
+	if values == nil {
+		return map[string]V{}
+	}
+	return values
+}
+
+// topicView maps a stored topic to the API shape, without its observations, daily counts and comments.
+func topicView(topic storedTopic, itemOf map[string]string) Topic {
+	return Topic{ID: topic.ID, Name: topic.Name, NameOverride: topic.NameOverride, Subject: topic.Subject, Matter: topic.Matter,
+		Domain: topic.Domain, DomainOverride: topicDomainOverride(topic.DomainOverride), Confirmed: topic.Confirmed, Archived: topic.Archived,
+		CreatedAt: format(topic.CreatedAt), LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus,
+		Size: topic.Size, Sources: orEmptyMap(topic.Sources), Clusters: topic.Clusters, Daily: []DailyCount{},
+		RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
+		SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf),
+		AnchorIDs:         memberItems(topic.AnchorDocumentIDs, len(topic.AnchorDocumentIDs), itemOf),
+		Observations:      []TopicObservation{}, Analysis: topicAnalysis(topic.Analysis, itemOf), Events: storyEvents(topic.Events),
+		Hidden: topicHidden(topic.Hidden), ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt), EmbeddingModel: topic.EmbeddingModel,
+		Engagement: engagementSummary(topic.Engagement, itemOf), Dynamics: jsonFields(topic.Dynamics), TopComments: []PostComment{}}
+}
+
+// trendView maps a stored trend and its topic to the API shape, without its observations.
+func trendView(trend storedTrend, topic storedTopic) Trend {
+	view := Trend{ID: trend.ID, TopicID: trend.TopicID, Name: topic.displayName(), Domain: topic.effectiveDomain(), Status: trend.Status,
+		StartedAt: format(trend.StartedAt), UpdatedAt: format(trend.UpdatedAt), ObservedAt: optionalTime(trend.ObservedAt),
+		EndedAt: optionalTime(trend.EndedAt), EndReason: trend.EndReason, OpenReason: trend.OpenReason, OpenThreshold: trend.OpenThreshold,
+		Posts24h: trend.Posts24h, PreviousPosts24h: trend.PreviousPosts24h, Channels24h: trend.Channels24h, Sources24h: orEmptyMap(trend.Sources24h),
+		PeakPosts: trend.PeakPosts, PeakAt: optionalTime(trend.PeakAt), LowStreak: trend.LowStreak, Observations: []TopicObservation{},
+		DismissedBy: trend.DismissedBy, Dismissal: trendDismissal(trend.Dismissal), Label: trendLabel(trend.Label)}
+	if topic.Analysis != nil {
+		view.Summary, view.Sentiment, view.Risk = topic.Analysis.Summary, topic.Analysis.Sentiment, topic.Analysis.Risk
+	}
+	return view
+}
+
+// storyEvents converts stored story events, keeping their order; never nil, so the JSON is always an array.
+func storyEvents(stored []storedStoryEvent) []StoryEvent {
+	events := make([]StoryEvent, 0, len(stored))
+	for _, event := range stored {
+		events = append(events, StoryEvent{Date: event.Date, Text: event.Text, Major: event.Major, FirstSeenRunID: event.FirstSeenRunID,
+			FirstSeenAt: format(event.FirstSeenAt)})
+	}
+	return events
+}
+
+// topicObservation maps a stored observation to the API shape.
+func topicObservation(row storedObservation) TopicObservation {
+	return TopicObservation{ID: row.ID, At: format(row.ObservedAt), Posts24h: row.Posts24h, PreviousPosts24h: row.PreviousPosts24h,
+		Channels24h: row.Channels24h, Sources24h: orEmptyMap(row.Sources24h), Posts: row.Posts, LoosePosts: row.LoosePosts,
+		DownSources: orEmptyMap(row.DownSources), TrendID: row.TrendID, TrendStatus: row.TrendStatus, LowStreak: row.LowStreak, Opening: row.Opening}
+}
+
+// dailyCounts groups each topic's posts by local publication day and source.
 //
-// @param stored the stored waves; nil on trends written before lifecycle v2.
-// @returns the waves with RFC 3339 times, never nil so the API always sends an array.
-func trendWaves(stored []storedTrendWave) []TrendWave {
-	waves := make([]TrendWave, 0, len(stored))
-	for _, wave := range stored {
-		var peakAt *string
-		if wave.PeakAt != nil {
-			value := format(*wave.PeakAt)
-			peakAt = &value
-		}
-		waves = append(waves, TrendWave{Wave: wave.Wave, StartedAt: format(wave.StartedAt), PeakAt: peakAt, PeakShare: wave.PeakShare})
-	}
-	return waves
-}
-
-// topicObservation maps a stored observation; authors are unknown when no channel could be identified.
-func topicObservation(o storedTopicObservation) TopicObservation {
-	var authors *int64
-	if o.Channels > 0 || o.UnknownItems == 0 {
-		value := o.Channels
-		authors = &value
-	}
-	coverage := "Collection coverage unknown."
-	if o.CoverageStart != nil {
-		coverage = fmt.Sprintf("Collection coverage since %s; earlier windows are not observed.", format(*o.CoverageStart))
-	}
-	reasons := o.Reasons
-	if reasons == nil {
-		reasons = []string{}
-	}
-	return TopicObservation{ID: o.ID, At: format(o.ObservedAt), Status: o.Status, EnoughData: o.Conditions.EnoughData, Direction: o.Direction,
-		Items: o.Items, Authors: authors, Platforms: o.Platforms, OutsideSeedRatio: o.OutsideSeedRatio, Reasons: reasons, Coverage: coverage,
-		Share24h: o.Share24h, Detection: o.Detection}
-}
-
-// normalizeTrendStatus maps legacy trend status names (PEAKED) to their canonical value (STABLE).
-func normalizeTrendStatus(status string) string {
-	if status == "PEAKED" {
-		return "STABLE"
-	}
-	return status
-}
-
-// dailyCounts groups each topic's member documents of its latest clustering run by local publication day and source.
-//
-// Assignments are written per run, so only rows of the topic's own `last_run_id` describe its current membership.
+// `topic_assignments` holds one row per document: the topic it belongs to now.
 // Returns a map from topic ID to days in ascending order; topics without assignments are absent.
-func (r *Repository) dailyCounts(ctx context.Context, topics []storedTopic) (map[string][]DailyCount, error) {
-	runOf := make(map[string]string, len(topics))
-	runIDs, topicIDs := []string{}, make([]string, 0, len(topics))
-	for _, topic := range topics {
-		topicIDs = append(topicIDs, topic.ID)
-		if topic.LastRunID == "" {
-			continue
-		}
-		runOf[topic.ID] = topic.LastRunID
-		if !slices.Contains(runIDs, topic.LastRunID) {
-			runIDs = append(runIDs, topic.LastRunID)
-		}
-	}
+func (r *Repository) dailyCounts(ctx context.Context, topicIDs []string) (map[string][]DailyCount, error) {
 	result := map[string][]DailyCount{}
-	if len(runIDs) == 0 {
+	if len(topicIDs) == 0 {
 		return result, nil
 	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"run_id": bson.M{"$in": runIDs}, "topic_id": bson.M{"$in": topicIDs}, "published_at": bson.M{"$type": "date"}}}},
-		{{Key: "$group", Value: bson.M{
-			"_id": bson.M{"topic": "$topic_id", "run": "$run_id", "source": "$source",
-				"day": bson.M{"$dateToString": bson.M{"format": "%Y-%m-%d", "date": "$published_at", "timezone": displayTimezone}}},
-			"count": bson.M{"$sum": 1},
-		}}},
-		{{Key: "$sort", Value: bson.D{{Key: "_id.topic", Value: 1}, {Key: "_id.day", Value: 1}, {Key: "_id.source", Value: 1}}}},
-	}
-	cursor, err := r.assignments.Aggregate(ctx, pipeline)
+	cursor, err := r.assignments.Aggregate(ctx, mongo.Pipeline{
+		stage("$match", bson.M{"topic_id": bson.M{"$in": topicIDs}, "published_at": bson.M{"$type": "date"}}),
+		stage("$group", bson.M{"_id": bson.M{"topic": "$topic_id", "source": "$source", "day": localDay("$published_at")}, "count": bson.M{"$sum": 1}}),
+		stage("$sort", bson.D{{Key: "_id.topic", Value: 1}, {Key: "_id.day", Value: 1}, {Key: "_id.source", Value: 1}}),
+	})
 	if err != nil {
 		return nil, classify(ctx, "aggregate topic assignments", err)
 	}
 	var rows []struct {
 		Key struct {
 			Topic  string `bson:"topic"`
-			Run    string `bson:"run"`
 			Source string `bson:"source"`
 			Day    string `bson:"day"`
 		} `bson:"_id"`
@@ -573,9 +464,6 @@ func (r *Repository) dailyCounts(ctx context.Context, topics []storedTopic) (map
 		return nil, classify(ctx, "decode topic assignments", err)
 	}
 	for _, row := range rows {
-		if runOf[row.Key.Topic] != row.Key.Run {
-			continue
-		}
 		days := result[row.Key.Topic]
 		if len(days) == 0 || days[len(days)-1].Date != row.Key.Day {
 			days = append(days, DailyCount{Date: row.Key.Day, Counts: map[string]int64{}})
@@ -584,6 +472,11 @@ func (r *Repository) dailyCounts(ctx context.Context, topics []storedTopic) (map
 		result[row.Key.Topic] = days
 	}
 	return result, nil
+}
+
+// localDay is the expression of a date field's calendar day in displayTimezone.
+func localDay(field string) bson.M {
+	return bson.M{"$dateToString": bson.M{"format": "%Y-%m-%d", "date": field, "timezone": displayTimezone}}
 }
 
 // memberItems maps up to `limit` document IDs to distinct content item IDs, keeping order and skipping unknown documents.
@@ -597,25 +490,42 @@ func memberItems(documentIDs []string, limit int, itemOf map[string]string) []st
 	return items
 }
 
-// latestPerSubject loads the newest observations per subject, returned oldest first within each subject.
-func (r *Repository) latestPerSubject(ctx context.Context, collection *mongo.Collection, field string, ids []string, target any) error {
-	pipeline := mongo.Pipeline{
-		stage("$match", bson.M{field: bson.M{"$in": ids}}),
-		stage("$group", bson.M{"_id": "$" + field, "rows": bson.M{"$topN": bson.M{
-			"n": maxObservationsPerTopic, "sortBy": bson.D{{Key: "observed_at", Value: -1}, {Key: "_id", Value: -1}}, "output": "$$ROOT",
+// currentRow matches observation rows of the current pipeline; rows of the one before it have other fields.
+var currentRow = bson.M{"$type": "number"}
+
+// latestObservations loads the newest `limit` observations per topic, returned oldest first within each topic.
+func (r *Repository) latestObservations(ctx context.Context, topicIDs []string, limit int) ([]storedObservation, error) {
+	cursor, err := r.topicObservations.Aggregate(ctx, mongo.Pipeline{
+		stage("$match", bson.M{"topic_id": bson.M{"$in": topicIDs}, "posts_24h": currentRow}),
+		stage("$group", bson.M{"_id": "$topic_id", "rows": bson.M{"$topN": bson.M{
+			"n": limit, "sortBy": bson.D{{Key: "observed_at", Value: -1}, {Key: "_id", Value: -1}}, "output": "$$ROOT",
 		}}}),
 		stage("$project", bson.M{"rows": bson.M{"$reverseArray": "$rows"}}),
 		stage("$unwind", "$rows"), stage("$replaceRoot", bson.M{"newRoot": "$rows"}),
-	}
-
-	cursor, err := collection.Aggregate(ctx, pipeline)
+	})
 	if err != nil {
-		return classify(ctx, "aggregate "+collection.Name(), err)
+		return nil, classify(ctx, "aggregate topic observations", err)
 	}
-	if err := cursor.All(ctx, target); err != nil {
-		return classify(ctx, "decode "+collection.Name(), err)
+	var rows []storedObservation
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, classify(ctx, "decode topic observations", err)
 	}
-	return nil
+	return rows, nil
+}
+
+// trendObservations loads the observations of one trend, oldest first.
+func (r *Repository) trendObservations(ctx context.Context, topicID, trendID string) ([]TopicObservation, error) {
+	var rows []storedObservation
+	if err := r.find(ctx, r.topicObservations, bson.M{"topic_id": topicID, "trend_id": trendID, "posts_24h": currentRow},
+		options.Find().SetSort(bson.D{{Key: "observed_at", Value: -1}}).SetLimit(maxDetailObservations), &rows, "trend observations"); err != nil {
+		return nil, err
+	}
+	slices.Reverse(rows)
+	observations := make([]TopicObservation, 0, len(rows))
+	for _, row := range rows {
+		observations = append(observations, topicObservation(row))
+	}
+	return observations, nil
 }
 
 // documentItems maps document IDs to their content item IDs.
@@ -634,8 +544,29 @@ func (r *Repository) documentItems(ctx context.Context, documentIDs []string) (m
 	return items, nil
 }
 
+// itemTopics returns the topic each item belongs to now in one namespace; items without a topic are absent.
+func (r *Repository) itemTopics(ctx context.Context, itemIDs []string, scope any) (map[string]string, error) {
+	var rows []struct {
+		ItemID  string  `bson:"content_item_id"`
+		TopicID *string `bson:"topic_id"`
+	}
+	// An edited post has one row per document; the last run that placed one of them wins.
+	if err := r.find(ctx, r.assignments, bson.M{"content_item_id": bson.M{"$in": itemIDs}, "namespace": scope},
+		options.Find().SetProjection(bson.M{"content_item_id": 1, "topic_id": 1}).SetSort(bson.D{{Key: "evaluated_at", Value: 1}, {Key: "_id", Value: 1}}),
+		&rows, "topic assignments"); err != nil {
+		return nil, err
+	}
+	topics := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if row.TopicID != nil {
+			topics[row.ItemID] = *row.TopicID
+		}
+	}
+	return topics, nil
+}
+
 // evidenceItems builds dashboard items from each item's observations, newest content last.
-func (r *Repository) evidenceItems(ctx context.Context, itemOf map[string]string) ([]Item, error) {
+func (r *Repository) evidenceItems(ctx context.Context, itemOf map[string]string, scope any) ([]Item, error) {
 	ids := []string{}
 	for _, id := range itemOf {
 		if !slices.Contains(ids, id) {
@@ -643,20 +574,9 @@ func (r *Repository) evidenceItems(ctx context.Context, itemOf map[string]string
 		}
 	}
 	slices.Sort(ids)
-	membership := map[string]*string{}
-	var memberships []struct {
-		ID         string `bson:"_id"`
-		Membership *struct {
-			TopicID *string `bson:"topic_id"`
-		} `bson:"topic_membership"`
-	}
-	if err := r.find(ctx, r.items, bson.M{"_id": bson.M{"$in": ids}}, options.Find().SetProjection(bson.M{"topic_membership": 1}), &memberships, "content items"); err != nil {
+	membership, err := r.itemTopics(ctx, ids, scope)
+	if err != nil {
 		return nil, err
-	}
-	for _, row := range memberships {
-		if row.Membership != nil {
-			membership[row.ID] = row.Membership.TopicID
-		}
 	}
 	var observations []struct {
 		ItemID      string  `bson:"content_item_id"`
@@ -702,7 +622,11 @@ func (r *Repository) evidenceItems(ctx context.Context, itemOf map[string]string
 		if !seen {
 			position = len(items)
 			index[o.ItemID] = position
-			items = append(items, Item{ID: o.ItemID, Observations: []MetricPoint{}, TopicID: membership[o.ItemID]})
+			item := Item{ID: o.ItemID, Observations: []MetricPoint{}}
+			if topicID, ok := membership[o.ItemID]; ok {
+				item.TopicID = &topicID
+			}
+			items = append(items, item)
 		}
 		item := &items[position]
 		item.Source, item.URL, item.CollectedAt, item.PublishedAt = o.Source, o.URL, o.CollectedAt, o.PublishedAt
@@ -769,29 +693,9 @@ func classify(ctx context.Context, operation string, err error) error {
 	}
 }
 
-// SetTopicCategory persists or clears a human review category override on one topic without modifying `analysis`,
-// and records a `set_category` manual action with the previous and new override values.
-//
-// @returns the new override (nil when cleared); ErrTopicNotFound, ErrInvalidTopicCategory or a storage error.
-func (r *Repository) SetTopicCategory(ctx context.Context, topicID string, category *TopicCategory) (*TopicCategoryOverride, error) {
-	if category != nil && !category.IsValid() {
-		return nil, ErrInvalidTopicCategory
-	}
-	var value *string
-	if category != nil {
-		text := string(*category)
-		value = &text
-	}
-	now, err := r.setTopicOverride(ctx, topicID, "category_override", value, ActionSetCategory)
-	if err != nil || category == nil {
-		return nil, err
-	}
-	return &TopicCategoryOverride{Value: *category, UpdatedAt: format(now)}, nil
-}
-
 // SetTopicDomain persists or clears a human domain override on one topic (plan v0.9.1 3.13, ADR-0047) and records
-// a `set_domain` manual action. Only `domain_override` changes: identity, membership, `analysis` (so the category)
-// and trends are untouched.
+// a `set_domain` manual action. Only `domain_override` changes: identity, membership,
+// content and trends are untouched.
 //
 // @returns the new override (nil when cleared); ErrTopicNotFound, ErrInvalidTopicDomain or a storage error.
 func (r *Repository) SetTopicDomain(ctx context.Context, topicID string, domain *TopicDomain) (*TopicDomainOverride, error) {
@@ -803,63 +707,35 @@ func (r *Repository) SetTopicDomain(ctx context.Context, topicID string, domain 
 		text := string(*domain)
 		value = &text
 	}
-	now, err := r.setTopicOverride(ctx, topicID, "domain_override", value, ActionSetDomain)
-	if err != nil || domain == nil {
-		return nil, err
-	}
-	return &TopicDomainOverride{Value: *domain, UpdatedAt: format(now)}, nil
-}
-
-// setTopicOverride sets (value non-nil) or unsets one `{value, updated_at}` override field of a topic and records
-// the manual action with the previous and new values.
-//
-// @param field the topic field, `category_override` or `domain_override`.
-// @returns the write time; ErrTopicNotFound or a storage error.
-func (r *Repository) setTopicOverride(ctx context.Context, topicID, field string, value *string, action ActionKind) (time.Time, error) {
 	if topicID == "" {
-		return time.Time{}, ErrTopicNotFound
+		return nil, ErrTopicNotFound
 	}
 	now := r.now()
-	update := bson.M{"$unset": bson.M{field: ""}}
-	var after any
+	update := bson.M{"$unset": bson.M{"domain_override": ""}}
 	if value != nil {
-		update = bson.M{"$set": bson.M{field: storedOverride{Value: *value, UpdatedAt: now}}}
-		after = *value
+		update = bson.M{"$set": bson.M{"domain_override": storedOverride{Value: *value, UpdatedAt: now}}}
 	}
 	var previous storedTopic
 	err := r.topics.FindOneAndUpdate(ctx, bson.M{"_id": topicID}, update,
-		options.FindOneAndUpdate().SetProjection(bson.M{field: 1}).SetReturnDocument(options.Before)).Decode(&previous)
+		options.FindOneAndUpdate().SetProjection(bson.M{"domain_override": 1}).SetReturnDocument(options.Before)).Decode(&previous)
 	if errors.Is(err, mongo.ErrNoDocuments) {
-		return time.Time{}, ErrTopicNotFound
+		return nil, ErrTopicNotFound
 	}
 	if err != nil {
-		return time.Time{}, classify(ctx, "set topic "+field, err)
+		return nil, classify(ctx, "set topic domain", err)
 	}
-	stored := previous.CategoryOverride
-	if field == "domain_override" {
-		stored = previous.DomainOverride
+	var before *string
+	if previous.DomainOverride != nil {
+		before = &previous.DomainOverride.Value
 	}
-	var before any
-	if stored != nil {
-		before = stored.Value
+	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: ActionSetDomain,
+		Before: bson.M{"domain_override": optionalString(before)}, After: bson.M{"domain_override": optionalString(value)}, At: now}); err != nil {
+		return nil, err
 	}
-	if err := r.recordAction(ctx, storedAction{Subject: ActionSubjectTopic, SubjectID: topicID, Action: action,
-		Before: bson.M{field: before}, After: bson.M{field: after}, At: now}); err != nil {
-		return time.Time{}, err
+	if domain == nil {
+		return nil, nil
 	}
-	return now, nil
-}
-
-// topicCategoryOverride converts a stored human category override for the API; nil stays nil.
-func topicCategoryOverride(stored *storedOverride) *TopicCategoryOverride {
-	if stored == nil {
-		return nil
-	}
-	category := TopicCategory(stored.Value)
-	if !category.IsValid() {
-		return nil
-	}
-	return &TopicCategoryOverride{Value: category, UpdatedAt: format(stored.UpdatedAt)}
+	return &TopicDomainOverride{Value: *domain, UpdatedAt: format(now)}, nil
 }
 
 // topicDomainOverride converts a stored human domain override for the API; nil and unknown values become nil.
@@ -874,90 +750,28 @@ func topicDomainOverride(stored *storedOverride) *TopicDomainOverride {
 	return &TopicDomainOverride{Value: domain, UpdatedAt: format(stored.UpdatedAt)}
 }
 
-// topicAnalysis converts a stored analysis for the API; nil stays nil.
-func topicAnalysis(stored *storedAnalysis) *TopicAnalysis {
+// topicAnalysis converts a stored analysis for the API; nil stays nil and empty slices serialize as [].
+func topicAnalysis(stored *storedAnalysis, itemOf map[string]string) *TopicAnalysis {
 	if stored == nil {
 		return nil
 	}
-	probabilities := stored.CoherenceProbabilities
-	if probabilities == nil {
-		probabilities = map[string]float64{}
+	selected := make([]SelectedPost, 0, len(stored.SelectedPosts))
+	for _, post := range stored.SelectedPosts {
+		if itemID, ok := itemOf[post.DocumentID]; ok {
+			selected = append(selected, SelectedPost{ItemID: itemID, Source: post.Source, DisplayTitle: post.DisplayTitle})
+		}
 	}
-	keyPoints := stored.KeyPoints
-	if keyPoints == nil {
-		keyPoints = []string{}
-	}
-	domainProbabilities := stored.DomainProbabilities
-	if domainProbabilities == nil {
-		domainProbabilities = map[string]float64{}
-	}
-	return &TopicAnalysis{Name: stored.Name, Summary: stored.Summary, KeyPoints: keyPoints, Coherence: stored.Coherence,
-		CoherenceProbabilities: probabilities, Scope: stored.Scope, Domain: stored.Domain, DomainProbabilities: domainProbabilities,
-		Flagged: stored.Flagged, Model: stored.Model,
-		AnalyzedAt: format(stored.AnalyzedAt)}
+	return &TopicAnalysis{Summary: stored.Summary, KeyPoints: orEmpty(stored.KeyPoints), Entities: orEmpty(stored.Entities), SelectedPosts: selected,
+		Development: stored.Development, Marketing: audienceGuidance(stored.Marketing), SocialManagement: audienceGuidance(stored.SocialManagement),
+		Sentiment: stored.Sentiment, Risk: stored.Risk, ReviewStatus: stored.ReviewStatus, Model: stored.Model, AnalyzedAt: format(stored.AnalyzedAt)}
 }
 
-// normalizeAudienceGuidance ensures empty slices/maps serialize as []/{} instead of null.
-func normalizeAudienceGuidance(stored *AudienceGuidance) *AudienceGuidance {
+// audienceGuidance ensures an empty action list serializes as [] instead of null.
+func audienceGuidance(stored *AudienceGuidance) *AudienceGuidance {
 	if stored == nil {
 		return nil
 	}
-	probs := stored.Probabilities
-	if probs == nil {
-		probs = map[string]float64{}
-	}
-	actions := stored.Actions
-	if actions == nil {
-		actions = []string{}
-	}
-	return &AudienceGuidance{
-		Stance: stored.Stance, Probabilities: probs, Rationale: stored.Rationale, Actions: actions,
-	}
-}
-
-// normalizeTrendGuidance converts stored guidance for the API; nil stays nil for older analyses.
-func normalizeTrendGuidance(stored *TrendGuidance) *TrendGuidance {
-	if stored == nil || (stored.Marketing == nil && stored.SocialManagement == nil) {
-		return nil
-	}
-	return &TrendGuidance{
-		Marketing:        normalizeAudienceGuidance(stored.Marketing),
-		SocialManagement: normalizeAudienceGuidance(stored.SocialManagement),
-	}
-}
-
-// trendAnalysis converts a stored trend analysis for the API; nil stays nil and empty slices serialize as [].
-func trendAnalysis(stored *storedTrendAnalysis) *TrendAnalysis {
-	if stored == nil {
-		return nil
-	}
-	keyEvents := stored.KeyEvents
-	if keyEvents == nil {
-		keyEvents = []string{}
-	}
-	entities := stored.Entities
-	if entities == nil {
-		entities = []string{}
-	}
-	recommendations := stored.Recommendations
-	if recommendations == nil {
-		recommendations = []string{}
-	}
-	riskProbs := stored.RiskProbabilities
-	if riskProbs == nil {
-		riskProbs = map[string]float64{}
-	}
-	onStoryProbs := stored.OnStoryProbabilities
-	if onStoryProbs == nil {
-		onStoryProbs = map[string]float64{}
-	}
-	return &TrendAnalysis{
-		Title: stored.Title, Development: stored.Development, Summary: stored.Summary, KeyEvents: keyEvents, Entities: entities,
-		Sentiment: stored.Sentiment, SentimentChoice: stored.SentimentChoice, Risk: stored.Risk, RiskProbabilities: riskProbs,
-		OnStory: stored.OnStory, OnStoryProbabilities: onStoryProbs,
-		Recommendations: recommendations, Guidance: normalizeTrendGuidance(stored.Guidance),
-		Model: stored.Model, GeneratedAt: format(stored.GeneratedAt),
-	}
+	return &AudienceGuidance{Stance: stored.Stance, Rationale: stored.Rationale, Actions: orEmpty(stored.Actions)}
 }
 
 // ManualActionsCollection stores the history of human topic and trend actions.
@@ -1006,17 +820,15 @@ type storedAction struct {
 // @param database the application database.
 // @returns a wrapped ErrDatabaseUnavailable when the index could not be created.
 func EnsureIndexes(ctx context.Context, database *mongo.Database) error {
-	// These indexes serve latest-observation lookups and current-membership aggregates in bounded API reads.
+	// The lists run under the Vietnamese collation, which only an index with the same collation can serve.
 	for _, spec := range []struct {
 		name  string
 		keys  bson.D
 		index string
 	}{
 		{"topics", bson.D{{Key: "namespace", Value: 1}, {Key: "last_seen_at", Value: -1}, {Key: "_id", Value: 1}}, "api_topics_namespace_recent"},
+		{"topics", bson.D{{Key: "_id", Value: 1}, {Key: "namespace", Value: 1}}, "api_topics_id"},
 		{"trends", bson.D{{Key: "topic_id", Value: 1}, {Key: "namespace", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}, "api_trends_topic_open"},
-		{"topic_observations", bson.D{{Key: "topic_id", Value: 1}, {Key: "observed_at", Value: -1}, {Key: "_id", Value: -1}}, "api_topic_latest"},
-		{"trend_observations", bson.D{{Key: "trend_id", Value: 1}, {Key: "observed_at", Value: -1}, {Key: "_id", Value: -1}}, "api_trend_latest"},
-		{"topic_assignments", bson.D{{Key: "topic_id", Value: 1}, {Key: "run_id", Value: 1}, {Key: "published_at", Value: 1}, {Key: "source", Value: 1}}, "api_current_membership_days"},
 	} {
 		if _, err := database.Collection(spec.name).Indexes().CreateOne(ctx, mongo.IndexModel{Keys: spec.keys, Options: options.Index().SetName(spec.index).SetCollation(&options.Collation{Locale: "vi", Strength: 2})}); err != nil {
 			return classify(ctx, "create API read index", err)
@@ -1115,7 +927,7 @@ func (r *Repository) UnhideTopic(ctx context.Context, topicID string) error {
 //
 // @param reason one of FALSE_ALARM, NOT_AN_EVENT, DUPLICATE, OTHER.
 // @returns the new trend state; ErrTrendNotFound, ErrInvalidActionValue, ErrActionConflict when the trend is
-// ENDED, ARCHIVED or already DISMISSED (or changed concurrently), or a storage error.
+// ENDED or already DISMISSED (or changed concurrently), or a storage error.
 func (r *Repository) DismissTrend(ctx context.Context, trendID string, reason DismissReason, note string) (TrendDismissalUpdate, error) {
 	if !reason.IsValid() || !validNote(note) {
 		return TrendDismissalUpdate{}, ErrInvalidActionValue
@@ -1124,7 +936,7 @@ func (r *Repository) DismissTrend(ctx context.Context, trendID string, reason Di
 	if err != nil {
 		return TrendDismissalUpdate{}, err
 	}
-	if trend.Status == TrendStatusEnded || trend.Status == TrendStatusArchived || trend.Status == TrendStatusDismissed ||
+	if trend.Status == TrendStatusEnded || trend.Status == TrendStatusDismissed ||
 		(trend.DismissedBy != nil && *trend.DismissedBy == DismissedByUser) {
 		return TrendDismissalUpdate{}, ErrActionConflict
 	}
@@ -1250,10 +1062,7 @@ func (r *Repository) ListActions(ctx context.Context, subjectID string) ([]Manua
 // TopicAnalysesCollection holds one record per LLM analysis of a topic; the Processor writes it.
 const TopicAnalysesCollection = "topic_analyses"
 
-// TrendAnalysesCollection holds one record per LLM analysis of a trend; the Processor writes it.
-const TrendAnalysesCollection = "trend_analyses"
-
-// maxTopicAnalyses bounds `GET /topics/:id/analyses` and `GET /trends/:id/analyses`; a subject analyzed every 6-hour run for 30 days has 120.
+// maxTopicAnalyses bounds `GET /topics/:id/analyses`; a topic analyzed every 6-hour run for 30 days has 120.
 const maxTopicAnalyses = 200
 
 // ListTopicAnalyses returns the analysis history of one topic, oldest first.
@@ -1278,6 +1087,7 @@ func (r *Repository) ListTopicAnalyses(ctx context.Context, topicID string) ([]T
 		}
 		analysis := stored.TopicAnalysisRecord
 		analysis.EvaluatedAt = format(stored.EvaluatedAt)
+		analysis.KeyPoints = orEmpty(analysis.KeyPoints)
 		analyses = append(analyses, analysis)
 	}
 	if err := cursor.Err(); err != nil {
@@ -1286,54 +1096,32 @@ func (r *Repository) ListTopicAnalyses(ctx context.Context, topicID string) ([]T
 	return analyses, nil
 }
 
-// ListTrendAnalyses returns the analysis history of one trend, oldest first.
-//
-// @param trendID the trend.
-// @returns the analyses (empty when the trend has none or does not exist), or a classified database error.
-func (r *Repository) ListTrendAnalyses(ctx context.Context, trendID string) ([]TrendAnalysisRecord, error) {
-	cursor, err := r.trendAnalyses.Find(ctx, bson.M{"trend_id": trendID},
-		options.Find().SetSort(bson.D{{Key: "evaluated_at", Value: 1}, {Key: "_id", Value: 1}}).SetLimit(maxTopicAnalyses))
-	if err != nil {
-		return nil, classify(ctx, "find trend analyses", err)
-	}
-	defer func() { _ = cursor.Close(ctx) }()
-	analyses := []TrendAnalysisRecord{}
-	for cursor.Next(ctx) {
-		var stored struct {
-			TrendAnalysisRecord `bson:",inline"`
-			EvaluatedAt         time.Time `bson:"evaluated_at"`
-		}
-		if err := cursor.Decode(&stored); err != nil {
-			return nil, classify(ctx, "decode trend analysis", err)
-		}
-		analysis := stored.TrendAnalysisRecord
-		analysis.Status = normalizeTrendStatus(analysis.Status)
-		analysis.EvaluatedAt = format(stored.EvaluatedAt)
-		if analysis.KeyEvents == nil {
-			analysis.KeyEvents = []string{}
-		}
-		analyses = append(analyses, analysis)
-	}
-	if err := cursor.Err(); err != nil {
-		return nil, classify(ctx, "iterate trend analyses", err)
-	}
-	return analyses, nil
-}
-
-// TrendLabels returns every labelled trend of every namespace, oldest label first.
+// TrendLabels returns every labelled trend of every namespace, oldest label first, under its topic's name.
 func (r *Repository) TrendLabels(ctx context.Context) ([]TrendLabelRow, error) {
 	var rows []struct {
 		ID        string       `bson:"_id"`
 		TopicID   string       `bson:"topic_id"`
-		Title     string       `bson:"title"`
 		Status    string       `bson:"status"`
 		Label     *storedLabel `bson:"label"`
 		Namespace *string      `bson:"namespace"`
 	}
-	projection := bson.M{"topic_id": 1, "title": 1, "status": 1, "label": 1, "namespace": 1}
+	projection := bson.M{"topic_id": 1, "status": 1, "label": 1, "namespace": 1}
 	if err := r.find(ctx, r.trends, bson.M{"label.value": bson.M{"$in": bson.A{string(TrendLabelConfirmed), string(TrendLabelFalseAlarm)}}},
 		options.Find().SetProjection(projection).SetSort(bson.D{{Key: "label.at", Value: 1}, {Key: "_id", Value: 1}}), &rows, "labelled trends"); err != nil {
 		return nil, err
+	}
+	topicIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		topicIDs = append(topicIDs, row.TopicID)
+	}
+	var topics []storedTopic
+	if err := r.find(ctx, r.topics, bson.M{"_id": bson.M{"$in": topicIDs}},
+		options.Find().SetProjection(bson.M{"name": 1, "name_override": 1}), &topics, "labelled topics"); err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(topics))
+	for _, topic := range topics {
+		names[topic.ID] = topic.displayName()
 	}
 	result := make([]TrendLabelRow, 0, len(rows))
 	for _, row := range rows {
@@ -1344,7 +1132,7 @@ func (r *Repository) TrendLabels(ctx context.Context) ([]TrendLabelRow, error) {
 		if row.Namespace != nil {
 			namespace = *row.Namespace
 		}
-		result = append(result, TrendLabelRow{TrendID: row.ID, TopicID: row.TopicID, Title: row.Title, Status: row.Status,
+		result = append(result, TrendLabelRow{TrendID: row.ID, TopicID: row.TopicID, Title: names[row.TopicID], Status: row.Status,
 			Label: TrendLabelValue(row.Label.Value), Note: row.Label.Note, LabelledAt: format(row.Label.At), Namespace: namespace})
 	}
 	return result, nil
@@ -1463,8 +1251,8 @@ func trendLabel(stored *storedLabel) *TrendLabel {
 	return &TrendLabel{Value: TrendLabelValue(stored.Value), Note: stored.Note, At: format(stored.At)}
 }
 
-// trendDynamics converts stored dynamics to JSON-friendly values: BSON datetimes become RFC 3339 strings.
-func trendDynamics(stored map[string]any) map[string]any {
+// jsonFields converts a stored document to JSON-friendly values: BSON datetimes become RFC 3339 strings; nil stays nil.
+func jsonFields(stored map[string]any) map[string]any {
 	if stored == nil {
 		return nil
 	}
@@ -1473,14 +1261,6 @@ func trendDynamics(stored map[string]any) map[string]any {
 		converted[key] = jsonValue(value)
 	}
 	return converted
-}
-
-// observationScore groups the inline score fields of a trend observation; nil when none was written.
-func observationScore(o storedTrendObservation) *TrendScore {
-	if o.Score == nil && o.Burst == nil && o.Velocity == nil && o.Spread == nil && o.Coverage == nil && o.Engagement == nil {
-		return nil
-	}
-	return &TrendScore{Score: o.Score, Burst: o.Burst, Velocity: o.Velocity, Spread: o.Spread, Coverage: o.Coverage, Engagement: o.Engagement, Weights: o.Weights}
 }
 
 // storedItemComments is one document of the `item_comments` collection written by STORE_OBSERVATIONS.
@@ -1511,18 +1291,18 @@ func (r *Repository) itemComments(ctx context.Context, itemIDs []string) (map[st
 	return result, nil
 }
 
-// topTrendComments collects, deduplicates, and ranks top anonymized comments across a trend's evidence items.
+// topComments collects, deduplicates, and ranks top anonymized comments across a topic's evidence items.
 //
 // Parameters:
-//   - itemIDs: Evidence and top-engagement item IDs belonging to the trend.
+//   - itemIDs: Evidence and top-engagement item IDs belonging to the topic.
 //   - byItem: Loaded `item_comments` documents keyed by content item ID.
 //   - urlByItem: Canonical post URL per content item ID.
 //   - limit: Maximum number of comments returned.
 //
 // Returns:
-//   - Non-nil slice of up to `limit` TrendComment entries ordered by likes descending, then ID.
-func topTrendComments(itemIDs []string, byItem map[string]storedItemComments, urlByItem map[string]string, limit int) []TrendComment {
-	collected := make([]TrendComment, 0)
+//   - Non-nil slice of up to `limit` PostComment entries ordered by likes descending, then ID.
+func topComments(itemIDs []string, byItem map[string]storedItemComments, urlByItem map[string]string, limit int) []PostComment {
+	collected := make([]PostComment, 0)
 	seen := map[string]bool{}
 	for _, itemID := range itemIDs {
 		doc, ok := byItem[itemID]
@@ -1534,7 +1314,7 @@ func topTrendComments(itemIDs []string, byItem map[string]storedItemComments, ur
 				continue
 			}
 			seen[entry.ExternalID] = true
-			collected = append(collected, TrendComment{
+			collected = append(collected, PostComment{
 				ID:          entry.ExternalID,
 				ItemID:      itemID,
 				Source:      doc.Source,
@@ -1545,30 +1325,14 @@ func topTrendComments(itemIDs []string, byItem map[string]storedItemComments, ur
 			})
 		}
 	}
-	slices.SortFunc(collected, func(a, b TrendComment) int {
-		la, lb := int64(-1), int64(-1)
-		if a.Likes != nil {
-			la = *a.Likes
-		}
-		if b.Likes != nil {
-			lb = *b.Likes
-		}
-		if la != lb {
-			if la > lb {
-				return -1
-			}
-			return 1
-		}
-		if a.ID < b.ID {
+	likes := func(comment PostComment) int64 {
+		if comment.Likes == nil {
 			return -1
 		}
-		if a.ID > b.ID {
-			return 1
-		}
-		return 0
-	})
-	if len(collected) > limit {
-		collected = collected[:limit]
+		return *comment.Likes
 	}
-	return collected
+	slices.SortFunc(collected, func(a, b PostComment) int {
+		return cmp.Or(cmp.Compare(likes(b), likes(a)), cmp.Compare(a.ID, b.ID))
+	})
+	return collected[:min(limit, len(collected))]
 }

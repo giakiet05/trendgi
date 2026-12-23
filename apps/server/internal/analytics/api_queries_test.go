@@ -23,7 +23,7 @@ func TestCachedHTTPListMutationAndDetail(t *testing.T) {
 	ctx := context.Background()
 	at := time.Now().UTC()
 	for _, id := range []string{"first", "second"} {
-		if _, err := db.Collection("topics").InsertOne(ctx, bson.M{"_id": id, "name": id, "size": 5, "created_at": at, "last_seen_at": at, "analysis": bson.M{"scope": "EVENT"}, "sources": bson.M{}, "keywords": bson.A{}}); err != nil {
+		if _, err := db.Collection("topics").InsertOne(ctx, bson.M{"_id": id, "name": id, "size": 5, "created_at": at, "last_seen_at": at, "sources": bson.M{}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -72,11 +72,11 @@ func TestCachedHTTPListMutationAndDetail(t *testing.T) {
 			}
 		}
 	}
-	w := call("PATCH", "/analytics/topics/first/category", `{"category":"GENERAL"}`)
+	w := call("PATCH", "/analytics/topics/first/domain", `{"domain":"SPORTS"}`)
 	if w.Code != 200 {
 		t.Fatalf("mutation: %s", w.Body.String())
 	}
-	w = call("GET", "/analytics/topics?page[size]=10", "")
+	w = call("GET", "/analytics/topics?page[size]=10&domain=SPORTS", "")
 	var result struct {
 		Data []ListItem `json:"data"`
 		Meta struct {
@@ -86,7 +86,7 @@ func TestCachedHTTPListMutationAndDetail(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Data) != 1 || result.Data[0].ID != "second" || result.Meta.Counts["GENERAL"] != 1 {
+	if len(result.Data) != 1 || result.Data[0].ID != "first" || result.Meta.Counts["UNCONFIRMED"] != 1 {
 		t.Fatalf("stale page after mutation: %s", w.Body.String())
 	}
 	w = call("GET", "/analytics/topics/first", "")
@@ -96,7 +96,7 @@ func TestCachedHTTPListMutationAndDetail(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil {
 		t.Fatal(err)
 	}
-	if len(detail.Data.Topics) != 1 || detail.Data.Topics[0].CategoryOverride.Value != TopicCategoryGeneral {
+	if len(detail.Data.Topics) != 1 || detail.Data.Topics[0].DomainOverride.Value != TopicDomainSports {
 		t.Fatalf("stale detail: %s", w.Body.String())
 	}
 	for _, tc := range []struct {

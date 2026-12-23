@@ -14,13 +14,10 @@ var ErrDatabaseUnavailable = errors.New("database unavailable")
 // ErrTopicNotFound marks a missing topic record.
 var ErrTopicNotFound = errors.New("topic not found")
 
-// ErrInvalidTopicCategory marks an unsupported manual category value.
-var ErrInvalidTopicCategory = errors.New("invalid topic category")
-
 // ErrInvalidTopicDomain marks an unsupported manual domain value.
 var ErrInvalidTopicDomain = errors.New("invalid topic domain")
 
-// TopicDomain is the subject area of a topic (plan v0.9.1 section 3.13, ADR-0047), independent of TopicCategory.
+// TopicDomain is the subject area of a topic (plan v0.9.1 section 3.13, ADR-0047).
 type TopicDomain string
 
 // Domains chosen by Kiet on 06/12/2026: seven areas plus OTHER; codes match the processor and apps/web.
@@ -57,36 +54,7 @@ type TopicDomainUpdate struct {
 	DomainOverride *TopicDomainOverride `json:"domain_override"`
 }
 
-// TopicCategory is a user-facing topic bucket used to separate events, general subjects, and noise.
-type TopicCategory string
-
-const (
-	// TopicCategoryEvent marks a specific event or news story happening at a particular time.
-	TopicCategoryEvent TopicCategory = "EVENT"
-	// TopicCategoryGeneral marks an ongoing general subject without a specific event.
-	TopicCategoryGeneral TopicCategory = "GENERAL"
-	// TopicCategoryNoise marks incoherent, commercial, or chit-chat clusters hidden from main lists.
-	TopicCategoryNoise TopicCategory = "NOISE"
-)
-
-// IsValid reports whether c is one of the allowed manual topic categories.
-func (c TopicCategory) IsValid() bool {
-	return c == TopicCategoryEvent || c == TopicCategoryGeneral || c == TopicCategoryNoise
-}
-
-// TopicCategoryOverride records a human review override of the LLM-derived topic category.
-type TopicCategoryOverride struct {
-	Value     TopicCategory `json:"value"`
-	UpdatedAt string        `json:"updated_at"`
-}
-
-// TopicCategoryUpdate is returned by `PATCH /api/v1/admin/analytics/topics/:id/category`.
-type TopicCategoryUpdate struct {
-	TopicID          string                 `json:"topic_id"`
-	CategoryOverride *TopicCategoryOverride `json:"category_override"`
-}
-
-// Snapshot mirrors the dashboard's analytical contracts (apps/dashboard/src/data/contracts.ts).
+// Snapshot mirrors the dashboard's analytical contracts (apps/admin-web/src/data/contracts.ts).
 type Snapshot struct {
 	Topics    []Topic `json:"topics"`
 	Trends    []Trend `json:"trends"`
@@ -94,88 +62,85 @@ type Snapshot struct {
 	UpdatedAt *string `json:"updated_at"`
 }
 
-// Keyword is one c-TF-IDF term of a topic.
-type Keyword struct {
-	Term   string  `json:"term" bson:"term"`
-	Weight float64 `json:"weight" bson:"weight"`
-}
-
-// Topic is a semantic cluster tracked across runs.
+// Topic is one story tracked across runs: its identity, name and domain are written once and never change on their own.
 type Topic struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	CreatedAt string    `json:"created_at"`
-	Keywords  []Keyword `json:"keywords"`
-	Size      int64     `json:"size"`
-	// Sources counts the topic's member documents per source in its latest clustering run.
-	Sources map[string]int64 `json:"sources"`
-	// Daily counts member documents per publication day (Asia/Ho_Chi_Minh), oldest first.
-	Daily []DailyCount `json:"daily"`
-	// RepresentativeIDs are items nearest the topic centre; SampleIDs are random members.
-	RepresentativeIDs []string           `json:"representative_ids"`
-	SampleIDs         []string           `json:"sample_ids"`
-	Observations      []TopicObservation `json:"observations"`
-	// Analysis is the ANALYZE_TOPICS result; null until the topic has been analyzed.
-	Analysis *TopicAnalysis `json:"analysis"`
-	// CategoryOverride is a human review override (EVENT, GENERAL, NOISE); null when following the LLM.
-	CategoryOverride *TopicCategoryOverride `json:"category_override"`
-	// DomainOverride is a human domain override; null when following the LLM. Readers show no domain while the
-	// effective category is NOISE (ADR-0047).
-	DomainOverride *TopicDomainOverride `json:"domain_override"`
-	// Hidden is set when a user hid the topic; hidden topics are still returned and the dashboard filters them.
-	Hidden *TopicHidden `json:"hidden"`
+	ID string `json:"id"`
+	// Name is the locked generated name, or the title of the most central post until the topic was described.
+	Name string `json:"name"`
 	// NameOverride is a user-written name shown instead of the generated one; null when none.
 	NameOverride *string `json:"name_override"`
-	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
-	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
+	// Subject and Matter are the topic's fixed identity: who or what it is about, and which matter; null until described.
+	Subject *string `json:"subject"`
+	Matter  *string `json:"matter"`
+	// Domain is the locked subject area; null until described.
+	Domain *string `json:"domain"`
+	// DomainOverride is a human domain override; null when following the generated one.
+	DomainOverride *TopicDomainOverride `json:"domain_override"`
+	// Confirmed is true once the model accepted a cluster of the topic as one story. Topics created while the model
+	// was off stay unconfirmed until it reads them.
+	Confirmed bool `json:"confirmed"`
+	// Archived marks a topic of the pipeline before this one: it can be read but never continues.
+	Archived  bool   `json:"archived"`
+	CreatedAt string `json:"created_at"`
 	// LastSeenAt is the evaluation time of the last run that continued the topic.
 	LastSeenAt string `json:"last_seen_at"`
-	// LifecycleStatus is ACTIVE, DORMANT or ARCHIVED (plan v0.7 section 3.1); null until a run with
-	// topic lifecycles has matched the topic's namespace.
+	// LifecycleStatus is ACTIVE, DORMANT or ARCHIVED (plan v0.7 section 3.1).
 	LifecycleStatus *string `json:"lifecycle_status"`
-	// AbsorbedInto names the topic that took this topic's items when no cluster continued it (plan v0.9.1 3.7);
-	// null unless the processor marked the topic as an absorbed duplicate.
-	AbsorbedInto *TopicAbsorbed `json:"absorbed_into"`
-	// JoinedClusters counts the extra clusters of the latest run that joined the topic (split parts, v0.7 round 3).
-	JoinedClusters int64 `json:"joined_clusters"`
-	// EmbeddingModel is the readable `model@revision` whose vectors the topic's centroid uses (plan v0.8 3.18);
-	// null for topics created before v0.8 until backfill-embedding-model runs.
+	// Size and Sources describe the topic's cluster in its latest run.
+	Size    int64            `json:"size"`
+	Sources map[string]int64 `json:"sources"`
+	// Clusters counts the clusters of the latest run that continued the topic.
+	Clusters int64 `json:"clusters"`
+	// Daily counts every post of the topic per publication day (Asia/Ho_Chi_Minh), oldest first.
+	Daily []DailyCount `json:"daily"`
+	// RepresentativeIDs are items nearest the topic centre, SampleIDs random members, AnchorIDs the posts its identity
+	// was written from.
+	RepresentativeIDs []string           `json:"representative_ids"`
+	SampleIDs         []string           `json:"sample_ids"`
+	AnchorIDs         []string           `json:"anchor_ids"`
+	Observations      []TopicObservation `json:"observations"`
+	// Analysis is the latest content written by ANALYZE_TOPICS; null until the topic has been described.
+	Analysis *TopicAnalysis `json:"analysis"`
+	// Events lists every development of the story, oldest first.
+	Events []StoryEvent `json:"events"`
+	// Hidden is set when a user hid the topic; hidden topics are still returned and the dashboard filters them.
+	Hidden *TopicHidden `json:"hidden"`
+	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
+	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
+	// EmbeddingModel is the readable `model@revision` whose vectors the topic's centroid uses (plan v0.8 3.18).
 	EmbeddingModel *string `json:"embedding_model"`
-	// Engagement aggregates views, interactions, per-platform breakdown and top posts (plan v0.9.8 3.1);
-	// null until the processor evaluates the topic with v0.9.8+.
+	// Engagement aggregates views, interactions, per-platform breakdown and top posts (plan v0.9.8 3.1).
 	Engagement *EngagementSummary `json:"engagement"`
+	// Dynamics tells how the topic spreads: windows, channels, platforms, concentration.
+	Dynamics map[string]any `json:"dynamics"`
+	// TopComments lists up to 10 anonymized top comments of the topic's posts (plan v0.9.8 3.9).
+	TopComments []PostComment `json:"top_comments"`
 }
 
-// TopicAbsorbed links a duplicate topic to the topic its items moved into (plan v0.9.1 3.7, ADR-0044).
-type TopicAbsorbed struct {
-	// TopicID is the topic that holds most of this topic's latest items.
-	TopicID string `json:"topic_id"`
-	// RunID is the run that marked the topic absorbed.
-	RunID string `json:"run_id"`
-	// Share is the fraction of this topic's latest items now in TopicID.
-	Share float64 `json:"share"`
-}
-
-// TopicAnalysis is the LLM view of a topic: a Vietnamese name, detailed summary and key points (Responses API)
-// and coherence and scope judgements with per-choice probabilities (Decisions API).
+// TopicAnalysis is the latest content of a topic. The labels carry no probability: the dashboard shows words only.
 type TopicAnalysis struct {
-	// Name and Summary are null when the model refused or the output was incomplete.
-	Name      *string  `json:"name"`
-	Summary   *string  `json:"summary"`
-	KeyPoints []string `json:"key_points"`
-	// Coherence is COHERENT, MIXED or INCOHERENT; null when the question was refused.
-	Coherence              *string            `json:"coherence"`
-	CoherenceProbabilities map[string]float64 `json:"coherence_probabilities"`
-	// Scope is EVENT, GENERAL or NOISE (COMMERCIAL or CHITCHAT on analyses before topic-analysis-v5); null when the question was refused.
-	Scope *string `json:"scope"`
-	// Domain is the LLM's subject area (plan v0.9.1 3.13), stored for every scope; null on analyses before
-	// topic-analysis-v9 or when the question was refused.
-	Domain              *string            `json:"domain"`
-	DomainProbabilities map[string]float64 `json:"domain_probabilities"`
-	// Flagged marks a likely incoherent cluster (P(INCOHERENT) above the worker threshold); null when unknown.
-	Flagged    *bool  `json:"flagged"`
-	Model      string `json:"model"`
-	AnalyzedAt string `json:"analyzed_at"`
+	Summary       *string        `json:"summary"`
+	KeyPoints     []string       `json:"key_points"`
+	Entities      []string       `json:"entities"`
+	SelectedPosts []SelectedPost `json:"selected_posts"`
+	// Development is one sentence on the latest development, shown under the name.
+	Development      *string           `json:"development"`
+	Marketing        *AudienceGuidance `json:"marketing"`
+	SocialManagement *AudienceGuidance `json:"social_management"`
+	// Sentiment is POSITIVE, NEUTRAL or NEGATIVE; Risk is LOW, MEDIUM or HIGH. Both are null until judged.
+	Sentiment *string `json:"sentiment"`
+	Risk      *string `json:"risk"`
+	// ReviewStatus is OK, PENDING, FAILED or REFUSED: whether the labels belong to the current content.
+	ReviewStatus *string `json:"review_status"`
+	Model        string  `json:"model"`
+	AnalyzedAt   string  `json:"analyzed_at"`
+}
+
+// SelectedPost is a post the writer picked to represent the story, with a short Vietnamese title for posts without one.
+type SelectedPost struct {
+	ItemID       string `json:"item_id"`
+	Source       string `json:"source"`
+	DisplayTitle string `json:"display_title"`
 }
 
 // DailyCount is the number of a topic's member documents published on one local day, per source.
@@ -184,143 +149,86 @@ type DailyCount struct {
 	Counts map[string]int64 `json:"counts"`
 }
 
-// TopicObservation is one Evaluate Topic result.
+// TopicObservation holds the numbers of a topic at one run, and the state of its trend when one was open.
 type TopicObservation struct {
-	ID               string   `json:"id"`
-	At               string   `json:"at"`
-	Status           string   `json:"status"`
-	EnoughData       string   `json:"enough_data"`
-	Direction        string   `json:"direction"`
-	Items            int64    `json:"items"`
-	Authors          *int64   `json:"authors"`
-	Platforms        int64    `json:"platforms"`
-	OutsideSeedRatio *float64 `json:"outside_seed_ratio"`
-	Reasons          []string `json:"reasons"`
-	Coverage string `json:"coverage"`
-	// Share24h is the topic's 24h rolling share at this observation; null on older observations or v1 runs.
-	Share24h *float64 `json:"share_24h,omitempty"`
-	// Detection is the v0.3 trend detection result; null on observations written before v0.3.
-	Detection *Detection `json:"detection"`
+	ID string `json:"id"`
+	At string `json:"at"`
+	// Posts24h and PreviousPosts24h count posts published in the last 24 hours and the 24 hours before.
+	Posts24h         int64            `json:"posts_24h"`
+	PreviousPosts24h int64            `json:"previous_posts_24h"`
+	Channels24h      int64            `json:"channels_24h"`
+	Sources24h       map[string]int64 `json:"sources_24h"`
+	// Posts counts every post of the topic in the analysis window; LoosePosts those attached one by one.
+	Posts      int64 `json:"posts"`
+	LoosePosts int64 `json:"loose_posts"`
+	// DownSources names the sources that were down at this run, with NO_CRAWL or LOW_VOLUME.
+	DownSources map[string]string `json:"down_sources"`
+	// TrendID and TrendStatus describe the open trend; null while the topic had none.
+	TrendID     *string `json:"trend_id"`
+	TrendStatus *string `json:"trend_status"`
+	// LowStreak counts consecutive runs below the closing level.
+	LowStreak *int64 `json:"low_streak"`
+	// Opening tells why a trend opened or did not; null while a trend was open already or opening was blocked.
+	Opening *TrendOpening `json:"opening"`
 }
 
-// Detection is whether a topic drew unusual attention at T: its count against the same window on
-// earlier days, as a Poisson z-score, plus the gates it had to pass.
-type Detection struct {
-	Decision        string            `json:"decision" bson:"decision"`
-	Z               *float64          `json:"z" bson:"z"`
-	Items           int64             `json:"items" bson:"items"`
-	Expected        *float64          `json:"expected" bson:"expected"`
-	BaselineWindows []*int64          `json:"baseline_windows" bson:"baseline_windows"`
-	Channels        int64             `json:"channels" bson:"channels"`
-	Spread          *float64          `json:"spread" bson:"spread"`
-	Gates           map[string]string `json:"gates" bson:"gates"`
-	Reasons         []string          `json:"reasons" bson:"reasons"`
-	WindowHours     int64             `json:"window_hours" bson:"window_hours"`
+// TrendOpening is the opening rule applied to a topic at one run.
+type TrendOpening struct {
+	Opens bool `json:"opens" bson:"opens"`
+	// Reason is `confirmed` or `growing` when it opened, otherwise the first rule that failed.
+	Reason    string   `json:"reason" bson:"reason"`
+	Threshold int64    `json:"threshold" bson:"threshold"`
+	Growth    *float64 `json:"growth" bson:"growth"`
 }
 
-// SentimentBreakdown holds the Decisions API probability distribution across sentiment classes.
-type SentimentBreakdown struct {
-	Positive float64 `json:"positive" bson:"positive"`
-	Neutral  float64 `json:"neutral" bson:"neutral"`
-	Negative float64 `json:"negative" bson:"negative"`
-}
-
-// AudienceGuidance holds one audience's Decisions stance, rationale, and concrete actions (plan v0.9 3.20).
+// AudienceGuidance holds one audience's stance, rationale and concrete actions (plan v0.9 3.20).
 type AudienceGuidance struct {
-	Stance        *string            `json:"stance" bson:"stance"`
-	Probabilities map[string]float64 `json:"probabilities" bson:"probabilities"`
-	Rationale     *string            `json:"rationale" bson:"rationale"`
-	Actions       []string           `json:"actions" bson:"actions"`
+	Stance    *string  `json:"stance" bson:"stance"`
+	Rationale *string  `json:"rationale" bson:"rationale"`
+	Actions   []string `json:"actions" bson:"actions"`
 }
 
-// TrendGuidance separates actionable guidance for marketing teams and social/public-opinion managers.
-type TrendGuidance struct {
-	Marketing        *AudienceGuidance `json:"marketing" bson:"marketing"`
-	SocialManagement *AudienceGuidance `json:"social_management" bson:"social_management"`
-}
-
-// TrendAnalysis is the ANALYZE_TRENDS LLM briefing: development line, summary, timeline,
-// entities, actionable recommendations (Responses API) and sentiment/risk probabilities (Decisions API).
-type TrendAnalysis struct {
-	// Title is the trend's name at this analysis: its topic's name since plan v0.9.1 3.17, an LLM headline before.
-	Title *string `json:"title"`
-	// Development is one sentence on the latest development, shown under the name; null on analyses before v0.9.1.
-	Development *string             `json:"development"`
-	Summary     *string             `json:"summary"`
-	KeyEvents   []string            `json:"key_events"`
-	Entities    []string            `json:"entities"`
-	Sentiment   *SentimentBreakdown `json:"sentiment"`
-	// SentimentChoice is the winning sentiment (POSITIVE, NEUTRAL, NEGATIVE); null on analyses without it.
-	SentimentChoice   *string            `json:"sentiment_choice"`
-	Risk              *string            `json:"risk"`
-	RiskProbabilities map[string]float64 `json:"risk_probabilities"`
-	// OnStory is the Decisions API verdict on whether evidence still follows the locked story
-	// (ON_STORY, DRIFTED, ABSORBED); null on first analysis or pre-ADR-0039 analyses.
-	OnStory *string `json:"on_story"`
-	// OnStoryProbabilities holds the Decisions API probability distribution for OnStory; empty when unjudged.
-	OnStoryProbabilities map[string]float64 `json:"on_story_probabilities"`
-	Recommendations      []string           `json:"recommendations"`
-	// Guidance separates Marketing and Social Management stances, rationales, and actions (plan v0.9 3.20); null on older analyses.
-	Guidance    *TrendGuidance `json:"guidance"`
-	Model       string         `json:"model"`
-	GeneratedAt string         `json:"generated_at"`
-}
-
-// Trend is one attention episode of a topic.
+// Trend is one period in which a topic was hot. It holds numbers only: its name and content are the topic's.
 type Trend struct {
-	ID           string             `json:"id"`
-	TopicID      string             `json:"topic_id"`
-	Title        string             `json:"title"`
-	Status       string             `json:"status"`
-	CreatedAt    string             `json:"created_at"`
-	UpdatedAt    string             `json:"updated_at"`
-	Observations []TrendObservation `json:"observations"`
-	EvidenceIDs  []string           `json:"evidence_ids"`
-	// Analysis is the ANALYZE_TRENDS result; null until the trend has been analyzed.
-	Analysis *TrendAnalysis `json:"analysis"`
-	// Wave is the current attention wave (lifecycle v2, ADR-0019); 1 on trends written before v2.
-	Wave int64 `json:"wave"`
-	// Waves lists every wave oldest first; empty on trends written before v2.
-	Waves []TrendWave `json:"waves"`
-	// Share24h is the topic's 24h rolling share of collected documents at the latest evaluation;
-	// null before v2 or when the share could not be computed.
-	Share24h *float64 `json:"share_24h"`
-	// PreTrendShare is the 24h share frozen when the trend opened (lifecycle v2); null on older trends.
-	PreTrendShare *float64 `json:"pre_trend_share"`
-	// EndLevel is the effective 24h share threshold below which FALLING counts toward ENDED; null on older trends.
-	EndLevel *float64 `json:"end_level,omitempty"`
-	// DipThreshold is the 24h share threshold below which RISING/STABLE moves to FALLING; null on older trends.
-	DipThreshold *float64 `json:"dip_threshold,omitempty"`
-	// Dynamics answers the spread questions (v0.5 round 3): windows, channels, platforms, concentration; null on older trends.
-	Dynamics map[string]any `json:"dynamics"`
-	// TitleOverride is a user-written title shown instead of the generated one; null when none.
-	TitleOverride *string `json:"title_override"`
-	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
-	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
+	ID      string `json:"id"`
+	TopicID string `json:"topic_id"`
+	// Name, Summary, Domain, Sentiment and Risk are read from the topic.
+	Name      string  `json:"name"`
+	Summary   *string `json:"summary"`
+	Domain    *string `json:"domain"`
+	Sentiment *string `json:"sentiment"`
+	Risk      *string `json:"risk"`
+	// Status is RISING, FALLING, ENDED or DISMISSED.
+	Status    string `json:"status"`
+	StartedAt string `json:"started_at"`
+	UpdatedAt string `json:"updated_at"`
+	// ObservedAt is the evaluation time of the last run that updated the trend.
+	ObservedAt *string `json:"observed_at"`
+	EndedAt    *string `json:"ended_at"`
+	// EndReason is COOLED_DOWN or TOPIC_HIDDEN; OpenReason is `confirmed` or `growing`.
+	EndReason        *string          `json:"end_reason"`
+	OpenReason       *string          `json:"open_reason"`
+	OpenThreshold    *int64           `json:"open_threshold"`
+	Posts24h         int64            `json:"posts_24h"`
+	PreviousPosts24h int64            `json:"previous_posts_24h"`
+	Channels24h      int64            `json:"channels_24h"`
+	Sources24h       map[string]int64 `json:"sources_24h"`
+	PeakPosts        int64            `json:"peak_posts"`
+	PeakAt           *string          `json:"peak_at"`
+	LowStreak        int64            `json:"low_streak"`
+	// Observations are the topic's observations while this trend was open, oldest first.
+	Observations []TopicObservation `json:"observations"`
 	// DismissedBy is "USER" when a human dismissed the trend; null otherwise.
 	DismissedBy *string `json:"dismissed_by"`
 	// Dismissal describes the user dismissal; null unless DismissedBy is "USER".
 	Dismissal *TrendDismissal `json:"dismissal"`
-	// LatestScore is the TrendScore of the latest evaluation (plan v0.8 3.5); null before v0.8.
-	LatestScore *TrendScore `json:"latest_score"`
-	// Episode counts posts, platforms and channels over the whole episode; null on trends evaluated before 01/12/2026.
-	Episode *TrendEpisode `json:"episode"`
 	// Label is the human evaluation label; null when unlabelled.
 	Label *TrendLabel `json:"label"`
-	// TopicAtOpen is the topic as it was when the trend opened (plan v0.7 T3); null on older trends.
-	TopicAtOpen *TopicAtOpen `json:"topic_at_open"`
-	// StoryEvents is the trend's merged development timeline, oldest first (plan v0.9.1 3.18); empty on older trends.
-	StoryEvents []StoryEvent `json:"story_events"`
-	// Engagement aggregates views, interactions, per-platform breakdown and top posts of the episode (plan v0.9.8 3.1);
-	// null on trends evaluated before v0.9.8.
-	Engagement *EngagementSummary `json:"engagement"`
-	// TopComments lists up to 10 anonymized top comments from the trend's evidence posts (plan v0.9.8 3.9).
-	TopComments []TrendComment `json:"top_comments"`
 }
 
-// TrendComment is one anonymized top comment sampled from a trend's evidence posts (plan v0.9.8 3.9).
+// PostComment is one anonymized top comment of a topic's posts (plan v0.9.8 3.9).
 // Author identity is never exposed.
-type TrendComment struct {
+type PostComment struct {
 	ID          string  `json:"id"`
 	ItemID      string  `json:"item_id"`
 	Source      string  `json:"source"`
@@ -330,71 +238,18 @@ type TrendComment struct {
 	URL         string  `json:"url"`
 }
 
-// StoryEvent is one development of a trend's story, recorded once by the analysis that first saw it.
+// StoryEvent is one development of a topic's story, recorded once by the analysis that first saw it.
 type StoryEvent struct {
-	// Date is the day the development happened (YYYY-MM-DD) per the evidence posts; null when they do not say.
+	// Date is the day the development happened (YYYY-MM-DD) per the posts; null when they do not say.
 	Date *string `json:"date"`
 	// Text is one Vietnamese sentence describing the development.
 	Text string `json:"text"`
+	// Major marks a turning point of the story.
+	Major bool `json:"major"`
 	// FirstSeenRunID is the run whose analysis recorded the event.
 	FirstSeenRunID string `json:"first_seen_run_id"`
 	// FirstSeenAt is the evaluation time of that run (RFC 3339).
 	FirstSeenAt string `json:"first_seen_at"`
-}
-
-// TopicAtOpen is the snapshot of a trend's topic at opening: topics keep changing name and scope as
-// their members change, so the version that trended is kept with the trend.
-type TopicAtOpen struct {
-	// Name is the LLM name of the topic, or its keyword name when it was not analyzed yet.
-	Name *string `json:"name" bson:"name"`
-	// Summary is the LLM summary; null when the topic was not analyzed yet.
-	Summary *string `json:"summary" bson:"summary"`
-	// Scope is the scope detection used (a user's category wins); null when not analyzed.
-	Scope *string `json:"scope" bson:"scope"`
-}
-
-// TrendWave is one heating-up episode of a trend: when it started, when and how high it peaked.
-type TrendWave struct {
-	Wave      int64   `json:"wave"`
-	StartedAt string  `json:"started_at"`
-	PeakAt    *string `json:"peak_at"`
-	PeakShare float64 `json:"peak_share"`
-}
-
-// TrendObservation is the detection snapshot and lifecycle status of a trend at one evaluation time.
-type TrendObservation struct {
-	At        string           `json:"at"`
-	Status    string           `json:"status"`
-	Detection *Detection       `json:"detection"`
-	Items     int64            `json:"items"`
-	Sources   map[string]int64 `json:"sources"`
-	Reasons   []string         `json:"reasons"`
-	// Wave is the trend's wave at this evaluation; 1 on observations written before lifecycle v2.
-	Wave int64 `json:"wave"`
-	// Share24h is the topic's 24h rolling share at this evaluation; null before lifecycle v2.
-	Share24h *float64 `json:"share_24h"`
-	// Score is the TrendScore with its components at this evaluation (plan v0.8 3.5); null before v0.8.
-	Score *TrendScore `json:"score"`
-}
-
-// ScoreWeights records the component weights used when computing a TrendScore (plan v0.9.8 3.3).
-type ScoreWeights struct {
-	Burst      *float64 `json:"burst" bson:"burst"`
-	Velocity   *float64 `json:"velocity" bson:"velocity"`
-	Spread     *float64 `json:"spread" bson:"spread"`
-	Coverage   *float64 `json:"coverage" bson:"coverage"`
-	Engagement *float64 `json:"engagement" bson:"engagement"`
-}
-
-// TrendScore is the 0-100 ranking score of docs/trend.md section 12 and its components (each 0-1 or null).
-type TrendScore struct {
-	Score      *float64      `json:"score" bson:"score"`
-	Burst      *float64      `json:"burst" bson:"burst"`
-	Velocity   *float64      `json:"velocity" bson:"velocity"`
-	Spread     *float64      `json:"spread" bson:"spread"`
-	Coverage   *float64      `json:"coverage" bson:"coverage"`
-	Engagement *float64      `json:"engagement" bson:"engagement"`
-	Weights    *ScoreWeights `json:"weights,omitempty" bson:"weights"`
 }
 
 // SourceEngagement aggregates post counts and observed engagement metrics for one platform (plan v0.9.8 3.1).
@@ -407,7 +262,7 @@ type SourceEngagement struct {
 }
 
 // EngagementSummary aggregates observed views, interactions, per-platform breakdown and top posts
-// for a topic or trend episode (plan v0.9.8 3.1).
+// for a topic (plan v0.9.8 3.1).
 type EngagementSummary struct {
 	ViewsTotal        *int64                      `json:"views_total"`
 	InteractionsTotal *int64                      `json:"interactions_total"`
@@ -415,13 +270,6 @@ type EngagementSummary struct {
 	PostsWithMetrics  int64                       `json:"posts_with_metrics"`
 	BySource          map[string]SourceEngagement `json:"by_source"`
 	TopItemIDs        []string                    `json:"top_item_ids"`
-}
-
-// TrendEpisode is the activity of a whole trend episode, from the window that opened it to the latest evaluation.
-type TrendEpisode struct {
-	Items    int            `json:"items" bson:"items"`
-	Sources  map[string]int `json:"sources" bson:"sources"`
-	Channels int            `json:"channels" bson:"channels"`
 }
 
 // Metrics is the dashboard's subset of an observed metrics snapshot.
@@ -536,8 +384,6 @@ const (
 	TrendStatusDismissed = "DISMISSED"
 	// TrendStatusEnded is a terminal status; ended trends cannot be dismissed.
 	TrendStatusEnded = "ENDED"
-	// TrendStatusArchived is a terminal status; archived trends cannot be dismissed.
-	TrendStatusArchived = "ARCHIVED"
 	// DismissedByUser marks a trend dismissed by a human; the Processor never overwrites such trends.
 	DismissedByUser = "USER"
 )
@@ -560,8 +406,6 @@ const (
 	ActionHide ActionKind = "hide"
 	// ActionUnhide reverses ActionHide.
 	ActionUnhide ActionKind = "unhide"
-	// ActionSetCategory sets or clears a topic category override.
-	ActionSetCategory ActionKind = "set_category"
 	// ActionSetDomain sets or clears a topic domain override.
 	ActionSetDomain ActionKind = "set_domain"
 	// ActionDismiss dismisses a trend.
@@ -643,39 +487,19 @@ type TrendLabelRow struct {
 }
 
 // TopicAnalysisRecord is one LLM analysis of a topic, kept in `topic_analyses` after `topics.analysis` is
-// overwritten (plan v0.7 T4), so the dashboard can show how a topic's name and scope changed.
+// overwritten (plan v0.7 T4), so the dashboard can show how the story was told over time.
 type TopicAnalysisRecord struct {
 	RunID       string `json:"run_id" bson:"run_id"`
 	EvaluatedAt string `json:"evaluated_at" bson:"-"`
-	// Reason is why the topic was analyzed: "new", "members changed" or "requested".
-	Reason      string  `json:"reason" bson:"reason"`
-	MemberCount int64   `json:"member_count" bson:"member_count"`
-	Name        *string `json:"name" bson:"name"`
-	Summary     *string `json:"summary" bson:"summary"`
-	Scope       *string `json:"scope" bson:"scope"`
-	Domain      *string `json:"domain" bson:"domain"`
-	Coherence   *string `json:"coherence" bson:"coherence"`
-	Flagged     *bool   `json:"flagged" bson:"flagged"`
-	Model       *string `json:"model" bson:"model"`
-}
-
-// TrendAnalysisRecord is one LLM analysis of a trend, kept in `trend_analyses` after `trends.analysis` is
-// overwritten (plan v0.9 3.17), so the dashboard can render the story timeline across runs.
-type TrendAnalysisRecord struct {
-	RunID       string `json:"run_id" bson:"run_id"`
-	EvaluatedAt string `json:"evaluated_at" bson:"-"`
-	// Reason is why the trend was analyzed: "new or changed" or "requested".
-	Reason string `json:"reason" bson:"reason"`
-	Status string `json:"status" bson:"status"`
-	// ModelTitle is the headline the model wrote; null since plan v0.9.1 3.17, when trends took their topic's name.
-	ModelTitle *string `json:"model_title" bson:"model_title"`
-	Title      *string `json:"title" bson:"title"`
-	// Development is the model's one-sentence latest development; null on analyses before plan v0.9.1 3.17.
-	Development     *string  `json:"development" bson:"development"`
-	Summary         *string  `json:"summary" bson:"summary"`
-	KeyEvents       []string `json:"key_events" bson:"key_events"`
-	SentimentChoice *string  `json:"sentiment_choice" bson:"sentiment_choice"`
-	Risk            *string  `json:"risk" bson:"risk"`
-	OnStory         *string  `json:"on_story" bson:"on_story"`
-	Model           *string  `json:"model" bson:"model"`
+	// Reason is why the topic was analyzed: "new", "members changed", "model changed" or "requested".
+	Reason      string   `json:"reason" bson:"reason"`
+	MemberCount int64    `json:"member_count" bson:"member_count"`
+	Name        *string  `json:"name" bson:"name"`
+	Summary     *string  `json:"summary" bson:"summary"`
+	KeyPoints   []string `json:"key_points" bson:"key_points"`
+	Domain      *string  `json:"domain" bson:"domain"`
+	Development *string  `json:"development" bson:"development"`
+	Sentiment   *string  `json:"sentiment" bson:"sentiment"`
+	Risk        *string  `json:"risk" bson:"risk"`
+	Model       *string  `json:"model" bson:"model"`
 }
