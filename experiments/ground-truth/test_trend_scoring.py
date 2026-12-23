@@ -23,6 +23,7 @@ from trend_scoring import (
     onset_from_labels,
     parse_labels,
     score_series,
+    with_population,
 )
 from trend_taxonomy import TREND_LABELS
 
@@ -73,6 +74,32 @@ class ParseTests(unittest.TestCase):
             path.write_text(json.dumps(table), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_expectations(path)
+
+
+class PopulationTests(unittest.TestCase):
+    """Two series scored on one population."""
+
+    def test_union_and_intersect(self) -> None:
+        run = RunResult("r", T0, frozenset({"a", "b"}), {"a": "t", "b": "t"})
+        other = RunResult("o", T0, frozenset({"b", "c"}), {})
+        union, common = with_population(run, other, "union"), with_population(run, other, "intersect")
+        self.assertEqual((union.present, dict(union.topic_of)), ({"a", "b", "c"}, {"a": "t", "b": "t"}))
+        self.assertEqual((common.present, dict(common.topic_of)), ({"b"}, {"b": "t"}))
+        with self.assertRaises(ValueError):
+            with_population(run, RunResult("o", T0 + timedelta(hours=6), frozenset(), {}), "union")
+
+
+class HotPeriodTests(unittest.TestCase):
+    """A topic that heats up again opens a second trend, which is a wave and not a duplicate."""
+
+    def test_two_trends_of_one_topic(self) -> None:
+        labels = parse_labels(label_rows({"a": "ecco", "b": "ecco", "c": "ecco", "n": "noise", "m": "noise"}))
+        runs = [RunResult(f"r{n}", T0 + timedelta(hours=6 * n), frozenset("abcnm"), {"a": "t", "b": "t", "c": "t", "n": "x", "m": "x"}) for n in range(2)]
+        trends = [StoredTrend(f"{topic}{n}", topic, T0 + timedelta(hours=6 * n), f"r{n}") for topic in "tx" for n in range(2)]
+        report = score_series(labels, runs, trends, expectation_table())
+        lifecycle = report["trends_by_label"]["ecco"]["lifecycle"]
+        self.assertEqual((lifecycle["trend_count"], lifecycle["max_wave"]), (1, 2))
+        self.assertEqual((report["false_positives"]["count"], report["false_positives"]["trends"]), (1, 4))
 
 
 class OnsetTests(unittest.TestCase):
@@ -285,7 +312,8 @@ class BenchmarkV2Tests(unittest.TestCase):
         )
         labels = parse_labels(label_rows(spec))
         topic_of = (
-            {f"b{i}": "T_BB" for i in range(6)}
+            {f"b{i}": "T_BB" for i in range(3)}
+            | {f"b{i}": "T_BB_DUP" for i in range(3, 6)}
             | {f"e{i}": "T_ECCO" for i in range(4)}
             | {"n0": "T_LEARJET", "n1": "T_LEARJET", "n2": "T_GOLD", "n3": "T_GOLD", "n4": "T_JUNK", "n5": "T_JUNK"}
         )
@@ -293,7 +321,7 @@ class BenchmarkV2Tests(unittest.TestCase):
         trends = [
             StoredTrend("t-bb-1", "T_BB", datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc), "r1",
                         title="Concert BIGBANG", status="STABLE", wave=1),
-            StoredTrend("t-bb-2", "T_BB", datetime(2026, 10, 24, 18, 0, tzinfo=timezone.utc), "r1",
+            StoredTrend("t-bb-2", "T_BB_DUP", datetime(2026, 10, 24, 18, 0, tzinfo=timezone.utc), "r1",
                         title="Concert BIGBANG dup", status="RISING", wave=3),
             StoredTrend("t-ecco", "T_ECCO", datetime(2026, 11, 2, 0, 0, tzinfo=timezone.utc), "r1",
                         title="ECCO", status="RISING", wave=1),
@@ -318,7 +346,7 @@ class BenchmarkV2Tests(unittest.TestCase):
         self.assertEqual(report["micro_events"]["extra_detected"], ["learjet_60_florida"])
         self.assertEqual(report["micro_events"]["total_detected"], 2)
         self.assertEqual(report["micro_events"]["total_known"], 8)
-        # bigbang had 2 duplicate trends (max 1) and wave 3 (expected 1..2) -> both lifecycle checks fail.
+        # bigbang had trends on 2 topics (max 1) and wave 3 (expected 1..2) -> both lifecycle checks fail.
         bb_checks = {check["check"]: check["met"] for check in report["trends_by_label"]["bigbang"]["checks"]}
         self.assertFalse(bb_checks["duplicate_trends"])
         self.assertFalse(bb_checks["waves"])
