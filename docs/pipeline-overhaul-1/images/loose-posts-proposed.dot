@@ -1,0 +1,14 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Mọi cụm của run đã xét xong (ô 0 đến ô 4)", fillcolor="#f1f5f9", color="#64748b"]
+  take [label="5. LẤY CÁC BÀI CHƯA CÓ TOPIC\l- Bài không vào cụm nào\l- Bài trong cụm bị bỏ vì không phải một chuyện\lKhông lấy cụm quảng cáo và cụm tiếng nước ngoài\l"]
+  cmp [label="6. TÌM TOPIC GIỐNG NHẤT CHO TỪNG BÀI\lSo vector của bài với vector trung bình của từng topic,\lgồm cả topic đã lưu trữ\l"]
+  yes [label="GẮN BÀI VÀO TOPIC ĐÓ\nChỉ cộng vào số bài,\nkhông làm đổi vector của topic", fillcolor="#bbf7d0", color="#16a34a"]
+  no [label="ĐỂ NGOÀI\nKhông tạo topic mới", fillcolor="#e2e8f0", color="#64748b"]
+  ok [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="7. Đủ giống, và không lưỡng lự?\nĐộ giống từ 0,70 trở lên, VÀ\nhơn topic đứng nhì ít nhất 0,05"]
+  start -> take -> cmp -> ok
+  ok -> yes [label="  Có"]
+  ok -> no [label="  Không"]
+}

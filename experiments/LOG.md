@@ -260,6 +260,48 @@ Kết luận: dữ liệu keyword giúp tăng mạnh chất lượng gom cụm v
 | 06/12/2026 | Backtest `bt-3d-v091-domain-sharecap-naming` (13 run, image `local-topic-domain-b8021ec`) để xem lĩnh vực, tên #165 và trần #164 trên dashboard | 3 ngày 01–04/11 | 111 topic, 13 trend; lĩnh vực đủ cho 105/105 topic không NOISE; 8/105 tên vi phạm quy tắc; trần 50% không cắt (news 42,8%) | 1,56M input | [báo cáo](topic-domain/REPORT.md#backtest-xem-trên-dashboard) |
 | 06/12/2026 | Backtest `bt-3d-v091-namelock-events` (13 run, image `local-story-events-f798067`): khóa tên topic khi mở trend và `new_events` có ngày (`trend-analysis-v8`, plan 3.18) | 3 ngày 01–04/11 | tên trend = tên topic **13/13** (trước 11/13); 13 lần khóa; 1–7 sự kiện mỗi trend, không thấy câu lặp | khoảng 135k input | [báo cáo](story-events/REPORT.md) |
 
+## So lại HDBSCAN và Valley Carve với cùng đặc trưng, cùng matcher (22/12/2026)
+
+Corpus `flat`, 59 run, 3 seed, không LLM. Chi tiết: [REPORT](hdbscan-fair-comparison/REPORT.md).
+
+Bổ sung 23/12/2026, giới hạn 35% mỗi nguồn trên HDBSCAN (`full`, 2 cửa sổ, 2 seed): khi báo chiếm 60%, bỏ giới hạn không làm mất cụm mạng xã hội (34 so với 36 cụm), sự kiện gom sạch 19 so với 16. Xem REPORT.
+
+Điều kiện nguồn khi mở trend (23/12/2026, `full`, 84 cụm nóng, 12 sự kiện lớn): 3 bài mạng xã hội mở 83 cụm; 2 nguồn, mỗi nguồn 5 bài mở 69 cụm, 11/12 sự kiện mở đúng lúc cũ, 1 sự kiện trễ 30 giờ; **chốt 3 nguồn có bài**: 83 cụm, 10/12 đúng lúc, 2 sự kiện trễ 12 và 24 giờ.
+
+Bước 7 `FILTER_OFF_QUERY` (23/12/2026, 13 run, ngưỡng 0,21): loại 2.865/14.320 bài bị xét; 81% là noise, 16% thuộc sự kiện. Loại 44% noise, mất 5,4% bài sự kiện.
+
+| Ngày | Cấu hình | % kỳ vọng đạt | ARI | Dương tính giả | Kết luận |
+|---|---|---:|---:|---:|---|
+| 22/12/2026 | HDBSCAN mcs 100, embedding trừ tâm (thô: 65,45%) so với Valley Carve ngưỡng 100 | 72,12 so với 69,09 | 0,785 so với 0,819 | 3,33 so với 2,00 | Ngang nhau ở cỡ cụm 100; chênh lệch cũ chủ yếu do đặc trưng |
+| 23/12/2026 | Như trên, corpus `full` | 67,88 so với 68,48 | 0,780 so với 0,834 | 15,33 so với 10,33 | Ngang tổng tiêu chí, HDBSCAN báo sai nhiều hơn; chốt HDBSCAN trừ tâm vì đơn giản |
+| 23/12/2026 | HDBSCAN trừ tâm + TF-IDF so với chỉ trừ tâm, `full` | 68,48 so với 67,88 | 0,888 so với 0,780 | 14,33 so với 15,33 | Nhóm lớn chỉ thêm 0,3/27 tiêu chí (`flat` 0,7), không đạt luật ≥ 2; không thêm TF-IDF |
+
+Đếm bài 24 giờ của cụm HDBSCAN trừ tâm mcs 100 (23/12/2026, seed 42, chưa lọc LLM): ngưỡng 40 bài giữ 51% cụm (`flat`) và 61% (`full`), đủ 12/12 sự kiện lớn; ngưỡng 60 giữ 28% và 40%, còn 10/12; ngưỡng 100 còn 5/12.
+
+Mức kết thúc trend (23/12/2026, 12 sự kiện lớn, mở ở 40 bài/24 giờ, chỉ dùng nhãn): dưới 20 bài ở 2 run liền cho 12 trend, không sự kiện nào bị cắt; dưới 30 bài cho 18 trend, 5 sự kiện bị cắt.
+
+Gắn bài lẻ vào topic đã biết (23/12/2026, bài mới 24 giờ, topic từ 7 ngày trước, giả sử không còn cụm): ngưỡng cosine 0,70 và hơn topic đứng nhì 0,05 tìm lại 67–68% bài, gắn sai 3,1% (`flat`) và 8,3% (`full`). Chưa thử qua chuỗi run.
+
+Một nguồn cào sập 72 giờ (23/12/2026, mô phỏng, 12 sự kiện lớn): không xử lý thì 47,2% trend kết thúc oan; đếm nguồn còn sống và chưa cho kết thúc thì còn 0,1%, nhãn sai 8%.
+
+Ngưỡng mở khi một nguồn mất 24 giờ (23/12/2026): giữ 40 bài còn mở được 72% sự kiện nóng, hạ xuống 35 là 79%, xuống 30 là 83% nhưng mở thêm 16–20% cụm chưa đủ nóng.
+
+## Nhận ra cụm cùng một chuyện (22/12/2026)
+
+3 run prod, chỉ đọc, không LLM. Chi tiết: [REPORT](topic-same-story-pairs/REPORT.md).
+
+| Ngày | Phép đo | Cặp cùng chuyện | Cặp khác chuyện cao nhất | Kết luận |
+|---|---|---:|---:|---|
+| 22/12/2026 | Cosine centroid trừ tâm | 0,84–0,85 | 0,91 | Không quyết định được cùng chuyện; chỉ dùng chọn ứng viên |
+
+## Topic ổn định giữa các run (22/12/2026)
+
+6 run prod liền nhau: bài có topic ở cả hai run giữ đúng topic 89,6–93,5%; 6% lượt topic lớn mất hơn nửa số bài trong một run. Xem [REPORT](topic-run-stability/REPORT.md).
+
+## LLM nhận ra cùng một chuyện (22/12/2026)
+
+26 cụm prod, nhãn nháp: Decisions API nhận ra 14/15 cặp cùng chuyện, nhận nhầm 4/50; lỗi tập trung ở cụm rộng có một chuyện nổi bật. Với 30 bài ngẫu nhiên và luật loại cụm: 15/15, nhầm 1/50 (luật nghĩ ra sau khi xem dữ liệu). Kiểm trên 32 cụm mới: 12/14, nhầm 2/64; loại cụm đúng 24/29. Hỏi từng bài rồi đếm, trên cả 58 cụm: cụm một chuyện 11/11, nhầm 0/114, một chuyện hay không 46/48. Chỉ dùng code: một chuyện hay không 34–35/48 (bằng luôn trả lời "không"); nối topic cũ bằng bài chung 26/29, nhầm 8/114. Câu hỏi quảng cáo riêng trong cùng lời gọi: loại 15/15 cụm quảng cáo, giữ 6/8 cụm đối chứng ở ngưỡng 0,5 và 13/13 cụm một chuyện cũ, thêm 5% token. Tách thành hai lời gọi: không tốt hơn (loại cụm 46/48 so với 47/48, câu cùng chuyện giống hệt), tốn thêm 66% token. Trùng từ 70% bài vẫn khác chuyện: 5/114 cặp. Xem [REPORT](topic-matching-llm/REPORT.md).
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.

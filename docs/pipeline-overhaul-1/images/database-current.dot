@@ -1,0 +1,25 @@
+digraph {
+  graph [rankdir=LR, nodesep=0.35, ranksep=1.0, fontname="Noto Sans", fontsize=14, bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.18,0.1", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  item [label="content_items\nMỗi bài một dòng\n68 nghìn dòng, 44 MB"]
+  obs [label="item_observations\nMỗi lần cào một dòng\n70 nghìn dòng, 74 MB"]
+  doc [label="item_documents\nVăn bản đã làm sạch\n135 nghìn dòng, 164 MB"]
+  emb [label="document_embeddings\nVector\n101 nghìn dòng, 489 MB"]
+  run [label="pipeline_runs\n1.368 run", fillcolor="#f1f5f9", color="#64748b"]
+  rdoc [label="run_documents\nMọi bài của MỌI run\n12,6 triệu dòng, 2.319 MB", fillcolor="#fecaca", color="#dc2626"]
+  asg [label="topic_assignments\nBài nào thuộc topic nào, ở MỌI run\n9,9 triệu dòng, 2.135 MB", fillcolor="#fecaca", color="#dc2626"]
+  map [label="run_cluster_maps\nBản đồ điểm để xem cụm của từng run\n1.363 dòng, 651 MB", fillcolor="#fecaca", color="#dc2626"]
+  topic [label="topics\n2.651 dòng, 32 MB", fillcolor="#bbf7d0", color="#16a34a"]
+  trend [label="trends\n378 dòng, 2 MB", fillcolor="#bbf7d0", color="#16a34a"]
+  item -> obs [label="1 – nhiều"]
+  item -> doc [label="1 – nhiều"]
+  doc -> emb [label="1 – 1 mỗi model"]
+  run -> rdoc [label="1 – nhiều"]
+  doc -> rdoc
+  run -> map [label="1 – 1"]
+  run -> asg [label="1 – nhiều"]
+  doc -> asg
+  asg -> topic [label="nhiều – 1"]
+  topic -> trend [label="1 – nhiều"]
+}

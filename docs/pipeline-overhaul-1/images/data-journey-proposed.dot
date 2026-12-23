@@ -1,0 +1,61 @@
+digraph {
+ graph [rankdir=TB, nodesep=0.3, ranksep=0.32, fontname="Noto Sans", bgcolor="white", pad=0.3]
+ node [fontname="Noto Sans", fontsize=13]
+ edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+ s0 [shape=box, style="filled,rounded", fillcolor="#f1f5f9", color="#64748b", label="Scraper cào được một bài\nvà gửi vào Kafka"]
+ s1 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="1–2. NHẬN BÀI TỪ KAFKA\nBỏ bài hỏng, quá cũ, bot, trả lời"]
+ t1 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#dbeafe"><B>content_items</B></TD><TD ALIGN="LEFT">thêm bài mới, hoặc cập nhật bài đã có</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#dbeafe"><B>item_observations</B></TD><TD ALIGN="LEFT">thêm 1 dòng cho lần cào này</TD></TR></TABLE>>]
+ {rank=same; s1; t1}
+ s0 -> s1 [weight=10]
+ s1 -> t1 [style=dashed, minlen=2]
+ s2 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="4. LÀM SẠCH VĂN BẢN\nQuá ngắn hoặc rỗng thì dừng ở đây"]
+ t2 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#dbeafe"><B>item_documents</B></TD><TD ALIGN="LEFT">ghi văn bản sạch</TD></TR></TABLE>>]
+ {rank=same; s2; t2}
+ s1 -> s2 [weight=10]
+ s2 -> t2 [style=dashed, minlen=2]
+ s3 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="5. CHỌN BÀI 7 NGÀY\nMỗi run chốt một danh sách"]
+ t3 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#f1f5f9"><B>run_documents</B></TD><TD ALIGN="LEFT">ghi bài này có mặt trong run</TD></TR></TABLE>>]
+ {rank=same; s3; t3}
+ s2 -> s3 [weight=10]
+ s3 -> t3 [style=dashed, minlen=2]
+ s4 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="6. ĐỔI THÀNH VECTOR\nĐã có vector đúng thì bỏ qua"]
+ t4 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#dbeafe"><B>document_embeddings</B></TD><TD ALIGN="LEFT">ghi vector</TD></TR></TABLE>>]
+ {rank=same; s4; t4}
+ s3 -> s4 [weight=10]
+ s4 -> t4 [style=dashed, minlen=2]
+ s5 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="7. LOẠI BÀI LẠC TỪ KHÓA\nBài lạc thì dừng ở đây"]
+ t5 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#f1f5f9"><B>run_documents</B></TD><TD ALIGN="LEFT">ghi lý do bị loại</TD></TR></TABLE>>]
+ {rank=same; s5; t5}
+ s4 -> s5 [weight=10]
+ s5 -> t5 [style=dashed, minlen=2]
+ s6 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="8. GOM CỤM\nBài gần nghĩa vào chung một cụm"]
+ t6 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#f1f5f9"><B>run_clusters</B></TD><TD ALIGN="LEFT">ghi các cụm của run</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#f1f5f9"><B>run_documents</B></TD><TD ALIGN="LEFT">ghi bài này ở cụm số mấy</TD></TR></TABLE>>]
+ {rank=same; s6; t6}
+ s5 -> s6 [weight=10]
+ s6 -> t6 [style=dashed, minlen=2]
+ s7 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="9. NỐI CỤM VÀO TOPIC\nTopic cũ, hoặc tạo topic mới"]
+ t7 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#dcfce7"><B>topics</B></TD><TD ALIGN="LEFT">cập nhật topic cũ, hoặc thêm topic mới</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#dcfce7"><B>topic_assignments</B></TD><TD ALIGN="LEFT">ghi bài này thuộc topic nào</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#f1f5f9"><B>run_documents</B></TD><TD ALIGN="LEFT">ghi kết quả của riêng run này</TD></TR></TABLE>>]
+ {rank=same; s7; t7}
+ s6 -> s7 [weight=10]
+ s7 -> t7 [style=dashed, minlen=2]
+ s8 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="10. VIẾT NỘI DUNG TOPIC\nTên và danh tính chỉ viết lần đầu"]
+ t8 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#dcfce7"><B>topics</B></TD><TD ALIGN="LEFT">ghi nội dung mới nhất</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#dcfce7"><B>topic_analyses</B></TD><TD ALIGN="LEFT">thêm 1 bản vào lịch sử</TD></TR></TABLE>>]
+ {rank=same; s8; t8}
+ s7 -> s8 [weight=10]
+ s8 -> t8 [style=dashed, minlen=2]
+ s9 [shape=box, style="filled,rounded", width=3.3, fillcolor="#fef9c3", color="#ca8a04", label="11. MỞ VÀ THEO DÕI TREND\nĐếm bài trong 24 giờ"]
+ t9 [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" COLOR="#94a3b8" CELLSPACING="0" CELLPADDING="6"><TR><TD ALIGN="LEFT" BGCOLOR="#dcfce7"><B>trends</B></TD><TD ALIGN="LEFT">mở, cập nhật hoặc đóng trend</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#dcfce7"><B>topic_observations</B></TD><TD ALIGN="LEFT">thêm 1 dòng số liệu cho run này</TD></TR></TABLE>>]
+ {rank=same; s9; t9}
+ s8 -> s9 [weight=10]
+ s9 -> t9 [style=dashed, minlen=2]
+ t1 -> t2 [style=invis]
+ t2 -> t3 [style=invis]
+ t3 -> t4 [style=invis]
+ t4 -> t5 [style=invis]
+ t5 -> t6 [style=invis]
+ t6 -> t7 [style=invis]
+ t7 -> t8 [style=invis]
+ t8 -> t9 [style=invis]
+ e [shape=box, style="filled,rounded", fillcolor="#bbf7d0", color="#16a34a", label="Trang admin và trang public đọc:\ntopics, trends, topic_observations"]
+ s9 -> e [weight=10]
+}
