@@ -168,6 +168,7 @@ Sửa prompt tối đa 2 vòng cho mỗi lời gọi. Không đạt thì giữ b
 - Nằm ở database `trend_detection_prod` trong container `deploy-lab-mongo-1` (đang tắt; bật để đọc, xong tắt lại). Bản sao tới ngày 15/12/2026, 138.515 bài: báo 65.678, Facebook 24.387, TikTok 19.294, YouTube 18.124, Threads 11.032. Dữ liệu cào liên tục từ 04/12.
 - Chuỗi chạy từ 08/12/2026 12:00 tới 15/12/2026 06:00 giờ Việt Nam, cách nhau 6 giờ. Bài từ 04/12 làm dữ liệu nền.
 - Chỉ chép bài có `first_seen_at` từ 04/12 vào `trend_overhaul`: `content_items`, `item_observations`, `item_documents`, vector. **Không chép** phiên đăng nhập, cấu hình, thông báo, phản hồi, lưu lượng truy cập. Không ghi vào bản gốc.
+- **Dùng lại vector có sẵn**, không tính lại: 92.879 trên 108.897 bài từ 04/12 đã có vector đúng model. Còn thiếu 16.018 bài, trong đó 2.351 bài dưới 24 ký tự sẽ bị bỏ ở bước 4; phần còn lại chỉ tính khi được chọn vào run. Trước khi chạy, so `text_sha256` để chắc bước 4 mới không làm đổi nội dung bài; nếu lệch hàng loạt thì dừng và tìm nguyên nhân, không tính lại tất cả.
 - Chép sau khi các chuỗi 66k đã chấm xong, để số bài của bộ 66k không bị lẫn.
 - Kiểm: số topic, trend theo ngày; nguồn nào góp vào trend; trend nào mở được nhờ Facebook; đọc tay 20 trend và 20 cụm bị loại, ghi rõ đúng, sai, không chắc. Kết quả này là nhận xét, không phải điểm số.
 - Sắp hết tiền Modal thì bỏ chuỗi E trước, giữ chuỗi C.
