@@ -223,7 +223,7 @@ erDiagram
     BACKUP_RUNS ||--o| STORAGE_STATS : measures
 ```
 
-Additional references: observation/component provenance points back to `item_observations`; run arrays and producer-run fields point to `pipeline_runs`; `content_items.topic_membership.topic_id` points to the latest topic; representative/sample/evidence/top-document arrays point to `item_documents`. Cache identities are configuration fingerprints, not MongoDB entity IDs. `manual_actions.subject_id` is polymorphic (topic or trend); `before`/`after` preserve action-specific changed values.
+Additional references: observation/component provenance points back to `item_observations`; run arrays and producer-run fields point to `pipeline_runs`; `topic_assignments.topic_id` points to the topic a post belongs to; representative/sample/evidence/top-document arrays point to `item_documents`. Cache identities are configuration fingerprints, not MongoDB entity IDs. `manual_actions.subject_id` is polymorphic (topic or trend); `before`/`after` preserve action-specific changed values.
 
 ## 4. Physical collection schema
 

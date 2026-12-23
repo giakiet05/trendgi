@@ -122,6 +122,8 @@ test.describe('complete demo workspace',()=>{
   test('links topics to their open trend and trends back to their topic',async({page})=>{
     await page.goto('/admin/topics');
     const badge=page.locator('tbody a.badge-link').first(),trendHref=await badge.getAttribute('href');await badge.click();await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
+    // The URL changes before the list is replaced, so wait for the trend page before reading its title.
+    await expect(page.getByRole('heading',{name:'Why it opened and ended'})).toBeVisible();
     const name=await page.getByRole('heading',{level:1}).innerText(),topicLink=page.locator('main a[href^="/admin/topics/"]').first();
     await topicLink.click();await expect(page).toHaveURL(/\/admin\/topics\//);await expect(page.getByRole('heading',{level:1})).toHaveText(name);
     await page.goto('/admin/topics?status=NONE');await expect(page.locator('tbody a.badge-link')).toHaveCount(0);
