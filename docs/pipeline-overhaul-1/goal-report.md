@@ -54,7 +54,7 @@ Chạy trên code cuối:
 | Trang admin | 285 unit; 41 e2e qua, 3 bỏ qua vì cần scraper thật; typecheck, lint, build sạch |
 | Trang public | 17 test, build sạch |
 | Trang tài liệu | 13 test, 59 trang mỗi thứ tiếng, build sạch |
-| Bộ chấm | 24 test |
+| Bộ chấm | 52 test |
 
 ## Chi phí
 
