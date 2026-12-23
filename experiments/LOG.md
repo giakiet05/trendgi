@@ -260,6 +260,10 @@ Kết luận: dữ liệu keyword giúp tăng mạnh chất lượng gom cụm v
 | 06/12/2026 | Backtest `bt-3d-v091-domain-sharecap-naming` (13 run, image `local-topic-domain-b8021ec`) để xem lĩnh vực, tên #165 và trần #164 trên dashboard | 3 ngày 01–04/11 | 111 topic, 13 trend; lĩnh vực đủ cho 105/105 topic không NOISE; 8/105 tên vi phạm quy tắc; trần 50% không cắt (news 42,8%) | 1,56M input | [báo cáo](topic-domain/REPORT.md#backtest-xem-trên-dashboard) |
 | 06/12/2026 | Backtest `bt-3d-v091-namelock-events` (13 run, image `local-story-events-f798067`): khóa tên topic khi mở trend và `new_events` có ngày (`trend-analysis-v8`, plan 3.18) | 3 ngày 01–04/11 | tên trend = tên topic **13/13** (trước 11/13); 13 lần khóa; 1–7 sự kiện mỗi trend, không thấy câu lặp | khoảng 135k input | [báo cáo](story-events/REPORT.md) |
 
+## Qwen tự host thay gpt-6-luna cho benchmark (23/12/2026)
+
+`Qwen3.6-35B-A3B-FP8` trên một A100 80 GB, 58 cụm nhãn nháp: đúng loại cụm 48/48 (luna 47/48), cụm được giữ nhận đúng topic 11/11 (luna 11/11), nối nhầm 1/27 (luna 2/30), trùng câu trả lời 91,6%. Bật máy 351 giây, chấm 58 cụm mất 84 giây. **Dùng được cho benchmark**, prod vẫn OpenAI. Chi tiết: [REPORT](self-hosted-llm/REPORT.md).
+
 ## So lại HDBSCAN và Valley Carve với cùng đặc trưng, cùng matcher (22/12/2026)
 
 Corpus `flat`, 59 run, 3 seed, không LLM. Chi tiết: [REPORT](hdbscan-fair-comparison/REPORT.md).
