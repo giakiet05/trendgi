@@ -492,4 +492,5 @@ def load_evidence(db: Database, topic: Mapping, run_id: str) -> TopicEvidence:
         top_channels=[count for _channel, count in sorted(channels.items(), key=lambda entry: (-entry[1], entry[0]))],
         posts_per_day=[(day.strftime("%d/%m"), count) for day, count in sorted(days.items())],
         comments=[Comment(str(entry.get("source") or "unknown"), entry["text"], entry.get("likes")) for entry in comments[:MAX_COMMENTS]],
-        events=[event for event in topic.get("events") or [] if event.get("first_seen_run_id") != run_id])
+        events=[event for event in topic.get("events") or [] if event.get("first_seen_run_id") != run_id],
+        latest_day=max(days).isoformat() if days else None)

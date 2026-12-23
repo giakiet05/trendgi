@@ -245,6 +245,7 @@ class TopicWriterTests(unittest.TestCase):
         self.assertTrue(text.endswith("Recorded events:\n- [undated] Khởi đầu"))
         self.assertNotIn("d1", text)
         self.assertTrue(render_evidence(evidence()).endswith("(none yet)"))
+        self.assertIn("Latest post: 2026-12-10\nCluster size", render_evidence(evidence(latest_day="2026-12-10")))
 
 
 class TopicReviewTests(unittest.TestCase):

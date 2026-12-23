@@ -68,8 +68,8 @@ SAME_INSTRUCTIONS = (
 )
 SAME_CHOICES = [
     {"value": "SAME", "description": (
-        "Same main subject and same main matter. Later developments, reactions, confirmation or denial of that matter "
-        "count as the same."
+        "Same main subject and same main matter. Later developments, reactions, confirmation or denial of that matter, "
+        "and posts about another side of the same event count as the same."
     )},
     {"value": "NOT_SAME", "description": (
         "Another matter, even if the field, people or place overlap; or a broad cluster in which the topic's specific "

@@ -73,9 +73,11 @@ _FIRST = (
     "  1. Cơ quan chức năng vào cuộc (bắt, khởi tố, xét xử, xử phạt): NEWS, kể cả với người nổi tiếng.\n"
     "  2. Đời tư hoặc xung đột của người nổi tiếng: DRAMA.\n"
     "  3. Tác phẩm hoặc thành tích: ENTERTAINMENT hoặc SPORTS.\n"
-    "  4. Còn lại: NEWS (thời sự, tai nạn, chính sách, đối ngoại), ECONOMY (kinh tế, giá cả, doanh nghiệp), TECH "
-    "(công nghệ, sản phẩm số), ENTERTAINMENT, SPORTS, LIFESTYLE (sức khỏe, ăn uống, du lịch, đời sống), OTHER (không "
-    "thuộc nhóm nào).\n"
+    "  4. Còn lại: xét ngành trước. ECONOMY (giá cả, ngân hàng, lãi suất, chứng khoán, tiền số, bất động sản, kinh "
+    "doanh và nhân sự của doanh nghiệp), TECH (công nghệ, AI, sản phẩm số), ENTERTAINMENT (nghệ sĩ, phim, nhạc, chương "
+    "trình), SPORTS, LIFESTYLE (sức khỏe, y tế, ăn uống, du lịch, đời sống).\n"
+    "  5. Không thuộc ngành nào ở trên: NEWS nếu là thời sự (tai nạn, thiên tai, chính sách, đối ngoại, xã hội), còn "
+    "lại là OTHER (xổ số, thông báo vặt).\n"
     "- `summary`: tối đa 6 câu, nói thẳng chuyện gì đang xảy ra, có nhân vật, địa điểm, con số, ngày tháng nếu dữ "
     "liệu có, và phản ứng nổi bật của công chúng. Dữ liệu ít thì viết ngắn. Thông tin chưa xác nhận phải nói rõ là "
     "chưa xác nhận.\n"
@@ -98,7 +100,7 @@ _UPDATE = (
 )
 _SHARED = (
     "- `new_events`: 0 đến 5 diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính "
-    "là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` "
+    "là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` "
     "(chỉ đặt true cho 1 đến 2 bước ngoặt lớn). Không có gì mới thì trả danh sách rỗng.\n"
     "- `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng.\n"
     "- `selected_posts`: 0 đến 5 bài tiêu biểu nói đúng chuyện này, ưu tiên mỗi nền tảng một bài. Mỗi mục gồm "
@@ -243,6 +245,8 @@ class TopicEvidence:
         posts_per_day: `(dd/mm, count)` pairs, oldest first.
         comments: Comments, best first.
         events: Developments already recorded (`date`, `text`), oldest first.
+        latest_day: Publish day of the newest post as `YYYY-MM-DD` in UTC+7. The other days have no year, and without it
+            the model guesses one.
     """
 
     size: int
@@ -254,6 +258,7 @@ class TopicEvidence:
     posts_per_day: Sequence[tuple[str, int]] = ()
     comments: Sequence[Comment] = ()
     events: Sequence[Mapping] = ()
+    latest_day: str | None = None
 
 
 @dataclass(frozen=True)
@@ -318,6 +323,8 @@ def render_evidence(evidence: TopicEvidence) -> str:
     if evidence.identity:
         lines += [f"Topic name: {evidence.identity.name}", f"Topic subject: {evidence.identity.subject}",
                   f"Topic matter: {evidence.identity.matter}"]
+    if evidence.latest_day:
+        lines.append(f"Latest post: {evidence.latest_day}")
     lines += [render_posts(evidence), "Recorded events:"]
     recorded = list(evidence.events)[-EVENTS_SHOWN:]
     lines += [f"- [{event.get('date') or 'undated'}] {event.get('text')}" for event in recorded] or ["(none yet)"]
